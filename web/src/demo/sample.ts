@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import { files, history, notes, recent } from 'virtual:sample-vault'
 import type { Operation } from '../api'
-import chart from '../editor/chart.md?raw'
+import chart from '../editor/charts/chart.md?raw'
 import { sampleId, type SampleFile } from './server'
 import welcome from './Welcome.md?raw'
 

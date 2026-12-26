@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronRight, CodeXml, MessageSquare, PanelLeft } from 'lucide-react'
 import type { Document, Entry } from '../api'
-import { InsertTools } from '../editor/InsertTools'
+import { InsertTools } from '../editor/insert/InsertTools'
 import type { EditorRef } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { keys } from '../ui/shortcuts'

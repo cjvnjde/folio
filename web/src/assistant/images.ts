@@ -1,11 +1,11 @@
-import { extract } from '../editor/drawingFile'
-import type { Picture } from '../editor/drawing'
-import { primeImage } from '../editor/compile'
+import { extract } from '../editor/drawing/drawingFile'
+import type { Picture } from '../editor/drawing/drawing'
+import { primeImage } from '../editor/render/compile'
 import { relative, attachmentFolder } from '../vault/paths'
 import type { Drawing, Entry, ProposedEdit } from '../api'
 import type { Vault } from '../sync/types'
 import type { AssistantProps } from './types'
-import { imageTarget, isImageReference } from '../editor/imageReference'
+import { imageTarget, isImageReference } from '../editor/media/imageReference'
 
 // What the server accepts.
 const sizeLimit = 16 * 1024 ** 2
@@ -25,9 +25,9 @@ async function withPicture<T>(
   { entries, assetURL }: Vault,
   entry: Entry,
   signal: AbortSignal,
-  work: (tools: typeof import('../editor/drawing'), picture: Picture) => Promise<T>,
+  work: (tools: typeof import('../editor/drawing/drawing'), picture: Picture) => Promise<T>,
 ) {
-  const tools = await import('../editor/drawing')
+  const tools = await import('../editor/drawing/drawing')
   const picture = await tools.openPicture(entry, entries, assetURL, signal)
   try {
     return await work(tools, picture)

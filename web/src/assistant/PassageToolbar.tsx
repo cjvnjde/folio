@@ -1,6 +1,6 @@
 import { MessageCircle, MessageSquarePlus } from 'lucide-react'
-import { FormatButtons } from '../editor/FormatButtons'
-import { TextMenu } from '../editor/TextMenu'
+import { FormatButtons } from '../editor/typing/FormatButtons'
+import { TextMenu } from '../editor/insert/TextMenu'
 import type { Format } from '../editor/types'
 import { keys } from '../ui/shortcuts'
 import type { AssistantProps } from './types'

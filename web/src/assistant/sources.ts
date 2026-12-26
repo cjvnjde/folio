@@ -1,5 +1,5 @@
 import { siteIcon, type Source } from '../api'
-import { icon } from '../editor/icons'
+import { icon } from '../editor/parts/icons'
 
 // An answer cites a page or a note with a link that has its words in the title. It shows as
 // a small label, and a card tells what is there.

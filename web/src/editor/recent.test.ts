@@ -3,7 +3,7 @@ import { syntaxTree } from '@codemirror/language'
 import { EditorState, StateField, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { expect, it } from 'vitest'
-import { buffer, BufferText } from './buffer'
+import { buffer, BufferText } from './text/buffer'
 import { markdownSupport } from '../markdown/grammar'
 import { RecentEditors } from './recent'
 

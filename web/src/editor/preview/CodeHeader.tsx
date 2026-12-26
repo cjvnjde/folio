@@ -1,0 +1,168 @@
+import { useState } from 'react'
+import { Combobox } from '@base-ui/react/combobox'
+import { isolateHistory } from '@codemirror/commands'
+import { syntaxTree } from '@codemirror/language'
+import { languages } from '@codemirror/language-data'
+import { EditorView, WidgetType } from '@codemirror/view'
+import { Check, ChevronDown, Search } from 'lucide-react'
+import { BackCloses } from '../../ui/BackCloses'
+import type { EditorProps } from '../types'
+import { blockTools, copyButton } from '../parts/blockTools'
+import { passage } from '../text/buffer'
+import { render, unmount } from '../parts/reactWidget'
+
+interface LanguageOption {
+  label: string
+  value: string
+  alias: readonly string[]
+}
+// The languages people reach for most come first, then all others by name.
+const common = [
+  'javascript',
+  'typescript',
+  'python',
+  'html',
+  'css',
+  'json',
+  'shell',
+  'sql',
+  'yaml',
+  'markdown',
+  'mermaid',
+]
+function place({ value }: LanguageOption) {
+  const at = common.indexOf(value)
+  return at < 0 ? common.length : at
+}
+const plain = { label: 'Plain text', value: '', alias: ['text', 'txt', 'plaintext'] }
+const options: LanguageOption[] = [
+  plain,
+  ...languages
+    .flatMap(({ name, alias }) => {
+      // A Markdown info string names the language with its first word only.
+      const value = /\s/.test(name) ? alias.find((a) => !/\s/.test(a)) : name.toLowerCase()
+      return value ? [{ label: name, value, alias }] : []
+    })
+    .concat(
+      { label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] },
+      { label: 'Chart', value: 'folio-chart', alias: ['folio-chart'] },
+      { label: 'Dynamic view', value: 'folio-view', alias: ['folio-view'] },
+    )
+    .sort((a, b) => place(a) - place(b) || a.label.localeCompare(b.label)),
+]
+
+// The code block below a header.
+function fenceOf(view: EditorView, host: HTMLElement) {
+  let node = syntaxTree(view.state).resolve(view.posAtDOM(host) + 1)
+  while (node.parent && node.name !== 'FencedCode') node = node.parent
+  return node
+}
+
+// Without the indentation or the marks of a list or quote around the block.
+const code = (view: EditorView, host: HTMLElement) =>
+  fenceOf(view, host)
+    .getChildren('CodeText')
+    .map(({ from, to }) => passage(view.state, from, to).quote)
+    .join('')
+
+function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLElement; language: string }) {
+  const [open, setOpen] = useState(false)
+  const id = language.toLowerCase()
+  const selected = options.find((item) => item.value === id || item.alias.includes(id))
+
+  function choose(item: LanguageOption | null) {
+    if (!item || item === selected) return
+    const fence = fenceOf(view, host),
+      info = fence.getChild('CodeInfo')
+    const from = info?.from ?? fence.firstChild!.to
+    // Keep any attributes after the language, including spacing. A blank
+    // language with attributes needs an explicit plain-text identifier.
+    const to = from + language.length
+    const insert = !item.value && info && info.to > to ? 'text' : item.value
+    view.dispatch({
+      changes: { from, to, insert },
+      annotations: isolateHistory.of('full'),
+      userEvent: 'input.language',
+    })
+    view.focus()
+  }
+  return (
+    <Combobox.Root<LanguageOption>
+      items={options}
+      value={selected ?? null}
+      onValueChange={choose}
+      open={open}
+      onOpenChange={setOpen}
+      autoHighlight
+      filter={(item, search) => {
+        const query = search.toLowerCase().trim()
+        return item.label.toLowerCase().includes(query) || item.alias.some((a) => a.includes(query))
+      }}
+    >
+      <Combobox.Trigger title="Change language" className="folio-code-language">
+        {selected?.label ?? language} <ChevronDown size={13} />
+      </Combobox.Trigger>
+      <Combobox.Portal>
+        <Combobox.Positioner align="start" sideOffset={4} className="folio-language-layer">
+          <Combobox.Popup className="menu folio-language-popup">
+            <label>
+              <Search size={15} />
+              <Combobox.Input aria-label="Search languages" placeholder="Search languages…" />
+            </label>
+            <Combobox.Empty>No languages found</Combobox.Empty>
+            <Combobox.List>
+              {(item: LanguageOption) => (
+                <Combobox.Item key={item.value} value={item}>
+                  {item.label}
+                  <Combobox.ItemIndicator>
+                    <Check size={14} />
+                  </Combobox.ItemIndicator>
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+            {open && <BackCloses />}
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
+  )
+}
+
+// CodeMirror owns and reuses the DOM. Keep the toolbar alive across edits
+// to the code and resolve its current source position only on interaction.
+export class CodeHeader extends WidgetType {
+  constructor(
+    readonly language: string,
+    readonly onError: EditorProps['onError'],
+    readonly comment: EditorProps['onMediaComment'],
+  ) {
+    super()
+  }
+  override eq(other: CodeHeader) {
+    return other.language === this.language
+  }
+  toDOM(view: EditorView) {
+    const host = document.createElement('span')
+    host.className = 'folio-code-tools'
+    // A click between the controls goes to the code below them.
+    host.onmousedown = (event) => {
+      if (event.target !== host || event.button !== 0) return
+      event.preventDefault()
+      view.dispatch({ selection: { anchor: view.posAtDOM(host) }, userEvent: 'select.pointer' })
+      view.focus()
+    }
+    const menu = document.createElement('span')
+    menu.className = 'folio-code-menu'
+    const discuss = () => {
+      const fence = fenceOf(view, host)
+      if (fence.name === 'FencedCode') this.comment(passage(view.state, fence.from, fence.to), false)
+    }
+    const copy = copyButton('code', () => code(view, host), this.onError)
+    host.append(menu, blockTools('code', { comment: discuss, primary: [copy] }))
+    render(menu, <LanguageMenu view={view} host={host} language={this.language} />)
+    return host
+  }
+  override destroy(host: HTMLElement) {
+    unmount(host.querySelector<HTMLElement>('.folio-code-menu')!)
+  }
+}

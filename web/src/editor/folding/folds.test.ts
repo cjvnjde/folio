@@ -1,0 +1,252 @@
+import { undo } from '@codemirror/commands'
+import { ensureSyntaxTree } from '@codemirror/language'
+import { EditorState, Transaction } from '@codemirror/state'
+import { describe, expect, it } from 'vitest'
+import { collapsed, keysToSave, sectionTags, setOpen, shownSections } from './folds'
+import { formatSelection } from '../typing/format'
+import { formatting } from '../text/presentation'
+import { apply, backspace, del, editorState, show, type } from '../testing/testState'
+
+const editor = (text: string, open: string[] = [], source = false) =>
+  open.reduce((next, title) => set(next, title, true), editorState(text, { source }))
+function set(state: EditorState, title: string, open: boolean) {
+  const line = state.doc.lineAt(state.doc.toString().indexOf(title)).from
+  return state.update({ effects: setOpen.of({ line, open }), userEvent: 'select' }).state
+}
+const hidden = (state: EditorState) => collapsed(state).map(({ from, to }) => state.sliceDoc(from, to))
+const enter = (state: EditorState) => type(state, '\n', 'input')
+const cut = (state: EditorState) => type(state, '', 'delete.selection')
+const move = (state: EditorState, to: number, userEvent = 'select') =>
+  apply(state, { selection: { anchor: to }, userEvent })
+
+const block = (title: string, body: string) => `<details><summary>${title}</summary>\n\n${body}\n\n</details>`
+
+describe('what is remembered on this device', () => {
+  it('is what the user opened or closed', () => {
+    const before = editor('# One\n\na\n\n# Two\n\nb‸')
+    const after = set(before, '# One', false)
+    expect(keysToSave(before, after)).toHaveLength(1)
+    expect(keysToSave(after, set(after, '# One', true))).toEqual([])
+    expect(keysToSave(before, apply(before, { selection: { anchor: 0 } }))).toBeNull()
+  })
+
+  it('includes what changed in a long note before all of it was read', () => {
+    const long = `# One\n\na\n\n# Two\n\n\`\`\`\n${`${'x'.repeat(5000)}\n`.repeat(210)}\`\`\`\n\nb‸`
+    const before = editor(long)
+    const closed = set(before, '# One', false)
+    expect(keysToSave(before, closed)).toBeNull()
+    ensureSyntaxTree(closed, closed.doc.length, 1e9)
+    const read = apply(closed, {})
+    const short = editor('# One\n\na\n\n# Two\n\nb‸')
+    expect(keysToSave(closed, read)).toEqual(keysToSave(short, set(short, '# One', false)))
+  })
+})
+
+describe('headings', () => {
+  const note = '# One\n\na\n\n## Two\n\nb\n\n### Three\n\nc\n\n## Four\n\nd\n\n# Five‸'
+
+  it('hide everything up to the next heading of their level', () => {
+    const state = editor(note)
+    expect(hidden(state)).toEqual([])
+    expect(hidden(set(state, '## Two', false))).toEqual(['\nb\n\n### Three\n\nc\n'])
+    expect(hidden(set(state, '# One', false))).toEqual([
+      '\na\n\n## Two\n\nb\n\n### Three\n\nc\n\n## Four\n\nd\n',
+    ])
+  })
+
+  it('keep the state of the headings inside them', () => {
+    let state = set(set(editor(note), '### Three', false), '## Two', false)
+    expect(hidden(state)).toHaveLength(1)
+    state = set(state, '## Two', true)
+    expect(hidden(state)).toEqual(['\nc\n'])
+  })
+
+  it('have nothing to collapse without text below them', () => {
+    const state = editor('# One\n\n## Two\n\n## Three\n\ntext\n\n#\n\n```\n# code\n```‸')
+    expect(shownSections(state).map(({ section }) => state.sliceDoc(section.line, section.head))).toEqual([
+      '# One',
+      '## Three',
+    ])
+  })
+
+  it('stay collapsed while the note changes around them', () => {
+    let state = set(editor(note), '## Two', false)
+    state = apply(state, { changes: { from: 0, insert: 'New\n\n' }, userEvent: 'input.paste' })
+    state = apply(state, { changes: { from: state.doc.length, insert: '!' }, userEvent: 'input.type' })
+    expect(hidden(state)).toEqual(['\nb\n\n### Three\n\nc\n'])
+  })
+
+  it('open for a caret that is put into them, but not for one passing by', () => {
+    const state = set(editor(note), '## Two', false)
+    const end = note.indexOf('## Two') + 6
+    const passed = move(move(state, end), end + 1)
+    expect(show(passed)).toContain('c\n\n## ‸Four')
+    expect(show(move(passed, passed.selection.main.head - 4))).toContain('## Two‸')
+    expect(hidden(passed)).toHaveLength(1)
+    expect(hidden(move(state, note.indexOf('\nc'), 'select.search'))).toEqual([])
+  })
+
+  it('open when Enter adds a line below them', () => {
+    const state = enter(set(editor('# One‸\n\ntext'), '# One', false))
+    expect(show(state)).toBe('# One\n‸\n\ntext')
+    expect(hidden(state)).toEqual([])
+  })
+
+  it('open for changes by the assistant, not for those from another device', () => {
+    const state = set(editor(note), '## Two', false)
+    const changes = { from: note.indexOf('\nc') + 1, insert: 'x' }
+    expect(hidden(apply(state, { changes, userEvent: 'input.ai' }))).toEqual([])
+    expect(hidden(apply(state, { changes, annotations: Transaction.remote.of(true) }))).toHaveLength(1)
+  })
+
+  it('show their text again once they are gone', () => {
+    const state = set(editor('‸## One\n‸text\n\n## Two\n\nmore'), '## One', false)
+    expect(hidden(cut(state))).toEqual([])
+  })
+
+  it('are never collapsed in Source', () => {
+    expect(shownSections(editor(note, [], true))).toEqual([])
+  })
+})
+
+describe('collapsible blocks', () => {
+  it('start collapsed, unless the Markdown says otherwise', () => {
+    expect(hidden(editor(`${block('A', 'text')}\n‸`))).toEqual(['\ntext\n\n</details>'])
+    expect(hidden(editor(`${block('A', 'text').replace('<details>', '<details open>')}\n‸`))).toEqual([])
+  })
+
+  it('format their text once they open', () => {
+    const drawn = (state: EditorState) => {
+      let found = 0
+      state.facet(formatting)!.hidden.between(0, state.doc.length, (from, to) => {
+        if (state.sliceDoc(from, to) === '**') found++
+      })
+      return found
+    }
+    const state = editor(`${block('A', '**text**')}\n‸`)
+    expect(drawn(state)).toBe(0)
+    expect(drawn(set(state, '<details>', true))).toBe(2)
+  })
+
+  it('read the usual ways to write them', () => {
+    const titles = (text: string) => {
+      const state = editor(text + '\n‸')
+      return shownSections(state).map(({ section }) => state.sliceDoc(section.details!.title, section.head))
+    }
+    expect(titles('<details>\n<summary>A</summary>\n\ntext\n</details>')).toEqual(['A'])
+    expect(titles('<details>\n  <summary><b>A</b></summary>\n\ntext\n\n</details>')).toEqual(['A'])
+    expect(titles(`${block('A', 'x')}\n${block('B', 'y')}`)).toEqual(['A', 'B'])
+    expect(titles(block('A', block('B', 'x')))).toEqual(['A'])
+  })
+
+  it('leave other HTML alone', () => {
+    for (const text of [
+      '<details><summary>A</summary>\ntext\n</details>',
+      '<details><summary>A</summary>\n\ntext',
+      '<div>\n\ntext\n\n</div>',
+      '```\n<details><summary>A</summary>\n\n</details>\n```',
+    ]) {
+      const state = editor(text + '\n\n‸')
+      expect(shownSections(state)).toEqual([])
+      expect(sectionTags(state).size).toBe(0)
+    }
+  })
+
+  it('end the sections of the headings inside them', () => {
+    const state = editor(`# One\n\n${block('A', '# In\n\ntext')}\n\nafter\n\n# Two‸`, ['<details>'])
+    expect(hidden(set(state, '# In', false))).toEqual(['\ntext'])
+    expect(hidden(set(state, '# One', false))).toEqual([`\n${block('A', '# In\n\ntext')}\n\nafter\n`])
+  })
+
+  it('go on from the title to the text with Enter', () => {
+    const state = enter(editor(block('Ti‸tle', '')))
+    expect(show(state)).toBe(block('Ti', '‸tle'))
+    expect(hidden(state)).toEqual([])
+    expect(show(enter(editor(block('Title‸', 'text'))))).toBe(block('Title', '‸\ntext'))
+  })
+
+  it('make room above them with Enter at the start of the title', () => {
+    expect(show(enter(editor(block('‸Title', 'text'))))).toBe('\n' + block('‸Title', 'text'))
+    expect(show(enter(editor('‸' + block('Title', 'text'))))).toBe('\n' + block('‸Title', 'text'))
+    expect(show(type(editor('‸' + block('Title', 'text')), 'a'))).toBe(block('a‸Title', 'text'))
+  })
+
+  it('keep a title on one line of plain text', () => {
+    expect(show(type(editor(block('a‸', 'x')), '<'))).toBe(block('a&lt;‸', 'x'))
+    expect(show(type(editor(block('a‸', 'x')), 'b\nc', 'input.paste'))).toBe(block('ab c‸', 'x'))
+    expect(show(type(editor(block('a‸', 'x')), '*'))).toBe(block('a*‸', 'x'))
+    const bold = editor(block('‸a‸', 'x'))
+    expect(apply(bold, formatSelection(bold, 'bold')).doc.eq(bold.doc)).toBe(true)
+    expect(apply(bold, formatSelection(bold, 'h1')).doc.eq(bold.doc)).toBe(true)
+  })
+
+  it('turn into plain text with Backspace at the start of the title', () => {
+    const state = editor(`up\n\n${block('‸A', 'text')}\n\ndown`)
+    const plain = backspace(state)
+    expect(show(plain)).toBe('up\n\n‸A\n\ntext\n\ndown')
+    undo({ state: plain, dispatch: (tr) => expect(tr.state.doc.eq(state.doc)).toBe(true) })
+    expect(show(backspace(editor(`up\n\n${block('‸', '')}\n\ndown`)))).toBe('up\n\n‸\n\ndown')
+  })
+
+  it('keep their tags when text next to them is deleted', () => {
+    const note = `up\n\n${block('A', 'text')}\n\ndown`
+    const at = (before: string, open = true) =>
+      editor(note.replace(before, before + '‸'), open ? ['<details>'] : [])
+    expect(show(backspace(at('</summary>\n\n')))).toBe(note.replace('A', 'A‸'))
+    expect(show(del(at('>A')))).toBe(note.replace('A', 'A‸'))
+    expect(show(del(at('text')))).toBe(note.replace('text', 'text‸'))
+    expect(show(backspace(at('</details>\n')))).toBe(note.replace('text', 'text‸'))
+    expect(show(backspace(at('</details>\n', false)))).toBe(note.replace('A', 'A‸'))
+  })
+
+  it('lose all of their tags when a deletion takes some of them', () => {
+    expect(show(cut(editor(`u‸p\n\n${block('Ti‸tle', 'text')}\n\ndown`)))).toBe('u‸tle\n\ntext\n\ndown')
+    expect(show(cut(editor(`${block('A', 'te‸xt')}\n\ndo‸wn`, ['<details>'])))).toBe('A\n\nte‸wn')
+    expect(show(cut(editor(`up\n‸\n${block('A', 'text')}\n‸\ndown`)))).toBe('up\n‸\ndown')
+  })
+
+  it('stay whole when a selection only reaches their edge', () => {
+    const text = block('A', 'text')
+    expect(show(cut(editor(`‸up\n\n<details><summary>‸${text.slice(18)}`)))).toBe(`‸${text}`)
+    expect(show(cut(editor(`u‸p\n‸${text}`)))).toBe(`u‸\n${text}`)
+    expect(show(type(editor(`u‸p\n‸${text}`), 'x'))).toBe(`ux‸\n${text}`)
+    const note = `${text}\n\ndown`
+    const broken = cut(editor(note.replace('A</', 'A‸</').replace('\n\ndown', '\n‸\ndown')))
+    expect(broken.doc.toString()).toBe(note)
+    // The caret can't end up in the closing tag either.
+    const state = editor(note.replace('down', '‸down'), ['<details>'])
+    expect(show(backspace(state))).toBe(note.replace('text', 'text‸'))
+  })
+
+  it('let the caret pass over their hidden tags', () => {
+    const note = `up\n\n${block('A', 'text')}\n\ndown`
+    const title = note.indexOf('A</'),
+      body = note.indexOf('text'),
+      below = note.indexOf('\n\ndown') + 1
+    const step = (from: number, to: number, open: boolean) => {
+      const state = editor(note + '‸', open ? ['<details>'] : [])
+      return move(move(state, from), to).selection.main.head
+    }
+    expect(step(title + 1, title + 2, true)).toBe(body)
+    expect(step(body, body - 1, true)).toBe(title + 1)
+    expect(step(body + 4, body + 5, true)).toBe(below)
+    // End stays on the title.
+    expect(step(title, title + 11, true)).toBe(title + 1)
+    expect(step(title + 1, title + 2, false)).toBe(below)
+    expect(step(below, below - 1, false)).toBe(title + 1)
+  })
+
+  it('pass the caret from code at their end', () => {
+    const note = block('A', '```\ncode\n```')
+    const end = note.indexOf('code') + 4
+    const step = (text: string) => move(move(editor(text, ['<details>']), end), end + 1).selection.main.head
+    expect(step(`${note}\n‸`)).toBe(note.length + 1)
+    expect(step(`${note}‸`)).toBe(end)
+  })
+
+  it('keeps text below a block out of it when a selection goes', () => {
+    const one = block('One', 'text')
+    expect(show(cut(editor(`${one}\n‸\nab‸cd`)))).toBe(`${one}\n\n‸cd`)
+    expect(show(type(editor(`${one}\n‸\nab‸cd`), 'x'))).toBe(`${one}\n\nx‸cd`)
+  })
+})

@@ -1,7 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import type { EditorState, TransactionSpec } from '@codemirror/state'
 import { bodyStart } from '../markdown/properties'
-import { buffer, BufferText } from './buffer'
+import { buffer, BufferText } from './text/buffer'
 
 // A caret in the YAML header would reveal it and write into it, so a note
 // opens with the caret on its first line of text.

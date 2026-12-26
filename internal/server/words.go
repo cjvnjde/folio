@@ -13,7 +13,7 @@ import (
 // runs in the browser, see web/src/spelling.
 type words struct{ db *sql.DB }
 
-// longestWord is in characters. The browser doesn't check longer ones (web/src/editor/spelling.ts).
+// longestWord is in characters. The browser doesn't check longer ones (web/src/editor/marks/spelling.ts).
 const longestWord = 60
 
 func newWords(db *sql.DB) (words, error) {

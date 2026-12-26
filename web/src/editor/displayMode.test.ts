@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
-import { settled } from './testNote'
-import { openEditor } from './testMount'
+import { settled } from './testing/testNote'
+import { openEditor } from './testing/testMount'
 
 const file = (path: string, revision = 1): Entry => ({
   kind: path.endsWith('.md') ? 'note' : 'asset',

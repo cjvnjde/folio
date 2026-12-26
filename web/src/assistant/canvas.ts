@@ -1,6 +1,6 @@
 import { fetchAsset, type CanvasCall, type CanvasEdit, type CanvasResult, type Entry } from '../api'
-import { openBoard } from '../editor/whiteboard'
-import type { Pictures } from '../editor/whiteboardAnswer'
+import { openBoard } from '../editor/whiteboard/whiteboard'
+import type { Pictures } from '../editor/whiteboard/whiteboardAnswer'
 import { LoadError } from '../lib/lazyPart'
 import type { Vault } from '../sync/types'
 import { imagePath } from '../vault/fileTypes'
@@ -13,9 +13,9 @@ import { basename, dirname } from '../vault/paths'
 async function load() {
   try {
     const [scenes, answers, { emptyCanvas }] = await Promise.all([
-      import('../editor/whiteboardScene'),
-      import('../editor/whiteboardAnswer'),
-      import('../editor/insertCanvas'),
+      import('../editor/whiteboard/whiteboardScene'),
+      import('../editor/whiteboard/whiteboardAnswer'),
+      import('../editor/whiteboard/insertCanvas'),
     ])
     return { ...scenes, ...answers, emptyCanvas }
   } catch (error) {

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Check, Download, SquarePen } from 'lucide-react'
 import type { Activity, Picture } from '../api'
-import { saveAsset } from '../editor/asset'
-import { zoom } from '../editor/lightbox'
+import { saveAsset } from '../editor/media/asset'
+import { zoom } from '../editor/media/lightbox'
 import { errorMessage } from '../lib/errors'
 import { attachmentLinks } from '../vault/attachments'
 import { basename } from '../vault/paths'
 import type { AssistantProps } from './types'
-import '../editor/blockTools.css'
+import '../editor/parts/blockTools.css'
 
 interface Props {
   options: AssistantProps

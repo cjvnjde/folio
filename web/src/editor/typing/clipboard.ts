@@ -1,0 +1,165 @@
+import type { ChangeDesc, EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import TurndownService from 'turndown'
+import { enclosing, isRaw } from '../../markdown/nodes'
+import { shortcutLetter } from '../../ui/shortcuts'
+import { placeMedia } from './input'
+import { treeTo } from '../text/syntax'
+import { serializeTable, setCell } from '../tables/tableModel'
+import type { EditorProps } from '../types'
+
+const markdown = new TurndownService({
+  headingStyle: 'atx',
+  codeBlockStyle: 'fenced',
+  bulletListMarker: '-',
+  emDelimiter: '*',
+})
+markdown.addRule('strike', { filter: ['del', 's'], replacement: (content) => `~~${content}~~` })
+markdown.addRule('underline', { filter: 'u', replacement: (content) => `<u>${content}</u>` })
+// What each cell of a table became, until its table is written.
+const cellText = new WeakMap<Node, string>()
+markdown.addRule('cell', {
+  filter: ['th', 'td'],
+  replacement(content, cell) {
+    cellText.set(cell, content)
+    return `\n\n${content}\n\n`
+  },
+})
+// Markdown has no table without a header, so the first row is one.
+markdown.addRule('table', {
+  filter: 'table',
+  replacement(content, node) {
+    const table = node as HTMLTableElement
+    const width = Math.max(0, ...Array.from(table.rows, (row) => row.cells.length))
+    // One cell is text that was copied out of a table. A table in a table is the layout of a page.
+    if (table.rows.length * width < 2 || table.querySelector('table')) return content
+    const rows = Array.from(table.rows, (row) => {
+      const cells = Array<string>(width).fill('')
+      for (const [column, cell] of Array.from(row.cells).entries())
+        setCell(cells, column, (cellText.get(cell) ?? '').trim().replace(/\s*\n\s*/g, '\n'))
+      return cells
+    })
+    return `\n\n${serializeTable({ rows, rules: Array<string>(width).fill('---'), indent: '' })}\n\n`
+  },
+})
+
+export function asMarkdown(html: string) {
+  // Use an inert template, never a live DOM or a detached document that can
+  // start remote requests. Turndown only sees cleaned, inert elements.
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const root = template.content
+  if (root.querySelector('.cm-content,.cm-line')) return ''
+  root
+    .querySelectorAll('head,style,script,iframe,form,object,embed,svg,link,meta,template')
+    .forEach((el) => el.remove())
+  // A code editor copies its lines in one box that keeps their spaces. As Markdown they
+  // would lose the indentation and get a backslash before every "_" and "*".
+  const [box] = root.children
+  if (root.children.length === 1 && box instanceof HTMLElement && box.style.whiteSpace === 'pre') return ''
+  // Google Docs puts everything it copies in a <b> that isn't bold.
+  for (const el of root.querySelectorAll<HTMLElement>('b,strong'))
+    if (/^(?:normal|400)$/.test(el.style.fontWeight)) el.replaceWith(...el.childNodes)
+  for (const el of root.querySelectorAll('*')) {
+    for (const attr of [...el.attributes]) {
+      const key = attr.name
+      if (key === 'alt' || key === 'title') continue
+      // The language of code, and the first number of a list.
+      if ((key === 'class' && el.tagName === 'CODE') || (key === 'start' && el.tagName === 'OL')) continue
+      if (
+        (key === 'href' || key === 'src') &&
+        !/^(?!(?:https?|mailto):)[a-z][\w+.\-]*:|^\/\/|[\u0000-\u001f]/i.test(attr.value.trim())
+      )
+        continue
+      el.removeAttribute(key)
+    }
+    if (el.tagName === 'IMG' && !el.hasAttribute('src')) el.replaceWith(el.getAttribute('alt') ?? '')
+  }
+  return markdown.turndown(root)
+}
+
+/** Whether a copied page says nothing: it is only the picture that came with it. */
+function wordless(html: string) {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  template.content.querySelectorAll('head,title,style,script,template').forEach((el) => el.remove())
+  return !template.content.textContent?.trim()
+}
+
+/** Whether text at a position is taken as written, as in code, a formula or the properties. */
+export function takenAsWritten(state: EditorState, pos: number) {
+  const tree = treeTo(state, pos)
+  return ([-1, 1] as const).every((side) => enclosing(tree.resolveInner(pos, side), isRaw))
+}
+
+export function clipboard(props: () => EditorProps) {
+  const uploads = new Set<{ from: number; to: number }>()
+  async function upload(view: EditorView, files: File[], from: number, to = from) {
+    const span = { from, to }
+    uploads.add(span)
+    try {
+      const insert = await props().onFiles(files)
+      if (!insert || !view.dom.isConnected) return
+      const follow = view.hasFocus && view.state.selection.main.head === span.to
+      const placed = placeMedia(view.state, span.from, span.to, insert)
+      view.dispatch({
+        changes: placed.changes,
+        userEvent: 'input.upload',
+        selection: follow ? { anchor: placed.anchor } : undefined,
+        scrollIntoView: follow,
+      })
+    } catch (error) {
+      props().onError(error instanceof Error ? error.message : 'Could not upload files')
+    } finally {
+      uploads.delete(span)
+    }
+  }
+  function remap(changes: ChangeDesc) {
+    for (const span of uploads) {
+      const changed = changes.touchesRange(span.from, span.to)
+      span.to = changes.mapPos(span.to, 1)
+      span.from = changed ? span.to : changes.mapPos(span.from, -1)
+    }
+  }
+  let plainPaste = false
+  const extension = [
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged && uploads.size) remap(update.changes)
+    }),
+    EditorView.domEventHandlers({
+      keydown(event) {
+        plainPaste = event.shiftKey && (event.ctrlKey || event.metaKey) && shortcutLetter(event) === 'v'
+      },
+      keyup() {
+        plainPaste = false
+      },
+      paste(event, view) {
+        const data = event.clipboardData
+        if (!data) return false
+        const { from, to } = view.state.selection.main
+        const html = data.getData('text/html')
+        // A spreadsheet or a text program copies a picture of what is selected along with
+        // its text. Then the text is what was meant.
+        if (data.files.length && (!html || wordless(html))) {
+          void upload(view, Array.from(data.files), from, to)
+          return true
+        }
+        // Markdown made of a web page would show its marks and backslashes in code.
+        if (plainPaste || takenAsWritten(view.state, from)) return false
+        let insert = data.getData('text/markdown')
+        if (!insert) {
+          if (!html || html.length > 500_000) return false
+          insert = asMarkdown(html)
+        }
+        if (!insert) return false
+        view.dispatch({
+          ...view.state.replaceSelection(insert),
+          userEvent: 'input.paste',
+          scrollIntoView: true,
+        })
+        return true
+      },
+    }),
+  ]
+  return { extension, upload }
+}

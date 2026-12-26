@@ -1,5 +1,5 @@
 import type { Thread } from '../api'
-import { isImageReference, isVideoReference } from '../editor/imageReference'
+import { isImageReference, isVideoReference } from '../editor/media/imageReference'
 
 /** A short name for the passage a comment is on. */
 export function threadCaption({ quote, visible }: Thread) {

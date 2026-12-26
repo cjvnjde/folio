@@ -4,7 +4,7 @@ import type { Vault } from '../sync/types'
 import type { Patch, SourceRange } from '../markdown/passages'
 import type { SpellChecker } from '../spelling/spellChecker'
 import type { VoiceNotes } from '../voice/voiceNotes'
-import type { CalloutType } from './callouts'
+import type { CalloutType } from './marks/callouts'
 
 export type Format =
   | 'bold'

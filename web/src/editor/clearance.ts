@@ -1,5 +1,5 @@
 import { EditorView, tooltips, ViewPlugin } from '@codemirror/view'
-import { barSpace } from './pageSize'
+import { barSpace } from './parts/pageSize'
 
 // Between a menu and the sides of the page.
 const SIDE = 8

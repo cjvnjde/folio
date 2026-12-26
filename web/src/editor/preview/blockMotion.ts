@@ -1,0 +1,118 @@
+import { syntaxTree } from '@codemirror/language'
+import { EditorSelection, type EditorState } from '@codemirror/state'
+import type { EditorView, KeyBinding } from '@codemirror/view'
+import { fenceAt } from '../typing/edges'
+import { collapsed } from '../folding/folds'
+import { galleryAt, stepPicture } from '../media/gallery'
+import type { Drawn } from './previewRanges'
+import { revealBlock } from '../text/reveal'
+import { Rendered } from './widgets'
+
+// The arrow keys around blocks that are drawn in place of their Markdown. The
+// caret would otherwise jump over them, or stop where nobody can see it.
+
+type Preview = Pick<Drawn, 'ranges' | 'hidden'> & { ime: boolean }
+
+const isMedia = (widget: unknown): widget is Rendered =>
+  widget instanceof Rendered && widget.block && /^(?:embed|gallery|html)$/.test(widget.kind)
+
+function moveCaret(view: EditorView, selection: ReturnType<EditorView['moveVertically']>) {
+  view.dispatch({ selection, userEvent: 'select', scrollIntoView: true })
+  return true
+}
+
+export function blockMotion(preview: (state: EditorState) => Preview): KeyBinding[] {
+  // Goes to the picture beside this one in its gallery.
+  function step(view: EditorView, forward: boolean) {
+    const { hidden, ime } = preview(view.state)
+    const selection = hidden && !ime ? stepPicture(view.state, forward) : null
+    if (!selection) return false
+    // Like a click on the picture. Selected text would bring up the text tools.
+    view.dispatch({ selection, userEvent: selection.main.empty ? 'select' : 'media', scrollIntoView: true })
+    return true
+  }
+
+  // Formatted pictures are one row: the caret stops at their near edge, where
+  // it is drawn, and the next press leaves them. Returns nothing when the caret
+  // isn't on a picture.
+  function leavePicture(view: EditorView, down: boolean) {
+    const { selection, doc } = view.state
+    const { main } = selection
+    const line = doc.lineAt(main.head)
+    // From a selected picture of a gallery, leave the whole gallery.
+    const head = main.empty ? main.head : down ? line.to : line.from
+    let leave: number | undefined
+    preview(view.state).ranges.between(line.from, line.to, (from, to, { spec }) => {
+      if (isMedia(spec.widget) && from === line.from && to === line.to && (head === from || head === to))
+        leave = down ? to : from
+    })
+    if (leave === undefined) return
+    const target = view.moveVertically(EditorSelection.cursor(leave), down)
+    return target.head === leave ? false : moveCaret(view, target)
+  }
+
+  // Passes over hidden code fences and keeps the column.
+  function passFences(view: EditorView, down: boolean) {
+    const { state } = view
+    let target = view.moveVertically(state.selection.main, down)
+    if (!fenceAt(state, target.head)) return false
+    for (let i = 0; i < 4 && fenceAt(state, target.head); i++) target = view.moveVertically(target, down)
+    // At the end of the note there may be nothing to move on to. The
+    // blockEdges filter then finds the nearest place for the caret.
+    return moveCaret(view, target)
+  }
+
+  // Goes to the near edge of the block on the next line, or into its Markdown.
+  function enter(view: EditorView, down: boolean) {
+    const { selection, doc } = view.state
+    const { ranges, hidden } = preview(view.state)
+    const line = doc.lineAt(selection.main.head)
+    const boundary = down ? line.to : line.from
+    let next = boundary + (down ? 1 : -1)
+    // The row below collapsed text is the next one.
+    if (down) for (const { from, to } of collapsed(view.state)) if (from === next) next = to + 1
+    if (next < 0 || next > doc.length) return false
+    let anchor: number | undefined,
+      reveal = false
+    ranges.between(next, next, (from, to, { spec: { widget } }) => {
+      if (!(widget instanceof Rendered) || !widget.block || from >= to || (down ? from : to) !== next) return
+      if (hidden && isMedia(widget)) anchor = down ? from : to
+      else if (!hidden || widget.kind === 'mermaid') {
+        anchor = widget.sourceEdge(doc, from + widget.lead, down)
+        reveal = !!hidden
+      }
+    })
+    // Let CodeMirror handle wrapped lines until the last visual row.
+    if (anchor === undefined || view.moveToLineBoundary(selection.main, down, true).head !== boundary)
+      return false
+    view.dispatch({
+      selection: { anchor },
+      effects: reveal ? revealBlock.of(anchor) : undefined,
+      userEvent: 'select',
+      scrollIntoView: true,
+    })
+    return true
+  }
+
+  function vertical(view: EditorView, down: boolean) {
+    const { selection, doc } = view.state
+    const { ime, hidden } = preview(view.state)
+    const { main } = selection
+    if (ime || selection.ranges.length !== 1) return false
+    if (!hidden) return main.empty && enter(view, down)
+    const picture =
+      !main.empty &&
+      galleryAt(syntaxTree(view.state), doc, main.from)?.some(
+        (one) => one.from === main.from && one.to === main.to,
+      )
+    if (!main.empty && !picture) return false
+    return leavePicture(view, down) ?? (passFences(view, down) || enter(view, down))
+  }
+
+  return [
+    { key: 'ArrowDown', run: (view) => vertical(view, true) },
+    { key: 'ArrowUp', run: (view) => vertical(view, false) },
+    { key: 'ArrowRight', run: (view) => step(view, true) },
+    { key: 'ArrowLeft', run: (view) => step(view, false) },
+  ]
+}

@@ -14,8 +14,8 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | AI, MCP and Git on the server | `internal/ai/`, `internal/bridge/` for agents that connect to Folio, `internal/mcpclient/` for MCP servers that the assistant uses, `internal/backup/` |
 | Requests from the browser to the server | `web/src/api/` |
 | Offline cache, pending edits and sync | `web/src/sync/` |
-| Markdown editor and live preview | `web/src/editor/` |
-| File tree, search and the assistant | `web/src/navigation/`, `web/src/assistant/` |
+| Markdown editor and live preview | `web/src/editor/`, with a [folder for each topic](contributing/architecture.md#inside-the-editor) |
+| File tree and search; the list of chats; the assistant | `web/src/navigation/`; `web/src/chats/`; `web/src/assistant/` |
 | Layout, page navigation and startup of the web app | `web/src/app/`, `web/src/main.tsx` |
 | User docs, their pictures and the website | `docs/`, `scripts/screenshots/`, `site/` |
 

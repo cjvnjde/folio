@@ -2,7 +2,7 @@ import { history, historyField, isolateHistory } from '@codemirror/commands'
 import { StateEffect, EditorState, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import type { Patch } from '../markdown/passages'
-import { buffer, BufferText, exact, Snapshots } from './buffer'
+import { buffer, BufferText, exact, Snapshots } from './text/buffer'
 import { markdownSupport } from '../markdown/grammar'
 
 type Page = {

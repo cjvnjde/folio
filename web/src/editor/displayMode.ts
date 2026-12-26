@@ -1,11 +1,11 @@
 import { Compartment, type StateEffect } from '@codemirror/state'
 import { EditorView, lineNumbers, placeholder } from '@codemirror/view'
 import type { Entry } from '../api'
-import { invisibles } from './invisibles'
-import { redraw } from './reveal'
-import { otherSpellCheck, spellCheck } from './spelling'
+import { invisibles } from './preview/invisibles'
+import { redraw } from './text/reveal'
+import { otherSpellCheck, spellCheck } from './marks/spelling'
 import type { EditorProps } from './types'
-import { showsNotes } from './widgets'
+import { showsNotes } from './preview/widgets'
 
 // What the user can switch while a note is open.
 const mode = new Compartment(),

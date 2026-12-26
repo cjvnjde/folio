@@ -1,6 +1,6 @@
 import type { Document } from '../api'
-import { rememberPicture } from '../editor/picture'
-import { videoFileSize } from '../editor/video'
+import { rememberPicture } from '../editor/media/picture'
+import { videoFileSize } from '../editor/media/video'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'

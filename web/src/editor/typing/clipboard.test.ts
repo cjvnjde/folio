@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { markdownSupport } from '../../markdown/grammar'
+import { asMarkdown, clipboard, takenAsWritten } from './clipboard'
+import { editorState } from '../testing/testState'
+import type { EditorProps } from '../types'
+
+describe('pasted HTML', () => {
+  it('is not all bold when it comes from Google Docs', () => {
+    const wrap = (html: string) =>
+      `<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1">${html}</b>`
+    expect(asMarkdown(wrap('<p>One</p><p>Two <b>three</b></p>'))).toBe('One\n\nTwo **three**')
+    expect(asMarkdown(wrap('<h1>Title</h1><ul><li>a</li></ul>'))).toBe('# Title\n\n-   a')
+  })
+  it('keeps the language of code and the first number of a list', () => {
+    expect(asMarkdown('<pre><code class="hljs language-js">let a\n</code></pre>')).toBe('```js\nlet a\n```')
+    expect(asMarkdown('<ol start="3"><li>c</li><li>d</li></ol>')).toBe('3.  c\n4.  d')
+  })
+  it('keeps web links and pictures, but no scripts, styles or local files', () => {
+    const html =
+      '<style>p {}</style><p onclick="a()"><a href="https://example.org">web</a> <a href="javascript:a()">code</a> ' +
+      '<img src="file:///a.png" alt="local"></p><script>a()</script>'
+    expect(asMarkdown(html)).toBe('[web](https://example.org) code local')
+  })
+  it('comes from the editor as the Markdown it already is', () => {
+    expect(asMarkdown('<div class="cm-line">**a**</div>')).toBe('')
+  })
+  it('stays plain text when it is code from an editor, with its indentation', () => {
+    const line = (text: string) => `<div><span style="color: #569cd6;">${text}</span></div>`
+    const html =
+      `<meta charset='utf-8'><div style="font-family: Menlo, monospace;white-space: pre;">` +
+      `${line('function a_b() {')}${line('    return c_d * 2')}${line('}')}</div>`
+    expect(asMarkdown(html)).toBe('')
+    // Many pages wrap their lines this way, and their text is no code.
+    expect(asMarkdown('<span style="white-space: pre-wrap">One <b>two</b></span>')).toBe('One **two**')
+  })
+})
+
+describe('a pasted table', () => {
+  const table = (...rows: string[][]) =>
+    `<table>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</table>`
+  it('is a table, with its first row as the header', () => {
+    expect(asMarkdown(table(['name', 'price'], ['Tea', '2.5']))).toBe(
+      '| name | price |\n| --- | --- |\n| Tea | 2.5 |',
+    )
+    const html =
+      '<table><thead><tr><th>name</th><th>price</th></tr></thead><tbody><tr><td>Tea</td><td>2.5</td></tr></tbody></table>'
+    expect(asMarkdown(html)).toBe('| name | price |\n| --- | --- |\n| Tea | 2.5 |')
+    expect(asMarkdown(`<p>Before</p>${table(['a', 'b'])}<p>After</p>`)).toBe(
+      'Before\n\n| a | b |\n| --- | --- |\n\nAfter',
+    )
+  })
+  it('keeps the lines of a cell, a "|" in it and what the cell marks', () => {
+    expect(asMarkdown(table(['a|b', '<b>c</b>'], ['one<br>two', '<p>three</p><p>four</p>']))).toBe(
+      '| a\\|b | **c** |\n| --- | --- |\n| one<br>two | three<br>four |',
+    )
+  })
+  it('has as many cells in every row', () => {
+    expect(asMarkdown(table(['a', 'b', 'c'], ['d'], ['', 'e']))).toBe(
+      '| a | b | c |\n| --- | --- | --- |\n| d |  |  |\n|  | e |  |',
+    )
+  })
+  it('is text when it has one cell, which is what copying a cell gives', () => {
+    expect(asMarkdown(table(['Tea']))).toBe('Tea')
+  })
+  it('is no table when it is the layout of a page, with a table in it', () => {
+    expect(asMarkdown(table([table(['a', 'b']), 'c']))).toBe('| a | b |\n| --- | --- |\n\nc')
+  })
+  it('is read from what a spreadsheet copies', () => {
+    const html =
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta name=ProgId content=Excel.Sheet>' +
+      '<style><!--td {padding:0px; mso-number-format:General;}--></style></head><body>' +
+      '<table border=0 cellpadding=0 cellspacing=0 width=174><col width=87 span=2><!--StartFragment-->' +
+      '<tr height=21><td height=21 width=87>name</td><td width=87>price</td></tr>' +
+      '<tr height=21><td height=21>Tea</td><td align=right>2.5</td></tr><!--EndFragment--></table></body></html>'
+    expect(asMarkdown(html)).toBe('| name | price |\n| --- | --- |\n| Tea | 2.5 |')
+  })
+})
+
+describe('a clipboard with a file', () => {
+  const picture = new File(['png'], 'image.png', { type: 'image/png' })
+  function paste(types: Record<string, string>, files: File[], doc = '', caret = 0) {
+    const onFiles = vi.fn(async () => '![image](assets/image.png)')
+    const props = { onFiles, onError: vi.fn() } as unknown as EditorProps
+    const view = new EditorView({
+      parent: document.body,
+      state: EditorState.create({
+        doc,
+        selection: { anchor: caret },
+        extensions: [markdownSupport, clipboard(() => props).extension],
+      }),
+    })
+    onTestFinished(() => view.destroy())
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files, getData: (type: string) => types[type] ?? '' },
+    })
+    view.contentDOM.dispatchEvent(event)
+    return { text: () => view.state.doc.toString(), onFiles }
+  }
+  const cells = '<table><tr><td>name</td><td>price</td></tr><tr><td>Tea</td><td>2.5</td></tr></table>'
+
+  it('pastes the cells of a spreadsheet, which copies a picture of them too', () => {
+    const { text, onFiles } = paste({ 'text/html': cells, 'text/plain': 'name\tprice\nTea\t2.5' }, [picture])
+    expect(text()).toBe('| name | price |\n| --- | --- |\n| Tea | 2.5 |')
+    expect(onFiles).not.toHaveBeenCalled()
+  })
+  it('pastes the text of a document that comes with a picture of it', () => {
+    const { text, onFiles } = paste({ 'text/html': '<style>p {}</style><p>Some <b>words</b></p>' }, [picture])
+    expect(text()).toBe('Some **words**')
+    expect(onFiles).not.toHaveBeenCalled()
+  })
+  it('pastes such cells as they are into code', () => {
+    const types = { 'text/html': cells, 'text/plain': 'name\tprice' }
+    const { text, onFiles } = paste(types, [picture], '```\n\n```', 4)
+    expect(text()).toBe('```\nname\tprice\n```')
+    expect(onFiles).not.toHaveBeenCalled()
+  })
+  it('uploads a picture that was copied from a page, which says nothing but where it is', async () => {
+    const html = '<meta charset="utf-8"><style>img {}</style><img src="https://example.org/image.png" alt="">'
+    const { text, onFiles } = paste({ 'text/html': html }, [picture])
+    expect(onFiles).toHaveBeenCalledWith([picture])
+    await vi.waitFor(() => expect(text()).toBe('![image](assets/image.png)'))
+  })
+  it('uploads a file that was copied with its name', () => {
+    const file = new File(['pdf'], 'paper.pdf', { type: 'application/pdf' })
+    const { onFiles } = paste({ 'text/plain': 'paper.pdf' }, [file])
+    expect(onFiles).toHaveBeenCalledWith([file])
+  })
+})
+
+describe('a place where text is taken as written', () => {
+  it.each([
+    ['```js\nlet a‸\n```', true],
+    ['```\n‸\n```', true],
+    ['---\ntitle: A‸\n---\n\nText', true],
+    ['Some `co‸de` here', true],
+    ['$$\nx‸\n$$', true],
+    ['Text‸ and more', false],
+    ['Some `code`‸ here', false],
+    ['‸', false],
+  ])('%s', (marked, written) => {
+    const state = editorState(marked)
+    expect(takenAsWritten(state, state.selection.main.from)).toBe(written)
+  })
+})

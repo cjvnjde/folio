@@ -192,7 +192,7 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 }
 
 // appPolicy is the Content-Security-Policy of the app's own pages.
-// Video players and oEmbed addresses of other sites: see web/src/editor/hosted.ts.
+// Video players and oEmbed addresses of other sites: see web/src/editor/media/hosted.ts.
 func appPolicy(origin string) string {
 	return `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob: https: http:; font-src 'self' data:; connect-src 'self' blob: https://www.youtube.com/oembed https://vimeo.com/api/oembed.json; manifest-src 'self'; frame-src ` + origin + `/embed.html https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
 }

@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, type ComponentProps } from 'react'
 import type { Entry } from '../api'
-import { previewAsset } from '../editor/asset'
+import { previewAsset } from '../editor/media/asset'
 import type { Vault } from '../sync/types'
 import { textLook } from '../vault/fileTypes'
 import type { VoiceNotes } from '../voice/voiceNotes'

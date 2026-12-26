@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
-import * as tools from '../editor/drawing'
+import * as tools from '../editor/drawing/drawing'
 import type { AssistantProps } from './types'
 import { commentImage, drawOn } from './images'
-import { imageTarget, isImageReference, isVideoReference } from '../editor/imageReference'
+import { imageTarget, isImageReference, isVideoReference } from '../editor/media/imageReference'
 
-vi.mock('../editor/drawing', () => ({ openPicture: vi.fn(), change: vi.fn(), renderPicture: vi.fn() }))
+vi.mock('../editor/drawing/drawing', () => ({
+  openPicture: vi.fn(),
+  change: vi.fn(),
+  renderPicture: vi.fn(),
+}))
 
 const asset: Entry = {
   id: 'pic',

@@ -1,5 +1,5 @@
 import type { EditorView } from '@codemirror/view'
-import { buffer } from './buffer'
+import { buffer } from './text/buffer'
 
 // The visible part of a block that is taller than the page.
 function blockRect(view: EditorView, element: Element) {

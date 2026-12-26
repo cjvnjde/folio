@@ -1,6 +1,6 @@
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { buffer, BufferText } from './buffer'
+import { buffer, BufferText } from './text/buffer'
 import { caretAtOpen, newFirstLine } from './firstLine'
 
 function open(text: string) {

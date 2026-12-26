@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import '../editor/testDom'
+import '../editor/testing/testDom'
 import { act } from 'react'
 import { EditorView } from '@codemirror/view'
 import { beforeEach, expect, it, vi } from 'vitest'

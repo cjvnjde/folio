@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import type { Entry } from '../api'
-import { saveAsset } from '../editor/asset'
-import { TableFile } from '../editor/tableFile'
-import { readText } from '../editor/textFile'
+import { saveAsset } from '../editor/media/asset'
+import { TableFile } from '../editor/files/tableFile'
+import { readText } from '../editor/files/textFile'
 import { errorMessage } from '../lib/errors'
 import { lazyPart } from '../lib/lazyPart'
 import { fileSize } from '../lib/text'
@@ -12,8 +12,8 @@ import { notify } from '../ui/Toasts'
 import { textLook } from '../vault/fileTypes'
 import { basename } from '../vault/paths'
 
-const FileTable = lazyPart(() => import('../editor/FileTable').then((part) => part.FileTable))
-const FileText = lazyPart(() => import('../editor/FileText').then((part) => part.FileText))
+const FileTable = lazyPart(() => import('../editor/files/FileTable').then((part) => part.FileTable))
+const FileText = lazyPart(() => import('../editor/files/FileText').then((part) => part.FileText))
 
 function TablePage({ entry, vault }: { entry: Entry; vault: Vault }) {
   const { id, path, hash } = entry

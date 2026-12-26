@@ -1,0 +1,786 @@
+import { isolateHistory } from '@codemirror/commands'
+import {
+  EditorSelection,
+  EditorState,
+  findClusterBreak,
+  StateEffect,
+  StateField,
+  Transaction,
+  type ChangeSpec,
+  type Line,
+  type TransactionSpec,
+} from '@codemirror/state'
+import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
+import type { SyntaxNode } from '@lezer/common'
+import type { Span } from '../text/textChanges'
+import type { Format } from '../types'
+import { mediaLine } from '../../markdown/grammar'
+import { enclosing, isOwnBlock, isRaw, isTextBlock } from '../../markdown/nodes'
+import { calloutTitleAt } from '../marks/callouts'
+import { pastPrefix } from './edges'
+import { sectionTags, titleAt } from '../folding/folds'
+import { belowHeader } from './headerEdges'
+import { editLink, linkActions, linkEditor, linkTools } from '../marks/linkEditor'
+import { markStart } from './listMark'
+import { keys } from '../../ui/shortcuts'
+import './formatting.css'
+import { drawnHeader, formatting, type InlineSpan } from '../text/presentation'
+import { treeTo } from '../text/syntax'
+import { ownMarkup, singleChange } from '../text/transactions'
+
+const blocks = {
+  text: '',
+  h1: '# ',
+  h2: '## ',
+  h3: '### ',
+  bullet: '- ',
+  number: '1. ',
+  task: '- [ ] ',
+  quote: '> ',
+}
+const spans = {
+  bold: ['StrongEmphasis', '**'],
+  italic: ['Emphasis', '*'],
+  underline: ['Underline', '<u>', '</u>'],
+  strike: ['Strikethrough', '~~'],
+  code: ['InlineCode', '`'],
+  link: ['Link', '[', '](https://)'],
+}
+type Style = Exclude<keyof typeof spans, 'link'>
+interface Pending {
+  styles: Style[]
+  // Markdown can't end an emphasis span in whitespace. Keep the gap outside
+  // until the next word, then move the closing delimiter past that word.
+  resume?: { from: number; to: number }
+}
+const prepare = StateEffect.define<Pending>()
+const pending = StateField.define<Pending | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(prepare)) return effect.value
+    return tr.docChanged || tr.selection ? null : value
+  },
+})
+
+// Whether text typed next gets the styles chosen with an empty selection.
+export function stylePending(state: EditorState) {
+  return !!state.field(pending, false)?.styles.length
+}
+
+// What marks the kind of block that a line is.
+interface Prefix {
+  // Task, number, bullet, or the bare marker of a heading or quote ('#', '>'), '' for text.
+  existing: string
+  // The marker as it is written, and where it starts in the line.
+  written: string
+  at: number
+}
+
+function linePrefix(text: string): Prefix {
+  const prefix =
+    /^([ \t]*)(?:#{1,6}[ \t]+|>[ \t]*(?:\[![\w-]+\][ \t]*)?|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
+      text,
+    )!
+  const written = prefix[0].slice(prefix[1].length)
+  const current = written.trimEnd()
+  const existing = /\[[ xX]?\]$/.test(current)
+    ? 'task'
+    : /^\d+[.)]$/.test(current)
+      ? 'number'
+      : /^[-+*]$/.test(current)
+        ? 'bullet'
+        : current.startsWith('>')
+          ? '>'
+          : current
+  return { existing, written, at: prefix[1].length }
+}
+
+// A selected line, and the block with a syntax of its own that it is a part of.
+interface Row {
+  line: Line
+  block: SyntaxNode | null
+}
+
+const hasOwnLines = (name: string) => isOwnBlock(name) || name === 'Frontmatter' || name === 'HorizontalRule'
+
+// The selected lines that can change what they are. A marker inside code, a table or the
+// tags of a collapsible block would break them. Only a quote can hold such a block, and
+// only all of it. Blank lines between others are no blocks of their own.
+function selectedLines(state: EditorState, quotes = false) {
+  const { doc, selection } = state
+  const { main } = selection
+  // What a caret in the hidden properties adds goes below them, see headerEdges.ts.
+  const below = belowHeader(state)
+  const { from, to } = below === null ? main : { from: below, to: below }
+  const first = doc.lineAt(from),
+    last = doc.lineAt(Math.max(from, to - 1))
+  const tree = treeTo(state, last.to)
+  const quotable = ({ name, from, to }: SyntaxNode) =>
+    quotes && name !== 'Frontmatter' && !sectionTags(state).has(from) && first.from <= from && to <= last.to
+  // The note can end with them.
+  const ends = ({ name }: SyntaxNode) => main.empty && name === 'Frontmatter' && state.facet(drawnHeader) > 0
+  const all: Row[] = []
+  for (let { number } = first; number <= last.number; number++) {
+    const line = doc.line(number)
+    const end = line.from + line.text.trimEnd().length
+    const block = enclosing(tree.resolveInner(end, -1), hasOwnLines)
+    if (!block || ends(block)) all.push({ line, block: null })
+    else if (quotable(block)) all.push({ line, block })
+  }
+  const text = all.filter(({ line }) => /\S/.test(line.text))
+  return { all, text: text.length ? text : all }
+}
+
+export type TextBlock = keyof typeof blocks
+const kinds = Object.entries(blocks) as [TextBlock, string][]
+
+// The block type the selected lines share, or null when they differ or use
+// a type the text menu doesn't offer, such as a fourth level heading.
+export function currentBlock(state: EditorState): TextBlock | null {
+  let found: TextBlock | null = null
+  for (const { line } of selectedLines(state).text) {
+    const { existing } = linePrefix(line.text)
+    const kind = kinds.find(([kind, marker]) => existing === kind || existing === marker.trimEnd())?.[0]
+    if (!kind || (found && kind !== found)) return null
+    found = kind
+  }
+  return found
+}
+
+const isCalloutTitle = (state: EditorState, { to }: Line) =>
+  !!state.facet(formatting) && !!calloutTitleAt(state, to)
+
+// The prefix of a line in a block with a syntax of its own: a quote around it, or nothing.
+// The spaces at its start can be part of the code.
+function ownPrefix({ doc }: EditorState, text: string, block: SyntaxNode): Prefix {
+  const [, indent, quote] = /^([ \t]*)(>[ \t]?)?/.exec(text)!
+  if (quote && enclosing(block, (name) => name === 'Blockquote'))
+    return { existing: '>', written: quote, at: indent.length }
+  const column = block.from - doc.lineAt(block.from).from
+  return { existing: '', written: '', at: Math.min(column, indent.length) }
+}
+
+function blockFormat(state: EditorState, kind: keyof typeof blocks): TransactionSpec {
+  const { all, text } = selectedLines(state, kind === 'quote' || kind === 'text')
+  const own = new Set(text)
+  const edits = []
+  let toggle = kind !== 'text'
+  let n = 1
+  // A blank line would end a quote.
+  for (const row of kind === 'quote' ? all : text) {
+    const { line, block } = row
+    // The title of a callout is no text block of its own.
+    if (all.length === 1 && isCalloutTitle(state, line)) continue
+    const { existing, written, at } = block ? ownPrefix(state, line.text, block) : linePrefix(line.text)
+    if (own.has(row) && existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
+    const isQuote = kind === 'quote' && existing === '>'
+    const insert = isQuote ? written : kind === 'number' ? `${n++}. ` : blocks[kind]
+    const from = line.from + at
+    edits.push({ from, to: from + written.length, insert })
+  }
+  if (toggle) for (const edit of edits) edit.insert = ''
+  const changes = state.changes(edits)
+  return { changes, selection: state.selection.map(changes, 1) }
+}
+
+// The selected text without the markup that Live Preview hides at its edges.
+function selectedText(state: EditorState) {
+  const live = state.facet(formatting)
+  let { from, to } = state.selection.main
+  if (live && from !== to) {
+    // A selection dragged from the left edge of a heading or task can
+    // include the concealed prefix. Apply the style to its content only.
+    for (
+      let next = edge(live.hidden, from, true);
+      next?.guard === 'prefix' && next.to <= to;
+      next = edge(live.hidden, from, true)
+    )
+      from = next.to
+    // If the browser included just one invisible delimiter, keep it with
+    // its partner outside the selection rather than creating crossed spans.
+    for (
+      let next = edge(live.hidden, from, true);
+      next && next.guard !== 'prefix' && next.guard.from === from && to <= next.guard.end;
+      next = edge(live.hidden, from, true)
+    )
+      from = next.to
+    for (
+      let prev = edge(live.hidden, to, false);
+      prev && prev.guard !== 'prefix' && prev.guard.to === to && from >= prev.guard.start;
+      prev = edge(live.hidden, to, false)
+    )
+      to = prev.from
+  }
+  return { from, to }
+}
+
+// What comes before the text of a block: the marker of a heading or a to-do, the type of a
+// callout or the number of a footnote.
+const marker = /^(?:#{1,6}[ \t]+|\[(?:[ xX]?|![\w-]+)\](?:[ \t]+|$)|\[\^[^\s[\]]+\]:[ \t]*)/
+
+// Marks can't cross each other, as in "**a [b** c](d)", or start inside a wiki link or
+// code. A text that reaches into something like that takes in all of it.
+function whole(block: SyntaxNode, own: string, { from, to }: Span): Span {
+  for (let node = block.childAfter(from); node && node.from < to; node = node.nextSibling) {
+    if (from <= node.from && node.to <= to) continue
+    const { name, firstChild, lastChild } = node
+    const marked = firstChild && lastChild && (name === own || !isRaw(name))
+    if (marked && firstChild.to <= from && to <= lastChild.from) return whole(node, own, { from, to })
+    from = Math.min(from, node.from)
+    to = Math.max(to, node.to)
+  }
+  return { from, to }
+}
+
+// The selected text of each block, without the space around it. Styles and links end
+// with their block, so each block gets its own.
+function selectedTexts(state: EditorState, kind: keyof typeof spans = 'code'): Span[] {
+  const { from, to } = selectedText(state)
+  const texts: Span[] = []
+  const add = (block: SyntaxNode | null, from: number, to: number) => {
+    const text = state.sliceDoc(from, to)
+    if (!text.trim()) return
+    const trimmed = {
+      from: from + text.length - text.trimStart().length,
+      to: to - text.length + text.trimEnd().length,
+    }
+    texts.push(block ? whole(block, spans[kind][0], trimmed) : trimmed)
+  }
+  let blocks = 0
+  treeTo(state, to).iterate({
+    from,
+    to,
+    enter({ node }) {
+      if (!isTextBlock(node.name)) return
+      const text = state.sliceDoc(node.from, node.to)
+      const { lastChild } = node
+      // The line below a heading, or the "#" after it.
+      const end = lastChild?.name === 'HeaderMark' && lastChild.from > node.from ? lastChild.from : node.to
+      blocks++
+      if (!mediaLine.test(text))
+        add(node, Math.max(from, node.from + (marker.exec(text)?.[0].length ?? 0)), Math.min(to, end))
+      return false
+    },
+  })
+  if (blocks) return texts
+  // Text in one cell of a table, or some of the text of code. Around a whole block, or over the
+  // lines of a table, marks would only break it.
+  add(null, from, to)
+  return texts.flatMap(({ from, to }) => {
+    const node = treeTo(state, to).resolveInner(from, 1)
+    const cell = enclosing(node, (name) => name === 'TableCell')
+    if (cell && to <= cell.to) return whole(cell, spans[kind][0], { from, to })
+    const block = enclosing(node, hasOwnLines)
+    const inside =
+      !block || (block.from < from && to < block.to && !/^(?:Table|Frontmatter)$/.test(block.name))
+    return inside ? { from, to } : []
+  })
+}
+
+function stylesOf(state: EditorState, { from, to }: Span) {
+  const live = state.facet(formatting)
+  const found = new Set<string>()
+  if (live?.links.some((l) => l.from <= from && to <= l.to)) found.add('Link')
+  for (let node: SyntaxNode | null = treeTo(state, to).resolve(from, 1); node; node = node.parent) {
+    const { name, firstChild, lastChild } = node
+    if (
+      firstChild &&
+      lastChild &&
+      (live || from <= firstChild.to) &&
+      to <= node.to &&
+      (live || lastChild.from <= to)
+    )
+      found.add(name)
+  }
+  return found
+}
+
+// The styles a button would take off the selected text again.
+export function activeFormats(state: EditorState): Format[] {
+  const found = selectedTexts(state).map((text) => stylesOf(state, text))
+  if (!found.length) return []
+  return (Object.keys(spans) as (keyof typeof spans)[]).filter((kind) =>
+    found.every((names) => names.has(spans[kind][0])),
+  )
+}
+
+function inlineFormat(state: EditorState, kind: keyof typeof spans): TransactionSpec {
+  const live = state.facet(formatting)
+  const { main } = state.selection
+  // The title of a collapsible block is HTML, which has no Markdown styles.
+  if (titleAt(state, main.from) || titleAt(state, main.to)) return {}
+  const texts = selectedTexts(state, kind)
+  if (live && !texts.length && !main.empty) return {}
+  if (kind === 'link' && live) return { effects: editLink.of(linkTools(state, live, texts)) }
+  if (texts.length < 2) return textFormat(state, kind, texts[0] ?? selectedText(state))
+  const without = texts.filter((text) => !stylesOf(state, text).has(spans[kind][0]))
+  const changes = state.changes(
+    (without.length ? without : texts).map((text) => textFormat(state, kind, text).changes ?? []),
+  )
+  const [{ from }] = texts,
+    { to } = texts.at(-1)!
+  return { changes, selection: EditorSelection.single(changes.mapPos(from, 1), changes.mapPos(to, -1)) }
+}
+
+function textFormat(state: EditorState, kind: keyof typeof spans, { from, to }: Span): TransactionSpec {
+  const { doc } = state,
+    live = state.facet(formatting)
+  let [name, left, right = left] = spans[kind]
+  const text = doc.sliceString(from, to)
+  // Look at syntax, not adjacent asterisks: italic inside bold is not already italic.
+  for (let node = treeTo(state, to).resolve(from, 1); ;) {
+    if (node.name === name && node.firstChild && node.lastChild) {
+      const a = node.firstChild.to,
+        b = node.lastChild.from
+      if (live && from < to) {
+        // Nested markup at either edge belongs to the selection when all
+        // of its visible text was selected.
+        while (from > a && to < b) {
+          const opening = edge(live.hidden, from, false)?.guard
+          if (!opening || opening === 'prefix' || opening.start !== from || opening.end !== to) break
+          from = opening.from
+          to = opening.to
+        }
+      }
+      if (kind === 'link' && to <= node.to) {
+        const url = node.getChild('URL')
+        if (url) return { selection: EditorSelection.single(url.from, url.to) }
+      } else if (from === to && live && a <= from && from <= b) {
+        if (from === b) return { selection: { anchor: node.to } }
+        return {
+          changes: [
+            { from: node.from, to: a },
+            { from: b, to: node.to },
+          ],
+          selection: { anchor: from - (a - node.from) },
+        }
+      } else if (node.from <= from && from <= a && b <= to && to <= node.to) {
+        return {
+          changes: [
+            { from: node.from, to: a },
+            { from: b, to: node.to },
+          ],
+          selection: EditorSelection.single(node.from, node.from + b - a),
+        }
+      } else if (live && a <= from && to <= b) {
+        // Split a run around the selected words, keeping separating spaces
+        // outside the delimiters so the remaining spans still parse.
+        const before = doc.sliceString(a, from),
+          after = doc.sliceString(to, b)
+        const open = doc.sliceString(node.from, a),
+          close = doc.sliceString(b, node.to)
+        const start = before.trimEnd().length,
+          end = after.trimStart().length
+        const changes = state.changes([
+          start ? { from: a + start, insert: close } : { from: node.from, to: a },
+          end ? { from: b - end, insert: open } : { from: b, to: node.to },
+        ])
+        return { changes, selection: EditorSelection.single(changes.mapPos(from, 1), changes.mapPos(to, -1)) }
+      }
+    }
+    if (!node.parent) break
+    node = node.parent
+  }
+  if (live && from === to && kind !== 'link') {
+    const styles = state.field(pending)?.styles ?? []
+    return {
+      effects: prepare.of({
+        styles: styles.includes(kind) ? styles.filter((s) => s !== kind) : [...styles, kind],
+      }),
+    }
+  }
+  if (kind === 'code' && text.includes('`')) {
+    let width = 1
+    for (const run of text.matchAll(/`+/g)) width = Math.max(width, run[0].length + 1)
+    const delimiter = '`'.repeat(width)
+    left = delimiter + ' '
+    right = ' ' + delimiter
+  }
+  const start = from + left.length,
+    end = to + left.length
+  return {
+    changes: [
+      { from, insert: left },
+      { from: to, insert: right },
+    ],
+    selection:
+      kind === 'link' && from !== to
+        ? EditorSelection.single(end + 2, end + right.length - 1)
+        : EditorSelection.single(start, end),
+  }
+}
+
+export function formatSelection(state: EditorState, kind: Format): TransactionSpec {
+  return {
+    ...(kind in blocks
+      ? blockFormat(state, kind as keyof typeof blocks)
+      : inlineFormat(state, kind as keyof typeof spans)),
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input.format',
+    scrollIntoView: true,
+  }
+}
+
+interface Edge {
+  from: number
+  to: number
+  guard: InlineSpan | 'prefix'
+}
+
+function edge(hidden: DecorationSet, pos: number, forward: boolean) {
+  let result: Edge | undefined
+  hidden.between(pos, pos, (from, to, value) => {
+    if (value.spec.guard && (forward ? from : to) === pos) result = { from, to, guard: value.spec.guard }
+  })
+  return result
+}
+
+// Where text goes to be outside the formats that end, or start, right at pos.
+export function outside(hidden: DecorationSet, pos: number, forward: boolean) {
+  for (;;) {
+    const next = edge(hidden, pos, forward)
+    if (!next || next.guard === 'prefix' || next.guard[forward ? 'end' : 'start'] !== pos) return pos
+    pos = forward ? next.to : next.from
+  }
+}
+
+// The formats around pos, from the inside out.
+function formatsAround(state: EditorState, hidden: DecorationSet, pos: number) {
+  const found = new Map<number, InlineSpan>()
+  for (let node: SyntaxNode | null = treeTo(state, pos).resolveInner(pos); node; node = node.parent) {
+    const guard = edge(hidden, node.from, true)?.guard
+    if (guard && guard !== 'prefix' && guard.start < pos && pos < guard.end) found.set(guard.from, guard)
+  }
+  return [...found.values()]
+}
+
+// Enter at the edge of a format starts the new line outside it. In the middle it
+// ends the format and starts it again: the lines can be blocks of their own, and
+// no format goes on from one block to the next.
+function breakLine(tr: Transaction, hidden: DecorationSet): TransactionSpec | null {
+  const { startState: state } = tr,
+    { doc } = state,
+    { head } = state.selection.main
+  const end = outside(hidden, head, true)
+  const pos = end === head ? outside(hidden, head, false) : end
+  const around = formatsAround(state, hidden, pos)
+  if (pos === head && !around.length) return null
+  // Marks beside a space would no longer be marks.
+  let from = pos,
+    to = pos
+  while (around.length && /[ \t]/.test(doc.sliceString(from - 1, from))) from--
+  while (/[ \t]/.test(doc.sliceString(to, to + 1))) to++
+  const close = around.map((span) => doc.sliceString(span.end, span.to)).join('')
+  const open = around.map((span) => doc.sliceString(span.from, span.start)).reverse()
+  let anchor = -1
+  const changes: ChangeSpec[] = []
+  tr.changes.iterChanges((a, b, _c, _d, text) => {
+    const insert = text.toString()
+    if (anchor < 0 && a <= head && head <= b && insert.startsWith('\n')) {
+      changes.push({ from, to, insert: close + insert + open.join('') })
+      anchor = from + close.length + insert.length + open.join('').length
+    } else changes.push({ from: a, to: b, insert: text })
+  })
+  if (anchor < 0) return null
+  const userEvent = tr.annotation(Transaction.userEvent)
+  return { changes, selection: { anchor }, effects: tr.effects, userEvent, scrollIntoView: tr.scrollIntoView }
+}
+
+// Where the visible text behind the mark of a list item starts, inside the formats that
+// start there too.
+function textBehind(hidden: DecorationSet, mark: number) {
+  let pos = mark
+  for (let next = edge(hidden, pos, true); next; next = edge(hidden, pos, true)) pos = next.to
+  return pos
+}
+
+// Whether the caret goes back from the start of a list item's text to the front of its
+// mark. From anywhere else it goes to the text first.
+function leavesText(state: EditorState, hidden: DecorationSet, target: number) {
+  const { head } = state.selection.main
+  const mark = markStart(state, state.doc.lineAt(target))
+  return mark === target && head >= mark && head <= textBehind(hidden, mark)
+}
+
+// Skip invisible boundaries and one visible grapheme on a single keypress. The caret
+// also stops in front of the mark of a list item on its way back.
+// Keep the outside stop at a line edge, so typing can leave a styled run.
+function move(view: EditorView, right: boolean, extend: boolean) {
+  const { state } = view,
+    live = state.facet(formatting),
+    { main } = state.selection
+  if (!live || state.selection.ranges.length !== 1 || (!extend && !main.empty)) return false
+  const forward = (view.textDirectionAt(main.head) === Direction.LTR) === right
+  let pos = main.head
+  let prefix = false
+  for (let next = edge(live.hidden, pos, forward); next; next = edge(live.hidden, pos, forward)) {
+    prefix ||= next.guard === 'prefix'
+    pos = forward ? next.to : next.from
+  }
+  if (pos === main.head) return false
+  const line = state.doc.lineAt(pos)
+  const boundary = forward ? line.to : line.from
+  const mark = prefix && !extend ? markStart(state, line) : undefined
+  if (mark !== undefined && (forward ? mark === main.head : mark < main.head))
+    pos = forward ? pastPrefix(state, mark) : mark
+  else if (pos !== boundary || prefix) pos = view.moveByChar(EditorSelection.cursor(pos), forward).head
+  view.dispatch({
+    selection: { anchor: extend ? main.anchor : pos, head: pos },
+    userEvent: 'select',
+    scrollIntoView: true,
+  })
+  return true
+}
+
+// A step of one word back from the start of an item's text stops in front of its mark too.
+function wordLeft(view: EditorView) {
+  const live = view.state.facet(formatting),
+    { head, empty } = view.state.selection.main
+  const mark = markStart(view.state, view.state.doc.lineAt(head))
+  if (!live || !empty || mark === undefined || head <= mark || head > textBehind(live.hidden, mark))
+    return false
+  return view.textDirectionAt(head) === Direction.LTR && move(view, false, false)
+}
+
+// A collapsed delimiter is not a character. Backspace after a link should
+// erase the last letter of its label, not its entire destination.
+function deletion(state: EditorState, hidden: DecorationSet, forward: boolean) {
+  const { doc } = state
+  let pos = state.selection.main.head
+  const first = edge(hidden, pos, forward)
+  if (!first) return
+  let next: Edge | undefined = first
+  while (next && next.guard !== 'prefix') {
+    pos = forward ? next.to : next.from
+    next = edge(hidden, pos, forward)
+  }
+  if (next) {
+    const start = pos
+    while (next?.guard === 'prefix') {
+      pos = forward ? next.to : next.from
+      next = edge(hidden, pos, forward)
+    }
+    return { from: Math.min(start, pos), to: Math.max(start, pos) }
+  }
+  const line = doc.lineAt(pos)
+  const other = line.from + findClusterBreak(line.text, pos - line.from, forward, true)
+  if (other !== pos) return { from: Math.min(pos, other), to: Math.max(pos, other) }
+  if (first.guard !== 'prefix') return { unwrap: first.guard }
+}
+
+function input(tr: Transaction): TransactionSpec {
+  const state = tr.startState,
+    live = state.facet(formatting)
+  if (!live || state.selection.ranges.length !== 1 || tr.annotation(Transaction.remote)) return tr
+  if (!live.hidden.size && !state.field(pending)?.styles.length) return tr
+  const { hidden } = live,
+    sel = state.selection.main
+  if (!tr.docChanged) {
+    // A click or Home can land on the invisible side of a leading marker.
+    if (!tr.selection?.main.empty || !tr.isUserEvent('select')) return tr
+    let pos = tr.selection.main.head
+    if (!tr.isUserEvent('select.pointer') && leavesText(state, hidden, pos)) return tr
+    for (let next = edge(hidden, pos, true); next?.guard === 'prefix'; next = edge(hidden, pos, true))
+      pos = next.to
+    if (pos === tr.selection.main.head) return tr
+    return {
+      selection: { anchor: pos },
+      userEvent: tr.annotation(Transaction.userEvent),
+      scrollIntoView: tr.scrollIntoView,
+    }
+  }
+  const event = tr.annotation(Transaction.userEvent)
+  if (!tr.isUserEvent('delete') && event !== 'input.type' && event !== 'input.paste' && event !== 'input')
+    return tr
+  if (event === 'input' && sel.empty) {
+    const broken = breakLine(tr, hidden)
+    if (broken) return broken
+  }
+  const change = singleChange(tr)
+  if (!change) return tr
+  let { from, to } = change
+  const { insert } = change
+  const originalFrom = from,
+    originalTo = to
+  const spec = { userEvent: event, scrollIntoView: tr.scrollIntoView, effects: tr.effects }
+  if (from === to && sel.empty) {
+    for (let next = edge(hidden, from, true); next?.guard === 'prefix'; next = edge(hidden, from, true))
+      from = to = next.to
+    const waiting = state.field(pending)
+    if (waiting?.styles.length && !insert.includes('\n')) {
+      if (!insert.trim())
+        return { ...spec, changes: tr.changes, selection: tr.selection, effects: prepare.of(waiting) }
+      let left = '',
+        right = ''
+      if (waiting.resume) {
+        from = waiting.resume.from
+        left = state.sliceDoc(waiting.resume.to, to)
+        right = state.sliceDoc(from, waiting.resume.to)
+      } else {
+        for (const kind of waiting.styles) {
+          const [, open, close = open] = spans[kind]
+          left += open
+          right = close + right
+        }
+      }
+      const body = insert.trimEnd(),
+        end = from + left.length + body.length
+      return {
+        ...spec,
+        changes: { from, to, insert: left + body + right + insert.slice(body.length) },
+        selection: { anchor: insert === body ? end : from + left.length + insert.length + right.length },
+      }
+    }
+    if (!insert.trim()) {
+      let pos = from
+      const styles: Style[] = []
+      for (
+        let next = edge(hidden, pos, true);
+        next && next.guard !== 'prefix' && next.guard.end === pos;
+        next = edge(hidden, pos, true)
+      ) {
+        const delimiter = state.sliceDoc(next.guard.from, next.guard.start)
+        const kind = (Object.keys(spans) as (keyof typeof spans)[]).find((k) => spans[k][1] === delimiter)
+        if (kind && kind !== 'link') styles.unshift(kind)
+        pos = next.to
+      }
+      if (pos !== from)
+        return {
+          ...spec,
+          changes: { from: pos, insert },
+          selection: { anchor: pos + insert.length },
+          effects:
+            styles.length && !insert.includes('\n')
+              ? prepare.of({ styles, resume: { from, to: pos } })
+              : tr.effects,
+        }
+      // "** bold**" isn't bold: a space at the start goes before the marks.
+      pos = outside(hidden, from, false)
+      if (pos !== from)
+        return { ...spec, changes: { from: pos, insert }, selection: { anchor: from + insert.length } }
+    }
+    if (from !== originalFrom)
+      return { ...spec, changes: { from, insert }, selection: { anchor: from + insert.length } }
+    return tr
+  }
+  if (!insert && sel.empty && (event === 'delete.backward' || event === 'delete.forward')) {
+    const range = deletion(state, hidden, event === 'delete.forward')
+    if (range?.unwrap) {
+      const { from, start, end, to } = range.unwrap
+      return {
+        ...spec,
+        changes: [
+          { from, to: start },
+          { from: end, to },
+        ],
+        selection: { anchor: from },
+      }
+    }
+    if (range) ({ from, to } = range)
+  }
+  // Preserve both halves of spans partially crossed by a selection, and
+  // remove both halves when deleting their final visible character.
+  let before = '',
+    after = ''
+  hidden.between(from, to, (a, b, value) => {
+    const span: Edge['guard'] | undefined = value.spec.guard
+    if (!span || span === 'prefix' || from >= span.to || to <= span.from) return
+    if (from <= span.start && to >= span.end) {
+      if (insert && from >= span.from && to <= span.to) {
+        from = span.start
+        to = span.end
+      } else {
+        from = Math.min(from, span.from)
+        to = Math.max(to, span.to)
+      }
+    } else if (a === span.from && from < b && to >= b) {
+      from = Math.min(from, a)
+      after += state.sliceDoc(a, b)
+    } else if (b === span.to && to > a && from <= a) {
+      to = Math.max(to, b)
+      before += state.sliceDoc(a, b)
+    } else if (!insert && to === span.end && /[ \t]/.test(state.sliceDoc(from - 1, from))) {
+      // Deleting the final word must not leave invalid `**one **` markup.
+      const body = state.sliceDoc(span.start, from)
+      const space = body.slice(body.trimEnd().length)
+      from -= space.length
+      to = span.to
+      before += state.sliceDoc(span.end, to) + space
+    } else if (!insert && from === span.start && /[ \t]/.test(state.sliceDoc(to, to + 1))) {
+      const body = state.sliceDoc(to, span.end)
+      const space = body.slice(0, body.length - body.trimStart().length)
+      from = span.from
+      to += space.length
+      after += space + state.sliceDoc(from, span.start)
+    }
+  })
+  if (!insert && !before && !after) {
+    for (;;) {
+      const outer = edge(hidden, from, false)?.guard
+      if (!outer || outer === 'prefix' || outer.start !== from || outer.end !== to) break
+      from = outer.from
+      to = outer.to
+    }
+  }
+  if (from === originalFrom && to === originalTo && !before && !after) return tr
+  return {
+    ...spec,
+    changes: { from, to, insert: before + insert + after },
+    selection: { anchor: from + before.length + insert.length },
+    annotations: ownMarkup.of({ before: before.length, after: after.length }),
+  }
+}
+
+const shortcuts: Record<string, Format> = {
+  'Mod-b': 'bold',
+  'Mod-i': 'italic',
+  'Mod-u': 'underline',
+  'Mod-Shift-x': 'strike',
+  'Mod-`': 'code',
+  'Mod-k': 'link',
+  'Mod-Alt-0': 'text',
+  'Mod-Alt-1': 'h1',
+  'Mod-Alt-2': 'h2',
+  'Mod-Alt-3': 'h3',
+  'Mod-Shift-7': 'number',
+  'Mod-Shift-8': 'bullet',
+  'Mod-Shift-9': 'task',
+  'Mod-Shift-.': 'quote',
+}
+
+/** The name of a format with its shortcut, for tooltips. */
+export function formatTitle(kind: Format, label: string) {
+  const shortcut = Object.keys(shortcuts).find((key) => shortcuts[key] === kind)
+  return shortcut ? `${label} (${keys(shortcut)})` : label
+}
+
+export const formatKeys = [
+  pending,
+  linkEditor,
+  showTooltip.compute([formatting, linkEditor, 'selection'], (state) => {
+    const live = state.facet(formatting)
+    if (!live) return null
+    const editing = state.field(linkEditor)
+    if (editing) return editing
+    const { head, empty } = state.selection.main
+    if (!empty || !live.focused) return null
+    const link = live.links.find((l) => l.from <= head && head <= l.to)
+    return link ? linkActions(state, live, link) : null
+  }),
+  EditorState.transactionFilter.of(input),
+  keymap.of([
+    { key: 'ArrowLeft', run: (v) => move(v, false, false), shift: (v) => move(v, false, true) },
+    { key: 'ArrowRight', run: (v) => move(v, true, false), shift: (v) => move(v, true, true) },
+    { key: 'Ctrl-ArrowLeft', mac: 'Alt-ArrowLeft', run: wordLeft },
+  ]),
+  keymap.of(
+    Object.entries(shortcuts).map(([key, kind]) => ({
+      key,
+      run(view) {
+        if (view.state.readOnly || (kind === 'link' && view.state.selection.main.empty)) return false
+        view.dispatch(formatSelection(view.state, kind))
+        return true
+      },
+    })),
+  ),
+]

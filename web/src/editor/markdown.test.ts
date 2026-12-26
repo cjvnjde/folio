@@ -3,12 +3,12 @@ import type { Entry } from '../api'
 import type { EditorProps } from './types'
 import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
-import { currentBlock, formatSelection } from './format'
-import { continueMarkdown } from './enter'
+import { currentBlock, formatSelection } from './typing/format'
+import { continueMarkdown } from './typing/enter'
 import { dragLink, wikiTarget } from '../vault/links'
-import { fileSuggestions, noteMentions } from './completions'
+import { fileSuggestions, noteMentions } from './marks/completions'
 import { markdownSupport } from '../markdown/grammar'
-import { placeMedia } from './input'
+import { placeMedia } from './typing/input'
 
 // These ranges determine which characters may turn into interactive widgets.
 function spans(text: string) {

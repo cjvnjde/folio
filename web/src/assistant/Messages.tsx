@@ -1,7 +1,7 @@
 import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { AnswerEdits, ChatMessage, Passage, Source } from '../api'
-import { zoom } from '../editor/lightbox'
+import { zoom } from '../editor/media/lightbox'
 import { matches } from '../markdown/passages'
 import { RememberedLines } from '../memory/RememberedLines'
 import { TaskCards } from '../tasks/TaskCards'

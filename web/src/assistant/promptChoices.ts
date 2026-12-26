@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { AIConfig, Entry, ServerInfo } from '../api'
-import { rank } from '../editor/slash'
+import { rank } from '../editor/insert/slash'
 import type { SourceRange } from '../markdown/passages'
 import { matchFiles } from '../vault/fileSearch'
 import { dirname } from '../vault/paths'

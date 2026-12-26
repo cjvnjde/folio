@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view'
-import { buffer } from './buffer'
+import { buffer } from './text/buffer'
 
 // Panels that follow the reading position, such as the outline.
 const readers = new WeakMap<EditorView, Set<() => void>>()

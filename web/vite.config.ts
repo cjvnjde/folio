@@ -191,7 +191,7 @@ export default defineConfig({
   // Long enough for a busy machine: the limit is for tests that hang, not for slow ones.
   test: {
     testTimeout: 30_000,
-    setupFiles: ['src/testWaiting.ts', 'src/editor/testParser.ts'],
+    setupFiles: ['src/testWaiting.ts', 'src/editor/testing/testParser.ts'],
     // Node has a localStorage too, which only warns that it is not set up.
     execArgv: ['--no-experimental-webstorage'],
   },

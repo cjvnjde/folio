@@ -3,7 +3,7 @@ import { act, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getHistory, type Entry, type Revision } from '../api'
 import type { Vault } from '../sync/types'
-import { renderFile } from '../editor/fileVersion'
+import { renderFile } from '../editor/files/fileVersion'
 import { render } from '../ui/testing'
 import { Versions } from './Versions'
 
@@ -12,10 +12,10 @@ vi.mock('../api', async (original) => ({
   getHistory: vi.fn(),
 }))
 // How an old version is drawn has tests of its own.
-vi.mock('../editor/render', () => ({ renderVersion: () => () => {} }))
+vi.mock('../editor/render/render', () => ({ renderVersion: () => () => {} }))
 // jsdom has no modal windows.
 vi.mock('../ui/Modal', () => ({ Modal: ({ children }: { children: ReactNode }) => children }))
-vi.mock('../editor/fileVersion', () => ({ renderFile: vi.fn(() => () => {}) }))
+vi.mock('../editor/files/fileVersion', () => ({ renderFile: vi.fn(() => () => {}) }))
 
 const at = '2026-12-24T10:00:00Z'
 const note: Entry = { id: 'n', path: 'Plan.md', kind: 'note', revision: 1, size: 1, hash: 'h' }

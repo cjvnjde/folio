@@ -18,8 +18,8 @@ import {
 } from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, it, vi } from 'vitest'
-import { findQuery } from './FindPanel'
-import { openEditor } from './testMount'
+import { findQuery } from './parts/FindPanel'
+import { openEditor } from './testing/testMount'
 
 const type = (text: string) => (view: EditorView) =>
   view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input.type' })

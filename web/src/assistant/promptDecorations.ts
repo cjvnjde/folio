@@ -2,7 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState, type Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from '@codemirror/view'
 import type { Passage, ServerInfo } from '../api'
-import { BlankWidget } from '../editor/blanks'
+import { BlankWidget } from '../editor/insert/blanks'
 import { blankAt } from '../markdown/blank'
 
 // How the Markdown of an unsent prompt looks in its field.

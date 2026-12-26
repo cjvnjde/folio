@@ -1,9 +1,9 @@
 import { useLayoutEffect, useState } from 'react'
 import type { SelectionRange } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { formatSelection } from '../editor/format'
-import { FormatButtons } from '../editor/FormatButtons'
-import { TextMenu } from '../editor/TextMenu'
+import { formatSelection } from '../editor/typing/format'
+import { FormatButtons } from '../editor/typing/FormatButtons'
+import { TextMenu } from '../editor/insert/TextMenu'
 import type { Format } from '../editor/types'
 
 /** Styles for the selected text of a prompt, floating beside it. */

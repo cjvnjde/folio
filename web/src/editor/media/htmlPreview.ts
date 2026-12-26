@@ -1,0 +1,101 @@
+import { htmlLimit } from '../../markdown/htmlLimit'
+import { home } from '../../vault/address'
+import './htmlPreview.css'
+
+// Parse the wrapper in an inert document. Never adopt this iframe or copy its
+// attributes (especially src, sandbox, style or event handlers) to the page.
+function wrapper(raw: string) {
+  if (raw.length > htmlLimit || !/^\s*<iframe\s/i.test(raw) || !/<\/iframe\s*>\s*$/i.test(raw)) return
+  const template = document.createElement('template')
+  template.innerHTML = raw.trim()
+  const frame = template.content.firstChild
+  if (frame instanceof HTMLIFrameElement && !frame.nextSibling && frame.hasAttribute('srcdoc')) return frame
+}
+
+function theme() {
+  const style = getComputedStyle(document.documentElement)
+  return {
+    'color-scheme': style.colorScheme,
+    'font-family': style.fontFamily,
+    'font-size': style.fontSize,
+    '--folio-bg': style.getPropertyValue('--bg'),
+    '--folio-fg': style.getPropertyValue('--fg'),
+    '--folio-accent': style.getPropertyValue('--accent'),
+    '--folio-line': style.getPropertyValue('--line'),
+    '--folio-raised': style.getPropertyValue('--raised'),
+    '--folio-hover': style.getPropertyValue('--hover'),
+    '--folio-tint': style.getPropertyValue('--tint'),
+  }
+}
+
+// One root observer, no list retaining disconnected editor or chat previews.
+const channels = new WeakMap<HTMLIFrameElement, MessagePort>()
+let watchingTheme = false
+
+function syncTheme() {
+  const palette = theme()
+  for (const preview of document.querySelectorAll<HTMLIFrameElement>('iframe.fr-html-preview'))
+    channels.get(preview)?.postMessage(palette)
+}
+
+type ConnectData = () => MessagePort | undefined
+
+function connect(frame: HTMLIFrameElement, folioHTML: string, connectData?: ConnectData) {
+  const target = frame.contentWindow
+  if (!target) return
+  if (!watchingTheme) {
+    new MutationObserver(syncTheme).observe(document.documentElement, { attributeFilter: ['data-theme'] })
+    watchingTheme = true
+  }
+
+  // Keep measurement, source gestures and note data on separate ports.
+  const { port1, port2 } = new MessageChannel()
+  channels.set(frame, port1)
+  const auto = !frame.style.height
+  if (auto) {
+    port1.onmessage = ({ data }) => {
+      if (Number.isSafeInteger(data) && data >= 0)
+        frame.style.setProperty('--fr-content-height', `${Math.min(data, 16384)}px`)
+    }
+  }
+  // Editing has its own send-only capability in the bootstrap, never shared
+  // with the measurement or theme callbacks in the untrusted document.
+  const gesture = new MessageChannel()
+  gesture.port1.onmessage = () => {
+    if (document.activeElement === frame && navigator.userActivation.isActive)
+      frame.dispatchEvent(new Event('folio-edit-source'))
+  }
+  const ports = [port2, gesture.port2]
+  const data = connectData?.()
+  if (data) ports.push(data)
+  target.postMessage({ folioHTML, theme: theme(), auto }, '*', ports)
+}
+
+// /embed.html has its own restrictive CSP. A srcdoc/blob frame would instead
+// inherit the application's CSP. The opaque sandbox origin requires '*'; only
+// send to this exact window on its first load, never again after navigation.
+export function htmlPreview(source: string, connectData?: ConnectData) {
+  const frame = document.createElement('iframe')
+  frame.title = 'Interactive HTML preview'
+  frame.className = 'fr-html-preview'
+  frame.sandbox.add('allow-scripts')
+  frame.referrerPolicy = 'no-referrer'
+  frame.src = home + 'embed.html'
+  const folioHTML = source.length > htmlLimit ? 'HTML is too large to preview' : source
+  frame.addEventListener('load', () => connect(frame, folioHTML, connectData), { once: true })
+  return frame
+}
+
+export function iframePreview(raw: string, connectData?: ConnectData) {
+  const original = wrapper(raw)
+  if (!original) return
+  const frame = htmlPreview(original.getAttribute('srcdoc')!, connectData)
+  if (original.title) frame.title = original.title
+  for (const key of ['width', 'height'] as const) {
+    const size = original.getAttribute(key)
+    if (!size || !/^\d{1,4}$/.test(size)) continue
+    frame.style[key] = `${Number(size)}px`
+    if (key === 'width') frame.classList.add('fr-has-width')
+  }
+  return frame
+}

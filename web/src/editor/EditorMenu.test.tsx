@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
-import { sizesFor } from './layout'
-import { openEditor } from './testMount'
+import { sizesFor } from './render/layout'
+import { openEditor } from './testing/testMount'
 
 it('leaves a field and a right-click with Shift to the browser, which can correct a word', async () => {
   const { view, close } = await openEditor('---\nstatus: bokked\n---\nHelo there')

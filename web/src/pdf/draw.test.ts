@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Document, Entry } from '../api'
-import { compilePrint } from '../editor/compile'
+import { compilePrint } from '../editor/render/compile'
 import { drawNote } from './draw'
 
-vi.mock('../editor/compile', () => ({ compile: vi.fn(), compilePrint: vi.fn() }))
+vi.mock('../editor/render/compile', () => ({ compile: vi.fn(), compilePrint: vi.fn() }))
 
 const entry = (path: string) =>
   ({ id: path, path, kind: path.endsWith('.md') ? 'note' : 'asset', size: 9 }) as Entry

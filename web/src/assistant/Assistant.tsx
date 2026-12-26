@@ -11,7 +11,7 @@ import {
 import { createPortal, flushSync } from 'react-dom'
 import { MessageCircle } from 'lucide-react'
 import type { Thread } from '../api'
-import { TypingTools } from '../editor/TypingTools'
+import { TypingTools } from '../editor/insert/TypingTools'
 import { errorMessage } from '../lib/errors'
 import { anchor, matches, type SourceRange } from '../markdown/passages'
 import { useTouch, useTouchTyping } from '../ui/typing'

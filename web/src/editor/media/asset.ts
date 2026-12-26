@@ -1,0 +1,186 @@
+import { createElement } from 'react'
+import type { Entry } from '../../api'
+import { saveFile } from '../../lib/saveFile'
+import { fileSize } from '../../lib/text'
+import { htmlLimit } from '../../markdown/htmlLimit'
+import type { Vault } from '../../sync/types'
+import { audioPath, htmlPath, imagePath, picturePath, videoPath } from '../../vault/fileTypes'
+import { basename } from '../../vault/paths'
+import type { VoiceNotes } from '../../voice/voiceNotes'
+import { AudioRow } from './AudioRow'
+import { action, fileButtons, showError, type ShowTools } from '../parts/blockTools'
+import { htmlPreview } from './htmlPreview'
+import { pdf } from './pdf'
+import { picture, type ImageOptions } from './picture'
+import { render, unmount } from '../parts/reactWidget'
+import { resizable } from '../render/resizable'
+import { PreviewSizes } from '../parts/resize'
+import { svgImage } from '../parts/svgImage'
+import { transcription } from './transcription'
+import { unload } from './video'
+import '../render/render.css'
+
+/** Downloads a file from the address that the vault gives for it. */
+export const saveAsset = (name: string, url: string) =>
+  saveFile(name, url.startsWith('blob:') ? url : `${url}${url.includes('?') ? '&' : '?'}download=1`)
+
+/** The name and size of a file, above or below what is in it. */
+export function fileTitle({ path, size }: Pick<Entry, 'path' | 'size'>) {
+  const title = document.createElement('span')
+  title.className = 'fr-filename'
+  // The size of a file that waits to be sent is not known yet.
+  title.textContent = size ? `${basename(path)} · ${fileSize(size)}` : basename(path)
+  return title
+}
+
+interface NoteOptions extends ImageOptions {
+  /** Shows these buttons while the mouse is over the file. */
+  showTools: ShowTools
+}
+
+/** Shows a file of the vault. With options it is part of a note, without them it has the page for itself. */
+export async function asset(
+  host: HTMLElement,
+  entry: Entry,
+  assetURL: Vault['assetURL'],
+  signal: AbortSignal,
+  options?: NoteOptions,
+  voice?: { notes: VoiceNotes; note?: string },
+) {
+  const name = basename(entry.path)
+  const type = /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''
+  const image = imagePath.test(name)
+  // A raw <img> in a note or projection never opts an HTML asset into scripts.
+  const html = htmlPath.test(name) && (!options || options.allowHtml)
+  const audio = audioPath.test(name)
+  const video = videoPath.test(name)
+  // A video in a note is a picture. On a page of its own it plays in place.
+  const still = image || (video && !!options)
+  const paged = type === 'pdf'
+  const nameless = !image && !html && !audio && !video && !paged
+  const content = document.createElement('span')
+  content.className = 'fr-media'
+  host.replaceChildren(content)
+  let actions: HTMLElement | undefined
+  // A sound says and does all of that in its one line. In a note, a file that shows what is in
+  // it needs no name.
+  if (options ? nameless : !audio) {
+    actions = document.createElement('span')
+    actions.className = 'fr-actions'
+    actions.append(fileTitle(entry))
+    host.append(actions)
+  }
+  if (nameless) content.classList.add('fr-file')
+  // A picture or a sound reads as a part of the note, and a name is no preview.
+  if (options && (html || paged)) host.classList.add('fr-preview')
+  let download: (() => void) | undefined
+  function showTools(...pager: HTMLElement[]) {
+    // Pictures and sounds have their own.
+    if (!options || still || audio) return
+    const subject = paged ? 'PDF' : html ? 'page' : 'file'
+    options.showTools(subject, ...pager, ...fileButtons(name, options.open, download))
+  }
+  showTools()
+  try {
+    const url = await assetURL(entry.id)
+    signal.throwIfAborted()
+    download = () => saveAsset(name, url)
+    if (options) showTools()
+    else actions?.append(action('Download', download))
+    if (still) {
+      if (image && entry.size > (type === 'svg' ? 768 * 1024 : 32 * 1024 ** 2))
+        throw new Error('Image is too large to preview')
+      let src = url
+      if (type === 'svg') {
+        const response = await fetch(url, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        })
+        if (!response.ok) throw new Error('SVG unavailable')
+        src = svgImage(await response.text(), signal)
+      }
+      picture(
+        content,
+        src,
+        {
+          alt: options?.alt || name,
+          width: options?.width || 0,
+          video,
+          key: entry.hash || entry.id,
+          open: options?.open,
+          edit: options?.edit,
+          comment: options?.comment,
+          draw: /^(?:png|jpe?g|webp)$/.test(type) ? options?.draw : undefined,
+        },
+        signal,
+      )
+    } else if (html) {
+      if (entry.size > htmlLimit) throw new Error('HTML is too large to preview')
+      const response = await fetch(url, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      })
+      if (!response.ok) throw new Error('HTML unavailable')
+      const source = await response.text()
+      signal.throwIfAborted()
+      const frame = htmlPreview(source, options?.connectData)
+      frame.title = options?.alt || name
+      content.replaceChildren(frame)
+    } else if (audio) {
+      const { open, comment, asLink, remove } = options ?? {}
+      const words = voice?.note && { notes: voice.notes, note: voice.note, asset: entry.id }
+      const actions = { download, open, comment, asLink, remove, voice: words || undefined }
+      signal.addEventListener('abort', () => unmount(content), { once: true })
+      render(content, createElement(AudioRow, { name, url, actions }))
+      if (voice) transcription(content, entry, voice.notes, signal, voice.note)
+    } else if (video) {
+      const player = document.createElement('video')
+      player.controls = true
+      player.preload = 'metadata'
+      player.setAttribute('aria-label', name)
+      player.onerror = () => showError(content, 'Media unavailable or unsupported by this browser')
+      signal.addEventListener('abort', () => unload(player), { once: true })
+      player.src = url
+      content.replaceChildren(player)
+    } else if (paged) {
+      if (entry.size > 64 * 1024 ** 2) throw new Error('PDF is too large to preview')
+      const showPager = (pager: HTMLElement[]) => {
+        if (options) return showTools(...pager)
+        const row = document.createElement('span')
+        row.className = 'fr-actions'
+        row.append(...pager)
+        content.before(row)
+      }
+      await pdf(content, url, name, signal, showPager, !options)
+    }
+  } catch (error) {
+    if (!signal.aborted) showError(content, error)
+  }
+}
+
+export function previewAsset(
+  host: HTMLElement,
+  entry: Entry,
+  assetURL: Vault['assetURL'],
+  notes?: VoiceNotes,
+) {
+  const controller = new AbortController()
+  host.classList.add('fr-widget', 'fr-asset')
+  const frame = document.createElement('span')
+  frame.className = 'fr-frame'
+  const body = document.createElement('span')
+  body.className = 'fr-body'
+  frame.append(body)
+  host.replaceChildren(frame)
+  const sizes = new PreviewSizes(entry.id, 1)
+  resizable(frame, {
+    kind: 'asset',
+    shaped: picturePath.test(entry.path),
+    size: sizes.get(0, 'asset'),
+    save: (size) => sizes.set(0, 1, 'asset', size),
+  })
+  void asset(body, entry, assetURL, controller.signal, undefined, notes && { notes })
+  return () => {
+    controller.abort()
+    host.classList.remove('fr-widget', 'fr-asset')
+    host.replaceChildren()
+  }
+}

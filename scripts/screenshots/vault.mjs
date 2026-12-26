@@ -123,7 +123,7 @@ ${fence}
 `,
   'Trips/Saturday trails.md': `Keep Saturday under 10 km.
 
-${readFileSync(join(repo, 'web/src/editor/chart.md'), 'utf8')}`,
+${readFileSync(join(repo, 'web/src/editor/charts/chart.md'), 'utf8')}`,
   'Trips/What it cost.md': `Three trips, without the flights.
 
 | Trip | Travel | Stay | Food |
