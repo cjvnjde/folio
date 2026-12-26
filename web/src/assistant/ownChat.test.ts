@@ -3,7 +3,8 @@ import { getChat, getConversations, getRuns, type RunInfo } from '../api'
 import type { Patch } from '../markdown/passages'
 import { chatOf, chatTitle, keyOf, pageOf } from './ownChat'
 import { emptyPage } from './pageState'
-import { follow, left, run } from './run'
+import { left } from '../lib/left'
+import { follow, run } from './run'
 import { workspace } from './testing'
 
 vi.mock('./run', async (original) => ({

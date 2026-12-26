@@ -1,5 +1,6 @@
 import { useState, type RefObject } from 'react'
 import type { Document } from '../api'
+import { paint } from '../assistant/paint'
 import type { AssistantHandle } from '../assistant/types'
 import Editor from '../editor/Editor'
 import type { RecentEditors } from '../editor/recent'
@@ -117,6 +118,7 @@ export function NotePage({
       editAsset={vault.editAsset}
       onFiles={attach}
       onUpload={upload}
+      onPaint={(...picture) => paint({ vault, editor }, ...picture)}
       voice={voice}
       imageModel={prefs.ai.enabled ? ai.imageModel : undefined}
       onError={notify}

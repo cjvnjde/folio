@@ -15,9 +15,10 @@ import { TextInput } from '../ui/TextInput'
 import type { EditorProps } from './types'
 import { pictureTypes } from '../vault/fileTypes'
 import { picturePath } from '../vault/fileTypes'
-import { generateImage, linkPicture } from './newPicture'
-import { dropImage, fillImage, imageSlot } from './pictureSlot'
+import { linkPicture } from './newPicture'
+import { dropImage, fillImage, imagePlace, imageSlot } from './pictureSlot'
 import { errorMessage } from '../lib/errors'
+import { left } from '../lib/left'
 
 const shapes = [
   {
@@ -49,12 +50,14 @@ export function ImageSlot({
   ask: direct,
   model,
   attach,
+  paint,
   close,
 }: {
   view: EditorView
   ask?: Ask
   model?: string
   attach: EditorProps['onFiles']
+  paint: EditorProps['onPaint']
   close: () => void
 }) {
   const [asking, setAsking] = useState(direct)
@@ -69,7 +72,8 @@ export function ImageSlot({
   const returning = useRef<Ask>(undefined)
   const field = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  useEffect(() => () => active.current?.abort(), [])
+  // The picture comes into the note also when the page is left.
+  useEffect(() => () => active.current?.abort(left), [])
   useEffect(() => {
     const slot = view.state.field(imageSlot)
     if (slot) slot.widget.busy = !!pending
@@ -105,7 +109,7 @@ export function ImageSlot({
     setError('')
     setAsking(ask)
   }
-  async function fill(status: string, make: (signal: AbortSignal) => Promise<string>) {
+  async function fill(status: string, make: (signal: AbortSignal) => Promise<string | undefined>) {
     if (active.current) return
     const controller = new AbortController()
     active.current = controller
@@ -119,7 +123,8 @@ export function ImageSlot({
       )
       const link = await Promise.race([make(signal), stopped])
       if (controller.signal.aborted) return
-      fillImage(view, link)
+      if (link) fillImage(view, link)
+      else dropImage(view)
       close()
     } catch (reason) {
       if (!controller.signal.aborted) setError(errorMessage(reason))
@@ -133,9 +138,10 @@ export function ImageSlot({
     if (!words.trim()) return
     if (asking === 'linked') void fill('Loading…', () => linkPicture(words))
     else if (model)
-      void fill('Generating…', async (signal) =>
-        attach([await generateImage(words, model, signal, `\n\nMake it a ${shape.ask}.`)]),
-      )
+      void fill('Generating…', async (signal) => {
+        const place = imagePlace(view)
+        return place ? paint(words, { ...place, format: `Make it a ${shape.ask}.` }, signal) : ''
+      })
   }
   function use(list: FileList | null) {
     const files = Array.from(list ?? [])

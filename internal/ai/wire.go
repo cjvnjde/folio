@@ -161,10 +161,37 @@ type RunRequest struct {
 	// turn of the chat ConversationID, or of a new chat.
 	ThreadID       string `json:"threadId,omitempty"`
 	ConversationID string `json:"conversationId,omitempty"`
+	// Picture tells that the passage of the comment is a picture, which the assistant
+	// then sees and can change.
+	Picture *CommentPicture `json:"picture,omitempty"`
+	// NewPicture makes the run paint one picture into the note, as the prompt describes
+	// it. It belongs to no chat then.
+	NewPicture *NewPicture `json:"newPicture,omitempty"`
 	// After is the request whose answer this message follows, in a chat with several
 	// versions of a message. It is empty for another version of the first one, and
 	// absent for a message at the end of the chat.
 	After *string `json:"after,omitzero"`
+}
+
+// NewPicture is where a picture that a run makes goes in the text, and how it looks.
+type NewPicture struct {
+	// Format is what the image model reads after the prompt, such as the shape.
+	Format string `json:"format,omitempty"`
+	// The link to the picture takes the place of the text between these offsets, with
+	// Before and After around it.
+	From   int    `json:"from"`
+	To     int    `json:"to"`
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+}
+
+// CommentPicture is a saved PNG or JPEG that a comment is about.
+type CommentPicture struct {
+	ID string `json:"id"`
+	// Hash is that of the content that the browser saw.
+	Hash string `json:"hash"`
+	// Marks are drawn on it already. A comment can ask to move or delete them.
+	Marks []PlacedMark `json:"marks,omitempty"`
 }
 
 // Theme is how the app looks to the owner.
@@ -219,9 +246,11 @@ type RunInfo struct {
 	ConversationID string    `json:"conversationId,omitempty"`
 	Prompt         string    `json:"prompt"`
 	Passages       []Passage `json:"passages,omitempty"`
-	After          *string   `json:"after,omitzero"` // as in the RunRequest
-	At             time.Time `json:"at"`
-	Error          string    `json:"error,omitempty"`
+	// NewPicture tells that it only makes a picture for the note.
+	NewPicture bool      `json:"newPicture,omitzero"`
+	After      *string   `json:"after,omitzero"` // as in the RunRequest
+	At         time.Time `json:"at"`
+	Error      string    `json:"error,omitempty"`
 }
 
 // ChangesClaim is the body of POST /api/ai/runs/{id}/changes, about what a
@@ -378,10 +407,11 @@ type ServerCall struct {
 
 // ProposedEdit replaces a range of the note the run was started with. The
 // browser applies it only while Expected is still there. With a Layout the text
-// stays, and the block around it gets another size. An answer has edits of one
-// sort only.
+// stays, and the block around it gets another size. With Draw the browser draws on
+// the picture there, and links the result. An answer has edits of one sort only.
 type ProposedEdit struct {
 	Layout      *BlockLayout `json:"layout,omitempty"`
+	Draw        *Drawing     `json:"draw,omitempty"`
 	From        int          `json:"from"`
 	To          int          `json:"to"`
 	Expected    string       `json:"expected"`
@@ -576,45 +606,17 @@ type ChatTitle struct {
 // lists them.
 type AnswerEdits map[string][]ProposedEdit
 
-// ImageSource names a saved picture by the content the browser saw.
-type ImageSource struct {
-	ID   string `json:"id"`
-	Hash string `json:"hash"`
-}
-
 // ImageRequest is the body of POST /api/ai/images, which answers with the
-// picture itself. With a Source the picture is a changed copy of it.
+// picture itself.
 type ImageRequest struct {
-	Source *ImageSource `json:"source,omitempty"`
-	Model  string       `json:"model,omitempty"`
-	Prompt string       `json:"prompt"`
-}
-
-// ImageComment is the body of POST /api/ai/image-comment: the latest
-// comment on a picture, with what was said and drawn before.
-type ImageComment struct {
-	Source  ImageSource  `json:"source"`
-	Prompt  string       `json:"prompt"`
-	Marks   []PlacedMark `json:"marks,omitempty"`
-	History []Remark     `json:"history,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Prompt string `json:"prompt"`
 }
 
 // Remark is one thing said in a discussion.
 type Remark struct {
 	Author string `json:"author"`
 	Text   string `json:"text"`
-}
-
-// ImageDecision is the answer to a comment on a picture. Exactly one of
-// Reply, Edit and Draw is set.
-type ImageDecision struct {
-	// Reply is an answer in words, which may be empty. Layout comes with it
-	// when the answer is a new displayed size.
-	Reply  *string      `json:"reply,omitzero"`
-	Layout *BlockLayout `json:"layout,omitempty"`
-	// Edit is a prompt for a changed copy, to send to POST /api/ai/images.
-	Edit string   `json:"edit,omitempty"`
-	Draw *Drawing `json:"draw,omitempty"`
 }
 
 // Point is a place on a picture. Both sides run from 0 to 1000.

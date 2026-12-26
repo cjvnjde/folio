@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/json/v2"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -29,7 +31,7 @@ import (
 // how to add a tool. Don't make this list longer to get a test to pass: what
 // one AI can do, the other one should be able to do too.
 var (
-	onlyAssistant = []string{"resize_block", "remember", "read_memory", "open_server", "make_picture", "search_chats", "ask_helpers", "ask_advanced"}
+	onlyAssistant = []string{"resize_block", "remember", "read_memory", "open_server", "make_picture", "edit_image", "draw_on_image", "search_chats", "ask_helpers", "ask_advanced"}
 	onlyMCP       = []string{"upload_asset", "clear_trash", "git_status", "git_sync"}
 	extra         = []string{"finalReply", "expectedRevision", "idempotencyKey"}
 )
@@ -106,7 +108,8 @@ func common(t *testing.T, tool offered) offered {
 	return tool
 }
 
-// ofAssistant are the tools that a provider gets with a message in the chat.
+// ofAssistant are the tools that a provider gets with a message in the chat, or with a
+// comment on a picture.
 func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 	t.Helper()
 	found := map[string]offered{}
@@ -136,6 +139,23 @@ func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 	defer s.Close()
 	mux := http.NewServeMux()
 	s.Register(mux)
+	hash := func(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	const link = "![Cat](cat.png)"
+	about := vault.Thread{ID: "about", DocumentID: "note", To: len(link), Quote: link, Status: vault.ThreadStatusOpen, Messages: []vault.Message{{ID: "1", Author: "user", Text: "A hat"}}}
+	for i, op := range []vault.Operation{
+		{Kind: "asset", EntityID: "cat", Path: "cat.png", Data: picture.Bytes()},
+		{Kind: "create", EntityID: "note", Path: "Cat.md", Text: link},
+		{Kind: "thread", EntityID: "note", BaseRevision: 1, Thread: &about},
+	} {
+		op.OpID, op.DeviceID, op.DeviceSequence = fmt.Sprintf("op-%d", i), "pictures", int64(i+1)
+		if _, err := store.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
 	details := "More than a line"
 	// It gets the tools of a topic together with the topic, and one for the details in its memory.
 	var topics strings.Builder
@@ -148,8 +168,10 @@ func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 	}{
 		{"PUT", "/api/ai/models", ai.ModelSettings{Model: "model", Models: map[string][]string{"model": {}, "expert": {}}, Advanced: ai.ModelChoice{Model: "expert"}, ImageModel: "model", ImageModels: []string{"model"}}},
 		{"PUT", "/api/ai/memories/line", ai.MemoryText{Text: "A line", Details: &details}},
-		{"POST", "/api/ai/runs", ai.RunRequest{ID: "run", DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256(nil)), Prompt: topics.String()}},
+		{"POST", "/api/ai/runs", ai.RunRequest{ID: "run", DocumentID: "main", BaseRevision: 1, Hash: hash(nil), Prompt: topics.String()}},
 		{"GET", "/api/ai/runs/run/events", nil}, // until the run is over
+		{"POST", "/api/ai/runs", ai.RunRequest{ID: "hat", DocumentID: "note", BaseRevision: 1, Text: link, Hash: hash([]byte(link)), Prompt: "A hat", ThreadID: "about", Selection: &ai.Selection{To: len(link), Quote: link}, Picture: &ai.CommentPicture{ID: "cat", Hash: hash(picture.Bytes())}}},
+		{"GET", "/api/ai/runs/hat/events", nil},
 	} {
 		body, err := json.Marshal(request.body)
 		if err != nil {

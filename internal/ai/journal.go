@@ -379,7 +379,7 @@ func (s *Service) unfinished(ctx context.Context) ([]RunInfo, error) {
 			return nil, err
 		}
 		conversation := q.ConversationID
-		if q.ThreadID == "" && conversation == "" {
+		if q.inChat() && conversation == "" {
 			conversation = q.ID
 		}
 		if added != "" {
@@ -387,7 +387,7 @@ func (s *Service) unfinished(ctx context.Context) ([]RunInfo, error) {
 		}
 		list = append(list, RunInfo{
 			ID: q.ID, DocumentID: q.DocumentID, ThreadID: q.ThreadID, ConversationID: conversation,
-			Prompt: q.Prompt, Passages: q.Passages, After: q.After, At: time.UnixMilli(started).UTC(), Error: failure,
+			Prompt: q.Prompt, Passages: q.Passages, After: q.After, NewPicture: q.NewPicture != nil, At: time.UnixMilli(started).UTC(), Error: failure,
 		})
 	}
 	return list, rows.Err()

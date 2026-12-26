@@ -130,6 +130,9 @@ func (w *work) instructions() string {
 		}
 	default:
 		b.WriteString(policy + threadPolicy)
+		if w.about != nil {
+			b.WriteString(picturePolicy)
+		}
 	}
 	if w.owner.Instructions != "" {
 		b.WriteString(ownerPolicy + w.owner.Instructions + "\n")

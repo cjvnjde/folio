@@ -78,7 +78,6 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	// Pictures: images.go and image_comment.go
 	mux.HandleFunc("POST /api/ai/images", s.image)
-	mux.HandleFunc("POST /api/ai/image-comment", s.imageComment)
 
 	// The words of a recording: voice.go
 	mux.HandleFunc("POST /api/ai/transcripts", s.transcribe)

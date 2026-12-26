@@ -200,11 +200,52 @@ export interface RunRequest {
   threadId?: string
   conversationId?: string
   /**
+   * Picture tells that the passage of the comment is a picture, which the assistant
+   * then sees and can change.
+   */
+  picture?: CommentPicture
+  /**
+   * NewPicture makes the run paint one picture into the note, as the prompt describes
+   * it. It belongs to no chat then.
+   */
+  newPicture?: NewPicture
+  /**
    * After is the request whose answer this message follows, in a chat with several
    * versions of a message. It is empty for another version of the first one, and
    * absent for a message at the end of the chat.
    */
   after?: string
+}
+/**
+ * NewPicture is where a picture that a run makes goes in the text, and how it looks.
+ */
+export interface NewPicture {
+  /**
+   * Format is what the image model reads after the prompt, such as the shape.
+   */
+  format?: string
+  /**
+   * The link to the picture takes the place of the text between these offsets, with
+   * Before and After around it.
+   */
+  from: number /* int */
+  to: number /* int */
+  before?: string
+  after?: string
+}
+/**
+ * CommentPicture is a saved PNG or JPEG that a comment is about.
+ */
+export interface CommentPicture {
+  id: string
+  /**
+   * Hash is that of the content that the browser saw.
+   */
+  hash: string
+  /**
+   * Marks are drawn on it already. A comment can ask to move or delete them.
+   */
+  marks?: PlacedMark[]
 }
 /**
  * Theme is how the app looks to the owner.
@@ -265,6 +306,10 @@ export interface RunInfo {
   conversationId?: string
   prompt: string
   passages?: Passage[]
+  /**
+   * NewPicture tells that it only makes a picture for the note.
+   */
+  newPicture?: boolean
   after?: string // as in the RunRequest
   at: string /* RFC 3339 */
   error?: string
@@ -489,11 +534,12 @@ export interface ServerCall {
 /**
  * ProposedEdit replaces a range of the note the run was started with. The
  * browser applies it only while Expected is still there. With a Layout the text
- * stays, and the block around it gets another size. An answer has edits of one
- * sort only.
+ * stays, and the block around it gets another size. With Draw the browser draws on
+ * the picture there, and links the result. An answer has edits of one sort only.
  */
 export interface ProposedEdit {
   layout?: BlockLayout
+  draw?: Drawing
   from: number /* int */
   to: number /* int */
   expected: string
@@ -766,30 +812,12 @@ export interface ChatTitle {
  */
 export type AnswerEdits = { [key: string]: ProposedEdit[] }
 /**
- * ImageSource names a saved picture by the content the browser saw.
- */
-export interface ImageSource {
-  id: string
-  hash: string
-}
-/**
  * ImageRequest is the body of POST /api/ai/images, which answers with the
- * picture itself. With a Source the picture is a changed copy of it.
+ * picture itself.
  */
 export interface ImageRequest {
-  source?: ImageSource
   model?: string
   prompt: string
-}
-/**
- * ImageComment is the body of POST /api/ai/image-comment: the latest
- * comment on a picture, with what was said and drawn before.
- */
-export interface ImageComment {
-  source: ImageSource
-  prompt: string
-  marks?: PlacedMark[]
-  history?: Remark[]
 }
 /**
  * Remark is one thing said in a discussion.
@@ -797,23 +825,6 @@ export interface ImageComment {
 export interface Remark {
   author: string
   text: string
-}
-/**
- * ImageDecision is the answer to a comment on a picture. Exactly one of
- * Reply, Edit and Draw is set.
- */
-export interface ImageDecision {
-  /**
-   * Reply is an answer in words, which may be empty. Layout comes with it
-   * when the answer is a new displayed size.
-   */
-  reply?: string
-  layout?: BlockLayout
-  /**
-   * Edit is a prompt for a changed copy, to send to POST /api/ai/images.
-   */
-  edit?: string
-  draw?: Drawing
 }
 /**
  * Point is a place on a picture. Both sides run from 0 to 1000.

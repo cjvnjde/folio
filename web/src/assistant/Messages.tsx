@@ -212,7 +212,7 @@ export function Activity({
   options?: AssistantProps
 }) {
   const { question, stream, activity } = pending
-  const doing = pending.image ? 'Editing image…' : pending.progress || (stream ? 'Writing…' : 'Thinking')
+  const doing = pending.progress || (stream ? 'Writing…' : 'Thinking')
   // The answer has the same ID, so an open list stays open.
   const answer = pending.user.id.replace(/user$/, 'ai')
   const list = folds && !!activity?.length && (

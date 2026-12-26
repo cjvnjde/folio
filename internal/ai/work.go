@@ -19,28 +19,29 @@ const maxFiles = 6
 type input struct {
 	// Summary stands for the messages of the chat up to this one, which then has
 	// nothing but the instruction.
-	Summary     string     `json:"summary,omitempty"`
-	Memory      []known    `json:"memory,omitempty"`
-	Files       []fileLink `json:"files,omitempty"`
-	Instruction string     `json:"instruction"`
-	Now         string     `json:"now,omitempty"`
-	Theme       Theme      `json:"theme,omitempty"`
-	Document    string     `json:"document,omitempty"`
-	Page        string     `json:"page,omitempty"`
-	History     []Remark   `json:"discussion,omitempty"`
-	ReadOnly    []fragment `json:"readOnly,omitempty"`
-	Images      []string   `json:"imageNames,omitempty"`
-	PDFs        []string   `json:"pdfNames,omitempty"`
-	Selection   bool       `json:"selection,omitzero"`
-	Before      string     `json:"readOnlyBefore,omitempty"`
-	After       string     `json:"readOnlyAfter,omitempty"`
-	Passages    []part     `json:"passages,omitempty"`
-	Editable    *part      `json:"editable,omitempty"`
-	Canvases    []string   `json:"canvases,omitempty"`
-	Servers     []offered  `json:"servers,omitempty"`
-	AskFirst    bool       `json:"askFirst,omitzero"`
-	Target      *place     `json:"target,omitempty"`
-	Omissions   []string   `json:"omissions,omitempty"`
+	Summary     string       `json:"summary,omitempty"`
+	Memory      []known      `json:"memory,omitempty"`
+	Files       []fileLink   `json:"files,omitempty"`
+	Instruction string       `json:"instruction"`
+	Now         string       `json:"now,omitempty"`
+	Theme       Theme        `json:"theme,omitempty"`
+	Document    string       `json:"document,omitempty"`
+	Page        string       `json:"page,omitempty"`
+	History     []Remark     `json:"discussion,omitempty"`
+	ReadOnly    []fragment   `json:"readOnly,omitempty"`
+	Images      []string     `json:"imageNames,omitempty"`
+	PDFs        []string     `json:"pdfNames,omitempty"`
+	Selection   bool         `json:"selection,omitzero"`
+	Before      string       `json:"readOnlyBefore,omitempty"`
+	After       string       `json:"readOnlyAfter,omitempty"`
+	Passages    []part       `json:"passages,omitempty"`
+	Editable    *part        `json:"editable,omitempty"`
+	Canvases    []string     `json:"canvases,omitempty"`
+	Picture     *seenPicture `json:"picture,omitempty"`
+	Servers     []offered    `json:"servers,omitempty"`
+	AskFirst    bool         `json:"askFirst,omitzero"`
+	Target      *place       `json:"target,omitempty"`
+	Omissions   []string     `json:"omissions,omitempty"`
 }
 
 // known is a line of memory.
@@ -100,10 +101,14 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	if !validRequest(q) {
 		return nil, errRequest
 	}
-	if err := chooseModel(&q, s.Config()); err != nil {
+	if q.NewPicture != nil {
+		if s.Config().ImageModel == "" {
+			return nil, errNoPictures
+		}
+	} else if err := chooseModel(&q, s.Config()); err != nil {
 		return nil, err
 	}
-	if q.ThreadID == "" && q.ConversationID == "" {
+	if q.inChat() && q.ConversationID == "" {
 		q.ConversationID = q.ID
 	}
 	now := time.Now()
@@ -145,6 +150,9 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	if w.onPage() {
 		w.listCanvases()
 		if err := w.showTarget(); err != nil {
+			return nil, err
+		}
+		if err := w.showPicture(); err != nil {
 			return nil, err
 		}
 	}
@@ -190,6 +198,13 @@ func validRequest(q RunRequest) bool {
 		return false
 	}
 	if len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > maxFiles || q.Theme != "" && q.Theme != ThemeLight && q.Theme != ThemeDark {
+		return false
+	}
+	if q.NewPicture != nil {
+		_, ok := q.newPlace()
+		return ok && q.DocumentID != "" && q.ThreadID == "" && q.ConversationID == "" && q.Selection == nil && len(q.Passages) == 0 && q.Picture == nil
+	}
+	if p := q.Picture; p != nil && (q.ThreadID == "" || !vault.ValidID(p.ID) || p.Hash == "" || !validMarks(p.Marks)) {
 		return false
 	}
 	if q.ThreadID != "" {

@@ -12,13 +12,14 @@ import (
 
 	"folio/internal/offset"
 	"folio/internal/tools"
+	"folio/internal/vault"
 )
 
 // The assistant has the shared tools of internal/tools, and Own on top of them.
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, searchChats, askHelpers, askAdvanced}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced}
 
 // inComment are the tools with which a reply to a comment can change something.
 var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
@@ -74,9 +75,16 @@ func (w *work) tools() []tools.Tool {
 		case rememberTool.Name:
 			return !w.remembering()
 		case makePicture.Name:
-			return w.paint == nil || !w.inChat()
+			return w.paint == nil || !w.inChat() && w.NewPicture == nil
 		case resizeBlock.Name:
 			return !w.onPage()
+		case editImage.Name:
+			return w.about == nil || w.paint == nil
+		case drawOnImage.Name:
+			return w.about == nil
+		}
+		if w.about != nil {
+			return t.Changes && !slices.Contains(onPicture, t.Name)
 		}
 		return !w.inChat() && t.Changes && !slices.Contains(inComment, t.Name)
 	})
@@ -102,7 +110,7 @@ func (w *work) learn(topic string) {
 
 // inChat tells whether the run is a turn of the chat. A reply in a comment
 // thread is about its passage alone.
-func (w *work) inChat() bool { return w.ThreadID == "" }
+func (q RunRequest) inChat() bool { return q.ThreadID == "" && q.NewPicture == nil }
 
 // ends tells whether a tool can take the last answer along. After a drawing the
 // model has to look at it first.
@@ -371,7 +379,13 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 		if w.journal != nil {
 			w.journal.earlier = r.Canvases
 		}
+		if t.Name == editImage.Name && !r.Failed {
+			var made vault.Entry
+			_ = json.Unmarshal([]byte(r.Content), &made)
+			w.painting = made.ID
+		}
 		_, err := w.use(ctx, -1, call)
+		w.painting = ""
 		if _, isProblem := tools.AsProblem(err); err != nil && !isProblem {
 			return r, fault(ctx, call, err)
 		}

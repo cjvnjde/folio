@@ -1,7 +1,10 @@
 import { isolateHistory } from '@codemirror/commands'
+import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import type { NewPicture } from '../api'
+import { buffer } from './buffer'
 import { mediaPad, placeMedia } from './input'
-import { insertionPoint, putBlock } from './newBlock'
+import { insertionPoint, putBlock, roomFor } from './newBlock'
 import { blockSlot } from './slot'
 
 // The place in the note where a new picture is chosen, linked or generated.
@@ -22,22 +25,40 @@ export function dropImage(view: EditorView, focus = true) {
   if (focus) view.focus()
 }
 
-// Puts attached pictures where their slot is, unless the slot was closed.
+// What goes into the text for some pictures, or nothing for a block of its own: a
+// picture placed in a list stays inside its item, on its own line.
+function placed(state: EditorState, pos: number, links: string) {
+  const pad = state.doc.lineAt(pos).length ? mediaPad(state, pos) : ''
+  if (pad && !pad.trim()) return placeMedia(state, pos, pos, links)
+}
+
+/** Where the text of the file gets the picture of the slot, for the server to put it there. */
+export function imagePlace({ state }: EditorView): Omit<NewPicture, 'format'> | undefined {
+  const pos = state.field(imageSlot)?.pos
+  if (pos === undefined) return
+  const file = state.field(buffer)
+  const link = '![]()'
+  const inside = placed(state, pos, link)?.changes
+  const { prefix, suffix } = roomFor(state, pos)
+  const { from, to, insert } = inside ?? { from: pos, to: pos, insert: prefix + link + suffix }
+  const [before, after] = insert.split(link).map((around) => around.replaceAll('\n', file.newline))
+  return { from: file.raw(from), to: file.raw(to), before, after }
+}
+
+/** Puts pictures where their slot is, unless the slot was closed. */
 export function fillImage(view: EditorView, links: string) {
   const { state } = view
   const slot = state.field(imageSlot)
   if (!slot || !view.dom.isConnected) return
-  // A picture placed in a list stays inside its item, on its own line.
-  const pad = state.doc.lineAt(slot.pos).length ? mediaPad(state, slot.pos) : ''
-  if (!pad || pad.trim()) {
+  const inside = placed(state, slot.pos, links)
+  if (!inside) {
     putBlock(view, slot.pos, links, undefined, [place.of(null)])
     return
   }
-  const placed = placeMedia(state, slot.pos, slot.pos, links)
   view.dispatch({
-    changes: placed.changes,
+    changes: inside.changes,
     effects: place.of(null),
-    selection: { anchor: placed.anchor },
+    selection: { anchor: inside.anchor },
     annotations: isolateHistory.of('full'),
     userEvent: 'input.insert',
     scrollIntoView: true,

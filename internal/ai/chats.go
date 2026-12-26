@@ -106,7 +106,7 @@ func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, e
 		return nil, err
 	}
 	for _, r := range runs {
-		if r.ThreadID != "" || kind == "own" && r.DocumentID != "" || kind == "note" && r.DocumentID == "" {
+		if r.ThreadID != "" || r.NewPicture || kind == "own" && r.DocumentID != "" || kind == "note" && r.DocumentID == "" {
 			continue
 		}
 		at := slices.IndexFunc(list, func(c ChatInfo) bool { return c.ID == r.ConversationID })

@@ -13,6 +13,14 @@ export function insertionPoint(state: EditorState) {
   return state.doc.lineAt(block?.to ?? pos).to
 }
 
+// The line breaks that keep a new block apart from what is around it.
+export function roomFor({ doc }: EditorState, pos: number) {
+  const line = doc.lineAt(pos)
+  const above = line.number > 1 && doc.line(line.number - 1).length
+  const below = line.number === doc.lines || doc.line(line.number + 1).length
+  return { prefix: line.length ? '\n\n' : above ? '\n' : '', suffix: below ? '\n\n' : '\n' }
+}
+
 // Selects some of the new text, or puts the caret at an offset in it. Returns
 // where the new block starts.
 export function putBlock(
@@ -22,14 +30,7 @@ export function putBlock(
   select?: string | number,
   effects: StateEffect<unknown>[] = [],
 ) {
-  const line = view.state.doc.lineAt(pos)
-  const prefix = line.length
-    ? '\n\n'
-    : line.number > 1 && view.state.doc.line(line.number - 1).length
-      ? '\n'
-      : ''
-  const suffix =
-    line.number === view.state.doc.lines || view.state.doc.line(line.number + 1).length ? '\n\n' : '\n'
+  const { prefix, suffix } = roomFor(view.state, pos)
   const insert = prefix + text + suffix
   const start = pos + prefix.length
   const anchor =

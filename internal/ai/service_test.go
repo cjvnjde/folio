@@ -13,7 +13,6 @@ func TestRequestBodiesAreBounded(t *testing.T) {
 	for route, limit := range map[string]int{
 		"POST /api/ai/runs":             maxRequestBytes,
 		"POST /api/ai/images":           maxRequestBytes,
-		"POST /api/ai/image-comment":    maxRequestBytes,
 		"POST /api/ai/emoji":            4096,
 		"PUT /api/ai/models":            256 << 10,
 		"PUT /api/ai/runs/some/outcome": 256,
@@ -69,7 +68,7 @@ func TestNothingWorksWithoutAProvider(t *testing.T) {
 	defer s.Close()
 	mux := http.NewServeMux()
 	s.Register(mux)
-	for _, route := range []string{"GET /api/ai/models", "PUT /api/ai/models", "POST /api/ai/runs", "POST /api/ai/images", "POST /api/ai/image-comment", "POST /api/ai/emoji"} {
+	for _, route := range []string{"GET /api/ai/models", "PUT /api/ai/models", "POST /api/ai/runs", "POST /api/ai/images", "POST /api/ai/emoji"} {
 		method, path, _ := strings.Cut(route, " ")
 		call(t, mux, method, path, map[string]string{}, 503)
 	}

@@ -13,6 +13,9 @@ import (
 	"folio/internal/vault"
 )
 
+// How a problem starts when the image model gave none.
+const noPicture = "There is no picture. "
+
 // How many pictures one message can have made. Each takes time and money.
 const maxPictures = 4
 
@@ -47,6 +50,8 @@ type studio struct {
 	painted int                                               // calls so far
 	brush   string                                            // the image model
 	paid    []spending                                        // by the current call
+	// The ID of the picture that the current call made before the server started again.
+	painting string
 }
 
 func (s *Service) studio() studio {
@@ -66,50 +71,67 @@ func (s *Service) studio() studio {
 }
 
 func (r recorder) makePicture(c *tools.Call, in pictureArgs) (tools.Fields, error) {
-	if strings.TrimSpace(in.Prompt) == "" || strings.ContainsRune(in.Prompt, 0) {
-		return nil, problem("invalid_arguments", "Describe the picture in prompt.")
-	}
-	if r.painted++; r.painted > maxPictures {
-		return nil, problem("limit", fmt.Sprintf("One message can have %d pictures. Offer to make more after the next one.", maxPictures))
+	if err := r.mayPaint(in.Prompt); err != nil {
+		return nil, err
 	}
 	var source *picture
 	if in.Source != "" {
-		original, err := r.original(c, in.Source)
+		found, err := c.Find(tools.Target{Ref: in.Source, State: tools.InPlace})
+		if err != nil {
+			return nil, err
+		}
+		original, err := r.picture(found.ID)
 		if err != nil {
 			return nil, err
 		}
 		source = &original
 	}
-	made, err := r.paint(c.Context, in.Prompt, source)
-	if c.Context.Err() != nil {
-		return nil, c.Context.Err()
-	}
-	if err != nil {
-		return nil, problem("failed", "There is no picture. "+err.Error())
-	}
-	r.paid = append(r.paid, spending{ModelRolePicture, r.brush, made.used})
-	e, err := r.hang(r.unusedName(c, in.Name, made.extension()), made)
+	made, e, err := r.paintNew(c, in.Prompt, in.Name, source)
 	if err != nil {
 		return nil, err
 	}
-	r.put(e)
 	return tools.Fields{"id": e.ID, "path": e.Path, "width": made.size.X, "height": made.size.Y}, nil
 }
 
-// original reads the picture that the model wants to change. A photo can be larger
-// than what an image model takes, so it gets a smaller copy of that.
-func (r recorder) original(c *tools.Call, ref string) (picture, error) {
-	found, err := c.Find(tools.Target{Ref: ref, State: tools.InPlace})
-	if err != nil {
-		return picture{}, err
+// mayPaint checks what the image model gets to read, and counts the calls.
+func (r recorder) mayPaint(prompt string) error {
+	if strings.TrimSpace(prompt) == "" || strings.ContainsRune(prompt, 0) {
+		return problem("invalid_arguments", "Describe the picture in prompt.")
 	}
-	f, e, err := r.Asset(found.ID)
+	if r.painted++; r.painted > maxPictures {
+		return problem("limit", fmt.Sprintf("One message can have %d pictures. Offer to make more after the next one.", maxPictures))
+	}
+	return nil
+}
+
+// paintNew has a picture made and saves it as a new file.
+func (r recorder) paintNew(c *tools.Call, prompt, name string, source *picture) (picture, vault.Entry, error) {
+	made, err := r.paint(c.Context, prompt, source)
+	if c.Context.Err() != nil {
+		return picture{}, vault.Entry{}, c.Context.Err()
+	}
+	if err != nil {
+		return picture{}, vault.Entry{}, problem("failed", noPicture+err.Error())
+	}
+	r.paid = append(r.paid, spending{ModelRolePicture, r.brush, made.used})
+	e, err := r.hang(r.unusedName(c, name, made.extension()), made)
+	if err != nil {
+		return picture{}, vault.Entry{}, err
+	}
+	r.put(e)
+	return made, e, nil
+}
+
+// picture reads one that an image model gets. A photo can be larger than what such a
+// model takes, so it gets a smaller copy of that.
+func (s *staged) picture(id string) (picture, error) {
+	f, e, err := s.Asset(id)
 	if _, ok := tools.AsProblem(err); ok {
 		return picture{}, err
 	}
-	noPicture := problem("unsupported", "This is not a picture that can be changed. Use a PNG, JPEG, GIF or WebP.")
+	unfit := problem("unsupported", "This is not a picture that can be changed. Use a PNG, JPEG, GIF or WebP.")
 	if err != nil {
-		return picture{}, noPicture
+		return picture{}, unfit
 	}
 	defer f.Close()
 	if e.Size <= maxImageBytes {
@@ -126,7 +148,7 @@ func (r recorder) original(c *tools.Call, ref string) (picture, error) {
 			return p, nil
 		}
 	}
-	return picture{}, noPicture
+	return picture{}, unfit
 }
 
 // What can't be in the name of a file, or would need an escape in Markdown.

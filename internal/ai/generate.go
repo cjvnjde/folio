@@ -34,7 +34,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	if err != nil {
 		return RunEvent{}, err
 	}
-	final := RunEvent{Reply: reply, Activity: w.activity}
+	final := RunEvent{Reply: w.withCopy(reply), Activity: w.activity}
 	final.Edits, final.Actions = w.proposal()
 	final.Tasks = w.prepared()
 	final.Remembered = w.kept

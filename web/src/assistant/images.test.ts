@@ -1,8 +1,11 @@
-import { expect, it, vi } from 'vitest'
-import type { Entry, Thread } from '../api'
+import { describe, expect, it, vi } from 'vitest'
+import type { Entry } from '../api'
+import * as tools from '../editor/drawing'
 import type { AssistantProps } from './types'
-import { commentImage, commentOnImage } from './images'
+import { commentImage, drawOn } from './images'
 import { imageTarget, isImageReference, isVideoReference } from '../editor/imageReference'
+
+vi.mock('../editor/drawing', () => ({ openPicture: vi.fn(), change: vi.fn(), renderPicture: vi.fn() }))
 
 const asset: Entry = {
   id: 'pic',
@@ -50,23 +53,6 @@ it('tells an image the assistant can look at from one it cannot, and from other 
   expect(commentImage('A cat', path, [asset])).toBeUndefined()
 })
 
-it('stops before sending a request for an attachment that changed while the comment was syncing', async () => {
-  const quote = '![[files/My cat.png]]'
-  const thread = { id: 'a', documentId: 'doc', from: 0, to: quote.length, quote, status: 'open' } as Thread
-  const props = {
-    vault: { doc: { id: 'doc', text: quote, path, threads: [thread] }, entries: [{ ...asset, hash: 'two' }] },
-  } as AssistantProps
-  const fetch = vi.spyOn(globalThis, 'fetch')
-  try {
-    await expect(
-      commentOnImage(() => props, thread, asset, 'Add a hat', new AbortController().signal),
-    ).rejects.toThrow(/changed/)
-    expect(fetch).not.toHaveBeenCalled()
-  } finally {
-    fetch.mockRestore()
-  }
-})
-
 it('edits a single HTML image without rewriting other attributes or line endings', () => {
   const html = `<IMG alt="a > b" data-src="other.png"\r\n SRC = '../files/My%20cat.png' width=350 style="filter: hue-rotate(40deg)" />`
   const target = imageTarget(html, path, [asset])
@@ -103,118 +89,44 @@ it('tells a video from an image', () => {
   }
 })
 
-// The picture itself is read before each request, to find marks on it.
-const picture = 'blob:cat'
-function respond(...responses: (Response | (() => Response))[]) {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-    if (url === picture) return new Response('no marks')
-    const next = responses.shift()
-    if (!next) throw new Error('Unexpected request')
-    return typeof next === 'function' ? next() : next
-  })
-}
-const sent = (fetch: ReturnType<typeof respond>) => fetch.mock.calls.filter(([url]) => url !== picture)
-
-function pictureThread() {
+describe('a drawing', () => {
   const quote = '<img src="../files/My%20cat.png" width="360">'
-  const thread = {
-    id: 'a',
-    documentId: 'doc',
-    from: 0,
-    to: quote.length,
-    quote,
-    status: 'open',
-    messages: [{ author: 'user', text: 'I like hats.' }],
-  } as Thread
-  const props = {
-    session: { assets: 'pets/assets', ai: { model: 'vision', imageModel: 'paint' } },
-    vault: {
-      doc: { id: 'doc', text: quote, path, threads: [thread] },
-      entries: [asset],
-      upload: vi.fn(),
-      assetURL: vi.fn(async () => picture),
-    },
-  } as unknown as AssistantProps
-  return { thread, props }
-}
-
-it('answers a question in the same image thread without calling the image model', async () => {
-  const { thread, props } = pictureThread()
-  const fetch = respond(Response.json({ reply: 'Orange.' }))
-  try {
-    const answer = await commentOnImage(
-      () => props,
-      thread,
-      asset,
-      'What color is the cat?',
-      new AbortController().signal,
-    )
-    expect(answer).toEqual({ reply: 'Orange.', edits: [] })
-    expect(sent(fetch)).toHaveLength(1)
-    expect(sent(fetch)[0][0]).toBe('/api/ai/image-comment')
-    expect(JSON.parse(sent(fetch)[0][1]?.body as string)).toEqual({
-      source: { id: asset.id, hash: asset.hash },
-      prompt: 'What color is the cat?',
-      history: [{ author: 'user', text: 'I like hats.' }],
-    })
-    expect(props.vault.upload).not.toHaveBeenCalled()
-  } finally {
-    fetch.mockRestore()
+  const drawing = { marks: [{ kind: 'line' as const, points: [] }] }
+  const edit = { draw: drawing, from: 7, to: 7 + quote.length, expected: quote, replacement: quote }
+  const copy = { ...asset, id: 'new', path: 'pets/assets/new cat.png', hash: 'new' }
+  function workspace() {
+    const props = {
+      session: { assets: 'pets/assets' },
+      vault: {
+        entries: [asset, copy],
+        upload: vi.fn(async () => copy),
+        assetURL: vi.fn(async () => 'blob:cat'),
+      },
+    } as unknown as AssistantProps
+    return props
   }
-})
+  const { signal } = new AbortController()
 
-it('rechecks the image after the vision turn and before requesting an edit', async () => {
-  const { thread, props } = pictureThread()
-  const fetch = respond(() => {
-    props.vault.entries = [{ ...asset, hash: 'changed' }]
-    return Response.json({ edit: 'Add a hat' })
+  it('becomes a copy that takes the place of the picture, with links to both', async () => {
+    vi.mocked(tools.openPicture).mockResolvedValue({ url: 'blob:x', objects: [], base: asset } as never)
+    vi.mocked(tools.change).mockReturnValue([{}])
+    vi.mocked(tools.renderPicture).mockResolvedValue(new File([], 'new cat.png'))
+    const { edit: made, links } = await drawOn(workspace(), path, asset, edit, signal)
+    expect(tools.change).toHaveBeenLastCalledWith([], drawing, undefined)
+    expect(made.expected).toBe('../files/My%20cat.png')
+    expect(quote.slice(0, made.from - 7) + made.replacement + quote.slice(made.to - 7)).toBe(
+      '<img src="assets/new%20cat.png" width="360">',
+    )
+    expect(links).toBe('[Original image](../files/My%20cat.png) · [Edited copy](assets/new%20cat.png)')
   })
-  try {
-    await expect(
-      commentOnImage(() => props, thread, asset, 'Add a hat', new AbortController().signal),
-    ).rejects.toThrow(/changed/)
-    expect(sent(fetch)).toHaveLength(1)
-    expect(props.vault.upload).not.toHaveBeenCalled()
-  } finally {
-    fetch.mockRestore()
-  }
-})
 
-it('applies a tool request to the verified image and patches just the destination', async () => {
-  const { thread, props } = pictureThread()
-  const copy = { ...asset, id: 'new', path: 'pets/assets/new hat.png', hash: 'new' }
-  vi.mocked(props.vault.upload).mockImplementation(async () => {
-    props.vault.entries = [asset, copy]
-    return copy
+  it('makes room for the original when no mark is left', async () => {
+    const props = workspace()
+    vi.mocked(tools.openPicture).mockResolvedValue({ url: 'blob:x', objects: [{}], base: copy } as never)
+    vi.mocked(tools.change).mockReturnValue([])
+    const { edit: made, links } = await drawOn(props, path, asset, edit, signal)
+    expect(props.vault.upload).not.toHaveBeenCalled()
+    expect(made.replacement).toBe('assets/new%20cat.png')
+    expect(links).toBe('Removed the drawing. [Original image](assets/new%20cat.png)')
   })
-  const fetch = respond(
-    Response.json({ edit: 'Add a red hat' }),
-    new Response(new Blob(['sample'], { type: 'image/png' })),
-  )
-  const onEdit = vi.fn()
-  try {
-    const result = await commentOnImage(
-      () => props,
-      thread,
-      asset,
-      'Add it in red',
-      new AbortController().signal,
-      onEdit,
-    )
-    expect(onEdit).toHaveBeenCalledOnce()
-    expect(sent(fetch)[1][0]).toBe('/api/ai/images')
-    expect(JSON.parse(sent(fetch)[1][1]?.body as string)).toEqual({
-      model: 'paint',
-      prompt: 'Add a red hat',
-      source: { id: 'pic', hash: 'one' },
-    })
-    expect(props.vault.upload).toHaveBeenCalledOnce()
-    const [edit] = result.edits
-    expect(edit.expected).toBe('../files/My%20cat.png')
-    expect(thread.quote.slice(0, edit.from) + edit.replacement + thread.quote.slice(edit.to)).toBe(
-      '<img src="assets/new%20hat.png" width="360">',
-    )
-  } finally {
-    fetch.mockRestore()
-  }
 })

@@ -21,7 +21,12 @@ func Markdown(from, to string) string {
 		}
 		label.WriteRune(r)
 	}
-	return "[" + label.String() + "](" + address(from, to) + ")"
+	return Named(label.String(), from, to)
+}
+
+// Named is such a link with a label of its own, in Markdown.
+func Named(label, from, to string) string {
+	return "[" + label + "](" + address(from, to) + ")"
 }
 
 func address(from, to string) string {

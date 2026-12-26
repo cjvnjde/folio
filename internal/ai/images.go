@@ -5,13 +5,11 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
 
 	"folio/internal/tools"
-	"folio/internal/vault"
 	"folio/internal/wire"
 )
 
@@ -44,30 +42,6 @@ func parsePicture(data []byte) (picture, bool) {
 // extension is the file extension that goes with the format.
 func (p picture) extension() string { return strings.TrimPrefix(p.mediaType, "image/") }
 
-// picture reads the saved image that a request names.
-func (s *Service) picture(src ImageSource) (picture, error) {
-	if !vault.ValidID(src.ID) || src.Hash == "" {
-		return picture{}, requestError{400, "Choose a saved image to edit."}
-	}
-	file, entry, err := s.docs.Asset(src.ID)
-	if err != nil {
-		return picture{}, requestError{400, "The original image is unavailable."}
-	}
-	defer file.Close()
-	if entry.Hash != src.Hash {
-		return picture{}, requestError{409, "The image changed. Open the current image and try again."}
-	}
-	data, err := io.ReadAll(io.LimitReader(file, maxImageBytes+1))
-	if err != nil || len(data) > maxImageBytes {
-		return picture{}, requestError{400, "Choose an image up to 16 MiB."}
-	}
-	p, ok := parsePicture(data)
-	if !ok {
-		return picture{}, requestError{400, "Choose a PNG or JPEG within the image size limits."}
-	}
-	return p, nil
-}
-
 func (s *Service) image(w http.ResponseWriter, r *http.Request) {
 	cfg := s.Config()
 	if !cfg.Configured || cfg.ImageModel == "" {
@@ -95,16 +69,7 @@ func (s *Service) image(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	var source *picture
-	if q.Source != nil {
-		original, err := s.picture(*q.Source)
-		if err != nil {
-			refuse(w, err)
-			return
-		}
-		source = &original
-	}
-	result, err := s.provider.generateImage(ctx, q.Model, q.Prompt, source)
+	result, err := s.provider.generateImage(ctx, q.Model, q.Prompt, nil)
 	if err != nil {
 		refuseProvider(ctx, w, err)
 		return

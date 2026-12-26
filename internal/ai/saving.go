@@ -64,15 +64,17 @@ type unsaved struct {
 	Changes []change `json:"changes"`
 	// Sizes tells that blocks get another size, which only a browser keeps.
 	Sizes bool `json:"sizes,omitzero"`
+	// Drawing tells that there are marks for a picture, which only a browser draws.
+	Drawing bool `json:"drawing,omitzero"`
 }
 
-func (u unsaved) empty() bool { return len(u.Changes) == 0 && !u.Sizes }
+func (u unsaved) empty() bool { return len(u.Changes) == 0 && !u.Sizes && !u.Drawing }
 
 // unsavedOf lists what a run changed, in the order in which it has to be saved.
 func (w *work) unsavedOf(final RunEvent) unsaved {
 	edits, steps := w.todo()
-	u := unsaved{Sizes: len(w.sizes) > 0}
-	if len(edits) > 0 && !u.Sizes {
+	u := unsaved{Sizes: len(w.sizes) > 0, Drawing: w.drawing != nil}
+	if len(edits) > 0 && !u.Sizes && !u.Drawing {
 		d := w.drafts[w.DocumentID]
 		seen := d.Entry
 		seen.Revision = w.BaseRevision
@@ -338,8 +340,11 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 // all again after a crash changes nothing twice.
 func (s *Service) makeChanges(id string, u unsaved) (Outcome, error) {
 	applied, failure := 0, error(nil)
-	if u.Sizes {
+	switch {
+	case u.Sizes:
 		failure = errors.New("The size of a block can only change while its note is open.")
+	case u.Drawing:
+		failure = errors.New("Marks can only be drawn on a picture while its note is open.")
 	}
 	list, reply := u.Changes, (*change)(nil)
 	if n := len(list); n > 0 && list[n-1].Kind == changeKindReply {

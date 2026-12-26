@@ -3,6 +3,7 @@ package ai
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -18,15 +19,48 @@ import (
 
 type providerInput struct {
 	input
-	Model           string  `json:"model"`
-	ReasoningEffort *string `json:"reasoning_effort"`
-	Messages        []struct {
-		Role       string     `json:"role"`
-		Content    string     `json:"content"`
-		ToolCalls  []toolCall `json:"tool_calls"`
-		ToolCallID string     `json:"tool_call_id"`
-	} `json:"messages"`
-	Tools []offeredTool `json:"tools"`
+	Model           string            `json:"model"`
+	ReasoningEffort *string           `json:"reasoning_effort"`
+	Messages        []providerMessage `json:"messages"`
+	Tools           []offeredTool     `json:"tools"`
+}
+
+type providerMessage struct {
+	Role       string     `json:"role"`
+	Content    string     `json:"-"`
+	ToolCalls  []toolCall `json:"tool_calls"`
+	ToolCallID string     `json:"tool_call_id"`
+	// Pictures are the data URLs of those that go along.
+	Pictures []string `json:"-"`
+}
+
+func (m *providerMessage) UnmarshalJSON(data []byte) error {
+	type plain providerMessage
+	in := struct {
+		*plain
+		Content jsontext.Value `json:"content"`
+	}{plain: (*plain)(m)}
+	if err := json.Unmarshal(data, &in); err != nil || len(in.Content) == 0 || in.Content.Kind() == 'n' {
+		return err
+	}
+	if in.Content.Kind() == '"' {
+		return json.Unmarshal(in.Content, &m.Content)
+	}
+	var parts []struct {
+		Text  string `json:"text"`
+		Image struct {
+			URL string `json:"url"`
+		} `json:"image_url"`
+	}
+	if err := json.Unmarshal(in.Content, &parts); err != nil {
+		return err
+	}
+	for _, part := range parts {
+		if m.Content += part.Text; part.Image.URL != "" {
+			m.Pictures = append(m.Pictures, part.Image.URL)
+		}
+	}
+	return nil
 }
 
 // latest reads the message of the owner that waits for an answer.

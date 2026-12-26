@@ -24,13 +24,15 @@ The assistant draws arrows, boxes, lines and text over the picture. The rest sta
 
 ## Change a picture
 
-Ask for something that needs a new picture: “Remove the car”, “Make it look like evening”. The image model makes a changed copy, and the note shows that one. Your original stays in the vault, and the comment links to both.
+Ask for something that needs a new picture: “Remove the car”, “Make it look like evening”. The image model makes a changed copy, and the note shows that one. Your original stays in the vault, and the comment links to both. This goes on when you close the app. Only drawing marks on a picture needs the open note.
 
 ## Generate a picture
 
 **In the chat**, just ask for one. The assistant shows it below the answer, and [changes it](chat.md#make-a-picture) when you say how.
 
 **In a note**, type `/generate`, describe the picture, choose its shape and press <kbd>Enter</kbd>. Only your words go to the image model.
+
+You can close the app while it works. The picture is in the note when you come back.
 
 The picture becomes an ordinary file in your vault. One that neither a chat nor a note has anymore goes [to the trash](../organize/files-and-search.md#files-that-no-note-mentions).
 

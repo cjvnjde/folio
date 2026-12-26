@@ -32,6 +32,8 @@ type changes struct {
 	canvases map[string]*canvas // by ID
 	drawn    []string           // IDs of those that were there before and changed
 	sizes    []ProposedEdit     // of blocks on the page
+	about    *subject           // of a comment on a picture
+	drawing  *ProposedEdit      // on that picture
 	ask      func(context.Context, tools.CanvasCall) (tools.CanvasResult, error)
 	memory
 	studio
@@ -142,7 +144,7 @@ func (c *changes) create(ch *tools.Change, kind vault.Kind, action VaultAction) 
 }
 
 func (r recorder) edit(id string, edits []tools.Edit) error {
-	if id == r.page && len(edits) > 0 && len(r.sizes) > 0 {
+	if id == r.page && len(edits) > 0 && (len(r.sizes) > 0 || r.drawing != nil) {
 		return errMixed
 	}
 	for _, e := range edits {
@@ -407,7 +409,9 @@ func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 // text of a note has to change before its file does. A copy of a canvas or text
 // file is made before the original changes.
 func (c *changes) todo() (edits []ProposedEdit, actions []step) {
-	edits = c.sizes
+	if edits = c.sizes; c.drawing != nil {
+		edits = []ProposedEdit{*c.drawing}
+	}
 	ids := make([]string, 0, len(c.drafts))
 	for id := range c.drafts {
 		ids = append(ids, id)

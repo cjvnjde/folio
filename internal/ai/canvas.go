@@ -8,7 +8,6 @@ import (
 
 	"folio/internal/links"
 	"folio/internal/tools"
-	"folio/internal/vault"
 )
 
 // listCanvases names the canvases of the page, or of the passage of a comment.
@@ -20,12 +19,7 @@ func (w *work) listCanvases() {
 	if !strings.Contains(strings.ToLower(text), tools.CanvasExt) {
 		return
 	}
-	paths := map[string]string{}
-	for id, e := range w.entries {
-		if !e.Deleted && e.Kind != vault.KindFolder {
-			paths[id] = e.Path
-		}
-	}
+	paths := w.paths()
 	for _, id := range links.NewIndex(paths).Files(text, w.in.Document) {
 		if tools.IsCanvas(paths[id]) {
 			w.in.Canvases = append(w.in.Canvases, paths[id])

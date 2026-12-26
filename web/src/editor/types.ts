@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react'
-import type { BlockLayout, Document, Entry } from '../api'
+import type { BlockLayout, Document, Entry, NewPicture } from '../api'
 import type { Vault } from '../sync/types'
 import type { Patch, SourceRange } from '../markdown/passages'
 import type { SpellChecker } from '../spelling/spellChecker'
@@ -131,6 +131,8 @@ export interface EditorProps {
   // Changes a table file that a note shows.
   editAsset: Vault['editAsset']
   onFiles: (files: File[]) => Promise<string>
+  // Has a picture made. Gives its Markdown, or nothing when it is in the note already.
+  onPaint: (prompt: string, picture: NewPicture, signal: AbortSignal) => Promise<string | undefined>
   // Store one file beside the note's other attachments.
   onUpload: (file: File) => Promise<Entry>
   imageModel?: string

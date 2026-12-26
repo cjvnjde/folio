@@ -7,6 +7,7 @@ import {
   getEdits,
   getRuns,
   statusOf,
+  stopRun,
   type ChatMessage,
   type Compacted,
   type Conversation,
@@ -17,6 +18,7 @@ import {
 } from '../api'
 import { iconFile } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
+import { left } from '../lib/left'
 import { anchor, type SourceRange } from '../markdown/passages'
 import { contextFiles, fits, sameRange } from './context'
 import {
@@ -28,10 +30,10 @@ import {
   type PromptDraft,
   type Waiting,
 } from './drafts'
+import { titleOf } from '../chats/title'
 import { chatOf, pageOf } from './ownChat'
 import { emptyPage, talk, waiting, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
-import { left } from './run'
 import { adopt, submit, type Comment, type Prompt } from './submit'
 import { notePrivates, type NotePrivate } from '../sync/storage'
 import { Dictation } from '../voice/dictation'
@@ -177,7 +179,12 @@ export class Book {
     const failed = known.filter((run) => runs.some((other) => other.id === run.id && other.error))
     if (failed.length < known.length) this.set(id, { failed })
     for (const info of runs) {
-      if (signal.aborted || pageOf(info) !== id || this.get(id).pending) continue
+      if (signal.aborted || pageOf(info) !== id) continue
+      if (info.newPicture) {
+        if (info.error) this.unpainted(info)
+        continue
+      }
+      if (this.get(id).pending) continue
       // The page was closed before it knew that the server has this message.
       this.unqueue(id, info.id)
       if (!info.error) {
@@ -194,6 +201,11 @@ export class Book {
       this.set(id, { conversationId: info.conversationId })
       if (!page.drafts.prompt.text) this.prompt(id, { text: info.prompt, passages: info.passages })
     }
+  }
+  /** Tells why a picture did not come into the note, once. */
+  private unpainted({ id, prompt, error }: RunInfo) {
+    this.props.onError(`There is no picture for “${titleOf(prompt)}”. ${error}`)
+    void stopRun(id).catch(() => {})
   }
   /** Keeps a run that failed. Only the last one in a chat or a thread can go on. */
   failed(id: string, info: RunInfo) {

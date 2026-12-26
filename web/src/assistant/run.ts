@@ -2,6 +2,7 @@ import dayjs from 'dayjs'
 import {
   allowCall,
   answerCanvas,
+  claimChanges,
   getRuns,
   runEvents,
   startRun,
@@ -10,6 +11,8 @@ import {
   type Activity,
   type CanvasCall,
   type CanvasResult,
+  type ChangesClaim,
+  type ChangesSaved,
   type Compacted,
   type RunEvent,
   type RunMessage,
@@ -17,6 +20,7 @@ import {
   type ServerQuestion,
 } from '../api'
 import { errorMessage } from '../lib/errors'
+import { left } from '../lib/left'
 import { sha256 } from '../lib/sha256'
 import { abortable } from './abortable'
 import type { Question } from './Permission'
@@ -41,12 +45,6 @@ interface Watch {
   /** The chat got too long, and its older messages have a summary now. */
   compacted?: (value: Compacted) => void
 }
-
-/**
- * The reason to stop following a run that goes on without this page. Any other
- * one stops the run itself.
- */
-export const left = new DOMException('The page was closed.', 'AbortError')
 
 const pause = (ms: number, signal: AbortSignal) =>
   abortable(new Promise<void>((resolve) => setTimeout(resolve, ms)), signal)
@@ -255,3 +253,20 @@ const waiting = 'Waiting for the connection…'
 
 /** The run itself failed, not the way to it. The server keeps it, so it can go on. */
 export class RunError extends Error {}
+
+/**
+ * Tells the server who saves what came of a run. It asks again when the answer gets
+ * lost, because the server may have given the changes to this page.
+ */
+export async function claim(id: string, claim: ChangesClaim): Promise<ChangesSaved> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await claimChanges(id, claim, AbortSignal.timeout(5000))
+    } catch (error) {
+      if (statusOf(error)) throw error
+      if (attempt === 3)
+        throw new Error('The connection was lost. The server saves the changes.', { cause: error })
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000))
+    }
+  }
+}

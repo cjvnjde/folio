@@ -231,12 +231,17 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 		return s.permit(ctx, r, q)
 	}
 	job.studio = s.studio()
-	if err == nil {
-		final, err = s.generate(ctx, job, func(e RunEvent) {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			r.append(e)
-		})
+	send := func(e RunEvent) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		r.append(e)
+	}
+	switch {
+	case err != nil:
+	case job.NewPicture != nil:
+		final, err = s.paintInto(ctx, job, send)
+	default:
+		final, err = s.generate(ctx, job, send)
 	}
 	if err == nil && job.inChat() && job.target == nil {
 		if final.SoFar, err = s.soFar(ctx, job.ConversationID, final.Cost); err != nil {

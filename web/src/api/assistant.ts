@@ -163,14 +163,10 @@ export function getEdits(documentId: string, signal?: AbortSignal) {
   return json<wire.AnswerEdits>(`/api/files/${encodeURIComponent(documentId)}/chat/edits`, { signal })
 }
 
-// A new picture, or with a source a changed copy of that one.
+// A new picture.
 export async function requestImage(body: wire.ImageRequest, signal?: AbortSignal) {
   const response = await request('/api/ai/images', sending('POST', body, signal))
   return response.blob()
-}
-
-export function sendImageComment(comment: wire.ImageComment, signal?: AbortSignal) {
-  return json<wire.ImageDecision>('/api/ai/image-comment', sending('POST', comment, signal))
 }
 
 // The words in a recording, or in a piece of one. The ending of its name tells the format.

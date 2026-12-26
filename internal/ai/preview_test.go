@@ -5,9 +5,6 @@ import (
 	"encoding/binary"
 	"image"
 	"image/jpeg"
-	"io"
-	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -24,21 +21,8 @@ func sideways(t *testing.T, width, height int) []byte {
 	return append(append(data, exif...), body.Bytes()[2:]...)
 }
 
-func TestImageCommentDescribesThePhotoAsShown(t *testing.T) {
-	var sent string
-	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		sent = string(body)
-		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"choices":[{"message":{"content":"Nice."},"finish_reason":"stop"}]}`)
-	})
-	addAsset(t, store, "photo", "Photo.jpg", sideways(t, 30, 60))
-	doc, err := store.Read("photo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	call(t, mux, "POST", "/api/ai/image-comment", ImageComment{Prompt: "Thoughts?", Source: ImageSource{ID: "photo", Hash: doc.Hash}}, 200)
-	if !strings.Contains(sent, "30 × 60 pixels") {
-		t.Error("the size is that of the stored picture")
+func TestAPictureHasTheSizeAsShown(t *testing.T) {
+	if p, ok := parsePicture(sideways(t, 30, 60)); !ok || p.size != image.Pt(30, 60) {
+		t.Error("the size is that of the stored picture", p.size)
 	}
 }

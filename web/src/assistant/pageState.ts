@@ -20,8 +20,6 @@ export interface Pending {
   after?: string
   /** A call to an MCP server that waits for the owner. */
   question?: Question
-  /** The answer changes a picture. */
-  image?: boolean
 }
 
 /** What the assistant knows about one note. */

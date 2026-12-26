@@ -17,7 +17,7 @@ A finished run leaves its changes in the table `ai_unsaved`, in the same transac
 
 Whoever takes them first has them. A browser gives a name of its own when it takes them, so it can ask again after a lost answer. The server checks what the browser checks: a file that moved, changed or went away since the run saw it is not touched, and the outcome says so. Each operation has an ID that comes from the run, so that repeating it after a crash saves nothing twice.
 
-**Only the browser** knows the size of blocks, so such a change is skipped when the note was left.
+**Only the browser** knows the size of blocks and can draw on a picture, so such a change is skipped when the note was left.
 
 The browser checks returned ranges against the submitted Markdown and requested scope, then maps them onto the live text. Inline edits require a matching passage. If an edit can no longer be applied safely, check the current selection and ask again. Use Undo in the editor or [version history](../docs/organize/version-history.md) to recover earlier text.
 
@@ -35,7 +35,7 @@ The enabled models are saved in the workspace database for the configured provid
 
 ## What is sent to the provider
 
-[Image generation](#generate-one-image) sends only the image prompt and chosen image model. A generated page icon sends only its description, inside a fixed icon prompt. [Emoji suggestions](#suggest-emoji) send only the words typed in the icon search. [Image comments](#image-comments) send the selected image bytes, including any embedded metadata, and a list of the marks drawn on it to the chat model. For edits that repaint the picture, the image also goes to the image model. The following scope rules apply to chat and Markdown edits.
+[Image generation](#generate-one-image) sends only the image prompt and chosen image model, also for a [picture for a note](#a-picture-for-a-note). A generated page icon sends only its description, inside a fixed icon prompt. [Emoji suggestions](#suggest-emoji) send only the words typed in the icon search. [Image comments](#image-comments) add the picture, including any embedded metadata, and a list of the marks drawn on it. To repaint it, the picture also goes to the image model. The following scope rules apply to chat and comments.
 
 The browser sends the **full current Markdown snapshot** to Folio even for a selection, including unsynced text. Folio verifies its hash and selection and reads the live note's path, thread and any requested context from the vault. It does not require the snapshot to equal the stored revision. The provider receives the instruction, your local date and time, document path, scoped content and applicable discussion/context below, not the request's full transport envelope. A selection limits the editable range **on the current page**. The provider can also receive nearby text, previous exchanges, search hits, paths and content from elsewhere in the vault. Use a provider you trust with the workspace.
 
@@ -148,11 +148,14 @@ For visual changes the provider calls `resize_block` with an excerpt that is in 
 
 ### Image comments
 
-Right-click a local PNG or JPEG and choose **Comment**, or use its comment icon. Markdown images, wiki embeds and HTML `<img>` tags share one input. When AI is available, sending a comment calls `POST /api/ai/image-comment`. This endpoint checks the attachment ID, content hash, format and size before sending the image, your message, the picture's size, any marks drawn on it and the prior messages of this thread (the latest 200) to the default chat model. A request to resize the display can use `resize_preview` without generating an image. The chat model needs vision and function tools. The request excludes the rest of the note and page chat.
+Right-click a local PNG or JPEG and choose **Comment**, or use its comment icon. Markdown images, wiki embeds and HTML `<img>` tags share one input. The comment is an ordinary [run](#1-start) with a `threadId`, and goes on when the app is closed. Its `selection` is the link to the picture, and `picture` has the `id` and `hash` of the file and the `marks` that are drawn on it already. The server checks both, and answers 409 when the picture is another one by now. The model gets the picture, its size in pixels, the marks and the messages of the thread. It needs vision and function tools.
 
-A question gets a text reply. For simple marks on top of the picture, the chat model calls `draw_on_image` with up to 64 lines, arrows, rectangles, ellipses, pen or highlighter strokes and text labels. Points use a grid from 0 to 1000 on each axis, colors and sizes are named, and `remove` lists the IDs of earlier marks to delete or replace. The server validates the proposal and returns it as `{"draw":{"marks":[…],"remove":[…]}}` without writing anything. The browser draws the marks and saves a copy like **Draw on image** does, so you can change each one by hand. When no marks remain, it points the link back at the original. Drawing needs no image model and leaves the rest of the picture unchanged.
+Only here, the model has two more tools. [ai/image_comment.go](../internal/ai/image_comment.go) has the rules for them:
 
-For a clear request that has to repaint the picture, the chat model can propose one `edit_image` instruction. The browser checks the anchor and file again before sending the instruction and the same image to the default image model through `POST /api/ai/images`. This adds a second provider call for edits. The browser saves the result as a new attachment and updates only the selected link in one undoable edit. The reply links both files. If you switch pages or the target changes, Folio skips the replacement. A provider error, invalid proposal or unchanged image leaves the original intact. Turn off AI on this device to save comments without sending images to a provider.
+- `draw_on_image` puts up to 64 lines, arrows, rectangles, ellipses, pen or highlighter strokes and text labels over the picture. Points use a grid from 0 to 1000 on each axis, colors and sizes are named, and `remove` lists the IDs of earlier marks to delete or replace. The answer has them as an edit with `draw`. The browser draws them and saves a copy like **Draw on image** does, so you can change each one by hand. When no marks remain, it points the link back at the original. This needs the open note, and no image model.
+- `edit_image` repaints the picture. The server sends the instruction and the picture to the default image model, saves the result as a new attachment, and changes the link in the note like any other edit. After a restart it does not paint a second time. It counts toward the pictures that a run may make.
+
+Either way, the original stays in the vault, and the reply links both files. If the link is no longer there, Folio skips the change. Turn off AI on this device to save comments without sending images to a provider.
 
 ### Canvases
 
@@ -176,13 +179,15 @@ The page has to stay open while the assistant works on a canvas. The browser als
 {"prompt":"A watercolor lighthouse at sunrise","model":"gpt-image-2.5-flare"}
 ```
 
-The prompt must be nonblank and free of NUL characters. Omit `model` or send an empty string to use the workspace default. An unknown model or field returns 400 before contacting the provider. Without a source, the provider receives only the prompt and image model.
+The prompt must be nonblank and free of NUL characters. Omit `model` or send an empty string to use the workspace default. An unknown model or field returns 400 before contacting the provider. The provider receives only the prompt and image model. The app uses this for page icons.
 
 `GET /models` of OpenRouter leaves out the models that only make pictures. Folio also reads `/images/models`, and offers only these as image models. A provider without that list gives no hint, so the owner may choose any of its models.
 
-For an image edit, include `source` with the live attachment's `id` and `hash` from the file catalog. Folio reads the matching snapshot and checks the same PNG/JPEG size and pixel limits as for generated images. Missing or unsupported sources return 400 and a stale hash returns 409. The provider must accept multipart `POST /images/edits` with `model`, `prompt` and one `image` file, and return the same base64 format as generation. The upload uses a generic filename. If that path returns 404, as on OpenRouter, Folio sends the edit once more as JSON to `POST /images`, with the picture as a data URL in `input_references`. The note and thread history stay in Folio for this request.
+Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. There is no retry or request ID deduplication. Images share the four active slots with chat. Images and emoji suggestions may each take three minutes. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
 
-Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. Apart from that second path for edits, there is no retry or request ID deduplication. Images share the four active slots with chat. Images, image comments and emoji suggestions may each take three minutes. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
+#### A picture for a note
+
+`/generate` starts a run with `newPicture`, for example `{"format":"Make it a square picture.","from":5,"to":5,"before":"\n\n","after":"\n"}`. No chat model takes part in it and it belongs to no chat. The image model gets the `prompt` and the `format`. The link to the picture takes the place of the text from `from` to `to`, with `before` and `after` around it, so the browser decides how it fits into a list or between paragraphs. The last event has the link as its `reply`. The browser puts it where the box is by then, and [the server](#how-a-change-is-made) does it when the note was left. A run that failed is in the list with `newPicture`, and the app tells about it once.
 
 #### Pictures in a chat
 
@@ -194,7 +199,7 @@ The answer lists it in its `activity` with the kind `picture` and `picture: {id,
 
 #### What the provider needs
 
-The provider must support `POST /images/generations` with `model` and `prompt`, returning one base64 image in `data[0].b64_json`. Folio never fetches returned URLs. The provider's JSON response is limited to 24 MiB, the decoded file to 16 MiB, and the image to 4,096 pixels per side and 8,388,608 pixels total. These limits are independent of the chat text budget and the vault upload limit.
+The provider must support `POST /images/generations` with `model` and `prompt`, returning one base64 image in `data[0].b64_json`. To change a picture, it must accept multipart `POST /images/edits` with `model`, `prompt` and one `image` file, and answer in the same way. The upload has a generic filename. If that path returns 404, as on OpenRouter, Folio sends the edit once more as JSON to `POST /images`, with the picture as a data URL in `input_references`. Folio never fetches returned URLs. The provider's JSON response is limited to 24 MiB, the decoded file to 16 MiB, and the image to 4,096 pixels per side and 8,388,608 pixels total. These limits are independent of the chat text budget and the vault upload limit.
 
 ### Transcribe a recording
 
@@ -281,7 +286,7 @@ This is on purpose not a workflow engine such as Temporal: that needs a server a
 
 `GET /api/ai/runs` lists what runs and what failed, on every device. The browser follows the runs of the open note or chat from there after a reload.
 
-**Some things still need an open page:** drawing on a canvas, the question before an MCP tool may change something, and the size of a block. A comment on a picture is handled by the page alone.
+**Some things still need an open page:** drawing on a canvas or on a picture, the question before an MCP tool may change something, the size of a block, and a generated icon, which the owner looks at before it is used.
 
 ### Page chat
 

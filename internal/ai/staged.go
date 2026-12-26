@@ -72,6 +72,17 @@ func (s *staged) Tree() ([]vault.Entry, int64) {
 	return entries, 0
 }
 
+// paths are those of all files, by their IDs.
+func (s *staged) paths() map[string]string {
+	paths := map[string]string{}
+	for id, e := range s.entries {
+		if !e.Deleted && e.Kind != vault.KindFolder {
+			paths[id] = e.Path
+		}
+	}
+	return paths
+}
+
 func (s *staged) Lookup(id string) (vault.Entry, bool) {
 	e, ok := s.entries[id]
 	return e, ok

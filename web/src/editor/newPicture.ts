@@ -1,31 +1,8 @@
-import { requestImage } from '../api'
 import { videoPath } from '../vault/fileTypes'
 import { rememberPicture } from './picture'
 import { aboutVideo, hostedVideo, loadImage } from './hosted'
 import { linkAddress, webAddress } from './linkEditor'
 import { videoSize } from './video'
-
-// A file name, and so the alt text, from the first words of a prompt.
-export function pictureName(prompt: string) {
-  const words = prompt
-    .replace(/[^\p{L}\p{N}\p{M} ,'’-]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  const name =
-    words.length > 60
-      ? words
-          .slice(0, 61)
-          .replace(/\s+\S*$/, '')
-          .slice(0, 60)
-      : words
-  return name.replace(/[ ,'’-]+$/, '') || 'Generated image'
-}
-
-export async function generateImage(prompt: string, model: string, signal: AbortSignal, shape = '') {
-  const blob = await requestImage({ prompt: prompt.trim() + shape, model }, signal)
-  signal.throwIfAborted()
-  return new File([blob], `${pictureName(prompt)}.${blob.type.split('/')[1]}`, { type: blob.type })
-}
 
 // The Markdown for an image or a video on the web, once it turns out to load.
 export async function linkPicture(link: string) {

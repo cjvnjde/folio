@@ -143,6 +143,7 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
             ask={picture.ask}
             model={props.imageModel}
             attach={props.onFiles}
+            paint={props.onPaint}
             close={() => setPicture(undefined)}
           />,
           picture.host,

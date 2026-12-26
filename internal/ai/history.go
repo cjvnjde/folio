@@ -187,8 +187,10 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 			return errHistory
 		}
 	}
-	// A new size leaves nothing to compare.
-	changed := slices.DeleteFunc(slices.Clone(final.Edits), func(e ProposedEdit) bool { return e.Layout != nil })
+	// A new size or a drawing leaves nothing to compare, and neither does a picture.
+	changed := slices.DeleteFunc(slices.Clone(final.Edits), func(e ProposedEdit) bool {
+		return e.Layout != nil || e.Draw != nil || w.about != nil
+	})
 	edits, err := json.Marshal(changed)
 	if err != nil {
 		return errHistory
@@ -200,7 +202,7 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 			return errHistory
 		}
 	}
-	if q.ThreadID == "" {
+	if q.inChat() {
 		var outcome Outcome
 		if len(final.Edits)+len(final.Actions) > 0 {
 			outcome = outcomePending

@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"folio/internal/vault"
 )
@@ -238,6 +239,112 @@ func TestARestartPaintsNothingTwice(t *testing.T) {
 	final := followed(t, fresh, "q1")
 	e, _ := at(store, "assets/Fox.png")
 	if painted != 1 || final.Reply != "Here it is." || len(final.Activity) != 1 || final.Activity[0].Picture.ID != e.ID {
+		t.Fatalf("painted %d times: %+v", painted, final)
+	}
+}
+
+// into asks for a picture in a list of Main.md, which has "one two".
+func into(id string) RunRequest {
+	q := snapshot(id, "- one two")
+	q.Prompt = "A misty alpine lake at sunrise with a red canoe tied to a wooden dock"
+	q.NewPicture = &NewPicture{Format: "Make it a square picture.", From: 9, To: 9, Before: "\n  "}
+	return q
+}
+
+const lake = "![A misty alpine lake at sunrise with a red canoe tied to a](assets/A%20misty%20alpine%20lake%20at%20sunrise%20with%20a%20red%20canoe%20tied%20to%20a.png)"
+
+func TestAPictureForThePageComesWithoutABrowser(t *testing.T) {
+	s, store, mux := studioFixture(t, nil, func(prompt string, source []byte) []byte {
+		if source != nil || prompt != into("").Prompt+"\n\nMake it a square picture." {
+			t.Errorf("%q", prompt)
+		}
+		return pngOf(t, 4, 4)
+	})
+	s.takeTimeout = time.Millisecond
+	s.config.Model = "" // It needs no chat model.
+	_, final := runEvents(t, mux, into("lake"))
+	if final.Reply != lake || len(final.Edits) != 1 || final.Edits[0].From != 9 || final.Edits[0].Replacement != "\n  "+lake {
+		t.Fatalf("%+v", final)
+	}
+	eventually(t, "it did not come into the note", func() bool { return read(t, store, "Main.md").Text == "one two\n  "+lake })
+	for _, path := range []string{"/api/files/main/chat", "/api/ai/runs"} {
+		if got := string(call(t, mux, "GET", path, nil, 200)); got != "[]" {
+			t.Errorf("%s: %s", path, got)
+		}
+	}
+	// The browser that shows the note does it itself.
+	s.takeTimeout = time.Minute
+	runEvents(t, mux, into("open"))
+	var saved ChangesSaved
+	decode(t, call(t, mux, "POST", "/api/ai/runs/open/changes", ChangesClaim{By: "a"}, 200), &saved)
+	if !saved.Taken {
+		t.Fatal(saved)
+	}
+	call(t, mux, "PUT", "/api/ai/runs/open/outcome", EditOutcome{OutcomeApplied}, 200)
+
+	for _, change := range []func(*RunRequest){
+		func(q *RunRequest) { q.NewPicture.From = 10 },
+		func(q *RunRequest) { q.NewPicture.To = 99 },
+		func(q *RunRequest) { q.NewPicture.After = strings.Repeat("x", maxAround) },
+		func(q *RunRequest) { q.ConversationID = "chat" },
+		func(q *RunRequest) { q.DocumentID, q.Text, q.BaseRevision = "", "", 0 },
+	} {
+		q := into("invalid")
+		change(&q)
+		call(t, mux, "POST", "/api/ai/runs", q, 400)
+	}
+	s.config.ImageModel = ""
+	call(t, mux, "POST", "/api/ai/runs", into("without"), 400)
+}
+
+func TestAPictureForThePageThatFails(t *testing.T) {
+	allowed := false
+	_, store, mux := studioFixture(t, nil, func(string, []byte) []byte {
+		if !allowed {
+			return nil
+		}
+		return pngOf(t, 4, 4)
+	})
+	if _, final := runEvents(t, mux, into("lake")); !strings.HasPrefix(final.Error, "AI endpoint returned HTTP 400") || len(final.Edits) > 0 {
+		t.Fatalf("%+v", final)
+	}
+	// The owner reads about it when they come back.
+	var runs []RunInfo
+	decode(t, call(t, mux, "GET", "/api/ai/runs", nil, 200), &runs)
+	if len(runs) != 1 || !runs[0].NewPicture || runs[0].Error == "" || runs[0].DocumentID != "main" || runs[0].ConversationID != "" {
+		t.Fatalf("%+v", runs)
+	}
+	var chats ChatList
+	if decode(t, call(t, mux, "GET", "/api/ai/chats", nil, 200), &chats); len(chats.Chats) != 0 {
+		t.Errorf("%+v", chats)
+	}
+	allowed = true
+	call(t, mux, "DELETE", "/api/ai/runs/lake", nil, 204)
+	if got := string(call(t, mux, "GET", "/api/ai/runs", nil, 200)); got != "[]" || read(t, store, "Main.md").Text != "one two" {
+		t.Error(got)
+	}
+}
+
+func TestARestartPaintsNothingTwiceForThePage(t *testing.T) {
+	painted := 0
+	s, store, mux := studioFixture(t, nil, func(string, []byte) []byte {
+		painted++
+		return pngOf(t, 4, 4)
+	})
+	s.takeTimeout = time.Minute
+	runEvents(t, mux, into("lake"))
+	// As if the server had stopped right after the picture was there.
+	q, _ := json.Marshal(into("again"))
+	made, _ := at(store, "assets/A misty alpine lake at sunrise with a red canoe tied to a.png")
+	step, _ := json.Marshal(logged{
+		Answer: completion{ToolCalls: []toolCall{toolCallOf("picture", "make_picture", `{"prompt":"A lake","name":"Lake"}`)}},
+		Calls:  []result{{Content: fmt.Sprintf(`{"id":%q,"path":%q}`, made.ID, made.Path)}},
+	})
+	if _, err := s.db.Exec(`INSERT INTO ai_runs(request_id,request,started) VALUES ('again',?,1); INSERT INTO ai_steps(request_id,number,step) VALUES ('again',1,?)`, string(q), string(step)); err != nil {
+		t.Fatal(err)
+	}
+	_, fresh := restarted(t, s, store)
+	if final := followed(t, fresh, "again"); painted != 1 || final.Reply != lake {
 		t.Fatalf("painted %d times: %+v", painted, final)
 	}
 }

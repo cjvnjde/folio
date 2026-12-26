@@ -161,7 +161,7 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
-	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+	service, _, _ := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		if calls == 4 && r.URL.Path == "/v1/images" {
 			w.WriteHeader(404)
@@ -193,35 +193,16 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 		}
 		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, base64.StdEncoding.EncodeToString(edited.Bytes()))
 	})
-	addAsset(t, store, "photo", "private.png", artwork.Bytes())
-	doc, err := store.Read("photo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := ImageRequest{Prompt: "Make it blue", Source: &ImageSource{ID: "photo", Hash: doc.Hash}}
-	if data := call(t, mux, "POST", "/api/ai/images", q, 200); !bytes.Equal(data, edited.Bytes()) {
-		t.Fatal("expected edited image")
+	source, _ := parsePicture(artwork.Bytes())
+	made, err := service.provider.generateImage(t.Context(), "illustrator", "Make it blue", &source)
+	if err != nil || !bytes.Equal(made.data, edited.Bytes()) {
+		t.Fatal("expected edited image", err)
 	}
 	for _, reason := range []string{"unchanged", "can edit images"} {
-		response := string(call(t, mux, "POST", "/api/ai/images", q, 502))
-		if !strings.Contains(response, reason) || strings.Contains(response, "sensitive error") {
-			t.Fatalf("expected safe guidance for %s, got %s", reason, response)
+		_, err := service.provider.generateImage(t.Context(), "illustrator", "Make it blue", &source)
+		if err == nil || !strings.Contains(err.Error(), reason) || strings.Contains(err.Error(), "sensitive error") {
+			t.Fatalf("expected safe guidance for %s, got %v", reason, err)
 		}
-	}
-	q.Source.Hash = "stale"
-	call(t, mux, "POST", "/api/ai/images", q, 409)
-	q.Source.ID = "main"
-	call(t, mux, "POST", "/api/ai/images", q, 400)
-	addAsset(t, store, "bad", "bad.png", []byte("not an image"))
-	bad, err := store.Read("bad")
-	if err != nil {
-		t.Fatal(err)
-	}
-	q.Source = &ImageSource{ID: "bad", Hash: bad.Hash}
-	call(t, mux, "POST", "/api/ai/images", q, 400)
-	after, err := store.Read("photo")
-	if calls != 4 || err != nil || after.Hash != doc.Hash || after.Revision != doc.Revision {
-		t.Fatal("invalid edit forwarded or source changed")
 	}
 }
 
@@ -233,7 +214,7 @@ func TestImageEditFallsBackToReferences(t *testing.T) {
 	}
 	var paths []string
 	status := 200
-	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+	service, _, _ := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.Path)
 		if r.URL.Path != "/v1/images" {
 			w.WriteHeader(404)
@@ -260,161 +241,19 @@ func TestImageEditFallsBackToReferences(t *testing.T) {
 		}
 		fmt.Fprintf(w, `{"data":[{"b64_json":%q,"media_type":"image/jpeg"}]}`, base64.StdEncoding.EncodeToString(edited.Bytes()))
 	})
-	addAsset(t, store, "photo", "private.png", artwork.Bytes())
-	doc, err := store.Read("photo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := ImageRequest{Prompt: "Make it blue", Source: &ImageSource{ID: "photo", Hash: doc.Hash}}
-	if data := call(t, mux, "POST", "/api/ai/images", q, 200); !bytes.Equal(data, edited.Bytes()) {
-		t.Fatal("expected edited image")
+	source, _ := parsePicture(artwork.Bytes())
+	made, err := service.provider.generateImage(t.Context(), "illustrator", "Make it blue", &source)
+	if err != nil || !bytes.Equal(made.data, edited.Bytes()) {
+		t.Fatal("expected edited image", err)
 	}
 	if !slices.Equal(paths, []string{"/v1/images/edits", "/v1/images"}) {
 		t.Fatalf("unexpected requests %v", paths)
 	}
 	// Report why the request that reached the image model failed.
 	status = 402
-	response := string(call(t, mux, "POST", "/api/ai/images", q, 502))
-	if !strings.Contains(response, "HTTP 402") || strings.Contains(response, "sensitive error") {
-		t.Fatalf("expected the second status, got %s", response)
-	}
-}
-
-func TestImageCommentOnlyProposesEdits(t *testing.T) {
-	var imageBytes bytes.Buffer
-	if err := png.Encode(&imageBytes, image.NewGray(image.Rect(0, 0, 8, 6))); err != nil {
-		t.Fatal(err)
-	}
-	calls := 0
-	s, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		body, err := io.ReadAll(r.Body)
-		var q struct {
-			Model    string        `json:"model"`
-			Messages []message     `json:"messages"`
-			Tools    []offeredTool `json:"tools"`
-		}
-		if err != nil || r.URL.Path != "/v1/chat/completions" || json.Unmarshal(body, &q) != nil ||
-			q.Model != "synthetic-model" || len(q.Tools) != 3 || q.Tools[1].Function.Name != "resize_preview" || q.Tools[0].Function.Name != "edit_image" || q.Tools[2].Function.Name != "draw_on_image" ||
-			len(q.Messages) != 3 || q.Messages[1].Role != "assistant" || q.Messages[1].Content != "Last reply" ||
-			!bytes.Contains(body, []byte(dataURL("image/png", imageBytes.Bytes()))) || bytes.Contains(body, []byte("private.png")) {
-			t.Error("unexpected vision request")
-			w.WriteHeader(400)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case bytes.Contains(body, []byte("Resize display")):
-			io.WriteString(w, `{"choices":[{"message":{"tool_calls":[{"id":"one","function":{"name":"resize_preview","arguments":"{\"height\":450}"}}]},"finish_reason":"tool_calls"}]}`)
-		case bytes.Contains(body, []byte("Which color?")):
-			io.WriteString(w, `{"choices":[{"message":{"content":"Black."},"finish_reason":"stop"}]}`)
-		case bytes.Contains(body, []byte("Bad proposal")):
-			io.WriteString(w, `{"choices":[{"message":{"tool_calls":[{"id":"one","function":{"name":"edit_image","arguments":"{\"prompt\":\"Paint\",\"source\":\"other\"}"}}]},"finish_reason":"tool_calls"}]}`)
-		default:
-			io.WriteString(w, `{"choices":[{"message":{"tool_calls":[{"id":"one","function":{"name":"edit_image","arguments":"{\"prompt\":\"Change the black square to blue.\"}"}}]},"finish_reason":"tool_calls"}]}`)
-		}
-	})
-	addAsset(t, store, "photo", "private.png", imageBytes.Bytes())
-	doc, err := store.Read("photo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	const path = "/api/ai/image-comment"
-	q := map[string]any{"prompt": "Which color?", "source": ImageSource{ID: "photo", Hash: doc.Hash}, "history": []map[string]string{{"author": "ai", "text": "Last reply"}}}
-	if got := string(call(t, mux, "POST", path, q, 200)); got != `{"reply":"Black."}` {
-		t.Error(got)
-	}
-	q["prompt"] = "Make it blue"
-	if got := string(call(t, mux, "POST", path, q, 200)); got != `{"edit":"Change the black square to blue."}` {
-		t.Error(got)
-	}
-	q["prompt"] = "Bad proposal"
-	call(t, mux, "POST", path, q, 502)
-	s.config.ImageModel = ""
-	q["prompt"] = "Resize display"
-	if got := string(call(t, mux, "POST", path, q, 200)); !strings.Contains(got, `"layout":{"height":450}`) {
-		t.Error(got)
-	}
-	q["prompt"] = "Make it blue"
-	call(t, mux, "POST", path, q, 400)
-	q["source"] = ImageSource{ID: "photo", Hash: "stale"}
-	call(t, mux, "POST", path, q, 409)
-	delete(q, "source")
-	call(t, mux, "POST", path, q, 400)
-	s.config.Configured = false
-	call(t, mux, "POST", path, q, 503)
-	after, err := store.Read("photo")
-	if calls != 5 || err != nil || doc.Revision != after.Revision || doc.Hash != after.Hash {
-		t.Fatal("invalid input forwarded or original modified")
-	}
-}
-
-func TestImageCommentDrawsMarks(t *testing.T) {
-	var imageBytes bytes.Buffer
-	if err := png.Encode(&imageBytes, image.NewGray(image.Rect(0, 0, 8, 6))); err != nil {
-		t.Fatal(err)
-	}
-	var arguments, sent string
-	calls := 0
-	s, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		body, _ := io.ReadAll(r.Body)
-		sent = string(body)
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"choices":[{"message":{"tool_calls":[{"id":"one","function":{"name":"draw_on_image","arguments":%q}}]},"finish_reason":"tool_calls"}]}`, arguments)
-	})
-	addAsset(t, store, "photo", "private.png", imageBytes.Bytes())
-	doc, err := store.Read("photo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Drawing needs no image model.
-	s.config.ImageModel = ""
-	const path = "/api/ai/image-comment"
-	q := map[string]any{
-		"prompt": "Point at the corner",
-		"source": ImageSource{ID: "photo", Hash: doc.Hash},
-		"marks":  []PlacedMark{{ID: 1, Kind: "text", Color: "red", To: Point{120, 40}, Text: "Old label"}},
-	}
-	for _, tc := range []struct{ arguments, want string }{
-		{
-			`{"marks":[{"kind":"arrow","color":"blue","size":"thick","points":[{"x":500,"y":500},{"x":-4,"y":1002.5}]}],"remove":[1]}`,
-			`{"draw":{"marks":[{"kind":"arrow","color":"blue","size":"thick","points":[{"x":500,"y":500},{"x":0,"y":1000}]}],"remove":[1]}}`,
-		},
-		{`{"marks":[],"remove":[1]}`, `{"draw":{"marks":[],"remove":[1]}}`},
-		{
-			`{"marks":[{"kind":"arrow","text":"Here","points":[{"x":1,"y":1},{"x":90,"y":1}]}]}`,
-			`{"draw":{"marks":[{"kind":"arrow","points":[{"x":1,"y":1},{"x":90,"y":1}],"text":"Here"}]}}`,
-		},
-	} {
-		arguments = tc.arguments
-		if got := string(call(t, mux, "POST", path, q, 200)); got != tc.want {
-			t.Errorf("got %s", got)
-		}
-	}
-	if !strings.Contains(sent, "8 × 6 pixels") || !strings.Contains(sent, "15 units of x per character and 48 units of y") || !strings.Contains(sent, "Old label") || strings.Contains(sent, "private.png") {
-		t.Error("unexpected picture details")
-	}
-	for _, invalid := range []string{
-		`{"marks":[]}`,
-		`{"marks":[],"remove":[2]}`,
-		`{"marks":[],"remove":[1,1]}`,
-		`{"marks":[{"kind":"image","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
-		`{"marks":[{"kind":"line","points":[{"x":1,"y":1}]}]}`,
-		`{"marks":[{"kind":"rect","points":[{"x":1,"y":1},{"x":1,"y":1}]}]}`,
-		`{"marks":[{"kind":"pen","color":"url(#x)","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
-		`{"marks":[{"kind":"text","text":" ","points":[{"x":1,"y":1}]}]}`,
-		`{"marks":[{"kind":"line","text":"no","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
-		`{"marks":[{"kind":"line","src":"x","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
-	} {
-		arguments = invalid
-		call(t, mux, "POST", path, q, 502)
-	}
-	before := calls
-	q["marks"] = []PlacedMark{{ID: 7, Kind: "line"}}
-	call(t, mux, "POST", path, q, 400)
-	if calls != before {
-		t.Error("invalid marks reached the provider")
+	_, err = service.provider.generateImage(t.Context(), "illustrator", "Make it blue", &source)
+	if err == nil || !strings.Contains(err.Error(), "HTTP 402") || strings.Contains(err.Error(), "sensitive error") {
+		t.Fatalf("expected the second status, got %v", err)
 	}
 }
 
@@ -432,7 +271,11 @@ func TestDrawingToolOffersEveryMark(t *testing.T) {
 			}
 		}
 	}
-	if err := json.Unmarshal(drawOnImage.Parameters, &schema, json.MatchCaseInsensitiveNames(true)); err != nil {
+	data, err := json.Marshal(drawOnImage.Schema(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &schema, json.MatchCaseInsensitiveNames(true)); err != nil {
 		t.Fatal(err)
 	}
 	mark := schema.Properties.Marks.Items.Properties

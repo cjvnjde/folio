@@ -13,8 +13,9 @@ import {
   type RunInfo,
   type Thread,
 } from '../api'
-import { commentOnImage } from './images'
-import { follow, left, run, RunError } from './run'
+import { drawOn } from './images'
+import { left } from '../lib/left'
+import { follow, run, RunError } from './run'
 import { chatEnd, waiting } from './pageState'
 import { file, note, workspace } from './testing'
 import { shownChat } from './versions'
@@ -24,7 +25,11 @@ vi.mock('./run', async (original) => ({
   run: vi.fn(),
   follow: vi.fn(),
 }))
-vi.mock('./images', () => ({ commentOnImage: vi.fn() }))
+vi.mock('./images', () => ({
+  drawOn: vi.fn(),
+  savedMarks: vi.fn(async () => [{ id: 1, kind: 'line' }]),
+  warmUp: vi.fn(async () => {}),
+}))
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
@@ -91,7 +96,8 @@ describe('the changes of an answer', () => {
   it('stay with it, in a chat and in a comment', async () => {
     const { book, doc, vault } = workspace()
     await book.open(doc.id)
-    vi.mocked(run).mockResolvedValue(capitalize)
+    const activity = [{ kind: 'read' as const, text: 'Read', path: 'Other.md' }]
+    vi.mocked(run).mockResolvedValue({ ...capitalize, activity, cost: [] })
     book.prompt(doc.id, { text: 'Capitalize it' })
     await book.send(doc.id)
     const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
@@ -102,7 +108,13 @@ describe('the changes of an answer', () => {
     const [asked, replied] = vi.mocked(run).mock.calls.map(([{ requestId }]) => requestId)
     const [{ messages }] = book.get(doc.id).conversations
     expect(messages[1].id).toBe(`${asked}-ai`)
-    expect(vault.doc.threads[0].messages[1].id).toBe(`${replied}-ai`)
+    // Everything else about it stays out of the vault, or the server refuses the comment.
+    expect(vault.doc.threads[0].messages[1]).toEqual({
+      id: `${replied}-ai`,
+      author: 'ai',
+      text: 'Done.',
+      at: expect.any(String),
+    })
     const { edits } = capitalize
     expect(book.get(doc.id).edits).toEqual({ [`${asked}-ai`]: edits, [`${replied}-ai`]: edits })
     expect(vi.mocked(reportOutcome).mock.calls.map(([request, outcome]) => [request, outcome])).toEqual([
@@ -193,20 +205,29 @@ it('adds the reply to the thread as the edit left it, not as last rendered', asy
     mapped!(patches)
     return true
   })
-  vi.mocked(commentOnImage).mockImplementationOnce(async () => {
+  const draw = { marks: [] }
+  vi.mocked(run).mockImplementationOnce(async () => {
     // The posted comment renders while the assistant works, its edit does not.
     vault.doc = live
-    return {
-      reply: 'Done.',
-      edits: [{ from: 3, to: 10, expected: 'cat.png', replacement: 'cat-drawing.png' }],
-    }
+    return { reply: 'Done.', edits: [{ from: 0, to: 12, expected: quote, replacement: quote, draw }] }
+  })
+  vi.mocked(drawOn).mockResolvedValueOnce({
+    edit: { from: 3, to: 10, expected: 'cat.png', replacement: 'cat-drawing.png' },
+    links: '[Original image](cat.png)',
   })
   book.input('page', 'a', 'Underline the title')
   await book.comment(live.id, { thread, image })
   expect(book.get('page').errors.a).toBe('')
   expect(live.text).toBe('![[cat-drawing.png]]')
   expect(live.threads[0]).toMatchObject({ quote: '![[cat-drawing.png]]', status: 'open' })
-  expect(live.threads[0].messages.map((m) => m.text)).toEqual(['Underline the title', 'Done.'])
+  expect(live.threads[0].messages.map((m) => m.text)).toEqual([
+    'Underline the title',
+    'Done.\n\n[Original image](cat.png)',
+  ])
+  expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({
+    threadId: 'a',
+    picture: { id: 'pic', hash: 'one', marks: [{ id: 1 }] },
+  })
 })
 
 describe('a run that is still going', () => {

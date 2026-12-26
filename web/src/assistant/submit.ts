@@ -1,22 +1,21 @@
 import {
   claimChanges,
   reportOutcome,
-  statusOf,
   type CanvasCall,
-  type ChangesClaim,
-  type ChangesSaved,
   type ChatMessage,
   type Document,
   type EditOutcome,
   type Entry,
   type Passage,
+  type ProposedEdit,
   type RunEvent,
   type RunInfo,
   type RunMessage,
   type Thread,
 } from '../api'
 import { errorMessage } from '../lib/errors'
-import { matches, scope } from '../markdown/passages'
+import { left } from '../lib/left'
+import { matches, scope, type SourceRange } from '../markdown/passages'
 import type { Vault } from '../sync/types'
 import { abortable } from './abortable'
 import type { Book } from './book'
@@ -25,11 +24,11 @@ import { applyChange, resizeBlocks, validate } from './changes'
 import { noteRemembered } from '../memory/lines'
 import { contextFiles, passageMentions, sharedBy } from './context'
 import type { PromptDraft, Waiting } from './drafts'
-import { commentOnImage } from './images'
+import { drawOn, savedMarks, warmUp } from './images'
 import { modelSettings, unavailable } from './models'
 import { chatOf } from './ownChat'
 import { chatEnd, conversation, type Pending } from './pageState'
-import { follow, left, run, RunError } from './run'
+import { claim, follow, run, RunError } from './run'
 import type { AssistantProps } from './types'
 import { shownChat } from './versions'
 import { prepareWorkspace } from './workspace'
@@ -85,6 +84,8 @@ interface Applied {
   /** The note had changed meanwhile, and the edits no longer fit it. */
   missed?: boolean
   error?: string
+  /** Links to a picture before and after. */
+  links?: string
 }
 
 const outcomes: Partial<Record<EditOutcome, string>> = {
@@ -147,8 +148,6 @@ async function ask(
   }
   const baseRevision = own ? 0 : doc.revision || (await abortable(vault.read(doc.id), signal)).revision
   if (!own && !baseRevision) throw new Error('Sync this note before sending to AI.')
-  if (image && thread)
-    return commentOnImage(request.current, thread, image, question, signal, () => progress({ image: true }))
   return run(
     {
       requestId: request.id,
@@ -164,6 +163,7 @@ async function ask(
       servers: servers?.length ? servers : undefined,
       conversationId: request.conversationId,
       threadId: thread?.id,
+      picture: image && { id: image.id, hash: image.hash, marks: await savedMarks(vault, image, signal) },
       after: request.after?.replace(/-ai$/, ''),
     },
     signal,
@@ -199,20 +199,12 @@ function shows({ vault }: AssistantProps, doc: Document, image: Entry) {
   )
 }
 
-// Tells the server who saves what came of a run. It asks again when the answer gets
-// lost, because the server may have given the changes to this page.
-async function claim(id: string, claim: ChangesClaim): Promise<ChangesSaved> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await claimChanges(id, claim, AbortSignal.timeout(5000))
-    } catch (error) {
-      if (statusOf(error)) throw error
-      if (attempt === 3)
-        throw new Error('The connection was lost. The server saves the changes.', { cause: error })
-      await new Promise((resolve) => setTimeout(resolve, attempt * 1000))
-    }
-  }
-}
+// A passage with the changes that an answer has for it.
+const edited = (text: string, edits: ProposedEdit[], { from, to }: SourceRange) =>
+  edits.reduceRight(
+    (passage, edit) => passage.slice(0, edit.from - from) + edit.replacement + passage.slice(edit.to - from),
+    text.slice(from, to),
+  )
 
 // Changes the open note, then the other files. Those stay as they are when the
 // note cannot be changed.
@@ -224,7 +216,21 @@ async function applyAnswer(
   const { doc, text, passages, thread, image, signal } = request
   const limits = thread ? [thread] : passages
   let applied = false
+  let links: string | undefined
   try {
+    if (image) {
+      const [first] = edits
+      if (first?.draw) {
+        const drawn = await drawOn(book.props, doc.path, image, first, signal)
+        edits = [drawn.edit]
+        links = drawn.links
+      }
+      if (edits.length && !first.layout) {
+        // The copy that the server made is not here yet.
+        await abortable(book.props.vault.sync(), signal)
+        await warmUp(book.props, doc.path, edited(text, edits, thread!), signal)
+      }
+    }
     const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
     const props = request.current()
     if (!props) throw new Error('The original note is no longer open.')
@@ -242,7 +248,7 @@ async function applyAnswer(
       await step()
       applied = true
     }
-    return { outcome: applied ? 'applied' : 'skipped' }
+    return { outcome: applied ? 'applied' : 'skipped', links }
   } catch (error) {
     return {
       outcome: applied ? 'partial' : 'skipped',
@@ -254,12 +260,14 @@ async function applyAnswer(
 // An edit moves the thread to its new text. Wait until that is saved and read
 // the store, since the rendered copy can still be behind.
 async function reply(vault: Vault, thread: Thread, answer: ChatMessage, signal?: AbortSignal) {
+  // The server refuses a comment with more than this, such as what the answer cost.
+  const { id, author, text, at } = answer
   await vault.flush()
   const { threads } = await vault.read(thread.documentId)
   signal?.throwIfAborted()
   const live = threads?.find((t) => t.id === thread.id)
   if (!live) throw new Error('The original thread is unavailable.')
-  await vault.thread({ ...live, messages: [...live.messages, answer], updatedAt: answer.at })
+  await vault.thread({ ...live, messages: [...live.messages, { id, author, text, at }], updatedAt: at })
 }
 
 /**
@@ -360,9 +368,8 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     const changes = !!(result.edits?.length || result.actions?.length)
     if (changes) progress({ progress: 'Applying changes…' })
     // The server keeps the changes, and the answer to a comment, until somebody saves
-    // them: this page while it shows the note, or else the server itself. It knows
-    // nothing of a comment on a picture.
-    const kept = !(thread && request.image) && (changes || !!thread)
+    // them: this page while it shows the note, or else the server itself.
+    const kept = changes || !!thread
     const saved = kept ? await claim(requestId, current() ? { by: crypto.randomUUID() } : {}) : undefined
     const mine = !saved || !!saved.taken
     let applied: Applied | undefined
@@ -374,7 +381,11 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     if (applied?.missed) book.setMissed(id, discussion, { text: user.text, passages: user.passages })
     if (applied?.error) book.setError(id, lane, applied.error)
     const answer: ChatMessage = {
-      ...message(requestId, 'ai', (applied && outcomes[applied.outcome]) ?? result.reply ?? ''),
+      ...message(
+        requestId,
+        'ai',
+        (applied && outcomes[applied.outcome]) ?? [result.reply, applied?.links].filter(Boolean).join('\n\n'),
+      ),
       activity: result.activity,
       tasks: result.tasks,
       remembered: result.remembered,

@@ -44,11 +44,11 @@ func resizeSchema() *jsonschema.Schema {
 	return &s
 }
 
-var errMixed = problem("mixed_changes", "The text and the sizes of a page can't change in one answer. Finish with one, and offer the other.")
+var errMixed = problem("mixed_changes", "The text of a page, the sizes on it and the marks on a picture can't change in one answer. Finish with one, and offer the other.")
 
 func (r recorder) resize(c *tools.Call, in resizeArgs) (tools.Fields, error) {
 	d := r.drafts[r.page]
-	if len(d.edits) > 0 {
+	if len(d.edits) > 0 || r.drawing != nil {
 		return nil, errMixed
 	}
 	if !in.BlockLayout.valid() {

@@ -11,7 +11,8 @@ import {
   type RunEvent,
 } from '../api'
 import type { Question } from './Permission'
-import { left, run } from './run'
+import { left } from '../lib/left'
+import { run } from './run'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
