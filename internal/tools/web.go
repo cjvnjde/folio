@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -276,7 +277,7 @@ func (a *WebAccess) find(ctx context.Context, in WebSearch) ([]WebResult, error)
 			Results []item `json:"results"`
 		} `json:"web"`
 	}
-	if res.StatusCode != 200 || json.UnmarshalRead(io.LimitReader(res.Body, 2<<20), &data) != nil {
+	if res.StatusCode != 200 || readJSON(io.LimitReader(res.Body, 2<<20), &data) != nil {
 		return nil, errWeb
 	}
 	results := []WebResult{}
@@ -287,6 +288,12 @@ func (a *WebAccess) find(ctx context.Context, in WebSearch) ([]WebResult, error)
 		}
 	}
 	return results, nil
+}
+
+// readJSON reads the answer of a service. Texts can come cut in the middle of a
+// character, which is no reason to do without all the others.
+func readJSON(from io.Reader, into any) error {
+	return json.UnmarshalRead(from, into, jsontext.AllowInvalidUTF8(true))
 }
 
 // NewWebResult is a page as a search service describes it, unless it is not a public

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -145,6 +146,22 @@ func TestPageIsItsMainPart(t *testing.T) {
 	}
 	if _, err := openPage(t, site("text/html", `<div id="app"></div>`), "https://a.example/", 0); err == nil || !strings.Contains(err.Error(), "JavaScript") {
 		t.Error(err)
+	}
+}
+
+// A text that a service cut in the middle of an emoji is no reason to lose all results.
+func TestASearchWithABrokenCharacter(t *testing.T) {
+	a := site("application/json", `{"results":[{"title":"Films \ud83c","url":"https://a.example/","content":"Slow `+"\xf0\x9f"+`"},{"title":"More","url":"https://b.example/"}]}`)
+	a.search.Transport, a.endpoint = a.pages.Transport, "https://search.example/"
+	results, err := a.find(t.Context(), WebSearch{Query: "films"})
+	if err != nil || len(results) != 2 || results[0].Title != "Films \ufffd" || !strings.HasPrefix(results[0].Content, "Slow \ufffd") {
+		t.Errorf("%+v %v", results, err)
+	}
+	c, _ := index(t, func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"meta":{"count":2},"results":[%s,%s]}`, strings.Replace(hyde, "Precise", `Precise \ud83c`, 1), bare2)
+	})
+	if out, err := searchPapers.Run(c, []byte(`{"query":"dense retrieval"}`)); err != nil || len(out["results"].([]Paper)) != 2 {
+		t.Errorf("%v %v", out, err)
 	}
 }
 

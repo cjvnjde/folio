@@ -3,7 +3,6 @@ package tools
 import (
 	"cmp"
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"html"
@@ -475,7 +474,7 @@ func (a *WebAccess) getJSON(ctx context.Context, address string, header http.Hea
 	if res.StatusCode != http.StatusOK {
 		return res.StatusCode, res.Header, nil
 	}
-	return res.StatusCode, res.Header, json.UnmarshalRead(io.LimitReader(res.Body, 8<<20), into)
+	return res.StatusCode, res.Header, readJSON(io.LimitReader(res.Body, 8<<20), into)
 }
 
 func someNames(names []string) string {
