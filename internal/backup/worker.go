@@ -2,7 +2,8 @@
 // content in the working tree. Only vault.Store may apply incoming changes.
 //
 //   - worker.go decides when to checkpoint and sync, and keeps the status
-//   - checkpoint.go makes a commit of the vault
+//   - checkpoint.go reads the vault for a commit, names.go says which files it may
+//     have, and commit.go writes it and moves the branch
 //   - pack.go keeps the repository small
 //   - remote.go exchanges commits with the remote
 //   - proposal.go reads what the remote changed, plan.go decides what that
