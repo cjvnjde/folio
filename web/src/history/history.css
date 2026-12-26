@@ -1,0 +1,277 @@
+.history-panel .history-list p {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.history-panel .history-list button {
+  margin-bottom: 4px;
+}
+/* The versions themselves are cards, see style.css. */
+.history-panel .history-list > button {
+  padding: 10px;
+}
+.history-panel .history-group button[aria-pressed='true'] {
+  background: var(--raised);
+  border-color: var(--card-active);
+}
+.history-group h3 {
+  margin: 16px 0 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+:first-child > .history-group:first-child h3 {
+  margin-top: 0;
+}
+.history-save {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.history-save small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-save small:last-child {
+  flex: none;
+  margin-left: auto;
+}
+.history-change {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  margin-top: 5px;
+  font-size: 13px;
+}
+.versions {
+  display: flex;
+  gap: 16px;
+  height: min(65dvh, 600px);
+}
+.versions aside {
+  width: 220px;
+  overflow: auto;
+}
+.versions aside button {
+  display: block;
+  text-align: left;
+}
+.versions section {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.history-preview > article > pre {
+  flex: 1;
+  width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  padding: 12px;
+  border-radius: var(--corner-l);
+}
+.history-preview :is(ins, del) {
+  display: block;
+  /* The lines before a change stay in view when it is scrolled to. */
+  scroll-margin-top: 25dvh;
+}
+:is(.history-preview, .history-change) :is(ins, del) {
+  text-decoration: none;
+}
+.history-change del + ins {
+  margin-left: 4px;
+}
+:is(.history-preview, .history-change) ins {
+  background: #28a44b33;
+}
+:is(.history-preview, .history-change) del {
+  background: #df394233;
+}
+@media (max-width: 760px) {
+  .versions {
+    flex-direction: column;
+  }
+  .versions aside {
+    width: 100%;
+    max-height: 130px;
+  }
+  .versions section {
+    min-height: 0;
+  }
+}
+
+.history-list p,
+.history-group small,
+.history-group summary {
+  color: var(--muted);
+}
+.history-group {
+  margin-bottom: 10px;
+}
+.history-group button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border-radius: var(--corner-m);
+}
+.history-group details {
+  margin: 0 0 8px 11px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.history-group summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 0 5px;
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.history-group summary::-webkit-details-marker {
+  display: none;
+}
+.history-group summary svg {
+  flex: none;
+  transition: transform var(--quick) var(--ease);
+}
+.history-group details[open] > summary svg {
+  transform: rotate(90deg);
+}
+@media (hover: hover) {
+  .history-group summary:hover {
+    color: var(--fg);
+  }
+}
+.history-branch {
+  margin-bottom: 16px;
+}
+.history-fork {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.page:has(.history-preview) .document-area {
+  position: absolute;
+  inset: 52px 0 0;
+}
+.history-preview > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 13px;
+  padding: 8px 12px;
+  width: 100%;
+}
+.history-preview > header strong {
+  margin-right: auto;
+}
+.history-preview > article {
+  flex: 1;
+  overflow: auto;
+  width: 100%;
+  padding: 18px max(16px, 50% - 370px) 80px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.history-preview > article > h2 {
+  margin: 0 0 20px;
+  font-size: 32px;
+  letter-spacing: -0.035em;
+}
+/* A version of a file has the room that it would have on its page. */
+.history-preview > article.is-file {
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 12px;
+}
+.history-preview > .is-file > .fr-asset {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.history-preview > .is-file > .fr-widget:not(.fr-asset) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.history-preview > .is-file .fr-actions:has(+ .fr-projection) {
+  justify-content: space-between;
+}
+.history-preview > .is-file .fr-projection {
+  max-height: none;
+  min-height: 0;
+}
+.fr-version-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.history-preview > .is-file > .fr-widget:has(.fr-whiteboard),
+.history-preview > .is-file .fr-projection:has(> .fr-whiteboard) {
+  flex: 1;
+}
+.history-preview > .is-file .fr-whiteboard {
+  height: 100%;
+}
+.history-preview > article {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.history-preview .fr-widget {
+  font-size: 15.5px;
+}
+/* An old version reads like the page it was, with the editor's headings. */
+.history-preview .fr-widget h1 {
+  font-size: 1.78em;
+  letter-spacing: -0.03em;
+}
+.history-preview .fr-widget h2 {
+  font-size: 1.48em;
+}
+.history-preview .fr-widget h3 {
+  font-size: 1.24em;
+}
+.history-preview .fr-widget h4 {
+  font-size: 1.1em;
+}
+.history-preview .fr-widget h6 {
+  color: var(--muted);
+}
+.history-preview .fr-widget > table {
+  display: block;
+  width: fit-content;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+.history-preview .fr-widget > table :is(th, td) {
+  min-width: 7em;
+  overflow-wrap: break-word;
+}
+.history-preview .fr-widget th {
+  background: color-mix(in srgb, var(--fg) 9%, var(--bg));
+}
+.history-preview .fr-widget > pre {
+  white-space: pre-wrap;
+}
+.history-branch .history-group {
+  border-left: 1px solid var(--line);
+  margin-left: 16px;
+  padding-left: 7px;
+}
+.history-panel .history-fork button,
+.versions .history-fork button {
+  padding: 0 2px;
+  margin: 0;
+  width: auto;
+  text-decoration: underline;
+}

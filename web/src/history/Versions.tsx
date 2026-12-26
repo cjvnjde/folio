@@ -16,6 +16,7 @@ import { errorMessage } from '../lib/errors'
 import { day } from '../vault/dates'
 import { textLook } from '../vault/fileTypes'
 import { label } from '../vault/titles'
+import './history.css'
 
 const sources: Record<string, string> = {
   assistant: 'Edited by AI',
