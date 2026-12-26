@@ -69,7 +69,8 @@ function joinPassages(first: PromptDraft, second: PromptDraft) {
   return { text, passages }
 }
 
-function joinPrompts(stored: PromptDraft, written: PromptDraft): PromptDraft {
+/** Puts what was written behind what was there before. */
+export function joinPrompts(stored: PromptDraft, written: PromptDraft): PromptDraft {
   const { text, passages } = joinPassages(stored, written)
   return { ...stored, ...written, text: joinText(stored.text, text), passages }
 }

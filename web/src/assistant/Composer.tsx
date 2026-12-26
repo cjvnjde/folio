@@ -249,7 +249,7 @@ export function Composer(props: Props) {
           {missed && !pending && (
             <NotEdited
               reuse={() => {
-                book.prompt(id, missed)
+                book.reuse(id, missed)
                 input.current?.focus({ preventScroll: true })
               }}
             />

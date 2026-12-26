@@ -207,7 +207,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
           <NotEdited
             reuse={() => {
               if (!attached || resolved) return onError('Reattach or reopen the passage first.')
-              book.input(id, key, missed.text)
+              book.reuse(id, missed, key)
               input.current?.focus()
             }}
           />
@@ -215,7 +215,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
         {!pending && (
           <Failure {...{ failed, error }} goOn={(run) => void book.goOn(id, run)}>
             {focused && enabled && last?.author === 'user' && (
-              <button onClick={() => book.input(id, key, last.text)}>Reuse message</button>
+              <button onClick={() => book.reuse(id, last, key)}>Reuse message</button>
             )}
           </Failure>
         )}

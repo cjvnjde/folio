@@ -89,6 +89,21 @@ it('does not replace the stored drafts when they could not be read', async () =>
   expect(later.get(doc.id).drafts.prompt.text).toBe('Compare the two\nand explain them')
 })
 
+it('puts a request that is used again before what is typed', () => {
+  const { book } = workspace()
+  const request = { text: 'Shorten @selection:1', passages: [{ id: 1, from: 0, to: 3, quote: 'one' }] }
+  book.prompt('page', { text: 'Half written', model: 'other' })
+  book.reuse('page', request)
+  // The button is still there, and a second press changes nothing.
+  book.reuse('page', request)
+  const text = 'Shorten @selection:1\nHalf written'
+  expect(book.get('page').drafts.prompt).toMatchObject({ ...request, text, model: 'other' })
+
+  book.input('page', 'thread', 'Half a reply')
+  book.reuse('page', { text: 'Shorten it' }, 'thread')
+  expect(book.get('page').drafts.inputs.thread.text).toBe('Shorten it\nHalf a reply')
+})
+
 it('finds what answers changed again, and keeps what it knows already', async () => {
   const { book, doc } = workspace()
   const edit = { from: 0, to: 5, expected: 'hello', replacement: 'Hello' }

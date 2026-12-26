@@ -22,7 +22,15 @@ import { left } from '../lib/left'
 import { anchor, type SourceRange } from '../markdown/passages'
 import { noteRemembered } from '../memory/lines'
 import { sameRange } from './context'
-import { followText, joinDrafts, readDrafts, type Drafts, type PromptDraft, type Waiting } from './drafts'
+import {
+  followText,
+  joinDrafts,
+  joinPrompts,
+  readDrafts,
+  type Drafts,
+  type PromptDraft,
+  type Waiting,
+} from './drafts'
 import { titleOf } from '../chats/title'
 import { Handover, together } from './handover'
 import { chatOf, pageOf } from './ownChat'
@@ -311,6 +319,15 @@ export class Book {
   /** Keeps an unsent comment or reply. */
   input(id: string, threadId: string, text: string) {
     this.drafts(id, { inputs: { ...this.get(id).drafts.inputs, [threadId]: { text } } })
+  }
+  /** Puts a request into its field again, before what is typed there by now. */
+  reuse(id: string, request: PromptDraft, threadId?: string) {
+    const { prompt, inputs } = this.get(id).drafts
+    const typed = threadId ? (inputs[threadId] ?? { text: '' }) : prompt
+    if (typed.text.startsWith(request.text)) return
+    const joined = joinPrompts(request, typed)
+    if (threadId) this.input(id, threadId, joined.text)
+    else this.prompt(id, joined)
   }
   /** Adds what was said into a field that is no longer on the page. */
   said(id: string, words: string, threadId?: string) {
