@@ -35,6 +35,8 @@ export interface OpenOptions {
   to?: number
   // Puts the caret into the note.
   focus?: boolean
+  // It was just created: the caret goes to what there is to fill in.
+  created?: boolean
   // The address has this page already, so it needs no new place in the history.
   addressed?: boolean
 }
@@ -121,7 +123,7 @@ export function usePageNavigation({
 
   // Tells whether the page is open now. It isn't when a later call was faster.
   const open = useStableCallback(
-    async (page: string, { anchor, to, focus, addressed }: OpenOptions = {}): Promise<boolean> => {
+    async (page: string, { anchor, to, focus, created, addressed }: OpenOptions = {}): Promise<boolean> => {
       const intent = ++turn.current
       const found = findPages(page, entries.current)
       const id = found.length === 1 ? found[0].id : page
@@ -135,7 +137,7 @@ export function usePageNavigation({
             onChoose({ path: page, anchor: typeof anchor === 'string' ? anchor : undefined, matches: found })
           return false
         }
-        position.next.current = sameNote ? {} : { jump: anchor, to, focus }
+        position.next.current = sameNote ? {} : { jump: anchor, to, focus, created }
         await vault.open(id || null)
         if (intent !== turn.current) return false
       } catch (error) {
@@ -302,7 +304,7 @@ export function usePageNavigation({
     openCreated: (entry: Entry) => {
       const named = !!pageTitle(label(entry))
       if (!named) setFresh(entry.id)
-      void open(entry.id, { focus: named })
+      void open(entry.id, { focus: named, created: true })
     },
     // Follows a link of a note, or of the open one.
     follow,

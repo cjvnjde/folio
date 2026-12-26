@@ -1,10 +1,26 @@
 import { ContextMenu } from '@base-ui/react/context-menu'
-import { ClipboardCopy, Copy, Download, FilePlus2, FolderPlus, Link, Pencil, Trash2 } from 'lucide-react'
+import {
+  ClipboardCopy,
+  Copy,
+  Download,
+  FilePlus2,
+  FolderDot,
+  FolderPlus,
+  Link,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
 import type { Entry } from '../api'
+import { projectPath } from '../vault/projects'
+import type { Tree } from './tree'
 import type { FileActions } from './useFileActions'
 
 /** The items of the menu over the tree, for one entry or for all that are picked. */
-export function EntryMenu({ entries, actions }: { entries: Entry[]; actions: FileActions }) {
+export function EntryMenu({
+  entries,
+  projects,
+  actions,
+}: { entries: Entry[]; actions: FileActions } & Pick<Tree, 'projects'>) {
   if (entries.length > 1)
     return (
       <>
@@ -18,6 +34,7 @@ export function EntryMenu({ entries, actions }: { entries: Entry[]; actions: Fil
       </>
     )
   const [entry] = entries
+  const project = entry.kind === 'folder' && !projects.has(entry.path) && projectPath(entry.path)
   return (
     <>
       {entry.kind === 'folder' && (
@@ -28,6 +45,11 @@ export function EntryMenu({ entries, actions }: { entries: Entry[]; actions: Fil
           <ContextMenu.Item onClick={() => actions.create('folder', entry.path)}>
             <FolderPlus size={16} /> New folder
           </ContextMenu.Item>
+          {project && (
+            <ContextMenu.Item onClick={() => actions.makeProject(project)}>
+              <FolderDot size={16} /> Make a project
+            </ContextMenu.Item>
+          )}
           <ContextMenu.Separator />
         </>
       )}

@@ -289,6 +289,7 @@ export const FileTree = memo(function FileTree({
             {draft?.parent === '' && placeholder(1)}
             {rows.map(({ entry, level, position, count }) => {
               const open = expanded.has(entry.id)
+              const project = entry.kind === 'folder' ? tree.projects.get(entry.path) : undefined
               return (
                 <Fragment key={entry.id}>
                   <TreeRow
@@ -296,7 +297,8 @@ export const FileTree = memo(function FileTree({
                     level={level}
                     position={position}
                     count={count}
-                    image={pageIcon(tree.paths, entry)}
+                    image={pageIcon(tree.paths, project ?? entry)}
+                    project={project}
                     vault={vault}
                     open={open}
                     selected={picked.size ? picked.has(entry.id) : active === entry.id}
@@ -337,7 +339,7 @@ export const FileTree = memo(function FileTree({
                 finalFocus={false}
               >
                 {menuEntries.current.length > 0 && (
-                  <EntryMenu entries={menuEntries.current} actions={actions} />
+                  <EntryMenu entries={menuEntries.current} projects={tree.projects} actions={actions} />
                 )}
                 <BackCloses />
               </ContextMenu.Popup>

@@ -46,6 +46,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | Request | 12 MiB JSON body; note text required, at most 4 MiB, no NUL; nonblank prompt with no separate length limit |
 | Scope | The current page, a single passage with up to 512 bytes of context on either side, or up to 16 separate passages totaling 24 KiB. For multiple passages the model receives the quoted regions without the intervening text. The active color scheme informs HTML generation. |
 | The owner | The [instructions and memory](#instructions-and-memory) of the owner, in chats, comments and scheduled tasks. |
+| Projects | The [project notes](#project-notes) of all folders around the note: up to 8 KiB each and 24 KiB together. |
 | Comments | Page chat can read discussions of any note on demand, and change them when you ask. Inline chats can only read them. |
 | Discussion | Page chat: [the whole conversation](#what-a-chat-remembers), or its summary and everything after it. Inline runs: the open thread, up to 256 KiB, excluding a matching final user prompt already passed as the instruction. |
 | Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images count in the divisor. Notes and supported text attachments are excerpted if necessary. |
@@ -124,6 +125,20 @@ What the owner wants in every chat is in two tables of the app's database, not i
 **Only a chat can remember**, with the tool `remember`: comments and scheduled tasks have no place to show what they saved. A run keeps its lines to itself and saves them in the transaction of its answer, so a run that fails or is stopped saves nothing. A line that the owner changed or deleted meanwhile stays like that. IDs come from the ID of the run, so a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't save twice.
 
 The last event of the run and the chat history list in `remembered` what an answer saved, with the text as it is now, and what it forgot. A line that was deleted since is left out. With the switch off, the model has no `remember`, but still gets the lines.
+
+### Project notes
+
+A note with the name `Project` makes its folder a project: the name is all there is, no property and no table. [projects.go](../internal/templates/projects.go) and [projects.ts](../web/src/vault/projects.ts) have the same rule. Case and an emoji in front make no difference, and notes in `Templates` and `Prompts` never count.
+
+`showProjects` in [projects.go](../internal/ai/projects.go) puts the project notes of **all folders around** the note into the latest message, as `projects: {path, text?, more?}[]` with the widest folder first. For a scheduled task it goes by the target, and for a chat without a note by the files that the owner sent along, and always by the root.
+
+- They are the owner's words, so `aboutProjects` in [policy.go](../internal/ai/policy.go) tells the model to follow them. They are no request, and the model must not save them as memory: try both after a change of the text.
+- They change often, so they are not in the system message. `transcript` leaves them out of the messages before, like the memory.
+- The closest ones get the room first. One that is too long has `more`, and the model can `read` the rest.
+- A project note that is open itself is there twice, with the text from the editor. Only as `editable`, the model took it for a page and not for something to follow.
+- Each one is in the activity of the answer, so the owner sees what it goes by.
+
+Agents get nothing by themselves. The [basics of the guide](tools.md#the-guide) tell them to read these notes first.
 
 #### Compaction
 

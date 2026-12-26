@@ -12,6 +12,8 @@ export interface Arrival {
   to?: number
   // Puts the caret into the note.
   focus?: boolean
+  // It was just created, and starts with what there is to fill in.
+  created?: boolean
 }
 
 /** Opens each note where a link leads to, or else where it was left. */
@@ -30,10 +32,10 @@ export function useReadingPosition({
   const next = useRef<Arrival>({})
   const scroll = useRef(new Map<string, number>())
   const key = (id: string) => `${storageKey}scroll.${id}`
-  const arrive = useEffectEvent((id: string, { jump, to, focus }: Arrival) => {
+  const arrive = useEffectEvent((id: string, { jump, to, focus, created }: Arrival) => {
     if (jump !== undefined) return jumpTo(jump, to)
     editor.current?.restoreScroll(scroll.current.get(id) ?? Number(readStored(key(id)) ?? 0))
-    if (focus) editor.current?.focus()
+    if (focus && !(created && editor.current?.focusBlank())) editor.current?.focus()
   })
   // A note that nobody scrolled since the start of the app is still where it was before.
   const leave = useEffectEvent((id: string) => {

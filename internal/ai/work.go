@@ -20,6 +20,7 @@ type input struct {
 	// nothing but the instruction.
 	Summary     string       `json:"summary,omitempty"`
 	Memory      []known      `json:"memory,omitempty"`
+	Projects    []project    `json:"projects,omitempty"`
 	Files       []fileLink   `json:"files,omitempty"`
 	Instruction string       `json:"instruction"`
 	Now         string       `json:"now,omitempty"`
@@ -156,6 +157,9 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		if err := w.showPicture(); err != nil {
 			return nil, err
 		}
+	}
+	if err := w.showProjects(); err != nil {
+		return nil, err
 	}
 	if err := s.remind(w); err != nil {
 		return nil, err

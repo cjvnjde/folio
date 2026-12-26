@@ -136,6 +136,32 @@ it('moves a note that is dragged onto a folder', async () => {
   await new Promise((resolve) => setTimeout(resolve, 60))
 })
 
+it('makes a project of a folder that is none yet', async () => {
+  const folder = (path: string): Entry => ({ ...note(path), kind: 'folder' })
+  const entries = [folder('Thesis'), folder('Trips'), folder('Templates'), note('Trips/🧳 Project.md')]
+  const { host } = render(navigation({ ...vault, entries }))
+  const row = (id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
+  expect(row('Trips').querySelector('.fn-glyph')!.textContent).toBe('🧳')
+  const make = async (id: string) => {
+    await act(async () => {
+      row(id).dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    expect(items[0].textContent.trim()).toBe('New note')
+    return items.find((item) => item.textContent.trim() === 'Make a project')
+  }
+  expect(await make('Trips')).toBeUndefined()
+  expect(await make('Templates')).toBeUndefined()
+  const item = await make('Thesis')
+  await act(async () => item!.click())
+  expect(calls.create).toHaveBeenLastCalledWith(
+    'Thesis/Project.md',
+    'note',
+    expect.stringMatching(/^## Goal\n/),
+  )
+})
+
 it('uses the latest callbacks and files from a tree that was not drawn again', async () => {
   const before = vi.fn(),
     after = vi.fn()

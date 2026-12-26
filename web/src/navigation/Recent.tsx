@@ -1,13 +1,14 @@
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, FileText } from 'lucide-react'
 import type { Entry } from '../api'
 import { pageImage } from '../icons/pageIcons'
 import { readStored, store } from '../lib/storage'
 import type { Vault } from '../sync/types'
 import { indent } from '../ui/indent'
+import { standalone } from '../vault/projects'
 import { isStill, timing } from '../ui/motion'
-import { presentation, type Tree } from './tree'
+import type { Tree } from './tree'
 
 /** A few notes above the tree. The browser keeps under the key whether they are hidden. */
 export const Recent = memo(function Recent({
@@ -48,7 +49,7 @@ export const Recent = memo(function Recent({
       <Collapsible.Panel className="fn-recent-panel">
         <ul ref={list}>
           {notes.map((entry) => {
-            const { title, icon, Glyph } = presentation(entry)
+            const { title, icon } = standalone(entry)
             return (
               <li key={entry.id} data-id={entry.id}>
                 <button
@@ -59,7 +60,7 @@ export const Recent = memo(function Recent({
                   onClick={() => onOpen(entry.id)}
                 >
                   <span className="fn-glyph" aria-hidden="true">
-                    {pageImage(tree.paths, entry, vault) || icon || <Glyph size={16} />}
+                    {pageImage(tree.paths, entry, vault) || icon || <FileText size={16} />}
                   </span>
                   <span className="fn-label">{title}</span>
                 </button>

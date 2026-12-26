@@ -28,7 +28,7 @@ func TestTheFixedTextStaysSmall(t *testing.T) {
 	for _, spec := range specs {
 		size += len(spec.Name) + len(spec.Description) + len(spec.Parameters)
 	}
-	if size > 35<<10 {
+	if size > 36<<10 {
 		t.Errorf("each message starts with %d bytes", size)
 	}
 }

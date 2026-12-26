@@ -11,7 +11,7 @@ import { indent } from '../ui/indent'
 import { menuKey } from '../ui/menuKey'
 import { shareTouch } from '../ui/typing'
 import { period } from '../vault/dates'
-import { label, splitTitle } from '../vault/titles'
+import { standalone } from '../vault/projects'
 import { ChatName } from './ChatName'
 import { useChats } from './useChats'
 import './chats.css'
@@ -102,7 +102,7 @@ export const ChatList = memo(function ChatList({
   function row(chat: ChatInfo) {
     const { id, title, documentId } = chat
     const entry = documentId && notes.get(documentId)
-    const { title: note, icon } = splitTitle(entry ? label(entry) : '')
+    const { title: note, icon } = entry ? standalone(entry) : { title: '', icon: '' }
     const glyph = (
       <span className="fn-glyph" aria-hidden="true">
         {entry ? (

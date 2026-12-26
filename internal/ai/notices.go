@@ -10,6 +10,7 @@ import (
 
 	"folio/internal/links"
 	"folio/internal/offset"
+	"folio/internal/templates"
 )
 
 // Notice tells the owner on their devices that an answer is there, or that the assistant
@@ -89,6 +90,9 @@ func (s *Service) noticeOf(job *work) Notice {
 		n.Path += "#chat-" + job.ConversationID
 	}
 	n.Title = strings.TrimSuffix(path.Base(job.in.Document), ".md")
+	if folder := path.Dir(job.in.Document); folder != "." && templates.IsProject(job.in.Document) {
+		n.Title = path.Base(folder) // Many are called Project.
+	}
 	return n
 }
 

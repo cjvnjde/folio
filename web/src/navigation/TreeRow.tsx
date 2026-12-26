@@ -23,6 +23,7 @@ export const TreeRow = memo(function TreeRow({
   position,
   count,
   image,
+  project,
   vault,
   open,
   selected,
@@ -38,8 +39,10 @@ export const TreeRow = memo(function TreeRow({
   level: number
   position: number
   count: number
-  // The picture that a note has as its icon.
+  // The picture that a note has as its icon, or the project note of a folder.
   image: Entry | undefined
+  // The project note of a folder.
+  project: Entry | undefined
   vault: PictureSource
   open: boolean
   selected: boolean
@@ -52,7 +55,7 @@ export const TreeRow = memo(function TreeRow({
   children?: ReactNode
 }) {
   const folder = entry.kind === 'folder'
-  const { title, icon, Glyph } = presentation(entry, open)
+  const { title, icon, Glyph } = presentation(entry, open, project)
   return (
     <div
       role="treeitem"

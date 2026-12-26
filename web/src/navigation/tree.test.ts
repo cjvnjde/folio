@@ -107,3 +107,16 @@ it('takes a name in another form of its accents for the same one', () => {
   // Its own name.
   expect(pathError(tree, 'Trips', one, there)).toBeUndefined()
 })
+
+it('shows a project folder with the icon of its project note', () => {
+  const [folder, plain, own] = [entry('Thesis'), entry('Trips'), entry('Thesis/🎓 Project.md', 'note')]
+  const { projects } = organize(
+    [folder, plain, own, { ...entry('Trips/Project.md', 'note'), deleted: true }],
+    '',
+  )
+  expect([...projects]).toEqual([['Thesis', own]])
+  expect(presentation(folder, true, projects.get('Thesis'))).toMatchObject({ icon: '🎓', title: 'Thesis' })
+  const { icon, Glyph } = presentation(folder, true, entry('Thesis/Project.md', 'note'))
+  expect(icon).toBe('')
+  expect(Glyph).not.toBe(presentation(plain, true).Glyph)
+})

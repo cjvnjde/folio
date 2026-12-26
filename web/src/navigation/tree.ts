@@ -1,16 +1,18 @@
-import { FileText, Folder, FolderOpen } from 'lucide-react'
+import { FileText, Folder, FolderDot, FolderOpen } from 'lucide-react'
 import { splitTitle, label } from '../vault/titles'
 import { byName } from '../vault/noteFolders'
+import { isProject } from '../vault/projects'
 import { iconFolder, basename, dirname, join } from '../vault/paths'
 import { oneForm } from '../lib/text'
 import type { Entry } from '../api'
 import { deletionTime, newestFirst } from '../vault/dates'
 
-export function presentation(entry: Entry, expanded = false) {
+/** How an entry looks in a list. A project folder has the icon of its project note. */
+export function presentation(entry: Entry, expanded = false, project?: Entry) {
   const name = label(entry)
-  return entry.kind === 'folder'
-    ? { title: name, icon: '', Glyph: expanded ? FolderOpen : Folder }
-    : { ...splitTitle(name), Glyph: FileText }
+  if (entry.kind !== 'folder') return { ...splitTitle(name), Glyph: FileText }
+  if (project) return { title: name, icon: splitTitle(label(project)).icon, Glyph: FolderDot }
+  return { title: name, icon: '', Glyph: expanded ? FolderOpen : Folder }
 }
 
 export interface Tree {
@@ -18,6 +20,8 @@ export interface Tree {
   byId: Map<string, Entry>
   folders: Entry[]
   children: Map<string, Entry[]>
+  /** The project notes by their folders. */
+  projects: Map<string, Entry>
   /** What was deleted last comes first. */
   trash: Entry[]
 }
@@ -63,6 +67,7 @@ export function organize(entries: Entry[], assets: string, sort: Sort = 'name'):
   const children = new Map<string, Entry[]>()
   const paths = new Map<string, Entry>()
   const byId = new Map<string, Entry>()
+  const projects = new Map<string, Entry>()
   const folders: Entry[] = []
   const trash: Entry[] = []
   for (const entry of entries) {
@@ -77,6 +82,7 @@ export function organize(entries: Entry[], assets: string, sort: Sort = 'name'):
     byId.set(entry.id, entry)
     if (entry.kind === 'folder') folders.push(entry)
     const parent = dirname(entry.path)
+    if (isProject(entry)) projects.set(parent, entry)
     const siblings = children.get(parent)
     if (siblings) siblings.push(entry)
     else children.set(parent, [entry])
@@ -92,7 +98,7 @@ export function organize(entries: Entry[], assets: string, sort: Sort = 'name'):
   }
   folders.sort(compare)
   trash.sort((a, b) => deletionTime(b) - deletionTime(a) || compare(a, b))
-  return { paths, byId, folders, children, trash }
+  return { paths, byId, folders, children, projects, trash }
 }
 
 export function filename(name: string, kind: Entry['kind'], original = '') {

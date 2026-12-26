@@ -20,6 +20,7 @@ Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 - **Move:** drag it to another folder. With the keyboard, press <kbd>Alt</kbd> <kbd>M</kbd>.
 - **Rename:** press <kbd>F2</kbd>, or change the title of the note. It saves when you click elsewhere or press <kbd>Enter</kbd>. <kbd>Esc</kbd> leaves it as it was.
 - **New folder:** open the menu with the three dots above the files. For a folder inside another one, right-click that one.
+- **Project:** a folder with a note named **Project** tells the assistant what your work in it is about. Right-click the folder and choose **Make a project**, see [Projects](../ai/projects.md).
 - **Sort:** choose **Sort by last edit** in the menu with the three dots. Folders stay on top, by name. This device remembers your choice.
 - **Select several:** <kbd>Ctrl/⌘</kbd>-click adds one, <kbd>Shift</kbd>-click a range. Then drag them, or delete them together.
 

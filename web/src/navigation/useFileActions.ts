@@ -7,6 +7,7 @@ import { notify } from '../ui/Toasts'
 import { useStableCallbacks } from '../ui/useStableCallback'
 import { pageAddress } from '../vault/address'
 import { join } from '../vault/paths'
+import { projectText } from '../vault/projects'
 import { newNote } from '../vault/templates'
 import { download, duplicate } from './files'
 import type { TreeHandle } from './FileTree'
@@ -16,6 +17,8 @@ import type { NavigationProps } from './types'
 /** What can be done with files from the tree, its menu and the buttons above it. */
 export interface FileActions {
   create: (kind: 'note' | 'folder', parent?: string, name?: string) => Promise<void>
+  /** Creates the note at this path that makes its folder a project. */
+  makeProject: (path: string) => Promise<void>
   rename: (entry: Entry) => void
   // Asks for the folder. The keyboard alternative to dragging an entry.
   move: (entry: Entry) => void
@@ -65,6 +68,15 @@ export function useFileActions({
         onError(errorMessage(error))
       } finally {
         pendingNames.current.delete(path)
+      }
+    },
+    async makeProject(path) {
+      try {
+        const entry = await vault.create(path, 'note', projectText)
+        treeRef.current?.reveal(entry.path, false)
+        onCreated(entry)
+      } catch (error) {
+        onError(errorMessage(error))
       }
     },
     rename(entry) {

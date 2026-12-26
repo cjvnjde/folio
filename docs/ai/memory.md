@@ -3,7 +3,7 @@ title: Instructions and memory
 description: Tell the assistant how it should always work, and see, change or delete what Folio remembers about you from your chats.
 ---
 
-You can tell the assistant about yourself once, and it knows that in every chat.
+You can tell the assistant about yourself once, and it knows that in every chat. What counts only for the notes in one folder belongs in a [project](projects.md).
 
 | | What it is for | Who writes it |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ When you mention something that will matter in many later chats, such as your jo
 
 You can also ask for it: “Remember that I'm vegetarian”, or “Forget that I have a dog”.
 
-- It keeps only what **you** say in a chat, not what is in a note, a file or a web page.
+- It keeps only what **you** say in a chat, not what is in a note, a project, a file or a web page.
 - It keeps passwords, health, money and similar things only if you ask for exactly that.
 - It leaves out plans, dates and what matters only to one chat or note. If it isn't sure, it keeps nothing. To be sure, say “remember this”, or write it down yourself.
 - When something changes, it corrects the line instead of adding another one.

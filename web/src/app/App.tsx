@@ -20,7 +20,7 @@ import type { SettingsValues } from '../settings/Settings'
 import { useGitStatus } from '../settings/useGitStatus'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
-import { label, splitTitle } from '../vault/titles'
+import { standalone } from '../vault/projects'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { leavesEscape } from '../ui/leavesEscape'
@@ -155,7 +155,8 @@ export default function App({
   }
 
   const picture = useMemo(() => item && iconPicture(vault.entries, item), [vault.entries, item])
-  const name = item && (picture ? splitTitle(label(item)).title : label(item))
+  const named = item && standalone(item)
+  const name = named && (named.icon && !picture ? `${named.icon} ${named.title}` : named.title)
   useBrowserTab((chat ? chats.title : name) || session.vaultName, chat ? undefined : picture, vault.assetURL)
 
   // A connected agent has no browser of its own to draw a canvas with.

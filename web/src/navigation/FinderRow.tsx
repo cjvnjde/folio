@@ -5,6 +5,7 @@ import { noteCount } from '../markdown/tags'
 import type { Vault } from '../sync/types'
 import { day } from '../vault/dates'
 import { dirname } from '../vault/paths'
+import { standalone } from '../vault/projects'
 import { oneForm } from '../lib/text'
 import type { Result } from './Finder'
 import { Marked } from './Marked'
@@ -77,7 +78,7 @@ export function FinderRow({
             <Marked text={item.title} pattern={pattern} />
           </strong>
           <small className="chat-line">
-            {note ? `Chat in ${presentation(note).title}` : 'Chat'} · {day(item.at)}
+            {note ? `Chat in ${standalone(note).title}` : 'Chat'} · {day(item.at)}
           </small>
           {item.excerpt && (
             <span>
@@ -91,10 +92,11 @@ export function FinderRow({
   }
   const entry = 'kind' in item ? item : tree.byId.get(item.id)
   if (!entry) return
-  const { icon, title, Glyph } = presentation(entry)
+  const project = tree.projects.get(entry.path)
+  const { icon, title, Glyph } = presentation(entry, false, project)
   return (
     <div {...option}>
-      {pageImage(tree.paths, entry, vault) || icon || <Glyph size={17} />}
+      {pageImage(tree.paths, project ?? entry, vault) || icon || <Glyph size={17} />}
       <div>
         <strong>
           <Marked text={title} pattern={pattern} />
