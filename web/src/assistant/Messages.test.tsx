@@ -294,6 +294,13 @@ it('has a line above the answer of a chat from the first word on, as the finishe
     />
   )
   const { host, update } = await render(working('', ''))
+  // What is selected in it stays selected while more comes.
+  await update(working('', 'First.\n\nSe'))
+  const [first, second] = host.querySelectorAll('p')
+  await update(working('', 'First.\n\nSecond.\n\nThird.'))
+  expect([...host.querySelectorAll('p')].slice(0, 2)).toEqual([first, second])
+  expect(first.isConnected && second.isConnected && second.textContent).toBe('Second.')
+  await update(working('', ''))
   const parts = () => [...host.children].map((part) => part.textContent.trim())
   expect(parts()).toEqual(['Thinking'])
   await update(working('', 'Three films.'))

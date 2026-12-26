@@ -9,6 +9,7 @@ import { contextFiles, showPassage, type ContextFiles } from './context'
 import { Cost } from './Cost'
 import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
+import { growTo } from './growTo'
 import { linkMentions, renderPartial, renderQuestion } from './messageMarkdown'
 import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
 import { answerId, type Pending } from './pageState'
@@ -167,7 +168,9 @@ export function Messages({
 function StreamingAnswer({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    ref.current!.replaceChildren(renderPartial(text))
+    const next = document.createDocumentFragment()
+    next.append(renderPartial(text))
+    growTo(ref.current!, next)
   }, [text])
   return <div className="ai-stream ai-message ai-markdown" ref={ref} dir="auto" />
 }
