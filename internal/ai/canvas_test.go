@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -248,4 +249,30 @@ func TestABrowserThatDoesNotAnswer(t *testing.T) {
 		t.Errorf("%+v", done)
 	}
 	call(t, mux, "PUT", "/api/ai/runs/other/canvas/x", tools.CanvasResult{}, 404)
+}
+
+// A canvas that no browser drew is not asked for again after a restart.
+func TestARestartAfterABrowserThatDidNotAnswer(t *testing.T) {
+	var step atomic.Int32
+	waiting := make(chan struct{})
+	s, store, mux, q := canvasFixture(t, "one", func(w http.ResponseWriter, in canvasInput) {
+		switch step.Add(1) {
+		case 1:
+			sendTool(w, "1", "edit_canvas", `{"name":"New","add":[{"id":"a","kind":"rect"}]}`)
+		case 2:
+			close(waiting)
+			time.Sleep(300 * time.Millisecond)
+		default:
+			sendChunks(w, "Without it.")
+		}
+	})
+	q.Prompt = "Draw a canvas"
+	s.answerTimeout = 50 * time.Millisecond
+	call(t, mux, "POST", "/api/ai/runs", q, 200)
+	<-waiting
+	next, fresh := restarted(t, s, store)
+	next.answerTimeout = time.Minute
+	if final := followed(t, fresh, q.ID); final.Reply != "Without it." {
+		t.Errorf("%+v", final)
+	}
 }

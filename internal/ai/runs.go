@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -178,6 +179,14 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 		go s.entitle(job, answered)
 	}
 	final, reason := s.answer(ctx, r, job, body)
+	if final.Error == "" && context.Cause(ctx) == errStopped {
+		// The answer was just being saved. What it changed is not wanted any more, nor what
+		// waited for it.
+		if err := s.drop(context.Background(), job.ID); err != nil {
+			log.Printf("ai run: %v", err)
+		}
+		s.takeNext(r, job.ID)
+	}
 	answered <- final.Error == ""
 	defer s.talked.ring()
 	if final.Error != "" {

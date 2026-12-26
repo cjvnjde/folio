@@ -91,3 +91,23 @@ func TestTheOwnerAddsToAMessage(t *testing.T) {
 	says("Fine.")
 	followed(t, fresh, "b")
 }
+
+// The answer to the first try got lost, and the run is over by the second.
+func TestAnAdditionThatIsSentAgain(t *testing.T) {
+	release, waiting := make(chan struct{}), make(chan struct{})
+	calls := 0
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if calls++; calls == 1 {
+			close(waiting)
+			<-release
+		}
+		sendChunks(w, "Answer.")
+	})
+	call(t, mux, "POST", "/api/ai/runs", snapshot("a", "one two"), 200)
+	<-waiting
+	add(t, mux, "a", "1", "And a table.", 200)
+	close(release)
+	followed(t, mux, "a")
+	add(t, mux, "a", "1", "And a table.", 200)
+	add(t, mux, "a", "2", "And a chart.", 409)
+}

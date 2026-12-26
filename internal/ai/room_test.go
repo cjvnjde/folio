@@ -159,3 +159,67 @@ func TestTheNextMessageStartsLikeTheLast(t *testing.T) {
 		t.Errorf("an old message has its page: %s", text)
 	}
 }
+
+// A chat that is just short enough would leave no room for what a long run reads.
+func TestALongRunAfterALongChat(t *testing.T) {
+	const reads = 30
+	calls, changes, summaries := 0, 0, 0
+	notes := map[string]string{}
+	for i := range reads {
+		notes[fmt.Sprintf("Sources/%02d.md", i)] = fmt.Sprintf("result %d.\n", i) + strings.Repeat("Many words.\n", 500)
+	}
+	var before []string
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if in.Messages[0].Content == compactPolicy {
+			summaries++
+			sendChunks(w, "summary")
+			return
+		}
+		if in.Instruction != "Research" {
+			sendChunks(w, "answer "+strings.Repeat(" word", 12_500))
+			return
+		}
+		results := in.results()
+		if !slices.Equal(before, results[:min(len(before), len(results))]) {
+			changes++
+		}
+		if before = results; calls == reads {
+			sendChunks(w, "All read.")
+			return
+		}
+		sendTool(w, fmt.Sprint(calls), "read", fmt.Sprintf(`{"id":"Sources/%02d.md"}`, calls))
+		calls++
+	})
+	s.maxCalls = 1000
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 128_000}})
+	addNotes(t, store, notes)
+	q := longChat(t, mux, 5)
+	q.ID, q.Prompt = "research", "Research"
+	if _, final := runEvents(t, mux, q); final.Reply != "All read." || summaries == 0 || changes > 0 {
+		t.Fatalf("%d summaries, %d times cleared: %+v", summaries, changes, final)
+	}
+}
+
+func TestCirclesAfterARestart(t *testing.T) {
+	calls := 0
+	waiting := make(chan struct{})
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if calls++; calls == circleCalls {
+			close(waiting)
+			<-r.Context().Done()
+			return
+		}
+		if strings.Contains(in.Messages[len(in.Messages)-1].Content, "lastStep") {
+			sendChunks(w, "I can't find it.")
+			return
+		}
+		sendTool(w, fmt.Sprint(calls), "search", `{"query":"nowhere"}`)
+	})
+	call(t, mux, "POST", "/api/ai/runs", snapshot("circles", "one two"), 200)
+	<-waiting
+	_, fresh := restarted(t, s, store)
+	// The sixth call was asked for twice, and then comes the answer.
+	if final := followed(t, fresh, "circles"); final.Error != "" || calls != circleCalls+2 {
+		t.Fatalf("%d requests: %+v", calls, final)
+	}
+}

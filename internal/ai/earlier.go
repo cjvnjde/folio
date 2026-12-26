@@ -124,7 +124,8 @@ func (w *work) asSent(transcript []message) (sent, error) {
 		return out, err
 	}
 	first := message{Role: "user", Content: string(text)}
-	if tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...) {
+	// The instructions of the next message don't have a topic that came during this one.
+	if len(w.topics) == len(w.known) && tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...) {
 		return out, nil
 	}
 	out.Messages = append([]message{first}, w.toolHistory...)
@@ -322,7 +323,10 @@ func (s *Service) compact(ctx context.Context, w *work, turns []turn, limit, kee
 		}
 	}
 	last := turns[at-1]
-	if _, err := s.db.ExecContext(ctx, `UPDATE ai_turns SET summary=? WHERE request_id=?`, summary, last.id); err != nil {
+	// What the model loaded in these messages is gone from them, so the next message
+	// needs it in its instructions, also if this one fails.
+	if _, err := s.db.ExecContext(ctx, `UPDATE ai_turns SET summary=? WHERE request_id=?;
+ UPDATE ai_turns SET sent=json_set(sent,'$.known',json(topics)) WHERE request_id=? AND sent<>'' AND topics<>''`, summary, last.id, turns[len(turns)-1].id); err != nil {
 		return nil, errHistory
 	}
 	last.summary = summary
@@ -385,6 +389,9 @@ func (s *Service) summarize(ctx context.Context, w *work, before string, turns [
 		return "", err
 	}
 	w.spend(ModelRoleDefault, w.Model, answer.Used)
+	if err := w.journal.summed(w.spent[len(w.spent)-1]); err != nil {
+		return "", err
+	}
 	summary := strings.TrimSpace(answer.Content)
 	if summary == "" || len(answer.ToolCalls) > 0 {
 		return "", errIncomplete

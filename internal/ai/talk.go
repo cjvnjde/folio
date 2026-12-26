@@ -126,8 +126,9 @@ func (s *Service) add(w http.ResponseWriter, req *http.Request) {
 	}
 	s.mu.Lock()
 	r := s.runs[id]
-	taken := r != nil && r.open && !r.done
-	if taken && !r.has(q.ID) {
+	again := r != nil && r.has(q.ID) // The browser got no answer the first time.
+	taken := again || r != nil && r.open && !r.done
+	if taken && !again {
 		r.added = append(r.added, q)
 		r.append(RunEvent{Message: r.message()})
 	}

@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/v2"
 	"strings"
 )
@@ -57,6 +58,15 @@ func (s *Service) makeRoom(ctx context.Context, w *work, q completionRequest) bo
 	most := room(s.window(ctx, w.Model))
 	if size <= most {
 		return false
+	}
+	// A long chat before this message leaves little room for its results, which would be
+	// cleared every few steps. A summary of it lasts.
+	said := 0
+	for _, t := range w.earlier {
+		said += tokens(t.messages()...)
+	}
+	if float64(said)*max(w.scale, 1) > float64(most)/2 && compactable(w.earlier) && s.shrink(ctx, w, most) == nil {
+		return true
 	}
 	// Far below the limit, so that the next time is a while away.
 	return w.clear(size-most/3, keptSteps)
@@ -119,7 +129,7 @@ func (w *work) fewerPictures() {
 
 // circle notices when a run repeats itself.
 type circle struct {
-	made   map[[32]byte]int
+	made   map[string]int
 	failed int // calls in a row
 }
 
@@ -129,12 +139,15 @@ func (c *circle) goesOn(call toolCall, r result) (result, bool) {
 	if c.failed++; !r.Failed {
 		c.failed = 0
 	}
-	key := sha256.Sum256([]byte(call.Function.Name + "\x00" + call.Function.Arguments + "\x00" + r.Content))
-	if c.made == nil {
-		c.made = make(map[[32]byte]int)
+	if r.Key == "" {
+		sum := sha256.Sum256([]byte(call.Function.Name + "\x00" + call.Function.Arguments + "\x00" + r.Content))
+		r.Key = hex.EncodeToString(sum[:8])
 	}
-	c.made[key]++
-	n := c.made[key]
+	if c.made == nil {
+		c.made = make(map[string]int)
+	}
+	c.made[r.Key]++
+	n := c.made[r.Key]
 	if n >= sameCalls {
 		data, _ := json.Marshal(map[string]string{
 			"code": "repeated", "message": "You made this call before and got the same result. Use that, try something else, or answer with what you have.",

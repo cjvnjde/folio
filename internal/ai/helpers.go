@@ -107,6 +107,7 @@ type crew struct {
 	help            func(ctx context.Context, role ModelRole, t task, calls int) helped
 	helped          []helped                 // of the current call, as they came back
 	back            func(all []helped) error // keeps those that are back
+	sending         func() error             // notes that a call goes to another server
 	role            ModelRole                // of a run that is a helper itself, or empty
 	desk            *sync.Mutex              // helpers share the vault of the run
 	ready           map[int]func() answered  // calls of this step that began early
@@ -124,11 +125,11 @@ func (w *work) advised() bool {
 }
 
 // helperTool tells whether a helper has a tool: those that only read, without the
-// topics of the guide.
+// topics of the guide. Only the browser can show a canvas, and it does that for the run.
 func helperTool(t tools.Tool) bool {
 	_, ofTopic := tools.TopicOf(t.Name)
 	switch t.Name {
-	case "guide", "help", readMemory.Name, openServer.Name, makePicture.Name, searchChats.Name, askHelpers.Name, askAdvanced.Name, updatePlan.Name:
+	case "guide", "help", "read_canvas", readMemory.Name, openServer.Name, makePicture.Name, searchChats.Name, askHelpers.Name, askAdvanced.Name, updatePlan.Name:
 		return false
 	}
 	return !t.Changes && !ofTopic
@@ -137,7 +138,7 @@ func helperTool(t tools.Tool) bool {
 // sendOut gives each task to a helper and waits for all. A helper that failed says
 // why, and the others count all the same.
 func (w *work) sendOut(ctx context.Context, role ModelRole, tasks []task) (tools.Fields, error) {
-	back := make(chan helped)
+	back := make(chan helped, len(tasks))
 	out, calls := 0, min(w.callsLeft, helperCalls)
 	for _, t := range tasks {
 		if slices.ContainsFunc(w.helped, func(h helped) bool { return h.Task == t }) {

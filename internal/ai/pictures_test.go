@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -346,5 +347,60 @@ func TestARestartPaintsNothingTwiceForThePage(t *testing.T) {
 	_, fresh := restarted(t, s, store)
 	if final := followed(t, fresh, "again"); painted != 1 || final.Reply != lake {
 		t.Fatalf("painted %d times: %+v", painted, final)
+	}
+}
+
+// The first picture of a step is there when the server stops during the second.
+func TestARestartInTheMiddleOfAStepPaintsNothingTwice(t *testing.T) {
+	var first, second atomic.Int32
+	waiting := make(chan struct{})
+	s, store, mux := studioFixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if len(in.results()) == 0 {
+			sendCalls(w, []toolCall{toolCallOf("a", "make_picture", `{"prompt":"A","name":"A"}`), toolCallOf("b", "make_picture", `{"prompt":"B","name":"B"}`)})
+			return
+		}
+		sendChunks(w, "Done.")
+	}, func(prompt string, _ []byte) []byte {
+		if prompt == "A" {
+			first.Add(1)
+		} else if second.Add(1) == 1 {
+			close(waiting)
+			time.Sleep(300 * time.Millisecond)
+		}
+		return pngOf(t, 8, 6)
+	})
+	call(t, mux, "POST", "/api/ai/runs", snapshot("half", "one two"), 200)
+	<-waiting
+	_, fresh := restarted(t, s, store)
+	if final := followed(t, fresh, "half"); first.Load() != 1 || final.Reply != "Done." {
+		t.Errorf("painted %d times: %+v", first.Load(), final)
+	}
+}
+
+// What did not work stays so, or the rest of the run would not fit any more.
+func TestARestartDoesNotTryAFailedPictureAgain(t *testing.T) {
+	var asked, painted atomic.Int32
+	waiting := make(chan struct{})
+	s, store, mux := studioFixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch asked.Add(1) {
+		case 1:
+			sendTool(w, "1", "edit_image", `{"prompt":"Add a hat"}`)
+		case 2:
+			close(waiting)
+			<-r.Context().Done()
+		default:
+			sendChunks(w, "It did not work.")
+		}
+	}, func(string, []byte) []byte {
+		if painted.Add(1) == 1 {
+			return nil
+		}
+		return pngOf(t, 9, 6)
+	})
+	call(t, mux, "POST", "/api/ai/runs", onCat(t, store, "Add a hat"), 200)
+	<-waiting
+	_, fresh := restarted(t, s, store)
+	if final := followed(t, fresh, "about-cat"); painted.Load() != 1 || final.Reply != "It did not work." {
+		t.Errorf("painted %d times: %+v", painted.Load(), final)
 	}
 }

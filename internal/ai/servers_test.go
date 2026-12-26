@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -377,5 +378,35 @@ func TestMentionsThatAreRefused(t *testing.T) {
 	w.connect(t.Context())
 	if _, ok := w.tool(openServer.Name); ok || len(w.in.Servers) > 0 || strings.Contains(w.instructions(), "# MCP servers") {
 		t.Error("a comment has servers")
+	}
+}
+
+// While the owner is asked, nothing was sent yet. So they are asked again.
+func TestAQuestionWhenTheServerStops(t *testing.T) {
+	var asked atomic.Int32
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if asked.Add(1) == 1 {
+			sendTool(w, "a", "Tracker__create_issue", `{}`)
+			return
+		}
+		sendChunks(w, "Done.")
+	})
+	tr := withTracker(t, s)
+	askFirst(t, mux)
+	call(t, mux, "POST", "/api/ai/runs", mentioning("question", "Tracker"), 200)
+	waits := func(s *Service) func() bool {
+		return func() bool {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.runs["question"].allow != nil
+		}
+	}
+	eventually(t, "no question", waits(s))
+	next, fresh := restarted(t, s, store)
+	eventually(t, "no question after the restart", waits(next))
+	reply(t, next, fresh, "question", true)
+	final := followed(t, fresh, "question")
+	if _, calls := tr.seen(); final.Activity[0].Server.Status != CallStatusDone || calls != "create_issue{}" {
+		t.Fatalf("%q: %+v", calls, final.Activity[0].Server)
 	}
 }

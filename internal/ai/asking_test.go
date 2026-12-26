@@ -1,11 +1,15 @@
 package ai
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const done = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
@@ -217,5 +221,25 @@ func TestNamesOfModels(t *testing.T) {
 	}
 	if got := p.of(used{Read: 300_000}); math.Abs(got-3) > 1e-9 {
 		t.Error("a long request costs more:", got)
+	}
+}
+
+// A list of prices that never comes keeps only one answer waiting.
+func TestAPriceListThatHangs(t *testing.T) {
+	var asked atomic.Int32
+	list := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		<-r.Context().Done()
+	}))
+	defer list.Close()
+	s, _, _ := fixture(t, nil)
+	s.market.url = list.URL
+	for range 2 {
+		ctx, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		s.refreshMarket(ctx)
+		stop()
+	}
+	if asked.Load() != 1 {
+		t.Error("asked again within the hour", asked.Load())
 	}
 }

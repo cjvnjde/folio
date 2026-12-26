@@ -74,7 +74,7 @@ A run can take hours and read more than the model can hold. It has no limit of t
 
 It has to answer means: the results of the next calls say `lastStep`, that it can't use tools again, and the call after them has `tool_choice: "none"`, because not every model listens. So the work ends with an answer and not with an error.
 
-Clearing is rare and takes much at once on purpose. Everything after the first change is read anew by the provider, and not from its cache.
+Clearing is rare and takes much at once on purpose. Everything after the first change is read anew by the provider, and not from its cache. When the chat before the message takes most of the room, Folio [summarizes](#compaction) it first: results would be cleared every few steps otherwise.
 
 **A run that failed keeps its steps** for seven days. `POST /api/ai/runs/{id}/continue` lets it go on after the last one. The next message in the same chat or thread gives it up.
 
@@ -276,11 +276,12 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 
 ### A run goes on by itself
 
-A run doesn't need the browser that started it, and it survives a restart of the server. The [messages that wait](#messages-that-wait) for its answer go out without a browser, too. [ai/journal.go](../internal/ai/journal.go) saves the request when the run starts, and each step as soon as it is done: what the model said, and what its calls returned. After a restart, the run goes through the saved steps again without asking the provider or the web, and continues with the next one. Only the step that was interrupted is asked again. The rows go away in the transaction that saves the turn.
+A run doesn't need the browser that started it, and it survives a restart of the server. The [messages that wait](#messages-that-wait) for its answer go out without a browser, too. [ai/journal.go](../internal/ai/journal.go) saves the request when the run starts, and each step as soon as it is done: what the model said, and what its calls returned. After a restart, the run goes through the saved steps again without asking the provider or the web, and continues with the next one. Only the step that was interrupted is asked again. A step is saved before its end, too: after each call that costs money or goes to another server. The rows go away in the transaction that saves the turn.
 
 - A run that stopped the server three times fails instead of trying again.
 - When the notes that it changed are different after the restart, it fails. **Continue** starts it again from the beginning.
-- A call to an [MCP server](#other-mcp-servers) that may change something is never repeated when nobody knows whether it went through. The model is told so.
+- A call to an [MCP server](#other-mcp-servers) that may change something is never repeated when nobody knows whether it went through. The model is told so. A question that was open is asked again, because nothing was sent yet.
+- A picture or canvas that did not work is not tried again. It could work this time, and the steps after it would not fit.
 
 This is on purpose not a workflow engine such as Temporal: that needs a server and a database of its own, and Folio is one process with one volume.
 

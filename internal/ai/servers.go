@@ -259,6 +259,11 @@ func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (to
 		}
 	}
 	w.report(fmt.Sprintf("Using %s: %s…", t.Server, t.Own))
+	if w.sending != nil {
+		if err := w.sending(); err != nil {
+			return nil, err
+		}
+	}
 	result, err := t.Call(ctx, args)
 	if err != nil {
 		record(CallStatusUnknown)

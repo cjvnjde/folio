@@ -284,3 +284,38 @@ func TestFolioStartsWithChangesThatCannotBeSaved(t *testing.T) {
 		t.Errorf("Folio does not start: %v", err)
 	}
 }
+
+func TestStopWhileTheAnswerIsSaved(t *testing.T) {
+	asked, answer := make(chan struct{}), make(chan struct{})
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if len(in.Messages) == 2 {
+			sendTool(w, "1", "create_note", `{"path":"New.md","text":"made"}`)
+			return
+		}
+		close(asked)
+		<-answer
+		sendChunks(w, "Made it.")
+	})
+	s.takeTimeout = 10 * time.Millisecond
+	call(t, mux, "POST", "/api/ai/runs", snapshot("late", "one two"), 200)
+	<-asked
+	// Something else writes just then, such as a sync.
+	writer, err := store.DB().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Exec(`INSERT INTO ai_completed(request_id) VALUES ('other')`); err != nil {
+		t.Fatal(err)
+	}
+	close(answer)
+	time.Sleep(200 * time.Millisecond)
+	call(t, mux, "DELETE", "/api/ai/runs/late", nil, 204)
+	if err := writer.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	followed(t, mux, "late")
+	s.workers.Wait()
+	if made := read(t, store, "New.md"); made.Text != "" {
+		t.Errorf("stopped, but the note is there: %q", made.Text)
+	}
+}

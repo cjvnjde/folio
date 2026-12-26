@@ -100,10 +100,10 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 				w.journal.undo()
 				continue
 			} else if compactable(w.earlier) {
+				w.journal.undo()
 				if err := s.shrink(ctx, w, size/2); err != nil {
 					return "", err
 				}
-				w.journal.undo()
 				continue
 			}
 		}

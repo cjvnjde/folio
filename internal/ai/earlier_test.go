@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"folio/internal/tools"
+	"folio/internal/vault"
 )
 
 // What every message costs before anyone said something. A topic of the guide is
@@ -301,5 +302,99 @@ func TestShortenWithHardlyAnyRoom(t *testing.T) {
 		if got := shorten("aébc", size); got != want {
 			t.Errorf("shorten to %d: %q, want %q", size, got, want)
 		}
+	}
+}
+
+// knows tells whether the model has the text of a topic anywhere.
+func (in providerInput) knows(topic string) bool {
+	t, _ := tools.TopicNamed(topic)
+	return slices.ContainsFunc(in.Messages, func(m providerMessage) bool { return strings.Contains(m.Content, t.Text[:200]) })
+}
+
+// A page that is longer than all that the tools returned goes along in the transcript.
+// The topic that came with the message does not.
+func TestATopicAfterALongPage(t *testing.T) {
+	round := 0
+	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch round++; round {
+		case 1:
+			sendTool(w, "1", "guide", `{"topic":"canvas"}`)
+		case 2:
+			sendChunks(w, "ok")
+		default:
+			if !in.knows("canvas") || !in.offers("edit_canvas") {
+				t.Error("the topic is gone")
+			}
+			sendChunks(w, "ok")
+		}
+	})
+	text := strings.Repeat("A long page about something. ", 800)
+	if _, err := store.Apply(vault.Operation{Kind: "edit", EntityID: "main", OpID: "note", DeviceID: "t2", DeviceSequence: 4, BaseRevision: 1, BaseText: new("one two"), Text: text}); err != nil {
+		t.Fatal(err)
+	}
+	q := snapshot("first", text)
+	q.BaseRevision, q.ConversationID = 2, "chat"
+	runEvents(t, mux, q)
+	q.ID = "second"
+	runEvents(t, mux, q)
+}
+
+func TestATopicAfterASummaryForAMessageThatFailed(t *testing.T) {
+	summaries, loaded := 0, false
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch {
+		case in.Messages[0].Content == compactPolicy:
+			summaries++
+			sendChunks(w, "summary")
+		case in.Instruction == "fail":
+			w.WriteHeader(402)
+		case !loaded:
+			loaded = true
+			sendTool(w, "1", "guide", `{"topic":"canvas"}`)
+		default:
+			if !in.knows("canvas") {
+				t.Errorf("the topic is gone for %q", in.Instruction)
+			}
+			sendChunks(w, "answer to "+in.Instruction+strings.Repeat(" word", 3200))
+		}
+	})
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 32_000}})
+	q := longChat(t, mux, 4)
+	before := summaries
+	q.ID, q.Prompt = "failed", "fail"
+	runEvents(t, mux, q)
+	if before > 0 || summaries == 0 {
+		t.Fatal(before, summaries)
+	}
+	q.ID, q.Prompt = "after", "after"
+	runEvents(t, mux, q)
+}
+
+// A summary is not made again after a restart, but it was paid for.
+func TestWhatASummaryCostAfterARestart(t *testing.T) {
+	waiting := make(chan struct{})
+	summaries, held := 0, false
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if in.Messages[0].Content == compactPolicy {
+			summaries++
+			sendChunks(w, "summary")
+			return
+		}
+		if summaries > 0 && !held {
+			held = true
+			close(waiting)
+			<-r.Context().Done()
+			return
+		}
+		sendChunks(w, "answer to "+in.Instruction+strings.Repeat(" word", 3200))
+	})
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 32_000}})
+	q := longChat(t, mux, 4)
+	q.ID, q.Prompt = "long", "long"
+	call(t, mux, "POST", "/api/ai/runs", q, 200)
+	<-waiting
+	_, fresh := restarted(t, s, store)
+	if final := followed(t, fresh, "long"); summaries == 0 || len(final.Cost) != 1 || final.Cost[0].Calls != summaries+1 {
+		t.Fatalf("%d summaries: %+v", summaries, final.Cost)
 	}
 }

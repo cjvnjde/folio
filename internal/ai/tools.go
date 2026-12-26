@@ -182,8 +182,10 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	if !slices.Contains(t.Needs, tools.Web) {
 		standUp = w.sitDown()
 	}
-	fields, err := t.Run(c, args)
-	standUp()
+	fields, err := func() (tools.Fields, error) {
+		defer standUp() // also after a mistake, or all others would wait for good
+		return t.Run(c, args)
+	}()
 	w.paid = append(w.paid, *paid...)
 	if topic, ok := fields["topic"].(string); ok && t.Name == "guide" {
 		w.learn(topic)
@@ -286,8 +288,9 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		if r.Reply != "" {
 			reply = r.Reply
 		}
-		if r.Server != nil {
-			// What another server did must not be done twice.
+		picture := call.Function.Name == makePicture.Name || call.Function.Name == editImage.Name
+		if !ok && (r.Server != nil || len(r.Spent) > 0 || picture) {
+			// What another server did must not be done twice, nor paid for twice.
 			if err := w.journal.write(); err != nil {
 				return "", err
 			}
@@ -308,12 +311,10 @@ func (w *work) resultOf(ctx context.Context, at int, call toolCall) (result, err
 	var r result
 	_, elsewhere := w.session.Find(call.Function.Name)
 	calls := len(w.calls)
-	if elsewhere {
+	w.sending = func() error {
 		// From here on it can have been done.
 		w.journal.done(at, result{Server: &ServerCall{}})
-		if err := w.journal.write(); err != nil {
-			return r, err
-		}
+		return w.journal.write()
 	}
 	w.back = func(all []helped) error {
 		w.journal.done(at, result{Helped: all})
@@ -377,6 +378,10 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 		return r, nil
 	}
 	t, _ := w.tool(call.Function.Name)
+	if r.Failed && (t.Name == editImage.Name || t.Name == "edit_canvas") {
+		// These depend on more than the vault. They could work this time.
+		return r, nil
+	}
 	if t.Changes || t.Name == "guide" {
 		if w.journal != nil {
 			w.journal.earlier = r.Canvases

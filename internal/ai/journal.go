@@ -72,6 +72,7 @@ type journal struct {
 	number int      // of the current step, from 1
 	heard  int      // additions that the model gets with the next answer
 	step   logged
+	spent  []spending // on summaries of the chat, since the last answer
 	// What the browser said about canvases during the current call, and what it
 	// said then if the call is made again.
 	canvases, earlier []tools.CanvasResult
@@ -83,6 +84,9 @@ type logged struct {
 	Heard  int        `json:"heard,omitzero"`
 	Answer completion `json:"answer"`
 	Calls  []result   `json:"calls,omitempty"`
+	// Spent is what went into summaries of the chat before the answer. They are not
+	// made again. Without an answer, that is all there is of the step.
+	Spent []spending `json:"spent,omitempty"`
 }
 
 // result is what the model gets for one call.
@@ -102,6 +106,8 @@ type result struct {
 	// Helped are the helpers of the call that are back, in the order in which they
 	// came. As long as there is no Content, others are still out.
 	Helped []helped `json:"helped,omitempty"`
+	// Key tells circle that a call was made before. The Content can have a remark.
+	Key string `json:"key,omitempty"`
 }
 
 // next begins a step. It returns the answer of the model, if that is known.
@@ -130,8 +136,21 @@ func (j *journal) answered(answer completion) error {
 	if j == nil || len(j.step.Answer.ToolCalls) > 0 {
 		return nil
 	}
-	j.step.Answer, j.heard = answer, 0
+	j.step.Answer, j.step.Spent, j.heard, j.spent = answer, j.spent, 0, nil
 	return j.write()
+}
+
+// summed notes what a summary took. It comes before the next step.
+func (j *journal) summed(one spending) error {
+	if j == nil {
+		return nil
+	}
+	if len(j.before) > 0 {
+		j.before[0].Spent = append(j.before[0].Spent, one)
+		return nil // It is saved with its calls.
+	}
+	j.spent = append(j.spent, one)
+	return j.save(j.number+1, logged{Spent: j.spent})
 }
 
 // known is the saved result of a call of this step. An empty one is of a call
@@ -184,7 +203,11 @@ func (j *journal) looked(r tools.CanvasResult) {
 
 // journalOf saves the steps of a run from here on.
 func (s *Service) journalOf(id string, before []logged) *journal {
-	return &journal{before: before, save: func(number int, step logged) error {
+	var spent []spending
+	if last := len(before) - 1; last >= 0 && before[last].Answer.Content == "" && len(before[last].Answer.ToolCalls) == 0 {
+		before, spent = before[:last], before[last].Spent
+	}
+	return &journal{before: before, spent: spent, save: func(number int, step logged) error {
 		data, err := json.Marshal(step)
 		if err == nil {
 			_, err = s.db.Exec(`INSERT INTO ai_steps(request_id,number,step) VALUES (?,?,?) ON CONFLICT DO UPDATE SET step=excluded.step`, id, number, string(data))
@@ -368,6 +391,9 @@ func (s *Service) again(id string, body []byte) error {
 	rows.Close()
 	if job.added, err = s.addedTo(id); err != nil {
 		return errHistory
+	}
+	for _, step := range steps {
+		job.spent = append(job.spent, step.Spent...)
 	}
 	job.journal = s.journalOf(id, steps)
 	return s.launch(job, sha256.Sum256(body), body)

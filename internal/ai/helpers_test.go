@@ -321,3 +321,42 @@ func TestTheCallsOfHelpersCount(t *testing.T) {
 		t.Errorf("the run made %d calls", n)
 	}
 }
+
+// Only the browser can show a canvas, and it answers the run.
+func TestAHelperAsksForACanvas(t *testing.T) {
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch last := in.Messages[len(in.Messages)-1]; {
+		case isHelper(in) && last.Role == "user":
+			if in.offers("read_canvas") {
+				t.Error("a helper can look at canvases")
+			}
+			sendTool(w, "1", "read_canvas", `{"id":"Plan.excalidraw"}`)
+		case isHelper(in):
+			sendChunks(w, "Report.")
+		case last.Role == "user":
+			sendTool(w, "h", "ask_helpers", `{"tasks":[{"title":"a","task":"Look at Plan.excalidraw"}]}`)
+		case strings.Contains(last.Content, "Report"):
+			sendTool(w, "2", "read", `{"id":"Extra.md"}`)
+		default:
+			sendChunks(w, "Done.")
+		}
+	})
+	withRoles(s)
+	addAsset(t, store, "plan", "Plan.excalidraw", []byte(`{"type":"excalidraw","elements":[]}`))
+	if _, final := runEvents(t, mux, snapshot("canvas", "one two")); final.Reply != "Done." || panics.Swap(0) != 0 {
+		t.Fatalf("%+v", final)
+	}
+}
+
+// A mistake in a tool keeps nobody else from the vault.
+func TestAToolThatPanicsLeavesTheDesk(t *testing.T) {
+	w := &work{crew: crew{desk: new(sync.Mutex)}}
+	func() {
+		defer func() { _ = recover() }()
+		defer w.sitDown()()
+		panic("a mistake")
+	}()
+	if !w.desk.TryLock() {
+		t.Error("the others wait for good")
+	}
+}

@@ -32,9 +32,11 @@ func (w *work) did(call toolCall, r result) {
 		}
 		return
 	}
-	standUp := w.sitDown()
-	one, ok := w.activityOf(call, r)
-	if standUp(); ok {
+	one, ok := func() (Activity, bool) {
+		defer w.sitDown()()
+		return w.activityOf(call, r)
+	}()
+	if ok {
 		w.tell(one)
 	}
 }

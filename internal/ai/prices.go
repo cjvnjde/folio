@@ -264,7 +264,7 @@ func (s *Service) refreshMarket(ctx context.Context) {
 	models, err := getMarket(ctx, m.url)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if ctx.Err() == nil {
+	if !errors.Is(ctx.Err(), context.Canceled) { // Only then it is not to blame.
 		m.tried = time.Now()
 	}
 	if err != nil {
