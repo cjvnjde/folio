@@ -1,3 +1,4 @@
+import { startOf } from '../lib/text'
 import { bodyStart, properties } from '../markdown/properties'
 import { promptNotes } from './noteFolders'
 import { relocate } from './templates'
@@ -45,12 +46,8 @@ export function promptName(text: string) {
   if (!line) return 'Prompt'
   const short =
     line.length > longest
-      ? line
-          .slice(0, longest + 1)
-          .replace(/\s+\S*$/, '')
-          .slice(0, longest)
-          // Never half of a character: no file can have that in its name.
-          .replace(/[\ud800-\udbff]$/, '')
+      ? // No file can have half of a character in its name.
+        startOf(line.slice(0, longest + 1).replace(/\s+\S*$/, ''), longest)
       : line
   return short[0].toUpperCase() + short.slice(1)
 }

@@ -24,5 +24,8 @@ export function fileSize(bytes: number) {
   return `${(bytes / 1024 ** 2).toFixed(1)} MB`
 }
 
+/** The start of a text, never with half of an emoji at its end. */
+export const startOf = (text: string, length: number) => text.slice(0, length).replace(/[\ud800-\udbff]$/, '')
+
 /** A text as a pattern that finds exactly this text. */
 export const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')

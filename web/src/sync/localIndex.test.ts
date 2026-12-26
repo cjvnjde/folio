@@ -57,6 +57,14 @@ it('cuts a long line around a tag', async () => {
   expect(hits[0].excerpt).toMatch(/^…walking walking .*walking #trip walking [^\n]*$/)
 })
 
+it('cuts no emoji in half beside a tag', async () => {
+  const line = `x${'😀😀😀 '.repeat(50)}`
+  const notes = [note('emoji.md', `${line}#trip ${line}`)]
+  const { hits } = await (await index(notes)).withTag('trip', notes)
+  expect(hits[0].excerpt).not.toMatch(/\p{Cs}/u)
+  expect(hits[0].excerpt).toContain('😀 #trip x😀')
+})
+
 it('says when some notes are not on the device', async () => {
   const notes = [note('a.md', '#trip')]
   expect(await (await index(notes)).withTag('trip', [...notes, note('b.md')])).toMatchObject({

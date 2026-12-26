@@ -10,6 +10,12 @@ it('keeps note previews readable without exposing YAML or Markdown syntax', () =
   expect(excerpt('---\nstatus: open\n---\n')).toBe('Empty note')
 })
 
+it('cuts no emoji in half at the end of a preview', () => {
+  expect(excerpt('a'.repeat(299) + '😀😀')).toBe('a'.repeat(299))
+  // Most of what is read is an address that the preview leaves out.
+  expect(excerpt(`[a](https://x.test/${'b'.repeat(1377)})😀😀`)).toBe('a😀')
+})
+
 describe('plain text', () => {
   it.each([
     ['> [!WARNING] Hot\n> Use *gloves*', 'Warning Hot\nUse gloves'],

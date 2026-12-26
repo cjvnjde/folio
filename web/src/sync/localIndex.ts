@@ -54,10 +54,13 @@ function hit({ id, path }: Entry, text: string, from: number, to: number): Hit {
 
 // The line with a tag, cut as in internal/links/tags.go.
 function tagLine(text: string, at: number) {
-  const start = Math.max(text.lastIndexOf('\n', at - 1), text.lastIndexOf('\r', at - 1)) + 1
-  let line = at ? text.slice(start, at) : ''
-  if (line.length > 100) line = '…' + line.slice(-100).replace(/^\S*\s/, '')
-  return (line + text.slice(at, at + 100).split(/[\r\n]/, 1)[0]).trim()
+  const first = Math.max(text.lastIndexOf('\n', at - 1), text.lastIndexOf('\r', at - 1)) + 1
+  // An emoji has two units, and counts as one character.
+  const before = Array.from(at ? text.slice(Math.max(first, at - 202), at) : '')
+  const after = Array.from(text.slice(at, at + 200).split(/[\r\n]/, 1)[0])
+  const start = before.slice(-100).join(''),
+    end = after.slice(0, 100).join('')
+  return ((before.length > 100 ? '…' + start.replace(/^\S*\s/, '') : start) + end).trim()
 }
 
 /** What was found in the notes on this device. */

@@ -1,3 +1,4 @@
+import { startOf } from '../lib/text'
 import { bodyStart } from './properties'
 import { markdownSupport } from './grammar'
 
@@ -65,8 +66,8 @@ export function plainText(source: string) {
 }
 
 export function excerpt(text: string) {
-  const start = bodyStart(text)
-  return plainText(text.slice(start, start + 1400)).slice(0, 300) || 'Empty note'
+  const body = text.slice(bodyStart(text))
+  return startOf(plainText(startOf(body, 1400)), 300) || 'Empty note'
 }
 
 // One line of text for a piece cut out of a note, which can start or end inside
