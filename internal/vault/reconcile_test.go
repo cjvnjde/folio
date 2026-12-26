@@ -722,6 +722,26 @@ func TestFileThatMovesToAFolderReadLaterKeepsItsEntry(t *testing.T) {
 	}
 }
 
+// Notes from a template start with the same text, so their content doesn't tell which
+// one is which when their folder gets another name.
+func TestAlikeNotesKeepTheirEntriesWhenTheirFolderMoves(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	want := map[string]string{"one": "new/One.md", "two": "new/Two.md", "three": "new/Three.md"}
+	for id, p := range want {
+		create(t, s, id, strings.Replace(p, "new", "old", 1), "")
+	}
+	if err := os.Rename(filepath.Join(dir, "vault/old"), filepath.Join(dir, "vault/new")); err != nil {
+		t.Fatal(err)
+	}
+	create(t, s, "later", "later.md", "")
+	for id, p := range want {
+		if e, _ := s.Lookup(id); e.Path != p || e.Deleted {
+			t.Errorf("%s should be at %s: %+v", id, p, e)
+		}
+	}
+}
+
 func TestIsSettled(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 10, 0, time.UTC)
 	for age, want := range map[time.Duration]bool{

@@ -147,9 +147,8 @@ func (s *Store) readPortable(p string, out any) error {
 // identify finds out which entry each file is, by path. Missing are the entries
 // without a file.
 //
-// Identities match paths first (atomic editor replacement), then unambiguous
-// renames only. Ambiguous copies get new IDs; old ones remain recoverable
-// tombstones.
+// Identities match paths first (atomic editor replacement), then renames. Copies
+// that nothing tells apart get new IDs; old ones remain recoverable tombstones.
 func (s *Store) identify(files map[string]diskFile, saved map[string]Portable) (ids map[string]string, missing map[string]*item) {
 	ids = map[string]string{}
 	missing = map[string]*item{}
@@ -172,7 +171,7 @@ func (s *Store) identify(files map[string]diskFile, saved map[string]Portable) (
 			unclaimed[f.token] = append(unclaimed[f.token], p)
 		}
 	}
-	for id, p := range renamedFiles(files, unclaimed, missing) {
+	for id, p := range s.renamedFiles(files, unclaimed, missing) {
 		ids[p] = id
 		delete(missing, id)
 	}
@@ -190,9 +189,10 @@ func (s *Store) identify(files map[string]diskFile, saved map[string]Portable) (
 	return ids, missing
 }
 
-// renamedFiles pairs a missing file with a new one of the same content, if there
-// is only one of each.
-func renamedFiles(files map[string]diskFile, unclaimed map[string][]string, missing map[string]*item) map[string]string {
+// renamedFiles pairs a missing file with a new one of the same content. Several
+// can have that, such as empty notes in a folder that got another name. Then the
+// same file on the disk belongs together, and what is left if it is one of each.
+func (s *Store) renamedFiles(files map[string]diskFile, unclaimed map[string][]string, missing map[string]*item) map[string]string {
 	byHash := map[string][]string{}
 	for id, h := range missing {
 		if h.Kind != KindFolder {
@@ -201,7 +201,17 @@ func renamedFiles(files map[string]diskFile, unclaimed map[string][]string, miss
 	}
 	paths := map[string]string{}
 	for digest, ids := range byHash {
-		found := unclaimed[digest]
+		found := slices.Clone(unclaimed[digest])
+		ids = slices.DeleteFunc(ids, func(id string) bool {
+			before := s.observed[missing[id].Path]
+			i := slices.IndexFunc(found, func(p string) bool { return sameFile(before, files[p]) })
+			if i < 0 || files[found[i]].kind != missing[id].Kind {
+				return false
+			}
+			paths[id] = found[i]
+			found = slices.Delete(found, i, i+1)
+			return true
+		})
 		if len(ids) == 1 && len(found) == 1 && files[found[0]].kind == missing[ids[0]].Kind {
 			paths[ids[0]] = found[0]
 		}
@@ -209,11 +219,14 @@ func renamedFiles(files map[string]diskFile, unclaimed map[string][]string, miss
 	return paths
 }
 
+func sameFile(a, b diskFile) bool {
+	return a.stat != nil && b.stat != nil && os.SameFile(a.stat, b.stat)
+}
+
 // A live directory rename has a stable device/inode pair even if empty.
 func (s *Store) renamedFolder(f diskFile, missing map[string]*item) string {
 	for id, h := range missing {
-		before := s.observed[h.Path]
-		if h.Kind == KindFolder && before.stat != nil && f.stat != nil && os.SameFile(before.stat, f.stat) {
+		if h.Kind == KindFolder && sameFile(s.observed[h.Path], f) {
 			return id
 		}
 	}
