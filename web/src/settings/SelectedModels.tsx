@@ -35,14 +35,11 @@ export function SelectedModels({ config }: { config: ModelSettings }) {
                 <span>{kind}</span>
                 {levels.length > 0 && <span>· Thinking</span>}
                 {levels.map((level) => {
-                  const used = has.some((role) => chosen(config, role).effort === level)
+                  const uses = has.filter((role) => chosen(config, role).effort === level)
+                  const used = uses.length > 0 && `Used as ${uses.join(' and ')} model`
                   return (
-                    <span
-                      className="model-level"
-                      key={level}
-                      title={used ? 'Default thinking level' : undefined}
-                    >
-                      {used && <Check size={11} aria-label="Default" />} {level}
+                    <span className="model-level" key={level} title={used || undefined}>
+                      {used && <Check size={11} aria-label={used} />} {level}
                     </span>
                   )
                 })}

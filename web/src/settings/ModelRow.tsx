@@ -75,20 +75,21 @@ function Price({
     cached: own?.cached?.toString() ?? '',
     written: own?.written.toString() ?? '',
   }))
+  // An empty field keeps the price that is known.
+  const priceOf = (fields: typeof typed): Partial<ModelPrice> | undefined => {
+    const value = (key: keyof typeof typed) => (fields[key].trim() ? Number(fields[key]) : known?.[key])
+    if (!Object.values(fields).some((field) => field.trim())) return
+    return { read: value('read'), cached: value('cached'), written: value('written') }
+  }
+  const complete = (price?: Partial<ModelPrice>): price is ModelPrice =>
+    price?.read !== undefined && price.written !== undefined
   function type(key: keyof typeof typed, text: string) {
     const next = { ...typed, [key]: text }
     setTyped(next)
-    // An empty field keeps the price that is known.
-    const value = (key: keyof typeof typed) => (next[key].trim() ? Number(next[key]) : known?.[key])
-    const read = value('read')
-    const written = value('written')
-    const mine = Object.values(next).some((field) => field.trim())
-    change(
-      mine && read !== undefined && written !== undefined
-        ? { read, written, cached: value('cached') }
-        : undefined,
-    )
+    const price = priceOf(next)
+    change(complete(price) ? price : undefined)
   }
+  const mine = priceOf(typed)
   return (
     <div className="model-levels model-price" role="group" aria-label={`Price of ${id}`}>
       <span className="muted">$ per million tokens</span>
@@ -107,6 +108,7 @@ function Price({
           />
         </label>
       ))}
+      {mine && !complete(mine) && <span role="status">Needs Read and Written</span>}
     </div>
   )
 }

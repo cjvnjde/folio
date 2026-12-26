@@ -45,7 +45,7 @@ function RoleFields({
           <Select
             aria-label={`Thinking level of the ${name.toLowerCase()}`}
             value={effort}
-            options={[{ value: '', label: 'Usual thinking' }, ...levels]}
+            options={[{ value: '', label: 'Default' }, ...levels]}
             onChange={(effort) => change(assign(choices, role, { model, effort }))}
           />
         )}
@@ -107,15 +107,19 @@ export function ModelsForm({
       {chat.length > 0 &&
         roles.map((role) => <RoleFields key={role} role={role} choices={choices} change={change} />)}
       {images.length > 0 && (
-        <label>
-          Image model
-          <Select
-            value={choices.imageModel}
-            options={images}
-            placeholder="Choose default"
-            onChange={(imageModel) => change({ ...choices, imageModel })}
-          />
-        </label>
+        <div className="model-role">
+          <span>Image model</span>
+          <div>
+            <Select
+              aria-label="Image model"
+              title={choices.imageModel}
+              value={choices.imageModel}
+              options={images}
+              placeholder="Choose default"
+              onChange={(imageModel) => change({ ...choices, imageModel })}
+            />
+          </div>
+        </div>
       )}
       {messages.notice && <small role="status">{messages.notice}</small>}
       {incomplete && <small>Choose a default for each enabled feature before saving.</small>}

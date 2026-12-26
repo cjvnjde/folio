@@ -42,6 +42,9 @@
   gap: 3px;
   padding: 3px 0;
 }
+.model-settings .model-actions label:has(:disabled) {
+  opacity: 0.5;
+}
 .model-settings .model-actions input[type='checkbox'] {
   width: 15px;
   height: 15px;
@@ -86,6 +89,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 5px 0;
+  font-size: 14px;
 }
 .model-role small {
   display: block;
@@ -105,6 +109,18 @@
 .settings .model-role .select ~ .select {
   flex: none;
   width: 108px;
+}
+/* On a phone the names of the models get the whole width. */
+@media (max-width: 760px) {
+  .model-role {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding-block: 7px;
+  }
+  .model-role > div {
+    width: auto;
+  }
 }
 .model-settings > .model-actions:last-child {
   margin-top: 8px;
