@@ -85,13 +85,21 @@ it('says why a comment has to wait', async () => {
   const { doc, options, book } = workspace()
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
   book.input(doc.id, id, 'Why this greeting?')
-  const { button } = await render(<Panel {...{ book, doc, options, select: vi.fn() }} active={id} />)
+  const { host, button } = await render(<Panel {...{ book, doc, options, select: vi.fn() }} active={id} />)
   expect(button('Post comment').disabled).toBe(false)
   const user = { id: 'q', author: 'user' as const, text: 'Hi', at: '' }
   await act(async () => {
     book.set(doc.id, { pending: { user, ai: true, controller: new AbortController(), conversationId: 'a' } })
   })
   expect(button('The assistant still works on this note').disabled).toBe(true)
+  // It can wait for the owner for days.
+  const question = { id: 'ask', question: 'Which one?', answer: async () => true }
+  await act(async () => {
+    const { pending } = book.get(doc.id)
+    book.set(doc.id, { pending: { ...pending!, question } })
+  })
+  expect(button('Answer the assistant in the chat first').disabled).toBe(true)
+  expect(host.textContent).toContain('waits for your answer in the chat')
 })
 
 it('takes a comment by voice, and keeps it open for that', async () => {

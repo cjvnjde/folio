@@ -11,6 +11,8 @@ With AI on, the assistant answers each comment. Ask something, or tell it what t
 
 You can [dictate](../write/voice-notes.md#dictate-into-the-chat-or-a-comment) a comment with the microphone next to the button that sends it.
 
+The assistant does one thing at a time in a note. While it works in the chat, or waits there for [your answer](chat.md#when-it-asks-you), a comment can't go out.
+
 Without a connection, or if no provider is set up, your comment is saved without an answer.
 
 ## Work with comments

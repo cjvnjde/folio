@@ -60,6 +60,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
   const unsaved = !thread.messages.length
   const text = page.drafts.inputs[key]?.text ?? ''
   const pending = page.pending?.threadId === key ? page.pending : undefined
+  const asks = !pending && !!page.pending?.question
   const aiPending = enabled && pending?.ai ? pending : undefined
   const failed = enabled ? failure(page, key) : undefined
   const error = page.errors[key]
@@ -248,7 +249,9 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
           sendDisabled={!!page.pending}
           sendLabel={
             page.pending && !pending
-              ? 'The assistant still works on this note'
+              ? asks
+                ? 'Answer the assistant in the chat first'
+                : 'The assistant still works on this note'
               : unsaved
                 ? 'Post comment'
                 : 'Send reply'
@@ -260,6 +263,11 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
           dictates={dictates(options)}
           onSaid={(words) => book.said(id, words, key)}
         />
+      )}
+      {writable && asks && text && (
+        <div className="ai-hint" role="status">
+          The assistant waits for your answer in the chat. You can send this after it.
+        </div>
       )}
       {writable && commentOnly && text && <div className="ai-hint">Comment only · {commentOnly}</div>}
     </article>
