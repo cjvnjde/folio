@@ -2,8 +2,8 @@
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import { getModels, saveModels, type AIConfig } from '../api'
-import { render } from '../assistant/testingDom'
 import type { Session } from '../session/session'
+import { render } from '../ui/testingDom'
 import { ModelSettings } from './ModelSettings'
 
 vi.mock('../api', async (original) => ({

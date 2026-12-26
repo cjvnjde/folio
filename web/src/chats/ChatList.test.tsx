@@ -2,7 +2,6 @@
 import { act, type ComponentProps } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getChats, renameChat, type ChatInfo, type Entry } from '../api'
-import { organize } from '../navigation/tree'
 import { render, type } from '../ui/testing'
 import { ChatList } from './ChatList'
 
@@ -21,7 +20,7 @@ const trains: ChatInfo = {
   documentId: 'rome',
 }
 const note: Entry = { id: 'rome', path: 'Trips/Rome.md', kind: 'note', revision: 1, size: 1, hash: '' }
-const tree = organize([note], '', 'name')
+const notes = new Map([[note.id, note]])
 
 beforeEach(() => {
   vi.useFakeTimers({ now })
@@ -46,7 +45,7 @@ async function list(given: Partial<ComponentProps<typeof ChatList>> = {}) {
       changed = heard
       return () => {}
     },
-    tree,
+    notes,
     active: '',
     news: [],
     open: vi.fn(),

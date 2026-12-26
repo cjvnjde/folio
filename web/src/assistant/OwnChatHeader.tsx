@@ -2,11 +2,12 @@ import type { RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Menu } from '@base-ui/react/menu'
 import { MessageSquarePlus } from 'lucide-react'
+import type { OwnChat } from '../chats/useOwnChat'
 import { ChatTitle } from './ChatTitle'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
 import { chatTitle } from './ownChat'
-import type { OwnChat, Surface } from './types'
+import type { Surface } from './types'
 
 interface Props extends Surface {
   own: OwnChat

@@ -3,10 +3,10 @@ import { EditorView } from '@codemirror/view'
 import { act, createRef, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { ServerInfo } from '../api'
+import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
 import { contextFiles, sharedBy } from './context'
 import { file, note, workspace } from './testing'
-import { render } from './testingDom'
 import { microphone } from '../voice/testing'
 
 vi.mock('../api', async (original) => ({

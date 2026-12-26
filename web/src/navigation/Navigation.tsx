@@ -205,7 +205,7 @@ export default function Navigation({
               shown={view === 'chats'}
               online={vault.online && !vault.expired}
               watch={vault.watch}
-              tree={tree}
+              notes={tree.byId}
               active={chats.active}
               news={chats.news}
               open={openChat}

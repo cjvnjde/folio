@@ -1,4 +1,5 @@
 import type { ChatInfo, Document, Entry } from '../api'
+import type { OwnChat } from '../chats/useOwnChat'
 import type { RecentEditors } from '../editor/recent'
 import type { EditorRef } from '../editor/types'
 import type { SourceRange } from '../markdown/passages'
@@ -22,16 +23,6 @@ export interface AssistantHandle {
   /** Drops what is kept of a chat that was deleted. */
   forget: (chat: ChatInfo) => void
   collapse: () => void
-}
-/** A chat without a note: where it shows, and what the app does about it. */
-export interface OwnChat {
-  id: string
-  /** The page, and the bar above it for the name of the chat. */
-  host: HTMLElement | null
-  bar: HTMLElement | null
-  create: () => void
-  /** Tells what the chat is called, or nothing before its first message. */
-  onTitle: (id: string, title: string) => void
 }
 export interface AssistantProps {
   recent: RecentEditors

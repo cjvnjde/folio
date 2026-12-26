@@ -2,10 +2,10 @@
 import { act, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { Document, Thread } from '../api'
+import { render } from '../ui/testingDom'
 import type { AssistantProps } from './types'
 import type { Book } from './book'
 import { workspace } from './testing'
-import { render } from './testingDom'
 import { Threads } from './Threads'
 import { microphone } from '../voice/testing'
 

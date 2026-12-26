@@ -7,10 +7,11 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
+import type { OwnChat } from '../chats/useOwnChat'
 import type { Book } from './book'
 import { Composer } from './Composer'
 import { chatTitle, keyOf } from './ownChat'
-import type { AssistantProps, OwnChat, Subject } from './types'
+import type { AssistantProps, Subject } from './types'
 
 const nothing = { current: null }
 

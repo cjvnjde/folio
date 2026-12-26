@@ -2,9 +2,9 @@
 import { act } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { changePersonal, deleteMemory, getPersonal, putMemory, type AIConfig, type Personal } from '../api'
-import { render } from '../assistant/testingDom'
 import type { Session } from '../session/session'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
+import { render } from '../ui/testingDom'
 import { Settings, type SettingsValues } from './Settings'
 
 vi.mock('../api', async (original) => ({

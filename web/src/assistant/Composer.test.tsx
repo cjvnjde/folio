@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, createRef, useState, useSyncExternalStore } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
 import { workspace } from './testing'
-import { render } from './testingDom'
 
 async function chat() {
   const { doc, options, book } = workspace()

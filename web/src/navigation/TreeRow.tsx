@@ -3,12 +3,8 @@ import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
 import type { Entry } from '../api'
 import { IconImage, type PictureSource } from '../icons/pageIcons'
+import { indent } from '../ui/indent'
 import { presentation } from './tree'
-
-/** How far a level of the tree is set in. */
-export function indent(level: number) {
-  return { paddingInlineStart: `min(${7 + 20 * (level - 1)}px, 48%)` }
-}
 
 /** What can be done with a row. All rows share these functions, which always stay the same. */
 export interface RowEvents {

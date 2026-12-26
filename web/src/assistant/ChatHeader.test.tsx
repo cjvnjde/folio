@@ -3,9 +3,9 @@ import { act, createRef, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
 import { renameChat } from '../api'
 import { type } from '../ui/testing'
+import { render } from '../ui/testingDom'
 import { ChatHeader } from './ChatHeader'
 import { workspace } from './testing'
-import { render } from './testingDom'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),

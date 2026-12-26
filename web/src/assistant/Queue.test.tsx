@@ -2,10 +2,10 @@
 import { act, createRef, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { Passage, ServerInfo } from '../api'
+import { render } from '../ui/testingDom'
 import type { Pending } from './pageState'
 import { Queue } from './Queue'
 import { note, workspace } from './testing'
-import { render } from './testingDom'
 
 const passage: Passage = { id: 1, from: 0, to: 5, quote: 'hello' }
 

@@ -4,9 +4,9 @@ import { expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../api'
 import { type } from '../ui/testing'
 import { notify } from '../ui/Toasts'
+import { render } from '../ui/testingDom'
 import { Messages } from './Messages'
 import { file, note, workspace } from './testing'
-import { render } from './testingDom'
 
 vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 

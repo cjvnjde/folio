@@ -1,6 +1,16 @@
 import { useState } from 'react'
-import type { OwnChat } from '../assistant/types'
 import { readStored, store } from '../lib/storage'
+
+/** A chat without a note: where it shows, and what the app does about it. */
+export interface OwnChat {
+  id: string
+  /** The page, and the bar above it for the name of the chat. */
+  host: HTMLElement | null
+  bar: HTMLElement | null
+  create: () => void
+  /** Tells what the chat is called, or nothing before its first message. */
+  onTitle: (id: string, title: string) => void
+}
 
 /**
  * The chat without a note that is open on the page. The browser keeps the ID of the new

@@ -3,10 +3,10 @@ import { EditorView } from '@codemirror/view'
 import { act, createRef, useState } from 'react'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { SourceRange } from '../markdown/passages'
+import { render } from '../ui/testingDom'
 import Assistant from './Assistant'
 import { run } from './run'
 import { note, workspace } from './testing'
-import { render } from './testingDom'
 import type { AssistantHandle, AssistantProps } from './types'
 
 vi.mock('./run', async (original) => ({ ...(await original<typeof import('./run')>()), run: vi.fn() }))

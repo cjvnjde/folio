@@ -3,9 +3,9 @@ import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { Activity as Did, ChatMessage, Entry } from '../api'
 import { saveFile } from '../lib/saveFile'
+import { render } from '../ui/testingDom'
 import { Activity, Messages } from './Messages'
 import { file, note, workspace } from './testing'
-import { render } from './testingDom'
 import type { AssistantProps } from './types'
 
 vi.mock('../lib/saveFile', () => ({ saveFile: vi.fn() }))

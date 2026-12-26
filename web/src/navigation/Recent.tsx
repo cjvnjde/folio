@@ -5,9 +5,9 @@ import type { Entry } from '../api'
 import { pageImage } from '../icons/pageIcons'
 import { readStored, store } from '../lib/storage'
 import type { Vault } from '../sync/types'
+import { indent } from '../ui/indent'
 import { isStill, timing } from '../ui/motion'
 import { presentation, type Tree } from './tree'
-import { indent } from './TreeRow'
 
 /** A few notes above the tree. The browser keeps under the key whether they are hidden. */
 export const Recent = memo(function Recent({

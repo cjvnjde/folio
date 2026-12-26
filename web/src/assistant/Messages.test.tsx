@@ -2,10 +2,10 @@
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { Activity, ChatCost, ChatMessage, ModelCost, ServerCall, StepStatus } from '../api'
+import { render } from '../ui/testingDom'
 import { Activity as Working, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { file, note, workspace } from './testing'
-import { render } from './testingDom'
 
 const said = (id: string, summary?: string): ChatMessage => ({
   id,

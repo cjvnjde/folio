@@ -1,9 +1,9 @@
 import { act, type ReactNode } from 'react'
 import { vi } from 'vitest'
-import { render as show } from '../ui/testing'
+import { render as show } from './testing'
 
-// For tests of the assistant's components. They run in jsdom, which has no
-// layout, so the parts of the browser that measure or scroll are stubs.
+// For tests of larger components, such as a chat or the settings. They run in jsdom, which
+// has no layout, so the parts of the browser that measure or scroll are stubs.
 vi.stubGlobal(
   'ResizeObserver',
   class {

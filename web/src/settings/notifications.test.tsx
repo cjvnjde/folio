@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addPush, removePush } from '../api'
-import { render } from '../assistant/testingDom'
+import { render } from '../ui/testingDom'
 import { renewNotifications } from './notifications'
 import { NotificationSettings } from './NotificationSettings'
 

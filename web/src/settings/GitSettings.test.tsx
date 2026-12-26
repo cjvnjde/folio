@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError, getGitStatus, syncGit, type GitStatus } from '../api'
-import { render } from '../assistant/testingDom'
+import { render } from '../ui/testingDom'
 import { GitSettings } from './GitSettings'
 import { gitStuck, useGitStatus } from './useGitStatus'
 

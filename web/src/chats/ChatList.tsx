@@ -2,12 +2,11 @@ import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'rea
 import { flushSync } from 'react-dom'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { FileText, MessageCircle, Pencil, Trash2 } from 'lucide-react'
-import { renameChat, type ChatInfo, type ChatKind } from '../api'
+import { renameChat, type ChatInfo, type ChatKind, type Entry } from '../api'
 import { errorMessage } from '../lib/errors'
-import type { Tree } from '../navigation/tree'
-import { indent } from '../navigation/TreeRow'
 import type { Vault } from '../sync/types'
 import { BackCloses } from '../ui/BackCloses'
+import { indent } from '../ui/indent'
 import { menuKey } from '../ui/menuKey'
 import { shareTouch } from '../ui/typing'
 import { period } from '../vault/dates'
@@ -24,7 +23,7 @@ export const ChatList = memo(function ChatList({
   shown,
   online,
   watch,
-  tree,
+  notes,
   active,
   news,
   open,
@@ -35,7 +34,8 @@ export const ChatList = memo(function ChatList({
   shown: boolean
   online: boolean
   watch: Vault['watch']
-  tree: Tree
+  /** The notes by their ID, for the names of those that have a chat. */
+  notes: Map<string, Entry>
   /** The chat that is open. */
   active: string
   /** Those that have something new to read or to answer. */
@@ -95,7 +95,7 @@ export const ChatList = memo(function ChatList({
 
   function row(chat: ChatInfo) {
     const { id, title, documentId } = chat
-    const entry = documentId && tree.byId.get(documentId)
+    const entry = documentId && notes.get(documentId)
     const note = entry && noteName(entry.path)
     const glyph = (
       <span className="fn-glyph" aria-hidden="true">

@@ -2,8 +2,8 @@
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import { deleteMemory, putMemory } from '../api'
-import { render } from '../assistant/testingDom'
 import { notify } from '../ui/Toasts'
+import { render } from '../ui/testingDom'
 import { forgetLine, noteRemembered, saveLine } from './lines'
 import { RememberedLines } from './RememberedLines'
 

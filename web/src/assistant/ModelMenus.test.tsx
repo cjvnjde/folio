@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, useSyncExternalStore } from 'react'
 import { expect, it } from 'vitest'
+import { render } from '../ui/testingDom'
 import { ModelMenus } from './ModelMenus'
 import { workspace } from './testing'
-import { render } from './testingDom'
 
 async function menus(session: object = {}) {
   const { doc, options, book } = workspace(undefined, undefined, session)

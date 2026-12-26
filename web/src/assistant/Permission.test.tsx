@@ -2,8 +2,8 @@
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../api'
+import { render } from '../ui/testingDom'
 import { Activity } from './Messages'
-import { render } from './testingDom'
 
 it('asks the owner before a server may change something, without taking the focus', async () => {
   const answer = vi.fn()

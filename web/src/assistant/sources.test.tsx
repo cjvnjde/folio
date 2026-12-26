@@ -2,10 +2,10 @@
 import { act } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Source } from '../api'
+import { render } from '../ui/testingDom'
 import { Messages } from './Messages'
 import { atWords } from './sources'
 import { file, note, workspace } from './testing'
-import { render } from './testingDom'
 
 const answer =
   'Slow films calm [Site](https://www.site.example/a?b=1 "They *really* calm  people"), so I noted it [Films](Films/Slow%20ones.md "Stalker is slow"). See [this](https://site.example).'
