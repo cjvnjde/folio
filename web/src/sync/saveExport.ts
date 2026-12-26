@@ -14,7 +14,10 @@ function dataURL(blob: Blob) {
   })
 }
 
-/** Saves everything that the server doesn't have to a file: the open note or canvas, or all changes. */
+/**
+ * Saves everything that the server doesn't have to a file: the open note or canvas, or all
+ * changes. This can be the only way to keep them, so what can't be read is only named in it.
+ */
 export async function saveExport(
   repo: Repository,
   snapshot: Snapshot,
@@ -27,13 +30,16 @@ export async function saveExport(
     if (canvas && !unsaved) return saveFile(basename(canvas.path), new Blob([canvas.text]))
   }
   const blobs: Record<string, string> = {}
+  const missing: string[] = []
   for (const op of operations) {
     if (op.kind !== 'asset') continue
-    const data = await repo.blob(bytesKey(op))
-    if (!data) throw new Error(`Missing pending attachment: ${op.path}`)
-    blobs[bytesKey(op)] = await dataURL(data.blob)
+    const key = bytesKey(op)
+    const bytes = repo.blob(key).then((data) => data && dataURL(data.blob))
+    const url = await bytes.catch(() => undefined)
+    if (url) blobs[key] = url
+    else missing.push(op.path!)
   }
-  const content = JSON.stringify({ manifest, operations, blobs, unsaved, canvas }, null, 2)
+  const content = JSON.stringify({ manifest, operations, blobs, missing, unsaved, canvas }, null, 2)
   saveFile(
     `folio-pending-${new Date().toISOString().slice(0, 10)}.json`,
     new Blob([content], { type: 'application/json' }),

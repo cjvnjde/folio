@@ -65,6 +65,19 @@ it('clears an item that needed recovery once the server takes it', async () => {
   expect((await repo.snapshot()).blocked).toEqual([])
 })
 
+it('sends the rest when the bytes of an upload are gone from this device', async () => {
+  const { server, repo, pending } = await offline('lost', ['a.png', 'b.png'])
+  const read = repo.blob.bind(repo)
+  vi.spyOn(repo, 'blob').mockImplementation(async (id) => (id === 'a.png' ? undefined : read(id)))
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(await pending()).toEqual(['a.png'])
+  expect([...server.files.keys()]).toEqual(['b.png'])
+  const { blocked } = await repo.snapshot()
+  expect(blocked).toEqual([
+    { id: 'a.png', path: 'a.png', purged: false, reason: 'its content is missing on this device' },
+  ])
+})
+
 it('does not publish attachment references after an interrupted upload; retries the same operation first', async () => {
   const repo = new Repository(),
     s = session('files')

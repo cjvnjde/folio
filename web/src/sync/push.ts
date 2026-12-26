@@ -15,7 +15,8 @@ interface Push {
   settle: () => Promise<void>
   review?: Review
 }
-// The server turned an operation down. The item it is about may be gone for good.
+// An operation that can't be sent, mostly because the server turned it down. The item it
+// is about may be gone for good.
 interface Rejection {
   purged?: string
   reason?: string
@@ -41,7 +42,8 @@ async function upload(queued: Queued, { repo, signal, accepted, review }: Push) 
     return
   }
   const data = await repo.blob(bytesKey(queued))
-  if (!data) throw new Error('Pending attachment bytes are unavailable. Export your pending work.')
+  // No later attempt would find them either, and other work must not wait for that.
+  if (!data) return { reason: 'its content is missing on this device' }
   let receipt: Receipt
   try {
     receipt = await uploadAsset(op, data.blob, op.path!.split('/').pop(), signal)
