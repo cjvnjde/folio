@@ -3,7 +3,6 @@ package vault
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -124,24 +123,6 @@ func (s *Store) savedEntries(files map[string]diskFile) (map[string]Portable, er
 		}
 	}
 	return saved, nil
-}
-
-func (s *Store) readPortable(p string, out any) error {
-	st, err := inspect(s.root, p)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !st.Mode().IsRegular() {
-		return errors.New("invalid metadata file")
-	}
-	data, err := s.root.ReadFile(p)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(data, out)
 }
 
 // identify finds out which entry each file is, by path. Missing are the entries

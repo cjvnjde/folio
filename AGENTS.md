@@ -8,7 +8,7 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | --- | --- |
 | Startup, configuration and admin commands | `cmd/workspace/`: settings are in `config.go`, the order of services in `serve.go` |
 | HTTP routes, owner sessions and origin checks | `internal/server/` |
-| Storage, revisions, filesystem changes and recovery | `internal/vault/` — start with the comment at the top of `store.go`, then `apply.go` and `mutation.go` for writes, `disk.go` for crash recovery and `reconcile.go` for external edits |
+| Storage, revisions, filesystem changes and recovery | `internal/vault/` — start with the comment at the top of `store.go`, then `apply.go` and `mutation.go` for writes, `journal.go` for crash recovery and `reconcile.go` for external edits |
 | Text merges and link rewriting | `internal/merge/`, `internal/links/` |
 | Tools of the assistant and of MCP agents | `internal/tools/`, for both: see [tools for AI](contributing/tools.md) |
 | AI, MCP and Git on the server | `internal/ai/`, `internal/bridge/` for agents that connect to Folio, `internal/mcpclient/` for MCP servers that the assistant uses, `internal/backup/` |

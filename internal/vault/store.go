@@ -10,8 +10,8 @@
 //     tree.go names and folders. base.go finds what the client had seen.
 //   - publish (publish.go) adds what follows from the change, such as final paths
 //     (layout.go) and links in other notes (relink.go), and makes one batch of it.
-//   - commit (disk.go) writes the batch to the journal, then the files, then the
-//     history. After a crash the next start finishes it.
+//   - commit (journal.go) writes the batch to the journal, then the files (disk.go),
+//     then the history. After a crash the next start finishes it.
 //
 // Reading is in read.go, history.go, index.go and search.go. The types that
 // other packages, the browser and MCP clients see are in types.go. What a new
