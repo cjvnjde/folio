@@ -15,7 +15,7 @@ import { errorMessage } from '../lib/errors'
 import { BackCloses } from '../ui/BackCloses'
 import { closeOnBackdrop } from '../ui/backdrop'
 import { closeRemoved, openDialog } from '../ui/dialogs'
-import { keys as shortcut } from '../ui/shortcuts'
+import { shortcutLetter, keys as shortcut } from '../ui/shortcuts'
 import { colors, openPicture, renderPicture, sizes, unitOf, type Picture } from './drawing'
 import { pens, select, shapes, text, tools, type Mode, type Tool } from './drawingTools'
 import { useBoard } from './useBoard'
@@ -163,7 +163,7 @@ export function Annotator({
   function keys(event: KeyboardEvent) {
     if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
     const mod = event.metaKey || event.ctrlKey
-    const key = event.key.toLowerCase()
+    const key = shortcutLetter(event)
     if (mod && key === 'z') void (event.shiftKey ? board.current?.redo() : board.current?.undo())
     else if (mod && key === 'y') void board.current?.redo()
     else if (event.key === 'Backspace' || event.key === 'Delete') board.current?.remove()

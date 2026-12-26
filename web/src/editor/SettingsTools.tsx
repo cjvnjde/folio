@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { ChevronDown, CodeXml, type LucideIcon } from 'lucide-react'
+import { shortcutLetter } from '../ui/shortcuts'
 import { leaveText } from '../ui/takeFocus'
 import { Menu } from './ViewMenu'
 
@@ -52,13 +53,14 @@ export function SettingsTools({ label, markdown, fixed, message, actions, childr
 
   function press(event: KeyboardEvent) {
     const { key, target } = event
+    const letter = shortcutLetter(event)
     if (key === 'Escape' && !open) actions.leave()
     else if (
       (event.metaKey || event.ctrlKey) &&
-      /^[zy]$/i.test(key) &&
+      /^[zy]$/.test(letter) &&
       !(target instanceof HTMLInputElement && target.value)
     )
-      actions.revert(event.shiftKey || key.toLowerCase() === 'y')
+      actions.revert(event.shiftKey || letter === 'y')
     else return
     event.preventDefault()
     event.stopPropagation()

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { keyTarget } from './whiteboardKeys'
 
 const target = (key: string, held: object = {}) =>
-  keyTarget({ key, altKey: false, ctrlKey: false, metaKey: false, ...held }, 'VHR')
+  keyTarget({ key, code: '', altKey: false, ctrlKey: false, metaKey: false, ...held }, 'VHR')
 
 describe('keys over an open drawing', () => {
   it('gives the drawing the keys of its tools and of editing', () => {
@@ -16,6 +16,8 @@ describe('keys over an open drawing', () => {
     expect(target('k', { metaKey: true })).toBe('workspace')
     expect(target('S', { ctrlKey: true })).toBe('workspace')
     expect(target('.', { metaKey: true })).toBe('workspace')
+    // On a Russian keyboard, the place of the key counts.
+    expect(target('л', { metaKey: true, code: 'KeyK' })).toBe('workspace')
   })
 
   it('leaves out tools and windows that Folio has no button for', () => {

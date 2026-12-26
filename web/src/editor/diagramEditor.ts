@@ -1,5 +1,6 @@
 import type { EditorView } from '@codemirror/view'
 import { createElement } from 'react'
+import { shortcutLetter } from '../ui/shortcuts'
 import { byHand, CanvasEditor, pointIn, type CanvasState } from './canvasEditor'
 import { drawFlowchart, keepDiagram } from './compile'
 import { DiagramCanvas } from './DiagramCanvas'
@@ -670,7 +671,8 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
     const way = ({ ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'left', ArrowRight: 'right' } as const)[
       key
     ]
-    if (mod && /^[zy]$/i.test(key)) this.undo(event.shiftKey || key.toLowerCase() === 'y')
+    const letter = shortcutLetter(event)
+    if (mod && /^[zy]$/.test(letter)) this.undo(event.shiftKey || letter === 'y')
     else if (key === 'Escape') {
       if (picked) this.pick(null)
       else if (big) this.expand(false)

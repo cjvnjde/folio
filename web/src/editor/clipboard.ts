@@ -2,6 +2,7 @@ import type { ChangeDesc, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import TurndownService from 'turndown'
 import { enclosing, isRaw } from '../markdown/nodes'
+import { shortcutLetter } from '../ui/shortcuts'
 import { placeMedia } from './input'
 import { treeTo } from './syntax'
 import { serializeTable, setCell } from './tableModel'
@@ -127,7 +128,7 @@ export function clipboard(props: () => EditorProps) {
     }),
     EditorView.domEventHandlers({
       keydown(event) {
-        plainPaste = event.shiftKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v'
+        plainPaste = event.shiftKey && (event.ctrlKey || event.metaKey) && shortcutLetter(event) === 'v'
       },
       keyup() {
         plainPaste = false

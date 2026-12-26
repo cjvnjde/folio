@@ -1,4 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react'
+import { shortcutLetter } from '../ui/shortcuts'
 import type { ViewActions, ViewProps } from './viewActions'
 import type { Group, Summaries, ViewRow } from './views'
 import { countLabel, groupRows } from './views'
@@ -74,8 +75,8 @@ export function DynamicView({ missing, ...parts }: ViewParts & { missing: number
   const Content = settings.layout === 'calendar' ? ViewCalendar : Grouped
 
   function press(event: KeyboardEvent) {
-    const { key, target } = event
-    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || key.toLowerCase() !== 'z') return
+    const { target } = event
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || shortcutLetter(event) !== 'z') return
     if (target instanceof HTMLInputElement && target.type !== 'checkbox') return
     if (!actions.undo()) return
     event.preventDefault()

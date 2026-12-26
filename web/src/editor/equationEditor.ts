@@ -4,6 +4,7 @@ import { MathfieldElement } from 'mathlive'
 import { createElement } from 'react'
 import 'katex/dist/katex.min.css'
 import 'mathlive/static.css'
+import { shortcutLetter } from '../ui/shortcuts'
 import { compile } from './compile'
 import { hasGap, isBlank, leaveEquation, rewrite, showTools } from './equation'
 import { countGaps, fillGaps, fits, fromField, readable, toField, withMacros } from './equationLatex'
@@ -340,7 +341,7 @@ export class EquationEditor {
     if (event.isComposing || field.mode === 'latex') return
     const { key } = event
     if ((key === 'ArrowUp' || key === 'ArrowDown') && !event.shiftKey) return leaveStart(field)
-    const undoes = key.toLowerCase() === 'z' && (event.metaKey || event.ctrlKey) && !event.shiftKey
+    const undoes = shortcutLetter(event) === 'z' && (event.metaKey || event.ctrlKey) && !event.shiftKey
     if (key !== 'Enter' && key !== 'Escape' && !(undoes && !field.canUndo())) return
     event.preventDefault()
     event.stopPropagation()
