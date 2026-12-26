@@ -77,6 +77,7 @@ These are the ways that Folio solves something once. Use them instead of a secon
 | Data between the server and the browser | A Go type. The browser's type is [generated](../tygo.yaml), never written by hand. |
 | A request to the server | A function in [web/src/api](../web/src/api/). |
 | Positions in a text | UTF-16 units of the exact Markdown, with [internal/offset](../internal/offset/) in Go and [buffer.ts](../web/src/editor/text/buffer.ts) in the editor. |
+| Names or texts that can have their accents in another Unicode form | `links.Form` in [form.go](../internal/links/form.go) and `oneForm` in [vault/paths.ts](../web/src/vault/paths.ts), only to compare them. For a place in the text itself, `links.Written` finds it. See [names and texts in another form](sync.md#names-and-texts-in-another-unicode-form). |
 | A folder whose notes have a purpose, such as `Templates` | [noteFolders.ts](../web/src/vault/noteFolders.ts), and [internal/templates](../internal/templates/) for what an AI needs. The notes stay ordinary ones. |
 | A dialog, a menu, a field with suggestions, a message, a shortcut | The parts in [web/src/ui](../web/src/ui/). Read what is there before you build one. A dialog that is no `Modal` opens with `openDialog` from [dialogs.ts](../web/src/ui/dialogs.ts), so that messages show above it. |
 | Something that shows while the mouse rests | [rest.ts](../web/src/ui/rest.ts). Nothing pops up while someone moves the mouse or types. |
@@ -205,7 +206,7 @@ Paths below are relative to `DATA_DIR` (`data` in a native checkout, `/data` in 
 | `recovery/blobs/` | Content-addressed bytes of saved versions, bases and alternatives. | References from the journal and history depend on these blobs. Do not prune them by age or Git reachability. |
 | Browser profile | UI preferences, app shell, and on trusted browsers the IndexedDB catalog, pins, documents, outbox, blobs and private assistant cache. | Only the profile can contain a not-yet-uploaded draft. A server backup cannot recover it. |
 
-Current Markdown is readable without SQLite. The server also holds loaded heads and reference indexes in memory; server text search uses adjacent character pairs to skip unlikely ASCII candidates before matching immutable snapshots. Canceled HTTP requests stop the scan between notes. Unicode content retains full matching. Plan memory for the working set, concurrent uploads and model requests. A very large vault is not equivalent to a directory of lazily opened files.
+Current Markdown is readable without SQLite. The server also holds loaded heads and reference indexes in memory; server text search uses adjacent character pairs to skip unlikely ASCII candidates before matching immutable snapshots. Canceled HTTP requests stop the scan between notes. Unicode content retains full matching. For a note that is not in NFC, the index also keeps [that form](sync.md#names-and-texts-in-another-unicode-form) of its text. Plan memory for the working set, concurrent uploads and model requests. A very large vault is not equivalent to a directory of lazily opened files.
 
 ## Lifecycle and invariants
 

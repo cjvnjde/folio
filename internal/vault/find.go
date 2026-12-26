@@ -53,7 +53,7 @@ func (s *Store) Find(ctx context.Context, query, folder, tag string) []Hit {
 		if found[e.ID] {
 			continue
 		}
-		if rank, _, _, ok := q.match(e.Path, "", nil); ok {
+		if rank, _, _, ok := q.match(e.Path, "", searchable{}); ok {
 			ranked[rank] = append(ranked[rank], pathHit(e))
 		}
 	}

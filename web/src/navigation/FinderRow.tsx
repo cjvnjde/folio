@@ -4,7 +4,7 @@ import { snippet } from '../markdown/plain'
 import { noteCount } from '../markdown/tags'
 import type { Vault } from '../sync/types'
 import { day } from '../vault/dates'
-import { dirname } from '../vault/paths'
+import { dirname, oneForm } from '../vault/paths'
 import type { Result } from './Finder'
 import { Marked } from './Marked'
 import { presentation, type Tree } from './tree'
@@ -101,7 +101,7 @@ export function FinderRow({
         <small>{dirname(entry.path)}</small>
         {'excerpt' in item && item.excerpt && (
           <span>
-            <Marked text={snippet(item.excerpt, pattern)} pattern={pattern} />
+            <Marked text={snippet(oneForm(item.excerpt), pattern)} pattern={pattern} />
           </span>
         )}
       </div>

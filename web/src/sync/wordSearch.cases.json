@@ -63,6 +63,48 @@
     "from": 77,
     "excerpt": "…and garlic and fry them slowly in a pan, then add the lemon and stir it for a while until the rice has taken all of the water, and add some more of it when the pan…"
   },
+  { "query": "\u00dcbung", "name": "U\u0308bung 1", "text": "", "rank": 0, "from": -1 },
+  { "query": "U\u0308bung", "name": "\u00dcbung 1", "text": "", "rank": 0, "from": -1 },
+  {
+    "query": "f\u00fcr",
+    "name": "",
+    "text": "Su\u0308\u00dfes fu\u0308r alle",
+    "rank": 0,
+    "from": 7,
+    "excerpt": "Su\u0308\u00dfes fu\u0308r alle"
+  },
+  { "query": "fu\u0308r", "name": "", "text": "S\u00fc\u00dfes f\u00fcr alle", "rank": 0, "from": 6 },
+  { "query": "fu\u0308r", "name": "", "text": "Su\u0308\u00dfes fu\u0308r alle", "rank": 0, "from": 7 },
+  { "query": "fu", "name": "", "text": "f\u00fcr", "rank": null },
+  { "query": "fu", "name": "", "text": "fu\u0308r", "rank": null },
+  {
+    "query": "f\u00fcr \u00dcbungen",
+    "name": "",
+    "text": "\ud83c\udf31 Blo\u0308cke fu\u0308r\r\nU\u0308bungen",
+    "rank": 0,
+    "from": 11,
+    "excerpt": "\ud83c\udf31 Blo\u0308cke fu\u0308r\r\nU\u0308bungen"
+  },
+  {
+    "query": "\u00dcbungen f\u00fcr",
+    "name": "",
+    "text": "\ud83c\udf31 Blo\u0308cke fu\u0308r U\u0308bungen",
+    "rank": 1,
+    "from": 11
+  },
+  { "query": "\u00dcbumgen", "name": "", "text": "Fu\u0308nf U\u0308bungen", "rank": 2, "from": 6 },
+  { "query": "U\u0308bumgen", "name": "", "text": "F\u00fcnf \u00dcbungen", "rank": 2, "from": 5 },
+  { "query": "alle", "name": "", "text": "Fu\u0308r \u00dcber alle", "rank": 0, "from": 10 },
+  { "query": "Vi\u1ec7t", "name": "", "text": "\u0110i Vie\u0302\u0323t Nam", "rank": 0, "from": 3 },
+  { "query": "Vie\u0323\u0302t", "name": "", "text": "\u0110i Vi\u00ea\u0323t Nam", "rank": 0, "from": 3 },
+  {
+    "query": "\ud55c\uad6d",
+    "name": "",
+    "text": "\u1112\u1161\u11ab\u1100\u1173\u11af \u1112\u1161\u11ab\u1100\u116e\u11a8",
+    "rank": 0,
+    "from": 7
+  },
+  { "query": "\u0302y", "name": "", "text": "u\u0308 x\u0302y", "rank": 0, "from": 3 },
   { "query": "", "name": "a", "text": "a", "rank": null },
   { "query": " \n", "name": "a", "text": " \n", "rank": null }
 ]

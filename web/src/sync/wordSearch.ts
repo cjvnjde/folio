@@ -2,6 +2,7 @@
 // have to pass the cases in wordSearch.cases.json.
 
 import { escaped } from '../lib/text'
+import { oneForm } from '../vault/paths'
 
 /** Where a note has the words of a query. */
 export interface WordMatch {
@@ -75,7 +76,44 @@ function fuzzy(word: string): Word['fuzzy'] {
   }
 }
 
-/** Finds the words of a query anywhere in a note, in any order. */
+// Marks, and the vowel and the end of a Korean syllable, belong to the letter before them.
+const joined = /[\p{M}\u1160-\u11ff]*/uy
+
+// The first place from `at` on where a letter ends together with its marks.
+function letterEnd(text: string, at: number) {
+  if (/[\udc00-\udfff]/.test(text[at] ?? '')) at++
+  joined.lastIndex = Math.min(at, text.length)
+  joined.test(text)
+  return joined.lastIndex
+}
+
+// The letter around a place in oneForm of a text. It is empty if the place is between
+// two letters.
+function letterAt(text: string, place: number) {
+  let from = 0
+  // In a long text, one letter after the other is slow.
+  for (const step of [1024, 32, 1])
+    while (from < text.length) {
+      const next = letterEnd(text, from + step)
+      const size = oneForm(text.slice(from, next)).length
+      if (size > place) break
+      from = next
+      place -= size
+    }
+  return { from, to: place ? letterEnd(text, from + 1) : from }
+}
+
+// Finds a part of oneForm of a text in the text itself. See Written in internal/links/form.go.
+const written = (text: string, { rank, from, to }: WordMatch): WordMatch => ({
+  rank,
+  from: letterAt(text, from).from,
+  to: letterAt(text, to).to,
+})
+
+/**
+ * Finds the words of a query anywhere in a note, in any order, and in either form of
+ * their accents.
+ */
 export class WordSearch {
   private readonly words: Word[]
   // The words as they were written, and any of them, each in a group of its own.
@@ -83,16 +121,23 @@ export class WordSearch {
   private readonly any: RegExp
 
   constructor(query: string) {
-    const written = query.split(/\s+/).filter(Boolean)
-    const words = Array.from(new Map(written.map((word) => [word.toLowerCase(), word])).values())
+    const typed = oneForm(query).split(/\s+/).filter(Boolean)
+    const words = Array.from(new Map(typed.map((word) => [word.toLowerCase(), word])).values())
     this.words = words.map((word) => ({ exact: new RegExp(escaped(word), 'iu'), fuzzy: fuzzy(word) }))
-    this.phrase = new RegExp(written.map(escaped).join('[ \\t\\r\\n]+'), 'iu')
+    this.phrase = new RegExp(typed.map(escaped).join('[ \\t\\r\\n]+'), 'iu')
     this.any = new RegExp(words.map((word) => `(${escaped(word)})`).join('|'), 'giu')
   }
 
   /** Looks for every word in the text of a note or in its name. */
   match(name: string, text: string): WordMatch | undefined {
     if (!this.words.length) return
+    const form = oneForm(text)
+    const match = this.matchForm(oneForm(name), form)
+    return match && match.from >= 0 && form !== text ? written(text, match) : match
+  }
+
+  // The same for a name and a text in oneForm.
+  private matchForm(name: string, text: string): WordMatch | undefined {
     let from = -1,
       to = 0,
       typos = 0,

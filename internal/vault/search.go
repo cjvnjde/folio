@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"folio/internal/links"
 	"folio/internal/offset"
 )
 
@@ -102,7 +103,25 @@ func (f *pairFilter) possible(q string, limit int) bool {
 	return missing <= limit*2
 }
 
-// The words of a query can be anywhere in a note, in any order.
+// searchable is what the index keeps of a text to search it faster. The zero value
+// is right for a text that is in its links.Form.
+type searchable struct {
+	pairs *pairFilter
+	form  string // the links.Form of the text, if it is another one
+}
+
+func newSearchable(text string) searchable {
+	pairs := indexPairs(text)
+	if pairs == nil { // Only ASCII has a filter, and just one form.
+		if form := links.Form(text); form != text {
+			return searchable{form: form}
+		}
+	}
+	return searchable{pairs: pairs}
+}
+
+// The words of a query can be anywhere in a note, in any order. They are found in either
+// form of their accents, because everything is compared by its links.Form.
 type wordSearch struct {
 	words []searchWord
 	// The words as they were written, and any of them, each in a group of its own.
@@ -120,8 +139,11 @@ type searchWord struct {
 const maxTypos = 3
 
 func compileWords(query string) *wordSearch {
-	fields := strings.Fields(query)
-	if len(fields) == 0 || len(query) > 4096 || !utf8.ValidString(query) {
+	if len(query) > 4096 || !utf8.ValidString(query) {
+		return nil
+	}
+	fields := strings.Fields(links.Form(query))
+	if len(fields) == 0 {
 		return nil
 	}
 	quoted := make([]string, len(fields))
@@ -149,8 +171,19 @@ func compileWord(text, quoted string) searchWord {
 // match looks for every word in the text of a note or in its name. Rank is 0 if
 // the words are there as they were written, 1 if they are there at all, and
 // grows with the typos. From is negative if none of them is in the text, and to
-// is the end of what is there. The filter can be nil.
-func (q *wordSearch) match(name, text string, filter *pairFilter) (rank, from, to int, ok bool) {
+// is the end of what is there. Both are places in the text as it is written.
+func (q *wordSearch) match(name, text string, known searchable) (rank, from, to int, ok bool) {
+	if known.form == "" {
+		return q.matchForm(links.Form(name), text, known.pairs)
+	}
+	if rank, from, to, ok = q.matchForm(links.Form(name), known.form, nil); ok && from >= 0 {
+		from, to = links.Written(text, from, to)
+	}
+	return rank, from, to, ok
+}
+
+// matchForm is match for a name and a text in their links.Form. The filter can be nil.
+func (q *wordSearch) matchForm(name, text string, filter *pairFilter) (rank, from, to int, ok bool) {
 	from = -1
 	typos, exact := 0, 0
 	for _, w := range q.words {
@@ -290,8 +323,8 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 	folder = strings.TrimSuffix(folder, "/")
 	// Store heads are immutable after publication. Writers don't wait for the scan.
 	type candidate struct {
-		head   *item
-		filter *pairFilter
+		head  *item
+		known searchable
 	}
 	s.mu.RLock()
 	candidates := make([]candidate, 0, len(s.items))
@@ -302,7 +335,7 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 		if h.Kind != KindNote || h.Deleted || !nested(h.Path, folder) {
 			continue
 		}
-		candidates = append(candidates, candidate{h, s.index.notes[id].pairs})
+		candidates = append(candidates, candidate{h, s.index.notes[id].search})
 	}
 	s.mu.RUnlock()
 	for _, c := range candidates {
@@ -310,7 +343,7 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 			return ranked
 		}
 		h := c.head
-		rank, from, to, ok := q.match(name(h.Path), h.Text, c.filter)
+		rank, from, to, ok := q.match(name(h.Path), h.Text, c.known)
 		if ok && from >= 0 {
 			ranked[rank] = append(ranked[rank], Hit{h.ID, h.Path, around(h.Text, from, to), offset.UTF16(h.Text[:from])})
 		}

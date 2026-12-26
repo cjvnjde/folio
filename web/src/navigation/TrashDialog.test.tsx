@@ -48,3 +48,13 @@ it('finds one of many by the words in its path', () => {
   type(host.querySelector('input')!, 'paris')
   expect(host.textContent).toContain('No matches')
 })
+
+it('finds a name with its accents in another form', () => {
+  const { host, rows } = show([
+    gone('Zu\u0308rich.md'),
+    ...Array.from({ length: 10 }, (_, i) => gone(`${i}.md`)),
+  ])
+  type(host.querySelector('input')!, 'z\u00fcri')
+  expect(rows()).toHaveLength(1)
+  expect(host.querySelector('mark')?.textContent).toBe('Z\u00fcri')
+})

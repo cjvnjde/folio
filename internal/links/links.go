@@ -9,7 +9,6 @@ import (
 
 	"github.com/yuin/goldmark/v2/text"
 	"github.com/yuin/goldmark/v2/util"
-	"golang.org/x/text/unicode/norm"
 )
 
 // Reference is a link that leads to a file of the vault.
@@ -39,10 +38,6 @@ func NewIndex(paths map[string]string) *Index {
 	}
 	return idx
 }
-
-// Form is the same for two names that look the same. A file from a Mac can have a "u"
-// with a separate mark where a note has the letter "ü".
-func Form(name string) string { return norm.NFC.String(name) }
 
 func newNames(size int) names {
 	return names{make(map[string]string, size), make(map[string]string, size)}

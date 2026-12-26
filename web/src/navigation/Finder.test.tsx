@@ -75,6 +75,15 @@ it('has one row for Enter, which the mouse moves as well', async () => {
   expect(finder.onOpen).toHaveBeenCalledWith('B.md')
 })
 
+it('finds and marks what has its accents in another form', async () => {
+  const finder = open(['U\u0308bung.md', 'Plan.md'])
+  const hit = { id: 'Plan.md', path: 'Plan.md', from: 0, excerpt: 'Eine U\u0308bung fu\u0308r alle' }
+  search.mockReturnValue([hit])
+  await finder.type('\u00fcbung')
+  expect(finder.results()).toEqual(['\u00dcbung', 'Plan'])
+  expect(finder.marked()).toEqual(['\u00dcbung', '\u00dcbung'])
+})
+
 it('finds names with all words in any order', async () => {
   const finder = open(['Lemon cake.md', 'The risotto lemon.md', 'Lemon risotto.md', 'Risotto.md'])
   await finder.type('risotto lemon')

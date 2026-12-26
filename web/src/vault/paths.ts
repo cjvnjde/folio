@@ -6,10 +6,10 @@ export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 export const noteName = (path: string) => basename(path).replace(/\.md$/i, '')
 export const dirname = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 /**
- * The same for two names that look the same. A file from a Mac can have a "u" with a
- * separate mark where a note has the letter "ü". Never write it into a note.
+ * The same for two texts that look the same. A name or a text from a Mac can have a "u"
+ * with a separate mark where another one has the letter "ü". Never write it into a note.
  */
-export const oneForm = (name: string) => name.normalize('NFC')
+export const oneForm = (text: string) => text.normalize('NFC')
 export const join = (parent: string, name: string) => (parent ? `${parent}/${name}` : name)
 
 // Page IDs survive renames and moves. Keep one stable path, independent of

@@ -12,6 +12,11 @@ it('finds a file in spite of a typing mistake, but only what an "@" names exactl
   expect(paths(fileFinder(files, true)('LISBON', new Set()))).toEqual(['Travel/Lisbon.md'])
 })
 
+it('finds a file whose name has its accents in another form', () => {
+  const files = [file('Zu\u0308rich.md'), file('Recipes.md')]
+  expect(paths(fileFinder(files, true)('z\u00fcri', new Set()))).toEqual(['Zu\u0308rich.md'])
+})
+
 it('puts the names that start with what follows an "@" first', () => {
   const files = [file('Plans/Trip.md'), file('Garden plan.md'), file('Plan.md')]
   expect(paths(fileFinder(files, true)('plan', new Set()))).toEqual([

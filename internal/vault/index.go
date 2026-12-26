@@ -22,9 +22,9 @@ type index struct {
 // of the vault, and the rest only depends on the text.
 type indexed struct {
 	links.Note
-	hash  string
-	pairs *pairFilter
-	refs  []links.Reference
+	hash   string
+	search searchable
+	refs   []links.Reference
 }
 
 func pathsFor(heads map[string]*item) map[string]string {
@@ -64,7 +64,7 @@ func (x index) update(h *item) {
 func (x index) put(h *item, known indexed) {
 	n := known
 	if n.hash != h.Hash {
-		n = indexed{Note: links.Read(h.Text), hash: h.Hash, pairs: indexPairs(h.Text)}
+		n = indexed{Note: links.Read(h.Text), hash: h.Hash, search: newSearchable(h.Text)}
 	}
 	n.refs = x.links.References(n.Note, h.Path)
 	for _, r := range n.refs {

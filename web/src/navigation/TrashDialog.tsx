@@ -6,7 +6,7 @@ import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
 import { day } from '../vault/dates'
-import { dirname } from '../vault/paths'
+import { dirname, oneForm } from '../vault/paths'
 import { Marked, wordPattern } from './Marked'
 import { presentation, type Tree } from './tree'
 
@@ -16,9 +16,10 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const [query, setQuery] = useState('')
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const plain = (text: string) => oneForm(text).toLowerCase()
+  const words = plain(query).split(/\s+/).filter(Boolean)
   const pattern = words.length ? wordPattern(query) : undefined
-  const found = tree.trash.filter(({ path }) => words.every((word) => path.toLowerCase().includes(word)))
+  const found = tree.trash.filter(({ path }) => words.every((word) => plain(path).includes(word)))
   async function apply(entry?: Entry) {
     setBusy(entry?.id ?? 'clear')
     setError('')

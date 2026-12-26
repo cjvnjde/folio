@@ -57,7 +57,7 @@ func TestWordSearchOfTheBrowser(t *testing.T) {
 			}
 			continue
 		}
-		rank, from, to, ok := q.match(tc.Name, tc.Text, indexPairs(tc.Text))
+		rank, from, to, ok := q.match(tc.Name, tc.Text, newSearchable(tc.Text))
 		if tc.Excerpt != "" {
 			if got := around(tc.Text, from, to); got != tc.Excerpt {
 				t.Errorf("%q in %q shows %q", tc.Query, tc.Text, got)
