@@ -192,6 +192,19 @@ func TestRestoredVersionFindsFilesThatMoved(t *testing.T) {
 	}
 }
 
+func TestRestoredVersionDoesNotShowALaterFileOfTheSameName(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	upload(t, s, "photo", "photo.png")
+	create(t, s, "page", "Page.md", "![](photo.png)")
+	move := op("photo", "move", "A", 10, 1)
+	move.Path = "2024/photo.png"
+	apply(t, s, move)
+	upload(t, s, "later", "photo.png")
+	if got := restoreVersion(t, s, "page", 1).Text; got != "![](2024/photo.png)" {
+		t.Errorf("restored %q", got)
+	}
+}
+
 func TestFileOutlivesItsFolderInTheTrash(t *testing.T) {
 	dir := t.TempDir()
 	s := testStore(t, dir)

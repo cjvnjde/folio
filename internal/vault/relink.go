@@ -140,6 +140,28 @@ func (w *work) pathsAt(cursor int64, paths map[string]string) (map[string]string
 	return paths, rows.Err()
 }
 
+// historyPaths is pathsAt for a text from the history. It leaves out the files that
+// came later: one of them can have the name now of a file that moved since.
+func (w *work) historyPaths(cursor int64, paths map[string]string) (map[string]string, error) {
+	paths, err := w.pathsAt(cursor, paths)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := w.s.db.Query(`SELECT id FROM vault_paths WHERE cursor>?1 AND id NOT IN (SELECT id FROM vault_paths WHERE cursor<=?1)`, cursor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		delete(paths, id)
+	}
+	return paths, rows.Err()
+}
+
 // uploadsOf lists where a device wanted its files to be since a cursor, and where each
 // one was then. The index device_operations answers the first part by itself, so the
 // operations of other devices, earlier ones and those on notes cost next to nothing:

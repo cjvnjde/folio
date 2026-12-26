@@ -140,7 +140,7 @@ func (w *work) linksOf(r *item, cursor int64) (string, error) {
 			paths[id] = h.Path
 		}
 	}
-	before, err := w.pathsAt(cursor, paths)
+	before, err := w.historyPaths(cursor, paths)
 	if err != nil {
 		return "", err
 	}
