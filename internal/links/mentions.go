@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yuin/goldmark/v2/util"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Mentions is deliberately broader than the navigation index: deleting an
@@ -42,8 +43,12 @@ func token(s string) string {
 	return s
 }
 
+// fold makes names alike that differ only in case or in the form of their accents:
+// a file from a Mac can have an "u" with a separate mark where a note has "ü".
+func fold(s string) string { return norm.NFC.String(strings.ToLower(s)) }
+
 func (m Mentions) Add(id, filename string) {
-	name := strings.ToLower(path.Base(filename))
+	name := fold(path.Base(filename))
 	key := token(name)
 	m[key] = append(m[key], mention{name, id})
 }
@@ -101,7 +106,7 @@ func (m Mentions) scan(text string, keep func(string)) {
 		keep(strings.Clone(assetID.FindString(after)))
 		rest = after
 	}
-	for rest := strings.ToLower(text); len(rest) > 0; {
+	for rest := fold(text); len(rest) > 0; {
 		key := token(rest)
 		for _, candidate := range m[key] {
 			if strings.HasPrefix(rest, candidate.name) {

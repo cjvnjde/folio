@@ -49,3 +49,22 @@ func TestMentionsOfALongFileStayAsFound(t *testing.T) {
 		t.Fatalf("%v", mentioned)
 	}
 }
+
+// A name can hold "ü" as one letter or as an "u" with a mark, which look the same.
+// Files from a Mac often have the second form, and what people type the first.
+func TestMentionsWithEitherFormOfAnAccent(t *testing.T) {
+	one, two := "\u00dcbung.png", "U\u0308bung.png"
+	for _, tc := range []struct{ file, text string }{
+		{two, "![](" + one + ")"},
+		{one, "![](" + two + ")"},
+		{two, "![](%C3%BCbung.png)"},
+	} {
+		m := Mentions{}
+		m.Add("file", "assets/"+tc.file)
+		found := false
+		m.Scan(tc.text, func(string) { found = true })
+		if !found {
+			t.Errorf("%+q is not found in %+q", tc.file, tc.text)
+		}
+	}
+}
