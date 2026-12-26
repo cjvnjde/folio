@@ -754,6 +754,21 @@ describe('messages that wait', () => {
     expect(book.get(doc.id).conversations[0].messages[0].text).toBe('One\n\nTwo')
   })
 
+  it('stay away when they were removed before the server said that it is too late', async () => {
+    const { book, doc, write, texts } = await busy()
+    write('Two')
+    let refuse!: () => void
+    vi.mocked(addToRun).mockImplementationOnce(
+      () => new Promise((_, reject) => (refuse = () => reject(new ApiError('Too late.', 409)))),
+    )
+    const [two] = waiting(book.get(doc.id))
+    const asked = book.sendNow(doc.id, two)
+    book.unqueue(doc.id, two.id)
+    refuse()
+    await asked
+    expect(texts()).toEqual([])
+  })
+
   it('wait for the owner when a change could not be made', async () => {
     const { book, doc, editor, write, texts, settle } = await busy()
     write('Two')

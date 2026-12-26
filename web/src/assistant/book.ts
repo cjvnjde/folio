@@ -541,6 +541,8 @@ export class Book {
         // The answer is there already. Then the message goes out next.
         if (statusOf(error) !== 409) return this.props.onError(errorMessage(error))
       }
+      // The owner took it back meanwhile.
+      if (!this.get(id).drafts.queue.some((other) => other.id === message.id)) return
     }
     this.unqueue(id, message.id)
     this.drafts(id, { queue: [message, ...this.get(id).drafts.queue] })
