@@ -114,3 +114,35 @@ func TestLinksOfARestoredNoteFollowMoves(t *testing.T) {
 	}
 	expect("one", "![](../../Pictures/lake.png) [[Last]] [](Other.md) ![](sketch.png)")
 }
+
+// Two files take turns with a name, and then a note gets a link with it. Who made that
+// change, or looks at the files as they are now, means the file that has the name.
+func TestNewLinkToANameThatAnotherFileHadBefore(t *testing.T) {
+	for _, tc := range []struct {
+		name, device string
+		strict       bool
+		want         string
+	}{
+		{"the device that renamed them", "A", false, "[[Plan]]"},
+		{"an agent", "agent", true, "[[Plan]]"},
+		{"a device that was offline", "B", false, "[[Old plan]]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testStore(t, t.TempDir())
+			create(t, s, "plan", "Plan.md", "old")
+			create(t, s, "draft", "Draft.md", "new")
+			create(t, s, "index", "Index.md", "")
+			o := op("plan", "move", "A", 8, 1)
+			o.Path = "Old plan.md"
+			apply(t, s, o)
+			o = op("draft", "move", "A", 9, 1)
+			o.Path = "Plan.md"
+			apply(t, s, o)
+			o = op("index", "edit", tc.device, 10, 1)
+			o.Text, o.Strict = "[[Plan]]", tc.strict
+			if got := apply(t, s, o).Text; got != tc.want {
+				t.Errorf("got %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

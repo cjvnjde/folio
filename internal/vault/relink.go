@@ -152,6 +152,9 @@ func (w *work) repairOffline(h *item, base, incoming string) (string, string, er
 	if err != nil {
 		return "", "", err
 	}
+	if err = w.dropReused(before); err != nil {
+		return "", "", err
+	}
 	before[h.ID] = source
 	if err = w.addUploads(before); err != nil {
 		return "", "", err
@@ -173,6 +176,39 @@ func (w *work) repairOffline(h *item, base, incoming string) (string, string, er
 // attachments.
 func (w *work) offlinePaths() (map[string]string, error) {
 	return w.pathsAt(w.baseCursor, maps.Clone(w.s.index.paths))
+}
+
+// dropReused leaves out the former path of a file when another one has it now, and the
+// client knew that: it made that change itself, or is one that looks at the files as
+// they are now. A link that it writes there means the other file.
+func (w *work) dropReused(before map[string]string) error {
+	former := map[string]string{} // files by the path that they no longer have
+	for id, p := range before {
+		if p != w.s.index.paths[id] {
+			former[p] = id
+		}
+	}
+	if len(former) == 0 {
+		return nil
+	}
+	for id, p := range w.s.index.paths {
+		old := former[p]
+		if old == "" || before[id] == p {
+			continue
+		}
+		known := w.b.Op.Strict
+		if !known {
+			err := w.s.db.QueryRow(`SELECT r.actor=? FROM vault_paths p JOIN vault_revisions r ON r.cursor=p.cursor
+				WHERE p.id=? ORDER BY p.cursor DESC LIMIT 1`, w.b.Op.DeviceID, id).Scan(&known)
+			if err != nil {
+				return err
+			}
+		}
+		if known {
+			delete(before, old)
+		}
+	}
+	return nil
 }
 
 // pathsAt changes some paths to what they were at an earlier cursor.
