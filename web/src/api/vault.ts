@@ -110,7 +110,7 @@ export async function fetchAsset({ id, hash, path, size }: Entry, signal?: Abort
     throw error
   })
   // A proxy that packs the answer adds to the tag: W/"hash" or "hash-gzip".
-  if (!response.headers.get('ETag')?.includes(hash))
+  if (!hash || !response.headers.get('ETag')?.includes(hash))
     throw new Error(`${path} changed during download. Sync and retry.`)
   return bytes(response)
 }

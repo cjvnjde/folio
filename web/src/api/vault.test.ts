@@ -36,4 +36,6 @@ it('knows the version of a file behind a proxy that packs it', async () => {
   }
   answer('"cd34"')
   await expect(fetchAsset(entry)).rejects.toThrow('Costs.csv changed during download.')
+  // An upload that the server has not confirmed has no hash yet.
+  await expect(fetchAsset({ ...entry, hash: '' })).rejects.toThrow('Costs.csv changed during download.')
 })
