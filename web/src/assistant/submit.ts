@@ -319,7 +319,8 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   book.set(id, {
     pending,
     conversationId: page.conversationId ?? prompt?.conversationId,
-    editing: prompt?.conversationId === page.conversationId ? undefined : page.editing,
+    // Another version shows now.
+    editing: prompt?.was ? undefined : page.editing,
   })
   book.setError(id, discussion, '')
   book.settled(id, discussion)

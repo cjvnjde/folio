@@ -605,6 +605,18 @@ describe('a message that is sent again', () => {
     expect(texts()).toEqual(['One', 'One!', 'Two', 'Two!', 'Three', 'Three!'])
   })
 
+  it('stays open for changes while another one is sent', async () => {
+    const { book, doc, messages } = await chat()
+    const editing = { id: messages[0].id, text: 'One, but shorter' }
+    book.set(doc.id, { editing })
+    vi.mocked(run).mockResolvedValue({ done: true, reply: 'Yes.' })
+    book.prompt(doc.id, { text: 'Three' })
+    await book.send(doc.id)
+    expect(book.get(doc.id).editing).toEqual(editing)
+    await book.again(doc.id, messages[0], editing.text, '')
+    expect(book.get(doc.id).editing).toBeUndefined()
+  })
+
   it('keeps its new text when it fails, and finds a passage that moved', async () => {
     const { book, doc, vault, messages, texts } = await chat()
     vault.doc = { ...doc, text: 'Oh, hello world' }
