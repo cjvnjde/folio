@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -265,6 +267,58 @@ func (b blobs) put(ctx context.Context, src io.ReadSeeker, size int64, want stri
 	return oid, nil
 }
 
+// metadata stores the manifest or the comments of a note. Comments also have the
+// revision of their note, which every Folio counts by itself. If nothing else is
+// different, the committed file stays.
+func (w *Worker) metadata(ctx context.Context, b blobs, name string, data []byte, committed object) (cachedFile, error) {
+	hash := fmt.Sprintf("%x", sha256.Sum256(data))
+	if c, ok := w.cached[name]; ok && c.hash == hash && c.obj == committed {
+		return c, nil
+	}
+	if threadID(name) != "" && committed.oid != "" {
+		raw, err := b.repo.run(ctx, nil, "cat-file", "blob", committed.oid)
+		if err != nil {
+			return cachedFile{}, errGit
+		}
+		if sameComments(data, []byte(raw)) {
+			return cachedFile{hash, committed}, nil
+		}
+	}
+	oid, err := b.put(ctx, bytes.NewReader(data), int64(len(data)), "")
+	return cachedFile{hash, object{"100644", oid}}, err
+}
+
+func sameComments(a, b []byte) bool {
+	var threads [2][]vault.Thread
+	for i, raw := range [][]byte{a, b} {
+		if json.Unmarshal(raw, &threads[i]) != nil {
+			return false
+		}
+		for j := range threads[i] {
+			threads[i][j].BaseRevision = 0
+		}
+	}
+	return reflect.DeepEqual(threads[0], threads[1])
+}
+
+// entries reads the manifest of a commit, by ID. It is empty for one without a manifest.
+func (g git) entries(ctx context.Context, files tree) (map[string]item, error) {
+	entries := map[string]item{}
+	obj, ok := files[manifestName]
+	if !ok {
+		return entries, nil
+	}
+	var m manifest
+	raw, err := g.run(ctx, nil, "cat-file", "blob", obj.oid)
+	if err != nil || json.Unmarshal([]byte(raw), &m) != nil || m.Version != vault.ManifestVersion {
+		return nil, errUnsafe
+	}
+	for _, e := range m.Entries {
+		entries[e.ID] = e
+	}
+	return entries, nil
+}
+
 func (w *Worker) file(ctx context.Context, root *os.Root, b blobs, e item, prev object) (object, error) {
 	if c, ok := w.cached[e.Path]; ok && c.hash == e.Hash && c.obj == prev {
 		return c.obj, nil
@@ -293,8 +347,8 @@ func (w *Worker) file(ctx context.Context, root *os.Root, b blobs, e item, prev 
 // reads and every Git process run outside it. A changed file must match the
 // captured hash, or no ref is advanced.
 //
-// It also lists what it leaves out.
-func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedFile, []string, error) {
+// In a merge, second is the commit of the remote. It also lists what it leaves out.
+func (w *Worker) stage(ctx context.Context, prev tree, second string) (tree, map[string]cachedFile, []string, error) {
 	root, err := os.OpenRoot(w.repo.dir)
 	if err != nil {
 		return nil, nil, nil, errGit
@@ -314,19 +368,25 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 		}
 	}
 	managed := make(map[string]bool)
-	if obj, ok := prev[manifestName]; ok {
-		var old manifest
-		raw, err := w.repo.run(ctx, nil, "cat-file", "blob", obj.oid)
-		if err != nil || json.Unmarshal([]byte(raw), &old) != nil || old.Version != vault.ManifestVersion {
-			return nil, nil, nil, errUnsafe
-		}
-		for _, e := range old.Entries {
-			if allowed(e.Path) && e.Kind != vault.KindFolder {
-				managed[e.Path] = true
-				names = append(names, e.Path)
-			}
+	recorded, err := w.repo.entries(ctx, prev)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, e := range recorded {
+		if allowed(e.Path) && e.Kind != vault.KindFolder {
+			managed[e.Path] = true
+			names = append(names, e.Path)
 		}
 	}
+	theirs, err := w.repo.tree(ctx, second)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	incoming, err := w.repo.entries(ctx, theirs)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	maps.Copy(recorded, incoming)
 	for name, obj := range prev {
 		if threadID(name) != "" {
 			managed[name] = true
@@ -361,7 +421,13 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 			delete(metadata, threadName(e.ID))
 			continue
 		}
-		portable = append(portable, e)
+		// Every Folio counts revisions and dates its folders by itself. What is still
+		// the same keeps the line that it has in the commits.
+		if old := recorded[e.ID]; old.Path == e.Path && old.Kind == e.Kind && old.Hash == e.Hash {
+			portable = append(portable, old)
+		} else {
+			portable = append(portable, e)
+		}
 		if e.Kind == vault.KindFolder {
 			continue
 		}
@@ -381,11 +447,15 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 		if ignored[name] {
 			continue
 		}
-		oid, err := blobs.put(ctx, bytes.NewReader(data), int64(len(data)), "")
+		committed, ok := theirs[name]
+		if !ok {
+			committed = prev[name]
+		}
+		c, err := w.metadata(ctx, blobs, name, data, committed)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		files[name] = object{"100644", oid}
+		next[name], files[name] = c, c.obj
 	}
 	for name, obj := range prev {
 		if !managed[name] || ignored[name] {
@@ -420,7 +490,7 @@ func (w *Worker) checkpoint(ctx context.Context, expected, second string) (_ sna
 	if err != nil {
 		return snapshot{}, err
 	}
-	files, next, left, err := w.stage(ctx, prev)
+	files, next, left, err := w.stage(ctx, prev, second)
 	if err != nil {
 		return snapshot{}, err
 	}
@@ -505,23 +575,49 @@ func (w *Worker) commit(ctx context.Context, branch, head, second string, delta 
 	if err != nil {
 		return "", errGit
 	}
-	args := []string{"commit-tree", treeID}
-	message := "Workspace checkpoint"
-	if head != "" {
-		args = append(args, "-p", head)
-	}
-	if second != "" {
-		args = append(args, "-p", second)
-		message = "Integrate remote workspace"
-	}
-	tip, err := g.run(ctx, nil, append(args, "-m", message)...)
-	if err != nil {
-		return "", errGit
+	tip := second
+	if same, err := g.continues(ctx, head, second, treeID); err != nil {
+		return "", err
+	} else if !same {
+		args := []string{"commit-tree", treeID}
+		message := "Workspace checkpoint"
+		if head != "" {
+			args = append(args, "-p", head)
+		}
+		if second != "" {
+			args = append(args, "-p", second)
+			message = "Integrate remote workspace"
+		}
+		if tip, err = g.run(ctx, nil, append(args, "-m", message)...); err != nil {
+			return "", errGit
+		}
 	}
 	if err := g.publish(ctx, branch, head, tip, delta); err != nil {
 		return "", err
 	}
 	return tip, nil
+}
+
+// continues tells whether the commit of the remote comes after ours and has the same
+// files as the vault now. Then the branch takes it over. A merge without a change
+// would be news to another Folio at the same remote, which would answer with one of
+// its own, and so on without an end.
+func (g git) continues(ctx context.Context, head, second, treeID string) (bool, error) {
+	if second == "" {
+		return false, nil
+	}
+	theirs, err := g.run(ctx, nil, "rev-parse", "--verify", second+"^{tree}")
+	if err != nil {
+		return false, errGit
+	}
+	if theirs != treeID {
+		return false, nil
+	}
+	_, err = g.run(ctx, nil, "merge-base", "--is-ancestor", head, second)
+	if err != nil && !exited(err, 1) {
+		return false, errGit
+	}
+	return err == nil, nil
 }
 
 // Preserve the user's staged entries, including an alternate staged version

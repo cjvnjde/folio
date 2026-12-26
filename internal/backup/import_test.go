@@ -321,3 +321,39 @@ func TestFolderRenamedOnBothSidesIsNotDoubled(t *testing.T) {
 	expect(t, first, want)
 	expect(t, second, want)
 }
+
+// Each Folio imports what the other one pushed. That is no news to answer.
+func TestTwoFoliosComeToRest(t *testing.T) {
+	first, remote := twoWay(t)
+	createFolder(t, first, "folder", "Trips")
+	create(t, first, "note", "Trips/lake.md", "lake")
+	connect(t, first)
+	second := secondFolio(t, first)
+
+	create(t, first, "one", "one.md", "1")
+	create(t, second, "two", "two.md", "2")
+	// The Folios count the revisions of a note by themselves.
+	for _, text := range []string{"the lake", "the blue lake"} {
+		submit(t, first, vault.Operation{Kind: vault.OpKindEdit, EntityID: "note", Text: text})
+	}
+	settle(t, first, second)
+	comment := vault.Thread{ID: "comment", DocumentID: "note", Status: vault.ThreadStatusOpen, Quote: "blue", From: 4, To: 8, Messages: []vault.Message{{ID: "message", Author: "owner", Text: "Really?"}}}
+	submit(t, second, vault.Operation{Kind: vault.OpKindThread, EntityID: "note", Thread: &comment})
+	settle(t, first, second)
+	tip := run(t, remote.repo, "rev-parse", "HEAD")
+	settle(t, first, second)
+
+	if now := run(t, remote.repo, "rev-parse", "HEAD"); now != tip {
+		t.Fatalf("%s more commits without a change", run(t, remote.repo, "rev-list", "--count", tip+".."+now))
+	}
+	want := map[string]string{"Trips": "/", "Trips/lake.md": "the blue lake", "one.md": "1", "two.md": "2"}
+	for _, w := range []*Worker{first, second} {
+		expect(t, w, want)
+		if head := w.Status().Head; head != tip {
+			t.Fatalf("at %s instead of %s", head, tip)
+		}
+		if doc, err := w.store.Read("note"); err != nil || len(doc.Threads) != 1 {
+			t.Fatalf("the note has the comments %+v, %v", doc.Threads, err)
+		}
+	}
+}

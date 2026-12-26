@@ -155,6 +155,9 @@ func (w *Worker) replicate(ctx context.Context, local snapshot, r remote) error 
 				if err := w.repo.validateTree(ctx, local.files); err != nil {
 					return err
 				}
+				if local.head == tip {
+					return nil // nothing of our own to send
+				}
 			}
 		}
 		if _, err := peer.run(ctx, nil, "push", "--no-verify", "--no-follow-tags", "--recurse-submodules=no", "--porcelain", "--", r.URL, local.head+":"+ref); err == nil {
