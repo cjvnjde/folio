@@ -19,6 +19,14 @@ export function statusOf(error: unknown) {
   return error instanceof ApiError ? error.status : undefined
 }
 
+// Each browser words a lost connection in its own way, and not for its users.
+const connected = <T>(answer: Promise<T>) =>
+  answer.catch((error: unknown) => {
+    if (error instanceof TypeError)
+      throw new TypeError('The server cannot be reached. Try again when you are online.', { cause: error })
+    throw error
+  })
+
 // Every request to the API goes through here: to this origin only, never
 // from a cache, and with the header that tells the server the app itself
 // is asking (see serveAPI in internal/server/server.go). The one exception
@@ -28,17 +36,14 @@ export async function request(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set('X-Folio', '1')
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
-  const response = await fetch(path, {
-    ...init,
-    headers,
-    mode: 'same-origin',
-    cache: 'no-store',
-  }).catch((error: unknown) => {
-    // Each browser words a lost connection in its own way, and not for its users.
-    if (error instanceof TypeError)
-      throw new TypeError('The server cannot be reached. Try again when you are online.', { cause: error })
-    throw error
-  })
+  const response = await connected(
+    fetch(path, {
+      ...init,
+      headers,
+      mode: 'same-origin',
+      cache: 'no-store',
+    }),
+  )
   if (!response.ok) {
     const body: Partial<Failure> | null = await response.json().catch(() => null)
     throw new ApiError(
@@ -63,7 +68,12 @@ export function limited(signal?: AbortSignal, bytes = 0) {
 
 export async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await request(path, init)
-  return response.status === 204 ? (undefined as T) : response.json()
+  return response.status === 204 ? (undefined as T) : connected(response.json())
+}
+
+// The bytes of an answer. The connection can still be lost on the way.
+export function bytes(response: Response) {
+  return connected(response.blob())
 }
 
 // The options of a request that sends a JSON body.

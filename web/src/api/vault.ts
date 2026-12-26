@@ -1,4 +1,4 @@
-import { ApiError, json, limited, request, sending } from './http'
+import { ApiError, bytes, json, limited, request, sending } from './http'
 import type { Page, SyncFailure, Tree, Version } from './wire/server'
 import type { Ack } from './wire/shared'
 import type { CanvasResult } from './wire/tools'
@@ -112,7 +112,7 @@ export async function fetchAsset({ id, hash, path, size }: Entry, signal?: Abort
   // A proxy that packs the answer adds to the tag: W/"hash" or "hash-gzip".
   if (!response.headers.get('ETag')?.includes(hash))
     throw new Error(`${path} changed during download. Sync and retry.`)
-  return response.blob()
+  return bytes(response)
 }
 
 // Tells when something in the vault changed. A message carries no data:

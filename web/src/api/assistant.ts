@@ -1,4 +1,4 @@
-import { json, limited, request, sending } from './http'
+import { bytes, json, limited, request, sending } from './http'
 import type * as wire from './wire/ai'
 import type { CanvasEdit, CanvasResult } from './wire/tools'
 import type { Entry, Thread } from './wire/vault'
@@ -182,8 +182,7 @@ export function getEdits(documentId: string, signal?: AbortSignal) {
 
 // A new picture.
 export async function requestImage(body: wire.ImageRequest, signal?: AbortSignal) {
-  const response = await request('/api/ai/images', sending('POST', body, signal))
-  return response.blob()
+  return bytes(await request('/api/ai/images', sending('POST', body, signal)))
 }
 
 // The words in a recording, or in a piece of one. The ending of its name tells the format.
