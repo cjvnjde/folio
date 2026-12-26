@@ -1,5 +1,6 @@
 import { siteIcon, type Source } from '../api'
 import { icon } from '../editor/parts/icons'
+import { atWords, placeOf, plainQuote } from '../markdown/quotes'
 
 // An answer cites a page or a note with a link that has its words in the title. It shows as
 // a small label, and a card tells what is there.
@@ -18,20 +19,14 @@ export interface Cited {
 }
 
 const web = /^https?:\/\//i
-/** A quote without the marks that the text of a page or note has for bold words. */
-const plain = (text: string) =>
-  text
-    .replace(/\*+(?=\S)|(?<=\S)\*+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
 
 /** Makes a label of a link with a title. */
 export function labelSource(link: HTMLAnchorElement) {
-  const quote = plain(link.title)
+  const quote = plainQuote(link.title)
   link.removeAttribute('title')
   if (!quote || link.querySelector('img')) return
   const address = link.getAttribute('href') ?? ''
-  link.classList.add('ai-source')
+  link.classList.add('source-label')
   link.dataset.quote = quote
   link.dataset.cites = address
   if (web.test(address)) link.href = atWords(address, quote)
@@ -40,29 +35,15 @@ export function labelSource(link: HTMLAnchorElement) {
   link.append(icon(web.test(address) ? 'globe' : 'note'), name)
 }
 
-/** The address of a page that browsers open at these words of it. */
-export function atWords(address: string, quote: string) {
-  const words = quote
-    .split(/…|\.\.\./)
-    .map(plain)
-    .find(Boolean)
-    ?.split(' ')
-  if (!words || /#:~:|#page=\d+$|\.pdf$/i.test(address)) return address
-  const part = (list: string[]) => encodeURIComponent(list.join(' ')).replaceAll('-', '%2D')
-  // The page can have other signs or a link in the middle.
-  const text = words.length > 10 ? `${part(words.slice(0, 4))},${part(words.slice(-4))}` : part(words)
-  return `${address}${address.includes('#') ? '' : '#'}:~:text=${text}`
-}
-
 const find = (link: HTMLElement, sources?: Source[]) => {
   const { cites, quote } = link.dataset
   const same = sources?.filter((source) => source.url === cites)
-  return same?.find((source) => plain(source.quote) === quote) ?? same?.[0]
+  return same?.find((source) => plainQuote(source.quote) === quote) ?? same?.[0]
 }
 
 /** Makes the labels of an answer open a PDF at the page with the words, and gives them the icons of their sites. */
 export function connectSources(answer: HTMLElement, sources?: Source[]) {
-  for (const link of answer.querySelectorAll<HTMLAnchorElement>('a.ai-source')) {
+  for (const link of answer.querySelectorAll<HTMLAnchorElement>('a.source-label')) {
     const source = find(link, sources)
     link.toggleAttribute('data-missing', source?.check === 'missing')
     if (source?.page) {
@@ -80,32 +61,22 @@ export function connectSources(answer: HTMLElement, sources?: Source[]) {
   }
 }
 
-/** A path as people read it. A bare % in one is no code. */
-function decoded(path: string) {
-  try {
-    return decodeURI(path)
-  } catch {
-    return path
-  }
-}
-
 export function citedBy(link: HTMLAnchorElement, sources?: Source[]): Cited {
   const { cites = '', quote = '' } = link.dataset
   const source = find(link, sources)
-  const check = plain(source?.quote ?? '') === quote ? source?.check : undefined
-  const page = source?.page ? `, page ${source.page}` : ''
+  const check = plainQuote(source?.quote ?? '') === quote ? source?.check : undefined
+  const page = source?.page ? String(source.page) : undefined
   if (!URL.canParse(cites) || !web.test(cites)) {
-    const place = source?.title || decoded(cites).replace(/\.md(?=#|$)/, '')
-    return { quote, check, place: place + page, opens: /\.pdf(#|$)/i.test(cites) ? 'PDF' : 'note' }
+    const place = placeOf(source?.title || cites, page)
+    return { quote, check, place, opens: /\.pdf(#|$)/i.test(cites) ? 'PDF' : 'note' }
   }
-  const { hostname } = new URL(cites)
   return {
     quote,
     check,
-    place: hostname.replace(/^www\./, '') + page,
+    place: placeOf(cites, page),
     opens: 'page',
     title: source?.title,
     address: link.href,
-    icon: source?.icon ? siteIcon(hostname) : undefined,
+    icon: source?.icon ? siteIcon(new URL(cites).hostname) : undefined,
   }
 }

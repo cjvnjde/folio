@@ -4,6 +4,7 @@ import { blankAt } from '../../markdown/blank'
 import { isOwnBlock } from '../../markdown/nodes'
 import { inLink } from '../../markdown/noteTags'
 import { properties } from '../../markdown/properties'
+import { titleWords } from '../../markdown/quotes'
 import { followsMarker, startsText } from '../../markdown/footnotes'
 import { referenceTarget } from '../../markdown/references'
 import { keys } from '../../ui/shortcuts'
@@ -252,7 +253,8 @@ const link: Draw = (page, node) => {
     drawMark(page, node, path)
     return false
   }
-  page.link(from, to, start, end, path, false)
+  const title = node.getChild('LinkTitle')
+  page.link(from, to, start, end, path, false, title ? titleWords(page.text(title)) : undefined)
 }
 
 const address: Draw = (page, node) => {

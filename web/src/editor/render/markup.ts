@@ -1,5 +1,6 @@
 import type { Entry } from '../../api'
 import { htmlImages } from '../../markdown/htmlImages'
+import { atWords, isQuote, plainQuote } from '../../markdown/quotes'
 import { canvasPath, textLook, videoPath } from '../../vault/fileTypes'
 import { isDictated } from '../../vault/dictated'
 import { decodeFragment, missing } from '../../vault/links'
@@ -13,6 +14,7 @@ import { formula } from '../equations/formula'
 import { isPicture, showGalleries } from '../media/gallery'
 import { hostedVideo } from '../media/hosted'
 import { icon } from '../parts/icons'
+import { sourceIcon } from '../parts/sourceIcon'
 import type { Lookups } from './lookups'
 import { picture } from '../media/picture'
 import { textFile } from '../files/textFile'
@@ -375,6 +377,18 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
     }
     if (markdown && node.hasAttribute('data-blank')) el.className = 'folio-field'
     if (node.hasAttribute('title')) el.title = node.getAttribute('title')!
+    const quote = markdown && tag === 'a' && !ctx.print && plainQuote(el.title)
+    if (quote) {
+      // The words show in a card of their own: marks/noteHover.ts.
+      el.removeAttribute('title')
+      el.dataset.quote = quote
+      const address = el.dataset.noteTarget ?? el.getAttribute('href')!
+      if (el instanceof HTMLAnchorElement) el.href = atWords(address, quote)
+      if (isQuote(quote)) {
+        el.classList.add('source-label')
+        el.append(sourceIcon(address))
+      }
+    }
     if (tag === 'details' && node.hasAttribute('open')) el.setAttribute('open', '')
     if (tag === 'ol' && /^-?\d{1,6}$/.test(node.getAttribute('start') ?? ''))
       el.setAttribute('start', node.getAttribute('start')!)

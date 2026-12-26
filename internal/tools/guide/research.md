@@ -31,4 +31,4 @@ Answer
 - First the answer in two or three sentences, with how sure it is and why. Then the evidence, ordered by question and not by paper. Then where studies disagree and what could explain it, and what nobody knows yet.
 - Compare several studies in a table: method, sample, result, limits.
 - Say in one line where you searched, and what you could not open.
-- In a note, end with the references: authors, year, title, where it was published, and the DOI as a link.
+- In a note, each claim has its source with the exact words behind it. End with the references: authors, year, title, where it was published, and the DOI as a link.

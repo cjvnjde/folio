@@ -86,9 +86,7 @@ export function Composer(props: Props) {
     return (
       target instanceof Element &&
       (root.current?.contains(target) ||
-        target.closest(
-          '.ai-passage-preview, .ai-source-card, .ai-menu-anchor, dialog, .chat-panel > .resize',
-        ))
+        target.closest('.ai-passage-preview, .source-card, .ai-menu-anchor, dialog, .chat-panel > .resize'))
     )
   }
   // Whoever comes to the chat while something new waits in it wants to read it.

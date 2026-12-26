@@ -37,9 +37,9 @@ CREATE TABLE IF NOT EXISTS ai_icons (
  at INTEGER NOT NULL
 );`
 
-// sources checks what an answer cites.
-func (s *Service) sources(ctx context.Context, w *work, answer string) []Source {
-	cited := links.Citations(answer)
+// prove looks for the words of citations, at most maxSources of them. Their links start
+// from a note.
+func (s *Service) prove(ctx context.Context, w *work, note string, cited []links.Citation) []Source {
 	if len(cited) == 0 {
 		return nil
 	}
@@ -53,7 +53,7 @@ func (s *Service) sources(ctx context.Context, w *work, answer string) []Source 
 		one := &list[i]
 		*one = Source{URL: cited[i].Target, Quote: cited[i].Quote, Check: SourceCheckUnread}
 		if siteOf(one.URL) == "" {
-			w.checkFile(ctx, one)
+			w.checkFile(ctx, note, one)
 			continue
 		}
 		wait.Go(func() {
@@ -80,12 +80,12 @@ func checked(found bool) SourceCheck {
 
 // checkFile looks for the quote in a note, as it is with the changes of the run, or in
 // a PDF.
-func (w *work) checkFile(ctx context.Context, one *Source) {
+func (w *work) checkFile(ctx context.Context, note string, one *Source) {
 	at, _, _ := strings.Cut(one.URL, "#")
 	if name, err := url.PathUnescape(at); err == nil {
 		at = name
 	}
-	c := tools.Call{Files: w.staged, Note: w.DocumentID}
+	c := tools.Call{Files: w.staged, Note: note}
 	find := func(state tools.State) (doc vault.Document, err error) {
 		if doc, err = c.Find(tools.Target{Ref: strings.TrimPrefix(at, "/"), State: state}); err != nil {
 			doc, err = c.Find(tools.Target{Ref: at, State: state})

@@ -87,6 +87,16 @@ Folio looks for the words in the source itself, so you don't have to trust the m
 
 It can't read pages that need a sign-in or show their text only with JavaScript.
 
+### Keep the sources in a note
+
+When the assistant writes into a note what it took from a page, a PDF or another note, the same labels stand behind each claim there. So you can still check a text months later, without the chat. Ask for a text without sources if you don't want them.
+
+- **Read the words:** rest the mouse on a label, or put the caret in it. On a phone, tap it.
+- **Open the source:** <kbd>Ctrl/⌘</kbd>-click the label, or press **Open** when the caret is in it.
+- **Change or remove it:** a label is [a link with the words in its title](../write/links-and-tags.md#link-to-a-source), so you can edit it like any other link.
+
+Folio looks for the words before the note is saved. If it doesn't find them, the assistant has to correct them. If they are still not there, or Folio can't read the source, only a plain link stays. So the words behind a label that the assistant wrote were really there on that day. Whether they support the claim is still for you to judge.
+
 ## Make a picture
 
 Say what you want to see. The picture shows below the answer.

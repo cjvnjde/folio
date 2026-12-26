@@ -270,7 +270,7 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 			if w.callsLeft <= 2 {
 				r = lastStep(r)
 			} else {
-				r = w.goesWith(answer.ToolCalls, w.askAbout(call, r))
+				r = w.goesWith(answer.ToolCalls, w.askForWords(ctx, call, w.askAbout(call, r)))
 			}
 		} else if _, goesOn = w.goesOn(call, r); !goesOn {
 			w.callsLeft = min(w.callsLeft, 2)

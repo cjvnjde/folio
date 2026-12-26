@@ -13,6 +13,8 @@ export interface InlineSpan {
 export interface Link extends InlineSpan {
   target: string
   wiki: boolean
+  // The words of the target that the link has in its title.
+  quote?: string
 }
 export interface Presentation {
   hidden: DecorationSet

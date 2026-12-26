@@ -25,7 +25,7 @@ export function useReferencePreview(root: RefObject<HTMLElement | null>, { entri
     const token =
       target instanceof Element &&
       target.closest<HTMLElement>(
-        '.ai-passage, .ai-mention, .ai-server, :is(.ai-markdown, .ai-did) a[data-preview]:not(.ai-source)',
+        '.ai-passage, .ai-mention, .ai-server, :is(.ai-markdown, .ai-did) a[data-preview]:not(.source-label)',
       )
     if (!token || !token.dataset.preview) return
     const pinned = token.matches('button.ai-mention:focus')

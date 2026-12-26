@@ -92,6 +92,7 @@ type work struct {
 	writtenBytes   int
 	reasoningBytes int
 	circle
+	proofs
 	scale float64    // how many tokens a request has for each that Folio counts
 	spent []spending // for each request to a model
 }

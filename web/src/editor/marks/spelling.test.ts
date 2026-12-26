@@ -5,7 +5,7 @@ import { openEditor } from '../testing/testMount'
 const note = `---
 status: bokked
 ---
-Helo \`codd\` #trpi <b>htmll</b> $mth$ [sumit](https://adress.example) and [[Nmae]]
+Helo \`codd\` #trpi <b>htmll</b> $mth$ [sumit](https://adress.example "quotd") and [[Nmae]]
 
 \`\`\`js
 fencd
@@ -32,7 +32,7 @@ it('checks the spelling of the text, but not of code, addresses, tags and proper
   const checked = (word: string) => isChecked(view.contentDOM, word)
   const [text, other] = [
     ['Helo', 'sumit', 'lisst'],
-    ['bokked', 'codd', 'trpi', 'mth', 'adress', 'Nmae', 'fencd', 'indentd'],
+    ['bokked', 'codd', 'trpi', 'mth', 'adress', 'quotd', 'Nmae', 'fencd', 'indentd'],
   ]
   expect(text.filter(checked)).toEqual(text)
   expect(other.map(checked)).toEqual(other.map(() => false))

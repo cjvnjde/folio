@@ -754,6 +754,37 @@
 .folio-editor .folio-link:hover {
   text-decoration-color: currentColor;
 }
+/* A link to a source. It says where the text comes from, and must not catch the eye before it. */
+:is(.folio-editor, .fr-widget, .ai-markdown) .source-label {
+  /* The icon stays beside the name. */
+  display: inline-block;
+  max-width: 100%;
+  font-size: 0.8em;
+  line-height: 1.5;
+  padding: 0 0.6em;
+  border-radius: 1em;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  text-decoration: none;
+  transition:
+    background var(--quick),
+    color var(--quick);
+}
+@media (hover: hover) {
+  :is(.folio-editor, .fr-widget, .ai-markdown) .source-label:hover {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 13%, transparent);
+    text-decoration: none;
+  }
+}
+.source-label :is(img, svg):not(.cm-widgetBuffer) {
+  display: inline;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.35em;
+  vertical-align: -0.16em;
+  border-radius: 2px;
+}
 :is(.is-live, .fr-widget, .ai-markdown) .folio-tag {
   cursor: pointer;
 }

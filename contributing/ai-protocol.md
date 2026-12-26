@@ -437,7 +437,7 @@ The engine is `parallel` in its mode `fast`. In a comparison in December 2026 it
 
 ### Sources
 
-The model puts a source right behind what it says, as a link with the exact words of the page or note in its title: `[Nature](https://… "exact words")`. This is ordinary Markdown, so the answer stays readable everywhere, and the text needs no second format. Text that it writes into notes has plain links.
+The model puts a source right behind what it says, as a link with the exact words of the page or note in its title: `[Nature](https://… "exact words")`. This is ordinary Markdown, so the answer stays readable everywhere, and the text needs no second format. Text that it writes into notes has the same links, and the guide tells agents over MCP to write them too.
 
 A model can make up a quote. So at the end of a run in a chat, [sources.go](../internal/ai/sources.go) looks for each one and reports `sources` with the last event and with the message in the history, as `{url, quote, title?, check, page?, icon?}`, in the order of the answer. `check` is `found`, `missing`, or `unread` when the page could not be opened.
 
@@ -449,6 +449,14 @@ A model can make up a quote. So at the end of a run in a chat, [sources.go](../i
 The browser never asks a cited site for anything before the owner opens it. `GET /api/ai/icons/{site}` has the icon that the server got, for a month, and only PNG, JPEG, GIF, WebP or ICO.
 
 In the browser, [sources.ts](../web/src/assistant/sources.ts) makes labels of such links, in comments too. Those have no check, because a comment keeps only its text.
+
+A note has no place for a result of the check, so there it happens before the note is saved. [proofs.go](../internal/ai/proofs.go) looks at the sources that a change adds, as soon as the model makes it:
+
+- For words that are `missing` or `unread`, the result of the tool gets `wordsNotFound`, `{sources: [{url, words, check}], message}`, once for each source. The model then corrects them or takes the claim out.
+- At the end of the run Folio looks once more, and takes out words that it still doesn't find. A plain link stays.
+- A source that was in the note before, or that another note has already, is not checked again, so moving and copying text costs nothing.
+
+The editor shows a link with a title as a source if the title has at least five words (`isQuote` in [quotes.ts](../web/src/markdown/quotes.ts)). Shorter ones, which are often only the name of a page, look like any link and show the title in the card. A PDF export has ordinary links.
 
 ### Helpers
 

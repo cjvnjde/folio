@@ -21,6 +21,18 @@ To make a link of words that are already there, select them and press **Link** i
 
 When you move or rename a note, the links to it are corrected in all notes.
 
+## Link to a source
+
+Put the exact words that you rely on into the title of a link, in quotation marks behind the address:
+
+```markdown
+Naps help memory. [Nature](https://example.org/naps "the exact words of the page")
+```
+
+With five words or more, the link shows as a small label with an icon. Rest the mouse on it to read the words, and open it to get to them on the page, if your browser can find them. The assistant [writes its sources this way](../ai/chat.md#keep-the-sources-in-a-note).
+
+In a [PDF of the note](../organize/files-and-search.md#export-as-pdf), a source is an ordinary link.
+
 ## See what links here
 
 **Backlinks**, in the menu next to the name of the note, lists the notes that link to it.

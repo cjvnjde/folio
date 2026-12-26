@@ -12,7 +12,8 @@ const unchecked = Decoration.mark(off)
 
 // What is no language in the text that shows: code, addresses, equations, HTML, tags,
 // properties and names of footnotes.
-const isUnchecked = (name: string) => isRaw(name) || /^(?:Tag|Footnote|LinkLabel|Entity)$/.test(name)
+const isUnchecked = (name: string) =>
+  isRaw(name) || /^(?:Tag|Footnote|LinkLabel|LinkTitle|Entity)$/.test(name)
 
 // Tells the browser what to leave out: such text, or everything that Folio checks itself. A
 // field in the text, such as the open cell of a table, is always for the browser.

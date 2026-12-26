@@ -1,6 +1,7 @@
 import type { EditorState, Range } from '@codemirror/state'
 import { Decoration, type DecorationSet, type WidgetType } from '@codemirror/view'
 import type { Tree } from '@lezer/common'
+import { atWords, isQuote } from '../../markdown/quotes'
 import { missing } from '../../vault/links'
 import type { Fence, Hidden } from '../typing/edges'
 import { FRAME_ROOM, shownSections } from '../folding/folds'
@@ -11,7 +12,7 @@ import { OpenEquation } from '../equations/equationWidget'
 import type { InlineSpan, Link, OpenView, Taken } from '../text/presentation'
 import type { PreviewSizes } from '../parts/resize'
 import type { EditorProps } from '../types'
-import { OpenLink } from './inlineWidgets'
+import { OpenLink, SourceIcon } from './inlineWidgets'
 import type { OtherNotes } from '../views/views'
 import { Rendered } from './widgets'
 
@@ -216,10 +217,10 @@ export class PreviewRanges {
     if (this.formatted) this.hidden.push(range)
   }
 
-  // Hides the markers around formatted text.
-  pair(from: number, start: number, end: number, to: number) {
+  // Hides the markers around formatted text, or draws a widget in place of the first one.
+  pair(from: number, start: number, end: number, to: number, widget?: WidgetType) {
     const span = { from, start, end, to }
-    this.replace(from, start, undefined, false, span)
+    this.replace(from, start, widget, false, span)
     this.replace(end, to, undefined, false, span)
   }
 
@@ -243,20 +244,38 @@ export class PreviewRanges {
     this.mark(from, to, 'folio-plain')
   }
 
-  link(from: number, to: number, labelFrom: number, labelTo: number, target: string, wiki: boolean) {
+  link(
+    from: number,
+    to: number,
+    labelFrom: number,
+    labelTo: number,
+    target: string,
+    wiki: boolean,
+    quote?: string,
+  ) {
     if (!target) return
     const { props, open } = this.host
     const editing = this.active(from, to)
-    this.links.push({ from, to, start: labelFrom, end: labelTo, target, wiki })
+    this.links.push({ from, to, start: labelFrom, end: labelTo, target, wiki, quote })
+    const cites = !editing && !!quote && isQuote(quote)
     const lost = isLocalTarget(target) && missing(target, wiki, props.doc.path, props.entries)
     // A native title would cover the note preview, which includes the shortcut.
-    this.mark(from, to, lost ? 'folio-link is-missing' : 'folio-link', {
-      'data-folio-link': target,
+    const attributes = {
+      'data-folio-link': quote ? atWords(target, quote) : target,
       'data-wiki': String(wiki),
-      [isLocalTarget(target) ? 'aria-description' : 'title']: `${openHint} ${target}`,
-    })
+      ...(quote && this.live && { 'data-quote': quote }),
+      [quote || isLocalTarget(target) ? 'aria-description' : 'title']:
+        (quote ? `“${quote}” ` : '') + `${openHint} ${target}`,
+    }
+    const style = `folio-link${lost ? ' is-missing' : ''}`
+    if (cites) {
+      // Inclusive, or its icon would be in front of it.
+      const label = { class: `${style} source-label`, attributes, inclusiveStart: true }
+      this.ranges.push(Decoration.mark(label).range(from, to))
+    } else this.mark(from, to, style, attributes)
     if (!editing) {
-      if (labelFrom < labelTo) this.pair(from, labelFrom, labelTo, to)
+      if (labelFrom < labelTo)
+        this.pair(from, labelFrom, labelTo, to, cites ? new SourceIcon(target) : undefined)
     } else if (this.live && this.state.selection.main.empty)
       this.widget(to, new OpenLink(target, wiki, open), 1)
   }

@@ -4,6 +4,7 @@ import { keys } from '../../ui/shortcuts'
 import { iconButton, relabel } from '../parts/blockTools'
 import { closeCalloutMenu, openCalloutMenu } from '../marks/CalloutMenu'
 import { calloutStyle } from '../marks/callouts'
+import { sourceIcon } from '../parts/sourceIcon'
 import { Hint } from './hints'
 import type { EditorProps } from '../types'
 
@@ -136,6 +137,21 @@ export class FootnoteNumber extends WidgetType {
   }
   override ignoreEvent() {
     return false
+  }
+}
+
+// Stands before the name of a source.
+export class SourceIcon extends WidgetType {
+  constructor(readonly target: string) {
+    super()
+  }
+  override eq(other: SourceIcon) {
+    return this.target === other.target
+  }
+  toDOM() {
+    const place = document.createElement('span')
+    place.append(sourceIcon(this.target))
+    return place
   }
 }
 

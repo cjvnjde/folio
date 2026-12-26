@@ -23,6 +23,15 @@
   padding: 6px 10px;
   border-radius: var(--corner-m);
 }
+/* What a source says, above the buttons. */
+.folio-editor .cm-editor .cm-tooltip.folio-link-tools:has(> q) {
+  max-width: min(320px, calc(100vw - 20px));
+}
+.folio-link-tools q {
+  flex-basis: 100%;
+  padding: 6px 10px 4px;
+  font-weight: 400;
+}
 @media (hover: hover) {
   .folio-link-tools button:hover {
     background: var(--hover);

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"folio/internal/links"
 	"folio/internal/tools"
 )
 
@@ -23,6 +24,9 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	w.lookBack = func(ctx context.Context, query, chat string, from int) (tools.Fields, error) {
 		return s.recalled(ctx, w, query, chat, from)
 	}
+	w.prove = func(ctx context.Context, note string, cited []links.Citation) []Source {
+		return s.prove(ctx, w, note, cited)
+	}
 	w.desk = new(sync.Mutex)
 	w.connect(ctx)
 	defer func() { w.session.Close() }() // It can open later.
@@ -35,13 +39,14 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 		return RunEvent{}, err
 	}
 	w.answeredPlan()
+	w.dropUnproven(ctx)
 	final := RunEvent{Reply: w.withCopy(reply), Activity: w.activity}
 	final.Edits, final.Actions = w.proposal()
 	final.Tasks = w.prepared()
 	final.Remembered = w.kept
 	final.Cost = s.bill(ctx, w.spent)
 	if w.inChat() && w.target == nil {
-		final.Sources = s.sources(ctx, w, reply)
+		final.Sources = s.prove(ctx, w, w.DocumentID, links.Citations(reply))
 	}
 	if notice != "" {
 		final.Reply += "\n\nContext: " + notice

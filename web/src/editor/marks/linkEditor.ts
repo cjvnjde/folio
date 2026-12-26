@@ -3,6 +3,7 @@ import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
 import { createElement } from 'react'
 import { flushSync } from 'react-dom'
+import { atWords } from '../../markdown/quotes'
 import { matchFiles } from '../../vault/fileSearch'
 import { resolve, wikiTarget } from '../../vault/links'
 import { noteLink, relative } from '../../vault/paths'
@@ -62,7 +63,9 @@ export function linkActions(state: EditorState, links: Links, link: Link): LinkT
         dom.append(button)
         return button
       }
-      button('Open', () => links.open(link.target, link.wiki)).title = link.target
+      const { target, wiki, quote } = link
+      if (quote) dom.append(Object.assign(document.createElement('q'), { textContent: quote }))
+      button('Open', () => links.open(quote ? atWords(target, quote) : target, wiki)).title = target
       button('Edit link', () => view.dispatch({ effects: editLink.of(linkTools(view.state, links, [link])) }))
       if (canPreview(state, link))
         button('Show preview', () => {

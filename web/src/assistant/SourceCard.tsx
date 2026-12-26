@@ -38,7 +38,7 @@ function Card({ cited, from, pinned }: { cited: Cited; from: HTMLAnchorElement; 
   return (
     <aside
       ref={ref}
-      className="note-hover ai-source-card"
+      className="note-hover source-card"
       data-pinned={pinned || undefined}
       role={pinned ? 'group' : 'tooltip'}
       aria-label={pinned ? 'Source' : undefined}
@@ -67,7 +67,7 @@ export function useSourceCard(answer: RefObject<HTMLElement | null>, sources?: S
   const [shown, setShown] = useState<{ cited: Cited; from: HTMLAnchorElement; pinned: boolean } | null>(null)
   const touch = useTouch()
   const show = (target: EventTarget, pinned: boolean) => {
-    const from = target instanceof Element && target.closest<HTMLAnchorElement>('a.ai-source')
+    const from = target instanceof Element && target.closest<HTMLAnchorElement>('a.source-label')
     if (from) setShown({ cited: citedBy(from, sources), from, pinned })
     return !!from
   }
@@ -85,7 +85,7 @@ export function useSourceCard(answer: RefObject<HTMLElement | null>, sources?: S
     const ends = new AbortController()
     const { signal } = ends
     const away = ({ target }: Event) => {
-      if (!(target instanceof Element && target.closest('.ai-source-card'))) setShown(null)
+      if (!(target instanceof Element && target.closest('.source-card'))) setShown(null)
     }
     for (const type of ['pointerdown', 'scroll', 'keydown'])
       document.addEventListener(type, away, { capture: true, passive: true, signal })

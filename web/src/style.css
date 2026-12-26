@@ -1819,6 +1819,48 @@ input[role='switch']:checked::before {
   margin-top: 8px;
   font-size: 12px;
 }
+/* The words of a source. */
+.source-card {
+  z-index: 100;
+  display: grid;
+  gap: 6px;
+}
+.source-card[data-pinned] {
+  pointer-events: auto;
+}
+.source-card > small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.source-card > small > :is(img, svg) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.source-card > strong {
+  font-weight: 600;
+}
+.source-card > q {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  overflow: hidden;
+}
+.source-card > em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--danger);
+}
+.source-card > a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 4px;
+  text-decoration: none;
+}
 .folio-properties {
   /* Not a margin: the editor would place everything below without it. */
   padding-bottom: 14px;

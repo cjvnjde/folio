@@ -1,8 +1,10 @@
 import type { EditorProps } from '../types'
 import { excerpt, plainText } from '../../markdown/plain'
+import { placeOf } from '../../markdown/quotes'
 import { resolve } from '../../vault/links'
 import { whileResting } from '../../ui/rest'
 import { keys } from '../../ui/shortcuts'
+import { sourceIcon } from '../parts/sourceIcon'
 
 export const openHint = `${keys('Mod-click')} to open`
 
@@ -30,8 +32,9 @@ export function noteHover(
       text.textContent = said
       return open(number, text, shown)
     }
-    const link = target.closest<HTMLElement>('[data-folio-link],[data-note-target]')
+    const link = target.closest<HTMLElement>('[data-folio-link],[data-note-target],[data-quote]')
     if (!link) return
+    if (link.dataset.quote) return cite(link, link.dataset.quote, shown)
     const { doc, entries, read } = props()
     const { folioLink, noteTarget, wiki, noteSource } = link.dataset
     const address = folioLink ?? noteTarget ?? ''
@@ -60,9 +63,35 @@ export function noteHover(
     open(link, content, shown)
   }
 
+  // The words of a page or note that the text relies on.
+  function cite(link: HTMLElement, quote: string, shown: AbortSignal) {
+    // They are above the actions of the link with the caret already.
+    if (host.closest('.cm-editor')?.querySelector('.folio-link-tools q')?.textContent === quote) return
+    const { doc, entries } = props()
+    const { folioLink, noteTarget, wiki, noteSource } = link.dataset
+    const address = folioLink ?? noteTarget ?? link.getAttribute('href')!
+    const [entry] = isLocalTarget(address)
+      ? resolve(address, wiki === 'true', noteSource ?? doc.path, entries)
+      : []
+    const from = document.createElement('small')
+    const page = /#page=\d+$/.exec(address)?.[0] ?? ''
+    from.append(sourceIcon(address), placeOf(entry ? entry.path + page : address))
+    const words = document.createElement('q')
+    words.textContent = quote
+    const content = document.createDocumentFragment()
+    content.append(from, words)
+    if (folioLink) {
+      const hint = document.createElement('small')
+      hint.textContent = openHint
+      content.append(hint)
+    }
+    open(link, content, shown)
+  }
+
   function open(from: HTMLElement, content: Node, shown: AbortSignal) {
     card.replaceChildren(content)
     card.classList.toggle('is-footnote', 'footnote' in from.dataset)
+    card.classList.toggle('source-card', 'quote' in from.dataset)
     document.body.append(card)
     shown.addEventListener('abort', () => card.remove(), { once: true })
     place(from)

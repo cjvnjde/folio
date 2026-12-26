@@ -2,13 +2,23 @@ package links
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
 func TestCitations(t *testing.T) {
-	got := Citations("A claim [Site](https://a.example/x?a=1&amp;b=2 \"It says \\\"yes\\\" &amp; no\"), [plain](https://b.example), `[code](x \"y\")`,\n\n- [Note](Folder/My%20note.md '1 | 2') and [third](<Other note.md> \"3\")\n\n![picture](a.png \"4\")")
-	want := []Citation{{"https://a.example/x?a=1&b=2", `It says "yes" & no`}, {"Folder/My%20note.md", "1 | 2"}, {"Other note.md", "3"}}
+	const text = "A claim [Site](https://a.example/x?a=1&amp;b=2 \"It says \\\"yes\\\" &amp; no\"), [plain](https://b.example), `[code](x \"y\")`,\n\n- [Note](Folder/My%20note.md '1 | 2') and [third](<Other note.md> \"3\")\n\n![picture](a.png \"4\")"
+	got := Citations(text)
+	plain := text
+	for i, c := range slices.Backward(got) {
+		plain = plain[:c.From] + plain[c.To:]
+		got[i].From, got[i].To = 0, 0
+	}
+	want := []Citation{{Target: "https://a.example/x?a=1&b=2", Quote: `It says "yes" & no`}, {Target: "Folder/My%20note.md", Quote: "1 | 2"}, {Target: "Other note.md", Quote: "3"}}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("%q", got)
+		t.Errorf("%+v", got)
+	}
+	if left := "A claim [Site](https://a.example/x?a=1&amp;b=2), [plain](https://b.example), `[code](x \"y\")`,\n\n- [Note](Folder/My%20note.md) and [third](<Other note.md>)\n\n![picture](a.png \"4\")"; plain != left {
+		t.Error(plain)
 	}
 }
