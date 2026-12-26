@@ -231,6 +231,29 @@ it('never builds on an edit that another tab has replaced', async () => {
   expect(late).toMatchObject({ parentOpId: 'third', baseText: undefined })
 })
 
+it('never builds on a version of a file that another tab has replaced', async () => {
+  const s = session('replaced-file')
+  const a = new Repository(),
+    b = new Repository()
+  await Promise.all([a.start(s), b.start(s)])
+  const version = (opId: string, parentOpId?: string) => ({
+    ...edit,
+    opId,
+    entityId: 'img',
+    kind: 'asset' as const,
+    path: 'a.excalidraw',
+    parentOpId,
+    file: { hash: `#${opId}`, size: 1 },
+  })
+  const first = await a.append(version('one'), new Blob(['1']))
+  // The other tab shows the first version, and its owner goes on from there.
+  const second = await a.append(version('two', 'one'), new Blob(['2']), first)
+  const theirs = await b.append(version('theirs', 'one'), new Blob(['3']))
+  expect((await a.snapshot()).pending).toEqual([second, theirs])
+  // The server never hears of the first one, and would reject whatever builds on it.
+  expect(theirs).toMatchObject({ parentOpId: undefined, baseRevision: 1 })
+})
+
 it.each([true, false])(
   'gives a new upload that stays here the hash that the server has for it (trusted device: %s)',
   async (trusted) => {

@@ -120,11 +120,11 @@ const start = ({ baseRevision, parentOpId, baseText }: Draft): Start => ({
   baseText,
 })
 
-/** What only this device knows about the edits of notes. It is no part of the operations. */
+/** What only this device knows about changes to notes and files. It is no part of the operations. */
 interface Edits {
-  /** The queued ones that were never sent. An older version of the app doesn't list its own. */
+  /** The queued edits that were never sent. An older version of the app doesn't list its own. */
   unsent: string[]
-  /** The last ones whose place a later edit took, with what they built on. */
+  /** The last edits and versions of files whose place a later one took, with what they built on. */
   replaced: { opId: string; by: string; on: Start; assisted?: boolean }[]
 }
 const noEdits = (): Edits => ({ unsent: [], replaced: [] })
@@ -140,9 +140,10 @@ function replaceable({ opId }: Draft, by: Draft, queue: Draft[], { unsent }: Edi
   return !!unseen && !queue.some((op) => op.parentOpId === opId)
 }
 
-// Another tab can have replaced the edit that a change builds on. The server will never
-// hear of that one. Another edit then builds on what came before both, so that they
-// merge. A comment goes to the text that is there now.
+// Another tab can have replaced the edit or version of a file that a change builds on. The
+// server will never hear of that one, and rejects what names it. Another edit or version
+// then builds on what came before both, so that they merge. A comment goes to the text
+// that is there now.
 function onto(draft: Draft, queue: Draft[], { replaced }: Edits): Draft {
   let lost = replaced.find(({ opId }) => opId === draft.parentOpId)
   if (!lost) return draft
@@ -161,10 +162,11 @@ function onto(draft: Draft, queue: Draft[], { replaced }: Edits): Draft {
 function place(draft: Draft, before: Queued | undefined, queue: Draft[], edits: Edits) {
   const old = before && replaceable(before, draft, queue, edits) ? before : undefined
   const op = old ? { ...draft, ...start(old) } : onto(draft, queue, edits)
-  if (op.kind !== 'edit') return { op, old, edits }
   const { baseRevision, parentOpId, assisted } = op
   const next: Edits = {
-    unsent: [...edits.unsent.filter((opId) => opId !== old?.opId), op.opId],
+    // A version of a file has its own mark for this, see `claim`.
+    unsent:
+      op.kind === 'edit' ? [...edits.unsent.filter((opId) => opId !== old?.opId), op.opId] : edits.unsent,
     replaced: old
       ? [
           ...edits.replaced.slice(-49),
@@ -256,7 +258,7 @@ export class Repository {
     const [deviceSequence] = await Promise.all([
       outbox.add(op),
       attachment && blobs.put(attachment, bytesKey(op)),
-      op.kind === 'edit' && known.put(edits, 'edits'),
+      (op.kind === 'edit' || old) && known.put(edits, 'edits'),
       old && outbox.delete(old.deviceSequence),
       old?.file && blobs.delete(bytesKey(old)),
       tx.done,
