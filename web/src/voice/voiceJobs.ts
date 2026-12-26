@@ -55,6 +55,10 @@ export interface Transcription {
 
 const jobsKey = 'voice-jobs'
 
+// How long a file is missing before it is gone. Another tab may have just made it, and one
+// that was asleep hears of its recordings before it hears of its files.
+const patience = 60_000
+
 /**
  * What still has to happen with the recordings in the vault: each gets its place in a note,
  * and then its words. Only one tab does that at a time, and all of them know how far it is.
@@ -71,6 +75,8 @@ export class VoiceJobs {
   private timer = 0
   // Files that were just made. The list of the vault has them a moment later.
   private made = new Map<string, Entry>()
+  /** Since when the file of a recording is not in the vault. */
+  private missing = new Map<string, number>()
   // Words that no note has a place for.
   private homeless = new Set<string>()
   private life?: AbortController
@@ -254,9 +260,13 @@ export class VoiceJobs {
       tried.add(job.asset)
       // The other files of the vault have to be here to know.
       if (!this.around.vault.loading && !this.file(job.asset)) {
-        await this.change((jobs) => jobs.filter(({ asset }) => asset !== job.asset))
+        const since = this.missing.get(job.asset) ?? Date.now()
+        this.missing.set(job.asset, since)
+        if (Date.now() - since < patience) later = true
+        else await this.change((jobs) => jobs.filter(({ asset }) => asset !== job.asset))
         continue
       }
+      this.missing.delete(job.asset)
       try {
         if (job.place) await this.addLink(job)
         if (job.wanted && !job.error && job.until !== Infinity) {

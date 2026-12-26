@@ -289,6 +289,43 @@ it.each(['the same tab', 'another tab'])(
   },
 )
 
+it('leaves a recording alone that another tab has just made', async () => {
+  const here = world()
+  // A tab in the background has not heard of the new file yet when it wakes up.
+  const asleep = new World(here.session)
+  asleep.vault.online = here.vault.online = false
+  const voice = here.open()
+  await record(voice)
+  voice.stop()
+  await until(() => expect(voice.transcription(here.asset)?.state).toBe('waiting'))
+  const other = asleep.open()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(other.transcription(here.asset)?.state).toBe('waiting')
+  here.vault.online = true
+  here.update(voice)
+  window.dispatchEvent(new Event('focus'))
+  await until(() => expect(here.text).toContain('Hello.'))
+})
+
+it('forgets a recording whose file is gone for good', async () => {
+  const here = world()
+  const voice = here.open()
+  speech.mockRejectedValue(new ApiError('The model is gone.', 502))
+  await record(voice)
+  voice.stop()
+  await until(() => expect(voice.transcription(here.asset)?.state).toBe('failed'))
+  await closed(voice)
+  const { asset } = here
+  running.splice(0).forEach((stop) => stop())
+  const later = new World(here.session).open()
+  await until(() => expect(later.transcription(asset)?.state).toBe('failed'))
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000)
+  window.dispatchEvent(new Event('focus'))
+  await until(() => expect(later.transcription(asset)).toBeUndefined())
+  now.mockRestore()
+})
+
 it('keeps the words until the note can take them', async () => {
   const here = world()
   const voice = here.open()
