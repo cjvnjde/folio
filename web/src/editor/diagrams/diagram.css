@@ -53,6 +53,11 @@
   overflow: clip;
   transition: height var(--smooth) var(--ease);
 }
+/* A box that is moved over the edge stays in view. */
+.diagram-stage.is-moving,
+.diagram-stage.is-moving > .react-flow {
+  overflow: visible !important;
+}
 .is-leaving > .diagram-stage {
   outline-color: transparent;
 }

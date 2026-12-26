@@ -129,7 +129,13 @@ function Stage({ editor }: { editor: DiagramEditor }) {
   // After a change everything is in view, with as little movement as possible.
   const settled = useRef({ picture, fits, big, ready: false })
   const settle = useEffectEvent(() => {
-    if (!editor.isDrawn || moving) return
+    if (!editor.isDrawn) return
+    // Until it is dropped, a box only gets more room below.
+    if (moving) {
+      const { y, height: tall } = picture.frame,
+        { zoom, y: top } = rf.getViewport()
+      return setHeight(Math.max(height, (y + tall) * zoom + top + EDGE))
+    }
     const last = settled.current
     settled.current = { picture, fits, big, ready: true }
     const area = boundsOf(picture)
@@ -299,6 +305,8 @@ function Stage({ editor }: { editor: DiagramEditor }) {
           zoomActivationKeyCode={null}
           panOnDrag={big}
           panOnScroll={big}
+          // In the note its edges are close to everything, and the boxes would run away.
+          autoPanOnNodeDrag={big}
           zoomOnPinch={big}
           zoomOnScroll={false}
           zoomOnDoubleClick={false}

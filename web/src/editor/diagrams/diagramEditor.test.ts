@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { openView } from '../text/presentation'
+import { settled } from '../testing/testNote'
 import { holdRenderer, hurry, openDiagram } from './testDiagram'
 
 vi.stubGlobal(
@@ -32,6 +33,8 @@ async function openWith(code: string, eol?: string) {
   }
 }
 
+const place = ({ style }: HTMLElement) => style.transform.match(/-?[\d.]+/g)!.map(Number)
+
 describe('an open flowchart', () => {
   it('shows a canvas, and leaves the code alone', async () => {
     const note = await openWith(chart)
@@ -45,6 +48,30 @@ describe('an open flowchart', () => {
     expect(note.isOpen()).toBe(false)
     expect(note.canvas()).toBeNull()
     expect(note.text()).toBe(before)
+  })
+
+  it('leaves a box where it is dropped, also below the canvas', async () => {
+    await openWith(chart)
+    const canvas = document.querySelector<HTMLElement>('.react-flow__viewport')!
+    const stage = document.querySelector<HTMLElement>('.diagram-stage')!
+    const box = () => document.querySelector<HTMLElement>('.react-flow__node[aria-label="Ask"]')!
+    const [x, y] = place(box()),
+      view = canvas.style.transform,
+      height = parseFloat(stage.style.height)
+    const mouse = async (type: string, clientY: number, target: Node = document) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: 100, clientY })
+      Object.defineProperty(event, 'view', { value: window })
+      target.dispatchEvent(event)
+      for (let i = 0; i < 4; i++) await settled()
+    }
+    await mouse('mousedown', 100, box())
+    for (const y of [120, 300, 500]) await mouse('mousemove', y)
+    // The others stay in their places, and there is room for this one.
+    expect(canvas.style.transform).toBe(view)
+    expect(parseFloat(stage.style.height)).toBeGreaterThan(height + 300)
+    await mouse('mouseup', 500)
+    const zoom = Number(/scale\((.*)\)/.exec(view)![1])
+    expect(place(box())).toEqual([x, y + 400 / zoom])
   })
 
   it('renames a box as one step to undo', async () => {
