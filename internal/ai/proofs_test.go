@@ -4,16 +4,19 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"folio/internal/tools"
+	"folio/internal/vault"
 )
 
 func TestTheWordsOfSourcesInNotesAreThere(t *testing.T) {
 	const (
-		right   = `[Slow ones](/Films/Slow%20ones.md "Stalker is very slow")`
-		wrong   = `[Slow ones](/Films/Slow%20ones.md "Stalker is very fast")`
-		better  = `[Slow ones](/Films/Slow%20ones.md "It lasts three hours")`
-		beside  = `[Slow ones](Slow%20ones.md "It lasts three hours")`
-		made    = `[Slow ones](/Films/Slow%20ones.md "Everybody loves this film")`
-		closed  = `[Site](http://127.0.0.1/a "Nobody can open this")`
+		right   = `[Slow ones](/Films/Slow%20ones.md "Stalker is a very slow film")`
+		wrong   = `[Slow ones](/Films/Slow%20ones.md "Stalker is a very fast film")`
+		better  = `[Slow ones](/Films/Slow%20ones.md "It lasts almost three long hours")`
+		beside  = `[Slow ones](Slow%20ones.md "It lasts almost three long hours")`
+		made    = `[Slow ones](/Films/Slow%20ones.md "Everybody really loves this old film")`
+		closed  = `[Site](http://127.0.0.1/a "Nobody can open this old page")`
 		moved   = `[Site](http://127.0.0.1/b "It was there last year")`
 		before  = `[Site](http://127.0.0.1/c "The owner wrote this one")`
 		dropped = `[Slow ones](/Films/Slow%20ones.md) and [Site](http://127.0.0.1/a).`
@@ -35,14 +38,14 @@ func TestTheWordsOfSourcesInNotesAreThere(t *testing.T) {
 		}
 	})
 	addNotes(t, store, map[string]string{
-		"Films/Slow ones.md": "**Stalker** is very slow. It lasts three hours.",
+		"Films/Slow ones.md": "**Stalker** is a very slow film. It lasts almost three long hours.",
 		"Films/Old.md":       "Words " + moved,
 	})
 	_, e := runEvents(t, mux, snapshot("cite", before+" one"))
 	if e.Error != "" || len(results) != 4 {
 		t.Fatalf("%d calls, %+v", len(results), e)
 	}
-	for i, want := range [][]string{nil, {"Stalker is very fast"}, nil, {"Everybody loves this film", "Nobody can open this"}} {
+	for i, want := range [][]string{nil, {"Stalker is a very fast film"}, nil, {"Everybody really loves this old film", "Nobody can open this old page"}} {
 		_, list, asks := strings.Cut(results[i], `"wordsNotFound":`)
 		if asks != (want != nil) || strings.Count(list, `"words":`) != len(want) {
 			t.Errorf("result %d: %s", i, results[i])
@@ -58,5 +61,58 @@ func TestTheWordsOfSourcesInNotesAreThere(t *testing.T) {
 	}
 	if text := patched(t, before+" one", e.Edits); text != before+" and "+dropped {
 		t.Error(text)
+	}
+}
+
+func TestTitlesOfTheOwnerStay(t *testing.T) {
+	const (
+		long  = "The best little shop in the whole town"
+		quote = "Everybody really loves this old film"
+	)
+	for name, tc := range map[string]struct{ before, after, want string }{
+		"another address":      {`[a](http://127.0.0.1/a "` + long + `")`, `[a](http://127.0.0.1/b "` + long + `")`, ""},
+		"the same words again": {`[a](http://127.0.0.1/a "` + long + `")`, `[a](http://127.0.0.1/a "` + long + `") [b](http://127.0.0.1/b "` + long + `")`, long},
+		"the name of a page":   {"one", `[a](http://127.0.0.1/a "Our shop, since 1950")`, ""},
+		"a quote":              {"one", `[a](http://127.0.0.1/a "` + quote + `")`, quote},
+		"without spaces":       {"one", `[a](http://127.0.0.1/a "睡眠は記憶を助ける")`, "睡眠は記憶を助ける"},
+	} {
+		d := newDraft(vault.Document{Entry: vault.Entry{Kind: vault.KindNote, Revision: 1}, Text: tc.before})
+		d.apply([]tools.Edit{tools.Difference(d.Text, tc.after)})
+		var got []string
+		for _, c := range addedSources(d) {
+			got = append(got, c.Quote)
+		}
+		if strings.Join(got, "|") != tc.want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	// What an older version has is no work of the assistant.
+	d := newDraft(vault.Document{Entry: vault.Entry{Kind: vault.KindNote, Revision: 2}, Text: "one"})
+	d.restored = []string{`[a](http://127.0.0.1/a "` + quote + `")`}
+	d.apply([]tools.Edit{tools.Difference("one", d.restored[0])})
+	if got := addedSources(d); len(got) != 0 {
+		t.Error(got)
+	}
+}
+
+// Links with a number have one title together, at the end of the note or in its middle.
+func TestLinksWithANumberLoseOneTitle(t *testing.T) {
+	const title = ` "Everybody really loves this old film"`
+	for _, rest := range []string{"", "\n\nThe owner wrote this paragraph, and it has to stay."} {
+		_, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+			if len(in.Messages) > 3 {
+				sendChunks(w, "Done.")
+				return
+			}
+			text := strings.NewReplacer(`"`, `\"`, "\n", `\n`).Replace("Loved [a][1] and [b][1].\n\n[1]: http://127.0.0.1/x" + title + rest)
+			sendTool(w, "1", "write_note", `{"id":"main","text":"`+text+`"}`)
+		})
+		_, e := runEvents(t, mux, snapshot("numbers", "one"+rest))
+		if e.Error != "" {
+			t.Fatalf("%+v", e)
+		}
+		if text := patched(t, "one"+rest, e.Edits); text != "Loved [a][1] and [b][1].\n\n[1]: http://127.0.0.1/x"+rest {
+			t.Errorf("%q", text)
+		}
 	}
 }

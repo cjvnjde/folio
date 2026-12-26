@@ -10,13 +10,14 @@ import (
 type Citation struct {
 	Target, Quote string
 	// Where the title is in the text, with its quotation marks and the space before
-	// them. Without it, a plain link is left.
+	// them. Without it, a plain link is left. Links with a number, such as [Nature][1],
+	// have one title together.
 	From, To int
 }
 
 // Citations are those of a text, in their order.
 func Citations(text string) []Citation {
-	if !strings.Contains(text, "](") {
+	if !strings.Contains(text, "](") && !strings.Contains(text, "]:") {
 		return nil
 	}
 	src := []byte(text)

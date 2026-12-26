@@ -335,7 +335,12 @@ func (r recorder) restoreVersion(e vault.Entry, ch *tools.Change) error {
 	if doc.Text == ch.Text {
 		return nil
 	}
-	return r.edit(e.ID, []tools.Edit{tools.Difference(doc.Text, ch.Text)})
+	if err := r.edit(e.ID, []tools.Edit{tools.Difference(doc.Text, ch.Text)}); err != nil {
+		return err
+	}
+	d := r.drafts[e.ID]
+	d.restored = append(d.restored, ch.Text)
+	return nil
 }
 
 func (c *changes) discuss(e vault.Entry, ch *tools.Change) error {

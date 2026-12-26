@@ -1,9 +1,11 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
+	"unicode"
 
 	"folio/internal/links"
 	"folio/internal/tools"
@@ -67,20 +69,54 @@ func (w *work) unproven(ctx context.Context, again bool) (lost []unproven) {
 	return lost
 }
 
-// addedSources are those that a note didn't have before the run.
+// addedSources are those that a note didn't have before the run. The title of the owner
+// for a link stays theirs, also with another address.
 func addedSources(d *draft) []links.Citation {
 	if d.Kind != vault.KindNote || d.Revision > 0 && d.Text == d.saved {
 		return nil
 	}
-	had := map[proof]bool{}
+	had, titles := map[proof]bool{}, map[string]int{}
+	before := d.restored
 	if d.Revision > 0 {
-		for _, c := range links.Citations(d.saved) {
+		before = append([]string{d.saved}, before...)
+	}
+	for _, text := range before {
+		for _, c := range links.Citations(text) {
 			had[proof{"", c.Target, c.Quote}] = true
+			titles[c.Quote]++
 		}
 	}
-	return slices.DeleteFunc(links.Citations(d.Text), func(c links.Citation) bool {
-		return c.To == 0 || had[proof{"", c.Target, c.Quote}]
+	added := slices.DeleteFunc(links.Citations(d.Text), func(c links.Citation) bool {
+		if had[proof{"", c.Target, c.Quote}] {
+			titles[c.Quote]--
+			return true
+		}
+		return c.To == 0 || !isQuote(c.Quote)
 	})
+	return slices.DeleteFunc(added, func(c links.Citation) bool {
+		titles[c.Quote]--
+		return titles[c.Quote] >= 0
+	})
+}
+
+// isQuote tells whether a title can be a quote. A short one is often only the name of the
+// page. The editor decides the same in quotes.ts, but knows the words of all languages, so
+// here a letter of one that has no spaces counts as a word.
+func isQuote(title string) bool {
+	words, inWord := 0, false
+	for _, r := range title {
+		switch {
+		case unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar):
+			words, inWord = words+1, false
+		case unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r):
+			if !inWord {
+				words, inWord = words+1, true
+			}
+		default:
+			inWord = false
+		}
+	}
+	return words >= 5
 }
 
 // inNotes tells whether a note of the owner has the same source with the same words. Then
@@ -126,6 +162,9 @@ func (w *work) dropUnproven(ctx context.Context) {
 	if ctx.Err() != nil {
 		return // Folio had no time to look for them.
 	}
+	// Links with a number, such as [Nature][1], share the title at the end of the note.
+	slices.SortStableFunc(lost, func(a, b unproven) int { return cmp.Or(cmp.Compare(a.note, b.note), a.From-b.From) })
+	lost = slices.CompactFunc(lost, func(a, b unproven) bool { return a.note == b.note && a.From == b.From })
 	// From the end, so that the places of the others stay right.
 	for _, one := range slices.Backward(lost) {
 		w.drafts[one.note].apply([]tools.Edit{{Span: tools.Span{From: one.From, To: one.To}}})

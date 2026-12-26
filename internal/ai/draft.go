@@ -17,6 +17,7 @@ type draft struct {
 	// The discussions that the run changed or moved to another passage, by ID.
 	discussed, moved map[string]bool
 	deleted          []vault.Thread
+	restored         []string // the older versions that it went back to
 }
 
 func newDraft(doc vault.Document) *draft {
