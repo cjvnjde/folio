@@ -197,7 +197,7 @@ func (g git) history(ctx context.Context, head string) ([]Commit, error) {
 	for row := range strings.SplitSeq(out, "\n") {
 		fields := strings.SplitN(row, "\x00", 3)
 		if len(fields) == 3 {
-			entries = append(entries, Commit{fields[0], fields[1], fields[2]})
+			entries = append(entries, Commit{fields[0], fields[1], strings.ToValidUTF8(fields[2], "\uFFFD")})
 		}
 	}
 	return entries, nil

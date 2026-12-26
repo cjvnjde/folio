@@ -14,6 +14,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"sync"
@@ -32,22 +33,24 @@ type Ack struct {
 
 // Write sends v as the JSON body of a response.
 func Write(w http.ResponseWriter, status int, v any) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		log.Print("answer: ", err)
+		status, body = http.StatusInternalServerError, []byte(`{"error":"Internal server error"}`)
+	}
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
 	h.Set("Cache-Control", "no-store")
 	if _, ok := w.(packing); ok {
 		h.Set("Vary", "Accept-Encoding")
-		if body, err := json.Marshal(v); err == nil && len(body) >= worthPacking {
+		if len(body) >= worthPacking {
 			body = pack(body)
 			h.Set("Content-Encoding", "gzip")
 			h.Set("Content-Length", strconv.Itoa(len(body)))
-			w.WriteHeader(status)
-			_, _ = w.Write(body)
-			return
 		}
 	}
 	w.WriteHeader(status)
-	_ = json.MarshalWrite(w, v)
+	_, _ = w.Write(body)
 }
 
 // Packing lets Write compress its answer with gzip, for a browser that can read

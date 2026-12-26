@@ -3,6 +3,7 @@ package backup
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -43,5 +44,20 @@ func TestIncompleteRepositoryNeverUsesTheEnclosingOne(t *testing.T) {
 				t.Fatal("no checkpoint in the vault's own repository")
 			}
 		})
+	}
+}
+
+// Some programs write a message as it is, in an encoding that they don't name.
+func TestSubjectInAnotherEncodingCanBeShown(t *testing.T) {
+	g := git{dir: t.TempDir()}
+	run(t, g, "init", "-q", "--template=", "-b", "main")
+	raw := "tree " + run(t, g, "write-tree") + "\nauthor A <a@example.org> 1 +0000\ncommitter A <a@example.org> 1 +0000\n\nEntw\xfcrfe\n"
+	head, err := g.run(t.Context(), strings.NewReader(raw), "hash-object", "-t", "commit", "-w", "--stdin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commits, err := g.history(t.Context(), head)
+	if err != nil || len(commits) != 1 || commits[0].Subject != "Entw\uFFFDrfe" {
+		t.Fatalf("%q, %v", commits, err)
 	}
 }
