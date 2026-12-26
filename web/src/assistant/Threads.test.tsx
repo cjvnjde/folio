@@ -27,18 +27,19 @@ function Panel({
   options,
   active,
   select,
+  floating = false,
 }: {
   book: Book
   doc: Document
   options: AssistantProps
   active: string | null
   select: (thread: Thread | null) => void
+  floating?: boolean
 }) {
   const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
   return (
     <Threads
-      {...{ book, doc, options, active, select, page }}
-      floating={false}
+      {...{ book, doc, options, active, select, page, floating }}
       comment={vi.fn()}
       reattach={vi.fn()}
       close={vi.fn()}
@@ -169,6 +170,33 @@ it('tells in the row what the assistant does, and why there is no answer', async
   expect(preview()).toBe('Thinking')
   await act(async () => book.set(doc.id, { pending: undefined, errors: { t: 'No connection' } }))
   expect(preview()).toBe('No connection')
+})
+
+it('keeps a comment in its place while the assistant replaces the passage', async () => {
+  const { doc, options, book, editor } = workspace()
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 600))
+  Object.assign(editor, { coordsAt: () => new DOMRect(0, 120, 80, 20) })
+  const user = message('user', 'Say it in French')
+  const thread = saved({ messages: [user] })
+  const props = { book, options, select: vi.fn(), floating: true }
+  const { host, update } = await render(<Panel {...props} doc={{ ...doc, threads: [thread] }} active="t" />)
+  const pending = { user, ai: true, controller: new AbortController(), threadId: 't' }
+  await act(async () => book.set(doc.id, { pending }))
+  const card = host.querySelector<HTMLElement>('.ai-card')!
+  const input = host.querySelector('textarea')
+  expect(card.style.top).toBe('120px')
+
+  // The note changes first. The comment gets its new passage after that.
+  Object.assign(editor, { coordsAt: () => null })
+  const between = { ...doc, text: 'bonjour world', threads: [{ ...thread, status: 'detached' as const }] }
+  for (const active of ['t', null]) {
+    await update(<Panel {...props} doc={between} active={active} />)
+    expect(host.querySelector('.ai-card')).toBe(card)
+    expect([card.style.top, card.style.visibility]).toEqual(['120px', ''])
+    expect(card.textContent).not.toContain('Unattached')
+    if (active) expect(host.querySelector('textarea')).toBe(input)
+  }
+  vi.restoreAllMocks()
 })
 
 it('says when a comment was written, and asks before it deletes a thread', async () => {

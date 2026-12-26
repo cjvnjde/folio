@@ -40,11 +40,13 @@ export function Threads({
     setQuery('')
     setSearching(!searching)
   }
+  const answered = page.pending?.threadId
   const threads = useMemo(() => {
     const items = (doc.threads ?? []).filter(
       (thread) =>
         thread.status === 'open' ||
         thread.id === active ||
+        thread.id === answered ||
         (!floating && (needle || thread.status === 'detached')),
     )
     for (const draft of drafts) {
@@ -59,7 +61,7 @@ export function Threads({
           page.drafts.inputs[thread.id]?.text.toLowerCase().includes(needle),
       )
       .sort((a, b) => a.from - b.from || a.to - b.to)
-  }, [doc.threads, drafts, floating, active, needle, page.drafts.inputs])
+  }, [doc.threads, drafts, floating, active, answered, needle, page.drafts.inputs])
 
   useLayoutEffect(() => {
     if (active && !floating) {

@@ -25,7 +25,10 @@ export function useStackedCards(
       const shown = thread.status === 'open' && thread.from <= length
       const y = shown ? editor.current?.coordsAt(thread.from)?.top : undefined
       const element = margin.children[index] as HTMLElement
-      return { element, y: y === undefined ? undefined : y - top, height: element.offsetHeight }
+      // Without its passage a card stays where it is. It can get a new one in a moment.
+      const old = thread.status === 'detached' ? parseFloat(element.style.top) : NaN
+      const place = y === undefined ? old : y - top
+      return { element, y: Number.isNaN(place) ? undefined : place, height: element.offsetHeight }
     })
     const selected = threads.findIndex((t) => t.id === active)
     for (const [index, place] of stackCards(cards, selected, height).entries()) {
