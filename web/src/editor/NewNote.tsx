@@ -33,11 +33,15 @@ export function NewNote({
       onBlur={(event) => !event.currentTarget.value.trim() && setOpen(false)}
       onKeyDown={async (event) => {
         const { currentTarget: field, key } = event
-        if (key === 'Escape') setOpen(false)
-        else if (key !== 'Enter' || event.nativeEvent.isComposing || !field.value.trim()) return
-        else if (await add(field.value)) field.value = ''
+        const name = field.value
+        const isEnter = key === 'Enter' && !event.nativeEvent.isComposing && !!name.trim()
+        if (!isEnter && key !== 'Escape') return
         event.preventDefault()
         event.stopPropagation()
+        if (!isEnter) return setOpen(false)
+        // It is free for the next name at once, so that a second Enter makes no second note.
+        field.value = ''
+        if (!(await add(name)) && !field.value) field.value = name
       }}
     />
   )
