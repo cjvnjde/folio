@@ -45,11 +45,37 @@ const wikiMarkup: TokenizerAndRendererExtension = {
     `<a data-wiki data-note="${literal(target).replaceAll('"', '&quot;')}">${literal(text)}</a>`,
 }
 
+// The end of an answer that is still being written can be a link without its end:
+// "[Name", "[Name](address" or '[Name](address "words of the source'. An address with
+// spaces or a closing bracket too many can't become one any more.
+const unfinishedName = /(?:[^[\]()\n]|\([^[\]()\n]*(?:\)|$))*/
+const unfinishedAddress = /(?:<[^<>\n]*>?|(?:[^\s()<]|\([^\s()]*(?:\)|$))*)/
+const unfinishedTitle = /(?:\s+(?:"(?:\\.|[^"\\])*\\?(?:"\s*)?)?)?/
+const unfinishedLink = new RegExp(
+  `^!?\\[(${unfinishedName.source})(?:\\]\\(${unfinishedAddress.source}${unfinishedTitle.source})?$`,
+)
+const unfinishedWiki = /^!?\[\[([^[\]\n|]*)(?:\|([^[\]\n]*))?\]?$/
+
+/** Shows only the name of such a link, as the finished one does. */
+const unfinishedMarkup: TokenizerAndRendererExtension = {
+  name: 'unfinished',
+  level: 'inline',
+  start: (src) => src.search(/!?\[/),
+  tokenizer(src) {
+    const wiki = unfinishedWiki.exec(src)
+    const name = wiki ? wiki[2] || wiki[1] : unfinishedLink.exec(src)?.[1]
+    if (name !== undefined) return { type: 'unfinished', raw: src, tokens: this.lexer.inlineTokens(name) }
+  },
+  renderer({ tokens = [] }) {
+    return this.parser.parseInline(tokens)
+  },
+}
+
 // Partial replies are display-only. Never fetch images, follow links or
 // instantiate an interactive preview while a tool call can still replace text.
 const partialMarkdown = new Marked({
   gfm: true,
-  extensions: [wikiMarkup],
+  extensions: [wikiMarkup, unfinishedMarkup],
   renderer: {
     html: () => '',
     image: ({ text }) => literal(text),
