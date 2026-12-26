@@ -2,6 +2,26 @@
 
 **Saved on device** means the browser has queued the change. **Synced** means this client completed an exchange with the server and has no pending work. Hover over the sidebar cloud to check the status. Touch screens show it in words beside the cloud, and screen readers hear when the device goes offline and is synced again. It highlights pending changes and shows their count while they cannot sync, such as offline. Neither state means a Git checkpoint exists, a remote push succeeded or another device has connected. The server decides the shared version. A browser never runs Git.
 
+## Where it is in the code
+
+The browser's part is in [web/src/sync](../web/src/sync/), and the rest of the app only knows the `Vault` of `types.ts`. A change goes through these files from top to bottom:
+
+| File | What it does |
+| --- | --- |
+| `client.ts` | Ties all parts together, runs one pass of the exchange and holds what the page shows. Start reading here. |
+| `openNote.ts`, `openAsset.ts`, `changes.ts` | Where changes come from: the note on the page, the open canvas or text file, and everything else, such as a move or an upload. |
+| `localCopy.ts` | The vault as this page has it, and one order for all local work. Every change goes through its `append`. |
+| `storage.ts` | Reads and writes IndexedDB: the outbox, the catalog, cached notes and bytes. It decides whether a change takes the place of an unsent one. `device.ts` removes what an earlier sign-in left. |
+| `model.ts` | Rules without storage or requests: how waiting changes look on top of what the server had, and where comments go when the text changes. |
+| `scheduler.ts`, `inTurn.ts` | When a pass runs and when it is tried again, and that only one tab at a time does it. |
+| `exchange.ts`, `push.ts` | One pass: compare with the server, and send the outbox with what happens after a rejection. |
+| `offlineCopy.ts` | Downloads what is missing on a trusted device, beside the passes. |
+| `health.ts` | What went wrong, and the one line about it in the sidebar. |
+| `queries.ts`, `localIndex.ts`, `wordSearch.ts` | Search, tags and backlinks, from the server and from the notes on this device. The `*.cases.json` files are tests that the Go server has to pass too. |
+| `testing.ts` | A server in memory for the tests of this folder. |
+
+On the server, [internal/server/sync.go](../internal/server/sync.go) takes the operations and [internal/vault](../internal/vault/) applies them. The comment at the top of its `store.go` follows a change through the files.
+
 ## Before going offline
 
 1. Use **Keep me signed in** (the default) on a private profile. Uncheck it on a shared machine: that tab holds private drafts and upload bytes only in memory, and signing in this way removes what an earlier sign-in kept on the device. If some of that never reached the server, the sign-in is refused. Sign in with the box checked to send it, then sign out.
