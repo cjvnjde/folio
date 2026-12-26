@@ -24,6 +24,15 @@ describe('readNumbers', () => {
     expect(readNumbers(['3 hours', '1 hour'])).toMatchObject({ values: [3, 1], after: '' })
   })
 
+  it('takes no letter of a unit for a size', () => {
+    expect(readNumbers(['12km', '7.5km'])).toMatchObject({ values: [12, 7.5], after: 'km' })
+    expect(readNumbers(['50kr', '', '1200kr'])).toMatchObject({ values: [50, null, 1200], after: 'kr' })
+    expect(readNumbers(['5Monate', '12Monate'])).toMatchObject({ values: [5, 12], after: 'Monate' })
+    // Where the sizes differ, they count.
+    expect(readNumbers(['900kB', '1.2MB'])).toMatchObject({ values: [900000, 1200000], after: 'B' })
+    expect(readNumbers(['1.5M €', '2M €'])).toMatchObject({ values: [1500000, 2000000], after: ' €' })
+  })
+
   it('finds out how a column writes its decimals', () => {
     expect(values('1,200', '3,400,000')).toEqual([1200, 3400000])
     expect(values('1.200,50', '1.200', '3')).toEqual([1200.5, 1200, 3])

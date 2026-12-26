@@ -91,6 +91,13 @@ export function readNumbers(texts: string[]): Numbers | undefined {
   const found = parts.filter((part) => part !== undefined)
   const filled = texts.filter(Boolean).length
   if (!found.length || found.length * 2 < filled) return
+  // All of “12km” and “7km” have the same unit, so its first letter is no size, as in “50kr”.
+  const units = new Set(found.map(({ size = '', after = '' }) => size + after))
+  if (units.size === 1 && /^\S/.test(found[0].after ?? ''))
+    for (const part of found) {
+      part.after = [...units][0]
+      part.size = ''
+    }
   const point = pointOf(found.map(({ number }) => number))
   let digits = 0
   const values = parts.map((part) => {
