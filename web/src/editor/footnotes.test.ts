@@ -136,6 +136,16 @@ describe('the box of a footnote', () => {
     expect(box()).toBeNull()
     expect(text()).toBe('A[^1] b\n\n[^1]: one\n    2')
   })
+  it('saves before the app handles Back or the end of the page', async () => {
+    for (const event of ['popstate', 'pagehide']) {
+      const { add, text } = await open('A word‸ b')
+      await add()
+      box()!.value = 'new'
+      window.dispatchEvent(new Event(event))
+      expect(text()).toBe('A word[^1] b\n\n[^1]: new')
+    }
+  })
+
   it('keeps what is written while the note changes elsewhere', async () => {
     const { add, press, sync, text } = await open('A word‸ b')
     await add()

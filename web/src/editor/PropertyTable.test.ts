@@ -48,6 +48,16 @@ describe('the properties of a note', () => {
     expect(text()).toBe('---\nstatus: "waiting"\nowner: you\n---\nBody')
   })
 
+  it('are saved before the app handles Back or the end of the page', async () => {
+    const { text } = await openNote('---\nstatus: open\n---\nBody')
+    await type(part(0, 'value'), 'waiting')
+    window.dispatchEvent(new Event('popstate'))
+    expect(text()).toBe('---\nstatus: "waiting"\n---\nBody')
+    await type(part(0, 'value'), 'closed')
+    window.dispatchEvent(new Event('pagehide'))
+    expect(text()).toBe('---\nstatus: "closed"\n---\nBody')
+  })
+
   it('let an empty property become a date before the day is chosen', async () => {
     const note = '---\ndue:\n---\nBody'
     const { text } = await openNote(note)

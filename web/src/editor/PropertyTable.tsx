@@ -21,6 +21,7 @@ import { useOtherProperties, withValue } from './otherProperties'
 import { blankRow, fits, mergeRows, rowsFor } from './propertyRows'
 import { errorMessage } from '../lib/errors'
 import { readStored, store } from '../lib/storage'
+import { onLeave } from './leaving'
 import { render, unmount } from './reactWidget'
 
 type Header = ReturnType<typeof properties>
@@ -147,11 +148,17 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     const input = recall(view) ?? (draft && '[data-part="name"]')
     if (input) box.current?.querySelector<HTMLElement>(input)?.focus()
   })
+  const saveTyped = useEffectEvent(() => commit())
   useEffect(() => {
     focusInput()
     const resize = new ResizeObserver(() => view.requestMeasure())
     resize.observe(box.current!)
-    return () => resize.disconnect()
+    const left = new AbortController()
+    onLeave(() => box.current?.contains(document.activeElement) && saveTyped(), left.signal)
+    return () => {
+      resize.disconnect()
+      left.abort()
+    }
   }, [view])
   function commit(next = rows) {
     setError(save(view, next))

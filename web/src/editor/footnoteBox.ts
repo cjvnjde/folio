@@ -8,6 +8,7 @@ import { hiddenAt, pastPrefix } from './edges'
 import { leaveEquation } from './equation'
 import { addFootnote, changeFootnote, newLabel, readFootnote, type Place } from './footnotes'
 import { FootnoteNumber } from './inlineWidgets'
+import { onLeave } from './leaving'
 import { lineMarkers } from './lists'
 import { formatting } from './presentation'
 import { treeTo } from './syntax'
@@ -96,6 +97,9 @@ function openBox(view: EditorView, at: Box['at'], isNew: boolean) {
       queueMicrotask(() => {
         if (dom.isConnected && document.hasFocus() && document.activeElement !== input) close(true, false)
       })
+    // Out of sight it stays open: someone may be looking for what to write.
+    const left = new AbortController()
+    onLeave(() => close(true, false), left.signal, false)
     return {
       dom,
       offset: { x: 0, y: 5 },
@@ -107,6 +111,7 @@ function openBox(view: EditorView, at: Box['at'], isNew: boolean) {
           input.setSelectionRange(before.length, before.length)
         })
       },
+      destroy: () => left.abort(),
     }
   }
   view.dispatch({

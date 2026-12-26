@@ -2,6 +2,7 @@ import { isolateHistory } from '@codemirror/commands'
 import type { ChangeSet, EditorState, Text } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { patience } from './compile'
+import { onLeave } from './leaving'
 import { Places } from './places'
 import { treeTo } from './syntax'
 import {
@@ -97,14 +98,7 @@ export class TableSessions {
   private events = new AbortController()
 
   constructor(private view: EditorView) {
-    // The app saves the note or opens another one in the same events.
-    const first = { capture: true, signal: this.events.signal }
-    for (const type of ['beforeunload', 'pagehide', 'popstate'])
-      window.addEventListener(type, this.save, first)
-    const hide = () => {
-      if (document.hidden) this.save()
-    }
-    document.addEventListener('visibilitychange', hide, first)
+    onLeave(this.save, this.events.signal)
   }
 
   /** The grid shows an input for a cell, and keeps `target` up to date with it. */
