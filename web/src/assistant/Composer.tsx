@@ -17,6 +17,7 @@ import { OwnChatHeader } from './OwnChatHeader'
 import type { Surface } from './types'
 import { useFollowLog } from './useFollowLog'
 import { useReferencePreview } from './useReferencePreview'
+import { useVersionPlace } from './useVersionPlace'
 import { shownChat } from './versions'
 
 interface Props extends Surface {
@@ -81,6 +82,7 @@ export function Composer(props: Props) {
   }, [docked])
   const shown = open ? (docked ? 'side:' : 'inline:') + (page.conversationId ?? id) : null
   useFollowLog(log, shown, pending, version, options.tasks.list)
+  const keepPlace = useVersionPlace(log, version)
 
   // A dialog is above the whole page, and what was open is there again after it.
   function internal(target: EventTarget | null) {
@@ -130,11 +132,16 @@ export function Composer(props: Props) {
     const { messages } = version!
     const after = messages[messages.indexOf(message) - 1]?.id ?? ''
     void book.again(id, message, text, after)
+    // The button that was pressed goes away.
+    focusWithoutKeyboard(input.current)
   }
   const free = !page.pending && !unavailable(options)
   const actions: ChatActions = {
     versions: version?.versions ?? new Map(),
-    show: (question) => book.showVersion(id, page.conversationId!, question),
+    show: (question, arrow) => {
+      keepPlace(arrow)
+      book.showVersion(id, page.conversationId!, question)
+    },
     again: free ? (answer) => resend(version!.messages[version!.messages.indexOf(answer) - 1]) : undefined,
     change: free ? resend : undefined,
     editing: page.editing,

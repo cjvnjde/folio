@@ -454,7 +454,7 @@ it('has the icons and the arrows between versions under a message', async () => 
   const press = (tools: Element, name: string) =>
     act(async () => tools.querySelector<HTMLElement>(`[aria-label="${name}"]`)!.click())
   await press(question, 'Previous version')
-  expect(actions.show).toHaveBeenCalledWith('p')
+  expect(actions.show).toHaveBeenCalledWith('p', expect.anything())
   await press(answer, 'Copy')
   expect(writeText).toHaveBeenCalledWith('**Three.**')
   await press(answer, 'Try again')

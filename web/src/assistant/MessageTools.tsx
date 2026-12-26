@@ -10,8 +10,8 @@ import type { Versions } from './versions'
 /** What can be done with the messages of a chat. */
 export interface ChatActions {
   versions: Map<string, Versions>
-  /** Shows the version of the chat that ends with this question. */
-  show: (question: string) => void
+  /** Shows the version of the chat that ends with this question, for a click on this arrow. */
+  show: (question: string, arrow: HTMLElement) => void
   /** Answers the question before this answer once more. Not while an answer is on its way. */
   again?: (answer: ChatMessage) => void
   /** Sends a question with another text. */
@@ -64,7 +64,7 @@ export function MessageTools({
             aria-label="Previous version"
             title="Previous version"
             disabled={!versions.at}
-            onClick={() => show(versions.ends[versions.at - 1])}
+            onClick={(event) => show(versions.ends[versions.at - 1], event.currentTarget)}
           >
             <ChevronLeft size={15} />
           </button>
@@ -73,7 +73,7 @@ export function MessageTools({
             aria-label="Next version"
             title="Next version"
             disabled={versions.at === versions.ends.length - 1}
-            onClick={() => show(versions.ends[versions.at + 1])}
+            onClick={(event) => show(versions.ends[versions.at + 1], event.currentTarget)}
           >
             <ChevronRight size={15} />
           </button>

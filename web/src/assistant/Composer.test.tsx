@@ -109,3 +109,74 @@ it('closes when the focus moves to the note', async () => {
   await act(async () => editor.focus())
   expect(host.querySelector('iframe')).toBeNull()
 })
+
+/** A chat with 200 pixels of room and 100 for each message. The second question has two versions. */
+async function versions() {
+  const { doc, options, book } = workspace()
+  const turn = (name: string, after: string) => [
+    { id: `q${name}`, author: 'user' as const, text: `Question ${name}`, at: '', after },
+    { id: `a${name}`, author: 'ai' as const, text: `Answer ${name}`, at: '' },
+  ]
+  const messages = [
+    ...turn('1', ''),
+    ...turn('2', 'a1'),
+    ...turn('3', 'a2'),
+    ...turn('4', 'a3'),
+    ...turn('new', 'a1'),
+  ]
+  book.set(doc.id, { conversationId: 'c', conversations: [{ id: 'c', messages }] })
+  const again = vi.spyOn(book, 'again').mockResolvedValue(undefined)
+  const input = createRef<HTMLElement>()
+  const height = (el: Element) => el.querySelectorAll(':scope > .ai-message').length * 100
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+    return height(this)
+  })
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const log = this.closest('.ai-log')
+    const at = log ? [...log.children].indexOf(this.closest('.ai-message')!) : 0
+    return new DOMRect(0, at * 100 - (log?.scrollTop ?? 0), 100, 100)
+  })
+  onTestFinished(() => void vi.restoreAllMocks())
+  function Chat() {
+    const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
+    return (
+      <Composer
+        {...{ book, page, doc, options, input }}
+        insertPassage={createRef()}
+        expanded
+        expand={vi.fn()}
+        close={vi.fn()}
+      />
+    )
+  }
+  const { host } = await render(<Chat />)
+  await act(async () => input.current!.focus())
+  const arrows = () => host.querySelector<HTMLElement>('.ai-versions')!
+  const press = (name: string) =>
+    act(async () => host.querySelector<HTMLElement>(`[aria-label="${name}"]`)!.click())
+  return { host, input, arrows, press, again }
+}
+
+it('shows another version of a message in the same place, and keeps the focus on its arrows', async () => {
+  const { host, arrows, press } = await versions()
+  const top = () => arrows().getBoundingClientRect().top
+  const before = top()
+  await press('Previous version')
+  expect(host.textContent).toContain('Answer 4')
+  expect(top()).toBe(before)
+  expect(document.activeElement).toBe(host.querySelector('[aria-label="Next version"]'))
+  await press('Next version')
+  expect(host.textContent).toContain('Answer new')
+  expect(top()).toBe(before)
+  expect(document.activeElement).toBe(host.querySelector('[aria-label="Previous version"]'))
+})
+
+it('goes back to the prompt when a question is answered again', async () => {
+  const { host, input, press, again } = await versions()
+  const button = [...host.querySelectorAll<HTMLElement>('[aria-label="Try again"]')].at(-1)!
+  button.focus()
+  await press('Try again')
+  expect(again).toHaveBeenCalled()
+  expect(document.activeElement).toBe(input.current)
+})
