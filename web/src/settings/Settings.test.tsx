@@ -14,6 +14,9 @@ vi.mock('../api', async (original) => ({
   putMemory: vi.fn(async (id: string, line: object) => ({ id, ...line, at: new Date().toISOString() })),
   deleteMemory: vi.fn(async () => {}),
 }))
+vi.mock('../spelling/readDictionary', () => ({
+  readDictionary: async () => ({ name: 'Finnish', files: { rules: '', words: '' } }),
+}))
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true
 }
@@ -117,6 +120,22 @@ it('opens where an update waits', async () => {
 it('opens at the area that a message leads to', async () => {
   await open({ deployed: 'v2', start: 'AI' })
   expect(page.querySelector('.dialog-body h2')!.textContent).toBe('AI')
+})
+
+it('adds the language of a new dictionary to those that are chosen by then', async () => {
+  let added!: () => void
+  const add = () => new Promise((resolve) => (added = () => resolve({ id: 'fi', name: 'Finnish' })))
+  const dictionaries = { watch: () => () => {}, list: [], add } as unknown as OwnDictionaries
+  const update = vi.fn()
+  const chosen = (...spellingLanguages: string[]) => ({ ...values, spellingLanguages })
+  const shown = await open({ start: 'Editor', dictionaries, update, values: chosen('en', 'en-gb') })
+  const files = $<HTMLInputElement>('[type=file]')
+  Object.defineProperty(files, 'files', { value: [new File([], 'fi.dic')] })
+  await act(async () => void files.dispatchEvent(new Event('change', { bubbles: true })))
+  await click('Add')
+  await shown.update(<Settings {...shown.props} values={chosen('en-gb')} />)
+  await act(async () => added())
+  expect(update).toHaveBeenCalledExactlyOnceWith({ spellingLanguages: ['en-gb', 'fi'] })
 })
 
 it('says what works without asking, and can bring the questions back', async () => {

@@ -15,6 +15,7 @@ import { release } from '../lib/release'
 import { Select, SelectSeveral } from '../ui/Select'
 import { useTouch } from '../ui/typing'
 import { useMediaQuery } from '../ui/useMediaQuery'
+import { useStableCallback } from '../ui/useStableCallback'
 import { day } from '../vault/dates'
 import { languages, languagesToCheck } from '../spelling/dictionaries'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
@@ -88,6 +89,10 @@ function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: 
   const touch = useTouch()
   const own = useSyncExternalStore(dictionaries.watch, () => dictionaries.list) ?? []
   const spellingLanguages = languagesToCheck(values.spellingLanguages, own)
+  // The upload takes a while, and the choice can change meanwhile.
+  const check = useStableCallback((id: string) =>
+    update({ spellingLanguages: [...new Set([...spellingLanguages, id])] }),
+  )
   return (
     <>
       <label>
@@ -134,13 +139,7 @@ function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: 
         Underline words that may be wrong.
         {!touch && spellingLanguages.length > 0 && ' Right-click one to correct it.'}
       </small>
-      {values.spelling && !touch && (
-        <Dictionaries
-          own={dictionaries}
-          list={own}
-          onAdded={(id) => update({ spellingLanguages: [...new Set([...spellingLanguages, id])] })}
-        />
-      )}
+      {values.spelling && !touch && <Dictionaries own={dictionaries} list={own} onAdded={check} />}
     </>
   )
 }
