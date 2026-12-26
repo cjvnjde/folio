@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -83,6 +84,9 @@ func (idx *Index) spelling(source, id, old string, wiki, hideExt bool) string {
 	return ""
 }
 
+// Markdown reads "&amp;" in a destination as "&", also when a file is called that.
+var entity = regexp.MustCompile(`^&#?[0-9A-Za-z]+;`)
+
 // Reuse the original bytes of unchanged path components (including escapes
 // and percent-encoding case). Fragments, queries and aliases lie outside span.
 func (s span) encode(raw, old, name string) string {
@@ -113,12 +117,14 @@ func (s span) encode(raw, old, name string) string {
 	var b strings.Builder
 	b.Grow(prefix + len(name) + len(raw) - suffix)
 	b.WriteString(raw[:prefix])
-	for _, r := range name {
+	for i, r := range name {
 		switch {
 		case r == '/':
 			b.WriteRune(r)
 		case s.html && r == '&':
 			b.WriteString("&amp;")
+		case !s.wiki && r == '&' && entity.MatchString(name[i:]):
+			b.WriteString("%26") // PathEscape leaves it
 		case !s.wiki && escaped && (r == '(' || r == ')'):
 			b.WriteByte('\\')
 			b.WriteRune(r)

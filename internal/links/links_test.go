@@ -127,6 +127,20 @@ func TestEscapedFilenameSurvivesDirectoryChanges(t *testing.T) {
 	}
 }
 
+func TestFilenameThatReadsLikeAnEntity(t *testing.T) {
+	before := map[string]string{"a": "a.md"}
+	after := map[string]string{"a": "Q&amp;A & R&D.md"}
+	input := `[](a.md) [](<a.md>) [[a]] <a href="a.md">a</a>`
+	want := `[](Q%26amp;A%20&%20R&D.md) [](<Q%26amp;A & R&D.md>) [[Q&amp;A & R&D]] <a href="Q&amp;amp;A%20&amp;%20R&amp;D.md">a</a>`
+	got := rewrite(input, "X.md", "X.md", before, after)
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if refs := references(got, "X.md", after); len(refs) != 4 {
+		t.Errorf("not all links lead to the file: %+v", refs)
+	}
+}
+
 func TestEncodingAndNestedLinks(t *testing.T) {
 	before := map[string]string{"p": "Images/é.png", "n": "N(1).md"}
 	after := map[string]string{"p": "Archive/é.png", "n": "Next(2).md"}
