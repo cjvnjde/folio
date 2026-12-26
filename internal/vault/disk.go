@@ -376,6 +376,11 @@ func (s *Store) applyDisk(b *batch) error {
 		}
 	}
 	for _, d := range b.Disk {
+		if d.After == directory {
+			if err := s.renameLeft(b, d.Path); err != nil {
+				return err
+			}
+		}
 		if d.After != "" {
 			if err := s.writeNew(d); err != nil {
 				return err
@@ -383,6 +388,34 @@ func (s *Store) applyDisk(b *batch) error {
 		}
 	}
 	return nil
+}
+
+// renameLeft gives a folder that stayed the name of the new one that takes its place,
+// on a disk where names that differ only in case are the same. The next scan would
+// otherwise find the old name, and take it for another folder.
+func (s *Store) renameLeft(b *batch, p string) error {
+	old := s.left[s.key(p)]
+	b.left = slices.DeleteFunc(b.left, func(left string) bool {
+		if s.key(left) != s.key(p) {
+			return false
+		}
+		old = left
+		return true
+	})
+	// The folders around it have their new names by now.
+	if old == "" || path.Base(old) == path.Base(p) {
+		return nil
+	}
+	old = path.Join(path.Dir(p), path.Base(old))
+	if now, err := token(s.root, old); err != nil || now != directory {
+		return err
+	}
+	if err := s.root.Rename(old, p); errors.Is(err, fs.ErrExist) {
+		return nil // not the same folder after all
+	} else if err != nil {
+		return err
+	}
+	return syncDir(s.root, path.Dir(p))
 }
 
 // removeOld removes what a change replaces. Stays tells of a folder that is still

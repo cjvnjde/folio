@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -53,6 +54,49 @@ func TestRenameThatOnlyChangesCase(t *testing.T) {
 	if err != nil || len(names) != 1 || names[0].Name() != "Plan.md" {
 		t.Fatalf("%v %v", names, err)
 	}
+}
+
+// A folder with files that Folio doesn't track stays on disk, so a new spelling has to
+// get to the folder that is there.
+func TestCaseOfAFolderThatStaysOnDisk(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	if !s.ignoreCase {
+		t.Skip("this disk tells names in another case apart")
+	}
+	create(t, s, "n", "work/plan.md", "text")
+	write(t, dir, "work/.gitkeep", "")
+	folder := s.items["n"].Parent
+	// One that is in the trash already, and must not come back.
+	createFolder(t, s, "inner", "work/inner")
+	write(t, dir, "work/inner/.gitkeep", "")
+	apply(t, s, op("inner", "trash", "A", 9, 1))
+	expect := func(path string) {
+		t.Helper()
+		create(t, s, newID(), "Later.md", "") // looks at the disk first
+		if e, _ := s.Lookup(folder); e.Path != path || e.Deleted {
+			t.Fatalf("the folder should be at %s: %+v", path, e)
+		}
+		names, err := os.ReadDir(filepath.Join(dir, "vault"))
+		if err != nil || !slices.ContainsFunc(names, func(f os.DirEntry) bool { return f.Name() == path }) {
+			t.Fatalf("no folder %s on disk: %v %v", path, names, err)
+		}
+	}
+	rename := op(folder, "move", "A", 10, 1)
+	rename.Path = "Work"
+	apply(t, s, rename)
+	expect("Work")
+	if got := livePaths(s); !strings.HasSuffix(got, " Work/plan.md") || strings.Contains(got, "inner") {
+		t.Fatalf("lost the note, or found a folder of the trash: %s", got)
+	}
+
+	// The folder goes to the trash, and another one takes its place on disk.
+	apply(t, s, op(folder, "trash", "A", 11, 2))
+	folder = "again"
+	createFolder(t, s, folder, "WORK")
+	expect("WORK")
+	createFolder(t, s, "inner-again", "WORK/inner")
+	expect("WORK")
 }
 
 func TestNamesThatDifferOnlyInTheirAccents(t *testing.T) {

@@ -64,9 +64,10 @@ func (s *Store) withoutLeft(files map[string]diskFile) (stays map[string]bool) {
 			folders[h.Path] = true
 		}
 	}
+	// By key: a folder around one can have got its name in another case since.
 	empty := map[string]bool{}
-	for _, p := range s.left {
-		if f := files[p]; f.kind == KindFolder && !f.absent && !folders[p] {
+	for p, f := range files {
+		if f.kind == KindFolder && !f.absent && !folders[p] && s.isLeft(p) {
 			empty[p] = true
 		}
 	}
