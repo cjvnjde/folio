@@ -219,8 +219,8 @@ func (p alexPaper) paper() Paper {
 	add := func(address string) {
 		if number, ok := strings.CutPrefix(workID(address), "arxiv:"); ok {
 			address = "https://arxiv.org/pdf/" + number
-		} else if page, _ := pmcAddress(address); page != "" {
-			address = page
+		} else if entry, ok := pubMedAddress(address); ok {
+			address = entry.page
 		}
 		if address != "" && len(out.Free) < shownCopies && !slices.Contains(out.Free, address) {
 			out.Free = append(out.Free, address)

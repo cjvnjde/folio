@@ -192,8 +192,8 @@ func TestWaitingForATurnEndsWithTheRun(t *testing.T) {
 			_, err := c.Web.crossrefPapers(ctx, papersArgs{Query: "slow films"})
 			return err
 		}},
-		"PubMed Central": {c.Web.pubMedTurn, func(ctx context.Context) error {
-			_, err := c.Web.fetchPMC(ctx, "https://pmc.ncbi.nlm.nih.gov/articles/PMC1/", "1")
+		"PubMed": {c.Web.pubMedTurn, func(ctx context.Context) error {
+			_, err := c.Web.fetchPubMed(ctx, pubMedEntry{db: "pubmed", number: "1"})
 			return err
 		}},
 	} {

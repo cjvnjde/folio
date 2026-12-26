@@ -3,69 +3,18 @@ package tools
 import (
 	"bytes"
 	"cmp"
-	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"html"
 	"io"
-	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 )
 
-// PubMed Central has millions of papers for free, and turns programs away from its
-// pages. For them it has an interface of its own, with the text as XML in the format
-// of journals (JATS).
+// Papers of PubMed Central come as XML in the format of journals (JATS): pubmed.go.
 
-const pubMed = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
-
-var (
-	pmcPage = regexp.MustCompile(`(?i)^https?://(?:(?:www\.)?ncbi\.nlm\.nih\.gov/pmc|pmc\.ncbi\.nlm\.nih\.gov|(?:www\.)?europepmc\.org)/articles?/(?:pmc/)?(?:pmc)?(\d+)`)
-
-	errOnlyBrowser = problem("source_unavailable", "The site lets only a person with a browser read this. Try another copy or another source.")
-)
-
-// pmcAddress is the page of a paper there, for any address of it.
-func pmcAddress(address string) (page, number string) {
-	m := pmcPage.FindStringSubmatch(address)
-	if m == nil {
-		return "", ""
-	}
-	return "https://pmc.ncbi.nlm.nih.gov/articles/PMC" + m[1] + "/", m[1]
-}
-
-// fetchPMC gets the text of a paper.
-func (a *WebAccess) fetchPMC(ctx context.Context, page, number string) (source, error) {
-	// It allows three requests in a second.
-	if err := a.pubMedTurn.take(ctx); err != nil {
-		return source{}, err
-	}
-	a.pubMedTurn.pass(a.pause / 2)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.pubMed+"/efetch.fcgi?db=pmc&id="+number, nil)
-	if err != nil {
-		return source{}, err
-	}
-	req.Header.Set("User-Agent", userAgent)
-	res, err := a.search.Do(req)
-	if err != nil {
-		return source{}, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return source{}, fmt.Errorf("PubMed Central answered with %d", res.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, 2*maxPage))
-	if err != nil {
-		return source{}, err
-	}
-	out := source{url: page}
-	if out.webPage, err = readArticle(body); err != nil {
-		return source{}, err
-	}
-	return out, nil
-}
+var errOnlyBrowser = problem("source_unavailable", "The site lets only a person with a browser read this. Try another copy or another source.")
 
 // What is in an article beside its text.
 var aroundArticle = []string{

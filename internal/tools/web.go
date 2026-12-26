@@ -380,14 +380,15 @@ var forPeople = regexp.MustCompile(`(?i)^(just a moment|checking your browser|ma
 
 // fetch gets a page and puts its text on the shelf.
 func (a *WebAccess) fetch(ctx context.Context, address string) (source, error) {
-	if at, number := pmcAddress(address); number != "" {
-		page, err := a.fetchPMC(ctx, at, number)
+	if entry, ok := pubMedAddress(address); ok {
+		page, err := a.fetchPubMed(ctx, entry)
 		if err == nil {
 			return a.keep(address, page), nil
 		}
 		if _, ok := AsProblem(err); ok {
 			return source{}, err
 		}
+		address = entry.page // The data of the interface is no source for a person.
 	}
 	page, err := a.load(ctx, address)
 	if errors.Is(err, errLost) && ctx.Err() == nil {
