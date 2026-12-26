@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -273,8 +274,13 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 			return errHistory
 		}
 	}
-	if tx.Commit() != nil || s.made(w) != nil {
+	if tx.Commit() != nil {
 		return errHistory
+	}
+	// The answer is there now, and nobody would make its changes if the run failed here.
+	// The owner can turn on a task themselves.
+	if err := s.made(w); err != nil {
+		log.Printf("scheduled tasks: %v", err)
 	}
 	return nil
 }

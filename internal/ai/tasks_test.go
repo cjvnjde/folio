@@ -939,6 +939,23 @@ func TestAChangeInTheChatDoesNotContinueAPausedTask(t *testing.T) {
 	}
 }
 
+// The answer is saved by then. Without its task being on, the owner still has a switch,
+// but an answer that counts as failed would keep its changes back.
+func TestAnAnswerCountsWithoutItsTaskBeingOn(t *testing.T) {
+	s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		args, _ := json.Marshal(map[string]string{"path": taskNote, "text": taskText, "finalReply": "It runs every morning."})
+		sendTool(w, "1", "create_note", string(args))
+	})
+	s.takeTimeout = 0
+	if _, err := s.db.Exec(`CREATE TRIGGER full BEFORE INSERT ON ai_tasks_made BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, final := runEvents(t, mux, snapshot("make", "one two")); final.Error != "" || final.Reply == "" {
+		t.Fatalf("%+v", final)
+	}
+	eventually(t, "the change was not made", func() bool { return textOf(t, store, taskNote) == taskText })
+}
+
 func TestTheChatPreparesATask(t *testing.T) {
 	round := 0
 	s, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
