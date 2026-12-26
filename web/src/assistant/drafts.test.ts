@@ -21,7 +21,7 @@ it('reads drafts from before prompts and pages could hold several passages', () 
   })
 })
 
-it('keeps the passages of a prompt that is written while a stored one loads', () => {
+it('keeps the texts and passages of a prompt that is written while a stored one loads', () => {
   const passages = [{ id: 1, from: 0, to: 3, quote: 'one' }]
   const stored = {
     prompt: { text: 'Shorten @selection:1', passages, model: 'fast' },
@@ -35,7 +35,11 @@ it('keeps the passages of a prompt that is written while a stored one loads', ()
     'Why\nnow?',
   )
   const quoting = { text: 'Explain @selection:1', passages: [{ id: 1, from: 4, to: 7, quote: 'two' }] }
-  expect(joinDrafts(stored, { ...untouched, prompt: quoting }).prompt).toEqual(quoting)
+  expect(joinDrafts(stored, { ...untouched, prompt: quoting }).prompt).toEqual({
+    text: 'Shorten @selection:1\nExplain @selection:2',
+    passages: [...passages, { ...quoting.passages[0], id: 2 }],
+    model: 'fast',
+  })
 })
 
 it('makes one message of two that wait, in which every selection keeps its meaning', () => {

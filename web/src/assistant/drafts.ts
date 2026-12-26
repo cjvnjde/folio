@@ -54,29 +54,29 @@ export function readDrafts({ prompt, queue = [], place, inputs, unsaved, comment
   return { prompt: current, queue, place, inputs, comments: comments ?? (unsaved ? [unsaved] : []) }
 }
 
-const joinText = (stored = '', written: string) => [stored, written].filter(Boolean).join('\n')
+const joinText = (stored = '', written = '') => [stored, written].filter(Boolean).join('\n')
 
-function joinPrompts(stored: PromptDraft, written: PromptDraft): PromptDraft {
-  // The numbers of its passages could already have another meaning in the stored one.
-  if (written.passages?.length) return written
-  return {
-    ...stored,
-    ...written,
-    text: joinText(stored.text, written.text),
-    passages: stored.passages,
-  }
-}
-
-/** Makes one message of two that wait. The model is the one chosen last. */
-export function joinWaiting(first: Waiting, second: Waiting): Waiting {
+// The passages of two messages in one. Both can have a first one, so those of the second get new numbers.
+function joinPassages(first: PromptDraft, second: PromptDraft) {
   let { text } = second
   let { passages } = first
-  // Both can have a first passage. From the end, so that the places before stay right.
+  // From the end, so that the places before stay right.
   for (const mention of passageMentions(text, second.passages).toReversed()) {
     const added = addPassage(passages, mention.passage)
     passages = added.passages
     text = text.slice(0, mention.from) + passageLabel(added.passage.id) + text.slice(mention.to)
   }
+  return { text, passages }
+}
+
+function joinPrompts(stored: PromptDraft, written: PromptDraft): PromptDraft {
+  const { text, passages } = joinPassages(stored, written)
+  return { ...stored, ...written, text: joinText(stored.text, text), passages }
+}
+
+/** Makes one message of two that wait. The model is the one chosen last. */
+export function joinWaiting(first: Waiting, second: Waiting): Waiting {
+  const { text, passages } = joinPassages(first, second)
   const { model, reasoningEffort } = second
   return { ...first, text: `${first.text.trimEnd()}\n\n${text}`, passages, model, reasoningEffort }
 }
