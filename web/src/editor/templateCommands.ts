@@ -31,15 +31,16 @@ export function templateCommands(props: () => EditorProps): TemplateCommands {
       const { entries, doc } = props()
       return templates(entries).filter((entry) => entry.id !== doc.id)
     },
-    async insert(view, entry, from, to) {
+    async insert(view, entry, typed) {
       const { doc, read } = props()
-      const typed = view.state.sliceDoc(from, to)
+      const command = typed && view.state.sliceDoc(typed.from, typed.to)
       try {
         const text = await readTemplate(entry, doc.path, read)
         // The note was closed or edited while the template was read.
-        if (!view.dom.isConnected || view.state.sliceDoc(from, to) !== typed) return
+        if (!view.dom.isConnected || (typed && view.state.sliceDoc(typed.from, typed.to) !== command)) return
+        const end = view.state.doc.length
         const title = pageTitle(props().pageTitle())
-        view.dispatch(templateEdit(view.state, text, { title }, { from, to }))
+        view.dispatch(templateEdit(view.state, text, { title }, typed ?? { from: end, to: end }))
         view.focus()
       } catch (error) {
         props().onError(errorMessage(error))

@@ -127,13 +127,7 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
       {!keepsBlanks(doc.path) &&
         emptyPage(doc.text) &&
         createPortal(
-          <TemplateOffer
-            props={props}
-            pick={(entry) => {
-              const end = view().state.doc.length
-              templates.insert(view(), entry, end, end)
-            }}
-          />,
+          <TemplateOffer props={props} pick={(entry) => void templates.insert(view(), entry)} />,
           offer,
         )}
       {picture &&

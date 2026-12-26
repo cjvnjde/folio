@@ -17,6 +17,7 @@ import { calloutCommands, insertCommands, textBlocks, type Block } from './block
 import { calloutStyle, calloutTitleAt, isCalloutType, setCalloutType, type CalloutType } from './callouts'
 import { currentBlock, formatSelection, type TextBlock } from './format'
 import { formatting } from './presentation'
+import type { Span } from './textChanges'
 
 type Action = TextBlock | BlockKind
 
@@ -48,7 +49,8 @@ const sections = {
 // Notes that can be added to this one, in place of the command between two positions.
 export interface TemplateCommands {
   list: () => Entry[]
-  insert: (view: EditorView, entry: Entry, from: number, to: number) => void
+  /** In place of the command that was typed for it, or at the end of the note. */
+  insert: (view: EditorView, entry: Entry, typed?: Span) => Promise<void>
   preview: (entry: Entry) => Exclude<Completion['info'], string | undefined>
 }
 // How well a query names a command: whole-word prefixes of the name rank
@@ -174,7 +176,7 @@ export function slashCommands(
           section: section('Templates'),
           apply(view, _, from, to) {
             closeCompletion(view)
-            templates!.insert(view, entry, from, to)
+            void templates!.insert(view, entry, { from, to })
           },
           info: templates!.preview(entry),
           icon: 'template',

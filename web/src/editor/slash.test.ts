@@ -146,7 +146,7 @@ describe('slash commands', () => {
       const source = slashCommands(
         () => {},
         () => true,
-        { list, insert: () => {}, preview: () => () => null },
+        { list, insert: async () => {}, preview: () => () => null },
       )
       return source(new CompletionContext(current, current.selection.main.head, false))?.options.map(
         (o) => o.label,
