@@ -180,6 +180,9 @@ func TestTheLastStepAsksForAnAnswer(t *testing.T) {
 		if strings.Contains(last, "lastStep") != (calls == 4) {
 			t.Errorf("call %d: %s", calls, last)
 		}
+		if (in.Choice == "none") != (calls == 4) || len(in.Tools) == 0 {
+			t.Errorf("call %d: %q with %d tools", calls, in.Choice, len(in.Tools))
+		}
 		if calls == 4 {
 			sendChunks(w, "This is what I found so far.")
 			return
@@ -197,25 +200,25 @@ func TestTheOldestPicturesMakeRoom(t *testing.T) {
 	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		data, _ := io.ReadAll(r.Body)
-		seen := bytes.Count(data, []byte("data:application/pdf"))
-		if calls++; calls <= 4 {
+		seen := bytes.Count(data, []byte("data:image/png"))
+		if calls++; calls <= 11 {
 			if seen != calls-1 {
-				t.Errorf("call %d has %d files", calls, seen)
+				t.Errorf("call %d has %d pictures", calls, seen)
 			}
-			sendTool(w, fmt.Sprint(calls), "read_asset", fmt.Sprintf(`{"id":"%d.pdf"}`, calls))
+			sendTool(w, fmt.Sprint(calls), "read_asset", fmt.Sprintf(`{"id":"%d.png"}`, calls))
 			return
 		}
-		if seen != 3 || bytes.Count(data, []byte("Not shown any more")) != 1 {
-			t.Errorf("has %d files", seen)
+		if seen != 10 || bytes.Count(data, []byte("Not shown any more")) != 1 {
+			t.Errorf("has %d pictures", seen)
 		}
 		sendChunks(w, "Done.")
 	})
-	pdf := make([]byte, 6<<20)
-	copy(pdf, "%PDF-1.7\n")
-	for i := range 4 {
-		addAsset(t, store, fmt.Sprint("pdf-", i), fmt.Sprintf("%d.pdf", i+1), pdf)
+	picture := make([]byte, 2<<20)
+	copy(picture, "\x89PNG\r\n\x1a\n")
+	for i := range 11 {
+		addAsset(t, store, fmt.Sprint("picture-", i), fmt.Sprintf("%d.png", i+1), picture)
 	}
-	if _, e := runEvents(t, mux, snapshot("pictures", "one two")); e.Error != "" || e.Reply != "Done." || calls != 5 {
+	if _, e := runEvents(t, mux, snapshot("pictures", "one two")); e.Error != "" || e.Reply != "Done." || calls != 12 {
 		t.Errorf("%d calls: %+v", calls, e)
 	}
 }
@@ -245,7 +248,7 @@ func TestResearchOnTheWeb(t *testing.T) {
 			sendChunks(w, "[Story](https://source.example/story)")
 		}
 	})
-	s.web = tools.NewWebAccess(search.URL, "")
+	s.web = tools.NewWebAccess(tools.WebConfig{SearchURL: search.URL})
 	if _, done := runEvents(t, mux, snapshot("research", "one two")); done.Error != "" || done.Reply != "[Story](https://source.example/story)" {
 		t.Fatal(done)
 	}

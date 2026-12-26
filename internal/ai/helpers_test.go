@@ -278,7 +278,7 @@ func TestTheWebIsReadSideBySide(t *testing.T) {
 	}))
 	defer search.Close()
 	s, _, _ := fixture(t, nil)
-	s.web = tools.NewWebAccess(search.URL, "")
+	s.web = tools.NewWebAccess(tools.WebConfig{SearchURL: search.URL})
 	w := prepared(t, s, snapshot("pages", "one two"))
 	calls := []toolCall{toolCallOf("1", "web_search", `{"query":"a"}`), toolCallOf("2", "list", `{}`), toolCallOf("3", "web_search", `{"query":"b"}`)}
 	if _, err := w.addResults(t.Context(), completion{ToolCalls: calls}); err != nil {

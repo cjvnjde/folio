@@ -32,7 +32,7 @@ func TestAQuoteIsOnThePage(t *testing.T) {
 
 func TestPagesAreKept(t *testing.T) {
 	version, asked := "one", 0
-	a := NewWebAccess("", "")
+	a := NewWebAccess(WebConfig{})
 	a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 		asked++
 		res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html"}}, Request: r}
@@ -55,26 +55,26 @@ func TestPagesAreKept(t *testing.T) {
 	if err != nil || !strings.Contains(second["text"].(string), "one and") || asked != 1 {
 		t.Errorf("asked %d times: %.40s %v", asked, second["text"], err)
 	}
-	if title, found, err := a.Quoted(t.Context(), "https://a.example/#part", "one and more"); title != "Page" || !found || err != nil || asked != 1 {
-		t.Error(title, found, err, asked)
+	if got, err := a.Quoted(t.Context(), "https://a.example/#part", "one and more"); got.Title != "Page" || !got.Found || err != nil || asked != 1 {
+		t.Error(got, err)
 	}
-	if _, found, err := a.Quoted(t.Context(), "https://a.example/", "two and more"); found || err != nil {
-		t.Error(found, err)
+	if got, err := a.Quoted(t.Context(), "https://a.example/", "two and more"); got.Found || err != nil {
+		t.Error(got, err)
 	}
 	// From the start, it is the page of now.
 	if again, _ := openPage(t, a, "https://a.example/", 0); !strings.Contains(again["text"].(string), "two and") {
 		t.Error("an old page")
 	}
 	// A page that nobody read is read for the quote.
-	if _, found, err := a.Quoted(t.Context(), "https://a.example/new", "two and more"); !found || err != nil {
-		t.Error(found, err)
+	if got, err := a.Quoted(t.Context(), "https://a.example/new", "two and more"); !got.Found || err != nil {
+		t.Error(got, err)
 	}
 	a.remember([]WebResult{{Title: "Closed", URL: "https://a.example/closed", Content: "Only the excerpt"}})
-	if title, found, err := a.Quoted(t.Context(), "https://a.example/closed", "the excerpt"); title != "Closed" || !found || err != nil {
-		t.Error(title, found, err)
+	if got, err := a.Quoted(t.Context(), "https://a.example/closed", "the excerpt"); got.Title != "Closed" || !got.Found || err != nil {
+		t.Error(got, err)
 	}
-	if title, _, err := a.Quoted(t.Context(), "https://a.example/closed", "something else"); title != "Closed" || err == nil {
-		t.Error(title, err)
+	if got, err := a.Quoted(t.Context(), "https://a.example/closed", "something else"); got.Title != "Closed" || err == nil {
+		t.Error(got, err)
 	}
 }
 
@@ -96,7 +96,7 @@ func TestTheShelfHasAnEnd(t *testing.T) {
 
 func TestIconOfASite(t *testing.T) {
 	const png = "\x89PNG\x0D\x0A\x1A\x0A icon"
-	a := NewWebAccess("", "")
+	a := NewWebAccess(WebConfig{})
 	a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 		body := "<svg onload='no()'>"
 		switch r.URL.Path {
@@ -119,7 +119,7 @@ func TestIconOfASite(t *testing.T) {
 }
 
 func TestSearchOfTheCaller(t *testing.T) {
-	a := NewWebAccess(NoSearch, "key")
+	a := NewWebAccess(WebConfig{SearchURL: NoSearch, SearchKey: "key"})
 	if a.SearchEnabled() {
 		t.Error("the search is not off")
 	}

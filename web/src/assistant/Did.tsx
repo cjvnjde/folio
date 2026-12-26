@@ -4,6 +4,7 @@ import {
   FileText,
   Globe,
   ImageIcon,
+  ListChecks,
   Pencil,
   Plug,
   Search,
@@ -12,6 +13,7 @@ import {
 import type { ReactNode } from 'react'
 import type { Activity, ActivityKind, Entry, ProposedEdit, ServerCall } from '../api'
 import { Changes } from './Edits'
+import { Plan } from './Plan'
 
 const icons: Record<ActivityKind, LucideIcon> = {
   search: Search,
@@ -21,6 +23,7 @@ const icons: Record<ActivityKind, LucideIcon> = {
   server: Plug,
   picture: ImageIcon,
   helper: Bot,
+  plan: ListChecks,
 }
 const outcomes: Partial<Record<ServerCall['status'], string>> = {
   declined: 'Not allowed',
@@ -75,6 +78,12 @@ function Helper({ item, entries }: { item: Activity; entries: Entry[] }) {
 function Item({ item, entries, edits }: { item: Activity; entries: Entry[]; edits?: ProposedEdit[] }) {
   const { kind, text, query, url, path, server } = item
   if (kind === 'helper') return <Helper item={item} entries={entries} />
+  if (kind === 'plan')
+    return (
+      <li>
+        <Plan steps={item.steps} />
+      </li>
+    )
   const Icon = icons[kind]
   const file = path && entries.find((entry) => !entry.deleted && entry.path === path)
   const note = server ? outcomes[server.status] : item.note

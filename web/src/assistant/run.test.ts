@@ -11,6 +11,7 @@ import {
   stopRun,
   type Activity,
   type RunEvent,
+  type StepStatus,
 } from '../api'
 import type { Question } from './Permission'
 import { left } from '../lib/left'
@@ -158,6 +159,23 @@ it('goes on when the server started again', async () => {
   expect(startRun).toHaveBeenCalledOnce()
   expect(stopRun).not.toHaveBeenCalled()
 }, 9000)
+
+it('shows the newest plan before everything else', async () => {
+  const { done, send, last } = await started()
+  const plan = (status: StepStatus) => ({
+    kind: 'plan' as const,
+    text: 'Plan',
+    steps: [{ step: 'Find films', status }],
+  })
+  const read = { kind: 'read' as const, text: 'Read', path: 'A.md' }
+  send({ did: read })
+  send({ did: plan('in_progress') })
+  send({ did: plan('completed') })
+  send({ progress: 'Reading…' })
+  expect(last()).toMatchObject({ activity: [plan('completed'), read] })
+  send({ done: true })
+  await done
+})
 
 it('gives nothing when the run ended meanwhile, and the server no longer knows it', async () => {
   const { done, streams, refuse } = await started()

@@ -3,7 +3,6 @@ package ai
 import (
 	"errors"
 	"net/http"
-	"path"
 	"strings"
 
 	"folio/internal/links"
@@ -28,7 +27,7 @@ func (w *work) listCanvases() {
 	}
 }
 
-// A view is a picture or PDF in the conversation, which a tool returned.
+// A view is a picture in the conversation, which a tool returned.
 type view struct {
 	path string
 	size int
@@ -39,13 +38,9 @@ type view struct {
 func (w *work) show(media []tools.Media) {
 	for _, m := range media {
 		w.hide(m.Path, "(There is a newer picture below.)")
-		part := imagePart(m.Type, m.Data)
-		if m.Type == "application/pdf" {
-			part = filePart(path.Base(m.Path), m.Type, m.Data)
-		}
 		w.mediaBytes += len(m.Data)
 		w.toolHistory = append(w.toolHistory, message{
-			Role: "user", view: &view{m.Path, len(m.Data)}, Content: []contentPart{textPart(m.Path + ":"), part},
+			Role: "user", view: &view{m.Path, len(m.Data)}, Content: []contentPart{textPart(m.Path + ":"), imagePart(m.Type, m.Data)},
 		})
 	}
 }
@@ -75,10 +70,10 @@ func (w *work) refusedPictures(err error) bool {
 	if !ok || status.code < 400 || status.code >= 500 || status.code == http.StatusUnauthorized || status.code == http.StatusPaymentRequired || passes(err) {
 		return false
 	}
-	return w.unsee("you can't see pictures or files.")
+	return w.unsee("you can't see pictures.")
 }
 
-// unsee takes away the pictures and PDFs of the tools and shows no more of them.
+// unsee takes away the pictures of the tools and shows no more of them.
 func (w *work) unsee(reason string) bool {
 	if !w.hide("", "(Not shown, because "+reason+")") {
 		return false

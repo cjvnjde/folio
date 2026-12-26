@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"path"
@@ -10,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"folio/internal/links"
+	"folio/internal/pdf"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -99,9 +101,16 @@ func (w *work) loadAsset(name string, data []byte, excerpt int) error {
 		w.in.Images = append(w.in.Images, name)
 		w.mediaBytes += len(data)
 	case "application/pdf":
-		w.media = append(w.media, filePart(path.Base(name), mime, data))
-		w.in.PDFs = append(w.in.PDFs, name)
-		w.mediaBytes += len(data)
+		// The reader has a time limit of its own.
+		text, err := tools.TextOfPDF(context.Background(), w.pdfs, data)
+		if problem, ok := tools.AsProblem(err); ok {
+			// The question can be about more than this file.
+			w.in.Omissions = append(w.in.Omissions, name+" was left out: "+problem.Message)
+			return nil
+		} else if err != nil {
+			return err
+		}
+		w.include(name, text, excerpt)
 	default:
 		if !tools.TextFile(name, mime) || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 			return errContext
@@ -120,7 +129,7 @@ func (w *work) include(name, text string, budget int) {
 	}
 }
 
-// The most that one picture or PDF has when the provider gets it.
+// The most that one picture has when the provider gets it, and a text file.
 const maxMedia = 2 << 20
 
 // readAsset returns a file as the provider gets it: a smaller copy of a large
@@ -134,7 +143,12 @@ func readAsset(docs tools.Files, entry vault.Entry) ([]byte, error) {
 	if current.Hash != entry.Hash {
 		return nil, errSnapshot
 	}
-	if entry.Size > maxMedia {
+	limit := int64(maxMedia)
+	if strings.EqualFold(path.Ext(entry.Path), ".pdf") {
+		// Its text is much shorter.
+		limit = pdf.MaxBytes
+	}
+	if entry.Size > limit {
 		head := make([]byte, 512)
 		if _, err := io.ReadFull(f, head); err != nil || !tools.IsPicture(http.DetectContentType(head)) {
 			return nil, errContext
@@ -145,8 +159,8 @@ func readAsset(docs tools.Files, entry vault.Entry) ([]byte, error) {
 		}
 		return data, nil
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxMedia+1))
-	if err != nil || len(data) > maxMedia {
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || int64(len(data)) > limit {
 		return nil, errContext
 	}
 	return data, nil

@@ -5,12 +5,14 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"time"
 
 	"folio/internal/links"
 	"folio/internal/tools"
+	"folio/internal/vault"
 )
 
 // The assistant writes a source as a link right behind what it says, with the exact
@@ -51,17 +53,16 @@ func (s *Service) sources(ctx context.Context, w *work, answer string) []Source 
 		one := &list[i]
 		*one = Source{URL: cited[i].Target, Quote: cited[i].Quote, Check: SourceCheckUnread}
 		if siteOf(one.URL) == "" {
-			w.checkNote(one)
+			w.checkFile(ctx, one)
 			continue
 		}
 		wait.Go(func() {
 			defer survive("AI source", func() {})
 			places <- struct{}{}
 			defer func() { <-places }()
-			title, found, err := w.web.Quoted(ctx, one.URL, one.Quote)
-			one.Title = title
-			if err == nil {
-				one.Check = checked(found)
+			quote, err := w.web.Quoted(ctx, one.URL, one.Quote)
+			if one.Title = quote.Title; err == nil {
+				one.Check, one.Page = checked(quote.Found), quote.Page
 			}
 		})
 	}
@@ -77,20 +78,36 @@ func checked(found bool) SourceCheck {
 	return SourceCheckMissing
 }
 
-// checkNote looks for the quote in a note, as it is with the changes of the run.
-func (w *work) checkNote(one *Source) {
+// checkFile looks for the quote in a note, as it is with the changes of the run, or in
+// a PDF.
+func (w *work) checkFile(ctx context.Context, one *Source) {
 	at, _, _ := strings.Cut(one.URL, "#")
 	if name, err := url.PathUnescape(at); err == nil {
 		at = name
 	}
 	c := tools.Call{Files: w.staged, Note: w.DocumentID}
-	doc, err := c.Find(tools.Target{Ref: strings.TrimPrefix(at, "/"), State: tools.NoteInPlace})
+	find := func(state tools.State) (doc vault.Document, err error) {
+		if doc, err = c.Find(tools.Target{Ref: strings.TrimPrefix(at, "/"), State: state}); err != nil {
+			doc, err = c.Find(tools.Target{Ref: at, State: state})
+		}
+		return doc, err
+	}
+	if !strings.EqualFold(path.Ext(at), ".pdf") {
+		if doc, err := find(tools.NoteInPlace); err == nil {
+			one.Title, one.Check = strings.TrimSuffix(doc.Path, ".md"), checked(tools.Says(doc.Text, one.Quote))
+		}
+		return
+	}
+	doc, err := find(tools.InPlace)
 	if err != nil {
-		if doc, err = c.Find(tools.Target{Ref: at, State: tools.NoteInPlace}); err != nil {
-			return
+		return
+	}
+	one.Title = doc.Path
+	if data, err := readAsset(w.staged, doc.Entry); err == nil {
+		if quote, err := tools.QuotedInPDF(ctx, w.pdfs, data, one.Quote); err == nil {
+			one.Check, one.Page = checked(quote.Found), quote.Page
 		}
 	}
-	one.Title, one.Check = strings.TrimSuffix(doc.Path, ".md"), checked(tools.Says(doc.Text, one.Quote))
 }
 
 // siteOf is the name of the site of a web address, or empty for another link.

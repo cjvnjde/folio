@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Source } from '../api'
 import { Messages } from './Messages'
 import { atWords } from './sources'
-import { note, workspace } from './testing'
+import { file, note, workspace } from './testing'
 import { render } from './testingDom'
 
 const answer =
@@ -20,9 +20,11 @@ const sources: Source[] = [
   { url: 'Films/Slow%20ones.md', quote: 'Stalker is slow', check: 'missing', title: 'Films/Slow ones' },
 ]
 
+const scan = file('Films/Scan.pdf', { id: 'scan', kind: 'asset' })
+
 async function show(text: string, sources?: Source[]) {
   const doc = note('hello')
-  const { options } = workspace(doc, [doc, { ...note(''), id: 'films', path: 'Films/Slow ones.md' }])
+  const { options } = workspace(doc, [doc, { ...note(''), id: 'films', path: 'Films/Slow ones.md' }, scan])
   const items = [{ id: 'a', author: 'ai' as const, text, sources, at: '' }]
   return render(<Messages chat {...{ doc, options, items }} />)
 }
@@ -58,6 +60,20 @@ it('makes labels of cited pages and notes', async () => {
   expect(card()!.textContent).toBe(
     'Films/Slow onesStalker is slowThese words are not there. Check this source yourself.',
   )
+})
+
+it('opens a PDF at the page with the words', async () => {
+  const cited =
+    'They calm [Paper](https://site.example/a.pdf "it is slow") and [Scan](Films/Scan.pdf#page=9 "so slow").'
+  const { host } = await show(cited, [
+    { url: 'https://site.example/a.pdf', quote: 'it is slow', check: 'found', page: 4 },
+    { url: 'Films/Scan.pdf#page=9', quote: 'so slow', check: 'found', title: 'Films/Scan.pdf', page: 2 },
+  ])
+  const [paper, scan] = host.querySelectorAll<HTMLAnchorElement>('a.ai-source')
+  expect(paper.href).toBe('https://site.example/a.pdf#page=4')
+  expect(scan.getAttribute('href')).toBe('/n/scan#page=2')
+  act(() => scan.focus())
+  expect(card()!.textContent).toBe('Films/Scan.pdf, page 2so slow')
 })
 
 it('shows the card of a label with the keyboard, and only one of them', async () => {
@@ -106,4 +122,5 @@ it('opens a page at the words', () => {
     'https://a.example/#:~:text=a%20b%20c%20d,i%20j%20k%20l',
   )
   expect(atWords('https://a.example/paper.pdf', 'one')).toBe('https://a.example/paper.pdf')
+  expect(atWords('https://a.example/pdf/12#page=4', 'one')).toBe('https://a.example/pdf/12#page=4')
 })

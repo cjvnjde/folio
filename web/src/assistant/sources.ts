@@ -14,6 +14,7 @@ export interface Cited {
   address?: string
   icon?: string
   check?: Source['check']
+  opens: 'page' | 'note' | 'PDF'
 }
 
 const web = /^https?:\/\//i
@@ -46,7 +47,7 @@ export function atWords(address: string, quote: string) {
     .map(plain)
     .find(Boolean)
     ?.split(' ')
-  if (!words || /#:~:|\.pdf$/i.test(address)) return address
+  if (!words || /#:~:|#page=\d+$|\.pdf$/i.test(address)) return address
   const part = (list: string[]) => encodeURIComponent(list.join(' ')).replaceAll('-', '%2D')
   // The page can have other signs or a link in the middle.
   const text = words.length > 10 ? `${part(words.slice(0, 4))},${part(words.slice(-4))}` : part(words)
@@ -61,11 +62,16 @@ const find = (link: HTMLElement, sources?: Source[]) => {
 
 const siteIcon = (site: string) => `/api/ai/icons/${encodeURIComponent(site)}`
 
-/** Gives the labels of an answer the icons of their sites. */
+/** Makes the labels of an answer open a PDF at the page with the words, and gives them the icons of their sites. */
 export function connectSources(answer: HTMLElement, sources?: Source[]) {
   for (const link of answer.querySelectorAll<HTMLAnchorElement>('a.ai-source')) {
     const source = find(link, sources)
     link.toggleAttribute('data-missing', source?.check === 'missing')
+    if (source?.page) {
+      const at = (address: string) => `${address.split('#')[0]}#page=${source.page}`
+      if (link.dataset.note) link.dataset.note = at(link.dataset.note)
+      if (link.hasAttribute('href')) link.href = at(link.getAttribute('href')!)
+    }
     const site = URL.canParse(source?.url ?? '') && new URL(source!.url).hostname
     if (!source?.icon || !site || link.querySelector('img')) continue
     const image = document.createElement('img')
@@ -80,15 +86,17 @@ export function citedBy(link: HTMLAnchorElement, sources?: Source[]): Cited {
   const { cites = '', quote = '' } = link.dataset
   const source = find(link, sources)
   const check = plain(source?.quote ?? '') === quote ? source?.check : undefined
+  const page = source?.page ? `, page ${source.page}` : ''
   if (!URL.canParse(cites) || !web.test(cites)) {
     const place = source?.title || decodeURI(cites).replace(/\.md(?=#|$)/, '')
-    return { quote, check, place }
+    return { quote, check, place: place + page, opens: /\.pdf(#|$)/i.test(cites) ? 'PDF' : 'note' }
   }
   const { hostname } = new URL(cites)
   return {
     quote,
     check,
-    place: hostname.replace(/^www\./, ''),
+    place: hostname.replace(/^www\./, '') + page,
+    opens: 'page',
     title: source?.title,
     address: link.href,
     icon: source?.icon ? siteIcon(hostname) : undefined,

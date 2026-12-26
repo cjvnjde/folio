@@ -18,12 +18,12 @@ import { citedBy, type Cited } from './sources'
 const checks = {
   found: undefined,
   missing: 'These words are not there. Check this source yourself.',
-  unread: 'Folio could not open the page to check these words.',
+  unread: 'Folio could not read the page to check these words.',
 }
 
 function Card({ cited, from, pinned }: { cited: Cited; from: HTMLAnchorElement; pinned: boolean }) {
   const ref = useRef<HTMLElement>(null)
-  const { quote, place, title, address, icon, check } = cited
+  const { quote, place, title, address, icon, check, opens } = cited
   useLayoutEffect(() => {
     const card = ref.current!
     // A label can go on in the next line. The card belongs to where it starts.
@@ -52,7 +52,7 @@ function Card({ cited, from, pinned }: { cited: Cited; from: HTMLAnchorElement; 
       {note && <em>{note}</em>}
       {pinned && (
         <a href={address ?? from.href} {...(address && { target: '_blank', rel: 'noreferrer noopener' })}>
-          <ExternalLink size={15} /> {address ? 'Open page' : 'Open note'}
+          <ExternalLink size={15} /> Open {opens}
         </a>
       )}
     </aside>

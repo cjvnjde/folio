@@ -27,7 +27,7 @@ func TestActivityOfAnAnswer(t *testing.T) {
 		`patch_note {"id":"main","edits":[{"expectedText":"two","replacement":"three"}]}`,
 		`create_note {"path":"Films.md","text":"Ten"}`,
 	))
-	s.web = tools.NewWebAccess(search.URL, "")
+	s.web = tools.NewWebAccess(tools.WebConfig{SearchURL: search.URL})
 	_, final := runEvents(t, mux, snapshot("a", "one two"))
 	want := []Activity{
 		{Kind: ActivityKindSearch, Text: "Searched for", Query: "two", Note: "1 result"},

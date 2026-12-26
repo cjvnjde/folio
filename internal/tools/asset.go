@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"folio/internal/pdf"
 	"folio/internal/vault"
 )
 
@@ -16,6 +17,8 @@ type assetArgs struct {
 	Offset   int64 `json:"offset,omitempty" jsonschema:"nextOffset of the part before, in bytes"`
 	Expected int64 `json:"expectedRevision,omitempty" jsonschema:"Revision of the first part, to notice changes"`
 	Revision int64 `json:"revision,omitempty" jsonschema:"Older version from history"`
+	pdfArgs
+	Raw bool `json:"raw,omitempty" jsonschema:"For programs: a PDF as bytes in Base64 instead of text"`
 }
 
 // The most that one part has of a text, and of the start that tells its type.
@@ -23,7 +26,7 @@ const textPart, typeBytes = 512 << 10, 512
 
 var readAsset = Define(Tool{
 	Name:        "read_asset",
-	Description: "Read an attachment. Pictures are shown to you, and PDFs where possible. Text files come as text, long ones in parts. Not needed to link a file or show it in a note. Use read_canvas for canvases.",
+	Description: "Read an attachment. Pictures are shown to you. PDFs come as text with page numbers, and text files as they are, long ones in parts. Not needed to link a file or show it in a note. Use read_canvas for canvases.",
 	Activity:    "Reading an attachment…", Did: "Looked at", Needs: []Scope{Read},
 }, func(c *Call, in assetArgs) (Fields, error) {
 	e, err := c.file(in.ID)
@@ -85,6 +88,27 @@ var readAsset = Define(Tool{
 			return out, nil
 		}
 	}
+	if mime == "application/pdf" && !(in.Raw && c.Limits.Raw > 0) {
+		if e.Size > pdf.MaxBytes {
+			return nil, problemOfPDF(pdf.ErrTooLarge)
+		}
+		data := make([]byte, e.Size)
+		if _, err := io.ReadFull(io.NewSectionReader(f, 0, e.Size), data); err != nil {
+			return nil, err
+		}
+		file, err := readPDF(c.Context, c.PDFs, data)
+		if err != nil {
+			return nil, err
+		}
+		if len(in.Show) > 0 {
+			out["pages"] = len(file.starts)
+			return out, c.showPDF(e.Path, data, in.Show)
+		}
+		return out, file.part(c, in.pdfArgs, int(in.Offset), out)
+	}
+	if in.Page != 0 || len(in.Show) > 0 {
+		return nil, problem("invalid_arguments", "This is not a PDF. Read it without page and show.")
+	}
 	shown := false
 	if in.Offset == 0 {
 		var media Media
@@ -122,13 +146,12 @@ func (c *Call) asset(id string, revision int64) (vault.Content, vault.Entry, err
 	return f, e, nil
 }
 
-// look returns a file that the model can see.
+// look returns a picture that the model can see.
 func (c *Call) look(f io.ReaderAt, e vault.Entry, mime string) (Media, bool) {
-	pdf := mime == "application/pdf" && e.Size <= c.Limits.Document && strings.EqualFold(path.Ext(e.Path), ".pdf")
-	if !IsPicture(mime) && !pdf {
+	if !IsPicture(mime) {
 		return Media{}, false
 	}
-	if !pdf && e.Size > c.Limits.Picture {
+	if e.Size > c.Limits.Picture {
 		data, err := Preview(f)
 		return Media{e.Path, "image/jpeg", data}, err == nil
 	}

@@ -41,8 +41,8 @@ type Config struct {
 	// Attachments is the folder for new canvases, or empty for one beside each
 	// note.
 	Attachments string
-	// SearchURL and SearchKey are those of the assistant's web search.
-	SearchURL, SearchKey string
+	// Web is the one of the assistant.
+	Web tools.WebConfig
 	// Screens are the browsers that can draw canvases.
 	Screens *tools.Screens
 }

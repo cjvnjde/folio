@@ -142,13 +142,14 @@ export async function asset(
       content.replaceChildren(player)
     } else if (paged) {
       if (entry.size > 64 * 1024 ** 2) throw new Error('PDF is too large to preview')
-      await pdf(content, url, name, signal, (pager) => {
+      const showPager = (pager: HTMLElement[]) => {
         if (options) return showTools(...pager)
         const row = document.createElement('span')
         row.className = 'fr-actions'
         row.append(...pager)
         content.before(row)
-      })
+      }
+      await pdf(content, url, name, signal, showPager, !options)
     }
   } catch (error) {
     if (!signal.aborted) showError(content, error)

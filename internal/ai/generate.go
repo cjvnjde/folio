@@ -34,6 +34,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	if err != nil {
 		return RunEvent{}, err
 	}
+	w.answeredPlan()
 	final := RunEvent{Reply: w.withCopy(reply), Activity: w.activity}
 	final.Edits, final.Actions = w.proposal()
 	final.Tasks = w.prepared()
@@ -75,6 +76,10 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		// A topic of the guide can bring tools along.
 		if query.Tools, err = w.toolSpecs(); err != nil {
 			return "", err
+		}
+		// Not every model stops when it is told that this is the last step.
+		if query.Choice = ""; w.callsLeft <= 1 && len(query.Tools) > 0 {
+			query.Choice = "none"
 		}
 		query.Messages = w.conversation(prompt)
 		if first {

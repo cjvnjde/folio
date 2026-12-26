@@ -38,7 +38,7 @@ These need `read`. `guide` and `help` work with every grant.
 | `outline` | `id, offset?` | Headings |
 | `backlinks` | `id, offset?` | Notes that link here |
 | `outbound_links` | `id, offset?` | What the note links to |
-| `read_asset` | `id, offset?, expectedRevision?, revision?` | A file, or an older version of it. Pictures also come as an image that the model can see |
+| `read_asset` | `id, offset?, expectedRevision?, revision?, page?, show?, raw?` | A file, or an older version of it. Pictures also come as an image that the model can see. A [PDF](#pdfs) comes as text |
 | `read_canvas` | `id, offset?` | The shapes of a canvas, and a picture of it |
 | `list_threads` | `id, threadId?, offset?` | Comments |
 | `history` | `id, before?, limit?` | Versions, with the text of notes and text files |
@@ -48,8 +48,13 @@ With the scope `web`:
 
 | Tool | Fields | Returns |
 | --- | --- | --- |
-| `open_url` | `url`, `offset?` | A public page as Markdown, with its title, date, main `picture`, links and pictures. A long page comes in parts: pass `nextOffset` as `offset` to read on. A picture is shown to the agent |
+| `open_url` | `url`, `offset?`, `page?`, `show?` | A public page as Markdown, with its title, date, main `picture`, links and pictures. A long page comes in parts: pass `nextOffset` as `offset` to read on. A picture is shown to the agent, and a [PDF](#pdfs) comes as text |
+| `search_papers` | `query?`, `citing?`, `citedBy?`, `sinceYear?`, `page?` | Up to ten scientific papers a page, with abstract, number of citations and up to four `free` copies. `citing` finds the papers that cite one, `citedBy` those that it cites. Name it by its URL, DOI or arXiv number |
 | `web_search` | `query`, `since?`, `page?` | Up to ten results a page. `since` is `day`, `week`, `month` or `year`. Only with [Brave or SearXNG](../ai/set-up.md#add-web-search) |
+
+### PDFs
+
+`read_asset` and `open_url` return a PDF as text, with `[Page 3]` before each page, its number of `pages`, and `nextOffset` if there is more. `page` starts at a page. `show`, such as `[3, 4]`, returns up to four pages as pictures instead: for figures, tables, formulas and scans. `raw` of `read_asset` returns the bytes in Base64.
 
 ## Change notes and files
 

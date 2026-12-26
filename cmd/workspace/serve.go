@@ -5,11 +5,13 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"folio/internal/ai"
 	"folio/internal/backup"
 	"folio/internal/bridge"
+	"folio/internal/pdf"
 	"folio/internal/server"
 	"folio/internal/tools"
 	"folio/internal/vault"
@@ -27,6 +29,8 @@ func serve(ctx context.Context, cfg config) error {
 		return err
 	}
 	defer store.Close()
+	pdfs := pdf.NewReader(filepath.Join(cfg.data, "cache", "pdf"))
+	cfg.ai.Web.PDFs, cfg.mcp.Web.PDFs = pdfs, pdfs
 	assistant, err := ai.New(cfg.ai, store)
 	if err != nil {
 		return err

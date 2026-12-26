@@ -11,6 +11,7 @@ import (
 	"folio/internal/bridge"
 	"folio/internal/mcpclient"
 	"folio/internal/server"
+	"folio/internal/tools"
 )
 
 // variables is an environment with nothing but these in it.
@@ -46,7 +47,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		"GIT_IDLE": "30s", "GIT_INTERVAL": "1h",
 		"AI_BASE_URL": "https://ai.example/v1", "AI_API_KEY": "key", "AI_API_KEY_FILE": "/run/secrets/ai",
 		"AI_MAX_CALLS": "128", "AI_MAX_OUTPUT_BYTES": "1", "AI_PRICE_LIST": "off",
-		"AI_SEARCH_URL": "https://search.example/search", "AI_SEARCH_API_KEY": "search",
+		"AI_SEARCH_URL": "https://search.example/search", "AI_SEARCH_API_KEY": "search", "AI_PAPERS_API_KEY": "papers",
 		"MCP_GRANTS": "[]", "MCP_SOCKET": "/run/mcp.sock", "MCP_ISSUER": "https://login.example",
 		"MCP_CLIENT_ID": "folio", "MCP_CLIENT_SECRET": "secret",
 		"MCP_SERVERS": `[{"name":"tracker","url":"https://tracker.example/mcp","tokenFile":"/run/secrets/tracker"}]`,
@@ -64,7 +65,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		},
 		ai: ai.Settings{
 			BaseURL: "https://ai.example/v1", Key: "key", KeyFile: "/run/secrets/ai", MaxCalls: 128, MaxOutput: 1,
-			SearchURL: "https://search.example/search", SearchKey: "search", Attachments: "Files/Media",
+			Web: tools.WebConfig{SearchURL: "https://search.example/search", SearchKey: "search", PapersKey: "papers"}, Attachments: "Files/Media",
 			Servers: []mcpclient.Server{{Name: "tracker", URL: "https://tracker.example/mcp", TokenFile: "/run/secrets/tracker"}},
 		},
 		git: backup.Config{
@@ -75,7 +76,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		mcp: bridge.Config{
 			Grants: "[]", Socket: "/run/mcp.sock", Issuer: "https://login.example", ClientID: "folio", ClientSecret: "secret",
 			Origin: "https://notes.example", UploadLimit: 512 << 20, Attachments: "Files/Media",
-			SearchURL: "https://search.example/search", SearchKey: "search",
+			Web: tools.WebConfig{SearchURL: "https://search.example/search", SearchKey: "search", PapersKey: "papers"},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {

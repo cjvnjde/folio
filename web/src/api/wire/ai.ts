@@ -438,6 +438,10 @@ export interface Source {
    */
   title?: string
   /**
+   * Page is that of a PDF with these words. The label opens it there.
+   */
+  page?: number /* int */
+  /**
    * Icon tells that GET /api/ai/icons/{site} has the icon of the site.
    */
   icon?: boolean
@@ -491,6 +495,10 @@ export const ActivityKindPicture = 'picture'
  * Another model searched, read or thought for it.
  */
 export const ActivityKindHelper = 'helper'
+/**
+ * The steps of long work. It is the first of all.
+ */
+export const ActivityKindPlan = 'plan'
 export type ActivityKind =
   | typeof ActivityKindSearch
   | typeof ActivityKindWeb
@@ -499,6 +507,7 @@ export type ActivityKind =
   | typeof ActivityKindServer
   | typeof ActivityKindPicture
   | typeof ActivityKindHelper
+  | typeof ActivityKindPlan
 /**
  * Activity is one thing that the assistant did for an answer. The owner reads it like
  * this: Searched the web for “slow films”, 8 results.
@@ -522,7 +531,25 @@ export interface Activity {
    * Did is what a helper did. Query is the title of its task.
    */
   did?: Activity[]
+  /**
+   * Steps are those of the plan. A newer plan takes its place.
+   */
+  steps?: PlanStep[]
 }
+/**
+ * PlanStep is one part of long work.
+ */
+export interface PlanStep {
+  step: string
+  status: StepStatus
+}
+/**
+ * StepStatus tells how far a step is.
+ */
+export const StepStatusOpen = 'pending'
+export const StepStatusNow = 'in_progress'
+export const StepStatusDone = 'completed'
+export type StepStatus = typeof StepStatusOpen | typeof StepStatusNow | typeof StepStatusDone
 /**
  * Picture is the file of a picture, with its size as it was made.
  */

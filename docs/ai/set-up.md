@@ -77,9 +77,15 @@ The assistant can open a web page that you give it without any setup. To let it 
 | A key for the [Brave Search API](https://brave.com/search/api/) | `AI_SEARCH_API_KEY=...` |
 | Your own [SearXNG](https://docs.searxng.org) with JSON turned on | `AI_SEARCH_URL=https://search.example.org/search` |
 
-If you have more than one, Folio takes SearXNG first, then Brave, then OpenRouter. `AI_SEARCH_URL=off` turns the search of OpenRouter off.
+If you have more than one, Folio takes SearXNG first, then Brave, then OpenRouter. `AI_SEARCH_URL=off` turns all searching off.
 
 What the searches of OpenRouter cost is in [the list below an answer](#see-what-an-answer-costs), with the cheap model if you chose one.
+
+### Search for papers
+
+The assistant finds [scientific papers](chat.md#work-with-papers) in [OpenAlex](https://openalex.org), an open index of all fields. This works without any setup, for about 100 searches a day. After that it uses [Crossref](https://www.crossref.org) until the next day, which knows fewer abstracts and no citations.
+
+If you need more, create an account at OpenAlex, copy the free key from its settings, and set `AI_PAPERS_API_KEY`. That is enough for about 1,000 searches a day.
 
 ## Add other services
 
@@ -108,6 +114,8 @@ A question can take hours. Folio doesn't limit how much the assistant reads, and
 | --- | ---: | --- |
 | `AI_MAX_CALLS` | 1000 | How often one question can call the provider, at most 10000 |
 | `AI_MAX_OUTPUT_BYTES` | 1048576 | How much text one call can write, at most 4194304 |
+
+Research with helpers needs hundreds of calls. The first versions of Folio had 32 and 64 in their example settings. If your `.env` still has such a number, delete the line.
 
 They count for each run of a [scheduled task](scheduled-tasks.md) too. These are no limits for money. Set a budget with your provider for that. A number that is not allowed turns AI off.
 

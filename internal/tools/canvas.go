@@ -102,7 +102,7 @@ const shapeProperties = `
     "group":{"type":"string","description":"Shapes with the same group name are selected and moved together. In a change, empty leaves the group."},
     "layer":{"type":"string","enum":["front","back"],"description":"Move in front of or behind everything else. New shapes are in front."}`
 
-var editCanvasSchema = schemaOf(`{
+var editCanvasSchema = SchemaOf(`{
   "type":"object","additionalProperties":false,
   "properties":{
     "id":{"type":"string","description":"A canvas that exists: its ID or path."},
@@ -119,7 +119,8 @@ var editCanvasSchema = schemaOf(`{
   }
 }`)
 
-func schemaOf(raw string) *jsonschema.Schema {
+// SchemaOf reads the schema of a tool that needs more than the tags of a struct.
+func SchemaOf(raw string) *jsonschema.Schema {
 	var s jsonschema.Schema
 	if err := json.Unmarshal([]byte(raw), &s); err != nil {
 		panic(err)

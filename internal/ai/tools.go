@@ -19,7 +19,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan}
 
 // inComment are the tools with which a reply to a comment can change something.
 var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
@@ -36,7 +36,6 @@ const (
 	writtenBytes   = 16 << 20 // of what it writes, with the results of its changes
 	reasoningBytes = 64 << 20
 
-	maxDocument  = 8 << 20 // of one PDF that a tool shows
 	summaryBytes = 4096
 )
 
@@ -59,7 +58,7 @@ func (w *work) tools() []tools.Tool {
 		case askAdvanced.Name:
 			// A task runs again and again, and nobody looks at what it costs.
 			return !w.advised() || w.target != nil
-		case searchChats.Name:
+		case searchChats.Name, updatePlan.Name:
 			return !w.inChat() || w.target != nil
 		case readMemory.Name:
 			return !w.hasDetails()
@@ -210,8 +209,8 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 func (w *work) callFor(ctx context.Context) (*tools.Call, *[]spending) {
 	paid := new([]spending)
 	c := &tools.Call{
-		Context: ctx, Files: w.staged, Web: w.web,
-		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Document: maxDocument, Brief: true},
+		Context: ctx, Files: w.staged, Web: w.web, PDFs: w.pdfs,
+		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Brief: true},
 		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
 		Loaded: append([]string{""}, w.topics...),
 	}
@@ -268,6 +267,8 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 			}
 			if w.callsLeft <= 2 {
 				r = lastStep(r)
+			} else {
+				r = w.askAbout(call, r)
 			}
 		} else if _, goesOn = w.goesOn(call, r); !goesOn {
 			w.callsLeft = min(w.callsLeft, 2)
@@ -276,6 +277,7 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		for _, h := range r.Helped {
 			w.spent = append(w.spent, h.Spent...)
 		}
+		w.saw(r.Content)
 		w.journal.done(i, r)
 		w.did(call, r)
 		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later, dear: len(r.Helped) > 0})

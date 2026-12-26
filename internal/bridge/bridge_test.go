@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"folio/internal/backup"
+	"folio/internal/pdf/pdftest"
 	"folio/internal/tools"
 	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -68,7 +69,7 @@ func newWorkspace(t *testing.T, settings ...func(*Config)) workspace {
 		{TokenSHA256: digest("operator"), Scopes: []string{"read", "write", "comment", "purge", "git"}},
 		{TokenSHA256: digest("unrestricted"), Scopes: []string{"write"}},
 	})
-	config := Config{Grants: string(grants), Socket: socket, Origin: "https://notes.example", UploadLimit: uploadLimit, Screens: screens}
+	config := Config{Grants: string(grants), Socket: socket, Origin: "https://notes.example", UploadLimit: uploadLimit, Screens: screens, Web: tools.WebConfig{PDFs: pdftest.Reader()}}
 	for _, set := range settings {
 		set(&config)
 	}

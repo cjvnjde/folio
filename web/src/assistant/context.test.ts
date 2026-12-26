@@ -61,20 +61,25 @@ it('does not send files for emails, partially edited paths, or unavailable entri
   expect([...mentions('@assets/page-icons/current.png', index).ids]).toEqual([])
 })
 
-it('offers large images on demand and keeps archives as links', () => {
+it('offers large images and PDFs on demand and keeps archives as links', () => {
   const index = contextFiles(
     [
       file('files/NestJS guide.zip'),
       file('notes.md', 'note'),
       file('small.pdf'),
       { ...file('big.png'), size: (2 << 20) + 1 },
+      { ...file('book.pdf'), size: 64 << 20 },
+      { ...file('scans.pdf'), size: (64 << 20) + 1 },
     ],
     'current',
   )
-  const { ranges } = mentions('@files/NestJS guide.zip @big.png @notes.md @small.pdf @big.png', index)
+  const { ranges } = mentions(
+    '@files/NestJS guide.zip @big.png @notes.md @small.pdf @big.png @book.pdf @scans.pdf',
+    index,
+  )
   const { autoIds, linkIds } = attachments(ranges)
-  expect(autoIds).toEqual(['big.png', 'notes.md', 'small.pdf'])
-  expect(linkIds).toEqual(['files/NestJS guide.zip'])
+  expect(autoIds).toEqual(['big.png', 'notes.md', 'small.pdf', 'book.pdf'])
+  expect(linkIds).toEqual(['files/NestJS guide.zip', 'scans.pdf'])
 })
 
 it('keeps distinct targets for repeated words and restores the same numbers on undo', () => {

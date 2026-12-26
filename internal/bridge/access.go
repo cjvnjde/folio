@@ -58,7 +58,7 @@ const (
 // call is what the shared tools get. Whoever makes it adds the Changes.
 func (a access) call(cfg Config, web *tools.WebAccess) *tools.Call {
 	return &tools.Call{
-		Context: a.ctx, Files: a.files(), Folder: a.folder, Web: web,
+		Context: a.ctx, Files: a.files(), Folder: a.folder, Web: web, PDFs: cfg.Web.PDFs,
 		Limits: tools.Limits{Picture: pictureLimit, Raw: assetPart},
 		Now:    time.Now(), Author: "mcp", Attachments: cfg.Attachments,
 	}

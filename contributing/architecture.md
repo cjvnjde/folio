@@ -48,7 +48,7 @@ The arrows to AI and the browser API share the same origin and session checks. A
 | Web app | [web/src](../web/src/) | See [web app folders](#web-app-folders). |
 | Packaging | [web/vite.config.ts](../web/vite.config.ts), [web/pack.ts](../web/pack.ts), [web/embed.go](../web/embed.go), [Dockerfile](../Dockerfile) | Versioned static shell and offline dependencies, production embedding, non-root image. The build keeps text files only as Brotli and gzip, and [files.go](../internal/server/files.go) sends the one that the browser reads. |
 
-The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `tools`, which also has the pages of [docs](../docs/pages.go), then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `Files` interface of `tools`, which has no way to change anything. Only `task_changes.go` there can, for scheduled tasks. `mcpclient` and `schedule` depend on none of them, and only `ai` uses them.
+The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `pdf`, which depends on none of them, and `tools`, which also has the pages of [docs](../docs/pages.go), then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `Files` interface of `tools`, which has no way to change anything. Only `task_changes.go` there can, for scheduled tasks. `mcpclient` and `schedule` depend on none of them, and only `ai` uses them.
 
 ### Adding something
 
@@ -179,6 +179,7 @@ Paths below are relative to `DATA_DIR` (`data` in a native checkout, `/data` in 
 | `vault/.git/` | Grouped checkpoints on a local branch. | Not an operation log. Multiple revisions can fall between commits. |
 | `state/app.sqlite` and SQLite sidecars | Owner, device tokens and sessions, operations, receipts, revisions, paths, pending journal, private page conversations, completed run IDs, the words and dictionaries that the owner added to the spell check, the devices that get notifications, which scheduled tasks are on and how their last run went, and Git approval state when enabled. | Private. Page conversations are in `ai_turns`, **not** a directory of transcript files. Back up SQLite consistently with the other directories. |
 | `state/lock` | Empty. The server that has the vault open holds a lock on it. | A second server on the same volume waits ten seconds and stops. Some network file systems have no locks: keep to one writer there yourself. |
+| `cache/pdf/` | [PDFium](ai-protocol.md#pdfs) as machine code for this computer. | Folio makes it again when it is gone. No backup needs it. |
 | `recovery/blobs/` | Content-addressed bytes of saved versions, bases and alternatives. | References from the journal and history depend on these blobs. Do not prune them by age or Git reachability. |
 | Browser profile | UI preferences, app shell, and on trusted browsers the IndexedDB catalog, pins, documents, outbox, blobs and private assistant cache. | Only the profile can contain a not-yet-uploaded draft. A server backup cannot recover it. |
 

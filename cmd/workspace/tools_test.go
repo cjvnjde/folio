@@ -31,7 +31,7 @@ import (
 // how to add a tool. Don't make this list longer to get a test to pass: what
 // one AI can do, the other one should be able to do too.
 var (
-	onlyAssistant = []string{"resize_block", "remember", "read_memory", "open_server", "make_picture", "edit_image", "draw_on_image", "search_chats", "ask_helpers", "ask_advanced"}
+	onlyAssistant = []string{"resize_block", "remember", "read_memory", "open_server", "make_picture", "edit_image", "draw_on_image", "search_chats", "ask_helpers", "ask_advanced", "update_plan"}
 	onlyMCP       = []string{"upload_asset", "clear_trash", "git_status", "git_sync"}
 	extra         = []string{"finalReply", "expectedRevision", "idempotencyKey"}
 )
@@ -132,7 +132,7 @@ func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	defer provider.Close()
-	s, err := ai.New(ai.Settings{BaseURL: provider.URL, Key: "key", MaxCalls: 1, MaxOutput: 1 << 10, SearchKey: "key", Servers: []mcpclient.Server{{Name: "Tracker", URL: "http://127.0.0.1:1/mcp"}}}, store)
+	s, err := ai.New(ai.Settings{BaseURL: provider.URL, Key: "key", MaxCalls: 1, MaxOutput: 1 << 10, Web: tools.WebConfig{SearchKey: "key"}, Servers: []mcpclient.Server{{Name: "Tracker", URL: "http://127.0.0.1:1/mcp"}}}, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func ofAgents(t *testing.T, dir string, store *vault.Store) map[string]offered {
 	t.Cleanup(func() { os.RemoveAll(short) })
 	socket := filepath.Join(short, "s")
 	grant := fmt.Sprintf(`[{"tokenSHA256":"%x","scopes":["read"]}]`, sha256.Sum256([]byte("token")))
-	if _, err := bridge.New(t.Context(), bridge.Config{Grants: grant, Socket: socket, Origin: "https://notes.example", SearchKey: "key", Screens: tools.NewScreens()}, store, git); err != nil {
+	if _, err := bridge.New(t.Context(), bridge.Config{Grants: grant, Socket: socket, Origin: "https://notes.example", Web: tools.WebConfig{SearchKey: "key"}, Screens: tools.NewScreens()}, store, git); err != nil {
 		t.Fatal(err)
 	}
 	client, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), &mcp.StreamableClientTransport{

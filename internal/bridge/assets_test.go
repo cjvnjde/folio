@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"folio/internal/pdf/pdftest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -92,6 +93,25 @@ func TestAttachmentRoundTrip(t *testing.T) {
 	if restored["id"] != file["id"] {
 		t.Fatal(restored)
 	}
+}
+
+func TestAnAgentReadsPDFs(t *testing.T) {
+	w := newWorkspace(t)
+	client := w.client(t, "editor")
+	raw := pdftest.File("A paper", "First", "Second")
+	file := call(t, client, "upload_asset", fields{"path": "Shared/a.pdf", "dataBase64": base64.StdEncoding.EncodeToString(raw), "expectedRevision": 0, "idempotencyKey": "pdf"}, "")
+	out := call(t, client, "read_asset", fields{"id": file["id"], "page": 2}, "")
+	if out["text"] != "[Page 2]\nSecond" || out["title"] != "A paper" || out["pages"] != json.Number("2") || out["dataBase64"] != nil {
+		t.Error(out)
+	}
+	if data := call(t, client, "read_asset", fields{"id": file["id"], "raw": true}, "")["dataBase64"]; data != base64.StdEncoding.EncodeToString(raw) {
+		t.Error("no bytes")
+	}
+	shown, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "read_asset", Arguments: fields{"id": file["id"], "show": []int{1}}})
+	if err != nil || shown.IsError || len(shown.Content) != 2 || shown.Content[1].(*mcp.ImageContent).MIMEType != "image/jpeg" {
+		t.Error(shown, err)
+	}
+	call(t, client, "read_asset", fields{"id": file["id"], "page": 3}, "invalid_arguments")
 }
 
 func TestReadAssetShowsImages(t *testing.T) {

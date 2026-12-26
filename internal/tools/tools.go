@@ -25,6 +25,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
+	"folio/internal/pdf"
 	"folio/internal/vault"
 )
 
@@ -42,14 +43,14 @@ var Shared = []Tool{
 	readAsset, readCanvas, editCanvas,
 	// Discussions: threads.go
 	listThreads, createThread, reply, resolve, reopen, reanchorThread, deleteThread,
-	// The public web: web.go
-	webSearch, openURL,
+	// The public web: web.go and papers.go
+	webSearch, searchPapers, openURL,
 }
 
 // For are the shared tools that work with this access to the web.
 func For(web *WebAccess) []Tool {
 	return slices.DeleteFunc(slices.Clone(Shared), func(t Tool) bool {
-		return t.Name == webSearch.Name && !web.SearchEnabled()
+		return t.Name == webSearch.Name && !web.SearchEnabled() || t.Name == searchPapers.Name && web.noPapers
 	})
 }
 
@@ -91,6 +92,8 @@ type Call struct {
 	Files   Files
 	Changes Changes
 	Web     *WebAccess
+	// PDFs reads those of the vault.
+	PDFs *pdf.Reader
 	// Search finds pages for a caller that has a search service of its own.
 	Search func(context.Context, WebSearch) ([]WebResult, error)
 	Limits Limits
@@ -107,7 +110,7 @@ type Call struct {
 	// Loaded are the topics of the guide that the caller has already, with "" for
 	// the basics, if we know.
 	Loaded []string
-	// Media are the pictures and PDFs that the model gets with the answer.
+	// Media are the pictures that the model gets with the answer.
 	Media []Media
 }
 
@@ -119,8 +122,6 @@ type Limits struct {
 	Text, Page int
 	// Picture is the size in bytes above which a smaller copy is shown.
 	Picture int64
-	// Document is the size in bytes of the largest PDF that the model can read.
-	Document int64
 	// Raw is how many bytes of a file the caller gets in Base64. Zero means none:
 	// a model can't read them, but a program that calls the tools can.
 	Raw int64

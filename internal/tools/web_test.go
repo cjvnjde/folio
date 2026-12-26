@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"io"
 	"net/http"
@@ -32,7 +33,7 @@ func TestWebToolsAndOutboundBoundaries(t *testing.T) {
 		w.Write([]byte(`{"results":[{"title":"Result","url":"https://example.org/","content":"text"},{"url":"file:///tmp"}]}`))
 	}))
 	defer server.Close()
-	a := NewWebAccess("", "")
+	a := NewWebAccess(WebConfig{})
 	a.endpoint = server.URL
 	a.key = "never send to custom server"
 	result, err := a.find(t.Context(), WebSearch{Query: "test + term"})
@@ -54,14 +55,14 @@ func openPage(t *testing.T, a *WebAccess, address string, offset int) (Fields, e
 
 func openMedia(t *testing.T, a *WebAccess, address string, offset int) (Fields, []Media, error) {
 	t.Helper()
-	c := &Call{Context: t.Context(), Web: a, Limits: Limits{Picture: 1 << 20, Document: 1 << 20}}
-	fields, err := a.open(c, openArgs{address, offset})
+	c := &Call{Context: t.Context(), Web: a, Limits: Limits{Picture: 1 << 20}}
+	fields, err := a.open(c, openArgs{URL: address, Offset: offset})
 	return fields, c.Media, err
 }
 
 // site answers every request with the same page.
 func site(contentType, body string) *WebAccess {
-	a := NewWebAccess("", "")
+	a := NewWebAccess(WebConfig{})
 	a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {contentType}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})
@@ -87,7 +88,7 @@ func TestSearchAsksForMoreAndNewerPages(t *testing.T) {
 		{"", url.Values{"q": {"slow films"}, "count": {"10"}, "text_decorations": {"false"}, "offset": {"2"}, "freshness": {"pm"}}},
 		{"https://search.example/", url.Values{"q": {"slow films"}, "format": {"json"}, "pageno": {"3"}, "time_range": {"month"}}},
 	} {
-		a := NewWebAccess(tc.endpoint, "key")
+		a := NewWebAccess(WebConfig{SearchURL: tc.endpoint, SearchKey: "key"})
 		a.search.Transport = mockTransport(answer)
 		results, err := a.find(t.Context(), in)
 		if err != nil || len(results) != 10 || results[0] != (WebResult{"T", "https://example.org/", "D", "2026-12-01"}) {
@@ -173,13 +174,10 @@ func TestLongPageIsReadInParts(t *testing.T) {
 	}
 }
 
-func TestPicturesAndPDFsOfTheWebAreShown(t *testing.T) {
-	const pdf = "%PDF-1.7\n"
+func TestPicturesOfTheWebAreShown(t *testing.T) {
 	picture := "\x89PNG\r\n\x1a\n"
 	for _, tc := range []struct{ contentType, body, address, name string }{
 		{"image/png", picture, "https://a.example/poster.png?w=200", "poster.png"},
-		{"application/pdf", pdf, "https://a.example/paper", "paper.pdf"},
-		{"application/pdf", pdf, "https://a.example/paper.pdf", "paper.pdf"},
 	} {
 		page, media, err := openMedia(t, site(tc.contentType, tc.body), tc.address, 0)
 		if err != nil || page["url"] != tc.address || len(media) != 1 || media[0].Path != tc.name || media[0].Type != tc.contentType || string(media[0].Data) != tc.body {
@@ -187,7 +185,6 @@ func TestPicturesAndPDFsOfTheWebAreShown(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ contentType, body string }{
-		{"application/pdf", pdf + strings.Repeat(" ", 2<<20)},
 		{"image/svg+xml", "<svg></svg>"},
 		{"application/zip", "PK\x03\x04"},
 	} {
@@ -198,7 +195,7 @@ func TestPicturesAndPDFsOfTheWebAreShown(t *testing.T) {
 }
 
 func TestSiteThatRefusesSaysHow(t *testing.T) {
-	a := NewWebAccess("", "")
+	a := NewWebAccess(WebConfig{})
 	a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 		if r.Header.Get("User-Agent") != "Mozilla/5.0 (compatible)" {
 			t.Error("the site learned which app asks")
@@ -213,7 +210,7 @@ func TestSiteThatRefusesSaysHow(t *testing.T) {
 func TestPagesInAnyEncoding(t *testing.T) {
 	const cyrillic, japanese = "\xcf\xf0\xe8\xe2\xb3\xf2, \xf1\xe2\xb3\xf2", "\x1b$B$3$s$K$A$O\x1b(B"
 	late := strings.Repeat("plain ", 300)
-	a := NewWebAccess("", "")
+	a := NewWebAccess(WebConfig{})
 	for _, tc := range []struct{ contentType, body, want string }{
 		{"text/html; charset=windows-1251", "<p>" + cyrillic, "Привіт, світ"},
 		{"text/html", `<meta charset="windows-1251"><p>` + cyrillic, "Привіт, світ"},
@@ -236,7 +233,7 @@ func TestPagesInAnyEncoding(t *testing.T) {
 }
 
 func TestRedirectsStayPublic(t *testing.T) {
-	a := NewWebAccess("", "")
+	a := NewWebAccess(WebConfig{})
 	var visited []string
 	a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 		visited = append(visited, r.URL.String())
@@ -277,3 +274,39 @@ func TestRedirectsStayPublic(t *testing.T) {
 type mockTransport func(*http.Request) (*http.Response, error)
 
 func (m mockTransport) RoundTrip(r *http.Request) (*http.Response, error) { return m(r) }
+
+func htmlPage(r *http.Request, body string) *http.Response {
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}
+}
+
+func TestAPageForPeopleIsNoSource(t *testing.T) {
+	a := NewWebAccess(WebConfig{})
+	a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
+		return htmlPage(r, `<title>Making sure you&#39;re not a bot!</title><main>Loading the calculation</main>`), nil
+	})
+	if _, err := openPage(t, a, "https://a.example/", 0); err != errOnlyBrowser {
+		t.Error(err)
+	}
+	// So nobody can say whether a quote is there.
+	if got, err := a.Quoted(t.Context(), "https://a.example/", "the calculation"); got.Found || err == nil {
+		t.Error(got, err)
+	}
+}
+
+func TestABrokenConnectionGetsASecondTry(t *testing.T) {
+	for _, tc := range []struct {
+		err   error
+		tries int
+	}{{io.ErrUnexpectedEOF, 2}, {errWeb, 1}, {context.DeadlineExceeded, 1}} {
+		a, tries := NewWebAccess(WebConfig{}), 0
+		a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
+			if tries++; tries == 1 {
+				return nil, tc.err
+			}
+			return htmlPage(r, "<p>Hello"), nil
+		})
+		if _, err := openPage(t, a, "https://a.example/", 0); tries != tc.tries || (err == nil) != (tc.tries == 2) {
+			t.Error(tc.err, tries, err)
+		}
+	}
+}

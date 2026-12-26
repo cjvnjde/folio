@@ -20,7 +20,7 @@ const (
 	keptResult = 1 << 10
 	// How many of the latest steps stay whole.
 	keptSteps = 2
-	// The most pictures and PDFs that go along at once, in bytes. Providers turn down
+	// The most pictures that go along at once, in bytes. Providers turn down
 	// a request that is much larger.
 	shownBytes = 20 << 20
 
@@ -104,8 +104,8 @@ func (w *work) clear(much, steps int) bool {
 	return cleared
 }
 
-// fewerPictures hides the oldest pictures and PDFs that tools showed, when they get
-// too much for one request.
+// fewerPictures hides the oldest pictures that tools showed, when they get too much for one
+// request.
 func (w *work) fewerPictures() {
 	for i, m := range w.toolHistory {
 		if w.mediaBytes <= shownBytes {
@@ -147,13 +147,22 @@ func (c *circle) goesOn(call toolCall, r result) (result, bool) {
 // lastStep tells the model with the result of a call that it has to answer now. All
 // that the run found out would be lost if it ended without an answer.
 func lastStep(r result) result {
-	if at := strings.LastIndexByte(r.Content, '}'); at > 0 && !strings.Contains(r.Content, `"lastStep"`) {
-		note, _ := json.Marshal("You can't use tools again for this message. Answer now with what you have, and say what is missing.")
-		comma := ","
-		if strings.TrimSpace(r.Content[:at]) == "{" {
-			comma = ""
-		}
-		r.Content = r.Content[:at] + comma + `"lastStep":` + string(note) + r.Content[at:]
+	if !strings.Contains(r.Content, `"lastStep"`) {
+		r.Content = withField(r.Content, "lastStep", "You can't use tools again for this message. Answer now with what you have, and say what is missing.")
 	}
 	return r
+}
+
+// withField adds a field to a result, which is a JSON object.
+func withField(content, name string, value any) string {
+	at := strings.LastIndexByte(content, '}')
+	if at < 1 {
+		return content
+	}
+	note, _ := json.Marshal(value, json.Deterministic(true))
+	comma := ","
+	if strings.TrimSpace(content[:at]) == "{" {
+		comma = ""
+	}
+	return content[:at] + comma + `"` + name + `":` + string(note) + content[at:]
 }

@@ -128,7 +128,7 @@ func (w *work) advised() bool {
 func helperTool(t tools.Tool) bool {
 	_, ofTopic := tools.TopicOf(t.Name)
 	switch t.Name {
-	case "guide", "help", readMemory.Name, openServer.Name, makePicture.Name, searchChats.Name, askHelpers.Name, askAdvanced.Name:
+	case "guide", "help", readMemory.Name, openServer.Name, makePicture.Name, searchChats.Name, askHelpers.Name, askAdvanced.Name, updatePlan.Name:
 		return false
 	}
 	return !t.Changes && !ofTopic
@@ -203,7 +203,7 @@ func (s *Service) help(ctx context.Context, w *work, role ModelRole, t task, cal
 	}
 	h := &work{
 		RunRequest: RunRequest{ID: "helper-" + rand.Text(), Prompt: t.Text, Model: model.Model, ReasoningEffort: model.Effort, DocumentID: w.DocumentID},
-		web:        w.web, now: w.now, callsLeft: calls,
+		web:        w.web, pdfs: w.pdfs, now: w.now, callsLeft: calls,
 		in:      input{Instruction: t.Text, Now: w.in.Now},
 		changes: changes{staged: w.staged, shown: map[string]bool{}, canvases: map[string]*canvas{}},
 		crew:    crew{advanced: w.advanced, cheap: w.cheap, role: role, desk: w.desk, find: w.find},
@@ -220,7 +220,7 @@ func (s *Service) help(ctx context.Context, w *work, role ModelRole, t task, cal
 		out.Problem = err.Error()
 		return out
 	}
-	if out.Report = shorten(strings.TrimSpace(report), reportBytes); out.Report == "" {
+	if out.Report = shorten(strings.TrimSpace(h.withoutMemory(report)), reportBytes); out.Report == "" {
 		out.Problem = "It said nothing."
 	}
 	return out

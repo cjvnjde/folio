@@ -13,9 +13,11 @@ import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion
 import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
 import type { Pending } from './pageState'
 import { Permission } from './Permission'
+import { Plan } from './Plan'
 import { Pictures } from './Pictures'
 import { useSourceCard } from './SourceCard'
 import { connectSources } from './sources'
+import { planOf, withoutPlan } from './steps'
 import { hasThumbnail, Thumbnail } from './Thumbnail'
 import type { AssistantProps, Subject } from './types'
 
@@ -215,9 +217,15 @@ export function Activity({
   const doing = pending.progress || (stream ? 'Writing…' : 'Thinking')
   // The answer has the same ID, so an open list stays open.
   const answer = pending.user.id.replace(/user$/, 'ai')
-  const list = folds && !!activity?.length && (
+  const did = withoutPlan(activity)
+  // The answer ends the last step, so the plan makes room for it.
+  const steps = planOf(activity)
+  const plan = folds && !!steps && !(stream && steps.every(({ status }) => status !== 'pending')) && (
+    <Plan steps={steps} />
+  )
+  const list = folds && !!did.length && (
     <Did
-      items={activity}
+      items={did}
       label={doing}
       entries={options?.vault.entries ?? []}
       open={!!folds.open[answer]}
@@ -231,6 +239,7 @@ export function Activity({
           {list}
         </div>
       )}
+      {list && plan}
       {question ? (
         <Permission key={question.id} question={question} />
       ) : stream ? (
@@ -242,6 +251,7 @@ export function Activity({
           </span>
         )
       )}
+      {!list && plan}
       {options && <Pictures {...{ activity, options }} arriving />}
     </>
   )

@@ -23,6 +23,7 @@ type providerInput struct {
 	ReasoningEffort *string           `json:"reasoning_effort"`
 	Messages        []providerMessage `json:"messages"`
 	Tools           []offeredTool     `json:"tools"`
+	Choice          string            `json:"tool_choice"`
 }
 
 type providerMessage struct {

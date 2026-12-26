@@ -21,6 +21,9 @@ type completionRequest struct {
 	Stream          bool       `json:"stream"`
 	Messages        []message  `json:"messages"`
 	Tools           []toolSpec `json:"tools,omitempty"`
+	// Choice is "none" when the model has to answer now. The tools stay in the request:
+	// without them a provider can refuse the calls that were made before.
+	Choice string `json:"tool_choice,omitempty"`
 
 	// The rest is for complete to fill in.
 	Count *countTokens `json:"stream_options,omitempty"`
@@ -72,26 +75,16 @@ type contentPart struct {
 	Type     string        `json:"type"`
 	Text     string        `json:"text,omitempty"`
 	ImageURL *imageContent `json:"image_url,omitempty"`
-	File     *fileContent  `json:"file,omitempty"`
 }
 
 type imageContent struct {
 	URL string `json:"url"`
 }
 
-type fileContent struct {
-	Name string `json:"filename"`
-	Data string `json:"file_data"`
-}
-
 func textPart(text string) contentPart { return contentPart{Type: "text", Text: text} }
 
 func imagePart(mime string, data []byte) contentPart {
 	return contentPart{Type: "image_url", ImageURL: &imageContent{dataURL(mime, data)}}
-}
-
-func filePart(name, mime string, data []byte) contentPart {
-	return contentPart{Type: "file", File: &fileContent{name, dataURL(mime, data)}}
 }
 
 func dataURL(mime string, data []byte) string {

@@ -53,6 +53,8 @@ var (
 	chartGuide string
 	//go:embed guide/schedule.md
 	scheduleGuide string
+	//go:embed guide/research.md
+	researchGuide string
 )
 
 // Topics are the parts of the guide beside the basics.
@@ -111,6 +113,14 @@ var Topics = []Topic{{
 	Text:  scheduleGuide,
 	Words: []string{"schedule*", "recurring", "every day", "every morning", "every evening", "every weekday", "every week", "every month", "every hour"},
 	Signs: []string{"\nschedule: "},
+}, {
+	Name: "research",
+	Description: "Thorough research: what science or many sources say about a question, with every claim checked. " +
+		"ALWAYS load this when the owner wants papers on a topic found or compared, a literature review, the state of research, evidence for or against something, a topic looked into in depth, or the claims and sources of a text checked. " +
+		"Do not answer such a request from memory or after one search; load this first. " +
+		"Not for one fact, nor for a page or paper that the owner names and only wants read or summed up, and not for what is in the owner's own notes.",
+	Text:  researchGuide,
+	Words: []string{"literature review*", "scientific papers", "research papers", "meta analys*", "peer reviewed", "fact check*"},
 }}
 
 // TopicNamed finds a topic.
@@ -167,7 +177,7 @@ var guide = DefineWith(Tool{
 	Name:        "guide",
 	Description: guideDescription(),
 	Activity:    "Reading the guide…",
-}, schemaOf(`{"type":"object","additionalProperties":false,"properties":{
+}, SchemaOf(`{"type":"object","additionalProperties":false,"properties":{
   "topic":{"type":"string","enum":`+topicNames()+`,"description":"Leave it out for the basics."}
 }}`), func(c *Call, in guideArgs) (Fields, error) {
 	if slices.Contains(c.Loaded, in.Topic) {

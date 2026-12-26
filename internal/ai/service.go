@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"folio/internal/mcpclient"
+	"folio/internal/pdf"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -21,6 +22,7 @@ const maxActive = 16
 type Service struct {
 	docs     tools.Files
 	web      *tools.WebAccess
+	pdfs     *pdf.Reader
 	db       *sql.DB
 	provider provider
 	maxCalls int
@@ -84,9 +86,9 @@ type Settings struct {
 	// PriceList is where the public prices of models come from: marketSchema in
 	// prices.go. Without it, only what the provider says has a price.
 	PriceList string
-	// A search endpoint, or a key for Brave without one. Without both, OpenRouter
-	// searches, unless the endpoint is tools.NoSearch.
-	SearchURL, SearchKey string
+	// Without a search service in it OpenRouter searches, unless its endpoint is
+	// tools.NoSearch.
+	Web tools.WebConfig
 	// The folder for new attachments, or empty for one beside each note.
 	Attachments string
 	// Servers are the MCP servers that the assistant can use.
@@ -96,7 +98,7 @@ type Settings struct {
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
-		docs: store, web: webOf(cfg, p), attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
+		docs: store, web: webOf(cfg, p), pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
 		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
@@ -136,8 +138,8 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 // webOf is the access to the web. OpenRouter searches when the owner set up nothing
 // else.
 func webOf(cfg Settings, p provider) *tools.WebAccess {
-	web := tools.NewWebAccess(cfg.SearchURL, cfg.SearchKey)
-	if p.searches() && !web.SearchEnabled() && strings.TrimSpace(cfg.SearchURL) != tools.NoSearch {
+	web := tools.NewWebAccess(cfg.Web)
+	if p.searches() && !web.SearchEnabled() && strings.TrimSpace(cfg.Web.SearchURL) != tools.NoSearch {
 		web.SearchElsewhere()
 	}
 	return web

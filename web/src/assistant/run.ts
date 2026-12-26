@@ -27,6 +27,7 @@ import { ownerIsHere } from '../lib/ownerIsHere'
 import { sha256 } from '../lib/sha256'
 import { abortable } from './abortable'
 import type { Question } from './Permission'
+import { withoutPlan } from './steps'
 
 interface Update {
   stream: string
@@ -189,7 +190,10 @@ export async function follow(
             update(shown)
           }
           // It shows with what comes next.
-          if (event.did) activity = [...activity, event.did]
+          if (event.did) {
+            activity =
+              event.did.kind === 'plan' ? [event.did, ...withoutPlan(activity)] : [...activity, event.did]
+          }
           if (event.compacted) compacted?.(event.compacted)
           if (event.canvas) void answer(event.canvas)
           if (event.ask) {

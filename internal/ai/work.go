@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"folio/internal/pdf"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -28,7 +29,6 @@ type input struct {
 	History     []Remark     `json:"discussion,omitempty"`
 	ReadOnly    []fragment   `json:"readOnly,omitempty"`
 	Images      []string     `json:"imageNames,omitempty"`
-	PDFs        []string     `json:"pdfNames,omitempty"`
 	Selection   bool         `json:"selection,omitzero"`
 	Before      string       `json:"readOnlyBefore,omitempty"`
 	After       string       `json:"readOnlyAfter,omitempty"`
@@ -56,6 +56,7 @@ type work struct {
 	RunRequest
 	changes     // and with them the vault as the run sees it
 	web         *tools.WebAccess
+	pdfs        *pdf.Reader
 	lookBack    func(ctx context.Context, query, chat string, from int) (tools.Fields, error)
 	now         time.Time      // on the owner's clock
 	attachments string         // folder for new ones
@@ -63,7 +64,7 @@ type work struct {
 
 	owner Personal // what they want in every chat
 	in    input
-	media []contentPart // pictures and PDFs, in the order of their names in the input
+	media []contentPart // pictures, in the order of their names in the input
 	scope string        // the text to change: the selection or the whole page
 	// The one place that a scheduled task can change. Without it, a run belongs
 	// to a message or comment of the owner.
@@ -84,9 +85,10 @@ type work struct {
 	toolHistory []message  // calls and results so far
 	activity    []Activity // the same for the owner
 	unseen      string     // why the tools show no more pictures, if they don't
+	papers      []string   // that the results of tools name
 
 	callsLeft      int // of the provider
-	mediaBytes     int // of the pictures and PDFs in the conversation
+	mediaBytes     int // of the pictures in the conversation
 	writtenBytes   int
 	reasoningBytes int
 	circle
@@ -117,7 +119,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		}
 	}
 	w := &work{
-		RunRequest: q, web: s.web, now: now, attachments: s.attachments, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
+		RunRequest: q, web: s.web, pdfs: s.pdfs, now: now, attachments: s.attachments, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
 		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
 		changes: changes{
 			staged: stage(s.docs), run: q.ID, page: q.DocumentID, comment: q.ThreadID != "",

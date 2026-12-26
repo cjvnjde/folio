@@ -18,6 +18,7 @@ import (
 	"folio/internal/bridge"
 	"folio/internal/mcpclient"
 	"folio/internal/server"
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -58,7 +59,9 @@ func loadConfig(env environment) (config, error) {
 		ai: ai.Settings{
 			BaseURL: env("AI_BASE_URL"), Key: env("AI_API_KEY"), KeyFile: env("AI_API_KEY_FILE"),
 			MaxCalls: env.budget("AI_MAX_CALLS", 1000, 10_000), MaxOutput: env.budget("AI_MAX_OUTPUT_BYTES", 1<<20, 4<<20),
-			SearchURL: env("AI_SEARCH_URL"), SearchKey: env("AI_SEARCH_API_KEY"),
+			Web: tools.WebConfig{
+				SearchURL: env("AI_SEARCH_URL"), SearchKey: env("AI_SEARCH_API_KEY"), PapersKey: env("AI_PAPERS_API_KEY"),
+			},
 			PriceList: env.or("AI_PRICE_LIST", "https://models.dev/api.json"),
 		},
 		git: backup.Config{
@@ -90,7 +93,7 @@ func loadConfig(env environment) (config, error) {
 	cfg.mcp.Origin, cfg.mcp.UploadLimit = cfg.server.Origin, cfg.server.UploadLimit
 	// Agents get the same tools as the assistant, set up in the same way.
 	cfg.ai.Attachments, cfg.mcp.Attachments = cfg.server.Assets, cfg.server.Assets
-	cfg.mcp.SearchURL, cfg.mcp.SearchKey = cfg.ai.SearchURL, cfg.ai.SearchKey
+	cfg.mcp.Web = cfg.ai.Web
 	return cfg, nil
 }
 

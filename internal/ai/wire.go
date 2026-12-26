@@ -335,6 +335,8 @@ type Source struct {
 	Check SourceCheck `json:"check"`
 	// Title is that of the page, or the path of the note.
 	Title string `json:"title,omitempty"`
+	// Page is that of a PDF with these words. The label opens it there.
+	Page int `json:"page,omitzero"`
 	// Icon tells that GET /api/ai/icons/{site} has the icon of the site.
 	Icon bool `json:"icon,omitzero"`
 }
@@ -378,6 +380,8 @@ const (
 	ActivityKindPicture ActivityKind = "picture"
 	// Another model searched, read or thought for it.
 	ActivityKindHelper ActivityKind = "helper"
+	// The steps of long work. It is the first of all.
+	ActivityKindPlan ActivityKind = "plan"
 )
 
 // Activity is one thing that the assistant did for an answer. The owner reads it like
@@ -395,7 +399,24 @@ type Activity struct {
 	Picture *Picture `json:"picture,omitempty"`
 	// Did is what a helper did. Query is the title of its task.
 	Did []Activity `json:"did,omitempty"`
+	// Steps are those of the plan. A newer plan takes its place.
+	Steps []PlanStep `json:"steps,omitempty"`
 }
+
+// PlanStep is one part of long work.
+type PlanStep struct {
+	Text   string     `json:"step"`
+	Status StepStatus `json:"status"`
+}
+
+// StepStatus tells how far a step is.
+type StepStatus string
+
+const (
+	StepStatusOpen StepStatus = "pending"
+	StepStatusNow  StepStatus = "in_progress"
+	StepStatusDone StepStatus = "completed"
+)
 
 // Picture is the file of a picture, with its size as it was made.
 type Picture struct {

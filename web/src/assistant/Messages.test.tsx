@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
-import type { Activity, ChatCost, ChatMessage, ModelCost, ServerCall } from '../api'
-import { Messages } from './Messages'
+import type { Activity, ChatCost, ChatMessage, ModelCost, ServerCall, StepStatus } from '../api'
+import { Activity as Working, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { file, note, workspace } from './testing'
 import { render } from './testingDom'
@@ -153,6 +153,53 @@ it('lists what a helper did inside of its own line', async () => {
   expect(first.querySelector('summary')!.textContent.trim()).toBe('Sent a helper for “papers”')
   expect([...first.querySelectorAll('li')].map((li) => li.textContent.trim())).toEqual(['Read'])
   expect(second.textContent).toBe('Asked the advanced model Failed')
+})
+
+it('shows the plan while the assistant works, and later in the list', async () => {
+  const { doc, options } = workspace(note('hello'))
+  const activity = (last: StepStatus): Activity[] => [
+    {
+      kind: 'plan',
+      text: 'Plan',
+      steps: [
+        { step: 'Find films', status: 'completed' },
+        { step: 'Compare', status: 'in_progress' },
+        { step: 'Write', status: last },
+      ],
+    },
+    { kind: 'web', text: 'Read' },
+  ]
+  const folds = { open: {}, toggle: vi.fn() }
+  const user: ChatMessage = { id: 'a-user', author: 'user', text: 'Films', at: '' }
+  const working = (last: StepStatus, stream?: string) => (
+    <Working
+      pending={{ user, controller: new AbortController(), ai: true, activity: activity(last), stream }}
+      {...{ options, folds }}
+    />
+  )
+  const { host, update } = await render(working('pending'))
+  const steps = () =>
+    [...host.querySelectorAll('.ai-plan li')].map((li) => [
+      li.querySelector('svg')!.getAttribute('aria-label'),
+      li.textContent,
+    ])
+  const now = [
+    ['Done', 'Find films'],
+    ['Now', 'Compare'],
+    ['Open', 'Write'],
+  ]
+  expect(steps()).toEqual(now)
+  expect(host.querySelector('[aria-current=step]')!.textContent).toBe('Compare')
+  expect(host.querySelector('.ai-did .ai-plan')).toBeNull()
+  // The assistant can say something between two steps. Only the answer takes the place of the plan.
+  await update(working('pending', 'Next I compare them.'))
+  expect(steps()).toHaveLength(3)
+  await update(working('completed', 'Here they are.'))
+  expect(steps()).toEqual([])
+  const items = [{ ...said('one'), activity: activity('pending') }]
+  await update(<Messages chat {...{ doc, options, items, folds }} />)
+  expect(steps()).toEqual(now)
+  expect(host.querySelector('.ai-did .ai-plan')).not.toBeNull()
 })
 
 it('tells what an answer cost, and the chat until then', async () => {

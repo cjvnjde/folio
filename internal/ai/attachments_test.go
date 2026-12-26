@@ -10,58 +10,61 @@ import (
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
+	"folio/internal/pdf"
+	"folio/internal/pdf/pdftest"
 	"folio/internal/vault"
 )
 
 func TestMixedChatAttachments(t *testing.T) {
 	const source = `export const label = <span>café</span>`
-	const pdf = "%PDF-1.7\n%\xff\x00\n%%EOF\n"
 	const gif = "GIF89a\x01\x00\x01\x00"
-	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+	s, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Messages []struct {
 				Content jsontext.Value `json:"content"`
 			} `json:"messages"`
 		}
 		var parts []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-			File struct {
-				Name string `json:"filename"`
-				Data string `json:"file_data"`
-			} `json:"file"`
+			Type  string `json:"type"`
+			Text  string `json:"text"`
 			Image struct {
 				URL string `json:"url"`
 			} `json:"image_url"`
 		}
 		var in input
-		if json.UnmarshalRead(r.Body, &req) != nil || len(req.Messages) != 2 || json.Unmarshal(req.Messages[1].Content, &parts) != nil || len(parts) != 3 || parts[0].Type != "text" || json.Unmarshal([]byte(parts[0].Text), &in) != nil {
-			t.Error("expected scoped text and two media parts")
+		if json.UnmarshalRead(r.Body, &req) != nil || len(req.Messages) != 2 || json.Unmarshal(req.Messages[1].Content, &parts) != nil || len(parts) != 2 || parts[0].Type != "text" || json.Unmarshal([]byte(parts[0].Text), &in) != nil {
+			t.Error("expected scoped text and a picture")
 			w.WriteHeader(400)
 			return
 		}
-		if in.Editable == nil || *in.Editable.Text != "one" || len(in.ReadOnly) != 1 || in.ReadOnly[0].File != "label.TSX" || in.ReadOnly[0].Text != source {
+		if in.Editable == nil || *in.Editable.Text != "one" || len(in.ReadOnly) != 2 || in.ReadOnly[0].File != "label.TSX" || in.ReadOnly[0].Text != source {
 			t.Errorf("source attachment escaped read-only scope: %+v", in)
 		}
-		if parts[1].Type != "file" || parts[1].File.Name != "Brief.PDF" || parts[1].File.Data != "data:application/pdf;base64,"+base64.StdEncoding.EncodeToString([]byte(pdf)) {
-			t.Error("PDF not sent as a named, intact file part")
+		if in.ReadOnly[1].File != "files/Brief.PDF" || in.ReadOnly[1].Text != "[Page 1]\nIn brief" {
+			t.Errorf("the PDF is %+v", in.ReadOnly[1])
 		}
-		if parts[2].Type != "image_url" || parts[2].Image.URL != "data:image/gif;base64,"+base64.StdEncoding.EncodeToString([]byte(gif)) {
+		if want := []string{"Broken.pdf was left out: This PDF is damaged, so it can't be read."}; !slices.Equal(in.Omissions, want) {
+			t.Error(in.Omissions)
+		}
+		if parts[1].Type != "image_url" || parts[1].Image.URL != "data:image/gif;base64,"+base64.StdEncoding.EncodeToString([]byte(gif)) {
 			t.Error("lost image alongside PDF")
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		sendChunks(w, "Summary")
 	})
 	addAsset(t, store, "source", "label.TSX", []byte(source))
-	addAsset(t, store, "pdf", "files/Brief.PDF", []byte(pdf))
+	s.pdfs = pdftest.Reader()
+	addAsset(t, store, "pdf", "files/Brief.PDF", pdftest.File("", "In brief"))
+	addAsset(t, store, "broken", "Broken.pdf", []byte("%PDF-1.7\n%%EOF\n"))
 	addAsset(t, store, "gif", "figure.gif", []byte(gif))
 	q := snapshot("mixed", "one two")
 	q.Selection = &Selection{From: 0, To: 3, Quote: "one"}
-	q.ContextIDs = []string{"source", "pdf", "gif"}
-	if _, e := runEvents(t, mux, q); e.Reply != "Summary" || e.Error != "" {
+	q.ContextIDs = []string{"source", "pdf", "gif", "broken"}
+	if _, e := runEvents(t, mux, q); !strings.HasPrefix(e.Reply, "Summary\n") || e.Error != "" {
 		t.Fatalf("mixed attachments failed: %+v", e)
 	}
 }
@@ -81,7 +84,7 @@ func TestAttachmentTypesAndBudget(t *testing.T) {
 		{"binary.py", "a\x00b"},
 		{"invalid.rs", "\xff"},
 		{"unknown.bin", "not source code"},
-		{"large.pdf", "%PDF-1.7\n" + strings.Repeat(" ", 2<<20)},
+		{"large.pdf", "%PDF-1.7\n" + strings.Repeat(" ", pdf.MaxBytes)},
 	} {
 		id := fmt.Sprintf("asset-%d", i)
 		addAsset(t, store, id, invalid.name, []byte(invalid.data))

@@ -1172,6 +1172,30 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   scrollbar-width: thin;
   color: var(--fg);
 }
+/* The steps of long work. */
+.ai-log .ai-plan {
+  margin: 8px 0 2px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  list-style: none;
+}
+.ai-log .ai-did .ai-plan {
+  margin: 0;
+}
+.ai-plan li {
+  display: flex;
+  gap: 8px;
+  padding-block: 3px;
+}
+.ai-plan li > svg {
+  flex: none;
+  margin-top: 2.5px;
+}
+.ai-plan [aria-current] {
+  color: var(--fg);
+}
 .ai-cost {
   margin: 6px 0 2px;
   font-size: 12px;
@@ -1213,6 +1237,15 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
   .ai-did summary svg {
     transition: rotate var(--quick) var(--ease);
+  }
+  .ai-plan {
+    animation: ai-appear 140ms var(--ease);
+  }
+  .ai-plan li {
+    transition: color var(--quick) var(--ease);
+  }
+  .ai-plan li > svg {
+    animation: ai-appear 160ms var(--ease);
   }
   .ai-working summary span {
     animation: ai-thinking 1.6s ease-in-out infinite;

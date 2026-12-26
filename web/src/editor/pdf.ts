@@ -46,9 +46,16 @@ export async function firstPage(url: string, width: number, sharpness: number, s
   }
 }
 
+// The page that an address names, as browsers know it too: #page=4.
+const pageInAddress = () => Number(/^#page=(\d+)$/.exec(decodeURIComponent(location.hash))?.[1])
+
+/** Turns the PDF that is open to the page in the address. */
+export const showPageInAddress = () => window.dispatchEvent(new Event('hashchange'))
+
 /**
  * Shows the pages of a PDF below each other, to scroll through. Only those in view are drawn.
- * If there are several, `showPager` gets what turns them.
+ * If there are several, `showPager` gets what turns them. A PDF that is `open`, and not a part
+ * of a note, shows the page in the address.
  */
 export async function pdf(
   host: HTMLElement,
@@ -56,6 +63,7 @@ export async function pdf(
   name: string,
   signal: AbortSignal,
   showPager: (pager: HTMLElement[]) => void,
+  open: boolean,
 ) {
   const { getDocument, AnnotationMode, EventBus, PDFViewer } = await load()
   signal.throwIfAborted()
@@ -116,7 +124,16 @@ export async function pdf(
   ended.signal.addEventListener('abort', () => resized.disconnect(), { once: true })
   eventBus.on('pagesinit', () => resized.observe(container))
   // Until all pages are known, they count as wide as the first one.
-  eventBus.on('pagesloaded', fit)
+  eventBus.on('pagesloaded', () => {
+    fit()
+    if (!open) return
+    const show = () => {
+      const page = pageInAddress()
+      if (page >= 1 && page <= doc.numPages) viewer.currentPageNumber = page
+    }
+    show()
+    addEventListener('hashchange', show, { signal: ended.signal })
+  })
   eventBus.on('pagerendered', ({ error }: { error?: unknown }) => {
     if (!error || ended.signal.aborted) return
     stop()

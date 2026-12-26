@@ -18,7 +18,8 @@ type source struct {
 	webPage        // what a model gets of it
 	cut     bool   // the page is longer than what was read
 	found   string // the excerpts of searches
-	body    []byte // of a picture or a PDF, which has no text
+	starts  []int  // of the pages of a PDF, in the text
+	body    []byte // of a picture or a PDF, while it is open
 }
 
 // shelf keeps the pages that were read last. The parts of a long page fit together
@@ -75,23 +76,24 @@ func (s *shelf) put(address string, change func(*source)) {
 	}
 }
 
-// Quoted tells whether a page has these words, and its title. It reads the page if
-// nobody did lately. An error says that it can't be read.
-func (a *WebAccess) Quoted(ctx context.Context, address, quote string) (title string, found bool, err error) {
+// Quoted looks for a quote on a page, which it reads if nobody did lately. An error
+// says that it can't be read.
+func (a *WebAccess) Quoted(ctx context.Context, address, quote string) (Quoted, error) {
 	page, known := a.shelf.get(address)
-	if known && (Says(page.text, quote) || Says(page.found, quote)) {
-		return page.title, true, nil
+	if known && !Says(page.text, quote) && Says(page.found, quote) {
+		return Quoted{Title: page.title, Found: true}, nil
 	}
 	if page.text == "" {
 		title := page.title
-		if page, err = a.fetch(ctx, address, maxPage); err == nil && page.text == "" {
+		var err error
+		if page, err = a.fetch(ctx, address); err == nil && page.text == "" {
 			err = errWeb
 		}
 		if err != nil {
-			return title, false, err
+			return Quoted{Title: title}, err
 		}
 	}
-	return page.title, Says(page.text, quote), nil
+	return paper{page.title, page.text, page.starts}.quoted(quote)
 }
 
 const iconBytes = 64 << 10

@@ -8,6 +8,7 @@ import { lookAtCanvas } from '../assistant/canvas'
 import type { AssistantHandle } from '../assistant/types'
 import { DeleteChat } from '../chats/DeleteChat'
 import { useOwnChat } from '../chats/useOwnChat'
+import { showPageInAddress } from '../editor/pdf'
 import { RecentEditors } from '../editor/recent'
 import type { EditorHandle } from '../editor/types'
 import { Versions } from '../history/Versions'
@@ -102,6 +103,7 @@ export default function App({
     const [, chat] = /^chat-([\da-f]{8}-[\da-f-]{27})$/.exec(name) ?? []
     if (thread) assistant.current?.showThread(thread)
     else if (chat && vault.doc) assistant.current?.showConversation(vault.doc.id, chat)
+    else if (item?.kind === 'asset') showPageInAddress()
     else editor.current?.jump(target, to)
   }
   // On a touch screen the focus would bring up a keyboard nobody asked for.

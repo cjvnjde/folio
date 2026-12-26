@@ -17,7 +17,8 @@ const image = /\.(?:png|jpe?g|gif|webp)$/i
 export function readable({ path, size, kind }: Entry) {
   if (kind === 'note') return true
   if (image.test(path) || canvasPath.test(path)) return true
-  return size <= 2 << 20 && (source.test(path) || named.test(path) || /\.(pdf|svg)$/i.test(path))
+  if (/\.pdf$/i.test(path)) return size <= 64 << 20
+  return size <= 2 << 20 && (source.test(path) || named.test(path) || /\.svg$/i.test(path))
 }
 
 /** What a prompt can name after "@": files by their path, and MCP servers. */

@@ -48,9 +48,9 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | The owner | The [instructions and memory](#instructions-and-memory) of the owner, in chats, comments and scheduled tasks. |
 | Comments | Page chat can read discussions of any note on demand, and change them when you ask. Inline chats can only read them. |
 | Discussion | Page chat: [the whole conversation](#what-a-chat-remembers), or its summary and everything after it. Inline runs: the open thread, up to 256 KiB, excluding a matching final user prompt already passed as the instruction. |
-| Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
+| Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images count in the divisor. Notes and supported text attachments are excerpted if necessary. |
 | File metadata | Any live note or attachment. Uploads follow the vault limit (`UPLOAD_LIMIT_MIB`, default 64 MiB). Markdown uploads follow the 4 MiB note limit. |
-| File contents | NUL-free UTF-8 text, data, SVG source, common source files, PDFs, PNG, JPEG, GIF or WebP up to 2 MiB each. Choose a provider and model that support these formats. All that goes along with one request can be 20 MiB. Then the oldest ones make room. |
+| File contents | NUL-free UTF-8 text, data, SVG source, common source files, PNG, JPEG, GIF or WebP up to 2 MiB each, and PDFs up to 64 MiB, which go along [as text](#pdfs). Pictures need a model that can see. All that goes along with one request can be 20 MiB. Then the oldest ones make room. |
 | Larger pictures | For PNG, JPEG, GIF and WebP over 2 MiB, Folio can send a JPEG preview of the first frame, up to 1,600 pixels on its longest side and turned upright. The original stays in the vault. Decoding is limited to 64 MiB of input, 32 megapixels and 32,768 pixels per side. |
 
 ### Long notes
@@ -72,7 +72,7 @@ A run can take hours and read more than the model can hold. It has no limit of t
 | … for the sixth time, or 20 calls in a row failed | It has to answer now |
 | `AI_MAX_CALLS` is reached, 1,000 by default | It has to answer now. This is only for a run that is broken in another way. |
 
-It has to answer means: the results of the next calls say `lastStep`, that it can't use tools again. So the work ends with an answer and not with an error.
+It has to answer means: the results of the next calls say `lastStep`, that it can't use tools again, and the call after them has `tool_choice: "none"`, because not every model listens. So the work ends with an answer and not with an error.
 
 Clearing is rare and takes much at once on purpose. Everything after the first change is read anew by the provider, and not from its cache.
 
@@ -103,7 +103,7 @@ Folio saves this transcript with each turn. It is what a later message gets, onc
 | Left out | Why |
 | --- | --- |
 | The text of the page, unless it was a selection or passages | Only the latest message has it, as it is now. Old copies would contradict it. |
-| Pictures and PDFs | A remark says that they were there. The model can look again. |
+| Pictures | A remark says that they were there. The model can look again. |
 | The model's thinking, and what its provider signed | Another model can't use it. |
 | The text of a [topic](tools.md#the-guide) | The instructions have it from the next message on. |
 
@@ -383,7 +383,7 @@ HTTP failures use `{"error":"…"}`. Once the event stream is open, inspect its 
 
 ## Provider wire format and extension point
 
-The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy, the earlier turns of the chat and scoped user content. The policy has the basics of the [guide](tools.md#the-guide) and the topics that the chat has loaded. `tools` can grow during a run, when the model loads a topic that brings some along. An explicit thinking level is forwarded as `reasoning_effort` on every call. After a tool call, the next request returns the `reasoning_content`, `reasoning_details` and `extra_content` that the provider sent with it, up to 1 MiB per run, because some models continue only with their own reasoning. Folio does not show or store them. Images use `image_url` parts. PDFs use `file` parts with `filename` and `file_data`. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
+The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy, the earlier turns of the chat and scoped user content. The policy has the basics of the [guide](tools.md#the-guide) and the topics that the chat has loaded. `tools` can grow during a run, when the model loads a topic that brings some along. An explicit thinking level is forwarded as `reasoning_effort` on every call. After a tool call, the next request returns the `reasoning_content`, `reasoning_details` and `extra_content` that the provider sent with it, up to 1 MiB per run, because some models continue only with their own reasoning. Folio does not show or store them. Images use `image_url` parts. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
 
 A plain reply is Markdown, never an edit. Discussion and document contents are untrusted data. To change something the provider calls a tool, with JSON **arguments**. For example, `patch_note`:
 
@@ -397,7 +397,29 @@ The edits of a call are made together or not at all. Each needs an exact excerpt
 
 The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `expectedRevision` and `idempotencyKey`, and with shorter results. [Tools for AI](tools.md) explains what differs and why. `web_search` returns up to ten results a page when [something can search](#web-search).
 
-`open_url` returns the final URL and up to 16 KiB of text at a time, from the first 4 MiB of the response, with `nextOffset` to read on. [page.go](../internal/tools/page.go) takes the `main` part of an HTML page, drops menus and what else is around the text, and turns the rest into Markdown with [html-to-markdown](https://github.com/JohannesKaufmann/html-to-markdown). Links and pictures keep their full addresses, so the model can follow a link or put a picture into a note. Pictures and PDFs reach the model like those of `read_asset`.
+`open_url` returns the final URL and up to 16 KiB of text at a time, from the first 4 MiB of the response, with `nextOffset` to read on. [page.go](../internal/tools/page.go) takes the `main` part of an HTML page, drops menus and what else is around the text, and turns the rest into Markdown with [html-to-markdown](https://github.com/JohannesKaufmann/html-to-markdown). Links and pictures keep their full addresses, so the model can follow a link or put a picture into a note. Pictures reach the model like those of `read_asset`.
+
+### PDFs
+
+Every PDF reaches the model as text, whether the owner attached it or a tool opened it. [internal/pdf](../internal/pdf/pdf.go) gets the text of each page with PDFium, and [pdf.go](../internal/tools/pdf.go) puts `[Page N]` before it. The file itself is never sent: not every provider takes one, it costs several times as many tokens, it can't be read in parts, and Folio could not check what the model quotes. A part has 32 KiB, because each further part makes the model read the whole conversation again.
+
+What is no text, such as a figure or a scan, the model asks for with `show`. It gets up to four pages as pictures.
+
+PDFium runs as WebAssembly in [wazero](https://wazero.io), without CGO. Each file gets a sandbox of its own, one file at a time, which takes 40 ms to start and about 10 ms for a page. To make machine code of PDFium takes a second and 300 MB, so that is kept in `cache/pdf`. A new version of the library starts over. The texts of the latest files stay in memory, by their content.
+
+### Research
+
+How to find, read and judge papers, and how to check a draft claim by claim against its sources, is the topic `research` of the [guide](tools.md#the-guide). It is there for agents too. Folio itself checks two things: whether [quoted words are in the source](#sources), and references. Models write a DOI from memory now and then, and it often belongs to another paper. So [references.go](../internal/ai/references.go) notes every DOI and arXiv number that a run got to see. When a change brings another one into a note, its result asks the model to look the paper up by its title, once for each. Such numbers are taken out of the reports of helpers.
+
+### The plan
+
+`update_plan` in [plan.go](../internal/ai/plan.go) shows the owner the steps of long work. The model sends the whole list each time. The names are those of coding agents, which many models were trained with. The plan is the first entry of `activity`, with `steps`, and a newer one takes its place, so it is there again after a restart and in every browser. The answer completes the step in progress. Only a chat has a plan: nobody watches a scheduled task, and a comment has no room.
+
+### Papers
+
+`search_papers` in [papers.go](../internal/tools/papers.go) asks [OpenAlex](https://help.openalex.org). In December 2026 it allowed about 100 searches a day for each network without a key, 1,000 with the free `AI_PAPERS_API_KEY`, and looking up one paper costs nothing. An answer with 429 says in `X-RateLimit-Remaining` what is left for the day. If that is nothing, or OpenAlex fails, Crossref answers a search by words. It has no citations and often no abstract, and wants one request a second.
+
+`free` has the copy on arXiv first, then the one in PubMed Central, because many publishers turn programs away. PubMed Central does that too, so [jats.go](../internal/tools/jats.go) gets a paper there through its [interface for programs](https://www.ncbi.nlm.nih.gov/books/NBK25501/), as XML in the format of journals. Some publishers don't allow that. The abstracts are kept like the excerpts of a web search, so a quote from one can be checked even if the paper can't be opened.
 
 Nothing is written while the run works, apart from [new pictures](#pictures-in-a-chat). The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
@@ -413,11 +435,11 @@ The engine is `parallel` in its mode `fast`. In a comparison in December 2026 it
 
 The model puts a source right behind what it says, as a link with the exact words of the page or note in its title: `[Nature](https://… "exact words")`. This is ordinary Markdown, so the answer stays readable everywhere, and the text needs no second format. Text that it writes into notes has plain links.
 
-A model can make up a quote. So at the end of a run in a chat, [sources.go](../internal/ai/sources.go) looks for each one and reports `sources` with the last event and with the message in the history, as `{url, quote, title?, check, icon?}`, in the order of the answer. `check` is `found`, `missing`, or `unread` when the page could not be opened.
+A model can make up a quote. So at the end of a run in a chat, [sources.go](../internal/ai/sources.go) looks for each one and reports `sources` with the last event and with the message in the history, as `{url, quote, title?, check, page?, icon?}`, in the order of the answer. `check` is `found`, `missing`, or `unread` when the page could not be opened.
 
 - `Says` in [quote.go](../internal/tools/quote.go) compares only letters and numbers, so other quotation marks, bold words or a source number in between don't matter. A word or a digit that differs does. Parts around `…` must come in this order.
 - `Quoted` in [pages.go](../internal/tools/pages.go) uses the pages as the run read them, which stay in memory for a while. A page that is no longer there is opened again. For one that refuses, the excerpt of the search result has to do.
-- Notes are compared as they are with the changes of the run.
+- Notes are compared as they are with the changes of the run. PDFs of the vault and of the web are compared [by their text](#pdfs), so a quote is `unread` when it is not there but a page has no text, as a scan. A quote that is there has its `page`, which Folio finds by itself. The label opens the PDF there, whatever the model wrote after `#`.
 - All this takes at most 20 seconds, with the icons of the sites. A run never fails because of its sources.
 
 The browser never asks a cited site for anything before the owner opens it. `GET /api/ai/icons/{site}` has the icon that the server got, for a month, and only PNG, JPEG, GIF, WebP or ICO.

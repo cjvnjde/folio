@@ -1,12 +1,9 @@
 package ai
 
 import (
-	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/google/jsonschema-go/jsonschema"
 
 	"folio/internal/offset"
 	"folio/internal/tools"
@@ -18,7 +15,7 @@ var drawOnImage = tools.DefineWith(tools.Tool{
 	Name:        "draw_on_image",
 	Description: "Draw simple marks on top of this picture, or replace marks drawn earlier. The picture underneath stays unchanged and every mark stays editable. Can't be combined with other changes.",
 	Activity:    "Drawing…", Did: "Drew on", Needs: []tools.Scope{tools.Write}, Changes: true,
-}, drawingSchema(), func(c *tools.Call, in Drawing) (tools.Fields, error) {
+}, drawingSchema, func(c *tools.Call, in Drawing) (tools.Fields, error) {
 	r, ok := c.Changes.(recorder)
 	if !ok || r.about == nil {
 		return nil, problem("unsupported", "There is no picture to draw on here.")
@@ -26,20 +23,14 @@ var drawOnImage = tools.DefineWith(tools.Tool{
 	return r.drawOn(in)
 })
 
-func drawingSchema() *jsonschema.Schema {
-	var s jsonschema.Schema
-	if err := json.Unmarshal([]byte(`{"type":"object","required":["marks"],"additionalProperties":false,"properties":{
+var drawingSchema = tools.SchemaOf(`{"type":"object","required":["marks"],"additionalProperties":false,"properties":{
  "marks":{"type":"array","maxItems":64,"description":"New marks in drawing order. Empty when only removing.","items":{"type":"object","required":["kind","points"],"additionalProperties":false,"properties":{
   "kind":{"type":"string","enum":["line","arrow","rect","ellipse","pen","highlighter","text"]},
   "points":{"type":"array","minItems":1,"maxItems":256,"description":"line: both ends. arrow: tail, then tip, at least 80 units apart. rect and ellipse: two opposite corners of the bounding box. pen and highlighter: at least two points of a freehand stroke. text: only the top left corner.","items":{"type":"object","required":["x","y"],"additionalProperties":false,"properties":{"x":{"type":"number","description":"0 is the left edge and 1000 the right edge."},"y":{"type":"number","description":"0 is the top edge and 1000 the bottom edge."}}}},
   "color":{"type":"string","enum":["red","orange","yellow","green","blue","purple","black","white"]},
   "size":{"type":"string","enum":["thin","medium","thick"],"description":"Line width or text size. Default medium."},
   "text":{"type":"string","description":"The label of kind text, or an optional label for an arrow. An arrow label is placed behind its tail automatically, so leave room for it there and do not add a separate text mark. At most 1024 UTF-8 bytes."}}}},
- "remove":{"type":"array","maxItems":200,"description":"IDs of earlier marks to delete or replace.","items":{"type":"integer","minimum":1}}}}`), &s); err != nil {
-		panic(err)
-	}
-	return &s
-}
+ "remove":{"type":"array","maxItems":200,"description":"IDs of earlier marks to delete or replace.","items":{"type":"integer","minimum":1}}}}`)
 
 func (r recorder) drawOn(marks Drawing) (tools.Fields, error) {
 	d := r.drafts[r.page]

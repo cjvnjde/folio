@@ -89,5 +89,7 @@ export type {
   TaskResult,
   TaskSwitch,
   TaskTools,
+  PlanStep,
+  StepStatus,
 } from './wire/ai'
 export type { CanvasCall, CanvasEdit, CanvasResult, Shape, ShapeColor, ShapeKind } from './wire/tools'

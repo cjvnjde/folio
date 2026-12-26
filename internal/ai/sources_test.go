@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"folio/internal/pdf/pdftest"
 	"folio/internal/tools"
 )
 
@@ -124,7 +125,7 @@ func TestSearchIsThereWithOpenRouter(t *testing.T) {
 		{"https://api.example/v1", "https://search.example/", true},
 	} {
 		p := newProvider(Settings{BaseURL: c.base})
-		web := webOf(Settings{SearchURL: c.search}, p)
+		web := webOf(Settings{Web: tools.WebConfig{SearchURL: c.search}}, p)
 		if web.SearchEnabled() != c.want {
 			t.Errorf("%s %q", c.base, c.search)
 		}
@@ -134,7 +135,7 @@ func TestSearchIsThereWithOpenRouter(t *testing.T) {
 func TestSourcesAreChecked(t *testing.T) {
 	// Folio opens no page in its own network, so both sites stay unread.
 	const answer = `One [Site](http://127.0.0.1/a "are  Slow, and long") two [Site](http://127.0.0.1/a "are fast") ` +
-		`three [Shut](http://127.0.0.2/ "whatever") four [note](Films/Slow%20ones.md#Best "Stalker is slow") [note](Films/Slow%20ones.md "Stalker is fast") [new](New.md "made now") [gone](Gone.md "x") [plain](http://127.0.0.1/a).`
+		`three [Shut](http://127.0.0.2/ "whatever") four [note](Films/Slow%20ones.md#Best "Stalker is slow") [note](Films/Slow%20ones.md "Stalker is fast") [new](New.md "made now") [gone](Gone.md "x") [pdf](Films/A%20paper.pdf#page=2 "28.4 BLEU") [pdf](Films/A%20paper.pdf#page=1 "41.8") [scan](Films/Scan.pdf "41.8") [plain](http://127.0.0.1/a).`
 	search := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"results":[{"title":"Ten films","url":"http://127.0.0.1/a","content":"They *are* slow and long."}]}`))
 	}))
@@ -148,20 +149,26 @@ func TestSourcesAreChecked(t *testing.T) {
 			sendChunks(w, answer)
 		}
 	})
-	s.web = tools.NewWebAccess(search.URL, "")
+	s.web = tools.NewWebAccess(tools.WebConfig{SearchURL: search.URL})
+	s.pdfs = pdftest.Reader()
+	addAsset(t, store, "paper", "Films/A paper.pdf", pdftest.File("", "One", "We reach 28.4 BLEU."))
+	addAsset(t, store, "scan", "Films/Scan.pdf", pdftest.File("", "One", ""))
 	addNotes(t, store, map[string]string{"Films/Slow ones.md": "# Best\n**Stalker** is slow."})
 	if _, err := s.db.Exec(`INSERT INTO ai_icons VALUES ('127.0.0.1',?,?),('127.0.0.2',x'',?)`, "\x89PNG\x0D\x0A\x1A\x0A", time.Now().UnixMilli(), time.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	_, e := runEvents(t, mux, snapshot("cite", "one two"))
 	want := []Source{
-		{"http://127.0.0.1/a", "are  Slow, and long", SourceCheckFound, "Ten films", true},
-		{"http://127.0.0.1/a", "are fast", SourceCheckUnread, "Ten films", true},
-		{"http://127.0.0.2/", "whatever", SourceCheckUnread, "", false},
-		{"Films/Slow%20ones.md#Best", "Stalker is slow", SourceCheckFound, "Films/Slow ones", false},
-		{"Films/Slow%20ones.md", "Stalker is fast", SourceCheckMissing, "Films/Slow ones", false},
-		{"New.md", "made now", SourceCheckFound, "New", false},
-		{"Gone.md", "x", SourceCheckUnread, "", false},
+		{"http://127.0.0.1/a", "are  Slow, and long", SourceCheckFound, "Ten films", 0, true},
+		{"http://127.0.0.1/a", "are fast", SourceCheckUnread, "Ten films", 0, true},
+		{"http://127.0.0.2/", "whatever", SourceCheckUnread, "", 0, false},
+		{"Films/Slow%20ones.md#Best", "Stalker is slow", SourceCheckFound, "Films/Slow ones", 0, false},
+		{"Films/Slow%20ones.md", "Stalker is fast", SourceCheckMissing, "Films/Slow ones", 0, false},
+		{"New.md", "made now", SourceCheckFound, "New", 0, false},
+		{"Gone.md", "x", SourceCheckUnread, "", 0, false},
+		{"Films/A%20paper.pdf#page=2", "28.4 BLEU", SourceCheckFound, "Films/A paper.pdf", 2, false},
+		{"Films/A%20paper.pdf#page=1", "41.8", SourceCheckMissing, "Films/A paper.pdf", 0, false},
+		{"Films/Scan.pdf", "41.8", SourceCheckUnread, "Films/Scan.pdf", 0, false},
 	}
 	if !reflect.DeepEqual(e.Sources, want) {
 		t.Errorf("%+v", e.Sources)

@@ -14,6 +14,8 @@ var (
 	markdownLink = regexp.MustCompile(`!?\[([^\[\]]*)\]\((?:<[^>]*>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"]*")?\)`)
 	// The number of a source in a text, such as [12] or [3, 5–7].
 	sourceNumber = regexp.MustCompile(`\[\s*\d+(?:\s*[,;–-]\s*\d+)*\s*\]`)
+	// The mark before each page of a PDF: pdf.go.
+	pageMark = regexp.MustCompile(`(?m)^\[Page \d+\]$`)
 	// Where a quote leaves something out.
 	leftOut = regexp.MustCompile(`\[?\s*(?:…|\.\.\.)\s*\]?`)
 )
@@ -47,7 +49,7 @@ func letters(text string) string {
 	for markdownLink.MatchString(text) {
 		text = markdownLink.ReplaceAllString(text, "$1")
 	}
-	text = sourceNumber.ReplaceAllString(text, " ")
+	text = sourceNumber.ReplaceAllString(pageMark.ReplaceAllString(text, " "), " ")
 	text = norm.NFKC.String(html.UnescapeString(text))
 	out := strings.Builder{}
 	runes := []rune(text)

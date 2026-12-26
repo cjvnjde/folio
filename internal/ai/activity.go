@@ -26,6 +26,12 @@ func (w *work) did(call toolCall, r result) {
 	if len(r.Helped) > 0 {
 		return
 	}
+	if call.Function.Name == updatePlan.Name {
+		if !r.Failed {
+			w.showPlan(planOf(call.Function.Arguments))
+		}
+		return
+	}
 	standUp := w.sitDown()
 	one, ok := w.activityOf(call, r)
 	if standUp(); ok {
@@ -55,7 +61,8 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		return Activity{Kind: ActivityKindServer, Text: "Used", Server: r.Server}, r.Server.Tool != ""
 	}
 	t, ok := w.tool(call.Function.Name)
-	if !ok || t.Did == "" {
+	// Helpers that went out are there already. A call for them that is wrong comes again.
+	if !ok || t.Did == "" || t.Name == askHelpers.Name || t.Name == askAdvanced.Name {
 		return Activity{}, false
 	}
 	if t.Name == readMemory.Name {
@@ -66,12 +73,13 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		return Activity{Kind: ActivityKindRead, Text: t.Did, Note: line.Text}, !r.Failed
 	}
 	var args struct {
-		Chat  string `json:"chat"`
-		Query string `json:"query"`
-		Tag   string `json:"tag"`
-		URL   string `json:"url"`
-		Path  string `json:"path"`
-		ID    string `json:"id"`
+		Chat   string `json:"chat"`
+		Query  string `json:"query"`
+		Citing string `json:"citing"`
+		Tag    string `json:"tag"`
+		URL    string `json:"url"`
+		Path   string `json:"path"`
+		ID     string `json:"id"`
 	}
 	// The names differ from tool to tool, and those of others are of no interest.
 	_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
@@ -82,6 +90,7 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 			Path string `json:"path"`
 		} `json:"entry"`
 		Title   string `json:"title"`
+		Of      string `json:"of"`
 		URL     string `json:"url"`
 		Results []any  `json:"results"`
 		Hits    []any  `json:"hits"`
@@ -100,6 +109,13 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 	one := Activity{Kind: ActivityKindRead, Text: t.Did, Query: args.Query}
 	if one.Query == "" && args.Tag != "" {
 		one.Query = "#" + args.Tag
+	}
+	if one.Query == "" && found.Of != "" {
+		if one.Query = found.Of; args.Citing != "" {
+			one.Text = "Looked up papers that cite"
+		} else {
+			one.Text = "Looked up the references of"
+		}
 	}
 	web := slices.Contains(t.Needs, tools.Web)
 	switch {

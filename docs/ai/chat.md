@@ -60,9 +60,21 @@ The assistant knows the open note. It finds others by itself, and moves or delet
 
 Give the assistant a link, or let it search once [web search is set up](set-up.md#add-web-search). It opens pages, pictures and PDFs, and follows links.
 
+### Work with papers
+
+Ask for papers on a topic, for what a paper builds on, or for newer work that cites it:
+
+- “Find the most cited papers on sleep and memory since 2020, and compare their methods in a table.”
+- “Who has tested the claim in [Smith 2021.pdf](../write/pictures.md#pdf-and-audio) since then?”
+- “Check every claim in this note against its sources.”
+
+The assistant searches [an open index of all fields](set-up.md#search-for-papers) and reads free copies as a whole, page by page. It looks at figures, tables and scanned pages as pictures if your model can see. It can't get behind a paywall. If you have such a paper, add the PDF to a note or mention it with <kbd>@</kbd>.
+
+For larger research it searches with different words, follows citations in both directions, and compares its own claims with the sources before it answers. That makes mistakes rarer, but not impossible. When it writes a reference into a note that it saw nowhere, Folio has it look up the paper again.
+
 ### Check the sources
 
-Behind what the assistant took from a page or a note is a small label with the name of the source. Rest the mouse on it to read **the exact words** that the answer relies on. On a phone, tap it. A click opens the page, at these words if your browser can find them, or the note.
+Behind what the assistant took from a page or a note is a small label with the name of the source. Rest the mouse on it to read **the exact words** that the answer relies on. On a phone, tap it. A click opens the page, at these words if your browser can find them, or the note. A PDF opens at the right page.
 
 Folio looks for the words in the source itself, so you don't have to trust the model:
 
@@ -70,7 +82,7 @@ Folio looks for the words in the source itself, so you don't have to trust the m
 | --- | --- |
 | Nothing more | The words are there. Whether they support the answer is still for you to judge |
 | “These words are not there” | The model quoted wrongly, or the page has changed. The label has a dashed red line |
-| “Folio could not open the page” | The site refuses, or wants you to sign in |
+| “Folio could not read the page” | The site refuses, wants you to sign in, or the page is a scan |
 
 It can't read pages that need a sign-in or show their text only with JavaScript.
 
@@ -89,6 +101,8 @@ This needs an [image model](set-up.md#3-choose-models). In the note, a comment o
 ## See what it does
 
 While the assistant works, one line says what it is doing, such as “Reading bfi.org.uk…”. Afterwards it says how long the work took. Click the line to see every search, web page and note. You can do that while it works, too.
+
+For work with several stages, such as a review of many papers, it also shows **a plan**: the steps, and which of them is done. It changes the plan when it learns something new. Afterwards the plan is at the top of the list.
 
 ## Write while it works
 

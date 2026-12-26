@@ -38,13 +38,14 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | Assistant, in a comment on a picture | `edit_image`, `draw_on_image` | They change [the picture that the comment is about](ai-protocol.md#image-comments). The first one uses the owner's image model, and only the browser can draw. An agent changes a picture itself and adds the copy with `upload_asset`. |
 | Assistant, in the chat | `search_chats` | It finds and reads [earlier chats](ai-protocol.md#chats-without-a-note). An agent gets to see the notes, and not what the owner said to the assistant. |
 | Assistant | `ask_helpers`, and `ask_advanced` outside of scheduled tasks | They send a question to [another model of the owner](ai-protocol.md#helpers), which costs money and only reads. An agent has helpers of its own. |
+| Assistant, in the chat | `update_plan` | It shows the [steps of long work](ai-protocol.md#the-plan) in the chat. An agent has a chat and a plan of its own. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
 The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) are not on this list. They come from outside, and only the assistant gets them.
 
 **Transcribing a recording is not a tool**, for either side. The words are in the note as Markdown, so every AI reads them like other text. The browser cuts long recordings and knows where the text goes, and each minute costs money, so the owner starts it.
 
-A few limits differ too. The assistant gets shorter results, because it sends all of them again with each step. In a reply to a comment it has only the tools that can change the passage or a canvas in it. A scheduled task has the tools that read, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment, draw or change attachments. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured. The assistant also has it with OpenRouter. An agent doesn't get that search, because each one costs the owner money, and agents have a search of their own.
+A few limits differ too. The assistant gets shorter results, because it sends all of them again with each step. In a reply to a comment it has only the tools that can change the passage or a canvas in it. A scheduled task has the tools that read, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment, draw or change attachments. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured. The assistant also has it with OpenRouter. An agent doesn't get that search, because each one costs the owner money, and agents have a search of their own. `search_papers` costs nothing, so both sides have it, unless the owner turned searching off.
 
 ## The guide
 
@@ -53,7 +54,7 @@ A few limits differ too. The assistant gets shorter results, because it sends al
 | Part | Where | Who has it |
 | --- | --- | --- |
 | Basics: links, tags, templates, saved prompts | [guide/basics.md](../internal/tools/guide/basics.md) | The assistant always. An agent calls `guide` without a topic. |
-| Topics: `canvas`, `widgets`, `comments`, `views`, `charts`, `schedule` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
+| Topics: `canvas`, `widgets`, `comments`, `views`, `charts`, `schedule`, `research` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
 
 The assistant gets a topic in one of three ways:
 
