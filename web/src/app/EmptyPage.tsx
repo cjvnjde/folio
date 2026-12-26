@@ -1,4 +1,4 @@
-import { ArrowLeft, FilePlus2, FolderPlus, RotateCcw, Search } from 'lucide-react'
+import { ArrowLeft, FilePlus2, FolderPlus, RotateCcw, Search, Settings } from 'lucide-react'
 import type { Entry } from '../api'
 import { keys } from '../ui/shortcuts'
 import { home } from '../vault/address'
@@ -65,6 +65,29 @@ export function EmptyPage({
         <button onClick={search}>
           <Search />
           Search <kbd>{keys('Mod-k')}</kbd>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** In place of a chat while there is no assistant. */
+export function ChatUnavailable({
+  enabled,
+  openSettings,
+}: {
+  /** The owner has the assistant on, so only a provider is missing. */
+  enabled: boolean
+  openSettings: () => void
+}) {
+  return (
+    <div className="empty">
+      <div>
+        <h1>Chat unavailable</h1>
+        <p>{enabled ? 'Connect an AI provider first.' : 'The assistant is turned off.'}</p>
+        <button onClick={openSettings}>
+          <Settings />
+          Open settings
         </button>
       </div>
     </div>

@@ -1,0 +1,89 @@
+import type { ComponentProps } from 'react'
+import type { ChatInfo, Entry } from '../api'
+import { DeleteChat } from '../chats/DeleteChat'
+import { Versions } from '../history/Versions'
+import { Settings } from '../settings/Settings'
+import type { Vault } from '../sync/types'
+import { TaskList } from '../tasks/TaskList'
+import type { Tasks } from '../tasks/useTasks'
+import { LinkDialog } from './LinkDialog'
+import type { LinkTarget, OpenOptions } from './usePageNavigation'
+
+/** A dialog of the app and what it is about. The sidebar and the page have others of their own. */
+export type Dialog =
+  | { type: 'history' }
+  | { type: 'settings'; area?: 'AI' }
+  | { type: 'tasks' }
+  | { type: 'delete-chat'; chat: ChatInfo }
+  | { type: 'link'; target: LinkTarget }
+
+/** The dialog that is open, if there is one. */
+export function Dialogs({
+  dialog,
+  close,
+  settings,
+  vault,
+  tasks,
+  item,
+  dark,
+  open,
+  onLink,
+  onTag,
+  removeChat,
+}: {
+  dialog: Dialog | null
+  close: () => void
+  settings: Omit<ComponentProps<typeof Settings>, 'start' | 'pending' | 'onModels' | 'close'>
+  vault: Vault
+  tasks: Tasks
+  /** The file of the open page. */
+  item?: Entry
+  dark: boolean
+  open: (id: string, options?: OpenOptions) => Promise<boolean>
+  removeChat: (chat: ChatInfo) => Promise<void>
+} & Pick<ComponentProps<typeof Versions>, 'onLink' | 'onTag'>) {
+  switch (dialog?.type) {
+    case undefined:
+      return null
+    case 'settings':
+      return (
+        <Settings
+          {...settings}
+          start={dialog.area}
+          pending={vault.pending}
+          onModels={vault.setAI}
+          close={close}
+        />
+      )
+    case 'tasks':
+      return (
+        <TaskList
+          tasks={tasks}
+          vault={vault}
+          open={(id) => {
+            close()
+            void open(id)
+          }}
+          close={close}
+        />
+      )
+    case 'delete-chat':
+      return <DeleteChat chat={dialog.chat} remove={removeChat} close={close} />
+    case 'link':
+      return <LinkDialog target={dialog.target} vault={vault} open={open} close={close} />
+    case 'history':
+      return (
+        item && (
+          <Versions
+            key={item.id}
+            item={item}
+            vault={vault}
+            close={close}
+            dark={dark}
+            onLink={onLink}
+            onTag={onTag}
+          />
+        )
+      )
+  }
+}

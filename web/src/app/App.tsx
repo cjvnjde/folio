@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Drawer } from '@base-ui/react/drawer'
-import { Clock, Settings as SettingsIcon } from 'lucide-react'
 import { deleteChat, type ChatInfo } from '../api'
 import Assistant from '../assistant/Assistant'
 import { lookAtCanvas } from '../assistant/canvas'
 import type { AssistantHandle } from '../assistant/types'
-import { DeleteChat } from '../chats/DeleteChat'
 import { useOwnChat } from '../chats/useOwnChat'
 import { showPageInAddress } from '../editor/pdf'
 import { RecentEditors } from '../editor/recent'
@@ -17,10 +15,9 @@ import Navigation from '../navigation/Navigation'
 import type { NavigationHandle } from '../navigation/types'
 import { sidebarKey, useRecent } from '../navigation/useRecent'
 import type { Session } from '../session/session'
-import { Settings, type SettingsValues } from '../settings/Settings'
-import { gitStuck, useGitStatus } from '../settings/useGitStatus'
+import type { SettingsValues } from '../settings/Settings'
+import { useGitStatus } from '../settings/useGitStatus'
 import { useVault } from '../sync/useVault'
-import { TaskList } from '../tasks/TaskList'
 import { useTasks } from '../tasks/useTasks'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
@@ -29,8 +26,8 @@ import { Sheet, useSheetTouches } from '../ui/Sheet'
 import { notify, Toasts } from '../ui/Toasts'
 import { Attachment } from './Attachment'
 import { Backlinks } from './Backlinks'
-import { EmptyPage } from './EmptyPage'
-import { LinkDialog } from './LinkDialog'
+import { Dialogs, type Dialog } from './Dialogs'
+import { ChatUnavailable, EmptyPage } from './EmptyPage'
 import { NotePage } from './NotePage'
 import { MergeNotice, SyncAlert, SyncNews } from './Notices'
 import { Outline } from './Outline'
@@ -38,10 +35,11 @@ import { clickedPage } from './pageLink'
 import { panelClass, panelTitle, type PagePanel } from './panels'
 import { useDeployedRelease } from './serviceWorker'
 import { Sidebar } from './Sidebar'
+import { ScheduledButton, SettingsButton } from './SidebarButtons'
 import { SidePanel } from './SidePanel'
 import { swipeOpen } from './swipeOpen'
 import { TopBar } from './TopBar'
-import { usePageNavigation, type LinkTarget } from './usePageNavigation'
+import { usePageNavigation } from './usePageNavigation'
 import { usePanels } from './usePanels'
 import { usePreferences } from './usePreferences'
 import type { Jump } from './useReadingPosition'
@@ -51,13 +49,6 @@ import { useShortcuts } from './useShortcuts'
 import { useSpelling } from './useSpelling'
 import { useShownPanels } from './useShownPanels'
 import { useVoiceNotes } from './useVoiceNotes'
-
-type Dialog =
-  | { type: 'history' }
-  | { type: 'settings'; area?: 'AI' }
-  | { type: 'tasks' }
-  | { type: 'delete-chat'; chat: ChatInfo }
-  | { type: 'link'; target: LinkTarget }
 
 const report = (error: unknown) => notify(errorMessage(error))
 
@@ -284,16 +275,10 @@ export default function App({
       return withChats ? (
         <div className="chat-page" ref={chats.setHost} />
       ) : (
-        <div className="empty">
-          <div>
-            <h1>Chat unavailable</h1>
-            <p>{prefs.ai.enabled ? 'Connect an AI provider first.' : 'The assistant is turned off.'}</p>
-            <button onClick={() => setDialog({ type: 'settings', area: 'AI' })}>
-              <SettingsIcon />
-              Open settings
-            </button>
-          </div>
-        </div>
+        <ChatUnavailable
+          enabled={prefs.ai.enabled}
+          openSettings={() => setDialog({ type: 'settings', area: 'AI' })}
+        />
       )
     if (item?.kind === 'asset' && !item.deleted)
       return (
@@ -354,9 +339,6 @@ export default function App({
     )
   }
 
-  const paused = tasks.list.filter((task) => task.on && (task.paused || task.problem)).length
-  const scheduled = `Scheduled · ${paused ? `${paused} paused` : tasks.list.length}`
-  const notices = [git.stuck && gitStuck, deployed && 'Update ready'].filter(Boolean).join(' · ')
   const noChatBelow = !prefs.ai.enabled || !!chat || prefs.chatMinimized || side === 'Chat'
   return (
     <div
@@ -398,30 +380,13 @@ export default function App({
                   }
                 : undefined
             }
-            scheduled={
-              tasks.list.length > 0 && (
-                <button
-                  className="icon"
-                  title={scheduled}
-                  aria-label={scheduled}
-                  onClick={() => setDialog({ type: 'tasks' })}
-                >
-                  <Clock size={17} />
-                  {paused > 0 && <span className="attention" />}
-                </button>
-              )
-            }
+            scheduled={<ScheduledButton tasks={tasks.list} open={() => setDialog({ type: 'tasks' })} />}
             footer={
-              <button
-                className="fn-settings"
-                title={notices || undefined}
-                aria-label={notices ? `Settings · ${notices}` : 'Settings'}
-                onClick={() => setDialog({ type: 'settings' })}
-              >
-                <SettingsIcon size={16} />
-                <span className="fn-label">Settings</span>
-                {notices && <span className="attention" />}
-              </button>
+              <SettingsButton
+                stuck={git.stuck}
+                updated={!!deployed}
+                open={() => setDialog({ type: 'settings' })}
+              />
             }
             onShowTree={() => panels.showTree(true)}
             onCreated={openCreated}
@@ -549,48 +514,19 @@ export default function App({
           {panelContent(shown.review.shown)}
         </SidePanel>
       )}
-      {inSettings && (
-        <Settings
-          git={git}
-          deployed={deployed}
-          pending={vault.pending}
-          start={dialog.area}
-          session={session}
-          onModels={vault.setAI}
-          values={prefs}
-          dictionaries={dictionaries}
-          update={changeSettings}
-          close={closeDialog}
-        />
-      )}
-      {dialog?.type === 'tasks' && (
-        <TaskList
-          tasks={tasks}
-          vault={vault}
-          open={(id) => {
-            closeDialog()
-            void open(id)
-          }}
-          close={closeDialog}
-        />
-      )}
-      {dialog?.type === 'delete-chat' && (
-        <DeleteChat chat={dialog.chat} remove={removeChat} close={closeDialog} />
-      )}
-      {dialog?.type === 'history' && item && (
-        <Versions
-          dark={dark}
-          onLink={follow}
-          onTag={showTag}
-          key={`compare-${item.id}`}
-          item={item}
-          vault={vault}
-          close={closeDialog}
-        />
-      )}
-      {dialog?.type === 'link' && (
-        <LinkDialog target={dialog.target} vault={vault} open={open} close={closeDialog} />
-      )}
+      <Dialogs
+        dialog={dialog}
+        close={closeDialog}
+        settings={{ session, values: prefs, update: changeSettings, dictionaries, git, deployed }}
+        vault={vault}
+        tasks={tasks}
+        item={item}
+        dark={dark}
+        open={open}
+        onLink={follow}
+        onTag={showTag}
+        removeChat={removeChat}
+      />
       <Toasts />
     </div>
   )
