@@ -1,8 +1,19 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { parser } from '@lezer/markdown'
 import type { Entry } from '../api'
+import type { EditorHandle } from '../editor/types'
+import type { Quoted } from '../markdown/passages'
 import { validate } from './changes'
-import { addPassage, attachments, codeAt, contextFiles, mentions, passageMentions } from './context'
+import {
+  addPassage,
+  attachments,
+  codeAt,
+  contextFiles,
+  isThere,
+  mentions,
+  passageMentions,
+  showPassage,
+} from './context'
 
 function file(path: string, kind: Entry['kind'] = 'asset'): Entry {
   return { id: path, kind, path, hash: '', revision: 1, size: 100 }
@@ -94,6 +105,34 @@ it('keeps distinct targets for repeated words and restores the same numbers on u
   expect(resolve('a@selection:1 @selection:12 @selection:2b `@selection:1`')).toEqual([])
   const index = contextFiles([file('selection')], 'page')
   expect(mentions(prompt, index).ranges).toEqual([])
+})
+
+it('keeps the words of a file apart from those of the note, and shows them there', () => {
+  const note = { from: 0, to: 4, quote: 'word' }
+  const paper = { ...note, file: 'paper', page: 2 }
+  const { passages } = addPassage(addPassage([], note).passages, paper)
+  expect(passages).toEqual([
+    { id: 1, ...note },
+    { id: 2, ...paper },
+  ])
+  expect(addPassage(passages, { ...paper }).passage).toBe(passages[1])
+  expect(addPassage(passages, { ...paper, page: 3 }).passage.id).toBe(3)
+  // Nothing in the note can change what a file says.
+  expect(passages.map((passage) => isThere('other text', passage))).toEqual([false, true])
+
+  const editor = { getText: () => 'word', jump: vi.fn(), openFile: vi.fn(() => true) }
+  const onError = vi.fn()
+  const show = (passage: Quoted) => showPassage(editor as unknown as EditorHandle, passage, onError)
+  show(passages[0])
+  expect(editor.jump).toHaveBeenCalledWith(0, 4)
+  show(passages[1])
+  expect(editor.openFile).toHaveBeenCalledWith('paper', { page: 2, words: 'word' })
+  expect(onError).not.toHaveBeenCalled()
+  editor.openFile.mockReturnValue(false)
+  show(passages[1])
+  expect(onError).toHaveBeenLastCalledWith('This file is gone.')
+  show({ ...note, quote: 'gone' })
+  expect(onError).toHaveBeenLastCalledWith('This passage has changed since you selected it.')
 })
 
 it('rejects a proposal that crosses the unselected gap', () => {

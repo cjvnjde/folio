@@ -24,7 +24,7 @@ You can work on the same canvas on two devices, also offline. Folio combines the
 
 ## Let AI draw
 
-Ask the [assistant](../ai/chat.md) “Draw our weekend in Porto on a canvas”, or “Make the server box green”. [Connected agents](../agents/tools.md#canvases) can do the same.
+Ask the [assistant](../ai/chat.md) “Draw our weekend in Porto on a canvas”, or “Make the server box green”. [With the canvas open](../ai/files.md), select a shape and just say “Make this green”. [Connected agents](../agents/tools.md#canvases) can do the same.
 
 ## The file
 

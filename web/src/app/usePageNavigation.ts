@@ -169,6 +169,14 @@ export function usePageNavigation({
     },
   )
 
+  // A file that the note or its chat leads to shows over the note, so both stay where they are.
+  // Tells whether it can.
+  function openOver(page: string, anchor?: string, words?: string) {
+    const entry = doc && findPage(page, vault.entries)
+    const at = Number(/^page=(\d+)$/.exec(anchor ?? '')?.[1]) || undefined
+    return !!entry && !!editor.current?.openFile(entry.id, { page: at, words })
+  }
+
   // Gives a chat without a note the whole page. Tells whether it is there now.
   async function openChat(id: string, addressed = false) {
     const intent = ++turn.current
@@ -264,27 +272,30 @@ export function usePageNavigation({
     return () => events.abort()
   }, [])
 
-  function follow(target: string, wiki: boolean, source = doc?.path ?? '') {
-    if (/^(https?:|mailto:)/i.test(target)) {
-      window.open(target, '_blank', 'noopener,noreferrer')
-      return
-    }
-    const at = target.indexOf('#')
-    const hash = at < 0 ? '' : target.slice(at + 1)
-    try {
-      const anchor = hash && decodeFragment(hash),
-        matches = resolve(target, wiki, source, vault.entries)
-      if (matches.length === 1) {
-        void open(matches[0].id, { anchor })
+  type Follow = (target: string, wiki: boolean, source?: string, words?: string) => void
+  const following =
+    (show: (id: string, anchor: string, words?: string) => void): Follow =>
+    (target, wiki, source = doc?.path ?? '', words) => {
+      if (/^(https?:|mailto:)/i.test(target)) {
+        window.open(target, '_blank', 'noopener,noreferrer')
         return
       }
-      const path = missingNotePath(target, wiki, source)
-      if (!path) return notify('Invalid link target')
-      onChoose({ path, anchor, matches })
-    } catch {
-      notify('Invalid link target')
+      const at = target.indexOf('#')
+      const hash = at < 0 ? '' : target.slice(at + 1)
+      try {
+        const anchor = hash && decodeFragment(hash),
+          matches = resolve(target, wiki, source, vault.entries)
+        if (matches.length === 1) {
+          show(matches[0].id, anchor, words)
+          return
+        }
+        const path = missingNotePath(target, wiki, source)
+        if (!path) return notify('Invalid link target')
+        onChoose({ path, anchor, matches })
+      } catch {
+        notify('Invalid link target')
+      }
     }
-  }
 
   return {
     doc,
@@ -300,6 +311,7 @@ export function usePageNavigation({
     // Whether the open note was just created here.
     fresh: !!doc && fresh === doc.id,
     open,
+    openOver,
     // A note without a name starts with its title, and one that has a name with its text.
     openCreated: (entry: Entry) => {
       const named = !!pageTitle(label(entry))
@@ -307,7 +319,11 @@ export function usePageNavigation({
       void open(entry.id, { focus: named, created: true })
     },
     // Follows a link of a note, or of the open one.
-    follow,
+    follow: following((id, anchor) => void open(id, { anchor })),
+    // The same from the open note itself, which stays below a file.
+    followOver: following((id, anchor, words) => {
+      if (!openOver(id, anchor, words)) void open(id, { anchor })
+    }),
     onScroll: position.onScroll,
   }
 }

@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from '@codemirror/commands'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { search, searchKeymap } from '@codemirror/search'
-import { Compartment, EditorState, Prec, Transaction } from '@codemirror/state'
+import { Compartment, EditorState, Prec, Transaction, type Annotation } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import type { Entry } from '../../api'
@@ -17,6 +17,14 @@ import { findPanel } from '../parts/FindPanel'
 import { loadedVim } from '../typing/vim'
 import '../editor.css'
 
+/** What can be asked of a text that is open. */
+export interface OpenText {
+  view: EditorView
+  close: OpenedAsset['close']
+  /** Makes a change that comes from elsewhere, but can be undone here. */
+  change: (edit: (text: string) => string) => void
+}
+
 interface Props {
   entry: Entry
   openAsset: Vault['openAsset']
@@ -24,17 +32,19 @@ interface Props {
   vimMode: boolean
   onSave: () => void
   onError: (message: string) => void
+  onOpen?: (text: OpenText) => void
 }
 
 const theme = new Compartment()
 
 /** The text of a file, to read and change it. It looks like a note does in Source. */
-export function FileText({ entry, openAsset, dark, vimMode, onSave, onError }: Props) {
+export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onOpen }: Props) {
   const { id, path } = entry
   const name = basename(path)
   const host = useRef<HTMLDivElement>(null)
   const shown = useRef<EditorView>(undefined)
   const save = useEffectEvent(() => onSave())
+  const isOpen = useEffectEvent((text: OpenText) => onOpen?.(text))
   const report = useEffectEvent((error: unknown) => onError(errorMessage(error)))
 
   const mount = useEffectEvent((file: OpenedAsset, language: Awaited<ReturnType<typeof languageOf>>) => {
@@ -76,19 +86,25 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError }: P
     async function open() {
       const language = await languageOf(name)
       if (left) return
+      const read = () => view!.state.field(buffer).text
+      const show = (text: string, ...annotations: Annotation<unknown>[]) =>
+        view!.dispatch({
+          changes: changesBetween(read(), text),
+          annotations,
+          effects: exact.of(new BufferText(text)),
+        })
       const file = await openAsset(id, {
-        read: () => view!.state.field(buffer).text,
+        read,
         // Another device or tab changed it.
-        show(text) {
-          const source = view!.state.field(buffer).text
-          view!.dispatch({
-            changes: changesBetween(source, text),
-            annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
-            effects: exact.of(new BufferText(text)),
-          })
-        },
+        show: (text) => show(text, Transaction.remote.of(true), Transaction.addToHistory.of(false)),
       })
-      if (!left) shown.current = view = mount(file, language)
+      if (left) return file
+      shown.current = view = mount(file, language)
+      isOpen({
+        view,
+        close: file.close,
+        change: (edit) => show(edit(read()), isolateHistory.of('full')),
+      })
       return file
     }
     const opened = open()

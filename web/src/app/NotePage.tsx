@@ -116,6 +116,7 @@ export function NotePage({
       assetURL={vault.assetURL}
       openAsset={vault.openAsset}
       editAsset={vault.editAsset}
+      onFilePassage={(passage) => assistant.current?.compose(passage)}
       onFiles={attach}
       onUpload={upload}
       onPaint={(...picture) => paint({ vault, editor }, ...picture)}

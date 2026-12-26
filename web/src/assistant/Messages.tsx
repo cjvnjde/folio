@@ -2,11 +2,10 @@ import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { AnswerEdits, ChatMessage, Passage } from '../api'
 import { zoom } from '../editor/media/lightbox'
-import { matches } from '../markdown/passages'
 import { RememberedLines } from '../memory/RememberedLines'
 import { TaskCards } from '../tasks/TaskCards'
 import { Answer, type Setting } from './Answer'
-import { contextFiles, type ContextFiles } from './context'
+import { contextFiles, showPassage, type ContextFiles } from './context'
 import { Cost } from './Cost'
 import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
@@ -36,10 +35,7 @@ function Sent({
       entries: vault.entries,
       passages,
       onPassage(passage) {
-        const current = editor.current
-        if (!current || !matches(current.getText(), passage))
-          return onError('This passage has changed since the message was sent.')
-        current.jump(passage.from, passage.to)
+        showPassage(editor.current, passage, onError)
       },
     })
     ref.current!.replaceChildren(content ?? text)

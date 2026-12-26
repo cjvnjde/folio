@@ -19,6 +19,7 @@ import type { Lookups } from './lookups'
 import { picture } from '../media/picture'
 import { textFile } from '../files/textFile'
 import type { EditorProps } from '../types'
+import { expand, fullKind } from '../full/openFile'
 import { whiteboard } from '../whiteboard/whiteboard'
 
 /**
@@ -106,7 +107,7 @@ function link(target: string, wiki: boolean, ctx: Context) {
     anchor.rel = 'noreferrer noopener nofollow'
     return anchor
   }
-  const button = action('', linkAction(target, wiki, ctx))
+  const button = action('', () => ctx.props.onLink(target, wiki, ctx.path, button.dataset.quote))
   button.className = 'fr-link'
   button.classList.toggle('is-missing', missing(target, wiki, ctx.path, ctx.props.entries))
   button.dataset.noteTarget = target
@@ -181,6 +182,10 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
       draw: ctx.draw,
       asLink: ctx.asLink,
       remove: ctx.remove,
+      expand:
+        ctx.editEmbed && fullKind(entry)
+          ? () => expand(host, entry, { connectData: ctx.connectData })
+          : undefined,
       showTools: (subject: string, ...buttons: HTMLElement[]) =>
         showTools(host, ctx.showTools, subject, buttons),
     }

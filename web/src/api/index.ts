@@ -61,6 +61,7 @@ export type {
   ModelCatalog,
   ModelSettings,
   NewPicture,
+  OpenFile,
   Passage,
   PlacedMark,
   Point,

@@ -65,7 +65,9 @@ export function linkActions(state: EditorState, links: Links, link: Link): LinkT
       }
       const { target, wiki, quote } = link
       if (quote) dom.append(Object.assign(document.createElement('q'), { textContent: quote }))
-      button('Open', () => links.open(quote ? atWords(target, quote) : target, wiki)).title = target
+      button('Open', () =>
+        links.open(quote ? atWords(target, quote) : target, wiki, undefined, quote),
+      ).title = target
       button('Edit link', () => view.dispatch({ effects: editLink.of(linkTools(view.state, links, [link])) }))
       if (canPreview(state, link))
         button('Show preview', () => {

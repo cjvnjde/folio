@@ -59,6 +59,10 @@ const answers = [
     'Leave the cabin fifteen minutes before first light, and you reach the water just as **the first ridge turns gold**.',
   ],
   [
+    /mean for saturday/i,
+    'Be at the shore **forty minutes before sunrise**, and set up the tripod before anything else. The lake is calmest right after that [Light before sunrise](assets/Light%20before%20sunrise.pdf "The lake was calmest between thirty and ten minutes before sunrise").\n\nMeasure again for each frame: the light doubles every six minutes [Light before sunrise](assets/Light%20before%20sunrise.pdf "The light doubled every six minutes until the sun reached the ridge").',
+  ],
+  [
     /which route/i,
     'Take the **ridge trail**. The lookout faces east, and the birch grove is a sheltered place to wait if the wind picks up.',
   ],

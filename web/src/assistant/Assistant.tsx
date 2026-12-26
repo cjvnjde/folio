@@ -12,8 +12,9 @@ import { createPortal, flushSync } from 'react-dom'
 import { MessageCircle } from 'lucide-react'
 import type { Thread } from '../api'
 import { TypingTools } from '../editor/insert/TypingTools'
+import { useOpenFile } from '../editor/parts/fullView'
 import { errorMessage } from '../lib/errors'
-import { anchor, matches, type SourceRange } from '../markdown/passages'
+import { anchor, matches, type Quoted, type SourceRange } from '../markdown/passages'
 import { useTouch, useTouchTyping } from '../ui/typing'
 import { Book } from './book'
 import { Composer } from './Composer'
@@ -32,7 +33,10 @@ import './assistant.css'
  * The chat, the comments and the passage actions of the open note. The rest of
  * the app asks for them through its handle.
  */
-const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant(options, ref) {
+const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant(props, ref) {
+  // Nobody sees what is selected in the note while a file covers it.
+  const over = !!useOpenFile()
+  const options = over && props.selection ? { ...props, selection: null, rect: null } : props
   const { vault, selection, rect, commentsHost, chatHost, chatBeside, editor, own } = options
   // A chat without a note takes the place of the note.
   const doc = vault.doc?.kind === 'note' && !vault.doc.deleted && !own ? vault.doc : null
@@ -41,8 +45,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLElement>(null)
-  const insertPassage = useRef<((range: SourceRange) => void) | null>(null)
-  const pendingRange = useRef<SourceRange | null>(null)
+  const insertPassage = useRef<((range: Quoted) => void) | null>(null)
+  const pendingRange = useRef<Quoted | null>(null)
   const focusOnRestore = useRef(false)
   // Whether the conversation shows over the note. It can't while its place is beside it.
   const [unfolded, unfold] = useState(false)
@@ -240,7 +244,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       options.setMinimized(false)
     } else input.current?.focus({ preventScroll: true })
   }
-  function compose(range: SourceRange | null) {
+  function compose(range: Quoted | null) {
     if (!enabled) return
     if (own) return input.current?.focus({ preventScroll: true })
     if (!doc) return

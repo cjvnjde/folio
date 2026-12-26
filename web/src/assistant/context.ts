@@ -3,7 +3,8 @@ import { parser } from '@lezer/markdown'
 import { canvasPath } from '../vault/fileTypes'
 import { iconFolder } from '../vault/paths'
 import type { Entry, Passage, ServerInfo } from '../api'
-import type { SourceRange } from '../markdown/passages'
+import type { EditorHandle } from '../editor/types'
+import { matches, type Quoted } from '../markdown/passages'
 import type { PromptDraft } from './drafts'
 
 export const contextLimit = 6
@@ -144,18 +145,35 @@ export const inWords = (text: string, passages?: Passage[]) =>
     text,
   )
 
-/** Whether two ranges of one text are the same passage. */
-export function sameRange(a: SourceRange, b: SourceRange) {
-  return a.from === b.from && a.quote === b.quote
+/** Whether two passages of one text, or of a file, are the same. */
+export function sameRange(a: Quoted, b: Quoted) {
+  return a.from === b.from && a.quote === b.quote && a.file === b.file && a.page === b.page
 }
 
-export function addPassage(passages: Passage[] = [], range: SourceRange) {
+/** Shows a passage in the note, or in the file that it is from. */
+export function showPassage(
+  editor: EditorHandle | null,
+  passage: Quoted,
+  onError: (message: string) => void,
+) {
+  const { file, page, quote, from, to } = passage
+  if (file) {
+    if (!editor?.openFile(file, { page, words: quote })) onError('This file is gone.')
+  } else if (editor && matches(editor.getText(), passage)) editor.jump(from, to)
+  else onError('This passage has changed since you selected it.')
+}
+
+/** Whether the words of a passage are still where they were. Those of a file are only quoted. */
+export const isThere = (text: string, passage: Quoted) => !!passage.file || matches(text, passage)
+
+export function addPassage(passages: Passage[] = [], range: Quoted) {
   const existing = passages.find((p) => sameRange(p, range))
   const passage = existing ?? {
     id: Math.max(0, ...passages.map((p) => p.id)) + 1,
     from: range.from,
     to: range.to,
     quote: range.quote,
+    ...(range.file && { file: range.file, page: range.page }),
   }
   return { passage, passages: existing ? passages : [...passages, passage] }
 }

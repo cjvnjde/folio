@@ -34,6 +34,28 @@ func describeFile(from string, entry vault.Entry) fileLink {
 	return f
 }
 
+// openFile is the file that the owner has open over the page.
+type openFile struct {
+	Path     string `json:"path"`
+	Bytes    int64  `json:"bytes"`
+	Markdown string `json:"markdown"`
+	Page     int    `json:"page,omitzero"`
+	Selected string `json:"selected,omitempty"`
+}
+
+// showOpen tells which file the owner has open. It can be gone when a message waited.
+func (w *work) showOpen() {
+	if w.Open == nil {
+		return
+	}
+	entry, ok := w.staged.Lookup(w.Open.ID)
+	if !ok || entry.Deleted || entry.Kind != vault.KindAsset {
+		return
+	}
+	f := describeFile(w.in.Document, entry)
+	w.in.Open = &openFile{f.Path, f.Bytes, f.Markdown, w.Open.Page, w.Open.Selected}
+}
+
 // attach adds the files of the request: read ones with their contents, the
 // others with only a name and a link.
 func (w *work) attach() error {

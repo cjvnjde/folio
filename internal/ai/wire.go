@@ -149,6 +149,8 @@ type RunRequest struct {
 	Now       string     `json:"now,omitempty"`
 	Passages  []Passage  `json:"passages,omitempty"`
 	Selection *Selection `json:"selection,omitempty"`
+	// Open is the file that covers the note while the owner writes the message.
+	Open *OpenFile `json:"open,omitempty"`
 	// Notes and attachments sent along: attached by the app, linked from
 	// the note, and added by the user.
 	AutoIDs    []string `json:"autoIds,omitempty"`
@@ -219,6 +221,19 @@ type Passage struct {
 	From  int    `json:"from"`
 	To    int    `json:"to"`
 	Quote string `json:"quote"`
+	// File is the ID of the file that the words are from, such as a PDF, instead of the
+	// note. They have no offsets then, and maybe a page.
+	File string `json:"file,omitempty"`
+	Page int    `json:"page,omitzero"`
+}
+
+// OpenFile is a file of a note that the owner looks at, such as a canvas or a PDF.
+type OpenFile struct {
+	ID string `json:"id"`
+	// Page is the one of a PDF that shows.
+	Page int `json:"page,omitzero"`
+	// Selected is what is picked there, such as a cell of a table or the IDs of shapes.
+	Selected string `json:"selected,omitempty"`
 }
 
 // RunStarted is the answer of POST /api/ai/runs.

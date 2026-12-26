@@ -23,11 +23,11 @@ if (unknown.length)
 
 /** Takes one picture. Each has a vault of its own, so none can change another. */
 async function take(name, theme, port) {
-  const { size = [1280, 800], signedOut, settings, take } = shots[name]
+  const { size = [1280, 800], signedOut, settings, more, take } = shots[name]
   const data = join(work, `${name}-${theme}`)
   let page, stop
   try {
-    const started = await startFolio({ folio, program, data, theme, port, settings })
+    const started = await startFolio({ folio, program, data, theme, port, settings, more })
     page = started.page
     stop = started.stop
     if (!signedOut) await started.signIn()

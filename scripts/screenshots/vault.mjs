@@ -524,6 +524,22 @@ export const files = {
   'Plans/assets/Weekend.excalidraw': { text: JSON.stringify(canvas, null, 2) },
 }
 
+const study = 'assets/Light%20before%20sunrise.pdf'
+
+/** A note with a PDF. Only its own picture has it, because it shows in the sidebar. */
+export const reading = {
+  'Photography/Light before sunrise.md': {
+    text: `When do we have to be at the shore?
+
+![Light before sunrise](${study})
+
+> The lake was calmest between thirty and ten minutes before sunrise.
+> [Light before sunrise, page 1](${study}#page=1)
+`,
+  },
+  'Photography/assets/Light before sunrise.pdf': { from: join(import.meta.dirname, 'art/dawn-study.pdf') },
+}
+
 /** Scheduled tasks. Only their own pictures have them, because they show in the sidebar. */
 export const tasks = {
   'Prompts/Open tasks.md': `---
@@ -553,8 +569,8 @@ List the open issues in @Tracker by date.
 `,
 }
 
-/** Writes the sample vault to a folder, ready for a first start. */
-export function writeVault(root) {
+/** Writes the sample vault to a folder, ready for a first start, with more files if a picture needs some. */
+export function writeVault(root, more = {}) {
   const put = (path, write) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     write(join(root, path))
@@ -564,7 +580,7 @@ export function writeVault(root) {
     const edited = Date.now() / 1000 - 3600 * (hours + 1)
     utimesSync(join(root, path), edited, edited)
   }
-  for (const [path, { from, text }] of Object.entries(files))
+  for (const [path, { from, text }] of Object.entries({ ...files, ...more }))
     put(path, (file) => (from ? cpSync(from, file) : writeFileSync(file, text)))
 }
 

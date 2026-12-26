@@ -14,6 +14,8 @@ function held(message: Waiting, { pending }: PageState, { session }: AssistantPr
   // The assistant only gets to change what the message pointed to when it was sent.
   if (pending.user.passages?.length || passageMentions(message.text, message.passages).length)
     return 'It waits for the answer because of a selection'
+  if (message.open && message.open.id !== pending.open)
+    return 'It waits for the answer because another file is open'
   const servers = (text: string) => sharedBy(text, contextFiles([], '', session.ai.servers)).servers
   const has = servers(pending.user.text)
   const lacks = servers(message.text).find((name) => !has.includes(name))

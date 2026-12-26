@@ -95,6 +95,7 @@ func TestAChatOfItsOwnHasNothingOfAPage(t *testing.T) {
 		"revision":  func(q *RunRequest) { q.BaseRevision = 1 },
 		"selection": func(q *RunRequest) { q.Selection = &Selection{To: 1, Quote: "o"} },
 		"passages":  func(q *RunRequest) { q.Passages = []Passage{{ID: 1, To: 1, Quote: "o"}} },
+		"open file": func(q *RunRequest) { q.Open = &OpenFile{ID: "main"} },
 		"thread":    func(q *RunRequest) { q.ThreadID, q.ConversationID = "thread", "" },
 	} {
 		q := inOwnChat("bad-"+name, "chat", "Hello")

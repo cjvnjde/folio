@@ -14,7 +14,7 @@
 - **Keep your files.** A folder in Folio is a folder on your disk. Notes from [Obsidian](docs/install/import.md) work too.
 - **Take it with you.** [Install it from the browser](docs/devices/install-as-an-app.md), write [without a connection](docs/devices/offline.md), and let Folio combine the changes of all your devices.
 - **Find things again.** Links, backlinks, tags, search, [your notes as a table, a board or a calendar](docs/write/properties-and-views.md), and [every earlier version](docs/organize/version-history.md).
-- **Use AI if you want to.** [Ask, edit and draw](docs/ai/chat.md) with a provider that you choose, let a prompt [run every morning](docs/ai/scheduled-tasks.md), or [connect Claude Code](docs/agents/connect.md) and other agents over MCP. Without a provider, nothing is sent to one.
+- **Use AI if you want to.** [Ask, edit and draw](docs/ai/chat.md) with a provider that you choose, [read a PDF together](docs/ai/files.md), let a prompt [run every morning](docs/ai/scheduled-tasks.md), or [connect Claude Code](docs/agents/connect.md) and other agents over MCP. Without a provider, nothing is sent to one.
 
 | | |
 | --- | --- |

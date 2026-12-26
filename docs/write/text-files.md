@@ -1,6 +1,6 @@
 ---
 title: CSV, text and code files
-description: Show CSV files as tables and JSON, YAML, text and code with colors in a Folio note, or as a link, and edit them there or on a page of their own.
+description: Show CSV files as tables and JSON, YAML, text and code with colors in a Folio note, or as a link, and edit them there or as large as the page.
 ---
 
 Drop a file into a note, or type `/attach` to choose one. The note shows what is in it, over the full width of the text. A line at its left side tells it apart from the words of the note:
@@ -9,12 +9,12 @@ Drop a file into a note, or type `/attach` to choose one. The note shows what is
 ![Trails](assets/trails.csv)
 ```
 
-Rest the mouse on it, or tap it, to see its buttons. The tooltip of **Open original** has the name of the file.
+Rest the mouse on it, or tap it, to see its buttons:
 
 | Button | What it does |
 | --- | --- |
 | **Show as link** | Shows [a link](#preview-or-link) instead |
-| **Open original** | Opens the file on a page of its own, with room for all of it |
+| **Expand file** | Opens the file over the note, with room for all of it, and [the chat for questions and changes](../ai/files.md) |
 | **Download** | Saves a copy |
 
 ## Preview or link
@@ -30,7 +30,7 @@ This works for all files that a note can show, and for [other notes](links-and-t
 
 ## Tables
 
-A `.csv` or `.tsv` file shows as a table. You can change it in the note and on its own page. The first row has the names of the columns, and stays in view when you scroll.
+A `.csv` or `.tsv` file shows as a table. You can change it in the note and when it is open. The first row has the names of the columns, and stays in view when you scroll.
 
 ![A note with a CSV file that shows as a table, with one cell open for editing](../images/file-table.webp)
 
@@ -48,7 +48,7 @@ Folio changes only what you edit. The separator, the quotes and all other rows s
 
 ## Text and code
 
-Plain text, JSON, YAML, TOML, XML, CSS, SQL, scripts and the files of most programming languages show with colors. In a note you can read and copy them. To change one, choose **Open original** and type. It is saved by itself.
+Plain text, JSON, YAML, TOML, XML, CSS, SQL, scripts and the files of most programming languages show with colors. In a note you can read and copy them. To change one, choose **Expand file** and type. It is saved by itself.
 
 A note shows the first 1,000 lines of a long file.
 
@@ -60,7 +60,7 @@ You can change the same file on two devices, also offline. Folio puts both chang
 
 ## Let AI change a file
 
-Ask the [assistant](../ai/chat.md) “Add a column with the walking time to trails.csv”, or “Set the port in config.yaml to 8080”. [Connected agents](../agents/tools.md#change-notes-and-files) can do the same.
+Ask the [assistant](../ai/chat.md) “Add a column with the walking time to trails.csv”, or “Set the port in config.yaml to 8080”. [With the file open](../ai/files.md), you can point to a cell or a line and say “Change this to 57”. [Connected agents](../agents/tools.md#change-notes-and-files) can do the same.
 
 ## What shows as a link
 

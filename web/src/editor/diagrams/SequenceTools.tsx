@@ -13,7 +13,8 @@ import {
 } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
 import { MenuPopup } from '../../ui/MenuPopup'
-import { CanvasTools, Choices, ShelfButton, Tool, ViewTools } from './CanvasTools'
+import { ShelfButton, Tool } from '../parts/ToolButtons'
+import { CanvasTools, Choices, ViewTools } from './CanvasTools'
 import { hasParts, isFrameKind, type Border, type FrameKind } from './sequence'
 import type { SequenceEditor } from './sequenceEditor'
 import {

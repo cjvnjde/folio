@@ -106,6 +106,7 @@ export class Handover {
       prompt: message.text,
       theme: dark ? 'dark' : 'light',
       passages: quotedPassages(message),
+      open: message.open,
       after: after?.replace(/-ai$/, ''),
       ...sharedBy(message.text, contextFiles(vault.entries, id, session.ai.servers)),
     }

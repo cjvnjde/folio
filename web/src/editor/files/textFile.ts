@@ -9,6 +9,7 @@ import { textLook } from '../../vault/fileTypes'
 import { saveAsset } from '../media/asset'
 import { fileButtons, showError, showTools } from '../parts/blockTools'
 import { codeText } from './codeText'
+import { expand } from '../full/openFile'
 import type { Context } from '../render/markup'
 import { render, unmount } from '../parts/reactWidget'
 import { TableFile } from './tableFile'
@@ -53,10 +54,7 @@ export async function showText(
   return file
 }
 
-/**
- * A text file in a note. A table can be changed in place, and other text on the page of the
- * file.
- */
+/** A text file in a note. A table can be changed in place, and other text once it is expanded. */
 export async function textFile(host: HTMLElement, entry: Entry, open: () => void, ctx: Context) {
   const { props, signal, lookups } = ctx
   const { assetURL, editAsset, onError } = props
@@ -80,7 +78,12 @@ export async function textFile(host: HTMLElement, entry: Entry, open: () => void
     host,
     ctx.showTools,
     subject,
-    fileButtons(name, open, () => void download()),
+    fileButtons(
+      name,
+      open,
+      () => void download(),
+      ctx.editEmbed && { subject, act: () => expand(host, entry) },
+    ),
   )
   try {
     const file = await showText(body, entry, await readText(id, assetURL, signal), signal, {

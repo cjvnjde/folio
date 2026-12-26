@@ -271,7 +271,7 @@ function openAtCaret(field: DrawingField, props: () => EditorProps, open: Editor
     }
     const link = state.field(field).links.find((l) => l.from <= pos && pos <= l.to)
     if (!link) return false
-    open(link.target, link.wiki)
+    open(link.target, link.wiki, undefined, link.quote)
     return true
   }
 }
@@ -299,7 +299,7 @@ function clicks(props: () => EditorProps, open: EditorProps['onLink']) {
         '.folio-tag,[data-folio-link],[data-footnote]',
       )
       if (!element) return false
-      const { tag, footnote, folioLink, wiki } = element.dataset
+      const { tag, footnote, folioLink, wiki, quote } = element.dataset
       const { state } = view
       if (tag) {
         const { source, onTag } = props()
@@ -318,14 +318,14 @@ function clicks(props: () => EditorProps, open: EditorProps['onLink']) {
         return true
       }
       if (!modified(event) || !folioLink) return false
-      open(folioLink, wiki === 'true')
+      open(folioLink, wiki === 'true', undefined, quote)
       return true
     },
   })
 }
 
 export function preview(props: () => EditorProps, previous?: EditorView['viewport']) {
-  const open = (target: string, wiki: boolean) => props().onLink(target, wiki)
+  const open: EditorProps['onLink'] = (...link) => props().onLink(...link)
   const { id, text } = props().doc
   const sizes = new PreviewSizes(id, text.length)
   const others = new OtherNotes()

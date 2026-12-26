@@ -21,13 +21,27 @@ function click(link: string, init: MouseEventInit = {}) {
 }
 
 it('finds the page and the heading of a link', () => {
-  expect(click('<a href="/n/plan-abc123"><b>Plan</b></a>')).toEqual({ page: 'plan-abc123' })
+  expect(click('<a href="/n/plan-abc123"><b>Plan</b></a>')).toEqual({
+    page: 'plan-abc123',
+    inChat: false,
+  })
   expect(click('<a href="/n/plan-abc123#next-steps">Plan</a>')).toEqual({
     page: 'plan-abc123',
     anchor: 'next-steps',
+    inChat: false,
   })
   // The browser encodes what it shows in the address.
   expect(click('<a href="/n/plan-abc123#план">Plan</a>')).toMatchObject({ anchor: 'план' })
+})
+
+it('knows what a source label in the chat cites', () => {
+  const label = '<a href="/n/paper-abc123#page=3" data-quote="They forgot half of it">Paper</a>'
+  expect(click(`<div class="ai-composer">${label}</div>`)).toEqual({
+    page: 'paper-abc123',
+    anchor: 'page=3',
+    words: 'They forgot half of it',
+    inChat: true,
+  })
 })
 
 it('leaves everything else to the browser', () => {

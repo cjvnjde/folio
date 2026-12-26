@@ -15,6 +15,7 @@ import {
   type Thread,
 } from '../api'
 import { drawOn } from './images'
+import { openFileNow } from '../editor/parts/fullView'
 import { left } from '../lib/left'
 import { follow, run, RunError } from './run'
 import { chatEnd, waiting, type PageState } from './pageState'
@@ -25,6 +26,10 @@ vi.mock('./run', async (original) => ({
   ...(await original<typeof import('./run')>()),
   run: vi.fn(),
   follow: vi.fn(),
+}))
+vi.mock('../editor/parts/fullView', async (original) => ({
+  ...(await original<typeof import('../editor/parts/fullView')>()),
+  openFileNow: vi.fn(),
 }))
 vi.mock('./images', () => ({
   drawOn: vi.fn(),
@@ -82,6 +87,25 @@ it('sends a comment and a quoted passage after the note was edited above them', 
   await book.send(doc.id)
   expect(vi.mocked(run).mock.lastCall![0].passages).toEqual([{ id: 1, from: 10, to: 15, quote: 'world' }])
   expect(book.get(doc.id).drafts.prompt).toEqual({ text: '' })
+})
+
+it('tells which file is open and what is quoted from it, and may still change the whole note', async () => {
+  const { book, doc, editor } = workspace()
+  await book.open(doc.id)
+  const words = { id: 1, from: 0, to: 0, quote: 'from a paper', file: 'paper', page: 2 }
+  book.prompt(doc.id, { text: 'Add @selection:1', passages: [words] })
+  vi.mocked(openFileNow).mockReturnValue({ id: 'paper', page: 2 })
+  vi.mocked(run).mockResolvedValue(capitalize)
+  await book.send(doc.id)
+  vi.mocked(openFileNow).mockReset()
+  expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({
+    open: { id: 'paper', page: 2 },
+    passages: [words],
+  })
+  expect(editor.apply).toHaveBeenCalled()
+  book.prompt(doc.id, { text: 'And now?' })
+  await book.send(doc.id)
+  expect(vi.mocked(run).mock.lastCall![0].open).toBeUndefined()
 })
 
 it('names the messages of a chat like the server, so that a refresh does not rebuild them', async () => {

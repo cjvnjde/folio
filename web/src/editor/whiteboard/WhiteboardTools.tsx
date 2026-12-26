@@ -4,7 +4,6 @@ import {
   Diamond,
   Eraser,
   Hand,
-  Minimize2,
   MousePointer2,
   MoveUpRight,
   Pencil,
@@ -18,9 +17,10 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { keys } from '../../ui/shortcuts'
-import { Choices, ShelfButton, Tool } from '../diagrams/CanvasTools'
+import { Choices } from '../diagrams/CanvasTools'
 import { picture, type Choice } from '../diagrams/diagramShapes'
-import '../parts/toolbar.css'
+import { FullTools, ToolGroup } from '../parts/FullTools'
+import { ShelfButton, Tool } from '../parts/ToolButtons'
 import { keyTarget } from './whiteboardKeys'
 import { inks, type Width } from './whiteboardInks'
 import { restyle, styleOf, type Style } from './whiteboardStyle'
@@ -170,68 +170,26 @@ export function WhiteboardTools({
     />
   )
   return (
-    <div className="whiteboard-top">
-      <div className="whiteboard-tools">
-        <div
-          role="group"
-          aria-label="Canvas tools"
-          className="edit-tools"
-          // The drawing keeps the focus, and with it its keys.
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          <div className="edit-row">
-            {groups.map((group, index) => (
-              <div key={index} className="whiteboard-group">
-                {group.map(([value, name, key, Icon]) => (
-                  <Tool
-                    key={value}
-                    name={`${name} (${key})`}
-                    icon={<Icon />}
-                    pressed={mode === value}
-                    act={() => api.setActiveTool({ type: value })}
-                  />
-                ))}
-              </div>
-            ))}
-            <div className="whiteboard-group">
-              {menu('color', 'Color', <Swatch color={style.color} />)}
-              {menu(
-                'style',
-                'Style',
-                style.dashed
-                  ? line(2, '4 4.5')
-                  : widthChoices.find(({ value }) => value === style.width)!.face,
-              )}
-            </div>
-            <div className="whiteboard-group">
-              <Tool name={`Undo (${keys('Mod-z')})`} icon={<Undo2 />} act={() => press(page, 'z', mod)} />
-              <Tool
-                name={`Redo (${keys('Mod-Shift-z')})`}
-                icon={<Redo2 />}
-                act={() => press(page, 'z', { ...mod, shiftKey: true })}
-              />
-              <Tool name="Delete" icon={<Trash2 />} disabled={!picked} act={() => press(page, 'Delete')} />
-            </div>
-            <div className="whiteboard-group">
-              <Tool name="Back to the note (Esc)" icon={<Minimize2 />} act={leave} />
+    <FullTools
+      label="Canvas tools"
+      leave={leave}
+      shelf={
+        shelf === 'color' ? (
+          <div key="color" className="edit-shelf diagram-shelf">
+            <div role="group" aria-label="Color" className="diagram-choices">
+              {inks.map(({ name, line: color }) => (
+                <Tool
+                  key={color}
+                  name={name}
+                  icon={<Swatch color={color} />}
+                  pressed={style.color === color}
+                  act={() => set({ color })}
+                />
+              ))}
             </div>
           </div>
-          {shelf === 'color' && (
-            <div key="color" className="edit-shelf diagram-shelf">
-              <div role="group" aria-label="Color" className="diagram-choices">
-                {inks.map(({ name, line: color }) => (
-                  <Tool
-                    key={color}
-                    name={name}
-                    icon={<Swatch color={color} />}
-                    pressed={style.color === color}
-                    act={() => set({ color })}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-          {shelf === 'style' && (
+        ) : (
+          shelf && (
             <div key="style" className="edit-shelf diagram-shelf">
               <Choices
                 label="Width"
@@ -261,27 +219,60 @@ export function WhiteboardTools({
                 pick={(value) => set({ sketch: value === 'sketch' })}
               />
             </div>
-          )}
-        </div>
-      </div>
-      {lost && (
-        <button
-          type="button"
-          className="whiteboard-back"
-          onClick={() =>
-            api.setViewport({
-              target: api.getSceneElements(),
-              fit: 'scale-down',
-              animation: true,
-              // The bars at the top and bottom of the page.
-              offsets: { top: 120, right: 32, bottom: 96, left: 32 },
-            })
-          }
-        >
-          Back to the drawing
-        </button>
-      )}
-    </div>
+          )
+        )
+      }
+      below={
+        lost && (
+          <button
+            type="button"
+            className="whiteboard-back"
+            onClick={() =>
+              api.setViewport({
+                target: api.getSceneElements(),
+                fit: 'scale-down',
+                animation: true,
+                // The bars at the top and bottom of the page.
+                offsets: { top: 120, right: 32, bottom: 96, left: 32 },
+              })
+            }
+          >
+            Back to the drawing
+          </button>
+        )
+      }
+    >
+      {groups.map((group, index) => (
+        <ToolGroup key={index}>
+          {group.map(([value, name, key, Icon]) => (
+            <Tool
+              key={value}
+              name={`${name} (${key})`}
+              icon={<Icon />}
+              pressed={mode === value}
+              act={() => api.setActiveTool({ type: value })}
+            />
+          ))}
+        </ToolGroup>
+      ))}
+      <ToolGroup>
+        {menu('color', 'Color', <Swatch color={style.color} />)}
+        {menu(
+          'style',
+          'Style',
+          style.dashed ? line(2, '4 4.5') : widthChoices.find(({ value }) => value === style.width)!.face,
+        )}
+      </ToolGroup>
+      <ToolGroup>
+        <Tool name={`Undo (${keys('Mod-z')})`} icon={<Undo2 />} act={() => press(page, 'z', mod)} />
+        <Tool
+          name={`Redo (${keys('Mod-Shift-z')})`}
+          icon={<Redo2 />}
+          act={() => press(page, 'z', { ...mod, shiftKey: true })}
+        />
+        <Tool name="Delete" icon={<Trash2 />} disabled={!picked} act={() => press(page, 'Delete')} />
+      </ToolGroup>
+    </FullTools>
   )
 }
 

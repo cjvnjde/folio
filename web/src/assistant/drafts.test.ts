@@ -76,6 +76,11 @@ it('makes one message of two that wait, in which every selection keeps its meani
   })
   const plain = joinWaiting({ ...first, text: 'One' }, { ...second, text: 'Two' })
   expect(plain).toMatchObject({ text: 'One\n\nTwo', passages: undefined })
+  // The file that is open last is the one that counts.
+  const open = { ...first, text: 'One', open: { id: 'paper', page: 1 } }
+  expect(joinWaiting(open, { ...second, text: 'Two' }).open).toEqual({ id: 'paper', page: 1 })
+  const table = { ...second, text: 'Two', open: { id: 'table' } }
+  expect(joinWaiting(open, table).open).toEqual({ id: 'table' })
 })
 
 describe('while the note is edited', () => {
@@ -96,6 +101,15 @@ describe('while the note is edited', () => {
     expect(prompt.passages).toEqual([{ ...passage, from: 14, to: 17 }])
     expect(queue[0].passages).toEqual([{ ...passage, from: 14, to: 17 }])
     expect(followText(drafts, text, text + '!')).toBe(drafts)
+  })
+
+  it('leaves the words of a file alone', () => {
+    const paper = { id: 2, from: 0, to: 0, quote: 'two', file: 'paper' }
+    const mixed = { ...drafts, prompt: { text: '', passages: [passage, paper] } }
+    expect(followText(mixed, text, 'An ' + text).prompt.passages).toEqual([
+      { ...passage, from: 14, to: 17 },
+      paper,
+    ])
   })
 
   it('finds a passage again when an edit inside it is undone, and never another copy of it', () => {

@@ -100,7 +100,16 @@ function Field({
 }
 
 /** A table in a file, such as CSV. Its first row has the names of the columns. */
-export function FileTable({ file, name }: { file: TableFile; name: string }) {
+export function FileTable({
+  file,
+  name,
+  onCell,
+}: {
+  file: TableFile
+  name: string
+  /** Gets the row and column from 1 of the cell that has the focus. The names are in row 0. */
+  onCell?: (row: number, column: number) => void
+}) {
   const table = useSyncExternalStore(file.subscribe, file.current)
   const { editable } = file
   const { width } = table
@@ -385,6 +394,9 @@ export function FileTable({ file, name }: { file: TableFile; name: string }) {
           caret.current = clickedText(event)
           setActivePosition({ enableEditor: true })
         }}
+        onActivePositionChange={({ rowIdx, column }) =>
+          onCell?.(rowIdx + 1, column && column.key !== numbers ? column.idx : 0)
+        }
         onCellKeyDown={press}
         onCellCopy={({ row, column }, event) => {
           if (window.getSelection()?.isCollapsed === false) return

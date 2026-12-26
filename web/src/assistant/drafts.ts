@@ -1,5 +1,5 @@
 import { diff } from '@codemirror/merge'
-import type { Passage, Thread } from '../api'
+import type { OpenFile, Passage, Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import { addPassage, passageLabel, passageMentions } from './context'
 
@@ -19,6 +19,8 @@ export interface Waiting extends PromptDraft {
   /** Names its run, so that the server never answers it twice. */
   id: string
   conversationId: string
+  /** The file that covered the note when it was sent. */
+  open?: OpenFile
 }
 
 /** Everything written on a page that nobody has received yet. */
@@ -78,8 +80,8 @@ export function joinPrompts(stored: PromptDraft, written: PromptDraft): PromptDr
 /** Makes one message of two that wait. The model is the one chosen last. */
 export function joinWaiting(first: Waiting, second: Waiting): Waiting {
   const { text, passages } = joinPassages(first, second)
-  const { model, reasoningEffort } = second
-  return { ...first, text: `${first.text.trimEnd()}\n\n${text}`, passages, model, reasoningEffort }
+  const { model, reasoningEffort, open = first.open } = second
+  return { ...first, text: `${first.text.trimEnd()}\n\n${text}`, passages, model, reasoningEffort, open }
 }
 
 /** Adds what was written while the stored drafts were loading to those drafts. */
@@ -114,7 +116,9 @@ export function followText(drafts: Drafts, before: string, after: string): Draft
     return { ...range, from: range.from + offset, to: range.to + offset }
   }
   const quoting = <T extends PromptDraft>(message: T): T =>
-    message.passages ? { ...message, passages: message.passages.map(follow) } : message
+    message.passages
+      ? { ...message, passages: message.passages.map((one) => (one.file ? one : follow(one))) }
+      : message
   const next = {
     ...drafts,
     comments: comments.map(follow),

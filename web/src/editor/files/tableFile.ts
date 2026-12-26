@@ -1,3 +1,4 @@
+import { diff } from '@codemirror/merge'
 import { errorMessage } from '../../lib/errors'
 import { applyChanges, inverse, moveChanges, readTable, type Change, type Table } from './csv'
 
@@ -21,7 +22,8 @@ export class TableFile {
   private known: string
   private saving = 0
   private typing = false
-  private saved = Promise.resolve()
+  /** Waits until all changes are saved. */
+  saved = Promise.resolve()
   private done: Change[][] = []
   private undone: Change[][] = []
   private readonly listeners = new Set<() => void>()
@@ -73,6 +75,19 @@ export class TableFile {
     if (!changes.length) return
     this.done = [...this.done.slice(-mostSteps), this.apply(changes)]
     this.undone = []
+  }
+  /** Makes a change that comes from elsewhere, but can be undone here. Waits until it is saved. */
+  replace(edit: (text: string) => string) {
+    const { text } = this.table
+    const next = edit(text)
+    this.change(
+      diff(text, next).map(({ fromA, toA, fromB, toB }) => ({
+        from: fromA,
+        to: toA,
+        text: next.slice(fromB, toB),
+      })),
+    )
+    return this.saved
   }
   undo() {
     const step = this.done.pop()

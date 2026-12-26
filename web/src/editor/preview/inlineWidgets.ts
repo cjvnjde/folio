@@ -159,12 +159,13 @@ export class OpenLink extends WidgetType {
   constructor(
     readonly target: string,
     readonly wiki: boolean,
+    readonly quote: string | undefined,
     readonly open: EditorProps['onLink'],
   ) {
     super()
   }
   override eq(other: OpenLink) {
-    return this.target === other.target && this.wiki === other.wiki
+    return this.target === other.target && this.wiki === other.wiki && this.quote === other.quote
   }
   toDOM() {
     const button = document.createElement('button')
@@ -173,7 +174,7 @@ export class OpenLink extends WidgetType {
     button.title = `Open ${this.target} (${keys('Mod-Enter')})`
     button.textContent = 'Open'
     button.onmousedown = (event) => event.preventDefault()
-    button.onclick = () => this.open(this.target, this.wiki)
+    button.onclick = () => this.open(this.target, this.wiki, undefined, this.quote)
     return button
   }
 }

@@ -16,6 +16,7 @@ import {
   type RunInfo,
   type Thread,
 } from '../api'
+import { openFileNow } from '../editor/parts/fullView'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
 import { anchor, type SourceRange } from '../markdown/passages'
@@ -488,7 +489,7 @@ export class Book {
     const { prompt, queue, place = queue.length } = drafts
     const { failed, ...written } = prompt
     const { model, reasoningEffort } = prompt
-    const message = { ...written, id: crypto.randomUUID(), conversationId }
+    const message = { ...written, id: crypto.randomUUID(), conversationId, open: openFileNow() }
     this.chosen.add(id)
     this.set(id, { conversationId })
     this.drafts(id, {
@@ -531,7 +532,8 @@ export class Book {
     const { conversationId, drafts } = this.get(id)
     const { model, reasoningEffort } = drafts.prompt
     const { passages } = was
-    const message = { id: crypto.randomUUID(), conversationId: conversationId!, text, passages }
+    const open = openFileNow()
+    const message = { id: crypto.randomUUID(), conversationId: conversationId!, text, passages, open }
     if (await submit(this, id, { ...message, model, reasoningEffort, after, was }))
       await this.go(id, conversationId)
     else this.set(id, { paused: true })

@@ -1762,7 +1762,7 @@ input[role='switch']:checked::before {
 }
 /* There is nothing to insert into while something else covers the note. */
 .page:has(.history-preview) .document-area,
-.page:has(.history-preview, .whiteboard-page) .insert-tools {
+.page:has(.history-preview, .full-view) .insert-tools {
   visibility: hidden;
   pointer-events: none;
 }

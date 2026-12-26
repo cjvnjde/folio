@@ -2,7 +2,7 @@ import type { ChatInfo, Document, Entry } from '../api'
 import type { OwnChat } from '../chats/useOwnChat'
 import type { RecentEditors } from '../editor/recent'
 import type { EditorRef } from '../editor/types'
-import type { SourceRange } from '../markdown/passages'
+import type { Quoted, SourceRange } from '../markdown/passages'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 import type { Tasks } from '../tasks/useTasks'
@@ -14,7 +14,8 @@ export interface AIPreferences {
 }
 // What the rest of the app can ask of the assistant.
 export interface AssistantHandle {
-  compose: (selection: SourceRange | null) => void
+  /** Goes to the message field, and quotes something in it. */
+  compose: (selection: Quoted | null) => void
   comment: (range: SourceRange) => void
   commentMedia: (range: SourceRange, create: boolean) => void
   showThread: (id: string) => void

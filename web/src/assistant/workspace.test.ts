@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Entry, Thread, VaultAction } from '../api'
 import type { AssistantProps } from './types'
+import { editOpenFile } from '../editor/parts/fullView'
 import { changeIcon } from '../icons/pageIcons'
 import { copyAsset } from '../sync/copyAsset'
 import { project } from '../sync/model'
@@ -10,6 +11,7 @@ import { changeCanvas, createCanvas } from './canvas'
 import { prepareWorkspace } from './workspace'
 
 vi.mock('./canvas', () => ({ changeCanvas: vi.fn(), createCanvas: vi.fn() }))
+vi.mock('../editor/parts/fullView', () => ({ editOpenFile: vi.fn() }))
 vi.mock('../icons/pageIcons', () => ({ changeIcon: vi.fn() }))
 vi.mock('../sync/copyAsset', () => ({ copyAsset: vi.fn(async (_vault, _from, path) => ({ path })) }))
 
@@ -146,6 +148,20 @@ it('changes the text of files, unless something else changed them', async () => 
   await expect(test.run({ kind: 'edit_file', path: entry.path, entry: older, edits: [] })).rejects.toThrow(
     'A target changed',
   )
+})
+
+it('changes a file where the owner looks at it, as a step to undo', async () => {
+  const test = setup()
+  const entry = asset('trails.csv')
+  test.vault.entries.push(entry)
+  test.vault.texts[entry.id] = 'a,b\n'
+  const change = vi.fn(async (edit: (text: string) => string) => void edit('a,b\n'))
+  vi.mocked(editOpenFile).mockReturnValueOnce(change)
+  const edits = [{ from: 0, to: 1, expected: 'a', replacement: 'c' }]
+  await test.run({ kind: 'edit_file', path: entry.path, entry, edits })
+  expect(editOpenFile).toHaveBeenCalledWith(entry.id)
+  expect(change.mock.calls[0][0]('a,b\n')).toBe('c,b\n')
+  expect(test.vault.editAsset).not.toHaveBeenCalled()
 })
 
 it('trashes, restores and copies files, also those that it just made', async () => {

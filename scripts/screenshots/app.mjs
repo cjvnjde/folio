@@ -10,10 +10,10 @@ export const trackerPort = 8189
 export const providerPort = 8190
 
 /** Starts Folio on a new copy of the sample vault, and opens it. */
-export async function startFolio({ folio, program, data, theme, port, settings }) {
+export async function startFolio({ folio, program, data, theme, port, settings, more }) {
   const address = `http://127.0.0.1:${port}`
   const password = randomBytes(16).toString('hex')
-  writeVault(join(data, 'vault'))
+  writeVault(join(data, 'vault'), more)
   mkdirSync(join(data, 'home/Library'), { recursive: true })
   // Only these settings: the pictures must not depend on the ones of this machine.
   const server = spawn(folio, {

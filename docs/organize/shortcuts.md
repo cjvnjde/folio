@@ -13,7 +13,7 @@ These also work while you write a title or a chat message.
 | --- | --- |
 | Mod+K without a selection, Mod+O or Mod+Shift+F | Search the vault |
 | Mod+Shift+O | New note |
-| Mod+J | Go to the chat, with the selected text |
+| Mod+J | Go to the chat, with the selected text of the note or of the open file |
 | Mod+E | Switch between Live Preview and Source |
 | Mod+. | Show or hide the sidebar |
 | F2 | Rename the note |
@@ -47,6 +47,16 @@ These also work while you write a title or a chat message.
 | Mod+Alt+G | Go to a line |
 | Mod+Enter with the caret on a link, a tag, a footnote or an equation | Open it |
 | ⌘⌥[ and ⌘⌥], elsewhere Ctrl+Shift+[ and Ctrl+Shift+] | Collapse or expand the section |
+
+## In an open file
+
+These work in a [PDF, a table, a text file or a canvas](../ai/files.md) that is open over the note.
+
+| Keys | Action |
+| --- | --- |
+| Mod+F | Find in a PDF or a text file |
+| Mod+Z | Undo a change, or the last quote from a PDF |
+| Escape | Go back to the note |
 
 ## In a diagram
 

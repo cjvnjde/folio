@@ -194,6 +194,9 @@ func (s *Service) refresh(q *RunRequest) error {
 	}
 	q.Text, q.BaseRevision, q.Hash = doc.Text, doc.Revision, hashOf(doc.Text)
 	for i, p := range q.Passages {
+		if p.File != "" {
+			continue
+		}
 		if quote, err := merge.Slice(q.Text, p.From, p.To); err == nil && quote == p.Quote {
 			continue
 		}

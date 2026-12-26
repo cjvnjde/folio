@@ -83,17 +83,7 @@
   }
 }
 
-/* Over the whole page */
-.whiteboard-page {
-  position: absolute;
-  /* The bars of the app stay in view. */
-  z-index: 4;
-  inset: 0;
-  background: var(--bg);
-  font:
-    14px/1.4 system-ui,
-    sans-serif;
-}
+/* Over the whole page, see parts/fullView.css */
 .whiteboard-page .excalidraw.excalidraw {
   --color-selection: var(--focus);
   --color-primary: var(--focus);
@@ -104,43 +94,6 @@
 }
 .whiteboard-page .excalidraw:focus-visible {
   outline: none;
-}
-.whiteboard-top {
-  position: absolute;
-  z-index: 5;
-  top: calc(var(--bar) + 8px);
-  left: 8px;
-  right: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-}
-.whiteboard-top > * {
-  pointer-events: auto;
-}
-/* The toolbar of an open diagram, which is a tooltip of the editor. */
-.whiteboard-tools {
-  max-width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--corner-l);
-  background: var(--raised);
-  box-shadow: var(--shadow);
-  color: var(--fg);
-  overflow: hidden;
-  user-select: none;
-}
-.whiteboard-group {
-  display: flex;
-  align-items: center;
-}
-.whiteboard-group + .whiteboard-group::before {
-  content: '';
-  width: 1px;
-  height: 18px;
-  margin: 0 5px;
-  background: var(--line);
 }
 .whiteboard-swatch {
   width: 18px;
@@ -159,35 +112,8 @@
   background: var(--raised);
   box-shadow: var(--shadow);
 }
-@media (max-width: 660px) {
-  .whiteboard-tools .edit-row {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .whiteboard-tools .edit-row > * {
-    flex: none;
-  }
-  /* The way back stays in view. */
-  .whiteboard-group:last-child {
-    position: sticky;
-    right: -5px;
-    padding-right: 5px;
-    background: var(--raised);
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
-  .whiteboard-page {
-    animation: folio-fade var(--smooth) var(--ease);
-  }
-  .whiteboard-page.is-leaving {
-    animation: whiteboard-leave var(--smooth) var(--ease) forwards;
-  }
   .whiteboard-back {
     animation: folio-fade var(--smooth) var(--ease);
-  }
-}
-@keyframes whiteboard-leave {
-  to {
-    opacity: 0;
   }
 }

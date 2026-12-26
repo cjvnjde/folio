@@ -44,7 +44,7 @@ function open() {
   const view = new EditorView({ parent: document.body })
   const close = vi.fn<(gone?: boolean) => Promise<void>>().mockRejectedValue(new Error('Too large'))
   const scene = { elements: [], files: {} } as unknown as Scene
-  openWhiteboard(view, {
+  openWhiteboard(view, 'canvas', {
     scene,
     view: { x: 0, y: 0, zoom: 1 },
     ready() {},

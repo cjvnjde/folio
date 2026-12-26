@@ -1,4 +1,5 @@
 import type { Entry, Operation, ProposedEdit, Revision, Thread, VaultAction } from '../api'
+import { editOpenFile } from '../editor/parts/fullView'
 import { changeIcon } from '../icons/pageIcons'
 import { copyAsset } from '../sync/copyAsset'
 import { locate, project } from '../sync/model'
@@ -164,7 +165,11 @@ export async function prepareWorkspace(
         const { edits } = action
         target()
         if (seen) edited(await abortable(vault.readAsset(seen.id), signal), edits)
-        steps.push(() => vault.editAsset(id(), async (text) => edited(text, edits)))
+        steps.push(() => {
+          const change = (text: string) => edited(text, edits)
+          // While it is open, the owner can undo it there.
+          return editOpenFile(id())?.(change) ?? vault.editAsset(id(), async (text) => change(text))
+        })
         break
       }
       case 'edit_canvas': {

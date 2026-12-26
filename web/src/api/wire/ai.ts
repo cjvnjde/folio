@@ -182,6 +182,10 @@ export interface RunRequest {
   passages?: Passage[]
   selection?: Selection
   /**
+   * Open is the file that covers the note while the owner writes the message.
+   */
+  open?: OpenFile
+  /**
    * Notes and attachments sent along: attached by the app, linked from
    * the note, and added by the user.
    */
@@ -275,6 +279,26 @@ export interface Passage {
   from: number /* int */
   to: number /* int */
   quote: string
+  /**
+   * File is the ID of the file that the words are from, such as a PDF, instead of the
+   * note. They have no offsets then, and maybe a page.
+   */
+  file?: string
+  page?: number /* int */
+}
+/**
+ * OpenFile is a file of a note that the owner looks at, such as a canvas or a PDF.
+ */
+export interface OpenFile {
+  id: string
+  /**
+   * Page is the one of a PDF that shows.
+   */
+  page?: number /* int */
+  /**
+   * Selected is what is picked there, such as a cell of a table or the IDs of shapes.
+   */
+  selected?: string
 }
 /**
  * RunStarted is the answer of POST /api/ai/runs.

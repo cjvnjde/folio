@@ -1,0 +1,228 @@
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { undo } from '@codemirror/commands'
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  MessageCircle,
+  Quote,
+  Search,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
+import type { Entry } from '../../api'
+import { errorMessage } from '../../lib/errors'
+import { keys } from '../../ui/shortcuts'
+import { pdfLimit } from '../media/pdf'
+import type { FilePlace, FullView } from '../parts/fullView'
+import { FullTools, ToolGroup } from '../parts/FullTools'
+import { Tool } from '../parts/ToolButtons'
+import { historyCommand } from '../tables/tableGrid'
+import { openPaper, type Matches, type Paper } from './paper'
+import { addQuote, quotesFrom, type PaperQuote } from './paperQuotes'
+import { FileName } from './FileName'
+import { SelectionTools, usePicked } from './SelectionTools'
+import { useNote, useNoteText } from './useNote'
+
+/** A PDF of the note, to read, search and quote from. */
+export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; place?: FilePlace }) {
+  const { id, hash, size } = entry
+  const props = useNote(page)
+  const { assetURL } = props
+  const host = useRef<HTMLDivElement>(null)
+  const [paper, setPaper] = useState<Paper>()
+  const [problem, setProblem] = useState('')
+  const [current, setCurrent] = useState(1)
+  const [matches, setMatches] = useState<Matches>({ current: 0, total: 0 })
+  const [query, setQuery] = useState<string>()
+  const input = useRef<HTMLInputElement>(null)
+
+  const show = useEffectEvent((number: number) => {
+    setCurrent(number)
+    page.look({ page: number })
+  })
+  const start = useRef(place)
+  useEffect(() => {
+    const ended = new AbortController()
+    const { signal } = ended
+    // The viewer fills it, and leaves its listeners there.
+    const container = document.createElement('div')
+    container.className = 'full-pages'
+    container.tabIndex = 0
+    container.append(document.createElement('div'))
+    host.current!.replaceChildren(container)
+    async function open() {
+      if (size > pdfLimit) throw new Error('This PDF is too large to show.')
+      const url = await assetURL(id)
+      signal.throwIfAborted()
+      const paper = await openPaper(container, id, url, signal, {
+        page: show,
+        matches: setMatches,
+        failed: (error) => setProblem(errorMessage(error)),
+      })
+      show(paper.page)
+      if (start.current) paper.go(start.current)
+      start.current = undefined
+      page.show = paper.go
+      setPaper(paper)
+      container.focus({ preventScroll: true })
+    }
+    page.show = (place) => (start.current = place)
+    page.focus = () => container.focus({ preventScroll: true })
+    open().catch((error: unknown) => signal.aborted || setProblem(errorMessage(error)))
+    return () => {
+      ended.abort()
+      setPaper(undefined)
+      setProblem('')
+    }
+  }, [page, id, hash, size, assetURL])
+
+  // What the note quotes is marked.
+  const text = useNoteText(page)
+  const { doc, entries } = props
+  const around = useMemo(() => ({ path: doc.path, entries }), [doc.path, entries])
+  useEffect(() => {
+    if (paper) paper.mark(quotesFrom(page.note.state, id, around))
+  }, [paper, page, id, text, around])
+
+  const added = useRef(0)
+  function quote(words: PaperQuote) {
+    addQuote(page.note, entry, words, around)
+    added.current++
+    getSelection()?.removeAllRanges()
+  }
+  const { comments, onFilePassage } = props
+  function ask({ words, page: at }: PaperQuote) {
+    getSelection()?.removeAllRanges()
+    onFilePassage!({ from: 0, to: 0, quote: words, file: id, page: at })
+  }
+  const asks = comments && onFilePassage ? ask : undefined
+  const picked = usePicked(page, host, (selection) => paper?.words(selection), asks)
+
+  const find = () => {
+    setQuery((query) => query ?? '')
+    // It is there already when the search is open.
+    input.current?.select()
+  }
+  function endSearch() {
+    setQuery(undefined)
+    paper?.find('')
+    page.focus()
+  }
+  useEffect(() => {
+    page.find = find
+  }, [page])
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (event.target instanceof HTMLInputElement) return
+    // The last quote goes away again. Before that come the changes in the note itself.
+    if (historyCommand(event) === undo && added.current) {
+      event.preventDefault()
+      added.current--
+      undo(page.note)
+    }
+  })
+  useEffect(() => {
+    page.element.addEventListener('keydown', (event) => press(event), { signal: page.signal })
+  }, [page])
+
+  const pages = paper?.pages ?? 0
+  return (
+    <>
+      <div
+        className="full-paper"
+        ref={host}
+        role="group"
+        aria-label={`${pages} ${pages === 1 ? 'page' : 'pages'}`}
+      />
+      {problem && <p className="full-problem">{problem}</p>}
+      <FullTools
+        label="PDF tools"
+        leave={() => void page.leave()}
+        shelf={
+          query !== undefined && (
+            <div className="edit-shelf full-search" role="search">
+              <input
+                ref={input}
+                autoFocus
+                aria-label="Find in the PDF"
+                placeholder="Find in the PDF"
+                value={query}
+                onChange={({ target: { value } }) => {
+                  setQuery(value)
+                  paper?.find(value)
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return
+                  if (event.key === 'Enter') paper?.find(query, event.shiftKey ? 'previous' : 'next')
+                  else if (event.key === 'Escape') endSearch()
+                  else return
+                  event.preventDefault()
+                  event.stopPropagation()
+                }}
+              />
+              <span role="status">
+                {query && (matches.total ? `${matches.current} / ${matches.total}` : 'No matches')}
+              </span>
+              <Tool
+                name="Previous match"
+                icon={<ArrowUp />}
+                disabled={!matches.total}
+                act={() => paper?.find(query, 'previous')}
+              />
+              <Tool
+                name="Next match"
+                icon={<ArrowDown />}
+                disabled={!matches.total}
+                act={() => paper?.find(query, 'next')}
+              />
+            </div>
+          )
+        }
+      >
+        <FileName entry={entry} />
+        {pages > 1 && (
+          <ToolGroup>
+            <Tool
+              name="Previous page"
+              icon={<ChevronLeft />}
+              disabled={current === 1}
+              act={() => paper?.turn(-1)}
+            />
+            <span className="full-page" aria-live="polite">
+              {current} / {pages}
+            </span>
+            <Tool
+              name="Next page"
+              icon={<ChevronRight />}
+              disabled={current === pages}
+              act={() => paper?.turn(1)}
+            />
+          </ToolGroup>
+        )}
+        <ToolGroup>
+          <Tool name="Zoom out" icon={<ZoomOut />} act={() => paper?.zoom(1 / 1.2)} />
+          <Tool name="Zoom in" icon={<ZoomIn />} act={() => paper?.zoom(1.2)} />
+          <Tool
+            name="Find in the PDF"
+            icon={<Search />}
+            pressed={query !== undefined}
+            act={query === undefined ? find : endSearch}
+          />
+        </ToolGroup>
+      </FullTools>
+      {picked && (
+        <SelectionTools page={page} rect={picked.rect}>
+          <button type="button" onClick={() => quote(picked.what)}>
+            <Quote /> Add to note
+          </button>
+          {asks && (
+            <button type="button" title={`Add to chat (${keys('Mod-j')})`} onClick={() => ask(picked.what)}>
+              <MessageCircle /> Chat
+            </button>
+          )}
+        </SelectionTools>
+      )}
+    </>
+  )
+}

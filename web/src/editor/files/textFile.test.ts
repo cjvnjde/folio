@@ -47,18 +47,10 @@ it('shows nothing but the code in a note, with its colors', async () => {
 })
 
 it('has everything else in its tools', async () => {
-  const { host, onLink, text } = await open('Before\n\n![a](a.py)\n')
+  const { host, text } = await open('Before\n\n![a](a.py)\n')
   const tools = host.querySelector('.fr-frame > .fr-block-tools')!
-  expect(labels(tools)).toEqual([
-    'Comment on file',
-    'Show as link',
-    'Open original (a.py)',
-    'Download',
-    'Show source',
-  ])
+  expect(labels(tools)).toEqual(['Comment on file', 'Show as link', 'Expand file', 'Download', 'Show source'])
   const press = (label: string) => tools.querySelector<HTMLElement>(`[aria-label^="${label}"]`)!.click()
-  press('Open original')
-  expect(onLink).toHaveBeenCalledOnce()
   press('Show as link')
   await settled()
   expect(text()).toBe('Before\n\n[a.py](a.py)\n')

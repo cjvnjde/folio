@@ -1,0 +1,82 @@
+/* A file of the note that covers its page (see fullView.ts). */
+.full-view {
+  position: absolute;
+  /* The bars of the app stay in view. */
+  z-index: 4;
+  inset: 0;
+  background: var(--bg);
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+/* It has the focus as a whole, so that keys reach it. A frame around the page would say nothing. */
+div.full-view:focus-visible,
+.full-view .full-pages:focus-visible {
+  outline: none;
+}
+.full-top {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--bar) + 8px);
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.full-top > * {
+  pointer-events: auto;
+}
+/* The toolbar of an open diagram, which is a tooltip of the editor. */
+.full-tools {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-l);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  overflow: hidden;
+  user-select: none;
+}
+.full-group {
+  display: flex;
+  align-items: center;
+}
+.full-group + .full-group::before {
+  content: '';
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  background: var(--line);
+}
+@media (max-width: 660px) {
+  .full-tools .edit-row {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .full-tools .edit-row > * {
+    flex: none;
+  }
+  /* The way back stays in view. */
+  .full-group:last-child {
+    position: sticky;
+    right: -5px;
+    padding-right: 5px;
+    background: var(--raised);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .full-view {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+  .full-view.is-leaving {
+    animation: full-leave var(--smooth) var(--ease) forwards;
+  }
+}
+@keyframes full-leave {
+  to {
+    opacity: 0;
+  }
+}

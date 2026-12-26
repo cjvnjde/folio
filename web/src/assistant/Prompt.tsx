@@ -17,8 +17,10 @@ import type { EditorView } from '@codemirror/view'
 import { Maximize2, Minimize2, Plus } from 'lucide-react'
 import type { Entry } from '../api'
 import { confirmBlank, templateEdit } from '../editor/insert/blanks'
+import { fullKind } from '../editor/full/openFile'
+import { useOpenFile } from '../editor/parts/fullView'
 import { errorMessage } from '../lib/errors'
-import { matches, type SourceRange } from '../markdown/passages'
+import type { Quoted, SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
 import { Send } from '../ui/Send'
 import { useStableCallback } from '../ui/useStableCallback'
@@ -36,6 +38,7 @@ import {
   codeAt,
   contextFiles,
   contextLimit,
+  isThere,
   mentions,
   passageLabel,
   passageLimit,
@@ -72,7 +75,7 @@ interface Props extends Surface {
   root: RefObject<HTMLDivElement | null>
   input: RefObject<HTMLElement | null>
   /** Set to what quotes a passage in the prompt. */
-  insertPassage: RefObject<((range: SourceRange) => void) | null>
+  insertPassage: RefObject<((range: Quoted) => void) | null>
   focused: boolean
   /** Whether the prompt takes the space of the whole chat. */
   writing: boolean
@@ -113,6 +116,9 @@ export function Prompt({
   const controls = useRef<HTMLDivElement>(null)
   const picker = usePromptPicker(view, focused)
   const { shown, searching, finish } = picker
+  const open = useOpenFile()
+  const covering = open && vault.entries.find((entry) => entry.id === open.id)
+  const subject = (covering && fullKind(covering)) ?? 'note'
 
   // The files of the vault matter only where the prompt can name one.
   const listed = picker.picker?.kind
@@ -187,9 +193,9 @@ export function Prompt({
     picker.close()
   }
 
-  function quote(range: SourceRange, replace?: { from: number; to: number }) {
+  function quote(range: Quoted, replace?: { from: number; to: number }) {
     if (locked) return
-    if (!matches(doc.text, range)) return onError('Select this passage again. The note has changed.')
+    if (!isThere(doc.text, range)) return onError('Select this passage again. The note has changed.')
     const { passages, passage } = addPassage(prompt.passages, range)
     const { from, to } = replace ?? searching ?? view.current!.state.selection.main
     // Restore the draft before making a single undoable edit in it.
@@ -481,7 +487,7 @@ export function Prompt({
                 ? 'Next message'
                 : options.own
                   ? 'Ask anything'
-                  : 'Work with this note'
+                  : `Work with this ${subject}`
           }
           locked={locked}
           focused={focused}

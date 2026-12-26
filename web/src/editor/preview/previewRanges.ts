@@ -277,7 +277,7 @@ export class PreviewRanges {
       if (labelFrom < labelTo)
         this.pair(from, labelFrom, labelTo, to, cites ? new SourceIcon(target) : undefined)
     } else if (this.live && this.state.selection.main.empty)
-      this.widget(to, new OpenLink(target, wiki, open), 1)
+      this.widget(to, new OpenLink(target, wiki, quote, open), 1)
   }
 
   // A picture, or all pictures beside it as one gallery.

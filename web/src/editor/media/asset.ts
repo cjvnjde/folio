@@ -10,7 +10,7 @@ import type { VoiceNotes } from '../../voice/voiceNotes'
 import { AudioRow } from './AudioRow'
 import { action, fileButtons, showError, type ShowTools } from '../parts/blockTools'
 import { htmlPreview } from './htmlPreview'
-import { pdf } from './pdf'
+import { pdf, pdfLimit } from './pdf'
 import { picture, type ImageOptions } from './picture'
 import { render, unmount } from '../parts/reactWidget'
 import { resizable } from '../render/resizable'
@@ -36,6 +36,8 @@ export function fileTitle({ path, size }: Pick<Entry, 'path' | 'size'>) {
 interface NoteOptions extends ImageOptions {
   /** Shows these buttons while the mouse is over the file. */
   showTools: ShowTools
+  /** Opens the file over the note. */
+  expand?: () => void
 }
 
 /** Shows a file of the vault. With options it is part of a note, without them it has the page for itself. */
@@ -78,7 +80,12 @@ export async function asset(
     // Pictures and sounds have their own.
     if (!options || still || audio) return
     const subject = paged ? 'PDF' : html ? 'page' : 'file'
-    options.showTools(subject, ...pager, ...fileButtons(name, options.open, download))
+    const { open, expand } = options
+    options.showTools(
+      subject,
+      ...pager,
+      ...fileButtons(name, open, download, expand && { subject, act: expand }),
+    )
   }
   showTools()
   try {
@@ -141,13 +148,20 @@ export async function asset(
       player.src = url
       content.replaceChildren(player)
     } else if (paged) {
-      if (entry.size > 64 * 1024 ** 2) throw new Error('PDF is too large to preview')
+      if (entry.size > pdfLimit) throw new Error('PDF is too large to preview')
       const showPager = (pager: HTMLElement[]) => {
         if (options) return showTools(...pager)
         const row = document.createElement('span')
         row.className = 'fr-actions'
         row.append(...pager)
         content.before(row)
+      }
+      // It has no text to select here.
+      content.ondblclick = (event) => {
+        if (!options?.expand) return
+        event.preventDefault()
+        event.stopPropagation()
+        options.expand()
       }
       await pdf(content, url, name, signal, showPager, !options)
     }

@@ -3,9 +3,11 @@ import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
 import { iconButton, showError } from '../parts/blockTools'
 import './pdf.css'
 
-// Only a PDF preview should load the PDF.js runtime and its local workers. The viewer finds
-// the runtime on the page, so that has to be there first.
-async function load() {
+/**
+ * Loads PDF.js and its local workers, which only a PDF needs. The viewer finds the runtime on the
+ * page, so that has to be there first.
+ */
+export async function load() {
   const runtime = await import('pdfjs-dist')
   const viewer = await import('pdfjs-dist/web/pdf_viewer.mjs')
   runtime.GlobalWorkerOptions.workerSrc = pdfWorker
@@ -13,7 +15,10 @@ async function load() {
   return { ...runtime, ...viewer }
 }
 
-const source = (url: string) => ({
+/** The largest PDF that shows, in bytes. */
+export const pdfLimit = 64 * 1024 ** 2
+
+export const source = (url: string) => ({
   url,
   enableXfa: false,
   verbosity: 0,

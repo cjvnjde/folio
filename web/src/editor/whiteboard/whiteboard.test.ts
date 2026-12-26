@@ -18,7 +18,7 @@ it('passes on that nothing shows an open canvas any more, and says why it is not
   const file: OpenedAsset = { text: 'v1', changed() {}, close: vi.fn().mockRejectedValue(large) }
   const onError = vi.fn()
   await openCanvas({} as EditorView, 'plan', { openAsset: async () => file, onError })
-  const [, board] = vi.mocked(openWhiteboard).mock.lastCall!
+  const [, , board] = vi.mocked(openWhiteboard).mock.lastCall!
   await expect(board.close(true)).rejects.toThrow(large)
   expect(file.close).toHaveBeenCalledExactlyOnceWith(true)
   expect(onError).toHaveBeenCalledExactlyOnceWith(large.message)

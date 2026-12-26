@@ -1,7 +1,8 @@
-import { EditorView } from '@codemirror/view'
+import type { EditorView } from '@codemirror/view'
 import { CaptureUpdateAction, Excalidraw, hashElementsVersion } from '@excalidraw/excalidraw'
 import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { FullView } from '../parts/fullView'
 import { render, unmount } from '../parts/reactWidget'
 import type { Scene } from './whiteboardScene'
 import { startingStyle } from './whiteboardStyle'
@@ -27,6 +28,9 @@ interface Board {
   close: (gone?: boolean) => Promise<void>
 }
 
+// As many shapes as a message says are picked.
+const mostNamed = 40
+
 const root = document.documentElement
 const isDark = () => root.dataset.theme === 'dark'
 function onTheme(changed: () => void) {
@@ -35,15 +39,8 @@ function onTheme(changed: () => void) {
   return () => observer.disconnect()
 }
 
-function WhiteboardPage({
-  board,
-  element,
-  leave,
-}: {
-  board: Board
-  element: HTMLElement
-  leave: () => void
-}) {
+function WhiteboardPage({ board, page }: { board: Board; page: FullView }) {
+  const { element } = page
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
   const dark = useSyncExternalStore(onTheme, isDark)
   // The canvas only starts with these. After that, Excalidraw has them.
@@ -99,66 +96,29 @@ function WhiteboardPage({
           const version = hashElementsVersion(elements)
           if (known.current !== undefined && version !== known.current) board.change({ elements, files })
           known.current = version
+          // The assistant knows shapes by these names.
+          page.look({ selected: Object.keys(appState.selectedElementIds).slice(0, mostNamed).join(', ') })
           follow(appState.scrollX, appState.scrollY, appState.zoom)
         }}
         onScrollChange={follow}
       />
-      {api && <WhiteboardTools api={api} page={element} leave={leave} />}
+      {api && <WhiteboardTools api={api} page={element} leave={() => void page.leave()} />}
     </>
   )
 }
 
 /** Opens a canvas over the page of the note. */
-export function openWhiteboard(view: EditorView, board: Board) {
-  const element = document.createElement('div')
-  element.className = 'whiteboard-page'
-  element.role = 'group'
-  element.ariaLabel = 'Canvas'
-  const bars = view.state.facet(EditorView.scrollMargins).map((margins) => margins(view)?.top ?? 0)
-  element.style.setProperty('--bar', Math.max(0, ...bars) + 'px')
-  // Excalidraw takes anything within a CodeMirror editor for a text field, and has no
-  // shortcuts there.
-  view.dom.after(element)
-  // Nothing can be written into the note while nobody sees it.
-  view.dom.inert = true
-  // The menu of the note isn't for the canvas.
+export function openWhiteboard(note: EditorView, id: string, board: Board) {
+  const page = new FullView(note, id, 'Canvas')
+  const { element } = page
+  element.classList.add('whiteboard-page')
+  page.close = board.close
+  page.focus = () => element.querySelector<HTMLElement>('.excalidraw')?.focus()
+  // The browser's menu isn't for the canvas.
   element.addEventListener('contextmenu', (event) => {
     event.preventDefault()
     event.stopPropagation()
   })
-
-  let open = true
-  function end() {
-    gone.disconnect()
-    unmount(element)
-    element.remove()
-  }
-  // Another note takes the place of this one.
-  const gone = new ResizeObserver(() => {
-    if (view.dom.isConnected) return
-    if (open) void board.close(true).catch(() => {})
-    open = false
-    end()
-  })
-  gone.observe(view.dom)
-
-  async function leave() {
-    if (!open) return
-    open = false
-    element.inert = true
-    try {
-      await board.close()
-    } catch {
-      // The canvas stays, because the changes are nowhere else.
-      element.inert = false
-      open = true
-      return
-    }
-    view.dom.inert = false
-    element.classList.add('is-leaving')
-    await Promise.allSettled(element.getAnimations().map(({ finished }) => finished))
-    end()
-    view.focus()
-  }
-  render(element, <WhiteboardPage board={board} element={element} leave={() => void leave()} />)
+  page.signal.addEventListener('abort', () => unmount(element))
+  render(element, <WhiteboardPage board={board} page={page} />)
 }

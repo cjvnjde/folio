@@ -63,6 +63,22 @@ it('lists the messages of the open chat that wait, to send, change or remove the
   expect(host.textContent).toBe('')
 })
 
+it('keeps a message back that is about another file than the answer', async () => {
+  const { book, doc, button } = await queue(['Two'], {})
+  const about = (now?: string, then?: string) =>
+    act(async () => {
+      const { drafts, pending } = book.get(doc.id)
+      const waits = drafts.queue.map((one) => ({ ...one, open: then ? { id: then } : undefined }))
+      book.set(doc.id, { drafts: { ...drafts, queue: waits }, pending: { ...pending!, open: now } })
+    })
+  await about('paper', 'table')
+  expect(button(0, 'Send now').title).toBe('It waits for the answer because another file is open')
+  await about('paper', 'paper')
+  expect(button(0, 'Send now').disabled).toBe(false)
+  await about('paper')
+  expect(button(0, 'Send now').disabled).toBe(false)
+})
+
 it('says why a message has to wait for the answer', async () => {
   const { button } = await queue(['Two', 'Shorten @selection:1', 'Ask @Tracker'], {})
   const why = [0, 1, 2].map((row) => button(row, 'Send now'))

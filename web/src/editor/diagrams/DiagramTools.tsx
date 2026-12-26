@@ -2,7 +2,8 @@ import { Menu } from '@base-ui/react/menu'
 import { Check, ChevronDown, Group, Network, Trash2, Ungroup } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { MenuPopup } from '../../ui/MenuPopup'
-import { CanvasTools, Choices, ShelfButton, Tool, ViewTools } from './CanvasTools'
+import { ShelfButton, Tool } from '../parts/ToolButtons'
+import { CanvasTools, Choices, ViewTools } from './CanvasTools'
 import type { DiagramEditor } from './diagramEditor'
 import {
   ArrowPicture,

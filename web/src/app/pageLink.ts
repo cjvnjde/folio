@@ -4,7 +4,8 @@ import { decodeFragment } from '../vault/links'
 
 /**
  * The page a click opens inside the app. Nothing when it is not on a link to a
- * page, or is meant for the browser, such as one that opens a new tab.
+ * page, or is meant for the browser, such as one that opens a new tab. `words` are those
+ * that a source label cites.
  */
 export function clickedPage(event: MouseEvent) {
   if (event.defaultPrevented || event.button) return
@@ -12,5 +13,6 @@ export function clickedPage(event: MouseEvent) {
   const link = (event.target as Element).closest('a')
   if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return
   const page = pageIn(link)
-  return page && { page, anchor: decodeFragment(link.hash.slice(1)) || undefined }
+  const anchor = decodeFragment(link.hash.slice(1)) || undefined
+  return page && { page, anchor, words: link.dataset.quote, inChat: !!link.closest('.ai-composer, .ai-card') }
 }

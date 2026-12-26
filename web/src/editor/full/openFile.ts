@@ -1,0 +1,56 @@
+import { EditorView } from '@codemirror/view'
+import type { Entry } from '../../api'
+import { errorMessage } from '../../lib/errors'
+import { LoadError } from '../../lib/lazyPart'
+import { canvasPath, htmlPath, textLook } from '../../vault/fileTypes'
+import { coverOf, type FilePlace } from '../parts/fullView'
+import { workspace } from '../text/presentation'
+import { openCanvas } from '../whiteboard/whiteboard'
+
+export type FileKind = 'canvas' | 'PDF' | 'table' | 'file' | 'page'
+
+/** What a file is that can cover the page of a note, to read it or to work on it. */
+export function fullKind(entry: Pick<Entry, 'kind' | 'path' | 'size'>): FileKind | undefined {
+  const { kind, path } = entry
+  if (kind !== 'asset') return
+  if (canvasPath.test(path)) return 'canvas'
+  if (/\.pdf$/i.test(path)) return 'PDF'
+  if (htmlPath.test(path)) return 'page'
+  const look = textLook(entry)
+  return look === 'text' ? 'file' : look
+}
+
+/** What only the note knows about a file that it shows. */
+export interface Shown {
+  /** Lets a web page keep data in the note. */
+  connectData?: () => MessagePort | undefined
+}
+
+/** Opens a file over the note, in place of another one that is open there. */
+export async function openFile(note: EditorView, entry: Entry, place?: FilePlace, shown?: Shown) {
+  const props = note.state.facet(workspace)!.props()
+  const cover = coverOf(note)
+  if (cover?.file.id === entry.id) {
+    if (place) cover.show?.(place)
+    return
+  }
+  // It stays when it can't be saved.
+  if (cover && !(await cover.leave())) return
+  if (fullKind(entry) === 'canvas') return openCanvas(note, entry.id, props)
+  try {
+    const { showFile } = await import('./FileView').catch((error: unknown) => {
+      throw new LoadError(error)
+    })
+    // Another one can be there by now, or another note.
+    if (!coverOf(note) && note.dom.isConnected) showFile(note, entry, place, shown)
+  } catch (error) {
+    props.onError(errorMessage(error))
+  }
+}
+
+/** Opens a file that a block of a note shows. */
+export function expand(block: HTMLElement, entry: Entry, shown?: Shown) {
+  const editor = block.closest<HTMLElement>('.cm-editor')
+  const note = editor && EditorView.findFromDOM(editor)
+  if (note) void openFile(note, entry, undefined, shown)
+}

@@ -7,6 +7,12 @@ export interface SourceRange {
   to: number
   quote: string
 }
+/** What a message quotes: a part of the note, or words of a file. Those have no place in the note. */
+export interface Quoted extends SourceRange {
+  file?: string
+  /** The page of a PDF. */
+  page?: number
+}
 export interface Patch extends SourceRange {
   replacement: string
 }

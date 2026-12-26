@@ -73,13 +73,13 @@ Ask for papers on a topic, for what a paper builds on, or for newer work that ci
 - “Who has tested the claim in [Smith 2021.pdf](../write/pictures.md#pdf-and-audio) since then?”
 - “Check every claim in this note against its sources.”
 
-The assistant searches [an open index of all fields](set-up.md#search-for-papers) and reads free copies as a whole, page by page. It looks at figures, tables and scanned pages as pictures if your model can see. It can't get behind a paywall. If you have such a paper, add the PDF to a note or mention it with <kbd>@</kbd>.
+The assistant searches [an open index of all fields](set-up.md#search-for-papers) and reads free copies as a whole, page by page. It looks at figures, tables and scanned pages as pictures if your model can see. It can't get behind a paywall. If you have such a paper, add the PDF to a note and [read it together](files.md).
 
 For larger research it searches with different words, follows citations in both directions, and compares its own claims with the sources before it answers. That makes mistakes rarer, but not impossible. When it writes a reference into a note that it saw nowhere, Folio has it look up the paper again.
 
 ### Check the sources
 
-Behind what the assistant took from a page or a note is a small label with the name of the source. Rest the mouse on it to read **the exact words** that the answer relies on. On a phone, tap it. A click opens the page, at these words if your browser can find them, or the note. A PDF opens at the right page.
+Behind what the assistant took from a page or a note is a small label with the name of the source. Rest the mouse on it to read **the exact words** that the answer relies on. On a phone, tap it. A click opens the page, at these words if your browser can find them, or the note. A PDF opens at the right page, with the words marked.
 
 Folio looks for the words in the source itself, so you don't have to trust the model:
 

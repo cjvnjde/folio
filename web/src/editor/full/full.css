@@ -1,0 +1,305 @@
+/* The files that cover the page of their note (see parts/fullView.css). */
+.full-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 260px;
+  padding: 0 8px 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.full-page {
+  min-width: 48px;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 660px) {
+  .full-name {
+    display: none;
+  }
+  .full-name + .full-group::before {
+    display: none;
+  }
+}
+.full-problem {
+  position: absolute;
+  inset: 45% 24px auto;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Words that are selected. It looks like the toolbar of a passage in the note. */
+.full-picked {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  gap: 1px;
+  max-width: calc(100% - 8px);
+  padding: 4px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: var(--corner-full);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.full-picked button {
+  height: var(--button-m);
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: var(--corner-full);
+}
+.full-picked svg {
+  width: 16px;
+  height: 16px;
+}
+.full-picked.is-docked {
+  left: 50%;
+  bottom: calc(var(--bottom-space, 0px) + 4px);
+}
+.full-picked.is-docked button {
+  height: var(--button-touch);
+  padding-inline: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .full-picked {
+    animation: folio-fade var(--quick) var(--ease);
+  }
+}
+
+/* Text, tables and web pages start below the toolbar. */
+.full-view.is-file {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: calc(var(--bar) + 8px);
+}
+.full-view.is-file > .full-top {
+  position: static;
+  flex: none;
+  margin-inline: 8px;
+}
+.full-file {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.full-file > .folio-editor.is-file {
+  flex: 1;
+  /* The chat floats over the end of it. */
+  --bottom-space: inherit;
+}
+.full-file > .file-table {
+  flex: 0 1 auto;
+  max-width: none;
+  margin: 0 30px calc(var(--bottom-space, 0px) + 8px);
+}
+@media (max-width: 760px) {
+  .full-file > .file-table {
+    margin-inline: 12px;
+  }
+}
+.full-html > iframe.fr-html-preview {
+  flex: 1;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  margin-bottom: var(--bottom-space, 0px);
+  border: 0;
+  border-radius: 0;
+  resize: none;
+}
+
+/* The pages of a PDF go on behind the toolbar and the chat. */
+.full-paper {
+  position: absolute;
+  inset: 0;
+}
+.full-pages {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: calc(var(--bar) + 60px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+  touch-action: pan-x pan-y;
+}
+.full-pages > div {
+  width: max-content;
+  min-width: 100%;
+  padding: calc(var(--bar) + 60px) 12px calc(var(--bottom-space, 0px) + 12px);
+}
+/* What the viewer of PDF.js needs of its own styles, which bring along a whole app. */
+.full-pages .page {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  direction: ltr;
+  /* The app has a page of its own. */
+  container: none;
+  position: relative;
+  display: block;
+  margin: 0 auto;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.full-pages .page + .page {
+  margin-top: 10px;
+}
+.full-pages .canvasWrapper {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.full-pages canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+.full-pages .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.full-pages .textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  user-select: text;
+  transform-origin: 0 0;
+}
+.full-pages .textLayer > :not(.markedContent),
+.full-pages .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.full-pages .textLayer .markedContent {
+  display: contents;
+}
+.full-pages .textLayer span.highlight {
+  position: static;
+  z-index: auto;
+  margin: -1px;
+  padding: 1px;
+  font-size: inherit;
+  transform: none;
+  border-radius: 2px;
+  background: rgb(0 110 255 / 0.22);
+}
+.full-pages .textLayer span.highlight.appended {
+  position: initial;
+}
+.full-pages .textLayer span.highlight.selected {
+  background: rgb(255 120 0 / 0.42);
+}
+.full-pages .textLayer ::selection {
+  color: transparent;
+  background: rgb(0 110 255 / 0.28);
+}
+.full-pages .textLayer br::selection {
+  background: transparent;
+}
+/* Keeps a selection from jumping to the end of the page between two lines. */
+.full-pages .textLayer .endOfContent {
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  display: block;
+  cursor: default;
+  user-select: none;
+}
+.full-pages .textLayer.selecting .endOfContent {
+  top: 0;
+}
+/* Only the links of a PDF can be used. */
+.full-pages .annotationLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.full-pages .annotationLayer section {
+  position: absolute;
+  z-index: 2;
+  display: none;
+}
+.full-pages .annotationLayer .linkAnnotation {
+  display: block;
+  pointer-events: auto;
+}
+.full-pages .annotationLayer .linkAnnotation > a {
+  position: absolute;
+  inset: 0;
+  font-size: 1em;
+}
+@media (hover: hover) {
+  .full-pages .annotationLayer .linkAnnotation > a:hover {
+    background: rgb(0 110 255 / 0.12);
+  }
+}
+/* The paper is white in the dark theme too. */
+::highlight(folio-quoted) {
+  background-color: rgb(255 205 0 / 0.42);
+}
+::highlight(folio-sought) {
+  background-color: rgb(255 140 0 / 0.42);
+}
+
+.full-search {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 0 0;
+}
+.full-search input {
+  flex: 1;
+  min-width: 0;
+  width: 200px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+}
+.full-search input:focus-visible {
+  outline: none;
+}
+.full-search span {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.full-search button {
+  width: 34px;
+  height: 34px;
+}
+.full-search svg {
+  width: 17px;
+  height: 17px;
+}

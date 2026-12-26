@@ -12,14 +12,15 @@ import { foldMotion, FOLD_MOTION } from './folding/foldMotion'
 import { activeFormats, currentBlock, formatSelection } from './typing/format'
 import type { Patch } from '../markdown/passages'
 import type { MountedEditor } from './mount'
+import { coverOf } from './parts/fullView'
 import { passageRect } from './passageRect'
 import { drafting } from './properties/PropertyTable'
+import { fullKind, openFile } from './full/openFile'
 import { readingOffset, watchReading } from './readingPosition'
 import { selectedCells } from './tables/tableSelection'
 import { markPassages } from './marks/threads'
 import type { BlockKind, EditorHandle, EditorProps } from './types'
 import { addEmbed, placeIn } from '../voice/placing'
-import { canvasOver } from './whiteboard/whiteboard'
 
 // What the rest of the app can ask of an open editor. types.ts describes it.
 export function editorHandle(
@@ -39,7 +40,7 @@ export function editorHandle(
     return change
   }
   return {
-    focus: () => (canvasOver(view) ?? view).focus(),
+    focus: () => (coverOf(view) ?? view).focus(),
     openFirstLine() {
       view.dispatch(newFirstLine(view.state))
       view.focus()
@@ -51,7 +52,9 @@ export function editorHandle(
       view.dispatch({ effects: [drafting.of(true), EditorView.scrollIntoView(0)] })
     },
     find() {
-      if (!canvasOver(view)) openSearchPanel(view)
+      const cover = coverOf(view)
+      if (cover) cover.find?.()
+      else openSearchPanel(view)
     },
     blockType: () => currentBlock(view.state),
     formats() {
@@ -73,7 +76,9 @@ export function editorHandle(
       view.focus()
     },
     getText: () => snapshots.capture(view.state.field(buffer)),
-    getSelection: () => selectedCells(view)?.range ?? selection(view.state),
+    // Nobody sees what is selected below a file.
+    getSelection: () => (coverOf(view) ? null : (selectedCells(view)?.range ?? selection(view.state))),
+    quoteFile: () => !!coverOf(view)?.quote?.(),
     applyLayout: (base, edits) => applyLayout(view, props(), base, edits),
     apply(base, patches, mapped) {
       const changed = change(base, patches, mapped ? 'input.ai.thread' : 'input.ai')
@@ -117,11 +122,18 @@ export function editorHandle(
       })
       view.focus()
     },
+    openFile(id, place) {
+      const entry = props().entries.find((entry) => entry.id === id && !entry.deleted)
+      if (!entry || !fullKind(entry)) return false
+      void openFile(view, entry, place)
+      return true
+    },
     scrollTop: () => view.scrollDOM.scrollTop,
     restoreScroll(top) {
       if (!restored) view.scrollDOM.scrollTop = top
     },
     jump(target, to) {
+      void coverOf(view)?.leave()
       const source = view.state.field(buffer)
       const from = typeof target === 'number' ? target : anchorOffset(source.text, target)
       if (from === null) {

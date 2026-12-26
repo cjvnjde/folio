@@ -3,6 +3,7 @@ package ai
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"folio/internal/merge"
 	"folio/internal/offset"
@@ -18,6 +19,8 @@ const (
 	maxPassages     = 16
 )
 
+var errPassages = requestError{400, "Select shorter passages or send one long selection at a time."}
+
 // A part is text of the page that the model may change.
 type part struct {
 	// ID is the reference to it in the instruction, if there are several.
@@ -30,12 +33,54 @@ type part struct {
 	Lines int     `json:"lines,omitzero"`
 }
 
+// A quotedPart is text of a file that the owner selected there.
+type quotedPart struct {
+	ID   string `json:"id"`
+	Path string `json:"path,omitempty"`
+	Page int    `json:"page,omitzero"`
+	Text string `json:"text"`
+}
+
+// inPage are the passages of the page. The others are from files.
+func (q RunRequest) inPage() []Passage {
+	var own []Passage
+	for _, p := range q.Passages {
+		if p.File == "" {
+			own = append(own, p)
+		}
+	}
+	return own
+}
+
+// quoteFiles puts what the owner selected in files in the input. Nothing of it can be
+// changed, so it has no place.
+func (w *work) quoteFiles() error {
+	total := 0
+	for _, p := range w.Passages {
+		if p.File == "" {
+			continue
+		}
+		if p.ID < 1 || p.Page < 0 || !vault.ValidID(p.File) || strings.TrimSpace(p.Quote) == "" || !utf8.ValidString(p.Quote) {
+			return errRequest
+		}
+		if total += len(p.Quote); total > wholeScopeBytes {
+			return errPassages
+		}
+		quote := quotedPart{ID: fmt.Sprintf("@selection:%d", p.ID), Page: p.Page, Text: p.Quote}
+		if entry, ok := w.staged.Lookup(p.File); ok {
+			quote.Path = entry.Path
+		}
+		w.in.Quotes = append(w.in.Quotes, quote)
+	}
+	return nil
+}
+
 // selectTarget narrows the work to the selection of the request, if it has
 // one. Several passages are handled by showTarget instead.
 func (w *work) selectTarget(doc vault.Document) error {
-	if len(w.Passages) == 1 {
+	if own := w.inPage(); len(own) == 1 {
 		// Keep the existing selection window and long-selection tools.
-		p := w.Passages[0]
+		p := own[0]
 		if p.ID < 1 {
 			return errRequest
 		}
@@ -74,8 +119,8 @@ func (w *work) selectTarget(doc vault.Document) error {
 // showTarget puts the text to change in the input, or only its size when it
 // is too long to send.
 func (w *work) showTarget() error {
-	if len(w.Passages) > 1 {
-		return w.showPassages()
+	if own := w.inPage(); len(own) > 1 {
+		return w.showPassages(own)
 	}
 	w.in.Editable = &part{Text: &w.scope}
 	if w.Selection != nil {
@@ -89,10 +134,10 @@ func (w *work) showTarget() error {
 	return nil
 }
 
-func (w *work) showPassages() error {
+func (w *work) showPassages(passages []Passage) error {
 	total := 0
 	seen := map[int]bool{}
-	for _, p := range w.Passages {
+	for _, p := range passages {
 		if p.ID < 1 || seen[p.ID] {
 			return errRequest
 		}
@@ -103,7 +148,7 @@ func (w *work) showPassages() error {
 		}
 		total += len(quote)
 		if total > wholeScopeBytes {
-			return requestError{400, "Select shorter passages or send one long selection at a time."}
+			return errPassages
 		}
 		before, err := merge.Slice(w.Text, 0, p.From)
 		if err != nil {

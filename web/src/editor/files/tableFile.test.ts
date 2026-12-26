@@ -45,6 +45,16 @@ it('undoes and repeats changes', async () => {
   expect(file.text).toBe('a,b\n"one, two",5\n')
 })
 
+it('takes a change of the assistant as one step to undo', async () => {
+  const { file, table } = vault('a,b\n1,2\n')
+  await table.replace(() => 'a,b,sum\n1,5,6\n')
+  expect(file.text).toBe('a,b,sum\n1,5,6\n')
+  await table.replace((text) => text)
+  table.undo()
+  await saved()
+  expect(file.text).toBe('a,b\n1,2\n')
+})
+
 it('keeps what someone else changed in another cell', async () => {
   const { file, table } = vault('a,b\n1,2\n3,4\n')
   file.text = 'a,b\nfirst,2\n3,4\n'

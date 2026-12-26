@@ -1,7 +1,7 @@
 // What each picture of the docs shows. A picture gets the page of the app and returns
 // the area to keep, or nothing for the whole window.
 import { sleep } from './rig.mjs'
-import { tasks } from './vault.mjs'
+import { reading, tasks } from './vault.mjs'
 
 const folders = ['Journal', 'Photography', 'Plans', 'Prompts', 'Templates', 'Trips']
 
@@ -440,6 +440,28 @@ export const shots = {
       await scrollTo(page, 'Saturday on the lake', 130)
       await page.blur()
       await park(page)
+    },
+  },
+  'pdf-chat': {
+    more: reading,
+    async take(page) {
+      await open(page, 'Photography/Light before sunrise', { chat: true })
+      await page.wait(`document.querySelector('.fr-widget canvas')`)
+      await page.hover('.fr-widget')
+      await sleep(400)
+      await page.click('[aria-label="Expand PDF"]')
+      await page.wait(`CSS.highlights.get('folio-quoted')?.size`)
+      await page.click(chatBox)
+      await page.type('What does this mean for Saturday?')
+      await page.key('Enter')
+      await answered(page, 'forty minutes')
+      await sleep(1500)
+      await page.click('[aria-label="Open chat in right panel"]')
+      await sleep(1500)
+      await page.blur()
+      // Away from the message, which would show its buttons.
+      await page.move(960, 560)
+      await sleep(350)
     },
   },
   'chat-picture': {

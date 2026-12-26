@@ -52,7 +52,7 @@ func firstMessage() RunRequest {
 func second() RunRequest {
 	return RunRequest{
 		ID: "second", Joined: []string{"second", "third"}, DocumentID: "main", ConversationID: "chat", Now: "2026-12-26T09:00:00+05:00",
-		Prompt: "What is @selection:1?\n\nIn short", Passages: []Passage{{ID: 1, From: 4, To: 7, Quote: "two"}},
+		Prompt: "What is @selection:1?\n\nIn short", Passages: []Passage{{ID: 1, From: 4, To: 7, Quote: "two"}, {ID: 2, Quote: "words of a file", File: "other"}},
 	}
 }
 
@@ -88,7 +88,7 @@ func TestAMessageThatWaitsGoesOutWithoutABrowser(t *testing.T) {
 	let <- "Second answer"
 	eventually(t, "it did not go out", func() bool { return len(turnsOf(t, mux)) == 4 })
 	in := asked()[1]
-	if *in.Editable.Text != "two" || !strings.HasSuffix(in.Now, "+05:00") || strings.Contains(in.Now, "2026-12-26T09:00:00") {
+	if *in.Editable.Text != "two" || len(in.Quotes) != 1 || !strings.HasSuffix(in.Now, "+05:00") || strings.Contains(in.Now, "2026-12-26T09:00:00") {
 		t.Errorf("%+v %s", in.Editable, in.Now)
 	}
 	messages := turnsOf(t, mux)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"folio/internal/offset"
+	"folio/internal/vault"
 )
 
 func TestNumberedPassages(t *testing.T) {
@@ -86,6 +87,73 @@ func TestInvalidPassages(t *testing.T) {
 	q.Selection = &Selection{From: first.From, To: 3, Quote: "two"}
 	if _, err := s.prepare(q); err != errRequest {
 		t.Errorf("accepted mixed scopes: %v", err)
+	}
+}
+
+// What the owner quotes from a file is there to read. It narrows nothing in the note.
+func TestPassagesOfFiles(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	const paper = "paper"
+	addAsset(t, store, paper, "Papers/Memory.pdf", []byte("%PDF-1.7"))
+	q := snapshot("files", "one two")
+	q.Prompt = "Does @selection:2 fit to @selection:1?"
+	words := Passage{ID: 2, Quote: "They forgot half of it", File: paper, Page: 3}
+	q.Passages = []Passage{words}
+	w := prepared(t, s, q)
+	want := []quotedPart{{ID: "@selection:2", Path: "Papers/Memory.pdf", Page: 3, Text: words.Quote}}
+	if in := w.in; !slices.Equal(in.Quotes, want) || in.Selection || in.Editable == nil || *in.Editable.Text != q.Text {
+		t.Errorf("%+v", in)
+	}
+	q.Passages = append(q.Passages, Passage{ID: 1, From: 4, To: 7, Quote: "two"})
+	if in := prepared(t, s, q).in; !slices.Equal(in.Quotes, want) || !in.Selection || *in.Editable.Text != "two" {
+		t.Errorf("%+v", in)
+	}
+	// A file can be gone by the time that a message goes out.
+	q.Passages[0].File = "gone"
+	if in := prepared(t, s, q).in; in.Quotes[0].Path != "" || in.Quotes[0].Text != words.Quote {
+		t.Errorf("%+v", in.Quotes)
+	}
+	for _, bad := range []Passage{
+		{ID: 0, Quote: "word", File: paper},
+		{ID: 1, Quote: " ", File: paper},
+		{ID: 1, Quote: "word", File: "../paper"},
+		{ID: 1, Quote: "word", File: paper, Page: -1},
+		{ID: 1, Quote: strings.Repeat("word ", wholeScopeBytes/4), File: paper},
+	} {
+		q.Passages = []Passage{bad}
+		if _, err := s.prepare(q); err == nil {
+			t.Errorf("accepted %.80v", bad)
+		}
+	}
+}
+
+func TestTheOpenFile(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	const board = "board"
+	addAsset(t, store, board, "Plan.excalidraw", []byte(`{"type":"excalidraw","elements":[]}`))
+	q := snapshot("open", "one two")
+	q.Open = &OpenFile{ID: board, Selected: "a, b"}
+	w := prepared(t, s, q)
+	if in := w.in.Open; in == nil || in.Path != "Plan.excalidraw" || in.Markdown != "[Plan.excalidraw](Plan.excalidraw)" || in.Selected != "a, b" {
+		t.Errorf("%+v", in)
+	}
+	// The tools for it are there from the start.
+	if w.recall(); !slices.Contains(w.topics, "canvas") {
+		t.Error("the model has to ask how to draw")
+	}
+	for _, bad := range []OpenFile{{}, {ID: "../plan"}, {ID: board, Page: -1}, {ID: board, Selected: strings.Repeat("a", maxSelected+1)}} {
+		q.Open = &bad
+		if _, err := s.prepare(q); err != errRequest {
+			t.Errorf("%.80v: %v", bad, err)
+		}
+	}
+	entry, _ := store.Lookup(board)
+	if _, err := store.Apply(vault.Operation{Kind: "trash", OpID: "trash", EntityID: board, DeviceID: "trash", DeviceSequence: 1, BaseRevision: entry.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	q.Open = &OpenFile{ID: board}
+	if in := prepared(t, s, q).in; in.Open != nil {
+		t.Errorf("it is gone: %+v", in.Open)
 	}
 }
 

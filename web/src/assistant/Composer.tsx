@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { MessageCircle } from 'lucide-react'
 import type { ChatMessage } from '../api'
-import { matches, type SourceRange } from '../markdown/passages'
+import type { Quoted } from '../markdown/passages'
 import { animateHeight } from './animateHeight'
 import { ChatHeader } from './ChatHeader'
 import { NotEdited } from './Edits'
 import { Failure } from './Failure'
+import { showPassage } from './context'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
@@ -21,7 +22,7 @@ import { shownChat } from './versions'
 interface Props extends Surface {
   input: RefObject<HTMLElement | null>
   /** Set to what quotes a passage in the prompt. */
-  insertPassage: RefObject<((range: SourceRange) => void) | null>
+  insertPassage: RefObject<((range: Quoted) => void) | null>
   /** Whether the floating chat shows its conversation. */
   expanded: boolean
   expand: (value: boolean) => void
@@ -179,11 +180,7 @@ export function Composer(props: Props) {
         }
         const id = Number((event.target as Element).closest<HTMLElement>('.ai-passage')?.dataset.passage)
         const passage = page.drafts.prompt.passages?.find((p) => p.id === id)
-        const current = options.editor.current
-        if (passage && current) {
-          if (matches(current.getText(), passage)) current.jump(passage.from, passage.to)
-          else options.onError('This passage has changed. Select it again.')
-        }
+        if (passage) showPassage(options.editor.current, passage, options.onError)
       }}
       onFocus={enter}
       // Not on pointerdown: Safari drops a tap that changes the page before it

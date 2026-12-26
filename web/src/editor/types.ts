@@ -1,10 +1,11 @@
 import type { ReactNode, RefObject } from 'react'
 import type { BlockLayout, Document, Entry, NewPicture } from '../api'
 import type { Vault } from '../sync/types'
-import type { Patch, SourceRange } from '../markdown/passages'
+import type { Patch, Quoted, SourceRange } from '../markdown/passages'
 import type { SpellChecker } from '../spelling/spellChecker'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import type { CalloutType } from './marks/callouts'
+import type { FilePlace } from './parts/fullView'
 
 export type Format =
   | 'bold'
@@ -87,6 +88,10 @@ export interface EditorHandle {
   apply(base: string, patches: Patch[], mapped?: (patches: Patch[]) => void): boolean
   // The same for a change that the owner made elsewhere in the app, such as in a dialog.
   revise(base: string, patches: Patch[]): boolean
+  /** Asks the assistant about the words that are selected in the file over the note, if there are some. */
+  quoteFile(): boolean
+  /** Opens a file over the note, unless it is of a kind that has only a page of its own. */
+  openFile(id: string, place?: FilePlace): boolean
   scrollTop(): number
   restoreScroll(top: number): void
 }
@@ -115,7 +120,8 @@ export interface EditorProps {
   /** Assisted tells that the assistant wrote the change. */
   onChange: (text: string, assisted: boolean) => void
   onSelection: (range: SourceRange | null, rect: DOMRect | null) => void
-  onLink: (target: string, wiki: boolean, sourcePath?: string) => void
+  /** Opens a link. `words` are those that it cites. */
+  onLink: (target: string, wiki: boolean, sourcePath?: string, words?: string) => void
   // Shows the notes with a tag.
   onTag: (name: string) => void
   tags: Vault['tags']
@@ -138,6 +144,8 @@ export interface EditorProps {
   imageModel?: string
   // Recordings and their words. A note that is only shown has none.
   voice?: VoiceNotes
+  // Asks the assistant about words of a file that covers the note.
+  onFilePassage?: (passage: Quoted) => void
   onScroll: (top: number) => void
   onError: (message: string) => void
 }

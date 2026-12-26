@@ -5,6 +5,7 @@ import {
   type Document,
   type EditOutcome,
   type Entry,
+  type OpenFile,
   type Passage,
   type ProposedEdit,
   type RunEvent,
@@ -14,14 +15,14 @@ import {
 } from '../api'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
-import { matches, scope, type SourceRange } from '../markdown/passages'
+import { scope, type SourceRange } from '../markdown/passages'
 import type { Vault } from '../sync/types'
 import { abortable } from './abortable'
 import type { Book } from './book'
 import { lookAtCanvas } from './canvas'
 import { applyChange, resizeBlocks, validate } from './changes'
 import { noteRemembered } from '../memory/lines'
-import { contextFiles, quotedPassages, sharedBy } from './context'
+import { contextFiles, isThere, quotedPassages, sharedBy } from './context'
 import type { PromptDraft, Waiting } from './drafts'
 import { drawOn, savedMarks, warmUp } from './images'
 import { modelSettings, unavailable } from './models'
@@ -62,6 +63,8 @@ interface Request {
   model?: PromptDraft
   question: string
   passages?: Passage[]
+  /** The file that covers the note. */
+  open?: OpenFile
   image?: Entry
   /** Files that the assistant may read. */
   autoIds?: string[]
@@ -108,7 +111,7 @@ const message = (requestId: string, author: 'user' | 'ai', text: string): ChatMe
 // but not a message that was on its way, or is sent again, or whose note is closed.
 function moved(text: string, passages?: Passage[]) {
   return passages?.map((passage) => {
-    if (matches(text, passage)) return passage
+    if (isThere(text, passage)) return passage
     const from = text.indexOf(passage.quote)
     if (from < 0 || text.indexOf(passage.quote, from + 1) > 0) return passage
     return { ...passage, from, to: from + passage.quote.length }
@@ -137,10 +140,10 @@ async function ask(
   request: Request,
   progress: (update: Progress) => void,
 ): Promise<RunEvent | undefined> {
-  const { doc, own, thread, question, image, signal, autoIds = [], linkIds = [], servers } = request
+  const { doc, own, thread, question, open, image, signal, autoIds = [], linkIds = [], servers } = request
   const { vault } = book.props
   signal.throwIfAborted()
-  if (thread || autoIds.length || linkIds.length || !doc.revision) {
+  if (thread || open || autoIds.length || linkIds.length || !doc.revision) {
     await abortable(vault.flush(), signal)
     await abortable(vault.sync(), signal)
   }
@@ -155,6 +158,7 @@ async function ask(
       prompt: question,
       theme: book.props.dark ? 'dark' : 'light',
       passages: request.passages,
+      open,
       selection: thread && scope(thread),
       autoIds,
       linkIds,
@@ -216,7 +220,8 @@ async function applyAnswer(
   { edits = [], actions = [] }: RunEvent,
 ): Promise<Applied> {
   const { doc, text, passages, thread, image, signal } = request
-  const limits = thread ? [thread] : passages
+  const quoted = passages?.filter(({ file }) => !file)
+  const limits = thread ? [thread] : quoted?.length ? quoted : undefined
   let applied = false
   let links: string | undefined
   try {
@@ -312,6 +317,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     controller,
     after,
     joined: prompt?.joined,
+    open: prompt?.open?.id,
   }
   const progress = reporter(book, id, pending)
   const discussion = prompt?.conversationId ?? thread!.id
@@ -340,6 +346,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       model: prompt,
       question,
       passages: moved(text ?? doc.text, pending.user.passages),
+      open: prompt?.open,
       thread,
       image: comment?.image,
       conversationId: prompt?.conversationId,
@@ -350,7 +357,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       ...(prompt && sharedBy(question, contextFiles(vault.entries, id, session.ai.servers))),
     }
     const quoted = thread ? [thread] : (request.passages ?? [])
-    if (!quoted.every((range) => matches(request.text, range)) || (thread && thread.status !== 'open'))
+    if (!quoted.every((range) => isThere(request.text, range)) || (thread && thread.status !== 'open'))
       throw new Error('The passage changed. Select it again before sending.')
     if (request.passages) pending.user = { ...pending.user, passages: request.passages }
     if (thread) {

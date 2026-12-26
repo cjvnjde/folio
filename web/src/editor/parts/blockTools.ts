@@ -54,10 +54,19 @@ export function copyButton(subject: string, text: () => string, onError: (messag
   return button
 }
 
-/** Opens a file or a note, whose name shows nowhere else, and downloads it. */
-export function fileButtons(name: string, open?: () => void, download?: () => void) {
+/**
+ * Opens a file or a note, whose name shows nowhere else, and downloads it. One that can be
+ * expanded opens over the note instead.
+ */
+export function fileButtons(
+  name: string,
+  open?: () => void,
+  download?: () => void,
+  expand?: { subject: string; act: () => void },
+) {
   const buttons: HTMLElement[] = []
-  if (open) buttons.push(iconButton(`Open original (${name})`, 'open', open))
+  if (expand) buttons.push(iconButton('Expand ' + expand.subject, 'maximize', expand.act))
+  else if (open) buttons.push(iconButton(`Open original (${name})`, 'open', open))
   if (download) buttons.push(iconButton('Download', 'download', download))
   return buttons
 }

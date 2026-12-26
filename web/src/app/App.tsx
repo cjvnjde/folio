@@ -104,19 +104,32 @@ export default function App({
   function refocus() {
     if (!touch) editor.current?.focus()
   }
-  const { doc, item, active, chat, openChat, failed, fresh, open, openCreated, follow, onScroll } =
-    usePageNavigation({
-      vault,
-      storageKey,
-      editor,
-      jumpTo,
-      refocus,
-      onOpened() {
-        panels.makeRoom()
-        setDialog(null)
-      },
-      onChoose: (target) => setDialog({ type: 'link', target }),
-    })
+  const {
+    doc,
+    item,
+    active,
+    chat,
+    openChat,
+    failed,
+    fresh,
+    open,
+    openOver,
+    openCreated,
+    follow,
+    followOver,
+    onScroll,
+  } = usePageNavigation({
+    vault,
+    storageKey,
+    editor,
+    jumpTo,
+    refocus,
+    onOpened() {
+      panels.makeRoom()
+      setDialog(null)
+    },
+    onChoose: (target) => setDialog({ type: 'link', target }),
+  })
   const { recent: recentNotes, latest } = useRecent(sidebarKey(session) + 'opened', vault.entries, active)
   const panels = usePanels({ doc, prefs, update, screen, refocus })
   const { side, outline } = panels
@@ -228,7 +241,10 @@ export default function App({
       // The drawer of a small screen had the focus.
       if (small && panels.tree) refocus()
     },
-    chat: (withAI || !!own) && (() => assistant.current?.compose(editor.current?.getSelection() ?? null)),
+    chat:
+      (withAI || !!own) &&
+      (() =>
+        editor.current?.quoteFile() || assistant.current?.compose(editor.current?.getSelection() ?? null)),
     comment: prefs.ai.enabled && selection && (() => assistant.current?.comment(selection)),
   })
 
@@ -312,7 +328,7 @@ export default function App({
             voice={voice}
             onSave={save}
             onSelection={onSelection}
-            onLink={follow}
+            onLink={followOver}
             onTag={showTag}
             onScroll={onScroll}
           />
@@ -351,7 +367,8 @@ export default function App({
         const link = clickedPage(event)
         if (!link) return
         event.preventDefault()
-        void open(link.page, { anchor: link.anchor })
+        const { page, anchor, words } = link
+        if (!link.inChat || !openOver(page, anchor, words)) void open(page, { anchor })
       }}
     >
       <Drawer.Root

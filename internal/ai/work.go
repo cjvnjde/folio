@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"folio/internal/pdf"
 	"folio/internal/tools"
@@ -13,6 +14,9 @@ import (
 
 // The most files that a request can attach, link and offer together.
 const maxFiles = 6
+
+// The longest text that tells what is picked in the open file, in bytes.
+const maxSelected = 4 << 10
 
 // input is the owner's message to the model, sent as JSON.
 type input struct {
@@ -35,6 +39,8 @@ type input struct {
 	After       string       `json:"readOnlyAfter,omitempty"`
 	Passages    []part       `json:"passages,omitempty"`
 	Editable    *part        `json:"editable,omitempty"`
+	Open        *openFile    `json:"open,omitempty"`
+	Quotes      []quotedPart `json:"quotes,omitempty"`
 	Canvases    []string     `json:"canvases,omitempty"`
 	Picture     *seenPicture `json:"picture,omitempty"`
 	Servers     []offered    `json:"servers,omitempty"`
@@ -151,6 +157,10 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		return nil, err
 	}
 	if w.onPage() {
+		w.showOpen()
+		if err := w.quoteFiles(); err != nil {
+			return nil, err
+		}
 		w.listCanvases()
 		if err := w.showTarget(); err != nil {
 			return nil, err
@@ -195,7 +205,7 @@ func validRequest(q RunRequest) bool {
 		return false
 	}
 	if q.DocumentID == "" {
-		if q.Text != "" || q.BaseRevision != 0 || q.ThreadID != "" || q.Selection != nil || len(q.Passages) > 0 {
+		if q.Text != "" || q.BaseRevision != 0 || q.ThreadID != "" || q.Selection != nil || len(q.Passages) > 0 || q.Open != nil {
 			return false
 		}
 	} else if !vault.ValidID(q.DocumentID) {
@@ -205,6 +215,9 @@ func validRequest(q RunRequest) bool {
 		return false
 	}
 	if len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > maxFiles || q.Theme != "" && q.Theme != ThemeLight && q.Theme != ThemeDark {
+		return false
+	}
+	if o := q.Open; o != nil && (!vault.ValidID(o.ID) || o.Page < 0 || len(o.Selected) > maxSelected || !utf8.ValidString(o.Selected)) {
 		return false
 	}
 	if q.NewPicture != nil {

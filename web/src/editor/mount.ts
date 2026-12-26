@@ -20,6 +20,7 @@ import { refreshLinks } from './render/markup'
 import { continueMarkdown } from './typing/enter'
 import { leaveEquation } from './equations/equation'
 import { findPanel } from './parts/FindPanel'
+import { coverOf } from './parts/fullView'
 import { caretAtOpen } from './firstLine'
 import { footnoteBox } from './marks/footnoteBox'
 import { readFootnote } from './marks/footnotes'
@@ -108,6 +109,11 @@ const cellHighlights = EditorView.updateListener.of(({ view, startState, state }
   if (startState.field(passageHighlights) !== state.field(passageHighlights)) highlightCells(view)
 })
 
+// A file over the note marks what the note quotes from it.
+const coverUpdates = EditorView.updateListener.of(({ docChanged, view }) => {
+  if (docChanged) coverOf(view)?.changed()
+})
+
 // Hands every edit to the app, which saves it.
 const changeReport = (props: () => EditorProps, snapshots: Snapshots) =>
   EditorView.updateListener.of(({ docChanged, transactions, changes, state }) => {
@@ -178,6 +184,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     cellHighlights,
     cellMarkers.of(highlightCells),
     changeReport(props, snapshots),
+    coverUpdates,
     selectionReport(props, spacer, bottom),
     selectionOrder,
   ]
@@ -230,4 +237,5 @@ export function updateEditor(view: EditorView, before: EditorProps, now: EditorP
   if (external || threads !== before.doc.threads) effects.push(updateThreads.of(threads ?? []))
   if (effects.length) view.dispatch({ ...edit, effects })
   if (now.entries !== before.entries) refreshLinks(view.contentDOM, now.entries)
+  coverOf(view)?.changed()
 }
