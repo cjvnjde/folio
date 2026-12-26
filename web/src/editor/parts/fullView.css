@@ -40,6 +40,12 @@ div.full-view:focus-visible,
   overflow: hidden;
   user-select: none;
 }
+/* A wider part that opens below it, such as a search, leaves the buttons where they are. */
+.full-tools .edit-row {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
 .full-group {
   display: flex;
   align-items: center;
