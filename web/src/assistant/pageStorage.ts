@@ -7,7 +7,6 @@ import type { StoredDrafts } from './drafts'
 export interface PagePrivates extends Record<NotePrivate, unknown> {
   drafts: StoredDrafts
   chat: Conversation[]
-  'chat-icons': Record<string, string | File>
 }
 
 export function readPrivate<Name extends NotePrivate>(session: Session, name: Name, id: string) {

@@ -29,7 +29,7 @@ It doesn't know which note you had open, so say the name of a note that you mean
 
 ## Find a chat again
 
-**Chats** in the sidebar lists all your chats, with the latest first. A page icon and the name of the note mark the chats of notes. A blue dot marks a new answer. To see only chats without a note, or only those in notes, use the filter above the list.
+**Chats** in the sidebar lists all your chats, with the latest first. A chat of a note has the name of the note below it, and the [icon of the note](../write/first-note.md#give-the-note-an-icon) beside it. A blue dot marks a new answer. To see only chats without a note, or only those in notes, use the filter above the list.
 
 The [search](../organize/files-and-search.md#search) finds chats too, by their name and by all messages.
 

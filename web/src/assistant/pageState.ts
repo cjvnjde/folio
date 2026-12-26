@@ -41,7 +41,6 @@ export interface PageState {
   editing?: { id: string; text: string }
   /** The answers whose list of what the assistant did is open. */
   unfolded: Record<string, boolean>
-  icons: Record<string, string | File>
   loading?: boolean
   historyLoaded?: boolean
   historyError?: string
@@ -66,7 +65,6 @@ export const emptyPage: PageState = {
   conversations: [],
   ends: {},
   unfolded: {},
-  icons: {},
   unread: [],
   failed: [],
   errors: {},

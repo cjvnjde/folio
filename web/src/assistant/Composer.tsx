@@ -87,7 +87,7 @@ export function Composer(props: Props) {
       target instanceof Element &&
       (root.current?.contains(target) ||
         target.closest(
-          '.ai-passage-preview, .ai-source-card, .ai-menu-anchor, dialog, .chat-panel > .resize, .icon-picker[aria-label="Chat icon"]',
+          '.ai-passage-preview, .ai-source-card, .ai-menu-anchor, dialog, .chat-panel > .resize',
         ))
     )
   }

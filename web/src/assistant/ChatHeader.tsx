@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import type { RefObject } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import {
   Check,
@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react'
 import { titleOf } from '../chats/title'
-import { IconPicker } from '../icons/IconPicker'
 import { noteName } from '../vault/paths'
 import { ChatTitle } from './ChatTitle'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
@@ -20,16 +19,6 @@ import { ModelMenus } from './ModelMenus'
 import { chatTitle } from './ownChat'
 import { allChats, chatPending, conversation } from './pageState'
 import type { Surface } from './types'
-
-function ChatImage({ file }: { file: File }) {
-  const ref = useRef<HTMLImageElement>(null)
-  useLayoutEffect(() => {
-    const url = URL.createObjectURL(file)
-    ref.current!.src = url
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-  return <img className="page-icon-image" alt="" ref={ref} />
-}
 
 interface Props extends Surface {
   input: RefObject<HTMLElement | null>
@@ -44,13 +33,12 @@ interface Props extends Surface {
   close: () => void
 }
 
-/** The chat's icon and title, the page's other chats, the model that answers, and where the chat shows. */
+/** The chat's title, the page's other chats, the model that answers, and where the chat shows. */
 export function ChatHeader(props: Props) {
   const { book, page, doc, options, input, docked, read, size, expand, move, onMenu, close } = props
   const { id } = doc
   const chat = conversation(page)
   const pending = chatPending(page)
-  const icon = page.conversationId && page.icons[page.conversationId]
   const title = docked && !chat && !pending ? 'Chat' : chatTitle(page) || noteName(doc.path)
   const menu = {
     // The field is right below the floating title, and a list would cover it.
@@ -67,14 +55,6 @@ export function ChatHeader(props: Props) {
       : { label: 'Open chat', Icon: PanelBottom, go: () => expand(true) }
   return (
     <div className="ai-header">
-      <IconPicker
-        chat
-        busy={page.loading}
-        icon={typeof icon === 'string' ? icon : ''}
-        image={icon instanceof File && <ChatImage file={icon} />}
-        select={(value) => void book.chatIcon(id, value)}
-        onOpenChange={onMenu}
-      />
       {read ? (
         <button
           className="ai-menu-trigger"
@@ -108,22 +88,18 @@ export function ChatHeader(props: Props) {
           >
             <MessageSquarePlus size={16} /> New chat
           </Menu.Item>
-          {allChats(page).map((item) => {
-            const own = page.icons[item.id]
-            return (
-              <Menu.Item
-                key={item.id}
-                onClick={() => {
-                  if (item.id !== page.conversationId) book.selectChat(id, item.id)
-                  expand(true)
-                }}
-              >
-                {own instanceof File ? <ChatImage file={own} /> : own}
-                <span>{item.title || titleOf(item.messages[0]?.text)}</span>
-                {item.id === page.conversationId && <Check className="ml-auto" size={15} />}
-              </Menu.Item>
-            )
-          })}
+          {allChats(page).map((item) => (
+            <Menu.Item
+              key={item.id}
+              onClick={() => {
+                if (item.id !== page.conversationId) book.selectChat(id, item.id)
+                expand(true)
+              }}
+            >
+              <span>{item.title || titleOf(item.messages[0]?.text)}</span>
+              {item.id === page.conversationId && <Check className="ml-auto" size={15} />}
+            </Menu.Item>
+          ))}
           {page.historyError && (
             <div className="ai-warning" role="alert">
               {page.historyError}

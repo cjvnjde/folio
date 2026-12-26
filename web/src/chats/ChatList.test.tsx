@@ -3,6 +3,7 @@ import { act, type ComponentProps } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getChats, renameChat, type ChatInfo, type Entry } from '../api'
 import { render, type } from '../ui/testing'
+import { iconPath } from '../vault/paths'
 import { ChatList } from './ChatList'
 
 vi.mock('../api', async (original) => ({
@@ -46,6 +47,8 @@ async function list(given: Partial<ComponentProps<typeof ChatList>> = {}) {
       return () => {}
     },
     notes,
+    paths: new Map<string, Entry>(),
+    vault: { online: true, assetURL: async (id: string) => `blob:${id}` },
     active: '',
     news: [],
     open: vi.fn(),
@@ -81,6 +84,21 @@ it('lists chats by day, with the note of those that have one', async () => {
   ])
   await act(async () => row('trains').click())
   expect(open).toHaveBeenCalledExactlyOnceWith(trains)
+})
+
+it('shows the icon of the note beside its chats', async () => {
+  const named = { ...note, path: 'Trips/🏛️ Rome.md' }
+  const { row, update } = await list({ notes: new Map([[note.id, named]]) })
+  const glyph = (id: string) => row(id).querySelector('.fn-glyph')!
+  expect(glyph('trains').textContent).toBe('🏛️')
+  expect(row('trains').querySelector('small')!.textContent).toBe('Rome')
+  expect(glyph('films').querySelector('svg')).not.toBeNull()
+  // A picture is a file with the ID of the note.
+  const picture: Entry = { ...note, id: 'picture', kind: 'asset', path: iconPath(note.id) }
+  await update({ notes, paths: new Map([[picture.path, picture]]) })
+  expect(glyph('trains').querySelector('img')!.src).toBe('blob:picture')
+  await update({ notes, paths: new Map() })
+  expect(glyph('trains').querySelector('svg')).not.toBeNull()
 })
 
 it('asks only while it is shown, and follows what other devices do', async () => {

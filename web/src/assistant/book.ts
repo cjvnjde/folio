@@ -16,7 +16,6 @@ import {
   type RunInfo,
   type Thread,
 } from '../api'
-import { iconFile } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
 import { anchor, type SourceRange } from '../markdown/passages'
@@ -37,7 +36,7 @@ import { chatOf, pageOf } from './ownChat'
 import { emptyPage, following, talk, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { adopt, pendingRun, submit, type Comment, type Prompt } from './submit'
-import { notePrivates, type NotePrivate } from '../sync/storage'
+import { dropPrivate, notePrivates, type NotePrivate } from '../sync/storage'
 import { Dictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
 import type { AssistantProps } from './types'
@@ -99,6 +98,9 @@ export class Book {
   }
   connect() {
     this.mounted = true
+    const { session } = this.props
+    // Until December 2026, a chat could have an icon of its own on each device.
+    if (session.trusted) void dropPrivate(session, 'chat-icons:').catch(() => {})
     return () => {
       this.mounted = false
       this.stop(left)
@@ -145,13 +147,11 @@ export class Book {
       let read = true
       if (session.trusted) {
         try {
-          const [stored, conversations, icons] = await Promise.all([
+          const [stored, conversations] = await Promise.all([
             draftsLoaded ? undefined : readPrivate(session, 'drafts', id),
             history ? readPrivate(session, 'chat', id) : undefined,
-            history ? readPrivate(session, 'chat-icons', id) : undefined,
           ])
           const page = this.get(id)
-          if (icons && page.icons === emptyPage.icons) this.set(id, { icons })
           // What waited when the app was closed goes out only when the owner says so,
           // or after an answer that is still on its way.
           if (stored?.queue?.length) this.handover.came(id)
@@ -464,22 +464,6 @@ export class Book {
     this.set(id, {
       unread: is ? [...unread, conversationId] : unread.filter((chat) => chat !== conversationId),
     })
-  }
-  async chatIcon(id: string, value: string | File) {
-    const page = this.get(id)
-    const key = page.conversationId ?? crypto.randomUUID()
-    if (!page.conversationId) this.set(id, { conversationId: key })
-    try {
-      const icon =
-        typeof value === 'string' ? value : await iconFile(value, key, this.props.session.uploadLimit)
-      const icons = { ...this.get(id).icons }
-      if (icon) icons[key] = icon
-      else delete icons[key]
-      this.set(id, { icons })
-      this.persist('chat-icons', id, icons)
-    } catch (error) {
-      this.props.onError(errorMessage(error))
-    }
   }
 
   /** What went wrong in a thread or a chat. Empty when nothing did. */

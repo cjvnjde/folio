@@ -34,26 +34,21 @@ export function IconPicker({
   image,
   busy,
   select,
-  onOpenChange,
-  chat = false,
   ai,
 }: {
   icon: string
   image?: ReactNode
   busy?: boolean
   select: (value: string | File) => void
-  onOpenChange?: (open: boolean) => void
-  chat?: boolean
   ai?: IconAI
 }) {
   const [open, setOpen] = useState(false)
   const [painting, setPainting] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
-  const label = `${image || icon ? 'Change' : 'Add'} ${chat ? 'chat icon' : 'icon'}`
+  const label = `${image || icon ? 'Change' : 'Add'} icon`
   function toggle(value: boolean) {
     setOpen(value)
     if (!value) setPainting(false)
-    onOpenChange?.(value)
   }
   function choose(value: string | File) {
     toggle(false)
@@ -64,23 +59,18 @@ export function IconPicker({
       <Popover.Trigger
         aria-label={label}
         title={label}
-        className={chat ? 'chat-icon' : image || icon ? 'page-icon' : 'add-icon'}
+        className={image || icon ? 'page-icon' : 'add-icon'}
         disabled={busy}
       >
         {image || icon || (
           <>
-            <SmilePlus size={chat ? 17 : 15} />
-            {!chat && 'Add icon'}
+            <SmilePlus size={15} /> Add icon
           </>
         )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner className="z-50" align="start" sideOffset={5}>
-          <Popover.Popup
-            className="icon-picker"
-            aria-label={chat ? 'Chat icon' : 'Note icon'}
-            initialFocus={false}
-          >
+          <Popover.Popup className="icon-picker" aria-label="Note icon" initialFocus={false}>
             {painting && ai?.imageModel ? (
               <Painter
                 model={ai.imageModel}

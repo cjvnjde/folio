@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { FileText, MessageCircle, Pencil, Trash2 } from 'lucide-react'
 import { renameChat, type ChatInfo, type ChatKind, type Entry } from '../api'
+import { pageImage, type PictureSource } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { BackCloses } from '../ui/BackCloses'
@@ -10,20 +11,22 @@ import { indent } from '../ui/indent'
 import { menuKey } from '../ui/menuKey'
 import { shareTouch } from '../ui/typing'
 import { period } from '../vault/dates'
-import { noteName } from '../vault/paths'
+import { label, splitTitle } from '../vault/titles'
 import { ChatName } from './ChatName'
 import { useChats } from './useChats'
 import './chats.css'
 
 const none = { all: 'No chats yet', own: 'No chats without a note', note: 'No chats in notes' }
 
-/** The chats in the sidebar by day, with the note of those that have one. */
+/** The chats in the sidebar by day. Those of a note have its icon and its name. */
 export const ChatList = memo(function ChatList({
   kind,
   shown,
   online,
   watch,
   notes,
+  paths,
+  vault,
   active,
   news,
   open,
@@ -36,6 +39,9 @@ export const ChatList = memo(function ChatList({
   watch: Vault['watch']
   /** The notes by their ID, for the names of those that have a chat. */
   notes: Map<string, Entry>
+  /** The files by their path, for the pictures that notes have as icons. */
+  paths: Map<string, Entry>
+  vault: PictureSource
   /** The chat that is open. */
   active: string
   /** Those that have something new to read or to answer. */
@@ -96,10 +102,14 @@ export const ChatList = memo(function ChatList({
   function row(chat: ChatInfo) {
     const { id, title, documentId } = chat
     const entry = documentId && notes.get(documentId)
-    const note = entry && noteName(entry.path)
+    const { title: note, icon } = splitTitle(entry ? label(entry) : '')
     const glyph = (
       <span className="fn-glyph" aria-hidden="true">
-        {note ? <FileText size={16} /> : <MessageCircle size={16} />}
+        {entry ? (
+          pageImage(paths, entry, vault) || icon || <FileText size={16} />
+        ) : (
+          <MessageCircle size={16} />
+        )}
       </span>
     )
     if (renaming === id)

@@ -101,9 +101,9 @@
 }
 .ai-header {
   display: grid;
-  /* The icon, the title, the model and then the buttons. The title gives way
-     to the model until little of it is left. */
-  grid-template-columns: auto minmax(64px, 1fr) minmax(0, max-content);
+  /* The title, the model and then the buttons. The title gives way to the model
+     until little of it is left. */
+  grid-template-columns: minmax(64px, 1fr) minmax(0, max-content);
   grid-auto-flow: column;
   align-items: center;
   container: chat-header / inline-size;
@@ -146,6 +146,10 @@
   color: var(--fg);
   font-size: 16px;
   padding: 8px 10px;
+}
+/* In the panel, the title starts where the text below it does. */
+.ai-composer.is-docked .ai-header {
+  padding-inline: calc(clamp(16px, 2vw, 32px) - 9px);
 }
 .ai-header button,
 .ai-add {

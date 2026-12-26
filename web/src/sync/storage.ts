@@ -64,7 +64,7 @@ function connect(session: Session) {
 }
 
 /** What is kept about a single note, under "<name>:<note ID>". It goes when the note is deleted for good. */
-export const notePrivates = ['drafts', 'chat', 'chat-icons'] as const
+export const notePrivates = ['drafts', 'chat'] as const
 export type NotePrivate = (typeof notePrivates)[number]
 
 export async function getPrivate<T>(session: Session, key: string): Promise<T | undefined> {
