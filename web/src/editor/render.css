@@ -370,10 +370,19 @@
 .fr-next {
   right: 10px;
 }
+.fr-arrow {
+  transition: opacity var(--quick) var(--ease);
+}
 .fr-reel > .fr-arrow {
   position: absolute;
-  top: calc(50% - 18px);
+  top: calc(50% - 14px);
   z-index: 3;
+  width: 28px;
+  height: 28px;
+}
+/* Like the other tools of a block, they come with the mouse. */
+.fr-reel:not(:hover) > .fr-arrow:not(:focus-visible) {
+  opacity: 0;
 }
 .fr-widget .fr-strip > .fr-embed {
   flex: none;
@@ -870,8 +879,8 @@
   background: color-mix(in srgb, #e8b632 32%, transparent);
 }
 @media (hover: none) {
-  /* A finger scrolls the pictures itself. */
-  .fr-reel > .fr-arrow {
+  /* A finger scrolls the pictures itself, also in the preview. */
+  .fr-arrow {
     display: none;
   }
   /* The tap that shows the actions must not also press one of them. */

@@ -15,6 +15,11 @@
 .fr-lightbox > .fr-close:hover {
   background: color-mix(in srgb, var(--surface) 90%, var(--fg));
 }
+/* These lie over the pictures at the sides, so they are faint until they are used. */
+.fr-arrow:not(:hover, :focus-visible) {
+  opacity: 0.45;
+  box-shadow: none;
+}
 .fr-block-tools {
   display: flex;
   flex: none;
