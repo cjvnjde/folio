@@ -70,6 +70,22 @@ func (m mathML) line() string {
 		return part(0) + "^" + group(1, "{", "}")
 	case "msubsup", "munderover":
 		return part(0) + "_" + group(1, "{", "}") + "^" + group(2, "{", "}")
+	case "mmultiscripts":
+		// Pairs of what is below and above: first those after it, then those before it.
+		var before, after string
+		side := &after
+		for i := 1; i < len(m.parts); i += 2 {
+			if m.parts[i].name == "mprescripts" {
+				side = &before
+				i++
+			}
+			for at, sign := range []string{"_", "^"} {
+				if text := group(i+at, "{", "}"); text != "" {
+					*side += sign + text
+				}
+			}
+		}
+		return before + part(0) + after
 	case "mfenced":
 		text := m.open
 		for i := range m.parts {
