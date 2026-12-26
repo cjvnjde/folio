@@ -582,6 +582,7 @@ describe('a board', () => {
     // Without a note that has none, there is no column for it before a card is dragged.
     await moveTo(view, 'Rome', 'Idea')
     expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome'])
+    await view.run(() => (document.activeElement as HTMLElement).blur())
     await mouse('mousedown', 20, view.all('.view-card')[0])
     await mouse('mousemove', 40)
     expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome', 'No status'])
@@ -613,6 +614,9 @@ describe('a board', () => {
     expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'].replace('Booked', 'Idea'))
     expect(view.onLink).not.toHaveBeenCalled()
     await afterDrop()
+    await view.key('z', { metaKey: true })
+    expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'])
+    expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome'])
   })
 })
 
@@ -814,7 +818,7 @@ describe('a calendar', () => {
     await mouse('mouseup', (to % 7) * 100 + 50, Math.floor(to / 7) * 100 + 50)
     expect(view.files.get('Trips/Oslo.md')).toBe(dated['Trips/Oslo.md'].replace('12-10', '12-16'))
     expect(days(view)).toEqual(['10 Paris', '16 09:30Oslo', '2 Rome'])
-    await view.undo()
+    await view.key('z', { metaKey: true })
     expect(view.files.get('Trips/Oslo.md')).toBe(dated['Trips/Oslo.md'])
     await afterDrop()
   })

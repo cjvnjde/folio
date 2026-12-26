@@ -77,6 +77,14 @@ export interface Carried {
   rows?: ViewRow[]
 }
 
+/** Gives the focus to a view, so that the keys to undo what was dropped in it get there. */
+function takeKeys(view: HTMLElement) {
+  view.tabIndex = -1
+  view.focus({ preventScroll: true })
+  // A click between the cards leaves the focus where it is.
+  view.addEventListener('blur', () => view.removeAttribute('tabindex'), { once: true })
+}
+
 /**
  * What is dragged is already shown in the place where it would go, and the others make room
  * for it there. `grid` has the columns or days, and `context` is for the drag library.
@@ -100,6 +108,8 @@ export function useCarried(rows: ViewRow[]) {
   function carry(next?: Carried) {
     // The library also ends a drag after the view is gone.
     if (grid.current) settle.current ??= makeRoom(grid.current)
+    const view = next?.rows && grid.current?.closest<HTMLElement>('.view-box')
+    if (view) takeKeys(view)
     setCarried(next)
   }
   return { grid, carried: now, dragging: !!now && !now.rows, carry, context: { ...context, sensors } }
