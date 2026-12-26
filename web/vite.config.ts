@@ -195,6 +195,9 @@ export default defineConfig({
     // Node has a localStorage too, which only warns that it is not set up.
     execArgv: ['--no-experimental-webstorage'],
   },
+  // Not demo.html, whose notes only exist in vite.demo.ts. With it, Vite finds no library ahead
+  // and loads the page again for each one that it meets later.
+  optimizeDeps: { entries: ['index.html'] },
   server: {
     host: '127.0.0.1',
     proxy: { '/api': { target: `http://127.0.0.1:${apiPort}` } },
