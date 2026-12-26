@@ -146,6 +146,17 @@ describe('writing next to a block', () => {
     )
   })
 
+  it('keeps a numbered list when its first items are deleted below a line of text', () => {
+    const remove = (marked: string) => show(type(editor(marked), '', 'delete.selection'))
+    expect(remove('up\n‸1. one\n‸2. two\n3. three')).toBe('up\n\n‸2. two\n3. three')
+    expect(remove('up\n‸1. one\n2. two\n‸3. three')).toBe('up\n\n‸3. three')
+    expect(remove('u‸p\n1. one\n2. ‸two\n3. three')).toBe('u‸two\n\n3. three')
+    // What is left of the list still holds the rest.
+    expect(remove('up\n1. one\n   m‸ore\n2. ‸two\n3. three')).toBe('up\n1. one\n   m‸two\n3. three')
+    expect(remove('up\n1. one\n‸2. two\n‸3. three')).toBe('up\n1. one\n‸3. three')
+    expect(remove('up\n‸- one\n‸- two')).toBe('up\n‸- two')
+  })
+
   it('gives pasted or dropped text its own line beside an image', () => {
     expect(insert(`4\n${image}‸\nlast`, 'new', 'input.paste')).toBe(`4\n${image}\nnew‸\nlast`)
     expect(insert(`4\n‸${image}`, 'new', 'input.paste')).toBe(`4\nnew‸\n${image}`)

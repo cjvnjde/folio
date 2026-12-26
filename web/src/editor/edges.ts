@@ -125,7 +125,9 @@ function fragile(state: EditorState, line: Line) {
   if (underline.test(line.text)) return true
   for (let node: SyntaxNode | null = nodeAt(state, line, 1); node; node = node.parent) {
     if (/^(?:CodeBlock|LinkReference|SetextHeading\d)$/.test(node.name)) return true
-    if (node.name === 'OrderedList' && node.from >= line.from) return weak.test(line.text)
+    // Also a later item, which comes first when those above it go.
+    if (node.name === 'ListItem' && node.from >= line.from && node.parent?.name === 'OrderedList')
+      return weak.test(line.text)
   }
   return false
 }
@@ -350,13 +352,14 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
   // Without its first item, the rest of a numbered list needs a blank line
   // above it to stay a list.
   if (tr.isUserEvent('delete') || event === 'input.format' || event === 'input.complete')
-    tr.changes.iterChangedRanges((_from, to, at) => {
+    tr.changes.iterChangedRanges((from, to, at) => {
       const line = doc.lineAt(to)
       let item: SyntaxNode | null = nodeAt(state, line, 1)
       while (item && item.name !== 'ListItem') item = item.parent
       const sibling = item?.nextSibling
-      if (!item || item.parent?.name !== 'OrderedList' || item.prevSibling || sibling?.name !== 'ListItem')
-        return
+      const list = item?.parent
+      if (!item || list?.name !== 'OrderedList' || sibling?.name !== 'ListItem') return
+      if (item.prevSibling && from > list.from) return
       if (doc.lineAt(item.from).number !== line.number) return
       const first = next.lineAt(at),
         rest = next.lineAt(tr.changes.mapPos(doc.lineAt(sibling.from).from, 1))
