@@ -1,0 +1,67 @@
+---
+// Names with one sentence each on the left, and the picture of the chosen one on the right.
+import Shot from './Shot.astro'
+
+interface Props {
+  /** What the names are, for a screen reader. */
+  label: string
+  items: { name: string; text: string; shot: string; alt: string; guide: string }[]
+}
+const { label, items } = Astro.props
+---
+
+<div class="showcase">
+  <div class="tabs" role="tablist" aria-label={label}>
+    {
+      items.map(({ name, shot, text }, i) => (
+        <button
+          role="tab"
+          id={`tab-${shot}`}
+          aria-controls={`panel-${shot}`}
+          aria-selected={String(i === 0) as 'true' | 'false'}
+          tabindex={i === 0 ? 0 : -1}
+        >
+          <strong>{name}</strong>
+          <span>{text}</span>
+        </button>
+      ))
+    }
+  </div>
+  <div class="panels">
+    {
+      items.map(({ shot, alt, guide }, i) => (
+        <div role="tabpanel" id={`panel-${shot}`} aria-labelledby={`tab-${shot}`} hidden={i > 0}>
+          <a class="window" href={guide} title="Read more in the docs">
+            <Shot name={shot} alt={alt} sizes="(min-width: 60rem) 720px, 100vw" />
+          </a>
+        </div>
+      ))
+    }
+  </div>
+</div>
+
+<script>
+  const steps: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
+  for (const list of document.querySelectorAll('.showcase [role=tablist]')) {
+    const tabs = [...list.querySelectorAll<HTMLButtonElement>('[role=tab]')]
+    const show = (tab: HTMLButtonElement) => {
+      for (const other of tabs) {
+        const chosen = other === tab
+        other.setAttribute('aria-selected', String(chosen))
+        other.tabIndex = chosen ? 0 : -1
+        document.getElementById(other.getAttribute('aria-controls')!)!.hidden = !chosen
+      }
+    }
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => show(tab))
+      tab.addEventListener('keydown', (event) => {
+        const step = steps[event.key]
+        if (!step) return
+        event.preventDefault()
+        const next = tabs[(i + step + tabs.length) % tabs.length]
+        show(next)
+        next.focus()
+      })
+    })
+  }
+</script>

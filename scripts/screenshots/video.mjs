@@ -10,9 +10,9 @@ import { writeAnimation, writePoster } from './animation.mjs'
 import { providerPort, startFolio, trackerPort } from './app.mjs'
 import { startProvider } from './provider.mjs'
 import { sleep } from './rig.mjs'
-import { answered, chatBox, open as openNote, scrollTo } from './shots.mjs'
+import { answered, chatBox, open as openNote, ownChat, scrollTo } from './shots.mjs'
 import { startTracker } from './tracker.mjs'
-import { notes } from './vault.mjs'
+import { notes, reading, thesis } from './vault.mjs'
 
 const repo = join(import.meta.dirname, '../..')
 const [folio, program, ...wanted] = process.argv.slice(2)
@@ -38,6 +38,14 @@ const reset = (page, path) =>
     const operation = { opId: crypto.randomUUID(), deviceId: '', deviceSequence: Date.now(), entityId: id, path: ${JSON.stringify(path)}, kind: 'edit', baseRevision: revision, text: ${JSON.stringify(notes[path])}, editedAt: new Date().toISOString() }
     const response = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body: JSON.stringify({ operations: [operation] }) })
     if (!response.ok) throw new Error(await response.text())`)
+
+/** Starts a chat without a note, over the whole page. */
+async function startChat(page) {
+  await ownChat(page)
+  await page.click('[aria-label="Close sidebar"]')
+  await sleep(700)
+  await page.click(chatBox)
+}
 
 /** One scene after the other. `start` is not in the video, `play` is. The poster is the end of one scene. */
 const scenes = {
@@ -132,28 +140,6 @@ const scenes = {
       await sleep(1400)
     },
   },
-  chart: {
-    say: 'Change a table, and its chart follows',
-    async start(page) {
-      await open(page, 'Trips/Saturday trails', alone)
-      await sleep(800)
-    },
-    async play(page) {
-      await sleep(500)
-      await page.click('.cm-content td', '220', { clicks: 2 })
-      await sleep(400)
-      await page.type('450')
-      await sleep(700)
-      await page.key('Enter')
-      await sleep(500)
-      await page.click('.chart-stage')
-      await sleep(600)
-      await page.click('[aria-label="Chart tools"] [aria-label="Area"]')
-      await sleep(1000)
-      await page.key('Escape')
-      await sleep(900)
-    },
-  },
   board: {
     say: 'See your notes as a board, cards or a calendar',
     async start(page) {
@@ -233,8 +219,82 @@ const scenes = {
       await sleep(2600)
     },
   },
+  question: {
+    say: 'Choose before it goes on',
+    async start(page) {
+      await open(page, 'Trips/Lake study')
+      await startChat(page)
+    },
+    async play(page) {
+      await sleep(300)
+      await page.type('Make a cover for the field journal, and let me choose')
+      await sleep(250)
+      await page.key('Enter')
+      await page.wait(`document.querySelectorAll('.ai-choice').length === 3`)
+      await sleep(900)
+      await page.hover('.ai-choice', 'Contour lines')
+      await sleep(600)
+      await page.click('.ai-choice', 'Still water')
+      await answered(page, 'room for the title')
+      await sleep(2000)
+    },
+  },
+  paper: {
+    say: 'Read a paper together',
+    async start(page) {
+      await open(page, 'Photography/Light before sunrise', { chat: true, tree: false })
+      await page.wait(`document.querySelector('.fr-widget canvas')`)
+      await page.hover('.fr-widget')
+      await sleep(400)
+      await page.click('[aria-label="Expand PDF"]')
+      await page.wait(`CSS.highlights.get('folio-quoted')?.size`)
+      await page.click(chatBox)
+      await sleep(500)
+      await page.click('[aria-label="Open chat in right panel"]')
+      await sleep(1500)
+    },
+    async play(page) {
+      await sleep(300)
+      await page.click(chatBox)
+      await page.type('What does this mean for Saturday?')
+      await sleep(250)
+      await page.key('Enter')
+      await page.wait(`document.querySelectorAll('.ai-markdown a.source-label').length === 2`)
+      await sleep(900)
+      await page.click('.ai-markdown p:last-of-type a.source-label')
+      await sleep(2600)
+    },
+  },
+  project: {
+    say: 'Explain a project only once',
+    start: (page) => open(page, 'Thesis/2 What others found'),
+    async play(page) {
+      await sleep(900)
+      await page.click('[role=treeitem][aria-label="Project"]')
+      await sleep(600)
+      await page.move(560, 330)
+      await sleep(2600)
+    },
+  },
+  research: {
+    say: 'Research with sources that you can check',
+    async start(page) {
+      await open(page, 'Thesis/2 What others found')
+      await startChat(page)
+    },
+    async play(page) {
+      await sleep(300)
+      await page.type('When is a lake calm?')
+      await sleep(250)
+      await page.key('Enter')
+      await page.wait(`document.querySelector('.ai-markdown td a.source-label')`, 30_000)
+      await sleep(700)
+      await page.hover('.ai-markdown td a.source-label', 'Berg')
+      await sleep(2800)
+    },
+  },
   task: {
-    say: 'Or let it work every morning',
+    say: 'Have it done every morning',
     start: (page) => open(page, 'Trips/Getting there', { chat: true, tree: false }),
     async play(page) {
       await sleep(300)
@@ -242,10 +302,8 @@ const scenes = {
       await page.type('Every weekday at 8, list my open tasks in Today')
       await sleep(250)
       await page.key('Enter')
-      await page.wait(`document.querySelector('.task-card .primary')`)
-      await sleep(1300)
-      await page.click('.task-card .primary')
-      await sleep(1500)
+      await page.wait(`document.querySelector('.task-card')?.textContent.includes('Next run')`)
+      await sleep(2300)
     },
   },
   versions: {
@@ -316,6 +374,7 @@ async function film(names, port, target, name) {
     data: join(work, 'data'),
     theme: 'dark',
     port,
+    more: { ...reading, ...thesis },
   })
   let last
   try {
