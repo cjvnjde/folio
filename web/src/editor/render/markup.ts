@@ -1,4 +1,4 @@
-import type { Entry } from '../../api'
+import type { Document, Entry } from '../../api'
 import { htmlImages } from '../../markdown/htmlImages'
 import { atWords, isQuote, plainQuote } from '../../markdown/quotes'
 import { canvasPath, textLook, videoPath } from '../../vault/fileTypes'
@@ -29,8 +29,6 @@ import { whiteboard } from '../whiteboard/whiteboard'
 export interface Print {
   /** Takes down what is still being drawn. */
   wait: (task: Promise<unknown>) => void
-  /** A block of code. */
-  code: (host: HTMLElement, info: string, source: string) => Promise<void>
   /** A picture or a video of another site. */
   web: (host: HTMLElement, url: URL, options: { alt: string; width: number }) => Promise<void>
   file: (host: HTMLElement, entry: Entry, options: { alt: string; width: number }) => Promise<void>
@@ -55,13 +53,21 @@ export interface Context {
   /** Writes a link to the file instead. */
   asLink?: () => void
   remove?: () => void
-  props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'> &
-    Partial<Pick<EditorProps, 'openAsset' | 'editAsset' | 'onError' | 'voice' | 'editNote' | 'createNote'>>
+  props: Pick<EditorProps, 'onLink' | 'onTag' | 'dark' | 'entries' | 'read' | 'assetURL'> &
+    Partial<
+      Pick<EditorProps, 'openAsset' | 'editAsset' | 'onError' | 'voice' | 'editNote' | 'createNote'>
+    > & { doc: Pick<Document, 'id' | 'path' | 'text'> }
   path: string
   lookups: Lookups
   trail: string[]
   remaining: { notes: number; media: number; formulas: number }
   signal: AbortSignal
+  /** Draws a block of code. Without it, the code is only text. */
+  code?: (host: HTMLElement, info: string, source: string) => Promise<void>
+  /** Makes the links, but not those in another note that shows. */
+  link?: (target: string, wiki: boolean) => HTMLElement
+  /** Shows all of it, however much that is. */
+  whole?: boolean
   print?: Print
 }
 
@@ -230,6 +236,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
         asLink: undefined,
         remove: undefined,
         htmlImage: undefined,
+        link: undefined,
         path: entry.path,
         trail: [...ctx.trail, key],
       },
@@ -298,10 +305,23 @@ function completed(box: HTMLInputElement) {
   box.after(' ', text)
 }
 
-// A template has an inert owner document: parsing cannot fetch <img>, activate
-// custom elements, or submit forms. Never transplant anything from it. Only new
-// nodes and validated attributes cross into the live document.
-export function markup(host: HTMLElement, source: string, ctx: Context, markdown: boolean) {
+/** The place of something in the text that is drawn on its own. */
+export interface Slot {
+  element: HTMLElement
+  kind: 'mermaid' | 'math' | 'inlineMath' | 'embed' | 'code'
+  /** What the HTML has there, which is never a part of the page. */
+  node: Element
+  draw: (ctx: Context) => Promise<void>
+}
+
+/**
+ * Shows HTML, and tells what is still to be drawn in it.
+ *
+ * A template has an inert owner document: parsing cannot fetch <img>, activate
+ * custom elements, or submit forms. Never transplant anything from it. Only new
+ * nodes and validated attributes cross into the live document.
+ */
+export function place(host: HTMLElement, source: string, ctx: Context, markdown: boolean) {
   const template = document.createElement('template')
   const start = performance.now()
   template.innerHTML = source
@@ -317,10 +337,10 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
       })
   }
   const result = document.createDocumentFragment()
-  const pending: (() => void)[] = []
+  const slots: Slot[] = []
   let count = 0
   function copy(parent: HTMLElement | DocumentFragment, node: Node, depth: number) {
-    const slow = !ctx.print && (++count > 4000 || (count % 64 === 0 && performance.now() - start > 80))
+    const slow = !ctx.whole && (++count > 4000 || (count % 64 === 0 && performance.now() - start > 80))
     if (slow || depth > 40) throw new Error('Preview is too complex')
     if (node.nodeType === Node.TEXT_NODE) {
       parent.append(node.textContent ?? '')
@@ -335,24 +355,28 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
       slot.className = render === 'inlineMath' ? 'fr-inline' : 'fr-embed'
       if (markdown && !render && isPicture(node.getAttribute('src') ?? '')) slot.dataset.picture = ''
       parent.append(slot)
-      pending.push(() => {
-        const range = imageRanges.get(node)
-        const task = render
-          ? graphic(slot, render, node.textContent ?? '', ctx)
-          : embed(slot, node, range && ctx.htmlImage ? ctx.htmlImage(slot, range) : ctx)
-        const drawn = task.catch((err) => {
-          if (ctx.signal.aborted) return
-          if (ctx.print) ctx.print.name(slot, node.textContent || node.getAttribute('alt') || '')
-          else showError(slot, err)
-        })
-        ctx.print?.wait(drawn)
+      slots.push({
+        element: slot,
+        kind: render ?? 'embed',
+        node,
+        draw(ctx) {
+          if (render) return graphic(slot, render, node.textContent ?? '', ctx)
+          const range = imageRanges.get(node)
+          return embed(slot, node, range && ctx.htmlImage ? ctx.htmlImage(slot, range) : ctx)
+        },
       })
       return
     }
-    if (ctx.print && node.hasAttribute('data-fence')) {
+    const info = ctx.code && node.getAttribute('data-fence')
+    if (typeof info === 'string') {
       const slot = document.createElement('div')
       parent.append(slot)
-      ctx.print.wait(ctx.print.code(slot, node.getAttribute('data-fence')!, node.textContent))
+      slots.push({
+        element: slot,
+        kind: 'code',
+        node,
+        draw: (ctx) => ctx.code!(slot, info, node.textContent),
+      })
       return
     }
     if (markdown && tag === 'input' && node.getAttribute('type') === 'checkbox') {
@@ -369,7 +393,11 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
     const el = name
       ? tagButton(name, ctx)
       : tag === 'a'
-        ? link(node.getAttribute('href')?.trim() ?? '', markdown && node.hasAttribute('data-wiki'), ctx)
+        ? (ctx.link ?? link)(
+            node.getAttribute('href')?.trim() ?? '',
+            markdown && node.hasAttribute('data-wiki'),
+            ctx,
+          )
         : allowedTags.has(tag)
           ? document.createElement(tag)
           : undefined
@@ -382,7 +410,7 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
     }
     if (markdown && node.hasAttribute('data-blank')) el.className = 'folio-field'
     if (node.hasAttribute('title')) el.title = node.getAttribute('title')!
-    const quote = markdown && tag === 'a' && !ctx.print && plainQuote(el.title)
+    const quote = markdown && tag === 'a' && !ctx.print && !ctx.link && plainQuote(el.title)
     if (quote) {
       // The words show in a card of their own: marks/noteHover.ts.
       el.removeAttribute('title')
@@ -420,5 +448,17 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
   result.querySelectorAll<HTMLInputElement>('.folio-task').forEach(completed)
   host.replaceChildren(result)
   if (markdown) showGalleries(host)
-  for (const start of pending) start()
+  return slots
+}
+
+/** Shows HTML with all that is in it. */
+export function markup(host: HTMLElement, source: string, ctx: Context, markdown: boolean) {
+  for (const { element, node, draw } of place(host, source, ctx, markdown)) {
+    const drawn = draw(ctx).catch((err) => {
+      if (ctx.signal.aborted) return
+      if (ctx.print) ctx.print.name(element, node.textContent || node.getAttribute('alt') || '')
+      else showError(element, err)
+    })
+    ctx.print?.wait(drawn)
+  }
 }

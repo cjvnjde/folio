@@ -331,7 +331,7 @@ export class OtherNotes {
   private readonly watchers = new Set<() => void>()
 
   async read(
-    { doc, entries, read }: Pick<EditorProps, 'doc' | 'entries' | 'read'>,
+    { doc, entries, read }: Pick<EditorProps, 'entries' | 'read'> & { doc: Pick<Entry, 'id'> },
     // Finding the tags in the texts of a large vault takes seconds. Not every view needs them.
     { folder, tasks, tags = true }: Pick<ViewSettings, 'folder' | 'tasks'> & { tags?: boolean },
     signal: AbortSignal,

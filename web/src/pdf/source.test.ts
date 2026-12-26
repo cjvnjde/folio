@@ -32,12 +32,12 @@ it('puts footnotes at the end, in the order that the note has them', () => {
 
 it('says which blocks the editor draws in place of their code', () => {
   const view = `${fence}folio-view\nsource: tasks\n${fence}`
-  expect(printed(`${view}\n`)).toBe('~~~pdf-view\n{"source":"source: tasks"}\n~~~\n')
+  expect(printed(`${view}\n`)).toBe('~~~drawn-view\n{"source":"source: tasks"}\n~~~\n')
 })
 
 it('gives a chart the numbers of its table', () => {
   const note = `| Month | Food |\n| --- | --- |\n| May | 3 |\n\n${fence}folio-chart\ntype: column\n${fence}\n`
-  const json = /~~~pdf-chart\n(.*)\n~~~/.exec(printed(note))![1]
+  const json = /~~~drawn-chart\n(.*)\n~~~/.exec(printed(note))![1]
   expect(JSON.parse(json)).toEqual({
     source: 'type: column',
     table: { headers: ['Month', 'Food'], rows: [['May', '3']] },

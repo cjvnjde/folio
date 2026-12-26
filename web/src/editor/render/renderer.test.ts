@@ -58,6 +58,12 @@ it.each([
   expect(await html(source)).toBe(expected)
 })
 
+it('draws an equation with lines that begin like a list', async () => {
+  expect(await html('So\n$$\na\n- b\n\n= c\n$$\nholds')).toBe(
+    '<p>So</p><p><span data-render="math">a- b= c</span></p><p>holds</p>',
+  )
+})
+
 it('formats highlighted text', async () => {
   expect(await html('==a **b** `c`==')).toBe('<p><mark>a <strong>b</strong> <code>c</code></mark></p>')
 })

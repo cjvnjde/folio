@@ -27,13 +27,14 @@ const { doc, options } = workspace()
 const user: ChatMessage = { id: 'q', author: 'user', text: 'Go', at: '' }
 const asking = (question: Partial<OwnerQuestion>, error?: string) => (
   <Activity
+    chat
     pending={{
       user,
       controller: new AbortController(),
       ai: true,
       question: { id: 'a', question: 'Which color?', ...question, error, answer },
     }}
-    chat={{ doc, options }}
+    {...{ doc, options }}
   />
 )
 const click = (button: HTMLElement) => act(async () => button.click())
@@ -79,10 +80,10 @@ it('says that it waits, and not that it thinks', async () => {
     question: { id: 'a', question: 'Which color?', choices: [{ label: 'Blue' }], answer },
   }
   const line = (host: HTMLElement) => host.querySelector('.ai-did summary')!.textContent.trim()
-  const { host, update } = await render(<Activity {...{ pending, folds }} chat={{ doc, options }} />)
+  const { host, update } = await render(<Activity chat {...{ pending, folds, doc, options }} />)
   expect(line(host)).toBe('Waiting for your answer')
   const offline = { ...pending, progress: 'Waiting for the connection…' }
-  await update(<Activity pending={offline} folds={folds} chat={{ doc, options }} />)
+  await update(<Activity chat pending={offline} {...{ folds, doc, options }} />)
   expect(line(host)).toBe('Waiting for the connection…')
 })
 

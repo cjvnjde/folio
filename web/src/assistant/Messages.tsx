@@ -10,7 +10,7 @@ import { Cost } from './Cost'
 import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
 import { growTo } from './growTo'
-import { linkMentions, renderPartial, renderQuestion } from './messageMarkdown'
+import { linkMentions, renderQuestion } from './messageMarkdown'
 import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
 import { answerId, type Pending } from './pageState'
 import { Permission } from './Permission'
@@ -168,16 +168,6 @@ export function Messages({
   })
 }
 
-function StreamingAnswer({ text }: { text: string }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const next = document.createDocumentFragment()
-    next.append(renderPartial(text))
-    growTo(ref.current!, next)
-  }, [text])
-  return <div className="ai-stream ai-message ai-markdown" ref={ref} dir="auto" />
-}
-
 /** What the assistant is doing, in a word or two. */
 export function doing({ question, progress, stream }: Pending) {
   return question && !progress ? 'Waiting for your answer' : progress || (stream ? 'Writing…' : 'Thinking')
@@ -189,11 +179,11 @@ export function Activity({
   folds,
   chat,
   answered,
-}: {
+  ...setting
+}: Setting & {
   pending: Pending
   folds?: Folds
-  /** Comes with a chat. */
-  chat?: Setting
+  chat?: boolean
   /** The owner answered a question. */
   answered?: () => void
 }) {
@@ -212,7 +202,7 @@ export function Activity({
     <Did
       items={did}
       label={now}
-      entries={chat?.options.vault.entries ?? []}
+      entries={setting.options.vault.entries}
       open={!!folds.open[answer]}
       toggle={(open) => folds.toggle(answer, open)}
     />
@@ -238,11 +228,15 @@ export function Activity({
       {question && 'server' in question ? (
         <Permission key={question.id} question={question} />
       ) : question && chat ? (
-        <Question key={question.id} {...{ question, answered }} {...chat} />
+        <Question key={question.id} {...{ question, answered }} {...setting} />
       ) : (
-        stream && <StreamingAnswer text={stream} />
+        stream && (
+          <div className="ai-stream ai-message">
+            <Answer growing text={stream} {...setting} />
+          </div>
+        )
       )}
-      {chat && <Pictures {...{ activity }} options={chat.options} arriving />}
+      {chat && <Pictures {...{ activity }} options={setting.options} arriving />}
     </>
   )
 }

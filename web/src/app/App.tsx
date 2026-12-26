@@ -489,6 +489,7 @@ export default function App({
                 removeChat={askToRemove}
                 onNoteChat={setNoteChat}
                 onNews={chats.onNews}
+                onLink={followOver}
                 onTag={showTag}
                 onCreated={openCreated}
                 onError={notify}

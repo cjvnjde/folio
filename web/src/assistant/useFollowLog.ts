@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { drawnEvent } from './drawAnswer'
 import type { Pending } from './pageState'
 
 // The panel of comments scrolls as a whole, and other comments can come after this one.
@@ -59,8 +60,16 @@ export function useFollowLog(
       if (following.current) showEnd(content)
     })
     observer.observe(el)
+    // Drawings and pictures of an answer get their height only later.
+    const grown = () => {
+      if (following.current) showEnd(content)
+    }
+    content.addEventListener(drawnEvent, grown)
+    content.addEventListener('load', grown, true)
     return () => {
       el.removeEventListener('scroll', track)
+      content.removeEventListener(drawnEvent, grown)
+      content.removeEventListener('load', grown, true)
       observer.disconnect()
     }
   }, [active, log])

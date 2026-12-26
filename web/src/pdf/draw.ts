@@ -1,5 +1,5 @@
 import type { Document, Entry } from '../api'
-import { colored, languageNamed, languageOf } from '../editor/files/codeText'
+import { colored, coloredBlock, languageOf } from '../editor/files/codeText'
 import { compilePrint } from '../editor/render/compile'
 import { readTable } from '../editor/files/csv'
 import { renderChart } from '../editor/charts/drawChart'
@@ -7,6 +7,7 @@ import { renderView } from '../editor/views/drawView'
 import { icon, type IconName } from '../editor/parts/icons'
 import { Lookups } from '../editor/render/lookups'
 import { markup, type Context, type Print } from '../editor/render/markup'
+import { special, type DrawnBlock } from '../editor/render/source'
 import { hostedVideo } from '../editor/media/hosted'
 import { firstPage } from '../editor/media/pdf'
 import { svgImage } from '../editor/parts/svgImage'
@@ -24,7 +25,7 @@ import {
 } from '../vault/fileTypes'
 import { basename } from '../vault/paths'
 import { splitTitle, label } from '../vault/titles'
-import { printed, special, type PrintedBlock } from './source'
+import { named, printed } from './source'
 import '../editor/render/render.css'
 
 /** Where the notes and files come from. */
@@ -176,7 +177,7 @@ function printer(ctx: Context, width: number) {
 
   // A view or a chart. With a mistake in its settings it shows those, as the source does.
   async function block(host: HTMLElement, kind: string, json: string) {
-    const { source, table }: PrintedBlock = JSON.parse(json)
+    const { source, table }: DrawnBlock = JSON.parse(json)
     const inside = document.createElement('div')
     host.className = kind === special.view ? 'fr-view' : 'fr-chart'
     host.append(inside)
@@ -190,16 +191,16 @@ function printer(ctx: Context, width: number) {
     }
   }
 
+  async function code(host: HTMLElement, info: string, source: string) {
+    if (info === named) return line(host, 'fileCode', source)
+    if (info === special.view || info === special.chart) return block(host, info, source)
+    host.replaceChildren(await coloredBlock(source, info))
+  }
+
   const print: Print = {
     wait: (task) => void tasks.push(task),
     async note(text, fragment) {
       return (await compilePrint(printed(text), signal, fragment)).join('')
-    },
-    async code(host, info, source) {
-      if (info === special.name) return line(host, 'fileCode', source)
-      if (info === special.view || info === special.chart) return block(host, info, source)
-      const [language] = info.trim().split(/\s+/)
-      host.replaceChildren(colored(source, language ? await languageNamed(language) : undefined))
     },
     async web(host, url, { alt, width }) {
       const video = videoPath.test(url.pathname) || hostedVideo(url.href)
@@ -224,7 +225,7 @@ function printer(ctx: Context, width: number) {
     name: (host, name) => line(host, 'paperclip', name),
   }
   return {
-    print,
+    ctx: { ...ctx, print, code, whole: true },
     /** Waits until all is drawn, also what a note inside of the note has. */
     finished: async () => {
       while (tasks.length) await tasks.pop()
@@ -259,13 +260,13 @@ export async function drawNote(page: HTMLElement, doc: Document, source: Source,
     trail: [doc.id + '#'],
     remaining: { notes: 200, media: Infinity, formulas: Infinity },
   }
-  const { print, finished } = printer(ctx, page.clientWidth)
+  const { ctx: printing, finished } = printer(ctx, page.clientWidth)
   for (const part of await compilePrint(printed(doc.text), signal)) {
     signal.throwIfAborted()
     const section = document.createElement('div')
     section.className = 'fr-body'
     body.append(section)
-    markup(section, part, { ...ctx, print }, true)
+    markup(section, part, printing, true)
     await finished()
   }
 }

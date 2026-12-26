@@ -22,6 +22,7 @@ You can type or [dictate](../write/voice-notes.md#dictate-into-the-chat-or-a-com
 | Goal | Say |
 | --- | --- |
 | Understand | “Which open questions are left in this note?” |
+| [See it](chat.md#what-an-answer-can-show) | “Explain compound interest with a formula and a chart.” |
 | Rewrite | “Make this shorter and keep the links.” |
 | Search your notes | “What did I write about the cabin last winter?” |
 | Organize | “Move the meeting notes to Archive, and tag them.” |

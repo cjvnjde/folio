@@ -247,8 +247,8 @@ export function Composer(props: Props) {
             <>
               <Messages chat items={[pending.user]} doc={doc} options={options} />
               <Activity
-                {...{ pending, folds }}
-                chat={{ doc, options }}
+                chat
+                {...{ pending, folds, doc, options }}
                 answered={() => focusWithoutKeyboard(input.current)}
               />
             </>

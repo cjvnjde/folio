@@ -1,7 +1,7 @@
 import type { ChatInfo, Document, Entry } from '../api'
 import type { OwnChat } from '../chats/useOwnChat'
 import type { RecentEditors } from '../editor/recent'
-import type { EditorRef } from '../editor/types'
+import type { EditorProps, EditorRef } from '../editor/types'
 import type { Quoted, SourceRange } from '../markdown/passages'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
@@ -62,6 +62,8 @@ export interface AssistantProps {
   onNoteChat: (id: string) => void
   /** Tells which chats have something new for the owner. */
   onNews: (chats: string[]) => void
+  /** Opens a file from a list or a note in an answer. */
+  onLink: EditorProps['onLink']
   onTag: (name: string) => void
   /** Opens a note that was just made, with its title to fill in. */
   onCreated: (entry: Entry) => void

@@ -203,7 +203,7 @@ export function ThreadCard({
         {aiPending && (
           <div className="ai-thread-message">
             {aiPending.stream && <Author author="ai" />}
-            <Activity pending={aiPending} />
+            <Activity pending={aiPending} doc={doc} options={options} />
           </div>
         )}
         {whole && missed && !pending && (

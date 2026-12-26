@@ -170,7 +170,7 @@ To change something, start here:
 | A place for something that is not written yet | [slot.ts](../web/src/editor/text/slot.ts) keeps it out of the text and moves it along. [pictureSlot.ts](../web/src/editor/media/pictureSlot.ts) and [RecorderSlot.tsx](../web/src/editor/marks/RecorderSlot.tsx) use it. The recorder stands in the line where its words will be. |
 | The spell check | [spelling.ts](../web/src/editor/marks/spelling.ts) finds the words that are language and marks the wrong ones. [SpellingItems.tsx](../web/src/editor/marks/SpellingItems.tsx) has the suggestions in the menu. [spellChecker.ts](../web/src/spelling/spellChecker.ts) asks the worker, where [Hunspell](https://hunspell.github.io) runs as WebAssembly, and remembers its answers. Folio only brings English along: [dictionaries.ts](../web/src/spelling/dictionaries.ts). [readDictionary.ts](../web/src/spelling/readDictionary.ts) reads the files of another language, makes them UTF-8 and tries them out, and [ownDictionaries.ts](../web/src/spelling/ownDictionaries.ts) keeps them on the server and on trusted devices. A dictionary only looks at words in its own script, which [speller.ts](../web/src/spelling/speller.ts) finds out from its words. [useSpelling.ts](../web/src/app/useSpelling.ts) says when the browser checks instead. |
 | The player of an audio file | [AudioRow.tsx](../web/src/editor/media/AudioRow.tsx), and [transcription.ts](../web/src/editor/media/transcription.ts) for the line below it that tells how far its words are |
-| The HTML of a drawn block | [renderer.worker.ts](../web/src/editor/render/renderer.worker.ts), away from the page and its data |
+| The HTML of a drawn block | [renderer.worker.ts](../web/src/editor/render/renderer.worker.ts), away from the page and its data. [noteSyntax.ts](../web/src/markdown/noteSyntax.ts) has the rules that notes and [answers](#an-answer-of-the-assistant) share, and [markup.ts](../web/src/editor/render/markup.ts) copies only what is allowed onto the page |
 | New syntax | [grammar.ts](../web/src/markdown/grammar.ts), and its group in [nodes.ts](../web/src/markdown/nodes.ts) |
 
 CodeMirror counts every line break as one character. [buffer.ts](../web/src/editor/text/buffer.ts) keeps the exact text of the file beside it and converts positions. Everything outside the editor uses offsets of the exact text.
@@ -190,11 +190,21 @@ Every file that can be read or changed at full size opens the same way: a canvas
 
 The reader for PDFs is PDF.js without its interface: [paper.ts](../web/src/editor/full/paper.ts) has the pages, the zoom, the search and the marks, and [PdfView.tsx](../web/src/editor/full/PdfView.tsx) what is around them. Highlights are not kept anywhere of their own. They are the quotes in the note that end with a link to a page of the PDF: [paperQuotes.ts](../web/src/editor/full/paperQuotes.ts) reads and writes them, and [paperWords.ts](../web/src/editor/full/paperWords.ts) finds their words on the page, across lines, hyphens and ligatures.
 
+### An answer of the assistant
+
+Answers and comments of the assistant show all that a note can, but nothing in them can be edited.
+
+1. [answerMarkdown.ts](../web/src/assistant/answerMarkdown.ts) makes HTML of the text, on the page itself, because it has to be there with every new word. It uses the rules of a note, and also reads the `\(…\)` and `\[…\]` that models write around formulas. While an answer is written, the end of it is often half a link or half a formula. That part shows as the name of the link, or not at all.
+2. [drawAnswer.ts](../web/src/assistant/drawAnswer.ts) draws the blocks with the code of the editor. A formula, a chart or a diagram is drawn as soon as all of it is there. Links, pictures and small tools only work once the answer is finished, because a tool call can still replace the text.
+3. [growTo.ts](../web/src/assistant/growTo.ts) changes only what is new. Each block has an ID for its content, so a chart is drawn once and selected text stays selected. The finished answer takes over the elements of the growing one.
+
+**A new kind of block needs a case here too.** What can't be drawn shows as its Markdown, never as an error that nobody can correct there.
+
 ### A note as a PDF
 
 [exportPdf.ts](../web/src/app/exportPdf.ts) is behind the menu entry: it saves the file or opens the share sheet of a phone. [notePdf.ts](../web/src/pdf/notePdf.ts) makes the file, in this order:
 
-1. [source.ts](../web/src/pdf/source.ts) takes the properties and comments out of the Markdown and puts the footnotes at the end.
+1. [source.ts](../web/src/pdf/source.ts) takes the properties out of the Markdown and names what paper can't show. The [source.ts](../web/src/editor/render/source.ts) of the blocks, which answers use too, takes out the comments, puts the footnotes at the end and gives each chart its table.
 2. The renderer worker makes HTML of it, and [draw.ts](../web/src/pdf/draw.ts) draws that out of sight. The blocks are the ones of the editor. `Print` in [markup.ts](../web/src/editor/render/markup.ts) says what is different on paper, and `wait` in [viewActions.ts](../web/src/editor/views/viewActions.ts) tells a view that all of it must show at once. **A new kind of block needs a case here.** Without one, its Markdown shows as code.
 3. [prepare.ts](../web/src/pdf/prepare.ts) changes a copy of the page into what a PDF can have: links to this Folio become text, controls go, and drawings become pictures. [paper.css](../web/src/pdf/paper.css) has the look.
 4. [pages.ts](../web/src/pdf/pages.ts) moves down what would be cut at the end of a page, and repeats the head of a table.

@@ -1,3 +1,4 @@
+import type { Document } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { storedValue, withProperty, withTask, type Value } from '../../markdown/noteChanges'
 import { notify } from '../../ui/Toasts'
@@ -8,8 +9,9 @@ import { items, sameTag, typeOf, type OtherNotes, type Summaries, type ViewRow }
 import { ofNote, type ViewSettings } from './viewSettings'
 
 /** What a view needs of the editor. Without a way to change notes it only shows them. */
-export type ViewProps = Pick<EditorProps, 'doc' | 'entries' | 'read' | 'onLink'> &
+export type ViewProps = Pick<EditorProps, 'entries' | 'read' | 'onLink'> &
   Partial<Pick<EditorProps, 'editNote' | 'createNote' | 'assetURL' | 'onError'>> & {
+    doc: Pick<Document, 'id' | 'path' | 'text'>
     /** Draws all of it at once for a PDF, and hears what that takes. */
     wait?: (task: Promise<unknown>) => void
   }

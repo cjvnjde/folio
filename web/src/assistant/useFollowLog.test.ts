@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { renderHook } from '../ui/testing'
+import { drawnEvent } from './drawAnswer'
 import type { Pending } from './pageState'
 import { useFollowLog } from './useFollowLog'
 
@@ -47,6 +48,20 @@ it('stays at the end while the panel unfolds', () => {
   scrolled()
   resized()
   expect(el.scrollTop).toBe(700)
+})
+
+it('stays at the end when something in an answer is drawn or loaded', () => {
+  const block = document.createElement('p')
+  const { el, scrolled } = log(block)
+  for (const event of [new Event(drawnEvent, { bubbles: true }), new Event('load')]) {
+    el.scrollTop = 580
+    block.dispatchEvent(event)
+    expect(el.scrollTop).toBe(600)
+  }
+  el.scrollTop = 200
+  scrolled()
+  block.dispatchEvent(new Event(drawnEvent, { bubbles: true }))
+  expect(el.scrollTop).toBe(200)
 })
 
 it('leaves the reader where they scrolled to', () => {

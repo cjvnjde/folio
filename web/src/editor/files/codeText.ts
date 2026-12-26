@@ -57,6 +57,12 @@ export function colored(source: string, language?: LanguageSupport) {
   return block
 }
 
+/** A block of code of a note. The first word after its fence is the language. */
+export async function coloredBlock(source: string, info: string) {
+  const [language] = info.trim().split(/\s+/)
+  return colored(source, language ? await languageNamed(language) : undefined)
+}
+
 const mostLines = 1000
 const mostText = 100_000
 

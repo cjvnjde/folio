@@ -4,14 +4,17 @@ import { expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../api'
 import { render } from '../ui/testingDom'
 import { Activity } from './Messages'
+import { workspace } from './testing'
 
 it('asks the owner before a server may change something, without taking the focus', async () => {
+  const { doc, options } = workspace()
   const answer = vi.fn()
   const sent = '{\n  "title": "<b>Paint</b>"\n}'
   const chat = (error?: string) => {
     const question = { id: 'c1', server: 'Tracker', tool: 'create_issue', arguments: sent, error, answer }
     const user: ChatMessage = { id: 'q', author: 'user', text: 'Go', at: '' }
-    return <Activity pending={{ user, controller: new AbortController(), ai: true, question }} />
+    const pending = { user, controller: new AbortController(), ai: true, question }
+    return <Activity {...{ pending, doc, options }} />
   }
   const { host, button, update } = await render(chat())
   expect(host.querySelector('.ai-permission-title')!.textContent).toBe('Allow Tracker to run create_issue?')

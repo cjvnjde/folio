@@ -778,14 +778,14 @@
 }
 /* The box takes the place of the bullet, and can't be ticked here. It starts at the edge of
    the list, which may be the edge of a frame, and its text where that of a bullet does. */
-.fr-widget li:has(> .folio-task:first-child, > p:first-child > .folio-task:first-child) {
+:is(.fr-widget, .ai-markdown) li:has(> .folio-task:first-child, > p:first-child > .folio-task:first-child) {
   list-style: none;
 }
-.fr-widget input.folio-task {
+:is(.fr-widget, .ai-markdown) input.folio-task {
   pointer-events: none;
 }
-.fr-widget li > .folio-task:first-child,
-.fr-widget li > p:first-child > .folio-task:first-child {
+:is(.fr-widget, .ai-markdown) li > .folio-task:first-child,
+:is(.fr-widget, .ai-markdown) li > p:first-child > .folio-task:first-child {
   margin-inline: -1.6em calc(1.33em - var(--box));
 }
 .fr-widget blockquote {
@@ -794,17 +794,17 @@
   padding-inline-start: 14px;
   border-inline-start: 3px solid var(--line);
 }
-.fr-widget .callout {
+:is(.fr-widget, .ai-markdown) .callout {
   color: inherit;
   padding: 10px 16px;
   border: 0;
   border-radius: var(--corner-l);
   background: var(--callout-surface);
 }
-.fr-widget .callout > :first-child {
+:is(.fr-widget, .ai-markdown) .callout > :first-child {
   margin-block-start: 0;
 }
-.fr-widget .callout > :last-child {
+:is(.fr-widget, .ai-markdown) .callout > :last-child {
   margin-block-end: 0;
 }
 .fr-widget table {
@@ -855,7 +855,8 @@
 .fr-widget table:not(:has([rowspan])) > :last-child > :last-child > :last-child {
   border-bottom-right-radius: var(--round);
 }
-.fr-widget :is(code, pre, kbd) {
+.fr-widget :is(code, pre),
+:is(.fr-widget, .ai-markdown) kbd {
   background: var(--hover);
   font:
     0.9em/1.55 ui-monospace,
@@ -863,7 +864,7 @@
   border-radius: var(--corner-s);
   padding: 0.12em 0.3em;
 }
-.fr-widget kbd {
+:is(.fr-widget, .ai-markdown) kbd {
   border: 1px solid var(--line);
   box-shadow: 0 1px var(--line);
 }
@@ -887,7 +888,7 @@
 .fr-widget .fr-inert {
   white-space: pre-wrap;
 }
-.fr-widget mark {
+:is(.fr-widget, .ai-markdown) mark {
   color: inherit;
   background: color-mix(in srgb, #e8b632 32%, transparent);
 }

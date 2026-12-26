@@ -244,7 +244,7 @@ it('shows the plan while the assistant works, and later in the list', async () =
   const working = (last: StepStatus, stream?: string) => (
     <Working
       pending={{ user, controller: new AbortController(), ai: true, activity: activity(last), stream }}
-      {...{ options, folds }}
+      {...{ doc, options, folds }}
     />
   )
   const { host, update } = await render(working('pending'))
@@ -273,7 +273,7 @@ it('shows the plan while the assistant works, and later in the list', async () =
 })
 
 it('keeps the plan in its place when the assistant begins to work and to write', async () => {
-  const { options } = workspace(note('hello'))
+  const { doc, options } = workspace(note('hello'))
   const user: ChatMessage = { id: 'a-user', author: 'user', text: 'Films', at: '' }
   const plan: Activity = {
     kind: 'plan',
@@ -286,7 +286,7 @@ it('keeps the plan in its place when the assistant begins to work and to write',
   const working = (progress: string, activity: Activity[], stream = '') => (
     <Working
       pending={{ user, controller: new AbortController(), ai: true, progress, activity, stream }}
-      {...{ options, folds: { open: {}, toggle: vi.fn() } }}
+      {...{ doc, options, folds: { open: {}, toggle: vi.fn() } }}
     />
   )
   const { host, update } = await render(working('Searching notes…', [plan]))
@@ -301,12 +301,12 @@ it('keeps the plan in its place when the assistant begins to work and to write',
 })
 
 it('has a line above the answer of a chat from the first word on, as the finished one', async () => {
-  const { options } = workspace(note('hello'))
+  const { doc, options } = workspace(note('hello'))
   const user: ChatMessage = { id: 'a-user', author: 'user', text: 'Films', at: '' }
   const working = (progress: string, stream: string, chat = true) => (
     <Working
       pending={{ user, controller: new AbortController(), ai: true, progress, stream }}
-      {...{ options, folds: chat ? { open: {}, toggle: vi.fn() } : undefined }}
+      {...{ doc, options, folds: chat ? { open: {}, toggle: vi.fn() } : undefined }}
     />
   )
   const { host, update } = await render(working('', ''))
@@ -341,7 +341,7 @@ it('has the same distances around an answered question while it writes and when 
     <>
       <div className="ai-log">
         <Messages chat {...{ doc, options, folds }} items={[user]} />
-        <Working {...{ pending, options, folds }} />
+        <Working {...{ pending, doc, options, folds }} />
       </div>
       <div className="ai-log">
         <Messages chat {...{ doc, options, folds }} items={[{ ...said('a-ai'), activity }]} />

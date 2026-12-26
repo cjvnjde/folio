@@ -43,7 +43,7 @@ function VersionContent({
   useEffect(
     () =>
       renderVersion(host.current!, {
-        doc: { ...row, text, threads: [] },
+        doc: { ...row, text },
         dark,
         entries,
         assetURL,

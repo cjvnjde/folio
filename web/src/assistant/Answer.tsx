@@ -1,6 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { Source } from '../api'
-import { connectFiles, renderAnswer } from './messageMarkdown'
+import { DrawnAnswer } from './drawAnswer'
+import { connectFiles } from './messageMarkdown'
 import { useSourceCard } from './SourceCard'
 import { connectSources } from './sources'
 import type { AssistantProps, Subject } from './types'
@@ -11,21 +12,43 @@ export interface Setting {
   options: AssistantProps
 }
 
-/** Finished Markdown of the assistant. */
-export function Answer({ text, sources, doc, options }: Setting & { text: string; sources?: Source[] }) {
+/** Markdown of the assistant, with all that a note can show. While it is `growing`, more comes. */
+export function Answer({
+  text,
+  sources,
+  growing,
+  doc,
+  options,
+}: Setting & { text: string; sources?: Source[]; growing?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
-  const { entries, assetURL } = options.vault
-  // The handlers can be new with every render. Only new text may rebuild the
-  // answer, or its embedded pages would start again.
+  const drawn = useRef<DrawnAnswer>(null)
+  const { dark, vault } = options
+  const { entries, read, assetURL } = vault
+  // The handlers can be new with every render, which changes nothing in the answer.
+  const follow = useEffectEvent((...to: Parameters<AssistantProps['onLink']>) => options.onLink(...to))
   const tag = useEffectEvent((name: string) => options.onTag(name))
   const fail = useEffectEvent((message: string) => options.onError(message))
   useLayoutEffect(() => {
-    ref.current!.replaceChildren(renderAnswer(text, { onTag: (name) => tag(name), onError: (e) => fail(e) }))
-  }, [text])
+    const answer = (drawn.current = DrawnAnswer.in(ref.current!))
+    return () => (growing ? answer.leave() : answer.stop())
+  }, [growing])
   useLayoutEffect(
-    () => connectFiles(ref.current!, doc.path, entries, assetURL),
-    [text, doc.path, entries, assetURL],
+    () =>
+      drawn.current!.follow({
+        doc,
+        dark,
+        entries,
+        read,
+        assetURL,
+        onLink: (...to) => follow(...to),
+        onTag: (name) => tag(name),
+        onError: (message) => fail(message),
+      }),
+    [growing, doc, dark, entries, read, assetURL],
   )
+  // Only new text may change what is there, or its embedded pages would start again.
+  useLayoutEffect(() => drawn.current!.show(text, growing), [text, growing])
+  useLayoutEffect(() => connectFiles(ref.current!, doc.path, entries), [text, doc.path, entries])
   useLayoutEffect(() => connectSources(ref.current!, sources), [text, sources])
   const { card, events } = useSourceCard(ref, sources)
   return (

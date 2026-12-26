@@ -42,6 +42,12 @@ While the assistant works, one line says what it is doing. Afterwards it says **
 
 The icon after the name of a changed note compares the text before and after. Rest the mouse on it for a quick look, or click it to keep the changes open. On a phone, tap it. New words are green, and removed ones are red and crossed out.
 
+## What an answer can show
+
+An answer looks like a note. It can have [equations](../write/equations.md), [charts](../write/charts.md), [diagrams](../write/diagrams.md), [lists of notes](../write/properties-and-views.md), callouts, footnotes, code, pictures and [small tools](../write/interactive-html.md). Say what you want: “Explain compound interest with a formula and a chart.” The same is true in [comments](comments.md).
+
+You can only read them there. To change one or keep it, say “Put this chart into my note.”
+
 ## When it asks you
 
 When your taste or your plans decide, the assistant asks before it goes on, and shows what you can choose from.

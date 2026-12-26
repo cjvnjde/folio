@@ -79,6 +79,6 @@ it('has the text of another note, and only its name where notes contain each oth
 
 it('has the lines of a view with a mistake', async () => {
   const json = JSON.stringify({ source: 'source: nothing' })
-  const page = await draw(`<span data-fence="pdf-view">${json.replaceAll('"', '&quot;')}</span>`)
+  const page = await draw(`<span data-fence="drawn-view">${json.replaceAll('"', '&quot;')}</span>`)
   expect(page.querySelector('pre')!.textContent).toBe('source: nothing')
 })

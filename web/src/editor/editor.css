@@ -729,7 +729,7 @@
   max-width: 100%;
   translate: none;
 }
-:is(.folio-editor, .fr-widget) input.folio-task {
+:is(.folio-editor, .fr-widget, .ai-markdown) input.folio-task {
   --box: 16px;
   width: var(--box);
   height: var(--box);
@@ -1458,7 +1458,7 @@
   .folio-editor .folio-open-link {
     padding: 4px 8px;
   }
-  :is(.folio-editor, .fr-widget) input.folio-task {
+  :is(.folio-editor, .fr-widget, .ai-markdown) input.folio-task {
     --box: 18px;
   }
 }
