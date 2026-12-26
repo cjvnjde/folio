@@ -47,6 +47,11 @@ CREATE TABLE IF NOT EXISTS ai_added (
 );
 CREATE TRIGGER IF NOT EXISTS ai_added_gone AFTER DELETE ON ai_runs BEGIN
  DELETE FROM ai_added WHERE request_id=OLD.request_id;
+END;
+-- The request has the text of the note, so it goes with a note that is deleted for good.
+CREATE TRIGGER IF NOT EXISTS ai_runs_purged AFTER INSERT ON vault_purged BEGIN
+ DELETE FROM ai_steps WHERE request_id IN (SELECT request_id FROM ai_runs WHERE json_extract(request,'$.documentId')=NEW.id);
+ DELETE FROM ai_runs WHERE json_extract(request,'$.documentId')=NEW.id;
 END;`
 
 const (
@@ -221,21 +226,31 @@ func (s *Service) journalOf(id string, before []logged) *journal {
 }
 
 // remember saves the request of a run that starts, and returns when that was. One
-// that goes on is there. In its place, the answers that failed there are given up.
+// that goes on is there. In its place, the answers that failed there are given up, and
+// so are the old ones of all chats: a server can go on for months without Resume.
 func (s *Service) remember(q RunRequest, body []byte) (time.Time, error) {
 	var started int64
 	id, there, at := q.ID, `COALESCE(NULLIF(json_extract(request,'$.conversationId'),''),request_id)`, q.ConversationID
 	if q.ThreadID != "" {
 		there, at = `json_extract(request,'$.threadId')`, q.ThreadID
 	}
-	if _, err := s.db.Exec(`DELETE FROM ai_steps WHERE request_id IN (SELECT request_id FROM ai_runs WHERE error<>'' AND `+there+`=?);
- DELETE FROM ai_runs WHERE error<>'' AND `+there+`=?`, at, at); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM ai_runs WHERE error<>'' AND `+there+`=?`, at); err != nil {
+		return time.Now(), errHistory
+	}
+	if err := s.forgetOld(); err != nil {
 		return time.Now(), errHistory
 	}
 	if err := s.db.QueryRow(`INSERT INTO ai_runs(request_id,request,started) VALUES (?,?,?) ON CONFLICT DO UPDATE SET request=request RETURNING started`, id, string(body), time.Now().UnixMilli()).Scan(&started); err != nil {
 		return time.Now(), errHistory
 	}
 	return time.UnixMilli(started), nil
+}
+
+// forgetOld removes the runs that failed long ago, and the steps that belong to no run.
+func (s *Service) forgetOld() error {
+	_, err := s.db.Exec(`DELETE FROM ai_runs WHERE error<>'' AND started<?;
+ DELETE FROM ai_steps WHERE request_id NOT IN (SELECT request_id FROM ai_runs)`, time.Now().Add(-keptFailures).UnixMilli())
+	return err
 }
 
 // forget removes a run that needs no other attempt.
@@ -296,8 +311,7 @@ func (s *Service) goOn(w http.ResponseWriter, r *http.Request) {
 // Resume goes on with what the server had not finished when it stopped. Call it
 // before the first request comes in, so that no browser misses its run.
 func (s *Service) Resume() error {
-	if _, err := s.db.Exec(`DELETE FROM ai_runs WHERE error<>'' AND started<?;
- DELETE FROM ai_steps WHERE request_id NOT IN (SELECT request_id FROM ai_runs)`, time.Now().Add(-keptFailures).UnixMilli()); err != nil {
+	if err := s.forgetOld(); err != nil {
 		return err
 	}
 	if err := s.saveLeft(); err != nil {

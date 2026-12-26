@@ -76,7 +76,7 @@ It has to answer means: the results of the next calls say `lastStep`, that it ca
 
 Clearing is rare and takes much at once on purpose. Everything after the first change is read anew by the provider, and not from its cache. When the chat before the message takes most of the room, Folio [summarizes](#compaction) it first: results would be cleared every few steps otherwise.
 
-**A run that failed keeps its steps** for seven days. `POST /api/ai/runs/{id}/continue` lets it go on after the last one. The next message in the same chat or thread gives it up.
+**A run that failed keeps its steps** for seven days. `POST /api/ai/runs/{id}/continue` lets it go on after the last one. The next message in the same chat or thread gives it up. It also goes with a note that is deleted for good, because its request has the text of the note.
 
 #### The cache of the provider
 

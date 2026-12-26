@@ -167,6 +167,52 @@ func TestAStoppedRunLeavesNothing(t *testing.T) {
 	}
 }
 
+// A run that failed keeps its request, which has the whole note, and its steps. None of
+// that outlives the note, or the week that the owner has to let it go on.
+func TestWhatAFailedRunKeepsGoesAway(t *testing.T) {
+	asked := 0
+	s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		if asked++; asked%2 == 1 {
+			sendTool(w, "a", "read", `{"id":"Extra.md"}`)
+			return
+		}
+		http.Error(w, "no", http.StatusPaymentRequired)
+	})
+	left := func() (n int) {
+		t.Helper()
+		if err := s.db.QueryRow(`SELECT (SELECT count(*) FROM ai_runs)+(SELECT count(*) FROM ai_steps)`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	fail := func(id string) {
+		t.Helper()
+		if _, final := runEvents(t, mux, snapshot(id, "one two")); final.Error == "" {
+			t.Fatalf("%+v", final)
+		}
+	}
+	fail("old")
+	if left() != 2 {
+		t.Fatal("wanted the run and its step, got", left())
+	}
+	if _, err := s.db.Exec(`UPDATE ai_runs SET started=?`, time.Now().Add(-keptFailures-time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	fail("new")
+	if list := runs(t, mux); len(list) != 1 || list[0].ID != "new" || left() != 2 {
+		t.Errorf("%d rows, %+v", left(), list)
+	}
+	if err := trash(store, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if left() != 2 {
+		t.Error("a note in the trash can come back")
+	}
+	if err := store.ClearTrash(); err != nil || left() != 0 {
+		t.Error("the text of the note is still there:", left(), err)
+	}
+}
+
 // A call that another server got is not repeated, because it can have changed
 // something there.
 func TestACallToAServerIsMadeOnce(t *testing.T) {
