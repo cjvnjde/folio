@@ -104,6 +104,17 @@ it('opens a selected cell with Enter without changing it', async () => {
   expect(text()).toBe(source)
 })
 
+it('opens a selected cell with the first letter that is typed', async () => {
+  const { cell, click, field, press } = open()
+  const failed = vi.fn((event: Event) => event.preventDefault())
+  window.addEventListener('error', failed)
+  await click(cell(1, 0))
+  await press('Escape', 'M')
+  window.removeEventListener('error', failed)
+  expect(document.activeElement).toBe(field())
+  expect(failed).not.toHaveBeenCalled()
+})
+
 it('clears a cell, and undoes and repeats it', async () => {
   const { cell, click, press, text } = open()
   await click(cell(1, 0))

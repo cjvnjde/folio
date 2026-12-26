@@ -403,9 +403,11 @@ export function FileTable({
       onKeyDown={(event) => {
         const target = event.target as Element
         const cell = target.closest('[role="gridcell"], [role="columnheader"]')
-        if (!editable || !cell || target.matches('textarea')) return
-        const idx = Number(cell.getAttribute('aria-colindex')) - 1
-        const rowIdx = Number(cell.closest('[role="row"]')!.getAttribute('aria-rowindex')) - 2
+        // A letter has opened the cell by now, and the element that got it is gone.
+        const row = cell?.closest('[role="row"]')
+        if (!editable || !row || target.matches('textarea')) return
+        const idx = Number(cell!.getAttribute('aria-colindex')) - 1
+        const rowIdx = Number(row.getAttribute('aria-rowindex')) - 2
         const { key } = event
         const command = historyCommand(event.nativeEvent)
         if (command) {
