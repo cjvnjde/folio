@@ -34,12 +34,33 @@ export function readLetters(pieces: string[]): Letters {
 
 // Shorter ones are found by chance.
 const shortest = 4
+const ellipsis = /…|\.{3}/
 
-/** Where some words are in the text. An ellipsis stands for words that are left out. */
-export function findWords({ text, places }: Letters, words: string): { from: Place; to: Place }[] {
+/** All places of the first words of a quote in the text, by the letters before them. */
+function placesOf(text: string, words: string) {
+  const letters = words
+    .split(ellipsis)
+    .map((part) => lettersOf(part).join(''))
+    .find(({ length }) => length >= shortest)
   const found = []
-  let start = 0
-  for (const part of words.split(/…|\.{3}/)) {
+  if (letters)
+    for (let at = text.indexOf(letters); at >= 0; at = text.indexOf(letters, at + letters.length))
+      found.push({ from: at, to: at + letters.length })
+  return found
+}
+
+/** Whether the text has some words more than once, so that they don't tell which place is meant. */
+export const isRepeated = ({ text }: Letters, words: string) => placesOf(text, words).length > 1
+
+/**
+ * Where some words are in the text. An ellipsis stands for words that are left out. Of several
+ * places, the one that has a chosen letter counts, or else the first.
+ */
+export function findWords({ text, places }: Letters, words: string, chosen: number[] = []) {
+  const found: { from: Place; to: Place }[] = []
+  const meant = placesOf(text, words).find(({ from, to }) => chosen.some((at) => at >= from && at < to))
+  let start = meant?.from ?? 0
+  for (const part of words.split(ellipsis)) {
     const letters = lettersOf(part).join('')
     if (letters.length < shortest) continue
     let from = text.indexOf(letters, start)
@@ -51,7 +72,7 @@ export function findWords({ text, places }: Letters, words: string): { from: Pla
       from = text.length - length
     }
     const [piece, offset] = places[from + length - 1]
-    found.push({ from: places[from], to: [piece, offset + 1] as Place })
+    found.push({ from: places[from], to: [piece, offset + 1] })
     start = from + length
   }
   return found
@@ -62,6 +83,18 @@ function endOf(text: string, letters: string) {
   for (let length = Math.min(letters.length - 1, text.length); length > 0; length--)
     if (text.endsWith(letters.slice(0, length))) return length
   return 0
+}
+
+/** The text of a page with a break where each of its lines ends. */
+export function linesOf(layer: Element) {
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+  let text = ''
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    if (node instanceof Text) text += node.data
+    else if (node.nodeName === 'BR') text += '\n'
+  }
+  return text
 }
 
 /**

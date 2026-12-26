@@ -3,7 +3,7 @@ import { readStoredJSON, store } from '../../lib/storage'
 import { load, source } from '../media/pdf'
 import type { FilePlace } from '../parts/fullView'
 import type { PaperQuote } from './paperQuotes'
-import { findWords, joinLines, readLetters, wholeWords } from './paperWords'
+import { findWords, isRepeated, joinLines, linesOf, readLetters, wholeWords } from './paperWords'
 
 // A PDF to read: its text can be selected and searched, its links work, and what the note
 // quotes from it is marked.
@@ -12,6 +12,12 @@ import { findWords, joinLines, readLetters, wholeWords } from './paperWords'
 export interface Matches {
   current: number
   total: number
+}
+
+/** Selected words, with the number of letters that their page has before them. */
+export interface PickedQuote extends PaperQuote {
+  page: number
+  letters: number
 }
 
 interface Events {
@@ -33,6 +39,19 @@ function keptPlace(id: string) {
   const place = readStoredJSON(placeKey(id))
   if (!Array.isArray(place) || !place.every(Number.isFinite)) return
   return place as [page: number, down: number]
+}
+
+// Which place someone chose for words that a page has more than once: the page, and how many
+// letters come before. A quote in the note has only its words and the page.
+const chosenKey = (id: string) => `folio.paper.${id}.chosen`
+type Chosen = [page: number, letters: number]
+const mostChosen = 200
+function keptChosen(id: string) {
+  const list = readStoredJSON(chosenKey(id))
+  if (!Array.isArray(list)) return []
+  return list.filter(
+    (one): one is Chosen => Array.isArray(one) && one.length === 2 && one.every(Number.isFinite),
+  )
 }
 
 export async function openPaper(
@@ -121,16 +140,21 @@ export async function openPaper(
     return layer?.isConnected ? layer : undefined
   }
   let quotes: PaperQuote[] = []
+  let chosen = keptChosen(id)
   let wanted: FilePlace | undefined
   const marks = new Map<number, Range[]>()
   const wantedMarks = new Map<number, Range[]>()
-  function ranges(layer: HTMLElement, words: string[]) {
+  function lettersIn(layer: HTMLElement) {
     const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
     const nodes: Text[] = []
     while (walker.nextNode()) nodes.push(walker.currentNode as Text)
-    const letters = readLetters(nodes.map(({ data }) => data))
+    return { nodes, letters: readLetters(nodes.map(({ data }) => data)) }
+  }
+  function ranges(page: number, layer: HTMLElement, words: string[]) {
+    const { nodes, letters } = lettersIn(layer)
+    const here = chosen.filter(([other]) => other === page).map(([, at]) => at)
     return words.flatMap((part) =>
-      findWords(letters, part).map(({ from, to }) => {
+      findWords(letters, part, here).map(({ from, to }) => {
         const range = new Range()
         range.setStart(nodes[from[0]], from[1])
         range.setEnd(nodes[to[0]], to[1])
@@ -146,9 +170,9 @@ export async function openPaper(
   function markPage(page: number) {
     const layer = text(page)
     const here = quotes.filter((quote) => (quote.page ?? page) === page).map(({ words }) => words)
-    marks.set(page, layer ? ranges(layer, here) : [])
+    marks.set(page, layer ? ranges(page, layer, here) : [])
     const seek = layer && wanted?.words && wanted.page === page
-    wantedMarks.set(page, seek ? ranges(layer, [wanted!.words!]) : [])
+    wantedMarks.set(page, seek ? ranges(page, layer, [wanted!.words!]) : [])
   }
   function drawMarks() {
     draw(quoted, marks)
@@ -295,8 +319,15 @@ export async function openPaper(
         findPrevious: direction === 'previous',
       })
     },
+    /** Remembers which place is meant by words that were selected, if the page has them twice. */
+    choose({ words, page, letters }: PickedQuote) {
+      const layer = text(page)
+      if (!layer || !isRepeated(lettersIn(layer).letters, words)) return
+      chosen = [...chosen.slice(1 - mostChosen), [page, letters]]
+      store(chosenKey(id), JSON.stringify(chosen))
+    },
     /** The words of a selection, without the breaks of its lines. */
-    words(selection: Selection): PaperQuote | undefined {
+    words(selection: Selection): PickedQuote | undefined {
       const at = (node: Node) => {
         const element = node instanceof Element ? node : node.parentElement
         return element?.closest<HTMLElement>('.page')
@@ -307,8 +338,14 @@ export async function openPaper(
       const before = startContainer instanceof Text ? startContainer.data.slice(0, startOffset) : ''
       const after = endContainer instanceof Text ? endContainer.data.slice(endOffset) : ''
       const selected = wholeWords(before, selection.toString(), after)
-      const words = joinLines(selected, page?.textContent ?? '')
-      return page && words ? { words, page: Number(page.dataset.pageNumber) } : undefined
+      const layer = page?.querySelector('.textLayer')
+      if (!layer) return
+      const words = joinLines(selected, linesOf(layer))
+      const above = new Range()
+      above.setStart(layer, 0)
+      above.setEnd(startContainer, startOffset)
+      const letters = readLetters([above.toString()]).text.length
+      return words ? { words, page: Number(page!.dataset.pageNumber), letters } : undefined
     },
   }
 }

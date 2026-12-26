@@ -1,9 +1,10 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { findWords, joinLines, readLetters, wholeWords } from './paperWords'
+import { findWords, isRepeated, joinLines, linesOf, readLetters, wholeWords } from './paperWords'
 
 /** The text of each place that was found. */
-function found(pieces: string[], words: string) {
-  return findWords(readLetters(pieces), words).map(({ from, to }) => {
+function found(pieces: string[], words: string, chosen?: number[]) {
+  return findWords(readLetters(pieces), words, chosen).map(({ from, to }) => {
     const parts = pieces.slice(from[0], to[0] + 1)
     parts[parts.length - 1] = parts.at(-1)!.slice(0, to[1])
     parts[0] = parts[0].slice(from[1])
@@ -30,6 +31,18 @@ describe('words in the text of a PDF', () => {
     expect(found(page, 'the group that was tested remembered more')).toEqual(['the group that was tested'])
     expect(found(page, 'was testing')).toEqual([])
   })
+  it('are where someone chose them when the page has them twice', () => {
+    const page = ['Half of', ' them. The other', ' half of', ' them. Then all.']
+    const letters = readLetters(page)
+    expect(isRepeated(letters, 'half of them … all')).toBe(true)
+    expect(isRepeated(letters, 'the other')).toBe(false)
+    expect(found(page, 'half of them')).toEqual(['Half of| them'])
+    expect(found(page, 'half of them', [2])).toEqual(['Half of| them'])
+    // The letter before which someone began to select, also inside of the first word.
+    for (const at of [18, 20])
+      expect(found(page, 'half of them … then all', [at])).toEqual(['half of| them', 'Then all'])
+    expect(found(page, 'half of them', [99])).toEqual(['Half of| them'])
+  })
   it('are not guessed', () => {
     expect(found(['Practice tests help.'], 'Reading twice helps.')).toEqual([])
     expect(found(['Practice tests help.'], '…')).toEqual([])
@@ -51,5 +64,14 @@ describe('selected text', () => {
       'a long-term effect',
     )
     expect(joinLines('the COVID-\n19 test')).toBe('the COVID-19 test')
+  })
+  it('knows a hyphen in a line from one at its end', () => {
+    const layer = document.createElement('div')
+    layer.innerHTML =
+      '<span>One experime-</span><br><span>nt on long</span><span>-</span><span class="x">term effects of a long-</span><br><span>term</span>'
+    const page = linesOf(layer)
+    expect(page).toBe('One experime-\nnt on long-term effects of a long-\nterm')
+    expect(joinLines('One experime-\nnt', page)).toBe('One experiment')
+    expect(joinLines('a long-\nterm', page)).toBe('a long-term')
   })
 })

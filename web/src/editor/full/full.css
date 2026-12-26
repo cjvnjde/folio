@@ -183,6 +183,16 @@
   --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
   --min-font-size-inv: calc(1 / var(--min-font-size));
 }
+/* Both layers have the sides of the page as it is in the file, and turn with it. */
+.full-pages :is(.textLayer, .annotationLayer)[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.full-pages :is(.textLayer, .annotationLayer)[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.full-pages :is(.textLayer, .annotationLayer)[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
 .full-pages .textLayer :is(span, br) {
   position: absolute;
   color: transparent;

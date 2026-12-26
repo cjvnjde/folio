@@ -19,8 +19,8 @@ import type { FilePlace, FullView } from '../parts/fullView'
 import { FullTools, ToolGroup } from '../parts/FullTools'
 import { Tool } from '../parts/ToolButtons'
 import { historyCommand } from '../tables/tableGrid'
-import { openPaper, type Matches, type Paper } from './paper'
-import { addQuote, quotesFrom, type PaperQuote } from './paperQuotes'
+import { openPaper, type Matches, type Paper, type PickedQuote } from './paper'
+import { addQuote, quotesFrom } from './paperQuotes'
 import { FileName } from './FileName'
 import { SelectionTools, usePicked } from './SelectionTools'
 import { useNote, useNoteText } from './useNote'
@@ -87,13 +87,16 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
   }, [paper, page, id, text, around])
 
   const added = useRef(0)
-  function quote(words: PaperQuote) {
+  function quote(words: PickedQuote) {
+    paper!.choose(words)
     addQuote(page.note, entry, words, around)
     added.current++
     getSelection()?.removeAllRanges()
   }
   const { comments, onFilePassage } = props
-  function ask({ words, page: at }: PaperQuote) {
+  function ask(picked: PickedQuote) {
+    const { words, page: at } = picked
+    paper!.choose(picked)
     getSelection()?.removeAllRanges()
     onFilePassage!({ from: 0, to: 0, quote: words, file: id, page: at })
   }
