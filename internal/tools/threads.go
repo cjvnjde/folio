@@ -50,9 +50,10 @@ var listThreads = Define(Tool{
 	}
 	var threads []discussion
 	left := c.Limits.Text
-	for _, t := range doc.Threads {
+	for i, t := range doc.Threads {
 		d := brief(t)
-		if c.Limits.Text > 0 {
+		// Those of the pages before take no room from this one.
+		if c.Limits.Text > 0 && i >= in.Offset {
 			d.Quote = offset.Left(d.Quote, 512)
 			// The latest messages say how things stand.
 			start := len(t.Messages)
