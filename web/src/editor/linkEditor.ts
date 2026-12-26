@@ -97,6 +97,8 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
     : links.links.find((link) => link.from <= first.from && first.to <= link.to)
   const texts = [link ?? first, ...others].map((text) => labelled(state, text, links.links))
   const end = texts.at(-1)!.to
+  // An address that stands in the text shows itself, so its words change with it.
+  const plain = !!link && state.sliceDoc(link.from, link.from + 1) !== '['
   return {
     pos: Math.min(head, end),
     marked: texts.filter(({ from, to }) => from < to),
@@ -137,13 +139,15 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
           if (typed === link?.target) return finish()
           if (link?.wiki) return finish(wikiLink(typed.replace(/[\[\]|]/g, encodeURIComponent)))
           const target = address(typed)
-          finish((label) => `[${label || target}](${linkAddress(target)})`)
+          if (plain && /^https?:\/\/[^\s<>]*[\w/]$/i.test(target))
+            return finish(() => (link.start === link.from ? target : `<${target}>`))
+          finish((label) => `[${(!plain && label) || target}](${linkAddress(target)})`)
         },
         onChoose(file) {
           const { doc, entries } = vault()
           if (link?.wiki) return finish(wikiLink(wikiTarget(file, doc.path, entries)))
           const target = relative(doc.path, file.path)
-          finish((label) => (label ? `[${label}](${target})` : noteLink(doc.path, file.path)))
+          finish((label) => (label && !plain ? `[${label}](${target})` : noteLink(doc.path, file.path)))
         },
         onRemove: link && link.start !== link.from ? () => finish((label) => label) : undefined,
         onClose: () => finish(),

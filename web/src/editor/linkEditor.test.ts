@@ -79,6 +79,8 @@ describe('a link from the selected text', () => {
     ['**a ‸b** c‸ d', '[**a b** c](https://a.org) d'],
     ['a **b [c‸](x.md) d** e‸', 'a [**b c d** e](https://a.org)'],
     ['one‸‸', 'one[https://a.org](https://a.org)'],
+    ['at https://b‸‸.org now', 'at https://a.org now'],
+    ['at <https://b‸.‸org> now', 'at <https://a.org> now'],
   ])('ends with its block and crosses no marks in %j', async (before, after) => {
     const editor = await link(before, 'a.org')
     expect(editor.saved()).toBe(after)
@@ -95,6 +97,7 @@ describe('the field for a link', () => {
     ['a [‸[Alps|hut]‸]', 'pack', 'a [[Packing list|hut]]'],
     ['a [[‸Alps‸]]', 'pack', 'a [[Packing list]]'],
     ['a ‸map‸', 'old', 'a [map](Trips/map%20%28old%29.png)'],
+    ['a https://b‸‸.org', 'pack', 'a [Packing list](Trips/Packing%20list.md)'],
   ])('finds a file for %j', async (before, typed, after) => {
     const editor = await openField(before)
     expect(editor.options()).toEqual([])
