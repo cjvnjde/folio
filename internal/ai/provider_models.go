@@ -16,8 +16,8 @@ var errCatalog = errors.New("The AI provider returned an invalid or oversized mo
 
 // listModels gives everything that the provider offers. OpenRouter leaves the
 // models that only make pictures or write down speech out of its list, and has
-// another one for each. Without that one, nothing tells which models can do it, so
-// any of them may.
+// another one for each. Where a provider has none, nothing tells which models can do
+// it, so any of them may.
 func (p *openAI) listModels(ctx context.Context) ([]AvailableModel, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -27,9 +27,13 @@ func (p *openAI) listModels(ctx context.Context) ([]AvailableModel, error) {
 	}
 	if images, err := p.modelsAt(ctx, "/images/models"); err == nil {
 		models = able(models, images, func(m *AvailableModel) *bool { return &m.Image })
+	} else if p.router {
+		return nil, err // The list is there, and did not come this time.
 	}
 	if voices, err := p.modelsAt(ctx, "/audio/transcriptions/models"); err == nil {
 		models = able(models, voices, func(m *AvailableModel) *bool { return &m.Voice })
+	} else if p.router {
+		return nil, err
 	} else {
 		for i := range models {
 			models[i].Voice = true

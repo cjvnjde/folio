@@ -238,3 +238,22 @@ func TestListsOfWhatModelsDo(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// OpenRouter has these lists. When one doesn't come, its models are not known, and a
+// guess would offer all chat models for pictures and turn down those that make them.
+func TestAListThatOpenRouterDoesNotSend(t *testing.T) {
+	for _, missing := range []string{imageList, voiceList} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == missing {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			io.WriteString(w, `{"data":[{"id":"writer"}]}`)
+		}))
+		t.Cleanup(server.Close)
+		p := &openAI{endpoint: server.URL + "/v1", key: "synthetic", client: server.Client(), router: true}
+		if models, err := p.listModels(t.Context()); err == nil {
+			t.Errorf("without %s: %+v", missing, models)
+		}
+	}
+}
