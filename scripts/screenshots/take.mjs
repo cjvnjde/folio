@@ -25,9 +25,12 @@ if (unknown.length)
 async function take(name, theme, port) {
   const { size = [1280, 800], signedOut, settings, take } = shots[name]
   const data = join(work, `${name}-${theme}`)
-  const { page, signIn, stop } = await startFolio({ folio, program, data, theme, port, settings })
+  let page, stop
   try {
-    if (!signedOut) await signIn()
+    const started = await startFolio({ folio, program, data, theme, port, settings })
+    page = started.page
+    stop = started.stop
+    if (!signedOut) await started.signIn()
     await page.size(...size)
     const area = ((await take(page)) ?? [0, 0, ...size]).map(Math.round)
     await sleep(350)
@@ -42,10 +45,13 @@ async function take(name, theme, port) {
   } catch (error) {
     failed++
     const picture = join(tmpdir(), `folio-failed-${name}-${theme}.png`)
-    await page.shot(picture, undefined, 1).catch(() => {})
-    console.log(`FAILED ${name} (${theme}): ${error.message}\n  ${picture}`)
+    const shown = await page?.shot(picture, undefined, 1).then(
+      () => `\n  ${picture}`,
+      () => '',
+    )
+    console.log(`FAILED ${name} (${theme}): ${error.message}${shown ?? ''}`)
   } finally {
-    await stop()
+    await stop?.()
   }
 }
 

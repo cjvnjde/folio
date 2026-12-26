@@ -40,11 +40,25 @@ export async function startFolio({ folio, program, data, theme, port, settings }
       (response) => response.ok,
       () => false,
     )
-  for (let i = 0; i < 100 && !(await healthy()); i++) await sleep(100)
-  const page = await openWindow(program, address, { width: 1280, height: 800, home: join(data, 'home') })
-  await page.theme(theme)
-  await page.load()
-  await page.wait(`document.querySelector('input[type=password]')`)
+  let page
+  const stop = async () => {
+    await page?.close()
+    server.kill()
+    await ended
+  }
+  try {
+    for (let i = 0; !(await healthy()); i++) {
+      if (i === 100) throw new Error('Folio does not start. Run it again with DEBUG=1 to see why.')
+      await sleep(100)
+    }
+    page = await openWindow(program, address, { width: 1280, height: 800, home: join(data, 'home') })
+    await page.theme(theme)
+    await page.load()
+    await page.wait(`document.querySelector('input[type=password]')`)
+  } catch (error) {
+    await stop()
+    throw error
+  }
   const signIn = async () => {
     await page.click('input[type=password]')
     await page.type(password)
@@ -60,11 +74,6 @@ export async function startFolio({ folio, program, data, theme, port, settings }
       const response = await fetch('/api/words', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body })
       if (!response.ok) throw new Error(await response.text())
       window.dispatchEvent(new Event('online'))`)
-  }
-  const stop = async () => {
-    await page.close()
-    server.kill()
-    await ended
   }
   return { page, signIn, stop }
 }
