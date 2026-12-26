@@ -9,12 +9,15 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,6 +90,37 @@ func TestTheAssistantAndAgentsHaveTheSameTools(t *testing.T) {
 	}
 	if len(assistant)+len(agents) > 0 {
 		t.Errorf("these tools are not in internal/tools: %v %v", assistant, agents)
+	}
+}
+
+// The page for people who write instructions or a client lists the tools by hand.
+func TestTheReferenceHasTheToolsOfAgents(t *testing.T) {
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	page, err := os.ReadFile("../../docs/agents/tools.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tool := range ofAgents(t, dir, store) {
+		row := regexp.MustCompile("(?m)^\\|[^|]*`" + name + "`.*$").Find(page)
+		if row == nil {
+			t.Errorf("docs/agents/tools.md doesn't have %s", name)
+		}
+		words := slices.Collect(maps.Keys(tool.Parameters["properties"].(map[string]any)))
+		if name == "guide" {
+			for _, topic := range tools.Topics {
+				words = append(words, topic.Name)
+			}
+		}
+		for _, word := range words {
+			if !regexp.MustCompile(`\b` + word + `\b`).Match(row) {
+				t.Errorf("%s: docs/agents/tools.md doesn't have %s", name, word)
+			}
+		}
 	}
 }
 

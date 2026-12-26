@@ -91,7 +91,7 @@ The pages are [built into the server](../docs/pages.go). So they fit the version
 4. Give it the words for the owner: `Activity` while it runs (“Reading…”), and `Did` for the list of what the assistant did (“Read”). `Did` stands before a query, an address or a path. Leave it out only when the owner has no use for knowing.
 5. Add it to `Shared`, with a test beside it.
 6. If it needs a new kind of change, add that to [bridge/change.go](../internal/bridge/change.go) and [ai/changes.go](../internal/ai/changes.go), and to [assistant/workspace.ts](../web/src/assistant/workspace.ts), which makes it in the browser.
-7. Describe it in the user docs, in [Tools for agents](../docs/agents/tools.md). Agents outside of this repository depend on names and fields, so change those only for a good reason.
+7. Describe it in the user docs, in [Tools for agents](../docs/agents/tools.md). Agents outside of this repository depend on names and fields, so change those only for a good reason. A [test](../cmd/workspace/tools_test.go) says when the page lacks a tool, a field or a topic.
 
 A tool belongs to one side alone only when the other one can't have it. Then define it there, add it to the table above and to the list in the test.
 
