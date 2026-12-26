@@ -14,6 +14,8 @@ export function concern({ problem, paused, last, on }: Task) {
   if (!on || !paused) return ''
   if (paused === 'changed')
     return 'Paused, because something other than you changed this task. Check it before you continue.'
+  if (paused === 'project')
+    return 'Paused, because something other than you changed a project note that this task follows. Check it before you continue.'
   return `Paused after it failed several times. ${last?.text ?? ''}`.trim()
 }
 

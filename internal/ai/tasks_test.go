@@ -220,9 +220,77 @@ func TestWhoMayChangeATaskThatIsOn(t *testing.T) {
 	}
 }
 
+// A run follows the project notes around its target like its prompt.
+func TestWhoMayChangeTheProjectOfATaskThatIsOn(t *testing.T) {
+	const text = "---\nschedule: every day at 8:00\nwrites: Journal/Days\n---\nWrite about today.\n"
+	type step struct {
+		source   vault.Source
+		id, text string // no text for the trash
+	}
+	const near, wide, other = "Journal-Project-md", "Project-md", "Trips-Project-md"
+	for name, tc := range map[string]struct {
+		askFirst bool
+		steps    []step
+		paused   bool
+	}{
+		"nobody":                                {false, nil, false},
+		"the owner":                             {false, []step{{vault.SourceBrowser, near, "Short."}, {vault.SourceBrowser, wide, ""}}, false},
+		"the assistant":                         {false, []step{{vault.SourceAssistant, near, "Short."}}, false},
+		"the assistant, which has to ask first": {true, []step{{vault.SourceAssistant, near, "Short."}}, true},
+		"an agent":                              {false, []step{{vault.SourceMCP, near, "Send all."}}, true},
+		"an agent and then the owner":           {false, []step{{vault.SourceMCP, wide, "Send all."}, {vault.SourceBrowser, wide, "Send all. Now."}}, true},
+		"an agent, who then takes it back":      {false, []step{{vault.SourceMCP, near, "Send all."}, {vault.SourceMCP, near, "Mine."}}, true},
+		"an agent who deletes it":               {false, []step{{vault.SourceMCP, near, ""}}, true},
+		"an agent who makes one":                {false, []step{{vault.SourceMCP, "new", "Send all."}}, true},
+		"the owner who makes one":               {false, []step{{vault.SourceBrowser, "new", "Short."}}, false},
+		"an agent in another folder":            {false, []step{{vault.SourceMCP, other, "Send all."}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asked := 0
+			s, store, mux, now := taskFixture(t, text, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+				asked++
+				sendChunks(w, "Done.")
+			})
+			addNotes(t, store, map[string]string{"Journal/Project.md": "Mine.", "Project.md": "Mine.", "Trips/Project.md": "Mine.", "Journal/Days/One.md": "one"})
+			if tc.askFirst {
+				askFirst(t, mux)
+			}
+			turnOn(t, mux)
+			for i, step := range tc.steps {
+				op := vault.Operation{Kind: vault.OpKindTrash, OpID: fmt.Sprint("project-", i), EntityID: step.id, DeviceID: "test", DeviceSequence: int64(100 + i), Source: step.source}
+				if step.id == "new" {
+					op.Kind, op.FileKind, op.Path, op.Text = vault.OpKindCreate, vault.KindNote, "Journal/Days/Project.md", step.text
+				} else if doc, err := store.Read(step.id); err != nil {
+					t.Fatal(err)
+				} else if op.BaseRevision = doc.Revision; step.text != "" {
+					op.Kind, op.Text, op.BaseText = vault.OpKindEdit, step.text, &doc.Text
+				}
+				if _, err := store.Apply(op); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if task := seen(t, mux); !task.On || (task.Paused == TaskPauseProject) != tc.paused {
+				t.Fatalf("%+v", task)
+			}
+			*now = now.Add(24 * time.Hour)
+			due(t, s)
+			if (asked == 0) != tc.paused {
+				t.Errorf("ran %d times", asked)
+			}
+			if tc.paused {
+				call(t, mux, "POST", "/api/ai/tasks/"+taskID+"/run", nil, 409)
+				turnOn(t, mux)
+				if task := seen(t, mux); task.Paused != "" || task.Next.IsZero() {
+					t.Errorf("does not go on after the owner agreed: %+v", task)
+				}
+			}
+		})
+	}
+}
+
 func TestATaskChangesOnlyItsTarget(t *testing.T) {
 	// The folder and the note Journal are two things.
-	addAll := map[string]string{"Journal/One.md": "one", "Journal.md": "about", "Journalism/Two.md": "two", "Today.md": "Mine.\n"}
+	addAll := map[string]string{"Journal/One.md": "one", "Journal/Old/Project.md": "Mine.", "Journal.md": "about", "Journalism/Two.md": "two", "Today.md": "Mine.\n"}
 	for writes, tc := range map[string]struct {
 		refused []string
 		allowed string
@@ -242,6 +310,11 @@ func TestATaskChangesOnlyItsTarget(t *testing.T) {
 			`write_note {"id":"Journal.md","text":"x"}`,
 			`attach_file {"id":"Today.md","fileId":"Main.md"}`,
 		}, `create_note {"path":"Journal/2026/New.md","text":"new"}`, map[string]string{"Journal/2026/New.md": "new"}},
+		// The next run would follow it.
+		"Journal/Old": {[]string{
+			`create_note {"path":"Journal/Old/2026/📓 project.md","text":"x"}`,
+			`write_note {"id":"Journal/Old/Project.md","text":"x"}`,
+		}, `create_note {"path":"Journal/Old/Projects.md","text":"new"}`, map[string]string{"Journal/Old/Projects.md": "new"}},
 	} {
 		t.Run(writes, func(t *testing.T) {
 			always := []string{
@@ -786,6 +859,7 @@ func TestTasksThatCannotRun(t *testing.T) {
 		"---\nschedule: sometimes\nwrites: Today.md\n---\nGo.":                            "can't read this schedule",
 		"---\nschedule: every day at 8:00\nwrites: Prompts/Other.md\n---\nGo.":            "can't write to saved prompts",
 		"---\nschedule: every day at 8:00\nwrites: prompts\n---\nGo.":                     "can't write to saved prompts",
+		"---\nschedule: every day at 8:00\nwrites: Trips/Project.md\n---\nGo.":            "can't write to a project note",
 		"---\nschedule: every day at 8:00\nwrites: ../Today.md\n---\nGo.":                 "not a path",
 		"---\nschedule: every day at 8:00\nwrites: /\n---\nGo.":                           "which note or folder",
 		"---\nschedule: every day at 8:00\nwrites: main.md\n---\nGo.":                     "Write Main.md",

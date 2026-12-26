@@ -1145,10 +1145,14 @@ export interface Task {
  */
 export const TaskPauseChanged = 'changed'
 /**
+ * Someone else changed a project note that it follows.
+ */
+export const TaskPauseProject = 'project'
+/**
  * It failed several times in a row.
  */
 export const TaskPauseFailed = 'failed'
-export type TaskPause = typeof TaskPauseChanged | typeof TaskPauseFailed
+export type TaskPause = typeof TaskPauseChanged | typeof TaskPauseProject | typeof TaskPauseFailed
 /**
  * TaskResult is how the last run of a task went.
  */

@@ -43,7 +43,7 @@ A project note that is in no folder counts everywhere, also in [chats without a 
 
 - **See what it used.** The list behind [**Worked for …**](chat.md#see-what-it-did) names the project notes that an answer goes by.
 - **Changes count at once.** The next message has the new text. The assistant changes a project note only when you ask, for example: “Add this to the decisions.”
-- **[Scheduled tasks](scheduled-tasks.md)** know the projects around the note or folder that they write to.
+- **[Scheduled tasks](scheduled-tasks.md)** know the projects around the note or folder that they write to. They never change a project note, and [pause](scheduled-tasks.md#when-it-pauses) when an agent or another program did.
 - **[Agents](../agents/connect.md)** that you connect know what a project note is and read it by themselves, if they may read its folder.
 - **Keep it short.** Each message has all of these notes. A long one is cut after 8 KB, about 1,300 words, and the assistant opens the rest when it needs it.
 - **Take care whom you let write there.** The assistant follows a project note like your own words, also when another program or an agent changed it.

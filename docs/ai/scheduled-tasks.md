@@ -55,7 +55,7 @@ To delete a task, move its note to the trash. If you restore it, turn it on agai
 
 ## What a run can change
 
-A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or write to your saved prompts. The limit is in Folio itself, not only in what the assistant is told.
+A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or write to your saved prompts or [project notes](projects.md). The limit is in Folio itself, not only in what the assistant is told.
 
 A run saves its changes at its end. If it fails before that, your notes stay as they are. What you write at the same time stays too: Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).
 
@@ -70,6 +70,8 @@ Open the note, choose **Version history** and go back to the version before the 
 **You decide what runs.** The switch is not in the note but on your server, so a file that you import, a Git sync or an [agent](../agents/connect.md) can't turn a task on. Only you can, and the assistant when you ask for a task in the chat.
 
 If something else changes the prompt, its schedule, what it writes to or its servers, the task pauses. That can be an agent, Git or another program, and also the assistant when it doesn't [work without asking](#ask-for-one). Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.
+
+The same goes for the [project notes](projects.md) around the note or folder that it writes to, because a run follows them too. Only what the assistant changes there for you doesn't pause it, unless it has to ask first.
 
 A task also pauses after it failed three times in a row. A dot at the clock in the sidebar tells you, and the task shows the reason.
 

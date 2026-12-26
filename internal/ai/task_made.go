@@ -55,10 +55,16 @@ func (s *Service) stillAgreed(id string) bool {
 	if err != nil {
 		return false
 	}
-	if t, ok := templates.TaskIn(doc.Path, doc.Text); ok && t.Terms() == a.Terms {
+	t, ok := templates.TaskIn(doc.Path, doc.Text)
+	if ok {
+		if own, err := s.ownProjects(t, s.projectsOf(t), a.Projects); err != nil || !own {
+			return false
+		}
+	}
+	if ok && t.Terms() == a.Terms {
 		return true
 	}
-	own, err := s.ownerChanged(doc, a.Revision)
+	own, err := s.ownerChanged(id, a.Revision)
 	return err == nil && own
 }
 

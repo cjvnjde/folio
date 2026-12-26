@@ -101,6 +101,9 @@ it('says why a task waits, and goes on when the owner agrees', async () => {
   await changed.press('Continue')
   expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [])
 
+  const project = await strip(tasksOf(task({ on: true, paused: 'project' })))
+  expect(project.host.querySelector('.task-warning')!.textContent).toMatch(/changed a project note/)
+
   const last = { at: new Date().toISOString(), text: 'The model is gone.', failed: true }
   const failed = await strip(tasksOf(task({ on: true, paused: 'failed', last })))
   expect(failed.host.querySelector('.task-warning')!.textContent).toBe(

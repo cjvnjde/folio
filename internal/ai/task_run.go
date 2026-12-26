@@ -149,9 +149,9 @@ func (s *Service) runDue() (err error) {
 		if err != nil {
 			continue // The app says what is wrong.
 		}
-		if ok, err := s.agreed(t, doc, &a); err != nil {
+		if pause, err := s.agreed(t, doc, &a); err != nil {
 			return err
-		} else if !ok {
+		} else if pause != "" {
 			continue
 		}
 		if a.Handled.After(now) {
@@ -187,9 +187,9 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 	if !a.On || a.Paused != "" {
 		return errOff
 	}
-	if ok, err := s.agreed(t, doc, &a); err != nil {
+	if pause, err := s.agreed(t, doc, &a); err != nil {
 		return errTasks
-	} else if !ok {
+	} else if pause != "" {
 		return errOther
 	}
 	p, err := s.planFor(t)

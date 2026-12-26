@@ -844,6 +844,8 @@ type TaskPause string
 const (
 	// Someone other than the owner changed what they had agreed to.
 	TaskPauseChanged TaskPause = "changed"
+	// Someone else changed a project note that it follows.
+	TaskPauseProject TaskPause = "project"
 	// It failed several times in a row.
 	TaskPauseFailed TaskPause = "failed"
 )

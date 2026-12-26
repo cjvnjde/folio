@@ -24,7 +24,8 @@ func (t target) holds(name string) bool {
 	if t.page {
 		return name == t.path
 	}
-	return name != t.path && tools.Inside(t.path, name)
+	// The next run would follow what it writes into a project note.
+	return name != t.path && tools.Inside(t.path, name) && !templates.IsProject(name)
 }
 
 // limited are the changes of a scheduled run. Like those of a message they are
@@ -38,7 +39,7 @@ type limited struct {
 func (l limited) refusal() error {
 	what := "the page " + l.target.path
 	if !l.target.page {
-		what = "what is in the folder " + l.target.path
+		what = "what is in the folder " + l.target.path + ", but no project notes"
 	}
 	return problem("out_of_scope", "This task can only change "+what+". Do the rest of the instruction, and say what is not done.")
 }
