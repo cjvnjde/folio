@@ -85,6 +85,13 @@ function valueOf(number: string, point: Point) {
   return rest.length ? NaN : Number(number.replace(between, '.'))
 }
 
+/**
+ * How many digits after the point are enough for numbers up to this one: six, not counting the
+ * zeros that all of them start with.
+ */
+export const mostDigits = (largest: number) =>
+  Math.min(20, 6 + (largest > 0 && largest < 0.1 ? Math.ceil(-Math.log10(largest)) - 1 : 0))
+
 /** Reads the texts of a column as numbers, or gives nothing if most are something else. */
 export function readNumbers(texts: string[]): Numbers | undefined {
   const parts = texts.map((text) => written.exec(text.replace(spaces, ''))?.groups)
@@ -100,18 +107,23 @@ export function readNumbers(texts: string[]): Numbers | undefined {
     }
   const point = pointOf(found.map(({ number }) => number))
   let digits = 0
+  let largest = 0
   const values = parts.map((part) => {
     if (!part) return null
     const value = valueOf(part.number, point) * (part.size ? sizes[part.size] : 1)
     if (!Number.isFinite(value)) return null
-    digits = Math.max(digits, /\.(\d+)$/.exec(String(value))?.[1].length ?? 0)
+    // Very small numbers have an exponent, such as 1.5e-7.
+    const [, after = '', exponent = 0] = /(?:\.(\d+))?(?:e-(\d+))?$/.exec(String(value))!
+    digits = Math.max(digits, after.length + Number(exponent))
+    largest = Math.max(largest, value)
     return /[-−]/.test(part.sign + part.inner) ? -value : value
   })
   const common = (side: 'before' | 'after') => {
     const all = new Set(found.map((part) => part[side] ?? ''))
     return all.size === 1 ? [...all][0] : ''
   }
-  return { values, before: common('before'), after: common('after'), digits: Math.min(digits, 6) }
+  digits = Math.min(digits, mostDigits(largest))
+  return { values, before: common('before'), after: common('after'), digits }
 }
 
 const lastTable = new WeakMap<TableCells, Column[]>()

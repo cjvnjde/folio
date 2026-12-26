@@ -1,5 +1,5 @@
 import type { EChartsOption } from 'echarts'
-import { slicesOf, type ChartData, type Series, type Slice } from './chartData'
+import { mostDigits, slicesOf, type ChartData, type Series, type Slice } from './chartData'
 import type { ChartSettings } from './chartSettings'
 
 // What ECharts draws for a chart. The colors are the ones of the theme, so that a chart
@@ -169,7 +169,7 @@ export function chartOption(settings: ChartSettings, data: ChartData, page: Page
   )
   const tick = new Intl.NumberFormat(undefined, {
     notation: most < 10_000 ? 'standard' : 'compact',
-    maximumFractionDigits: most < 1 ? 6 : 2,
+    maximumFractionDigits: most < 1 ? mostDigits(most) : 2,
   })
   const slot = (page.width - 60) / labels.length
 

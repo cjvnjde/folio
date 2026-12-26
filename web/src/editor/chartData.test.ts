@@ -44,6 +44,15 @@ describe('readNumbers', () => {
     expect(values('2.5', '3,5')).toEqual([2.5, 3.5])
   })
 
+  it('keeps numbers that are very small', () => {
+    const small = '|Dose\nA|0.00000015\nB|0.0000003'
+    const { series } = data('type: bar', small)
+    expect(series[0].values).toEqual([1.5e-7, 3e-7])
+    expect(series[0].format(1.5e-7)).toBe((1.5e-7).toLocaleString(undefined, { maximumFractionDigits: 8 }))
+    expect(readNumbers(['0.8466666666666667', '12'])?.digits).toBe(6)
+    expect(readNumbers(['1.1k', '2k', '2.25k'])?.digits).toBe(0)
+  })
+
   it('takes nothing else for a number', () => {
     for (const text of ['2027-07-01', '10:30', '3 of 5', '1/2', '3–5', '12 Main Street', 'Q1', 'Spring', ''])
       expect(values(text), text).toBeUndefined()

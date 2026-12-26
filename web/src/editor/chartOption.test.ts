@@ -31,6 +31,7 @@ describe('chartOption', () => {
     expect(draw('type: line', months).axis.formatter(-1500)).toBe('-€1,500')
     expect(draw('type: line', [['May', '40,000 km', '']]).axis.formatter(20000)).toBe('20K km')
     expect(draw('type: line', [['May', '0.004', '']]).axis.formatter(0.0025)).toBe('0.0025')
+    expect(draw('type: line', [['May', '0.0000004', '']]).axis.formatter(2e-7)).toBe('0.0000002')
   })
 
   it('makes only the outer end of a bar round, also in a stack', () => {
