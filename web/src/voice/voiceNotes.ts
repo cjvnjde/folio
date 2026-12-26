@@ -48,6 +48,9 @@ export class VoiceNotes implements Meter {
   // Where the recorder is now, as long as its note is open.
   private follow?: () => Place
   private showRecorder?: () => void
+  private opened!: () => void
+  /** Until then nobody can tell where a note is, or whether it is still there. */
+  private readonly filesKnown = new Promise<void>((resolve) => (this.opened = resolve))
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -68,6 +71,7 @@ export class VoiceNotes implements Meter {
     this.around = around
     this.takes ??= new Takes(around.session)
     this.jobs.update(around)
+    if (!around.vault.loading) this.opened()
   }
 
   start = () => {
@@ -298,6 +302,7 @@ export class VoiceNotes implements Meter {
   // What broke off the last time becomes a recording like any other.
   private async recover() {
     await this.jobs.load()
+    await this.filesKnown
     const left = await this.takes.left()
     let saved = 0
     for (const take of left) {

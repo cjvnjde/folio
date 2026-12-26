@@ -400,6 +400,23 @@ it('saves what a page left behind that broke off', async () => {
   expect(second.snapshot().recording).toBeUndefined()
 })
 
+it('saves what broke off beside its note, also when the files of the vault take a while to open', async () => {
+  const here = world()
+  const first = here.open()
+  await record(first, 'before the crash')
+  vi.stubGlobal('navigator', { onLine: true })
+  const files = here.vault.entries.map((entry) => ({ ...entry, path: `Folder/${entry.path}` }))
+  Object.assign(here.vault, { entries: [], loading: true })
+  const second = here.open()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(here.vault.upload).not.toHaveBeenCalled()
+  Object.assign(here.vault, { entries: files, loading: false })
+  here.update(second)
+  await until(() => expect(here.vault.upload).toHaveBeenCalledWith(expect.any(File), 'Folder/assets'))
+  await until(() => expect(here.told).toHaveLength(1))
+  expect(here.told[0].message).toBe('A recording that broke off is saved in its note.')
+})
+
 it('keeps the sound when it can’t be saved, and tries again', async () => {
   const here = world()
   const voice = here.open()
