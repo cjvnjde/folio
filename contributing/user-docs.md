@@ -73,8 +73,9 @@ Look at each new picture before you commit it, in light and dark.
 | --- | --- |
 | [shots.mjs](../scripts/screenshots/shots.mjs) | One function for each picture: what to click and what part to show |
 | [vault.mjs](../scripts/screenshots/vault.mjs) | The sample notes, which [the demo](#the-demo) has too |
-| [provider.mjs](../scripts/screenshots/provider.mjs) | The answers of the sample AI |
+| [provider.mjs](../scripts/screenshots/provider.mjs), [tracker.mjs](../scripts/screenshots/tracker.mjs) | The answers of the sample AI, and an MCP server for it |
 | [app.mjs](../scripts/screenshots/app.mjs) | Folio with this vault and this AI |
+| [take.mjs](../scripts/screenshots/take.mjs) | Takes each picture, in light and dark |
 | [rig.mjs](../scripts/screenshots/rig.mjs), [window/](../scripts/screenshots/window/) | The mouse, the keyboard and the window |
 
 The pictures of a phone, `phone-*.webp`, and the social preview in `site/public/preview.png` are made by hand. Those of the phone show the sample notes in the iPhone simulator, in dark mode and 780 pixels wide.

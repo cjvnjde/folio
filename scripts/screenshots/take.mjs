@@ -2,7 +2,7 @@
 // with a sample vault. See contributing/user-docs.md.
 //
 //   ./scripts/screenshots/run.sh             all of them
-//   ./scripts/screenshots/run.sh tables tags  only these
+//   ./scripts/screenshots/run.sh table tags  only these
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
