@@ -80,6 +80,7 @@ describe('a link from the selected text', () => {
     ['a **b [c‸](x.md) d** e‸', 'a [**b c d** e](https://a.org)'],
     ['one‸‸', 'one[https://a.org](https://a.org)'],
     ['at https://b‸‸.org now', 'at https://a.org now'],
+    ['a [‸b‸](x.md "Two words")', 'a [b](https://a.org "Two words")'],
     ['at <https://b‸.‸org> now', 'at <https://a.org> now'],
   ])('ends with its block and crosses no marks in %j', async (before, after) => {
     const editor = await link(before, 'a.org')

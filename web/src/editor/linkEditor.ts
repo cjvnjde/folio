@@ -88,6 +88,10 @@ function labelled(state: EditorState, { from, to }: Span, links: Link[]) {
   return { from, to, label: label + state.sliceDoc(pos, to) }
 }
 
+// The title in quotes behind an address, with the space in front of it.
+const titleOf = (state: EditorState, { end, to }: Link) =>
+  /[ \t]+(?:"[^"]*"|'[^']*')(?=[ \t]*\)$)/.exec(state.sliceDoc(end, to))?.[0] ?? ''
+
 /** Asks where the selected texts lead, or the one that is a link already. Each gets a link of its own. */
 export function linkTools(state: EditorState, links: Links, selected: Span[]): LinkTooltip {
   const { head } = state.selection.main
@@ -99,6 +103,7 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
   const end = texts.at(-1)!.to
   // An address that stands in the text shows itself, so its words change with it.
   const plain = !!link && state.sliceDoc(link.from, link.from + 1) !== '['
+  const title = link ? titleOf(state, link) : ''
   return {
     pos: Math.min(head, end),
     marked: texts.filter(({ from, to }) => from < to),
@@ -141,13 +146,15 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
           const target = address(typed)
           if (plain && /^https?:\/\/[^\s<>]*[\w/]$/i.test(target))
             return finish(() => (link.start === link.from ? target : `<${target}>`))
-          finish((label) => `[${(!plain && label) || target}](${linkAddress(target)})`)
+          finish((label) => `[${(!plain && label) || target}](${linkAddress(target)}${title})`)
         },
         onChoose(file) {
           const { doc, entries } = vault()
           if (link?.wiki) return finish(wikiLink(wikiTarget(file, doc.path, entries)))
           const target = relative(doc.path, file.path)
-          finish((label) => (label && !plain ? `[${label}](${target})` : noteLink(doc.path, file.path)))
+          finish((label) =>
+            label && !plain ? `[${label}](${target}${title})` : noteLink(doc.path, file.path),
+          )
         },
         onRemove: link && link.start !== link.from ? () => finish((label) => label) : undefined,
         onClose: () => finish(),
