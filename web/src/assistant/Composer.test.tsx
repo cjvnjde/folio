@@ -175,7 +175,7 @@ it('shows another version of a message in the same place, and keeps the focus on
 it('goes back to the prompt when a question is answered again', async () => {
   const { host, input, press, again } = await versions()
   const button = [...host.querySelectorAll<HTMLElement>('[aria-label="Try again"]')].at(-1)!
-  button.focus()
+  await act(async () => button.focus())
   await press('Try again')
   expect(again).toHaveBeenCalled()
   expect(document.activeElement).toBe(input.current)

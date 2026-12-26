@@ -189,6 +189,7 @@ export class Changes {
   thread = async (thread: Thread, editMessageId?: string, deleteThread?: boolean) => {
     const { copy, note } = this
     const id = thread.documentId
+    if (!deleteThread && note.reattach(thread)) this.changed()
     const original = await note.read(id)
     await copy.order(async () => {
       await note.persist()

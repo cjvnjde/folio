@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Operation } from '../api'
+import type { Operation, Thread } from '../api'
 import { namespace, Repository } from './storage'
 import { deferred, FakeEvents, FakeServer, freeze, session } from './testing'
 import { Client } from './client'
@@ -487,6 +487,32 @@ it('keeps the last words when the page breaks', async () => {
   client.stop()
   const next = await writing(server, 'A.md')
   expect(next.snapshot().doc?.text).toBe('one more')
+})
+
+it('keeps a comment at its passage while an edit and its new place are stored', async () => {
+  const server = new FakeServer(session('comment'), { 'A.md': 'hello world' })
+  const client = await writing(server, 'A.md')
+  const place = { from: 0, to: 5, quote: 'hello' }
+  const thread: Thread = {
+    ...place,
+    id: 't',
+    documentId: 'A.md',
+    baseRevision: 1,
+    visible: 'hello',
+    prefix: '',
+    suffix: ' world',
+    status: 'open',
+    messages: [{ id: 'm', author: 'user', text: 'Shorter', at: '2026-01-02T09:00:00Z' }],
+    updatedAt: '2026-01-02T09:00:00Z',
+  }
+  await client.snapshot().thread(thread)
+  const shown = () => client.snapshot().doc!.threads
+  client.snapshot().edit('A.md', 'hi world')
+  expect(shown()).toMatchObject([{ status: 'detached' }])
+  const moved = client.snapshot().thread({ ...thread, to: 2, quote: 'hi' })
+  // Nothing was stored yet.
+  expect(shown()).toMatchObject([{ status: 'open', from: 0, to: 2, quote: 'hi' }])
+  await moved
 })
 
 it('offers the same actions all the time', async () => {

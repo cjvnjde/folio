@@ -150,6 +150,19 @@ export class OpenNote {
     this.view = { ...this.view, threads: withThread(this.view.threads, visible, change) }
   }
 
+  /**
+   * Shows a comment at its new passage before that is stored. An edit that changed the
+   * passage took it away just now, and without this its mark would blink.
+   */
+  reattach(thread: Thread) {
+    const { view } = this
+    if (view?.id !== thread.documentId || thread.status !== 'open') return false
+    const lost = view.threads.some(({ id, status }) => id === thread.id && status === 'detached')
+    if (!lost || view.text.slice(thread.from, thread.to) !== thread.quote) return false
+    this.annotate(thread, view.text, {})
+    return true
+  }
+
   /** Follows the note to its new place after it or a folder around it moved. */
   relocate() {
     const entry = this.copy.entries.find((e) => e.id === this.view?.id)

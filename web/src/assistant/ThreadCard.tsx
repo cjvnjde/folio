@@ -85,7 +85,7 @@ export function ThreadCard({
   const error = page.errors[key]
   const missed = enabled ? page.missed[key] : undefined
   // The assistant changes the note first and then attaches the comment to the new text.
-  const attached = !!aiPending || (thread.status !== 'detached' && matches(doc.text, thread))
+  const attached = !!pending || (thread.status !== 'detached' && matches(doc.text, thread))
   const last = messages.at(-1)
   const caption = threadCaption(thread)
   const preview = useMemo(() => threadPreview(thread, needle), [thread, needle])

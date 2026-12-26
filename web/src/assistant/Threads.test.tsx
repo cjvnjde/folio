@@ -138,6 +138,30 @@ it('shows an answer once, with its author from the start', async () => {
   expect(log.textContent.split('A greeting.')).toHaveLength(2)
 })
 
+it('keeps the field for a reply while an answer changes the passage', async () => {
+  const { doc, options, book } = workspace()
+  const thread = { id: 't', from: 0, to: 5, quote: 'hello', status: 'open', messages: [sent] }
+  const panel = (text: string, change: object) => (
+    <Panel
+      {...{ book, options, select: vi.fn() }}
+      doc={{ ...doc, text, threads: [{ ...thread, ...change } as unknown as Thread] }}
+      active="t"
+    />
+  )
+  const { host, update } = await render(panel('hello world', {}))
+  const field = host.querySelector('textarea')!
+  field.focus()
+  const pending = { user: sent, ai: true, controller: new AbortController(), threadId: 't' }
+  await act(async () => book.set(doc.id, { pending }))
+  await update(panel('hi world', { status: 'detached' }))
+  expect(host.textContent).not.toContain('Unattached')
+  await update(panel('hi world', { to: 2, quote: 'hi' }))
+  await act(async () => book.set(doc.id, { pending: undefined }))
+  expect(document.activeElement).toBe(field)
+  await update(panel('bye world', { to: 2, quote: 'hi', status: 'detached' }))
+  expect(host.textContent).toContain('Unattached')
+})
+
 it('takes a comment by voice, and keeps it open for that', async () => {
   const { doc, options, book } = workspace()
   options.session.ai.voiceModel = 'speech'
