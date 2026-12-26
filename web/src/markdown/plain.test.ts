@@ -28,6 +28,7 @@ describe('plain text', () => {
       '[[Trips/Lake.md#Boats]], [[#Next steps]] and ![[assets/lake.png|300]]',
       'Lake#Boats, Next steps and lake.png',
     ],
+    ['| Map |\n| --- |\n| ![[lake.png\\|300]] |', 'Map\nlake.png'],
     ['```js\nconst a = b ** c\n```\nand `x_y_z`', 'const a = b ** c\nand x_y_z'],
     ['<details><summary>More</summary>\n\nInside ==this==[^1]\n\n</details>', 'More\nInside this'],
     ['[] Call\n[x] Pay\n\n- [] Pack', '☐ Call\n☑ Pay\n☐ Pack'],

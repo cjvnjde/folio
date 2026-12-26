@@ -33,6 +33,8 @@ export function plainText(source: string) {
       else if (name === 'Wiki' || name === 'WikiEmbed') {
         const [target, label] = value.slice(name === 'Wiki' ? 2 : 3, -2).split('|')
         const file = target
+          // In a table, the bar in front of the label is escaped.
+          .replace(/\\$/, '')
           .split('/')
           .at(-1)!
           .replace(/\.md(?=#|$)/i, '')
