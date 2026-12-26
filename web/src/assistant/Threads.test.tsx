@@ -81,6 +81,19 @@ it('keeps an empty comment when another window is used, not when the comment is 
   expect(select).toHaveBeenCalledWith(null)
 })
 
+it('says why a comment has to wait', async () => {
+  const { doc, options, book } = workspace()
+  const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+  book.input(doc.id, id, 'Why this greeting?')
+  const { button } = await render(<Panel {...{ book, doc, options, select: vi.fn() }} active={id} />)
+  expect(button('Post comment').disabled).toBe(false)
+  const user = { id: 'q', author: 'user' as const, text: 'Hi', at: '' }
+  await act(async () => {
+    book.set(doc.id, { pending: { user, ai: true, controller: new AbortController(), conversationId: 'a' } })
+  })
+  expect(button('The assistant still works on this note').disabled).toBe(true)
+})
+
 it('takes a comment by voice, and keeps it open for that', async () => {
   const { doc, options, book } = workspace()
   options.session.ai.voiceModel = 'speech'

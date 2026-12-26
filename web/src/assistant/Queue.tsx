@@ -10,6 +10,7 @@ import type { AssistantProps, Surface } from './types'
 function held(message: Waiting, { pending }: PageState, { session }: AssistantProps) {
   if (!pending) return
   if (!pending.ai || pending.threadId) return 'It waits for the comment'
+  if (pending.conversationId !== message.conversationId) return 'It waits for the answer in another chat'
   // The assistant only gets to change what the message pointed to when it was sent.
   if (pending.user.passages?.length || passageMentions(message.text, message.passages).length)
     return 'It waits for the answer because of a selection'

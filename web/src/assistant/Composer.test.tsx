@@ -67,7 +67,7 @@ async function waiting() {
   const { doc, options, book } = workspace()
   const message = (author: 'user' | 'ai', text: string) => ({ id: author, author, text, at: '' })
   const messages = [message('user', 'Why?'), message('ai', 'Because.')]
-  book.set(doc.id, { conversationId: 'c', conversations: [{ id: 'c', messages }], unread: true })
+  book.set(doc.id, { conversationId: 'c', conversations: [{ id: 'c', messages }], unread: ['c'] })
   const input = createRef<HTMLElement>()
   function Chat() {
     const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
@@ -92,7 +92,7 @@ it('shows that an answer waits, and opens it with a click on the title', async (
   await act(async () => void dot()!.dispatchEvent(press))
   expect(host.textContent).toContain('Because.')
   expect(document.activeElement).toBe(input.current)
-  expect(unread()).toBe(false)
+  expect(unread()).toEqual([])
   expect(dot()).toBeNull()
 })
 
@@ -100,7 +100,7 @@ it('opens an answer that waits as soon as the chat has the focus', async () => {
   const { host, input, unread } = await waiting()
   await act(async () => input.current!.focus())
   expect(host.textContent).toContain('Because.')
-  expect(unread()).toBe(false)
+  expect(unread()).toEqual([])
 })
 
 it('closes when the focus moves to the note', async () => {

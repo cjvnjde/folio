@@ -33,6 +33,12 @@ it.each(['user', 'ai'] as const)('opens the heading a link of the %s points at',
   expect(addresses(host)).toEqual(['/n/plan#goals', '/n/plan', '/n/page#risks', null])
 })
 
+it('makes links of the ones that an answer writes as notes do', async () => {
+  const host = await show('ai', 'See [[Plan]], [[Plan#goals|the "goals"]] and [[Gone]], not `[[Plan]]`.')
+  expect(addresses(host)).toEqual(['/n/plan', '/n/plan#goals', null])
+  expect(host.querySelector('p')!.textContent).toBe('See Plan, the "goals" and Gone, not [[Plan]].')
+})
+
 it('never runs or loads what an answer brings along', async () => {
   const host = await show(
     'ai',
@@ -152,7 +158,7 @@ it('lists what a helper did inside of its own line', async () => {
   const [first, second] = host.querySelectorAll('.ai-did > ul > li')
   expect(first.querySelector('summary')!.textContent.trim()).toBe('Sent a helper for “papers”')
   expect([...first.querySelectorAll('li')].map((li) => li.textContent.trim())).toEqual(['Read'])
-  expect(second.textContent).toBe('Asked the advanced model Failed')
+  expect(second.textContent.replace(/\s+/g, ' ')).toBe('Asked the advanced model Failed')
 })
 
 it('shows the plan while the assistant works, and later in the list', async () => {
@@ -265,11 +271,11 @@ it('tells in one line what an answer is based on, and all of it after a click', 
   expect(list.querySelector('summary')!.textContent.trim()).toBe('Worked for 48 s')
   expect([...list.querySelectorAll('li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim())).toEqual([
     'Searched the web for “slow films” 8 results',
-    'Read bfi.org.uk10 great slow films',
+    'Read bfi.org.uk 10 great slow films',
     'Read Seen.md',
     'Created Gone.md',
-    'Used create_issue of Tracker{"title":"A"}',
-    'Used create_issue of TrackerNot allowed{"title":"A"}',
+    'Used create_issue of Tracker {"title":"A"}',
+    'Used create_issue of Tracker Not allowed{"title":"A"}',
   ])
   expect(addresses(list)).toEqual(['https://www.bfi.org.uk/lists/1', '/n/seen'])
 })

@@ -6,11 +6,12 @@ import type { MemoryLine } from './MemoryField'
 
 // What became of lines of memory since this page loaded them: what they say now, or
 // no text for one that is gone. So the settings and every chat show the same.
-const changed = new Map<string, MemoryLine>()
+const changed = new Map<string, MemoryLine & { since: number }>()
 const watchers = new Set<() => void>()
 
-function note(id: string, line: MemoryLine) {
-  changed.set(id, line)
+function note(id: string, line: MemoryLine, at?: number) {
+  if (at !== undefined && at <= (changed.get(id)?.since ?? 0)) return
+  changed.set(id, { ...line, since: at ?? Date.now() })
   for (const tell of watchers) tell()
 }
 
@@ -39,9 +40,10 @@ export async function forgetLine(
   })
 }
 
-/** Notes what an answer saved and forgot. */
-export function noteRemembered(lines: Remembered[] = []) {
-  for (const { id, text, details, forgotten } of lines) note(id, forgotten ? { text: '' } : { text, details })
+/** Notes what an answer saved and forgot, and when. An old answer changes nothing in what came later. */
+export function noteRemembered(lines: Remembered[] = [], at?: string) {
+  for (const { id, text, details, forgotten } of lines)
+    note(id, forgotten ? { text: '' } : { text, details }, at ? Date.parse(at) : undefined)
 }
 
 /** What a line says now. It has no text when it is gone. */

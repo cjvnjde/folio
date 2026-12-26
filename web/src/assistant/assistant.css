@@ -181,6 +181,9 @@
 .ai-models .ai-menu-trigger:nth-of-type(2) {
   flex-shrink: 0;
 }
+.ai-provider {
+  flex-shrink: 1000;
+}
 @container chat-header (max-width: 460px) {
   .ai-provider {
     display: none;
@@ -1140,8 +1143,9 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   color: var(--fg);
   font-weight: 500;
 }
+/* Moves to the next line as a whole. */
 .ai-did small {
-  margin-left: 6px;
+  display: inline-block;
 }
 .ai-did code {
   display: block;
@@ -1361,6 +1365,12 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 }
 .ai-markdown a:hover {
   text-decoration: underline;
+}
+/* As in a note: a link to one that isn't there. */
+.ai-markdown a:not([href]) {
+  color: var(--muted);
+  text-decoration: underline dashed color-mix(in srgb, var(--muted) 60%, transparent);
+  text-underline-offset: 0.17em;
 }
 .ai-markdown .ai-source {
   display: inline-block;

@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify'
-import { Marked, Renderer, type Tokens } from 'marked'
+import { Marked, Renderer, type TokenizerAndRendererExtension, type Tokens } from 'marked'
 import type { Entry, Passage } from '../api'
 import { blockTools, copyButton } from '../editor/blockTools'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
@@ -32,10 +32,24 @@ function sanitize(html: string, tags: string[] = [], attributes: string[] = []):
 const literal = (value: string) =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
+// Links as notes write them. A model that has read notes writes them too.
+const wikiMarkup: TokenizerAndRendererExtension = {
+  name: 'wiki',
+  level: 'inline',
+  start: (src) => src.search(/!?\[\[/),
+  tokenizer(src) {
+    const match = !this.lexer.state.inLink && /^!?\[\[([^[\]\n|]+)(?:\|([^[\]\n]*))?\]\]/.exec(src)
+    if (match) return { type: 'wiki', raw: match[0], target: match[1], text: match[2] || match[1] }
+  },
+  renderer: ({ target, text }) =>
+    `<a data-wiki data-note="${literal(target).replaceAll('"', '&quot;')}">${literal(text)}</a>`,
+}
+
 // Partial replies are display-only. Never fetch images, follow links or
 // instantiate an interactive preview while a tool call can still replace text.
 const partialMarkdown = new Marked({
   gfm: true,
+  extensions: [wikiMarkup],
   renderer: {
     html: () => '',
     image: ({ text }) => literal(text),
@@ -54,7 +68,7 @@ export function renderPartial(text: string): Content {
   }
 }
 
-const answerMarkdown = new Marked({ gfm: true, extensions: [tagMarkup] })
+const answerMarkdown = new Marked({ gfm: true, extensions: [tagMarkup, wikiMarkup] })
 
 class AnswerRenderer extends Renderer {
   readonly previews: HTMLIFrameElement[] = []
@@ -88,7 +102,7 @@ export function renderAnswer(
   const content = sanitize(
     answerMarkdown.parse(text, { async: false, renderer }),
     ['a', 'img', 'input'],
-    ['href', 'alt', 'src', 'title', 'type', 'disabled', 'checked', 'data-tag'],
+    ['href', 'alt', 'src', 'title', 'type', 'disabled', 'checked', 'data-tag', 'data-note', 'data-wiki'],
   )
   if (!content) return text
   for (const link of content.querySelectorAll<HTMLAnchorElement>('a[data-tag]')) {
@@ -150,7 +164,7 @@ export function connectFiles(
   for (const link of answer.querySelectorAll<HTMLAnchorElement>('a[data-note], a[href^="/n/"]')) {
     let entry: Entry | undefined
     if (link.dataset.note) {
-      const matches = resolve(link.dataset.note, false, path, entries)
+      const matches = resolve(link.dataset.note, 'wiki' in link.dataset, path, entries)
       if (matches.length === 1) {
         entry = matches[0]
         link.href = fileAddress(entry, link.dataset.note)

@@ -114,6 +114,8 @@ You don't have to wait for an answer. What you send meanwhile waits above the fi
 | **Edit** | Takes the message back into the field |
 | **Remove** | Drops the message |
 
+The assistant works in one chat of a note at a time. You can open another chat of the same note meanwhile and write there: your message waits until the first answer is done.
+
 **Stop** brings back the message that the assistant was working on. The others wait until you send something.
 
 You can close Folio while messages wait. The server finishes the current answer and then sends them itself. They stay where they are when that answer failed, or when a passage that they quote is no longer in the note.

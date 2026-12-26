@@ -1,5 +1,4 @@
 import {
-  claimChanges,
   reportOutcome,
   type CanvasCall,
   type ChatMessage,
@@ -27,8 +26,8 @@ import type { PromptDraft, Waiting } from './drafts'
 import { drawOn, savedMarks, warmUp } from './images'
 import { modelSettings, unavailable } from './models'
 import { chatOf } from './ownChat'
-import { chatEnd, conversation, type Pending } from './pageState'
-import { claim, follow, run, RunError } from './run'
+import { chatEnd, type Pending } from './pageState'
+import { claim, follow, run, RunError, savedByServer } from './run'
 import type { AssistantProps } from './types'
 import { shownChat } from './versions'
 import { prepareWorkspace } from './workspace'
@@ -105,8 +104,8 @@ const message = (requestId: string, author: 'user' | 'ai', text: string): ChatMe
   at: new Date().toISOString(),
 })
 
-// The passages of a message where their text is now. Only for one that the drafts did
-// not follow: it is sent again, or its note is closed.
+// The passages of a message where their text is now. The drafts follow the open note,
+// but not a message that was on its way, or is sent again, or whose note is closed.
 function moved(text: string, passages?: Passage[]) {
   return passages?.map((passage) => {
     if (matches(text, passage)) return passage
@@ -293,18 +292,18 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   const ai = !comment?.commentOnly && !unavailable(book.props)
   if (!question?.trim() || (prompt && !ai)) return false
 
-  const lane = thread?.id ?? 'page'
   const controller = new AbortController()
   const { signal } = controller
   const text = own ? '' : open && editor.current!.getText()
-  const chat = prompt && conversation(page)
+  const chat = page.conversations.find(({ id }) => id === prompt?.conversationId)
   const last = chat?.messages.at(-1)?.id
   // The assistant gets the chat as it shows.
-  const after = prompt?.after ?? (chat && (shownChat(chat, chatEnd(page)).messages.at(-1)?.id ?? ''))
+  const after = prompt?.after ?? (chat && (shownChat(chat, chatEnd(page, chat.id)).messages.at(-1)?.id ?? ''))
   const requestId = prompt?.id ?? crypto.randomUUID()
   const pending: Pending = {
     ai,
     threadId: thread?.id,
+    conversationId: prompt?.conversationId,
     user: {
       ...message(requestId, 'user', question),
       passages: prompt && quotedPassages(prompt),
@@ -319,10 +318,10 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   const current = book.visiting(id)
   book.set(id, {
     pending,
-    conversationId: prompt?.conversationId ?? page.conversationId,
-    editing: thread ? page.editing : undefined,
+    conversationId: page.conversationId ?? prompt?.conversationId,
+    editing: prompt?.conversationId === page.conversationId ? undefined : page.editing,
   })
-  book.setError(id, lane, '')
+  book.setError(id, discussion, '')
   book.settled(id, discussion)
   book.setMissed(id, discussion)
   // The answer is there, whatever becomes of its changes.
@@ -339,7 +338,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       text: text ?? doc.text,
       model: prompt,
       question,
-      passages: prompt?.was || !open ? moved(text ?? doc.text, pending.user.passages) : pending.user.passages,
+      passages: moved(text ?? doc.text, pending.user.passages),
       thread,
       image: comment?.image,
       conversationId: prompt?.conversationId,
@@ -375,7 +374,9 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     // The server keeps the changes, and the answer to a comment, until somebody saves
     // them: this page while it shows the note, or else the server itself.
     const kept = changes || !!thread
-    const saved = kept ? await claim(requestId, current() ? { by: crypto.randomUUID() } : {}) : undefined
+    const saved = kept
+      ? await claim(requestId, current() ? { by: crypto.randomUUID() } : {}, signal, progress)
+      : undefined
     const mine = !saved || !!saved.taken
     let applied: Applied | undefined
     if (!mine) {
@@ -384,7 +385,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     } else if (changes) applied = await applyAnswer(book, request, result)
     const { user } = pending
     if (applied?.missed) book.setMissed(id, discussion, { text: user.text, passages: user.passages })
-    if (applied?.error) book.setError(id, lane, applied.error)
+    if (applied?.error) book.setError(id, discussion, applied.error)
     const answer: ChatMessage = {
       ...message(
         requestId,
@@ -399,7 +400,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       soFar: result.soFar,
     }
     noteRemembered(result.remembered)
-    const changed = applied && applied.outcome !== 'skipped'
+    const changed = applied?.outcome === 'applied' || applied?.outcome === 'partial'
     if (changed && edits.length) book.addEdits(id, answer.id, edits)
     if (prompt) book.addTurn(id, prompt.conversationId, user, answer)
     // The thread has to tell about an edit that is already in the note, also after a stop.
@@ -408,7 +409,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       try {
         await reportOutcome(requestId, applied?.outcome ?? 'applied', AbortSignal.timeout(5000))
       } catch {
-        if (prompt) book.setError(id, lane, 'Could not confirm the change status in chat history.')
+        if (prompt) book.setError(id, discussion, 'Could not confirm the change status in chat history.')
       }
     }
     // Otherwise the owner looks at it first, before the next message goes out.
@@ -428,19 +429,29 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
         error: error.message,
       })
     } else if (error !== left && (!signal.aborted || book.props.preferences.enabled))
-      book.setError(id, lane, signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error))
+      book.setError(
+        id,
+        discussion,
+        signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error),
+      )
     return false
   } finally {
     if (behind) await book.props.vault.sync().catch(() => {})
-    const unread = thread ? book.get(id).unread : !signal.aborted
     // Nothing that was written may get lost.
     if (failed && prompt && !answered && signal.reason !== left)
       book.back(id, { ...prompt, text: pending.user.text })
     // A chat that was deleted meanwhile must not come back.
-    if (signal.reason !== left) book.set(id, { pending: undefined, unread })
+    if (signal.reason !== left) over(book, id, pending)
     // The chat may have got its name.
     if (behind || (own && signal.reason !== left)) await book.refresh(id)
   }
+}
+
+// A message is not on its way any more. The owner still has to read what came of it,
+// unless they stopped it.
+function over(book: Book, id: string, { conversationId, controller }: Pending) {
+  if (conversationId) book.unread(id, conversationId, !controller.signal.aborted)
+  book.set(id, { pending: undefined })
 }
 
 /**
@@ -451,35 +462,43 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
 export async function adopt(book: Book, id: string, info: RunInfo): Promise<boolean> {
   const { threadId, conversationId, prompt, passages } = info
   const after = info.after && `${info.after}-ai`
-  const lane = threadId ?? 'page'
+  const discussion = (threadId ?? conversationId)!
   const controller = new AbortController()
   const { signal } = controller
   const user = { ...message(info.id, 'user', prompt), at: info.at, passages }
-  const pending: Pending = { ai: true, started: true, threadId, user, controller, after }
+  const chat = threadId ? undefined : conversationId
+  const pending: Pending = {
+    ai: true,
+    started: true,
+    threadId,
+    conversationId: chat,
+    user,
+    controller,
+    after,
+  }
   // What waits goes out after it.
-  book.set(id, {
-    pending,
-    conversationId: threadId ? book.get(id).conversationId : conversationId,
-    paused: false,
-  })
+  book.set(id, { pending, conversationId: book.get(id).conversationId ?? chat, paused: false })
+  book.setError(id, discussion, '')
+  book.goesOn(id, info)
   try {
     const watch = {
       update: reporter(book, id, pending),
       look: (call: CanvasCall) => lookAtCanvas(() => book.props.vault, book.props.dark, call),
     }
-    if (await follow(info.id, signal, watch, true)) await claimChanges(info.id, { watching: true }, signal)
+    if (await follow(info.id, signal, watch, true)) await savedByServer(info.id, signal)
     await book.props.vault.sync().catch(() => {})
     return true
   } catch (error) {
     if (error === left) return false
     if (error instanceof RunError) book.failed(id, { ...info, error: error.message })
-    else book.setError(id, lane, signal.aborted ? 'Stopped.' : errorMessage(error))
+    else book.setError(id, discussion, signal.aborted ? 'Stopped.' : errorMessage(error))
     book.set(id, { paused: true })
-    const { model, reasoningEffort } = book.get(id).drafts.prompt
-    if (!threadId)
+    const { text: written, model, reasoningEffort } = book.get(id).drafts.prompt
+    // It can come from another device. Then it must not wait here among other messages.
+    if (chat && (signal.aborted || (!written && book.get(id).conversationId === chat)))
       book.back(id, {
         id: info.id,
-        conversationId: conversationId!,
+        conversationId: chat,
         text: pending.user.text,
         passages,
         model,
@@ -487,8 +506,7 @@ export async function adopt(book: Book, id: string, info: RunInfo): Promise<bool
       })
     return false
   } finally {
-    const unread = threadId ? book.get(id).unread : !signal.aborted
-    if (signal.reason !== left) book.set(id, { pending: undefined, unread })
+    if (signal.reason !== left) over(book, id, pending)
     if (!signal.aborted) await book.refresh(id)
   }
 }

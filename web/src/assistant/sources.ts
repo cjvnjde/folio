@@ -82,13 +82,22 @@ export function connectSources(answer: HTMLElement, sources?: Source[]) {
   }
 }
 
+/** A path as people read it. A bare % in one is no code. */
+function decoded(path: string) {
+  try {
+    return decodeURI(path)
+  } catch {
+    return path
+  }
+}
+
 export function citedBy(link: HTMLAnchorElement, sources?: Source[]): Cited {
   const { cites = '', quote = '' } = link.dataset
   const source = find(link, sources)
   const check = plain(source?.quote ?? '') === quote ? source?.check : undefined
   const page = source?.page ? `, page ${source.page}` : ''
   if (!URL.canParse(cites) || !web.test(cites)) {
-    const place = source?.title || decodeURI(cites).replace(/\.md(?=#|$)/, '')
+    const place = source?.title || decoded(cites).replace(/\.md(?=#|$)/, '')
     return { quote, check, place: place + page, opens: /\.pdf(#|$)/i.test(cites) ? 'PDF' : 'note' }
   }
   const { hostname } = new URL(cites)

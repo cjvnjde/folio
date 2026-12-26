@@ -86,8 +86,12 @@ export async function run(
   watch?.started?.(started.sent)
   if (!started.sent) return follow(prompt.requestId, signal, watch)
   // It waited, and this page was too late. The server makes its changes, too.
-  if (await follow(prompt.requestId, signal, watch, true))
-    await claimChanges(prompt.requestId, { watching: true }, signal)
+  if (await follow(prompt.requestId, signal, watch, true)) await savedByServer(prompt.requestId, signal)
+}
+
+/** Waits until the server has saved the changes of a run. The answer is there in any case. */
+export async function savedByServer(id: string, signal: AbortSignal) {
+  await claimChanges(id, { watching: true }, signal).catch(() => signal.throwIfAborted())
 }
 
 /** Stops a run that the owner doesn't want any more. */
@@ -116,9 +120,15 @@ export async function follow(
   let message: RunMessage | undefined
   // What shows of the answer, to tell it again when the message changes.
   let shown: Update = { stream: '', progress: '' }
-  const update = (value: Update) => {
-    shown = value
+  const show = (value: Update) => {
     if (!ended) tell?.({ ...value, activity, message })
+  }
+  const update = (value: Update) => show((shown = value))
+  // What shows comes back with the connection, such as a question to the owner.
+  let offline = false
+  function cutOff() {
+    offline = true
+    show({ stream: '', progress: waiting })
   }
   async function answer(call: CanvasCall) {
     const result = await look?.(call).catch((error: unknown) => ({ error: errorMessage(error) }))
@@ -224,6 +234,8 @@ export async function follow(
       stream.onopen = () => {
         window.clearTimeout(lost)
         lost = undefined
+        if (offline) update(shown)
+        offline = false
       }
       stream.onerror = () => {
         // EventSource replays from the last event ID, but gives up when the server
@@ -231,7 +243,7 @@ export async function follow(
         if (stream.readyState === EventSource.CLOSED) {
           close()
           resolve(undefined)
-        } else lost ??= window.setTimeout(() => update({ stream: '', progress: waiting }), patience)
+        } else lost ??= window.setTimeout(cutOff, patience)
       }
     })
 
@@ -251,7 +263,7 @@ export async function follow(
       } catch (error) {
         if (signal.aborted || error instanceof RunError || statusOf(error) === 401) throw error
       }
-      if (wait > patience) update({ stream: '', progress: waiting })
+      if (wait > patience) cutOff()
       await pause(wait, signal)
     }
   } catch (error) {
@@ -267,18 +279,23 @@ const waiting = 'Waiting for the connection…'
 export class RunError extends Error {}
 
 /**
- * Tells the server who saves what came of a run. It asks again when the answer gets
- * lost, because the server may have given the changes to this page.
+ * Tells the server who saves what came of a run. It asks again until an answer comes,
+ * because the server may have given the changes to this page, and then nobody else
+ * saves them.
  */
-export async function claim(id: string, claim: ChangesClaim): Promise<ChangesSaved> {
-  for (let attempt = 1; ; attempt++) {
+export async function claim(
+  id: string,
+  claim: ChangesClaim,
+  signal: AbortSignal,
+  tell?: (value: { progress: string }) => void,
+): Promise<ChangesSaved> {
+  for (let wait = 1000; ; wait = Math.min(wait * 2, longest)) {
     try {
-      return await claimChanges(id, claim, AbortSignal.timeout(5000))
+      return await abortable(claimChanges(id, claim, AbortSignal.timeout(5000)), signal)
     } catch (error) {
-      if (statusOf(error)) throw error
-      if (attempt === 3)
-        throw new Error('The connection was lost. The server saves the changes.', { cause: error })
-      await new Promise((resolve) => setTimeout(resolve, attempt * 1000))
+      if (signal.aborted || statusOf(error)) throw error
+      if (wait > 1000) tell?.({ progress: waiting })
+      await pause(wait, signal)
     }
   }
 }

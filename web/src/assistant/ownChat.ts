@@ -1,5 +1,5 @@
 import { titleOf } from '../chats/title'
-import { chatPending, conversation, type PageState } from './pageState'
+import { allChats, type PageState } from './pageState'
 
 /**
  * A chat without a note is a page of its own to the assistant. Its key stands where
@@ -23,6 +23,6 @@ export const pageOf = ({
 
 /** What a chat is called: its name, or else how it starts. Nothing before the first message. */
 export function chatTitle(page: PageState) {
-  const chat = conversation(page)
-  return chat?.title || titleOf(chat?.messages[0]?.text ?? chatPending(page)?.user.text)
+  const chat = allChats(page).find(({ id }) => id === page.conversationId)
+  return chat?.title || titleOf(chat?.messages[0]?.text)
 }

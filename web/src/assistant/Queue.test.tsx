@@ -9,7 +9,10 @@ import { render } from './testingDom'
 
 const passage: Passage = { id: 1, from: 0, to: 5, quote: 'hello' }
 
-async function queue(texts: string[], pending?: { text?: string; threadId?: string }) {
+async function queue(
+  texts: string[],
+  pending?: { text?: string; threadId?: string; conversationId?: string },
+) {
   const { options, book, doc } = workspace(note('hello world'))
   options.session.ai.servers = [{ name: 'Tracker', host: 'tracker.example' }] as ServerInfo[]
   const list = texts.map((text) => ({ id: text, conversationId: 'c', text, passages: [passage] }))
@@ -17,7 +20,14 @@ async function queue(texts: string[], pending?: { text?: string; threadId?: stri
   book.set(doc.id, { drafts: { ...book.get(doc.id).drafts, queue: waits } })
   const user = { id: 'r-user', author: 'user' as const, text: pending?.text ?? 'One', at: '' }
   const controller = new AbortController()
-  const running: Pending = { ai: true, threadId: pending?.threadId, user, controller }
+  const conversationId = pending?.threadId ? undefined : 'c'
+  const running: Pending = {
+    ai: true,
+    threadId: pending?.threadId,
+    conversationId: pending?.conversationId ?? conversationId,
+    user,
+    controller,
+  }
   book.set(doc.id, { conversationId: 'c', pending: pending && running })
   const sendNow = vi.spyOn(book, 'sendNow').mockResolvedValue()
   const input = createRef<HTMLElement>()
@@ -66,6 +76,8 @@ it('says why a message has to wait for the answer', async () => {
   expect(same.button(0, 'Send now').disabled).toBe(false)
   const comment = await queue(['Two'], { threadId: 't' })
   expect(comment.button(0, 'Send now').title).toBe('It waits for the comment')
+  const away = await queue(['Two'], { conversationId: 'other' })
+  expect(away.button(0, 'Send now').title).toBe('It waits for the answer in another chat')
   const idle = await queue(['Shorten @selection:1'])
   expect(idle.button(0, 'Send now').disabled).toBe(false)
 })

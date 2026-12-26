@@ -18,7 +18,7 @@ import { ChatTitle } from './ChatTitle'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
 import { chatTitle } from './ownChat'
-import { chatPending, conversation } from './pageState'
+import { allChats, chatPending, conversation } from './pageState'
 import type { Surface } from './types'
 
 function ChatImage({ file }: { file: File }) {
@@ -101,7 +101,6 @@ export function ChatHeader(props: Props) {
           }}
         >
           <Menu.Item
-            disabled={!!pending}
             onClick={() => {
               book.selectChat(id)
               expand(false)
@@ -109,21 +108,19 @@ export function ChatHeader(props: Props) {
           >
             <MessageSquarePlus size={16} /> New chat
           </Menu.Item>
-          {pending && <Menu.Item onClick={() => expand(true)}>Current chat</Menu.Item>}
-          {page.conversations.map((item) => {
+          {allChats(page).map((item) => {
             const own = page.icons[item.id]
             return (
               <Menu.Item
                 key={item.id}
-                disabled={!!pending}
                 onClick={() => {
-                  if (chat !== item) book.selectChat(id, item.id)
+                  if (item.id !== page.conversationId) book.selectChat(id, item.id)
                   expand(true)
                 }}
               >
                 {own instanceof File ? <ChatImage file={own} /> : own}
                 <span>{item.title || titleOf(item.messages[0]?.text)}</span>
-                {chat === item && <Check className="ml-auto" size={15} />}
+                {item.id === page.conversationId && <Check className="ml-auto" size={15} />}
               </Menu.Item>
             )
           })}

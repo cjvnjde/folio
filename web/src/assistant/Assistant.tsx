@@ -20,7 +20,7 @@ import { Composer } from './Composer'
 import { sameRange } from './context'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { keyOf } from './ownChat'
-import { chatPending } from './pageState'
+import { chatPending, isUnread } from './pageState'
 import { PassageToolbar } from './PassageToolbar'
 import { Threads } from './Threads'
 import { OwnChatView } from './OwnChatView'
@@ -71,7 +71,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (pendingRange.current) insertPassage.current?.(pendingRange.current)
     pendingRange.current = null
     // An answer is there to be read first.
-    if (page.unread) focusWithoutKeyboard(input.current)
+    if (isUnread(page)) focusWithoutKeyboard(input.current)
     else input.current?.focus({ preventScroll: true })
   })
   const hidden = options.minimized || !!own
@@ -309,7 +309,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         {chatPending(page) ? (
           <span role="status" aria-label="Working" />
         ) : (
-          page.unread && <span className="ai-unread" role="status" aria-label="New answer" />
+          isUnread(page) && <span className="ai-unread" role="status" aria-label="New answer" />
         )}
       </button>
     ) : (

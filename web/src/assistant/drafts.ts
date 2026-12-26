@@ -10,6 +10,8 @@ export interface PromptDraft {
   // Only choices that differ from the workspace's defaults.
   model?: string
   reasoningEffort?: string
+  /** The run that it comes back from without an answer. That can still go on. */
+  failed?: string
 }
 
 /** A message that waits for the answer before it. */

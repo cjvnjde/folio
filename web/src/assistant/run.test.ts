@@ -204,3 +204,17 @@ it('leaves a failed run on the server, so that it can go on', async () => {
   await expect(done).rejects.toThrow('Too long.')
   expect(stopRun).not.toHaveBeenCalled()
 })
+
+it('shows a question again once the connection is back', async () => {
+  const { send, last, streams } = await started()
+  vi.useFakeTimers()
+  send({ ask: { id: 'c1', server: 'Tracker', tool: 'create_issue', arguments: '{}' } })
+  const [stream] = streams
+  Object.assign(stream, { readyState: EventSource.CONNECTING })
+  stream.onerror!(new Event('error'))
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(last()).toMatchObject({ progress: 'Waiting for the connection…' })
+  stream.onopen!(new Event('open'))
+  vi.useRealTimers()
+  expect(last()).toMatchObject({ progress: '', question: { id: 'c1' } })
+})

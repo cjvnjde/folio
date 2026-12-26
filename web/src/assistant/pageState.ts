@@ -7,8 +7,10 @@ import type { ChatEnd } from './versions'
 export interface Pending {
   user: ChatMessage
   controller: AbortController
-  /** Set for a comment. The page's chat has none. */
+  /** Set for a comment. */
   threadId?: string
+  /** Set for a message in a chat, which is not always the open one. */
+  conversationId?: string
   /** Whether the assistant answers it. */
   ai: boolean
   /** The messages that waited and that it is made of, itself first. */
@@ -47,11 +49,11 @@ export interface PageState {
   pending?: Pending
   /** Messages that wait stay where they are: one before them failed or was stopped. */
   paused?: boolean
-  /** The chat got an answer, or failed to, while its conversation was closed. */
-  unread?: boolean
+  /** The chats that got an answer, or failed to, while they were closed. */
+  unread: string[]
   /** Runs that can go on after an error. */
   failed: RunInfo[]
-  /** By thread, or "page" for the chat. */
+  /** By thread or conversation. */
   errors: Record<string, string>
   /** What answers changed in the note, in chats and comments. */
   edits: AnswerEdits
@@ -65,6 +67,7 @@ export const emptyPage: PageState = {
   ends: {},
   unfolded: {},
   icons: {},
+  unread: [],
   failed: [],
   errors: {},
   edits: {},
@@ -84,19 +87,37 @@ export function failure({ failed, conversationId }: PageState, threadId?: string
 /** The chat or the thread that a run belongs to. */
 export const talk = (run: RunInfo) => run.threadId ?? run.conversationId
 
-/** The messages that wait in the open chat. */
-export function waiting({ drafts, conversationId, pending }: PageState) {
+/** The messages that wait in a chat, or else in the open one. */
+export function waiting({ drafts, conversationId, pending }: PageState, chat = conversationId) {
   return drafts.queue.filter(
-    (message) => message.conversationId === conversationId && !pending?.joined?.includes(message.id),
+    (message) => message.conversationId === chat && !pending?.joined?.includes(message.id),
   )
 }
 
-/** Which version of the open chat shows. While a message is on its way, that ends before it. */
-export function chatEnd(page: PageState): ChatEnd {
-  return { after: chatPending(page)?.after, question: page.ends[page.conversationId ?? ''] }
+/** The messages that go out next: those that follow in the same chat, and then those of the open one. */
+export function following(page: PageState, chat = page.pending?.conversationId) {
+  const same = chat ? waiting(page, chat) : []
+  return same.length ? same : waiting(page)
 }
 
-/** The message on its way in the page's chat, not one of a comment. */
-export function chatPending({ pending }: PageState) {
-  return pending?.threadId ? undefined : pending
+/** Which version of a chat shows. While a message is on its way there, that ends before it. */
+export function chatEnd(page: PageState, chat = page.conversationId): ChatEnd {
+  return { after: chatPending(page, chat)?.after, question: page.ends[chat ?? ''] }
 }
+
+/** The message on its way in a chat, or else in the open one. */
+export function chatPending({ pending, conversationId }: PageState, chat = conversationId) {
+  return pending?.conversationId && pending.conversationId === chat ? pending : undefined
+}
+
+/** All chats, also those whose first answer is on its way or failed. */
+export function allChats({ conversations, pending, failed }: PageState): Conversation[] {
+  const begun: Conversation[] = failed.flatMap(({ id, conversationId, prompt, at }) =>
+    conversationId ? [{ id: conversationId, messages: [{ id, author: 'user', text: prompt, at }] }] : [],
+  )
+  if (pending?.conversationId) begun.unshift({ id: pending.conversationId, messages: [pending.user] })
+  return [...begun.filter(({ id }) => !conversations.some((chat) => chat.id === id)), ...conversations]
+}
+
+/** Whether the open chat has something new to read. */
+export const isUnread = ({ unread, conversationId = '' }: PageState) => unread.includes(conversationId)

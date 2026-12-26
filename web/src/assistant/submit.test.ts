@@ -16,7 +16,7 @@ import {
 import { drawOn } from './images'
 import { left } from '../lib/left'
 import { follow, run, RunError } from './run'
-import { chatEnd, waiting } from './pageState'
+import { chatEnd, waiting, type PageState } from './pageState'
 import { file, note, workspace } from './testing'
 import { shownChat } from './versions'
 
@@ -46,6 +46,8 @@ beforeEach(() => {
   vi.mocked(claimChanges).mockClear()
   vi.mocked(reportOutcome).mockClear()
 })
+
+const chatError = ({ errors, conversationId }: PageState) => errors[conversationId!]
 
 const capitalize = {
   done: true,
@@ -241,7 +243,7 @@ describe('a run that is still going', () => {
     })
     await book.send(doc.id)
     expect(editor.apply).toHaveBeenCalledOnce()
-    expect(book.get(doc.id).errors.page).toBe('')
+    expect(chatError(book.get(doc.id))).toBe('')
   })
 
   it('leaves its changes to the server when the page was left, even after coming back to it', async () => {
@@ -259,8 +261,8 @@ describe('a run that is still going', () => {
     expect(editor.apply).not.toHaveBeenCalled()
     expect(vault.sync).toHaveBeenCalled()
     expect(reportOutcome).not.toHaveBeenCalled()
-    const { errors, conversations, edits } = book.get(doc.id)
-    expect(errors.page).toBe('')
+    const { conversations, edits } = book.get(doc.id)
+    expect(chatError(book.get(doc.id))).toBe('')
     expect(conversations[0].messages[1].text).toBe('Done.')
     expect(Object.values(edits)).toEqual([capitalize.edits])
   })
@@ -272,11 +274,11 @@ describe('a run that is still going', () => {
     vi.mocked(run).mockResolvedValue(capitalize)
     vi.mocked(claimChanges).mockResolvedValueOnce({ outcome: 'skipped', error: 'Page.md is gone.' })
     await book.send(doc.id)
-    expect(book.get(doc.id).errors.page).toBe('Page.md is gone.')
+    expect(chatError(book.get(doc.id))).toBe('Page.md is gone.')
     expect(book.get(doc.id).conversations[0].messages[1].text).toBe('Changes skipped. Nothing was applied.')
   })
 
-  it('makes no change when nobody can say who has it', async () => {
+  it('waits until somebody can say who makes them', async () => {
     vi.useFakeTimers()
     const { book, doc, editor } = workspace()
     await book.open(doc.id)
@@ -284,15 +286,28 @@ describe('a run that is still going', () => {
     vi.mocked(run).mockResolvedValue(capitalize)
     vi.mocked(claimChanges).mockRejectedValue(new TypeError('Offline.'))
     const sent = book.send(doc.id)
-    await vi.advanceTimersByTimeAsync(5000)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(editor.apply).not.toHaveBeenCalled()
+    expect(book.get(doc.id).pending!.progress).toBe('Waiting for the connection…')
+    // The server gave them to this page the first time, and that answer got lost.
+    vi.mocked(claimChanges).mockReset().mockResolvedValue({ taken: true })
+    await vi.advanceTimersByTimeAsync(15_000)
     await sent
     vi.useRealTimers()
-    const names = vi.mocked(claimChanges).mock.calls.map(([, { by }]) => by)
-    expect(names).toHaveLength(3)
-    expect(new Set(names).size).toBe(1)
-    expect(editor.apply).not.toHaveBeenCalled()
-    expect(book.get(doc.id).errors.page).toBe('The connection was lost. The server saves the changes.')
-    vi.mocked(claimChanges).mockReset().mockResolvedValue({ taken: true })
+    expect(editor.apply).toHaveBeenCalledOnce()
+    expect(chatError(book.get(doc.id))).toBe('')
+  })
+
+  it('do not show as made while the server could not save them', async () => {
+    const { book, doc } = workspace()
+    await book.open(doc.id)
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    vi.mocked(run).mockResolvedValue(capitalize)
+    const error = 'Page.md could not be saved.'
+    vi.mocked(claimChanges).mockResolvedValueOnce({ outcome: 'pending', error } as never)
+    await book.send(doc.id)
+    expect(chatError(book.get(doc.id))).toBe(error)
+    expect(book.get(doc.id).edits).toEqual({})
   })
 
   it('comes with the history when it ended while the page was cut off', async () => {
@@ -304,11 +319,8 @@ describe('a run that is still going', () => {
     await book.send(doc.id)
     expect(vault.sync).toHaveBeenCalled()
     expect(getConversations).toHaveBeenCalledOnce()
-    expect(book.get(doc.id)).toMatchObject({
-      pending: undefined,
-      errors: { page: '' },
-      drafts: { prompt: { text: '' } },
-    })
+    expect(book.get(doc.id)).toMatchObject({ pending: undefined, drafts: { prompt: { text: '' } } })
+    expect(chatError(book.get(doc.id))).toBe('')
   })
 
   it('goes on without a page that is closed', async () => {
@@ -389,7 +401,7 @@ describe('a run that this page did not start', () => {
     book.prompt(doc.id, { text: 'Capitalize it' })
     vi.mocked(continueRun).mockRejectedValueOnce(new Error('Offline.'))
     await book.goOn(doc.id, failed)
-    expect(book.get(doc.id)).toMatchObject({ failed: [failed], errors: { page: 'Offline.' } })
+    expect(book.get(doc.id)).toMatchObject({ failed: [failed], errors: { c: 'Offline.' } })
 
     vi.mocked(getRuns).mockResolvedValue([])
     vi.mocked(follow).mockResolvedValueOnce(capitalize)
@@ -398,7 +410,7 @@ describe('a run that this page did not start', () => {
     expect(vi.mocked(follow).mock.lastCall![0]).toBe('r')
     expect(book.get(doc.id)).toMatchObject({
       failed: [],
-      errors: { page: '' },
+      errors: { c: '' },
       drafts: { prompt: { text: '' } },
     })
   })
@@ -439,7 +451,8 @@ describe('Stop', () => {
     await vi.waitFor(() => expect(vault.sync).toHaveBeenCalled())
     book.get(doc.id).pending!.controller.abort()
     await sent
-    expect(book.get(doc.id)).toMatchObject({ pending: undefined, errors: { page: 'Stopped.' } })
+    expect(book.get(doc.id).pending).toBeUndefined()
+    expect(chatError(book.get(doc.id))).toBe('Stopped.')
     expect(run).not.toHaveBeenCalled()
   })
 
@@ -457,7 +470,7 @@ describe('Stop', () => {
     await vi.waitFor(() => expect(vault.sync).toHaveBeenCalled())
     book.get(doc.id).pending!.controller.abort()
     await sent
-    expect(book.get(doc.id).errors.page).toBe('Stopped.')
+    expect(chatError(book.get(doc.id))).toBe('Stopped.')
     expect(book.get(doc.id).conversations[0].messages.at(-1)!.text).toBe(
       'Changes skipped. Nothing was applied.',
     )
@@ -485,30 +498,30 @@ it('leaves an answer unread until the chat shows it, and also a failure', async 
   await book.open(doc.id)
   const unread = () => book.get(doc.id).unread
   const ask = async () => {
-    book.set(doc.id, { unread: false })
+    book.set(doc.id, { unread: [] })
     book.prompt(doc.id, { text: 'What is this?' })
     await book.send(doc.id)
   }
   vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'A greeting.' })
   await ask()
-  expect(unread()).toBe(true)
+  expect(unread()).toEqual([book.get(doc.id).conversationId])
   vi.mocked(run).mockRejectedValueOnce(new Error('No answer.'))
   await ask()
-  expect(unread()).toBe(true)
+  expect(unread()).toEqual([book.get(doc.id).conversationId])
   // Whoever stops the assistant knows.
   vi.mocked(run).mockImplementationOnce(async () => {
     book.get(doc.id).pending!.controller.abort()
     throw new Error('Aborted.')
   })
   await ask()
-  expect(unread()).toBe(false)
+  expect(unread()).toEqual([])
   // The reply to a comment is not in the chat.
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
   book.input(doc.id, id, 'What is this?')
   vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'A greeting.' })
   await book.comment(doc.id, { thread: book.get(doc.id).drafts.comments[0] })
   expect(vault.doc.threads[0].messages).toHaveLength(2)
-  expect(unread()).toBe(false)
+  expect(unread()).toEqual([])
 })
 
 it('sends the servers a message mentions, and keeps with the answer what they were asked', async () => {
@@ -579,10 +592,8 @@ describe('a message that is sent again', () => {
       after: '',
       passages: [{ id: 1, from: 4, to: 9, quote: 'hello' }],
     })
-    expect(book.get(doc.id)).toMatchObject({
-      errors: { page: 'No answer.' },
-      editing: { id: messages[0].id, text },
-    })
+    expect(chatError(book.get(doc.id))).toBe('No answer.')
+    expect(book.get(doc.id).editing).toEqual({ id: messages[0].id, text })
     expect(texts()).toEqual(['One', 'One!', 'Two', 'Two!'])
   })
 })
@@ -679,7 +690,7 @@ describe('messages that wait', () => {
     write('Two')
     book.prompt(doc.id, { text: 'Half a sent' })
     fail()
-    await vi.waitFor(() => expect(book.get(doc.id).errors.page).toBe('No answer.'))
+    await vi.waitFor(() => expect(chatError(book.get(doc.id))).toBe('No answer.'))
     expect(texts()).toEqual(['One', 'Two'])
     // Changing one puts what is in the field in its place.
     book.change(doc.id, waiting(book.get(doc.id))[0])

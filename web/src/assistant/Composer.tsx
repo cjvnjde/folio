@@ -10,7 +10,7 @@ import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { unavailable } from './models'
-import { chatEnd, chatPending, conversation, failure } from './pageState'
+import { chatEnd, chatPending, conversation, failure, isUnread } from './pageState'
 import { Prompt } from './Prompt'
 import { OwnChatHeader } from './OwnChatHeader'
 import type { Surface } from './types'
@@ -56,12 +56,13 @@ export function Composer(props: Props) {
   const failed = page.conversationId ? failure(page) : undefined
   const missed = page.conversationId ? page.missed[page.conversationId] : undefined
   const hasDraft = !!page.drafts.prompt.text
-  const { unread } = page
+  const error = page.errors[page.conversationId ?? '']
+  const unread = isUnread(page)
   // An answer to read, or a question of the assistant.
   const news = unread || !!pending?.question
   useLayoutEffect(() => {
-    if (open && unread) book.set(id, { unread: false })
-  }, [book, id, open, unread])
+    if (open && unread) book.unread(id, page.conversationId!, false)
+  }, [book, id, open, unread, page.conversationId])
   useLayoutEffect(() => {
     if (docked) return
     const element = root.current!
@@ -217,7 +218,7 @@ export function Composer(props: Props) {
       )}
       {open && (
         <div className="ai-log" ref={log}>
-          {docked && !chat && !pending && !page.loading && !failed && !page.errors.page && (
+          {docked && !chat && !pending && !page.loading && !failed && !error && (
             <div className="ai-chat-empty">
               <MessageCircle size={24} />
               <strong>{own ? 'New chat' : 'Chat about this note'}</strong>
@@ -253,9 +254,7 @@ export function Composer(props: Props) {
               }}
             />
           )}
-          {!pending && (
-            <Failure failed={failed} error={page.errors.page} goOn={(run) => void book.goOn(doc.id, run)} />
-          )}
+          {!pending && <Failure {...{ failed, error }} goOn={(run) => void book.goOn(doc.id, run)} />}
         </div>
       )}
       <Prompt {...props} root={root} focused={focused} writing={writing} resize={resize} onMenu={setMenu} />

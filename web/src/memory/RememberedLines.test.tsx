@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { deleteMemory, putMemory } from '../api'
 import { render } from '../assistant/testingDom'
 import { notify } from '../ui/Toasts'
+import { forgetLine, noteRemembered, saveLine } from './lines'
 import { RememberedLines } from './RememberedLines'
 
 vi.mock('../api', async (original) => ({
@@ -54,4 +55,21 @@ it('changes and forgets a line in every chat that shows it', async () => {
   await act(async () => undo!())
   expect(putMemory).toHaveBeenLastCalledWith('tea', { text: 'Likes coffee', details: '' })
   expect(lines()).toEqual(['Remembered: Likes coffee', 'Forgot: Has a car', 'Remembered: Likes coffee'])
+})
+
+it('lets no old answer change what came later', async () => {
+  const at = (minute: number) => new Date(2026, 0, 1, 12, minute).toISOString()
+  // Changes can come within the same millisecond.
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(at(5)))
+  const old = { id: 'pet', text: 'Has a cat' }
+  const { host } = await render(<RememberedLines lines={[old]} onError={vi.fn()} />)
+  const text = () => host.querySelector('li')?.textContent
+  await act(() => saveLine('pet', { text: 'Has a dog' }))
+  await act(async () => noteRemembered([old], at(1)))
+  expect(text()).toBe('Remembered: Has a dog')
+  await act(() => forgetLine('pet', { text: 'Has a dog' }))
+  await act(async () => noteRemembered([old], at(1)))
+  expect(text()).toBeUndefined()
+  await act(async () => noteRemembered([{ ...old, text: 'Has two cats' }], at(9)))
+  expect(text()).toBe('Remembered: Has two cats')
 })

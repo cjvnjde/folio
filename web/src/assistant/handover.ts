@@ -5,7 +5,7 @@ import { contextFiles, fits, quotedPassages, sharedBy } from './context'
 import { joinWaiting, type Waiting } from './drafts'
 import { modelSettings } from './models'
 import { chatOf } from './ownChat'
-import { conversation, waiting, chatEnd, type PageState } from './pageState'
+import { chatEnd, following, type PageState } from './pageState'
 import type { AssistantProps } from './types'
 import { shownChat } from './versions'
 
@@ -30,8 +30,8 @@ export function together({ vault, session }: AssistantProps, id: string, [messag
  * there to do it once the answer before them has come.
  */
 export class Handover {
-  // By page, the last run that the server was told about, and what it keeps for it.
-  private told = new Map<string, { run?: string; message: string }>()
+  // By page, the last run that the server was told about with its chat, and what it keeps for it.
+  private told = new Map<string, { run?: string; chat?: string; message: string }>()
   private telling = new Set<string>()
   constructor(private book: Book) {}
 
@@ -47,7 +47,7 @@ export class Handover {
     for (;;) {
       const change = this.change(id)
       if (!change) break
-      const { run, request, message } = change
+      const { run, chat, request, message } = change
       try {
         await (request ? keepNext(run, { ...request, now: dayjs().format() }) : dropNext(run))
       } catch (error) {
@@ -57,17 +57,20 @@ export class Handover {
         }
         // The answer is there already, and this page sends the message itself.
       }
-      this.told.set(id, { run, message })
+      this.told.set(id, { run, chat, message })
     }
     this.telling.delete(id)
   }
 
-  private change(id: string): { run: string; request?: NextMessage; message: string } | undefined {
+  private change(
+    id: string,
+  ): { run: string; chat?: string; request?: NextMessage; message: string } | undefined {
     if (!this.book.isMounted) return
     const page = this.book.get(id)
     const { pending, paused } = page
     const told = this.told.get(id)
-    const list = waiting(page)
+    const chat = pending ? pending.conversationId : told?.chat
+    const list = following(page, chat)
     if (!pending) {
       // Something went wrong, and the owner looks at it first. Or nothing waits any more.
       const over = told?.run && told.message && (paused || !list.length)
@@ -81,22 +84,24 @@ export class Handover {
     const request = list.length && !(pending.threadId && paused) ? this.request(id, page, list) : undefined
     const message = request ? JSON.stringify(request) : ''
     if (message === (this.told.get(id)?.message ?? '')) return
-    return { run, request, message }
+    return { run, chat, request, message }
   }
 
   private request(id: string, page: PageState, list: Waiting[]): NextMessage {
     const { props } = this.book
     const { vault, session, dark } = props
     const { message, joined } = together(props, id, list)
-    const chat = conversation(page)
-    // A comment changes nothing in the chat, which can show an older version.
-    const end = page.pending?.threadId && chat && (shownChat(chat, chatEnd(page)).messages.at(-1)?.id ?? '')
-    const after = end === chat?.messages.at(-1)?.id ? undefined : end
+    const { conversationId } = message
+    const chat = page.conversations.find(({ id }) => id === conversationId)
+    // An answer somewhere else changes nothing in this chat, which can show an older version.
+    const elsewhere = page.pending?.conversationId !== conversationId
+    const end = elsewhere && chat && (shownChat(chat, chatEnd(page, chat.id)).messages.at(-1)?.id ?? '')
+    const after = !end || end === chat?.messages.at(-1)?.id ? undefined : end
     return {
       requestId: message.id,
       joined,
       documentId: chatOf(id) ? undefined : id,
-      conversationId: message.conversationId,
+      conversationId,
       ...modelSettings(props, message),
       prompt: message.text,
       theme: dark ? 'dark' : 'light',

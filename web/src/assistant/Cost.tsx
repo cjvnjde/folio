@@ -28,7 +28,12 @@ export function Cost({ models, soFar }: { models: ModelCost[]; soFar?: ChatCost 
         <div key={model.role + model.model} title={details(model)}>
           <dt>
             {nameOf(model.model)}
-            {helps[model.role] && <small> {helps[model.role]}</small>}
+            {helps[model.role] && (
+              <>
+                {' '}
+                <small>{helps[model.role]}</small>
+              </>
+            )}
           </dt>
           <dd>
             {model.cost === undefined ? 'Price unknown' : money({ cost: model.cost, exact: model.exact })}

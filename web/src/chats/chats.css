@@ -36,8 +36,11 @@
 .chat-bar .ai-header > .chat-name {
   max-width: 420px;
 }
-/* An open menu puts more elements beside the title. */
+/* As over a note, the name gives way to the model until little of it is left. */
 .chat-bar .ai-models {
+  flex: none;
+  max-width: calc(100% - 70px);
+  /* An open menu puts more elements beside the title. */
   margin-left: auto;
 }
 .chat-bar .ai-title {

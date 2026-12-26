@@ -20,12 +20,13 @@ import { iconFile } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
 import { anchor, type SourceRange } from '../markdown/passages'
+import { noteRemembered } from '../memory/lines'
 import { sameRange } from './context'
 import { followText, joinDrafts, readDrafts, type Drafts, type PromptDraft, type Waiting } from './drafts'
 import { titleOf } from '../chats/title'
 import { Handover, together } from './handover'
 import { chatOf, pageOf } from './ownChat'
-import { emptyPage, talk, waiting, type PageState } from './pageState'
+import { emptyPage, following, talk, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { adopt, submit, type Comment, type Prompt } from './submit'
 import { notePrivates, type NotePrivate } from '../sync/storage'
@@ -49,6 +50,8 @@ export class Book {
   // The text each page's drafts refer to.
   private texts = new Map<string, string>()
   private shown = ''
+  // Pages whose open chat stays as it is. Until then, it is the one where something happens.
+  private chosen = new Set<string>()
   private visit = 0
   private mounted = true
   private history?: AbortController
@@ -174,6 +177,8 @@ export class Book {
       const page = this.get(id)
       if (signal.aborted || page.pending || page.conversations !== start.conversations) return
       this.set(id, { historyError: '', edits: { ...edits, ...page.edits } })
+      for (const { remembered, at } of conversations.flatMap(({ messages }) => messages))
+        noteRemembered(remembered, at)
       this.show(id, conversations)
       this.persist('chat', id, conversations)
       await this.resume(id, signal)
@@ -187,6 +192,9 @@ export class Book {
     const known = this.get(id).failed
     const failed = known.filter((run) => runs.some((other) => other.id === run.id && other.error))
     if (failed.length < known.length) this.set(id, { failed })
+    const show = ({ conversationId }: RunInfo) => {
+      if (!this.chosen.has(id)) this.set(id, { conversationId })
+    }
     for (const info of runs) {
       if (signal.aborted || pageOf(info) !== id) continue
       if (info.newPicture) {
@@ -197,7 +205,10 @@ export class Book {
       // The page was closed before it knew that the server has this message.
       this.unqueue(id, info.id, ...(info.joined ?? []))
       if (!info.error) {
-        void adopt(this, id, info).then((answered) => (answered ? this.go(id) : undefined))
+        if (!info.threadId) show(info)
+        void adopt(this, id, info).then((answered) =>
+          answered ? this.go(id, info.conversationId) : undefined,
+        )
         continue
       }
       const page = this.get(id)
@@ -207,9 +218,11 @@ export class Book {
       const old = page.conversations.some((chat) => chat.messages.some((message) => later(message.at)))
       // It is the last that happened here, so the owner should see it first.
       if (info.threadId || old) continue
-      this.set(id, { conversationId: info.conversationId })
-      if (!page.drafts.prompt.text) this.prompt(id, { text: info.prompt, passages: info.passages })
+      show(info)
+      if (!page.drafts.prompt.text && this.get(id).conversationId === info.conversationId)
+        this.prompt(id, { text: info.prompt, passages: info.passages, failed: info.id })
     }
+    this.chosen.add(id)
   }
   /** Tells why a picture did not come into the note, once. */
   private unpainted({ id, prompt, error }: RunInfo) {
@@ -229,20 +242,25 @@ export class Book {
   /** Lets a run that failed go on from where it was. */
   async goOn(id: string, info: RunInfo) {
     if (this.get(id).pending) return
-    const lane = info.threadId ?? 'page'
+    const discussion = talk(info)!
     try {
       await continueRun(info.id)
     } catch (error) {
-      if (statusOf(error) === 404) this.settled(id, talk(info)!)
-      this.setError(id, lane, errorMessage(error))
+      if (statusOf(error) === 404) this.settled(id, discussion)
+      this.setError(id, discussion, errorMessage(error))
       return
     }
-    this.settled(id, talk(info)!)
-    this.setError(id, lane, '')
-    // The message came back into the field when it failed.
-    const { prompt } = this.get(id).drafts
-    if (!info.threadId && prompt.text === info.prompt) this.prompt(id, { text: '', passages: undefined })
-    if (await adopt(this, id, info)) await this.go(id)
+    this.settled(id, discussion)
+    if (await adopt(this, id, info)) await this.go(id, info.conversationId)
+  }
+  /** Removes a message that came back without an answer, because its run goes on. */
+  goesOn(id: string, { id: run, prompt: text }: RunInfo) {
+    const { prompt, queue } = this.get(id).drafts
+    const rest = queue.filter(({ failed }) => failed !== run)
+    if (rest.length < queue.length) this.drafts(id, { queue: rest })
+    // What the owner changed in it is a new message.
+    if (prompt.failed === run && prompt.text === text)
+      this.prompt(id, { text: '', passages: undefined, failed: undefined })
   }
   private show(id: string, conversations: Conversation[]) {
     const { conversationId = chatOf(id) ?? conversations[0]?.id } = this.get(id)
@@ -315,8 +333,10 @@ export class Book {
 
   /** Opens another chat, or a new one. The unsent prompt belongs to the page and stays. */
   selectChat(id: string, conversationId: string = crypto.randomUUID()) {
+    const { conversationId: before } = this.get(id)
+    this.chosen.add(id)
     this.set(id, { conversationId, editing: undefined })
-    this.setError(id, 'page', '')
+    if (before && before !== conversationId) this.setError(id, before, '')
   }
   /** Shows the version of a chat that ends with this question, or its newest one. */
   showVersion(id: string, conversationId: string, end?: string) {
@@ -371,20 +391,41 @@ export class Book {
       for (const name of notePrivates) this.persist(name, id, undefined)
       return this.changed()
     }
-    if (page.pending && !page.pending.threadId && page.conversationId === conversationId) {
+    if (page.pending?.conversationId === conversationId) {
       page.pending.controller.abort(left)
       this.set(id, { pending: undefined })
     }
-    const conversations = page.conversations.filter((chat) => chat.id !== conversationId)
+    const others = (chats: Conversation[]) => chats.filter((chat) => chat.id !== conversationId)
     if (page.conversationId === conversationId) this.selectChat(id)
-    this.set(id, { conversations })
-    this.persist('chat', id, conversations)
+    this.unread(id, conversationId, false)
+    this.set(id, {
+      conversations: others(page.conversations),
+      failed: page.failed.filter((run) => talk(run) !== conversationId),
+    })
+    if (page.historyLoaded) return this.persist('chat', id, others(page.conversations))
+    // The note was not open yet. The device can know more chats of it.
+    const { session } = this.props
+    if (session.trusted)
+      void readPrivate(session, 'chat', id).then(
+        (stored) => stored && this.persist('chat', id, others(stored)),
+        () => {},
+      )
   }
-  /** The chats where the owner has something to read or to answer, without that of the open note. */
+  /** The chats where the owner has something to read or to answer, without the one that a note shows. */
   news(open = '') {
-    return [...this.pages].flatMap(([key, page]) => {
-      const chat = chatOf(key) ?? (key === open ? undefined : page.conversationId)
-      return chat && (page.unread || page.pending?.question) ? [chat] : []
+    return [...this.pages].flatMap(([key, { unread, pending, conversationId }]) => {
+      const shown = key === open && !chatOf(key) ? conversationId : undefined
+      const asks = pending?.question && pending.conversationId
+      const chats = new Set(asks ? [...unread, asks] : unread)
+      return [...chats].filter((chat) => chat !== shown)
+    })
+  }
+  /** Notes whether the owner still has to read what came in a chat. */
+  unread(id: string, conversationId: string, is: boolean) {
+    const { unread } = this.get(id)
+    if (unread.includes(conversationId) === is) return
+    this.set(id, {
+      unread: is ? [...unread, conversationId] : unread.filter((chat) => chat !== conversationId),
     })
   }
   async chatIcon(id: string, value: string | File) {
@@ -404,7 +445,7 @@ export class Book {
     }
   }
 
-  /** What went wrong in a thread, or for "page" in the chat. Empty when nothing did. */
+  /** What went wrong in a thread or a chat. Empty when nothing did. */
   setError(id: string, key: string, text: string) {
     this.set(id, { errors: { ...this.get(id).errors, [key]: text } })
   }
@@ -421,8 +462,10 @@ export class Book {
   async send(id: string) {
     const { pending, drafts, conversationId = chatOf(id) ?? crypto.randomUUID() } = this.get(id)
     const { prompt, queue, place = queue.length } = drafts
+    const { failed, ...written } = prompt
     const { model, reasoningEffort } = prompt
-    const message = { ...prompt, id: crypto.randomUUID(), conversationId }
+    const message = { ...written, id: crypto.randomUUID(), conversationId }
+    this.chosen.add(id)
     this.set(id, { conversationId })
     this.drafts(id, {
       // The next prompt keeps only explicit choices, so that a chat follows
@@ -431,17 +474,21 @@ export class Book {
       queue: queue.toSpliced(place, 0, message),
       place: undefined,
     })
-    if (!pending) await this.go(id)
+    if (!pending) await this.go(id, conversationId)
     else if (this.get(id).paused) this.set(id, { paused: false })
   }
-  /** Sends all messages that wait as one, and after its answer those that came meanwhile. */
-  private async go(id: string, alone = false) {
+  /**
+   * Sends all messages that wait as one, and after its answer those that came meanwhile.
+   * Those of the given chat go first, because its answer has just come.
+   */
+  private async go(id: string, chat?: string, alone = false) {
     this.set(id, { paused: false })
     for (;;) {
       const page = this.get(id)
-      const list = waiting(page)
+      const list = following(page, chat)
       if (!list.length || page.pending || page.paused) return
       const { message, joined } = together(this.props, id, alone ? list.slice(0, 1) : list)
+      chat = message.conversationId
       alone = false
       if (!(await submit(this, id, { ...message, joined }))) return this.set(id, { paused: true })
     }
@@ -452,7 +499,9 @@ export class Book {
     const { model, reasoningEffort } = drafts.prompt
     const { passages } = was
     const message = { id: crypto.randomUUID(), conversationId: conversationId!, text, passages }
-    if (await submit(this, id, { ...message, model, reasoningEffort, after, was })) await this.go(id)
+    if (await submit(this, id, { ...message, model, reasoningEffort, after, was }))
+      await this.go(id, conversationId)
+    else this.set(id, { paused: true })
   }
   /** Sends the unsent comment on a thread. */
   async comment(id: string, comment: Comment) {
@@ -464,7 +513,7 @@ export class Book {
   /** Sends a message that waits right away, into the running work if there is some. */
   async sendNow(id: string, message: Waiting) {
     const { pending } = this.get(id)
-    if (pending?.ai && !pending.threadId) {
+    if (pending?.ai && pending.conversationId === message.conversationId) {
       try {
         await addToRun(pending.user.id.replace(/-user$/, ''), { id: message.id, prompt: message.text })
         return this.unqueue(id, message.id)
@@ -475,7 +524,7 @@ export class Book {
     }
     this.unqueue(id, message.id)
     this.drafts(id, { queue: [message, ...this.get(id).drafts.queue] })
-    if (!this.get(id).pending) await this.go(id, true)
+    if (!this.get(id).pending) await this.go(id, message.conversationId, true)
   }
   /** Removes messages from those that wait. */
   unqueue(id: string, ...ids: string[]) {
@@ -502,9 +551,10 @@ export class Book {
     }
     const { prompt, queue } = this.get(id).drafts
     const rest = queue.filter((message) => !joined.includes(message.id))
-    // It can go out again only as another one.
-    if (prompt.text)
-      this.drafts(id, { queue: [{ ...draft, id: crypto.randomUUID(), conversationId }, ...rest] })
-    else this.drafts(id, { prompt: draft, queue: rest, place: 0 })
+    const message = { ...draft, failed: sent }
+    // It can go out again only as another one. The field belongs to the open chat.
+    if (prompt.text || conversationId !== this.get(id).conversationId)
+      this.drafts(id, { queue: [{ ...message, id: crypto.randomUUID(), conversationId }, ...rest] })
+    else this.drafts(id, { prompt: message, queue: rest, place: 0 })
   }
 }

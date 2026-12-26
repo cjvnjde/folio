@@ -48,6 +48,9 @@ it('is called by its name, or else how it starts', () => {
   expect(chatTitle(emptyPage)).toBe('')
   expect(chatTitle(page)).toBe('Slow films')
   expect(chatTitle({ ...page, conversations: [{ ...conversation, title: 'Films' }] })).toBe('Films')
+  // Nothing of it is in the history when its first answer failed.
+  const failed = [{ id: 'r', conversationId: 'c', prompt: 'Slow films', at: '', error: 'No' }]
+  expect(chatTitle({ ...page, conversations: [], failed })).toBe('Slow films')
 })
 
 it('sends a message that says nothing about a note', async () => {
@@ -81,7 +84,7 @@ it('changes a note that was opened meanwhile in its editor, so that it can be un
   const patch: Patch = { from: 0, to: 5, quote: 'hello', replacement: 'Hello' }
   expect(editor.apply).toHaveBeenCalledWith('hello world', [patch])
   expect(editOther).not.toHaveBeenCalled()
-  expect(book.get(key).errors.page).toBe('')
+  expect(book.get(key).errors.c).toBe('')
 })
 
 it('goes on in several chats at once, and tells where there is news', async () => {
@@ -102,10 +105,13 @@ it('goes on in several chats at once, and tells where there is news', async () =
 
 it('tells of news in the chat of a note, unless that note is open', () => {
   const { book } = workspace()
-  book.set('note', { conversationId: 'n', unread: true })
+  book.set('note', { conversationId: 'n', unread: ['n'] })
   expect(book.news()).toEqual(['n'])
   expect(book.news('note')).toEqual([])
   expect(book.news('other')).toEqual(['n'])
+  // The open chat of the note is another one.
+  book.set('note', { conversationId: 'm' })
+  expect(book.news('note')).toEqual(['n'])
 })
 
 it('shows an answer that the server still works on', async () => {

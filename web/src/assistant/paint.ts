@@ -28,7 +28,7 @@ export async function paint(
   try {
     const request = { requestId, documentId: doc.id, baseRevision, text, prompt, newPicture }
     const made = await run(request, signal)
-    const mine = made && (await claim(requestId, { by: crypto.randomUUID() })).taken
+    const mine = made && (await claim(requestId, { by: crypto.randomUUID() }, signal)).taken
     // The file of the picture is on the server.
     await vault.sync()
     if (!mine) return

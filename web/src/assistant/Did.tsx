@@ -50,8 +50,7 @@ function Helper({ item, entries }: { item: Activity; entries: Entry[] }) {
   const { text, query, note, did = [] } = item
   const line = (
     <>
-      {text} {query && `“${query}”`}
-      {note && <small>{note}</small>}
+      {text} {query && `“${query}”`} {note && <small>{note}</small>}
     </>
   )
   return (
@@ -111,7 +110,7 @@ function Item({ item, entries, edits }: { item: Activity; entries: Entry[]; edit
           <>
             <strong>{server.tool}</strong> of {server.server}
           </>
-        )}
+        )}{' '}
         {note && <small>{note}</small>}
         {server && server.arguments !== '{}' && <code dir="ltr">{server.arguments}</code>}
         {edits && (
@@ -181,5 +180,6 @@ export function worked(from: string, to: string) {
   if (seconds < 60) return `Worked for ${seconds} s`
   const minutes = Math.round(seconds / 60)
   if (minutes < 60) return `Worked for ${minutes} min`
-  return `Worked for ${Math.floor(minutes / 60)} h ${minutes % 60} min`
+  const rest = minutes % 60
+  return `Worked for ${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ''}`
 }
