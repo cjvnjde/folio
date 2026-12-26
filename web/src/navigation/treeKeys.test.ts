@@ -53,3 +53,14 @@ it('finds the next title that starts with what was typed', () => {
   expect(findTitle(rows, at('Alpha.md'), 'al')).toBe(at('Alpha.md'))
   expect(findTitle(rows, at('Alpha.md'), 'zzz')).toBe(at('Alpha.md'))
 })
+
+it('goes to the next title with one letter, and stays while more letters still fit', () => {
+  const rows = visibleRows(
+    organize([entry('Meals.md'), entry('Meeting.md'), entry('Mentor.md')], ''),
+    new Set(),
+  )
+  expect(findTitle(rows, 0, 'm')).toBe(1)
+  expect(findTitle(rows, 1, 'me')).toBe(1)
+  expect(findTitle(rows, 1, 'men')).toBe(2)
+  expect(findTitle(rows, 2, 'mea')).toBe(0)
+})
