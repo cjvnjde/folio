@@ -171,6 +171,9 @@ type RunRequest struct {
 	// versions of a message. It is empty for another version of the first one, and
 	// absent for a message at the end of the chat.
 	After *string `json:"after,omitzero"`
+	// Joined are the messages that waited for an answer and that this one is made of,
+	// itself first. Only a message that waited has it, also when it was the only one.
+	Joined []string `json:"joined,omitempty"`
 }
 
 // NewPicture is where a picture that a run makes goes in the text, and how it looks.
@@ -221,6 +224,10 @@ type Passage struct {
 // RunStarted is the answer of POST /api/ai/runs.
 type RunStarted struct {
 	ID string `json:"id"`
+	// Sent are the messages that the run answers, if the server has started it itself
+	// because no browser did. The note can have been another one then, so only watch it.
+	// What is not in here still waits.
+	Sent []string `json:"sent,omitempty"`
 }
 
 // Addition is what the owner adds to a message while the assistant works on it.
@@ -249,6 +256,7 @@ type RunInfo struct {
 	// NewPicture tells that it only makes a picture for the note.
 	NewPicture bool      `json:"newPicture,omitzero"`
 	After      *string   `json:"after,omitzero"` // as in the RunRequest
+	Joined     []string  `json:"joined,omitempty"`
 	At         time.Time `json:"at"`
 	Error      string    `json:"error,omitempty"`
 }
@@ -498,6 +506,8 @@ type ChatMessage struct {
 	// before it in the list. It is empty for another version of the first message.
 	// Messages that follow the same one are versions, of which a chat shows one.
 	After *string `json:"after,omitzero"`
+	// Joined are the messages that a message of the owner was made of, if several waited.
+	Joined []string `json:"joined,omitempty"`
 	// Activity is what the assistant did for an answer.
 	Activity []Activity `json:"activity,omitempty"`
 	// Tasks are the paths of the scheduled tasks that the answer wrote or changed.

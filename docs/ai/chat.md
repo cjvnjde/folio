@@ -102,7 +102,7 @@ You don't have to wait for an answer. What you send meanwhile waits above the fi
 
 **Stop** brings back the message that the assistant was working on. The others wait until you send something.
 
-Messages wait in your browser. If you close Folio, the server finishes only the current answer. The rest is still there when you come back.
+You can close Folio while messages wait. The server finishes the current answer and then sends them itself. They stay where they are when that answer failed, or when a passage that they quote is no longer in the note.
 
 ## Copy, change or ask again
 

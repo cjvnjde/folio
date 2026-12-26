@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   allowCall,
   ApiError,
+  claimChanges,
   getRuns,
   runEvents,
   startRun,
@@ -17,6 +18,7 @@ import { run } from './run'
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   allowCall: vi.fn(),
+  claimChanges: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
   runEvents: vi.fn(),
   startRun: vi.fn(),
@@ -50,6 +52,22 @@ async function started() {
 }
 // jsdom has no event streams.
 vi.stubGlobal('EventSource', { CONNECTING: 0, OPEN: 1, CLOSED: 2 })
+
+it('only watches what the server has sent itself', async () => {
+  const sent = ['r', 's']
+  vi.mocked(startRun).mockResolvedValue({ id: 'r', sent })
+  const stream = { close: vi.fn() } as unknown as EventSource
+  vi.mocked(runEvents).mockReturnValue(stream)
+  const begun = vi.fn()
+  const { signal } = new AbortController()
+  const done = run({ requestId: 'r', text: '' } as Parameters<typeof run>[0], signal, { started: begun })
+  await vi.waitFor(() => expect(stream.onmessage).toBeTruthy())
+  expect(begun).toHaveBeenCalledWith(sent)
+  expect(runEvents).toHaveBeenCalledWith('r', true)
+  stream.onmessage!({ data: JSON.stringify({ done: true, reply: 'Yes.' }) } as MessageEvent<string>)
+  expect(await done).toBeUndefined()
+  expect(vi.mocked(claimChanges).mock.lastCall!.slice(0, 2)).toEqual(['r', { watching: true }])
+})
 
 it('gives the answer of the owner to the server and shows the question again if it got lost', async () => {
   const { done, send, last } = await started()

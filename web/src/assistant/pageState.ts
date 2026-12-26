@@ -11,6 +11,10 @@ export interface Pending {
   threadId?: string
   /** Whether the assistant answers it. */
   ai: boolean
+  /** The messages that waited and that it is made of, itself first. */
+  joined?: string[]
+  /** The server has it, so that others can wait for it there. */
+  started?: boolean
   /** The answer so far. */
   stream?: string
   progress?: string
@@ -83,7 +87,7 @@ export const talk = (run: RunInfo) => run.threadId ?? run.conversationId
 /** The messages that wait in the open chat. */
 export function waiting({ drafts, conversationId, pending }: PageState) {
   return drafts.queue.filter(
-    (message) => message.conversationId === conversationId && pending?.user.id !== `${message.id}-user`,
+    (message) => message.conversationId === conversationId && !pending?.joined?.includes(message.id),
   )
 }
 

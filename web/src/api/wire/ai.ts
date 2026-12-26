@@ -215,6 +215,11 @@ export interface RunRequest {
    * absent for a message at the end of the chat.
    */
   after?: string
+  /**
+   * Joined are the messages that waited for an answer and that this one is made of,
+   * itself first. Only a message that waited has it, also when it was the only one.
+   */
+  joined?: string[]
 }
 /**
  * NewPicture is where a picture that a run makes goes in the text, and how it looks.
@@ -276,6 +281,12 @@ export interface Passage {
  */
 export interface RunStarted {
   id: string
+  /**
+   * Sent are the messages that the run answers, if the server has started it itself
+   * because no browser did. The note can have been another one then, so only watch it.
+   * What is not in here still waits.
+   */
+  sent?: string[]
 }
 /**
  * Addition is what the owner adds to a message while the assistant works on it.
@@ -311,6 +322,7 @@ export interface RunInfo {
    */
   newPicture?: boolean
   after?: string // as in the RunRequest
+  joined?: string[]
   at: string /* RFC 3339 */
   error?: string
 }
@@ -653,6 +665,10 @@ export interface ChatMessage extends vault.Message {
    * Messages that follow the same one are versions, of which a chat shows one.
    */
   after?: string
+  /**
+   * Joined are the messages that a message of the owner was made of, if several waited.
+   */
+  joined?: string[]
   /**
    * Activity is what the assistant did for an answer.
    */

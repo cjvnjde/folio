@@ -212,10 +212,8 @@ func (s *Service) remember(q RunRequest, body []byte) (time.Time, error) {
 
 // forget removes a run that needs no other attempt.
 func (s *Service) forget(id string) {
-	for _, table := range []string{"ai_steps", "ai_runs"} {
-		if _, err := s.db.Exec(`DELETE FROM `+table+` WHERE request_id=?`, id); err != nil {
-			log.Printf("ai run: %v", err)
-		}
+	if _, err := s.db.Exec(`DELETE FROM ai_steps WHERE request_id=?; DELETE FROM ai_runs WHERE request_id=?; DELETE FROM ai_next WHERE run=?`, id, id, id); err != nil {
+		log.Printf("ai run: %v", err)
 	}
 }
 
@@ -227,7 +225,8 @@ func (s *Service) fail(id string, reason error) {
 			log.Printf("ai run: %v", err)
 		}
 	}
-	if _, err := s.db.Exec(`UPDATE ai_runs SET error=? WHERE request_id=?`, reason.Error(), id); err != nil {
+	// The owner looks at it first, before the message that waits for it goes out.
+	if _, err := s.db.Exec(`UPDATE ai_runs SET error=? WHERE request_id=?; DELETE FROM ai_next WHERE run=?`, reason.Error(), id, id); err != nil {
 		log.Printf("ai run: %v", err)
 	}
 }
@@ -310,7 +309,7 @@ func (s *Service) Resume() error {
 		}
 	}
 	s.greet()
-	return nil
+	return s.passLeft()
 }
 
 func (s *Service) again(id string, body []byte) error {
@@ -387,7 +386,7 @@ func (s *Service) unfinished(ctx context.Context) ([]RunInfo, error) {
 		}
 		list = append(list, RunInfo{
 			ID: q.ID, DocumentID: q.DocumentID, ThreadID: q.ThreadID, ConversationID: conversation,
-			Prompt: q.Prompt, Passages: q.Passages, After: q.After, NewPicture: q.NewPicture != nil, At: time.UnixMilli(started).UTC(), Error: failure,
+			Prompt: q.Prompt, Passages: q.Passages, After: q.After, NewPicture: q.NewPicture != nil, Joined: q.Joined, At: time.UnixMilli(started).UTC(), Error: failure,
 		})
 	}
 	return list, rows.Err()

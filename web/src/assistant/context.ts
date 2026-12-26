@@ -116,14 +116,19 @@ export function sharedBy(text: string, index: ContextFiles) {
   return { autoIds, linkIds, servers: [...new Set(servers.map(({ server }) => server.name))] }
 }
 
-/** Whether a message names and quotes no more than one can have. */
-export function fits({ text, passages }: PromptDraft, index: ContextFiles) {
-  const { autoIds, linkIds, servers } = sharedBy(text, index)
+/** The passages that a message quotes. */
+export function quotedPassages({ text, passages }: PromptDraft) {
   const quoted = new Set(passageMentions(text, passages).map(({ passage }) => passage))
+  return quoted.size ? [...quoted] : undefined
+}
+
+/** Whether a message names and quotes no more than one can have. */
+export function fits(message: PromptDraft, index: ContextFiles) {
+  const { autoIds, linkIds, servers } = sharedBy(message.text, index)
   return (
     autoIds.length + linkIds.length <= contextLimit &&
     servers.length <= serverLimit &&
-    quoted.size <= passageLimit
+    (quotedPassages(message)?.length ?? 0) <= passageLimit
   )
 }
 

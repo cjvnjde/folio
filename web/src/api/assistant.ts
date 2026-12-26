@@ -77,6 +77,18 @@ export function addToRun(id: string, addition: wire.Addition, signal?: AbortSign
   return json<void>(`${run(id)}/messages`, sending('POST', addition, signal))
 }
 
+/** A message that waits for an answer. The server adds the note when its turn comes. */
+export type NextMessage = Omit<wire.RunRequest, 'text' | 'hash' | 'baseRevision'>
+
+// Keeps the message that waits for a run, for the case that no page is there to send it.
+// Fails with status 404 when the answer is already there.
+export function keepNext(id: string, message: NextMessage) {
+  return json<void>(`${run(id)}/next`, sending('PUT', message))
+}
+export function dropNext(id: string) {
+  return json<void>(`${run(id)}/next`, { method: 'DELETE' })
+}
+
 // The runs that go on, on every device, and those that failed.
 export function getRuns(signal?: AbortSignal) {
   return json<wire.RunInfo[]>('/api/ai/runs', { signal })

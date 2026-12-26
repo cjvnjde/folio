@@ -22,7 +22,7 @@ import type { Book } from './book'
 import { lookAtCanvas } from './canvas'
 import { applyChange, resizeBlocks, validate } from './changes'
 import { noteRemembered } from '../memory/lines'
-import { contextFiles, passageMentions, sharedBy } from './context'
+import { contextFiles, quotedPassages, sharedBy } from './context'
 import type { PromptDraft, Waiting } from './drafts'
 import { drawOn, savedMarks, warmUp } from './images'
 import { modelSettings, unavailable } from './models'
@@ -39,6 +39,8 @@ export interface Prompt extends Waiting {
   after?: string
   /** The message that this one takes the place of. */
   was?: ChatMessage
+  /** The messages that waited and that it is made of, itself first. */
+  joined?: string[]
 }
 
 export interface Comment {
@@ -71,6 +73,7 @@ interface Request {
   /** A comment belongs to a thread, a prompt to a conversation. */
   thread?: Thread
   conversationId?: string
+  joined?: string[]
   /** The answer that a prompt follows. */
   after?: string
   signal: AbortSignal
@@ -102,11 +105,6 @@ const message = (requestId: string, author: 'user' | 'ai', text: string): ChatMe
   at: new Date().toISOString(),
 })
 
-function quotedPassages({ text, passages }: PromptDraft) {
-  const quoted = new Set(passageMentions(text, passages).map((mention) => mention.passage))
-  return quoted.size ? [...quoted] : undefined
-}
-
 // The passages of a message where their text is now. Only for one that the drafts did
 // not follow: it is sent again, or its note is closed.
 function moved(text: string, passages?: Passage[]) {
@@ -123,8 +121,9 @@ type Progress = Partial<Pending> & { message?: RunMessage }
 // Shows how far a message is, but only while it is on its way: a late word of an
 // earlier one changes nothing. What was added to it no longer waits.
 function reporter(book: Book, id: string, pending: Pending) {
-  return ({ message, ...update }: Progress) => {
+  return ({ message, started, joined, ...update }: Progress) => {
     if (book.get(id).pending?.controller !== pending.controller) return
+    if (started) Object.assign(pending, { started, joined })
     if (message && message.prompt !== pending.user.text) {
       pending.user = { ...pending.user, text: message.prompt }
       book.unqueue(id, ...message.added)
@@ -162,13 +161,17 @@ async function ask(
       linkIds,
       servers: servers?.length ? servers : undefined,
       conversationId: request.conversationId,
+      joined: request.joined,
       threadId: thread?.id,
       picture: image && { id: image.id, hash: image.hash, marks: await savedMarks(vault, image, signal) },
       after: request.after?.replace(/-ai$/, ''),
     },
     signal,
     {
-      started: () => book.unqueue(doc.id, request.id),
+      started(sent = request.joined) {
+        progress({ started: true, joined: sent })
+        book.unqueue(doc.id, ...(sent ?? []))
+      },
       update: progress,
       look: (call) => lookAtCanvas(() => book.props.vault, book.props.dark, call),
       compacted: (value) => book.compacted(doc.id, request.conversationId, value),
@@ -309,6 +312,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     },
     controller,
     after,
+    joined: prompt?.joined,
   }
   const progress = reporter(book, id, pending)
   const discussion = prompt?.conversationId ?? thread!.id
@@ -339,6 +343,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       thread,
       image: comment?.image,
       conversationId: prompt?.conversationId,
+      joined: prompt?.joined,
       after: pending.user.after,
       signal,
       current,
@@ -357,7 +362,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     const result = await ask(book, request, progress)
     signal.throwIfAborted()
     answered = true
-    book.unqueue(id, requestId)
+    book.unqueue(id, ...(pending.joined ?? []))
     if (!result) {
       behind = true
       return true
@@ -450,8 +455,13 @@ export async function adopt(book: Book, id: string, info: RunInfo): Promise<bool
   const controller = new AbortController()
   const { signal } = controller
   const user = { ...message(info.id, 'user', prompt), at: info.at, passages }
-  const pending: Pending = { ai: true, threadId, user, controller, after }
-  book.set(id, { pending, conversationId: threadId ? book.get(id).conversationId : conversationId })
+  const pending: Pending = { ai: true, started: true, threadId, user, controller, after }
+  // What waits goes out after it.
+  book.set(id, {
+    pending,
+    conversationId: threadId ? book.get(id).conversationId : conversationId,
+    paused: false,
+  })
   try {
     const watch = {
       update: reporter(book, id, pending),
@@ -464,6 +474,7 @@ export async function adopt(book: Book, id: string, info: RunInfo): Promise<bool
     if (error === left) return false
     if (error instanceof RunError) book.failed(id, { ...info, error: error.message })
     else book.setError(id, lane, signal.aborted ? 'Stopped.' : errorMessage(error))
+    book.set(id, { paused: true })
     const { model, reasoningEffort } = book.get(id).drafts.prompt
     if (!threadId)
       book.back(id, {

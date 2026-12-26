@@ -39,6 +39,10 @@ type run struct {
 	followers int
 	settled   chan struct{}
 	isSettled bool
+	// The messages that it is made of, if they waited, and whether it is too late to let
+	// others wait for it.
+	joined []string
+	passed bool
 	talk
 	// What the run waits for from the browser, and from the owner.
 	call     string
@@ -73,6 +77,13 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request) {
 	}
 	digest := sha256.Sum256(body)
 	result := RunStarted{ID: q.ID}
+	if result.Sent, err = s.sentHere(q, digest); err != nil {
+		refuse(w, errHistory)
+		return
+	} else if len(result.Sent) > 0 {
+		wire.Write(w, 200, result)
+		return
+	}
 	// Fast replay before re-reading mutable notes or thread anchors.
 	s.mu.Lock()
 	existing := s.runs[q.ID]
@@ -85,6 +96,10 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request) {
 		wire.Write(w, 200, result)
 		return
 	}
+	if err := s.sentByBrowser(q.ID); err != nil {
+		refuse(w, errHistory)
+		return
+	}
 	job, err := s.prepare(q)
 	if err != nil {
 		refuse(w, err)
@@ -95,8 +110,11 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request) {
 	}
 	job.journal = s.journalOf(job.ID, nil)
 	if err := s.launch(job, digest, body); err != nil {
-		refuse(w, err)
-		return
+		// The server can have been faster.
+		if result.Sent, _ = s.sentHere(q, digest); len(result.Sent) == 0 {
+			refuse(w, err)
+			return
+		}
 	}
 	wire.Write(w, 200, result)
 }
@@ -125,7 +143,7 @@ func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 	// actual upstream HTTP request. It has no deadline: a provider that is silent for
 	// too long is asked again, and a run that goes in circles ends (room.go).
 	ctx, stop := context.WithCancelCause(context.Background())
-	r := &run{digest: digest, cancel: stop, name: rand.Text()[:8], settled: make(chan struct{})}
+	r := &run{digest: digest, cancel: stop, name: rand.Text()[:8], settled: make(chan struct{}), joined: job.Joined}
 	if len(s.runs) >= maxRuns {
 		var oldest string
 		for id, cached := range s.runs {
@@ -181,15 +199,22 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	final.Done = true
 	s.mu.Lock()
 	delete(s.active, r)
-	r.done = true
+	r.done, r.passed = true, final.Error != ""
 	r.append(final)
 	r.expires = time.Now().Add(keptRuns)
 	// A browser that has just sent the message is about to follow it.
 	followed := r.followers > 0 || time.Since(started) < 5*time.Second
 	s.mu.Unlock()
 	time.AfterFunc(keptRuns, s.expire)
-	if final.Error == "" {
-		s.settle(r, job.ID, followed && job.leaves)
+	if final.Error != "" {
+		return
+	}
+	fine := s.settle(r, job.ID, followed && job.leaves)
+	s.talked.ring()
+	if fine {
+		s.passOn(r, job.ID, followed)
+	} else {
+		s.takeNext(r, job.ID)
 	}
 }
 

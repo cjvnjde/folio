@@ -17,6 +17,7 @@ import {
   type RunEvent,
   type RunMessage,
   type RunRequest,
+  type RunStarted,
   type ServerQuestion,
 } from '../api'
 import { errorMessage } from '../lib/errors'
@@ -36,8 +37,8 @@ interface Update {
 }
 
 interface Watch {
-  /** The server has the message. */
-  started?: () => void
+  /** The server has the message, or only some of those that it is made of. */
+  started?: (sent?: string[]) => void
   /** How far the run is. It is not called any more once the run has ended. */
   update?: (value: Update) => void
   /** Looks at a canvas for the assistant. */
@@ -67,9 +68,10 @@ export async function run(
   signal.throwIfAborted()
   // The date and time zone of this device, for "today" and for templates.
   const request = { ...prompt, hash, now: dayjs().format() }
+  let started: RunStarted
   try {
     // The server names a run after its request, so sending it twice starts nothing new.
-    await startRun(request, signal).catch(async (error: unknown) => {
+    started = await startRun(request, signal).catch(async (error: unknown) => {
       if (signal.aborted || statusOf(error)) throw error
       await pause(1000, signal)
       return startRun(request, signal)
@@ -78,8 +80,11 @@ export async function run(
     if (signal.aborted) await stop(prompt.requestId, signal)
     throw error
   }
-  watch?.started?.()
-  return follow(prompt.requestId, signal, watch)
+  watch?.started?.(started.sent)
+  if (!started.sent) return follow(prompt.requestId, signal, watch)
+  // It waited, and this page was too late. The server makes its changes, too.
+  if (await follow(prompt.requestId, signal, watch, true))
+    await claimChanges(prompt.requestId, { watching: true }, signal)
 }
 
 /** Stops a run that the owner doesn't want any more. */

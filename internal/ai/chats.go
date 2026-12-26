@@ -267,7 +267,7 @@ func (s *Service) deleteChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err == nil {
-		_, err = s.db.ExecContext(r.Context(), `DELETE FROM ai_turns WHERE conversation_id=?`, id)
+		_, err = s.db.ExecContext(r.Context(), `DELETE FROM ai_next WHERE json_extract(request,'$.conversationId')=?; DELETE FROM ai_turns WHERE conversation_id=?`, id, id)
 	}
 	if err != nil {
 		log.Printf("ai chats: %v", err)

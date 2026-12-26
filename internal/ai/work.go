@@ -2,8 +2,6 @@ package ai
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"slices"
 	"strings"
 	"time"
@@ -194,7 +192,7 @@ func validRequest(q RunRequest) bool {
 	} else if !vault.ValidID(q.DocumentID) {
 		return false
 	}
-	if len(q.Text) > vault.MaxNoteBytes || strings.ContainsRune(q.Text, 0) {
+	if len(q.Text) > vault.MaxNoteBytes || strings.ContainsRune(q.Text, 0) || !validJoined(q) {
 		return false
 	}
 	if len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > maxFiles || q.Theme != "" && q.Theme != ThemeLight && q.Theme != ThemeDark {
@@ -234,8 +232,7 @@ func chooseModel(q *RunRequest, cfg Config) error {
 // snapshotOf reads the note that a request is about. The text of the request
 // can be newer than the note, but must not come from another version of it.
 func (s *Service) snapshotOf(q RunRequest) (vault.Document, error) {
-	hash := sha256.Sum256([]byte(q.Text))
-	if q.Hash != hex.EncodeToString(hash[:]) {
+	if q.Hash != hashOf(q.Text) {
 		return vault.Document{}, errSnapshot
 	}
 	doc, err := s.docs.Read(q.DocumentID)

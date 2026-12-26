@@ -20,17 +20,10 @@ import { iconFile } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
 import { anchor, type SourceRange } from '../markdown/passages'
-import { contextFiles, fits, sameRange } from './context'
-import {
-  followText,
-  joinDrafts,
-  joinWaiting,
-  readDrafts,
-  type Drafts,
-  type PromptDraft,
-  type Waiting,
-} from './drafts'
+import { sameRange } from './context'
+import { followText, joinDrafts, readDrafts, type Drafts, type PromptDraft, type Waiting } from './drafts'
 import { titleOf } from '../chats/title'
+import { Handover, together } from './handover'
 import { chatOf, pageOf } from './ownChat'
 import { emptyPage, talk, waiting, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
@@ -59,6 +52,7 @@ export class Book {
   private visit = 0
   private mounted = true
   private history?: AbortController
+  private readonly handover = new Handover(this)
   constructor(public props: AssistantProps) {}
 
   subscribe = (fn: () => void) => {
@@ -72,8 +66,22 @@ export class Book {
   }
   set(id: string, delta: Partial<PageState>) {
     if (!this.mounted) return
-    this.pages.set(id, { ...this.get(id), ...delta })
+    const before = this.get(id)
+    const page = { ...before, ...delta }
+    this.pages.set(id, page)
     this.changed()
+    const { pending } = page
+    if (
+      page.drafts.queue !== before.drafts.queue ||
+      page.paused !== before.paused ||
+      page.conversationId !== before.conversationId ||
+      pending?.controller !== before.pending?.controller ||
+      pending?.started !== before.pending?.started
+    )
+      void this.handover.update(id)
+  }
+  get isMounted() {
+    return this.mounted
   }
   private changed() {
     for (const listener of this.listeners) listener()
@@ -134,6 +142,7 @@ export class Book {
           if (icons && page.icons === emptyPage.icons) this.set(id, { icons })
           // What waited when the app was closed goes out only when the owner says so,
           // or after an answer that is still on its way.
+          if (stored?.queue?.length) this.handover.came(id)
           if (stored) this.set(id, { drafts: joinDrafts(readDrafts(stored), page.drafts), paused: true })
           if (page.drafts !== emptyPage.drafts) this.persist('drafts', id, this.get(id).drafts)
           if (conversations && page.conversations === emptyPage.conversations) this.show(id, conversations)
@@ -186,7 +195,7 @@ export class Book {
       }
       if (this.get(id).pending) continue
       // The page was closed before it knew that the server has this message.
-      this.unqueue(id, info.id)
+      this.unqueue(id, info.id, ...(info.joined ?? []))
       if (!info.error) {
         void adopt(this, id, info).then((answered) => (answered ? this.go(id) : undefined))
         continue
@@ -238,7 +247,9 @@ export class Book {
   private show(id: string, conversations: Conversation[]) {
     const { conversationId = chatOf(id) ?? conversations[0]?.id } = this.get(id)
     this.set(id, { conversations, conversationId })
-    const answered = conversations.flatMap(({ messages }) => messages.map((m) => m.id.replace(/-user$/, '')))
+    const answered = conversations.flatMap(({ messages }) =>
+      messages.flatMap((message) => [message.id.replace(/-user$/, ''), ...(message.joined ?? [])]),
+    )
     this.unqueue(id, ...answered)
   }
   private persist<Name extends NotePrivate>(name: Name, id: string, value: PagePrivates[Name] | undefined) {
@@ -430,27 +441,10 @@ export class Book {
       const page = this.get(id)
       const list = waiting(page)
       if (!list.length || page.pending || page.paused) return
-      const message = alone ? list[0] : this.together(id, list)
+      const { message, joined } = together(this.props, id, alone ? list.slice(0, 1) : list)
       alone = false
-      if (!(await submit(this, id, message))) return this.set(id, { paused: true })
+      if (!(await submit(this, id, { ...message, joined }))) return this.set(id, { paused: true })
     }
-  }
-  /** Joins messages that wait, as many as one can have files and passages for. */
-  private together(id: string, [message, ...others]: Waiting[]) {
-    const { vault, session } = this.props
-    const index = contextFiles(others.length ? vault.entries : [], id, session.ai.servers)
-    const joined = new Set([message.id])
-    for (const other of others) {
-      const both = joinWaiting(message, other)
-      if (!fits(both, index)) break
-      joined.add(other.id)
-      message = both
-    }
-    if (joined.size > 1) {
-      const rest = this.get(id).drafts.queue.filter((other) => !joined.has(other.id))
-      this.drafts(id, { queue: [message, ...rest] })
-    }
-    return message
   }
   /** Sends a message once more, maybe with another text. Both versions stay in the chat. */
   async again(id: string, was: ChatMessage, text: string, after: string) {
@@ -501,13 +495,13 @@ export class Book {
     this.drafts(id, { prompt: draft, queue: rest, place: all.indexOf(message) })
   }
   /** Gives a message back that got no answer: to where it was changed, or to the field. */
-  back(id: string, { id: sent, conversationId, after, was, ...draft }: Prompt) {
+  back(id: string, { id: sent, joined = [sent], conversationId, after, was, ...draft }: Prompt) {
     if (was) {
       if (was.text !== draft.text) this.set(id, { editing: { id: was.id, text: draft.text } })
       return
     }
     const { prompt, queue } = this.get(id).drafts
-    const rest = queue.filter((message) => message.id !== sent)
+    const rest = queue.filter((message) => !joined.includes(message.id))
     // It can go out again only as another one.
     if (prompt.text)
       this.drafts(id, { queue: [{ ...draft, id: crypto.randomUUID(), conversationId }, ...rest] })

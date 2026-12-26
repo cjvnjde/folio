@@ -162,21 +162,24 @@ func (w *work) changeOf(s step) change {
 }
 
 // settle has the changes of a run saved when it is over. The browsers that
-// follow it get a moment to take them.
-func (s *Service) settle(r *run, id string, followed bool) {
+// follow it get a moment to take them. It is false when something went wrong that the
+// owner should see before the next message goes out.
+func (s *Service) settle(r *run, id string, followed bool) bool {
 	if followed {
 		select {
 		case <-r.settled:
-			return
+			return true
 		case <-s.closing:
-			return // They are saved when the server starts again.
+			return true // They are saved when the server starts again.
 		case <-time.After(s.takeTimeout):
 		}
 	}
-	if _, err := s.saveChanges(id); err != nil {
+	saved, err := s.saveChanges(id)
+	if err != nil {
 		log.Printf("ai run: %v", err)
 	}
 	s.close(r)
+	return err == nil && saved.Error == ""
 }
 
 // close tells those who wait for it that the changes of a run are taken or saved.

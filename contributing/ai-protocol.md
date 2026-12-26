@@ -276,7 +276,7 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 
 ### A run goes on by itself
 
-A run doesn't need the browser that started it, and it survives a restart of the server. [ai/journal.go](../internal/ai/journal.go) saves the request when the run starts, and each step as soon as it is done: what the model said, and what its calls returned. After a restart, the run goes through the saved steps again without asking the provider or the web, and continues with the next one. Only the step that was interrupted is asked again. The rows go away in the transaction that saves the turn.
+A run doesn't need the browser that started it, and it survives a restart of the server. The [messages that wait](#messages-that-wait) for its answer go out without a browser, too. [ai/journal.go](../internal/ai/journal.go) saves the request when the run starts, and each step as soon as it is done: what the model said, and what its calls returned. After a restart, the run goes through the saved steps again without asking the provider or the web, and continues with the next one. Only the step that was interrupted is asked again. The rows go away in the transaction that saves the turn.
 
 - A run that stopped the server three times fails instead of trying again.
 - When the notes that it changed are different after the restart, it fails. **Continue** starts it again from the beginning.
@@ -341,7 +341,19 @@ The owner can write on while the assistant works. Such messages wait in the brow
 - The answer keeps the limits of its first message. So a message that points to a passage, or that mentions an MCP server which the first one doesn't mention, can't be added, and waits for the answer.
 - Additions are stored with the run in `ai_added`, so a run that starts again after a restart has them.
 
-A waiting message has its request ID from the start. When a browser opens again and the server knows the ID, the message doesn't go out twice. Messages from before a reload, and those behind a failed or stopped one, wait until the owner sends something.
+#### Messages that wait
+
+A waiting message has its request ID from the start, and the joined one has the ID of the first. `joined` has the IDs of all of them, and is also there for a single one. When a browser opens again and the server knows an ID, that message doesn't go out twice.
+
+The browser sends the joined message when the answer is there. For the case that Folio is closed by then, it keeps a copy on the server, in `ai_next`:
+
+- **The copy.** [handover.ts](../web/src/assistant/handover.ts) sends `PUT /api/ai/runs/{id}/next` whenever something changes in the messages that wait, and `DELETE` when none is left. The body is a run request with `joined` and without `text`, `hash` and `baseRevision`.
+- **Who sends it.** [ai/next.go](../internal/ai/next.go) starts it after the changes of the answer are saved. When a browser followed that answer, the server waits 15 seconds first. After a restart, it starts what was left.
+- **The note** is read at that moment. A quoted passage has to be where it was, or exactly once somewhere else.
+- **Nothing goes out** after an answer that failed or was stopped, when its changes could not be saved, when the passage is gone, or when the chat went on with another message. The message still waits in the browser.
+- **Both at once.** A browser that was asleep sends the message too. The answer to its `POST` then has `sent`, the IDs of the messages that the server took. The browser only watches that run, and what is not in the list goes on waiting.
+
+After a reload, messages wait until the owner sends something, or until an answer that is still on its way is there.
 
 ### Failure handling
 
