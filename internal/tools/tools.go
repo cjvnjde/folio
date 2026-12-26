@@ -91,7 +91,9 @@ type Call struct {
 	Files   Files
 	Changes Changes
 	Web     *WebAccess
-	Limits  Limits
+	// Search finds pages for a caller that has a search service of its own.
+	Search func(context.Context, WebSearch) ([]WebResult, error)
+	Limits Limits
 	// Now is the owner's time, for the dates in templates.
 	Now time.Time
 	// Folder is the only one that the caller may use, or empty for all.

@@ -17,6 +17,8 @@
 //   - tools.go runs the tools that it calls. They are those of internal/tools,
 //     which MCP clients get too
 //   - servers.go does the same for the MCP servers that the owner set up
+//   - recall.go looks up what was said in other chats
+//   - sources.go looks for the quotes of the answer in what they come from
 //   - staged.go is the vault as these tools see it, with the changes so far
 //   - changes.go keeps the changes for the browser, draft.go those of a text
 //   - history.go saves the turn, and chats.go lists the chats
@@ -80,6 +82,9 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	// The words of a recording: voice.go
 	mux.HandleFunc("POST /api/ai/transcripts", s.transcribe)
+
+	// The icons of the sites that answers cite: sources.go
+	mux.HandleFunc("GET /api/ai/icons/{site}", s.icon)
 
 	// Page icons: emoji.go
 	mux.HandleFunc("POST /api/ai/emoji", s.emoji)

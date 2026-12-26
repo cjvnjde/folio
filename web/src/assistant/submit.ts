@@ -378,6 +378,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       activity: result.activity,
       tasks: result.tasks,
       remembered: result.remembered,
+      sources: result.sources,
       cost: result.cost,
       soFar: result.soFar,
     }

@@ -18,7 +18,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, askHelpers, askAdvanced}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, searchChats, askHelpers, askAdvanced}
 
 // inComment are the tools with which a reply to a comment can change something.
 var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
@@ -58,6 +58,8 @@ func (w *work) tools() []tools.Tool {
 		case askAdvanced.Name:
 			// A task runs again and again, and nobody looks at what it costs.
 			return !w.advised() || w.target != nil
+		case searchChats.Name:
+			return !w.inChat() || w.target != nil
 		case readMemory.Name:
 			return !w.hasDetails()
 		case openServer.Name:
@@ -128,6 +130,7 @@ type answered struct {
 	media  []tools.Media
 	reply  string // the last answer to the owner, if the call has one
 	err    error  // of a call that ran ahead
+	paid   []spending
 }
 
 // use runs one call. Its problems are for the model to correct, and any other
@@ -164,20 +167,25 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	w.report(doing(t, call))
 	if ran, ok := w.ready[at]; ok {
 		out := ran()
+		w.paid = append(w.paid, out.paid...)
 		return out, out.err
 	}
-	c := w.callFor(ctx)
+	c, paid := w.callFor(ctx)
 	standUp := func() {}
 	if !slices.Contains(t.Needs, tools.Web) {
 		standUp = w.sitDown()
 	}
 	fields, err := t.Run(c, args)
 	standUp()
+	w.paid = append(w.paid, *paid...)
 	if topic, ok := fields["topic"].(string); ok && t.Name == "guide" {
 		w.learn(topic)
 	}
 	if server, ok := fields["server"].(string); ok && t.Name == openServer.Name {
 		fields, err = w.openServer(ctx, server)
+	}
+	if chat, ok := fields["chat"].(string); ok && t.Name == searchChats.Name {
+		fields, err = w.lookBack(ctx, fields["query"].(string), chat, fields["offset"].(int))
 	}
 	if tasks, ok := fields["tasks"].([]task); ok {
 		switch t.Name {
@@ -190,13 +198,21 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	return answered{fields: fields, media: c.Media, reply: strings.TrimSpace(last.Reply)}, err
 }
 
-// callFor is what a tool gets to see of the run.
-func (w *work) callFor(ctx context.Context) *tools.Call {
+// callFor is what a tool gets to see of the run, and what the tool will have cost.
+func (w *work) callFor(ctx context.Context) (*tools.Call, *[]spending) {
+	paid := new([]spending)
 	c := &tools.Call{
 		Context: ctx, Files: w.staged, Web: w.web,
 		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Document: maxDocument, Brief: true},
 		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
 		Loaded: append([]string{""}, w.topics...),
+	}
+	c.Search = func(ctx context.Context, in tools.WebSearch) ([]tools.WebResult, error) {
+		results, cost, err := w.find(ctx, in)
+		if err == nil {
+			*paid = append(*paid, cost)
+		}
+		return results, err
 	}
 	if w.role != "" {
 		c.Limits.Text, c.Limits.Page = helperPart, helperPart
@@ -204,7 +220,7 @@ func (w *work) callFor(ctx context.Context) *tools.Call {
 	if c.Changes = (recorder{&w.changes, c}); w.target != nil {
 		c.Changes = limited{recorder{&w.changes, c}, *w.target}
 	}
-	return c
+	return c, paid
 }
 
 // addResults runs the calls of an answer and adds both to the conversation. It

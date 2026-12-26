@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"sync"
+
+	"folio/internal/tools"
 )
 
 // generate runs a prepared request to its last event.
@@ -14,6 +16,12 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	w.send = send
 	w.help = func(ctx context.Context, role ModelRole, t task, calls int) helped {
 		return s.help(ctx, w, role, t, calls)
+	}
+	w.find = func(ctx context.Context, in tools.WebSearch) ([]tools.WebResult, spending, error) {
+		return s.search(ctx, w, in)
+	}
+	w.lookBack = func(ctx context.Context, query, chat string, from int) (tools.Fields, error) {
+		return s.recalled(ctx, w, query, chat, from)
 	}
 	w.desk = new(sync.Mutex)
 	w.connect(ctx)
@@ -31,6 +39,9 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	final.Tasks = w.prepared()
 	final.Remembered = w.kept
 	final.Cost = s.bill(ctx, w.spent)
+	if w.inChat() && w.target == nil {
+		final.Sources = s.sources(ctx, w, reply)
+	}
 	if notice != "" {
 		final.Reply += "\n\nContext: " + notice
 	}

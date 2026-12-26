@@ -1,0 +1,159 @@
+package ai
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"folio/internal/links"
+	"folio/internal/tools"
+)
+
+// The assistant writes a source as a link right behind what it says, with the exact
+// words of the page or note as the title of the link. A model can make up a quote, or
+// remember one wrongly. So Folio looks for it in the source once the answer is there,
+// and the owner sees what came of that.
+
+const (
+	maxSources  = 100
+	sourcesTime = 20 * time.Second // for all of an answer
+	iconTime    = 5 * time.Second
+	iconAge     = 30 * 24 * time.Hour
+	// So many sources are read at the same time.
+	sourceReaders = 8
+)
+
+// The icons of the sites that answers cite. An empty one is of a site that has none.
+const iconSchema = `
+CREATE TABLE IF NOT EXISTS ai_icons (
+ site TEXT PRIMARY KEY,
+ icon BLOB NOT NULL,
+ at INTEGER NOT NULL
+);`
+
+// sources checks what an answer cites.
+func (s *Service) sources(ctx context.Context, w *work, answer string) []Source {
+	cited := links.Citations(answer)
+	if len(cited) == 0 {
+		return nil
+	}
+	w.report("Checking the sources…")
+	ctx, stop := context.WithTimeout(ctx, sourcesTime)
+	defer stop()
+	list := make([]Source, min(len(cited), maxSources))
+	var wait sync.WaitGroup
+	places := make(chan struct{}, sourceReaders)
+	for i := range list {
+		one := &list[i]
+		*one = Source{URL: cited[i].Target, Quote: cited[i].Quote, Check: SourceCheckUnread}
+		if siteOf(one.URL) == "" {
+			w.checkNote(one)
+			continue
+		}
+		wait.Go(func() {
+			defer survive("AI source", func() {})
+			places <- struct{}{}
+			defer func() { <-places }()
+			title, found, err := w.web.Quoted(ctx, one.URL, one.Quote)
+			one.Title = title
+			if err == nil {
+				one.Check = checked(found)
+			}
+		})
+	}
+	wait.Wait()
+	s.hangIcons(ctx, w.web, list)
+	return list
+}
+
+func checked(found bool) SourceCheck {
+	if found {
+		return SourceCheckFound
+	}
+	return SourceCheckMissing
+}
+
+// checkNote looks for the quote in a note, as it is with the changes of the run.
+func (w *work) checkNote(one *Source) {
+	at, _, _ := strings.Cut(one.URL, "#")
+	if name, err := url.PathUnescape(at); err == nil {
+		at = name
+	}
+	c := tools.Call{Files: w.staged, Note: w.DocumentID}
+	doc, err := c.Find(tools.Target{Ref: strings.TrimPrefix(at, "/"), State: tools.NoteInPlace})
+	if err != nil {
+		if doc, err = c.Find(tools.Target{Ref: at, State: tools.NoteInPlace}); err != nil {
+			return
+		}
+	}
+	one.Title, one.Check = strings.TrimSuffix(doc.Path, ".md"), checked(tools.Says(doc.Text, one.Quote))
+}
+
+// siteOf is the name of the site of a web address, or empty for another link.
+func siteOf(address string) string {
+	at, err := url.Parse(address)
+	if err != nil || at.Scheme != "http" && at.Scheme != "https" {
+		return ""
+	}
+	return strings.ToLower(at.Hostname())
+}
+
+// hangIcons gets the icons of the sites that Folio doesn't have yet.
+func (s *Service) hangIcons(ctx context.Context, web *tools.WebAccess, list []Source) {
+	ctx, stop := context.WithTimeout(ctx, iconTime)
+	defer stop()
+	has := map[string]bool{}
+	var wait sync.WaitGroup
+	var mu sync.Mutex
+	for _, one := range list {
+		site := siteOf(one.URL)
+		if _, seen := has[site]; seen || site == "" {
+			continue
+		}
+		var size int
+		if s.db.QueryRowContext(ctx, `SELECT length(icon) FROM ai_icons WHERE site=? AND at>?`, site, time.Now().Add(-iconAge).UnixMilli()).Scan(&size) == nil {
+			mu.Lock()
+			has[site] = size > 0
+			mu.Unlock()
+			continue
+		}
+		mu.Lock()
+		has[site] = false
+		mu.Unlock()
+		wait.Go(func() {
+			defer survive("AI icon", func() {})
+			icon, err := web.Icon(ctx, one.URL)
+			if err != nil && ctx.Err() != nil {
+				return
+			}
+			if _, err := s.db.Exec(`INSERT INTO ai_icons(site,icon,at) VALUES (?1,COALESCE(?2,x''),?3) ON CONFLICT(site) DO UPDATE SET icon=excluded.icon,at=excluded.at`, site, icon, time.Now().UnixMilli()); err != nil {
+				log.Printf("ai icons: %v", err)
+				return
+			}
+			mu.Lock()
+			has[site] = len(icon) > 0
+			mu.Unlock()
+		})
+	}
+	wait.Wait()
+	for i := range list {
+		list[i].Icon = has[siteOf(list[i].URL)]
+	}
+}
+
+// icon sends the icon of a site. Only the server ever asks the site itself.
+func (s *Service) icon(w http.ResponseWriter, r *http.Request) {
+	var data []byte
+	if s.db.QueryRowContext(r.Context(), `SELECT icon FROM ai_icons WHERE site=? AND length(icon)>0`, r.PathValue("site")).Scan(&data) != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", http.DetectContentType(data))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=604800")
+	_, _ = w.Write(data)
+}

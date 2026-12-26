@@ -57,6 +57,7 @@ type work struct {
 	RunRequest
 	changes     // and with them the vault as the run sees it
 	web         *tools.WebAccess
+	lookBack    func(ctx context.Context, query, chat string, from int) (tools.Fields, error)
 	now         time.Time      // on the owner's clock
 	attachments string         // folder for new ones
 	send        func(RunEvent) // events of the run, once it started

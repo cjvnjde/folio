@@ -103,6 +103,7 @@ type helped struct {
 // crew is what a run needs for its helpers.
 type crew struct {
 	advanced, cheap ModelChoice
+	find            func(ctx context.Context, in tools.WebSearch) ([]tools.WebResult, spending, error)
 	help            func(ctx context.Context, role ModelRole, t task, calls int) helped
 	helped          []helped                 // of the current call, as they came back
 	back            func(all []helped) error // keeps those that are back
@@ -127,7 +128,7 @@ func (w *work) advised() bool {
 func helperTool(t tools.Tool) bool {
 	_, ofTopic := tools.TopicOf(t.Name)
 	switch t.Name {
-	case "guide", "help", readMemory.Name, openServer.Name, makePicture.Name, askHelpers.Name, askAdvanced.Name:
+	case "guide", "help", readMemory.Name, openServer.Name, makePicture.Name, searchChats.Name, askHelpers.Name, askAdvanced.Name:
 		return false
 	}
 	return !t.Changes && !ofTopic
@@ -205,7 +206,7 @@ func (s *Service) help(ctx context.Context, w *work, role ModelRole, t task, cal
 		web:        w.web, now: w.now, callsLeft: calls,
 		in:      input{Instruction: t.Text, Now: w.in.Now},
 		changes: changes{staged: w.staged, shown: map[string]bool{}, canvases: map[string]*canvas{}},
-		crew:    crew{advanced: w.advanced, cheap: w.cheap, role: role, desk: w.desk},
+		crew:    crew{advanced: w.advanced, cheap: w.cheap, role: role, desk: w.desk, find: w.find},
 	}
 	h.send = func(e RunEvent) {
 		if e.Progress != "" {
@@ -277,7 +278,7 @@ func (w *work) ahead(ctx context.Context, calls []toolCall) {
 		t, _ := w.tool(calls[i].Function.Name)
 		done := make(chan answered, 1)
 		w.ready[i] = sync.OnceValue(func() answered { return <-done })
-		c := w.callFor(ctx)
+		c, paid := w.callFor(ctx)
 		go func() {
 			out := answered{err: errVault}
 			defer func() { done <- out }()
@@ -285,7 +286,7 @@ func (w *work) ahead(ctx context.Context, calls []toolCall) {
 			places <- struct{}{}
 			defer func() { <-places }()
 			out.fields, out.err = t.Run(c, []byte(calls[i].Function.Arguments))
-			out.media = c.Media
+			out.media, out.paid = c.Media, *paid
 		}()
 	}
 	w.report(fmt.Sprintf("Reading %d sources…", len(some)))

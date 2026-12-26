@@ -47,10 +47,15 @@ var webSearch = DefineWith(Tool{
 	if !c.Web.SearchEnabled() {
 		return nil, problem("unavailable", "The owner set up no search service. Open pages with open_url.")
 	}
-	results, err := c.Web.find(c.Context, in)
-	if err != nil {
-		return nil, errSource
+	find := c.Web.find
+	if c.Web.elsewhere {
+		find = c.Search
 	}
+	results, err := find(c.Context, WebSearch{in.Query, in.Since, max(in.Page, 1)})
+	if err != nil {
+		return nil, problem("source_unavailable", "The search service didn't answer. Try again, or go on without it and say so.")
+	}
+	c.Web.remember(results)
 	return Fields{"results": results}, nil
 })
 
@@ -71,16 +76,24 @@ var openURL = Define(Tool{
 // WebAccess opens public pages, and asks a search service if there is one.
 type WebAccess struct {
 	endpoint, key string
+	elsewhere     bool // the caller has a search of its own: Call.Search
 	pages, search *http.Client
+	shelf         shelf
 }
 
 var errWeb = errors.New("public page unavailable")
 
+// NoSearch instead of an endpoint turns the search off.
+const NoSearch = "off"
+
 // NewWebAccess takes a search endpoint, or a key for Brave without one.
 func NewWebAccess(searchURL, searchKey string) *WebAccess {
+	if searchURL, searchKey = strings.TrimSpace(searchURL), strings.TrimSpace(searchKey); searchURL == NoSearch {
+		searchURL, searchKey = "", ""
+	}
 	return &WebAccess{
-		endpoint: strings.TrimSpace(searchURL),
-		key:      strings.TrimSpace(searchKey),
+		endpoint: searchURL,
+		key:      searchKey,
 		pages: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
 			DialContext: dialPublic, DisableKeepAlives: true, MaxResponseHeaderBytes: 64 << 10,
 		}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -95,7 +108,10 @@ func NewWebAccess(searchURL, searchKey string) *WebAccess {
 }
 
 // SearchEnabled tells whether web_search can work.
-func (a *WebAccess) SearchEnabled() bool { return a.endpoint != "" || a.key != "" }
+func (a *WebAccess) SearchEnabled() bool { return a.endpoint != "" || a.key != "" || a.elsewhere }
+
+// SearchElsewhere makes web_search use the Search of its caller.
+func (a *WebAccess) SearchElsewhere() { a.elsewhere = true }
 
 func webURL(u *url.URL) bool {
 	if u == nil || u.User != nil || u.Hostname() == "" || len(u.String()) > 4096 || strings.Contains(u.Host, "%") {
@@ -154,17 +170,10 @@ func dialPublic(ctx context.Context, network, address string) (net.Conn, error) 
 // the owner's network.
 var errSource = problem("source_unavailable", "Source unavailable. Only public web pages, pictures, PDFs and plain text can be opened.")
 
-// A webResult is a page that a search found.
-type webResult struct {
-	Title   string `json:"title"`
-	URL     string `json:"url"`
-	Content string `json:"content,omitempty"`
-	Date    string `json:"date,omitempty"`
-}
+// ResultsPerPage is how many pages a search returns at a time.
+const ResultsPerPage = 10
 
-const maxResults = 10
-
-func (a *WebAccess) find(ctx context.Context, in webSearchArgs) ([]webResult, error) {
+func (a *WebAccess) find(ctx context.Context, in WebSearch) ([]WebResult, error) {
 	endpoint := cmp.Or(a.endpoint, "https://api.search.brave.com/res/v1/web/search")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -172,13 +181,12 @@ func (a *WebAccess) find(ctx context.Context, in webSearchArgs) ([]webResult, er
 	}
 	q := req.URL.Query()
 	q.Set("q", in.Query)
-	page := max(in.Page, 1)
 	if a.endpoint == "" {
 		req.Header.Set("X-Subscription-Token", a.key)
-		q.Set("count", strconv.Itoa(maxResults))
+		q.Set("count", strconv.Itoa(ResultsPerPage))
 		q.Set("text_decorations", "false")
-		if page > 1 {
-			q.Set("offset", strconv.Itoa(page-1))
+		if in.Page > 1 {
+			q.Set("offset", strconv.Itoa(in.Page-1))
 		}
 		if in.Since != "" {
 			q.Set("freshness", "p"+in.Since[:1])
@@ -186,8 +194,8 @@ func (a *WebAccess) find(ctx context.Context, in webSearchArgs) ([]webResult, er
 	} else {
 		// SearXNG
 		q.Set("format", "json")
-		if page > 1 {
-			q.Set("pageno", strconv.Itoa(page))
+		if in.Page > 1 {
+			q.Set("pageno", strconv.Itoa(in.Page))
 		}
 		if in.Since != "" {
 			q.Set("time_range", in.Since)
@@ -217,19 +225,24 @@ func (a *WebAccess) find(ctx context.Context, in webSearchArgs) ([]webResult, er
 	if res.StatusCode != 200 || json.UnmarshalRead(io.LimitReader(res.Body, 2<<20), &data) != nil {
 		return nil, errWeb
 	}
-	results := []webResult{}
+	results := []WebResult{}
 	for _, it := range append(data.Results, data.Web.Results...) {
-		u, err := url.Parse(it.URL)
-		if err != nil || !webURL(u) {
-			continue
-		}
 		date, _, _ := strings.Cut(it.Published+it.Age, "T")
-		results = append(results, webResult{offset.Left(it.Title, 240), it.URL, offset.Left(it.Description+it.Content, 500), offset.Left(date, 40)})
-		if len(results) == maxResults {
-			break
+		if r, ok := NewWebResult(it.Title, it.URL, it.Description+it.Content, date); ok && len(results) < ResultsPerPage {
+			results = append(results, r)
 		}
 	}
 	return results, nil
+}
+
+// NewWebResult is a page as a search service describes it, unless it is not a public
+// one.
+func NewWebResult(title, address, excerpt, date string) (WebResult, bool) {
+	u, err := url.Parse(address)
+	if err != nil || !webURL(u) {
+		return WebResult{}, false
+	}
+	return WebResult{offset.Left(title, 240), address, offset.Left(excerpt, 500), offset.Left(date, 40)}, true
 }
 
 // How much is read of a page or file, and how much text one answer has.
@@ -238,71 +251,33 @@ const (
 	pagePart = 16 << 10
 )
 
+// Many sites turn away a client that looks like a script. This one doesn't say
+// which app asks.
+const userAgent = "Mozilla/5.0 (compatible)"
+
 // open reads a page, a picture, a PDF or a text.
 func (a *WebAccess) open(c *Call, in openArgs) (Fields, error) {
-	req, err := http.NewRequestWithContext(c.Context, http.MethodGet, in.URL, nil)
-	if err != nil || !webURL(req.URL) {
-		return nil, errSource
+	page, known := a.shelf.get(in.URL)
+	if in.Offset == 0 || !known || page.text == "" {
+		var err error
+		if page, err = a.fetch(c.Context, in.URL, max(maxPage, c.Limits.Document)); err != nil {
+			return nil, err
+		}
 	}
-	req.Header.Set("Accept", "text/html, text/*;q=0.9, application/pdf;q=0.8, image/*;q=0.8, */*;q=0.1")
-	// Many sites turn away a client that looks like a script. This one doesn't say
-	// which app asks.
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible)")
-	res, err := a.pages.Do(req)
-	if err != nil {
-		return nil, errSource
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		// Only a public site can have answered, so this says nothing about the network.
-		return nil, problem("source_unavailable", fmt.Sprintf("The site answered with %d. Try another source.", res.StatusCode))
-	}
-	contentType := res.Header.Get("Content-Type")
-	kind, _, _ := mime.ParseMediaType(contentType)
-	limit := int64(maxPage)
-	if kind == "application/pdf" {
-		limit = max(limit, c.Limits.Document)
-	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil {
-		return nil, errSource
-	}
-	cut := int64(len(body)) > limit
-	at := res.Request.URL
-	out := Fields{"url": at.String()}
-	if kind == "application/pdf" || strings.HasPrefix(kind, "image/") {
-		if cut || !c.showPage(at, body) {
+	out := Fields{"url": page.url}
+	if page.body != nil {
+		at, err := url.Parse(page.url)
+		if err != nil || page.cut || !c.showPage(at, page.body) {
 			return nil, problem("unsupported", "This file can't be shown to you. Its format is not supported or it is too large.")
 		}
 		return out, nil
 	}
-	if cut {
-		// Leave no half character behind.
-		body = body[:1+bytes.LastIndexFunc(body[:limit], func(r rune) bool { return r < utf8.RuneSelf })]
-	}
-	body = toUTF8(body, contentType)
-	var text string
-	switch {
-	case kind == "text/html" || kind == "application/xhtml+xml":
-		page, err := readPage(body, at)
-		if err != nil {
-			return nil, errSource
+	for name, value := range map[string]string{"title": page.title, "date": page.date, "picture": page.picture} {
+		if value != "" {
+			out[name] = value
 		}
-		text = page.text
-		for name, value := range map[string]string{"title": page.title, "date": page.date, "picture": page.picture} {
-			if value != "" {
-				out[name] = value
-			}
-		}
-	case strings.HasPrefix(kind, "text/"), kind == "application/json", kind == "application/xml", strings.HasSuffix(kind, "+json"), strings.HasSuffix(kind, "+xml"):
-		text = string(body)
-	default:
-		return nil, errSource
 	}
-	text = strings.TrimSpace(strings.ToValidUTF8(text, "�"))
-	if text == "" {
-		return nil, problem("source_unavailable", "The page has no text without JavaScript. Try another source.")
-	}
+	text := page.text
 	if in.Offset < 0 || in.Offset > len(text) || in.Offset < len(text) && !utf8.RuneStart(text[in.Offset]) {
 		return nil, problem("invalid_offset", "The page is different now. Read it from the start.")
 	}
@@ -311,8 +286,70 @@ func (a *WebAccess) open(c *Call, in openArgs) (Fields, error) {
 	if next < len(text) {
 		out["nextOffset"] = next
 	}
-	out["text"], out["truncated"] = part, next < len(text) || cut
+	out["text"], out["truncated"] = part, next < len(text) || page.cut
 	return out, nil
+}
+
+// fetch gets a page and puts its text on the shelf. A picture or a PDF can have as
+// many bytes as document.
+func (a *WebAccess) fetch(ctx context.Context, address string, document int64) (source, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil || !webURL(req.URL) {
+		return source{}, errSource
+	}
+	req.Header.Set("Accept", "text/html, text/*;q=0.9, application/pdf;q=0.8, image/*;q=0.8, */*;q=0.1")
+	req.Header.Set("User-Agent", userAgent)
+	res, err := a.pages.Do(req)
+	if err != nil {
+		return source{}, errSource
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		// Only a public site can have answered, so this says nothing about the network.
+		return source{}, problem("source_unavailable", fmt.Sprintf("The site answered with %d. Try another source.", res.StatusCode))
+	}
+	contentType := res.Header.Get("Content-Type")
+	kind, _, _ := mime.ParseMediaType(contentType)
+	limit := int64(maxPage)
+	if kind == "application/pdf" {
+		limit = document
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil {
+		return source{}, errSource
+	}
+	at := res.Request.URL
+	page := source{url: at.String(), cut: int64(len(body)) > limit}
+	if kind == "application/pdf" || strings.HasPrefix(kind, "image/") {
+		page.body = body
+		return page, nil
+	}
+	if page.cut {
+		// Leave no half character behind.
+		body = body[:1+bytes.LastIndexFunc(body[:limit], func(r rune) bool { return r < utf8.RuneSelf })]
+	}
+	body = toUTF8(body, contentType)
+	switch {
+	case kind == "text/html" || kind == "application/xhtml+xml":
+		if page.webPage, err = readPage(body, at); err != nil {
+			return source{}, errSource
+		}
+	case strings.HasPrefix(kind, "text/"), kind == "application/json", kind == "application/xml", strings.HasSuffix(kind, "+json"), strings.HasSuffix(kind, "+xml"):
+		page.text = string(body)
+	default:
+		return source{}, errSource
+	}
+	if page.text = strings.TrimSpace(strings.ToValidUTF8(page.text, "�")); page.text == "" {
+		return source{}, problem("source_unavailable", "The page has no text without JavaScript. Try another source.")
+	}
+	for _, name := range []string{address, page.url} {
+		a.shelf.put(name, func(s *source) {
+			found := s.found
+			*s = page
+			s.found = found
+		})
+	}
+	return page, nil
 }
 
 // showPage gives a picture or PDF from the web to the model.

@@ -21,6 +21,7 @@ import { __iconData as download } from 'lucide-react/icons/download'
 import { __iconData as open } from 'lucide-react/icons/external-link'
 import { __iconData as film } from 'lucide-react/icons/film'
 import { __iconData as fitAll } from 'lucide-react/icons/fullscreen'
+import { __iconData as globe } from 'lucide-react/icons/globe'
 import { __iconData as hash } from 'lucide-react/icons/hash'
 import { __iconData as heading } from 'lucide-react/icons/letter-h'
 import { __iconData as heading1 } from 'lucide-react/icons/heading-1'
@@ -104,6 +105,7 @@ export const icons = {
   fit,
   fitAll,
   footnote,
+  globe,
   hash,
   heading,
   heading1,

@@ -1329,6 +1329,86 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-markdown a:hover {
   text-decoration: underline;
 }
+.ai-markdown .ai-source {
+  display: inline-block;
+  max-width: 22ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  /* It says where the text comes from, and must not catch the eye before the text. */
+  font-size: 0.8em;
+  line-height: 1.5;
+  vertical-align: middle;
+  margin-top: -0.2em;
+  padding: 0 0.6em;
+  border-radius: 1em;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  transition:
+    background var(--quick),
+    color var(--quick);
+}
+@media (hover: hover) {
+  .ai-markdown .ai-source:hover {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 13%, transparent);
+  }
+}
+.ai-markdown .ai-source:hover {
+  text-decoration: none;
+}
+.ai-source > :is(img, svg) {
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.35em;
+  vertical-align: -0.16em;
+  border-radius: 2px;
+}
+.ai-markdown .ai-source[data-missing]:not(:empty) {
+  text-decoration: underline dashed var(--danger);
+  text-underline-offset: 0.2em;
+}
+.ai-source-card {
+  z-index: 100;
+  display: grid;
+  gap: 6px;
+}
+.ai-source-card[data-pinned] {
+  pointer-events: auto;
+}
+.ai-source-card > small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ai-source-card > small > :is(img, svg) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.ai-source-card > strong {
+  font-weight: 600;
+}
+.ai-source-card > q {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  overflow: hidden;
+}
+.ai-source-card > em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--danger);
+}
+.ai-source-card > a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 4px;
+  text-decoration: none;
+}
 .ai-markdown img {
   max-width: 100%;
   height: auto;

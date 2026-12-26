@@ -35,6 +35,8 @@ The [search](../organize/files-and-search.md#search) finds chats too, by their n
 
 To rename or delete a chat, right-click it in the list, or open the menu behind its title. On a touchscreen, press and hold it. What a deleted chat changed in your notes stays, but the chat itself is gone for good.
 
+You can also ask: “What did we say about slow films last week?” The assistant can search all your chats and read them.
+
 ## Things to try
 
 | Goal | Say |
@@ -56,7 +58,19 @@ The assistant knows the open note. It finds others by itself, and moves or delet
 
 ## Research the web
 
-Give the assistant a link, or let it search once [web search is set up](set-up.md#add-web-search). It opens pages, pictures and PDFs, follows links, and names its sources.
+Give the assistant a link, or let it search once [web search is set up](set-up.md#add-web-search). It opens pages, pictures and PDFs, and follows links.
+
+### Check the sources
+
+Behind what the assistant took from a page or a note is a small label with the name of the source. Rest the mouse on it to read **the exact words** that the answer relies on. On a phone, tap it. A click opens the page, at these words if your browser can find them, or the note.
+
+Folio looks for the words in the source itself, so you don't have to trust the model:
+
+| The card says | It means |
+| --- | --- |
+| Nothing more | The words are there. Whether they support the answer is still for you to judge |
+| “These words are not there” | The model quoted wrongly, or the page has changed. The label has a dashed red line |
+| “Folio could not open the page” | The site refuses, or wants you to sign in |
 
 It can't read pages that need a sign-in or show their text only with JavaScript.
 

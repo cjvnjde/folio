@@ -18,6 +18,7 @@ import (
 // A webPage is what a model gets of an HTML page.
 type webPage struct {
 	title, date, picture string
+	icon                 string // the address of the one that stands for the site
 	text                 string // Markdown
 }
 
@@ -70,6 +71,12 @@ func pageHead(doc *html.Node, at *url.URL) (page webPage, description string, fr
 			// Drawings have titles too.
 			if page.title == "" && n.FirstChild != nil && n.Parent.Data == "head" {
 				page.title = offset.Left(strings.Join(strings.Fields(n.FirstChild.Data), " "), 300)
+			}
+		case "link":
+			if rel := strings.Fields(strings.ToLower(attribute(n, "rel"))); slices.Contains(rel, "icon") && !strings.Contains(attribute(n, "type"), "svg") && page.icon == "" {
+				if to, err := at.Parse(attribute(n, "href")); err == nil && webURL(to) && !strings.HasSuffix(to.Path, ".svg") {
+					page.icon = to.String()
+				}
 			}
 		case "base":
 			if to, err := at.Parse(attribute(n, "href")); err == nil && webURL(to) {

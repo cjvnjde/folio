@@ -35,6 +35,7 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | Assistant | `read_memory` | The same. It is there when a line of the memory has details. |
 | Assistant, in chats and scheduled tasks | `open_server` | It brings the tools of an [MCP server](ai-protocol.md#other-mcp-servers) that the owner set up. An agent connects to servers itself. |
 | Assistant, in the chat | `make_picture` | It uses the owner's [image model](ai-protocol.md#pictures-in-a-chat), and each picture costs money. The chat shows it below the answer. An agent makes pictures itself and adds them with `upload_asset`. |
+| Assistant, in the chat | `search_chats` | It finds and reads [earlier chats](ai-protocol.md#chats-without-a-note). An agent gets to see the notes, and not what the owner said to the assistant. |
 | Assistant | `ask_helpers`, and `ask_advanced` outside of scheduled tasks | They send a question to [another model of the owner](ai-protocol.md#helpers), which costs money and only reads. An agent has helpers of its own. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
@@ -42,7 +43,7 @@ The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) are not on th
 
 **Transcribing a recording is not a tool**, for either side. The words are in the note as Markdown, so every AI reads them like other text. The browser cuts long recordings and knows where the text goes, and each minute costs money, so the owner starts it.
 
-A few limits differ too. The assistant gets shorter results, because it sends all of them again with each step. In a reply to a comment it has only the tools that can change the passage or a canvas in it. A scheduled task has the tools that read, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment, draw or change attachments. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured.
+A few limits differ too. The assistant gets shorter results, because it sends all of them again with each step. In a reply to a comment it has only the tools that can change the passage or a canvas in it. A scheduled task has the tools that read, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment, draw or change attachments. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured. The assistant also has it with OpenRouter. An agent doesn't get that search, because each one costs the owner money, and agents have a search of their own.
 
 ## The guide
 

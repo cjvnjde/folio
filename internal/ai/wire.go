@@ -272,10 +272,34 @@ type RunEvent struct {
 	Tasks []string `json:"tasks,omitempty"`
 	// Remembered are the lines of memory that the answer saved or forgot.
 	Remembered []Remembered `json:"remembered,omitempty"`
+	// Sources are what the answer cites with words from it, in their order.
+	Sources []Source `json:"sources,omitempty"`
 	// Cost is what the models did for the answer.
 	Cost []ModelCost `json:"cost,omitempty"`
 	// SoFar is what the chat cost with this answer.
 	SoFar *ChatCost `json:"soFar,omitzero"`
+}
+
+// SourceCheck tells whether the words of a source are there.
+type SourceCheck string
+
+const (
+	SourceCheckFound   SourceCheck = "found"
+	SourceCheckMissing SourceCheck = "missing"
+	// The page could not be read.
+	SourceCheckUnread SourceCheck = "unread"
+)
+
+// Source is a page or a note that an answer cites. In the answer it is a link with
+// the quote as its title.
+type Source struct {
+	URL   string      `json:"url"`
+	Quote string      `json:"quote"`
+	Check SourceCheck `json:"check"`
+	// Title is that of the page, or the path of the note.
+	Title string `json:"title,omitempty"`
+	// Icon tells that GET /api/ai/icons/{site} has the icon of the site.
+	Icon bool `json:"icon,omitzero"`
 }
 
 // ServerQuestion asks the owner whether a tool of an MCP server may run.
@@ -451,6 +475,8 @@ type ChatMessage struct {
 	// Remembered are the lines of memory that the answer saved, as they are now, and
 	// those that it forgot. One that is gone since then is not there.
 	Remembered []Remembered `json:"remembered,omitempty"`
+	// Sources are what the answer cites with words from it, in their order.
+	Sources []Source `json:"sources,omitempty"`
 	// Cost is what the models did for an answer.
 	Cost []ModelCost `json:"cost,omitempty"`
 	// SoFar is what the chat cost with this answer.

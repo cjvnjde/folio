@@ -26,8 +26,8 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 ## Other places
 
-- **Web search:** the search words go to Brave or to your SearXNG server.
-- **Web pages:** your server opens them, not your browser. The page sees the address of your server, and none of your sign-ins.
+- **Web search:** the search words go to your SearXNG server, to Brave, or to OpenRouter and [Parallel](https://parallel.ai), the search service behind it.
+- **Web pages:** your server opens them, not your browser. The page sees the address of your server, and none of your sign-ins. Folio also opens a page to check a [source](chat.md#check-the-sources) that an answer names, and gets the icon of its site.
 - **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added: when the assistant uses one, it gets what the model writes into a call, and that can be text from your notes. The provider gets the answers, and with each chat message the names of your servers and what they are for.
 - **Prices of models:** your server downloads a public list from models.dev once a day, unless you [turn that off](set-up.md#see-what-an-answer-costs). It sends nothing about you or your models.
 

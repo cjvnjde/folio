@@ -42,8 +42,8 @@ Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
 | `AI_BASE_URL` | – | The address of the API, usually ending in `/v1`. Turns AI on |
 | `AI_API_KEY` | – | Your key |
 | `AI_API_KEY_FILE` | – | The path of a file with the key instead |
-| `AI_SEARCH_API_KEY` | – | A key for the Brave Search API, for web search |
-| `AI_SEARCH_URL` | – | The address of a SearXNG server, for web search. Wins over Brave |
+| `AI_SEARCH_API_KEY` | – | A key for the Brave Search API, for web search. Without it and `AI_SEARCH_URL`, [OpenRouter searches](../ai/set-up.md#add-web-search) if it is the provider |
+| `AI_SEARCH_URL` | – | The address of a SearXNG server, for web search. Wins over Brave. Or `off` for no search |
 | `AI_MAX_CALLS` | `1000` | Calls to the provider for one question, from 1 to 10000 |
 | `AI_MAX_OUTPUT_BYTES` | `1048576` | Text that one call can write, up to 4194304 |
 | `AI_PRICE_LIST` | `https://models.dev/api.json` | A public list with the [prices of models](../ai/set-up.md#see-what-an-answer-costs), or `off` |

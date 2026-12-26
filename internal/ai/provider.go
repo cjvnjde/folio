@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"folio/internal/tools"
 )
 
 // A provider accepts data, never executable tools or callbacks into the vault.
@@ -22,6 +24,9 @@ type provider interface {
 	complete(context.Context, completionRequest, func(string)) (completion, error)
 	generateImage(ctx context.Context, model, prompt string, source *picture) (picture, error)
 	transcribe(ctx context.Context, model string, audio sound) (string, error)
+	// searches tells whether it has a web search, and search uses it.
+	searches() bool
+	search(ctx context.Context, model ModelChoice, query string, results int) ([]tools.WebResult, used, error)
 }
 
 type openAI struct {

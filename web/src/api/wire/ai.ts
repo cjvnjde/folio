@@ -346,6 +346,10 @@ export interface RunEvent {
    */
   remembered?: Remembered[]
   /**
+   * Sources are what the answer cites with words from it, in their order.
+   */
+  sources?: Source[]
+  /**
    * Cost is what the models did for the answer.
    */
   cost?: ModelCost[]
@@ -353,6 +357,33 @@ export interface RunEvent {
    * SoFar is what the chat cost with this answer.
    */
   soFar?: ChatCost
+}
+/**
+ * SourceCheck tells whether the words of a source are there.
+ */
+export const SourceCheckFound = 'found'
+export const SourceCheckMissing = 'missing'
+/**
+ * The page could not be read.
+ */
+export const SourceCheckUnread = 'unread'
+export type SourceCheck = typeof SourceCheckFound | typeof SourceCheckMissing | typeof SourceCheckUnread
+/**
+ * Source is a page or a note that an answer cites. In the answer it is a link with
+ * the quote as its title.
+ */
+export interface Source {
+  url: string
+  quote: string
+  check: SourceCheck
+  /**
+   * Title is that of the page, or the path of the note.
+   */
+  title?: string
+  /**
+   * Icon tells that GET /api/ai/icons/{site} has the icon of the site.
+   */
+  icon?: boolean
 }
 /**
  * ServerQuestion asks the owner whether a tool of an MCP server may run.
@@ -589,6 +620,10 @@ export interface ChatMessage extends vault.Message {
    * those that it forgot. One that is gone since then is not there.
    */
   remembered?: Remembered[]
+  /**
+   * Sources are what the answer cites with words from it, in their order.
+   */
+  sources?: Source[]
   /**
    * Cost is what the models did for an answer.
    */

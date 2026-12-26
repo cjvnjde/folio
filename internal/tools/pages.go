@@ -1,0 +1,179 @@
+package tools
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// A source is a page that was read, as text, or what a search told about one.
+type source struct {
+	url     string // after redirects
+	webPage        // what a model gets of it
+	cut     bool   // the page is longer than what was read
+	found   string // the excerpts of searches
+	body    []byte // of a picture or a PDF, which has no text
+}
+
+// shelf keeps the pages that were read last. The parts of a long page fit together
+// then, and a quote is compared with the page that the model has read.
+type shelf struct {
+	mu    sync.Mutex
+	pages map[string]*source
+	order []string // the oldest first
+	size  int
+}
+
+const (
+	shelfBytes = 32 << 20
+	foundBytes = 16 << 10 // of excerpts, for each page
+)
+
+// bare is an address without the place in the page.
+func bare(address string) string {
+	address, _, _ = strings.Cut(strings.TrimSpace(address), "#")
+	return address
+}
+
+func (s *shelf) get(address string) (source, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if one := s.pages[bare(address)]; one != nil {
+		return *one, true
+	}
+	return source{}, false
+}
+
+// put changes what is known about a page.
+func (s *shelf) put(address string, change func(*source)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pages == nil {
+		s.pages = map[string]*source{}
+	}
+	address = bare(address)
+	one := s.pages[address]
+	if one == nil {
+		one = &source{}
+		s.pages[address] = one
+	} else {
+		s.size -= len(one.text) + len(one.found)
+		s.order = slices.DeleteFunc(s.order, func(other string) bool { return other == address })
+	}
+	change(one)
+	s.size += len(one.text) + len(one.found)
+	for s.order = append(s.order, address); s.size > shelfBytes && len(s.order) > 1; s.order = s.order[1:] {
+		oldest := s.pages[s.order[0]]
+		s.size -= len(oldest.text) + len(oldest.found)
+		delete(s.pages, s.order[0])
+	}
+}
+
+// Quoted tells whether a page has these words, and its title. It reads the page if
+// nobody did lately. An error says that it can't be read.
+func (a *WebAccess) Quoted(ctx context.Context, address, quote string) (title string, found bool, err error) {
+	page, known := a.shelf.get(address)
+	if known && (Says(page.text, quote) || Says(page.found, quote)) {
+		return page.title, true, nil
+	}
+	if page.text == "" {
+		title := page.title
+		if page, err = a.fetch(ctx, address, maxPage); err == nil && page.text == "" {
+			err = errWeb
+		}
+		if err != nil {
+			return title, false, err
+		}
+	}
+	return page.title, Says(page.text, quote), nil
+}
+
+const iconBytes = 64 << 10
+
+// Browsers show these without running anything in them, as an SVG could.
+var iconTypes = []string{"image/x-icon", "image/vnd.microsoft.icon", "image/png", "image/gif", "image/jpeg", "image/webp"}
+
+// Icon is the small picture that stands for the site of a page.
+func (a *WebAccess) Icon(ctx context.Context, address string) ([]byte, error) {
+	at, err := url.Parse(address)
+	if err != nil || !webURL(at) {
+		return nil, errWeb
+	}
+	page, _ := a.shelf.get(address)
+	icons := []string{"/favicon.ico"}
+	if page.icon != "" {
+		icons = []string{page.icon, "/favicon.ico"}
+	}
+	for _, icon := range icons {
+		to, err := at.Parse(icon)
+		if err != nil || !webURL(to) {
+			continue
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, to.String(), nil)
+		if err != nil {
+			continue
+		}
+		req.Header.Set("User-Agent", userAgent)
+		res, err := a.pages.Do(req)
+		if err != nil {
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(res.Body, iconBytes+1))
+		res.Body.Close()
+		if err == nil && res.StatusCode == 200 && len(data) <= iconBytes && slices.Contains(iconTypes, http.DetectContentType(data)) {
+			return data, nil
+		}
+	}
+	return nil, errors.New("no icon")
+}
+
+// WebSearch is what a search looks for.
+type WebSearch struct {
+	Query string
+	Since string // day, week, month, year or empty
+	Page  int    // from 1
+}
+
+// WebResult is a page that a search found.
+type WebResult struct {
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Content string `json:"content,omitempty"`
+	Date    string `json:"date,omitempty"`
+}
+
+// Start is the first moment of the time that Since names, or zero.
+func (w WebSearch) Start(now time.Time) time.Time {
+	switch w.Since {
+	case "day":
+		return now.AddDate(0, 0, -1)
+	case "week":
+		return now.AddDate(0, 0, -7)
+	case "month":
+		return now.AddDate(0, -1, 0)
+	case "year":
+		return now.AddDate(-1, 0, 0)
+	}
+	return time.Time{}
+}
+
+// remember keeps the excerpts of a search. Some pages can't be opened, and then
+// they are all that a quote can come from.
+func (a *WebAccess) remember(results []WebResult) {
+	for _, r := range results {
+		a.shelf.put(r.URL, func(s *source) {
+			if s.title == "" {
+				s.title = r.Title
+			}
+			if !strings.Contains(s.found, r.Content) && len(s.found)+len(r.Content) < foundBytes {
+				s.found += r.Content + "\n"
+			}
+		})
+	}
+}

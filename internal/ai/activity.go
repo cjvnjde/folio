@@ -39,7 +39,7 @@ func (w *work) tell(one Activity) {
 	}
 	// A long page or note comes in several parts, and a note can be edited often.
 	same := func(other Activity) bool {
-		return one.Server == nil && one.Kind != ActivityKindHelper && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did || other.Note == one.Note)
+		return one.Server == nil && one.Kind != ActivityKindHelper && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did && one.Text != "Read a chat" || other.Note == one.Note)
 	}
 	if slices.ContainsFunc(w.activity, same) {
 		return
@@ -66,6 +66,7 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		return Activity{Kind: ActivityKindRead, Text: t.Did, Note: line.Text}, !r.Failed
 	}
 	var args struct {
+		Chat  string `json:"chat"`
 		Query string `json:"query"`
 		Tag   string `json:"tag"`
 		URL   string `json:"url"`
@@ -85,9 +86,17 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		Results []any  `json:"results"`
 		Hits    []any  `json:"hits"`
 		Matches []any  `json:"matches"`
+		Chats   []any  `json:"chats"`
 	}
 	_ = json.Unmarshal([]byte(r.Content), &found)
 
+	if t.Name == searchChats.Name && (args.Chat != "" || args.Query == "") {
+		one := Activity{Kind: ActivityKindRead, Text: "Looked at the latest chats", Note: found.Title}
+		if args.Chat != "" {
+			one.Text = "Read a chat"
+		}
+		return one, !r.Failed
+	}
 	one := Activity{Kind: ActivityKindRead, Text: t.Did, Query: args.Query}
 	if one.Query == "" && args.Tag != "" {
 		one.Query = "#" + args.Tag
@@ -117,7 +126,7 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 			one.URL = found.URL
 		}
 	case one.Query != "" && !r.Failed:
-		n := len(found.Results) + len(found.Hits) + len(found.Matches)
+		n := len(found.Results) + len(found.Hits) + len(found.Matches) + len(found.Chats)
 		if one.Note = fmt.Sprintf("%d results", n); n == 1 {
 			one.Note = "1 result"
 		}

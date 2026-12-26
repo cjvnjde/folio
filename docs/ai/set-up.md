@@ -69,14 +69,17 @@ Open a note, press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd> and ask: “What is this not
 
 ## Add web search
 
-The assistant can open a web page that you give it without any setup. To let it **search**, add one of these:
+The assistant can open a web page that you give it without any setup. To let it **search**:
 
 | You have | Set |
 | --- | --- |
+| [OpenRouter](https://openrouter.ai) as your provider | Nothing. It searches for you, for about $0.0015 a search |
 | A key for the [Brave Search API](https://brave.com/search/api/) | `AI_SEARCH_API_KEY=...` |
 | Your own [SearXNG](https://docs.searxng.org) with JSON turned on | `AI_SEARCH_URL=https://search.example.org/search` |
 
-If you set both, SearXNG is used.
+If you have more than one, Folio takes SearXNG first, then Brave, then OpenRouter. `AI_SEARCH_URL=off` turns the search of OpenRouter off.
+
+What the searches of OpenRouter cost is in [the list below an answer](#see-what-an-answer-costs), with the cheap model if you chose one.
 
 ## Add other services
 

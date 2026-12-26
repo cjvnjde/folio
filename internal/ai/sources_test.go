@@ -1,0 +1,220 @@
+package ai
+
+import (
+	"encoding/json/v2"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"folio/internal/tools"
+)
+
+// routed makes the provider of a service look like OpenRouter.
+func routed(s *Service) {
+	s.provider.(*openAI).router = true
+	s.web.SearchElsewhere()
+	s.pause = time.Millisecond
+}
+
+// sendMany calls a tool once with each of the arguments, all in one step.
+func sendMany(w http.ResponseWriter, name string, args ...string) {
+	var calls []toolCall
+	for i, arguments := range args {
+		calls = append(calls, toolCallOf(strconv.Itoa(i), name, arguments))
+	}
+	sendCalls(w, calls)
+}
+
+func TestTheProviderSearches(t *testing.T) {
+	var asked []map[string]any
+	broken := 0
+	s, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]any
+		if err := json.UnmarshalRead(r.Body, &in); err != nil {
+			t.Error(err)
+		}
+		tool := in["tools"].([]any)[0].(map[string]any)
+		if tool["type"] != "openrouter:web_search" {
+			messages := in["messages"].([]any)
+			last := messages[len(messages)-1].(map[string]any)
+			if last["role"] == "user" {
+				sendMany(w, "web_search", `{"query":"slow  films","since":"month"}`, `{"query":"second page","page":2}`)
+				return
+			}
+			sendChunks(w, last["content"].(string))
+			return
+		}
+		if asked = append(asked, in); in["tool_choice"] != nil && broken == 0 {
+			broken++
+			w.WriteHeader(400) // This model can't be told to use a tool.
+			return
+		}
+		if broken++; broken == 2 {
+			w.WriteHeader(503)
+			return
+		}
+		var notes []string
+		for _, name := range strings.Fields("a a b c d e f g h i j k l") {
+			notes = append(notes, `{"type":"url_citation","url_citation":{"url":"https://`+name+`.example/","title":"Page `+name+`","content":"About\n\n`+name+`"}}`)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok","annotations":[{"type":"other"},` + strings.Join(notes, ",") + `]}}],"usage":{"prompt_tokens":100,"completion_tokens":2,"cost":0.001}}`))
+	})
+	routed(s)
+	withRoles(s)
+	_, e := runEvents(t, mux, snapshot("find", "one two"))
+	if e.Error != "" {
+		t.Fatal(e.Error)
+	}
+	// The second page has what the first one left.
+	if want := `{"results":[{"title":"Page k","url":"https://k.example/","content":"About k"},{"title":"Page l","url":"https://l.example/","content":"About l"}]}`; e.Reply != want {
+		t.Error(e.Reply)
+	}
+	var queries []string
+	for _, in := range asked {
+		if in["model"] != "fast" {
+			t.Errorf("searched with %v", in["model"])
+		}
+		queries = append(queries, in["messages"].([]any)[1].(map[string]any)["content"].(string))
+	}
+	if all := strings.Join(queries, "\n"); !strings.Contains(all, "slow films (published after ") || !strings.Contains(all, "second page") {
+		t.Error(all)
+	}
+	if want := []ModelCost{{Role: ModelRoleDefault}, {Role: ModelRoleCheap}}; len(e.Cost) != 2 || e.Cost[1].Role != want[1].Role || e.Cost[1].Calls != 2 || *e.Cost[1].Cost != 0.002 {
+		t.Errorf("%+v", e.Cost)
+	}
+	if want := (Activity{Kind: ActivityKindSearch, Text: "Searched the web for", Query: "slow  films", Note: "10 results"}); !reflect.DeepEqual(e.Activity[0], want) {
+		t.Errorf("%+v", e.Activity)
+	}
+}
+
+func TestASearchThatFails(t *testing.T) {
+	tried := 0
+	s, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var in providerInput
+		_ = json.UnmarshalRead(r.Body, &in)
+		switch last := in.Messages[len(in.Messages)-1]; {
+		case in.Messages[0].Content == searchPolicy:
+			tried++
+			w.WriteHeader(502)
+		case last.Role == "user":
+			sendTool(w, "1", "web_search", `{"query":"films"}`)
+		default:
+			sendChunks(w, last.Content)
+		}
+	})
+	routed(s)
+	if _, e := runEvents(t, mux, snapshot("fails", "one two")); e.Error != "" || !strings.Contains(e.Reply, "The search service didn't answer.") || tried != searchTries {
+		t.Errorf("tried %d times: %+v", tried, e)
+	}
+}
+
+func TestSearchIsThereWithOpenRouter(t *testing.T) {
+	for _, c := range []struct {
+		base, search string
+		want         bool
+	}{
+		{"https://openrouter.ai/api/v1", "", true},
+		{"https://openrouter.ai/api/v1", tools.NoSearch, false},
+		{"https://api.example/v1", "", false},
+		{"https://api.example/v1", "https://search.example/", true},
+	} {
+		p := newProvider(Settings{BaseURL: c.base})
+		web := webOf(Settings{SearchURL: c.search}, p)
+		if web.SearchEnabled() != c.want {
+			t.Errorf("%s %q", c.base, c.search)
+		}
+	}
+}
+
+func TestSourcesAreChecked(t *testing.T) {
+	// Folio opens no page in its own network, so both sites stay unread.
+	const answer = `One [Site](http://127.0.0.1/a "are  Slow, and long") two [Site](http://127.0.0.1/a "are fast") ` +
+		`three [Shut](http://127.0.0.2/ "whatever") four [note](Films/Slow%20ones.md#Best "Stalker is slow") [note](Films/Slow%20ones.md "Stalker is fast") [new](New.md "made now") [gone](Gone.md "x") [plain](http://127.0.0.1/a).`
+	search := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"results":[{"title":"Ten films","url":"http://127.0.0.1/a","content":"They *are* slow and long."}]}`))
+	}))
+	defer search.Close()
+	s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		if last := in.Messages[len(in.Messages)-1]; last.Role == "user" {
+			sendTool(w, "1", "web_search", `{"query":"films"}`)
+		} else if last.ToolCallID == "1" {
+			sendTool(w, "2", "create_note", `{"path":"New.md","text":"This was made now."}`)
+		} else {
+			sendChunks(w, answer)
+		}
+	})
+	s.web = tools.NewWebAccess(search.URL, "")
+	addNotes(t, store, map[string]string{"Films/Slow ones.md": "# Best\n**Stalker** is slow."})
+	if _, err := s.db.Exec(`INSERT INTO ai_icons VALUES ('127.0.0.1',?,?),('127.0.0.2',x'',?)`, "\x89PNG\x0D\x0A\x1A\x0A", time.Now().UnixMilli(), time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	_, e := runEvents(t, mux, snapshot("cite", "one two"))
+	want := []Source{
+		{"http://127.0.0.1/a", "are  Slow, and long", SourceCheckFound, "Ten films", true},
+		{"http://127.0.0.1/a", "are fast", SourceCheckUnread, "Ten films", true},
+		{"http://127.0.0.2/", "whatever", SourceCheckUnread, "", false},
+		{"Films/Slow%20ones.md#Best", "Stalker is slow", SourceCheckFound, "Films/Slow ones", false},
+		{"Films/Slow%20ones.md", "Stalker is fast", SourceCheckMissing, "Films/Slow ones", false},
+		{"New.md", "made now", SourceCheckFound, "New", false},
+		{"Gone.md", "x", SourceCheckUnread, "", false},
+	}
+	if !reflect.DeepEqual(e.Sources, want) {
+		t.Errorf("%+v", e.Sources)
+	}
+	restarted(t, s, store)
+	if got := messagesOf(t, mux)[1].Sources; !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v", got)
+	}
+	if icon := call(t, mux, "GET", "/api/ai/icons/127.0.0.1", nil, 200); !strings.HasPrefix(string(icon), "\x89PNG") {
+		t.Errorf("%q", icon)
+	}
+	call(t, mux, "GET", "/api/ai/icons/127.0.0.2", nil, 404)
+}
+
+func TestTheAssistantLooksUpOldChats(t *testing.T) {
+	var results []string
+	_, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		last := in.Messages[len(in.Messages)-1]
+		switch {
+		case in.Instruction != "What did we say about Stalker?":
+			sendChunks(w, "It lasts "+strings.Repeat("very ", 4000)+"long.")
+		case last.Role == "user":
+			sendMany(w, "search_chats", `{"query":"stalker LASTS"}`, `{"chat":"films"}`, `{"chat":"films","offset":16384}`, `{"chat":"nothing"}`, `{}`)
+		default:
+			for _, m := range in.Messages[len(in.Messages)-5:] {
+				results = append(results, m.Content)
+			}
+			sendChunks(w, "That it is long.")
+		}
+	})
+	runEvents(t, mux, inOwnChat("a", "films", "How long is Stalker? It lasts."))
+	runEvents(t, mux, inOwnChat("b", "other", "Something else"))
+	call(t, mux, "PUT", "/api/ai/chats/films", ChatTitle{"Slow films"}, 204)
+	_, e := runEvents(t, mux, inOwnChat("c", "now", "What did we say about Stalker?"))
+	if len(results) != 5 {
+		t.Fatalf("%+v", e)
+	}
+	today := time.Now().Format(time.DateOnly)
+	if want := `{"chats":[{"date":"` + today + `","excerpt":"How long is Stalker? It lasts.","id":"films","title":"Slow films"}]}`; results[0] != want {
+		t.Error(results[0])
+	}
+	if !strings.Contains(results[1], `## Owner, `+today) || !strings.Contains(results[1], `"nextOffset":16384`) || !strings.HasSuffix(results[2], `long.","title":"Slow films"}`) {
+		t.Error(results[1][:200], results[2])
+	}
+	if !strings.Contains(results[3], "not_found") || strings.Contains(results[4], `"now"`) || !strings.Contains(results[4], `"other"`) {
+		t.Error(results[3], results[4])
+	}
+	want := []Activity{
+		{Kind: ActivityKindSearch, Text: "Searched the chats for", Query: "stalker LASTS", Note: "1 result"},
+		{Kind: ActivityKindRead, Text: "Read a chat", Note: "Slow films"},
+		{Kind: ActivityKindRead, Text: "Looked at the latest chats"},
+	}
+	if !reflect.DeepEqual(e.Activity, want) {
+		t.Errorf("%+v", e.Activity)
+	}
+}

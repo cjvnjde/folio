@@ -35,7 +35,7 @@ func TestWebToolsAndOutboundBoundaries(t *testing.T) {
 	a := NewWebAccess("", "")
 	a.endpoint = server.URL
 	a.key = "never send to custom server"
-	result, err := a.find(t.Context(), webSearchArgs{Query: "test + term"})
+	result, err := a.find(t.Context(), WebSearch{Query: "test + term"})
 	b, _ := json.Marshal(result)
 	if err != nil || !bytes.Contains(b, []byte("example.org")) || bytes.Contains(b, []byte("/tmp")) {
 		t.Fatalf("%s %v", b, err)
@@ -79,7 +79,7 @@ func TestSearchAsksForMoreAndNewerPages(t *testing.T) {
 		body := `{"web":{"results":[` + strings.Join(list, ",") + `]}}`
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	}
-	in := webSearchArgs{Query: "slow films", Since: "month", Page: 3}
+	in := WebSearch{Query: "slow films", Since: "month", Page: 3}
 	for _, tc := range []struct {
 		endpoint string
 		want     url.Values
@@ -90,7 +90,7 @@ func TestSearchAsksForMoreAndNewerPages(t *testing.T) {
 		a := NewWebAccess(tc.endpoint, "key")
 		a.search.Transport = mockTransport(answer)
 		results, err := a.find(t.Context(), in)
-		if err != nil || len(results) != 10 || results[0] != (webResult{"T", "https://example.org/", "D", "2026-12-01"}) {
+		if err != nil || len(results) != 10 || results[0] != (WebResult{"T", "https://example.org/", "D", "2026-12-01"}) {
 			t.Errorf("%q: %+v %v", tc.endpoint, results, err)
 		}
 		if got := asked[len(asked)-1]; !reflect.DeepEqual(got, tc.want) {

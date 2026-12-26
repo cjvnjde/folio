@@ -49,7 +49,7 @@ With the scope `web`:
 | Tool | Fields | Returns |
 | --- | --- | --- |
 | `open_url` | `url`, `offset?` | A public page as Markdown, with its title, date, main `picture`, links and pictures. A long page comes in parts: pass `nextOffset` as `offset` to read on. A picture is shown to the agent |
-| `web_search` | `query`, `since?`, `page?` | Up to ten results a page. `since` is `day`, `week`, `month` or `year`. Only if [search is set up](../ai/set-up.md#add-web-search) |
+| `web_search` | `query`, `since?`, `page?` | Up to ten results a page. `since` is `day`, `week`, `month` or `year`. Only with [Brave or SearXNG](../ai/set-up.md#add-web-search) |
 
 ## Change notes and files
 

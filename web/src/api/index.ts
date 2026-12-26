@@ -72,6 +72,7 @@ export type {
   Personal,
   PersonalChange,
   Remembered,
+  Source,
   ModelCost,
   ModelChoice,
   ModelPrice,

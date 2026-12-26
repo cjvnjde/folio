@@ -1,6 +1,6 @@
 import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import type { AnswerEdits, ChatMessage, Passage } from '../api'
+import type { AnswerEdits, ChatMessage, Passage, Source } from '../api'
 import { zoom } from '../editor/lightbox'
 import { matches } from '../markdown/passages'
 import { RememberedLines } from '../memory/RememberedLines'
@@ -14,6 +14,8 @@ import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
 import type { Pending } from './pageState'
 import { Permission } from './Permission'
 import { Pictures } from './Pictures'
+import { useSourceCard } from './SourceCard'
+import { connectSources } from './sources'
 import { hasThumbnail, Thumbnail } from './Thumbnail'
 import type { AssistantProps, Subject } from './types'
 
@@ -22,7 +24,7 @@ interface Setting {
   options: AssistantProps
 }
 
-function Answer({ text, doc, options }: Setting & { text: string }) {
+function Answer({ text, sources, doc, options }: Setting & { text: string; sources?: Source[] }) {
   const ref = useRef<HTMLDivElement>(null)
   const { entries, assetURL } = options.vault
   // The handlers can be new with every render. Only new text may rebuild the
@@ -36,7 +38,14 @@ function Answer({ text, doc, options }: Setting & { text: string }) {
     () => connectFiles(ref.current!, doc.path, entries, assetURL),
     [text, doc.path, entries, assetURL],
   )
-  return <div className="ai-markdown" ref={ref} dir="auto" />
+  useLayoutEffect(() => connectSources(ref.current!, sources), [text, sources])
+  const { card, events } = useSourceCard(ref, sources)
+  return (
+    <>
+      <div className="ai-markdown" ref={ref} dir="auto" {...events} />
+      {card}
+    </>
+  )
 }
 
 function Question({
@@ -152,7 +161,7 @@ export function Messages({
                 toggle={(open) => folds.toggle(id, open)}
               />
             )}
-            <Answer {...{ text, doc, options }} />
+            <Answer {...{ text, doc, options }} sources={message.sources} />
             {chat && <Pictures {...{ activity, options }} />}
             {!!tasks?.length && <TaskCards paths={tasks} tasks={options.tasks} vault={options.vault} />}
             {!!message.remembered?.length && (

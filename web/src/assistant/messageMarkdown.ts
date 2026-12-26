@@ -8,6 +8,7 @@ import type { Vault } from '../sync/types'
 import { findPage } from '../vault/address'
 import { resolve } from '../vault/links'
 import { attachments, mentions, passageMentions, type ContextFiles } from './context'
+import { labelSource } from './sources'
 
 // How the Markdown of a message becomes elements. Whatever a model or a person
 // wrote goes through sanitize(). Only what is added after it can be active.
@@ -104,9 +105,10 @@ export function renderAnswer(
       link.target = '_blank'
       link.rel = 'noreferrer noopener'
     } else if (!/^\/n\/[^/]+/.test(href)) {
-      link.removeAttribute('href')
       link.dataset.note = href
     }
+    if (link.title) labelSource(link)
+    if (link.dataset.note) link.removeAttribute('href')
   }
   for (const image of content.querySelectorAll('img')) {
     const src = image.getAttribute('src') ?? ''

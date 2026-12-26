@@ -366,13 +366,34 @@ The edits of a call are made together or not at all. Each needs an exact excerpt
 
 ### Tools
 
-The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `expectedRevision` and `idempotencyKey`, and with shorter results. [Tools for AI](tools.md) explains what differs and why. `web_search` returns up to ten results a page when configured.
+The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `expectedRevision` and `idempotencyKey`, and with shorter results. [Tools for AI](tools.md) explains what differs and why. `web_search` returns up to ten results a page when [something can search](#web-search).
 
 `open_url` returns the final URL and up to 16 KiB of text at a time, from the first 4 MiB of the response, with `nextOffset` to read on. [page.go](../internal/tools/page.go) takes the `main` part of an HTML page, drops menus and what else is around the text, and turns the rest into Markdown with [html-to-markdown](https://github.com/JohannesKaufmann/html-to-markdown). Links and pictures keep their full addresses, so the model can follow a link or put a picture into a note. Pictures and PDFs reach the model like those of `read_asset`.
 
 Nothing is written while the run works, apart from [new pictures](#pictures-in-a-chat). The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
 A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself in the same run. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
+
+### Web search
+
+`web_search` asks a SearXNG server, else Brave, else the provider if that is OpenRouter (`webOf` in [service.go](../internal/ai/service.go)). OpenRouter has no request for a search alone, only [a tool](https://openrouter.ai/docs/guides/features/server-tools/web-search) that any model can use while it answers. Folio doesn't give that tool to the model of the chat: the pages would come into its request without a call that the owner can see, and `since` and the next page would be missing. So [provider_search.go](../internal/ai/provider_search.go) makes a small request of its own with the cheap model, or else the one of the chat. It has to call the tool once, for exactly the query, and says nothing itself. The pages come as `annotations` beside its answer, and the costs are part of `cost` of the answer.
+
+The engine is `parallel` in its mode `fast`. In a comparison in December 2026 it found pages as good as the others for a fifth of the price: about $0.0015 and 3 seconds for ten pages with excerpts. Don't set `max_characters`, or it sends several times as much text.
+
+### Sources
+
+The model puts a source right behind what it says, as a link with the exact words of the page or note in its title: `[Nature](https://… "exact words")`. This is ordinary Markdown, so the answer stays readable everywhere, and the text needs no second format. Text that it writes into notes has plain links.
+
+A model can make up a quote. So at the end of a run in a chat, [sources.go](../internal/ai/sources.go) looks for each one and reports `sources` with the last event and with the message in the history, as `{url, quote, title?, check, icon?}`, in the order of the answer. `check` is `found`, `missing`, or `unread` when the page could not be opened.
+
+- `Says` in [quote.go](../internal/tools/quote.go) compares only letters and numbers, so other quotation marks, bold words or a source number in between don't matter. A word or a digit that differs does. Parts around `…` must come in this order.
+- `Quoted` in [pages.go](../internal/tools/pages.go) uses the pages as the run read them, which stay in memory for a while. A page that is no longer there is opened again. For one that refuses, the excerpt of the search result has to do.
+- Notes are compared as they are with the changes of the run.
+- All this takes at most 20 seconds, with the icons of the sites. A run never fails because of its sources.
+
+The browser never asks a cited site for anything before the owner opens it. `GET /api/ai/icons/{site}` has the icon that the server got, for a month, and only PNG, JPEG, GIF, WebP or ICO.
+
+In the browser, [sources.ts](../web/src/assistant/sources.ts) makes labels of such links, in comments too. Those have no check, because a comment keeps only its text.
 
 ### Helpers
 
