@@ -184,6 +184,16 @@ it('writes where boxes are, and forgets it when they are arranged', async () => 
   expect(await after(placed, (f) => f.rename('A', 'Hello'))).toBe(placed.replace('New request', 'Hello'))
 })
 
+it('names and shapes a box that only its style names', async () => {
+  const text = 'flowchart LR\n  style A stroke:#f00'
+  expect(await after(text, (f) => f.rename('A', 'Start'))).toBe(
+    'flowchart LR\n  A[Start]\n  style A stroke:#f00',
+  )
+  expect(await after(text, (f) => f.reshape('A', 'circle'))).toBe(
+    'flowchart LR\n  A((A))\n  style A stroke:#f00',
+  )
+})
+
 it('starts from an empty flowchart', async () => {
   expect(await after('flowchart', (f) => f.grow(undefined, 'square', 'New box'))).toBe(
     'flowchart\n  A[New box]',

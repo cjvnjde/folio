@@ -284,10 +284,12 @@ export class Flowchart {
   rename(id: string, text: string): Edit {
     const all = this.mentions.filter(({ name }) => name === id)
     const label = all.findLast((one) => one.label)?.label
-    const at = all[0].nameRange.end
+    const at = all[0]?.nameRange.end
     const change = label
       ? put(label.range, written(text, label.type !== 'text'))
-      : put({ start: at, end: at }, `[${written(text)}]`)
+      : all.length
+        ? put({ start: at, end: at }, `[${written(text)}]`)
+        : this.lineIn(this.groupOf(id), `${id}[${written(text)}]`)
     return this.edit([change], ({ boxes }) => {
       boxes.get(id)!.label = tidy(text) || ' '
     })
@@ -320,14 +322,17 @@ export class Flowchart {
     const [open, close] = shapes[shape]
     const all = this.mentions.filter(({ name }) => name === id)
     const one = all.findLast(({ label }) => label) ?? all[0]
+    const reshaped = ({ boxes }: Content) => {
+      boxes.get(id)!.shape = shape
+    }
+    // Only a line about its style names it.
+    if (!one) return this.edit([this.lineIn(this.groupOf(id), id + open + written(id) + close)], reshaped)
     const start = one.nameRange.end
     // The name of a style can follow the brackets.
     const [style] = /(?:\s*:::[\w-]+)?$/.exec(this.text.slice(start, one.range.end))!
     const label = one.label ? this.cut(one.label.range) : written(id)
     const range = { start, end: one.range.end - style.length }
-    return this.edit([put(range, open + label + close)], ({ boxes }) => {
-      boxes.get(id)!.shape = shape
-    })
+    return this.edit([put(range, open + label + close)], reshaped)
   }
 
   /** Lets Mermaid place all boxes, in this direction. */
