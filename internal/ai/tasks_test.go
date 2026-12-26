@@ -875,6 +875,46 @@ func TestATaskThatTheChatMadeIsOn(t *testing.T) {
 	}
 }
 
+// What an agent wrote into a task, or that it keeps failing, waits for the owner. The
+// assistant works on the note without having them look at that.
+func TestAChangeInTheChatDoesNotContinueAPausedTask(t *testing.T) {
+	later := func(text string) string { return strings.Replace(text, "8:00", "9:00", 1) }
+	foreign := strings.Replace(taskText, "List", "Delete", 1)
+	for _, tc := range []struct {
+		name, text string
+		pause      func(t *testing.T, s *Service, store *vault.Store)
+	}{
+		{"changed", foreign, func(t *testing.T, _ *Service, store *vault.Store) {
+			edit(t, store, vault.SourceMCP, taskID, foreign)
+		}},
+		{"failed", taskText, func(t *testing.T, s *Service, _ *vault.Store) {
+			a, err := s.load(taskID)
+			if a.Paused = TaskPauseFailed; err != nil || s.save(taskID, a) != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, store, mux, _ := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+				args, _ := json.Marshal(map[string]any{"id": taskID, "edits": []map[string]string{{"expectedText": "8:00", "replacement": "9:00"}}, "finalReply": "At 9 now."})
+				sendTool(w, "1", "patch_note", string(args))
+			})
+			turnOn(t, mux)
+			tc.pause(t, s, store)
+			if task := seen(t, mux); task.Paused == "" {
+				t.Fatalf("%+v", task)
+			}
+			if _, final := runEvents(t, mux, snapshot("change", "one two")); len(final.Tasks) != 1 {
+				t.Fatalf("%+v", final)
+			}
+			edit(t, store, vault.SourceAssistant, taskID, later(tc.text))
+			if task := seen(t, mux); task.Paused == "" {
+				t.Fatalf("runs again: %+v", task)
+			}
+		})
+	}
+}
+
 func TestTheChatPreparesATask(t *testing.T) {
 	round := 0
 	s, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {

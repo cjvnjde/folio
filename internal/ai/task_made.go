@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS ai_tasks_made (
 const madeFor = 24 * time.Hour
 
 // made notes the tasks that a run wrote for the owner. One that was there before
-// stays on or off.
+// stays on, off or paused.
 func (s *Service) made(w *work) error {
 	if w.owner.AskFirst || !w.inChat() {
 		return nil
@@ -32,10 +32,8 @@ func (s *Service) made(w *work) error {
 	defer s.tasks.mu.Unlock()
 	for _, d := range w.tasksWritten() {
 		path := w.entries[d.ID].Path
-		if d.Revision > 0 {
-			if a, err := s.load(d.ID); err != nil || !a.On {
-				continue
-			}
+		if d.Revision > 0 && !s.stillAgreed(d.ID) {
+			continue
 		}
 		t, _ := templates.TaskIn(path, d.Text)
 		if _, err := s.db.Exec(`INSERT OR REPLACE INTO ai_tasks_made(path,terms,at) VALUES (?,?,?)`, path, t.Terms(), s.tasks.now().UnixMilli()); err != nil {
@@ -43,6 +41,25 @@ func (s *Service) made(w *work) error {
 		}
 	}
 	return nil
+}
+
+// stillAgreed tells whether a task is on and the owner agrees to it as it was before the
+// run. Otherwise what an agent wrote into it would start along with the change of the
+// assistant, and the owner never saw it. Call it with mu of the tasks held.
+func (s *Service) stillAgreed(id string) bool {
+	a, err := s.load(id)
+	if err != nil || !a.On || a.Paused != "" {
+		return false
+	}
+	doc, err := s.docs.Read(id)
+	if err != nil {
+		return false
+	}
+	if t, ok := templates.TaskIn(doc.Path, doc.Text); ok && t.Terms() == a.Terms {
+		return true
+	}
+	own, err := s.ownerChanged(doc, a.Revision)
+	return err == nil && own
 }
 
 // turnOnMade turns these tasks on, once their notes are there. Call it with mu of
