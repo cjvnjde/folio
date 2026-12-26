@@ -172,6 +172,11 @@ function StreamingAnswer({ text }: { text: string }) {
   return <div className="ai-stream ai-message ai-markdown" ref={ref} dir="auto" />
 }
 
+/** What the assistant is doing, in a word or two. */
+export function doing({ question, progress, stream }: Pending) {
+  return question && !progress ? 'Waiting for your answer' : progress || (stream ? 'Writing…' : 'Thinking')
+}
+
 /** What the assistant is doing for a message that was sent. In a chat, a click shows what it did so far. */
 export function Activity({
   pending,
@@ -188,7 +193,7 @@ export function Activity({
 }) {
   const { question, stream, activity } = pending
   const waits = !!question && !pending.progress
-  const doing = waits ? 'Waiting for your answer' : pending.progress || (stream ? 'Writing…' : 'Thinking')
+  const now = doing(pending)
   // The answer has the same ID, so an open list stays open.
   const answer = pending.user.id.replace(/user$/, 'ai')
   const did = withoutPlan(activity)
@@ -200,7 +205,7 @@ export function Activity({
   const list = folds && !!did.length && (
     <Did
       items={did}
-      label={doing}
+      label={now}
       entries={chat?.options.vault.entries ?? []}
       open={!!folds.open[answer]}
       toggle={(open) => folds.toggle(answer, open)}
@@ -217,7 +222,7 @@ export function Activity({
         !asks &&
         (!stream || folds) && (
           <span className="ai-activity" role="status">
-            {doing}
+            {now}
           </span>
         )
       )}

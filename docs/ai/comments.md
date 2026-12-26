@@ -16,9 +16,10 @@ With AI on, the assistant answers each comment. Ask something, or tell it what t
 ## Work with comments
 
 - **Answer:** click the comment or the highlighted text, and write.
-- **Compare:** rest the mouse on an answer that changed the text, then on the icon at its top right. A click keeps the changes open.
-- **Done:** the check mark resolves a comment and removes the highlight.
-- **All comments:** the button at the top right counts them and opens the list. Search there to find resolved ones and open them again. Once all are resolved, **Comments** is in the menu next to the name of the note.
+- **Compare:** rest the mouse on an answer that changed the text, then on the icon below it. A click keeps the changes open.
+- **Done:** the check mark of an open comment resolves it and removes the highlight.
+- **All comments:** the button at the top right counts them and opens the list, with the passage and the last message of each. A click opens the whole conversation, and one more closes it. Search there to find resolved ones and open them again. Once all are resolved, **Comments** is in the menu next to the name of the note.
+- **When you wrote it:** rest the mouse on your message.
 - **Delete:** choose **Delete thread** in the menu with the three dots. The comment and its replies are gone for good.
 - **Share with the chat:** copy the link of a comment and paste it into the [chat](chat.md).
 

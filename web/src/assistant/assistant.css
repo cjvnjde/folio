@@ -904,7 +904,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   overflow-x: auto;
 }
 /* What can be done with a message. It is in the space below it, so that nothing
-   makes room for it, or beside the name in a comment. */
+   makes room for it. */
 .ai-log :is(.ai-answer, .ai-user),
 .ai-thread-message {
   position: relative;
@@ -975,10 +975,13 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-log > [data-latest] + * {
   margin-top: 32px;
 }
+/* As high as the space below an answer, or a comment would scroll for it. */
 .ai-thread-message .ai-show-edits {
   position: absolute;
-  top: -1px;
-  right: 0;
+  top: calc(100% - 3px);
+  left: -6px;
+  height: 19px;
+  border-radius: var(--corner-s);
 }
 .ai-editing {
   width: 100%;
@@ -1102,9 +1105,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-changes button {
   color: var(--fg);
   padding: 4px 7px;
-}
-.ai-card .ai-changes {
-  margin-left: 31px;
 }
 .ai-changes summary {
   display: inline-flex;
@@ -1647,7 +1647,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   overflow: auto;
   scrollbar-width: thin;
   overscroll-behavior: contain;
-  padding-top: 6px;
+  padding: 0;
   font-size: 14px;
 }
 .ai-add-comment {
@@ -1655,31 +1655,12 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   border: 1px solid var(--line);
   padding: 6px 13px;
   gap: 5px;
-  margin-bottom: 10px;
+}
+.comments-panel .ai-threads > .ai-add-comment {
+  margin: 12px 16px;
 }
 .ai-card {
-  display: flex;
-  flex-direction: column;
-  padding: 11px 12px;
-  width: 100%;
-  background: var(--raised);
-  border: 1px solid var(--ai-edge);
-  border-radius: var(--corner-l);
-  scroll-margin-block: 12px;
-}
-.ai-card.is-active {
-  box-shadow: var(--shadow);
-}
-.comments-panel .ai-card {
-  background: var(--card-surface);
-  border-radius: var(--corner-l);
-}
-.comments-panel .ai-card.is-active {
-  background: var(--raised);
-  border-color: var(--card-active);
-}
-.ai-threads:not(.ai-margin) .ai-card + .ai-card {
-  margin-top: 10px;
+  position: relative;
 }
 .ai-margin {
   position: absolute;
@@ -1692,91 +1673,192 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   overflow: clip;
   overflow-clip-margin: 10px;
 }
+/* Beside its passage, a comment is a card with everything in it. */
 .ai-margin .ai-card {
   position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   max-height: 100%;
+  padding: 11px 12px;
+  background: var(--raised);
+  border: 1px solid var(--ai-edge);
+  border-radius: var(--corner-l);
 }
-.ai-thread-log {
-  min-height: 0;
+.ai-margin .ai-card.is-active {
+  box-shadow: var(--shadow);
 }
 .ai-card:not(.is-active) {
   cursor: pointer;
 }
 @media (hover: hover) {
-  .ai-card:not(.is-active):hover {
+  .ai-margin .ai-card:not(.is-active):hover {
     border-color: var(--muted);
   }
-}
-.ai-author {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-}
-.ai-author time {
-  margin-right: auto;
-  color: var(--muted);
-  font-size: 11px;
-}
-.ai-author strong {
-  font-weight: 570;
 }
 .ai-thread-header {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 3px;
-  margin-bottom: 9px;
+  gap: 8px;
+  min-height: var(--button-s);
+  margin-bottom: 6px;
 }
-.ai-thread-header button:not(.ai-quote) {
+/* In the panel, it is a row between two lines. A box there would be one more in a box. */
+.comments-panel .ai-card {
+  border-bottom: 1px solid var(--line);
+}
+.ai-add-comment + .ai-card {
+  border-top: 1px solid var(--line);
+}
+/* This one stays while the rows scroll. */
+.comments-panel .ai-threads:has(> .ai-card) {
+  border-top: 1px solid var(--line);
+}
+.ai-thread-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 0 10px;
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 0;
+  /* Or VoiceOver in Safari marks far more than the row, in a sheet that is half open. */
+  overflow: clip;
+  text-align: left;
+}
+.ai-thread-row:focus-visible {
+  outline-offset: -2px;
+}
+.ai-thread-row small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.is-active .ai-thread-row {
+  background: none;
+  /* Room for the buttons over it. */
+  padding-right: 84px;
+}
+.ai-thread-row > .ai-quote {
+  margin-block: 2px;
+}
+/* The end of the conversation, which makes room for all of it. */
+.ai-thread-preview {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr);
+  width: 100%;
+  color: var(--muted);
+}
+/* Both start in the same frame, or the row would get smaller before it grows. */
+.ai-card:has(> div > .ai-thread-panel:not([data-starting-style], [data-ending-style])) .ai-thread-preview {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.ai-thread-preview > span {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-thread-preview > .is-failed {
+  color: var(--danger);
+}
+.ai-thread-panel {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+}
+.ai-thread-panel:is([data-starting-style], [data-ending-style]) {
+  height: 0;
+  opacity: 0;
+}
+.ai-thread-panel > div {
+  padding: 0 16px 14px;
+}
+.ai-thread-tools {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  margin-left: auto;
+}
+.comments-panel .ai-thread-tools {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+}
+.ai-thread-tools button {
   flex: none;
   width: var(--button-s);
   height: var(--button-s);
   padding: 0;
   color: var(--muted);
 }
+.ai-margin .ai-card:not(.is-active, :hover, :focus-within) .ai-thread-tools {
+  opacity: 0;
+}
+@media (hover: none) {
+  /* What can't be seen must not take a tap. */
+  .ai-margin .ai-card:not(.is-active) .ai-thread-tools {
+    pointer-events: none;
+  }
+}
 @media (hover: hover) {
-  .ai-thread-header button:hover:not(:disabled) {
+  .ai-thread-tools button:hover:not(:disabled) {
     color: var(--fg);
     background: var(--hover);
   }
 }
-.ai-avatar {
-  display: grid;
-  place-items: center;
-  width: 23px;
-  height: 23px;
-  border-radius: 50%;
-  background: #f1be43;
-  color: #48340a;
-  margin-right: 2px;
-}
-.ai-avatar.is-ai {
-  background: var(--tint);
-  color: var(--accent);
+/* What the owner wrote stands out from the answers, without names. */
+.ai-thread-message.is-own {
+  font-weight: 570;
 }
 .ai-thread-message + .ai-thread-message {
-  margin-top: 13px;
+  margin-top: 16px;
 }
-.ai-thread-message .ai-message,
-.ai-card .ai-activity {
-  display: block;
-  margin-left: 31px;
+.ai-thread-log > .is-own + :not(.is-own) {
+  margin-top: 4px;
 }
-.ai-card .ai-stream,
-.ai-card .ai-activity {
-  margin-top: 8px;
+.ai-card .ai-activity + .ai-stream {
+  margin-top: 4px;
 }
+.ai-thread-log {
+  min-height: 0;
+}
+.comments-panel .ai-thread-log {
+  overflow: visible;
+}
+/* The icon below an answer reaches out of it. */
+.ai-margin .ai-thread-log {
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+.ai-thread-log:not(:empty):has(+ .ai-compact) {
+  padding-bottom: 16px;
+}
+/* The words of the note, marked as they are there. */
 .ai-quote {
   display: block;
-  max-width: 100%;
-  text-align: left;
-  padding: 0 6px;
-  border-radius: 0;
-  border-left: 2px solid var(--accent);
-  color: var(--muted);
-  margin: 0 auto 0 0;
   min-width: 0;
+  max-width: 100%;
+  padding: 0 2px;
+  border-radius: 0;
+  background: var(--comment);
+  box-shadow: inset 0 -1.5px var(--comment-line);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-quote:hover:enabled {
+  background: var(--comment);
+}
+.ai-quote.is-loose {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
 }
 .ai-compact {
   scroll-margin-block: 12px;
@@ -1788,9 +1870,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   border-radius: var(--corner-xl);
   background: var(--ai-surface);
   color: var(--fg);
-}
-.ai-card:not(.is-draft) .ai-compact {
-  margin-top: 10px;
 }
 .ai-margin .ai-card.is-draft:has(.ai-compact) {
   padding: 0;
@@ -1821,6 +1900,8 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 }
 .ai-reattach {
   color: var(--accent);
+  /* Its words start where the others do. */
+  margin-left: -9px;
 }
 @container assistant (max-width: 580px) {
   .ai-composer:not(.is-docked),
@@ -1861,23 +1942,19 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
     height: 34px;
   }
   /* As tall as before: the buttons reach into the space around the header. */
-  .ai-thread-header button:not(.ai-quote) {
+  .ai-thread-tools button {
     width: var(--button-touch);
     height: var(--button-touch);
     margin-block: -7px;
   }
-  .ai-thread-header button:last-child {
+  .ai-thread-tools button:last-child {
     margin-right: -7px;
   }
-  /* Not far into the answer, which can end with a link, nor out of a comment,
-     which would scroll sideways. */
+  /* Not far into the answer, which can end with a link. */
   .ai-show-edits::after {
     content: '';
     position: absolute;
     inset: -4px -10px -10px;
-  }
-  .ai-thread-message .ai-show-edits::after {
-    inset: -10px 0 -4px -18px;
   }
   /* The next line can have an icon or a link there. */
   .ai-did .ai-show-edits::after {
@@ -1915,6 +1992,19 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .ai-changes summary svg {
     transition: rotate var(--smooth) var(--ease);
   }
+  .ai-thread-panel {
+    transition:
+      height var(--smooth) var(--ease),
+      opacity var(--smooth) var(--ease);
+  }
+  .ai-thread-preview {
+    transition:
+      grid-template-rows var(--smooth) var(--ease),
+      opacity var(--quick) var(--ease);
+  }
+  .ai-thread-tools {
+    transition: opacity var(--quick) var(--ease);
+  }
   /* The writing tools fade over the chat bar, which stays solid below them
      until they cover it. What comes in can take the focus at once. */
   .typing-tools {
@@ -1939,7 +2029,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .ai-toolbar,
   .note-hover,
   .ai-bubble,
-  .ai-card.is-draft,
+  .ai-margin .ai-card.is-draft,
   .ai-composer:not(.is-docked) .ai-log,
   .comments-search {
     animation: folio-pop var(--smooth) var(--ease);

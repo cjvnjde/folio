@@ -1,5 +1,7 @@
 import type { Thread } from '../api'
 import { isImageReference, isVideoReference } from '../editor/media/imageReference'
+import { startOf } from '../lib/text'
+import { plainText } from '../markdown/plain'
 
 /** A short name for the passage a comment is on. */
 export function threadCaption({ quote, visible }: Thread) {
@@ -12,4 +14,16 @@ export function threadCaption({ quote, visible }: Thread) {
   if (/^(?:(?:`{3,}|~{3,})html-embed\b|<iframe\b)/i.test(text)) return 'HTML preview'
   if (text.startsWith('$$')) return 'Equation'
   return visible || quote
+}
+
+/** The last message in one line, or the one with the words that the owner looks for. */
+export function threadPreview({ messages }: Thread, needle: string) {
+  const has = (text: string) => text.toLowerCase().includes(needle)
+  const message = (needle && messages.findLast(({ text }) => has(text))) || messages.at(-1)
+  if (!message) return ''
+  const text = plainText(message.text).replace(/\s+/g, ' ') || message.text
+  const at = needle ? text.toLowerCase().indexOf(needle) : 0
+  // The line has room for only a few words, so it starts close to them.
+  const from = at > 24 ? text.lastIndexOf(' ', at - 12) + 1 : 0
+  return (from ? '…' : '') + startOf(text.slice(from), 300)
 }

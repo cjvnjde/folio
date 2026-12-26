@@ -142,7 +142,7 @@ export function Threads({
           ))}
         {threads.map((thread) => (
           <ThreadCard
-            {...{ book, page, doc, options, thread, floating, select, reattach }}
+            {...{ book, page, doc, options, thread, floating, needle, select, reattach }}
             key={thread.id}
             focused={thread.id === active}
           />

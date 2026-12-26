@@ -31,8 +31,8 @@ function Panel({
   book: Book
   doc: Document
   options: AssistantProps
-  active: string
-  select: () => void
+  active: string | null
+  select: (thread: Thread | null) => void
 }) {
   const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
   return (
@@ -120,6 +120,55 @@ it('takes a comment by voice, and keeps it open for that', async () => {
   await vi.waitFor(() => expect(input.value).toBe('two words'))
   expect(document.activeElement).toBe(input)
   expect(select).not.toHaveBeenCalled()
+})
+
+const message = (author: 'user' | 'ai', text: string) => ({
+  id: text,
+  author,
+  text,
+  at: '2026-05-06T09:00:00Z',
+})
+const saved = (fields: Partial<Thread>) =>
+  ({ id: 't', from: 0, to: 5, quote: 'hello', visible: 'hello', status: 'open', ...fields }) as Thread
+
+it('shows a comment in the panel as a row, which opens and closes with a click', async () => {
+  const { doc, options, book } = workspace()
+  const messages = [message('user', 'Why?'), message('ai', 'It is **polite**.')]
+  const thread = saved({ messages })
+  const open = { ...doc, threads: [thread] }
+  const select = vi.fn()
+  const { host, update } = await render(<Panel {...{ book, options, select }} doc={open} active={null} />)
+  const row = () => host.querySelector<HTMLElement>('.ai-thread-row')!
+  expect(row().getAttribute('aria-expanded')).toBe('false')
+  expect(host.querySelector('.ai-quote')!.textContent).toBe('hello')
+  expect(host.querySelector('.ai-thread-preview')!.textContent).toBe('It is polite.')
+  expect(host.querySelector('small')!.textContent).toBe('2 messages')
+  // Nothing else is there before it opens.
+  expect(host.querySelector('.ai-thread-log, textarea, [aria-label="Resolve"]')).toBeNull()
+  await act(async () => row().click())
+  expect(select).toHaveBeenLastCalledWith(thread)
+
+  await update(<Panel {...{ book, options, select }} doc={open} active="t" />)
+  expect(row().getAttribute('aria-expanded')).toBe('true')
+  expect(host.querySelector('.ai-thread-log')!.textContent).toContain('Why?')
+  expect(host.querySelector('[aria-label="Resolve"]')).not.toBeNull()
+  expect(document.activeElement).toBe(host.querySelector('textarea'))
+  await act(async () => row().click())
+  expect(select).toHaveBeenLastCalledWith(null)
+})
+
+it('tells in the row what the assistant does, and why there is no answer', async () => {
+  const { doc, options, book } = workspace()
+  const user = message('user', 'Why?')
+  const open = { ...doc, threads: [saved({ messages: [user] })] }
+  const { host } = await render(<Panel {...{ book, options }} doc={open} select={vi.fn()} active={null} />)
+  const preview = () => host.querySelector('.ai-thread-preview')!.textContent
+  expect(preview()).toBe('Why?')
+  const pending = { user, ai: true, controller: new AbortController(), threadId: 't' }
+  await act(async () => book.set(doc.id, { pending }))
+  expect(preview()).toBe('Thinking')
+  await act(async () => book.set(doc.id, { pending: undefined, errors: { t: 'No connection' } }))
+  expect(preview()).toBe('No connection')
 })
 
 it('says when a comment was written, and asks before it deletes a thread', async () => {
