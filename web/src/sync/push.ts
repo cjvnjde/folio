@@ -8,7 +8,8 @@ type Blocked = NonNullable<Catalog['blocked']>
 interface Push {
   repo: Repository
   signal: AbortSignal
-  // What the server has confirmed so far, in order.
+  // What can leave the queue: what the server has confirmed so far, in order, and then
+  // what lost its point.
   accepted: Queued[]
   // Stores that on this device. An upload can take minutes and may never
   // finish, and what came before it must not have to be sent again.
@@ -124,6 +125,11 @@ async function send(queue: Queued[], to: Push): Promise<Rejection | undefined> {
   }
 }
 
+// Whether these changes to an item that is gone for good only moved or deleted it. They would
+// wait forever, and the owner could never sign out on this device. One that takes the item
+// out of the trash stays: this device can have the last copy of what the owner wants back.
+const pointless = (chain: Queued[]) => chain.every(({ kind }) => kind === 'move' || kind === 'trash')
+
 /**
  * Sends everything that is pending. Returns what has to wait: the operations
  * that the server rejects and all that depend on them.
@@ -170,6 +176,10 @@ export async function push(snapshot: Snapshot, to: Push): Promise<Blocked> {
           continue
         }
         if (rejected.purged) purged.add(rejected.purged)
+      }
+      if (purged.has(op.entityId) && pointless(queue.filter((one) => one.entityId === op.entityId))) {
+        accepted.push(op)
+        continue
       }
       blocked.push({
         id: op.entityId,

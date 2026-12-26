@@ -86,14 +86,14 @@ export async function dropPrivate(session: Session, prefix: string) {
   await (await connect(session)).delete('private', startingWith(prefix))
 }
 
+// Whether a change only says where an item belongs, and holds nothing that the owner wrote.
+const wordless = ({ kind, text }: Operation) =>
+  kind === 'move' || kind === 'trash' || (kind === 'restore' && text === undefined)
+
+/** Whether the changes to a note that is gone for good can become a new note. */
 export function recoverable(chain: Operation[]) {
-  return (
-    (chain[0]?.kind === 'edit' || (chain[0]?.kind === 'create' && chain[0]?.fileKind === 'note')) &&
-    chain.every(
-      (op) =>
-        op.kind === 'thread' || ((op.kind === 'edit' || op.kind === 'create') && typeof op.text === 'string'),
-    )
-  )
+  const [first, ...rest] = chain.filter((op) => !wordless(op))
+  return first?.text !== undefined && rest.every((op) => op.kind === 'thread' || op.text !== undefined)
 }
 
 // Whether an attachment has to stay on the device; '' is the whole vault.
@@ -296,14 +296,16 @@ export class Repository {
 
   // A retired ID can never be accepted again. Re-key the queued snapshots
   // in place so an attachment or unrelated edit cannot jump the queue. Keep
-  // the original draft until the entire replacement transaction commits.
+  // the original draft until the entire replacement transaction commits. Where the
+  // old note was moved, or whether it was in the trash, doesn't matter to the new one.
   async recover(oldId: string, id: string, path: string) {
     function replace(catalog: Catalog | undefined, queue: Operation[]) {
       const chain = queue.filter((op) => op.entityId === oldId)
       if (!catalog?.blocked?.some((b) => b.id === oldId && b.purged) || !recoverable(chain))
         throw new Error('Pending work changed. Refresh before recovering this note.')
       let parent: string | undefined
-      const ops = chain.map((op, index): Operation => {
+      const words = chain.filter((op) => !wordless(op))
+      const ops = words.map((op, index): Operation => {
         const opId = crypto.randomUUID()
         const next: Operation = {
           ...op,
@@ -312,8 +314,9 @@ export class Repository {
           path,
           baseRevision: 0,
           parentOpId: parent,
-          kind: index === 0 ? 'create' : op.kind,
+          kind: index === 0 ? 'create' : op.kind === 'thread' ? 'thread' : 'edit',
           fileKind: index === 0 ? 'note' : undefined,
+          restoreRevision: undefined,
           baseText: undefined,
           thread: op.thread ? { ...op.thread, documentId: id, baseRevision: 0 } : undefined,
         }
@@ -325,12 +328,13 @@ export class Repository {
         entries: catalog.entries.filter((e) => e.id !== oldId),
         blocked: catalog.blocked.filter((b) => b.id !== oldId),
       }
-      return { ops, head }
+      return { ops, dropped: chain.filter(wordless), head }
     }
     const db = await this.database()
     if (!db) {
-      const { ops, head } = replace(this.catalog, [...this.queue.values()])
+      const { ops, dropped, head } = replace(this.catalog, [...this.queue.values()])
       this.catalog = head
+      for (const op of dropped) this.queue.delete(op.deviceSequence)
       for (const op of ops) this.queue.set(op.deviceSequence, op)
       this.docs.delete(oldId)
       return
@@ -338,10 +342,11 @@ export class Repository {
     const tx = db.transaction(['catalog', 'outbox', 'documents'], 'readwrite', { durability: 'strict' })
     const outbox = tx.objectStore('outbox')
     const [catalog, queue] = await Promise.all([tx.objectStore('catalog').get('head'), outbox.getAll()])
-    const { ops, head } = replace(catalog, queue as Operation[])
+    const { ops, dropped, head } = replace(catalog, queue as Operation[])
     await Promise.all([
       tx.objectStore('catalog').put(head, 'head'),
       tx.objectStore('documents').delete(oldId),
+      ...dropped.map((op) => outbox.delete(op.deviceSequence)),
       ...ops.map((op) => outbox.put(op)),
       tx.done,
     ])

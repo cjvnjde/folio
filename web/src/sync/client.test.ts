@@ -372,6 +372,55 @@ it('stays signed in while the server does not take a change', async () => {
   expect(client.snapshot().status).toBe('Needs recovery')
 })
 
+it.each(['move', 'trash'] as const)('gives up a %s of a note that is gone for good', async (kind) => {
+  const server = new FakeServer(session(`gone-${kind}`), { 'A.md': 'one', 'B.md': 'two' })
+  const client = await writing(server, 'B.md')
+  server.purge('A.md')
+  if (kind === 'move') await client.snapshot().move('A.md', 'New.md')
+  else await client.snapshot().trash('A.md')
+  client.snapshot().edit('B.md', 'two more')
+  await client.snapshot().sync()
+  expect(client.snapshot()).toMatchObject({ pending: 0, status: 'Synced', error: '' })
+  expect(client.snapshot().entries.map(({ path }) => path)).toEqual(['B.md'])
+  expect(server.files.get('B.md')?.text).toBe('two more')
+  await client.snapshot().signOut()
+  expect(server.ended).toBe(true)
+})
+
+it('keeps the last copy of a note that was restored here and is gone for good', async () => {
+  const server = new FakeServer(session('gone-restore'), { 'A.md': 'one', 'B.md': 'two' })
+  const client = await writing(server, 'A.md')
+  await client.snapshot().trash('A.md')
+  await client.snapshot().sync()
+  await client.snapshot().open('B.md')
+  server.purge('A.md')
+  await client.snapshot().restore('A.md')
+  await client.snapshot().sync()
+  expect(client.snapshot()).toMatchObject({ pending: 1, status: 'Needs recovery' })
+  expect((await client.snapshot().read('A.md')).text).toBe('one')
+})
+
+it.each([true, false])(
+  'saves edits as a new note when the old one was also moved here and is gone for good (trusted: %s)',
+  async (trusted) => {
+    const server = new FakeServer(session(`moved-gone-${trusted}`, trusted), { 'A.md': 'one' })
+    const client = await writing(server, 'A.md')
+    server.purge('A.md')
+    client.snapshot().edit('A.md', 'one more')
+    await client.snapshot().move('A.md', 'New.md')
+    client.snapshot().edit('A.md', 'one more word')
+    await client.snapshot().sync()
+    expect(client.snapshot()).toMatchObject({ pending: 3, status: 'Needs recovery' })
+    const saved = await client.snapshot().recovery?.save()
+    expect(saved?.path).toBe('A (recovered).md')
+    await client.snapshot().sync()
+    expect(client.snapshot()).toMatchObject({ pending: 0, status: 'Synced' })
+    expect([...server.files.values()].map(({ path, text }) => [path, text])).toEqual([
+      ['A (recovered).md', 'one more word'],
+    ])
+  },
+)
+
 it('tells whether a note opened, or the owner went on to another', async () => {
   const server = new FakeServer(session('switching', false), { 'A.md': 'one', 'B.md': 'two' })
   const client = open(server.session)
