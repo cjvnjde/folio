@@ -30,7 +30,6 @@ export interface OwnChat {
   host: HTMLElement | null
   bar: HTMLElement | null
   create: () => void
-  remove: (chat: ChatInfo) => void
   /** Tells what the chat is called, or nothing before its first message. */
   onTitle: (id: string, title: string) => void
 }
@@ -51,14 +50,23 @@ export interface AssistantProps {
   own?: OwnChat
   minimized: boolean
   setMinimized: (value: boolean) => void
+  /** Whether the conversation shows in a panel, or in the sheet of a small screen, and not over the note. */
+  chatBeside: boolean
+  /** Whether something else is open in that place. */
+  chatCovered: boolean
   showChat: () => void
   hideChat: () => void
+  /** Moves the chat into its panel or over the note, where it then opens from now on. A small
+      screen has only the sheet. */
+  moveChat?: (beside: boolean) => void
   commentsHost: HTMLElement | null
   showComments: () => void
   hideComments: () => void
   /** Tells how many comments are written and not sent, apart from the one that is open beside the note. */
   onUnsent: (comments: number) => void
-  /** Tells which chat is open beside the note, or nothing. */
+  /** Asks before it deletes a chat for good. */
+  removeChat: (chat: ChatInfo) => void
+  /** Tells which chat of the note is open, or nothing. */
   onNoteChat: (id: string) => void
   /** Tells which chats have something new for the owner. */
   onNews: (chats: string[]) => void

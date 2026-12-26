@@ -19,7 +19,6 @@ function ownChat() {
     page: '',
     openPage,
     focus,
-    remove: () => {},
   }
   const hook = renderHook(useOwnChat, props)
   return { ...hook, show: (change: Partial<typeof props>) => hook.rerender({ ...props, ...change }) }

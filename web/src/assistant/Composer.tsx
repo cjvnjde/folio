@@ -24,6 +24,8 @@ interface Props extends Surface {
   /** Whether the floating chat shows its conversation. */
   expanded: boolean
   expand: (value: boolean) => void
+  /** Moves the chat beside the note, or over it. */
+  move?: (beside: boolean) => void
   close: () => void
 }
 
@@ -32,7 +34,7 @@ interface Props extends Surface {
  * without a note is docked too, and can have the whole page.
  */
 export function Composer(props: Props) {
-  const { book, page, doc, options, expanded, expand, close, input } = props
+  const { book, page, doc, options, expanded, expand, move, close, input } = props
   const { id } = doc
   const root = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
@@ -53,6 +55,8 @@ export function Composer(props: Props) {
   const missed = page.conversationId ? page.missed[page.conversationId] : undefined
   const hasDraft = !!page.drafts.prompt.text
   const { unread } = page
+  // An answer to read, or a question of the assistant.
+  const news = unread || !!pending?.question
   useLayoutEffect(() => {
     if (open && unread) book.set(id, { unread: false })
   }, [book, id, open, unread])
@@ -74,19 +78,20 @@ export function Composer(props: Props) {
   const shown = open ? (docked ? 'side:' : 'inline:') + (page.conversationId ?? id) : null
   useFollowLog(log, shown, pending, version, options.tasks.list)
 
+  // A dialog is above the whole page, and what was open is there again after it.
   function internal(target: EventTarget | null) {
     return (
       target instanceof Element &&
       (root.current?.contains(target) ||
         target.closest(
-          '.ai-passage-preview, .ai-menu-anchor, .fr-lightbox, .chat-panel > .resize, .icon-picker[aria-label="Chat icon"]',
+          '.ai-passage-preview, .ai-menu-anchor, dialog, .chat-panel > .resize, .icon-picker[aria-label="Chat icon"]',
         ))
     )
   }
-  // Whoever comes to the chat while an answer waits wants to read it.
+  // Whoever comes to the chat while something new waits in it wants to read it.
   function enter() {
     setFocus(true)
-    if (unread) expand(true)
+    if (news && !open) expand(true)
   }
   function minimize() {
     reference.hide()
@@ -101,7 +106,7 @@ export function Composer(props: Props) {
   function leave() {
     window.clearTimeout(leaving.current)
     leaving.current = window.setTimeout(() => {
-      if (!document.hasFocus() || !root.current?.contains(document.activeElement)) minimize()
+      if (!document.hasFocus() || !internal(document.activeElement)) minimize()
     })
   }
   useEffect(() => () => window.clearTimeout(leaving.current), [])
@@ -149,7 +154,7 @@ export function Composer(props: Props) {
   }
   const classes = [
     'ai-composer',
-    (hasDraft || unread) && 'has-title',
+    (hasDraft || news) && 'has-title',
     docked && 'is-docked',
     open && 'is-expanded',
     (focused || (open && !docked)) && 'is-focused',
@@ -202,8 +207,8 @@ export function Composer(props: Props) {
         <OwnChatHeader {...{ book, page, doc, options, own, input }} onMenu={setMenu} />
       ) : (
         <ChatHeader
-          {...{ book, page, doc, options, input, docked, expand, close }}
-          read={unread && !open ? () => focusWithoutKeyboard(input.current) : undefined}
+          {...{ book, page, doc, options, input, docked, expand, move, close }}
+          read={news && !open ? () => focusWithoutKeyboard(input.current) : undefined}
           size={open && !docked ? { large, toggle: toggleSize } : undefined}
           onMenu={setMenu}
         />

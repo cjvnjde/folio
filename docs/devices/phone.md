@@ -25,8 +25,12 @@ Press and hold a picture, a diagram or an equation for its menu.
 
 Comments, chat, contents and versions come up from the bottom:
 
-- Swipe up to fill the screen.
-- Swipe down to make the panel smaller, and once more to close it.
+- To fill the screen, pull the line at the top up, or swipe on when you are at the end already.
+- To make the panel smaller, pull the line at the top down. Do it once more to close it.
+
+In between, a swipe only scrolls.
+
+While you write to the chat, only its field is above the keyboard, so you still see the note. The conversation comes up when you send, or with **Open chat**.
 
 ![A comment in a panel below the note](../images/phone-comments.webp) ![The chat in a panel below the note](../images/phone-chat.webp)
 

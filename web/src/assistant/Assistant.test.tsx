@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { EditorView } from '@codemirror/view'
-import { act, createRef } from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { act, createRef, useState } from 'react'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { SourceRange } from '../markdown/passages'
 import Assistant from './Assistant'
 import { run } from './run'
@@ -24,6 +24,13 @@ beforeEach(() => {
 const hello: SourceRange = { from: 0, to: 5, quote: 'hello' }
 const world: SourceRange = { from: 6, to: 11, quote: 'world' }
 const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms))
+
+/** Writes a message into the chat and sends it. */
+async function send(host: Element) {
+  const field = EditorView.findFromDOM(host.querySelector<HTMLElement>('[aria-label="Message"]')!)!
+  await act(async () => field.dispatch(field.state.replaceSelection('What is this?')))
+  await act(async () => host.querySelector<HTMLElement>('button[aria-label="Send to AI"]')!.click())
+}
 
 async function assistant() {
   const { doc, options, vault } = workspace()
@@ -52,6 +59,7 @@ async function assistant() {
       }),
     vault,
     unsent: options.onUnsent,
+    showChat: vi.mocked(options.showChat),
   }
 }
 
@@ -133,9 +141,7 @@ it('tells in the minimized chat that an answer waits, and opens it from there', 
   vi.mocked(run).mockReturnValue(new Promise((resolve) => (answer = resolve)))
   const button = (name: string) => host.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!
   const status = () => host.querySelector('.ai-bubble [role=status]')?.ariaLabel
-  const field = EditorView.findFromDOM(host.querySelector<HTMLElement>('[aria-label="Message"]')!)!
-  await act(async () => field.dispatch(field.state.replaceSelection('What is this?')))
-  await act(async () => button('Send to AI').click())
+  await send(host)
   await show(null, undefined, { minimized: true })
   expect(status()).toBe('Working')
   await act(async () => answer({ done: true, reply: 'A greeting.' }))
@@ -147,17 +153,89 @@ it('tells in the minimized chat that an answer waits, and opens it from there', 
   expect(status()).toBeUndefined()
 })
 
-it('is ready to write in the chat of a note that was opened from a list', async () => {
-  const { handle, show } = await assistant()
-  const panel = document.body.appendChild(document.createElement('div'))
-  const field = () => panel.querySelector('[aria-label="Message"]')
+const panel = () => {
+  const host = document.body.appendChild(document.createElement('div'))
+  onTestFinished(() => host.remove())
+  return host
+}
+const field = (host: Element) => host.querySelector('[aria-label="Message"]')
+
+it('opens a chat from a list over the note, ready to write', async () => {
+  const { handle, host, showChat } = await assistant()
   await act(async () => handle.current!.showConversation('page', 'chat'))
+  expect(host.querySelector('.ai-composer')!.classList).toContain('is-expanded')
+  expect(document.activeElement).toBe(field(host))
+  expect(showChat).not.toHaveBeenCalled()
+})
+
+it('opens it beside the note if the chat was there last, and leaves the focus alone later', async () => {
+  const { handle, show, showChat } = await assistant()
+  const chatHost = panel()
+  await show(null, undefined, { chatBeside: true })
+  await act(async () => handle.current!.showConversation('page', 'chat'))
+  expect(showChat).toHaveBeenCalledOnce()
   expect(document.activeElement).toBe(document.body)
   // The panel comes after the note.
-  await show(null, undefined, { chatHost: panel })
-  expect(field()).not.toBeNull()
-  expect(document.activeElement).toBe(field())
+  await show(null, undefined, { chatBeside: true, chatHost })
+  expect(field(chatHost)).not.toBeNull()
+  expect(document.activeElement).toBe(field(chatHost))
   await act(async () => (document.activeElement as HTMLElement).blur())
-  await show(null, 'hello there', { chatHost: panel })
+  await show(null, 'hello there', { chatBeside: true, chatHost })
   expect(document.activeElement).toBe(document.body)
+})
+
+it('shows a message that was sent from the field in the place where the chat was last', async () => {
+  const { host, show, showChat } = await assistant()
+  vi.mocked(run).mockReturnValue(new Promise(() => {}))
+  await show(null, undefined, { chatBeside: true })
+  await send(host)
+  expect(showChat).toHaveBeenCalledOnce()
+  expect(host.querySelector('.ai-composer')!.classList).not.toContain('is-expanded')
+})
+
+it('moves the chat between its two places with one button, and keeps the focus in it', async () => {
+  const { options } = workspace()
+  const chatHost = panel()
+  function Page() {
+    const [beside, moveChat] = useState(false)
+    return (
+      <Assistant {...options} chatBeside={beside} chatHost={beside ? chatHost : null} moveChat={moveChat} />
+    )
+  }
+  const { host } = await render(<Page />)
+  const press = (name: string, place: Element) =>
+    act(async () => place.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!.click())
+  await press('Open chat in right panel', host)
+  expect(field(host)).toBeNull()
+  expect(document.activeElement).toBe(field(chatHost))
+  await press('Open chat over the note', chatHost)
+  expect(field(chatHost)).toBeNull()
+  expect(host.querySelector('.ai-composer')!.classList).toContain('is-expanded')
+  expect(document.activeElement).toBe(field(host))
+})
+
+it('has one place for the conversation on a small screen', async () => {
+  const { host, show, showChat } = await assistant()
+  await show(null, undefined, { chatBeside: true, moveChat: undefined })
+  await act(async () => host.querySelector<HTMLElement>('button[aria-label="Open chat"]')!.click())
+  expect(showChat).toHaveBeenCalledOnce()
+  expect(host.querySelector('[aria-label="Open chat in right panel"]')).toBeNull()
+})
+
+it('opens the panel for a question of the assistant, but not over what is open there', async () => {
+  const { host, show, showChat } = await assistant()
+  let ask!: () => void
+  vi.mocked(run).mockImplementation((_prompt, _signal, watch) => {
+    const question = { id: 'call', server: 'Mail', tool: 'send', arguments: '{}', answer: vi.fn() }
+    ask = () => watch!.update!({ stream: '', progress: '', question })
+    return new Promise(() => {})
+  })
+  const place = { chatBeside: true, chatCovered: true }
+  await show(null, undefined, place)
+  await send(host)
+  showChat.mockClear()
+  await act(async () => ask())
+  expect(showChat).not.toHaveBeenCalled()
+  await show(null, undefined, { ...place, chatCovered: false })
+  expect(showChat).toHaveBeenCalledOnce()
 })

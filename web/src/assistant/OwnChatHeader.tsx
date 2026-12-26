@@ -1,15 +1,11 @@
-import { useState, type RefObject } from 'react'
+import type { RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Menu } from '@base-ui/react/menu'
-import { ChevronDown, MessageSquarePlus, Pencil, Trash2 } from 'lucide-react'
-import { renameChat } from '../api'
-import { ChatName } from '../chats/ChatName'
-import { errorMessage } from '../lib/errors'
-import { Popup } from '../ui/Popup'
+import { MessageSquarePlus } from 'lucide-react'
+import { ChatTitle } from './ChatTitle'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
 import { chatTitle } from './ownChat'
-import { chatPending, conversation } from './pageState'
 import type { OwnChat, Surface } from './types'
 
 interface Props extends Surface {
@@ -20,61 +16,23 @@ interface Props extends Surface {
 
 /** The name of a chat without a note, what can be done with it, and the model that answers. */
 export function OwnChatHeader({ book, page, doc, options, own, input, onMenu }: Props) {
-  const [renaming, rename] = useState(false)
-  const chat = conversation(page)
-  const started = chat?.messages[0] ?? chatPending(page)?.user
-  const title = chatTitle(page) || 'New chat'
-  const back = () => focusWithoutKeyboard(input.current)
-  const menu = { side: 'bottom' as const, refocus: back, onOpenChange: onMenu }
-  async function save(name: string) {
-    try {
-      await renameChat(own.id, name)
-      book.named(doc.id, own.id, name)
-    } catch (error) {
-      options.onError(errorMessage(error))
-      throw error
-    }
+  const title = chatTitle(page)
+  const menu = {
+    side: 'bottom' as const,
+    refocus: () => focusWithoutKeyboard(input.current),
+    onOpenChange: onMenu,
   }
   if (!own.bar) return null
   return createPortal(
     <div className="ai-header">
-      {renaming ? (
-        <ChatName
-          title={title}
-          save={save}
-          close={() => {
-            rename(false)
-            back()
-          }}
-        />
-      ) : started ? (
-        <Popup
-          {...menu}
-          label="Chat options"
-          title={title}
-          align="start"
-          // The field for the name has the focus then.
-          refocus={() => renaming || back()}
-          trigger={
-            <>
-              <span>{title}</span>
-              <ChevronDown size={13} />
-            </>
-          }
-        >
+      {title ? (
+        <ChatTitle {...{ book, page, doc, options, title, menu }} label="Chat options" hint={title}>
           <Menu.Item onClick={own.create}>
             <MessageSquarePlus size={16} /> New chat
           </Menu.Item>
-          {/* The server knows it by the first answer. */}
-          <Menu.Item disabled={!chat} onClick={() => rename(true)}>
-            <Pencil size={16} /> Rename
-          </Menu.Item>
-          <Menu.Item onClick={() => own.remove({ id: own.id, title, at: started.at })}>
-            <Trash2 size={16} /> Delete
-          </Menu.Item>
-        </Popup>
+        </ChatTitle>
       ) : (
-        <span className="ai-title">{title}</span>
+        <span className="ai-title">New chat</span>
       )}
       <ModelMenus {...{ book, page, doc, options, menu }} />
     </div>,

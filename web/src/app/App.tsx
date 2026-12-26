@@ -133,21 +133,25 @@ export default function App({
     page: chat,
     openPage: openChat,
     focus: () => touch || assistant.current?.compose(null),
-    remove: askToRemove,
   })
   const { own } = chats
-  const showNoteChat = () => panels.showSide('Chat')
+  // The chat of a note opens where it was last, wherever it is opened from.
+  const chatBeside = small || prefs.chatBeside || side === 'Chat'
+  function moveChat(beside: boolean) {
+    // The chat takes the focus along, so closing the panel doesn't give it to the note.
+    update(beside ? { chatBeside: true } : { chatBeside: false, side: null })
+    if (beside) panels.showSide('Chat')
+  }
   async function removeChat(chat: ChatInfo) {
     await deleteChat(chat.id)
     assistant.current?.forget(chat)
   }
-  // One of a note opens beside it.
+  // One of a note opens with it.
   async function showChat({ id, documentId }: ChatInfo) {
     if (!documentId) return void chats.open(id)
     if (!(await open(documentId))) return
     closeDialog()
     assistant.current?.showConversation(documentId, id)
-    showNoteChat()
   }
 
   const page = chat ? chats.title : item?.path
@@ -483,12 +487,16 @@ export default function App({
                 own={own}
                 minimized={prefs.chatMinimized}
                 setMinimized={(chatMinimized) => update({ chatMinimized })}
-                showChat={showNoteChat}
+                chatBeside={chatBeside}
+                chatCovered={(!!side && side !== 'Chat') || (small && (panels.tree || outline))}
+                showChat={() => panels.showSide('Chat')}
                 hideChat={closeSide}
+                moveChat={small ? undefined : moveChat}
                 commentsHost={shown.commentsHost}
                 showComments={() => panels.showSide('Comments')}
                 hideComments={closeSide}
                 onUnsent={setUnsent}
+                removeChat={askToRemove}
                 onNoteChat={setNoteChat}
                 onNews={chats.onNews}
                 onTag={showTag}

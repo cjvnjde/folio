@@ -20,9 +20,9 @@ Build a site first. One owner, one private vault, multiple browsers and devices.
 | Left | 264 px, resizable 200–420 px | Vault name and search. Then either the persistent tree with recent notes, or all chats by day, with a switch, a button for a new one and a menu above them. Settings, scheduled tasks, trash and sync state share the last line |
 | Center header | 44 px | Sidebar toggle, clickable breadcrumbs, current file with the page menu. Then only what the note needs now: its number of comments, and while Source is on the tools for Markdown and the way back |
 | Document | Centered, about 760–840 px of readable content | One continuous editable surface, generous margins, no enclosing card. Offer full width for wide tables and technical documents |
-| Bottom of center | Compact floating composer, up to page width | One line at rest, grows as needed, opens page history upward and collapses without losing the draft |
+| Bottom of center | Compact floating composer, up to page width | One line at rest, grows as needed, opens page history upward and collapses without losing the draft. A button moves the conversation into the right panel and back. This device remembers the place, and every way to open the chat leads there |
 | Outline | Hidden by default, about 250 px left of the document when open | Headings of the current note. Opened from the page menu next to the breadcrumbs |
-| Right | Hidden by default, about 320 px when open | Contextual tabs for Comments, History and Backlinks. Only one panel at a time |
+| Right | Hidden by default, about 320 px when open | Chat, Comments, History and Backlinks. Only one panel at a time |
 
 The center owns its scroll position. Sidebars scroll independently. Opening a thread keeps the highlighted passage in view. Keep enough bottom padding to scroll the final line above the composer and on-screen keyboard. Never let a floating control cover the current caret. On narrow screens replace the tree with a drawer and comments with a sheet. Only show one overlay at a time. Closing it restores focus and the previous scroll position.
 

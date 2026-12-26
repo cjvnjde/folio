@@ -26,7 +26,7 @@ export async function open(page, path, { chat = false, tree = true, source = fal
   const [folder, name] = path.split('/')
   await page.js(`
     const key = Object.keys(localStorage).find((key) => key.endsWith('.preferences'))
-    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), chatMinimized: ${!chat}, left: true, source: ${source}, outline: false }))
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), chatMinimized: ${!chat}, chatBeside: false, left: true, source: ${source}, outline: false }))
     Object.keys(localStorage).filter((key) => /expanded|tree/i.test(key)).forEach((key) => localStorage.removeItem(key))`)
   await page.load()
   await page.wait(`document.querySelector('[role=treeitem]')`)

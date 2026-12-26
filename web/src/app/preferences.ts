@@ -12,6 +12,8 @@ export interface Preferences extends SettingsValues {
   outlineWidth?: number
   reviewWidth?: number
   chatMinimized: boolean
+  // Whether the chat of a note was last in the panel beside it, and not over it.
+  chatBeside: boolean
   side: RightPanel | null
   outline: boolean
 }
@@ -40,6 +42,7 @@ export function parsePreferences(stored: unknown, aiConfigured: boolean): Prefer
     side: null,
     outline: given.outline === true,
     chatMinimized: typeof given.chatMinimized === 'boolean' ? given.chatMinimized : !aiConfigured,
+    chatBeside: given.chatBeside === true,
     chatWidth: number(given.chatWidth),
     outlineWidth: number(given.outlineWidth),
     reviewWidth: number(given.reviewWidth),

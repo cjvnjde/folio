@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from 'react'
 import { Drawer } from '@base-ui/react/drawer'
+import { growAtEnd } from './growAtEnd'
 import { leavesEscape } from './leavesEscape'
 import { useKeyboardOpen } from './typing'
 
@@ -23,43 +24,8 @@ export function useSheetTouches() {
   return { sheet, workspace }
 }
 
-// Below its full height a swipe moves the sheet and not what is in it, except
-// back to the start of what is scrolled. The drawer only looks for something to
-// scroll when a touch starts, so nothing scrolls for that moment.
-function moveFirst(popup: HTMLElement, expand: () => void) {
-  let from: number | undefined
-  const start = (event: globalThis.TouchEvent) => {
-    from = undefined
-    if (popup.hasAttribute('data-expanded') || event.touches.length > 1) return
-    const scrollers: HTMLElement[] = []
-    for (let el = event.target as HTMLElement | null; el && el !== popup; el = el.parentElement)
-      if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))
-        scrollers.push(el)
-    if (scrollers.some((el) => el.scrollTop > 0)) {
-      from = event.touches[0].clientY
-      return
-    }
-    for (const el of scrollers) {
-      const { overflowY } = el.style
-      el.style.overflowY = 'hidden'
-      setTimeout(() => (el.style.overflowY = overflowY))
-    }
-  }
-  const move = (event: globalThis.TouchEvent) => {
-    if (from === undefined || from - event.touches[0].clientY < 10) return
-    from = undefined
-    expand()
-  }
-  popup.addEventListener('touchstart', start, { capture: true, passive: true })
-  popup.addEventListener('touchmove', move, { passive: true })
-  return () => {
-    popup.removeEventListener('touchstart', start, true)
-    popup.removeEventListener('touchmove', move)
-  }
-}
-
 /** Every panel of a small screen. It comes up from the bottom, follows the
-    finger, and goes away with a swipe down or fills the screen with one up. */
+    finger, and goes away when it is pulled down or fills the screen when it is pulled up. */
 export function Sheet({
   open,
   label,
@@ -85,7 +51,7 @@ export function Sheet({
   const [popup, setPopup] = useState<HTMLElement | null>(null)
   // The keyboard leaves too little room for less than all of it.
   const typing = useKeyboardOpen()
-  useLayoutEffect(() => (popup?.isConnected ? moveFirst(popup, () => setSize(full)) : undefined), [popup])
+  useLayoutEffect(() => (popup?.isConnected ? growAtEnd(popup, () => setSize(full)) : undefined), [popup])
   useLayoutEffect(() => {
     if (!open) return
     // The note's caret would keep the keyboard, and Android draws it on top.

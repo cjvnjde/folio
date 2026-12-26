@@ -40,11 +40,11 @@ it('stays open while an embedded page in an answer is used', async () => {
   expect(host.querySelector('iframe')).toBe(frame)
 })
 
-it('stays open behind a picture that is shown large', async () => {
+it('stays open behind a dialog, such as a picture that is shown large', async () => {
   const host = await chat()
-  const large = document.body.appendChild(document.createElement('div'))
+  const large = document.body.appendChild(document.createElement('dialog'))
   onTestFinished(() => large.remove())
-  large.className = 'fr-lightbox'
+  large.open = true
   large.tabIndex = -1
   await act(async () => {
     large.focus()

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import type { ChatInfo } from '../api'
 import type { OwnChat } from '../assistant/types'
 import { readStored, store } from '../lib/storage'
 
@@ -13,7 +12,6 @@ export function useOwnChat({
   page,
   openPage,
   focus,
-  remove,
 }: {
   enabled: boolean
   newKey: string
@@ -22,7 +20,6 @@ export function useOwnChat({
   openPage: (id: string) => Promise<boolean>
   /** Puts the caret into the chat that is open already. */
   focus: () => void
-  remove: (chat: ChatInfo) => void
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
   const [bar, setBar] = useState<HTMLElement | null>(null)
@@ -45,7 +42,6 @@ export function useOwnChat({
           host,
           bar,
           create: () => void create(),
-          remove,
           onTitle(id, title) {
             setNamed({ id, title })
             if (title && readStored(newKey) === id) store(newKey, null)

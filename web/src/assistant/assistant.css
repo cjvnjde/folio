@@ -140,7 +140,8 @@
     border-top: 1px solid var(--ai-edge);
   }
 }
-.is-docked .ai-header {
+/* The conversation looks the same over the note and beside it. */
+.ai-composer.is-expanded .ai-header {
   height: 52px;
   color: var(--fg);
   font-size: 16px;
@@ -167,7 +168,7 @@
   display: flex;
   min-width: 0;
 }
-.is-docked .ai-models {
+.is-expanded .ai-models {
   color: var(--muted);
   font-size: 14px;
 }
@@ -216,8 +217,8 @@
   padding: 15px 17px 17px;
   max-height: min(495px, 56dvh);
   min-height: 0;
-  font-size: 15px;
-  line-height: 1.66;
+  font-size: 16px;
+  line-height: 1.62;
 }
 .ai-log:empty {
   padding: 0;
@@ -226,8 +227,6 @@
   flex: 1;
   max-height: none;
   padding: 20px clamp(16px, 2vw, 32px);
-  font-size: 16px;
-  line-height: 1.62;
 }
 .ai-chat-empty {
   display: flex;
@@ -470,7 +469,7 @@
 }
 
 .ai-composer.is-large .ai-log {
-  height: calc(75dvh - 92px);
+  height: calc(75dvh - 102px);
   max-height: none;
 }
 .ai-composer.is-writing .ai-prompt {
@@ -825,11 +824,13 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   gap: 6px;
   max-width: 85%;
 }
-.ai-sent-images a {
+.ai-sent-images button {
+  height: auto;
+  padding: 0;
   border-radius: var(--corner-l);
   overflow: hidden;
 }
-.ai-sent-images a:hover {
+.ai-sent-images button:hover {
   outline: 2px solid var(--accent);
 }
 /* Pictures that the assistant made, below its answer. */
@@ -1557,7 +1558,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .ai-header {
     padding-inline: 6px;
   }
-  .is-docked .ai-header {
+  .ai-composer.is-expanded .ai-header {
     padding: 6px 5px;
   }
   .ai-queue button {
@@ -1607,6 +1608,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
     transition:
       height var(--smooth) var(--ease),
       padding-block var(--smooth) var(--ease),
+      font-size var(--smooth) var(--ease),
       opacity var(--quick) var(--ease),
       translate var(--smooth) var(--ease),
       visibility var(--smooth);

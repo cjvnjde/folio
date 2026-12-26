@@ -2,18 +2,19 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import {
   Check,
-  ChevronDown,
   Maximize2,
   MessageSquarePlus,
   Minimize2,
   Minus,
+  PanelBottom,
   PanelRight,
+  PictureInPicture2,
   X,
 } from 'lucide-react'
 import { titleOf } from '../chats/title'
 import { IconPicker } from '../icons/IconPicker'
-import { Popup } from '../ui/Popup'
 import { noteName } from '../vault/paths'
+import { ChatTitle } from './ChatTitle'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
 import { chatTitle } from './ownChat'
@@ -33,18 +34,19 @@ function ChatImage({ file }: { file: File }) {
 interface Props extends Surface {
   input: RefObject<HTMLElement | null>
   docked: boolean
-  /** Goes to the conversation. Only while an answer waits in it. */
+  /** Goes to the conversation. Only while something new waits in it. */
   read?: () => void
   /** Only for an open floating chat, which can take more of the page. */
   size?: { large: boolean; toggle: () => void }
   expand: (value: boolean) => void
+  move?: (beside: boolean) => void
   onMenu: (open: boolean) => void
   close: () => void
 }
 
 /** The chat's icon and title, the page's other chats, the model that answers, and where the chat shows. */
 export function ChatHeader(props: Props) {
-  const { book, page, doc, options, input, docked, read, size, expand, onMenu, close } = props
+  const { book, page, doc, options, input, docked, read, size, expand, move, onMenu, close } = props
   const { id } = doc
   const chat = conversation(page)
   const pending = chatPending(page)
@@ -57,6 +59,12 @@ export function ChatHeader(props: Props) {
     onOpenChange: onMenu,
   }
   const resize = size?.large ? 'Shrink chat' : 'Expand chat'
+  // A small screen has one place for the conversation, the others two to choose from.
+  const place = docked
+    ? move && { label: 'Open chat over the note', Icon: PictureInPicture2, go: () => move(false) }
+    : move
+      ? { label: 'Open chat in right panel', Icon: PanelRight, go: () => move(true) }
+      : { label: 'Open chat', Icon: PanelBottom, go: () => expand(true) }
   return (
     <div className="ai-header">
       <IconPicker
@@ -81,19 +89,15 @@ export function ChatHeader(props: Props) {
           <span>{title}</span>
         </button>
       ) : (
-        <Popup
-          {...menu}
+        <ChatTitle
+          {...{ book, page, doc, options, title }}
           label="Chats of this note"
-          align="start"
-          trigger={
-            <>
-              <span>{title}</span>
-              <ChevronDown size={13} />
-            </>
-          }
-          onOpenChange={(show) => {
-            onMenu(show)
-            if (show) void book.refresh(id)
+          menu={{
+            ...menu,
+            onOpenChange(show) {
+              onMenu(show)
+              if (show) void book.refresh(id)
+            },
           }}
         >
           <Menu.Item
@@ -128,7 +132,7 @@ export function ChatHeader(props: Props) {
               {page.historyError}
             </div>
           )}
-        </Popup>
+        </ChatTitle>
       )}
       <ModelMenus {...{ book, page, doc, options, menu }} />
       {size && (
@@ -141,6 +145,11 @@ export function ChatHeader(props: Props) {
           {size.large ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
         </button>
       )}
+      {place && (
+        <button title={place.label} aria-label={place.label} onClick={place.go}>
+          <place.Icon size={17} />
+        </button>
+      )}
       <button
         title="Minimize chat"
         aria-label="Minimize chat"
@@ -151,20 +160,9 @@ export function ChatHeader(props: Props) {
       >
         <Minus size={17} />
       </button>
-      {docked ? (
+      {docked && (
         <button title="Close chat" aria-label="Close chat" onClick={close}>
           <X size={17} />
-        </button>
-      ) : (
-        <button
-          title="Open chat in right panel"
-          aria-label="Open chat in right panel"
-          onClick={() => {
-            expand(false)
-            options.showChat()
-          }}
-        >
-          <PanelRight size={17} />
         </button>
       )}
     </div>

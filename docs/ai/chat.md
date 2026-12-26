@@ -140,7 +140,9 @@ A long conversation makes answers slower and costs more. Start a new one with `/
 
 ## Place the chat
 
-**Open chat in right panel** keeps it beside the note. **Minimize chat** makes it a small bubble. <kbd>Enter</kbd> sends, and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line.
+The chat of a note shows over the note or beside it. **Open chat in right panel** and **Open chat over the note** switch between the two. Folio remembers your choice, and opens every chat there, from a note and from the list. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
+
+**Minimize chat** makes it a small bubble. <kbd>Enter</kbd> sends, and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line.
 
 ## Undo
 

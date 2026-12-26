@@ -33,7 +33,7 @@ import './assistant.css'
  * the app asks for them through its handle.
  */
 const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant(options, ref) {
-  const { vault, selection, rect, commentsHost, chatHost, editor, own } = options
+  const { vault, selection, rect, commentsHost, chatHost, chatBeside, editor, own } = options
   // A chat without a note takes the place of the note.
   const doc = vault.doc?.kind === 'note' && !vault.doc.deleted && !own ? vault.doc : null
   const id = doc?.id ?? ''
@@ -44,12 +44,14 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const insertPassage = useRef<((range: SourceRange) => void) | null>(null)
   const pendingRange = useRef<SourceRange | null>(null)
   const focusOnRestore = useRef(false)
-  const [expanded, expand] = useState(false)
+  // Whether the conversation shows over the note. It can't while its place is beside it.
+  const [unfolded, unfold] = useState(false)
+  const expanded = unfolded && !chatBeside
   const [active, activate] = useState<string | null>(null)
   const [moving, reattach] = useState<Thread | null>(null)
   const [bounds, setBounds] = useState<DOMRect | null>(null)
   const enabled = options.preferences.enabled
-  const { typing, covered, pushed, leave } = useTouchTyping()
+  const { typing, covered: keyboard, pushed, leave } = useTouchTyping()
   const touch = useTouch()
   // Open local drafts immediately. Refresh history when a new or restored
   // note is also available to the server, including after reconnecting.
@@ -76,18 +78,21 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   useLayoutEffect(() => {
     if (!hidden) restore()
   }, [hidden])
-  // The assistant asks the owner something, and waits.
-  const question = chatPending(page)?.question?.id
+  // The assistant asks the owner something, and waits. A panel doesn't come over what the
+  // owner writes or has open there.
+  const covered = chatBeside && !chatHost && (typing || options.chatCovered)
+  const question = covered ? undefined : chatPending(page)?.question?.id
   const answerQuestion = useEffectEvent(() => {
     if (options.minimized) options.setMinimized(false)
-    expand(true)
+    if (chatBeside) options.showChat()
+    else unfold(true)
   })
   useLayoutEffect(() => {
     if (question) answerQuestion()
   }, [question])
   useLayoutEffect(() => {
     if (!enabled) book.stop()
-    expand(false)
+    unfold(false)
   }, [book, id, enabled])
   useLayoutEffect(() => {
     void book.open(id)
@@ -116,9 +121,9 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   useLayoutEffect(() => {
     // A chat on a page of its own has no layer over a note.
     const style = (root.current ?? own?.host)?.closest<HTMLElement>('.workspace')?.style
-    style?.setProperty('--keyboard', `${covered}px`)
+    style?.setProperty('--keyboard', `${keyboard}px`)
     style?.setProperty('--pushed', `${pushed}px`)
-  }, [id, own?.host, covered, pushed])
+  }, [id, own?.host, keyboard, pushed])
   const { watch } = vault
   const seen = useEffectEvent(() => {
     void book.refresh(id)
@@ -130,20 +135,24 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const tellNews = useEffectEvent(() => options.onNews(news ? news.split(' ') : []))
   useEffect(() => tellNews(), [news])
   const { onNoteChat } = options
-  const beside = (chatHost && doc && page.conversationId) || ''
-  useEffect(() => onNoteChat(beside), [beside, onNoteChat])
+  const opened = (doc && (chatHost || expanded) && page.conversationId) || ''
+  useEffect(() => onNoteChat(opened), [opened, onNoteChat])
   const { comments, inputs } = page.drafts
   const unsent = comments.filter((t) => inputs[t.id]?.text.trim() && (commentsHost || t.id !== active)).length
   const { onUnsent } = options
   useEffect(() => onUnsent(unsent), [unsent, onUnsent])
-  // Who opens a chat from a list wants to write in it. The panel may still be on its way.
+  // Who opens a conversation wants to write in it. The note or the panel may still be on its
+  // way, or the panel may still have to go.
   const [toWrite, writeIn] = useState('')
   useEffect(() => {
-    if (!toWrite || toWrite !== id || !chatHost || hidden) return
+    if (!toWrite || toWrite !== id || hidden || chatBeside !== !!chatHost) return
     writeIn('')
-    // A touch keyboard would cover what is there to read.
+    unfold(true)
+    // A touch keyboard would cover what is there to read. Over the note, the conversation
+    // shows only while the chat has the focus.
     if (!touch) input.current?.focus({ preventScroll: true })
-  }, [toWrite, id, chatHost, hidden, touch])
+    else if (!chatBeside) focusWithoutKeyboard(input.current)
+  }, [toWrite, id, chatHost, chatBeside, hidden, touch])
   const showComments = useEffectEvent(() => options.showComments())
   useLayoutEffect(() => {
     if (wasFloating.current && !room && active && !commentsHost && !chatHost) showComments()
@@ -156,7 +165,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     const { target } = event
     // Another comment would move while it is pressed, and the click would miss it. It takes
     // the place of this one once it is clicked.
-    if (target instanceof Element && !target.closest('.ai-card, .ai-menu-anchor')) deactivate()
+    if (target instanceof Element && !target.closest('.ai-card, .ai-menu-anchor, dialog')) deactivate()
   })
   useEffect(() => {
     if (!active) return
@@ -181,6 +190,13 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   function deactivate() {
     dropEmpty()
     activate(null)
+  }
+  // Shows the conversation in its place, or folds what is over the note.
+  function expand(value: boolean) {
+    unfold(value)
+    if (!value || !chatBeside || chatHost) return
+    writeIn(id)
+    options.showChat()
   }
   function collapse() {
     expand(false)
@@ -224,16 +240,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   }
   function compose(range: SourceRange | null) {
     if (!enabled) return
-    if (own && (!range || !doc)) return input.current?.focus({ preventScroll: true })
+    if (own) return input.current?.focus({ preventScroll: true })
     if (!doc) return
-    if (own) {
-      // Only the chat of the note knows its passages.
-      dismiss(range)
-      pendingRange.current = range
-      focusOnRestore.current = true
-      options.setMinimized(false)
-      return options.showChat()
-    }
     dismiss(range)
     deactivate()
     if (commentsHost && window.matchMedia('(max-width: 760px)').matches) options.hideComments()
@@ -262,6 +270,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     showConversation(noteId, conversationId) {
       book.selectChat(noteId, conversationId)
       if (options.minimized) options.setMinimized(false)
+      if (chatBeside) options.showChat()
       writeIn(noteId)
     },
     forget: ({ id: chat, documentId }) => book.forget(documentId ?? keyOf(chat), chat),
@@ -311,6 +320,14 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         insertPassage={insertPassage}
         expanded={expanded}
         expand={expand}
+        move={
+          options.moveChat &&
+          ((beside) => {
+            unfold(!beside)
+            writeIn(id)
+            options.moveChat!(beside)
+          })
+        }
         close={() => {
           collapse()
           refocus()
