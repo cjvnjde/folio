@@ -256,6 +256,34 @@ it('shows the plan while the assistant works, and later in the list', async () =
   expect(host.querySelector('.ai-did .ai-plan')).not.toBeNull()
 })
 
+it('keeps the plan in its place when the assistant begins to work and to write', async () => {
+  const { options } = workspace(note('hello'))
+  const user: ChatMessage = { id: 'a-user', author: 'user', text: 'Films', at: '' }
+  const plan: Activity = {
+    kind: 'plan',
+    text: 'Plan',
+    steps: [
+      { step: 'Find films', status: 'in_progress' },
+      { step: 'Compare', status: 'pending' },
+    ],
+  }
+  const working = (progress: string, activity: Activity[], stream = '') => (
+    <Working
+      pending={{ user, controller: new AbortController(), ai: true, progress, activity, stream }}
+      {...{ options, folds: { open: {}, toggle: vi.fn() } }}
+    />
+  )
+  const { host, update } = await render(working('Searching notes…', [plan]))
+  const first = host.querySelector('.ai-plan')
+  const before = () => [...host.children].map((part) => part.textContent.trim())
+  expect(before()).toEqual(['Searching notes…', 'Find filmsCompare'])
+  await update(working('Reading a note…', [plan, { kind: 'search', text: 'Searched' }]))
+  expect(host.querySelector('.ai-plan')).toBe(first)
+  await update(working('', [plan], 'Next I compare them.'))
+  expect(before()).toEqual(['Writing…', 'Find filmsCompare', 'Next I compare them.'])
+  expect(host.querySelector('.ai-plan')).toBe(first)
+})
+
 it('tells what an answer cost, and the chat until then', async () => {
   const { doc, options } = workspace(note('hello'))
   const model = (role: ModelCost['role'], name: string, cost?: number, exact?: boolean): ModelCost => ({

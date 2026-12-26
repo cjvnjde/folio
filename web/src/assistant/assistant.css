@@ -1084,8 +1084,13 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
     animation: ai-thinking 1.6s ease-in-out infinite;
   }
 }
+/* As the line that takes its place when there is a list to open, and the finished one. */
 .ai-log .ai-activity {
-  margin-top: 40px;
+  padding-block: 2px;
+  font-size: 13px;
+}
+.ai-log > .ai-working + .ai-stream {
+  margin-top: 8px;
 }
 .ai-log > .ai-changes,
 .ai-changes {

@@ -206,29 +206,31 @@ export function Activity({
       toggle={(open) => folds.toggle(answer, open)}
     />
   )
+  const asks = question && ('server' in question || chat)
   return (
     <>
-      {list && (
+      {list ? (
         <div className={waits ? undefined : 'ai-working'} role="status">
           {list}
         </div>
-      )}
-      {list && plan}
-      <Answered activity={activity} />
-      {question && 'server' in question ? (
-        <Permission key={question.id} question={question} />
-      ) : question && chat ? (
-        <Question key={question.id} {...{ question, answered }} {...chat} />
-      ) : stream ? (
-        <StreamingAnswer text={stream} />
       ) : (
-        !list && (
+        !asks &&
+        (!stream || plan) && (
           <span className="ai-activity" role="status">
             {doing}
           </span>
         )
       )}
-      {!list && plan}
+      {/* In one place all the time, or it would close and open again. */}
+      {plan}
+      <Answered activity={activity} />
+      {question && 'server' in question ? (
+        <Permission key={question.id} question={question} />
+      ) : question && chat ? (
+        <Question key={question.id} {...{ question, answered }} {...chat} />
+      ) : (
+        stream && <StreamingAnswer text={stream} />
+      )}
       {chat && <Pictures {...{ activity }} options={chat.options} arriving />}
     </>
   )
