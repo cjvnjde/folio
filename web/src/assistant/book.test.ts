@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { getConversations, getEdits } from '../api'
 import { Book } from './book'
 import { waiting } from './pageState'
+import { readPrivate } from './pageStorage'
 import { note, workspace } from './testing'
 
 vi.mock('../api', async (original) => ({
@@ -10,6 +11,10 @@ vi.mock('../api', async (original) => ({
   getConversations: vi.fn(async () => []),
   getEdits: vi.fn(async () => ({})),
 }))
+vi.mock('./pageStorage', async (original) => {
+  const storage = await original<typeof import('./pageStorage')>()
+  return { ...storage, readPrivate: vi.fn(storage.readPrivate) }
+})
 
 it('keeps unposted comments separate for repeated passages and resumes the right draft', () => {
   const { book, doc } = workspace(note('one one'))
@@ -63,6 +68,25 @@ it('adds what is typed while the stored drafts load to those drafts', async () =
   const later = new Book({ ...book.props })
   await later.open(doc.id)
   expect(later.get(doc.id).drafts).toEqual(drafts)
+})
+
+it('does not replace the stored drafts when they could not be read', async () => {
+  const session = { trusted: true, ownerId: 'owner', vaultId: 'unread drafts' }
+  const { book, doc, options } = workspace(note('one two'), [], session)
+  const stored = new Book({ ...book.props })
+  await stored.open(doc.id)
+  stored.prompt(doc.id, { text: 'Compare the two' })
+
+  // Safari loses its connection to the database when it was in the background.
+  vi.mocked(readPrivate).mockRejectedValueOnce(new Error('Connection lost.'))
+  await book.open(doc.id)
+  expect(options.onError).toHaveBeenCalledExactlyOnceWith('Connection lost.')
+  book.prompt(doc.id, { text: 'and explain them' })
+  await book.open(doc.id)
+  expect(book.get(doc.id).drafts.prompt.text).toBe('Compare the two\nand explain them')
+  const later = new Book({ ...book.props })
+  await later.open(doc.id)
+  expect(later.get(doc.id).drafts.prompt.text).toBe('Compare the two\nand explain them')
 })
 
 it('finds what answers changed again, and keeps what it knows already', async () => {

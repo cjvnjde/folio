@@ -134,6 +134,7 @@ export class Book {
     if (!draftsLoaded || history) {
       this.set(id, { loading: true })
       const { session } = this.props
+      let read = true
       if (session.trusted) {
         try {
           const [stored, conversations, icons] = await Promise.all([
@@ -150,12 +151,14 @@ export class Book {
           if (page.drafts !== emptyPage.drafts) this.persist('drafts', id, this.get(id).drafts)
           if (conversations && page.conversations === emptyPage.conversations) this.show(id, conversations)
         } catch (error) {
+          // The next visit tries again. Until then, nothing is stored over what is there.
+          read = false
           this.props.onError(errorMessage(error))
         }
       }
-      this.set(id, { loading: false, draftsLoaded: true, historyLoaded: history })
+      this.set(id, { loading: false, draftsLoaded: draftsLoaded || read, historyLoaded: read && history })
       // AI may have been enabled while the comment drafts were loading.
-      if (!history && this.props.preferences.enabled) return this.load(id)
+      if (read && !history && this.props.preferences.enabled) return this.load(id)
     }
     if (this.props.preferences.enabled) await this.refresh(id)
   }
