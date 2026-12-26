@@ -96,15 +96,29 @@ export function selectRows(config: Pick<ViewSettings, 'tasks' | 'filters' | 'sor
         rows.push({ key: task ? `${entry.id} ${task.at}` : entry.id, entry, data, summary, task })
     }
   }
-  return rows.sort(inOrder(config.sort))
+  return rows.sort(inOrder(config.sort, rows))
 }
 
-function inOrder(sort: string) {
+/**
+ * The order for the values of a column: that of names, unless all of them are numbers. In names,
+ * 4.5 comes before 4.25, and -5 before -10. That is right for versions, which 1.10 tells of.
+ */
+function orderOf(column: string, values: string[]) {
+  const areNumbers = ofNote(column) && values.every((value) => Number.isFinite(Number(value)))
+  const areVersions =
+    values.some((value) => /^\d+\.\d*0$/.test(value)) && !values.some((value) => value.startsWith('-'))
+  if (!areNumbers || areVersions) return byName
+  // Those without a value stay in front.
+  return (a: string, b: string) => (a && b ? Number(a) - Number(b) : 0) || byName(a, b)
+}
+
+function inOrder(sort: string, rows: ViewRow[]) {
   const desc = sort.startsWith('-')
   const key = desc ? sort.slice(1) : sort
+  const valueOf = ({ data }: ViewRow) => data.get(key) ?? ''
+  const compare = orderOf(key, rows.map(valueOf))
   return (a: ViewRow, b: ViewRow) =>
-    (desc ? -1 : 1) * byName(a.data.get(key) ?? '', b.data.get(key) ?? '') ||
-    byName(a.entry.path, b.entry.path)
+    (desc ? -1 : 1) * compare(valueOf(a), valueOf(b)) || byName(a.entry.path, b.entry.path)
 }
 
 /** The rows of a group with one more of the view, in the place that it has once it is in the group. */
@@ -117,7 +131,7 @@ export function withRow(
   const { value, rows } = group
   if (rows.some(({ key }) => key === row.key)) return rows
   const next = { ...row, data: new Map(row.data).set(name, value) }
-  const compare = inOrder(sort)
+  const compare = inOrder(sort, [...all, next])
   // Tasks of the same note stay in its order.
   const places = new Map(all.map(({ key }, i) => [key, i]))
   const at = rows.findIndex(
@@ -166,7 +180,8 @@ export function groupRows(
     }
   }
   const others = [...groups.keys()].filter((value) => !order.includes(value))
-  others.sort((a, b) => Number(!a) - Number(!b) || (sort === '-' + group ? byName(b, a) : byName(a, b)))
+  const compare = orderOf(group, others)
+  others.sort((a, b) => Number(!a) - Number(!b) || (sort === '-' + group ? compare(b, a) : compare(a, b)))
   const left = new Set(hidden.map(same))
   return [...new Set([...order, ...others])]
     .filter((value) => !left.has(same(value)))
@@ -265,7 +280,8 @@ export function valuesOf(notes: Summaries, name: string, tasks: boolean): Choice
       else found.set(one, { value: filterValue(one, tasks && name === 'done' ? 'Checkbox' : type), count: 1 })
     }
   }
-  return [...found].sort(([a], [b]) => byName(a, b)).map(([, choice]) => choice)
+  const compare = orderOf(name, [...found.keys()])
+  return [...found].sort(([a], [b]) => compare(a, b)).map(([, choice]) => choice)
 }
 
 /** The values of a property that are worth choosing from when it gets another one. */

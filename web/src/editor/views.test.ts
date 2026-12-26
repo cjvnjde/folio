@@ -149,6 +149,46 @@ describe('what the notes have to choose from', () => {
     expect(valuesOf(edited, 'edited', false)).toEqual([{ value: '2026-02-01', count: 1 }])
   })
 
+  it('puts numbers in the order of their size, and versions in that of names', () => {
+    const order = (values: string[], yaml = 'sort: value') => {
+      const all = new Map(values.map((v) => [entry(`${v}.md`), summarize(`---\nvalue: ${v}\n---`, false)]))
+      const settings = readSettings(yaml)
+      const rows = selectRows(settings, all)
+      const groups = groupRows(rows, { ...settings, group: 'value' }).map(({ value }) => value)
+      expect(valuesOf(all, 'value', false).map(({ value }) => String(value))).toEqual(
+        yaml.includes('-') ? groups.toReversed() : groups,
+      )
+      return rows.map(({ data }) => data.get('value'))
+    }
+    expect(order(['4.5', '4.25', '10', '-5', '-10', '0.75'])).toEqual([
+      '-10',
+      '-5',
+      '0.75',
+      '4.25',
+      '4.5',
+      '10',
+    ])
+    expect(order(['4.5', '4.25', '-5'], 'sort: -value')).toEqual(['4.5', '4.25', '-5'])
+    expect(order(['1.10', '1.9', '1.2'])).toEqual(['1.2', '1.9', '1.10'])
+    expect(order(['2026', '2025-12-01', '2026-02-01'])).toEqual(['2025-12-01', '2026', '2026-02-01'])
+
+    // One without a number stays first, also where a new row goes.
+    const some = new Map([
+      [entry('A.md'), summarize('---\nvalue: -1.5\nstate: new\n---', false)],
+      [entry('B.md'), summarize('---\nvalue: -1.25\nstate: old\n---', false)],
+      [entry('C.md'), summarize('---\nstate: new\n---', false)],
+    ])
+    const settings = readSettings('sort: value\ngroup: state')
+    const rows = selectRows(settings, some)
+    expect(rows.map(({ entry }) => entry.path)).toEqual(['C.md', 'A.md', 'B.md'])
+    const [group] = groupRows(rows, settings)
+    expect(withRow(group, rows[2], rows, settings).map(({ entry }) => entry.path)).toEqual([
+      'C.md',
+      'A.md',
+      'B.md',
+    ])
+  })
+
   it('leaves out templates and prompts, unless the view is about their folder', async () => {
     const entries = ['A.md', 'Templates/Trip.md', 'Prompts/Work/Week.md', 'Trips/Prompts/B.md'].map((path) =>
       entry(path),
