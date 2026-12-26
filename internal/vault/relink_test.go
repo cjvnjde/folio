@@ -1,6 +1,9 @@
 package vault
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestPicturesInHTMLFollowMoves(t *testing.T) {
 	s := testStore(t, t.TempDir())
@@ -45,4 +48,69 @@ func TestPicturesInHTMLFollowMoves(t *testing.T) {
 	if in := s.Links("plan").Inbound; len(in) != 1 || in[0].ID != "trip" {
 		t.Fatalf("no backlink from underlined text: %+v", in)
 	}
+}
+
+// Nobody changes the links of a note in the trash when files move, so they have to
+// catch up when it comes back.
+func TestLinksOfARestoredNoteFollowMoves(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	const text = "![](../photo.png) [[Plan]] [](Other.md) ![](sketch.png)"
+	upload(t, s, "photo", "photo.png")
+	upload(t, s, "sketch", "Trip/sketch.png")
+	create(t, s, "plan", "Plan.md", "plan")
+	create(t, s, "other", "Trip/Other.md", "[[Plan]]")
+	create(t, s, "one", "Trip/One.md", text)
+	create(t, s, "same", "Trip/Same.md", "[](One.md)")
+	trip := s.items["one"].Parent
+
+	now := func(id string, kind OpKind) {
+		t.Helper()
+		e, _ := s.Lookup(id)
+		o := op(id, kind, "A", 1, e.Revision)
+		o.EditedAt = time.Now().UTC()
+		apply(t, s, o)
+	}
+	move := func(id, path string) {
+		t.Helper()
+		e, _ := s.Lookup(id)
+		o := op(id, "move", "A", 12, e.Revision)
+		o.Path = path
+		apply(t, s, o)
+	}
+	expect := func(id, want string) {
+		t.Helper()
+		if doc, err := s.Read(id); err != nil || doc.Text != want {
+			t.Errorf("%s: got %q (%v), want %q", id, doc.Text, err, want)
+		}
+	}
+	edited := s.items["one"].EditedAt
+
+	apply(t, s, op("one", "trash", "A", 11, 1))
+	move("photo", "Pictures/lake.png")
+	move("plan", "Next.md")
+	// Another file has the name of the one that moved.
+	upload(t, s, "later", "photo.png")
+	now("one", OpKindRestore)
+	const after = "![](../Pictures/lake.png) [[Next]] [](Other.md) ![](sketch.png)"
+	expect("one", after)
+	if !s.items["one"].EditedAt.Equal(edited) {
+		t.Error("the restored note counts as edited")
+	}
+
+	// A whole folder comes back.
+	now(trip, OpKindTrash)
+	move("plan", "Last.md")
+	now(trip, OpKindRestore)
+	expect("one", "![](../Pictures/lake.png) [[Last]] [](Other.md) ![](sketch.png)")
+	expect("other", "[[Last]]")
+	expect("same", "[](One.md)")
+
+	// The folder of the note moved without it.
+	now("one", OpKindTrash)
+	move(trip, "Travel/Trip")
+	now("one", OpKindRestore)
+	if e, _ := s.Lookup("one"); e.Path != "Travel/Trip/One.md" {
+		t.Fatalf("not the case to test: %+v", e)
+	}
+	expect("one", "![](../../Pictures/lake.png) [[Last]] [](Other.md) ![](sketch.png)")
 }

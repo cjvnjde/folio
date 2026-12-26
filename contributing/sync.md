@@ -135,7 +135,7 @@ Moves and their related link rewrites publish together. The server uses parsed t
 
 ## Trash and daily cleanup
 
-Trash is recoverable for **30 days from the time the server accepts the deletion**, even for an offline edit. **Clear trash** permanently deletes everything currently in the server's trash, including version history, comments and private page chats. It does not remove live files, even if a deleted page was their only reference.
+Trash is recoverable for **30 days from the time the server accepts the deletion**, even for an offline edit. The links of a note in the trash stay as they are when files move, and catch up when it is restored. **Clear trash** permanently deletes everything currently in the server's trash, including version history, comments and private page chats. It does not remove live files, even if a deleted page was their only reference.
 
 The server runs cleanup daily at midnight UTC and catches up after downtime. It permanently deletes expired trash and moves unreferenced attachments, including generated images, to the trash, as one change with the source `cleanup`. It does not touch live notes or folders. A newly uploaded or replaced file has an hour's grace to let the referencing edit arrive, and one that came back from the trash has 30 days. While the server can't read some file or folder of the vault, it keeps all attachments, because that one may refer to them.
 

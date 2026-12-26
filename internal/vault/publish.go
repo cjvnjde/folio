@@ -55,6 +55,12 @@ func (w *work) settle(external bool) error {
 		if err := w.layout(); err != nil {
 			return err
 		}
+		// What is on disk came back as it is.
+		if !external {
+			if err := w.relinkRestored(); err != nil {
+				return err
+			}
+		}
 		if err := w.rewriteMoves(external); err != nil {
 			return err
 		}

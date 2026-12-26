@@ -25,7 +25,7 @@ func (w *work) rewriteMoves(external bool) error {
 		if old == nil || h.Deleted || old.Path == h.Path {
 			continue
 		}
-		if h.Kind == KindNote {
+		if h.Kind == KindNote && !w.restored(id) {
 			affected[id] = true
 		}
 		for src := range w.s.index.inbound[id] {
@@ -76,6 +76,63 @@ func (w *work) rewriteMoves(external bool) error {
 			if err := w.combine(h, h.Text, text); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// restored tells whether a note comes back from the trash with the text that it had.
+func (w *work) restored(id string) bool {
+	old, h := w.s.items[id], w.heads[id]
+	return old != nil && old.Deleted && !h.Deleted && h.Kind == KindNote && h.Text == old.Text
+}
+
+// relinkRestored changes the links of notes that come back from the trash. Nobody
+// kept them up to date there, while the files that they lead to moved.
+func (w *work) relinkRestored() error {
+	var ids []string
+	back := map[string]string{} // everything that comes back, with its path in the trash
+	for id, h := range w.heads {
+		if old := w.s.items[id]; old != nil && old.Deleted && !h.Deleted && h.Kind != KindFolder {
+			back[id] = old.Path
+			if w.restored(id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	now := pathsFor(w.heads)
+	after := links.NewIndex(now)
+	// Notes that went to the trash together knew the same paths.
+	var known map[string]string
+	var then *links.Index
+	for _, id := range ids {
+		old := w.s.items[id]
+		_, cursor, err := w.s.revision(id, old.Revision)
+		if err != nil {
+			return err
+		}
+		before, err := w.historyPaths(cursor, maps.Clone(w.s.index.paths))
+		if err != nil {
+			return err
+		}
+		maps.Copy(before, back)
+		if maps.Equal(before, now) {
+			continue
+		}
+		if then == nil || !maps.Equal(before, known) {
+			known, then = before, links.NewIndex(before)
+		}
+		text := then.Rewrite(old.Text, old.Path, w.heads[id].Path, after)
+		if text == old.Text {
+			continue
+		}
+		w.corrected[id] = true
+		h := w.touch(id)
+		if err := w.combine(h, h.Text, text); err != nil {
+			return err
 		}
 	}
 	return nil
