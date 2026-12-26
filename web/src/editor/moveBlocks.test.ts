@@ -276,6 +276,25 @@ describe('moving with the keys', () => {
     expect(down(note('- a', '- b‸', '', 'End'))).toBe(note('- a', '', 'End', '', '- b‸'))
   })
 
+  // Only "1." goes on as a list there.
+  it('keeps a numbered list right below a paragraph', () => {
+    expect(up(note('One', '1. a', '2. b‸', '3. c'))).toBe(note('One', '1. b‸', '2. a', '3. c'))
+    expect(down(note('One', '1. a‸', '2. b', '3. c'))).toBe(note('One', '1. b', '2. a‸', '3. c'))
+    expect(up(note('One', '1. a‸', '2. b'))).toBe(note('1. a‸', '', 'One', '1. b'))
+    expect(up(note('- One', '  1. a', '  2. b‸'))).toBe(note('- One', '  1. b‸', '  2. a'))
+    expect(drop(note('One', '- a', '', '1. b', '2. ‸c‸'), 'One')).toBe(
+      note('One', '1. ‸c‸', '- a', '', '1. b'),
+    )
+  })
+
+  it('keeps items with other blocks out of a list', () => {
+    const html = '<div>x</div>'
+    expect(up(note('- a', '- ‸b', '', html + '‸'))).toBe(note('- ‸b', '', html + '‸', '', '- a'))
+    expect(down(note('| a |', '| - |', '', '‸' + table, '', '- a‸', '- b', '', 'End'))).toBe(
+      note('| a |', '| - |', '', '- b', '', '‸' + table, '', '- a‸', '', 'End'),
+    )
+  })
+
   it('passes a list as a whole with other blocks', () => {
     expect(down(note('a‸', '', '- b', '- c', '', 'End'))).toBe(note('- b', '- c', '', 'a‸', '', 'End'))
     expect(up(note('- b', '- c', '', 'a‸'))).toBe(note('a‸', '', '- b', '- c'))

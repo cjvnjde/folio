@@ -100,6 +100,21 @@ const boxesAround = (page: Page, rows: Rows) =>
 const itemOn = (page: Page, n: number) =>
   boxesAt(page, n).find((box) => box.name === 'ListItem' && rowOf(page.doc, box.from) === n)
 
+// Whether the rows are nothing but list items. With other blocks among them they don't join
+// a list, whose next item could become a part of the last block.
+function areItems(page: Page, rows: Rows) {
+  for (let n = rows.first; n <= rows.last; n++) {
+    if (blank(page.doc, n)) continue
+    const item = boxesAt(page, n)
+      .filter((box) => box.name === 'ListItem')
+      .map((box) => extent(page.doc, box))
+      .find((lines) => within(lines, rows))
+    if (!item) return false
+    n = item.last
+  }
+  return true
+}
+
 const isCallout = (doc: Text, box: SyntaxNode) => box.name === 'Blockquote' && !!readCallout(doc, box)
 
 // What a line in these boxes starts with.
@@ -366,7 +381,7 @@ export function dropPlace(state: EditorState, rows: Rows, after: number, over: b
       if (box) leave(extent(doc, box.name === 'ListItem' ? box.parent! : box))
       return inBoxes(page, after, [])
     }
-    if (itemOn(page, rows.first)) {
+    if (areItems(page, rows)) {
       const place = inList(page, rows, after)
       if (place) return place
     }
@@ -384,10 +399,11 @@ export function stepPlace(state: EditorState, rows: Rows, down: boolean): Place 
   const beyond = ({ first, last }: Rows) => (down ? last : first - 1)
   const own = boxesAround(page, rows),
     box = own.at(-1)
+  const items = areItems(page, rows)
   const item = down
     ? boxesAt(page, rows.last).find((one) => one.name === 'ListItem' && within(extent(doc, one), rows))
     : itemOn(page, rows.first)
-  if (itemOn(page, rows.first) && item) {
+  if (items && item) {
     const next = sibling(item, by) ?? (box?.name === 'ListItem' ? box : null)
     if (next) return beside(page, next, beyond(extent(doc, next)))
   }
@@ -432,9 +448,8 @@ export function stepPlace(state: EditorState, rows: Rows, down: boolean): Place 
   const next = blockOn(page, n, box)
   if (isCallout(doc, next) && !needsRoot(page, rows))
     return inBoxes(page, down ? extent(doc, next).first : extent(doc, next).last, [...own, next])
-  if (next.name.endsWith('List') && item) {
-    const items = next.getChildren('ListItem')
-    const other = items.at(down ? 0 : -1)!
+  if (next.name.endsWith('List') && items) {
+    const other = next.getChildren('ListItem').at(down ? 0 : -1)!
     return beside(page, other, beyond(extent(doc, other)))
   }
   return inBoxes(page, beyond(extent(doc, next)), own)
@@ -461,6 +476,23 @@ function bareLines(page: Page, rows: Rows) {
   })
 }
 
+// The number that the first of the rows gets when no other item of its list comes before it.
+function firstOf({ state, doc }: Page, rows: Rows, { after, list }: Place) {
+  if (list?.name !== 'OrderedList') return 1
+  const items = list.getChildren('ListItem').map((item) => extent(doc, item))
+  return items.some((one) => one.last <= after && !within(one, rows)) ? undefined : firstNumber(state, list)
+}
+
+// Gives the number of the first item to the one that comes first without the rows.
+function nextFirst({ state, doc }: Page, rows: Rows, item?: SyntaxNode) {
+  const list = item?.parent
+  const kept = list?.getChildren('ListItem').find((one) => !within(extent(doc, one), rows))
+  const number = list && firstNumber(state, list)
+  if (!item || !kept || sibling(item, -1) || number === undefined) return []
+  const { from, digits } = itemMarker(state, kept)
+  return [{ from, to: from + digits.length, insert: String(number) }]
+}
+
 /** Moves rows to another place. What is selected of them stays so. */
 export function moveRows(
   state: EditorState,
@@ -476,6 +508,10 @@ export function moveRows(
   const ended = place.after === doc.lines && doc.lines > 1 && !doc.line(doc.lines).length
   const after = ended ? place.after - 1 : place.after
   const lines = bareLines(page, rows)
+  const item = itemOn(page, rows.first)
+  // Right below a paragraph only "1." starts a list, so these can't wait for the other numbers.
+  const count = item?.parent?.name === 'OrderedList' ? firstOf(page, rows, place) : undefined
+  if (count !== undefined) lines[0] = lines[0].replace(/^\d+/, String(count))
   const text = lines.map((line) => (line ? prefix + line : prefix.trimEnd())).join('\n')
   const above = nearest(page, after, -1, rows),
     below = nearest(page, after + 1, 1, rows)
@@ -484,7 +520,6 @@ export function moveRows(
   const gap = (n: number) => (inside(n) ? prefix.trimEnd() : '') + '\n'
 
   // Which neighbors need none.
-  const item = itemOn(page, rows.first)
   const paragraph = item ? null : paragraphOn(page, rows.first)
   const plain = !!paragraph && same(paragraph, paragraphOn(page, rows.last) ?? undefined)
   const media = lines.length === 1 && mediaLine.test(lines[0])
@@ -512,14 +547,17 @@ export function moveRows(
       : between || own(behindIt) || (media && box?.name === 'ListItem' && !!itemOn(page, below)),
   }
 
+  // What is around them can come together, such as the other items of a list.
+  const first = nextFirst(page, rows, item)
+  const joins = plain || (!!item && (!!sibling(item, -1) || first[0]?.insert === '1') && areItems(page, rows))
+  const remove = [removal(page, rows, joins), ...first]
   let changes: { from: number; to?: number; insert?: string }[]
   let start: number
   const empty = foldsIn(page).some(({ title, last }) => above === title && below === last)
   if (empty) {
     // The first text of a collapsible block takes the place of its empty lines.
     const from = doc.line(above).to
-    const remove = removal(page, rows, plain || !!item)
-    changes = [remove, { from, to: doc.line(below).from, insert: `\n\n${text}\n\n` }]
+    changes = [...remove, { from, to: doc.line(below).from, insert: `\n\n${text}\n\n` }]
     start = state.changes(remove).mapPos(from, -1) + 2
   } else if (above < rows.first && below > rows.last) {
     // Only blank lines are between the two places.
@@ -530,12 +568,11 @@ export function moveRows(
     changes = [{ from, to, insert: before + text + behind }]
     start = from + before.length
   } else {
-    const remove = removal(page, rows, plain || !!item)
     const at = after ? doc.line(after).to : 0
     const before = after ? '\n' + (blank(doc, after) || tight.above ? '' : gap(after)) : ''
     const spaced = blank(doc, after + 1) || tight.below ? '' : gap(after + 1)
     const behind = after ? (spaced ? '\n' + spaced.slice(0, -1) : '') : '\n' + spaced
-    changes = [remove, { from: at, insert: before + text + behind }]
+    changes = [...remove, { from: at, insert: before + text + behind }]
     start = state.changes(remove).mapPos(at, -1) + before.length
   }
 
