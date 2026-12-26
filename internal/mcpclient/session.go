@@ -47,7 +47,7 @@ type Session struct {
 	Abouts map[string]About
 	// Problems says what is wrong with a server, by its name.
 	Problems map[string]string
-	open     []*mcp.ClientSession
+	open     []*line
 	size     int // of the tools, in bytes
 }
 
@@ -71,7 +71,7 @@ type Tool struct {
 	// Asks tells whether the owner has to agree to each call.
 	Asks bool
 
-	session *mcp.ClientSession
+	line *line
 }
 
 // Open connects to servers and asks for their tools, all at the same time. One
@@ -100,8 +100,9 @@ func (s *Session) Add(ctx context.Context, servers []Server) {
 	wait.Wait()
 	for i, a := range answers {
 		server := servers[i]
+		line := &line{server: server, session: a.session}
 		if a.session != nil {
-			s.open = append(s.open, a.session)
+			s.open = append(s.open, line)
 		}
 		if a.err != nil {
 			s.Problems[server.Name] = a.err.Error()
@@ -111,7 +112,7 @@ func (s *Session) Add(ctx context.Context, servers []Server) {
 		left := 0
 		for _, offered := range a.tools {
 			tool, ok := server.tool(offered)
-			tool.session = a.session
+			tool.line = line
 			cost := len(tool.Name) + len(tool.Description) + len(tool.Schema)
 			if !ok || cost > toolBytes || s.size+cost > allToolBytes || len(s.Tools) == maxTools {
 				left++
@@ -162,11 +163,56 @@ func (s *Session) Close() {
 	if s == nil {
 		return
 	}
-	for _, session := range s.open {
+	for _, line := range s.open {
 		go func() {
 			defer survive("MCP server", func() {})
-			session.Close()
+			line.close()
 		}()
+	}
+}
+
+// line is the connection to a server, for all its tools.
+type line struct {
+	server  Server
+	mu      sync.Mutex
+	session *mcp.ClientSession
+}
+
+// call runs a tool. A server that was started again since doesn't know the session,
+// and says so instead of running it. Then it can run in a new session.
+func (l *line) call(ctx context.Context, params *mcp.CallToolParams) (*mcp.CallToolResult, error) {
+	session, err := l.current(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := session.CallTool(ctx, params)
+	if !errors.Is(err, mcp.ErrSessionMissing) {
+		return answer, err
+	}
+	next, failed := l.current(ctx, session)
+	// The answer to another call can have closed the session. Nobody knows then how far
+	// this one came.
+	if failed != nil || errors.Is(err, mcp.ErrConnectionClosed) {
+		return nil, err
+	}
+	return next.CallTool(ctx, params)
+}
+
+// current is the session, or a new one in place of the lost one.
+func (l *line) current(ctx context.Context, lost *mcp.ClientSession) (_ *mcp.ClientSession, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.session == nil || l.session == lost {
+		l.session, _, err = connect(ctx, l.server)
+	}
+	return l.session, err
+}
+
+func (l *line) close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.session != nil {
+		l.session.Close()
 	}
 }
 
@@ -387,7 +433,7 @@ func (t Tool) Call(ctx context.Context, args jsontext.Value) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	var result Result
-	answer, err := t.session.CallTool(ctx, &mcp.CallToolParams{Name: t.Own, Arguments: args})
+	answer, err := t.line.call(ctx, &mcp.CallToolParams{Name: t.Own, Arguments: args})
 	switch {
 	case err != nil:
 		reason, ok := refusal(err)

@@ -3,6 +3,7 @@ package mcpclient
 import (
 	"context"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -200,6 +202,71 @@ func TestSession(t *testing.T) {
 	if got, err := broken.Call(t.Context(), jsontext.Value(`{}`)); err != ErrNoAnswer {
 		t.Fatal(got, err)
 	}
+}
+
+// A server with an older version of the protocol gives out sessions, and forgets them
+// when it is started again.
+func TestServerThatForgotTheSession(t *testing.T) {
+	var starts, calls atomic.Int32
+	var down atomic.Bool
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const header = "Mcp-Session-Id"
+		var in struct {
+			ID     jsontext.Value `json:"id"`
+			Method string         `json:"method"`
+		}
+		_ = json.UnmarshalRead(r.Body, &in)
+		session := fmt.Sprint(starts.Load())
+		result := ""
+		switch {
+		case r.Method != http.MethodPost:
+			return
+		case down.Load():
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		case in.Method == "initialize":
+			w.Header().Set(header, session)
+			result = `{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"old","version":"1"}}`
+		case in.Method == "server/discover":
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		case r.Header.Get(header) != session:
+			w.WriteHeader(http.StatusNotFound)
+			return
+		case in.Method == "tools/list":
+			result = `{"tools":[{"name":"get","inputSchema":{"type":"object"}}]}`
+		case in.Method == "tools/call":
+			calls.Add(1)
+			result = `{"content":[{"type":"text","text":"start ` + session + `"}]}`
+		default:
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, in.ID, result)
+	}))
+	defer web.Close()
+	s := Open(t.Context(), []Server{{Name: "old", URL: web.URL}})
+	defer s.Close()
+	tool, ok := s.Find("old__get")
+	if !ok {
+		t.Fatal(s.Problems)
+	}
+	check := func(want string, count int32) {
+		t.Helper()
+		got, err := tool.Call(t.Context(), jsontext.Value(`{}`))
+		if got.Text != want || (err != nil) != (want == "") || calls.Load() != count {
+			t.Fatalf("%q, %v after %d calls", got.Text, err, calls.Load())
+		}
+	}
+	check("start 0", 1)
+	starts.Add(1)
+	check("start 1", 2)
+	down.Store(true)
+	check("", 2)
+	starts.Add(1)
+	down.Store(false)
+	check("start 2", 3)
 }
 
 type roundTrip func(*http.Request) (*http.Response, error)
