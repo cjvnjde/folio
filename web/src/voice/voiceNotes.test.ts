@@ -549,6 +549,27 @@ it('works on a device that is not trusted, without a trace', async () => {
   expect((await indexedDB.databases()).map(({ name }) => name).join()).not.toContain(here.session.vaultId)
 })
 
+it('asks before the page closes until the recording is a file', async () => {
+  const here = world(false)
+  const voice = here.open()
+  const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  expect(asks()).toBe(false)
+  await record(voice)
+  expect(asks()).toBe(true)
+  let saved!: () => void
+  const upload = here.vault.upload.getMockImplementation()!
+  here.vault.upload.mockImplementation(async (file) => {
+    await new Promise<void>((resolve) => (saved = resolve))
+    return upload(file)
+  })
+  voice.stop()
+  await until(() => expect(here.vault.upload).toHaveBeenCalled())
+  expect(asks()).toBe(true)
+  saved()
+  await closed(voice)
+  expect(asks()).toBe(false)
+})
+
 it('has names that a file can have', () => {
   const at = new Date(2026, 0, 2, 9, 5)
   const name = recordingName(at)

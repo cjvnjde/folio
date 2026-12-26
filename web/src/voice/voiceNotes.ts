@@ -90,9 +90,10 @@ export class VoiceNotes implements Meter {
     }
   }
 
-  // A second question in front of a recording that goes on. It would be saved anyway.
+  // A device that is trusted would still save the recording at the next start of Folio. On
+  // any other one its sound is gone with the page, also while it is made into a file.
   private warn = (event: BeforeUnloadEvent) => {
-    if (!this.busy) return
+    if (!this.busy && this.state.recording?.phase !== 'saving') return
     event.preventDefault()
     event.returnValue = true
   }
