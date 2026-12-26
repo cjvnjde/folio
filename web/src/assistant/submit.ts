@@ -442,8 +442,9 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       book.back(id, { ...prompt, text: pending.user.text })
     // A chat that was deleted meanwhile must not come back.
     if (signal.reason !== left) over(book, id, pending)
-    // The chat may have got its name.
-    if (behind || (own && signal.reason !== left)) await book.refresh(id)
+    // The answer can be in the history of the server alone, and the chat may have got its name.
+    const unseen = failed && answered && prompt
+    if (behind || ((own || unseen) && signal.reason !== left)) await book.refresh(id)
   }
 }
 

@@ -7,6 +7,7 @@ import {
   getConversations,
   getRuns,
   reportOutcome,
+  type Conversation,
   type Entry,
   type Passage,
   type RunEvent,
@@ -276,6 +277,29 @@ describe('a run that is still going', () => {
     await book.send(doc.id)
     expect(chatError(book.get(doc.id))).toBe('Page.md is gone.')
     expect(book.get(doc.id).conversations[0].messages[1].text).toBe('Changes skipped. Nothing was applied.')
+  })
+
+  it('stays in the chat when nobody can say what became of its changes', async () => {
+    const { book, doc, editor } = workspace()
+    await book.open(doc.id)
+    const at = '2026-12-26T10:00:00Z'
+    const turn = (request: string): Conversation => ({
+      id: book.get(doc.id).conversationId!,
+      messages: [
+        { id: `${request}-user`, author: 'user', text: 'Capitalize it', at },
+        { id: `${request}-ai`, author: 'ai', text: 'Done.', at },
+      ],
+    })
+    vi.mocked(run).mockResolvedValue(capitalize)
+    vi.mocked(getConversations).mockImplementationOnce(async () => [
+      turn(vi.mocked(run).mock.lastCall![0].requestId),
+    ])
+    vi.mocked(claimChanges).mockRejectedValueOnce(new ApiError('The history is not available.', 500))
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    await book.send(doc.id)
+    expect(editor.apply).not.toHaveBeenCalled()
+    expect(chatError(book.get(doc.id))).toBe('The history is not available.')
+    expect(book.get(doc.id).conversations[0]?.messages.map((m) => m.text)).toEqual(['Capitalize it', 'Done.'])
   })
 
   it('waits until somebody can say who makes them', async () => {
