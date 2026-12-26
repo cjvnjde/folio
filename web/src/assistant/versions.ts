@@ -8,7 +8,7 @@ export interface Versions {
   ends: string[]
 }
 
-export interface ShownChat {
+interface ShownChat {
   messages: ChatMessage[]
   /** By message. Only those with more than one version are there. */
   versions: Map<string, Versions>

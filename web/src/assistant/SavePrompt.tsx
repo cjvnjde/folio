@@ -47,7 +47,7 @@ export function SavePrompt({
 
   return (
     <Popover.Root open={open} onOpenChange={toggle}>
-      <Popover.Trigger className="ai-save-prompt" aria-label="Save as prompt" title="Save as prompt">
+      <Popover.Trigger aria-label="Save as prompt" title="Save as prompt">
         <Bookmark size={16} />
       </Popover.Trigger>
       <Popover.Portal>

@@ -148,7 +148,6 @@
   padding: 8px 10px;
 }
 .ai-header button,
-.ai-author button,
 .ai-add {
   flex-shrink: 0;
   padding: 0;
@@ -203,7 +202,7 @@
   background: var(--hover);
 }
 @media (hover: hover) {
-  :is(.ai-header, .ai-author) button:enabled:hover {
+  .ai-header button:enabled:hover {
     color: var(--fg);
     background: var(--hover);
   }
