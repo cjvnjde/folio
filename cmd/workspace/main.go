@@ -15,6 +15,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -115,8 +116,13 @@ func resetPassword(data string, stdin io.Reader) error {
 	if err != nil {
 		return err
 	}
+	file, err := filepath.Abs(filepath.Join(data, "state", "app.sqlite"))
+	if err != nil {
+		return err
+	}
 	// mode=rw never creates a database in a folder that has none.
-	db, err := sql.Open("sqlite3", "file:"+filepath.Join(data, "state", "app.sqlite")+"?mode=rw&_busy_timeout=5000")
+	address := url.URL{Scheme: "file", Path: file, RawQuery: "mode=rw&_busy_timeout=5000"}
+	db, err := sql.Open("sqlite3", address.String())
 	if err != nil {
 		return err
 	}

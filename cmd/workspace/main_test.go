@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +25,8 @@ func TestServerStartsAnswersAndStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := variables(map[string]string{
-		"DATA_DIR": t.TempDir(), "LISTEN_ADDR": freeAddress(t), "OWNER_PASSWORD_HASH": strings.TrimSpace(hash),
+		// Its signs mean something in an address, and that of a database is one.
+		"DATA_DIR": filepath.Join(t.TempDir(), "Notes #1?"), "LISTEN_ADDR": freeAddress(t), "OWNER_PASSWORD_HASH": strings.TrimSpace(hash),
 	})
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
