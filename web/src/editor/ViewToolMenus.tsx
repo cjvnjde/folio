@@ -197,7 +197,8 @@ export function GroupMenu({ settings, notes, change }: MenuProps) {
                 if (values.includes(value)) return
                 // A column that is in the order also stays when it is empty.
                 const all = [...values.filter(Boolean), value, ...values.filter((one) => !one)]
-                change({ order: [...all, ...order.filter((value) => hidden.includes(value))] })
+                const left = hidden.filter((one) => one !== value)
+                change({ order: [...all, ...order.filter((one) => left.includes(one))], hidden: left })
               }}
             />
           )}

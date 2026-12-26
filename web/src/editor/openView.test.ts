@@ -283,7 +283,18 @@ describe('the menus', () => {
     await note.do(() => field.focus())
     await note.key('Enter')
     expect(note.yaml()).toContain('\norder: [Active, Done, On hold]')
-    expect(note.all('.view-column').map((one) => one.ariaLabel)).toEqual(['Active', 'Done', 'On hold'])
+    const columns = () => note.all('.view-column').map((one) => one.ariaLabel)
+    expect(columns()).toEqual(['Active', 'Done', 'On hold'])
+
+    // One that was hidden comes back when it is added again.
+    await note.press('Hide On hold')
+    expect(columns()).toEqual(['Active', 'Done'])
+    field.value = 'On hold'
+    await note.do(() => field.focus())
+    await note.key('Enter')
+    expect(columns()).toEqual(['Active', 'Done', 'On hold'])
+    expect(note.yaml()).toContain('\norder: [Active, Done, On hold]')
+    expect(note.yaml()).not.toContain('hidden')
   })
 
   it('keep the column of a board that becomes empty, as no step to undo', async () => {
