@@ -23,13 +23,11 @@ export type {
   Kind,
   Message,
   Operation,
-  OpKind,
   Receipt,
   References,
   Revision,
   Tag,
   Thread,
-  ThreadStatus,
 } from './wire/vault'
 export type {
   Dictionary,
@@ -86,7 +84,6 @@ export type {
   ServerTool,
   Task,
   TaskList,
-  TaskResult,
   TaskSwitch,
   TaskTools,
   PlanStep,
