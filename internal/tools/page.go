@@ -65,9 +65,27 @@ func newConverter() *converter.Converter {
 			}
 		}
 		flatten(doc, 0)
+		raise(doc)
 	}, converter.PriorityEarly)
 	return c
 }
+
+// raise marks the numbers that stand above the line after another one: 10^9 is not 109.
+func raise(doc *html.Node) {
+	for n := range doc.Descendants() {
+		if n.Data == "sup" && n.Type == html.ElementNode && n.PrevSibling != nil && n.PrevSibling.Type == html.TextNode && isRaised(n.PrevSibling.Data, textOf(n)) {
+			n.InsertBefore(&html.Node{Type: html.TextNode, Data: "^"}, n.FirstChild)
+		}
+	}
+}
+
+// isRaised tells whether a text above the line has another meaning than on it. The number
+// of a source and the letters of 1st have not.
+func isRaised(before, above string) bool {
+	return before != "" && isDigit(before[len(before)-1]) && !strings.HasPrefix(above, "[") && strings.ContainsAny(above, "0123456789")
+}
+
+func isDigit(c byte) bool { return '0' <= c && c <= '9' }
 
 // cellsOf counts the cells of a table, as many as it says that it has, or gives -1 for
 // more than a limit.

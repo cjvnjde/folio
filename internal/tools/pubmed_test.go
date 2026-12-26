@@ -14,7 +14,7 @@ const (
 <Article PubModel="Print-Electronic"><Journal><JournalIssue CitedMedium="Internet"><Volume>17</Volume><Issue>1</Issue><PubDate><Year>2008</Year><Month>Mar</Month></PubDate></JournalIssue><Title>Journal of sleep research</Title></Journal>
 <ArticleTitle>Naps, <i>CO</i><sub>2</sub> &amp; memory.</ArticleTitle><Pagination><StartPage>3</StartPage><MedlinePgn>3-10</MedlinePgn></Pagination>
 <Abstract><AbstractText Label="METHODS" NlmCategory="METHODS">We asked <b>30</b>
- people &lt; 40 for <mml:math xmlns:mml="http://www.w3.org/1998/Math/MathML"><mml:msup><mml:mi>x</mml:mi><mml:mn>2</mml:mn></mml:msup></mml:math> words.</AbstractText><AbstractText Label="RESULTS">Six minutes help.</AbstractText><CopyrightInformation>Copyright</CopyrightInformation></Abstract>
+ people &lt; 40 for <mml:math xmlns:mml="http://www.w3.org/1998/Math/MathML"><mml:msup><mml:mi>x</mml:mi><mml:mn>2</mml:mn></mml:msup></mml:math> words.</AbstractText><AbstractText Label="RESULTS">Six minutes help 176 × 10<sup>9</sup>/L and 10<sup>-<i>8</i></sup> on the 1<sup>st</sup> day.</AbstractText><CopyrightInformation>Copyright</CopyrightInformation></Abstract>
 <AuthorList CompleteYN="Y"><Author><LastName>Lahl</LastName><ForeName>Olaf</ForeName><AffiliationInfo><Affiliation>olaf@example.org</Affiliation></AffiliationInfo></Author><Author><CollectiveName>The Nap Group</CollectiveName></Author></AuthorList>
 <PublicationTypeList><PublicationType UI="D1">Randomized Controlled Trial</PublicationType><PublicationType UI="D2">Retracted Publication</PublicationType></PublicationTypeList>
 <ArticleDate DateType="Electronic"><Year>2008</Year><Month>02</Month><Day>4</Day></ArticleDate></Article></MedlineCitation>
@@ -49,7 +49,7 @@ Full text: https://pmc.ncbi.nlm.nih.gov/articles/PMC102472/
 
 **METHODS:** We asked 30 people < 40 for x^2 words.
 
-**RESULTS:** Six minutes help.`
+**RESULTS:** Six minutes help 176 × 10^9/L and 10^-8 on the 1st day.`
 	// The model gets the page for people, also for the data that it asked for itself.
 	for _, address := range []string{page, "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=18275549&rettype=abstract&retmode=text"} {
 		a := NewWebAccess(WebConfig{})

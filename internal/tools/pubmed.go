@@ -161,6 +161,17 @@ func (p *plainXML) UnmarshalXML(in *xml.Decoder, start xml.StartElement) error {
 		}
 		switch t := token.(type) {
 		case xml.StartElement:
+			if t.Name.Local == "sup" {
+				var above plainXML
+				if err := above.UnmarshalXML(in, t); err != nil {
+					return err
+				}
+				if isRaised(out.String(), string(above)) {
+					out.WriteString("^")
+				}
+				out.WriteString(string(above))
+				continue
+			}
 			if t.Name.Local != "math" {
 				open++
 				continue

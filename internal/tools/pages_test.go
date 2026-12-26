@@ -44,8 +44,8 @@ func TestAQuoteLeavesOutWhatIsNoWord(t *testing.T) {
 			t.Errorf("%q is missing in %q", quote, text)
 		}
 	}
-	page := readAs(t, `<p>in cells<sup><a href="#r1">1</a>,<a href="#r2">2</a></sup> and tissue of 10 m<sup>2</sup></p>`)
-	if page != "in cells[1,2] and tissue of 10 m2" || !Says(page, "in cells and tissue") {
+	page := readAs(t, `<p>in cells<sup><a href="#r1">1</a>,<a href="#r2">2</a></sup> and tissue of 10 m<sup>2</sup> with 10<sup>−8</sup> in 2019<sup><a href="#r1">1</a></sup></p>`)
+	if page != "in cells[1,2] and tissue of 10 m2 with 10^−8 in 2019[1]" || !Says(page, "in cells and tissue") {
 		t.Errorf("%q", page)
 	}
 }
