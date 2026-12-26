@@ -59,6 +59,8 @@ const pause = (ms: number, signal: AbortSignal) =>
 // Before a lost connection shows, and between two attempts to get it back.
 const patience = 5000
 const longest = 15_000
+// How long all that was there takes to come again, when the server started again.
+const catchUp = 150
 
 /**
  * Sends a prompt to the server and follows its answer. Gives the last event, or
@@ -128,17 +130,18 @@ export async function follow(
   let message: RunMessage | undefined
   // What shows of the answer, to tell it again when the message changes.
   let shown: Update = { stream: '', progress: '' }
+  let catching: number | undefined
   const show = (value: Update) => {
-    if (!ended) tell?.({ ...value, activity, message })
+    if (!ended && catching === undefined) tell?.({ ...value, activity, message })
   }
   const update = (value: Update) => show((shown = value))
   // What shows comes back with the connection, such as a question to the owner.
   let offline = false
   function cutOff() {
     offline = true
-    // What the owner has chosen or set for a question stays.
-    const { question } = shown
-    show({ stream: '', progress: waiting, question: question && 'server' in question ? undefined : question })
+    // The answer so far stays, and what the owner has chosen or set for a question.
+    const { stream, question } = shown
+    show({ stream, progress: waiting, question: question && 'server' in question ? undefined : question })
   }
   async function answer(call: CanvasCall) {
     const result = await look?.(call).catch((error: unknown) => ({ error: errorMessage(error) }))
@@ -180,12 +183,11 @@ export async function follow(
   }
 
   // Gives the last event, or nothing when the server turns the stream down.
-  const listen = () =>
+  const listen = (again: boolean) =>
     // The workspace targets ES2023, before Promise.withResolvers.
     new Promise<RunEvent | undefined>((resolve, reject) => {
       const stream = runEvents(id, watching)
-      // Everything comes from the start.
-      activity = []
+      let first = true
       let reply = ''
       let preview: number | undefined
       let lost: number | undefined
@@ -196,6 +198,8 @@ export async function follow(
       function close() {
         cancelPreview()
         window.clearTimeout(lost)
+        window.clearTimeout(catching)
+        catching = undefined
         stream.close()
         signal.removeEventListener('abort', abort)
       }
@@ -207,6 +211,16 @@ export async function follow(
       stream.onmessage = ({ data }) => {
         try {
           const event: RunEvent = JSON.parse(data)
+          if (first && again) {
+            // Everything comes from the start. What shows stays until all of it is there.
+            activity = []
+            shown = { stream: '', progress: '' }
+            catching = window.setTimeout(() => {
+              catching = undefined
+              show(shown)
+            }, catchUp)
+          }
+          first = false
           if (event.restarted) {
             cancelPreview()
             reply = ''
@@ -282,7 +296,7 @@ export async function follow(
     signal.throwIfAborted()
     let unknown = false
     for (let wait = 1000; ; wait = Math.min(wait * 2, longest)) {
-      const last = await listen()
+      const last = await listen(wait > 1000)
       if (last || unknown) return last
       // The run is gone only if the server says so twice: a finished one is no
       // longer in this list, but its events are there for a while.

@@ -293,6 +293,44 @@ it('shows a question again once the connection is back', async () => {
   expect(last()).toMatchObject({ progress: '', question: { id: 'c1' } })
 })
 
+it('keeps the answer so far while the connection is away', async () => {
+  const { send, last, streams } = await started()
+  vi.useFakeTimers()
+  send({ delta: 'Half of it' })
+  await vi.advanceTimersByTimeAsync(60)
+  const [stream] = streams
+  Object.assign(stream, { readyState: EventSource.CONNECTING })
+  stream.onerror!(new Event('error'))
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(last()).toMatchObject({ stream: 'Half of it', progress: 'Waiting for the connection…' })
+  stream.onopen!(new Event('open'))
+  vi.useRealTimers()
+  expect(last()).toMatchObject({ stream: 'Half of it', progress: '' })
+})
+
+it('builds nothing up again before the eyes of the owner after a restart of the server', async () => {
+  const { send, shown, last, streams, refuse } = await started()
+  const plan = {
+    kind: 'plan' as const,
+    text: 'Plan',
+    steps: [{ step: 'Find films', status: 'pending' as const }],
+  }
+  const read = { kind: 'read' as const, text: 'Read', path: 'A.md' }
+  const all = [{ progress: 'Planning…' }, { did: plan }, { progress: 'Reading…' }, { did: read }]
+  for (const event of all) send(event)
+  const before = last()
+  expect(before).toMatchObject({ progress: 'Reading…', activity: [plan, read] })
+  vi.mocked(getRuns).mockResolvedValueOnce([{ id: 'r', prompt: '', at: '' }])
+  refuse()
+  await vi.waitFor(() => expect(streams).toHaveLength(2), 3000)
+  shown.length = 0
+  for (const event of all) send(event)
+  expect(shown).toEqual([])
+  await vi.waitFor(() => expect(shown).toEqual([before]))
+  send({ progress: 'Writing it down…' })
+  expect(last()).toMatchObject({ progress: 'Writing it down…', activity: [plan, read] })
+})
+
 it('tells the server also of a stop while it asks who saves the changes', async () => {
   vi.mocked(claimChanges).mockReturnValueOnce(new Promise(() => {}))
   const controller = new AbortController()
