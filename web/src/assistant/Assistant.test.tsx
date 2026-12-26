@@ -99,6 +99,23 @@ it('drops an empty comment when something else is clicked, but not one with text
   expect(cards()).toBe(1)
 })
 
+it('drops an empty comment also when another note opens without a click', async () => {
+  const { show, handle, comments, type, vault } = await assistant()
+  const elsewhere = { ...vault, doc: note('another one', { id: 'other' }) }
+  const other = { vault: elsewhere as unknown as AssistantProps['vault'] }
+  await show(hello)
+  await act(async () => handle.current!.comment(hello))
+  await type('Why?')
+  await show(null, undefined, other)
+  await show(world)
+  expect(comments.textContent).toContain('Draft · Why?')
+  await act(async () => handle.current!.comment(world))
+  expect(comments.querySelectorAll('.ai-card')).toHaveLength(2)
+  await show(null, undefined, other)
+  await show(null)
+  expect(comments.querySelectorAll('.ai-card')).toHaveLength(1)
+})
+
 it('tells about an unsent comment once it is no longer beside the note', async () => {
   const { handle, host, show, type, unsent } = await assistant()
   await act(async () => handle.current!.comment(hello))

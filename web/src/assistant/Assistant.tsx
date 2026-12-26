@@ -100,9 +100,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   useLayoutEffect(() => {
     if (doc) book.follow(doc)
   }, [book, doc])
+  const leaveNote = useEffectEvent((note: string) => dropEmpty(note))
   useLayoutEffect(() => {
     activate(null)
     reattach(null)
+    return () => leaveNote(id)
   }, [id])
   // Without a note there is no layer to measure, so this starts again with each note.
   useLayoutEffect(() => {
@@ -176,8 +178,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     }
   }, [active])
 
-  function dropEmpty() {
-    const { drafts, pending } = book.get(id)
+  function dropEmpty(note = id) {
+    const { drafts, pending } = book.get(note)
     if (
       active &&
       pending?.threadId !== active &&
@@ -185,7 +187,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       !book.dictation.at(active) &&
       drafts.comments.some((t) => t.id === active)
     )
-      book.discard(id, active)
+      book.discard(note, active)
   }
   function deactivate() {
     dropEmpty()
