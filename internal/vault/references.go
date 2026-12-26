@@ -107,9 +107,14 @@ func (c *referenceCheck) scanChats() error {
 		return err
 	}
 	// The answers that are still being written, and what they leave to be saved, name
-	// their pictures too.
+	// their pictures too. A question is in ai_turns only when its answer is there. It
+	// can wait for days before that, when the run failed and the owner has not let it go
+	// on yet.
 	rows, err := c.db.Query(`SELECT document_id,prompt,reply FROM ai_turns
-		UNION ALL SELECT '',step,'' FROM ai_steps UNION ALL SELECT '',changes,'' FROM ai_unsaved`)
+		UNION ALL SELECT '',step,'' FROM ai_steps UNION ALL SELECT '',changes,'' FROM ai_unsaved
+		UNION ALL SELECT '',COALESCE(request->>'$.prompt',''),'' FROM ai_runs
+		UNION ALL SELECT '',COALESCE(request->>'$.prompt',''),'' FROM ai_next
+		UNION ALL SELECT '',prompt,'' FROM ai_added`)
 	if err != nil {
 		return err
 	}
