@@ -350,6 +350,23 @@ it('shows how far an interrupted sync got', async () => {
   expect(client.snapshot().entries.map((entry) => entry.revision)).toEqual([1, 0])
 })
 
+it('puts new files into the folder that is there, whatever form its accents have', async () => {
+  const [one, two] = ['\u00dcbung', 'U\u0308bung']
+  const client = open(new FakeServer(session('forms')).session)
+  await status(client, 'Synced')
+  const { create, upload } = client.snapshot()
+  await create(two, 'folder')
+  expect((await create(one + '/A.md', 'note')).path).toBe(two + '/A.md')
+  const file = (name: string) => new File(['bytes'], name)
+  const first = await upload(file(two + '.png'), one)
+  expect(first.path).toBe(`${two}/${two}.png`)
+  // The same file once more, and another one with its name.
+  expect((await upload(file(one + '.png'), one)).id).toBe(first.id)
+  expect((await upload(new File(['others'], one + '.png'), one)).path).toBe(`${two}/${one} (2).png`)
+  await expect(create(one, 'folder')).rejects.toThrow('already exists')
+  expect(client.snapshot().entries.filter(({ kind }) => kind === 'folder')).toHaveLength(1)
+})
+
 it('removes everything from the device once it is all on the server', async () => {
   const server = new FakeServer(session('sign-out'), { 'A.md': 'one' })
   const client = await writing(server, 'A.md')

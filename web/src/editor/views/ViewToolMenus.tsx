@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NumberField } from '@base-ui/react/number-field'
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Eye, EyeOff, Folder, Plus, X } from 'lucide-react'
 import { keyboardClosed } from '../../ui/typing'
+import { oneForm } from '../../lib/text'
 import { datesOf } from './calendar'
 import { moved, OrderedList } from '../parts/OrderedList'
 import { Items, keepFocus, Segments } from '../parts/ViewMenu'
@@ -42,7 +43,9 @@ const same = (one: FilterValue | undefined, other: FilterValue) =>
 
 /** What a view lists, and from which folder. */
 export function SourceMenu({ settings, change, folders }: MenuProps & { folders: string[] }) {
-  const { tasks, folder } = settings
+  const { tasks } = settings
+  const alike = folders.filter((path) => oneForm(path) === oneForm(settings.folder))
+  const folder = !folders.includes(settings.folder) && alike.length === 1 ? alike[0] : settings.folder
   const all = !folder || folders.includes(folder) ? folders : [folder, ...folders]
   return (
     <>

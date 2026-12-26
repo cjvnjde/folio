@@ -1,8 +1,7 @@
 // The server searches with the same rules, see internal/vault/search.go. Both
 // have to pass the cases in wordSearch.cases.json.
 
-import { escaped } from '../lib/text'
-import { oneForm } from '../vault/paths'
+import { escaped, oneForm } from '../lib/text'
 
 /** Where a note has the words of a query. */
 export interface WordMatch {

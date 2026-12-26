@@ -33,7 +33,7 @@ var createNote = Define(Tool{
 	return c.change("create_note", in, newFile, func(ch *Change) error {
 		ch.Kind, ch.FileKind = vault.OpKindCreate, vault.KindNote
 		ch.EntityID, ch.Path, ch.Text = newID("note", ch.OpID), to, in.Text
-		return nil
+		return Distinct(c.Files, to, "")
 	})
 })
 
@@ -53,7 +53,7 @@ var createFolder = Define(Tool{
 	return c.change("create_folder", in, newFile, func(ch *Change) error {
 		ch.Kind, ch.FileKind, ch.Path = vault.OpKindCreate, vault.KindFolder, to
 		ch.EntityID = newID("folder", ch.OpID)
-		return nil
+		return Distinct(c.Files, to, "")
 	})
 })
 
@@ -300,7 +300,7 @@ var moveEntry = Define(Tool{
 			return problem("invalid_destination", "This folder can't be moved.")
 		}
 		ch.Kind, ch.Path = vault.OpKindMove, to
-		return nil
+		return Distinct(c.Files, to, ch.Before.ID)
 	})
 })
 
@@ -320,6 +320,9 @@ var duplicateFile = Define(Tool{
 		return nil, err
 	}
 	return c.change("duplicate_file", in, newFile, func(ch *Change) error {
+		if err := Distinct(c.Files, to, ""); err != nil {
+			return err
+		}
 		file, err := c.file(in.Source)
 		if err != nil {
 			return err

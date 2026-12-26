@@ -16,6 +16,7 @@ import {
   withoutNotes,
 } from '../../markdown/tags'
 import type { Tag } from '../../api'
+import { folded } from '../../lib/text'
 import type { EditorProps } from '../types'
 import { literal, type Suggestion } from './completions'
 
@@ -73,7 +74,7 @@ export function tagSuggestions(props: () => Pick<EditorProps, 'doc' | 'tags'>) {
       icon: 'hash',
       apply: apply(tag.name),
     }))
-    const written = tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase())
+    const written = tags.some((tag) => folded(tag.name) === folded(name))
     // A finished word leaves Enter to start a new line.
     if (written && options.length === 1) return null
     if (!written && validTag(name))

@@ -50,3 +50,22 @@ it('finds the tag that is typed, and gives up at once when something follows a l
   ).toBeUndefined()
   expect(performance.now() - start).toBeLessThan(200)
 })
+
+it('takes a tag in another form of its accents for the same one', () => {
+  const [one, two] = ['\u00dcbung', 'U\u0308bung']
+  const tags = groupTags([
+    { name: two + '/Montag', notes: ['a'] },
+    { name: one, notes: ['b', 'c'] },
+    { name: two, notes: ['d'] },
+  ])
+  expect(tags).toEqual([
+    { name: one, notes: ['a', 'b', 'c', 'd'] },
+    { name: two + '/Montag', notes: ['a'] },
+  ])
+  for (const typed of [one, two, '\u00fcb', 'u\u0308b']) expect(matchTags(tags, typed)).toHaveLength(2)
+  expect(hasTag(two + '/Montag', '\u00fcbung')).toBe(true)
+  expect(hasTag(one, two)).toBe(true)
+  // The capital letter has no form in one.
+  expect(hasTag('\u01f0', 'J\u030c')).toBe(true)
+  expect(hasTag(two, 'U')).toBe(false)
+})

@@ -200,6 +200,10 @@ it('links the pages that the last run wrote, but not the page of the task again'
   const many = await links({ writes: 'Daily', last: last(mon, tue, wed, thu) })
   expect([many.text, many.links.length]).toEqual(['wrote Mon, Tue, Wed and 1 more', 3])
   expect((await links({ last: last('Today.md') })).links).toEqual([])
+
+  // The page can have its accents in another form than the prompt.
+  entries.push({ ...entries[0], id: 'own', path: 'U\u0308bung.md' })
+  expect((await links({ writes: '\u00dcbung.md', last: last('own') })).links).toEqual([])
 })
 
 it('shows below an answer the tasks that it wrote', async () => {

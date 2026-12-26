@@ -28,3 +28,18 @@ it('gives nobody a name with a blank at its start or end, but works with one tha
   expect(() => validatePath(entries, 'Other/ draft.md', 'note', 'Notes / draft.md')).not.toThrow()
   expect(() => validatePath(entries, 'Other/ draft.md', 'note', 'Other')).toThrow(refused)
 })
+
+it('refuses a name that looks the same as another', () => {
+  const [one, two] = ['Trips/\u00dcbung.md', 'Trips/U\u0308bung.md']
+  for (const [there, path] of [
+    [one, one],
+    [one, two],
+    [two, one],
+  ]) {
+    const entries = [entry('Trips'), entry(there, 'note')]
+    expect(() => validatePath(entries, path, 'note')).toThrow('already exists')
+    // Its own name can change its form.
+    expect(() => validatePath(entries, path, 'note', there)).not.toThrow()
+    expect(() => validatePath([{ ...entry(there, 'note'), deleted: true }], path, 'note')).not.toThrow()
+  }
+})

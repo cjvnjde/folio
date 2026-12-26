@@ -1,5 +1,6 @@
 import type { TokenizerAndRendererExtension } from 'marked'
 import type { Tag } from '../api'
+import { folded } from '../lib/text'
 
 // The same rules as internal/links/tags.go: letters, digits, emoji, "_" and
 // "-", with "/" between nested names, and more than a number.
@@ -45,7 +46,7 @@ export const tagMarkup: TokenizerAndRendererExtension = {
 }
 
 export function hasTag(name: string, group: string) {
-  const [a, b] = [name.toLowerCase(), group.toLowerCase()]
+  const [a, b] = [folded(name), folded(group)]
   return a === b || a.startsWith(b + '/')
 }
 
@@ -64,7 +65,7 @@ export function groupTags(tags: Tag[]): Tag[] {
   for (const { name, notes } of tags) {
     for (let end = name.length; end > 0; end = name.lastIndexOf('/', end - 1)) {
       const part = name.slice(0, end),
-        key = part.toLowerCase()
+        key = folded(part)
       let group = groups.get(key)
       if (!group) groups.set(key, (group = { names: new Map(), notes: new Set() }))
       // A nested tag only decides the spelling of a group nobody uses alone.
@@ -83,9 +84,9 @@ export function groupTags(tags: Tag[]): Tag[] {
 // The tags whose name, or a nested part of it, starts with the text. Those that
 // only contain it come last.
 export function matchTags(tags: Tag[], query: string) {
-  const typed = query.toLowerCase()
+  const typed = folded(query)
   const rank = ({ name }: Tag) => {
-    const lower = name.toLowerCase()
+    const lower = folded(name)
     if (lower.startsWith(typed)) return 0
     return lower.includes('/' + typed) ? 1 : lower.includes(typed) ? 2 : 3
   }

@@ -29,3 +29,11 @@ export const startOf = (text: string, length: number) => text.slice(0, length).r
 
 /** A text as a pattern that finds exactly this text. */
 export const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+
+/**
+ * The same for two texts that look the same. A name or a text from a Mac can have a "u"
+ * with a separate mark where another one has the letter "ü". Never write it into a note.
+ */
+export const oneForm = (text: string) => text.normalize('NFC')
+/** The same for two names that differ only in capital letters or in the form of an accent. */
+export const folded = (text: string) => oneForm(oneForm(text).toLowerCase())

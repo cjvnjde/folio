@@ -1,9 +1,11 @@
 import type { Entry } from '../api'
+import { oneForm } from '../lib/text'
 import { basename } from './paths'
 
 // The same rules as internal/vault/paths.go. The server checks them again;
-// here they stop a change before it is stored for sync. One rule is only here:
-// nobody gets a name with a blank at its start or end, which is hard to see.
+// here they stop a change before it is stored for sync. Two rules are only here:
+// nobody gets a name with a blank at its start or end, which is hard to see, or one
+// that looks the same as another, because only the form of an accent is different.
 
 export const bytes = (text: string) => new Blob([text]).size
 
@@ -36,9 +38,10 @@ export function validatePath(entries: Entry[], path: string, kind: Entry['kind']
   }
   if (kind !== 'folder' && /\.md$/i.test(path) !== (kind === 'note'))
     throw new Error('Only notes can have a .md extension.')
+  const form = oneForm(path)
   for (const entry of entries) {
     if (entry.deleted) continue
-    if (entry.id !== id && path === entry.path)
+    if (entry.id !== id && oneForm(entry.path) === form)
       throw new Error('A file or folder with this name already exists.')
     if (!path.startsWith(entry.path + '/')) continue
     if (entry.id === id) throw new Error('A folder cannot be moved inside itself.')

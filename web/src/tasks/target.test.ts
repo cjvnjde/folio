@@ -40,6 +40,19 @@ describe('the note or folder of a task', () => {
     expect(readTarget(writeTarget(path), entries)).toBe(path)
   })
 
+  it('finds a name whose accents have another form', () => {
+    const [one, two] = ['\u00dcbung', 'U\u0308bung']
+    for (const [there, typed] of [
+      [one, two],
+      [two, one],
+    ]) {
+      const entries = [entry(there), entry('Plan ' + there + '.md')]
+      expect(readTarget(typed, entries)).toBe(typed)
+      expect(readTarget('Plan ' + typed, entries)).toBe(`Plan ${typed}.md`)
+      expect(explainTarget(`Plan ${typed}.md`, entries)).toContain('nothing else')
+    }
+  })
+
   it('suggests everything but prompts, files and the trash', () => {
     expect(targets(entries)).toEqual(['Journal/', 'Today', 'Trips', 'Trips/'])
   })

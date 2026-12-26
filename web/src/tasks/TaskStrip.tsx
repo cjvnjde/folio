@@ -4,6 +4,7 @@ import type { Entry, Task } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
+import { entryAt } from '../vault/paths'
 import { label } from '../vault/titles'
 import { ScheduleDialog, type ScheduleOptions } from './ScheduleDialog'
 import { useTurnOn } from './TurnOn'
@@ -19,7 +20,7 @@ const PageLink = ({ page }: { page: Entry }) => (
 
 /** The page or folder that a task writes to, as a link once it is there. */
 function Target({ task, vault }: { task: Task; vault: Vault }) {
-  const page = vault.at(task.writes)
+  const page = entryAt(vault.entries, task.writes)
   if (page?.kind === 'note') return <PageLink page={page} />
   return <span title={task.writes}>{targetName(task.writes)}</span>
 }
@@ -29,9 +30,8 @@ const MOST_LINKS = 3
 
 /** The pages that the last run wrote. A task with a page of its own has the link to that already. */
 function Written({ task: { last, writes, running }, vault }: { task: Task; vault: Vault }) {
-  const pages = vault.entries.filter(
-    ({ id, deleted, path }) => last?.pages?.includes(id) && !deleted && path !== writes,
-  )
+  const own = entryAt(vault.entries, writes)?.id
+  const pages = vault.entries.filter(({ id, deleted }) => last?.pages?.includes(id) && !deleted && id !== own)
   if (running || !pages.length) return null
   const more = pages.length - MOST_LINKS
   return (

@@ -1,7 +1,8 @@
 import dayjs from 'dayjs'
 import { dateLabel, editTime } from '../../vault/dates'
 import { byName, keepsBlanks } from '../../vault/noteFolders'
-import { dirname, noteName } from '../../vault/paths'
+import { dirname, entryAt, noteName } from '../../vault/paths'
+import { folded } from '../../lib/text'
 import { taskLabel, type Task } from '../../markdown/noteChanges'
 import { noteTags } from '../../markdown/noteTags'
 import { properties, type PropertyType } from '../../markdown/properties'
@@ -37,8 +38,8 @@ export const items = (value: string) => value.split(', ').filter(Boolean)
 
 // A tag in a property can be written with its "#".
 const bare = (tag: string) => tag.replace(/^#/, '')
-/** Whether two spellings are one tag for a view: with capitals or without, with "#" or without. */
-export const sameTag = (one: string, other: string) => bare(one).toLowerCase() === bare(other).toLowerCase()
+/** Whether two spellings are one tag for a view: with capitals or without, with "#" or without, in any form. */
+export const sameTag = (one: string, other: string) => folded(bare(one)) === folded(bare(other))
 
 export function summarize(text: string, includeTasks: boolean, includeTags = true): Summary {
   const header = properties(text).fields
@@ -50,7 +51,7 @@ export function summarize(text: string, includeTasks: boolean, includeTags = tru
   const listed = types.get('tags') === 'List' ? items(own) : []
   const all = [...listed.map(bare), ...tags].filter(Boolean)
   if (all.length) {
-    fields.set('tags', [...new Map(all.map((tag) => [tag.toLowerCase(), tag])).values()].join(', '))
+    fields.set('tags', [...new Map(all.map((tag) => [folded(tag), tag])).values()].join(', '))
     types.set('tags', 'List')
   }
   const tasks: Task[] = []
@@ -165,7 +166,7 @@ export function groupRows(
   const wanted = [...new Set([...order, ...(ticks ? ['false', 'true'] : [])])]
   const groups = new Map(wanted.map((value): [string, Group] => [value, { value, rows: [] }]))
   // The same tag can be written in capitals elsewhere.
-  const same = (value: string) => (group === 'tags' ? value.toLowerCase() : value)
+  const same = (value: string) => (group === 'tags' ? folded(value) : value)
   const known = new Map(wanted.map((value) => [same(value), value]))
   for (const row of rows) {
     const value = row.data.get(group) ?? ''
@@ -337,13 +338,14 @@ export class OtherNotes {
   ) {
     let missing = 0
     const notes: Summaries = new Map()
+    const inside = folder && (entryAt(entries, folder)?.path ?? folder) + '/'
     // Templates and prompts are only for a view of their folder.
     const wanted = entries.filter(
       (e) =>
         e.kind === 'note' &&
         !e.deleted &&
         e.id !== doc.id &&
-        (folder ? e.path.startsWith(folder + '/') : !keepsBlanks(e.path)),
+        (inside ? e.path.startsWith(inside) : !keepsBlanks(e.path)),
     )
     await eachLimited(wanted, async (entry) => {
       signal.throwIfAborted()

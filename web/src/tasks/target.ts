@@ -1,8 +1,8 @@
 import type { Entry } from '../api'
 import { promptNotes } from '../vault/noteFolders'
+import { entryAt } from '../vault/paths'
 
-const live = (entries: Entry[], path: string, kind: Entry['kind']) =>
-  entries.some((entry) => !entry.deleted && entry.kind === kind && entry.path === path)
+const live = (entries: Entry[], path: string, kind: Entry['kind']) => entryAt(entries, path)?.kind === kind
 
 /**
  * What the owner typed for the note or folder that a task writes to, as its prompt has it:

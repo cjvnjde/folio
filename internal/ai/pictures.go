@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/tools"
 	"folio/internal/vault"
@@ -175,11 +176,11 @@ func (r recorder) unusedName(c *tools.Call, title, extension string) string {
 	tree, _ := r.Tree()
 	for _, e := range tree {
 		if !e.Deleted {
-			taken[strings.ToLower(e.Path)] = true
+			taken[links.Fold(e.Path)] = true
 		}
 	}
 	full := path.Join(folder, name+"."+extension)
-	for n := 2; taken[strings.ToLower(full)]; n++ {
+	for n := 2; taken[links.Fold(full)]; n++ {
 		full = path.Join(folder, fmt.Sprintf("%s (%d).%s", name, n, extension))
 	}
 	return full

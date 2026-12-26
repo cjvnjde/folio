@@ -150,3 +150,24 @@ func TestLinesWithEitherFormOfAnAccent(t *testing.T) {
 		t.Error("took a broken pattern")
 	}
 }
+
+func TestANewNameThatLooksLikeAnother(t *testing.T) {
+	files := aTree{paths: []string{"Trips", "Trips/" + two + ".md", "Trips/" + two}}
+	for _, tc := range []struct {
+		name, own string
+		free      bool
+	}{
+		{"Trips/" + one + ".md", "", false},
+		{"Trips/" + one, "", false},
+		{"Trips/" + one + "2.md", "", true},
+		{one + ".md", "", true},
+		// It gets its own name in another form.
+		{"Trips/" + one + ".md", "id of Trips/" + two + ".md", true},
+		// The vault knows what to do with the very same name.
+		{"Trips/" + two + ".md", "", true},
+	} {
+		if err := Distinct(files, tc.name, tc.own); (err == nil) != tc.free {
+			t.Errorf("%q: %v", tc.name, err)
+		}
+	}
+}

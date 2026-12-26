@@ -236,7 +236,7 @@ func (c *Call) newCanvas(name, ref string) (string, vault.Document, error) {
 func (c *Call) unused(name string) error {
 	tree, _ := c.Files.Tree()
 	for _, e := range tree {
-		if !e.Deleted && strings.EqualFold(e.Path, name) {
+		if !e.Deleted && links.Fold(e.Path) == links.Fold(name) {
 			return problem("exists", "There is already a canvas "+e.Path+". Change it by its id, or choose another name.")
 		}
 	}

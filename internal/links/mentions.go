@@ -42,11 +42,8 @@ func token(s string) string {
 	return s
 }
 
-// fold makes names alike that differ only in case or in the form of their accents.
-func fold(s string) string { return Form(strings.ToLower(s)) }
-
 func (m Mentions) Add(id, filename string) {
-	name := fold(path.Base(filename))
+	name := Fold(path.Base(filename))
 	key := token(name)
 	m[key] = append(m[key], mention{name, id})
 }
@@ -104,7 +101,7 @@ func (m Mentions) scan(text string, keep func(string)) {
 		keep(strings.Clone(assetID.FindString(after)))
 		rest = after
 	}
-	for rest := fold(text); len(rest) > 0; {
+	for rest := Fold(text); len(rest) > 0; {
 		key := token(rest)
 		for _, candidate := range m[key] {
 			if strings.HasPrefix(rest, candidate.name) {

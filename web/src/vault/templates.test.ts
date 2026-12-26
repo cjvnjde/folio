@@ -136,3 +136,16 @@ it('starts a new note from the template of the closest folder', async () => {
   const pair = [entry('Templates/Second.md'), entry('Templates/First.md')]
   expect(await newNote('Trips/A.md', '', pair, slow)).toBe('Templates/First.md')
 })
+
+it('finds the template of a folder in another form of its accents', async () => {
+  const [one, two] = ['\u00dcbungen', 'U\u0308bungen']
+  for (const [folder, typed] of [
+    [one, two],
+    [two, one],
+  ]) {
+    const read = async () => ({ text: `---\nfolder: ${typed}\n---\nOwn` }) as Document
+    const start = (path: string) => newNote(path, '', [entry('Templates/Own.md')], read)
+    expect(await start(folder + '/Mai/A.md')).toBe('Own')
+    expect(await start(folder + '2/A.md')).toBe('')
+  }
+})

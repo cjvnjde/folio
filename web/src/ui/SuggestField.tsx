@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent, type ReactNode } from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import type { BaseUIEvent } from '@base-ui/react/types'
+import { folded } from '../lib/text'
 import { BackCloses } from './BackCloses'
 import { useMenuHost } from './useMenuHost'
 
@@ -27,10 +28,10 @@ interface Props<T> extends Omit<
 
 /** Those with the typed text in them, which can still get longer. The ones that start with it come first. */
 export function containing(options: string[], typed: string) {
-  const query = typed.trim().toLowerCase()
-  const at = (option: string) => option.toLowerCase().indexOf(query)
+  const query = folded(typed.trim())
+  const at = (option: string) => folded(option).indexOf(query)
   return options
-    .filter((option) => at(option) >= 0 && option.toLowerCase() !== query)
+    .filter((option) => at(option) >= 0 && folded(option) !== query)
     .sort((a, b) => Number(at(a) > 0) - Number(at(b) > 0))
 }
 

@@ -39,4 +39,17 @@ func TestHasTag(t *testing.T) {
 	if !slices.Equal(found, []string{"trip", "Trip/hiking"}) {
 		t.Fatal(found)
 	}
+	for _, names := range [][2]string{
+		{"U\u0308bung/A", "\u00fcbung"},
+		{"\u00fcbung", "U\u0308bung"},
+		// The capital letter has no form in one.
+		{"\u01f0", "J\u030c"},
+	} {
+		if !HasTag(names[0], names[1]) {
+			t.Errorf("%q is not in %q", names[0], names[1])
+		}
+	}
+	if HasTag("\u00dcbungen", "U\u0308bung") || HasTag("U\u0308bung", "U") {
+		t.Error("a part of a word is no tag")
+	}
 }

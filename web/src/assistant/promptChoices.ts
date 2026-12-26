@@ -16,7 +16,8 @@ import type { AIConfig, Entry, ServerInfo } from '../api'
 import { rank } from '../editor/insert/slash'
 import type { SourceRange } from '../markdown/passages'
 import { matchFiles } from '../vault/fileSearch'
-import { dirname, oneForm } from '../vault/paths'
+import { dirname } from '../vault/paths'
+import { folded } from '../lib/text'
 import { label } from '../vault/titles'
 import type { PromptDraft } from './drafts'
 import type { modelInUse } from './models'
@@ -52,8 +53,7 @@ export function fileFinder(files: Entry[], typed: boolean) {
   function find(query: string) {
     if (!query) return files
     if (!typed) return fuse.search(query).map((hit) => hit.item)
-    const plain = (text: string) => oneForm(text).toLowerCase()
-    const named = files.filter((file) => plain(file.path).includes(plain(query)))
+    const named = files.filter((file) => folded(file.path).includes(folded(query)))
     return matchFiles(named, query)
   }
   return (query: string, except: Set<string>) =>

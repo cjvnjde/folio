@@ -31,6 +31,26 @@ func TestTagsFollowEditsAndIncludeNestedOnes(t *testing.T) {
 	}
 }
 
+func TestATagInEitherFormIsOne(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "a", "a.md", "#U\u0308bung/Montag")
+	create(t, s, "b", "b.md", "Die #\u00dcbung")
+	create(t, s, "c", "c.md", "---\ntags: [\u00fcbung]\n---\nText")
+	create(t, s, "d", "d.md", "#\u00dcbung und #U\u0308bung")
+	notes := map[string]string{}
+	for _, tag := range s.Tags() {
+		notes[tag.Name] = strings.Join(tag.Notes, "")
+	}
+	if len(notes) != 2 || notes["\u00dcbung"] != "bcd" || notes["U\u0308bung/Montag"] != "a" {
+		t.Errorf("%q", notes)
+	}
+	for _, name := range []string{"\u00dcbung", "u\u0308bung"} {
+		if hits := s.Tagged(name); len(hits) != 4 || hits[1].From != 4 {
+			t.Errorf("%q: %+v", name, hits)
+		}
+	}
+}
+
 func TestIntroducingARootNotePreservesShortLinkIdentity(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	create(t, s, "origin", "P/Weekly.md", "original")

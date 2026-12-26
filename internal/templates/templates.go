@@ -110,10 +110,10 @@ func For(list []Template, name string) (Template, bool) {
 	if keepsBlanks(name) {
 		return best, false
 	}
-	parent := strings.ToLower(path.Dir(name)) + "/"
+	parent := links.Fold(path.Dir(name)) + "/"
 	for _, t := range list {
 		for _, f := range t.Folders {
-			f = strings.Trim(strings.ToLower(f), "/")
+			f = strings.Trim(links.Fold(f), "/")
 			if (f == "" || strings.HasPrefix(parent, f+"/")) && len(f) > depth {
 				best, depth = t, len(f)
 			}

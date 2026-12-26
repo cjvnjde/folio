@@ -1,6 +1,7 @@
 package links
 
 import (
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -10,6 +11,11 @@ import (
 // Form is the same for two texts that look the same. A name or a text from a Mac can
 // have a "u" with a separate mark where another one has the letter "ü".
 func Form(text string) string { return norm.NFC.String(text) }
+
+// Fold is the same for two names that differ only in capital letters or in their Form.
+// Some letters have their accent in one with it only as a small letter, so it needs the
+// Form of both.
+func Fold(text string) string { return Form(strings.ToLower(Form(text))) }
 
 // Written finds a part of the Form of a text in the text itself. Both are in bytes. A
 // letter stays whole, with all of its marks. The browser finds the same place, see

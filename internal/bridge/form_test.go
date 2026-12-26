@@ -50,6 +50,12 @@ func TestAgentsWithEitherFormOfAnAccent(t *testing.T) {
 			t.Error(comment, doc.Threads, err)
 		}
 
+		// Nothing new may look the same as what is there.
+		again := "Shared/" + typed + "/" + typed
+		call(t, c, "create_note", changing(0, "twin", fields{"path": again + ".md", "text": ""}), "exists")
+		call(t, c, "upload_asset", changing(0, "twin file", fields{"path": again + ".csv", "dataBase64": data}), "exists")
+		call(t, c, "move_entry", changing(1, "twin move", fields{"id": "Shared/ref.md", "path": again + ".md"}), "exists")
+
 		// What is new goes into the folder that is there.
 		for name, out := range map[string]fields{
 			"New.md":   call(t, c, "create_note", changing(0, "new", fields{"path": "Shared/" + typed + "/New.md", "text": ""}), ""),

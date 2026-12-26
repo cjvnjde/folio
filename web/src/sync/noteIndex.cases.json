@@ -214,6 +214,21 @@
     "links": [25]
   },
   {
+    "text": "U\u0308ber #U\u0308bung, #\u00dcbung/a and #\u00fcbung",
+    "tags": {
+      "U\u0308bung": 6,
+      "\u00dcbung/a": 15
+    },
+    "links": []
+  },
+  {
+    "text": "---\ntags: [\u00dcbung, U\u0308bung]\n---\n#u\u0308bung",
+    "tags": {
+      "\u00dcbung": 30
+    },
+    "links": []
+  },
+  {
     "text": "[a](Old.md) ![b](<Old.md> \"#title\") [c](./Old.md#part) [[Old|name]] ![[Old.md]] \\[[Old]]",
     "tags": {},
     "links": [0, 12, 36, 55, 68]

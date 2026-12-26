@@ -97,3 +97,13 @@ it('skips selected entries whose folder is selected too', () => {
   ]
   expect(outermost(picked).map((entry) => entry.path)).toEqual(['A', 'AB/three.md', 'C.md'])
 })
+
+it('takes a name in another form of its accents for the same one', () => {
+  const [one, two] = ['\u00dcbung.md', 'U\u0308bung.md']
+  const there = entry('Trips/' + two, 'note')
+  const tree = organize([entry('Trips'), there], '')
+  expect(pathError(tree, 'Trips', one)).toMatch(/taken/)
+  expect(pathError(tree, '', one)).toBeUndefined()
+  // Its own name.
+  expect(pathError(tree, 'Trips', one, there)).toBeUndefined()
+})

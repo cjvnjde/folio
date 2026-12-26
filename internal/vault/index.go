@@ -76,7 +76,8 @@ func (x index) put(h *item, known indexed) {
 	x.notes[h.ID] = n
 }
 
-// Tags lists the tags in use by name. Two spellings that differ in case are one tag.
+// Tags lists the tags in use by name. Spellings that differ in case or in the form of an
+// accent are one tag.
 func (s *Store) Tags() []Tag {
 	type group struct {
 		spellings map[string]int
@@ -86,7 +87,7 @@ func (s *Store) Tags() []Tag {
 	s.mu.RLock()
 	for id, n := range s.index.notes {
 		for _, t := range n.Tags {
-			key := strings.ToLower(t.Name)
+			key := links.Fold(t.Name)
 			g := groups[key]
 			if g == nil {
 				g = &group{spellings: map[string]int{}}

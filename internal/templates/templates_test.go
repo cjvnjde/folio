@@ -123,3 +123,20 @@ func TestTemplatesOfAVault(t *testing.T) {
 		t.Error(list)
 	}
 }
+
+func TestATemplateForAFolderInAnotherForm(t *testing.T) {
+	const one, two = "\u00dcbungen", "U\u0308bungen"
+	for _, names := range [][2]string{{one, two}, {two, one}} {
+		list := []Template{{Path: "All.md", Folders: []string{"/"}}, {Path: "Own.md", Folders: []string{names[0]}}}
+		for name, want := range map[string]string{
+			names[1] + "/A.md":     "Own.md",
+			names[1] + "/B/A.md":   "Own.md",
+			names[1] + "2/A.md":    "All.md",
+			"Notes/" + one + ".md": "All.md",
+		} {
+			if got, ok := For(list, name); !ok || got.Path != want {
+				t.Errorf("%q starts from %q", name, got.Path)
+			}
+		}
+	}
+}

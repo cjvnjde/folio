@@ -1,15 +1,11 @@
 import type { Entry } from '../api'
+import { oneForm } from '../lib/text'
 
 // Paths of files in the vault: relative to its root, with "/" between names.
 export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 /** The name of a note, without the ending of its file. */
 export const noteName = (path: string) => basename(path).replace(/\.md$/i, '')
 export const dirname = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
-/**
- * The same for two texts that look the same. A name or a text from a Mac can have a "u"
- * with a separate mark where another one has the letter "ü". Never write it into a note.
- */
-export const oneForm = (text: string) => text.normalize('NFC')
 export const join = (parent: string, name: string) => (parent ? `${parent}/${name}` : name)
 
 // Page IDs survive renames and moves. Keep one stable path, independent of
@@ -21,15 +17,41 @@ export function attachmentFolder(assets: string, path: string) {
   return assets || path.slice(0, path.lastIndexOf('/') + 1) + 'assets'
 }
 
+/**
+ * What is at a path. Without an exact match, it finds a file or folder whose name looks the
+ * same, unless there are several. The server has the same rule in At of internal/tools.
+ */
+export function entryAt(entries: Entry[], path: string) {
+  const live = entries.filter((entry) => !entry.deleted)
+  const exact = live.find((entry) => entry.path === path)
+  if (exact) return exact
+  const form = oneForm(path)
+  const alike = live.filter((entry) => oneForm(entry.path) === form)
+  return alike.length === 1 ? alike[0] : undefined
+}
+
+/**
+ * A path for a new file, with the folders that are there already as their names are written.
+ * Place in internal/tools does the same.
+ */
+export function placed(entries: Entry[], path: string) {
+  for (let folder = dirname(path); folder; folder = dirname(folder)) {
+    const there = entryAt(entries, folder)
+    if (there) return there.path + path.slice(folder.length)
+  }
+  return path
+}
+
+/** A path that nothing has yet, also in another form of its accents. */
 export function availableName(entries: Entry[], folder: string, name: string) {
   const path = folder ? `${folder}/${name}` : name
-  const taken = new Set(entries.filter((e) => !e.deleted).map((e) => e.path))
-  if (!taken.has(path)) return path
+  const taken = new Set(entries.filter((e) => !e.deleted).map((e) => oneForm(e.path)))
+  if (!taken.has(oneForm(path))) return path
   const ext = path.match(/\.[^./]+$/)?.[0] ?? ''
   const stem = path.slice(0, path.length - ext.length)
   for (let i = 2; ; i++) {
     const candidate = `${stem} (${i})${ext}`
-    if (!taken.has(candidate)) return candidate
+    if (!taken.has(oneForm(candidate))) return candidate
   }
 }
 

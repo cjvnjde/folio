@@ -290,7 +290,7 @@ func (c *Call) folder(name string) (string, error) {
 // destination checks that a file may be put at a path, and returns the path to use. The
 // folder of a limited caller itself belongs to the owner.
 func (c *Call) destination(name string) (string, error) {
-	name = c.Place(name)
+	name = Place(c.Files, name)
 	if !Inside(c.Folder, name) || name == c.Folder {
 		return "", problem("invalid_destination", "Use a path from the root of the vault, such as Trips/Porto.md, that you may write to.")
 	}
@@ -299,14 +299,28 @@ func (c *Call) destination(name string) (string, error) {
 
 // Place is a path for a file, with the folders that are there already as their names are
 // written. Another form of an accent would make a second folder that looks the same.
-func (c *Call) Place(name string) string {
+func Place(files Files, name string) string {
 	if !vault.ValidPath(name) {
 		return name
 	}
 	for folder := path.Dir(name); folder != "."; folder = path.Dir(folder) {
-		if e, ok := At(c.Files, folder); ok {
+		if e, ok := At(files, folder); ok {
 			return e.Path + name[len(folder):]
 		}
 	}
 	return name
+}
+
+// Distinct makes sure that a new name doesn't look the same as that of another file. own
+// is the ID of the file that gets the name. If the very same name is taken, the vault
+// says so when it saves the change.
+func Distinct(files Files, name, own string) error {
+	form := links.Form(name)
+	tree, _ := files.Tree()
+	for _, e := range tree {
+		if !e.Deleted && e.ID != own && e.Path != name && links.Form(e.Path) == form {
+			return problem("exists", "There is already a file or folder at "+e.Path+". Choose another path.")
+		}
+	}
+	return nil
 }

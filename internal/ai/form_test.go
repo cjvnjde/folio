@@ -3,9 +3,12 @@ package ai
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -35,6 +38,11 @@ func TestToolsWithEitherFormOfAnAccent(t *testing.T) {
 			{"search_note", `{` + note + `,"query":"` + typed + `"}`, "die " + stored},
 			{"create_note", `{"path":"` + typed + `/New.md","text":"new"}`, `{"path":"` + stored + `/New.md"}`},
 			{"move_entry", `{"id":"Other.md","path":"` + typed + `/Other.md"}`, `{"path":"` + stored + `/Other.md"}`},
+			// Nothing new may look the same as what is there.
+			{"create_note", `{"path":"` + typed + "/" + typed + ` 1.md","text":"new"}`, `"code":"exists"`},
+			{"create_folder", `{"path":"` + typed + `"}`, `"code":"exists"`},
+			{"move_entry", `{"id":"Extra.md","path":"` + typed + "/" + typed + ` 1.md"}`, `"code":"exists"`},
+			{"duplicate_file", `{"sourceId":"Extra.md","path":"` + typed + "/" + typed + ` 1.md"}`, `"code":"exists"`},
 			{"patch_note", `{` + note + `,"edits":[{"expectedText":"die ` + typed + ` am Montag","replacement":"am Dienstag"}]}`, `{"path":"` + stored + "/" + stored + ` 1.md"}`},
 		} {
 			if got := use(t, w, step.tool, step.args); !strings.Contains(got, step.want) {
@@ -79,5 +87,77 @@ func TestChatsWithEitherFormOfAnAccent(t *testing.T) {
 		if len(list) != 1 || list[0].Excerpt != excerpt {
 			t.Errorf("%q finds %+v", search, list)
 		}
+	}
+}
+
+func TestANewPictureBesideOneInAnotherForm(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	practice(t, store, "assets/U\u0308bung.md", "")
+	w := prepared(t, s, snapshot("picture", "one two"))
+	if got := (recorder{changes: &w.changes}).unusedName(&tools.Call{}, "\u00dcbung", "md"); got != "assets/\u00dcbung (2).md" {
+		t.Error(got)
+	}
+}
+
+// What a task may change is the page or folder that its prompt names, in either form.
+func TestATaskForAPageInAnotherForm(t *testing.T) {
+	const one, two = "\u00dcbung", "U\u0308bung"
+	for _, tc := range []struct {
+		there, writes string
+		refused       string
+		allowed, page string
+	}{
+		{two + "/Plan.md", one + "/Plan.md", `create_note {"path":"` + one + `/Other.md","text":"x"}`, `write_note {"id":"` + one + `/Plan.md","text":"new"}`, two + "/Plan.md"},
+		{one + ".md", two + ".md", `create_note {"path":"Other place.md","text":"x"}`, `write_note {"id":"` + one + `.md","text":"new"}`, one + ".md"},
+		{two + "/Plan.md", one, `create_note {"path":"` + one + `en/New.md","text":"x"}`, `create_note {"path":"` + one + `/New.md","text":"new"}`, two + "/New.md"},
+		// Its first run makes the page, in the folder that is there.
+		{two + "/Plan.md", one + "/New.md", `write_note {"id":"` + one + `/Plan.md","text":"x"}`, `create_note {"path":"` + one + `/New.md","text":"new"}`, two + "/New.md"},
+		// A model writes a new name with one letter, also if the prompt has it otherwise.
+		{"A.md", two + ".md", `create_note {"path":"A2.md","text":"x"}`, `create_note {"path":"` + one + `.md","text":"new"}`, one + ".md"},
+	} {
+		calls := []string{tc.refused, tc.allowed}
+		round := 0
+		s, store, mux, now := taskFixture(t, strings.Replace(taskText, "Today.md", tc.writes, 1), func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+			if last := in.Messages[len(in.Messages)-1].Content; round > 0 && strings.Contains(last, `"code":"out_of_scope"`) != (round == 1) {
+				t.Errorf("%s: got %s", calls[round-1], last)
+			}
+			if round == len(calls) {
+				sendChunks(w, "Done.")
+				return
+			}
+			name, args, _ := strings.Cut(calls[round], " ")
+			round++
+			sendTool(w, strconv.Itoa(round), name, args)
+		})
+		practice(t, store, tc.there, "old")
+		turnOn(t, mux)
+		*now = now.Add(24 * time.Hour)
+		due(t, s)
+		task := seen(t, mux)
+		if task.Writes != tc.writes || task.New || task.Last == nil || task.Last.Failed || len(task.Last.Pages) != 1 {
+			t.Errorf("%q: %+v %+v", tc.writes, task, task.Last)
+		}
+		if got := textOf(t, store, tc.page); got != "new" {
+			t.Errorf("%q: %q is %q", tc.writes, tc.page, got)
+		}
+	}
+}
+
+// twins has two notes that look the same, which not every file system can keep.
+type twins struct{ tools.Files }
+
+func (f twins) Tree() ([]vault.Entry, int64) {
+	tree, cursor := f.Files.Tree()
+	for _, name := range []string{"e\u0302\u0323.md", "e\u0323\u0302.md"} {
+		tree = append(tree, vault.Entry{ID: name, Path: name, Kind: vault.KindNote})
+	}
+	return tree, cursor
+}
+
+func TestATaskForAPageThatLooksLikeSeveral(t *testing.T) {
+	s, _, mux, _ := taskFixture(t, strings.Replace(taskText, "Today", "\u1ec7", 1), nil)
+	s.docs = twins{s.docs}
+	if got := seen(t, mux).Problem; !strings.HasPrefix(got, "Write e\u0302\u0323.md") {
+		t.Error(got)
 	}
 }

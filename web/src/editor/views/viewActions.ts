@@ -1,7 +1,7 @@
 import { errorMessage } from '../../lib/errors'
 import { storedValue, withProperty, withTask, type Value } from '../../markdown/noteChanges'
 import { notify } from '../../ui/Toasts'
-import { availableName, dirname } from '../../vault/paths'
+import { availableName, dirname, entryAt } from '../../vault/paths'
 import { newNote } from '../../vault/templates'
 import type { EditorProps } from '../types'
 import { items, sameTag, typeOf, type OtherNotes, type Summaries, type ViewRow } from './views'
@@ -122,7 +122,8 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
     ) {
       const { doc, entries, read, createNote, onError } = props()
       try {
-        const path = availableName(entries, folder || dirname(doc.path), name.trim() + '.md')
+        const place = folder ? (entryAt(entries, folder)?.path ?? folder) : dirname(doc.path)
+        const path = availableName(entries, place, name.trim() + '.md')
         let text = await newNote(path, name.trim(), entries, read)
         const wanted = [...filters].filter(([name]) => ofNote(name) && !tasks)
         const values = wanted.map(([name, value]): [string, Value] => {

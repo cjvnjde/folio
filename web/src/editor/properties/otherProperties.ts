@@ -5,6 +5,7 @@ import { namesOf, offered, typeOf, type Summaries } from '../views/views'
 import { ofNote } from '../views/viewSettings'
 import type { Field } from '../../markdown/properties'
 import { containing } from '../../ui/SuggestField'
+import { folded } from '../../lib/text'
 
 /** The values of a list, without the one that is being typed at its end. */
 function listed({ value }: Field, typed: string) {
@@ -51,8 +52,8 @@ export function useOtherProperties(view: EditorView) {
       const known = name === 'tags' ? tags : offered(notes, name, type)
       if (type !== 'List') return containing(known, typed).filter((one) => one !== value)
       const { all, last } = listed(row, typed)
-      const used = all.map((one) => one.toLowerCase())
-      return containing(known, last).filter((one) => !used.includes(one.toLowerCase()))
+      const used = all.map(folded)
+      return containing(known, last).filter((one) => !used.includes(folded(one)))
     },
     typeOf: (name: string) => typeOf(notes, name),
   }

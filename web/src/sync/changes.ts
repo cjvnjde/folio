@@ -1,6 +1,6 @@
 import type { Document, Entry, Operation, Revision, Thread } from '../api'
 import { sha256 } from '../lib/sha256'
-import { availableName, join } from '../vault/paths'
+import { availableName, entryAt, join, placed } from '../vault/paths'
 import { validatePath, validateText } from '../vault/validation'
 import type { LocalCopy } from './localCopy'
 import { mapThreads } from './model'
@@ -37,14 +37,15 @@ export class Changes {
   // The attachment with this name, if it is the same file.
   private async duplicate(file: File, folder: string) {
     const path = join(folder, file.name)
-    const existing = this.copy.entries.find((e) => e.kind === 'asset' && !e.deleted && e.path === path)
-    if (!existing || (existing.revision && existing.size !== file.size)) return
+    const existing = entryAt(this.copy.entries, path)
+    if (existing?.kind !== 'asset' || (existing.revision && existing.size !== file.size)) return
     const pending = existing.hash ? undefined : await this.copy.repo.blob(existing.id)
     const hash = pending ? await sha256(await pending.blob.arrayBuffer()) : existing.hash
     if (hash && hash === (await sha256(await file.arrayBuffer()))) return existing
   }
 
   private async add(path: string, kind: Entry['kind'], text?: string, file?: File, assisted?: boolean) {
+    path = placed(this.copy.entries, path)
     validatePath(this.copy.entries, path, kind)
     if (text !== undefined) validateText(text)
     await this.parents(path)

@@ -2,6 +2,7 @@ import { FileText, Folder, FolderOpen } from 'lucide-react'
 import { splitTitle, label } from '../vault/titles'
 import { byName } from '../vault/noteFolders'
 import { iconFolder, basename, dirname, join } from '../vault/paths'
+import { oneForm } from '../lib/text'
 import type { Entry } from '../api'
 import { deletionTime, newestFirst } from '../vault/dates'
 
@@ -110,7 +111,11 @@ export function pathError(tree: Tree, folder: string, name: string, entry?: Entr
   }
   if (folder && tree.paths.get(folder)?.kind !== 'folder') return 'The destination folder no longer exists.'
   if (entry && invalidParent(entry, folder)) return 'Cannot move a folder into itself.'
-  const other = tree.paths.get(join(folder, name))
+  const form = oneForm(name)
+  const other =
+    tree.paths.get(join(folder, name)) ??
+    // On some servers, a name in another form of its accents would be a second file.
+    tree.children.get(folder)?.find(({ id, path }) => id !== entry?.id && oneForm(basename(path)) === form)
   if (other && other.id !== entry?.id) return 'This name is already taken. Choose a different name.'
 }
 

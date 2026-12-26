@@ -9,6 +9,7 @@ import { markdownSupport } from '../markdown/grammar'
 import { htmlImages } from '../markdown/htmlImages'
 import { byName, keepsBlanks, templateNotes } from './noteFolders'
 import { dirname, linkPath, relative } from './paths'
+import { folded } from '../lib/text'
 import { bodyStart, properties, propertyPatches, type Field } from '../markdown/properties'
 import type { Document, Entry } from '../api'
 
@@ -62,10 +63,7 @@ function folders(text: string) {
   const field = folderField(withoutBlanks(text.slice(0, bodyStart(text))))
   if (!field?.value.trim()) return []
   return (field.type === 'List' ? field.value.split(',') : [field.value]).map((path) =>
-    path
-      .trim()
-      .replace(/^\/+|\/+$/g, '')
-      .toLowerCase(),
+    folded(path.trim().replace(/^\/+|\/+$/g, '')),
   )
 }
 
@@ -140,7 +138,7 @@ export async function readTemplate(entry: Entry, path: string, read: ReadNote) {
 // the closest folder around it. A slow connection doesn't hold back the page.
 export async function newNote(path: string, title: string, entries: Entry[], read: ReadNote) {
   if (keepsBlanks(path)) return ''
-  const parent = `${dirname(path)}/`.toLowerCase()
+  const parent = folded(`${dirname(path)}/`)
   const found: { depth: number; entry: Entry; text: string }[] = []
   const reads = templates(entries).map(async (entry) => {
     const { text } = await read(entry.id)

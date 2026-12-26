@@ -207,6 +207,28 @@ describe('what the notes have to choose from', () => {
     expect(await read('Prompts/Work')).toEqual(['Prompts/Work/Week.md'])
   })
 
+  it('finds its folder and its tags in another form of their accents', async () => {
+    const [one, two] = ['\u00dcbung', 'U\u0308bung']
+    const entries = [entry(two, { kind: 'folder' }), entry(two + '/A.md'), entry('B.md')]
+    const props = { doc: { id: 'open' }, entries, read: async () => ({ text: '' }) }
+    const { signal } = new AbortController()
+    const { notes: inside } = await new OtherNotes().read(
+      props as never,
+      { folder: one, tasks: false },
+      signal,
+    )
+    expect([...inside.keys()].map(({ path }) => path)).toEqual([two + '/A.md'])
+
+    const texts = [`#${two}`, `---\ntags: [${one}, ${two}]\n---\n#${two}`]
+    const tagged = new Map(texts.map((text, i) => [entry(`${i}.md`), summarize(text, false)]))
+    expect(valuesOf(tagged, 'tags', false)).toEqual([{ value: two, count: 2 }])
+    for (const tag of [one, two]) {
+      const settings = readSettings(`group: tags\norder: [${tag}]\nfilters: {tags: ${tag}}`)
+      const groups = groupRows(selectRows(settings, tagged), settings)
+      expect(groups.map(({ value, rows }) => [value, rows.length])).toEqual([[tag, 2]])
+    }
+  })
+
   it('puts the rows into groups', () => {
     const groups = (yaml: string) => {
       const settings = readSettings(yaml)

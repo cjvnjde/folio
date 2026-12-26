@@ -3,6 +3,7 @@ import { parseDocument } from 'yaml'
 import { markdownSupport } from './grammar'
 import { bodyStart, properties } from './properties'
 import { anyTag, validTag } from './tags'
+import { folded } from '../lib/text'
 
 // The whole label of a link opens the link. Brackets alone are not a link.
 export function inLink(node: SyntaxNode) {
@@ -40,7 +41,7 @@ export interface TagUse {
 export function noteTags(text: string): TagUse[] {
   const found = new Map<string, TagUse>()
   const add = (name: string, from: number) => {
-    const key = name.toLowerCase()
+    const key = folded(name)
     if (!found.has(key)) found.set(key, { name, from })
   }
   const listed = propertyTags(text)

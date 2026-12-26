@@ -123,7 +123,7 @@ func (u *uploads) remove(key string, p *partial) {
 
 func (u *uploads) upload(a access, in uploadArgs) (tools.Fields, error) {
 	call := &tools.Call{Context: a.ctx, Files: a.files(), Folder: a.folder}
-	to, note := call.Place(in.Path), strings.HasSuffix(strings.ToLower(in.Path), ".md")
+	to, note := tools.Place(call.Files, in.Path), strings.HasSuffix(strings.ToLower(in.Path), ".md")
 	// Match device uploads in the editor. Markdown creates a note, and
 	// replacing an existing note still requires the explicit editing tools.
 	if !tools.Inside(a.folder, to) || to == a.folder || note && in.ID != "" {
@@ -167,6 +167,9 @@ func (u *uploads) upload(a access, in uploadArgs) (tools.Fields, error) {
 		return done, err
 	}
 	if in.ID == "" {
+		if err := tools.Distinct(call.Files, to, ""); err != nil {
+			return nil, err
+		}
 		ch.EntityID = digest("asset:" + ch.OpID)[:32]
 	} else if ch.Before.Kind != vault.KindAsset || links.Form(ch.Before.Path) != links.Form(in.Path) {
 		return nil, errPath

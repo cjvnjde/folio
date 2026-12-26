@@ -1,6 +1,7 @@
 import type { Entry } from '../api'
 import { showsInNote } from './fileTypes'
-import { basename, linkPath, oneForm } from './paths'
+import { basename, linkPath } from './paths'
+import { oneForm } from '../lib/text'
 
 interface LinkIndex {
   paths: Map<string, Entry[]>

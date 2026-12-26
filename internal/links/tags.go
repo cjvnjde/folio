@@ -63,7 +63,8 @@ func (tagParser) Parse(_ ast.Node, r text.Reader, _ parser.Context) ast.Node {
 func (d document) tags() []Tag {
 	var out []Tag
 	add := func(name string, from int, at int) {
-		if !slices.ContainsFunc(out, func(t Tag) bool { return strings.EqualFold(t.Name, name) }) {
+		form := Form(name)
+		if !slices.ContainsFunc(out, func(t Tag) bool { return strings.EqualFold(Form(t.Name), form) }) {
 			out = append(out, Tag{strings.Clone(name), from, tagLine(d.text, at)})
 		}
 	}
@@ -128,6 +129,6 @@ func tagLine(text string, at int) string {
 
 // HasTag tells whether a tag is the given one or nested below it.
 func HasTag(name, group string) bool {
-	name, group = strings.ToLower(name), strings.ToLower(group)
+	name, group = Fold(name), Fold(group)
 	return name == group || strings.HasPrefix(name, group+"/")
 }

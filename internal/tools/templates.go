@@ -42,7 +42,7 @@ var fillTemplate = Define(Tool{
 	Description: "Get the Markdown that a note starts with, from a template with the date, time, title and links filled in. Changes nothing: pass the text to create_note. The text is empty when no template is set for the folder. Replace a {{blank}} only with what you know, and leave the others for the owner.",
 	Activity:    "Reading templates…", Needs: []Scope{Read},
 }, func(c *Call, in fillArgs) (Fields, error) {
-	to := c.Place(in.Path)
+	to := Place(c.Files, in.Path)
 	if !vault.ValidPath(to) || !Inside(c.Folder, to) {
 		return nil, problem("invalid_destination", "Use a path from the root of the vault, such as Trips/Porto.md.")
 	}

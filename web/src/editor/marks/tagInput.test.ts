@@ -66,3 +66,10 @@ it.each([
   const { head } = next.selection.main
   expect(next.sliceDoc(0, head) + '|' + next.sliceDoc(head)).toBe(expected)
 })
+
+it('offers no new tag for one that is there in another form of its accents', async () => {
+  tags.mockResolvedValueOnce({ tags: [{ name: 'U\u0308bung', notes: ['a', 'b'] }], partial: false })
+  expect(names((await suggest('#\u00fcbun|')).result)).toEqual(['U\u0308bung: 2 notes', 'New tag \u00fcbun'])
+  tags.mockResolvedValueOnce({ tags: [{ name: 'U\u0308bung', notes: ['a'] }], partial: false })
+  expect((await suggest('#\u00fcbung|')).result).toBeNull()
+})
