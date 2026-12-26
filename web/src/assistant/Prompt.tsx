@@ -166,16 +166,17 @@ export function Prompt({
 
   // Puts "@" and each name in place of a part of the prompt, as one step to undo.
   function insert(names: string[], from: number, to: number) {
+    const { text } = book.get(id).drafts.prompt
     // A file dropped while writing an unfinished code sample still belongs
     // to the prompt, not the example. Keep the Markdown opening line intact.
     const state = view.current?.state
     const inCode = state && codeAt(syntaxTree(state), from)
     if (inCode) from = to = 0
-    const before = prompt.text.slice(0, from)
+    const before = text.slice(0, from)
     const prefix = before && !/\s$/.test(before) ? ' ' : ''
     const added = prefix + names.map((name) => `@${name}`).join(' ') + (inCode ? '\n' : ' ')
-    if (!inCode && prompt.text[to] === ' ') to++
-    if (!view.current) return patch({ text: before + added + prompt.text.slice(to) })
+    if (!inCode && text[to] === ' ') to++
+    if (!view.current) return patch({ text: before + added + text.slice(to) })
     view.current.dispatch({
       changes: { from, to, insert: added },
       selection: { anchor: from + added.length },
@@ -265,7 +266,10 @@ export function Prompt({
       onError(errorMessage(error))
     } finally {
       setUploading(false)
-      if (paths.length && book.get(id).drafts.prompt.text === prompt.text) insert(paths, from, to)
+      const { text } = book.get(id).drafts.prompt
+      // A message can have come back into the field meanwhile. The files follow it then.
+      const [start, end] = text === prompt.text ? [from, to] : [text.length, text.length]
+      if (paths.length) insert(paths, start, end)
     }
   }
   const drop = useEffectEvent((files: File[]) => void uploadFiles(files, true))

@@ -364,3 +364,22 @@ it('leaves the keyboard of a phone closed after what is said', async () => {
   expect(chat.host.contains(document.activeElement)).toBe(true)
   media.mockRestore()
 })
+
+it('names an uploaded file also after a message came back into the field meanwhile', async () => {
+  const { host, book, options, draft, field } = await prompt()
+  let uploaded!: () => void
+  const upload = vi.fn(
+    (picture: File) => new Promise((done) => (uploaded = () => done(file(picture.name, { kind: 'asset' })))),
+  )
+  Object.assign(options.vault, { upload })
+  const chooser = host.querySelector<HTMLInputElement>('[type=file][multiple]')!
+  Object.defineProperty(chooser, 'files', { value: [new File(['x'], 'cat.png')] })
+  await act(async () => void chooser.dispatchEvent(new Event('change', { bubbles: true })))
+  const id = options.vault.doc!.id
+  await act(async () =>
+    book.back(id, { id: 'r', conversationId: book.get(id).conversationId!, text: 'What is it?' }),
+  )
+  await act(async () => uploaded())
+  expect(draft().text).toBe('What is it? @cat.png ')
+  expect(field()).toContain('What is it? @cat.png')
+})
