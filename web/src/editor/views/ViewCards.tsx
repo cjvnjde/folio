@@ -96,12 +96,9 @@ function Cover({ row: { entry, data }, props }: { row: ViewRow } & Pick<ViewPart
   )
 }
 
-// Code that a note shows as a view, a diagram or a widget. Nobody wants to read it on a card.
-const drawn = /^(`{3,}|~{3,})[ \t]*(?:folio-view|folio-chart|mermaid|html-embed)\b[^]*?^\1[`~]*[ \t]*$/gim
-
 /** The first words of a note, without a heading that only repeats its name. */
 function beginning(text: string, name: string) {
-  const words = excerpt(text.replace(drawn, ''))
+  const words = excerpt(text)
   if (words === 'Empty note') return ''
   const [first, ...others] = words.split('\n')
   return first === name ? others.join('\n') : words

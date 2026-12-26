@@ -10,6 +10,15 @@ it('keeps note previews readable without exposing YAML or Markdown syntax', () =
   expect(excerpt('---\nstatus: open\n---\n')).toBe('Empty note')
 })
 
+it('leaves out the code of what a note draws', () => {
+  const diagram = '```mermaid\nflowchart LR\n  A --> B\n```'
+  const view = '~~~ folio-view\nlayout: board\n~~~'
+  expect(excerpt(`# Loop\n${diagram}\nAlong the lake.\n\n${view}\n\n\`\`\`js\nwalk()\n\`\`\``)).toBe(
+    'Loop\nAlong the lake.\nwalk()',
+  )
+  expect(excerpt(diagram)).toBe('Empty note')
+})
+
 it('cuts no emoji in half at the end of a preview', () => {
   expect(excerpt('a'.repeat(299) + '😀😀')).toBe('a'.repeat(299))
   // Most of what is read is an address that the preview leaves out.

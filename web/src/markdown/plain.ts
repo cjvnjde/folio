@@ -67,8 +67,12 @@ export function plainText(source: string) {
     .join('\n')
 }
 
+// Code that a note shows as a view, a diagram or a widget. Nobody wants to read it in a preview.
+const drawn = /^(`{3,}|~{3,})[ \t]*(?:folio-view|folio-chart|mermaid|html-embed)\b[^]*?^\1[`~]*[ \t]*$/gim
+
+/** The first words of a note. */
 export function excerpt(text: string) {
-  const body = text.slice(bodyStart(text))
+  const body = text.slice(bodyStart(text)).replace(drawn, '')
   return startOf(plainText(startOf(body, 1400)), 300) || 'Empty note'
 }
 
