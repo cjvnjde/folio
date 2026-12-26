@@ -159,6 +159,11 @@ func TestSourcesAreChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, e := runEvents(t, mux, snapshot("cite", "one two"))
+	// The answer stays on the screen, unlike the text before another step.
+	raw := string(call(t, mux, "GET", "/api/ai/runs/cite/events", nil, 200))
+	if !strings.Contains(raw, `{"progress":"Checking the sources…","answered":true}`) || strings.Count(raw, `"answered"`) != 1 {
+		t.Error(raw)
+	}
 	want := []Source{
 		{"http://127.0.0.1/a", "are  Slow, and long", SourceCheckFound, "Ten films", 0, true},
 		{"http://127.0.0.1/a", "are fast", SourceCheckUnread, "Ten films", 0, true},

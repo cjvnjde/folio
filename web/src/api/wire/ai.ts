@@ -384,6 +384,11 @@ export interface RunEvent {
   actions?: VaultAction[]
   delta?: string
   progress?: string
+  /**
+   * Answered comes with progress after the answer, which stays on the screen. Text
+   * before any other progress was no answer yet.
+   */
+  answered?: boolean
   error?: string
   done?: boolean
   reply?: string

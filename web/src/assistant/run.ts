@@ -217,8 +217,8 @@ export async function follow(
           if (event.error) throw new RunError(event.error)
           if (event.progress) {
             cancelPreview()
-            reply = ''
-            update({ stream: '', progress: event.progress })
+            if (!event.answered) reply = ''
+            update({ stream: reply, progress: event.progress })
           }
           if (event.message) {
             message = event.message

@@ -284,6 +284,27 @@ it('keeps the plan in its place when the assistant begins to work and to write',
   expect(host.querySelector('.ai-plan')).toBe(first)
 })
 
+it('has a line above the answer of a chat from the first word on, as the finished one', async () => {
+  const { options } = workspace(note('hello'))
+  const user: ChatMessage = { id: 'a-user', author: 'user', text: 'Films', at: '' }
+  const working = (progress: string, stream: string, chat = true) => (
+    <Working
+      pending={{ user, controller: new AbortController(), ai: true, progress, stream }}
+      {...{ options, folds: chat ? { open: {}, toggle: vi.fn() } : undefined }}
+    />
+  )
+  const { host, update } = await render(working('', ''))
+  const parts = () => [...host.children].map((part) => part.textContent.trim())
+  expect(parts()).toEqual(['Thinking'])
+  await update(working('', 'Three films.'))
+  expect(parts()).toEqual(['Writing…', 'Three films.'])
+  await update(working('Checking the sources…', 'Three films.'))
+  expect(parts()).toEqual(['Checking the sources…', 'Three films.'])
+  // A finished comment has no such line.
+  await update(working('', 'Three films.', false))
+  expect(parts()).toEqual(['Three films.'])
+})
+
 it('tells what an answer cost, and the chat until then', async () => {
   const { doc, options } = workspace(note('hello'))
   const model = (role: ModelCost['role'], name: string, cost?: number, exact?: boolean): ModelCost => ({

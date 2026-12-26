@@ -38,6 +38,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	if err != nil {
 		return RunEvent{}, err
 	}
+	w.answered = true
 	w.answeredPlan()
 	w.dropUnproven(ctx)
 	w.compare()
@@ -58,7 +59,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 // report tells the owner what the run is doing.
 func (w *work) report(activity string) {
 	if w.send != nil {
-		w.send(RunEvent{Progress: activity})
+		w.send(RunEvent{Progress: activity, Answered: w.answered})
 	}
 }
 

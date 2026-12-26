@@ -223,6 +223,24 @@ it('shows the newest plan before everything else', async () => {
   await done
 })
 
+it('keeps the finished answer while Folio checks it, but no text before another step', async () => {
+  const { done, send, shown, last } = await started()
+  send({ delta: 'First I look.' })
+  await vi.waitFor(() => expect(last()).toMatchObject({ stream: 'First I look.' }))
+  send({ progress: 'Reading…' })
+  expect(last()).toMatchObject({ stream: '', progress: 'Reading…' })
+  send({ delta: 'The ' })
+  send({ delta: 'answer' })
+  // Also the end of it, which has not been drawn yet.
+  send({ progress: 'Checking the sources…', answered: true })
+  expect(last()).toMatchObject({ stream: 'The answer', progress: 'Checking the sources…' })
+  const { length } = shown
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  expect(shown).toHaveLength(length)
+  send({ done: true })
+  expect(await done).toMatchObject({ reply: 'The answer' })
+})
+
 it('gives nothing when the run ended meanwhile, and the server no longer knows it', async () => {
   const { done, streams, refuse } = await started()
   refuse()

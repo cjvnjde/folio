@@ -68,6 +68,7 @@ type work struct {
 	now         time.Time      // on the owner's clock
 	attachments string         // folder for new ones
 	send        func(RunEvent) // events of the run, once it started
+	answered    bool           // the whole answer was sent
 
 	owner Personal // what they want in every chat
 	in    input

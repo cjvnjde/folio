@@ -1089,7 +1089,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   padding-block: 2px;
   font-size: 13px;
 }
-.ai-log > .ai-working + .ai-stream {
+.ai-log > :is(.ai-activity, .ai-working) + .ai-stream {
   margin-top: 8px;
 }
 .ai-log > .ai-changes,

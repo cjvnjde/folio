@@ -215,7 +215,7 @@ export function Activity({
         </div>
       ) : (
         !asks &&
-        (!stream || plan) && (
+        (!stream || folds) && (
           <span className="ai-activity" role="status">
             {doing}
           </span>

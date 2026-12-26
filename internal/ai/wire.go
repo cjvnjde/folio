@@ -297,9 +297,12 @@ type ChangesSaved struct {
 // RunEvent is one message of GET /api/ai/runs/{id}/events. The last one
 // has Done set and carries the reply or the error.
 type RunEvent struct {
-	Actions  []VaultAction  `json:"actions,omitempty"`
-	Delta    string         `json:"delta,omitempty"`
-	Progress string         `json:"progress,omitempty"`
+	Actions  []VaultAction `json:"actions,omitempty"`
+	Delta    string        `json:"delta,omitempty"`
+	Progress string        `json:"progress,omitempty"`
+	// Answered comes with progress after the answer, which stays on the screen. Text
+	// before any other progress was no answer yet.
+	Answered bool           `json:"answered,omitzero"`
 	Error    string         `json:"error,omitempty"`
 	Done     bool           `json:"done,omitzero"`
 	Reply    string         `json:"reply,omitempty"`
