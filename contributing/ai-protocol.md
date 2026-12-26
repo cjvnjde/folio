@@ -367,7 +367,7 @@ The browser sends the joined message when the answer is there. For the case that
 - **Nothing goes out** after an answer that failed or was stopped, when its changes could not be saved, when the passage is gone, or when the chat went on with another message. The message still waits in the browser.
 - **Both at once.** A browser that was asleep sends the message too. The answer to its `POST` then has `sent`, the IDs of the messages that the server took. The browser only watches that run, and what is not in the list goes on waiting.
 
-- **Each chat has its own.** A message goes to the chat that it was written in, also when the owner looks at another chat of the note by then. It waits for an answer in any of them, but **Send now** only adds it to a run of its own chat.
+- **Each chat has its own.** A message goes to the chat that it was written in, also when the owner looks at another chat of the note by then. It waits for an answer in any of them, but **Send now** only adds it to a run of its own chat. After an answer, the messages of the same chat go first, then those of the open one, then those of the others (`following` in [pageState.ts](../web/src/assistant/pageState.ts)). Deleting a chat drops what waits in it.
 
 After a reload, messages wait until the owner sends something, or until an answer that is still on its way is there.
 

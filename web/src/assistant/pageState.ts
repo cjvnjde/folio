@@ -94,10 +94,20 @@ export function waiting({ drafts, conversationId, pending }: PageState, chat = c
   )
 }
 
-/** The messages that go out next: those that follow in the same chat, and then those of the open one. */
+/**
+ * The messages that go out next: those that follow in the same chat, then those of the open
+ * one, then those of a chat that the owner has left. Where a message came back without an
+ * answer, the others wait until the owner sends something there.
+ */
 export function following(page: PageState, chat = page.pending?.conversationId) {
-  const same = chat ? waiting(page, chat) : []
-  return same.length ? same : waiting(page)
+  const { queue } = page.drafts
+  const back = new Set(queue.filter(({ failed }) => failed).map((message) => message.conversationId))
+  const others = queue.map((message) => message.conversationId).filter((id) => !back.has(id))
+  for (const id of [chat, page.conversationId, ...others]) {
+    const list = id ? waiting(page, id) : []
+    if (list.length) return list
+  }
+  return []
 }
 
 /** Which version of a chat shows. While a message is on its way there, that ends before it. */
@@ -110,13 +120,19 @@ export function chatPending({ pending, conversationId }: PageState, chat = conve
   return pending?.conversationId && pending.conversationId === chat ? pending : undefined
 }
 
-/** All chats, also those whose first answer is on its way or failed. */
-export function allChats({ conversations, pending, failed }: PageState): Conversation[] {
-  const begun: Conversation[] = failed.flatMap(({ id, conversationId, prompt, at }) =>
-    conversationId ? [{ id: conversationId, messages: [{ id, author: 'user', text: prompt, at }] }] : [],
-  )
-  if (pending?.conversationId) begun.unshift({ id: pending.conversationId, messages: [pending.user] })
-  return [...begun.filter(({ id }) => !conversations.some((chat) => chat.id === id)), ...conversations]
+/** All chats, also those whose first message waits, is on its way or got no answer. */
+export function allChats({ conversations, pending, failed, drafts }: PageState): Conversation[] {
+  const begun = new Map<string, Conversation>()
+  const begin = (id: string | undefined, message: ChatMessage) => {
+    if (id && !begun.has(id) && !conversations.some((chat) => chat.id === id))
+      begun.set(id, { id, messages: [message] })
+  }
+  if (pending) begin(pending.conversationId, pending.user)
+  for (const { id, conversationId, prompt, at } of failed)
+    begin(conversationId, { id, author: 'user', text: prompt, at })
+  for (const { id, conversationId, text } of drafts.queue)
+    begin(conversationId, { id, author: 'user', text, at: '' })
+  return [...begun.values(), ...conversations]
 }
 
 /** Whether the open chat has something new to read. */

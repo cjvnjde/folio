@@ -396,20 +396,29 @@ export class Book {
       this.set(id, { pending: undefined })
     }
     const others = (chats: Conversation[]) => chats.filter((chat) => chat.id !== conversationId)
+    // What still waits there must not bring the chat back.
+    const elsewhere = (queue: Waiting[]) =>
+      queue.filter((message) => message.conversationId !== conversationId)
     if (page.conversationId === conversationId) this.selectChat(id)
     this.unread(id, conversationId, false)
     this.set(id, {
       conversations: others(page.conversations),
       failed: page.failed.filter((run) => talk(run) !== conversationId),
     })
+    this.drafts(id, { queue: elsewhere(page.drafts.queue) })
     if (page.historyLoaded) return this.persist('chat', id, others(page.conversations))
-    // The note was not open yet. The device can know more chats of it.
+    // The note was not open yet. The device can know more about it.
     const { session } = this.props
-    if (session.trusted)
-      void readPrivate(session, 'chat', id).then(
-        (stored) => stored && this.persist('chat', id, others(stored)),
-        () => {},
-      )
+    if (!session.trusted) return
+    void readPrivate(session, 'chat', id).then(
+      (stored) => stored && this.persist('chat', id, others(stored)),
+      () => {},
+    )
+    if (page.draftsLoaded) return
+    void readPrivate(session, 'drafts', id).then(
+      (stored) => stored?.queue && this.persist('drafts', id, { ...stored, queue: elsewhere(stored.queue) }),
+      () => {},
+    )
   }
   /** The chats where the owner has something to read or to answer, without the one that a note shows. */
   news(open = '') {

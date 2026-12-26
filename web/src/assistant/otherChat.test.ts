@@ -253,3 +253,49 @@ it('forgets only the deleted chat of a note that is not open', async () => {
   new Book({ ...book.props }).forget(doc.id, 'b')
   await vi.waitFor(async () => expect(await kept()).toEqual(['a']))
 })
+
+it('sends a message that waits in a chat that the owner has left again', async () => {
+  const { book, id, send, sent, answers } = await open('a', 'b')
+  send('One')
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  book.selectChat(id, 'b')
+  send('Two')
+  book.selectChat(id, 'a')
+  // The server gets a copy too, for the case that this page is closed.
+  await vi.waitFor(() => expect(keepNext).toHaveBeenCalled())
+  expect(vi.mocked(keepNext).mock.lastCall![1]).toMatchObject({ conversationId: 'b', prompt: 'Two' })
+  answers[0]({ done: true, reply: 'Done.' })
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  expect(sent()).toEqual([
+    ['a', 'One'],
+    ['b', 'Two'],
+  ])
+})
+
+it('lists a new chat whose first message waits', async () => {
+  const { book, id, send, answers } = await open('a')
+  send('One')
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  book.selectChat(id)
+  const { conversationId } = book.get(id)
+  send('Two')
+  book.selectChat(id, 'a')
+  expect(allChats(book.get(id)).map((c) => [c.id, c.messages[0].text])).toEqual([
+    [conversationId, 'Two'],
+    ['a', 'Question in a'],
+  ])
+})
+
+it('drops what waits in a chat that is deleted', async () => {
+  const { book, id, send, sent, answers } = await open('a', 'b')
+  send('One')
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  book.selectChat(id, 'b')
+  send('Two')
+  book.selectChat(id, 'a')
+  book.forget(id, 'b')
+  expect(book.get(id).drafts.queue).toEqual([])
+  answers[0]({ done: true, reply: 'Done.' })
+  await settled()
+  expect(sent()).toEqual([['a', 'One']])
+})
