@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { dateLabel, day, isDate, period } from './dates'
+import { dateLabel, day, isDate, moment, period } from './dates'
 
 it('writes a date and its time in the way of the language here', () => {
   const day = new Date(2026, 11, 30, 9, 30)
@@ -33,4 +33,17 @@ it('tells how long ago a day was, by the calendar', () => {
   expect(period(at(2026, 1, 24, 23))).toBe(month(2026, 1))
   expect(period(at(2025, 11, 31, 12))).toBe(month(2025, 11, { year: 'numeric' }))
   vi.useRealTimers()
+})
+
+it('tells when something was or will be, in the time of this device', () => {
+  const now = new Date(2026, 2, 3, 12)
+  const at = (...date: [number, number, number, number]) => new Date(...date)
+  const clock = (date: Date) => date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const said = (date: Date) => moment(date.toISOString(), now)
+  expect(said(at(2026, 2, 3, 9))).toBe(`today at ${clock(at(2026, 2, 3, 9))}`)
+  expect(said(at(2026, 2, 2, 23))).toBe(`yesterday at ${clock(at(2026, 2, 2, 23))}`)
+  const before = at(2025, 11, 31, 8)
+  const day = before.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
+  expect(said(before)).toBe(`${day} at ${clock(before)}`)
+  expect(moment('')).toBe('')
 })

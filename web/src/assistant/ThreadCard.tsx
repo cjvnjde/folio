@@ -5,9 +5,11 @@ import type { Message, Thread } from '../api'
 import { errorMessage } from '../lib/errors'
 import { matches } from '../markdown/passages'
 import { copyText } from '../ui/clipboard'
+import { ConfirmDelete } from '../ui/ConfirmDelete'
 import { Popup } from '../ui/Popup'
 import { keyboardClosed } from '../ui/typing'
 import { pageAddress } from '../vault/address'
+import { moment } from '../vault/dates'
 import { CompactInput } from './CompactInput'
 import { NotEdited } from './Edits'
 import { commentImage } from './images'
@@ -27,7 +29,7 @@ const Author = memo(function Author({ message: { author, at } }: { message: Mess
       </span>
       <strong>{ai ? 'Assistant' : 'You'}</strong>
       <time dateTime={at} title={new Date(at).toLocaleString()}>
-        {new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+        {moment(at)}
       </time>
     </>
   )
@@ -48,6 +50,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
   const input = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const { id } = doc
   const key = thread.id
   const { vault, editor, onError } = options
@@ -109,7 +112,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
   }
   async function copyLink() {
     const address = `${location.origin}${pageAddress(doc, vault.entries)}`
-    await copyText(`${address}#comment-${encodeURIComponent(key)}`, onError)
+    await copyText(`${address}#comment-${encodeURIComponent(key)}`, onError, 'Link copied')
   }
 
   return (
@@ -170,10 +173,15 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
             <Menu.Item onClick={copyLink}>
               <Link size={15} /> Copy link
             </Menu.Item>
-            <Menu.Item className="danger" disabled={locked} onClick={() => void run(remove)}>
+            <Menu.Item className="danger" disabled={locked} onClick={() => setDeleting(true)}>
               <Trash2 size={15} /> Delete thread
             </Menu.Item>
           </Popup>
+          {deleting && (
+            <ConfirmDelete title="Delete this thread?" remove={remove} close={() => setDeleting(false)}>
+              The comment and its replies are deleted for good. The note stays as it is.
+            </ConfirmDelete>
+          )}
         </header>
       )}
       <div className="ai-thread-log" ref={log}>

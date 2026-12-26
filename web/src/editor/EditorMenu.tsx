@@ -138,7 +138,7 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
       <ContextMenu.Item onClick={block.edit}>
         {isEquation ? <Radical /> : <CodeXml />} {isEquation ? 'Edit equation' : 'Show source'}
       </ContextMenu.Item>
-      <ContextMenu.Item onClick={() => void copyText(block.range.quote, onError)}>
+      <ContextMenu.Item onClick={() => void copyText(block.range.quote, onError, 'Markdown copied')}>
         <Copy /> Copy Markdown
       </ContextMenu.Item>
       <ContextMenu.Separator />

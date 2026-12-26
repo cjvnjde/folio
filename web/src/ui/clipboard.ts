@@ -1,7 +1,11 @@
-// Copy text from anywhere in the app. False when the browser didn't allow it.
-export async function copyText(text: string, onError: (message: string) => void) {
+import { notify } from './Toasts'
+
+// Copy text from anywhere in the app. False when the browser didn't allow it. A
+// button can show itself that it worked. A menu is gone by then and has a message.
+export async function copyText(text: string, onError: (message: string) => void, done?: string) {
   try {
     await navigator.clipboard.writeText(text)
+    if (done) notify(done)
     return true
   } catch {
     onError('Could not copy. Allow clipboard access and try again.')
@@ -28,6 +32,7 @@ export async function copyImage(image: HTMLImageElement, onError: (message: stri
   try {
     // Safari allows this only right after the click, so the picture comes later.
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': data })])
+    notify('Image copied')
   } catch {
     onError(
       await data.then(

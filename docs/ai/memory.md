@@ -20,7 +20,7 @@ They save by themselves, and count for chats, comments and [scheduled tasks](sch
 
 ## What it remembers
 
-When you mention something that will matter in many later chats, such as your job, the assistant can keep it. A quiet line under its answer says so: “Remembered: Sister Kim only watches documentaries”. Change or forget it right there with the icons.
+When you mention something that will matter in many later chats, such as your job, the assistant can keep it. A quiet line under its answer says so: “Remembered: Sister Kim only watches documentaries”. Change or forget it right there with the icons. **Undo** brings back what you forgot by mistake.
 
 You can also ask for it: “Remember that I'm vegetarian”, or “Forget that I have a dog”.
 
@@ -47,7 +47,7 @@ Open **Settings → AI → Memory**.
 | You want to… | Do this |
 | --- | --- |
 | Change one | Click it. It saves when you click elsewhere or press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>. <kbd>Esc</kbd> leaves it as it was |
-| Forget one | Click the bin beside it |
+| Forget one | Click the bin beside it. **Undo** brings it back |
 | Add one yourself | Write into **Add something to remember**. The field for **Details** appears below |
 | Stop it from learning | Turn off **Remember things from chats** |
 

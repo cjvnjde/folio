@@ -69,8 +69,9 @@ it('shows the files and passages a sent prompt refers to', async () => {
     <Messages chat {...{ doc, options }} items={[{ id: 'q', author: 'user', text, passages, at: '' }]} />,
   )
   expect(host.querySelector('.ai-user-text')!.textContent).toBe(text + '\n')
-  expect(host.querySelector('a.ai-mention')).toMatchObject({ target: '_blank' })
-  expect(host.querySelectorAll('img.ai-thumbnail')).toHaveLength(1)
+  // Both open in the app, as they do from an answer.
+  expect(host.querySelector('a.ai-mention')).toMatchObject({ target: '', pathname: '/n/plan' })
+  expect(host.querySelectorAll('button img.ai-thumbnail')).toHaveLength(1)
   await act(async () => button('@selection:1').click())
   expect(editor.jump).toHaveBeenCalledWith(0, 5)
 })

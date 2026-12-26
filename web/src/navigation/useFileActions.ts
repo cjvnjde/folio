@@ -32,7 +32,6 @@ export function useFileActions({
   tree,
   treeRef,
   move,
-  onCopied,
   onOpen,
   onCreated,
   onShowTree,
@@ -42,7 +41,6 @@ export function useFileActions({
   tree: Tree
   treeRef: RefObject<TreeHandle | null>
   move: FileActions['move']
-  onCopied: (message: string) => void
 } & Pick<NavigationProps, 'onOpen' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
   const pendingNames = useRef(new Set<string>())
   return useStableCallbacks<FileActions>({
@@ -110,12 +108,12 @@ export function useFileActions({
       }
     },
     async copyPaths(entries) {
-      if (await copyText(entries.map((entry) => entry.path).join('\n'), onError))
-        onCopied(entries.length > 1 ? 'Paths copied' : 'Path copied')
+      const paths = entries.map((entry) => entry.path).join('\n')
+      await copyText(paths, onError, entries.length > 1 ? 'Paths copied' : 'Path copied')
     },
     async copyLink(entry) {
       const { href } = new URL(pageAddress(entry, vault.entries), location.origin)
-      if (await copyText(href, onError)) onCopied('Link copied')
+      await copyText(href, onError, 'Link copied')
     },
   })
 }

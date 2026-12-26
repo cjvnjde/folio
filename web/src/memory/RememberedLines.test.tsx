@@ -3,6 +3,7 @@ import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import { deleteMemory, putMemory } from '../api'
 import { render } from '../assistant/testingDom'
+import { notify } from '../ui/Toasts'
 import { RememberedLines } from './RememberedLines'
 
 vi.mock('../api', async (original) => ({
@@ -10,6 +11,8 @@ vi.mock('../api', async (original) => ({
   putMemory: vi.fn(async (id: string, line: object) => ({ id, ...line, at: '' })),
   deleteMemory: vi.fn(async () => {}),
 }))
+
+vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 
 const tea = { id: 'tea', text: 'Likes tea' }
 
@@ -47,4 +50,8 @@ it('changes and forgets a line in every chat that shows it', async () => {
   await act(async () => button('Forget “Likes coffee”').click())
   expect(deleteMemory).toHaveBeenCalledWith('tea')
   expect(lines()).toEqual(['Forgot: Has a car'])
+  const [, undo] = vi.mocked(notify).mock.lastCall!
+  await act(async () => undo!())
+  expect(putMemory).toHaveBeenLastCalledWith('tea', { text: 'Likes coffee', details: '' })
+  expect(lines()).toEqual(['Remembered: Likes coffee', 'Forgot: Has a car', 'Remembered: Likes coffee'])
 })

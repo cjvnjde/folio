@@ -47,8 +47,7 @@
   gap: 9px;
 }
 .fn-nav > header strong,
-.fn-label,
-.fn-status {
+.fn-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -420,11 +419,6 @@
 .fn-bottom .icon {
   width: var(--button-l);
   height: var(--button-l);
-}
-.fn-status {
-  padding-inline: 9px;
-  color: var(--muted);
-  font-size: 12px;
 }
 .fn-cloud {
   display: grid;

@@ -264,6 +264,8 @@ export function renderQuestion(
       if (entry) link.href = fileAddress(entry, href)
       else link.removeAttribute('href')
     }
+    // A note or a file opens in the app, as from an answer.
+    if (link.getAttribute('href')?.startsWith('/n/')) continue
     link.target = '_blank'
     link.rel = 'noreferrer noopener'
   }

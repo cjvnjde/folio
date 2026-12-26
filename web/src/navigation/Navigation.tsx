@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Tabs } from '@base-ui/react/tabs'
 import { LogOut, PanelLeftClose, Plus, Search, Trash2 } from 'lucide-react'
@@ -67,7 +67,6 @@ export default function Navigation({
     return stored === 'own' || stored === 'note' ? stored : 'all'
   })
   const [dialog, setDialog] = useState<Dialog>()
-  const [notice, setNotice] = useState('')
   const activeEntry = tree.byId.get(active)
   // Release the native modal's focus trap before opening a result.
   const close = useCallback(() => flushSync(() => setDialog(undefined)), [])
@@ -81,7 +80,6 @@ export default function Navigation({
     tree,
     treeRef,
     move: (entry) => setDialog({ type: 'move', entry }),
-    onCopied: setNotice,
     onOpen,
     onCreated,
     onShowTree: showFiles,
@@ -103,12 +101,6 @@ export default function Navigation({
     [showFiles],
   )
   useImperativeHandle(ref, () => ({ search, create, reveal }), [search, create, reveal])
-
-  useEffect(() => {
-    if (!notice) return
-    const timer = setTimeout(() => setNotice(''), 2400)
-    return () => clearTimeout(timer)
-  }, [notice])
 
   const name = session.vaultName
   const shared = { tree, vault, close }
@@ -224,11 +216,6 @@ export default function Navigation({
         )}
       </Tabs.Root>
       <footer>
-        {notice && (
-          <div className="fn-status" role="status">
-            {notice}
-          </div>
-        )}
         <div className="fn-bottom">
           {footer}
           {scheduled}

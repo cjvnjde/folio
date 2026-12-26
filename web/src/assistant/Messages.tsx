@@ -1,6 +1,7 @@
 import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { AnswerEdits, ChatMessage, Passage } from '../api'
+import { zoom } from '../editor/lightbox'
 import { matches } from '../markdown/passages'
 import { RememberedLines } from '../memory/RememberedLines'
 import { TaskCards } from '../tasks/TaskCards'
@@ -66,15 +67,14 @@ function Question({
       {!!pictures.length && (
         <div className="ai-sent-images">
           {pictures.map((file) => (
-            <a
+            <button
               key={file.id}
-              href={`/n/${encodeURIComponent(file.id)}`}
               title={file.path}
-              target="_blank"
-              rel="noreferrer"
+              aria-label="Show large"
+              onClick={(event) => zoom(event.currentTarget.querySelector('img')!)}
             >
               <Thumbnail file={file} vault={vault} />
-            </a>
+            </button>
           ))}
         </div>
       )}

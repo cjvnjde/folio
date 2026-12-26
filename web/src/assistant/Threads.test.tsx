@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
-import type { Document } from '../api'
+import type { Document, Thread } from '../api'
 import type { AssistantProps } from './types'
 import type { Book } from './book'
 import { workspace } from './testing'
@@ -99,4 +99,36 @@ it('takes a comment by voice, and keeps it open for that', async () => {
   await vi.waitFor(() => expect(input.value).toBe('two words'))
   expect(document.activeElement).toBe(input)
   expect(select).not.toHaveBeenCalled()
+})
+
+it('says when a comment was written, and asks before it deletes a thread', async () => {
+  const { doc, options, book, vault } = workspace()
+  const deleteThread = vi.fn(async () => {})
+  // jsdom has no modal dialogs.
+  HTMLElement.prototype.showPopover = () => {}
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+  Object.assign(vault, { deleteThread })
+  const at = new Date(new Date().getFullYear() - 1, 4, 6, 9).toISOString()
+  const messages = [{ id: 'm', author: 'user' as const, text: 'Why?', at }]
+  const thread = { id: 't', from: 0, to: 5, quote: 'hello', status: 'open', messages, updatedAt: at }
+  const open = { ...doc, threads: [thread as unknown as Thread] }
+  const { host, button } = await render(
+    <Panel {...{ book, options }} doc={open} select={vi.fn()} active="t" />,
+  )
+  expect(host.querySelector('time')!.textContent).toContain(String(new Date(at).getFullYear()))
+  await act(async () => button('Comment actions').click())
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (el) => el.textContent.trim() === 'Delete thread',
+  )!
+  await act(async () => item.click())
+  expect(deleteThread).not.toHaveBeenCalled()
+  const dialog = document.querySelector('dialog')!
+  await act(async () => dialog.querySelector<HTMLElement>('.fn-destructive')!.click())
+  expect(deleteThread).toHaveBeenCalledWith(open.threads[0])
+  expect(document.querySelector('dialog[open]')).toBeNull()
 })

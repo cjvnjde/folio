@@ -73,11 +73,8 @@ export function NameInput({
         readOnly={busy}
         autoComplete="off"
         defaultValue={entry ? label(entry) : 'Untitled'}
-        onBlur={() => {
-          if (busy || cancelled.current) return
-          if (entry) finish(false)
-          else void submit(false)
-        }}
+        // Like every other name, it is saved when it is left.
+        onBlur={() => cancelled.current || void submit(false)}
         onChange={() => setError('')}
       />
       {error && <small role="alert">{error}</small>}

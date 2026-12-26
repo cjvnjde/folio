@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
-import { render } from '../ui/testing'
+import { render, type } from '../ui/testing'
 import Navigation from './Navigation'
 import type { NavigationHandle, NavigationProps } from './types'
 
@@ -163,6 +163,27 @@ it('shows the folder around a file that has no row, and lets that folder close a
   expect(document.activeElement).toBe(row('Trips'))
   act(() => row('Trips')!.click())
   expect(row('Trips/Plan.md')).toBeNull()
+  unmount()
+})
+
+it('saves a new name when the row is left, not after Escape', async () => {
+  const { host, unmount } = render(navigation(vault))
+  const row = () => host.querySelector<HTMLElement>('[data-entry="A.md"]')!
+  const press = (target: Element, key: string) =>
+    act(async () => void target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+  const rename = async (name: string) => {
+    await press(row(), 'F2')
+    const input = host.querySelector<HTMLInputElement>('[aria-label="Rename"]')!
+    type(input, name)
+    return input
+  }
+  calls.move.mockClear()
+  await press(await rename('B'), 'Escape')
+  expect(calls.move).not.toHaveBeenCalled()
+  const input = await rename('C')
+  await act(async () => input.blur())
+  expect(calls.move).toHaveBeenCalledWith('A.md', 'C.md')
+  expect(host.querySelector('[aria-label="Rename"]')).toBeNull()
   unmount()
 })
 

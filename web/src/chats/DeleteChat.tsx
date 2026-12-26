@@ -1,7 +1,5 @@
-import { useState } from 'react'
 import type { ChatInfo } from '../api'
-import { errorMessage } from '../lib/errors'
-import { Modal } from '../ui/Modal'
+import { ConfirmDelete } from '../ui/ConfirmDelete'
 
 /** Asks before a chat is deleted for good. */
 export function DeleteChat({
@@ -13,30 +11,9 @@ export function DeleteChat({
   remove: (chat: ChatInfo) => Promise<void>
   close: () => void
 }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function confirm() {
-    setBusy(true)
-    try {
-      await remove(chat)
-      close()
-    } catch (reason) {
-      setError(errorMessage(reason))
-      setBusy(false)
-    }
-  }
   return (
-    <Modal title="Delete this chat?" close={close}>
-      <p>“{chat.title}” is deleted for good. What it changed in your notes stays.</p>
-      {error && <p role="alert">{error}</p>}
-      <footer>
-        <button disabled={busy} onClick={close}>
-          Cancel
-        </button>
-        <button className="primary fn-destructive" data-focus disabled={busy} onClick={() => void confirm()}>
-          Delete
-        </button>
-      </footer>
-    </Modal>
+    <ConfirmDelete title="Delete this chat?" remove={() => remove(chat)} close={close}>
+      “{chat.title}” is deleted for good. What it changed in your notes stays.
+    </ConfirmDelete>
   )
 }

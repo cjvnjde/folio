@@ -19,6 +19,7 @@ Without a connection, or if no provider is set up, your comment is saved without
 - **Compare:** rest the mouse on an answer that changed the text, and click **Show changes**.
 - **Done:** the check mark resolves a comment and removes the highlight.
 - **All comments:** the button at the top right counts them and opens the list. Search there to find resolved ones and open them again. Once all are resolved, **Comments** is in the menu next to the name of the note.
+- **Delete:** choose **Delete thread** in the menu with the three dots. The comment and its replies are gone for good.
 - **Share with the chat:** copy the link of a comment and paste it into the [chat](chat.md).
 
 If the text of a comment changes, the highlight moves along. If the text is gone, the comment stays in the list.

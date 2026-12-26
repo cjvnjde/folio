@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Brain, Pencil, X } from 'lucide-react'
+import { Brain, Pencil, Trash2 } from 'lucide-react'
 import type { Remembered } from '../api'
 import { errorMessage } from '../lib/errors'
 import { MemoryField } from './MemoryField'
-import { removeLine, saveLine, useLine } from './lines'
+import { forgetLine, saveLine, useLine } from './lines'
 import './memory.css'
 
 function Saved({ line, onError }: { line: Remembered; onError: (message: string) => void }) {
@@ -40,9 +40,9 @@ function Saved({ line, onError }: { line: Remembered; onError: (message: string)
           <button
             aria-label={`Forget “${text}”`}
             title="Forget"
-            onClick={() => void change(removeLine(line.id)).catch(() => {})}
+            onClick={() => void change(forgetLine(line.id, now)).catch(() => {})}
           >
-            <X size={14} />
+            <Trash2 size={13} />
           </button>
         </>
       )}

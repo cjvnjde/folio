@@ -38,6 +38,24 @@ export function period(at: string) {
   return date.toLocaleDateString(undefined, { month: 'long', year: thisYear(date) ? undefined : 'numeric' })
 }
 
+const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+
+/** A time as people say it, in the time zone of this device: "tomorrow at 8:00". */
+export function moment(at: string, now = new Date()) {
+  const date = new Date(at)
+  // Something else can have written it, such as another program into a comment.
+  if (Number.isNaN(date.getTime())) return ''
+  const days = Math.round((midnight(date) - midnight(now)) / 86_400_000)
+  const near = ['yesterday', 'today', 'tomorrow'][days + 1]
+  const day =
+    near ??
+    date.toLocaleDateString(undefined, {
+      ...(Math.abs(days) < 7 ? { weekday: 'long' } : { month: 'long', day: 'numeric' }),
+      year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    })
+  return `${day} at ${clock.format(date)}`
+}
+
 // A day, maybe with a time. A calendar reads the time as it is written too, in any zone.
 const written = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d)(?::[\d.]+)?(?: ?(?:Z|[+-][\d:]+))?)?$/
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })

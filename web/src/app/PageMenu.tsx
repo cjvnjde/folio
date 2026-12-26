@@ -142,7 +142,7 @@ export function PageMenu({
               </Menu.Item>
             )}
             <Menu.Separator />
-            <Menu.Item onClick={() => void copyText(text(doc), notify)}>
+            <Menu.Item onClick={() => void copyText(text(doc), notify, 'Note copied')}>
               <ClipboardCopy /> Copy as Markdown
             </Menu.Item>
             <Menu.Item onClick={() => saveNote(doc.path, text(doc))}>

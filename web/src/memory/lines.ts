@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { deleteMemory, putMemory, type Remembered } from '../api'
+import { errorMessage } from '../lib/errors'
+import { notify } from '../ui/Toasts'
 import type { MemoryLine } from './MemoryField'
 
 // What became of lines of memory since this page loaded them: what they say now, or
@@ -24,9 +26,17 @@ export async function saveLine(id: string, { text, details = '' }: MemoryLine) {
   return line
 }
 
-export async function removeLine(id: string) {
+/** Forgets a line, with a button that brings it back. */
+export async function forgetLine(
+  id: string,
+  { text, details }: MemoryLine,
+  restore: () => Promise<unknown> = () => saveLine(id, { text, details }),
+) {
   await deleteMemory(id)
   note(id, { text: '' })
+  notify('Forgotten', () => {
+    restore().catch((error: unknown) => notify(errorMessage(error)))
+  })
 }
 
 /** Notes what an answer saved and forgot. */

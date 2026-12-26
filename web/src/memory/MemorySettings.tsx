@@ -2,9 +2,8 @@ import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Memory, Personal, PersonalChange } from '../api'
 import { errorMessage } from '../lib/errors'
-import { notify } from '../ui/Toasts'
 import { day } from '../vault/dates'
-import { removeLine, saveLine } from './lines'
+import { forgetLine, saveLine } from './lines'
 import { MemoryField, MemoryInputs, type MemoryLine } from './MemoryField'
 import './memory.css'
 
@@ -54,11 +53,8 @@ export function MemorySettings({
   }
   const remove = ({ id, ...line }: Memory) =>
     run(async () => {
-      await removeLine(id)
+      await forgetLine(id, line, () => save(id, line))
       setMemories((lines) => lines.filter((line) => line.id !== id))
-      notify('Forgotten', () => {
-        save(id, line).catch((failure: unknown) => notify(errorMessage(failure)))
-      })
     }).catch(() => {})
 
   return (
