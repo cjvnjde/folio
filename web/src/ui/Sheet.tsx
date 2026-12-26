@@ -1,4 +1,12 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Drawer } from '@base-ui/react/drawer'
 import { growAtEnd } from './growAtEnd'
 import { leavesEscape } from './leavesEscape'
@@ -8,31 +16,58 @@ import { useKeyboardOpen } from './typing'
 const half = 0.68
 const full = 1
 
-type Touch = (event: TouchEvent<HTMLDivElement>) => void
-type Touches = Partial<Record<'onTouchStart' | 'onTouchEnd' | 'onTouchCancel', Touch>>
+type Drag = Pick<
+  HTMLAttributes<HTMLDivElement>,
+  | 'onTouchStart'
+  | 'onTouchEnd'
+  | 'onTouchCancel'
+  | 'onPointerDown'
+  | 'onPointerMove'
+  | 'onPointerUp'
+  | 'onPointerCancel'
+>
+
+/** Whether this is the press of a mouse that pulls the sheet. It does so at the top of every
+    panel, beside the buttons. Below, it selects text. */
+export function pullsSheet({ target, pointerType }: { target: EventTarget | null; pointerType?: string }) {
+  if (!(target instanceof Element) || target.closest('button, input')) return false
+  const sheet = target.closest('.review-header, .ai-header')?.closest('.sheet')
+  // A tap ends with a mousedown as well, but then it pulls nothing any more.
+  return !!sheet && (pointerType === 'mouse' || (!pointerType && sheet.hasAttribute('data-swiping')))
+}
+
+// Fingers and pens send touches as well.
+const byMouse = (event: PointerEvent) => event.pointerType === 'mouse'
 
 /** Chat and comments are drawn into the sheet from elsewhere in the app, and
-    React sends their touches there. So the workspace, which contains it all,
+    React sends their events there. So the workspace, which contains it all,
     listens for the sheet. */
-export function useSheetTouches() {
-  const sheet = useRef<Touches>({})
-  const [workspace] = useState<Touches>(() => ({
+export function useSheetDrag() {
+  const sheet = useRef<Drag>({})
+  const [workspace] = useState<HTMLAttributes<HTMLDivElement>>(() => ({
     onTouchStart: (event) => sheet.current.onTouchStart?.(event),
     onTouchEnd: (event) => sheet.current.onTouchEnd?.(event),
     onTouchCancel: (event) => sheet.current.onTouchCancel?.(event),
+    onPointerDown: (event) => pullsSheet(event) && sheet.current.onPointerDown?.(event),
+    onPointerMove: (event) => byMouse(event) && sheet.current.onPointerMove?.(event),
+    onPointerUp: (event) => byMouse(event) && sheet.current.onPointerUp?.(event),
+    onPointerCancel: (event) => byMouse(event) && sheet.current.onPointerCancel?.(event),
+    // Like a swipe, it leaves the focus where someone writes.
+    onMouseDown: (event) => pullsSheet(event) && event.preventDefault(),
   }))
   return { sheet, workspace }
 }
 
 /** Every panel of a small screen. It comes up from the bottom, follows the
-    finger, and goes away when it is pulled down or fills the screen when it is pulled up. */
+    finger or the mouse, and goes away when it is pulled down or fills the screen when it is
+    pulled up. */
 export function Sheet({
   open,
   label,
   className,
   host,
   container,
-  touches,
+  drag,
   close,
   onClosed,
   children,
@@ -42,7 +77,7 @@ export function Sheet({
   className: string
   host: (element: HTMLElement | null) => void
   container: RefObject<HTMLElement | null>
-  touches: RefObject<Touches>
+  drag: RefObject<Drag>
   close: () => void
   onClosed: () => void
   children?: ReactNode
@@ -83,8 +118,25 @@ export function Sheet({
       <Drawer.Portal container={container}>
         <Drawer.Viewport
           className="sheet-area"
-          render={({ onTouchStart, onTouchEnd, onTouchCancel, ...props }) => {
-            touches.current = { onTouchStart, onTouchEnd, onTouchCancel }
+          render={({
+            onTouchStart,
+            onTouchEnd,
+            onTouchCancel,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onPointerCancel,
+            ...props
+          }) => {
+            drag.current = {
+              onTouchStart,
+              onTouchEnd,
+              onTouchCancel,
+              onPointerDown,
+              onPointerMove,
+              onPointerUp,
+              onPointerCancel,
+            }
             return <div {...props} />
           }}
         >
@@ -94,12 +146,14 @@ export function Sheet({
             aria-label={label}
             initialFocus={false}
             finalFocus={false}
-            // Its content covers it, except for the dimmed page above.
-            onClick={(event) => event.target === event.currentTarget && close()}
           >
-            <Drawer.Content className="sheet-body" ref={host}>
+            {/* The dimmed page above. Of its own, because a mouse that has pulled the
+                sheet clicks on the popup when it lets go. */}
+            <div className="sheet-dim" onClick={close} />
+            {/* No Drawer.Content: a mouse could pull nothing in it. */}
+            <div className="sheet-body" ref={host}>
               {children}
-            </Drawer.Content>
+            </div>
           </Drawer.Popup>
         </Drawer.Viewport>
       </Drawer.Portal>

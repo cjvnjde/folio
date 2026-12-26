@@ -15,6 +15,7 @@ import { TypingTools } from '../editor/insert/TypingTools'
 import { useOpenFile } from '../editor/parts/fullView'
 import { errorMessage } from '../lib/errors'
 import { anchor, matches, type Quoted, type SourceRange } from '../markdown/passages'
+import { pullsSheet } from '../ui/Sheet'
 import { useTouch, useTouchTyping } from '../ui/typing'
 import { Book } from './book'
 import { Composer } from './Composer'
@@ -168,6 +169,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     // Safari drops a tap when a button appears while the finger is down, such as "Add comment"
     // once no comment is open. A tap has a mousedown after it, and a swipe has none.
     if ((event as PointerEvent).pointerType === 'touch') return
+    // A mouse that pulls the sheet is like a swipe.
+    if (pullsSheet(event)) return
     const { target } = event
     // Another comment would move while it is pressed, and the click would miss it. It takes
     // the place of this one once it is clicked.

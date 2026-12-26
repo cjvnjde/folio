@@ -24,7 +24,7 @@ import { standalone } from '../vault/projects'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { leavesEscape } from '../ui/leavesEscape'
-import { Sheet, useSheetTouches } from '../ui/Sheet'
+import { Sheet, useSheetDrag } from '../ui/Sheet'
 import { notify, Toasts } from '../ui/Toasts'
 import { Attachment } from './Attachment'
 import { Backlinks } from './Backlinks'
@@ -134,7 +134,7 @@ export default function App({
   const panels = usePanels({ doc, prefs, update, screen, refocus })
   const { side, outline } = panels
   const shown = useShownPanels(panels, { small, hasNote: !!doc })
-  const touches = useSheetTouches()
+  const sheetDrag = useSheetDrag()
   const { selection, rect, onSelection } = useSelection(doc?.id)
 
   const withChats = session.ai.configured && prefs.ai.enabled
@@ -362,7 +362,7 @@ export default function App({
     <div
       ref={workspace}
       className={'workspace' + (shown.settled ? ' is-settled' : '')}
-      {...touches.workspace}
+      {...sheetDrag.workspace}
       onClick={(event) => {
         const link = clickedPage(event)
         if (!link) return
@@ -505,7 +505,7 @@ export default function App({
           className={shown.sheet.kind ? panelClass(shown.sheet.kind) : ''}
           host={shown.sheet.setHost}
           container={workspace}
-          touches={touches.sheet}
+          drag={sheetDrag.sheet}
           close={() => {
             assistant.current?.collapse()
             panels.closeSheet()

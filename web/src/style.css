@@ -1361,7 +1361,7 @@ input[role='switch']:checked::before {
       padding var(--sheet) var(--sheet-ease),
       border-radius var(--sheet) var(--sheet-ease);
   }
-  .sheet:not([data-swiping])::before {
+  .sheet:not([data-swiping]) > .sheet-dim {
     transition: opacity var(--sheet) var(--sheet-ease);
   }
 }
@@ -1681,16 +1681,23 @@ input[role='switch']:checked::before {
     transform: translateY(100%);
   }
   /* The page dims with it. */
-  .sheet::before {
-    content: '';
+  .sheet-dim {
     position: absolute;
     inset: -100dvh 0 calc(100% - var(--corner-xl));
     z-index: -1;
     background: var(--dim);
     opacity: calc(1 - tan(atan2(max(0px, var(--down) - var(--rest)), var(--peek))));
   }
-  .sheet:is([data-starting-style], [data-ending-style])::before {
+  .sheet:is([data-starting-style], [data-ending-style]) > .sheet-dim {
     opacity: 0;
+  }
+  /* A mouse pulls the sheet at its top. */
+  .sheet :is(.review-header, .ai-header) {
+    cursor: grab;
+  }
+  .sheet[data-swiping],
+  .sheet[data-swiping] :is(.review-header, .ai-header) {
+    cursor: grabbing;
   }
   .sheet-body {
     display: flex;
