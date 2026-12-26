@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// titles.test.ts has the same names.
 func TestEmojiInTheNameOfANote(t *testing.T) {
 	for name, want := range map[string][2]string{
 		"🏖️ Porto":            {"🏖️", "Porto"},
@@ -19,12 +20,17 @@ func TestEmojiInTheNameOfANote(t *testing.T) {
 		"1 First":             {"", "1 First"},
 		"Übung":               {"", "Übung"},
 		"🏖️ 🌊 Porto in June.": {"🏖️", "🌊 Porto in June."},
+		"✔️ Done":             {"✔️", "Done"},
+		"● Draft":             {"", "● Draft"},
+		"✓ Done":              {"", "✓ Done"},
+		"➜ Next":              {"", "➜ Next"},
+		"→ Later":             {"", "→ Later"},
 	} {
 		if icon, title := SplitTitle(name); icon != want[0] || title != want[1] {
 			t.Errorf("%q has the icon %q and the title %q", name, icon, title)
 		}
 	}
-	for text, want := range map[string]bool{"🏖️": true, "❤": true, "👩🏽‍🌾": true, "🏖️🌊": false, "a": false, "7": false, "": false, "🏖️ ": false, "🏖️/": false} {
+	for text, want := range map[string]bool{"🏖️": true, "❤": true, "👩🏽‍🌾": true, "●": false, "✓": false, "🏖️🌊": false, "a": false, "7": false, "": false, "🏖️ ": false, "🏖️/": false} {
 		if IsEmoji(text) != want {
 			t.Errorf("IsEmoji(%q) = %v", text, !want)
 		}
