@@ -294,6 +294,9 @@ export class Client {
     copy.data.offset = offset
     health.checked = true
     health.loading = false
+    // An earlier pass or download can have found no room on this device, and no save says
+    // that there is some again. What is still missing makes the next download say so.
+    if (!this.unsaved) health.saved()
     if (copy.session.trusted) this.offline.update(copy.data)
     this.scheduler.listen()
   }

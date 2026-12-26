@@ -571,3 +571,16 @@ it('asks for news at once, and sends a change only to the vault it knows', async
   await sent
   expect(server.stored).toHaveLength(1)
 })
+
+it('says that the storage is full only until there is room again', async () => {
+  const server = new FakeServer(session('room'), { 'A.md': 'one' })
+  const room = { quota: 0, usage: 0 }
+  const storage = { estimate: async () => room }
+  vi.stubGlobal('navigator', { onLine: true, locks: navigator.locks, storage })
+  const client = open(server.session)
+  await status(client, 'Storage full')
+  room.quota = 1_000_000
+  await client.snapshot().sync()
+  await status(client, 'Synced')
+  expect(client.snapshot().error).toBe('')
+})
