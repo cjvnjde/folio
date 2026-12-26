@@ -59,11 +59,13 @@ export function followPageSize(view: EditorView, heading: HTMLElement) {
       heading.style.width = `${variables['--ed-text']}px`
     },
   }
-  size.write(size.read())
-  const measure = () => view.requestMeasure(size)
-  const resize = new ResizeObserver(measure)
+  // While a panel slides in, the page has another size in each frame. This comes before the
+  // frame shows. Measured for the next one, the heading would swing beside the text.
+  const follow = () => size.write(size.read())
+  follow()
+  const resize = new ResizeObserver(follow)
   for (const element of [heading, view.contentDOM, view.scrollDOM]) resize.observe(element)
-  const rail = new MutationObserver(measure)
+  const rail = new MutationObserver(() => view.requestMeasure(size))
   const layer = view.dom.closest('.document-area')?.querySelector('.ai-layer')
   if (layer) rail.observe(layer, { childList: true })
   return () => {
