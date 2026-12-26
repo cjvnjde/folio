@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { Activity, ChatCost, ChatMessage, ModelCost, ServerCall, StepStatus } from '../api'
+import type { Activity, ChatCost, ChatMessage, Entry, ModelCost, ServerCall, StepStatus } from '../api'
 import { render } from '../ui/testingDom'
 import css from './assistant.css?raw'
 import { Activity as Working, Messages } from './Messages'
@@ -89,6 +89,21 @@ it('shows the files and passages a sent prompt refers to', async () => {
   expect(host.querySelectorAll('button img.ai-thumbnail')).toHaveLength(1)
   await act(async () => button('@selection:1').click())
   expect(editor.jump).toHaveBeenCalledWith(0, 5)
+})
+
+it('leaves a sent message as it is when files change that it does not name', async () => {
+  const doc = note('hello')
+  const plan = file('Plan.md', { id: 'plan' })
+  const items: ChatMessage[] = [{ id: 'q', author: 'user', text: 'Read @Plan.md and @New.md', at: '' }]
+  const chat = (...entries: Entry[]) => (
+    <Messages chat {...{ doc, items }} options={workspace(doc, [doc, plan, ...entries]).options} />
+  )
+  const { host, update } = await render(chat())
+  const text = host.querySelector('.ai-user-text p')!.firstChild
+  await update(chat(file('Other.md')))
+  expect(host.querySelector('.ai-user-text p')!.firstChild).toBe(text)
+  await update(chat(file('New.md')))
+  expect(host.querySelectorAll('.ai-user-text a')).toHaveLength(2)
 })
 
 it('shows only the latest summary, after the message up to which it goes', async () => {

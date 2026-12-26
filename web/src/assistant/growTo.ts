@@ -2,8 +2,8 @@ const alike = (a: Node, b: Node) =>
   a instanceof Element && b instanceof Element && a.cloneNode(false).isEqualNode(b.cloneNode(false))
 
 /**
- * Gives an element the content of another one, which is mostly the same with more at
- * its end. What is there already stays the same elements, so that text in them stays
+ * Gives an element the content of another one, which is mostly the same, often with more
+ * at its end. What is there already stays the same elements, so that text in them stays
  * selected and a wide table keeps its scroll position.
  */
 export function growTo(host: Node, next: Node) {

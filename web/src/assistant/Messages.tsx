@@ -39,7 +39,10 @@ function Sent({
         showPassage(editor.current, passage, onError)
       },
     })
-    ref.current!.replaceChildren(content ?? text)
+    // Most changes of the files change nothing here, and what is selected stays selected.
+    const next = document.createDocumentFragment()
+    next.append(content ?? text)
+    growTo(ref.current!, next)
   }, [text, linked, doc.path, vault.entries, passages, editor, onError])
   const pictures = linked.files.filter(hasThumbnail)
   return (
