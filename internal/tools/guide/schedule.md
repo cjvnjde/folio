@@ -14,7 +14,7 @@ Collect all open tasks from my notes. Write them to the page as a checklist with
 
 The text
 - It has to be complete without this conversation. During a run nobody answers a question, and no page is open. Leave no {{blank}} in it. {{date}} and {{time}} work. Name notes by their path, such as @Projects/Plan.md.
-- A run fails when it has to read too much: more than about 200 KB in all, and less with a small model. So don't let it go through every note: name the folder, the tag or the notes that it needs, or say that only what was edited since the last run counts.
+- What a run reads costs money each time. So don't let it go through every note without a reason: name the folder, the tag or the notes that it needs, or say that only what was edited since the last run counts.
 - Say what happens to the text of earlier runs: replace it, add a part for each day, or add only what is new.
 - A run can read the whole workspace and write text to its page or folder. It can't delete, move or comment on anything, or draw.
 

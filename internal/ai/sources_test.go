@@ -2,6 +2,7 @@ package ai
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -135,7 +136,7 @@ func TestSearchIsThereWithOpenRouter(t *testing.T) {
 func TestSourcesAreChecked(t *testing.T) {
 	// Folio opens no page in its own network, so both sites stay unread.
 	const answer = `One [Site](http://127.0.0.1/a "are  Slow, and long") two [Site](http://127.0.0.1/a "are fast") ` +
-		`three [Shut](http://127.0.0.2/ "whatever") four [note](Films/Slow%20ones.md#Best "Stalker is slow") [note](Films/Slow%20ones.md "Stalker is fast") [new](New.md "made now") [gone](Gone.md "x") [pdf](Films/A%20paper.pdf#page=2 "28.4 BLEU") [pdf](Films/A%20paper.pdf#page=1 "41.8") [scan](Films/Scan.pdf "41.8") [plain](http://127.0.0.1/a).`
+		`three [Shut](http://127.0.0.2/ "whatever") four [note](Films/Slow%20ones.md#Best "Stalker is slow") [note](Films/Slow%20ones.md "Stalker is fast") [note](Films/Slow%20ones.md "is by Tarkovsky of course") [new](New.md "made now") [gone](Gone.md "x") [pdf](Films/A%20paper.pdf#page=2 "28.4 BLEU") [pdf](Films/A%20paper.pdf#page=1 "41.8") [scan](Films/Scan.pdf "41.8") [plain](http://127.0.0.1/a).`
 	search := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"results":[{"title":"Ten films","url":"http://127.0.0.1/a","content":"They *are* slow and long."}]}`))
 	}))
@@ -153,7 +154,7 @@ func TestSourcesAreChecked(t *testing.T) {
 	s.pdfs = pdftest.Reader()
 	addAsset(t, store, "paper", "Films/A paper.pdf", pdftest.File("", "One", "We reach 28.4 BLEU."))
 	addAsset(t, store, "scan", "Films/Scan.pdf", pdftest.File("", "One", ""))
-	addNotes(t, store, map[string]string{"Films/Slow ones.md": "# Best\n**Stalker** is slow."})
+	addNotes(t, store, map[string]string{"Films/Slow ones.md": "# Best\n**Stalker** is slow. It is by [[Films/Tarkovsky|Tarkovsky]] of course."})
 	if _, err := s.db.Exec(`INSERT INTO ai_icons VALUES ('127.0.0.1',?,?),('127.0.0.2',x'',?)`, "\x89PNG\x0D\x0A\x1A\x0A", time.Now().UnixMilli(), time.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
@@ -164,6 +165,7 @@ func TestSourcesAreChecked(t *testing.T) {
 		{"http://127.0.0.2/", "whatever", SourceCheckUnread, "", 0, false},
 		{"Films/Slow%20ones.md#Best", "Stalker is slow", SourceCheckFound, "Films/Slow ones", 0, false},
 		{"Films/Slow%20ones.md", "Stalker is fast", SourceCheckMissing, "Films/Slow ones", 0, false},
+		{"Films/Slow%20ones.md", "is by Tarkovsky of course", SourceCheckFound, "Films/Slow ones", 0, false},
 		{"New.md", "made now", SourceCheckFound, "New", 0, false},
 		{"Gone.md", "x", SourceCheckUnread, "", 0, false},
 		{"Films/A%20paper.pdf#page=2", "28.4 BLEU", SourceCheckFound, "Films/A paper.pdf", 2, false},
@@ -181,6 +183,20 @@ func TestSourcesAreChecked(t *testing.T) {
 		t.Errorf("%q", icon)
 	}
 	call(t, mux, "GET", "/api/ai/icons/127.0.0.2", nil, 404)
+}
+
+// Some sites fail at once, while others are still to be asked.
+func TestIconsOfManySites(t *testing.T) {
+	s, _, _ := fixture(t, nil)
+	var list []Source
+	for i := range 60 {
+		list = append(list, Source{URL: fmt.Sprintf("https://site%d.example:8443/", i)})
+	}
+	s.hangIcons(t.Context(), tools.NewWebAccess(tools.WebConfig{}), list)
+	var again int
+	if err := s.db.QueryRow(`SELECT count(*) FROM ai_icons WHERE at<?`, time.Now().Add(25*time.Hour-iconAge).UnixMilli()).Scan(&again); err != nil || again != len(list) {
+		t.Error("they are not asked again tomorrow", again, err)
+	}
 }
 
 func TestTheAssistantLooksUpOldChats(t *testing.T) {

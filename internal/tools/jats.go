@@ -71,7 +71,7 @@ func (a *WebAccess) fetchPMC(ctx context.Context, page, number string) (source, 
 var aroundArticle = []string{
 	"journal-meta", "article-id", "article-categories", "contrib-id", "aff", "aff-alternatives", "author-notes", "pub-history", "history",
 	"permissions", "self-uri", "custom-meta-group", "counts", "volume", "issue", "issue-id", "fpage", "lpage", "elocation-id",
-	"funding-group", "article-version", "related-article", "supplementary-material", "graphic", "inline-graphic", "math", "ack", "etal",
+	"funding-group", "article-version", "related-article", "supplementary-material", "graphic", "inline-graphic", "ack", "etal", "sub-article", "response",
 }
 
 // What a reference needs, when it comes as data and not as a text, and an author.
@@ -88,6 +88,7 @@ var articleTags = map[string]string{
 func readArticle(body []byte) (webPage, error) {
 	in := xml.NewDecoder(bytes.NewReader(body))
 	in.Strict, in.Entity = false, xml.HTMLEntity
+	hasTeX := bytes.Contains(body, []byte("<tex-math")) // Then each formula is there twice.
 	var (
 		page    webPage
 		out     strings.Builder
@@ -120,6 +121,21 @@ func readArticle(body []byte) (webPage, error) {
 			}
 			skip := slices.Contains(aroundArticle, name)
 			switch {
+			case name == "math":
+				if skip = hasTeX; !skip {
+					var formula mathML
+					if err := formula.UnmarshalXML(in, t); err != nil {
+						return webPage{}, err
+					}
+					if within("title-group") {
+						page.title += formula.line()
+					} else {
+						out.WriteString(html.EscapeString(formula.line()))
+					}
+					continue
+				}
+			case name == "pub-date":
+				skip = len(date) > 0 // On paper it often came later.
 			case name == "pub-id":
 				skip = !has("doi")
 			case within("contrib"):
@@ -143,6 +159,8 @@ func readArticle(body []byte) (webPage, error) {
 				if authors++; authors > 1 {
 					out.WriteString(", ")
 				}
+			case "break":
+				out.WriteString("<br>")
 			case "abstract":
 				out.WriteString("<h2>Abstract</h2>")
 			case "body":

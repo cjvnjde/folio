@@ -132,9 +132,8 @@ Each run costs about as much as a question in the chat that reads the same notes
 | Time between two runs | 15 minutes or more |
 | Tasks at the same time | 2. The next one waits |
 | One run | 2 hours, and [as much as one question](set-up.md#limit-how-long-the-assistant-works) |
-| What one run looks up | About 250,000 characters, and less with a small model. A run that needs more fails and changes nothing |
 | MCP servers in one task | 4 |
 
-If the last result says that a run had to read too much, name the notes or the folder that it needs in the prompt.
+A run can read as much as it needs, and you pay for it each time. To keep that low, name the notes or the folder in the prompt, or say that only what changed since the last run counts.
 
 What goes to your provider is the same as [in the chat](privacy.md).

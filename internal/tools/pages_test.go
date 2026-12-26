@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -26,6 +27,47 @@ func TestAQuoteIsOnThePage(t *testing.T) {
 	} {
 		if Says(page, quote) != want {
 			t.Errorf("%q: %v", quote, !want)
+		}
+	}
+}
+
+// What a model leaves out when it copies words from a page or a note.
+func TestAQuoteLeavesOutWhatIsNoWord(t *testing.T) {
+	for text, quote := range map[string]string{
+		"See the [Report [PDF]](https://a.example/r.pdf) of 2020.": "See the Report [PDF] of 2020",
+		"in cells [[1]](https://a.example/x#ref1) and tissue":      "in cells and tissue",
+		"| one<br>two | three |":                                   "one two three",
+	} {
+		if !Says(text, quote) {
+			t.Errorf("%q is missing in %q", quote, text)
+		}
+	}
+	page := readAs(t, `<p>in cells<sup><a href="#r1">1</a>,<a href="#r2">2</a></sup> and tissue of 10 m<sup>2</sup></p>`)
+	if page != "in cells[1,2] and tissue of 10 m2" || !Says(page, "in cells and tissue") {
+		t.Errorf("%q", page)
+	}
+}
+
+func readAs(t *testing.T, body string) string {
+	t.Helper()
+	at, _ := url.Parse("https://a.example/")
+	page, err := readPage([]byte(body), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(page.text)
+}
+
+func TestFormulasAndCellsOfAPage(t *testing.T) {
+	const ml = `<mrow><mi>W</mi><mo>=</mo><mfrac><mrow><msup><mi>h</mi><mn>2</mn></msup><mo>+</mo><msub><mi>l</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow><mn>8</mn></mfrac></mrow>`
+	for body, want := range map[string]string{
+		`<p>a window of <math alttext="W"><semantics>` + ml + `<annotation encoding="application/x-tex">W=4096</annotation></semantics></math> tokens</p>`: "a window of $W=4096$ tokens",
+		`<p>a window of <math alttext="W=4">` + ml + `</math> tokens</p>`:                                                                                  "a window of $W=4$ tokens",
+		`<p>a window of <math>` + ml + `</math> tokens</p>`:                                                                                                "a window of W=(h^2+l_{ij})/8 tokens",
+		`<table><tr><th>Method</th><th>MRR</th></tr><tr><td>BM25</td><td>0.184</td></tr><tr><td>SPLADE<br>(ours)</td><td>0.322</td></tr></table>`:          "| Method | MRR |\n|---|---|\n| BM25 | 0.184 |\n| SPLADE  <br />(ours) | 0.322 |",
+	} {
+		if got := strings.ReplaceAll(readAs(t, body), `\_`, "_"); got != want {
+			t.Errorf("got  %q\nwant %q", got, want)
 		}
 	}
 }

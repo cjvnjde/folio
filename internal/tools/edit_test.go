@@ -20,6 +20,10 @@ func TestBlockEnd(t *testing.T) {
 		{"| a |\n| - |\n| 1 |\n\nAfter", 2, "| a |\n| - |\n| 1 |"},
 		{"- a\n- b\n", 1, "- a\n- b"},
 		{"One\n   \nTwo", 0, "One"},
+		{"```sh\nmake a\n\nmake b\n```\n\nDone", 9, "```sh\nmake a\n\nmake b\n```"},
+		{"~~~\n```\n\nb\n~~~~\nDone", 5, "~~~\n```\n\nb\n~~~~"},
+		{"```\na\n```\n\nOne\n\nTwo", 12, "```\na\n```\n\nOne"},
+		{"```\na\n\nb\n", 4, "```\na\n\nb"},
 	} {
 		if got := c.text[:blockEnd(c.text, c.at)]; got != c.want {
 			t.Errorf("blockEnd(%q, %d) ends after %q, want %q", c.text, c.at, got, c.want)

@@ -145,6 +145,42 @@ func TestPapersWithoutTheIndex(t *testing.T) {
 	}
 }
 
+// Crossref finds other papers for a DOI or a number, so it is asked for this one only.
+func TestAPaperByItsNumberWithoutTheIndex(t *testing.T) {
+	c, asked := index(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/crossref/works/") {
+			w.WriteHeader(503)
+			return
+		}
+		fmt.Fprint(w, `{"message":{"DOI":"10.1038/a(1)","title":["One"],"issued":{"date-parts":[[null]]}}}`)
+	})
+	out, err := searchPapers.Run(c, []byte(`{"query":"https://doi.org/10.1038/a(1)"}`))
+	if want := []Paper{{Title: "One", URL: "https://doi.org/10.1038/a(1)"}}; err != nil || !reflect.DeepEqual(out["results"], want) {
+		t.Error(out, err)
+	}
+	before := len(*asked)
+	if out, err := searchPapers.Run(c, []byte(`{"query":"arXiv:1706.03762"}`)); err == nil || len(*asked) != before+1 {
+		t.Error(out, err, *asked)
+	}
+}
+
+// Words from the free copy count for the paper, whose own page has only a summary.
+func TestAQuoteFromAnotherCopy(t *testing.T) {
+	c, _ := index(t, func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"id":"https://openalex.org/W1","doi":"https://doi.org/10.1000/a","title":"One","ids":{"arxiv":"https://arxiv.org/abs/1706.03762"}}`)
+	})
+	if _, err := searchPapers.Run(c, []byte(`{"query":"10.1000/a"}`)); err != nil {
+		t.Fatal(err)
+	}
+	c.Web.keep("https://arxiv.org/pdf/1706.03762", source{url: "https://arxiv.org/pdf/1706.03762", webPage: webPage{text: "We reach 28.4 BLEU."}})
+	c.Web.keep("https://doi.org/10.1000/a", source{url: "https://journal.example/a", webPage: webPage{text: "We propose something."}})
+	for quote, found := range map[string]bool{"We reach 28.4 BLEU": true, "We propose something": true, "We reach 30 BLEU": false} {
+		if got, err := c.Web.Quoted(t.Context(), "https://doi.org/10.1000/a", quote); err != nil || got.Found != found || got.Title != "One" {
+			t.Errorf("%s: %+v %v", quote, got, err)
+		}
+	}
+}
+
 // A run that the owner stops must not stay in the line for a service.
 func TestWaitingForATurnEndsWithTheRun(t *testing.T) {
 	c, asked := index(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) })
@@ -202,6 +238,20 @@ func TestPapersInAText(t *testing.T) {
 	} {
 		if got := PapersIn(text); !slices.Equal(got, want) {
 			t.Errorf("%s: %q", text, got)
+		}
+	}
+}
+
+func TestPapersThatWereRead(t *testing.T) {
+	for text, want := range map[string]string{
+		"CoRR, abs/1706.03762, 2017":                             "arxiv:1706.03762",
+		"arXiv preprint 1706.03762":                              "arxiv:1706.03762",
+		"doi 10.18653/v1/2020.\nacl-main.703.":                   "10.18653/v1/2020.acl-main.703",
+		`{"text":"10.1038/s41586-\n020-2649-2"}`:                 "10.1038/s41586-020-2649-2",
+		"https://www.biorxiv.org/content/10.1101/2020.05#page=4": "10.1101/2020.05",
+	} {
+		if got := PapersSeen(text); !slices.Contains(got, want) {
+			t.Errorf("%q: %q", text, got)
 		}
 	}
 }

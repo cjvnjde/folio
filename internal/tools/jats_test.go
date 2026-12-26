@@ -73,3 +73,17 @@ Hours.
 		t.Error(err)
 	}
 }
+
+// Many journals give a formula only as MathML, put a letter to the author in the same
+// file, and have one date for the paper and one for the web.
+func TestAPaperWithMoreThanItsText(t *testing.T) {
+	page, err := readArticle([]byte(`<article xmlns:mml="http://www.w3.org/1998/Math/MathML"><front><article-meta><title-group><article-title>The paper</article-title></title-group>
+<pub-date pub-type="ppub"><month>3</month><year>2013</year></pub-date><pub-date pub-type="epub"><day>26</day><month>12</month><year>2012</year></pub-date></article-meta></front>
+<body><p>We set <inline-formula><mml:math><mml:mi>α</mml:mi><mml:mo>=</mml:mo><mml:mn>0.05</mml:mn></mml:math></inline-formula> for all tests.</p>
+<table><tr><th>Dose</th><th>n</th></tr><tr><td>10<break/>20</td><td>7</td></tr></table></body>
+<sub-article><front-stub><title-group><article-title>Decision letter</article-title></title-group></front-stub><body><p>We ask for more.</p></body></sub-article></article>`))
+	const want = "# The paper\n\nWe set α=0.05 for all tests.\n\n| Dose | n |\n|---|---|\n| 10  <br />20 | 7 |"
+	if err != nil || page.title != "The paper" || page.date != "2013-03" || page.text != want {
+		t.Errorf("%q %q %v\n%s", page.title, page.date, err, page.text)
+	}
+}

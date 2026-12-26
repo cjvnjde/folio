@@ -94,7 +94,7 @@ func (w *work) checkFile(ctx context.Context, one *Source) {
 	}
 	if !strings.EqualFold(path.Ext(at), ".pdf") {
 		if doc, err := find(tools.NoteInPlace); err == nil {
-			one.Title, one.Check = strings.TrimSuffix(doc.Path, ".md"), checked(tools.Says(doc.Text, one.Quote))
+			one.Title, one.Check = strings.TrimSuffix(doc.Path, ".md"), checked(tools.Says(doc.Text, one.Quote) || tools.Says(links.Plain(doc.Text), one.Quote))
 		}
 		return
 	}
@@ -128,7 +128,10 @@ func (s *Service) hangIcons(ctx context.Context, web *tools.WebAccess, list []So
 	var mu sync.Mutex
 	for _, one := range list {
 		site := siteOf(one.URL)
-		if _, seen := has[site]; seen || site == "" {
+		mu.Lock()
+		_, seen := has[site]
+		mu.Unlock()
+		if seen || site == "" {
 			continue
 		}
 		var size int
@@ -147,7 +150,11 @@ func (s *Service) hangIcons(ctx context.Context, web *tools.WebAccess, list []So
 			if err != nil && ctx.Err() != nil {
 				return
 			}
-			if _, err := s.db.Exec(`INSERT INTO ai_icons(site,icon,at) VALUES (?1,COALESCE(?2,x''),?3) ON CONFLICT(site) DO UPDATE SET icon=excluded.icon,at=excluded.at`, site, icon, time.Now().UnixMilli()); err != nil {
+			at := time.Now()
+			if err != nil {
+				at = at.Add(24*time.Hour - iconAge) // The site can have a bad day.
+			}
+			if _, err := s.db.Exec(`INSERT INTO ai_icons(site,icon,at) VALUES (?1,COALESCE(?2,x''),?3) ON CONFLICT(site) DO UPDATE SET icon=excluded.icon,at=excluded.at`, site, icon, at.UnixMilli()); err != nil {
 				log.Printf("ai icons: %v", err)
 				return
 			}

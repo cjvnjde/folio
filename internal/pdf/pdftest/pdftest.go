@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"folio/internal/pdf"
@@ -18,7 +19,8 @@ var Reader = sync.OnceValue(func() *pdf.Reader {
 })
 
 // File is a PDF with a line of text on each page. An empty one has nothing on it, as
-// a scan. The words can't have parentheses or backslashes.
+// a scan. The words can't have parentheses or backslashes. Pages with the same text share
+// it, so that a file can be shorter than its text, as those that are compressed.
 func File(title string, pages ...string) []byte {
 	out := bytes.Buffer{}
 	var places []int
@@ -36,7 +38,12 @@ func File(title string, pages ...string) []byte {
 	object("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>")
 	object("<</Title(%s)>>", title)
 	for i, text := range pages {
-		object("<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F 3 0 R>>>>/Contents %d 0 R>>", 6+2*i)
+		first := slices.Index(pages, text)
+		object("<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F 3 0 R>>>>/Contents %d 0 R>>", 6+2*first)
+		if first < i {
+			object("null")
+			continue
+		}
 		draw := ""
 		if text != "" {
 			draw = "BT /F 18 Tf 72 700 Td (" + text + ") Tj ET"

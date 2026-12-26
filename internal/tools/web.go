@@ -439,6 +439,8 @@ func (a *WebAccess) load(ctx context.Context, address string) (source, error) {
 	// Some sites send PDFs as a download of any kind.
 	if start, _ := content.Peek(typeBytes); http.DetectContentType(start) == "application/pdf" {
 		kind, limit = "application/pdf", maxPDF
+	} else if kind == "application/pdf" {
+		limit = maxPDF // It can have something before its start.
 	} else if strings.HasPrefix(kind, "image/") {
 		limit = maxPicture
 	}
@@ -486,7 +488,7 @@ func (a *WebAccess) keep(address string, page source) source {
 	for _, name := range []string{address, page.url} {
 		a.shelf.put(name, func(s *source) {
 			// Few PDFs have a title, and a search can know it.
-			page.found, page.title = s.found, cmp.Or(page.title, s.title)
+			page.found, page.copies, page.title = s.found, s.copies, cmp.Or(page.title, s.title)
 			*s = page
 		})
 	}

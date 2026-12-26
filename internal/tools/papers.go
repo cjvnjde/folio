@@ -80,7 +80,7 @@ var (
 	alexWork  = regexp.MustCompile(`(?i)^(?:https?://(?:api\.)?openalex\.org/(?:works/)?)?(w\d+)$`)
 	markupTag = regexp.MustCompile(`<[^>]*>`)
 	// The same somewhere in a text. A DOI can have brackets, and be in brackets.
-	anyDOI   = regexp.MustCompile("(?i)\\b10\\.\\d{4,9}/(?:[^\\s\"'`<>\\\\()\\[\\]{}|,;]|\\([^\\s\"\\\\()]*\\))+")
+	anyDOI   = regexp.MustCompile("(?i)\\b10\\.\\d{4,9}/(?:[^\\s\"'`<>\\\\()\\[\\]{}|,;#]|\\([^\\s\"\\\\()]*\\))+")
 	anyArXiv = regexp.MustCompile(`(?i)arxiv(?:\.org/(?:abs|pdf|html)/|[.:]\s*)(\d{4}\.\d{4,5})`)
 
 	errUsedUp = errors.New("the index of papers has no more searches today")
@@ -121,6 +121,22 @@ func PapersIn(text string) []string {
 	return slices.Compact(names)
 }
 
+var (
+	lineBreak   = regexp.MustCompile(`\s*(?:\n|\\[nr])+\s*`) // also in JSON
+	arXivNumber = regexp.MustCompile(`\b\d{4}\.\d{4,5}\b`)
+)
+
+// PapersSeen is PapersIn for a text that somebody read, where none may be missed: a PDF
+// breaks a DOI at the end of a line, and lists of references write arXiv in many ways.
+func PapersSeen(text string) []string {
+	names := append(PapersIn(text), PapersIn(lineBreak.ReplaceAllString(text, ""))...)
+	for _, number := range arXivNumber.FindAllString(text, -1) {
+		names = append(names, "arxiv:"+number)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 func (a *WebAccess) papers(ctx context.Context, in papersArgs) (Fields, error) {
 	out := Fields{}
 	list, err := a.openAlexPapers(ctx, in, out)
@@ -131,7 +147,14 @@ func (a *WebAccess) papers(ctx context.Context, in papersArgs) (Fields, error) {
 		if in.Citing != "" || in.CitedBy != "" {
 			return nil, problem("source_unavailable", "The index of citations can't be asked now. Search with other words, or go on without it and say so.")
 		}
-		if list, err = a.crossrefPapers(ctx, in); err != nil {
+		if doi, isDOI := strings.CutPrefix(workID(in.Query), "doi:"); isDOI {
+			list, err = a.crossrefPaper(ctx, doi)
+		} else if workID(in.Query) != "" {
+			err = errNoWork // It would find other papers with these numbers.
+		} else {
+			list, err = a.crossrefPapers(ctx, in)
+		}
+		if err != nil {
 			return nil, problem("source_unavailable", "The index of papers didn't answer. Use web_search, or go on without it and say so.")
 		}
 		out["note"] = "From Crossref, because the usual index can't be asked now. Free copies are missing here: look for them with web_search."
@@ -143,6 +166,9 @@ func (a *WebAccess) papers(ctx context.Context, in papersArgs) (Fields, error) {
 		}
 	}
 	a.remember(found)
+	for _, one := range list {
+		a.shelf.put(one.URL, func(s *source) { s.copies = one.Free })
+	}
 	out["results"] = list
 	return out, nil
 }
@@ -345,38 +371,63 @@ func (a *WebAccess) crossrefPapers(ctx context.Context, in papersArgs) ([]Paper,
 	}
 	var found struct {
 		Message struct {
-			Items []struct {
-				DOI       string   `json:"DOI"`
-				Title     []string `json:"title"`
-				Venue     []string `json:"container-title"`
-				Type      string   `json:"type"`
-				Citations int      `json:"is-referenced-by-count"`
-				Abstract  string   `json:"abstract"`
-				Author    []struct {
-					Given  string `json:"given"`
-					Family string `json:"family"`
-					Name   string `json:"name"`
-				} `json:"author"`
-				Issued struct {
-					Parts [][]int `json:"date-parts"`
-				} `json:"issued"`
-			} `json:"items"`
+			Items []crossrefWork `json:"items"`
 		} `json:"message"`
 	}
+	if err := a.askCrossref(ctx, "?"+q.Encode(), &found); err != nil {
+		return nil, err
+	}
+	return crossrefList(found.Message.Items), nil
+}
+
+// crossrefPaper looks up a single paper. Its search would find others for a DOI.
+func (a *WebAccess) crossrefPaper(ctx context.Context, doi string) ([]Paper, error) {
+	var found struct {
+		Message crossrefWork `json:"message"`
+	}
+	if err := a.askCrossref(ctx, "/"+url.PathEscape(doi), &found); err != nil {
+		return nil, err
+	}
+	list := crossrefList([]crossrefWork{found.Message})
+	if len(list) == 0 {
+		return nil, errNoWork
+	}
+	return list, nil
+}
+
+func (a *WebAccess) askCrossref(ctx context.Context, what string, into any) error {
 	// It wants one search at a time.
 	if err := a.crossrefTurn.take(ctx); err != nil {
-		return nil, err
+		return err
 	}
 	defer a.crossrefTurn.pass(a.pause)
-	status, _, err := a.getJSON(ctx, a.crossref+"/works?"+q.Encode(), nil, &found)
-	if err != nil {
-		return nil, err
+	status, _, err := a.getJSON(ctx, a.crossref+"/works"+what, nil, into)
+	if err == nil && status != http.StatusOK {
+		err = fmt.Errorf("Crossref answered with %d", status)
 	}
-	if status != http.StatusOK {
-		return nil, fmt.Errorf("Crossref answered with %d", status)
-	}
+	return err
+}
+
+type crossrefWork struct {
+	DOI       string   `json:"DOI"`
+	Title     []string `json:"title"`
+	Venue     []string `json:"container-title"`
+	Type      string   `json:"type"`
+	Citations int      `json:"is-referenced-by-count"`
+	Abstract  string   `json:"abstract"`
+	Author    []struct {
+		Given  string `json:"given"`
+		Family string `json:"family"`
+		Name   string `json:"name"`
+	} `json:"author"`
+	Issued struct {
+		Parts [][]int `json:"date-parts"`
+	} `json:"issued"`
+}
+
+func crossrefList(works []crossrefWork) []Paper {
 	list := []Paper{}
-	for _, one := range found.Message.Items {
+	for _, one := range works {
 		if len(one.Title) == 0 {
 			continue
 		}
@@ -394,13 +445,15 @@ func (a *WebAccess) crossrefPapers(ctx context.Context, in papersArgs) ([]Paper,
 		if len(one.Issued.Parts) > 0 {
 			var date []string
 			for _, part := range one.Issued.Parts[0] {
-				date = append(date, fmt.Sprintf("%02d", part))
+				if part > 0 { // An unknown one is null.
+					date = append(date, fmt.Sprintf("%02d", part))
+				}
 			}
 			paper.Date = strings.Join(date, "-")
 		}
 		list = append(list, paper)
 	}
-	return list, nil
+	return list
 }
 
 // getJSON asks one of the two services.

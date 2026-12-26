@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -14,12 +15,13 @@ import (
 
 // A source is a page that was read, as text, or what a search told about one.
 type source struct {
-	url     string // after redirects
-	webPage        // what a model gets of it
-	cut     bool   // the page is longer than what was read
-	found   string // the excerpts of searches
-	starts  []int  // of the pages of a PDF, in the text
-	body    []byte // of a picture or a PDF, while it is open
+	url     string   // after redirects
+	webPage          // what a model gets of it
+	cut     bool     // the page is longer than what was read
+	found   string   // the excerpts of searches
+	copies  []string // other addresses of the same paper
+	starts  []int    // of the pages of a PDF, in the text
+	body    []byte   // of a picture or a PDF, while it is open
 }
 
 // shelf keeps the pages that were read last. The parts of a long page fit together
@@ -82,6 +84,12 @@ func (a *WebAccess) Quoted(ctx context.Context, address, quote string) (Quoted, 
 	page, known := a.shelf.get(address)
 	if known && !Says(page.text, quote) && Says(page.found, quote) {
 		return Quoted{Title: page.title, Found: true}, nil
+	}
+	// The words can come from a free copy, while the page of the journal has only a summary.
+	for _, other := range page.copies {
+		if one, _ := a.shelf.get(other); Says(one.text, quote) {
+			return paper{cmp.Or(page.title, one.title), one.text, one.starts}.quoted(quote)
+		}
 	}
 	if page.text == "" {
 		title := page.title

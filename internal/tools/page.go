@@ -3,6 +3,7 @@ package tools
 import (
 	"bytes"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -31,7 +32,9 @@ var toMarkdown = converter.NewConverter(
 	converter.WithPlugins(
 		base.NewBasePlugin(),
 		commonmark.NewCommonmarkPlugin(commonmark.WithListEndComment(false), commonmark.WithLinkEmptyContentBehavior(commonmark.LinkBehaviorSkip)),
-		table.NewTablePlugin(table.WithCellPaddingBehavior(table.CellPaddingBehaviorMinimal), table.WithSkipEmptyRows(true)),
+		table.NewTablePlugin(table.WithCellPaddingBehavior(table.CellPaddingBehaviorMinimal), table.WithSkipEmptyRows(true),
+			// Without it, one line break in one cell makes a single line of the whole table.
+			table.WithNewlineBehavior(table.NewlineBehaviorPreserve)),
 	),
 )
 
@@ -114,6 +117,11 @@ func tidyPage(doc *html.Node) {
 		switch {
 		case slices.Contains(aroundText, n.Data), hasAttribute(n, "hidden"), attribute(n, "aria-hidden") == "true":
 			remove = append(remove, n)
+		case n.Data == "math":
+			replaceBy(n, formulaOf(n))
+		case n.Data == "sup" && isSourceNumber(n):
+			// As the number of a source it is no part of the word before it.
+			replaceBy(n, "["+strings.Trim(textOf(n), "[] ")+"]")
 		case n.Data == "header":
 			// The one of an article has its title.
 			if !holds(n, "h1") {
@@ -147,6 +155,37 @@ func tidyPage(doc *html.Node) {
 	for _, n := range remove {
 		n.Parent.RemoveChild(n)
 	}
+}
+
+// replaceBy puts a text in the place of an element.
+func replaceBy(n *html.Node, text string) {
+	for n.FirstChild != nil {
+		n.RemoveChild(n.FirstChild)
+	}
+	n.Data, n.DataAtom, n.Attr = "span", 0, nil
+	n.AppendChild(&html.Node{Type: html.TextNode, Data: text})
+}
+
+var numbersOnly = regexp.MustCompile(`^[\s\[]*\d[\d\s,;–-]*\]?\s*$`)
+
+// isSourceNumber tells whether a raised number leads to a source at the end of the page.
+func isSourceNumber(n *html.Node) bool {
+	for inside := range n.Descendants() {
+		if inside.Data == "a" && strings.HasPrefix(attribute(inside, "href"), "#") {
+			return numbersOnly.MatchString(textOf(n))
+		}
+	}
+	return false
+}
+
+func textOf(n *html.Node) string {
+	var out strings.Builder
+	for inside := range n.Descendants() {
+		if inside.Type == html.TextNode {
+			out.WriteString(inside.Data)
+		}
+	}
+	return out.String()
 }
 
 func hasAttribute(n *html.Node, name string) bool {

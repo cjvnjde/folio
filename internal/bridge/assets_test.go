@@ -7,6 +7,7 @@ import (
 	imagepkg "image"
 	"image/png"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -202,5 +203,35 @@ func TestAttachBelowTheParagraphOfAText(t *testing.T) {
 	want := "Hello world\r\nsecond line\r\n\r\n[note](note.md)\r\n\r\nEnd"
 	if got := call(t, editor, "read", fields{"id": note["id"]}, "")["text"]; got != want {
 		t.Errorf("got %q", got)
+	}
+}
+
+// The text of a PDF can be longer than its file, which is compressed.
+func TestALongPDFIsReadToItsEnd(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	page := strings.Repeat("Many words. ", 200)
+	data := pdftest.File("", append(slices.Repeat([]string{page}, 60), "The end")...)
+	file := call(t, editor, "upload_asset", uploadArgs{uploadMeta: uploadMeta{change: change{Key: "file"}, Path: "Shared/book.pdf"}, Data: base64.StdEncoding.EncodeToString(data)}, "")
+	text, at := "", any(0)
+	for at != nil {
+		out := call(t, editor, "read_asset", fields{"id": file["id"], "offset": at}, "")
+		text += out["text"].(string)
+		at = out["nextOffset"]
+	}
+	if !strings.HasSuffix(text, "[Page 61]\nThe end") || len(text) < 2*len(data) {
+		t.Errorf("a file of %d bytes gave %d: …%q", len(data), len(text), text[len(text)-40:])
+	}
+	call(t, editor, "read_asset", fields{"id": file["id"], "offset": len(text) + 1}, "invalid_offset")
+}
+
+func TestAFileGoesBelowTheTextThatIsNamed(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	note := call(t, editor, "create_note", fields{"path": "Shared/Steps.md", "text": "First.\n\nSecond.", "idempotencyKey": "note"}, "")
+	file := call(t, editor, "upload_asset", uploadArgs{uploadMeta: uploadMeta{change: change{Key: "file"}, Path: "Shared/a.zip"}, Data: "UEs="}, "")
+	call(t, editor, "attach_file", fields{"id": note["id"], "expectedRevision": note["revision"], "fileId": file["id"], "after": "First.\n", "idempotencyKey": "link"}, "")
+	if text := call(t, editor, "read", fields{"id": note["id"]}, "")["text"]; text != "First.\n\n[a.zip](a.zip)\n\nSecond." {
+		t.Errorf("%q", text)
 	}
 }

@@ -47,9 +47,6 @@ var readAsset = Define(Tool{
 	if current != e || in.Expected != 0 && in.Expected != e.Revision {
 		return nil, problem("stale_revision", "The file changed. Read it from the start.")
 	}
-	if in.Offset < 0 || in.Offset > e.Size {
-		return nil, problem("invalid_offset", "Pass nextOffset unchanged.")
-	}
 	out := Fields{"entry": c.describe(e)}
 	part := func(size int64) ([]byte, error) {
 		data := make([]byte, min(size, e.Size-in.Offset))
@@ -66,6 +63,10 @@ var readAsset = Define(Tool{
 		return nil, err
 	}
 	mime := http.DetectContentType(head)
+	// That of a PDF is in its text, which can be longer than the file.
+	if in.Offset < 0 || in.Offset > e.Size && (mime != "application/pdf" || in.Raw && c.Limits.Raw > 0) {
+		return nil, problem("invalid_offset", "Pass nextOffset unchanged.")
+	}
 	if IsCanvas(e.Path) && c.Limits.Raw == 0 {
 		return nil, problem("unsupported", "This is a canvas. Look at it with read_canvas.")
 	}

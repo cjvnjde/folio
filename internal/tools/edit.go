@@ -167,7 +167,7 @@ var attachFile = Define(Tool{
 				return err
 			}
 			// Below the block that has the text, and not out of what the owner selected.
-			at = blockEnd(doc.Text, place.To)
+			at = blockEnd(doc.Text, place.From+len(strings.TrimRight(in.After, " \t\r\n")))
 			for _, s := range c.Changes.Editable(doc.ID) {
 				if s.From <= place.To && place.To <= s.To {
 					at = min(at, s.To)
@@ -204,8 +204,12 @@ func top(text string) int {
 }
 
 // blockEnd is where the paragraph, list or table at a position ends: at the end of
-// the last line before an empty one. A heading ends with its own line.
+// the last line before an empty one. A heading ends with its own line, and code with
+// its fence.
 func blockEnd(text string, at int) int {
+	if end := codeEnd(text, at); end > 0 {
+		return end
+	}
 	for {
 		stop := strings.IndexByte(text[at:], '\n')
 		if stop < 0 {
@@ -219,6 +223,36 @@ func blockEnd(text string, at int) int {
 		}
 		at = end + 1
 	}
+}
+
+var codeFence = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+
+// codeEnd is where the block of code with a position ends, or 0 if it is in none.
+func codeEnd(text string, at int) int {
+	start, fence, inside := 0, "", false
+	for line := range strings.Lines(text) {
+		end := start + len(strings.TrimRight(line, "\r\n"))
+		if m := codeFence.FindStringSubmatch(text[start:end]); m != nil {
+			if fence == "" {
+				if m[1][0] == '~' || !strings.Contains(m[2], "`") {
+					fence = m[1]
+				}
+			} else if strings.HasPrefix(m[1], fence) && strings.TrimSpace(m[2]) == "" {
+				if inside || start <= at && at <= end {
+					return end
+				}
+				fence = ""
+			}
+		}
+		inside = inside || fence != "" && start <= at && at <= end
+		if start += len(line); start > at && !inside {
+			return 0
+		}
+	}
+	if inside {
+		return len(strings.TrimRight(text, "\r\n"))
+	}
+	return 0
 }
 
 // paragraph sets a text apart from what is before and after it.

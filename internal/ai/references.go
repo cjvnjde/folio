@@ -15,7 +15,7 @@ const askedReferences = 20 // at once
 
 // saw notes the papers that something names which the run got.
 func (w *work) saw(text string) {
-	w.papers = append(w.papers, tools.PapersIn(text)...)
+	w.papers = append(w.papers, tools.PapersSeen(text)...)
 }
 
 // fromMemory returns the papers in a text of the model that the run saw nowhere.
@@ -36,10 +36,10 @@ func (w *work) fromMemory(text string) []string {
 		}
 		switch content := m.Content.(type) {
 		case string:
-			known = append(known, tools.PapersIn(content)...)
+			known = append(known, tools.PapersSeen(content)...)
 		case []contentPart:
 			for _, part := range content {
-				known = append(known, tools.PapersIn(part.Text)...)
+				known = append(known, tools.PapersSeen(part.Text)...)
 			}
 		}
 	}
