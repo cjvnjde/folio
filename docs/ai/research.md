@@ -1,0 +1,61 @@
+---
+title: Research and sources
+description: Let the assistant in Folio search the web and scientific papers, compare what it finds, and show the exact words behind each claim.
+---
+
+Ask a question that needs more than your own notes. The assistant searches, reads whole pages and papers, and answers with its sources.
+
+![An answer with a table that compares three papers. A card shows the exact words behind one of the claims](../images/research.webp)
+
+For research that belongs to no note, use a [chat of its own](chat.md#chat-without-a-note). For longer work, such as a thesis, make its folder a [project](projects.md).
+
+## Search the web
+
+Give the assistant a link, or let it search once [web search is set up](set-up.md#add-web-search). It opens pages, pictures and PDFs, and follows links. It can't read pages that need a sign-in, or that show their text only with JavaScript.
+
+## Work with papers
+
+- “Find the most cited papers on sleep and memory since 2020, and compare their methods in a table.”
+- “Who has tested the claim in Smith 2021.pdf since then?”
+- “Check every claim in this note against its sources.”
+
+The assistant searches [an open index of all fields](set-up.md#search-for-papers) and follows citations in both directions: what a paper builds on, and who cites it. It reads free copies as a whole. If your model sees pictures, it also looks at figures, tables and scanned pages.
+
+It can't get behind a paywall. If you have such a paper, add the PDF to a note and [read it together](files.md).
+
+## Follow the work
+
+For work with several stages, the assistant makes **a plan** and shows which steps are done. When there is much to read, it sends out up to eight **helpers** at once, each with a task of its own.
+
+![The list of what the assistant did: a finished plan, three helpers that each read a paper, and the cost of each model](../images/research-steps.webp)
+
+Click the line above the answer to see all of it, also while it works. You can [close Folio](chat.md#close-folio-while-it-works) meanwhile. A [strong and a cheap model](set-up.md#use-a-strong-and-a-cheap-model) make large research better and cheaper.
+
+## Check the sources
+
+Behind each claim is a small label with the name of its source. Rest the mouse on it to read **the exact words** that the claim relies on. On a phone, tap it. Click it to open the source: a PDF opens at the right page, with the words marked.
+
+Folio looks for these words in the source itself, so you don't have to trust the model:
+
+| The card says | It means |
+| --- | --- |
+| Nothing more | The words are there |
+| “These words are not there” | The model quoted wrongly, or the page has changed. The label has a dashed red line |
+| “Folio could not read the page” | The site refuses, wants you to sign in, or the page is a scan |
+
+> [!IMPORTANT]
+> Folio checks that the words are there. Whether they support the claim is still for you to judge.
+
+## Keep the sources in a note
+
+When the assistant writes into a note what it took from a source, the labels stay with the text. You can check it months later, without the chat.
+
+![A note about what others found, with labels behind the claims, and the words of one source in a card](../images/source-in-note.webp)
+
+- **Read the words:** rest the mouse on a label, or put the caret in it. On a phone, tap it.
+- **Open the source:** <kbd>Ctrl/⌘</kbd>-click the label, or press **Open** when the caret is in it.
+- **Change or remove it:** a label is [a link with the words in its title](../write/links-and-tags.md#link-to-a-source). Edit it like any other link.
+
+Folio looks for the words before it saves the note. If they are not in the source, or Folio can't read it, only a plain link stays. When the assistant writes a reference that it saw nowhere, it has to look the paper up again.
+
+If you don't want labels, ask for a text without sources.

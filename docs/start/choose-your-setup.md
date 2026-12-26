@@ -14,9 +14,9 @@ Folio needs only two settings to work: its address and your password. Everything
 | An app on my phone, and to work offline | The server above. HTTPS is required | None | [Install as an app](../devices/install-as-an-app.md) |
 | To ask AI about my notes and have it write | A key of an AI provider | `AI_BASE_URL`, `AI_API_KEY` | [Set up a provider](../ai/set-up.md) |
 | AI that makes and edits pictures | A provider with an image model | The same, then choose the model in **Settings** | [AI and pictures](../ai/pictures.md) |
-| [Voice notes](../write/voice-notes.md) that become text | A provider with a voice model. Recording needs only HTTPS | The same | [Choose models](../ai/set-up.md#3-choose-models) |
+| To [dictate](../write/voice-notes.md) instead of typing | A provider with a voice model, and HTTPS | The same | [Choose models](../ai/set-up.md#3-choose-models) |
 | AI that does something every morning | A provider, and your time zone | The same, and `TZ` | [Scheduled tasks](../ai/scheduled-tasks.md) |
-| AI that searches the web | OpenRouter as the provider, a Brave Search key, or a SearXNG server | Nothing more, `AI_SEARCH_API_KEY` or `AI_SEARCH_URL` | [Web search](../ai/set-up.md#add-web-search) |
+| AI that searches the web and scientific papers | Papers: nothing more. The web: OpenRouter as the provider, a Brave Search key, or a SearXNG server | Nothing more, `AI_SEARCH_API_KEY` or `AI_SEARCH_URL` | [Web search](../ai/set-up.md#add-web-search) |
 | Claude Code or another agent in my notes, from anywhere | HTTPS and a token | `MCP_GRANTS` | [Connect with a token](../agents/connect.md#connect-over-https-with-a-token) |
 | An agent on the same machine only | A token | `MCP_GRANTS` there, `MCP_TOKEN` for the agent | [Connect on the same machine](../agents/connect.md#connect-on-the-same-machine) |
 | An agent that signs in with OAuth | An identity provider | `MCP_GRANTS`, `MCP_ISSUER`, `MCP_CLIENT_ID`, `MCP_CLIENT_SECRET` | [Connect with OAuth](../agents/connect.md#connect-with-oauth) |

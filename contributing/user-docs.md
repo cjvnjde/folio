@@ -23,13 +23,13 @@ A change that an owner can see is ready when its page is right again. Do it in t
 | A block, Markdown syntax or a tool of the editor | Its page in [write/](../docs/write/formatting.md) |
 | Files, search, history or a shortcut | [organize/](../docs/organize/files-and-search.md) |
 | The phone layout, the installed app or sync | [devices/](../docs/devices/phone.md) |
-| The assistant, comments or what goes to a provider | [ai/](../docs/ai/chat.md), above all [ai/privacy.md](../docs/ai/privacy.md) |
+| The assistant, comments or what goes to a provider | [ai/](../docs/ai/chat.md), above all [ai/privacy.md](../docs/ai/privacy.md). Something new that it can do also belongs in [ai/overview.md](../docs/ai/overview.md) |
 | A tool or a scope of MCP | [agents/tools.md](../docs/agents/tools.md) and [agents/connect.md](../docs/agents/connect.md#permissions) |
 | A limit | [reference/limits.md](../docs/reference/limits.md) |
 | A label that a page mentions | Search `docs/` for its old text |
 | How something looks in a picture | [Take the picture again](#pictures) |
 
-For something new, add a section to the page where people would look for it. Add a page only for a topic of its own, and put it into [sidebar.mjs](../site/src/sidebar.mjs). A large feature also belongs on the [landing page](../site/src/pages/index.astro).
+For something new, add a section to the page where people would look for it. Add a page only for a topic of its own, and put it into [sidebar.mjs](../site/src/sidebar.mjs). When a page gets long, shorten or split it before you add more. The [landing page](../site/src/pages/index.astro) stays short: a large feature gets one sentence and a picture there, and all else is in the docs.
 
 ## Write a page
 
@@ -72,8 +72,8 @@ Look at each new picture before you commit it, in light and dark.
 | File | What it has |
 | --- | --- |
 | [shots.mjs](../scripts/screenshots/shots.mjs) | One function for each picture: what to click and what part to show |
-| [vault.mjs](../scripts/screenshots/vault.mjs) | The sample notes, which [the demo](#the-demo) has too |
-| [provider.mjs](../scripts/screenshots/provider.mjs), [tracker.mjs](../scripts/screenshots/tracker.mjs) | The answers of the sample AI, and an MCP server for it |
+| [vault.mjs](../scripts/screenshots/vault.mjs) | The sample notes, which [the demo](#the-demo) has too. Sets such as `thesis` are only in the pictures that ask for them with `more` |
+| [provider.mjs](../scripts/screenshots/provider.mjs), [tracker.mjs](../scripts/screenshots/tracker.mjs) | The answers of the sample AI with the steps that it takes, and an MCP server for it |
 | [app.mjs](../scripts/screenshots/app.mjs) | Folio with this vault and this AI |
 | [take.mjs](../scripts/screenshots/take.mjs) | Takes each picture, in light and dark |
 | [rig.mjs](../scripts/screenshots/rig.mjs), [window/](../scripts/screenshots/window/) | The mouse, the keyboard and the window |
@@ -82,7 +82,7 @@ The pictures of a phone, `phone-*.webp`, and the social preview in `site/public/
 
 ### The video
 
-The same command films the video for the README and the landing page, in about two and a half minutes.
+The same command films the video for the README and the landing page, in about four minutes.
 
 ```bash
 ./scripts/screenshots/run.sh video              # all, into docs/demo/

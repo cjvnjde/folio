@@ -1,11 +1,9 @@
 ---
 title: Scheduled tasks
-description: Let the assistant in Folio do something again and again by itself, such as a list of open tasks every weekday at 8. Ask for it in the chat or write it yourself. A task writes to one note or folder only.
+description: Let the assistant in Folio do something again and again by itself, such as a list of open tasks every weekday at 8.
 ---
 
-A scheduled task is a [saved prompt](saved-prompts.md) with a schedule. Folio runs it by itself on your server, also when no browser is open. It can collect your open tasks each morning, sum up the week on Friday, or [look something up on the web](set-up.md#add-web-search) once a month.
-
-You need a [provider](set-up.md) for it, as for the chat.
+A scheduled task is a [saved prompt](saved-prompts.md) with a schedule. Your server runs it, also when no browser is open: to collect your open tasks each morning, sum up the week on Friday, or [look something up on the web](set-up.md#add-web-search) once a month.
 
 ## Ask for one
 
@@ -55,11 +53,11 @@ To delete a task, move its note to the trash. If you restore it, turn it on agai
 
 ## What a run can change
 
-A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or write to your saved prompts or [project notes](projects.md). The limit is in Folio itself, not only in what the assistant is told.
+A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or change your saved prompts and [project notes](projects.md). Folio itself makes sure of that.
 
-A run saves its changes at its end. If it fails before that, your notes stay as they are. What you write at the same time stays too: Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).
-
-If you rename the note or folder, change it in the task too. Otherwise the next run makes a new one with the old name.
+- **If a run fails,** your notes stay as they were. It saves its changes only at the end.
+- **If you write at the same time,** Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).
+- **If you rename the note or folder,** change it in the task too. Otherwise the next run makes a new one with the old name.
 
 ### Undo a run
 
@@ -67,13 +65,14 @@ Open the note, choose **Version history** and go back to the version before the 
 
 ## When it pauses
 
-**You decide what runs.** The switch is not in the note but on your server, so a file that you import, a Git sync or an [agent](../agents/connect.md) can't turn a task on. Only you can, and the assistant when you ask for a task in the chat.
+**You decide what runs.** Only you can turn a task on, or the assistant when you ask for it in the chat. A file that you import, a Git sync or an [agent](../agents/connect.md) can't.
 
-If something else changes the prompt, its schedule, what it writes to or its servers, the task pauses. That can be an agent, Git or another program, and also the assistant when it doesn't [work without asking](#ask-for-one). Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.
+A task pauses, and a dot at the clock in the sidebar tells you, when
 
-The same goes for the [project notes](projects.md) around the note or folder that it writes to, because a run follows them too. Only what the assistant changes there for you doesn't pause it, unless it has to ask first.
+- **something else changed it:** an agent, Git or another program wrote to the prompt, or to a [project note](projects.md) that it follows. The assistant counts too, if it doesn't [work without asking](#ask-for-one).
+- **it failed** three times in a row.
 
-A task also pauses after it failed three times in a row. A dot at the clock in the sidebar tells you, and the task shows the reason.
+The task shows the reason. Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.
 
 ## Use MCP servers
 
@@ -127,7 +126,7 @@ The times are those of your **server**. With Docker that is UTC, until you set y
 
 ## Costs and limits
 
-Each run costs about as much as a question in the chat that reads the same notes, with your default model and thinking level. A task that runs every 15 minutes asks 96 times a day.
+Each run costs about as much as a question in the chat that reads the same notes, with your default model and thinking level. A task that runs every 15 minutes asks 96 times a day. To keep the cost low, name the notes or the folder in the prompt, or say that only what changed since the last run counts.
 
 | What | Limit |
 | --- | --- |
@@ -135,7 +134,5 @@ Each run costs about as much as a question in the chat that reads the same notes
 | Tasks at the same time | 2. The next one waits |
 | One run | 2 hours, and [as much as one question](set-up.md#limit-how-long-the-assistant-works) |
 | MCP servers in one task | 4 |
-
-A run can read as much as it needs, and you pay for it each time. To keep that low, name the notes or the folder in the prompt, or say that only what changed since the last run counts.
 
 What goes to your provider is the same as [in the chat](privacy.md).

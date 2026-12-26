@@ -37,7 +37,7 @@ The address ends before `/chat/completions`. The key stays on your server, and b
 
 Open **Settings → AI → Manage models**.
 
-![The list of models of the provider, with Chat, Image and Voice to turn each one on](../images/ai-models.webp)
+![The models of the provider, with Chat, Image and Voice to turn each one on, and below them the choice of the chat, advanced, cheap and image model](../images/ai-models.webp)
 
 1. Search for a model, and check **Chat**, **Image** or **Voice**. You can enable several for chat and pictures, and switch in the chat.
 2. For a chat model, choose its thinking levels, if it has any.
@@ -45,27 +45,27 @@ Open **Settings → AI → Manage models**.
 
 The choice counts for all your devices. No restart is needed.
 
-**Which model?** Take one that can use tools, for the chat. If it also sees pictures, you can ask about images. An image model is only for making and changing pictures.
-
-A voice model turns what you [dictate](../write/voice-notes.md) into text, in notes, the chat and comments. With OpenRouter, Folio starts with `elevenlabs/scribe-v3`, because it keeps every language as it was spoken when a recording mixes several. Check **Voice** for another model to change it, or uncheck it to keep recordings without text. With other providers, choose one yourself. It has to work with `/audio/transcriptions`, as `gpt-transcribe` of OpenAI does.
+| Kind | What it is for | Which one |
+| --- | --- | --- |
+| **Chat** | Answers, and all work with your notes | One that can use tools. If it sees pictures too, you can ask about images and scanned pages |
+| **Image** | [Makes and changes pictures](pictures.md) | Any. Prices differ a lot |
+| **Voice** | Turns what you [dictate](../write/voice-notes.md) into text | With OpenRouter, `elevenlabs/scribe-v3` is on from the start, because it keeps each language when you mix several. With others, one that works with `/audio/transcriptions`, such as `gpt-transcribe` of OpenAI |
 
 ### Use a strong and a cheap model
 
-One chat model is enough for everything. With two or three, each does what it is best at. All of them have to be on for **Chat**, and each has its own thinking level.
+One chat model is enough. With two or three, each does what it is best at. All of them have to be on for **Chat**, and each has its own thinking level.
 
 | Role | What it does | Without one |
 | --- | --- | --- |
 | **Chat model** | Answers you and changes your notes | |
-| **Advanced model** | Gives advice. The assistant decides itself when to ask it: to plan difficult work, for hard reasoning, or to check a conclusion. You can also say “ask the advanced model” | The assistant works alone |
+| **Advanced model** | Gives advice when the work is difficult, or checks a conclusion. The assistant decides when to ask it. You can also say “ask the advanced model” | The assistant works alone |
 | **Cheap model** | Searches and reads for the assistant, names your chats and finds emoji | The chat model does it |
 
-**Helpers.** When there is much to read, the assistant sends out up to eight helpers at once, each with a task of its own. They search and read the web and your notes, and report back with quotes and sources. They can't change anything. This is faster, and the conversation stays short, so it costs less too.
-
-Open **Worked for …** above an answer to see what each helper did, and what each model cost.
+When there is much to read, the assistant sends out up to eight **helpers** at once. They use the cheap model, search and read the web and your notes, and report back with quotes and sources. They can't change anything. This is faster and costs less.
 
 ## 4. Try it
 
-Open a note, press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd> and ask: “What is this note about?” Then go on with [Chat](chat.md), or tell the assistant [how it should always work](memory.md).
+Open a note, press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd> and ask: “What is this note about?” Then see [what else the assistant can do](overview.md).
 
 ## Add web search
 
@@ -79,11 +79,9 @@ The assistant can open a web page that you give it without any setup. To let it 
 
 If you have more than one, Folio takes SearXNG first, then Brave, then OpenRouter. `AI_SEARCH_URL=off` turns all searching off.
 
-What the searches of OpenRouter cost is in [the list below an answer](#see-what-an-answer-costs), with the cheap model if you chose one.
-
 ### Search for papers
 
-The assistant finds [scientific papers](chat.md#work-with-papers) in [OpenAlex](https://openalex.org), an open index of all fields. This works without any setup, for about 100 searches a day. After that it uses [Crossref](https://www.crossref.org) until the next day, which knows fewer abstracts and no citations.
+The assistant finds [scientific papers](research.md#work-with-papers) in [OpenAlex](https://openalex.org), an open index of all fields. This works without any setup, for about 100 searches a day. After that it uses [Crossref](https://www.crossref.org) until the next day, which knows fewer abstracts and no citations.
 
 If you need more, create an account at OpenAlex, copy the free key from its settings, and set `AI_PAPERS_API_KEY`. That is enough for about 1,000 searches a day.
 
@@ -108,16 +106,17 @@ Your server downloads the public list once a day and sends nothing about you or 
 
 ## Limit how long the assistant works
 
-A question can take hours. Folio doesn't limit how much the assistant reads, and stops it only when it repeats itself again and again. Two settings are there for safety:
+A question can take hours. Folio stops the assistant only when it repeats itself again and again. Two settings are there for safety:
 
 | Setting | Default | Meaning |
 | --- | ---: | --- |
 | `AI_MAX_CALLS` | 1000 | How often one question can call the provider, at most 10000 |
 | `AI_MAX_OUTPUT_BYTES` | 1048576 | How much text one call can write, at most 4194304 |
 
-Research with helpers needs hundreds of calls. The first versions of Folio had 32 and 64 in their example settings. If your `.env` still has such a number, delete the line.
+They count for each run of a [scheduled task](scheduled-tasks.md) too. A number that is not allowed turns AI off.
 
-They count for each run of a [scheduled task](scheduled-tasks.md) too. These are no limits for money. Set a budget with your provider for that. A number that is not allowed turns AI off.
+- Research with helpers needs hundreds of calls. The first versions of Folio had 32 and 64 in their example settings. If your `.env` still has such a number, delete the line.
+- These are no limits for money. Set a budget with your provider for that.
 
 ## Turn it off
 

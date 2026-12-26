@@ -13,7 +13,11 @@ description: Format text in Folio with the slash menu, the selection toolbar, sh
 
 Right-click a table, a picture, a diagram or another block to comment on it, copy its Markdown or delete it.
 
-In Live Preview, Markdown characters that you type stay as they are: `**` is just two stars there. To write Markdown yourself, switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd>. The plus at the top has the blocks of the slash menu there, because `/` is an ordinary character in Markdown. If you want to see the characters around the caret while you write, turn on **Settings → Reveal Markdown on focus**.
+### Write Markdown yourself
+
+In Live Preview, Markdown characters stay as you type them: `**` is just two stars there. Switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd> to write [Markdown](#markdown-that-folio-knows). `/` is an ordinary character there, so the plus at the top has the blocks of the slash menu.
+
+To see the Markdown around the caret in Live Preview, turn on **Settings → Editor → Reveal Markdown on focus**.
 
 ## Lists and tasks
 
@@ -69,34 +73,9 @@ Type `/code` for a block. Choose the language at its top, and copy the code with
 
 ## Paste
 
-Text from a website or a document keeps its headings, lists and links, as Markdown. A table, or cells that you copy from a spreadsheet, become a [table](tables.md) with the first row as its header. Press <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd> to paste the plain text only. In a code block, a formula or the properties, text is always pasted as it is, and so is code that you copy from a code editor.
+Text from a website or a document keeps its headings, lists and links. Cells from a spreadsheet become a [table](tables.md) with the first row as its header. Press <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd> to paste only the plain text.
 
-## Spelling
-
-Folio underlines words that may be wrong. Right-click one and choose the right word at the top of the menu. This works offline too, and what you write never leaves your device for it.
-
-| If you want… | Do this |
-| --- | --- |
-| Folio to know a name or a special word | Right-click it and choose **Add to dictionary**. It counts for all your devices. **Remove from dictionary** takes it back |
-| Another English, or several languages | Choose them under **Settings → Editor → Languages to check**. A word is right when one of them has it |
-| A language that is not in the list | [Upload its dictionary](#add-a-language) |
-| No underlines | Turn off **Settings → Editor → Check spelling** |
-
-Code, addresses, tags, properties and words in capitals are not checked.
-
-On a phone or a tablet, the device checks the spelling. Tap an underlined word there.
-
-### Add a language
-
-Folio brings English along, with the spelling of the US and of the UK. For any other language, upload a Hunspell dictionary, the kind that LibreOffice and Firefox use. It is two files with the same name: one ends in `.aff`, the other in `.dic`.
-
-1. Download both files, for example from [the dictionaries of LibreOffice](https://github.com/LibreOffice/dictionaries). Each language has a folder there. Leave out files that start with `hyph` or `th`.
-2. Open **Settings → Editor**, click **Upload** beside **Your dictionaries** and choose the two files together.
-3. Check the name of the language and click **Add**.
-
-This browser now checks the language. On your other computers, choose it under **Settings → Editor → Languages to check**. The bin beside a dictionary removes it everywhere. In languages that build long words, such as German, suggestions can take a few seconds.
-
-You can also leave the spelling to your browser: take everything out of **Languages to check**. It uses the languages of its own settings. Hold <kbd>Shift</kbd> and right-click a word for its suggestions. Folio starts like this if your browser is set to a language that Folio doesn't have, such as French.
+In a code block, a formula or the properties, text is always pasted as it is, and so is code from a code editor.
 
 ## Markdown that Folio knows
 

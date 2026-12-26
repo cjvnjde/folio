@@ -59,8 +59,10 @@ It stays a link, so it needs a connection, and the other site can see that you o
 
 ## PDF and audio
 
-A PDF shows its pages in the note, and audio gets a player. Write `![Manual](assets/manual.pdf)`, or attach the file. An attached PDF starts as a link: put the caret in it and choose **Show preview**. Scroll in it to read on. Rest the mouse on it, or tap it, to see which page you are on and to turn the pages with buttons. **Expand PDF**, or a double-click, opens it over the note: there you can [search it, take quotes from it and ask the assistant about it](../ai/files.md). Its width and its height can be changed separately, and the pages are always as wide as the PDF is shown.
+A PDF shows its pages in the note. An attached one starts as a link: put the caret in it and choose **Show preview**, or write `![Manual](assets/manual.pdf)`.
 
-[CSV, text and code files](text-files.md) show in the note too.
+- **Read:** scroll in it. Rest the mouse on it, or tap it, for the number of the page and buttons to turn it.
+- **Work with it:** double-click it, or choose **Expand PDF**, to [search it, take quotes from it and ask the assistant about it](../ai/files.md).
+- **Resize:** its width and its height change separately.
 
-You can also [turn an audio file into text](voice-notes.md#use-your-own-audio-files), or [dictate](voice-notes.md).
+Audio gets a player. You can also [turn it into text](voice-notes.md#use-your-own-audio-files), or [dictate](voice-notes.md). [CSV, text and code files](text-files.md) have a page of their own.

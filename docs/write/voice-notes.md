@@ -1,67 +1,48 @@
 ---
-title: Voice notes
-description: Dictate into a note, the chat or a comment in Folio, get your spoken words as text, and listen to the recording again.
+title: Dictation and voice notes
+description: Speak instead of typing in Folio, in a note, the chat or a comment. Your words become text, and a note keeps the recording.
 ---
 
-Say it instead of typing it. With AI, your words become text at the cursor, and the recording stays behind a small microphone.
+Say it instead of typing it. Your words become text at the cursor, in any language, also when you mix several.
+
+| Where | How | What stays |
+| --- | --- | --- |
+| [In a note](#dictate-into-a-note) | Type `/voice` | The text and the recording |
+| [In the chat or a comment](#dictate-into-the-chat-or-a-comment) | The microphone next to **Send** | Only the text |
+
+This needs a [voice model](../ai/set-up.md#3-choose-models). With OpenRouter, there is one from the start.
 
 ## Dictate into a note
 
 1. Type `/voice` where the words should go.
 2. Allow the microphone, the first time.
-3. Talk. You can go on writing meanwhile. Click the time to pause.
+3. Talk. You can go on writing or open other notes meanwhile. Click the time to pause.
 4. Choose **Stop**. The text appears a moment later.
 
 ![Dictated text with a small microphone after its last word, and the recorder below it with the level and time of the next one](../images/voice-note.webp)
 
-Click the microphone after the text to **listen** to the recording, **download** it or **delete** it. The text stays when you delete the recording.
+Click the small microphone after the text to **listen** to the recording, **download** it or **delete** it. The text stays when you delete the recording.
 
-You can open other notes while you record. The red dot at the top shows that it goes on, and leads back.
+The text is ordinary text, and you can change it as you like. The microphone belongs to its paragraph: it moves along with it, and goes when you delete it. In the Markdown it is a link, `[Dictated 0:28](assets/recording.m4a)`, to a file that other apps can open.
 
 > [!TIP]
 > If you discard a recording by mistake, choose **Undo** in the message that appears.
 
-## Change the text
-
-It is ordinary text. The microphone belongs to its paragraph, not to the exact words:
-
-| You… | The microphone |
-| --- | --- |
-| Correct, rewrite or format the words | Stays |
-| Go on writing at the end | Stays behind the last word |
-| Press <kbd>Enter</kbd> at the end | Stays, and the new paragraph has none |
-| Move the paragraph | Moves along |
-| Delete the paragraph | Goes too. Undo brings both back |
-
-In the Markdown it is a link: `[Dictated 0:28](assets/recording.m4a)`. The recording is a file like any other, and other apps can open it.
-
 ## Dictate into the chat or a comment
 
-Choose the microphone next to **Send**, and talk. Then choose:
+Choose the microphone next to **Send**, and talk.
 
-- **Stop** to see the words in the field and change them.
-- **Send** to send them right away.
-- **Discard** to throw them away.
+![The field of the chat while someone dictates, with the time, the level of the sound and the buttons to discard, stop and send](../images/chat-voice.webp)
 
-What you typed before stays, and the words go to the cursor. Here Folio keeps only the text, not the recording.
+- **Stop** puts the words into the field, so that you can change them.
+- **Send** sends them right away.
+- **Discard** throws them away.
 
-The microphone is there when Folio has a [voice model](../ai/set-up.md#3-choose-models).
-
-## Good to know
-
-- **Any language.** The model finds out which one you speak, also when you mix several.
-- **Long recordings** go to the provider in parts of about ten minutes, cut where nobody speaks.
-- **You don't have to wait.** Write on or open another note. The text still goes to its place.
-- **Without a connection**, a recording in a note waits, and the text follows later.
-- **Without a voice model**, the recording gets a player in the note, and no text.
-
-If something goes wrong, click the microphone in the note and choose **Try again**. The recording is not touched. In the chat and in comments, **Try again** is in the field.
-
-If you removed the recording from its note before the text arrived, open the audio file in the sidebar. The text waits there for you to copy.
+What you typed before stays, and the words go to the cursor. Folio doesn't keep this recording.
 
 ## Use your own audio files
 
-Drop an audio file into a note, or attach it. It gets a player with its name. The menu <kbd>⋯</kbd> has **Transcribe**, which writes the words below the player. The player stays. That works with MP3, M4A, AAC, WAV, OGG and FLAC.
+Drop an audio file into a note, or attach it. It gets a player with its name. **Transcribe**, in its menu <kbd>⋯</kbd>, writes the words below the player. That works with MP3, M4A, AAC, WAV, OGG and FLAC.
 
 **Delete** in the same menu takes the player out of the note.
 
@@ -69,17 +50,21 @@ Drop an audio file into a note, or attach it. It gets a player with its name. Th
 
 Keep Folio open and the phone unlocked. Folio keeps the screen on while it records, because a phone can turn off the microphone of an app that you don't see. If that happens, what was recorded until then is saved.
 
-If recording doesn't work on your phone, record with its own app, such as Voice Memos or Recorder, and save the recording as a file. Then type `/voice` and choose **Choose a recording**, or attach it.
+If recording doesn't work on your phone, record with its own app, such as Voice Memos or Recorder, and save the recording as a file. Then type `/voice` and choose **Choose a recording**.
 
 ## Is it safe?
 
 While you dictate into a note, Folio stores each second on the device. If the browser closes or the battery runs out, the recording is in its note the next time you open Folio. Until it is there, Folio does not sign you out.
 
-That needs **Keep me signed in**. [On someone else's computer](../devices/offline.md#on-someone-elses-computer), a recording is only in the memory of the tab until you stop it.
+- **Without a connection**, the recording waits, and the text follows later.
+- **Without Keep me signed in**, a recording is only in the memory of the tab until you stop it. In the chat and in comments, it always is. The browser warns you before you close it too early.
+- **If you removed the recording from its note** before the text arrived, open the audio file in the sidebar. The text waits there for you to copy.
 
-In the chat and in comments, it is always only in the memory of the tab. The browser warns you before you close it too early.
+[What the AI can see](../ai/privacy.md) says what goes to your provider: only the sound.
 
 ## If it doesn't work
+
+If you get no text, click the microphone in the note and choose **Try again**. The recording is not touched. In the chat and in comments, **Try again** is in the field.
 
 | You see | What to do |
 | --- | --- |

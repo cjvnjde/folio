@@ -3,7 +3,7 @@ title: What the AI can see
 description: Which parts of your notes Folio sends to an AI provider, when it does, and how to keep notes away from it.
 ---
 
-**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a voice note, or a request for a picture or icon. A [scheduled task](scheduled-tasks.md) sends something at each run while it is on.
+**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a recording, or a request for a picture or icon. A [scheduled task](scheduled-tasks.md) sends something at each run while it is on.
 
 ## What goes to the provider
 
@@ -30,9 +30,9 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 - **Web search:** the search words go to your SearXNG server, to Brave, or to OpenRouter and [Parallel](https://parallel.ai), the search service behind it.
 - **Papers:** the words of a search for papers go to [OpenAlex](https://openalex.org), or to [Crossref](https://www.crossref.org) when that can't answer. They see the address of your server, but not that it is Folio.
-- **Web pages:** your server opens them, not your browser. The page sees the address of your server, and none of your sign-ins. Folio also opens a page to check a [source](chat.md#check-the-sources) that an answer names, and gets the icon of its site.
+- **Web pages:** your server opens them, not your browser. The page sees the address of your server, and none of your sign-ins. Folio also opens a page to check a [source](research.md#check-the-sources) that an answer names, and gets the icon of its site.
 - **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added: when the assistant uses one, it gets what the model writes into a call, and that can be text from your notes. The provider gets the answers, and with each chat message the names of your servers and what they are for.
-- **Notifications**, if you [turn them on](chat.md#close-folio-while-it-works): they reach your device through the service of its browser, from Apple, Google, Microsoft or Mozilla. It can't read them, because your server encrypts them for your device. It sees when one comes, and the address of your server.
+- **Notifications**, if you [turn them on](chat.md#get-a-notification): they reach your device through the service of its browser, from Apple, Google, Microsoft or Mozilla. It can't read them, because your server encrypts them for your device. It sees when one comes, and the address of your server.
 - **Prices of models:** your server downloads a public list from models.dev once a day, unless you [turn that off](set-up.md#see-what-an-answer-costs). It sends nothing about you or your models.
 
 ## What it can't do

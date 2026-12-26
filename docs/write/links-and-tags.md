@@ -29,9 +29,7 @@ Put the exact words that you rely on into the title of a link, in quotation mark
 Naps help memory. [Nature](https://example.org/naps "the exact words of the page")
 ```
 
-With five words or more, the link shows as a small label with an icon. Rest the mouse on it to read the words, and open it to get to them on the page, if your browser can find them. The assistant [writes its sources this way](../ai/chat.md#keep-the-sources-in-a-note).
-
-In a [PDF of the note](../organize/files-and-search.md#export-as-pdf), a source is an ordinary link.
+With five words or more, the link shows as a small label with an icon. Rest the mouse on it to read the words, and open it to get to them on the page. The assistant [writes its sources this way](../ai/research.md#keep-the-sources-in-a-note).
 
 ## See what links here
 
@@ -50,8 +48,6 @@ In a [PDF of the note](../organize/files-and-search.md#export-as-pdf), a source 
 Type `#` inside the brackets to choose from the headings of a note.
 
 If two notes have the same name, `[[Launch]]` opens the one at the top of the vault first, then the one in the same folder. If it is still not clear, Folio asks. Write the folder too, as in `[[Projects/Launch]]`, to be exact.
-
-Letters such as `ü` can be saved in two ways that look the same, and files from a Mac often have the other one. A link finds its file either way.
 
 ## Show a note in another note
 

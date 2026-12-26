@@ -1,18 +1,37 @@
 ---
 title: AI and pictures
-description: Ask AI about a picture in Folio, let it draw arrows and labels, edit photos, and generate new images.
+description: Make pictures with AI in Folio, change photos, ask what is in a picture, and have arrows and labels drawn on it.
 ---
 
 | You want to… | You need |
 | --- | --- |
 | Ask about a picture, or have marks drawn on it | A **chat** model that sees images |
-| Change or generate a picture | An **image** model as well |
+| Make or change a picture | An **image** model as well |
 
 Turn both on in **Settings → AI → Manage models**.
 
+## Make a picture
+
+**In the chat**, say what you want to see. The picture shows below the answer.
+
+![A chat without a note. Below the answer is the picture that the assistant made, with a button to download it](../images/chat-picture.webp)
+
+- **Change it:** say how, such as “Make it darker” or “The same without the text”. You get a changed copy, and the first one stays.
+- **Put it into the note:** choose **Add to the note**, or say where it belongs: “Put it below the introduction.”
+- **Save it:** choose **Download**.
+
+**In a note**, type `/generate`, describe the picture, choose its shape and press <kbd>Enter</kbd>. Only your words go to the image model. You can close the app while it works.
+
+**Generate icon**, under **Add icon**, makes an icon for a note in the same way.
+
+A generated picture is an ordinary file in your vault. One that neither a chat nor a note has anymore goes [to the trash](../organize/files-and-search.md#files-that-no-note-mentions).
+
+> [!TIP]
+> A generated picture costs more than an answer with most providers.
+
 ## Ask and mark
 
-Choose the comment icon on a PNG or JPEG picture and write what you want.
+Choose the comment icon on a PNG or JPEG picture in a note, and write what you want.
 
 ![A picture with an arrow and a circle that the assistant drew after a comment](../images/image-comment.webp)
 
@@ -20,23 +39,8 @@ Choose the comment icon on a PNG or JPEG picture and write what you want.
 - “Draw a red arrow to the Export button.”
 - “Box the highest bar and label it Peak.”
 
-The assistant draws arrows, boxes, lines and text over the picture. The rest stays as it is, and you can [change each mark](../write/pictures.md#draw-on-a-picture) yourself.
+The assistant draws arrows, boxes, lines and text over the picture. The rest stays as it is, and you can [change each mark](../write/pictures.md#draw-on-a-picture) yourself. Keep the note open while it draws.
 
-## Change a picture
+## Change a picture in a note
 
-Ask for something that needs a new picture: “Remove the car”, “Make it look like evening”. The image model makes a changed copy, and the note shows that one. Your original stays in the vault, and the comment links to both. This goes on when you close the app. Only drawing marks on a picture needs the open note.
-
-## Generate a picture
-
-**In the chat**, just ask for one. The assistant shows it below the answer, and [changes it](chat.md#make-a-picture) when you say how.
-
-**In a note**, type `/generate`, describe the picture, choose its shape and press <kbd>Enter</kbd>. Only your words go to the image model.
-
-You can close the app while it works. The picture is in the note when you come back.
-
-The picture becomes an ordinary file in your vault. One that neither a chat nor a note has anymore goes [to the trash](../organize/files-and-search.md#files-that-no-note-mentions).
-
-**Generate icon**, under **Add icon**, makes an icon for a note in the same way.
-
-> [!TIP]
-> A generated picture costs more than an answer with most providers.
+Comment on it and ask for something that needs a new picture: “Remove the car”, “Make it look like evening”. The image model makes a changed copy, and the note shows that one. Your original stays in the vault, and the comment links to both.

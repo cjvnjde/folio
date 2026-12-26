@@ -9,7 +9,124 @@ const patch = (id, expectedText, replacement, finalReply) => ({
   args: { id, edits: [{ expectedText, replacement }], finalReply },
 })
 
+/** The steps of long work, of which the first ones are done. */
+const plan = (done, ...steps) => ({
+  tool: 'update_plan',
+  args: {
+    plan: steps.map((step, i) => ({
+      step,
+      status: i < done ? 'completed' : i === done ? 'in_progress' : 'pending',
+    })),
+  },
+})
+const compare = ['Find the papers in your notes', 'Read each one', 'Compare what they found', 'Look for gaps']
+const source = (name, words) =>
+  `[${name}](Thesis/assets/${name.replaceAll(' ', '%20')}.pdf#page=1 "${words}")`
+
+/** A cover for a book, drawn with a few shapes. */
+const cover = (paper, ink, shapes) => `${'```'}html-embed
+<style>body{margin:0}svg{display:block;width:100%;filter:drop-shadow(0 2px 5px #0003)}</style>
+<svg viewBox="0 0 190 150"><g transform="translate(50 8)"><rect width="90" height="130" rx="3" fill="${paper}"/>${shapes}
+<text x="45" y="112" text-anchor="middle" font-family="Georgia,serif" font-size="11" fill="${ink}">Field journal</text></g></svg>
+${'```'}`
+
+// Each has a text, or one call of a tool, or the calls of several steps with the text that follows them.
 const answers = [
+  [
+    /when is a lake calm/i,
+    {
+      steps: [
+        [plan(0, ...compare), { tool: 'search', args: { query: 'sunrise calm' } }],
+        [
+          plan(1, ...compare),
+          {
+            tool: 'ask_helpers',
+            args: {
+              tasks: ['Light before sunrise', 'Berg and Lind 2019', 'Moreau 2022'].map((title) => ({
+                title,
+                task: `Read the paper Thesis/assets/${title}.pdf and report when the water is calm.`,
+              })),
+            },
+          },
+        ],
+        [plan(3, ...compare), { tool: 'read', args: { id: 'Thesis/2 What others found.md' } }],
+      ],
+      then: `**Before sunrise** ${source('Light before sunrise', 'The lake was calmest between thirty and ten minutes before sunrise')}, in the last half hour. All three papers agree on that, but not on when the calm ends. The height of the lake seems to be the reason.
+
+| Paper | Based on | When the water is calm |
+| --- | --- | --- |
+| Light before sunrise | 31 mornings, one lake | Until 10 minutes before sunrise ${source('Light before sunrise', 'After that, the first warm air moved down the slope, and the reflection was gone on most mornings')} |
+| Berg and Lind | 412 mornings, five lakes | At high lakes until 12 minutes before, at low ones until 20 minutes after ${source('Berg and Lind 2019', 'At the two low lakes, the water stayed calm until twenty minutes after sunrise')} |
+| Moreau | 12 photographers | Not measured, but most of the frames that they kept are from this time ${source('Moreau 2022', 'More than half of them were taken between thirty and fifteen minutes before sunrise')} |
+
+**What is missing:** nobody measured in winter ${source('Berg and Lind 2019', 'We did not measure in winter')}. Your own three lakes would be the first in a cold month.`,
+      title: 'When a lake is calm',
+    },
+  ],
+  [
+    /^Read the paper (.*\.pdf)/,
+    ([, id]) => ({
+      steps: [[{ tool: 'read_asset', args: { id } }]],
+      then: 'The water is calm in the half hour before sunrise.',
+    }),
+  ],
+  [
+    /cover for the field journal/i,
+    {
+      steps: [
+        [
+          {
+            tool: 'ask_owner',
+            args: {
+              question: 'Which direction do you like for the cover?',
+              choices: [
+                {
+                  label: 'Still water',
+                  description: 'The ridge and its reflection',
+                  view: cover(
+                    '#dbe7ea',
+                    '#17343f',
+                    '<circle cx="62" cy="26" r="8" fill="#f4b860"/><path d="M0 62 26 26 45 48 60 34 90 62Z" fill="#3f6c7d"/><path d="M0 64 26 90 45 74 60 84 90 64Z" fill="#3f6c7d" opacity=".35"/>',
+                  ),
+                },
+                {
+                  label: 'Contour lines',
+                  description: 'Quiet, like an old map',
+                  view: cover(
+                    '#f3ecdc',
+                    '#5b4636',
+                    [10, 18, 26, 34, 42]
+                      .map(
+                        (r) =>
+                          `<ellipse cx="45" cy="52" rx="${r}" ry="${r * 0.8}" transform="rotate(-18 45 52)" fill="none" stroke="#a5784f" stroke-width="1.2"/>`,
+                      )
+                      .join(''),
+                  ),
+                },
+                {
+                  label: 'Night at the cabin',
+                  description: 'Dark, with one warm window',
+                  view: cover(
+                    '#1d2340',
+                    '#f3e6c4',
+                    '<g fill="#fff"><circle cx="16" cy="20" r="1"/><circle cx="38" cy="12" r="1.2"/><circle cx="70" cy="22" r="1"/><circle cx="58" cy="36" r=".8"/></g><path d="M0 90 24 48 44 74 64 52 90 90Z" fill="#111529"/><path d="M34 90V72l12-9 12 9v18Z" fill="#3a2f45"/><rect x="42" y="76" width="8" height="8" fill="#ffc966"/>',
+                  ),
+                },
+              ],
+            },
+          },
+        ],
+        [
+          {
+            tool: 'make_picture',
+            args: { prompt: 'A mountain ridge at first light, as the cover of a book', name: 'Cover' },
+          },
+        ],
+      ],
+      then: 'Here is the first draft. There is room for the title in the sky.',
+      title: 'Cover of the field journal',
+    },
+  ],
   [
     /picture of the ridge/i,
     {
@@ -100,6 +217,7 @@ const answers = [
           },
         ],
       },
+      then: 'Marked the canoe.',
     },
   ],
 ]
@@ -136,6 +254,19 @@ function texts(value, found = []) {
   return found
 }
 
+/** What it does for a message: maybe some steps, and then what it says. */
+function answerTo(asked) {
+  const short = asked.filter((text) => text.length < 200)
+  for (const [question, answer] of answers) {
+    const found = short.map((text) => question.exec(text)).find(Boolean)
+    if (!found) continue
+    if (typeof answer === 'string') return { then: answer }
+    if (typeof answer === 'function') return answer(found)
+    return answer.tool ? { ...answer, steps: [answer] } : answer
+  }
+  return { then: 'Everything in this note looks ready for Saturday.' }
+}
+
 /** In the video it thinks for a moment, and writes word by word. */
 export function startProvider(port, { slow = false } = {}) {
   const server = createServer(async (request, response) => {
@@ -156,43 +287,40 @@ export function startProvider(port, { slow = false } = {}) {
           },
         ],
       })
-    const { messages } = JSON.parse(body)
+    const { model, messages } = JSON.parse(body)
     const asked = texts(messages.findLast((message) => message.role === 'user').content)
-    const answer = answers.find(([question]) =>
-      asked.some((text) => text.length < 200 && question.test(text)),
-    )?.[1]
+    const answer = answerTo(asked)
     if (process.env.DEBUG) console.error(asked.map((text) => text.slice(0, 300)))
     response.writeHead(200, { 'Content-Type': 'text/event-stream' })
     const send = (delta, finish_reason = null) =>
       response.write(`data: ${JSON.stringify({ choices: [{ delta, finish_reason }] })}\n\n`)
-    if (slow) await sleep(1100)
     const naming = messages[0].content.startsWith('Name a chat')
-    const made = answer?.then && messages.at(-1).role === 'tool'
-    if (answer?.tool && !naming && !made) {
+    const said = messages.slice(messages.findLastIndex((message) => message.role === 'user'))
+    const made = said.filter((message) => message.tool_calls).length
+    const calls = !naming && [answer.steps?.[made] ?? []].flat()
+    if (slow) await sleep(made ? 700 : 1100)
+    if (calls.length) {
       send({
-        tool_calls: [
-          {
-            index: 0,
-            id: 'call_1',
-            type: 'function',
-            function: {
-              name: answer.tool,
-              arguments: JSON.stringify(answer.args),
-            },
-          },
-        ],
+        tool_calls: calls.map(({ tool, args }, index) => ({
+          index,
+          id: `call_${made}_${index}`,
+          type: 'function',
+          function: { name: tool, arguments: JSON.stringify(args) },
+        })),
       })
       send({}, 'tool_calls')
     } else {
-      const text =
-        (naming ? answer?.title : made ? answer.then : answer) ??
-        'Everything in this note looks ready for Saturday.'
+      const text = (naming ? answer.title : answer.then) ?? 'Saturday'
       for (const content of slow ? text.split(/(?<= )/) : [text]) {
         send({ content })
-        if (slow) await sleep(40)
+        if (slow) await sleep(text.length > 400 ? 12 : 40)
       }
       send({}, 'stop')
     }
+    const read = Math.round(body.length / 4)
+    const cost = (read * 1.5 + 4000) / 1e6 / (model === 'aurora-small' ? 12 : 1)
+    const usage = { prompt_tokens: read, completion_tokens: 400, cost }
+    response.write(`data: ${JSON.stringify({ choices: [], usage })}\n\n`)
     response.end('data: [DONE]\n\n')
   })
   return new Promise((ready) => server.listen(port, '127.0.0.1', () => ready(server)))

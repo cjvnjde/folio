@@ -6,7 +6,7 @@ const repo = join(import.meta.dirname, '../..')
 const fence = '```'
 
 /** What the owner added to the dictionary of the spell check. */
-export const words = ['Alfama', 'Dolomites', 'trailhead']
+export const words = ['Alfama', 'Dolomites', 'Moreau', 'trailhead']
 
 /** The Markdown of each note by its path. The demo on the website has them too (see web/vite.demo.ts). */
 export const notes = {
@@ -538,6 +538,59 @@ export const reading = {
 `,
   },
   'Photography/assets/Light before sunrise.pdf': { from: join(import.meta.dirname, 'art/dawn-study.pdf') },
+}
+
+const paper = (name) => `assets/${name.replaceAll(' ', '%20')}.pdf`
+
+/** A project with three papers that somebody could write a thesis with. All of them are invented. */
+export const thesis = {
+  'Thesis/🎓 Project.md': {
+    text: `## Goal
+
+A thesis of 60 pages about still water on mountain lakes, until June.
+
+## How to work
+
+- Cite only the papers in [Sources](Sources.md), with their exact words.
+- Write short sentences. Every number has its unit.
+
+## Decisions
+
+- Three lakes, because one is a small sample.
+- Measure for two weeks in January too, because nobody has.
+
+## Where we are
+
+Chapter 1 is done. Next comes chapter 2: what others found, and where they disagree.
+`,
+  },
+  'Thesis/1 Still water.md': {
+    text: `A lake mirrors the mountains only while the air above it is still. This thesis asks when that is.
+`,
+  },
+  'Thesis/2 What others found.md': {
+    text: `## When the calm ends
+
+The water of a high lake is still before sunrise and moves soon after. [Light before sunrise](${paper('Light before sunrise')}#page=1 "The lake was calmest between thirty and ten minutes before sunrise") At lakes in wide valleys, the calm lasts longer than the dawn. [Berg and Lind 2019](${paper('Berg and Lind 2019')}#page=1 "At the two low lakes, the water stayed calm until twenty minutes after sunrise")
+
+## Why it matters
+
+People who photograph lakes get up for the water, and not for the light. [Moreau 2022](${paper('Moreau 2022')}#page=1 "The reason that they named most often was the reflection, not the color of the sky")
+
+## What nobody knows yet
+
+There are no measurements in winter, and none at a large lake.
+`,
+  },
+  'Thesis/Sources.md': {
+    text: `- [Light before sunrise](${paper('Light before sunrise')})
+- [Berg and Lind 2019](${paper('Berg and Lind 2019')})
+- [Moreau 2022](${paper('Moreau 2022')})
+`,
+  },
+  'Thesis/assets/Light before sunrise.pdf': { from: join(import.meta.dirname, 'art/dawn-study.pdf') },
+  'Thesis/assets/Berg and Lind 2019.pdf': { from: join(import.meta.dirname, 'art/wind-study.pdf') },
+  'Thesis/assets/Moreau 2022.pdf': { from: join(import.meta.dirname, 'art/photographers-study.pdf') },
 }
 
 /** Scheduled tasks. Only their own pictures have them, because they show in the sidebar. */

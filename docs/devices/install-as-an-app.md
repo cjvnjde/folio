@@ -30,7 +30,7 @@ If you change the theme later, the color around the app follows after a day or s
 
 ## Notifications
 
-The app can tell you when the assistant is done. Turn on **Settings → AI → Notifications on this device**. [More about it](../ai/chat.md#close-folio-while-it-works)
+The app can tell you when the assistant is done. Turn on **Settings → AI → Notifications on this device**. [More about notifications](../ai/chat.md#get-a-notification)
 
 ## Before you go offline
 

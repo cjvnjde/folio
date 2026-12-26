@@ -15,7 +15,7 @@ Swipe right anywhere on the note to bring in the files, and left to put them awa
 
 While the keyboard is open, a row above it has headings, lists, pictures and all other blocks. Swipe it sideways for more. Its first button opens the chat.
 
-Press and hold a button in the row to **pin** it to the right end, where it stays while you swipe. This is handy for what you use often, such as the microphone. Hold it again to put it back. Three buttons fit there: one more takes the place of the oldest. Selected text has a row with its own pins, and each device keeps its own.
+Press and hold a button in the row to **pin** it to the right end, where it stays while you swipe. Hold it again to put it back. Three buttons fit there, and one more takes the place of the oldest. The microphone is a good one to pin.
 
 Press and hold a word to select it. The row then has comments, the chat and the text styles. The menu of the phone still cuts, copies and pastes.
 

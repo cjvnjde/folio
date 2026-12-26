@@ -1,9 +1,9 @@
 // What each picture of the docs shows. A picture gets the page of the app and returns
 // the area to keep, or nothing for the whole window.
 import { sleep } from './rig.mjs'
-import { reading, tasks } from './vault.mjs'
+import { reading, tasks, thesis } from './vault.mjs'
 
-const folders = ['Journal', 'Photography', 'Plans', 'Prompts', 'Templates', 'Trips']
+const folders = ['Journal', 'Photography', 'Plans', 'Prompts', 'Templates', 'Thesis', 'Trips']
 
 /** A microphone, which this window has not got. It hears something like speech: a tone that
     gets louder and softer. */
@@ -29,27 +29,33 @@ export async function open(page, path, { chat = false, tree = true, source = fal
     localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), chatMinimized: ${!chat}, chatBeside: false, left: true, source: ${source}, outline: false }))
     Object.keys(localStorage).filter((key) => /expanded|tree/i.test(key)).forEach((key) => localStorage.removeItem(key))`)
   await page.load()
+  // After a chat without a note, the sidebar still shows the chats.
+  await page.wait(`document.querySelector('[role=tab], [role=treeitem]')`)
+  if (
+    await page.js(`return document.querySelector('[role=tab][aria-selected=false]')?.textContent === 'Files'`)
+  )
+    await page.click('[role=tab]', 'Files')
   await page.wait(`document.querySelector('[role=treeitem]')`)
   await listen(page)
   await sleep(500)
+  const item = (name) => `[role=treeitem][aria-label="${name}"]`
   for (const other of folders) {
     const expanded = await page.js(
-      `return [...document.querySelectorAll('[role=treeitem]')].find((e) => e.textContent.trim() === '${other}')?.getAttribute('aria-expanded')`,
+      `return document.querySelector('${item(other)}[aria-expanded]')?.getAttribute('aria-expanded')`,
     )
-    if (expanded !== String(other === folder)) {
-      await page.click('[role=treeitem]', other)
+    // Only some of the pictures have a thesis.
+    if (expanded && expanded !== String(other === folder)) {
+      await page.click(item(other) + '[aria-expanded]')
       await sleep(250)
     }
   }
-  const opened = `document.querySelector('.cm-content') && document.querySelector('.file-title')?.textContent === '${name}'`
-  await page.js(
-    `[...document.querySelectorAll('[role=treeitem]')].find((e) => e.textContent.trim() === '${name}').scrollIntoView({ block: 'nearest' })`,
-  )
+  const opened = `document.querySelector('.cm-content') && document.querySelector('.file-title')?.textContent.endsWith('${name}')`
+  await page.js(`document.querySelector('${item(name)}').scrollIntoView({ block: 'nearest' })`)
   await sleep(200)
-  await page.click('[role=treeitem]', name)
+  await page.click(item(name))
   // The tree may still have been moving under the mouse.
   await page.wait(opened, 2500).catch(async () => {
-    await page.click('[role=treeitem]', name)
+    await page.click(item(name))
     await page.wait(opened)
   })
   await sleep(1200)
@@ -116,6 +122,27 @@ const wants = (page, change) =>
 export const chatBox = '.ai-composer [contenteditable], .ai-composer textarea'
 export const answered = (page, text) =>
   page.wait(`document.body.textContent.includes(${JSON.stringify(text)})`)
+/** Starts a chat that belongs to no note. */
+export async function ownChat(page) {
+  if (
+    await page.js(`return document.querySelector('[role=tab][aria-selected=false]')?.textContent === 'Chats'`)
+  )
+    await page.click('[role=tab]', 'Chats')
+  await page.click('[aria-label="New chat"]')
+  await page.wait(`document.querySelector(${JSON.stringify(chatBox)})`)
+  await sleep(300)
+  await page.click(chatBox)
+}
+/** Asks about the papers of the thesis. */
+async function research(page) {
+  await open(page, 'Thesis/2 What others found')
+  await ownChat(page)
+  await page.type('When is a lake calm?')
+  await page.key('Enter')
+  await answered(page, 'the first in a cold month')
+  await page.wait(`document.querySelector('.ai-markdown a.source-label')`)
+  await sleep(1500)
+}
 // A picture of one feature: the note alone, in a small window.
 const small = [1040, 680]
 const alone = { tree: false }
@@ -428,6 +455,7 @@ export const shots = {
     },
   },
   chat: {
+    size: [1200, 785],
     async take(page) {
       await open(page, 'Trips/Alpine escape', { chat: true })
       await page.click(chatBox)
@@ -444,6 +472,7 @@ export const shots = {
   },
   'pdf-chat': {
     more: reading,
+    size: [1200, 785],
     async take(page) {
       await open(page, 'Photography/Light before sunrise', { chat: true })
       await page.wait(`document.querySelector('.fr-widget canvas')`)
@@ -454,7 +483,7 @@ export const shots = {
       await page.click(chatBox)
       await page.type('What does this mean for Saturday?')
       await page.key('Enter')
-      await answered(page, 'forty minutes')
+      await answered(page, 'set up the tripod')
       await sleep(1500)
       await page.click('[aria-label="Open chat in right panel"]')
       await sleep(1500)
@@ -462,6 +491,109 @@ export const shots = {
       // Away from the message, which would show its buttons.
       await page.move(960, 560)
       await sleep(350)
+    },
+  },
+  chats: {
+    more: thesis,
+    size: [1280, 760],
+    async take(page) {
+      await open(page, 'Trips/Alpine escape', { chat: true })
+      await page.click(chatBox)
+      await page.type('Add a packing list for Saturday')
+      await page.key('Enter')
+      await answered(page, 'based on the early start')
+      for (const [question, answer] of [
+        ['Make a picture of the ridge at first light', 'Should it have a lake'],
+        ['When is a lake calm?', 'the first in a cold month'],
+      ]) {
+        await ownChat(page)
+        await page.type(question)
+        await page.key('Enter')
+        await answered(page, answer)
+      }
+      await sleep(1500)
+      await page.blur()
+      // Away from the messages, which would show their buttons.
+      await page.move(700, 640)
+      await sleep(400)
+    },
+  },
+  research: {
+    more: thesis,
+    size: [1200, 785],
+    async take(page) {
+      await research(page)
+      await page.click('[aria-label="Close sidebar"]')
+      await sleep(600)
+      await page.blur()
+      await page.hover('.ai-markdown p a.source-label', 'Light')
+      await sleep(1200)
+    },
+  },
+  'research-steps': {
+    more: thesis,
+    size: [1040, 760],
+    async take(page) {
+      await research(page)
+      await page.click('[aria-label="Close sidebar"]')
+      await sleep(600)
+      await page.click('.ai-did summary', 'Worked')
+      await sleep(400)
+      await page.click('.ai-helped summary', 'Berg')
+      await sleep(600)
+      // From its first line, below the title of the chat.
+      await page.js(`
+        const list = document.querySelector('.ai-did')
+        list.style.scrollMarginTop = '60px'
+        list.scrollIntoView()`)
+      await sleep(300)
+      await page.blur()
+      await park(page)
+    },
+  },
+  'source-in-note': {
+    more: thesis,
+    size: small,
+    async take(page) {
+      await open(page, 'Thesis/2 What others found', alone)
+      await page.blur()
+      await page.hover('.cm-content a.source-label, .cm-content .source-label', 'Berg')
+      await sleep(1400)
+    },
+  },
+  project: {
+    more: thesis,
+    size: [1200, 785],
+    async take(page) {
+      await open(page, 'Thesis/Project')
+      await page.blur()
+      await park(page)
+    },
+  },
+  question: {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Lake study')
+      await ownChat(page)
+      await page.type('Make a cover for the field journal, and let me choose the look')
+      await page.key('Enter')
+      await page.wait(`document.querySelectorAll('.ai-choice').length === 3`)
+      await page.click('[aria-label="Close sidebar"]')
+      await sleep(1500)
+      await page.blur()
+      await page.hover('.ai-choice', 'Still water')
+      await sleep(500)
+    },
+  },
+  'chat-voice': {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Alpine escape', { chat: true, tree: false })
+      await page.click(chatBox)
+      await page.type('For Saturday: ')
+      await page.click('.ai-composer button[aria-label*="ictate"]')
+      await sleep(7000)
+      await park(page)
     },
   },
   'chat-picture': {

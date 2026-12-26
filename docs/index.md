@@ -1,6 +1,6 @@
 ---
 title: Folio documentation
-description: Learn how to install Folio, write notes in it, use it on your phone and offline, and connect AI.
+description: Learn how to install Folio, write notes in it, use it on your phone and offline, and work with AI on research, papers and projects.
 sidebar:
   label: Overview
 ---
@@ -20,7 +20,11 @@ Folio is a private notebook that you run on your own computer or server. You wri
 | Bring my notes from Obsidian or another app | [Bring your notes](install/import.md) |
 | Learn the editor | [Your first note](write/first-note.md) |
 | Use it on my phone, also without a connection | [Install as an app](devices/install-as-an-app.md) and [Work offline](devices/offline.md) |
-| Ask AI about my notes | [Set up a provider](ai/set-up.md) |
+| Ask AI about my notes, and have it write | [Set up a provider](ai/set-up.md), then [see what it can do](ai/overview.md) |
+| Research a topic with sources that I can check | [Research and sources](ai/research.md) |
+| Read papers and other PDFs with AI | [Read and edit files together](ai/files.md) |
+| Work on something large, such as a thesis | [Projects](ai/projects.md) |
+| Speak instead of typing | [Dictation and voice notes](write/voice-notes.md) |
 | Let Claude Code or another agent work with my notes | [Connect an agent](agents/connect.md) |
 | Not lose anything | [Back up and restore](maintain/back-up.md) |
 

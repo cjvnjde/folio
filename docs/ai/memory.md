@@ -36,7 +36,7 @@ Some things need more than a line: how you want meeting minutes written, your pa
 - **A short line** that says what it is about, such as “How I want minutes written”. The assistant knows it in every chat.
 - **Details** below it, as long as you need. The assistant opens them only when they fit what you ask for.
 
-So a long text is no burden for all your other chats. The list of what the assistant did shows **Read memory** when it opened one.
+[The list of what the assistant did](chat.md#see-what-it-did) shows **Read memory** when it opened one.
 
 ## See and change it
 
