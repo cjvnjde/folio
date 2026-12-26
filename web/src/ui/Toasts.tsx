@@ -24,9 +24,15 @@ function show(title: string, timeout: number, button?: { name: string; action: (
   })
 }
 
-/** Shows a message, with a button that takes back what it is about. */
+/** Closes a message, unless another one is there by now. */
+const closing = (shown: number) => () => {
+  if (shown === count) manager.close(id)
+}
+
+/** Shows a message, with a button that takes back what it is about. Returns how to close it. */
 export function notify(title: string, undo?: () => void) {
   show(title, undo ? 8000 : 5000, undo && { name: 'Undo', action: undo })
+  return closing(count)
 }
 
 /** Shows a message with a button for the next step. It stays until someone uses or closes it. */
@@ -45,8 +51,7 @@ export async function notifyWhile<T>(title: string, work: Promise<T>) {
     return await work
   } finally {
     clearTimeout(slow)
-    // Another message can be there by now.
-    if (shown === count) manager.close(id)
+    closing(shown)()
   }
 }
 

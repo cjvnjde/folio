@@ -37,6 +37,8 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
       if (before === after) return
       const undo = async () => {
         last = undefined
+        // The keyboard can undo it too.
+        close()
         try {
           const undone = await editNote(id, (text) => (text === after ? before : back(after)(text)))
           others.changed(id, undone.after)
@@ -46,7 +48,7 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
         }
       }
       last = () => void undo()
-      notify(title, last)
+      const close = notify(title, last)
     } catch (error) {
       // It shows what is there now.
       others.changed(id)

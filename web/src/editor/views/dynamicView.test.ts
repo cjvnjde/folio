@@ -10,7 +10,8 @@ import type { ViewProps } from './viewActions'
 import { OtherNotes } from './views'
 import { changeSettings, type KeepSettings } from './viewSettings'
 
-vi.mock('../../ui/Toasts', () => ({ notify: vi.fn() }))
+const closeNotice = vi.hoisted(() => vi.fn())
+vi.mock('../../ui/Toasts', () => ({ notify: vi.fn(() => closeNotice) }))
 // These tests tell React when to draw.
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
@@ -111,6 +112,7 @@ const afterDrop = () => new Promise((resolve) => setTimeout(resolve, 60))
 beforeEach(() => {
   localStorage.clear()
   vi.mocked(notify).mockClear()
+  closeNotice.mockClear()
 })
 
 describe('changing values in a table', () => {
@@ -229,8 +231,11 @@ describe('changing values in a table', () => {
     await view.key('Enter', {}, view.field())
     expect(view.files.get('Trips/Paris.md')).toContain('status: ""\n')
     expect(document.activeElement).toBe(view.cell('Paris', 1))
+    expect(closeNotice).not.toHaveBeenCalled()
     await view.key('z', { metaKey: true })
     expect(view.files.get('Trips/Paris.md')).toBe(notes['Trips/Paris.md'])
+    // The message about the change says nothing true any more.
+    expect(closeNotice).toHaveBeenCalledOnce()
   })
 
   it('only shows the notes where nothing can be changed', async () => {
