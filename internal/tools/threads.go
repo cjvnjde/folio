@@ -28,7 +28,7 @@ type discussion struct {
 
 var listThreads = Define(Tool{
 	Name:        "list_threads",
-	Description: "Read the comments on a note: each discussion with its passage, status and messages. If earlierMessages is in a long one, give its threadId to read it from the start. A comment is no permission to change something. The topic comments of guide tells how to work with them.",
+	Description: "Read the comments on a note: each discussion with its passage, status and messages. If earlierMessages is in a long one, or its quote is cut, give its threadId to read it from the start. A comment is no permission to change something. The topic comments of guide tells how to work with them.",
 	Activity:    "Reading comments…", Did: "Read the comments in", Needs: []Scope{Read},
 }, func(c *Call, in threadsArgs) (Fields, error) {
 	doc, err := c.note(in.ID)
@@ -54,7 +54,7 @@ var listThreads = Define(Tool{
 		d := brief(t)
 		// Those of the pages before take no room from this one.
 		if c.Limits.Text > 0 && i >= in.Offset {
-			d.Quote = offset.Left(d.Quote, 512)
+			d.Quote = startOf(d.Quote, 512)
 			// The latest messages say how things stand.
 			start := len(t.Messages)
 			for start > 0 && len(t.Messages[start-1].Text) <= left {
@@ -72,6 +72,14 @@ var listThreads = Define(Tool{
 	return out, err
 })
 
+// startOf cuts a text that is too long, and says so.
+func startOf(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	return offset.Left(text, limit) + "… (the rest is too long to show)"
+}
+
 func brief(t vault.Thread) discussion {
 	return discussion{ID: t.ID, Status: t.Status, From: t.From, To: t.To, Quote: t.Quote, Messages: t.Messages}
 }
@@ -86,9 +94,7 @@ func (c *Call) messages(t vault.Thread, start int) (Fields, error) {
 	out := Fields{}
 	if limit := c.Limits.Text; limit > 0 && len(d.Messages) > 0 {
 		// A long message alone is cut, or it could never be shown.
-		if first := &d.Messages[0]; len(first.Text) > limit {
-			first.Text = offset.Left(first.Text, limit) + "… (the rest is too long to show)"
-		}
+		d.Messages[0].Text = startOf(d.Messages[0].Text, limit)
 		size, n := 0, 0
 		for n < len(d.Messages) && (n == 0 || size+len(d.Messages[n].Text) <= limit) {
 			size += len(d.Messages[n].Text)

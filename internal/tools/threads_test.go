@@ -41,3 +41,27 @@ func TestEveryPageOfTheCommentsHasMessages(t *testing.T) {
 		}
 	}
 }
+
+// Whoever takes a part for the whole passage replaces only that part.
+func TestALongPassageOfACommentSaysThatItIsCut(t *testing.T) {
+	quote := strings.Repeat("word ", 300)
+	doc := vault.Document{Entry: vault.Entry{ID: "main", Path: "Main.md", Kind: vault.KindNote}, Text: quote}
+	doc.Threads = []vault.Thread{{ID: "long", To: len(quote), Quote: quote}, {ID: "short", To: 4, Quote: "word"}}
+	c := &Call{Context: t.Context(), Files: oneNote{doc: doc}, Limits: Limits{Text: 1000, Brief: true}}
+	quotes := func(args string) (list []string) {
+		out, err := listThreads.Run(c, []byte(args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range out["threads"].([]discussion) {
+			list = append(list, d.Quote)
+		}
+		return list
+	}
+	if got := quotes(`{"id":"Main.md"}`); len(got[0]) > 600 || !strings.Contains(got[0], "too long to show") || got[1] != "word" {
+		t.Errorf("%q", got)
+	}
+	if got := quotes(`{"id":"Main.md","threadId":"long"}`); got[0] != quote {
+		t.Errorf("%q", got)
+	}
+}
