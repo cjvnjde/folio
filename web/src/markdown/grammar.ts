@@ -2,7 +2,7 @@ import { Language } from '@codemirror/language'
 import { commonmarkLanguage, markdown } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
 import type { Input, PartialParse } from '@lezer/common'
-import { GFM, type MarkdownConfig, type MarkdownParser } from '@lezer/markdown'
+import { GFM, type Line, type MarkdownConfig, type MarkdownParser } from '@lezer/markdown'
 import { tags } from '@lezer/highlight'
 import { blankAt } from './blank'
 import { htmlLimit } from './htmlLimit'
@@ -69,6 +69,14 @@ const extra: MarkdownConfig = {
     { name: 'HighlightMark', style: tags.processingInstruction },
   ],
   parseBlock: [
+    {
+      // "2." below a bullet starts a numbered list. The parser would take the line for more
+      // text of the bullet, because in the middle of a paragraph only "1." starts one.
+      name: 'FolioNumber',
+      endLeaf: (cx, line) =>
+        (line as Line & { depth: number }).depth < cx.depth &&
+        /^\d{1,9}[.)](?:[ \t]|$)/.test(line.text.slice(line.pos)),
+    },
     {
       name: 'FolioFrame',
       before: 'HTMLBlock',

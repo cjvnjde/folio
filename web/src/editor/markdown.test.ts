@@ -27,6 +27,21 @@ function spans(text: string) {
 }
 
 describe('live Markdown', () => {
+  it.each([
+    ['1. one\n- two\n3. three\n4. four', ['1. one', '- two', '3. three\n4. four']],
+    ['- one\n  - two\n2. three', ['- one\n  - two', '- two', '2. three']],
+    // In the middle of a paragraph it is a number like any other.
+    ['- one\n  1990. two', ['- one\n  1990. two']],
+    ['one\n1990. two', []],
+  ])('finds the lists of %j', (text, lists) => {
+    const found: string[] = []
+    markdownSupport.language.parser.parse(text).iterate({
+      enter({ name, from, to }) {
+        if (name.endsWith('List')) found.push(text.slice(from, to))
+      },
+    })
+    expect(found).toEqual(lists)
+  })
   it('keeps YAML, escapes, comments and code examples inert without losing nearby aliases or image sizes', () => {
     const text =
       '---\ntitle: [[private]]\n---\n\n\\[[escape]] `[[sample]]` %% [[comment]] %% [[Guide#Steps|read]]\n\n' +
