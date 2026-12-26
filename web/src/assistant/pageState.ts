@@ -48,6 +48,8 @@ export interface PageState {
   /** The answers whose list of what the assistant did is open. */
   unfolded: Record<string, boolean>
   loading?: boolean
+  /** Whether the server is asked for the first time which chats there are. Not set if it never was. */
+  asking?: boolean
   historyLoaded?: boolean
   historyError?: string
   /** One at a time on each note. */
@@ -65,6 +67,9 @@ export interface PageState {
   /** By thread or conversation, the last request if the note had changed too much for its edits. */
   missed: Record<string, PromptDraft | undefined>
 }
+
+/** Whether it can still turn out that there is a chat. */
+export const isUnknown = (page: PageState) => page === emptyPage || !!(page.loading || page.asking)
 
 export const emptyPage: PageState = {
   drafts: { prompt: { text: '' }, queue: [], inputs: {}, comments: [] },

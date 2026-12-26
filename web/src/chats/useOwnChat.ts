@@ -4,6 +4,8 @@ import { readStored, store } from '../lib/storage'
 /** A chat without a note: where it shows, and what the app does about it. */
 export interface OwnChat {
   id: string
+  /** Whether it was made here and has no message yet. */
+  fresh: boolean
   /** The page, and the bar above it for the name of the chat. */
   host: HTMLElement | null
   bar: HTMLElement | null
@@ -11,6 +13,8 @@ export interface OwnChat {
   /** Tells what the chat is called, or nothing before its first message. */
   onTitle: (id: string, title: string) => void
 }
+
+const newChat = 'New chat'
 
 /**
  * The chat without a note that is open on the page. The browser keeps the ID of the new
@@ -45,10 +49,12 @@ export function useOwnChat({
     if ((await openPage(id)) && id === page) focus()
   }
   const create = () => open(fresh())
+  const isFresh = !!page && readStored(newKey) === page
   const own: OwnChat | undefined =
     enabled && page
       ? {
           id: page,
+          fresh: isFresh,
           host,
           bar,
           create: () => void create(),
@@ -60,8 +66,8 @@ export function useOwnChat({
       : undefined
   return {
     own,
-    /** What the chat on the page is called. */
-    title: (named.id === page && named.title) || 'New chat',
+    /** What the chat on the page is called. Nothing until that is known. */
+    title: named.id === page ? named.title || newChat : isFresh ? newChat : '',
     open,
     create,
     setHost,

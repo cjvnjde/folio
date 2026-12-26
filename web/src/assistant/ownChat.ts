@@ -1,4 +1,5 @@
 import { titleOf } from '../chats/title'
+import type { OwnChat } from '../chats/useOwnChat'
 import { allChats, type PageState } from './pageState'
 
 /**
@@ -20,6 +21,10 @@ export const pageOf = ({
   documentId?: string
   conversationId?: string
 }) => documentId || keyOf(conversationId)
+
+/** Whether nobody has written in a chat without a note yet. Only the server knows that of most. */
+export const isNew = (page: PageState, own: OwnChat) =>
+  own.fresh || (page.asking === false && !page.historyError)
 
 /** What a chat is called: its name, or else how it starts. Nothing before the first message. */
 export function chatTitle(page: PageState) {

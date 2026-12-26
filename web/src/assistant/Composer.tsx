@@ -11,7 +11,8 @@ import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { unavailable } from './models'
-import { chatEnd, chatPending, conversation, failure, isUnread } from './pageState'
+import { isNew } from './ownChat'
+import { chatEnd, chatPending, conversation, failure, isUnknown, isUnread } from './pageState'
 import { Prompt } from './Prompt'
 import { OwnChatHeader } from './OwnChatHeader'
 import type { Surface } from './types'
@@ -220,17 +221,23 @@ export function Composer(props: Props) {
       )}
       {open && (
         <div className="ai-log" ref={log}>
-          {docked && !chat && !pending && !page.loading && !failed && !error && (
+          {docked && !chat && !pending && !failed && !error && (own?.fresh || !isUnknown(page)) && (
             <div className="ai-chat-empty">
-              <MessageCircle size={24} />
-              <strong>{own ? 'New chat' : 'Chat about this note'}</strong>
-              <p>
-                {!options.session.ai.configured
-                  ? 'Connect an AI provider to send messages.'
-                  : own
-                    ? 'The assistant can research, and read and write your notes.'
-                    : 'Ask a question or select a passage in the note.'}
-              </p>
+              {own && !isNew(page, own) ? (
+                <p role="status">{page.historyError || 'Chats need a connection'}</p>
+              ) : (
+                <>
+                  <MessageCircle size={24} />
+                  <strong>{own ? 'New chat' : 'Chat about this note'}</strong>
+                  <p>
+                    {!options.session.ai.configured
+                      ? 'Connect an AI provider to send messages.'
+                      : own
+                        ? 'The assistant can research, and read and write your notes.'
+                        : 'Ask a question or select a passage in the note.'}
+                  </p>
+                </>
+              )}
             </div>
           )}
           {version && (

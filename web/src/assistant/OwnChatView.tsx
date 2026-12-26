@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom'
 import type { OwnChat } from '../chats/useOwnChat'
 import type { Book } from './book'
 import { Composer } from './Composer'
-import { chatTitle, keyOf } from './ownChat'
+import { chatTitle, isNew, keyOf } from './ownChat'
 import type { AssistantProps, Subject } from './types'
 
 const nothing = { current: null }
@@ -37,8 +37,11 @@ export function OwnChatView({
   }, [book, key, available])
   const { host } = own
   const title = chatTitle(page)
+  const known = !!title || isNew(page, own)
   const tell = useEffectEvent(() => own.onTitle(own.id, title))
-  useEffect(() => tell(), [own.id, title])
+  useEffect(() => {
+    if (known) tell()
+  }, [own.id, title, known])
   // Who opens a chat wants to write, but a touch keyboard would cover what is there to read.
   useEffect(() => {
     if (host && !window.matchMedia('(pointer: coarse)').matches) input.current?.focus({ preventScroll: true })

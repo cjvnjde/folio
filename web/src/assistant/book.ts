@@ -182,6 +182,7 @@ export class Book {
     if (!vault.online || vault.expired || start.loading || start.pending) return
     this.history ??= new AbortController()
     const { signal } = this.history
+    if (start.asking === undefined) this.set(id, { asking: true })
     try {
       const [chats, edits] = own
         ? [[await getChat(own, signal)].filter(({ messages }) => messages.length), {}]
@@ -197,6 +198,8 @@ export class Book {
       await this.resume(id, signal)
     } catch (error) {
       if (!signal.aborted) this.set(id, { historyError: errorMessage(error) })
+    } finally {
+      if (this.get(id).asking) this.set(id, { asking: false })
     }
   }
   /** Shows an answer that goes on without this page, or why one failed. */
@@ -416,6 +419,7 @@ export class Book {
         conversationId,
         draftsLoaded: true,
         historyLoaded: true,
+        asking: false,
       })
       this.promptStates.delete(id)
       for (const name of notePrivates) this.persist(name, id, undefined)

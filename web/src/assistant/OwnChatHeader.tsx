@@ -6,7 +6,7 @@ import type { OwnChat } from '../chats/useOwnChat'
 import { ChatTitle } from './ChatTitle'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
-import { chatTitle } from './ownChat'
+import { chatTitle, isNew } from './ownChat'
 import type { Surface } from './types'
 
 interface Props extends Surface {
@@ -33,7 +33,7 @@ export function OwnChatHeader({ book, page, doc, options, own, input, onMenu }: 
           </Menu.Item>
         </ChatTitle>
       ) : (
-        <span className="ai-title">New chat</span>
+        <span className="ai-title">{isNew(page, own) && 'New chat'}</span>
       )}
       <ModelMenus {...{ book, page, doc, options, menu }} />
     </div>,

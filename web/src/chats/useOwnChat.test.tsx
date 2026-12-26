@@ -43,6 +43,16 @@ it('goes back to a new chat until something was said in it', async () => {
   expect(openPage.mock.lastCall![0]).not.toBe(first)
 })
 
+it('has no name for a chat from another device until that is known', () => {
+  const { result, show } = ownChat()
+  show({ page: 'c' })
+  expect(result.current.title).toBe('')
+  act(() => result.current.own!.onTitle('c', ''))
+  expect(result.current.title).toBe('New chat')
+  act(() => result.current.own!.onTitle('c', 'Films'))
+  expect(result.current.title).toBe('Films')
+})
+
 it('is only there on its page, and while the assistant is on', () => {
   const { result, show } = ownChat()
   expect(result.current.own).toBeUndefined()
