@@ -183,7 +183,7 @@ The prompt must be nonblank and free of NUL characters. Omit `model` or send an 
 
 `GET /models` of OpenRouter leaves out the models that only make pictures. Folio also reads `/images/models`, and offers only these as image models. A provider without that list gives no hint, so the owner may choose any of its models.
 
-Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. There is no retry or request ID deduplication. Images share the four active slots with chat. Images and emoji suggestions may each take three minutes. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
+Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. There is no retry or request ID deduplication. Images share the 16 active slots with chat. Images and emoji suggestions may each take three minutes. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
 
 #### A picture for a note
 
@@ -205,7 +205,7 @@ The provider must support `POST /images/generations` with `model` and `prompt`, 
 
 `POST /api/ai/transcripts` takes a multipart form with one `file` of at most 25 MiB, the most that OpenAI and OpenRouter accept, and returns `{"text":"…"}`. The extension says what the file is: `mp3`, `m4a`, `aac`, `wav`, `ogg`, `flac` or `webm`. The text is empty when nobody speaks.
 
-The provider must support multipart `POST /audio/transcriptions` with `model`, `response_format=json` and `file`, and answer with `text`. It gets a generic filename and no language, so it detects that by itself. Nothing is stored on the server. A file that is too large returns 413, another format or an incomplete upload 400, no voice model 503, a full queue 429 and a provider failure 502. A transcription uses one of the four active slots and may take three minutes. The body has 15 minutes to arrive, for weak connections.
+The provider must support multipart `POST /audio/transcriptions` with `model`, `response_format=json` and `file`, and answer with `text`. It gets a generic filename and no language, so it detects that by itself. Nothing is stored on the server. A file that is too large returns 413, another format or an incomplete upload 400, no voice model 503, a full queue 429 and a provider failure 502. A transcription uses one of the 16 active slots and may take three minutes. The body has 15 minutes to arrive, for weak connections.
 
 `GET /models` of OpenRouter leaves out the models for speech. Folio also reads `/audio/transcriptions/models`, and offers only these as voice models. A provider without that list gives no hint, so the owner may choose any of its models. The default for OpenRouter is `voiceModels` in [voice.go](../internal/ai/voice.go).
 

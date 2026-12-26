@@ -3,30 +3,46 @@
 // that. A scheduled task may change only the page or folder that its owner agreed
 // to: tasks.go says how.
 //
-// A request for a run goes through these files in order:
+// service.go has the Service, which all of this belongs to. A request for a run goes
+// through these files in order:
 //
 //   - runs.go starts it, streams its events and keeps them for a reconnect
 //   - journal.go saves each of its steps, so that it can go on after a restart
 //   - work.go checks the request and collects what the model may see and edit:
-//     target.go the text to change, attachments.go the other files
+//     target.go the text to change, attachments.go the other files, which
+//     sections.go cuts into parts
+//   - memory.go has what the owner wants in every chat, and what is remembered
 //   - earlier.go adds the chat before it, and compacts one that is too long
-//   - generate.go asks the model until it answers, and policy.go instructs it
+//   - generate.go asks the model until it answers, and policy.go instructs it.
 //     talk.go has what the owner adds meanwhile, asking.go asks again after an
 //     error, and room.go makes room in a long run
-//   - memory.go has what the owner wants in every chat, and what is remembered
-//   - tools.go runs the tools that it calls. They are those of internal/tools,
+//   - tools.go runs the tools that it calls. Most are those of internal/tools,
 //     which MCP clients get too
-//   - servers.go does the same for the MCP servers that the owner set up
-//   - recall.go looks up what was said in other chats
-//   - sources.go looks for the quotes of the answer in what they come from
 //   - staged.go is the vault as these tools see it, with the changes so far
 //   - changes.go keeps the changes for the browser, draft.go those of a text
-//   - history.go saves the turn, and chats.go lists the chats
+//   - activity.go lists what the assistant did, and sources.go looks for the
+//     quotes of the answer in what they come from
+//   - history.go saves the turn
 //   - saving.go makes the changes when no browser takes them
+//   - next.go starts the message that waited, or notices.go tells the owner
+//
+// Tools that only the assistant has are in files of their own: helpers.go sends out
+// other models, plan.go shows the steps of long work, recall.go looks up what was
+// said in other chats, pictures.go makes pictures, layout.go changes the size of a
+// block, and servers.go brings the tools of the MCP servers that the owner set up.
+// canvas.go shows the model what the browser drew, and references.go asks about
+// papers that a run did not see.
+//
+// A comment on a picture is image_comment.go with the marks of drawing.go, and a
+// picture that is described in the page is new_picture.go.
+//
+// Beside the runs there are the list of chats in chats.go, scheduled tasks in tasks.go
+// and task_*.go, dictation in voice.go, icons in emoji.go, pictures without a chat in
+// images.go, and the settings in models.go.
 //
 // provider*.go and completion.go speak the provider's protocol, and prices.go knows
-// what the models cost. wire.go has
-// the JSON the browser exchanges with the routes below.
+// what the models cost. wire.go has the JSON that the browser exchanges with the
+// routes below.
 package ai
 
 import "net/http"

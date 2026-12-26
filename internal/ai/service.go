@@ -29,8 +29,8 @@ type Service struct {
 	modelKey [32]byte
 	// The folder for new attachments, or empty for one beside each note.
 	attachments string
-	// How long a picture, an image comment or emoji may take. A chat run streams
-	// its answer and has its own, longer limit.
+	// How long a picture, a dictation, emoji or the name of a chat may take. A run
+	// streams its answer and has no limit.
 	requestTimeout time.Duration
 	// How long the browser may take to look at a canvas. The first time, it also
 	// loads the code for it.
