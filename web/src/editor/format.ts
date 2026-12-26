@@ -15,15 +15,15 @@ import type { SyntaxNode } from '@lezer/common'
 import type { Span } from './textChanges'
 import type { Format } from './types'
 import { mediaLine } from '../markdown/grammar'
-import { enclosing, isRaw, isTextBlock } from '../markdown/nodes'
+import { enclosing, isOwnBlock, isRaw, isTextBlock } from '../markdown/nodes'
 import { calloutTitleAt } from './callouts'
 import { pastPrefix } from './edges'
-import { titleAt } from './folds'
+import { sectionTags, titleAt } from './folds'
 import { editLink, linkActions, linkEditor, linkTools } from './linkEditor'
 import { markStart } from './listMark'
 import { keys } from '../ui/shortcuts'
 import './formatting.css'
-import { formatting, type InlineSpan } from './presentation'
+import { drawnHeader, formatting, type InlineSpan } from './presentation'
 import { treeTo } from './syntax'
 import { ownMarkup, singleChange } from './transactions'
 
@@ -66,9 +66,16 @@ export function stylePending(state: EditorState) {
   return !!state.field(pending, false)?.styles.length
 }
 
-// The block prefix of a line and the kind of block it marks: task, number,
-// bullet, or the bare marker of a heading or quote ('#', '>'), '' for text.
-function linePrefix(text: string) {
+// What marks the kind of block that a line is.
+interface Prefix {
+  // Task, number, bullet, or the bare marker of a heading or quote ('#', '>'), '' for text.
+  existing: string
+  // The marker as it is written, and where it starts in the line.
+  written: string
+  at: number
+}
+
+function linePrefix(text: string): Prefix {
   const prefix =
     /^([ \t]*)(?:#{1,6}[ \t]+|>[ \t]*(?:\[![\w-]+\][ \t]*)?|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
       text,
@@ -84,16 +91,39 @@ function linePrefix(text: string) {
         : current.startsWith('>')
           ? '>'
           : current
-  return { prefix, existing, written }
+  return { existing, written, at: prefix[1].length }
 }
 
-// The selected lines. Blank ones between others are no blocks of their own.
-function selectedLines({ doc, selection }: EditorState) {
-  const { from, to } = selection.main
-  const all: Line[] = []
-  const last = doc.lineAt(Math.max(from, to - 1)).number
-  for (let n = doc.lineAt(from).number; n <= last; n++) all.push(doc.line(n))
-  const text = all.filter((line) => /\S/.test(line.text))
+// A selected line, and the block with a syntax of its own that it is a part of.
+interface Row {
+  line: Line
+  block: SyntaxNode | null
+}
+
+const hasOwnLines = (name: string) => isOwnBlock(name) || name === 'Frontmatter' || name === 'HorizontalRule'
+
+// The selected lines that can change what they are. A marker inside code, a table or the
+// tags of a collapsible block would break them. Only a quote can hold such a block, and
+// only all of it. Blank lines between others are no blocks of their own.
+function selectedLines(state: EditorState, quotes = false) {
+  const { doc, selection } = state
+  const { from, to, empty } = selection.main
+  const first = doc.lineAt(from),
+    last = doc.lineAt(Math.max(from, to - 1))
+  const tree = treeTo(state, last.to)
+  const quotable = ({ name, from, to }: SyntaxNode) =>
+    quotes && name !== 'Frontmatter' && !sectionTags(state).has(from) && first.from <= from && to <= last.to
+  // What a caret in the hidden properties adds goes below them, see headerEdges.ts.
+  const goesBelow = ({ name }: SyntaxNode) => empty && name === 'Frontmatter' && state.facet(drawnHeader) > 0
+  const all: Row[] = []
+  for (let { number } = first; number <= last.number; number++) {
+    const line = doc.line(number)
+    const end = line.from + line.text.trimEnd().length
+    const block = enclosing(tree.resolveInner(end, -1), hasOwnLines)
+    if (!block || goesBelow(block)) all.push({ line, block: null })
+    else if (quotable(block)) all.push({ line, block })
+  }
+  const text = all.filter(({ line }) => /\S/.test(line.text))
   return { all, text: text.length ? text : all }
 }
 
@@ -104,8 +134,8 @@ const kinds = Object.entries(blocks) as [TextBlock, string][]
 // a type the text menu doesn't offer, such as a fourth level heading.
 export function currentBlock(state: EditorState): TextBlock | null {
   let found: TextBlock | null = null
-  for (const { text } of selectedLines(state).text) {
-    const { existing } = linePrefix(text)
+  for (const { line } of selectedLines(state).text) {
+    const { existing } = linePrefix(line.text)
     const kind = kinds.find(([kind, marker]) => existing === kind || existing === marker.trimEnd())?.[0]
     if (!kind || (found && kind !== found)) return null
     found = kind
@@ -116,21 +146,33 @@ export function currentBlock(state: EditorState): TextBlock | null {
 const isCalloutTitle = (state: EditorState, { to }: Line) =>
   !!state.facet(formatting) && !!calloutTitleAt(state, to)
 
+// The prefix of a line in a block with a syntax of its own: a quote around it, or nothing.
+// The spaces at its start can be part of the code.
+function ownPrefix({ doc }: EditorState, text: string, block: SyntaxNode): Prefix {
+  const [, indent, quote] = /^([ \t]*)(>[ \t]?)?/.exec(text)!
+  if (quote && enclosing(block, (name) => name === 'Blockquote'))
+    return { existing: '>', written: quote, at: indent.length }
+  const column = block.from - doc.lineAt(block.from).from
+  return { existing: '', written: '', at: Math.min(column, indent.length) }
+}
+
 function blockFormat(state: EditorState, kind: keyof typeof blocks): TransactionSpec {
-  const { all, text } = selectedLines(state)
+  const { all, text } = selectedLines(state, kind === 'quote' || kind === 'text')
   const own = new Set(text)
   const edits = []
   let toggle = kind !== 'text'
   let n = 1
   // A blank line would end a quote.
-  for (const line of kind === 'quote' ? all : text) {
-    // The title of a collapsible block or a callout is no text block of its own.
-    if (titleAt(state, line.from) || (all.length === 1 && isCalloutTitle(state, line))) continue
-    const { prefix, existing, written } = linePrefix(line.text)
-    if (own.has(line) && existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
+  for (const row of kind === 'quote' ? all : text) {
+    const { line, block } = row
+    // The title of a callout is no text block of its own.
+    if (all.length === 1 && isCalloutTitle(state, line)) continue
+    const { existing, written, at } = block ? ownPrefix(state, line.text, block) : linePrefix(line.text)
+    if (own.has(row) && existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
     const isQuote = kind === 'quote' && existing === '>'
     const insert = isQuote ? written : kind === 'number' ? `${n++}. ` : blocks[kind]
-    edits.push({ from: line.from + prefix[1].length, to: line.from + prefix[0].length, insert })
+    const from = line.from + at
+    edits.push({ from, to: from + written.length, insert })
   }
   if (toggle) for (const edit of edits) edit.insert = ''
   const changes = state.changes(edits)

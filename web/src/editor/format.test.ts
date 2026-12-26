@@ -103,6 +103,36 @@ describe('block formats over several lines', () => {
     expect(format('', 'bullet')).toBe('- ')
     expect(format('\n', 'number')).toBe('1. \n')
   })
+  it.each([
+    ['the properties', '---\ntags:\n  - a\n---\n'],
+    ['code', '```md\n- a\n\n# b\n```\n\n'],
+    ['a table', '| a |\n| - |\n| b |\n\n'],
+    ['an equation', '$$\nx\n$$\n\n'],
+    ['a rule', '---\n\n'],
+  ])('leave %s as they are', (_, block) => {
+    expect(format(`${block}one\n\ntwo`, 'h1')).toBe(`${block}# one\n\n# two`)
+    expect(format(`${block}one\n\ntwo`, 'number')).toBe(`${block}1. one\n\n2. two`)
+    expect(format(`${block}- one`, 'text')).toBe(`${block}one`)
+    expect(currentBlock(all(`${block}# one`))).toBe('h1')
+  })
+  it('do not close or open a collapsible block', () => {
+    const block = '<details><summary>Title</summary>\n\none\n\n</details>'
+    expect(format(block, 'bullet')).toBe(block.replace('one', '- one'))
+    expect(format(block, 'quote')).toMatch(/> one\n> \n<\/details>$/)
+  })
+  it('do nothing with the caret in code', () => {
+    const state = editor('```\n# a comment\n```', 6)
+    for (const kind of ['h2', 'bullet', 'quote', 'text'] as const)
+      expect(state.update(formatSelection(state, kind)).state.sliceDoc()).toBe(state.sliceDoc())
+    expect(currentBlock(state)).toBe(null)
+  })
+  it('quote code as a whole, and take it out again as it was', () => {
+    const code = 'one\n\n```py\n> a\n    - b\n```'
+    const quoted = '> one\n> \n> ```py\n> > a\n>     - b\n> ```'
+    expect(format(code, 'quote')).toBe(quoted)
+    expect(format(quoted, 'quote')).toBe(code)
+    expect(format(quoted, 'text')).toBe(code)
+  })
 })
 
 describe('a style over several blocks', () => {
