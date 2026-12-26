@@ -145,6 +145,11 @@ const uploadsOf = `SELECT r.id,o.submitted_path,json_extract(CAST(r.head AS TEXT
 // queued. Prefer that device's actual blob, not another device's attachment
 // which happened to win the spelling.
 func (w *work) addUploads(paths map[string]string) error {
+	if w.b.Op.DeviceID == "assistant" {
+		// Its answers know the names that their pictures got, and one of them must not
+		// get the picture of another.
+		return nil
+	}
 	rows, err := w.s.db.Query(uploadsOf, w.b.Op.DeviceID, w.baseCursor)
 	if err != nil {
 		return err

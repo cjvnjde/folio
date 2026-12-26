@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/tools"
 	"folio/internal/vault"
@@ -242,6 +243,10 @@ func (c *changes) move(e vault.Entry, to string) error {
 		// Make it at its new place instead, after the folders for it.
 		c.steps = append(slices.DeleteFunc(c.steps, func(s *step) bool { return s == made }), made)
 		made.Path = to
+		if d := c.drafts[e.ID]; d != nil && e.Kind == vault.KindNote {
+			d.Text = links.NewIndex(c.paths()).Relocate(d.Text, e.Path, to)
+			d.Size = int64(len(d.Text))
+		}
 	} else {
 		action := c.target(ChangeKindMove, e)
 		action.To = to
@@ -427,7 +432,7 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 			continue
 		}
 		entry := d.Entry
-		if saved, ok := c.docs.Lookup(id); ok {
+		if saved, ok := c.docs.Lookup(id); ok && c.moved {
 			entry.Path = saved.Path // it moves later
 		}
 		actions = append(actions, step{VaultAction{Kind: ChangeKindEdit, Path: entry.Path, Entry: &entry, Edits: d.proposed()}, id})

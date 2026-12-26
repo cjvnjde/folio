@@ -88,6 +88,9 @@ func (s *Service) keep(w *work, task string, now time.Time) (pages []string, err
 		made++
 		op.OpID = fmt.Sprintf("%s-%d", w.ID, made)
 		op.DeviceID, op.DeviceSequence, op.EditedAt = "task-"+task, now.UnixMicro()+int64(made), s.tasks.now().UTC()
+		if op.Kind == vault.OpKindEdit {
+			op.EditedAt = now.UTC() // What the owner wrote since the run began is newer.
+		}
 		op.Source = vault.SourceTask
 		_, err := s.tasks.apply(op)
 		if err == nil {
@@ -139,7 +142,7 @@ func (s *Service) keep(w *work, task string, now time.Time) (pages []string, err
 		if !ok || e.Deleted || !w.target.holds(e.Path) {
 			return pages, fmt.Errorf("%s was moved or deleted during the run.", d.Path)
 		}
-		op := vault.Operation{Kind: vault.OpKindEdit, EntityID: d.ID, Path: e.Path, Text: d.Text, BaseRevision: d.Revision, BaseText: &d.saved}
+		op := vault.Operation{Kind: vault.OpKindEdit, EntityID: d.ID, Path: d.Path, Text: d.Text, BaseRevision: d.Revision, BaseText: &d.saved}
 		op.RestrictedFolder = folder
 		if err := apply(op); err != nil {
 			return pages, err

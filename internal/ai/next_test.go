@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -180,6 +181,45 @@ func TestWhatWaitsGoesOutAfterARestart(t *testing.T) {
 	let <- "Second answer"
 	_, mux = restarted(t, s, store)
 	eventually(t, "it did not go out", func() bool { return len(turnsOf(t, mux)) == 4 })
+}
+
+// The message builds on changes that could not be made, or that the owner didn't want.
+func TestWhatWaitsStaysWithoutTheChangesBeforeIt(t *testing.T) {
+	for name, end := range map[string]func(t *testing.T, s *Service, store *vault.Store, mux http.Handler) *Service{
+		"after a restart": func(t *testing.T, s *Service, store *vault.Store, _ http.Handler) *Service {
+			changedByOwner(t, store, vault.Operation{Kind: "trash", EntityID: "main"})
+			next, _ := restarted(t, s, store)
+			return next
+		},
+		"after Stop": func(t *testing.T, s *Service, _ *vault.Store, mux http.Handler) *Service {
+			call(t, mux, "DELETE", "/api/ai/runs/first", nil, 204)
+			return s
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked atomic.Int32
+			on := make(chan struct{})
+			change := script(`patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}],"finalReply":"Done."}`)
+			s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+				asked.Add(1)
+				<-on
+				change(w, r, in)
+			})
+			call(t, mux, "POST", "/api/ai/runs", firstMessage(), 200)
+			call(t, mux, "PUT", "/api/ai/runs/first/next", second(), 204)
+			close(on)
+			followed(t, mux, "first")
+			before := asked.Load()
+			s = end(t, s, store, mux)
+			if s.hasNext("first") {
+				t.Error("it still waits on the server")
+			}
+			s.Close() // waits for all that goes on
+			if asked.Load() != before || outcomes(t, s, "first") != OutcomeSkipped {
+				t.Errorf("%s, and it went out", outcomes(t, s, "first"))
+			}
+		})
+	}
 }
 
 func TestAMessageWaitsOnlyAsAWholeOne(t *testing.T) {

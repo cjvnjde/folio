@@ -104,6 +104,20 @@ func (s *Service) passOn(r *run, id string, followed bool) bool {
 	return ok && s.startNext(q)
 }
 
+// wentOn tells whether a chat has another message after this one already, because a
+// browser sent it.
+func (s *Service) wentOn(job *work) bool {
+	if !job.inChat() {
+		return false
+	}
+	if errors.Is(s.free(job.ConversationID), errMeanwhile) {
+		return true
+	}
+	var later bool
+	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM ai_turns WHERE conversation_id=?1 AND seq>(SELECT seq FROM ai_turns WHERE request_id=?2))`, job.ConversationID, job.ID).Scan(&later)
+	return err == nil && later
+}
+
 func (s *Service) hasNext(id string) bool {
 	var there int
 	return s.db.QueryRow(`SELECT 1 FROM ai_next WHERE run=?`, id).Scan(&there) == nil

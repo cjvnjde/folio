@@ -219,13 +219,18 @@ func (s *Service) window(ctx context.Context, model string) int {
 func (s *Service) offered(ctx context.Context, model string) (AvailableModel, bool) {
 	s.mu.Lock()
 	m, known := s.catalog[model]
-	old := time.Since(s.listed) > marketAge
+	old := time.Since(s.listed) > marketAge && time.Since(s.asked) > time.Hour
 	s.mu.Unlock()
 	if known || !old {
 		return m, known
 	}
-	// The answer also comes without it.
+	// The answer also comes without it, and a long one does not wait for it in each step.
 	catalog, err := s.provider.listModels(ctx)
+	if ctx.Err() == nil {
+		s.mu.Lock()
+		s.asked = time.Now()
+		s.mu.Unlock()
+	}
 	if err != nil {
 		return AvailableModel{}, false
 	}

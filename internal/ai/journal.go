@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -151,7 +152,11 @@ func (j *journal) done(at int, r result) {
 		r.Canvases = j.canvases
 	}
 	j.canvases, j.earlier = nil, nil
-	j.step.Calls = append(j.step.Calls[:at], r)
+	if at < len(j.step.Calls) {
+		j.step.Calls[at] = r // The results after it are of calls that are not made again.
+	} else {
+		j.step.Calls = append(j.step.Calls, r)
+	}
 }
 
 func (j *journal) write() error {
@@ -298,18 +303,37 @@ func (s *Service) Resume() error {
 	rows.Close()
 	for _, a := range list {
 		if a.number >= maxAttempts {
-			s.fail(a.id, errCrashed)
+			s.giveUp(a.id, a.request, errCrashed)
 			continue
 		}
 		if _, err := s.db.Exec(`UPDATE ai_runs SET attempts=attempts+1 WHERE request_id=?`, a.id); err != nil {
 			return err
 		}
 		if err := s.again(a.id, []byte(a.request)); err != nil {
-			s.fail(a.id, err)
+			s.giveUp(a.id, a.request, err)
 		}
 	}
 	s.greet()
 	return s.passLeft()
+}
+
+// giveUp ends a run that can't go on after a restart. The owner hears of it as of any
+// other that failed.
+func (s *Service) giveUp(id, request string, reason error) {
+	s.fail(id, reason)
+	var q RunRequest
+	if err := json.Unmarshal([]byte(request), &q); err != nil {
+		log.Printf("ai run: %v", err)
+		return
+	}
+	if q.inChat() {
+		q.ConversationID = cmp.Or(q.ConversationID, id)
+	}
+	job := &work{RunRequest: q}
+	if e, ok := s.docs.Lookup(q.DocumentID); ok {
+		job.in.Document = e.Path
+	}
+	s.workers.Go(func() { s.tell(context.Background(), &run{}, 1, s.answerNotice(job, RunEvent{Error: reason.Error()})) })
 }
 
 func (s *Service) again(id string, body []byte) error {

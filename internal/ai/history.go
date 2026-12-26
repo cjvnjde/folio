@@ -179,7 +179,7 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 			return errHistory
 		}
 	}
-	if left := w.unsavedOf(final); !left.empty() {
+	if left := w.unsavedOf(started, final); !left.empty() {
 		w.leaves = true
 		data, err := json.Marshal(left)
 		if err != nil {

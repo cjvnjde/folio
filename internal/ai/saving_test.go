@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -195,5 +196,91 @@ func TestACanvasIsSavedWithoutABrowser(t *testing.T) {
 	e, ok := s.at(final.Actions[0].Path)
 	if data, err := s.contentOf(e); !ok || err != nil || !strings.Contains(string(data), "excalidraw") {
 		t.Fatal(string(data), err)
+	}
+}
+
+// changedByOwner is an edit from another device while the assistant works.
+func changedByOwner(t *testing.T, store *vault.Store, op vault.Operation) {
+	t.Helper()
+	op.OpID, op.DeviceID, op.DeviceSequence, op.BaseRevision, op.EditedAt = "owner-"+string(op.Kind), "phone", 10, 1, time.Now()
+	if _, err := store.Apply(op); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheOwnersNewerWordsStay(t *testing.T) {
+	_, store, mux := fixture(t, script(`patch_note {"id":"Plan.md","edits":[{"expectedText":"one","replacement":"three"},{"expectedText":"four","replacement":"five"}]}`))
+	addNotes(t, store, map[string]string{"Plan.md": "one two\n\nfour"})
+	doc := read(t, store, "Plan.md")
+	runEvents(t, mux, snapshot("late", "one two"))
+	changedByOwner(t, store, vault.Operation{Kind: "edit", EntityID: doc.ID, BaseText: &doc.Text, Text: "One, as I checked, two\n\nfour"})
+	call(t, mux, "POST", "/api/ai/runs/late/changes", ChangesClaim{}, 200)
+	if got := read(t, store, "Plan.md").Text; got != "One, as I checked, two\n\nfive" {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestLinksOfANoteThatMoved(t *testing.T) {
+	for name, one := range map[string]struct {
+		steps []string
+		move  bool
+		path  string
+	}{
+		"by the owner":             {[]string{`attach_file {"id":"Main.md","fileId":"assets/map.csv"}`}, true, "Deep/er/Main.md"},
+		"by the assistant, if new": {[]string{`create_note {"path":"Trips.md","text":"[map](assets/map.csv)"}`, `move_entry {"id":"Trips.md","path":"Deep/Trips.md"}`}, false, "Deep/Trips.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, store, mux := fixture(t, script(one.steps...))
+			addAsset(t, store, "map", "assets/map.csv", []byte("a,b\n1,2\n"))
+			if _, final := runEvents(t, mux, snapshot("moved", "one two")); final.Error != "" {
+				t.Fatal(final.Error)
+			}
+			if one.move {
+				changedByOwner(t, store, vault.Operation{Kind: "move", EntityID: "main", Path: one.path})
+			}
+			call(t, mux, "POST", "/api/ai/runs/moved/changes", ChangesClaim{}, 200)
+			if doc := read(t, store, one.path); len(store.Links(doc.ID).Outbound) != 1 {
+				t.Errorf("the link leads nowhere: %q", doc.Text)
+			}
+		})
+	}
+}
+
+// brokenVault can't write.
+type brokenVault struct {
+	keeper
+	apply func() error
+}
+
+func (b brokenVault) Apply(vault.Operation) (vault.Receipt, error) { return vault.Receipt{}, b.apply() }
+
+func TestChangesWaitUntilTheyCanBeWritten(t *testing.T) {
+	s, store, mux := fixture(t, script(`patch_note {"id":"Other.md","edits":[{"expectedText":"not","replacement":"never"}]}`))
+	s.vault = brokenVault{s.vault, func() error { return errors.New("no space left on device") }}
+	runEvents(t, mux, snapshot("full", "one two"))
+	var saved ChangesSaved
+	decode(t, call(t, mux, "POST", "/api/ai/runs/full/changes", ChangesClaim{}, 200), &saved)
+	if saved.Outcome != outcomePending || !strings.Contains(saved.Error, "Other.md could not be saved") {
+		t.Errorf("%+v", saved)
+	}
+	restarted(t, s, store)
+	if got := read(t, store, "Other.md").Text; got != "never attached" || outcomes(t, s, "full") != OutcomeApplied {
+		t.Errorf("%s: %q", outcomes(t, s, "full"), got)
+	}
+}
+
+// A mistake in the changes of one answer must not keep the owner from their notes.
+func TestFolioStartsWithChangesThatCannotBeSaved(t *testing.T) {
+	s, store, mux := fixture(t, script(`patch_note {"id":"Other.md","edits":[{"expectedText":"not","replacement":"never"}]}`))
+	runEvents(t, mux, snapshot("bad", "one two"))
+	s.Close()
+	next, err := New(settingsFor(s.Config().Endpoint), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(next.Close)
+	next.vault = brokenVault{next.vault, func() error { panic("a mistake") }}
+	if err := next.Resume(); err != nil || panics.Swap(0) != 1 {
+		t.Errorf("Folio does not start: %v", err)
 	}
 }

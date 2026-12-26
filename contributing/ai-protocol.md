@@ -13,9 +13,9 @@ A finished run leaves its changes in the table `ai_unsaved`, in the same transac
 | Who | When | How |
 | --- | --- | --- |
 | The browser | It shows the note, and takes the changes with [`POST /api/ai/runs/{id}/changes`](api.md) | In the editor, through the ordinary save path. The owner sees them at once and can undo them. |
-| The server | The browser says that it left the note, none takes them within 15 seconds, or the server starts and finds them | As operations with the source `assistant`, in [ai/saving.go](../internal/ai/saving.go). They merge with what was written meanwhile, like the changes of a browser that was offline. |
+| The server | The browser says that it left the note, none takes them within 15 seconds, or the server starts and finds them | As operations with the source `assistant`, in [ai/saving.go](../internal/ai/saving.go). They merge with what was written meanwhile, like the changes of a browser that was offline. An edit has the time when the run began, so where the owner changed the same words after that, theirs stay. |
 
-Whoever takes them first has them. A browser gives a name of its own when it takes them, so it can ask again after a lost answer. The server checks what the browser checks: a file that moved, changed or went away since the run saw it is not touched, and the outcome says so. Each operation has an ID that comes from the run, so that repeating it after a crash saves nothing twice.
+Whoever takes them first has them. A browser gives a name of its own when it takes them, so it can ask again after a lost answer. The server checks what the browser checks: a file that moved, changed or went away since the run saw it is not touched, and the outcome says so. Each operation has an ID that comes from the run, so that repeating it after a crash saves nothing twice. When the disk refuses a change, everything stays in the table until the next start.
 
 **Only the browser** knows the size of blocks and can draw on a picture, so such a change is skipped when the note was left.
 
@@ -291,7 +291,8 @@ This is on purpose not a workflow engine such as Temporal: that needs a server a
 When a run ends, or waits for the owner, a notification goes to the devices that want them. [ai/notices.go](../internal/ai/notices.go) decides and writes it, and [server/push.go](../internal/server/push.go) sends it as [Web Push](https://web.dev/articles/push-notifications-overview).
 
 - **Only when nobody sees it.** A page that shows the end of a run, or a question, sends `PUT /api/ai/runs/{id}/seen` at once if it is visible and somebody touched it in the last two minutes: [ownerIsHere.ts](../web/src/lib/ownerIsHere.ts). The server waits five seconds for that.
-- **One for all.** While a [message waits](#messages-that-wait), nothing is sent. The notification comes after the last answer. In the browser, a newer one takes the place of the last one for the same chat.
+- **One for all.** While a [message waits](#messages-that-wait), nothing is sent. The notification comes after the last answer, also when a browser sent the message. In the browser, a newer one takes the place of the last one for the same chat.
+- **What went wrong** is in it too: a run that can't go on after a restart, or changes that could not be saved.
 - **None** after **Stop**, and none for scheduled tasks.
 - **The address** is `/n/{id}#chat-{conversation}`, `/n/{id}#comment-{thread}` or `/chat/{id}`. When Folio is open, [notifications.js](../web/public/notifications.js) sends it to that page instead of loading it again, because that could lose what is being written.
 - **Devices** belong to a session, so none gets anything after its sign-out. The server also forgets a device when its push service answers 404 or 410.
@@ -391,7 +392,7 @@ A plain reply is Markdown, never an edit. Discussion and document contents are u
 {"id":"Welcome.md","edits":[{"expectedText":"hello","replacement":"Hello"}],"finalReply":"Capitalized the greeting."}
 ```
 
-The edits of a call are made together or not at all. Each needs an exact excerpt that is there once, or `from` for the first place at or after an offset. In a selection, text outside of it can't be changed. `finalReply` belongs to the last change: it is the answer to the owner, shortened to 4,096 bytes, and ends the turn. Without it the provider gets the results and is asked again.
+The edits of a call are made together or not at all. Each needs an exact excerpt that is there once, or `from` for the first place at or after an offset. In a selection, text outside of it can't be changed. `finalReply` belongs to the last change: it is the answer to the owner, shortened to 4,096 bytes, and ends the turn. Without it the provider gets the results and is asked again. The same happens while a step of [the plan](#the-plan) is still open: the change is made, and the result tells the model with `openStep` that its answer was not sent. That step is often the report that the owner asked for.
 
 ### Tools
 
@@ -413,7 +414,7 @@ How to find, read and judge papers, and how to check a draft claim by claim agai
 
 ### The plan
 
-`update_plan` in [plan.go](../internal/ai/plan.go) shows the owner the steps of long work. The model sends the whole list each time. The names are those of coding agents, which many models were trained with. The plan is the first entry of `activity`, with `steps`, and a newer one takes its place, so it is there again after a restart and in every browser. The answer completes the step in progress. Only a chat has a plan: nobody watches a scheduled task, and a comment has no room.
+`update_plan` in [plan.go](../internal/ai/plan.go) shows the owner the steps of long work. The model sends the whole list each time. The names are those of coding agents, which many models were trained with. The plan is the first entry of `activity`, with `steps`, and a newer one takes its place, so it is there again after a restart and in every browser. The answer completes the step in progress, and a `finalReply` ends the turn only when no other step is open. Only a chat has a plan: nobody watches a scheduled task, and a comment has no room.
 
 ### Papers
 

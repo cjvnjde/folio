@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -31,6 +32,30 @@ func TestThePlanOfLongWork(t *testing.T) {
 	restarted(t, s, store)
 	if got := messagesOf(t, mux)[1].Activity; !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestAnAnswerWithAChangeDoesNotCutThePlanShort(t *testing.T) {
+	plan := func(create, report string) string {
+		return fmt.Sprintf(`update_plan {"plan":[{"step":"Create","status":%q},{"step":"Report","status":%q}]}`, create, report)
+	}
+	const first, second = `create_note {"path":"A.md","text":"New","finalReply":"Created."}`, `create_note {"path":"B.md","text":"New","finalReply":"Created."}`
+	for name, one := range map[string]struct {
+		steps []string
+		reply string
+	}{
+		"a step is left":            {[]string{plan("in_progress", "pending"), first}, "Done."},
+		"the change is the last":    {[]string{plan("completed", "in_progress"), first}, "Created."},
+		"everything was done":       {[]string{plan("completed", "completed"), first}, "Created."},
+		"without a plan":            {[]string{first}, "Created."},
+		"it goes on after a change": {[]string{plan("in_progress", "pending"), first, plan("completed", "in_progress"), second}, "Created."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, mux := fixture(t, script(one.steps...))
+			if _, done := runEvents(t, mux, snapshot("a", "one two")); done.Error != "" || done.Reply != one.reply {
+				t.Errorf("%+v", done)
+			}
+		})
 	}
 }
 

@@ -62,6 +62,44 @@ func (w *work) showPlan(plan Activity) {
 	}
 }
 
+// openStep is the first step of the plan that is left after an answer now, which completes
+// the one in progress. The plan can come beside the call, before or after it.
+func (w *work) openStep(calls []toolCall) string {
+	var steps []PlanStep
+	if len(w.activity) > 0 && w.activity[0].Kind == ActivityKindPlan {
+		steps = w.activity[0].Steps
+	}
+	for _, call := range calls {
+		if call.Function.Name == updatePlan.Name {
+			if plan := planOf(call.Function.Arguments); len(plan.Steps) > 0 {
+				steps = plan.Steps
+			}
+		}
+	}
+	for _, one := range steps {
+		if one.Status == StepStatusOpen {
+			return one.Text
+		}
+	}
+	return ""
+}
+
+// goesWith lets the work go on when the answer came along with a change, but the plan has
+// more to do. That is often the report that the owner asked for.
+func (w *work) goesWith(calls []toolCall, r result) result {
+	if r.Reply == "" || r.Failed {
+		return r
+	}
+	if step := w.openStep(calls); step != "" {
+		r.Reply = ""
+		r.Content = withField(r.Content, "openStep", map[string]string{
+			"step":    step,
+			"message": "The change is made, but your finalReply was not sent, because this step of your plan is open. Do it, or take it out of the plan. Then answer.",
+		})
+	}
+	return r
+}
+
 // answeredPlan completes the step that ended with the answer.
 func (w *work) answeredPlan() {
 	if len(w.activity) == 0 || w.activity[0].Kind != ActivityKindPlan {

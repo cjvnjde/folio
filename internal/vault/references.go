@@ -106,7 +106,10 @@ func (c *referenceCheck) scanChats() error {
 	if err != nil || !chats {
 		return err
 	}
-	rows, err := c.db.Query(`SELECT document_id,prompt,reply FROM ai_turns`)
+	// The answers that are still being written, and what they leave to be saved, name
+	// their pictures too.
+	rows, err := c.db.Query(`SELECT document_id,prompt,reply FROM ai_turns
+		UNION ALL SELECT '',step,'' FROM ai_steps UNION ALL SELECT '',changes,'' FROM ai_unsaved`)
 	if err != nil {
 		return err
 	}

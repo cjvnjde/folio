@@ -61,6 +61,7 @@ type Service struct {
 	config  Config
 	catalog map[string]AvailableModel  // the models of the provider, by ID
 	listed  time.Time                  // when it told them
+	asked   time.Time                  // when an answer last asked for them
 	abouts  map[string]mcpclient.About // what the MCP servers said about themselves
 	greeted time.Time                  // when they were last asked for that
 	runs    map[string]*run

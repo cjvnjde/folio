@@ -30,13 +30,16 @@ const (
 func (s *Service) OnNotice(send func(context.Context, Notice)) { s.send = send }
 
 // tell sends a notice about a run, unless the owner sees it in a page: that tells so
-// within a moment. The number is that of the event that the notice is about.
-func (s *Service) tell(r *run, number int, n Notice) {
+// within a moment. The number is that of the event that the notice is about, and the
+// context ends when there is nothing to tell any more.
+func (s *Service) tell(ctx context.Context, r *run, number int, n Notice) {
 	if s.send == nil {
 		return
 	}
 	select {
 	case <-s.closing:
+		return
+	case <-ctx.Done():
 		return
 	case <-time.After(s.seenTimeout):
 	}
@@ -46,7 +49,7 @@ func (s *Service) tell(r *run, number int, n Notice) {
 	if seen {
 		return
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
 		select {

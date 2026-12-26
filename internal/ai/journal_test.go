@@ -2,13 +2,16 @@ package ai
 
 import (
 	"encoding/json/v2"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -21,7 +24,7 @@ func restarted(t *testing.T, s *Service, store *vault.Store) (*Service, http.Han
 		t.Fatal(err)
 	}
 	t.Cleanup(next.Close)
-	next.servers, next.pause, next.warm = s.servers, s.pause, s.warm
+	next.servers, next.web, next.pause, next.warm = s.servers, s.web, s.pause, s.warm
 	if err := next.Resume(); err != nil {
 		t.Fatal(err)
 	}
@@ -188,6 +191,51 @@ func TestACallToAServerIsMadeOnce(t *testing.T) {
 	final := followed(t, fresh, "once")
 	if _, after := tr.seen(); after != before || len(final.Activity) != 1 || final.Activity[0].Server.Status != CallStatusDone || final.Reply != "Two issues." {
 		t.Fatalf("%s, then %s: %+v", before, after, final)
+	}
+}
+
+// Nor is any other call of the same step, not even after another restart. A search
+// costs money, and could find something else now.
+func TestAStepWithSeveralCallsIsDoneOnce(t *testing.T) {
+	var asked, searched atomic.Int32
+	waiting := make(chan struct{}, 1)
+	search := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		searched.Add(1)
+		io.WriteString(w, `{"results":[{"title":"Ten slow films","url":"https://films.example/slow","content":"Slow."}]}`)
+	}))
+	defer search.Close()
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if asked.Add(1) == 1 {
+			var calls []toolCall
+			for i, one := range [][2]string{{"web_search", `{"query":"a"}`}, {"Tracker__close_issue", `{}`}, {"web_search", `{"query":"b"}`}, {"Tracker__close_issue", `{"n":2}`}} {
+				call := toolCall{ID: string(rune('a' + i)), Type: "function"}
+				call.Function.Name, call.Function.Arguments = one[0], one[1]
+				calls = append(calls, call)
+			}
+			sendCalls(w, calls)
+			return
+		}
+		if asked.Load() <= 3 {
+			waiting <- struct{}{}
+			<-r.Context().Done()
+			return
+		}
+		sendChunks(w, "Done.")
+	})
+	s.web = tools.NewWebAccess(tools.WebConfig{SearchURL: search.URL})
+	tr := withTracker(t, s)
+	call(t, mux, "POST", "/api/ai/runs", mentioning("several", "Tracker"), 200)
+	<-waiting
+	_, before := tr.seen()
+	next, _ := restarted(t, s, store)
+	<-waiting
+	_, fresh := restarted(t, next, store)
+	final := followed(t, fresh, "several")
+	if _, after := tr.seen(); after != before || strings.Count(before, "\n") != 1 || searched.Load() != 2 {
+		t.Errorf("called %q, then %q, and searched %d times", before, after, searched.Load())
+	}
+	if final.Reply != "Done." || len(final.Activity) != 4 {
+		t.Errorf("%+v", final)
 	}
 }
 

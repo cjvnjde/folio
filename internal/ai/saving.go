@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"folio/internal/offset"
@@ -53,6 +54,8 @@ type change struct {
 	// Anchored tells that a discussion is new or on another passage. Its place is
 	// then one in BaseText.
 	Anchored bool `json:"anchored,omitzero"`
+	// At is when the run began. What the owner wrote after that is newer than its edits.
+	At time.Time `json:"at,omitzero"`
 }
 
 // The last change of a reply to a comment: what the assistant says there. Its
@@ -71,7 +74,7 @@ type unsaved struct {
 func (u unsaved) empty() bool { return len(u.Changes) == 0 && !u.Sizes && !u.Drawing }
 
 // unsavedOf lists what a run changed, in the order in which it has to be saved.
-func (w *work) unsavedOf(final RunEvent) unsaved {
+func (w *work) unsavedOf(started time.Time, final RunEvent) unsaved {
 	edits, steps := w.todo()
 	u := unsaved{Sizes: len(w.sizes) > 0, Drawing: w.drawing != nil}
 	if len(edits) > 0 && !u.Sizes && !u.Drawing {
@@ -99,6 +102,9 @@ func (w *work) unsavedOf(final RunEvent) unsaved {
 		u.Changes = append(u.Changes, change{Kind: changeKindReply, Op: vault.Operation{
 			Kind: vault.OpKindThread, EntityID: w.DocumentID, Thread: &vault.Thread{ID: w.ThreadID, Messages: []vault.Message{said}},
 		}})
+	}
+	for i := range u.Changes {
+		u.Changes[i].At = started.UTC()
 	}
 	return u
 }
@@ -162,24 +168,27 @@ func (w *work) changeOf(s step) change {
 }
 
 // settle has the changes of a run saved when it is over. The browsers that
-// follow it get a moment to take them. It is false when something went wrong that the
-// owner should see before the next message goes out.
-func (s *Service) settle(r *run, id string, followed bool) bool {
+// follow it get a moment to take them. It returns what went wrong, which the owner
+// should see before the next message goes out.
+func (s *Service) settle(r *run, id string, followed bool) string {
 	if followed {
 		select {
 		case <-r.settled:
-			return true
+			return ""
 		case <-s.closing:
-			return true // They are saved when the server starts again.
+			return "" // They are saved when the server starts again.
 		case <-time.After(s.takeTimeout):
 		}
 	}
 	saved, err := s.saveChanges(id)
 	if err != nil {
 		log.Printf("ai run: %v", err)
+		saved.Error = "The changes could not be saved."
+	} else if saved.Error != "" {
+		saved.Error = strings.TrimSpace(unmade[saved.Outcome] + " " + saved.Error)
 	}
 	s.close(r)
-	return err == nil && saved.Error == ""
+	return saved.Error
 }
 
 // close tells those who wait for it that the changes of a run are taken or saved.
@@ -217,8 +226,13 @@ func (s *Service) saveLeft() error {
 	}
 	rows.Close()
 	for _, id := range ids {
-		if _, err := s.saveChanges(id); err != nil {
-			return err
+		// Whatever is wrong with them must not keep Folio from starting.
+		saved, err := s.saveChanges(id)
+		if err != nil {
+			log.Printf("ai run: %v", err)
+		}
+		if err != nil || saved.Error != "" {
+			s.takeNext(nil, id) // The owner looks at it first.
 		}
 	}
 	return nil
@@ -324,6 +338,9 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 	if failure != nil {
 		saved.Error = failure.Error()
 	}
+	if _, ok := errors.AsType[errUnwritable](failure); ok {
+		return saved, nil // They wait for the next start.
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return saved, err
@@ -336,6 +353,14 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 		return saved, err
 	}
 	return saved, tx.Commit()
+}
+
+// errUnwritable tells that a change is fine, but could not be written, for example
+// because the disk is full.
+type errUnwritable struct{ path string }
+
+func (e errUnwritable) Error() string {
+	return e.path + " could not be saved. Folio tries it again when it starts."
 }
 
 // makeChanges checks all changes against what the run saw, and then makes them
@@ -363,6 +388,9 @@ func (s *Service) makeChanges(id string, u unsaved) (Outcome, error) {
 	}
 	for i, c := range list {
 		if err := s.saveChange(id, i, c); err != nil {
+			if _, ok := errors.AsType[errUnwritable](err); ok {
+				return outcomePending, err
+			}
 			failure = err
 			break
 		}
@@ -441,6 +469,9 @@ func (s *Service) saveChange(run string, number int, c change) error {
 	}
 	now := time.Now().UTC()
 	op.DeviceID, op.DeviceSequence, op.EditedAt, op.Source = "assistant", now.UnixMicro(), now, vault.SourceAssistant
+	if op.BaseRevision > 0 && !c.At.IsZero() {
+		op.EditedAt = c.At // The changes of an answer never win because it came late.
+	}
 
 	current, there := s.docs.Lookup(op.EntityID)
 	if !there && op.Kind != vault.OpKindCreate && !(op.Kind == vault.OpKindAsset && c.Kind != ChangeKindEditFile && c.Kind != ChangeKindEditCanvas) {
@@ -460,6 +491,9 @@ func (s *Service) saveChange(run string, number int, c change) error {
 		}
 	case vault.OpKindEdit:
 		op.Path, op.OwnBase = current.Path, true
+		if c.Seen != nil {
+			op.Path = c.Seen.Path // Its links start there.
+		}
 	case vault.OpKindMove, vault.OpKindTrash:
 		op.BaseRevision = current.Revision
 	case vault.OpKindRestore:
@@ -494,7 +528,7 @@ func (s *Service) saveChange(run string, number int, c change) error {
 		return fmt.Errorf("%s could not be saved. Something else is there, or changed at the same time.", c.Path)
 	}
 	log.Printf("ai run: %v", err)
-	return fmt.Errorf("%s could not be saved.", c.Path)
+	return errUnwritable{c.Path}
 }
 
 // addPicture saves a picture as a new attachment. When that worked but the server

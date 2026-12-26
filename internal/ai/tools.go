@@ -26,7 +26,7 @@ var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock
 
 // The arguments that only the assistant's tools have.
 var finalReply = map[string]*jsonschema.Schema{
-	"finalReply": {Type: "string", Description: "Only with your last change: your short answer to the owner in Markdown. It ends your turn, so leave it out while something is left to do."},
+	"finalReply": {Type: "string", Description: "Only with your last change: your short answer to the owner in Markdown. It ends your turn, so leave it out while something is left to do, or when the owner wants to read more in the chat than what you changed."},
 }
 
 // What a run may use, in bytes unless it says otherwise.
@@ -268,7 +268,7 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 			if w.callsLeft <= 2 {
 				r = lastStep(r)
 			} else {
-				r = w.askAbout(call, r)
+				r = w.goesWith(answer.ToolCalls, w.askAbout(call, r))
 			}
 		} else if _, goesOn = w.goesOn(call, r); !goesOn {
 			w.callsLeft = min(w.callsLeft, 2)

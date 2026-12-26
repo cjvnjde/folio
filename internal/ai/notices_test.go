@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"folio/internal/vault"
 )
 
 // noticed collects the notices of a service. Nobody has to wait for a page.
@@ -146,4 +148,96 @@ func TestTheOwnerHearsOfAQuestion(t *testing.T) {
 	if n.Lasts != 2*time.Minute || n.Text != "The assistant asks whether it may use “create_issue” of Tracker. It waits 2 minutes." {
 		t.Errorf("%+v", n)
 	}
+}
+
+func TestTheOwnerHearsOfARunThatCannotGoOnAfterARestart(t *testing.T) {
+	for name, one := range map[string]struct {
+		before func(t *testing.T, s *Service, store *vault.Store)
+		text   string
+	}{
+		"the note is gone": {func(t *testing.T, _ *Service, store *vault.Store) {
+			changedByOwner(t, store, vault.Operation{Kind: "trash", EntityID: "main"})
+		}, ""},
+		"it stopped the server": {func(t *testing.T, s *Service, _ *vault.Store) {
+			if _, err := s.db.Exec(`UPDATE ai_runs SET attempts=?`, maxAttempts); err != nil {
+				t.Fatal(err)
+			}
+		}, errCrashed.Error()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, store, mux, _, asked := queue(t)
+			call(t, mux, "POST", "/api/ai/runs", firstMessage(), 200)
+			eventually(t, "it did not begin", func() bool { return len(asked()) == 1 })
+			s.Close()
+			one.before(t, s, store)
+			next, err := New(settingsFor(s.Config().Endpoint), store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(next.Close)
+			sent := noticed(next)
+			if err := next.Resume(); err != nil {
+				t.Fatal(err)
+			}
+			if n := heard(t, sent); n.Title != "Main" || n.Path != "/n/main#chat-chat" || n.Text == "" || !strings.Contains(n.Text, one.text) {
+				t.Errorf("%+v", n)
+			}
+		})
+	}
+}
+
+func TestTheOwnerHearsThatAPictureIsNotInTheNote(t *testing.T) {
+	paint := make(chan bool)
+	s, store, mux := studioFixture(t, nil, func(string, []byte) []byte { <-paint; return pngOf(t, 4, 4) })
+	s.takeTimeout = time.Millisecond
+	sent := noticed(s)
+	call(t, mux, "POST", "/api/ai/runs", into("lake"), 200)
+	long(t, s, "lake")
+	changedByOwner(t, store, vault.Operation{Kind: "trash", EntityID: "main"})
+	paint <- true
+	if n := heard(t, sent); n.Text != "Changes skipped. Nothing was applied. Main.md is gone." {
+		t.Errorf("%+v", n)
+	}
+}
+
+// A page behind another window sent the message that waited. Its answer is the last one.
+func TestTheOwnerHearsOnlyOfTheLastAnswer(t *testing.T) {
+	s, _, mux, let, asked := queue(t)
+	s.takeTimeout = 100 * time.Millisecond
+	sent := noticed(s)
+	call(t, mux, "POST", "/api/ai/runs", firstMessage(), 200)
+	call(t, mux, "PUT", "/api/ai/runs/first/next", second(), 204)
+	let <- "First answer"
+	followed(t, mux, "first")
+	call(t, mux, "POST", "/api/ai/runs", waited("second"), 200)
+	eventually(t, "the second did not begin", func() bool { return len(asked()) == 2 })
+	eventually(t, "the first did not end", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.runs["first"].passed
+	})
+	let <- "Second answer"
+	if n := heard(t, sent); n.Text != "Second answer" {
+		t.Errorf("%+v", n)
+	}
+	none(t, s, sent)
+}
+
+func TestAQuestionIsNotToldAfterStop(t *testing.T) {
+	s, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		sendTool(w, "c1", "Tracker__create_issue", "{}")
+	})
+	withTracker(t, s)
+	askFirst(t, mux)
+	sent := noticed(s)
+	s.seenTimeout = 100 * time.Millisecond
+	call(t, mux, "POST", "/api/ai/runs", mentioning("alone", "Tracker"), 200)
+	eventually(t, "no question", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.runs["alone"].allow != nil
+	})
+	call(t, mux, "DELETE", "/api/ai/runs/alone", nil, 204)
+	time.Sleep(150 * time.Millisecond)
+	none(t, s, sent)
 }

@@ -210,15 +210,15 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	s.mu.Unlock()
 	time.AfterFunc(keptRuns, s.expire)
 	if final.Error == "" {
-		fine := s.settle(r, job.ID, followed && job.leaves)
+		final.Error = s.settle(r, job.ID, followed && job.leaves)
 		s.talked.ring()
-		if fine && s.passOn(r, job.ID, followed) {
+		if final.Error == "" && (s.passOn(r, job.ID, followed) || s.wentOn(job)) {
 			return // The owner gets one notice, when all of it is done.
 		}
 		s.takeNext(r, job.ID)
 	}
 	if context.Cause(ctx) != errStopped {
-		s.tell(r, number, s.answerNotice(job, final))
+		s.tell(context.Background(), r, number, s.answerNotice(job, final))
 	}
 }
 
@@ -342,7 +342,9 @@ func (s *Service) permit(ctx context.Context, r *run, job *work, q ServerQuestio
 	r.append(RunEvent{Ask: &q})
 	number := len(r.frames)
 	s.mu.Unlock()
-	s.workers.Go(func() { s.tell(r, number, s.questionNotice(job, q)) })
+	asking, over := context.WithCancel(ctx)
+	defer over()
+	s.workers.Go(func() { s.tell(asking, r, number, s.questionNotice(job, q)) })
 	defer func() {
 		s.mu.Lock()
 		r.allow = nil
@@ -440,6 +442,7 @@ func (s *Service) stop(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		s.close(r)
+		s.takeNext(r, id) // Nor what waited for it.
 		// Or it failed, and the owner doesn't want it to go on.
 		res, err := s.db.ExecContext(req.Context(), `DELETE FROM ai_runs WHERE request_id=? AND error<>''`, id)
 		if err != nil {
