@@ -65,6 +65,15 @@ it('says when the same cell was changed elsewhere, and shows how it is now', asy
   expect(file.onError).toHaveBeenCalledWith(expect.stringContaining('Your change is not saved'))
 })
 
+it('never mixes two values that were typed in one cell at the same time', async () => {
+  const { file, table } = vault('a,b\n10,x\n')
+  file.text = 'a,b\n100,x\n'
+  table.change(setCell(table.table, 1, 0, '20'))
+  await saved()
+  expect(file.text).toBe('a,b\n100,x\n')
+  expect(file.onError).toHaveBeenCalledWith(expect.stringContaining('Your change is not saved'))
+})
+
 it('goes back to the file when a change can’t be saved', async () => {
   const { file, table } = vault('a,b\n1,2\n')
   file.answer = Promise.reject(new Error('Storage is full'))

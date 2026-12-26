@@ -85,17 +85,17 @@ export class TableFile {
 
   // Gives what takes the changes back.
   private apply(changes: Change[]) {
-    const before = this.table.text
-    this.set(applyChanges(before, changes))
+    const before = this.table
+    this.set(applyChanges(before.text, changes))
     this.saving++
     this.saved = this.saved.then(() => this.store(before, changes))
-    return inverse(before, changes)
+    return inverse(before.text, changes)
   }
 
-  private async store(before: string, changes: Change[]) {
+  private async store(before: Table, changes: Change[]) {
     const { save, onError } = this.options
     try {
-      let result = before
+      let result = before.text
       await save!((now) => {
         this.known = now
         const moved = moveChanges(changes, before, now)

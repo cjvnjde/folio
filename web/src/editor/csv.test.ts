@@ -143,9 +143,10 @@ describe('changing rows and columns', () => {
 })
 
 describe('changes in a newer version', () => {
-  const move = (now: string) => {
-    const before = 'a,b\n1,2\n3,4\n'
-    const changes = moveChanges(setCell(readTable(before), 2, 1, '5'), before, now)
+  const before = 'a,b\n1,2\n3,4\n'
+  function move(now: string, change = (table: Table) => setCell(table, 2, 1, '5'), text = before) {
+    const table = readTable(text)
+    const changes = moveChanges(change(table), table, now)
     return changes && applyChanges(now, changes)
   }
 
@@ -157,5 +158,21 @@ describe('changes in a newer version', () => {
   it('do not overwrite another change of the same place', () => {
     expect(move('a,b\n1,2\n3,9\n')).toBeUndefined()
     expect(move('a,b\n1,2\n')).toBeUndefined()
+  })
+
+  it('never become one value with what someone else typed in the same cell', () => {
+    expect(move('a,b\n1,2\n3,40\n')).toBeUndefined()
+    expect(move('a,b\n1,2\n3,14\n')).toBeUndefined()
+    expect(move('a,b\n1,2\n3,"4, or 5"\n')).toBeUndefined()
+    expect(move('a,b\n,7\n', (table) => setCell(table, 1, 1, '5'), 'a,b\n,\n')).toBeUndefined()
+    // A new column would cut the value into two.
+    expect(move('a,b\n1,2\n3,14\n', (table) => addColumn(table, 1))).toBeUndefined()
+  })
+
+  it('stay in their cell when there are new rows and columns beside it', () => {
+    expect(move('a,x,b\n1,,2\n3,,4\n')).toBe('a,x,b\n1,,2\n3,,5\n')
+    expect(move('a,b,x\n1,2,\n3,4,\n')).toBe('a,b,x\n1,2,\n3,5,\n')
+    expect(move('a,b\n1,2\n3,4\n6,7')).toBe('a,b\n1,2\n3,5\n6,7')
+    expect(move('a,b\nnew,0\n1,2\n3,4\n', (table) => addRow(table, 1))).toBe('a,b\nnew,0\n,\n1,2\n3,4\n')
   })
 })

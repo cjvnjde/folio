@@ -77,10 +77,11 @@ export function inverse(text: string, changes: Change[]) {
   })
 }
 
-/** The same changes in a newer text, unless something there changed the same place. */
-export function moveChanges(changes: Change[], before: string, now: string) {
+/** The same changes of a table in a newer text, unless something there changed the same place. */
+export function moveChanges(changes: Change[], { text: before, delimiter }: Table, now: string) {
   if (before === now) return changes
   const others = diff(before, now, { scanLimit: 500, timeout: 100 })
+  const isEdge = (sign: string) => !sign || sign === '\n' || sign === '\r' || sign === delimiter
   const moved: Change[] = []
   for (const { from, to, text } of changes) {
     let by = 0
@@ -88,6 +89,10 @@ export function moveChanges(changes: Change[], before: string, now: string) {
       if (toA <= from) by += toB - fromB - (toA - fromA)
       else if (fromA < to || (from === to && fromA < from)) return
     }
+    // Right beside this place, a new cell or row is fine. But more of the same cell would
+    // become one value with what is written here, and nobody typed that.
+    if (isEdge(before.charAt(from - 1)) && !isEdge(now.charAt(from + by - 1))) return
+    if (isEdge(before.charAt(to)) && !isEdge(now.charAt(to + by))) return
     moved.push({ from: from + by, to: to + by, text })
   }
   return moved
