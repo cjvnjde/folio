@@ -132,6 +132,21 @@ it('keeps what was found while someone types on', async () => {
   expect(finder.onOpen).toHaveBeenCalledExactlyOnceWith('Plans.md', 0)
 })
 
+it('keeps its height until the answer is there', async () => {
+  const finder = open(['Lake.md', 'Alps.md', 'Trail.md'])
+  const list = document.querySelector<HTMLElement>('[role=listbox]')!
+  let height = 500
+  vi.spyOn(list, 'offsetHeight', 'get').mockImplementation(() => height)
+  await finder.type('lak', 50)
+  height = 60
+  await finder.type('lake', 50)
+  // Only the names are there so far.
+  expect(finder.results()).toEqual(['Lake'])
+  expect(list.style.minHeight).toBe('500px')
+  await finder.type('lake', 200)
+  expect(list.style.minHeight).toBe('')
+})
+
 it('opens a note by its name at once', async () => {
   const finder = open(['Risotto.md', 'Dinner.md'])
   await finder.type('riso', 50)

@@ -114,6 +114,9 @@ export function Finder({
   const [tags, setTags] = useState<Awaited<ReturnType<Vault['tags']>>>()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  // The height of the list before the words that are searched for now. It keeps that until the
+  // answer is there: it would shrink to the names that are found at once, and grow again.
+  const height = useRef(0)
   const listId = useId()
   // A "#" lists the tags. What isn't one is ordinary text to look for.
   const typed = tag ? null : /^#(\S*)$/.exec(text.trim())?.[1]
@@ -212,6 +215,7 @@ export function Finder({
 
   function type(value: string) {
     openPending.current = false
+    if (!searching) height.current = list.current!.offsetHeight
     setText(value)
     setCursor({ at: 0, scroll: true })
     setLimit(50)
@@ -305,6 +309,7 @@ export function Finder({
         aria-busy={searching || loading}
         id={listId}
         ref={list}
+        style={searching ? { minHeight: height.current } : undefined}
         onScroll={(event) => {
           const el = event.currentTarget
           if (shown < results.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 200)
