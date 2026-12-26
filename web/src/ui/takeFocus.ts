@@ -13,6 +13,14 @@ export function takeFocus(element: HTMLElement | null | undefined) {
   element?.focus({ preventScroll: true, focusVisible: keys })
 }
 
+/**
+ * Gives the focus back to what a button took it from, unless a key moved it. Android focuses a
+ * button that is held, without a mousedown to prevent, and closes the keyboard for it.
+ */
+export function returnFocus({ relatedTarget }: { relatedTarget: EventTarget | null }) {
+  if (!keys && relatedTarget instanceof HTMLElement) relatedTarget.focus({ preventScroll: true })
+}
+
 /** Moves the focus out of a text. Safari can go on showing the caret there. */
 export function leaveText(element: HTMLElement | null) {
   if (!element) return

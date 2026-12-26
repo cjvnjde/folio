@@ -6,6 +6,7 @@ import { BlockIcon } from './BlockIcon'
 import { insertBlocks, textBlocks } from './blocks'
 import { formatTitle } from './format'
 import { PinnableTools, type Tool } from './PinnableTools'
+import { returnFocus } from '../ui/takeFocus'
 
 // Stands in for the chat bar on a touch screen. While the keyboard is open it has
 // the same text types and blocks as the "/" commands, and for selected text the
@@ -76,6 +77,7 @@ export function TypingTools({
       inert={!shown}
       // Keep the caret, and with it the keyboard, in the text.
       onMouseDown={(event) => event.preventDefault()}
+      onFocus={returnFocus}
     >
       {passage?.reattach ? (
         <>
