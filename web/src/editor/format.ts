@@ -19,6 +19,7 @@ import { enclosing, isOwnBlock, isRaw, isTextBlock } from '../markdown/nodes'
 import { calloutTitleAt } from './callouts'
 import { pastPrefix } from './edges'
 import { sectionTags, titleAt } from './folds'
+import { belowHeader } from './headerEdges'
 import { editLink, linkActions, linkEditor, linkTools } from './linkEditor'
 import { markStart } from './listMark'
 import { keys } from '../ui/shortcuts'
@@ -107,20 +108,23 @@ const hasOwnLines = (name: string) => isOwnBlock(name) || name === 'Frontmatter'
 // only all of it. Blank lines between others are no blocks of their own.
 function selectedLines(state: EditorState, quotes = false) {
   const { doc, selection } = state
-  const { from, to, empty } = selection.main
+  const { main } = selection
+  // What a caret in the hidden properties adds goes below them, see headerEdges.ts.
+  const below = belowHeader(state)
+  const { from, to } = below === null ? main : { from: below, to: below }
   const first = doc.lineAt(from),
     last = doc.lineAt(Math.max(from, to - 1))
   const tree = treeTo(state, last.to)
   const quotable = ({ name, from, to }: SyntaxNode) =>
     quotes && name !== 'Frontmatter' && !sectionTags(state).has(from) && first.from <= from && to <= last.to
-  // What a caret in the hidden properties adds goes below them, see headerEdges.ts.
-  const goesBelow = ({ name }: SyntaxNode) => empty && name === 'Frontmatter' && state.facet(drawnHeader) > 0
+  // The note can end with them.
+  const ends = ({ name }: SyntaxNode) => main.empty && name === 'Frontmatter' && state.facet(drawnHeader) > 0
   const all: Row[] = []
   for (let { number } = first; number <= last.number; number++) {
     const line = doc.line(number)
     const end = line.from + line.text.trimEnd().length
     const block = enclosing(tree.resolveInner(end, -1), hasOwnLines)
-    if (!block || goesBelow(block)) all.push({ line, block: null })
+    if (!block || ends(block)) all.push({ line, block: null })
     else if (quotable(block)) all.push({ line, block })
   }
   const text = all.filter(({ line }) => /\S/.test(line.text))
@@ -258,14 +262,19 @@ function selectedTexts(state: EditorState, kind: keyof typeof spans = 'code'): S
       return false
     },
   })
-  // A cell of a table, or code.
-  if (!blocks)
-    add(
-      enclosing(treeTo(state, to).resolveInner(from, 1), (name) => name === 'TableCell'),
-      from,
-      to,
-    )
-  return texts
+  if (blocks) return texts
+  // Text in one cell of a table, or some of the text of code. Around a whole block, or over the
+  // lines of a table, marks would only break it.
+  add(null, from, to)
+  return texts.flatMap(({ from, to }) => {
+    const node = treeTo(state, to).resolveInner(from, 1)
+    const cell = enclosing(node, (name) => name === 'TableCell')
+    if (cell && to <= cell.to) return whole(cell, spans[kind][0], { from, to })
+    const block = enclosing(node, hasOwnLines)
+    const inside =
+      !block || (block.from < from && to < block.to && !/^(?:Table|Frontmatter)$/.test(block.name))
+    return inside ? { from, to } : []
+  })
 }
 
 function stylesOf(state: EditorState, { from, to }: Span) {

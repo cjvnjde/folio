@@ -120,6 +120,11 @@ describe('block formats over several lines', () => {
     expect(format(block, 'bullet')).toBe(block.replace('one', '- one'))
     expect(format(block, 'quote')).toMatch(/> one\n> \n<\/details>$/)
   })
+  it('do nothing to code right below the hidden properties', () => {
+    const text = '---\ntitle: x\n---\n```\na\n```'
+    const state = editor(text, 0)
+    expect(state.update(formatSelection(state, 'bullet')).state.sliceDoc()).toBe(text)
+  })
   it('do nothing with the caret in code', () => {
     const state = editor('```\n# a comment\n```', 6)
     for (const kind of ['h2', 'bullet', 'quote', 'text'] as const)
@@ -183,6 +188,28 @@ describe('a style over several blocks', () => {
     expect(show(all.update(formatSelection(all, 'bold')).state)).toBe('- ‸one\n- two‸')
   })
 
+  it.each([
+    ['a table', '| a |\n| - |\n| b |'],
+    ['code', '```\na\n```'],
+    ['an equation', '$$\nx\n$$'],
+    ['a rule', '---'],
+    ['code and a table', '```\na\n```\n\n| a |\n| - |'],
+  ])('does not go around %s', (_, block) => {
+    for (const text of [block, `\n${block}\n`]) {
+      const state = editorState(`‸${text}‸`)
+      expect(activeFormats(state)).toEqual([])
+      expect(state.update(formatSelection(state, 'bold')).state.sliceDoc()).toBe(text)
+    }
+  })
+  it('marks some text of a cell or of code', () => {
+    const bold = (marked: string) => {
+      const state = editorState(marked)
+      return state.update(formatSelection(state, 'bold')).state.sliceDoc()
+    }
+    expect(bold('| ‸a‸ b |\n| - |')).toBe('| **a** b |\n| - |')
+    expect(bold('| ‸a | b‸ |\n| - | - |')).toBe('| a | b |\n| - | - |')
+    expect(bold('```\n‸a‸ b\n```')).toBe('```\n**a** b\n```')
+  })
   it('has nothing to mark in a selected line break', () => {
     expect(show(format('- one‸\n‸- two'))).toBe('- one‸\n‸- two')
     expect(show(format('- one‸\n‸- two', 'link'))).toBe('- one‸\n‸- two')
