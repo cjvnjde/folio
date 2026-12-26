@@ -181,7 +181,7 @@ export const ChatList = memo(function ChatList({
     >
       <ContextMenu.Trigger ref={list} className="chat-list" onTouchStart={shareTouch}>
         {!chats.length && (
-          <p className={known ? 'fn-tree-empty' : 'fn-tree-empty fn-wait'} role="status">
+          <p className={known ? 'fn-tree-empty' : 'fn-tree-empty chat-wait'} role="status">
             {empty}
           </p>
         )}

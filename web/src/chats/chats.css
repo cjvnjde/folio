@@ -75,6 +75,10 @@
   flex: 1 0 auto;
   padding-bottom: 32px;
 }
+/* Only a slow answer needs words. */
+.chat-wait {
+  animation: folio-fade var(--quick) 250ms both;
+}
 .chat-list section {
   margin-bottom: 8px;
 }
