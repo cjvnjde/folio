@@ -116,7 +116,7 @@ func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, e
 			list = append(list, ChatInfo{ID: r.ConversationID, DocumentID: r.DocumentID, Title: heading(r.Prompt), At: r.At})
 		}
 		if r.Error == "" {
-			list[at].Running, list[at].At = true, r.At
+			list[at].Running, list[at].Asks, list[at].At = true, s.asks(r.ID), r.At
 		}
 	}
 	if list, err = s.found(ctx, list, strings.Fields(strings.ToLower(links.Form(search)))); err != nil {
@@ -124,6 +124,14 @@ func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, e
 	}
 	slices.SortStableFunc(list, func(a, b ChatInfo) int { return b.At.Compare(a.At) })
 	return list, nil
+}
+
+// asks tells whether a run waits for the owner.
+func (s *Service) asks(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.runs[id]
+	return r != nil && r.waitsForOwner()
 }
 
 // linkTarget matches a link of Markdown. The list shows only its text.

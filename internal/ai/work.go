@@ -79,6 +79,7 @@ type work struct {
 
 	outside
 	hearing
+	asking
 	crew
 	journal     *journal   // what is saved of the run, or nil for a task
 	added       []Addition // to the message, before the server started again

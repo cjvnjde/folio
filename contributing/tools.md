@@ -56,6 +56,7 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | Assistant, in the chat | `search_chats` | It finds and reads [earlier chats](ai-protocol.md#chats-without-a-note). An agent gets to see the notes, and not what the owner said to the assistant. |
 | Assistant | `ask_helpers`, and `ask_advanced` outside of scheduled tasks | They send a question to [another model of the owner](ai-protocol.md#helpers), which costs money and only reads. An agent has helpers of its own. |
 | Assistant, in the chat | `update_plan` | It shows the [steps of long work](ai-protocol.md#the-plan) in the chat. An agent has a chat and a plan of its own. |
+| Assistant, in the chat | `ask_owner` | It [asks the owner](ai-protocol.md#questions-to-the-owner) and waits for the answer in the chat. An agent asks in its own chat. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
 The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) are not on this list. They come from outside, and only the assistant gets them.

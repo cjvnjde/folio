@@ -118,6 +118,12 @@ export function allowCall(id: string, call: string, allow: boolean, signal?: Abo
   return json<void>(`${run(id)}/calls/${encodeURIComponent(call)}`, sending('PUT', body, signal))
 }
 
+// Answers a question of the assistant. Fails with status 404 when the run does not wait
+// for it any more.
+export function answerQuestion(id: string, question: string, answer: wire.OwnerAnswer, signal?: AbortSignal) {
+  return json<void>(`${run(id)}/questions/${encodeURIComponent(question)}`, sending('PUT', answer, signal))
+}
+
 // Lets a run that failed go on from its last step. Fails with status 404 when the
 // server no longer has it.
 export function continueRun(id: string, signal?: AbortSignal) {

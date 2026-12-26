@@ -74,7 +74,7 @@ it('keeps the place of a picture whose file is still on its way', async () => {
     return (
       <Activity
         pending={{ user, controller: new AbortController(), ai: true, activity: made }}
-        options={options}
+        chat={{ doc: options.vault.doc!, options }}
       />
     )
   }

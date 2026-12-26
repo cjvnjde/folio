@@ -7,6 +7,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -19,7 +20,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner}
 
 // inComment are the tools with which a reply to a comment can change something.
 var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
@@ -58,7 +59,7 @@ func (w *work) tools() []tools.Tool {
 		case askAdvanced.Name:
 			// A task runs again and again, and nobody looks at what it costs.
 			return !w.advised() || w.target != nil
-		case searchChats.Name, updatePlan.Name:
+		case searchChats.Name, updatePlan.Name, askOwner.Name:
 			return !w.inChat() || w.target != nil
 		case readMemory.Name:
 			return !w.hasDetails()
@@ -196,6 +197,9 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	if chat, ok := fields["chat"].(string); ok && t.Name == searchChats.Name {
 		fields, err = w.lookBack(ctx, fields["query"].(string), chat, fields["offset"].(int))
 	}
+	if q, ok := fields["asked"].(OwnerQuestion); ok && err == nil && t.Name == askOwner.Name {
+		fields, err = w.put(ctx, q)
+	}
 	if tasks, ok := fields["tasks"].([]task); ok {
 		switch t.Name {
 		case askHelpers.Name:
@@ -254,6 +258,10 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 			// Folio stopped while helpers were out. Only those that were not back go again.
 			w.helped, ok = r.Helped, false
 		}
+		if ok && !r.Asked.IsZero() {
+			// Or while it waited for the owner.
+			w.asked, ok = r.Asked, false
+		}
 		var err error
 		if ok {
 			r, err = w.repeat(ctx, call, r)
@@ -282,15 +290,16 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		w.saw(r.Content)
 		w.journal.done(i, r)
 		w.did(call, r)
-		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later, dear: len(r.Helped) > 0})
+		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later, dear: len(r.Helped) > 0 || call.Function.Name == askOwner.Name})
 		media = append(media, r.Media...)
 		failed = failed || r.Failed
 		if r.Reply != "" {
 			reply = r.Reply
 		}
 		picture := call.Function.Name == makePicture.Name || call.Function.Name == editImage.Name
-		if !ok && (r.Server != nil || len(r.Spent) > 0 || picture) {
-			// What another server did must not be done twice, nor paid for twice.
+		if !ok && (r.Server != nil || len(r.Spent) > 0 || picture || call.Function.Name == askOwner.Name) {
+			// What another server did must not be done twice, nor paid for twice, and the
+			// owner must not be asked twice.
 			if err := w.journal.write(); err != nil {
 				return "", err
 			}
@@ -320,8 +329,13 @@ func (w *work) resultOf(ctx context.Context, at int, call toolCall) (result, err
 		w.journal.done(at, result{Helped: all})
 		return w.journal.write()
 	}
+	w.pausing = func(since time.Time) error {
+		w.journal.done(at, result{Asked: since})
+		return w.journal.write()
+	}
 	answer, err := w.use(ctx, at, call)
 	r.Spent, w.paid = w.paid, nil
+	r.Waited, w.waited = w.waited, 0
 	r.Helped, w.helped = w.helped, nil
 	if problem, ok := tools.AsProblem(err); ok {
 		answer.fields, r.Failed = problem.Fields(), true

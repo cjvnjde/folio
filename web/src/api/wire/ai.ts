@@ -382,6 +382,10 @@ export interface RunEvent {
    */
   ask?: ServerQuestion
   /**
+   * Question is one of the assistant to the owner. The run waits for the answer.
+   */
+  question?: OwnerQuestion
+  /**
    * Message is the whole message, after the owner added to it.
    */
   message?: RunMessage
@@ -468,6 +472,60 @@ export interface ServerPermission {
   allow: boolean
 }
 /**
+ * OwnerQuestion is something that the assistant wants to know from the owner.
+ */
+export interface OwnerQuestion {
+  /**
+   * ID is for the answer, PUT /api/ai/runs/{id}/questions/{question}.
+   */
+  id: string
+  question: string
+  /**
+   * Choices are what the owner can take. Without them there is a View.
+   */
+  choices?: Choice[]
+  /**
+   * Several can be taken.
+   */
+  several?: boolean
+  /**
+   * View is HTML in which the owner sets the answer.
+   */
+  view?: string
+}
+/**
+ * Choice is one of several answers to a question.
+ */
+export interface Choice {
+  label: string
+  description?: string
+  /**
+   * View shows in Markdown what the choice means.
+   */
+  view?: string
+}
+/**
+ * OwnerAnswer is what the owner says to an OwnerQuestion. It has one of these.
+ */
+export interface OwnerAnswer {
+  /**
+   * Chosen are the labels of choices.
+   */
+  chosen?: string[]
+  /**
+   * Words are their own.
+   */
+  words?: string
+  /**
+   * Set is what the view of the question says that they set there.
+   */
+  set?: string
+  /**
+   * Decide leaves it to the assistant.
+   */
+  decide?: boolean
+}
+/**
  * CallStatus is what became of a call to an MCP server.
  */
 export const CallStatusDone = 'done'
@@ -499,6 +557,10 @@ export const ActivityKindHelper = 'helper'
  * The steps of long work. It is the first of all.
  */
 export const ActivityKindPlan = 'plan'
+/**
+ * It asked the owner something. Query is the question, and Note the answer.
+ */
+export const ActivityKindQuestion = 'question'
 export type ActivityKind =
   | typeof ActivityKindSearch
   | typeof ActivityKindWeb
@@ -508,6 +570,7 @@ export type ActivityKind =
   | typeof ActivityKindPicture
   | typeof ActivityKindHelper
   | typeof ActivityKindPlan
+  | typeof ActivityKindQuestion
 /**
  * Activity is one thing that the assistant did for an answer. The owner reads it like
  * this: Searched the web for “slow films”, 8 results.
@@ -535,6 +598,10 @@ export interface Activity {
    * Steps are those of the plan. A newer plan takes its place.
    */
   steps?: PlanStep[]
+  /**
+   * Waited is how many seconds the owner took to answer a question.
+   */
+  waited?: number /* int */
 }
 /**
  * PlanStep is one part of long work.
@@ -834,6 +901,10 @@ export interface ChatInfo {
    */
   at: string /* RFC 3339 */
   running?: boolean
+  /**
+   * Asks tells that the assistant waits there for the owner.
+   */
+  asks?: boolean
   /**
    * Excerpt is what a search found in its messages, if the name doesn't have it.
    */

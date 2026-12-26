@@ -1,6 +1,14 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Pending } from './pageState'
 
+// A question that has no room shows from its start.
+function showEnd(log: HTMLElement) {
+  const question = log.querySelector(':scope > .ai-question')?.getBoundingClientRect()
+  const { top } = log.getBoundingClientRect()
+  if (question && question.height > log.clientHeight) log.scrollTop += question.top - top - 12
+  else log.scrollTop = log.scrollHeight
+}
+
 /**
  * Keeps the end of a conversation in view until the reader scrolls up. A newly
  * opened conversation and a new request, also in a comment, start it again.
@@ -30,7 +38,7 @@ export function useFollowLog(
     // The end stays in view when a keyboard or a swipe makes the panel shorter.
     const observer = new ResizeObserver(() => {
       height = el.clientHeight
-      if (following.current) el.scrollTop = el.scrollHeight
+      if (following.current) showEnd(el)
     })
     observer.observe(el)
     return () => {
@@ -42,6 +50,13 @@ export function useFollowLog(
     if (pending && pending.controller !== request.current) following.current = true
     request.current = pending?.controller
     const el = log.current
-    if (active !== null && el && following.current) el.scrollTop = el.scrollHeight
+    if (active !== null && el && following.current) showEnd(el)
+    if (active === null || !el || !pending?.question) return
+    // Its pictures and drawings get their height only later.
+    const observer = new ResizeObserver(() => {
+      if (following.current) showEnd(el)
+    })
+    for (const question of el.querySelectorAll(':scope > .ai-question')) observer.observe(question)
+    return () => observer.disconnect()
   }, [active, log, pending, messages, later])
 }

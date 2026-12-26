@@ -85,9 +85,15 @@ func (w *work) openStep(calls []toolCall) string {
 }
 
 // goesWith lets the work go on when the answer came along with a change, but the plan has
-// more to do. That is often the report that the owner asked for.
+// more to do, which is often the report that the owner asked for, or when the owner was
+// asked something in the same step.
 func (w *work) goesWith(calls []toolCall, r result) result {
 	if r.Reply == "" || r.Failed {
+		return r
+	}
+	if asksOwner(calls) {
+		r.Reply = ""
+		r.Content = withField(r.Content, "answered", "The change is made, but your finalReply was not sent, because you had not seen the owner's answer to your question. Does the change fit it? Then answer.")
 		return r
 	}
 	if step := w.openStep(calls); step != "" {

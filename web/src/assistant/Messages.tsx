@@ -1,56 +1,27 @@
-import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import type { AnswerEdits, ChatMessage, Passage, Source } from '../api'
+import type { AnswerEdits, ChatMessage, Passage } from '../api'
 import { zoom } from '../editor/media/lightbox'
 import { matches } from '../markdown/passages'
 import { RememberedLines } from '../memory/RememberedLines'
 import { TaskCards } from '../tasks/TaskCards'
+import { Answer, type Setting } from './Answer'
 import { contextFiles, type ContextFiles } from './context'
 import { Cost } from './Cost'
 import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
-import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion } from './messageMarkdown'
+import { linkMentions, renderPartial, renderQuestion } from './messageMarkdown'
 import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
 import type { Pending } from './pageState'
 import { Permission } from './Permission'
 import { Plan } from './Plan'
 import { Pictures } from './Pictures'
-import { useSourceCard } from './SourceCard'
-import { connectSources } from './sources'
+import { Answered, Question } from './Question'
 import { planOf, withoutPlan } from './steps'
 import { hasThumbnail, Thumbnail } from './Thumbnail'
-import type { AssistantProps, Subject } from './types'
 
-interface Setting {
-  doc: Subject
-  options: AssistantProps
-}
-
-function Answer({ text, sources, doc, options }: Setting & { text: string; sources?: Source[] }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const { entries, assetURL } = options.vault
-  // The handlers can be new with every render. Only new text may rebuild the
-  // answer, or its embedded pages would start again.
-  const tag = useEffectEvent((name: string) => options.onTag(name))
-  const fail = useEffectEvent((message: string) => options.onError(message))
-  useLayoutEffect(() => {
-    ref.current!.replaceChildren(renderAnswer(text, { onTag: (name) => tag(name), onError: (e) => fail(e) }))
-  }, [text])
-  useLayoutEffect(
-    () => connectFiles(ref.current!, doc.path, entries, assetURL),
-    [text, doc.path, entries, assetURL],
-  )
-  useLayoutEffect(() => connectSources(ref.current!, sources), [text, sources])
-  const { card, events } = useSourceCard(ref, sources)
-  return (
-    <>
-      <div className="ai-markdown" ref={ref} dir="auto" {...events} />
-      {card}
-    </>
-  )
-}
-
-function Question({
+/** What the owner sent. */
+function Sent({
   text,
   passages,
   doc,
@@ -155,7 +126,7 @@ export function Messages({
             {folds && !!(activity?.length || changed?.length || message.cost?.length) && (
               <Did
                 items={activity}
-                label={worked(items[at - 1]?.at ?? '', message.at)}
+                label={worked(items[at - 1]?.at ?? '', message.at, activity)}
                 changes={changed && { path: doc.path, edits: changed }}
                 cost={message.cost && <Cost models={message.cost} soFar={message.soFar} />}
                 entries={entries}
@@ -163,6 +134,7 @@ export function Messages({
                 toggle={(open) => folds.toggle(id, open)}
               />
             )}
+            <Answered activity={activity} />
             <Answer {...{ text, doc, options }} sources={message.sources} />
             {chat && <Pictures {...{ activity, options }} />}
             {!!tasks?.length && <TaskCards paths={tasks} tasks={options.tasks} vault={options.vault} />}
@@ -177,7 +149,7 @@ export function Messages({
           </div>
         ) : (
           <div className="ai-message ai-user" data-tapped={active} onClick={() => tap(id)}>
-            <Question {...{ text, passages, doc, options, index }} />
+            <Sent {...{ text, passages, doc, options, index }} />
             {tools}
           </div>
         )}
@@ -206,15 +178,19 @@ function StreamingAnswer({ text }: { text: string }) {
 export function Activity({
   pending,
   folds,
-  options,
+  chat,
+  answered,
 }: {
   pending: Pending
   folds?: Folds
   /** Comes with a chat. */
-  options?: AssistantProps
+  chat?: Setting
+  /** The owner answered a question. */
+  answered?: () => void
 }) {
   const { question, stream, activity } = pending
-  const doing = pending.progress || (stream ? 'Writing…' : 'Thinking')
+  const waits = !!question && !pending.progress
+  const doing = waits ? 'Waiting for your answer' : pending.progress || (stream ? 'Writing…' : 'Thinking')
   // The answer has the same ID, so an open list stays open.
   const answer = pending.user.id.replace(/user$/, 'ai')
   const did = withoutPlan(activity)
@@ -227,7 +203,7 @@ export function Activity({
     <Did
       items={did}
       label={doing}
-      entries={options?.vault.entries ?? []}
+      entries={chat?.options.vault.entries ?? []}
       open={!!folds.open[answer]}
       toggle={(open) => folds.toggle(answer, open)}
     />
@@ -235,13 +211,16 @@ export function Activity({
   return (
     <>
       {list && (
-        <div className="ai-working" role="status">
+        <div className={waits ? undefined : 'ai-working'} role="status">
           {list}
         </div>
       )}
       {list && plan}
-      {question ? (
+      <Answered activity={activity} />
+      {question && 'server' in question ? (
         <Permission key={question.id} question={question} />
+      ) : question && chat ? (
+        <Question key={question.id} {...{ question, answered }} {...chat} />
       ) : stream ? (
         <StreamingAnswer text={stream} />
       ) : (
@@ -252,7 +231,7 @@ export function Activity({
         )
       )}
       {!list && plan}
-      {options && <Pictures {...{ activity, options }} arriving />}
+      {chat && <Pictures {...{ activity }} options={chat.options} arriving />}
     </>
   )
 }

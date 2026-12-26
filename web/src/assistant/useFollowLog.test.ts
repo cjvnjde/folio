@@ -7,7 +7,7 @@ import { useFollowLog } from './useFollowLog'
 afterEach(() => vi.unstubAllGlobals())
 
 /** An open chat with 1000 pixels of messages. */
-function log() {
+function log(...content: HTMLElement[]) {
   let resized = () => {}
   vi.stubGlobal(
     'ResizeObserver',
@@ -21,6 +21,7 @@ function log() {
   )
   const size = { height: 400, top: 0 }
   const el = document.createElement('div')
+  el.append(...content)
   const most = () => 1000 - size.height
   Object.defineProperties(el, {
     clientHeight: { get: () => size.height },
@@ -54,4 +55,20 @@ it('leaves the reader where they scrolled to', () => {
   size.height = 300
   resized()
   expect(el.scrollTop).toBe(200)
+})
+
+it('shows a question without room from its start, also when its pictures come later', () => {
+  let height = 100
+  const question = document.createElement('div')
+  question.className = 'ai-question'
+  const { el, size, resized } = log(question)
+  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 50))
+  vi.spyOn(question, 'getBoundingClientRect').mockImplementation(
+    () => new DOMRect(0, 50 + 450 - size.top, 300, height),
+  )
+  resized()
+  expect(el.scrollTop).toBe(600)
+  height = 500
+  resized()
+  expect(el.scrollTop).toBe(450 - 12)
 })

@@ -40,7 +40,12 @@ function syncTheme() {
 
 type ConnectData = () => MessagePort | undefined
 
-function connect(frame: HTMLIFrameElement, folioHTML: string, connectData?: ConnectData) {
+function connect(
+  frame: HTMLIFrameElement,
+  folioHTML: string,
+  connectData: ConnectData | undefined,
+  answers: boolean,
+) {
   const target = frame.contentWindow
   if (!target) return
   if (!watchingTheme) {
@@ -68,13 +73,13 @@ function connect(frame: HTMLIFrameElement, folioHTML: string, connectData?: Conn
   const ports = [port2, gesture.port2]
   const data = connectData?.()
   if (data) ports.push(data)
-  target.postMessage({ folioHTML, theme: theme(), auto }, '*', ports)
+  target.postMessage({ folioHTML, theme: theme(), auto, answers }, '*', ports)
 }
 
 // /embed.html has its own restrictive CSP. A srcdoc/blob frame would instead
 // inherit the application's CSP. The opaque sandbox origin requires '*'; only
 // send to this exact window on its first load, never again after navigation.
-export function htmlPreview(source: string, connectData?: ConnectData) {
+export function htmlPreview(source: string, connectData?: ConnectData, answers = false) {
   const frame = document.createElement('iframe')
   frame.title = 'Interactive HTML preview'
   frame.className = 'fr-html-preview'
@@ -82,8 +87,20 @@ export function htmlPreview(source: string, connectData?: ConnectData) {
   frame.referrerPolicy = 'no-referrer'
   frame.src = home + 'embed.html'
   const folioHTML = source.length > htmlLimit ? 'HTML is too large to preview' : source
-  frame.addEventListener('load', () => connect(frame, folioHTML, connectData), { once: true })
+  frame.addEventListener('load', () => connect(frame, folioHTML, connectData, answers), { once: true })
   return frame
+}
+
+/** HTML in which the owner sets the answer to a question. It gets no data, and can only say what is set. */
+export function answerView(source: string, set: (text: string) => void) {
+  const connect = () => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = ({ data }) => {
+      if (typeof data === 'string' && data.length <= 16_384) set(data.trim())
+    }
+    return port2
+  }
+  return htmlPreview(source, connect, true)
 }
 
 export function iframePreview(raw: string, connectData?: ConnectData) {

@@ -36,6 +36,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | A PDF that the chat reads, in your vault or on the web | 64 MiB |
 | [Searches for papers](../ai/set-up.md#search-for-papers) | About 100 a day without a key, and then a simpler index |
 | One question | No limit of time, and [1,000 calls to the provider](../ai/set-up.md#limit-how-long-the-assistant-works) |
+| A [question that the chat asks you](../ai/chat.md#when-it-asks-you) | It waits without a limit of time |
 | An answer that failed | You can continue it for 7 days |
 | Questions at the same time | 16 |
 | Your [instructions](../ai/memory.md) for the assistant | 4,000 characters |

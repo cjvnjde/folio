@@ -20,7 +20,7 @@ import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
 import { anchor, type SourceRange } from '../markdown/passages'
 import { noteRemembered } from '../memory/lines'
-import { sameRange } from './context'
+import { inWords, sameRange } from './context'
 import {
   followText,
   joinDrafts,
@@ -33,7 +33,8 @@ import {
 import { titleOf } from '../chats/title'
 import { Handover, together } from './handover'
 import { chatOf, pageOf } from './ownChat'
-import { emptyPage, following, talk, type PageState } from './pageState'
+import { asked, emptyPage, following, talk, type PageState } from './pageState'
+import type { AskedOwner } from './Question'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { adopt, pendingRun, submit, type Comment, type Prompt } from './submit'
 import { dropPrivate, notePrivates, type NotePrivate } from '../sync/storage'
@@ -481,6 +482,8 @@ export class Book {
 
   /** Sends what is in the prompt field, or lets it wait for the answer before it. */
   async send(id: string) {
+    const question = asked(this.get(id))
+    if (question) return this.reply(id, question)
     const { pending, drafts, conversationId = chatOf(id) ?? crypto.randomUUID() } = this.get(id)
     const { prompt, queue, place = queue.length } = drafts
     const { failed, ...written } = prompt
@@ -497,6 +500,15 @@ export class Book {
     })
     if (!pending) await this.go(id, conversationId)
     else if (this.get(id).paused) this.set(id, { paused: false })
+  }
+  /** Answers a question of the assistant with what is in the prompt field. */
+  private async reply(id: string, question: AskedOwner) {
+    const { prompt } = this.get(id).drafts
+    const { text, passages } = prompt
+    this.prompt(id, { text: '', passages: undefined, failed: undefined })
+    if (await question.answer({ words: inWords(text, passages) })) return
+    // It comes back, unless the owner has begun to write something else.
+    if (!this.get(id).drafts.prompt.text) this.prompt(id, prompt)
   }
   /**
    * Sends all messages that wait as one, and after its answer those that came meanwhile.
@@ -534,6 +546,12 @@ export class Book {
   /** Sends a message that waits right away, into the running work if there is some. */
   async sendNow(id: string, message: Waiting) {
     const { pending } = this.get(id)
+    const question = asked(this.get(id))
+    if (question && pending!.conversationId === message.conversationId) {
+      if (await question.answer({ words: inWords(message.text, message.passages) }))
+        this.unqueue(id, message.id)
+      return
+    }
     if (pending?.ai && pending.conversationId === message.conversationId) {
       try {
         await addToRun(pending.user.id.replace(/-user$/, ''), { id: message.id, prompt: message.text })

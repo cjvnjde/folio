@@ -41,7 +41,7 @@
 
     // Leave the bootstrap message dispatch first: inline scripts must never
     // see its transferred ports through window.event.
-    const { theme, auto } = event.data
+    const { theme, auto, answers } = event.data
     setTimeout(() => {
       const policy = document.querySelector('meta[http-equiv]').outerHTML
       const defaults = document.querySelector('style').outerHTML
@@ -110,9 +110,18 @@
         window.addEventListener('load', measure, { once: true })
       }
 
-      // Only direct previews in the open note receive this capability.
-      // Keep callbacks local and request one subscription per distinct key.
-      if (dataPort) {
+      if (dataPort && answers) {
+        // The view of a question can only say what the owner has set.
+        const send = dataPort.postMessage.bind(dataPort)
+        window.folio = Object.freeze({
+          setAnswer(text) {
+            if (typeof text !== 'string' || text.length > 16384) throw new TypeError('Expected a short text')
+            send(text)
+          },
+        })
+      } else if (dataPort) {
+        // Only direct previews in the open note receive this capability.
+        // Keep callbacks local and request one subscription per distinct key.
         const subscriptions = new Map()
         const send = dataPort.postMessage.bind(dataPort)
         function key(kind, name) {

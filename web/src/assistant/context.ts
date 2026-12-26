@@ -137,6 +137,13 @@ export function passageLabel(id: number) {
   return `@selection:${id}`
 }
 
+/** A message with the words of its passages, for a place that has no passages. */
+export const inWords = (text: string, passages?: Passage[]) =>
+  passageMentions(text, passages).reduceRight(
+    (words, { from, to, passage }) => `${words.slice(0, from)}“${passage.quote}”${words.slice(to)}`,
+    text,
+  )
+
 /** Whether two ranges of one text are the same passage. */
 export function sameRange(a: SourceRange, b: SourceRange) {
   return a.from === b.from && a.quote === b.quote

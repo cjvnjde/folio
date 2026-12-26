@@ -1312,6 +1312,172 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
     }
   }
 }
+/* A question of the assistant: rows to choose from, or cards that show what each means. */
+.ai-question {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ai-question > * {
+  margin: 0;
+}
+.ai-question ul {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.ai-question .ai-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+}
+.ai-choice {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--ai-edge);
+  border-radius: var(--corner-l);
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-color var(--quick) var(--ease),
+    background var(--quick) var(--ease);
+}
+.ai-choice[data-chosen] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.ai-choice > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+  text-align: start;
+}
+.ai-choice > button > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-choice strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 550;
+}
+.ai-choice small {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ai-choice svg {
+  flex: none;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity var(--quick) var(--ease);
+}
+.ai-choice[data-chosen] svg {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .ai-choice:hover {
+    border-color: color-mix(in srgb, var(--fg) 32%, transparent);
+  }
+  .ai-choice[data-chosen]:hover {
+    border-color: var(--accent);
+  }
+}
+.ai-choice > .ai-markdown {
+  flex: 1;
+  max-height: 260px;
+  padding: 12px 14px;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--ai-edge);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ai-cards > .ai-choice > button {
+  flex: none;
+}
+.ai-choice img {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+}
+.ai-question-view {
+  padding: 14px 16px;
+  border: 1px solid var(--ai-edge);
+  border-radius: var(--corner-l);
+}
+.ai-question .fr-html-preview {
+  border: 0;
+  resize: none;
+}
+/* A drawing. A click on it chooses, as anywhere on the card. */
+.ai-choice .fr-html-preview {
+  pointer-events: none;
+}
+.ai-question-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ai-question-actions .ai-decide {
+  margin-inline: -10px auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+.ai-question-actions > span {
+  max-height: 4.5em;
+  overflow: auto;
+  scrollbar-width: thin;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ai-question-actions > button {
+  flex: none;
+}
+.ai-answered {
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ai-answered li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-answered strong {
+  color: var(--fg);
+  font-weight: 550;
+}
+.ai-answer .ai-answered {
+  margin: 6px 0 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-question {
+    transition:
+      opacity 160ms ease-out,
+      translate 160ms ease-out;
+  }
+  @starting-style {
+    .ai-question {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
+}
 /* A line across the chat. The assistant remembers what is above it as a summary. */
 .ai-log > .ai-compacted {
   margin-top: 23px;

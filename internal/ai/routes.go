@@ -27,9 +27,10 @@
 //   - next.go starts the message that waited, or notices.go tells the owner
 //
 // Tools that only the assistant has are in files of their own: helpers.go sends out
-// other models, plan.go shows the steps of long work, recall.go looks up what was
-// said in other chats, pictures.go makes pictures, layout.go changes the size of a
-// block, and servers.go brings the tools of the MCP servers that the owner set up.
+// other models, plan.go shows the steps of long work, question.go asks the owner,
+// recall.go looks up what was said in other chats, pictures.go makes pictures,
+// layout.go changes the size of a block, and servers.go brings the tools of the MCP
+// servers that the owner set up.
 // canvas.go shows the model what the browser drew, and references.go asks about
 // papers that a run did not see.
 //
@@ -70,6 +71,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/canvas/{call}", s.canvas)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/calls/{call}", s.allow)
+	mux.HandleFunc("PUT /api/ai/runs/{id}/questions/{question}", s.answerQuestion)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/seen", s.see)
 	// The message that waits for the answer: next.go
 	mux.HandleFunc("PUT /api/ai/runs/{id}/next", s.keepNext)

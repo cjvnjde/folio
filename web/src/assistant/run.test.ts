@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   allowCall,
+  answerQuestion,
   ApiError,
   claimChanges,
   getRuns,
@@ -13,13 +14,16 @@ import {
   type RunEvent,
   type StepStatus,
 } from '../api'
-import type { Question } from './Permission'
+import type { Pending } from './pageState'
+import type { AskedPermission } from './Permission'
+import type { AskedOwner } from './Question'
 import { left } from '../lib/left'
 import { claim, run, savedByServer } from './run'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   allowCall: vi.fn(),
+  answerQuestion: vi.fn(async () => {}),
   claimChanges: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
   runEvents: vi.fn(),
@@ -37,7 +41,8 @@ async function started() {
     streams.push({ close: vi.fn() } as unknown as EventSource)
     return streams.at(-1)!
   })
-  const shown: { stream: string; progress: string; question?: Question; activity?: Activity[] }[] = []
+  const shown: { stream: string; progress: string; question?: Pending['question']; activity?: Activity[] }[] =
+    []
   const controller = new AbortController()
   const done = run({ requestId: 'r', text: '' } as Parameters<typeof run>[0], controller.signal, {
     update: (value) => shown.push(value),
@@ -51,7 +56,10 @@ async function started() {
     Object.assign(streams.at(-1)!, { readyState: EventSource.CLOSED })
     streams.at(-1)!.onerror!(new Event('error'))
   }
-  return { done, send, shown, streams, refuse, controller, last: () => shown.at(-1)! }
+  const last = () => shown.at(-1)!
+  const permission = () => last().question as AskedPermission
+  const asked = () => last().question as AskedOwner
+  return { done, send, shown, streams, refuse, controller, last, permission, asked }
 }
 // jsdom has no event streams.
 vi.stubGlobal('EventSource', { CONNECTING: 0, OPEN: 1, CLOSED: 2 })
@@ -94,17 +102,17 @@ it('tells that the owner sees the end, but only when somebody is there', async (
 })
 
 it('gives the answer of the owner to the server and shows the question again if it got lost', async () => {
-  const { done, send, last } = await started()
+  const { done, send, last, permission } = await started()
   const ask = { id: 'c1', server: 'Tracker', tool: 'create_issue', arguments: '{}' }
   send({ ask })
   expect(last().question).toMatchObject(ask)
 
   vi.mocked(allowCall).mockRejectedValueOnce(new Error('Offline.'))
-  last().question!.answer(true)
+  permission().answer(true)
   expect(last().question).toBeUndefined()
   await vi.waitFor(() => expect(last().question?.error).toBe('Offline.'))
 
-  last().question!.answer(false)
+  permission().answer(false)
   expect(vi.mocked(allowCall).mock.lastCall!.slice(0, 3)).toEqual(['r', 'c1', false])
   send({ progress: 'Thinking' })
   expect(last()).toMatchObject({ progress: 'Thinking' })
@@ -114,21 +122,59 @@ it('gives the answer of the owner to the server and shows the question again if 
 })
 
 it('drops a question that nobody waits for any more', async () => {
-  const { send, shown, last } = await started()
+  const { send, shown, permission } = await started()
   send({ ask: { id: 'c1', server: 'Tracker', tool: 'create_issue', arguments: '{}' } })
   vi.mocked(allowCall).mockRejectedValueOnce(new ApiError('Gone', 404))
-  last().question!.answer(true)
+  permission().answer(true)
   const before = shown.length
   await new Promise((resolve) => setTimeout(resolve, 10))
   expect(shown).toHaveLength(before)
 })
 
+it('keeps a question until the run goes on, and says whether an answer got there', async () => {
+  const { send, last, asked, streams } = await started()
+  const question = { id: 'q1', question: 'Which color?', view: '<p>x' }
+  send({ question })
+  expect(seeRun).toHaveBeenCalledExactlyOnceWith('r')
+  vi.mocked(answerQuestion).mockRejectedValueOnce(new Error('Offline.'))
+  expect(await asked().answer({ words: 'Blue' })).toBe(false)
+  expect(asked()).toMatchObject({ ...question, error: 'Offline.' })
+  // What the owner has set in it is not lost with the connection.
+  vi.useFakeTimers()
+  Object.assign(streams[0], { readyState: EventSource.CONNECTING })
+  streams[0].onerror!(new Event('error'))
+  await vi.advanceTimersByTimeAsync(6000)
+  vi.useRealTimers()
+  expect(last()).toMatchObject({ progress: 'Waiting for the connection…', question })
+  streams[0].onopen!(new Event('open'))
+
+  expect(await asked().answer({ set: '3 nights' })).toBe(true)
+  expect(vi.mocked(answerQuestion).mock.lastCall!.slice(0, 3)).toEqual(['r', 'q1', { set: '3 nights' }])
+  expect(asked()).toMatchObject(question)
+  const late = asked()
+  const did = { kind: 'question', text: 'Asked', query: 'Which color?', note: '3 nights' } as const
+  send({ did })
+  expect(last()).toEqual({ stream: '', progress: '', activity: [did] })
+  // Nor does an answer that fails late bring it back.
+  vi.mocked(answerQuestion).mockRejectedValueOnce(new Error('Offline.'))
+  expect(await late.answer({ decide: true })).toBe(false)
+  expect(last().question).toBeUndefined()
+})
+
+it('drops a question that was answered on another device', async () => {
+  const { send, last, asked } = await started()
+  send({ question: { id: 'q1', question: 'Which color?', choices: [{ label: 'Blue' }, { label: 'Red' }] } })
+  vi.mocked(answerQuestion).mockRejectedValueOnce(new ApiError('Gone', 404))
+  expect(await asked().answer({ chosen: ['Red'] })).toBe(false)
+  expect(last().question).toBeUndefined()
+})
+
 it('says nothing more once the run has ended, also when an answer fails late', async () => {
-  const { done, send, shown, last } = await started()
+  const { done, send, shown, permission } = await started()
   send({ ask: { id: 'c1', server: 'Tracker', tool: 'create_issue', arguments: '{}' } })
   let fail = (_: Error) => {}
   vi.mocked(allowCall).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
-  last().question!.answer(true)
+  permission().answer(true)
   send({ done: true, reply: 'OK.' })
   await done
   const before = shown.length

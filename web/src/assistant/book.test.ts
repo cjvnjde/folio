@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { expect, it, vi } from 'vitest'
 import { getConversations, getEdits } from '../api'
 import { Book } from './book'
+import type { Pending } from './pageState'
 import { waiting } from './pageState'
 import { readPrivate } from './pageStorage'
 import { note, workspace } from './testing'
@@ -139,4 +140,45 @@ it('keeps messages that wait until the owner sends them, without those that are 
   later.set(doc.id, { pending: { ai: true, user: messages[0], controller: new AbortController() } })
   await later.send(doc.id)
   expect(waiting(later.get(doc.id)).map(({ text }) => text)).toEqual(['Stopped', 'Message b'])
+})
+
+it('answers a question with what the owner writes in the chat', async () => {
+  const { book, doc } = workspace()
+  const answer = vi.fn(async () => true)
+  const pending: Pending = {
+    user: { id: 'r-user', author: 'user', text: 'Paint it', at: '' },
+    controller: new AbortController(),
+    conversationId: 'chat',
+    ai: true,
+    question: { id: 'q', question: 'Which color?', choices: [{ label: 'Blue' }, { label: 'Red' }], answer },
+  }
+  book.set(doc.id, { conversationId: 'chat', pending })
+  const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
+  book.prompt(doc.id, { text: 'Like @selection:1, but green', passages, model: 'other' })
+  await book.send(doc.id)
+  expect(answer.mock.lastCall).toEqual([{ words: 'Like “hello”, but green' }])
+  expect(book.get(doc.id).drafts).toMatchObject({ prompt: { text: '', model: 'other' }, queue: [] })
+
+  // It comes back when it did not get there.
+  answer.mockResolvedValue(false)
+  book.prompt(doc.id, { text: 'Green' })
+  await book.send(doc.id)
+  expect(book.get(doc.id).drafts.prompt).toMatchObject({ text: 'Green', model: 'other' })
+
+  // A message that waits already can be the answer too.
+  const waits = { id: 'w', conversationId: 'chat', text: 'Yellow' }
+  book.set(doc.id, { drafts: { ...book.get(doc.id).drafts, queue: [waits] } })
+  await book.sendNow(doc.id, waits)
+  expect(book.get(doc.id).drafts.queue).toEqual([waits])
+  answer.mockResolvedValue(true)
+  await book.sendNow(doc.id, waits)
+  expect(answer.mock.lastCall).toEqual([{ words: 'Yellow' }])
+  expect(book.get(doc.id).drafts.queue).toEqual([])
+
+  // Not in another chat.
+  book.set(doc.id, { conversationId: 'other' })
+  answer.mockClear()
+  await book.send(doc.id)
+  expect(answer).not.toHaveBeenCalled()
+  expect(waiting(book.get(doc.id))).toHaveLength(1)
 })

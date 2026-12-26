@@ -53,7 +53,12 @@ type run struct {
 	answer   chan tools.CanvasResult
 	question string
 	allow    chan bool
+	asked    *OwnerQuestion
+	answers  chan OwnerAnswer
 }
+
+// notWaiting is the error for an answer that comes too late.
+const notWaiting = "The assistant no longer waits for this."
 
 // frame is an event as it is sent. One with a call wants an answer, which only
 // makes sense while the run waits for it.
@@ -268,6 +273,9 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 	job.permit = func(ctx context.Context, q ServerQuestion) (bool, error) {
 		return s.permit(ctx, r, job, q)
 	}
+	job.consult = func(ctx context.Context, q OwnerQuestion) (OwnerAnswer, error) {
+		return s.consult(ctx, r, job, q)
+	}
 	job.studio = s.studio()
 	send := func(e RunEvent) {
 		s.mu.Lock()
@@ -351,14 +359,7 @@ func (s *Service) permit(ctx context.Context, r *run, job *work, q ServerQuestio
 	r.append(RunEvent{Ask: &q})
 	number := len(r.frames)
 	s.mu.Unlock()
-	asking, over := context.WithCancel(ctx)
-	defer over()
-	s.workers.Go(func() { s.tell(asking, r, number, s.questionNotice(job, q)) })
-	defer func() {
-		s.mu.Lock()
-		r.allow = nil
-		s.mu.Unlock()
-	}()
+	defer s.awaitOwner(ctx, r, number, s.permissionNotice(job, q))()
 	select {
 	case allowed := <-allow:
 		return allowed, nil
@@ -369,7 +370,22 @@ func (s *Service) permit(ctx context.Context, r *run, job *work, q ServerQuestio
 	}
 }
 
-// allow takes the owner's answer to a question of a run.
+// awaitOwner tells the owner, and the list of chats, that a run waits for them, until the
+// returned function is called.
+func (s *Service) awaitOwner(ctx context.Context, r *run, number int, n Notice) func() {
+	ctx, over := context.WithCancel(ctx)
+	s.workers.Go(func() { s.tell(ctx, r, number, n) })
+	s.talked.ring()
+	return func() {
+		over()
+		s.mu.Lock()
+		r.allow, r.asked = nil, nil
+		s.mu.Unlock()
+		s.talked.ring()
+	}
+}
+
+// allow takes the owner's answer to whether a call may be made.
 func (s *Service) allow(w http.ResponseWriter, req *http.Request) {
 	var answer ServerPermission
 	if !wire.Read(w, req, &answer, 256) {
@@ -379,7 +395,7 @@ func (s *Service) allow(w http.ResponseWriter, req *http.Request) {
 	defer s.mu.Unlock()
 	r := s.runs[req.PathValue("id")]
 	if r == nil || r.allow == nil || r.question != req.PathValue("call") {
-		wire.Fail(w, 404, "The assistant no longer waits for this.")
+		wire.Fail(w, 404, notWaiting)
 		return
 	}
 	r.allow <- answer.Allow
@@ -410,6 +426,8 @@ func (r *run) append(e RunEvent) {
 		f.call = e.Canvas.ID
 	case e.Ask != nil:
 		f.call = e.Ask.ID
+	case e.Question != nil:
+		f.call = e.Question.ID
 	}
 	r.frames = append(r.frames, f)
 	r.notify()
@@ -417,8 +435,11 @@ func (r *run) append(e RunEvent) {
 
 // waits tells whether the run still wants the answer to a call.
 func (r *run) waits(call string) bool {
-	return r.answer != nil && r.call == call || r.allow != nil && r.question == call
+	return r.answer != nil && r.call == call || r.allow != nil && r.question == call || r.asked != nil && r.asked.ID == call
 }
+
+// waitsForOwner tells whether the run does nothing until the owner says something.
+func (r *run) waitsForOwner() bool { return r.allow != nil || r.asked != nil }
 
 // waiting is closed with the next event.
 func (r *run) waiting() <-chan struct{} {

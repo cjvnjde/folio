@@ -54,6 +54,7 @@ You can also ask: “What did we say about slow films last week?” The assistan
 | Make a picture | “Make a watercolor of a fox in the snow.” |
 | Start a project | “Make this folder a [project](projects.md). I want to learn Italian until summer.” |
 | Change an icon | “Give each note in Trips an emoji that fits.” |
+| Choose first | “Suggest three titles for this note, and let me choose.” |
 | Learn Folio | “How do I record a voice note?” |
 
 The assistant knows the open note. It finds others by itself, and moves or deletes files only when you ask. It can also read these docs, for the version of Folio that you run. What you tell it about yourself, it can [remember for other chats](memory.md). For work with many notes and chats, make the folder a [project](projects.md): then you explain it only once.
@@ -112,9 +113,22 @@ This needs an [image model](set-up.md#3-choose-models). In the note, a comment o
 
 ## See what it does
 
-While the assistant works, one line says what it is doing, such as “Reading bfi.org.uk…”. Afterwards it says how long the work took. Click the line to see every search, web page and note. You can do that while it works, too.
+While the assistant works, one line says what it is doing, such as “Reading bfi.org.uk…”. Afterwards it says how long the work took, without the time that it waited for you. Click the line to see every search, web page and note. You can do that while it works, too.
 
 For work with several stages, such as a review of many papers, it also shows **a plan**: the steps, and which of them is done. It changes the plan when it learns something new. Afterwards the plan is at the top of the list.
+
+## When it asks you
+
+When your taste or your plans decide how something should be, the assistant asks before it goes on, and shows what you can choose from:
+
+- **Choices**, one below the other. If words are not enough, they are cards with a picture, a table, a sample of the text or a small drawing. Click one to choose it. Sometimes you can take several, then choose **Continue**.
+- **A small tool**, such as sliders or a map. Set what you want, and choose **Use this**.
+
+You can always write an answer in your own words in the field below, or choose **You decide**. Your answer then stays above the result.
+
+The question waits as long as you need, also when you close Folio or your server restarts. In the list of chats, a dot marks the chat. With [notifications](#close-folio-while-it-works) turned on, your device tells you.
+
+To get a choice, say so: “Show me three layouts first”, or “Let me set the budget with a slider”. It never asks in [comments](comments.md) and [scheduled tasks](scheduled-tasks.md).
 
 ## Write while it works
 
@@ -136,7 +150,7 @@ You can close Folio while messages wait. The server finishes the current answer 
 
 An answer doesn't need the open app. Ask for something that takes a while, close Folio, and the work goes on: also changes in your notes, answers to comments and pictures. Only drawing on a [canvas](../write/canvases.md) or on a picture needs the open note.
 
-To hear when it is done, turn on **Settings → AI → Notifications on this device**, on each device that should tell you. A notification comes when an answer is there, when something went wrong, or when the assistant [asks you first](mcp-servers.md#be-asked-first). It has the beginning of the answer, and a tap opens the chat or the comment. There is none while you look at Folio.
+To hear when it is done, turn on **Settings → AI → Notifications on this device**, on each device that should tell you. A notification comes when an answer is there, when something went wrong, or when the assistant [has a question](#when-it-asks-you) or [asks you first](mcp-servers.md#be-asked-first). It has the beginning of the answer or the question, and a tap opens the chat or the comment. There is none while you look at Folio.
 
 - On an iPhone or iPad, [install Folio as an app](../devices/install-as-an-app.md) first. Safari itself can't show them.
 - Your server needs **HTTPS**, and has to reach the internet.

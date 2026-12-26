@@ -3,14 +3,14 @@ import { Plug } from 'lucide-react'
 import type { ServerQuestion } from '../api'
 
 /** A call to an MCP server that waits for the owner. */
-export interface Question extends ServerQuestion {
+export interface AskedPermission extends ServerQuestion {
   /** What went wrong with the answer before. */
   error?: string
   answer: (allow: boolean) => void
 }
 
 /** Asks the owner whether a tool of an MCP server may run, and shows all that is sent. */
-export function Permission({ question }: { question: Question }) {
+export function Permission({ question }: { question: AskedPermission }) {
   const { server, tool, arguments: sent, error, answer } = question
   const [answered, setAnswered] = useState(false)
   const id = useId()

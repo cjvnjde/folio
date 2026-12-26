@@ -32,6 +32,12 @@ func (w *work) did(call toolCall, r result) {
 		}
 		return
 	}
+	if call.Function.Name == askOwner.Name {
+		if !r.Failed {
+			w.tell(questionOf(call.Function.Arguments, r))
+		}
+		return
+	}
 	one, ok := func() (Activity, bool) {
 		defer w.sitDown()()
 		return w.activityOf(call, r)
@@ -42,14 +48,15 @@ func (w *work) did(call toolCall, r result) {
 }
 
 func (w *work) tell(one Activity) {
-	if len(w.activity) >= maxActivity {
+	question := one.Kind == ActivityKindQuestion
+	if len(w.activity) >= maxActivity && !question {
 		return
 	}
 	// A long page or note comes in several parts, and a note can be edited often.
 	same := func(other Activity) bool {
 		return one.Server == nil && one.Kind != ActivityKindHelper && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did && one.Text != "Read a chat" || other.Note == one.Note)
 	}
-	if slices.ContainsFunc(w.activity, same) {
+	if !question && slices.ContainsFunc(w.activity, same) {
 		return
 	}
 	w.activity = append(w.activity, one)

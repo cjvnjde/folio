@@ -172,7 +172,13 @@ func (s *Service) capacity() error {
 	if s.closed {
 		return requestError{503, "AI is shutting down."}
 	}
-	if len(s.active) >= maxActive {
+	working := 0
+	for r := range s.active {
+		if !r.waitsForOwner() {
+			working++
+		}
+	}
+	if working >= maxActive {
 		return requestError{429, "Stop an active AI run before starting another."}
 	}
 	return nil

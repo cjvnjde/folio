@@ -111,6 +111,10 @@ type result struct {
 	// Helped are the helpers of the call that are back, in the order in which they
 	// came. As long as there is no Content, others are still out.
 	Helped []helped `json:"helped,omitempty"`
+	// Asked is when the owner was asked something, while they have not answered, and
+	// Waited how many seconds that took them.
+	Asked  time.Time `json:"asked,omitzero"`
+	Waited int       `json:"waited,omitzero"`
 	// Key tells circle that a call was made before. The Content can have a remark.
 	Key string `json:"key,omitempty"`
 }

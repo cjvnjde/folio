@@ -59,16 +59,20 @@ func TestAnAnswerWithAChangeDoesNotCutThePlanShort(t *testing.T) {
 	}
 }
 
-func TestOnlyAChatHasAPlan(t *testing.T) {
+func TestOnlyAChatHasAPlanAndQuestions(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	has := func(w *work) bool {
-		_, ok := w.tool(updatePlan.Name)
-		return ok
+		_, plans := w.tool(updatePlan.Name)
+		_, asks := w.tool(askOwner.Name)
+		if plans != asks {
+			t.Error("it has only one of them")
+		}
+		return plans
 	}
 	chat := prepared(t, s, snapshot("a", "one two"))
-	comment, helper := *chat, *chat
-	comment.ThreadID, helper.role = "thread", ModelRoleCheap
-	if !has(chat) || has(&comment) || has(&helper) {
-		t.Error("the plan is where nobody sees it, or missing in the chat")
+	comment, helper, scheduled := *chat, *chat, *chat
+	comment.ThreadID, helper.role, scheduled.target = "thread", ModelRoleCheap, &target{}
+	if !has(chat) || has(&comment) || has(&helper) || has(&scheduled) {
+		t.Error("they are where nobody sees them, or missing in the chat")
 	}
 }

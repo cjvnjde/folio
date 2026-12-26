@@ -2,6 +2,7 @@ import dayjs from 'dayjs'
 import {
   allowCall,
   answerCanvas,
+  answerQuestion,
   claimChanges,
   getRuns,
   runEvents,
@@ -15,6 +16,8 @@ import {
   type ChangesClaim,
   type ChangesSaved,
   type Compacted,
+  type OwnerAnswer,
+  type OwnerQuestion,
   type RunEvent,
   type RunMessage,
   type RunRequest,
@@ -26,13 +29,13 @@ import { left } from '../lib/left'
 import { ownerIsHere } from '../lib/ownerIsHere'
 import { sha256 } from '../lib/sha256'
 import { abortable } from './abortable'
-import type { Question } from './Permission'
+import type { Pending } from './pageState'
 import { withoutPlan } from './steps'
 
 interface Update {
   stream: string
   progress: string
-  question?: Question
+  question?: Pending['question']
   /** What the assistant did so far. */
   activity?: Activity[]
   /** The whole message, once something was added to it. */
@@ -133,7 +136,9 @@ export async function follow(
   let offline = false
   function cutOff() {
     offline = true
-    show({ stream: '', progress: waiting })
+    // What the owner has chosen or set for a question stays.
+    const { question } = shown
+    show({ stream: '', progress: waiting, question: question && 'server' in question ? undefined : question })
   }
   async function answer(call: CanvasCall) {
     const result = await look?.(call).catch((error: unknown) => ({ error: errorMessage(error) }))
@@ -155,8 +160,23 @@ export async function follow(
     update({
       stream: '',
       progress: '',
-      question: { ...question, error, answer: (allow) => void answer(allow) },
+      question: { ...question, error, answer: (allow: boolean) => void answer(allow) },
     })
+  }
+  function ask(question: OwnerQuestion, error?: string) {
+    async function answer(value: OwnerAnswer) {
+      try {
+        await answerQuestion(id, question.id, value, signal)
+        return true
+      } catch (reason) {
+        // It was answered elsewhere, or the message was stopped.
+        if (signal.aborted || shown.question?.id !== question.id) return false
+        if (statusOf(reason) === 404) update({ stream: '', progress: '' })
+        else ask(question, errorMessage(reason))
+        return false
+      }
+    }
+    update({ stream: '', progress: '', question: { ...question, error, answer } })
   }
 
   // Gives the last event, or nothing when the server turns the stream down.
@@ -193,7 +213,7 @@ export async function follow(
             activity = []
             update({ stream: '', progress: '' })
           }
-          if ((event.done || event.ask) && ownerIsHere()) void seeRun(id).catch(() => {})
+          if ((event.done || event.ask || event.question) && ownerIsHere()) void seeRun(id).catch(() => {})
           if (event.error) throw new RunError(event.error)
           if (event.progress) {
             cancelPreview()
@@ -208,6 +228,8 @@ export async function follow(
           if (event.did) {
             activity =
               event.did.kind === 'plan' ? [event.did, ...withoutPlan(activity)] : [...activity, event.did]
+            // The answer can have come from another device.
+            if (event.did.kind === 'question') update({ stream: '', progress: '' })
           }
           if (event.compacted) compacted?.(event.compacted)
           if (event.canvas) void answer(event.canvas)
@@ -215,6 +237,11 @@ export async function follow(
             cancelPreview()
             reply = ''
             permission(event.ask)
+          }
+          if (event.question) {
+            cancelPreview()
+            reply = ''
+            ask(event.question)
           }
           if (event.delta) {
             reply += event.delta

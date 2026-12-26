@@ -96,7 +96,7 @@ func (s *Service) noticeOf(job *work) Notice {
 	return n
 }
 
-func (s *Service) questionNotice(job *work, q ServerQuestion) Notice {
+func (s *Service) permissionNotice(job *work, q ServerQuestion) Notice {
 	n := s.noticeOf(job)
 	n.Lasts = s.ownerTimeout
 	n.Text = fmt.Sprintf("The assistant asks whether it may use “%s” of %s. It waits %d minutes.", q.Tool, q.Server, int(s.ownerTimeout.Minutes()))

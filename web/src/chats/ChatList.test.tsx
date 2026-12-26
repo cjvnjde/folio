@@ -86,6 +86,14 @@ it('lists chats by day, with the note of those that have one', async () => {
   expect(open).toHaveBeenCalledExactlyOnceWith(trains)
 })
 
+it('marks a chat that waits for an answer, except the open one', async () => {
+  vi.mocked(getChats).mockResolvedValue({ chats: [films, trains].map((chat) => ({ ...chat, asks: true })) })
+  const { page, row } = await list({ active: 'films', news: ['trains'] })
+  const marks = [...page.querySelectorAll('[aria-label="Waits for your answer"]')]
+  expect(marks.map((dot) => dot.parentElement)).toEqual([row('trains')])
+  expect(page.querySelector('[aria-label="New answer"]')).toBeNull()
+})
+
 it('shows the icon of the note beside its chats', async () => {
   const named = { ...note, path: 'Trips/🏛️ Rome.md' }
   const { row, update } = await list({ notes: new Map([[note.id, named]]) })

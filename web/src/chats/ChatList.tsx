@@ -159,8 +159,12 @@ export const ChatList = memo(function ChatList({
           {title}
           {note && <small>{note}</small>}
         </span>
-        {news.includes(id) && id !== active ? (
-          <span className="chat-mark ai-unread" role="img" aria-label="New answer" />
+        {(news.includes(id) || chat.asks) && id !== active ? (
+          <span
+            className="chat-mark ai-unread"
+            role="img"
+            aria-label={chat.asks ? 'Waits for your answer' : 'New answer'}
+          />
         ) : (
           chat.running && <span className="chat-mark chat-running" role="img" aria-label="Working" />
         )}

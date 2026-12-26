@@ -5,6 +5,7 @@ import {
   Globe,
   ImageIcon,
   ListChecks,
+  MessageCircleQuestionMark,
   Pencil,
   Plug,
   Search,
@@ -24,6 +25,7 @@ const icons: Record<ActivityKind, LucideIcon> = {
   picture: ImageIcon,
   helper: Bot,
   plan: ListChecks,
+  question: MessageCircleQuestionMark,
 }
 const outcomes: Partial<Record<ServerCall['status'], string>> = {
   declined: 'Not allowed',
@@ -173,9 +175,10 @@ export function Did({
   )
 }
 
-/** How long an answer took, for the line about it. */
-export function worked(from: string, to: string) {
-  const seconds = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 1000))
+/** How long an answer took, for the line about it. The time that the owner took is no work. */
+export function worked(from: string, to: string, did: Activity[] = []) {
+  const waited = did.reduce((sum, item) => sum + (item.waited ?? 0), 0)
+  const seconds = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 1000) - waited)
   if (!Number.isFinite(seconds)) return 'What it did'
   if (seconds < 60) return `Worked for ${seconds} s`
   const minutes = Math.round(seconds / 60)

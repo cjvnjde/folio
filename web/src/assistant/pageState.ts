@@ -1,6 +1,7 @@
 import type { Activity, AnswerEdits, ChatMessage, Conversation, RunInfo } from '../api'
 import type { Drafts, PromptDraft } from './drafts'
-import type { Question } from './Permission'
+import type { AskedPermission } from './Permission'
+import type { AskedOwner } from './Question'
 import type { ChatEnd } from './versions'
 
 /** A message on its way: a comment that is being saved, or a run of the assistant. */
@@ -24,8 +25,8 @@ export interface Pending {
   activity?: Activity[]
   /** The answer that the message follows, or nothing for the first message of a chat. */
   after?: string
-  /** A call to an MCP server that waits for the owner. */
-  question?: Question
+  /** What the assistant waits for: whether it may call an MCP server, or what it wants to know. */
+  question?: AskedPermission | AskedOwner
 }
 
 /** What the assistant knows about one note. */
@@ -116,6 +117,12 @@ export function chatEnd(page: PageState, chat = page.conversationId): ChatEnd {
 /** The message on its way in a chat, or else in the open one. */
 export function chatPending({ pending, conversationId }: PageState, chat = conversationId) {
   return pending?.conversationId && pending.conversationId === chat ? pending : undefined
+}
+
+/** What the assistant wants to know in the open chat. What the owner writes there is the answer. */
+export function asked(page: PageState) {
+  const question = chatPending(page)?.question
+  return question && !('server' in question) ? question : undefined
 }
 
 /** All chats, also those whose first message waits, is on its way or got no answer. */

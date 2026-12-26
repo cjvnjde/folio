@@ -45,7 +45,7 @@ import {
 import type { PromptDraft } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { dictates, modelInUse, unavailable } from './models'
-import { chatPending } from './pageState'
+import { asked, chatPending } from './pageState'
 import {
   commandChoices,
   effortChoices,
@@ -104,6 +104,7 @@ export function Prompt({
   const { ai } = session
   const { prompt } = page.drafts
   const pending = chatPending(page)
+  const question = asked(page)
   const [uploading, setUploading] = useState(false)
   const locked = uploading
   const use = modelInUse(options, prompt)
@@ -473,7 +474,15 @@ export function Prompt({
           servers={servers}
           query={searching?.query}
           hint={searching ? `${searchLabels[searching.kind]}…` : undefined}
-          empty={pending ? 'Next message' : options.own ? 'Ask anything' : 'Work with this note'}
+          empty={
+            question
+              ? 'Or answer in your own words'
+              : pending
+                ? 'Next message'
+                : options.own
+                  ? 'Ask anything'
+                  : 'Work with this note'
+          }
           locked={locked}
           focused={focused}
           list={visible ? picker.listId : undefined}
@@ -518,7 +527,7 @@ export function Prompt({
           )
         )}
         <Send
-          label={page.pending ? 'Send after this answer' : 'Send to AI'}
+          label={question ? 'Answer' : page.pending ? 'Send after this answer' : 'Send to AI'}
           stop={pending && !speech && !prompt.text.trim() ? () => pending.controller.abort() : undefined}
           disabled={
             visible

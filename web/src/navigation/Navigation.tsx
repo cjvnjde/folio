@@ -131,7 +131,7 @@ export default function Navigation({
               <Tabs.Tab value="files">Files</Tabs.Tab>
               <Tabs.Tab value="chats">
                 Chats
-                {view === 'files' && chats.news.length > 0 && (
+                {view === 'files' && chats.news.some((chat) => chat !== chats.active) && (
                   <span className="ai-unread" role="img" aria-label="New answer" />
                 )}
               </Tabs.Tab>

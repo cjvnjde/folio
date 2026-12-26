@@ -217,7 +217,11 @@ it('shows either the files or the chats, and remembers which', async () => {
   const chats = { active: '', news: ['c'], create: vi.fn(), open: vi.fn(), remove: vi.fn() }
   const offline = { ...vault, online: false }
   const ref = createRef<NavigationHandle>()
-  let { host, unmount } = render(navigation(offline, { chats, ref }))
+  let { host, unmount } = render(navigation(offline, { chats: { ...chats, active: 'c' }, ref }))
+  // The open chat is no news.
+  expect(host.querySelector('[aria-label="New answer"]')).toBeNull()
+  unmount()
+  ;({ host, unmount } = render(navigation(offline, { chats, ref })))
   const shown = () => host.querySelector('[role="tabpanel"]:not([inert])')!.textContent
   const tab = (name: string) =>
     [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) => el.textContent === name)!

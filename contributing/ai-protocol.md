@@ -287,7 +287,7 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 - `?watching` follows a run without taking its changes: the server doesn't wait for such a browser.
 - The browser connects again for as long as it takes. When the run is no longer in `GET /api/ai/runs` and has no events, it ended meanwhile, and the browser syncs and loads the chat. It also asks for the changes until the server says whether it may make them. It does not automatically repeat the POST after the run started. **Stop** aborts locally and attempts `DELETE /api/ai/runs/{id}` with a four-second client timeout. Closing the page or opening another note only stops listening. The server returns 204 for a known run, including an already finished one, or 404 if absent. Changes that nobody has saved by then are given up. Cancellation cannot retract already sent data or reverse completed edits. If cancellation is unconfirmed, check history before sending again.
 - For an uncertain POST, retry with the same ID and **byte-identical body** while cached. Even whitespace or field order changes the body digest. A matching retry returns the same ID; different bytes give 409. The process holds at most 32 runs, evicts oldest completed entries as needed and expires results five minutes after completion. Successful IDs, including inline IDs, remain in SQLite after cache expiry, restart and chat deletion; reuse after eviction yields 409, not a regenerated result. The error of a failed run stays for seven days, until a browser showed it and sent a DELETE. For a deliberate retry, use a new ID after checking the prior outcome.
-- At most 16 runs or image requests execute concurrently per service; the browser allows one pending submission per note, in one of its chats or comments. A run has [no deadline](#long-work), a scheduled task two hours and an image request three minutes. The deadline of a run stands still while it waits for the owner. A provider call that failed for a reason that can pass is [tried again](#long-work).
+- At most 16 runs or image requests execute concurrently per service; the browser allows one pending submission per note, in one of its chats or comments. A run has [no deadline](#long-work), a scheduled task two hours and an image request three minutes. The deadline of a run stands still while it waits for the owner, and a run with an open [question](#questions-to-the-owner) doesn't count. A provider call that failed for a reason that can pass is [tried again](#long-work).
 
 ### A run goes on by itself
 
@@ -433,6 +433,26 @@ How to find, read and judge papers, and how to check a draft claim by claim agai
 ### The plan
 
 `update_plan` in [plan.go](../internal/ai/plan.go) shows the owner the steps of long work. The model sends the whole list each time. The names are those of coding agents, which many models were trained with. The plan is the first entry of `activity`, with `steps`, and a newer one takes its place, so it is there again after a restart and in every browser. The answer completes the step in progress, and a `finalReply` ends the turn only when no other step is open. Only a chat has a plan: nobody watches a scheduled task, and a comment has no room.
+
+### Questions to the owner
+
+`ask_owner` in [question.go](../internal/ai/question.go) asks in the middle of a run and returns the answer to the model. A question has either `choices`, each maybe with a `view` in Markdown, or one `view` in HTML in which the owner sets the answer. Only a chat has it, for the same reason as the plan. When to ask is in `chatPolicy` of [policy.go](../internal/ai/policy.go): a model that only has the tool decides everything by itself.
+
+The run sends `{"question":{"id":"…","question":"…","choices":[…]}}` and waits for `PUT /api/ai/runs/{id}/questions/{question}`:
+
+| Body | The owner |
+| --- | --- |
+| `{"chosen":["…"]}` | Took one of the choices, or more with `several` |
+| `{"set":"…"}` | Set this in the view |
+| `{"words":"…"}` | Wrote an answer in the field of the chat |
+| `{"decide":true}` | Leaves it to the model |
+
+- **No limit of time.** The run keeps waiting with the app closed and after a restart, which doesn't ask the model again. A waiting run takes none of the 16 places, and restarts meanwhile don't count as attempts.
+- **The journal** saves the question before it shows, and the answer before the model gets it.
+- **Other calls** of the same step run in their order, so what comes after the question waits too. A `finalReply` beside a question doesn't end the turn.
+- **Afterwards** the question is an entry of `activity` with the kind `question`, the answer in `note`, and the seconds in `waited`. The chat shows it above the answer, and takes these seconds off the time of the work.
+- **The list of chats** has `asks` for a chat that waits.
+- **The view** runs in the frame of a [widget](security.md#untrusted-documents-and-integrations), with `folio.setAnswer(text)` as its only function. `answerView` in [htmlPreview.ts](../web/src/editor/media/htmlPreview.ts) makes it.
 
 ### Papers
 

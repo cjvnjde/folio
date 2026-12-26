@@ -298,6 +298,8 @@ type RunEvent struct {
 	Canvas *tools.CanvasCall `json:"canvas,omitempty"`
 	// Ask wants the owner to allow a call to an MCP server. The run waits.
 	Ask *ServerQuestion `json:"ask,omitempty"`
+	// Question is one of the assistant to the owner. The run waits for the answer.
+	Question *OwnerQuestion `json:"question,omitempty"`
 	// Message is the whole message, after the owner added to it.
 	Message *RunMessage `json:"message,omitempty"`
 	// Did tells what the assistant has just done.
@@ -356,6 +358,39 @@ type ServerPermission struct {
 	Allow bool `json:"allow"`
 }
 
+// OwnerQuestion is something that the assistant wants to know from the owner.
+type OwnerQuestion struct {
+	// ID is for the answer, PUT /api/ai/runs/{id}/questions/{question}.
+	ID   string `json:"id"`
+	Text string `json:"question"`
+	// Choices are what the owner can take. Without them there is a View.
+	Choices []Choice `json:"choices,omitempty"`
+	// Several can be taken.
+	Several bool `json:"several,omitzero"`
+	// View is HTML in which the owner sets the answer.
+	View string `json:"view,omitempty"`
+}
+
+// Choice is one of several answers to a question.
+type Choice struct {
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+	// View shows in Markdown what the choice means.
+	View string `json:"view,omitempty"`
+}
+
+// OwnerAnswer is what the owner says to an OwnerQuestion. It has one of these.
+type OwnerAnswer struct {
+	// Chosen are the labels of choices.
+	Chosen []string `json:"chosen,omitempty"`
+	// Words are their own.
+	Words string `json:"words,omitempty"`
+	// Set is what the view of the question says that they set there.
+	Set string `json:"set,omitempty"`
+	// Decide leaves it to the assistant.
+	Decide bool `json:"decide,omitzero"`
+}
+
 // CallStatus is what became of a call to an MCP server.
 type CallStatus string
 
@@ -382,6 +417,8 @@ const (
 	ActivityKindHelper ActivityKind = "helper"
 	// The steps of long work. It is the first of all.
 	ActivityKindPlan ActivityKind = "plan"
+	// It asked the owner something. Query is the question, and Note the answer.
+	ActivityKindQuestion ActivityKind = "question"
 )
 
 // Activity is one thing that the assistant did for an answer. The owner reads it like
@@ -401,6 +438,8 @@ type Activity struct {
 	Did []Activity `json:"did,omitempty"`
 	// Steps are those of the plan. A newer plan takes its place.
 	Steps []PlanStep `json:"steps,omitempty"`
+	// Waited is how many seconds the owner took to answer a question.
+	Waited int `json:"waited,omitzero"`
 }
 
 // PlanStep is one part of long work.
@@ -620,6 +659,8 @@ type ChatInfo struct {
 	// At is the time of the last answer, or of the message that is on its way.
 	At      time.Time `json:"at"`
 	Running bool      `json:"running,omitzero"`
+	// Asks tells that the assistant waits there for the owner.
+	Asks bool `json:"asks,omitzero"`
 	// Excerpt is what a search found in its messages, if the name doesn't have it.
 	Excerpt string `json:"excerpt,omitempty"`
 }
