@@ -1,4 +1,4 @@
-import type { Source } from '../api'
+import { siteIcon, type Source } from '../api'
 import { icon } from '../editor/icons'
 
 // An answer cites a page or a note with a link that has its words in the title. It shows as
@@ -59,8 +59,6 @@ const find = (link: HTMLElement, sources?: Source[]) => {
   const same = sources?.filter((source) => source.url === cites)
   return same?.find((source) => plain(source.quote) === quote) ?? same?.[0]
 }
-
-const siteIcon = (site: string) => `/api/ai/icons/${encodeURIComponent(site)}`
 
 /** Makes the labels of an answer open a PDF at the page with the words, and gives them the icons of their sites. */
 export function connectSources(answer: HTMLElement, sources?: Source[]) {

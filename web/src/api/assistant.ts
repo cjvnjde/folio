@@ -194,6 +194,10 @@ export async function transcribe(sound: File, signal?: AbortSignal) {
   return (await json<wire.Transcript>('/api/ai/transcripts', init)).text
 }
 
+// The address of the icon of a site that an answer cites. The server keeps a copy, so
+// that the browser asks no other site.
+export const siteIcon = (site: string) => `/api/ai/icons/${encodeURIComponent(site)}`
+
 // Emoji that fit a description, best first.
 export async function suggestEmoji(query: string, signal?: AbortSignal) {
   const body: wire.EmojiRequest = { query }
