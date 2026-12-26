@@ -185,7 +185,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			msg = keepalive
 		}
 		// A stream must not outlive the session it was opened with.
-		if s.auth.device(r) == "" {
+		if device, err := s.auth.device(r); err != nil || device == "" {
 			return
 		}
 	}

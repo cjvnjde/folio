@@ -1,7 +1,11 @@
 package server
 
 import (
+	"bytes"
+	"log"
 	"net/http"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -38,6 +42,25 @@ func TestExpiredSessionKeepsTheDevice(t *testing.T) {
 	if a.device != device {
 		t.Fatal("expired login orphaned pending edits")
 	}
+}
+
+// A browser that hears it is signed out stops syncing and asks for the password.
+func TestUnreadableSessionIsNotSignedOut(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+	a := signedIn(t)
+	if _, err := a.store.DB().Exec(`ALTER TABLE folio_sessions RENAME TO unreadable`); err != nil {
+		t.Fatal(err)
+	}
+	a.call("GET", "/api/session", "", 503)
+	if !strings.Contains(logged.String(), "session: ") {
+		t.Fatalf("logged %q", &logged)
+	}
+	if _, err := a.store.DB().Exec(`ALTER TABLE unreadable RENAME TO folio_sessions`); err != nil {
+		t.Fatal(err)
+	}
+	a.call("GET", "/api/session", "", 200)
 }
 
 func TestSigningInAgainEndsTheOldSession(t *testing.T) {

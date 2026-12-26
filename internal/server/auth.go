@@ -126,12 +126,13 @@ func (a *auth) startSession(oldToken, deviceToken string, now time.Time) (newSes
 }
 
 // device is the browser that sent a request, or empty without a live session.
-func (a *auth) device(r *http.Request) string {
+func (a *auth) device(r *http.Request) (string, error) {
 	var device string
-	if err := a.db.QueryRow(`SELECT device FROM folio_sessions WHERE token=? AND expires>?`, digest(cookie(r, sessionCookie)), time.Now().Unix()).Scan(&device); err != nil {
-		return ""
+	err := a.db.QueryRow(`SELECT device FROM folio_sessions WHERE token=? AND expires>?`, digest(cookie(r, sessionCookie)), time.Now().Unix()).Scan(&device)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
 	}
-	return device
+	return device, err
 }
 
 func (a *auth) endSession(token string) error {

@@ -13,6 +13,7 @@ import (
 	"cmp"
 	"context"
 	"io/fs"
+	"log"
 	"net/http"
 	"path"
 	"strings"
@@ -137,7 +138,13 @@ func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request) {
 		s.open.ServeHTTP(w, r)
 		return
 	}
-	device := s.auth.device(r)
+	device, err := s.auth.device(r)
+	if err != nil {
+		// After a 401, the browser would stop syncing and ask for the password.
+		log.Print("session: ", err)
+		wire.Fail(w, http.StatusServiceUnavailable, "Session unavailable")
+		return
+	}
 	if device == "" {
 		wire.Fail(w, http.StatusUnauthorized, "Sign in to sync")
 		return
