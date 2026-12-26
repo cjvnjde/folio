@@ -28,7 +28,7 @@ import { Handover, together } from './handover'
 import { chatOf, pageOf } from './ownChat'
 import { emptyPage, following, talk, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
-import { adopt, submit, type Comment, type Prompt } from './submit'
+import { adopt, pendingRun, submit, type Comment, type Prompt } from './submit'
 import { notePrivates, type NotePrivate } from '../sync/storage'
 import { Dictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
@@ -243,15 +243,23 @@ export class Book {
   async goOn(id: string, info: RunInfo) {
     if (this.get(id).pending) return
     const discussion = talk(info)!
+    // It is on its way at once. A second press does nothing, and a new message waits for it.
+    const pending = pendingRun(info)
+    this.set(id, { pending })
+    let failure: unknown
     try {
       await continueRun(info.id)
     } catch (error) {
-      if (statusOf(error) === 404) this.settled(id, discussion)
-      this.setError(id, discussion, errorMessage(error))
-      return
+      failure = error
     }
-    this.settled(id, discussion)
-    if (await adopt(this, id, info)) await this.go(id, info.conversationId)
+    // The chat was deleted meanwhile.
+    if (this.get(id).pending?.controller !== pending.controller) return
+    if (!failure || statusOf(failure) === 404) this.settled(id, discussion)
+    if (failure) {
+      this.setError(id, discussion, errorMessage(failure))
+      return this.set(id, { pending: undefined, paused: true })
+    }
+    if (await adopt(this, id, info, pending)) await this.go(id, info.conversationId)
   }
   /** Removes a message that came back without an answer, because its run goes on. */
   goesOn(id: string, { id: run, prompt: text }: RunInfo) {

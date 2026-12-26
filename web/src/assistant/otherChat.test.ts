@@ -37,7 +37,7 @@ vi.mock('../api', async (original) => ({
   dropNext: vi.fn(async () => {}),
 }))
 beforeEach(() => {
-  for (const mock of [run, follow, keepNext, dropNext, addToRun]) vi.mocked(mock).mockReset()
+  for (const mock of [run, follow, keepNext, dropNext, addToRun, continueRun]) vi.mocked(mock).mockReset()
   vi.mocked(getRuns).mockReset().mockResolvedValue([])
   vi.mocked(getConversations).mockReset().mockResolvedValue([])
   vi.mocked(claimChanges).mockReset().mockResolvedValue({ taken: true })
@@ -298,4 +298,27 @@ it('drops what waits in a chat that is deleted', async () => {
   answers[0]({ done: true, reply: 'Done.' })
   await settled()
   expect(sent()).toEqual([['a', 'One']])
+})
+
+it('goes on once with an answer that failed, however often the owner asks for it', async () => {
+  const { book, id, send, sent, answers } = await open('a')
+  book.failed(id, elsewhere(id, { error: 'The model is busy.' }))
+  const [failed] = book.get(id).failed
+  let goes!: () => void
+  vi.mocked(continueRun).mockImplementation(
+    () => new Promise((resolve) => (goes = () => resolve({ id: 'x' }))),
+  )
+  vi.mocked(follow).mockReturnValue(new Promise(() => {}))
+  void book.goOn(id, failed)
+  void book.goOn(id, failed)
+  // What is written meanwhile waits for it.
+  send('Two')
+  goes()
+  await settled()
+  expect(continueRun).toHaveBeenCalledOnce()
+  expect(follow).toHaveBeenCalledOnce()
+  expect(book.get(id).pending?.user.text).toBe('From the phone')
+  expect(answers).toHaveLength(0)
+  expect(sent()).toEqual([])
+  expect(waiting(book.get(id)).map((message) => message.text)).toEqual(['Two'])
 })

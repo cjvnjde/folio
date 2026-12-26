@@ -455,28 +455,34 @@ function over(book: Book, id: string, { conversationId, controller }: Pending) {
   book.set(id, { pending: undefined })
 }
 
+/** What a page shows of a run that it did not start. */
+export function pendingRun(info: RunInfo): Pending {
+  const { id, threadId, conversationId, prompt, passages, at, after } = info
+  return {
+    ai: true,
+    threadId,
+    conversationId: threadId ? undefined : conversationId,
+    user: { ...message(id, 'user', prompt), at, passages },
+    controller: new AbortController(),
+    after: after && `${after}-ai`,
+  }
+}
+
 /**
  * Follows a run that this page did not start, or that it lost: after a reload, on
  * another device, or when the server started again. The server makes its changes.
  * Tells whether the answer came.
  */
-export async function adopt(book: Book, id: string, info: RunInfo): Promise<boolean> {
-  const { threadId, conversationId, prompt, passages } = info
-  const after = info.after && `${info.after}-ai`
-  const discussion = (threadId ?? conversationId)!
-  const controller = new AbortController()
+export async function adopt(
+  book: Book,
+  id: string,
+  info: RunInfo,
+  shown = pendingRun(info),
+): Promise<boolean> {
+  const pending: Pending = { ...shown, started: true }
+  const { conversationId: chat, controller, user } = pending
   const { signal } = controller
-  const user = { ...message(info.id, 'user', prompt), at: info.at, passages }
-  const chat = threadId ? undefined : conversationId
-  const pending: Pending = {
-    ai: true,
-    started: true,
-    threadId,
-    conversationId: chat,
-    user,
-    controller,
-    after,
-  }
+  const discussion = (info.threadId ?? info.conversationId)!
   // What waits goes out after it.
   book.set(id, { pending, conversationId: book.get(id).conversationId ?? chat, paused: false })
   book.setError(id, discussion, '')
@@ -501,7 +507,7 @@ export async function adopt(book: Book, id: string, info: RunInfo): Promise<bool
         id: info.id,
         conversationId: chat,
         text: pending.user.text,
-        passages,
+        passages: user.passages,
         model,
         reasoningEffort,
       })
