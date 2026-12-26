@@ -64,6 +64,9 @@ func TestFormulasAndCellsOfAPage(t *testing.T) {
 		`<p>a window of <math alttext="W"><semantics>` + ml + `<annotation encoding="application/x-tex">W=4096</annotation></semantics></math> tokens</p>`: "a window of $W=4096$ tokens",
 		`<p>a window of <math alttext="W=4">` + ml + `</math> tokens</p>`:                                                                                  "a window of $W=4$ tokens",
 		`<p>a window of <math>` + ml + `</math> tokens</p>`:                                                                                                "a window of W=(h^2+l_{ij})/8 tokens",
+		`<p>of 2<math><mfenced><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow></mfenced></math></p>`:                                                           "of 2(a+b)",
+		`<p>in <math><mfenced open="[" close=")" separators=";"><mn>0</mn><mn>1</mn></mfenced></math></p>`:                                                 "in [0;1)",
+		`<p>so <math><mfenced open="{" close=""><mi>x</mi><mi>y</mi><mi>z</mi></mfenced></math></p>`:                                                       "so {x,y,z",
 		`<table><tr><th>Method</th><th>MRR</th></tr><tr><td>BM25</td><td>0.184</td></tr><tr><td>SPLADE<br>(ours)</td><td>0.322</td></tr></table>`:          "| Method | MRR |\n|---|---|\n| BM25 | 0.184 |\n| SPLADE  <br />(ours) | 0.322 |",
 	} {
 		if got := strings.ReplaceAll(readAs(t, body), `\_`, "_"); got != want {

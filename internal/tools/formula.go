@@ -12,6 +12,25 @@ import (
 type mathML struct {
 	name, text string
 	parts      []mathML
+	// Around and between the parts of an mfenced, which has these signs as attributes.
+	open, close string
+	separators  []rune
+}
+
+// newMathML starts an element. attr looks up one of its attributes.
+func newMathML(name string, attr func(string) (string, bool)) mathML {
+	m := mathML{name: name}
+	if name != "mfenced" {
+		return m
+	}
+	or := func(name, usual string) string {
+		if value, ok := attr(name); ok {
+			return strings.Join(strings.Fields(value), "")
+		}
+		return usual
+	}
+	m.open, m.close, m.separators = or("open", "("), or("close", ")"), []rune(or("separators", ","))
+	return m
 }
 
 // line writes a formula in one line. What stands above or below, or in a fraction, needs
@@ -51,6 +70,16 @@ func (m mathML) line() string {
 		return part(0) + "^" + group(1, "{", "}")
 	case "msubsup", "munderover":
 		return part(0) + "_" + group(1, "{", "}") + "^" + group(2, "{", "}")
+	case "mfenced":
+		text := m.open
+		for i := range m.parts {
+			// The last sign is for all that follow, too.
+			if n := len(m.separators); i > 0 && n > 0 {
+				text += string(m.separators[min(i, n)-1])
+			}
+			text += part(i)
+		}
+		return text + m.close
 	case "mtable":
 		return m.all("; ")
 	case "mtr":
@@ -74,7 +103,14 @@ func (m mathML) all(between string) string {
 
 // UnmarshalXML reads the formula of a journal's article.
 func (m *mathML) UnmarshalXML(in *xml.Decoder, start xml.StartElement) error {
-	m.name = start.Name.Local
+	*m = newMathML(start.Name.Local, func(name string) (string, bool) {
+		for _, a := range start.Attr {
+			if a.Name.Local == name {
+				return a.Value, true
+			}
+		}
+		return "", false
+	})
 	for {
 		token, err := in.Token()
 		if err != nil {
@@ -111,7 +147,7 @@ func formulaOf(n *html.Node) string {
 }
 
 func partsOf(n *html.Node) mathML {
-	m := mathML{name: n.Data}
+	m := newMathML(n.Data, func(name string) (string, bool) { return attribute(n, name), hasAttribute(n, name) })
 	for inside := range n.ChildNodes() {
 		switch inside.Type {
 		case html.ElementNode:
