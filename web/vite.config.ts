@@ -192,6 +192,8 @@ export default defineConfig({
   test: {
     testTimeout: 30_000,
     setupFiles: ['src/testWaiting.ts', 'src/editor/testing/testParser.ts'],
+    // A test about distances reads the style sheet. All others get an empty one.
+    css: { include: /\.css\?raw$/ },
     // Node has a localStorage too, which only warns that it is not set up.
     execArgv: ['--no-experimental-webstorage'],
   },

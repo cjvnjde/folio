@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Activity, ChatCost, ChatMessage, ModelCost, ServerCall, StepStatus } from '../api'
 import { render } from '../ui/testingDom'
+import css from './assistant.css?raw'
 import { Activity as Working, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { file, note, workspace } from './testing'
@@ -310,6 +311,41 @@ it('has a line above the answer of a chat from the first word on, as the finishe
   // A finished comment has no such line.
   await update(working('', 'Three films.', false))
   expect(parts()).toEqual(['Three films.'])
+})
+
+it('has the same distances around an answered question while it writes and when it is done', async () => {
+  const { doc, options } = workspace(note('hello'))
+  const sheet = document.head.appendChild(document.createElement('style'))
+  onTestFinished(() => sheet.remove())
+  sheet.textContent = css
+  const activity: Activity[] = [{ kind: 'question', text: 'Asked', query: 'Which color?', note: 'Blue' }]
+  const user: ChatMessage = { id: 'a-user', author: 'user', text: 'Paint it', at: '' }
+  const pending = { user, controller: new AbortController(), ai: true, activity, stream: 'Blue it is.' }
+  const folds = { open: {}, toggle: vi.fn() }
+  const { host } = await render(
+    <>
+      <div className="ai-log">
+        <Messages chat {...{ doc, options, folds }} items={[user]} />
+        <Working {...{ pending, options, folds }} />
+      </div>
+      <div className="ai-log">
+        <Messages chat {...{ doc, options, folds }} items={[{ ...said('a-ai'), activity }]} />
+      </div>
+    </>,
+  )
+  const [working, done] = [...host.querySelectorAll('.ai-log')].map((log) => {
+    const answered = log.querySelector('.ai-answered')!
+    const space = (el: Element, side: 'marginTop' | 'marginBottom') =>
+      parseFloat(getComputedStyle(el)[side]) || 0
+    // Two margins that meet are as high as the higher one.
+    const between = (a: Element, b: Element) => Math.max(space(a, 'marginBottom'), space(b, 'marginTop'))
+    return [
+      between(answered.previousElementSibling!, answered),
+      between(answered, answered.nextElementSibling!),
+    ]
+  })
+  expect(done).toEqual([8, 12])
+  expect(working).toEqual(done)
 })
 
 it('tells what an answer cost, and the chat until then', async () => {

@@ -1486,6 +1486,13 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-answer .ai-answered {
   margin: 6px 0 12px;
 }
+/* The same places while the answer is written, so that nothing moves when it is there. */
+.ai-log > .ai-answered {
+  margin: 8px 0 0;
+}
+.ai-log > .ai-answered + .ai-stream {
+  margin-top: 12px;
+}
 @media (prefers-reduced-motion: no-preference) {
   .ai-question {
     transition:
