@@ -2,9 +2,11 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -208,5 +210,28 @@ func TestSearchOfTheCaller(t *testing.T) {
 	}
 	if page, _ := a.shelf.get("https://a.example/"); !Says(page.found, "words of the page") {
 		t.Error("forgot the excerpt")
+	}
+}
+
+// The parser repeats each <b> that is still open in every paragraph after it.
+func TestAPageThatGrowsInTheParserIsRefused(t *testing.T) {
+	at, _ := url.Parse("https://a.example/")
+	var open strings.Builder
+	for i := range 400 {
+		fmt.Fprintf(&open, "<b id=%d>", i)
+	}
+	paragraphs := strings.Repeat("<p>word", 10_000)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := readPage([]byte(open.String()+paragraphs), at)
+	runtime.ReadMemStats(&after)
+	if used := (after.TotalAlloc - before.TotalAlloc) >> 20; err == nil || used > 50 {
+		t.Errorf("read with %d MB: %v", used, err)
+	}
+	// Tags that are left open by mistake are common, and links often have blocks in them.
+	for _, body := range []string{"<b><i>" + paragraphs, strings.Repeat(`<a href="/x"><div>word</div>`, 10_000)} {
+		if page, err := readPage([]byte(body), at); err != nil || !strings.Contains(page.text, "word") {
+			t.Errorf("%.20s: %v", body, err)
+		}
 	}
 }

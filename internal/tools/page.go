@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bytes"
+	"errors"
 	"net/url"
 	"regexp"
 	"slices"
@@ -129,8 +130,51 @@ func onlyText(part *html.Node, names ...string) {
 	}
 }
 
+// Elements that say how text looks. One that is not closed goes on in all blocks after
+// it, and the parser adds it to each of them.
+var formatting = []string{"a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u"}
+
+// maxRepeated is how many elements the parser may add to a page in this way.
+const maxRepeated = 1_000_000
+
+// tangled tells whether the parser would make so many elements of a page that they fill
+// the memory. A few kilobytes are enough for that, and the parser has no limit itself.
+func tangled(body []byte) bool {
+	open := map[string]int{}
+	all, repeated := 0, 0
+	for z := html.NewTokenizer(bytes.NewReader(body)); ; {
+		kind := z.Next()
+		if kind == html.ErrorToken {
+			return false
+		}
+		if kind != html.StartTagToken && kind != html.EndTagToken {
+			continue
+		}
+		tag, _ := z.TagName()
+		name := string(tag)
+		switch {
+		case !slices.Contains(formatting, name):
+			if repeated += all; repeated > maxRepeated {
+				return true
+			}
+		case kind == html.EndTagToken:
+			if open[name] > 0 {
+				open[name]--
+				all--
+			}
+		// A link ends where the next one starts.
+		case name != "a" && name != "nobr" || open[name] == 0:
+			open[name]++
+			all++
+		}
+	}
+}
+
 // readPage takes the main part of a page, without the menus and all else around it.
 func readPage(body []byte, at *url.URL) (webPage, error) {
+	if tangled(body) {
+		return webPage{}, errors.New("page is far larger than it looks")
+	}
 	doc, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
 		return webPage{}, err
