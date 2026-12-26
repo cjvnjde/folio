@@ -8,9 +8,11 @@ import (
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"maps"
 	"strings"
+	"time"
 )
 
 type completionRequest struct {
@@ -19,6 +21,24 @@ type completionRequest struct {
 	Stream          bool       `json:"stream"`
 	Messages        []message  `json:"messages"`
 	Tools           []toolSpec `json:"tools,omitempty"`
+
+	// The rest is for complete to fill in.
+	Count *countTokens `json:"stream_options,omitempty"`
+	// Claude keeps nothing of a request for the next one unless it is asked to.
+	Cache *cacheControl `json:"cache_control,omitempty"`
+	// Session keeps the requests of a chat at the one of OpenRouter's providers that
+	// has the messages before in its cache.
+	Session string `json:"session_id,omitempty"`
+
+	chat string // that this belongs to
+}
+
+type countTokens struct {
+	Usage bool `json:"include_usage"`
+}
+
+type cacheControl struct {
+	Type string `json:"type"`
 }
 
 // A toolSpec describes a tool to the model.
@@ -93,6 +113,7 @@ type completion struct {
 	Content   string     `json:"content"`
 	ToolCalls []toolCall `json:"tool_calls"`
 	reasoning
+	Used used `json:"used,omitzero"`
 }
 
 func (c completion) empty() bool {
@@ -158,20 +179,63 @@ type completionChunk struct {
 		Message      completion `json:"message"`
 		FinishReason string     `json:"finish_reason"`
 	} `json:"choices"`
-	Error any `json:"error"`
+	Usage jsontext.Value `json:"usage"`
+	Error any            `json:"error"`
 }
+
+var errUncounted = errors.New("The AI endpoint does not count tokens.")
 
 func (p *openAI) complete(ctx context.Context, in completionRequest, stream func(string)) (completion, error) {
 	in.Stream = true
-	res, err := p.post(ctx, "/chat/completions", "text/event-stream", in)
-	if err != nil {
-		return completion{}, err
+	if !p.uncount.Load() {
+		in.Count = &countTokens{true}
 	}
-	defer res.Body.Close()
-	return p.readCompletion(res.Body, res.Header.Get("Content-Type"), stream)
+	if p.router {
+		in.Session = in.chat
+		if strings.Contains(in.Model, "claude") {
+			in.Cache = &cacheControl{"ephemeral"}
+		}
+	}
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	silent := time.AfterFunc(p.silence, func() { stop(errTimeout) })
+	defer silent.Stop()
+	res, err := p.post(ctx, "/chat/completions", "text/event-stream", in)
+	if err == errUncounted {
+		p.uncount.Store(true)
+		in.Count = nil
+		res, err = p.post(ctx, "/chat/completions", "text/event-stream", in)
+	}
+	var out completion
+	if err == nil {
+		defer res.Body.Close()
+		heard := readerFunc(func(b []byte) (int, error) {
+			n, err := res.Body.Read(b)
+			silent.Reset(p.silence)
+			return n, err
+		})
+		// What comes after the answer is worth only a moment.
+		out, err = p.readCompletion(heard, res.Header.Get("Content-Type"), stream, func() {
+			time.AfterFunc(countingTime, func() { stop(nil) })
+		})
+	}
+	if err != nil && context.Cause(ctx) == errTimeout {
+		err = errTimeout
+	}
+	return out, err
 }
 
-func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(string)) (completion, error) {
+// The number of tokens comes after the answer. Some servers neither send it nor end
+// the stream.
+const countingTime = 3 * time.Second
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(b []byte) (int, error) { return f(b) }
+
+// readCompletion reads an answer. It calls finished when the answer is whole, and only
+// the number of tokens can follow.
+func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(string), finished func()) (completion, error) {
 	// Bound transport overhead independently of generated text (reasoning
 	// tokens, usage, logprobs).
 	body := io.LimitReader(r, 32<<20)
@@ -181,7 +245,7 @@ func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(str
 		// Some compatible servers ignore stream:true.
 		data, err := io.ReadAll(io.LimitReader(body, int64(line)))
 		if err != nil {
-			return completion{}, errProvider
+			return completion{}, errCut
 		}
 		if err := out.add(data); err != nil {
 			return completion{}, err
@@ -190,7 +254,7 @@ func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(str
 	}
 	scan := bufio.NewScanner(body)
 	scan.Buffer(nil, line)
-	for !out.finished && scan.Scan() {
+	for (!out.finished || out.used == used{}) && scan.Scan() {
 		data, found := bytes.CutPrefix(scan.Bytes(), []byte("data:"))
 		if !found {
 			continue
@@ -198,12 +262,21 @@ func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(str
 		data = bytes.TrimSpace(data)
 		if bytes.Equal(data, []byte("[DONE]")) {
 			out.finished = true
+			break
+		}
+		if out.finished {
+			out.count(data)
 		} else if err := out.add(data); err != nil {
 			return completion{}, err
+		} else if out.finished {
+			finished()
 		}
 	}
-	if scan.Err() != nil {
-		return completion{}, errProvider
+	if !out.finished {
+		if scan.Err() == bufio.ErrTooLong {
+			return completion{}, errProvider
+		}
+		return completion{}, errCut
 	}
 	return out.completion()
 }
@@ -217,6 +290,7 @@ type assembly struct {
 	reasoning reasoning
 	calls     []*pendingCall
 	latest    map[int]*pendingCall // by the index of its fragments
+	used      used
 }
 
 type pendingCall struct {
@@ -235,8 +309,9 @@ func (a *assembly) add(data []byte) error {
 		}
 		return errProvider
 	}
+	a.tally(chunk.Usage)
 	if len(chunk.Choices) == 0 {
-		return nil // optional usage trailer
+		return nil
 	}
 	if len(chunk.Choices) != 1 {
 		return errIncomplete
@@ -275,10 +350,29 @@ func (a *assembly) add(data []byte) error {
 			return errIncomplete
 		}
 		a.finished = true
+	case "error":
+		return errProvider
 	default:
 		return errIncomplete
 	}
 	return nil
+}
+
+// count takes the number of tokens from what follows an answer. A mistake there
+// doesn't spoil the answer.
+func (a *assembly) count(data []byte) {
+	var chunk struct {
+		Usage jsontext.Value `json:"usage"`
+	}
+	if json.Unmarshal(data, &chunk) == nil {
+		a.tally(chunk.Usage)
+	}
+}
+
+func (a *assembly) tally(raw jsontext.Value) {
+	if u := tally(raw); u.Read+u.Written > 0 {
+		a.used = u
+	}
 }
 
 func (a *assembly) addCall(index int, part toolCall) error {
@@ -317,7 +411,7 @@ func (a *assembly) addCall(index int, part toolCall) error {
 // completion checks that the answer is whole. The end of the stream alone does
 // not say so.
 func (a *assembly) completion() (completion, error) {
-	out := completion{Content: a.text.String(), reasoning: a.reasoning}
+	out := completion{Content: a.text.String(), reasoning: a.reasoning, Used: a.used}
 	if !a.finished || len(a.calls) == 0 && strings.TrimSpace(out.Content) == "" {
 		return completion{}, errIncomplete
 	}

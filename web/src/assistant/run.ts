@@ -247,13 +247,11 @@ export async function follow(
   } catch (error) {
     ended = true
     if (signal.aborted) await stop(id, signal)
-    // The owner sees the error now, so the server need not keep it.
-    else if (error instanceof RunError) void stopRun(id).catch(() => {})
     throw error
   }
 }
 
 const waiting = 'Waiting for the connection…'
 
-/** The run itself failed, not the way to it. */
-class RunError extends Error {}
+/** The run itself failed, not the way to it. The server keeps it, so it can go on. */
+export class RunError extends Error {}

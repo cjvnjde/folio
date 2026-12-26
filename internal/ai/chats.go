@@ -294,7 +294,7 @@ func (s *Service) end(ctx context.Context, id string) error {
 		s.mu.Lock()
 	}
 	s.mu.Unlock()
-	s.forget(id, "")
+	s.forget(id)
 	return nil
 }
 
@@ -314,11 +314,11 @@ func (s *Service) entitle(job *work, answered <-chan bool) {
 		case <-ctx.Done():
 		}
 	}()
-	out, err := s.provider.complete(ctx, completionRequest{
+	out, err := s.complete(ctx, completionRequest{
 		Model:           job.Model,
 		ReasoningEffort: quickEffort(s.Config(), job.Model, "none", "minimal", "low"),
 		Messages:        []message{{Role: "system", Content: titlePolicy}, {Role: "user", Content: offset.Left(job.Prompt, titledBytes)}},
-	}, nil)
+	}, nil, nil)
 	title := capital(strings.Trim(oneLine(out.Content), `"'“”„«».`))
 	// Without a name it has the start of the message.
 	if !<-answered || err != nil || title == "" || utf8.RuneCountInString(title) > maxTitle {

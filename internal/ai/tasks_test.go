@@ -480,7 +480,7 @@ func TestATaskThatFailsPauses(t *testing.T) {
 		due(t, s)
 	}
 	task := seen(t, mux)
-	if asked != 3 || task.Paused != TaskPauseFailed || !task.On || !task.Last.Failed || task.Last.Text == "" || !task.Next.IsZero() {
+	if asked != 3*maxTries || task.Paused != TaskPauseFailed || !task.On || !task.Last.Failed || task.Last.Text == "" || !task.Next.IsZero() {
 		t.Fatalf("asked %d times, %+v %+v", asked, task, task.Last)
 	}
 	if textOf(t, store, "Today.md") != "missing" {
@@ -496,7 +496,7 @@ func TestATaskThatFailsPauses(t *testing.T) {
 	}
 }
 
-func TestARunThatReadsTooMuch(t *testing.T) {
+func TestATaskThatGoesInCircles(t *testing.T) {
 	asked := 0
 	s, store, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
 		if asked++; asked == 1 {
@@ -509,7 +509,7 @@ func TestARunThatReadsTooMuch(t *testing.T) {
 	turnOn(t, mux)
 	*now = now.Add(24 * time.Hour)
 	due(t, s)
-	if last := seen(t, mux).Last; asked < 3 || last == nil || !last.Failed || last.Text != errTaskCalls.Error() {
+	if last := seen(t, mux).Last; asked != 1+circleCalls+1 || last == nil || !last.Failed || last.Text != errCalls.Error() {
 		t.Errorf("asked %d times: %+v", asked, last)
 	}
 	if textOf(t, store, "Today.md") != "missing" {

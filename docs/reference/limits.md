@@ -31,11 +31,12 @@ What is larger still works as a file. It shows as source or as a link instead of
 | Pictures that the chat makes for one message | 4 |
 | A text file or PDF that you add to a message | 2 MiB |
 | Files that you mention in one message | 6 |
-| What the chat looks up for one question | About 250,000 characters, [unless you change it](../ai/set-up.md#limit-what-a-question-can-cost), and less with a small model. Then it answers with what it has, and says what it didn't read |
+| What the chat looks up for one question | No limit. In long work, it forgets the pages that it read first and keeps its notes about them |
 | Audio that becomes text | As long as a file may be. It is sent in parts of about 10 minutes, or 24 MiB |
 | A PDF that the chat opens by itself, in your vault or on the web | 8 MiB |
-| One question | 30 minutes, without the time that it waits for you |
-| Questions at the same time | 4 |
+| One question | No limit of time, and [1,000 calls to the provider](../ai/set-up.md#limit-how-long-the-assistant-works) |
+| An answer that failed | You can continue it for 7 days |
+| Questions at the same time | 16 |
 | Your [instructions](../ai/memory.md) for the assistant | 4,000 characters |
 | Its [memory](../ai/memory.md#longer-things) | 200 lines of 300 characters, each with up to 4,000 characters of details |
 | What it remembers about you | 200 lines with 300 characters each |

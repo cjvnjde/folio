@@ -1,11 +1,19 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
-import type { Activity, ChatMessage, ServerCall } from '../api'
+import type { Activity, ChatCost, ChatMessage, ModelCost, ServerCall } from '../api'
 import { Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { file, note, workspace } from './testing'
 import { render } from './testingDom'
+
+const said = (id: string, summary?: string): ChatMessage => ({
+  id,
+  author: 'ai',
+  text: id,
+  summary,
+  at: '',
+})
 
 async function show(author: 'user' | 'ai', text: string) {
   const doc = note('hello')
@@ -78,13 +86,6 @@ it('shows the files and passages a sent prompt refers to', async () => {
 
 it('shows only the latest summary, after the message up to which it goes', async () => {
   const { doc, options } = workspace()
-  const said = (id: string, summary?: string): ChatMessage => ({
-    id,
-    author: 'ai',
-    text: id,
-    summary,
-    at: '',
-  })
   const items = [said('one', 'Old summary'), said('two', '**New** summary'), said('three')]
   const { host } = await render(<Messages chat {...{ doc, options, items }} />)
   const [line, ...others] = host.querySelectorAll('details')
@@ -107,7 +108,6 @@ it('shows a scheduled task once, below the last answer that changed it', async (
 
 it('shows what an answer changed only when asked, at each answer that did', async () => {
   const { doc, options } = workspace()
-  const said = (id: string): ChatMessage => ({ id, author: 'ai', text: id, at: '' })
   const edits = {
     one: [
       { from: 0, to: 5, expected: 'hello', replacement: 'Hello' },
@@ -115,24 +115,62 @@ it('shows what an answer changed only when asked, at each answer that did', asyn
     ],
     three: [{ from: 0, to: 5, expected: 'Hello', replacement: '' }],
   }
-  const onMenu = vi.fn()
-  const items = [said('one'), said('two'), said('three')]
-  const actions = { versions: new Map(), show: vi.fn(), edit: vi.fn(), onMenu }
-  const { host } = await render(<Messages chat {...{ doc, options, items, edits, actions }} />)
-  const answers = [...host.querySelectorAll('.ai-answer')]
-  const button = (answer: Element) => answer.querySelector<HTMLElement>('button[aria-label="Show changes"]')
-  expect(answers.map((answer) => !!button(answer))).toEqual([true, false, true])
-  const changes = () =>
-    [...document.querySelectorAll('.ai-edits :is(del, ins)')].map((el) => [el.localName, el.textContent])
-  expect(changes()).toEqual([])
-  await act(async () => button(answers[0])!.click())
-  expect(changes()).toEqual([
-    ['del', 'hello'],
-    ['ins', 'Hello'],
-    ['ins', '!'],
+  const wrote: Activity[] = [
+    { kind: 'write', text: 'Edited', path: doc.path },
+    { kind: 'web', text: 'Read', url: 'https://example.org' },
+  ]
+  const items = [{ ...said('one'), activity: wrote }, said('two'), said('three')]
+  const folds = { open: {}, toggle: vi.fn() }
+  const { host, update } = await render(<Messages chat {...{ doc, options, items, edits, folds }} />)
+  const changes = (answer: Element) =>
+    [...answer.querySelectorAll('li')].map((li) => [
+      li.querySelector('span')!.firstChild!.textContent!.trim(),
+      ...[...li.querySelectorAll(':is(del, ins)')].map((el) => [el.localName, el.textContent]),
+    ])
+  expect([...host.querySelectorAll('.ai-answer')].map(changes)).toEqual([
+    [['Edited', ['del', 'hello'], ['ins', 'Hello'], ['ins', '!']], ['Read']],
+    [],
+    [['Edited this note', ['del', 'Hello']]],
   ])
-  // The chat stays open behind it.
-  expect(onMenu.mock.lastCall![0]).toBe(true)
+  // A comment has no such list, so it has a button.
+  await update(<Messages {...{ doc, options, items, edits }} />)
+  const buttons = host.querySelectorAll<HTMLElement>('button[aria-label="Show changes"]')
+  expect(buttons).toHaveLength(2)
+  await act(async () => buttons[0].click())
+  expect(document.querySelectorAll('.ai-edits :is(del, ins)')).toHaveLength(3)
+})
+
+it('tells what an answer cost, and the chat until then', async () => {
+  const { doc, options } = workspace(note('hello'))
+  const model = (role: ModelCost['role'], name: string, cost?: number, exact?: boolean): ModelCost => ({
+    ...{ role, model: name, calls: 2, read: 2000, cached: 1500, written: 100, cost, exact },
+  })
+  const folds = { open: {}, toggle: vi.fn() }
+  const lines = async (cost: ModelCost[], soFar: ChatCost) => {
+    const items = [{ ...said('one'), cost, soFar }]
+    const { host } = await render(<Messages chat {...{ doc, options, items, folds }} />)
+    return [...host.querySelectorAll('.ai-cost > div')].map((line) =>
+      [...line.children].map((part) => part.textContent).join(': '),
+    )
+  }
+  expect(await lines([model('default', 'openai/luna', 0.0234, true)], { cost: 0.0234, exact: true })).toEqual(
+    ['luna: $0.023'],
+  )
+  expect(
+    await lines([model('default', 'luna', 0.4), model('cheap', 'tiny', 0.0004)], { cost: 1.25 }),
+  ).toEqual([
+    'luna: about $0.40',
+    'tiny: under $0.001',
+    'This answer: about $0.40',
+    'Chat so far: about $1.25',
+  ])
+  expect(await lines([model('default', 'noname')], { cost: 0.45, atLeast: true })).toEqual([
+    'noname: Price unknown',
+    'Chat so far: at least $0.45',
+  ])
+  expect(await lines([model('default', 'noname')], { cost: 0, atLeast: true })).toEqual([
+    'noname: Price unknown',
+  ])
 })
 
 it('tells in one line what an answer is based on, and all of it after a click', async () => {

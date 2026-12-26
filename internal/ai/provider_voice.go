@@ -37,7 +37,7 @@ func (p *openAI) transcribe(ctx context.Context, model string, audio sound) (str
 		return "", errProvider
 	}
 	res, err := p.postBody(ctx, "/audio/transcriptions", "application/json", form.FormDataContentType(), &buf)
-	if errors.Is(err, statusError(http.StatusBadRequest)) {
+	if refused(err, http.StatusBadRequest) {
 		return "", errRefused
 	}
 	if err != nil {

@@ -27,11 +27,9 @@ import (
 
 // What a message may use of all servers together.
 const (
-	maxServerCalls   = 24
-	serverBytes      = 96 << 10 // of results
-	shownCallBytes   = 2 << 10  // of the arguments that the chat keeps to show
-	maxServersInChat = 4        // that a message can mention
-	introductions    = 6 << 10  // of what the model learns about all of them
+	shownCallBytes   = 2 << 10 // of the arguments that the chat keeps to show
+	maxServersInChat = 4       // that a message can mention
+	introductions    = 6 << 10 // of what the model learns about all of them
 	longestAbout     = 300
 	meetAgain        = 10 * time.Minute
 )
@@ -42,12 +40,11 @@ type outside struct {
 	mentioned []mcpclient.Server // that are open from the start
 	session   *mcpclient.Session
 	// abouts is what they said about themselves so far, and met notes what they say now.
-	abouts   map[string]mcpclient.About
-	met      func(*mcpclient.Session)
-	permit   func(context.Context, ServerQuestion) (bool, error)
-	calls    []ServerCall
-	received int  // bytes
-	away     bool // the owner did not answer a question
+	abouts map[string]mcpclient.About
+	met    func(*mcpclient.Session)
+	permit func(context.Context, ServerQuestion) (bool, error)
+	calls  []ServerCall
+	away   bool // the owner did not answer a question
 }
 
 // offered is a server as the model learns about it.
@@ -234,9 +231,6 @@ func (w *work) serverSpecs() []toolSpec {
 
 // callServer makes a call, after the owner agreed if they want to be asked.
 func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (tools.Fields, error) {
-	if len(w.calls) >= maxServerCalls || w.received >= serverBytes {
-		return nil, problem("budget", "There were enough calls to servers for one message. Answer with what you have.")
-	}
 	args := jsontext.Value(bytes.TrimSpace([]byte(raw)))
 	if len(args) == 0 {
 		args = jsontext.Value("{}")
@@ -273,10 +267,6 @@ func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (to
 		}
 		return nil, problem("no_answer", "The server did not answer. The call can have been done all the same, so don't repeat one that changes something.")
 	}
-	if left := serverBytes - w.received; len(result.Text) > left {
-		result.Text, result.Cut = shorten(result.Text, left), true
-	}
-	w.received += len(result.Text)
 	if result.Failed {
 		record(CallStatusFailed)
 		return nil, problem("tool_failed", result.Text)

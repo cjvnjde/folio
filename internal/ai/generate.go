@@ -1,11 +1,11 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"strings"
-	"sync"
 )
 
 // generate runs a prepared request to its last event.
@@ -25,6 +25,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	final.Edits, final.Actions = w.proposal()
 	final.Tasks = w.prepared()
 	final.Remembered = w.kept
+	final.Cost = s.bill(ctx, w.spent)
 	if notice != "" {
 		final.Reply += "\n\nContext: " + notice
 	}
@@ -41,24 +42,12 @@ func (w *work) report(activity string) {
 // converse asks the model and runs the tools it calls, until it answers. The
 // answer can come along with its last change.
 func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (string, error) {
-	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}
-	if w.target != nil {
-		w.taskReads = s.mostRead(ctx, w.Model, 0)
-	}
-	system := message{Role: "system", Content: w.instructions()}
-	media := mediaBytes
+	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort, chat: cmp.Or(w.ConversationID, w.ThreadID, w.ID)}
 	// More than one when the owner added to the message after an answer.
 	var answers []string
 	for first := true; ; first = false {
 		if err := ctx.Err(); err != nil {
 			return "", err
-		}
-		// Every call sends all of them again.
-		if media < w.mediaBytes {
-			w.unsee("you looked at as many pictures and files as one message allows. Go on with what you know.")
-		}
-		if media -= w.mediaBytes; media < 0 {
-			return "", errCalls
 		}
 		if err := w.hear(); err != nil {
 			return "", err
@@ -71,32 +60,41 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		if query.Tools, err = w.toolSpecs(); err != nil {
 			return "", err
 		}
-		query.Messages = w.conversation(system, prompt)
+		query.Messages = w.conversation(prompt)
 		if first {
 			if err := s.fit(ctx, w, query); err != nil {
 				return "", err
 			}
-			query.Messages = w.conversation(system, prompt)
-			size := tokens(query.Messages...)
-			w.mostRead = sync.OnceValue(func() int { return s.mostRead(ctx, w.Model, size) })
 		}
+		w.fewerPictures()
+		s.makeRoom(ctx, w, query)
+		query.Messages = w.conversation(prompt)
 		answer, before := w.journal.next()
 		if !before {
-			answer, err = s.provider.complete(ctx, query, stream)
+			answer, err = s.complete(ctx, query, stream, func() { w.report("The AI provider has a problem. Trying again…") })
 		}
-		if errors.Is(err, errTooLong) && compactable(w.earlier) {
+		if errors.Is(err, errTooLong) {
 			// The provider knows best how much fits.
-			if err := s.shrink(ctx, w, tokens(query.Messages...)/2); err != nil {
-				return "", err
+			if size := query.tokens(); w.clear(w.sizeOf(query)/2, 1) {
+				w.journal.undo()
+				continue
+			} else if compactable(w.earlier) {
+				if err := s.shrink(ctx, w, size/2); err != nil {
+					return "", err
+				}
+				w.journal.undo()
+				continue
 			}
-			continue
 		}
 		if err != nil && w.refusedPictures(err) {
+			w.journal.undo()
 			continue
 		}
 		if err != nil {
 			return "", err
 		}
+		w.measure(query, answer.Used)
+		w.spend(ModelRoleDefault, w.Model, answer.Used)
 		reply := answer.Content
 		if len(answer.ToolCalls) > 0 {
 			if reply, err = w.addResults(ctx, answer); err != nil {
@@ -113,15 +111,19 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 			}
 			stream(between)
 		}
-		if w.callsLeft--; w.callsLeft <= 0 {
+		// What a run did before it had to go on again is no reason to end it.
+		if !before {
+			w.callsLeft--
+		}
+		if w.callsLeft <= 0 {
 			return "", errCalls
 		}
 	}
 }
 
 // conversation is all that the model gets with the next call.
-func (w *work) conversation(system, prompt message) []message {
-	messages := []message{system}
+func (w *work) conversation(prompt message) []message {
+	messages := []message{{Role: "system", Content: w.instructions()}}
 	for _, t := range w.earlier {
 		messages = append(messages, t.messages()...)
 	}

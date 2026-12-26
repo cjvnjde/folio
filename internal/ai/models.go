@@ -52,9 +52,18 @@ func (s *Service) saveModels(ctx context.Context, choices ModelSettings) (Config
 }
 
 func (s *Service) models(w http.ResponseWriter, r *http.Request) {
-	if catalog, ok := s.catalog(w, r); ok {
-		wire.Write(w, 200, ModelCatalog{Config: s.Config(), Models: catalog})
+	catalog, ok := s.available(w, r)
+	if !ok {
+		return
 	}
+	for i := range catalog {
+		if m := &catalog[i]; m.price != nil {
+			m.Price = m.price.shown()
+		} else if listed, ok := s.find(r.Context(), m.ID); ok && m.Chat {
+			m.Price = listed.Price.shown()
+		}
+	}
+	wire.Write(w, 200, ModelCatalog{Config: s.Config(), Models: catalog})
 }
 
 func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +81,7 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Only accept models that the provider offers now.
-	catalog, ok := s.catalog(w, r)
+	catalog, ok := s.available(w, r)
 	if !ok {
 		return
 	}
@@ -88,8 +97,8 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, 200, cfg)
 }
 
-// catalog asks the provider for its models. It answers a request that fails.
-func (s *Service) catalog(w http.ResponseWriter, r *http.Request) ([]AvailableModel, bool) {
+// available asks the provider for its models. It answers a request that fails.
+func (s *Service) available(w http.ResponseWriter, r *http.Request) ([]AvailableModel, bool) {
 	if !s.Config().Configured {
 		refuse(w, errDisabled)
 		return nil, false
@@ -105,7 +114,7 @@ func (s *Service) catalog(w http.ResponseWriter, r *http.Request) ([]AvailableMo
 		refuseProvider(ctx, w, err)
 		return nil, false
 	}
-	s.keepWindows(catalog)
+	s.keepCatalog(catalog)
 	return catalog, true
 }
 
@@ -126,6 +135,11 @@ func (c ModelSettings) validate(catalog []AvailableModel) error {
 	if len(c.Models) == 0 && c.Model != "" || len(c.Models) > 0 && c.Models[c.Model] == nil ||
 		c.DefaultEffort != "" && !slices.Contains(c.Models[c.Model], c.DefaultEffort) {
 		return errors.New("Choose an enabled default chat model and thinking level.")
+	}
+	for _, p := range c.Prices {
+		if !p.valid() {
+			return errors.New("A price is a number of US dollars for a million tokens.")
+		}
 	}
 	images := make(map[string]bool, len(c.ImageModels))
 	for _, id := range c.ImageModels {

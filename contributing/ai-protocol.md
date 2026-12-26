@@ -50,26 +50,55 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | Discussion | Page chat: [the whole conversation](#what-a-chat-remembers), or its summary and everything after it. Inline runs: the open thread, up to 256 KiB, excluding a matching final user prompt already passed as the instruction. |
 | Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
 | File metadata | Any live note or attachment. Uploads follow the vault limit (`UPLOAD_LIMIT_MIB`, default 64 MiB). Markdown uploads follow the 4 MiB note limit. |
-| File contents | NUL-free UTF-8 text, data, SVG source, common source files, PDFs, PNG, JPEG, GIF or WebP up to 2 MiB each. Choose a provider and model that support these formats. Folio counts media on each provider call, up to 16 MiB per run. |
+| File contents | NUL-free UTF-8 text, data, SVG source, common source files, PDFs, PNG, JPEG, GIF or WebP up to 2 MiB each. Choose a provider and model that support these formats. All that goes along with one request can be 20 MiB. Then the oldest ones make room. |
 | Larger pictures | For PNG, JPEG, GIF and WebP over 2 MiB, Folio can send a JPEG preview of the first frame, up to 1,600 pixels on its longest side and turned upright. The original stays in the vault. Decoding is limited to 64 MiB of input, 32 megapixels and 32,768 pixels per side. |
 
 ### Long notes
 
 Folio sends the entire page or selection when it fits in 24 KiB. For larger scopes, the model receives line and byte counts and can search and read the submitted snapshot. Name a heading, quote distinctive text or select a smaller passage to help it find the right section.
 
-The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. A run allows at most 128 tool calls, in one answer of the model or in several. Each provider follow-up also counts against the call and media budgets.
+The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`.
 
-What the model reads in a run has a budget: `AI_MAX_READ_BYTES`, 256 KiB by default, or what still fits into three quarters of the model's window when that is less, and at least 64 KiB. Folio asks the provider for the window only after 64 KiB. A result that doesn't fit is not sent. The model gets `{"code":"budget","bytesLeft":…}` in its place, so it can look for something shorter, or answer with what it has and say what is missing. In a [scheduled task](#scheduled-tasks) the run fails instead: nobody would notice that a page was written from half of the notes.
+### Long work
 
-**The last call** of a run tells the model with `lastStep` that it can't use tools again. So long research ends with an answer and not with an error. Pictures and PDFs count again with every call, because each call sends them all. Once they reach 48 MiB, the model gets a remark in their place.
+A run can take hours and read more than the model can hold. It has no limit of time, money or text. [room.go](../internal/ai/room.go) and [asking.go](../internal/ai/asking.go) make that work:
 
-What the model writes has a budget of its own, 256 KiB, together with the results of its changes. These always reach the model, so that it knows what was done.
+| When | What Folio does |
+| --- | --- |
+| The provider has a problem that can pass: a 408, 429 or 5xx, a cut stream, 15 minutes of silence | It asks again, up to 14 times in about ten minutes, or when `Retry-After` says so. What arrived of the answer goes away. Three times silence or half an answer is enough. |
+| A request is over ¾ of the window, or over 200,000 tokens | The oldest results of tools over 1 KiB get a short remark in their place, down to a third. The two latest steps stay. The model is told in advance to write down what it needs. |
+| The provider says that a request is too long | The same, and then [compaction](#compaction) |
+| The model makes the same call with the same result, for the third time | It gets `repeated` instead of the result |
+| … for the sixth time, or 20 calls in a row failed | It has to answer now |
+| `AI_MAX_CALLS` is reached, 1,000 by default | It has to answer now. This is only for a run that is broken in another way. |
+
+It has to answer means: the results of the next calls say `lastStep`, that it can't use tools again. So the work ends with an answer and not with an error.
+
+Clearing is rare and takes much at once on purpose. Everything after the first change is read anew by the provider, and not from its cache.
+
+**A run that failed keeps its steps** for seven days. `POST /api/ai/runs/{id}/continue` lets it go on after the last one. The next message in the same chat or thread gives it up.
+
+#### The cache of the provider
+
+A provider reads what it has seen before for a tenth of the price or less, but only when a request starts with exactly the same bytes. So nothing before the latest message may change:
+
+- The instructions and the list of tools stay the same in a chat. What changes, such as the time, is in the message.
+- For an hour, a chat goes on **as it was sent**, with old pages, results and thinking. `ai_turns.sent` has that. After that, or with another model, the [transcripts](#what-a-chat-remembers) take over for good: they are shorter.
+- OpenRouter gets `session_id`, so that a chat stays with one provider, and for Claude `cache_control`.
+
+`TestTheNextMessageStartsLikeTheLast` watches over it.
+
+#### What an answer cost
+
+Each request asks for its `usage`. [prices.go](../internal/ai/prices.go) makes money of it, with the first of these that is there: `usage.cost` of the provider, the price of the owner in `ModelSettings.prices`, `pricing` in the provider's `/models`, and the list of [models.dev](https://models.dev) by the plain name of the model. So `work/claude-opus-5-6(high)` of a proxy finds the price of `anthropic/claude-opus-5.6`. An alias that only the proxy knows needs a price of the owner. A provider that tells no tokens gets an estimate from the bytes.
+
+`cost` in the last event and in the history has one line for each role and model, and `soFar` the whole chat until then, with all versions. The list is downloaded once a day and kept in `ai_market`. No name of a model leaves the server for it. `AI_PRICE_LIST=off` turns it off.
 
 ### What a chat remembers
 
 **A model gets what the owner sees.** Every answered message of a page chat, in the [version](#versions-of-a-message) that shows, goes along with the next one, in turns of the provider's format: the owner's message, the calls of the assistant with their results, and its answer. There is no limit to the number of messages.
 
-Folio saves this transcript with each turn, without what is only true for one message or only useful to one model:
+Folio saves this transcript with each turn. It is what a later message gets, once [the cache](#the-cache-of-the-provider) is cold. It leaves out what is only true for one message or only useful to one model:
 
 | Left out | Why |
 | --- | --- |
@@ -79,8 +108,6 @@ Folio saves this transcript with each turn, without what is only true for one me
 | The text of a [topic](tools.md#the-guide) | The instructions have it from the next message on. |
 
 A message that failed or was stopped is not in the chat, on the screen or here. Turns from before Folio kept transcripts go along with their message and answer.
-
-The instructions stay the same during a chat, and what changes, such as the time, is in the latest message. So a provider can reuse what it computed for the messages before.
 
 ### Instructions and memory
 
@@ -240,19 +267,19 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 - `?watching` follows a run without taking its changes: the server doesn't wait for such a browser.
 - The browser connects again for as long as it takes. When the run is no longer in `GET /api/ai/runs` and has no events, it ended meanwhile, and the browser syncs and loads the chat. It does not automatically repeat the POST after the run started. **Stop** aborts locally and attempts `DELETE /api/ai/runs/{id}` with a four-second client timeout. Closing the page or opening another note only stops listening. The server returns 204 for a known run, including an already finished one, or 404 if absent. Changes that nobody has saved by then are given up. Cancellation cannot retract already sent data or reverse completed edits. If cancellation is unconfirmed, check history before sending again.
 - For an uncertain POST, retry with the same ID and **byte-identical body** while cached. Even whitespace or field order changes the body digest. A matching retry returns the same ID; different bytes give 409. The process holds at most 32 runs, evicts oldest completed entries as needed and expires results five minutes after completion. Successful IDs, including inline IDs, remain in SQLite after cache expiry, restart and chat deletion; reuse after eviction yields 409, not a regenerated result. The error of a failed run stays for seven days, until a browser showed it and sent a DELETE. For a deliberate retry, use a new ID after checking the prior outcome.
-- At most four runs or image requests execute concurrently per service; the browser allows one pending chat submission per note. A run has a 30-minute deadline for all its upstream calls together, an image request three minutes. The deadline of a run stands still while it waits for the owner. There is no automatic retry of a failed provider call.
+- At most 16 runs or image requests execute concurrently per service; the browser allows one pending chat submission per note. A run has [no deadline](#long-work), a scheduled task two hours and an image request three minutes. The deadline of a run stands still while it waits for the owner. A provider call that failed for a reason that can pass is [tried again](#long-work).
 
 ### A run goes on by itself
 
 A run doesn't need the browser that started it, and it survives a restart of the server. [ai/journal.go](../internal/ai/journal.go) saves the request when the run starts, and each step as soon as it is done: what the model said, and what its calls returned. After a restart, the run goes through the saved steps again without asking the provider or the web, and continues with the next one. Only the step that was interrupted is asked again. The rows go away in the transaction that saves the turn.
 
 - A run that stopped the server three times fails instead of trying again.
-- When the notes that it changed are different after the restart, it fails and asks to send the message again.
+- When the notes that it changed are different after the restart, it fails. **Continue** starts it again from the beginning.
 - A call to an [MCP server](#other-mcp-servers) that may change something is never repeated when nobody knows whether it went through. The model is told so.
 
 This is on purpose not a workflow engine such as Temporal: that needs a server and a database of its own, and Folio is one process with one volume.
 
-`GET /api/ai/runs` lists what runs and what failed unseen, on every device. The browser follows the runs of the open note or chat from there after a reload.
+`GET /api/ai/runs` lists what runs and what failed, on every device. The browser follows the runs of the open note or chat from there after a reload.
 
 **Some things still need an open page:** drawing on a canvas, the question before an MCP tool may change something, and the size of a block. A comment on a picture is handled by the page alone.
 
@@ -322,7 +349,7 @@ HTTP failures use `{"error":"…"}`. Once the event stream is open, inspect its 
 | 404 stream missing | Check page history or the saved thread; do not assume failure or regenerate automatically. |
 | 429 busy; 503 unconfigured or shutting down | Stop or await active work, check server settings and reconnect when ready. |
 | 500 or terminal history error | Check SQLite availability and storage. A generated reply can be withheld if recording success fails. |
-| Provider HTTP error, incomplete response, timeout or output budget | Check root, credentials, model, stream termination and vision compatibility. Reduce scope or output before retrying. A provider HTTP status is reported in the run error, not forwarded as the POST status. |
+| Provider HTTP error, incomplete response, timeout or output budget | Check root, credentials, model, stream termination and vision compatibility. Reduce scope or output, then let the run [go on](#long-work). A provider HTTP status is reported in the run error, not forwarded as the POST status. |
 | Invalid or ambiguous edit | No partial changes are delivered. Select a shorter, distinctive passage and ask for a local change. |
 
 ## Provider wire format and extension point
@@ -345,7 +372,7 @@ The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `e
 
 Nothing is written while the run works, apart from [new pictures](#pictures-in-a-chat). The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
-A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself within the same budgets. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
+A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself in the same run. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
 
 ### Other MCP servers
 
@@ -355,7 +382,7 @@ The owner sets up servers with [`MCP_SERVERS`](../docs/ai/mcp-servers.md), and t
 - **Opening.** `open_server` connects to one and brings its tools into the run, so a message without a need for it costs no connection and no long list of tools. A server that the owner mentions is open from the start: those in `servers` of the request are connected side by side. One of them that can't be reached becomes a remark in the input and at the end of the answer. All are closed when the run ends. After a restart, `repeat` opens those again that the run had opened. Comments have no servers, because nobody would see the calls there.
 - **Tools** are called `server__tool`. They are not part of [the tools of every AI](tools.md), because they come from outside. The schema of a server is passed on as it is. A call of a tool whose server isn't open returns `open_first`, for example because an earlier answer had it.
 - **Asking.** Without `askFirst` in [the owner's settings](#instructions-and-memory), which is the default, calls run at once. With it, `Tool.Asks` in [session.go](../internal/mcpclient/session.go) has the rule, and its reasons are in the [security model](security.md#untrusted-documents-and-integrations). The run sends `{"ask":{"id":"…","server":"…","tool":"…","arguments":"…"}}` and waits up to five minutes for `PUT /api/ai/runs/{id}/calls/{call}` with `{"allow":true}` or `{"allow":false}`. The answer returns 404 when nothing waits for it. After a question without an answer, the rest of the run asks nothing more and declines.
-- **Results** are cut to 16 KiB each and 96 KiB for a run, apart from the budget of the vault's tools. A run allows 24 calls. They go into the transcript of the chat like other results.
+- **Results** are cut to 16 KiB each. They go into the transcript of the chat like other results.
 - **What was used** is in the `activity` of the answer, as `server`: `{server, tool, arguments, status}`, where `status` is `done`, `failed`, `declined`, or `unknown` when the server may have done something but didn't answer. A run that fails after a call names it in its error.
 - **A call that a server turns down** with a JSON-RPC error for a request that it did not carry out (`-32700`, `-32600`, `-32601` or `-32602`, for example because an argument is missing) is `failed`, like a result with `isError`. The model gets the server's message and can correct the call. After a time-out, a lost connection or any other error it is `unknown`, and the model is told not to repeat a call that changes something.
 
@@ -381,7 +408,7 @@ The only other way is in [task_made.go](../internal/ai/task_made.go), for a task
 
 A task runs only while its note has the terms of the agreement. When they differ, `ownerChanged` walks through the history of the note. If every revision that changed the terms has the source `browser`, the owner made the change, and the agreement moves along. Otherwise the task is paused. That is why the browser marks its operations with `assisted` when they do what the assistant proposed: they get the source `assistant`. An unsent edit of the assistant is never merged with one of the owner in the outbox. What Git or an agent changed is a revision of its own, so a later edit of the owner can't hide it.
 
-**A run** is `generate` with other instructions, in `taskPolicy` of [policy.go](../internal/ai/policy.go). It has the model, the budgets and the 30 minutes of a normal question, and takes one of its four places.
+**A run** is `generate` with other instructions, in `taskPolicy` of [policy.go](../internal/ai/policy.go). It has the model of a normal question, two hours, and takes one of the 16 places.
 
 - It has the tools that read, without `read_canvas`, and those in `inTask`: `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`. `limited` checks the target at each call, and `keep` checks it again before it saves. The vault checks the folder a third time with `RestrictedFolder`.
 - Its changes are staged like those of a chat, and saved only after a successful answer: one operation for each note, with the source `task` and the text that the run saw as its base. So they merge with what was written meanwhile, and with edits that a browser still has to send. `pages` of the result has the IDs of the notes that were saved, also when a later one failed.

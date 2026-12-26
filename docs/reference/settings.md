@@ -44,9 +44,9 @@ Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
 | `AI_API_KEY_FILE` | – | The path of a file with the key instead |
 | `AI_SEARCH_API_KEY` | – | A key for the Brave Search API, for web search |
 | `AI_SEARCH_URL` | – | The address of a SearXNG server, for web search. Wins over Brave |
-| `AI_MAX_CALLS` | `64` | Calls to the provider for one question, from 1 to 128 |
-| `AI_MAX_OUTPUT_BYTES` | `65536` | Text that one call can write, up to 262144 |
-| `AI_MAX_READ_BYTES` | `262144` | Text that one question can look up, up to 1048576 |
+| `AI_MAX_CALLS` | `1000` | Calls to the provider for one question, from 1 to 10000 |
+| `AI_MAX_OUTPUT_BYTES` | `1048576` | Text that one call can write, up to 4194304 |
+| `AI_PRICE_LIST` | `https://models.dev/api.json` | A public list with the [prices of models](../ai/set-up.md#see-what-an-answer-costs), or `off` |
 | `MCP_SERVERS` | – | A JSON list of [other MCP servers](../ai/mcp-servers.md#add-a-server) that the assistant can use. Not for agents that connect to Folio |
 
 The search settings also count for agents with the scope `web`.

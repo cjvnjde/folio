@@ -41,7 +41,7 @@ The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) are not on th
 
 **Transcribing a recording is not a tool**, for either side. The words are in the note as Markdown, so every AI reads them like other text. The browser cuts long recordings and knows where the text goes, and each minute costs money, so the owner starts it.
 
-A few limits differ too. The assistant gets shorter results, because all of them share the budget of a run. In a reply to a comment it has only the tools that can change the passage or a canvas in it. A scheduled task has the tools that read, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment, draw or change attachments. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured.
+A few limits differ too. The assistant gets shorter results, because it sends all of them again with each step. In a reply to a comment it has only the tools that can change the passage or a canvas in it. A scheduled task has the tools that read, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment, draw or change attachments. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured.
 
 ## The guide
 

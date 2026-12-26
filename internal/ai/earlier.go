@@ -5,7 +5,9 @@ import (
 	"encoding/json/v2"
 	"slices"
 	"strings"
+	"time"
 
+	"folio/internal/mcpclient"
 	"folio/internal/offset"
 )
 
@@ -85,6 +87,71 @@ func (w *work) transcript() ([]message, error) {
 	return out, nil
 }
 
+// A provider reuses what it computed for a request when the next one starts with
+// exactly the same, which costs a tenth or less. The transcript of a run is not that:
+// it leaves things out. So Folio also keeps a run as it was sent, while the provider
+// can still have it. After that, or with another model, the chat goes on with the
+// transcripts, for good: they are shorter and never out of date.
+
+// warmTime is how long a provider can keep something: Service.warm. OpenRouter also sends a chat to
+// the same provider for so long.
+const warmTime = time.Hour
+
+// sent is what a turn had when it went to the model.
+type sent struct {
+	Model string `json:"model"`
+	// Known are the topics of the guide that were in the instructions, and Open the
+	// MCP servers whose tools the model had.
+	Known []string `json:"known,omitempty"`
+	Open  []string `json:"open,omitempty"`
+	// Messages are absent when the transcript is just as good, because it is about the
+	// same or shorter than what the provider would have to read again.
+	Messages []message `json:"messages,omitempty"`
+}
+
+// asSent is what record keeps for the messages that follow soon.
+func (w *work) asSent(transcript []message) (sent, error) {
+	out := sent{Model: w.Model, Known: w.known}
+	if w.session != nil {
+		for _, server := range w.servers {
+			if w.isOpen(server.Name) {
+				out.Open = append(out.Open, server.Name)
+			}
+		}
+	}
+	text, err := json.Marshal(w.in)
+	if err != nil {
+		return out, err
+	}
+	first := message{Role: "user", Content: string(text)}
+	if tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...) {
+		return out, nil
+	}
+	out.Messages = append([]message{first}, w.toolHistory...)
+	for i, m := range out.Messages {
+		if m.view != nil {
+			out.Messages[i].Content = transcript[i].Content
+		}
+	}
+	return out, nil
+}
+
+// continueChat gives a run the chat before its message.
+func (s *Service) continueChat(ctx context.Context, w *work) (err error) {
+	var last sent
+	if w.earlier, w.topics, last, err = s.prior(ctx, w.parent, w.Model); err != nil || last.Model == "" {
+		return err
+	}
+	w.known, w.warm = last.Known, true
+	for _, name := range last.Open {
+		isIt := func(server mcpclient.Server) bool { return server.Name == name }
+		if at := slices.IndexFunc(w.servers, isIt); at >= 0 && !slices.ContainsFunc(w.mentioned, isIt) {
+			w.mentioned = append(slices.Clip(w.mentioned), w.servers[at])
+		}
+	}
+	return nil
+}
+
 // Sizes of what a model reads are in tokens. Folio counts bytes and doesn't know
 // how a model splits a text, so this is what is usual for English. Other scripts
 // take more bytes for each token, which errs on the safe side.
@@ -127,37 +194,56 @@ func tokens(messages ...message) int {
 	return size / tokenBytes
 }
 
-// window is how many tokens a model can read. Folio asks the provider only when a
-// chat gets long.
-func (s *Service) window(ctx context.Context, model string) int {
-	s.mu.Lock()
-	size, known := s.windows[model]
-	s.mu.Unlock()
-	if !known {
-		// The answer also comes without it.
-		if catalog, err := s.provider.listModels(ctx); err == nil {
-			s.keepWindows(catalog)
-			for _, m := range catalog {
-				if m.ID == model {
-					size = m.Window
-				}
-			}
-		}
-	}
-	if size <= 0 {
-		return usualWindow
+// tokens is about how many a request takes.
+func (q completionRequest) tokens() int {
+	size := tokens(q.Messages...)
+	for _, tool := range q.Tools {
+		size += (len(tool.Description) + len(tool.Parameters)) / tokenBytes
 	}
 	return size
 }
 
-func (s *Service) keepWindows(catalog []AvailableModel) {
-	windows := make(map[string]int, len(catalog))
-	for _, m := range catalog {
-		windows[m.ID] = m.Window
+// window is how many tokens a model can read. Folio asks the provider only when a
+// chat gets long.
+func (s *Service) window(ctx context.Context, model string) int {
+	if m, ok := s.offered(ctx, model); ok && m.Window > 0 {
+		return m.Window
+	}
+	if m, ok := s.find(ctx, model); ok && m.Window > 0 {
+		return m.Window
+	}
+	return usualWindow
+}
+
+// offered is a model as the provider's list describes it.
+func (s *Service) offered(ctx context.Context, model string) (AvailableModel, bool) {
+	s.mu.Lock()
+	m, known := s.catalog[model]
+	old := time.Since(s.listed) > marketAge
+	s.mu.Unlock()
+	if known || !old {
+		return m, known
+	}
+	// The answer also comes without it.
+	catalog, err := s.provider.listModels(ctx)
+	if err != nil {
+		return AvailableModel{}, false
+	}
+	s.keepCatalog(catalog)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, known = s.catalog[model]
+	return m, known
+}
+
+func (s *Service) keepCatalog(list []AvailableModel) {
+	catalog := make(map[string]AvailableModel, len(list))
+	for _, m := range list {
+		catalog[m.ID] = m
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.windows = windows
+	s.catalog, s.listed = catalog, time.Now()
 }
 
 // fit compacts the chat of a run when it is too long for the model.
@@ -165,10 +251,7 @@ func (s *Service) fit(ctx context.Context, w *work, query completionRequest) err
 	if len(w.earlier) == 0 {
 		return nil
 	}
-	size := tokens(query.Messages...)
-	for _, tool := range query.Tools {
-		size += (len(tool.Description) + len(tool.Parameters)) / tokenBytes
-	}
+	size := query.tokens()
 	if size <= smallTokens {
 		return nil
 	}
@@ -186,11 +269,13 @@ func (s *Service) shrink(ctx context.Context, w *work, limit int) error {
 	}
 	w.report("Summarizing earlier messages…")
 	w.callsLeft--
-	rest, err := s.compact(ctx, w.Model, w.earlier, limit, min(keptTokens, limit/4))
+	rest, err := s.compact(ctx, w, w.earlier, limit, min(keptTokens, limit/4))
 	if err != nil {
 		return err
 	}
 	w.earlier = rest
+	// What the model loaded in those messages is gone from them.
+	w.known = w.topics
 	if w.send != nil {
 		w.send(RunEvent{Compacted: rest[0].compacted()})
 	}
@@ -206,7 +291,7 @@ func compactable(turns []turn) bool {
 
 // compact summarizes a chat that is compactable, saves the summary and returns what the model gets
 // from now on. The latest turns stay as they are, as long as they fit in keep.
-func (s *Service) compact(ctx context.Context, model string, turns []turn, limit, keep int) ([]turn, error) {
+func (s *Service) compact(ctx context.Context, w *work, turns []turn, limit, keep int) ([]turn, error) {
 	summary := turns[0].summary
 	if summary != "" {
 		turns = turns[1:]
@@ -227,7 +312,7 @@ func (s *Service) compact(ctx context.Context, model string, turns []turn, limit
 			next++
 		}
 		var err error
-		if summary, err = s.summarize(ctx, model, summary, turns[first:next], limit); err != nil {
+		if summary, err = s.summarize(ctx, w, summary, turns[first:next], limit); err != nil {
 			return nil, err
 		}
 	}
@@ -273,7 +358,7 @@ func brief(t turn) []message {
 	return messages
 }
 
-func (s *Service) summarize(ctx context.Context, model, before string, turns []turn, limit int) (string, error) {
+func (s *Service) summarize(ctx context.Context, w *work, before string, turns []turn, limit int) (string, error) {
 	var said []message
 	for _, t := range turns {
 		said = append(said, brief(t)...)
@@ -287,13 +372,14 @@ func (s *Service) summarize(ctx context.Context, model, before string, turns []t
 	}
 	// Only a single message that is longer than all that the model reads.
 	text := shorten(string(content), limit*tokenBytes)
-	answer, err := s.provider.complete(ctx, completionRequest{
-		Model: model, ReasoningEffort: quickEffort(s.Config(), model, "low", "minimal", "none"),
+	answer, err := s.complete(ctx, completionRequest{
+		Model: w.Model, ReasoningEffort: quickEffort(s.Config(), w.Model, "low", "minimal", "none"),
 		Messages: []message{{Role: "system", Content: compactPolicy}, {Role: "user", Content: text}},
-	}, nil)
+	}, nil, nil)
 	if err != nil {
 		return "", err
 	}
+	w.spend(ModelRoleDefault, w.Model, answer.Used)
 	summary := strings.TrimSpace(answer.Content)
 	if summary == "" || len(answer.ToolCalls) > 0 {
 		return "", errIncomplete

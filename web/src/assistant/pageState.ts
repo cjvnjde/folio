@@ -1,4 +1,4 @@
-import type { Activity, AnswerEdits, ChatMessage, Conversation } from '../api'
+import type { Activity, AnswerEdits, ChatMessage, Conversation, RunInfo } from '../api'
 import type { Drafts, PromptDraft } from './drafts'
 import type { Question } from './Permission'
 import type { ChatEnd } from './versions'
@@ -47,6 +47,8 @@ export interface PageState {
   paused?: boolean
   /** The chat got an answer, or failed to, while its conversation was closed. */
   unread?: boolean
+  /** Runs that can go on after an error. */
+  failed: RunInfo[]
   /** By thread, or "page" for the chat. */
   errors: Record<string, string>
   /** What answers changed in the note, in chats and comments. */
@@ -61,6 +63,7 @@ export const emptyPage: PageState = {
   ends: {},
   unfolded: {},
   icons: {},
+  failed: [],
   errors: {},
   edits: {},
   missed: {},
@@ -70,6 +73,14 @@ export const emptyPage: PageState = {
 export function conversation(page: PageState) {
   return page.conversations.find((c) => c.id === page.conversationId)
 }
+
+/** What failed in a thread, or without one in the open chat, and can go on. */
+export function failure({ failed, conversationId }: PageState, threadId?: string) {
+  return failed.find((run) => (threadId ? run.threadId === threadId : talk(run) === conversationId))
+}
+
+/** The chat or the thread that a run belongs to. */
+export const talk = (run: RunInfo) => run.threadId ?? run.conversationId
 
 /** The messages that wait in the open chat. */
 export function waiting({ drafts, conversationId, pending }: PageState) {

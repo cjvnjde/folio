@@ -51,6 +51,69 @@ export interface ModelSettings {
    * VoiceModel writes down what is said in a recording. Empty turns that off.
    */
   voiceModel: string
+  /**
+   * Prices are what the owner wrote down for models, by their ID. The others have
+   * that of a list, or none.
+   */
+  prices?: { [key: string]: ModelPrice }
+}
+/**
+ * ModelPrice is what a model costs, in US dollars for a million tokens.
+ */
+export interface ModelPrice {
+  read: number /* float64 */
+  written: number /* float64 */
+  /**
+   * Cached is for what it reads again from the provider's cache, if that costs less.
+   */
+  cached?: number /* float64 */
+}
+/**
+ * ModelRole is what a model is there for.
+ */
+export const ModelRoleAdvanced = 'advanced'
+export const ModelRoleDefault = 'default'
+export const ModelRoleCheap = 'cheap'
+/**
+ * The image model, which is chosen apart from the others.
+ */
+export const ModelRolePicture = 'picture'
+export type ModelRole =
+  typeof ModelRoleAdvanced | typeof ModelRoleDefault | typeof ModelRoleCheap | typeof ModelRolePicture
+/**
+ * ModelCost is what one model did for an answer, and about what that cost.
+ */
+export interface ModelCost {
+  role: ModelRole
+  model: string
+  calls: number /* int */
+  /**
+   * Tokens that it read, those of them from the provider's cache, and those that it
+   * wrote.
+   */
+  read: number /* int */
+  cached: number /* int */
+  written: number /* int */
+  /**
+   * Cost is in US dollars, and absent when nobody knows the price.
+   */
+  cost?: number /* float64 */
+  /**
+   * Exact tells that the provider said it. Otherwise it comes from a list of prices.
+   */
+  exact?: boolean
+}
+/**
+ * ChatCost is what a chat cost until an answer, with all versions of its messages.
+ */
+export interface ChatCost {
+  cost: number /* float64 */ // in US dollars
+  /**
+   * Exact tells that the provider said all of it, and AtLeast that the price of
+   * something is not known.
+   */
+  exact?: boolean
+  atLeast?: boolean
 }
 /**
  * AvailableModel is a model the provider offers.
@@ -65,6 +128,11 @@ export interface AvailableModel {
    * empty when the model cannot reason.
    */
   levels?: string[]
+  /**
+   * Price is what it costs, without what the owner wrote down, or absent when nobody
+   * knows.
+   */
+  price?: ModelPrice
 }
 /**
  * ModelCatalog is the answer of GET /api/ai/models.
@@ -173,8 +241,9 @@ export interface RunMessage {
   added: string[]
 }
 /**
- * RunInfo is a run that goes on, or one that failed and whose error no browser
- * has shown yet. GET /api/ai/runs lists them, and DELETE removes one.
+ * RunInfo is a run that goes on, or one that failed that can go on
+ * from there. GET /api/ai/runs lists them, POST …/continue lets one go on, and DELETE
+ * removes one.
  */
 export interface RunInfo {
   id: string
@@ -263,6 +332,14 @@ export interface RunEvent {
    * Remembered are the lines of memory that the answer saved or forgot.
    */
   remembered?: Remembered[]
+  /**
+   * Cost is what the models did for the answer.
+   */
+  cost?: ModelCost[]
+  /**
+   * SoFar is what the chat cost with this answer.
+   */
+  soFar?: ChatCost
 }
 /**
  * ServerQuestion asks the owner whether a tool of an MCP server may run.
@@ -490,6 +567,14 @@ export interface ChatMessage extends vault.Message {
    * those that it forgot. One that is gone since then is not there.
    */
   remembered?: Remembered[]
+  /**
+   * Cost is what the models did for an answer.
+   */
+  cost?: ModelCost[]
+  /**
+   * SoFar is what the chat cost with this answer.
+   */
+  soFar?: ChatCost
 }
 /**
  * Personal is what the assistant has of the owner for every message.

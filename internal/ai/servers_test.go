@@ -158,6 +158,7 @@ func TestTheModelOpensAServerByItself(t *testing.T) {
 			sendChunks(w, "Fine.")
 		}
 	})
+	s.warm = 0
 	tr := withTracker(t, s)
 	s.greet()
 	eventually(t, "Folio never learned about the server", func() bool {
@@ -207,6 +208,7 @@ func TestServerThatOnlyReads(t *testing.T) {
 			sendChunks(w, "As I said.")
 		}
 	})
+	s.warm = 0
 	tr := withTracker(t, s)
 	_, final := runEvents(t, mux, mentioning("reads", "Tracker"))
 	if len(final.Activity) != 1 || *final.Activity[0].Server != (ServerCall{"Tracker", "list_issues", `{"state":"open"}`, CallStatusDone}) {
@@ -313,12 +315,6 @@ func TestToolThatTheOwnerAllowed(t *testing.T) {
 		t.Fatal(calls)
 	}
 	if got := w.outcomeOfCalls(); got != " Already used: Tracker: close_issue." {
-		t.Fatal(got)
-	}
-	for range maxServerCalls {
-		w.calls = append(w.calls, ServerCall{})
-	}
-	if got := use(t, w, "Tracker__list_issues", `{}`); !strings.Contains(got, "budget") {
 		t.Fatal(got)
 	}
 }

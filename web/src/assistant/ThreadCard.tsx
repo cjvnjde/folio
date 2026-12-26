@@ -12,9 +12,11 @@ import { pageAddress } from '../vault/address'
 import { moment } from '../vault/dates'
 import { CompactInput } from './CompactInput'
 import { NotEdited } from './Edits'
+import { Failure } from './Failure'
 import { commentImage } from './images'
 import { Activity, Messages } from './Messages'
 import { dictates, unavailable } from './models'
+import { failure } from './pageState'
 import { threadCaption } from './threadCaption'
 import type { NoteSurface } from './types'
 import { useFollowLog } from './useFollowLog'
@@ -59,6 +61,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
   const text = page.drafts.inputs[key]?.text ?? ''
   const pending = page.pending?.threadId === key ? page.pending : undefined
   const aiPending = enabled && pending?.ai ? pending : undefined
+  const failed = enabled ? failure(page, key) : undefined
   const error = page.errors[key]
   const missed = enabled ? page.missed[key] : undefined
   const attached = thread.status !== 'detached' && matches(doc.text, thread)
@@ -209,13 +212,12 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
             }}
           />
         )}
-        {error && (
-          <div className="ai-warning" role="alert">
-            {error}
-            {focused && enabled && !pending && last?.author === 'user' && (
+        {!pending && (
+          <Failure {...{ failed, error }} goOn={(run) => void book.goOn(id, run)}>
+            {focused && enabled && last?.author === 'user' && (
               <button onClick={() => book.input(id, key, last.text)}>Reuse message</button>
             )}
-          </div>
+          </Failure>
         )}
       </div>
       {focused && !attached && !resolved && !pending && (

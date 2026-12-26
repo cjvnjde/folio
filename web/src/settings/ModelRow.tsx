@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { AvailableModel, ModelSettings } from '../api'
-import { setLevels, toggleChat, toggleImage, toggleVoice } from './models'
+import type { AvailableModel, ModelPrice, ModelSettings } from '../api'
+import { setLevels, setPrice, toggleChat, toggleImage, toggleVoice } from './models'
 
 function ThinkingLevels({
   model,
@@ -54,6 +54,63 @@ function ThinkingLevels({
   )
 }
 
+const prices = [
+  { key: 'read', label: 'Read', name: 'reads' },
+  { key: 'cached', label: 'From cache', name: 'reads from the cache' },
+  { key: 'written', label: 'Written', name: 'writes' },
+] as const
+
+/** What a model costs. The known price shows in the empty fields, and the owner's own one replaces it. */
+function Price({
+  model: { id, price: known },
+  own,
+  change,
+}: {
+  model: AvailableModel
+  own?: ModelPrice
+  change: (price?: ModelPrice) => void
+}) {
+  const [typed, setTyped] = useState(() => ({
+    read: own?.read.toString() ?? '',
+    cached: own?.cached?.toString() ?? '',
+    written: own?.written.toString() ?? '',
+  }))
+  function type(key: keyof typeof typed, text: string) {
+    const next = { ...typed, [key]: text }
+    setTyped(next)
+    // An empty field keeps the price that is known.
+    const value = (key: keyof typeof typed) => (next[key].trim() ? Number(next[key]) : known?.[key])
+    const read = value('read')
+    const written = value('written')
+    const mine = Object.values(next).some((field) => field.trim())
+    change(
+      mine && read !== undefined && written !== undefined
+        ? { read, written, cached: value('cached') }
+        : undefined,
+    )
+  }
+  return (
+    <div className="model-levels model-price" role="group" aria-label={`Price of ${id}`}>
+      <span className="muted">$ per million tokens</span>
+      {prices.map(({ key, label, name }) => (
+        <label key={key}>
+          {label}
+          <input
+            type="number"
+            min="0"
+            step="any"
+            inputMode="decimal"
+            aria-label={`Price for what ${id} ${name}`}
+            placeholder={known?.[key]?.toString() ?? '–'}
+            value={typed[key]}
+            onChange={(event) => type(key, event.target.value)}
+          />
+        </label>
+      ))}
+    </div>
+  )
+}
+
 /** One of the provider's models, with what it is enabled for. */
 export function ModelRow({
   model,
@@ -102,11 +159,18 @@ export function ModelRow({
         </label>
       </div>
       {chat && (
-        <ThinkingLevels
-          model={model}
-          enabled={choices.models[id]}
-          change={(levels) => change(setLevels(choices, id, levels))}
-        />
+        <>
+          <ThinkingLevels
+            model={model}
+            enabled={choices.models[id]}
+            change={(levels) => change(setLevels(choices, id, levels))}
+          />
+          <Price
+            model={model}
+            own={choices.prices?.[id]}
+            change={(price) => change(setPrice(choices, id, price))}
+          />
+        </>
       )}
     </div>
   )

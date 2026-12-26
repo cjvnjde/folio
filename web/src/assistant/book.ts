@@ -1,17 +1,18 @@
 import type { EditorState } from '@codemirror/state'
 import {
   addToRun,
+  continueRun,
   getChat,
   getConversations,
   getEdits,
   getRuns,
   statusOf,
-  stopRun,
   type ChatMessage,
   type Compacted,
   type Conversation,
   type Document,
   type ProposedEdit,
+  type RunInfo,
   type Thread,
 } from '../api'
 import { iconFile } from '../icons/pageIcons'
@@ -28,7 +29,7 @@ import {
   type Waiting,
 } from './drafts'
 import { chatOf, pageOf } from './ownChat'
-import { emptyPage, waiting, type PageState } from './pageState'
+import { emptyPage, talk, waiting, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { left } from './run'
 import { adopt, submit, type Comment, type Prompt } from './submit'
@@ -171,7 +172,11 @@ export class Book {
   }
   /** Shows an answer that goes on without this page, or why one failed. */
   private async resume(id: string, signal: AbortSignal) {
-    for (const info of await getRuns(signal)) {
+    const runs = await getRuns(signal)
+    const known = this.get(id).failed
+    const failed = known.filter((run) => runs.some((other) => other.id === run.id && other.error))
+    if (failed.length < known.length) this.set(id, { failed })
+    for (const info of runs) {
       if (signal.aborted || pageOf(info) !== id || this.get(id).pending) continue
       // The page was closed before it knew that the server has this message.
       this.unqueue(id, info.id)
@@ -179,14 +184,44 @@ export class Book {
         void adopt(this, id, info).then((answered) => (answered ? this.go(id) : undefined))
         continue
       }
-      if (!info.threadId) {
-        this.set(id, { conversationId: info.conversationId })
-        const { prompt } = this.get(id).drafts
-        if (!prompt.text) this.prompt(id, { text: info.prompt, passages: info.passages })
-      }
-      this.setError(id, info.threadId ?? 'page', info.error)
-      await stopRun(info.id, signal)
+      const page = this.get(id)
+      if (page.failed.some((run) => run.id === info.id)) continue
+      this.failed(id, info)
+      const later = (at: string) => Date.parse(at) > Date.parse(info.at)
+      const old = page.conversations.some((chat) => chat.messages.some((message) => later(message.at)))
+      // It is the last that happened here, so the owner should see it first.
+      if (info.threadId || old) continue
+      this.set(id, { conversationId: info.conversationId })
+      if (!page.drafts.prompt.text) this.prompt(id, { text: info.prompt, passages: info.passages })
     }
+  }
+  /** Keeps a run that failed. Only the last one in a chat or a thread can go on. */
+  failed(id: string, info: RunInfo) {
+    this.set(id, { failed: [...this.get(id).failed.filter((run) => talk(run) !== talk(info)), info] })
+  }
+  /** Forgets the run that failed in a chat or a thread. The server does the same with the next message. */
+  settled(id: string, discussion: string) {
+    const { failed } = this.get(id)
+    if (failed.some((run) => talk(run) === discussion))
+      this.set(id, { failed: failed.filter((run) => talk(run) !== discussion) })
+  }
+  /** Lets a run that failed go on from where it was. */
+  async goOn(id: string, info: RunInfo) {
+    if (this.get(id).pending) return
+    const lane = info.threadId ?? 'page'
+    try {
+      await continueRun(info.id)
+    } catch (error) {
+      if (statusOf(error) === 404) this.settled(id, talk(info)!)
+      this.setError(id, lane, errorMessage(error))
+      return
+    }
+    this.settled(id, talk(info)!)
+    this.setError(id, lane, '')
+    // The message came back into the field when it failed.
+    const { prompt } = this.get(id).drafts
+    if (!info.threadId && prompt.text === info.prompt) this.prompt(id, { text: '', passages: undefined })
+    if (await adopt(this, id, info)) await this.go(id)
   }
   private show(id: string, conversations: Conversation[]) {
     const { conversationId = chatOf(id) ?? conversations[0]?.id } = this.get(id)

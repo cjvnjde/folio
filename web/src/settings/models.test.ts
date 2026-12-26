@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { AvailableModel, ModelSettings } from '../api'
-import { lists, missingDefault, reconcile, setLevels, toggleChat, toggleImage, toggleVoice } from './models'
+import {
+  lists,
+  missingDefault,
+  reconcile,
+  setLevels,
+  setPrice,
+  toggleChat,
+  toggleImage,
+  toggleVoice,
+} from './models'
 
 const model = (id: string, fields: Partial<AvailableModel> = {}) => ({
   id,
@@ -16,6 +25,7 @@ const saved: ModelSettings = {
   imageModel: 'c',
   imageModels: ['c'],
   voiceModel: 'b',
+  prices: {},
 }
 const none: ModelSettings = {
   model: '',
@@ -24,6 +34,7 @@ const none: ModelSettings = {
   imageModel: '',
   imageModels: [],
   voiceModel: '',
+  prices: {},
 }
 
 it('notices a list of models that is older than the saved choices', () => {
@@ -99,4 +110,12 @@ describe('Choosing models', () => {
     expect(toggleChat(saved, 'a').defaultEffort).toBe('')
     expect(toggleChat(saved, 'b').defaultEffort).toBe('low')
   })
+})
+
+it('keeps the price of a model as long as it is enabled', () => {
+  const price = { read: 1, written: 2 }
+  const priced = setPrice(setPrice(saved, 'a', price), 'b', price)
+  expect(reconcile([model('a')], priced).choices.prices).toEqual({ a: price })
+  expect(setPrice(priced, 'a').prices).toEqual({ b: price })
+  expect(toggleChat(priced, 'b').prices).toEqual({ a: price })
 })

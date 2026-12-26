@@ -10,7 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 )
 
 // A provider accepts data, never executable tools or callbacks into the vault.
@@ -25,12 +28,18 @@ type openAI struct {
 	endpoint, key string
 	client        *http.Client
 	maxOutput     int
+	// How long an answer may stay silent. A model can think for minutes, and not
+	// every provider says so meanwhile.
+	silence time.Duration
+	router  bool        // the provider is OpenRouter, which has fields of its own
+	uncount atomic.Bool // it turned down to be asked for the number of tokens
 }
 
 func newProvider(cfg Settings) *openAI {
 	p := &openAI{
 		key:       strings.TrimSpace(cfg.Key),
 		maxOutput: cfg.MaxOutput,
+		silence:   15 * time.Minute,
 		// Each request is bounded by its context. A timeout here would also cut
 		// off an answer that is still streaming.
 		client: &http.Client{
@@ -45,6 +54,7 @@ func newProvider(cfg Settings) *openAI {
 	base, err := url.Parse(strings.TrimSpace(cfg.BaseURL))
 	if err == nil && (base.Scheme == "https" || base.Scheme == "http") && base.Hostname() != "" && base.User == nil && base.RawQuery == "" && !base.ForceQuery && base.Fragment == "" {
 		p.endpoint = strings.TrimRight(base.String(), "/")
+		p.router = base.Hostname() == "openrouter.ai"
 	}
 	return p
 }
@@ -53,15 +63,33 @@ var (
 	errProvider   = errors.New("The AI endpoint could not complete this request. Check the model and connection.")
 	errTimeout    = errors.New("The AI endpoint took too long to answer. Try again.")
 	errIncomplete = errors.New("The AI response was incomplete. Try a smaller scope.")
+	errCut        = errors.New("The connection to the AI endpoint was lost during the answer. Try again.")
 	errTooLong    = errors.New("This is more than the model can read at once. Select a smaller passage, start a new chat or choose another model.")
 	errBudget     = errors.New("The AI response exceeded the output budget. Try a smaller scope.")
 )
 
 // The HTTP status of a refused request, without the provider's own message.
-type statusError int
+type statusError struct {
+	code int
+	wait time.Duration // that the provider asks for before another try
+}
 
 func (e statusError) Error() string {
-	return fmt.Sprintf("AI endpoint returned HTTP %d. Check the model and credentials.", int(e))
+	switch {
+	case e.code == http.StatusTooManyRequests:
+		return "The AI endpoint has too many requests now (HTTP 429). Try again later."
+	case e.code == http.StatusPaymentRequired:
+		return "The AI endpoint wants a payment first (HTTP 402). Check your credits there."
+	case e.code >= 500:
+		return fmt.Sprintf("The AI endpoint has a problem (HTTP %d). Try again later.", e.code)
+	}
+	return fmt.Sprintf("AI endpoint returned HTTP %d. Check the model and credentials.", e.code)
+}
+
+// refused tells whether an error is this status.
+func refused(err error, code int) bool {
+	e, ok := errors.AsType[statusError](err)
+	return ok && e.code == code
 }
 
 func (p *openAI) post(ctx context.Context, path, accept string, in any) (*http.Response, error) {
@@ -87,12 +115,27 @@ func (p *openAI) postBody(ctx context.Context, path, accept, contentType string,
 	if res.StatusCode != http.StatusOK {
 		defer res.Body.Close()
 		reason, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
-		if res.StatusCode < 500 && tooLong(reason) {
+		switch {
+		case res.StatusCode < 500 && tooLong(reason):
 			return nil, errTooLong
+		case res.StatusCode < 500 && bytes.Contains(reason, []byte("stream_options")):
+			return nil, errUncounted
 		}
-		return nil, statusError(res.StatusCode)
+		return nil, statusError{res.StatusCode, retryAfter(res.Header)}
 	}
 	return res, nil
+}
+
+// retryAfter is how long a provider wants Folio to wait, or 0.
+func retryAfter(h http.Header) time.Duration {
+	value := h.Get("Retry-After")
+	if seconds, err := strconv.Atoi(value); err == nil {
+		return max(0, time.Duration(seconds)*time.Second)
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return max(0, time.Until(at))
+	}
+	return 0
 }
 
 // tooLong tells from the provider's error whether the request did not fit in what

@@ -35,11 +35,11 @@ func (s *Service) emoji(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	out, err := s.provider.complete(ctx, completionRequest{
+	out, err := s.complete(ctx, completionRequest{
 		Model:           cfg.Model,
 		ReasoningEffort: quickEffort(cfg, cfg.Model, "none", "minimal", "low"),
 		Messages:        []message{{Role: "system", Content: emojiPolicy}, {Role: "user", Content: q.Query}},
-	}, nil)
+	}, nil, nil)
 	if err != nil {
 		refuseProvider(ctx, w, err)
 		return

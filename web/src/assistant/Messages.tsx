@@ -6,6 +6,7 @@ import { matches } from '../markdown/passages'
 import { RememberedLines } from '../memory/RememberedLines'
 import { TaskCards } from '../tasks/TaskCards'
 import { contextFiles, type ContextFiles } from './context'
+import { Cost } from './Cost'
 import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
 import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion } from './messageMarkdown'
@@ -129,7 +130,7 @@ export function Messages({
       (path) => !items.slice(at + 1).some((later) => later.tasks?.includes(path)),
     )
     const changed = edits?.[id]
-    const tools = actions && <MessageTools {...{ message, options, actions }} edits={changed} />
+    const tools = actions && <MessageTools {...{ message, options, actions }} />
     const active = tapped === id ? 'true' : undefined
     return (
       <Fragment key={id}>
@@ -140,10 +141,12 @@ export function Messages({
             data-latest={latest && at === items.length - 1 ? 'true' : undefined}
             onClick={() => tap(id)}
           >
-            {folds && !!activity?.length && (
+            {folds && !!(activity?.length || changed?.length || message.cost?.length) && (
               <Did
                 items={activity}
                 label={worked(items[at - 1]?.at ?? '', message.at)}
+                changes={changed && { path: doc.path, edits: changed }}
+                cost={message.cost && <Cost models={message.cost} soFar={message.soFar} />}
                 entries={entries}
                 open={!!folds.open[id]}
                 toggle={(open) => folds.toggle(id, open)}
@@ -155,7 +158,7 @@ export function Messages({
             {!!message.remembered?.length && (
               <RememberedLines lines={message.remembered} onError={options.onError} />
             )}
-            {tools ?? (changed && <ShowEdits edits={changed} align="end" />)}
+            {tools ?? (changed && !folds && <ShowEdits edits={changed} />)}
           </div>
         ) : actions?.editing?.id === id ? (
           <div className="ai-message ai-user">

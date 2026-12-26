@@ -115,9 +115,9 @@ func TestAbsentValuesAreLeftOut(t *testing.T) {
 		sendChunks(w, "Hello")
 	})
 	call(t, mux, "POST", "/api/ai/runs", snapshot("short", "one two"), 200)
-	const want = "id: \ndata: {\"delta\":\"Hello\"}\n\nid: \ndata: {\"done\":true,\"reply\":\"Hello\"}\n\n"
+	const want = "id: \ndata: {\"delta\":\"Hello\"}\n\nid: \ndata: {\"done\":true,\"reply\":\"Hello\",\"cost\":[{\"role\":\"default\",\"model\":\"synthetic-model\",\"calls\":1,\"read\":0,\"cached\":0,\"written\":1}],\"soFar\":{\"cost\":0,\"exact\":true,\"atLeast\":true}}\n\n"
 	got := string(call(t, mux, "GET", "/api/ai/runs/short/events", nil, 200))
-	if got = regexp.MustCompile(`(?m)^id: \w+-\d$`).ReplaceAllString(got, "id: "); got != want {
+	if got = regexp.MustCompile(`(?m)^id: \w+-\d$`).ReplaceAllString(got, "id: "); regexp.MustCompile(`"read":\d+`).ReplaceAllString(got, `"read":0`) != want {
 		t.Error(got)
 	}
 }

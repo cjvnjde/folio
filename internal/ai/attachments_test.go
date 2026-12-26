@@ -9,7 +9,6 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
-	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -89,29 +88,6 @@ func TestAttachmentTypesAndBudget(t *testing.T) {
 		q.ContextIDs = []string{id}
 		if _, err := s.prepare(q); err != errContext {
 			t.Errorf("expected refusal for %s, got %v", invalid.name, err)
-		}
-	}
-}
-
-func TestAttachmentsAreChargedOnEveryCall(t *testing.T) {
-	calls := 0
-	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		_, _ = io.Copy(io.Discard, r.Body)
-		w.Header().Set("Content-Type", "text/event-stream")
-		sendTool(w, fmt.Sprint(calls), "list_tags")
-	})
-	pdf := make([]byte, 2<<20)
-	copy(pdf, "%PDF-1.7\n")
-	addAsset(t, store, "pdf", "manual.pdf", pdf)
-	addAsset(t, store, "gif", "chart.gif", []byte("GIF89a"))
-	// 24 calls fit with just the 2 MiB PDF, but not with the image as well.
-	for want, ids := range map[int][]string{24: {"pdf"}, 23: {"pdf", "gif"}} {
-		calls = 0
-		q := snapshot(fmt.Sprint("calls-", want), "one two")
-		q.ContextIDs = ids
-		if _, e := runEvents(t, mux, q); e.Error != errCalls.Error() || calls != want {
-			t.Errorf("%v: %d calls, want %d: %s", ids, calls, want, e.Error)
 		}
 	}
 }

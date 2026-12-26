@@ -68,15 +68,29 @@ If you set both, SearXNG is used.
 
 With [MCP servers](mcp-servers.md), the assistant can also use your issue tracker, your calendar and more.
 
-## Limit what a question can cost
+## See what an answer costs
+
+Open **Worked for …** above an answer. At the end of the list is what each model cost, and what the chat cost so far, with all versions of its messages.
+
+Folio takes the first price that it finds:
+
+1. **What the provider says.** OpenRouter tells the exact amount.
+2. **Your own price**, in dollars per million tokens. Set it in **Settings → AI → Manage models**, below a model that you turned on. Use this for a model that only you know by its name.
+3. **The provider's list of models**, if it has prices.
+4. **A public list**, [models.dev](https://models.dev), by the name of the model. So a proxy or a server of your own has prices too, as long as it uses the usual names.
+
+A price from a list shows as “about”. When Folio doesn't know the price of something, the sum says “at least”. With a subscription, it is what the same work would cost with a key.
+
+Your server downloads the public list once a day and sends nothing about you or your models. `AI_PRICE_LIST=off` turns that off.
+
+## Limit how long the assistant works
+
+A question can take hours. Folio doesn't limit how much the assistant reads, and stops it only when it repeats itself again and again. Two settings are there for safety:
 
 | Setting | Default | Meaning |
 | --- | ---: | --- |
-| `AI_MAX_CALLS` | 64 | How often one question can call the provider, at most 128 |
-| `AI_MAX_OUTPUT_BYTES` | 65536 | How much text one call can write, at most 262144 |
-| `AI_MAX_READ_BYTES` | 262144 | How much text one question can look up in notes and on the web, at most 1048576. A model that reads less at once gets less |
-
-Research that opens many pages costs the most. Lower `AI_MAX_READ_BYTES` to make it cheaper, or raise it for a model with a large context.
+| `AI_MAX_CALLS` | 1000 | How often one question can call the provider, at most 10000 |
+| `AI_MAX_OUTPUT_BYTES` | 1048576 | How much text one call can write, at most 4194304 |
 
 They count for each run of a [scheduled task](scheduled-tasks.md) too. These are no limits for money. Set a budget with your provider for that. A number that is not allowed turns AI off.
 

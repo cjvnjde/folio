@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"folio/internal/vault"
 )
@@ -102,7 +103,7 @@ func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.S
 
 // settingsFor is the configuration of a provider at this address.
 func settingsFor(origin string) Settings {
-	return Settings{BaseURL: origin + "/v1/", Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10, MaxRead: 256 << 10}
+	return Settings{BaseURL: origin + "/v1/", Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10}
 }
 
 const (
@@ -149,6 +150,7 @@ func modelFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Stor
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.pause = time.Millisecond
 	t.Cleanup(s.Close)
 	mux := http.NewServeMux()
 	s.Register(mux)

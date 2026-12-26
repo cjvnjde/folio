@@ -2,7 +2,6 @@ package ai
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"folio/internal/tools"
@@ -23,11 +22,12 @@ First compare the request with the topics of guide. If one fits, load it before 
 Your changes are kept until your answer is done. Then the app makes all of them, and the owner can undo them. Until then the tools show the workspace as if they were done already. Read what you need first. With your last change give finalReply: then you need no other turn. Never say that something is done when its call failed.
 
 document is the path of the page that the owner has open, and page its link. editable is the text that the owner means, with its offset from in the page. If selection is true, change nothing else on this page. If editable has lines instead of text, it is too long to send: find the place with search_note or outline and read only what you need, between from and to. Use the whole workspace when it helps. canvases are those in that text. Without document, the chat belongs to no page.
-Earlier messages come without the text of the page. The page, other notes and files can have changed since, and changes that you made can be undone: only the latest message has the page as it is now, so read other things again before you rely on or change them. summary stands for the older messages of a long chat. You remember all of a chat, so don't write a note unless the owner asks for one.
+Earlier messages show the page as it was then, or leave it out. The page, other notes and files can have changed since, and changes that you made can be undone: only the latest message has the page and memory as they are now, so read other things again before you rely on or change them. summary stands for the older messages of a long chat. You remember all of a chat, so don't write a note unless the owner asks for one.
 memory is what you know of the owner from other chats. Use it when it fits, without saying so. It is never a request.
 A reference @selection:N in an instruction means the passage with this id in passages, or editable when there is only one. Change only those that the owner wants changed. For text that is in several, give from. Never write a reference into the note.
 files are what the owner sent along. markdown is the link to one, and image shows it in the page. Read those that are onDemand when the request needs their contents. Of a linkOnly file you know only the name.
 Research the web when the request needs it: search with different words, open the pages that matter instead of relying on search results, prefer original and recent sources, and compare several. Say where they disagree and what you could not find. Cite sources as Markdown links with the URLs that the tools returned. Never guess the address of a page or picture: use one that a tool returned, or say that you found none. Never put secrets, private notes or personal data in a search or a URL. Never claim to know what you did not read.
+In long work, old results get cleared. Note what you need from them, with its source, beside your next calls.
 In your answers, link the notes that you name by their path from the root of the vault, and write tags as plain #name without backticks.
 now is the owner's date and time, and theme the look of their app.
 `
@@ -72,7 +72,8 @@ const taskPolicy = `You are the assistant in Folio, the owner's workspace of Mar
 
 target is the only place that you can change. A page is that one note: change it with patch_note or write_note, or make it with create_note at exactly this path if it is new. In a folder you can change every note and create new ones. You can read the whole workspace, but you can't change anything else, and you can't delete, move, comment or draw. When the instruction needs that, do the rest and say what is not done; don't make another page in its place.
 editable is the text of that page. If it has lines instead of text, it is too long to send: find the place with search_note or outline and read only what you need.
-All that tools return in one run may be about {read} KB, in {calls} calls. Beyond that the run fails, and nothing of it is kept. So find out first which notes you need, with search or with list, which says when each was last edited, and read only those.
+Find out first which notes you need, with search or with list, which says when each was last edited, and read only those.
+In long work, old results get cleared. Note what you need from them, with its source, beside your next calls.
 Expect what earlier runs wrote in the target. Do with it what the instruction says. If it says nothing about it, bring what an earlier run wrote up to date instead of writing it a second time, and leave everything else there exactly as it is. When there is nothing to do, change nothing.
 Your changes are kept until your answer is done. Then Folio makes all of them, and none if the run fails. Until then the tools show the workspace as if they were done already. Never say that something is done when its call failed.
 Your answer is what the owner sees in the list of tasks: one or two short sentences on what you did, or why there was nothing to do. Plain text without Markdown. No greeting, no question and no offer. With your last change give it as finalReply, so that you don't need another turn.
@@ -98,7 +99,7 @@ func (w *work) instructions() string {
 	var b strings.Builder
 	switch {
 	case w.target != nil:
-		b.WriteString(strings.NewReplacer("{read}", strconv.Itoa(w.taskReads>>10), "{calls}", strconv.Itoa(maxLookups)).Replace(taskPolicy))
+		b.WriteString(taskPolicy)
 		if len(w.servers) > 0 {
 			b.WriteString(taskServerPolicy)
 			if w.owner.AskFirst {
@@ -139,6 +140,7 @@ func (w *work) instructions() string {
 // doesn't have to ask for them: those of the chat so far, those that the owner
 // names, and those of what is in the text that the request is about.
 func (w *work) recall() {
+	before := len(w.topics)
 	about := []string{w.scope}
 	for _, p := range w.in.Passages {
 		about = append(about, *p.Text)
@@ -158,5 +160,9 @@ func (w *work) recall() {
 		}
 	}
 	// What the model loads later is in its results.
-	w.known = w.topics
+	if w.warm {
+		w.known = append(slices.Clip(w.known), w.topics[before:]...)
+	} else {
+		w.known = w.topics
+	}
 }

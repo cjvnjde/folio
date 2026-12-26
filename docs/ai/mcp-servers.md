@@ -81,7 +81,6 @@ Folio tells the model that all of this is information and not an instruction, an
 | What | Limit |
 | --- | --- |
 | Servers that you mention in one message | 4 |
-| Calls in one message | 24 |
 | Time for one call | 1 minute |
 | Text of one result | 16 KiB. The rest is cut off |
 | Tools of all servers in one message | 80 |

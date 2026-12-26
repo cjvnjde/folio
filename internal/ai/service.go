@@ -15,7 +15,7 @@ import (
 )
 
 // How many runs and other requests may use the provider at once.
-const maxActive = 4
+const maxActive = 16
 
 type Service struct {
 	docs     tools.Files
@@ -23,7 +23,6 @@ type Service struct {
 	db       *sql.DB
 	provider provider
 	maxCalls int
-	maxRead  int // bytes that the tools return in one run
 	modelKey [32]byte
 	// The folder for new attachments, or empty for one beside each note.
 	attachments string
@@ -42,13 +41,19 @@ type Service struct {
 	vault keeper
 	// How long the browsers that follow a run may take to take its changes.
 	takeTimeout time.Duration
+	// How long to wait before Folio asks the provider again after an error.
+	pause time.Duration
+	// How long a chat goes on as it was sent. See warmTime.
+	warm   time.Duration
+	market market
 
 	saving  sync.Mutex // serializes changes of the model settings
 	keeping sync.Mutex // serializes who saves the changes of a run
 	closing chan struct{}
 	mu      sync.Mutex // guards what follows, never held during I/O
 	config  Config
-	windows map[string]int             // tokens that each model of the provider can read
+	catalog map[string]AvailableModel  // the models of the provider, by ID
+	listed  time.Time                  // when it told them
 	abouts  map[string]mcpclient.About // what the MCP servers said about themselves
 	greeted time.Time                  // when they were last asked for that
 	runs    map[string]*run
@@ -69,9 +74,11 @@ type Settings struct {
 	BaseURL string
 	Key     string
 	KeyFile string // wins over Key
-	// The most provider calls in one run, the most bytes in one answer, and the
-	// most bytes that a run reads with tools.
-	MaxCalls, MaxOutput, MaxRead int
+	// The most provider calls in one run, and the most bytes in one answer.
+	MaxCalls, MaxOutput int
+	// PriceList is where the public prices of models come from: marketSchema in
+	// prices.go. Without it, only what the provider says has a price.
+	PriceList string
 	// A search endpoint, or a key for Brave without one.
 	SearchURL, SearchKey string
 	// The folder for new attachments, or empty for one beside each note.
@@ -83,14 +90,14 @@ type Settings struct {
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
-		docs: store, web: tools.NewWebAccess(cfg.SearchURL, cfg.SearchKey), attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, maxRead: cfg.MaxRead, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
-		vault: store, takeTimeout: 15 * time.Second, closing: make(chan struct{}),
+		docs: store, web: tools.NewWebAccess(cfg.SearchURL, cfg.SearchKey), attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
+		vault: store, takeTimeout: 15 * time.Second, pause: 2 * time.Second, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}
-	s.config.Configured = p.endpoint != "" && p.key != "" && cfg.MaxCalls > 0 && cfg.MaxRead > 0 && p.maxOutput > 0
+	s.config.Configured = p.endpoint != "" && p.key != "" && cfg.MaxCalls > 0 && p.maxOutput > 0
 	for _, server := range cfg.Servers {
 		s.config.Servers = append(s.config.Servers, ServerInfo{server.Name, server.Host()})
 	}
@@ -101,10 +108,13 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.Exec(chatSchema + modelSchema + journalSchema + unsavedSchema); err != nil {
+	if _, err := s.db.Exec(chatSchema + modelSchema + journalSchema + unsavedSchema + marketSchema); err != nil {
 		return nil, err
 	}
 	if err := openMemory(s.db); err != nil {
+		return nil, err
+	}
+	if err := s.loadMarket(); err != nil {
 		return nil, err
 	}
 	if s.config.Configured {

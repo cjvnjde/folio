@@ -30,20 +30,18 @@ var finalReply = map[string]*jsonschema.Schema{
 
 // What a run may use, in bytes unless it says otherwise.
 const (
-	maxLookups     = 128       // calls
-	leastRead      = 64 << 10  // of what the model reads, whatever its window. See readable.
-	writtenBytes   = 256 << 10 // of what it writes, with the results of its changes
-	reasoningBytes = 1 << 20
-	mediaBytes     = 48 << 20 // of pictures and PDFs, counted each time that they are sent
-	maxDocument    = 8 << 20  // of one PDF that a tool shows
-	summaryBytes   = 4096
+	// Far more than an answer needs. They only keep a run that is broken from filling
+	// the memory and the database.
+	writtenBytes   = 16 << 20 // of what it writes, with the results of its changes
+	reasoningBytes = 64 << 20
+
+	maxDocument  = 8 << 20 // of one PDF that a tool shows
+	summaryBytes = 4096
 )
 
 var (
-	errCalls = errors.New("This request exceeds the AI call or context budget. Select a smaller passage or use fewer attachments or comments.")
-	// The same for a task, whose owner reads it later and can change only the prompt.
-	errTaskCalls = errors.New("This run had to read too much. Name the notes or the folder that it needs in the prompt, or make two tasks of it.")
-	errVault     = errors.New("The assistant could not read the workspace. Nothing was applied.")
+	errCalls = errors.New("The assistant went on for very long without an answer, so Folio stopped it. Ask for a smaller part.")
+	errVault = errors.New("The assistant could not read the workspace. Nothing was applied.")
 )
 
 // tools are those that this run has now. A tool that belongs to a topic of the
@@ -57,7 +55,9 @@ func (w *work) tools() []tools.Tool {
 		case readMemory.Name:
 			return !w.hasDetails()
 		case openServer.Name:
-			return len(w.servers) == len(w.mentioned)
+			// In a chat it stays when all are open: the cache of the provider starts with
+			// the list of tools.
+			return len(w.servers) == 0 || w.target != nil && len(w.servers) == len(w.mentioned)
 		}
 		if w.target != nil {
 			return !taskTool(t)
@@ -107,7 +107,7 @@ func (w *work) toolSpecs() ([]toolSpec, error) {
 		if ends(t) {
 			schema = t.Schema(finalReply)
 		}
-		parameters, err := json.Marshal(schema)
+		parameters, err := json.Marshal(schema, json.Deterministic(true))
 		if err != nil {
 			return nil, err
 		}
@@ -126,12 +126,6 @@ type answered struct {
 // use runs one call. Its problems are for the model to correct, and any other
 // error ends the run.
 func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
-	if w.lookups++; w.lookups > maxLookups {
-		if w.target != nil {
-			return answered{}, errCalls
-		}
-		return answered{}, problem("budget", "You used the tools as often as one message allows. Answer now with what you have, and say what is missing.")
-	}
 	if w.writtenBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments); w.writtenBytes > writtenBytes {
 		return answered{}, errCalls
 	}
@@ -206,6 +200,17 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		if err != nil {
 			return "", err
 		}
+		if goesOn := true; !ok {
+			if r, goesOn = w.goesOn(call, r); !goesOn {
+				w.callsLeft = min(w.callsLeft, 2)
+			}
+			if w.callsLeft <= 2 {
+				r = lastStep(r)
+			}
+		} else if _, goesOn = w.goesOn(call, r); !goesOn {
+			w.callsLeft = min(w.callsLeft, 2)
+		}
+		w.spent = append(w.spent, r.Spent...)
 		w.journal.done(i, r)
 		w.did(call, r)
 		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later})
@@ -244,6 +249,7 @@ func (w *work) resultOf(ctx context.Context, at int, call toolCall) (result, err
 		}
 	}
 	answer, err := w.use(ctx, call)
+	r.Spent, w.paid = w.paid, nil
 	if problem, ok := tools.AsProblem(err); ok {
 		answer.fields, r.Failed = problem.Fields(), true
 	} else if err != nil {
@@ -252,17 +258,13 @@ func (w *work) resultOf(ctx context.Context, at int, call toolCall) (result, err
 	if len(answer.media) > 0 && w.unseen != "" {
 		answer.fields["shown"], answer.media = "Not shown, because "+w.unseen, nil
 	}
-	if w.callsLeft <= 2 {
-		// All that the run found out would be lost if it ended without an answer.
-		answer.fields["lastStep"] = "You can't use tools again for this message. Answer now with what you have, and say what is missing."
-	}
-	data, err := json.Marshal(answer.fields)
+	// In a fixed order, so that circle sees when a result is the same again.
+	data, err := json.Marshal(answer.fields, json.Deterministic(true))
 	if err != nil {
 		return r, fault(ctx, call, err)
 	}
 	r.Content, r.Media, r.Reply = string(data), answer.media, answer.reply
 	if elsewhere {
-		// It has a budget of its own.
 		if r.Server = new(ServerCall); len(w.calls) > calls {
 			*r.Server = w.calls[calls]
 		}
@@ -279,29 +281,14 @@ func (w *work) resultOf(ctx context.Context, at int, call toolCall) (result, err
 	return w.count(call, r)
 }
 
-// count takes a result from what the model may still read or write.
+// count notes how much a change wrote.
 func (w *work) count(call toolCall, r result) (result, error) {
 	if t, _ := w.tool(call.Function.Name); t.Changes {
-		// The model has to know what became of a change, however much it read.
 		if w.writtenBytes += len(r.Content); w.writtenBytes > writtenBytes {
 			return r, errCalls
 		}
-		return r, nil
 	}
-	left := w.readable(w.resultBytes+len(r.Content)) - w.resultBytes
-	if len(r.Content) <= left {
-		w.resultBytes += len(r.Content)
-		return r, nil
-	}
-	if w.target != nil {
-		// Nobody would notice that a page was written from half of the notes.
-		return r, errCalls
-	}
-	data, err := json.Marshal(tooMuch(left))
-	if err != nil {
-		return r, errVault
-	}
-	return result{Content: string(data), Failed: true}, nil
+	return r, nil
 }
 
 // repeat brings the run to where it was after a call, before the server started
@@ -309,13 +296,11 @@ func (w *work) count(call toolCall, r result) (result, error) {
 // because the staged vault has to have it, and so is the guide.
 func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, error) {
 	if r.Server != nil {
-		w.lookups++
 		if r.Content == "" {
 			r = unknownCall(call)
 		}
 		if r.Server.Tool != "" {
 			w.calls = append(w.calls, *r.Server)
-			w.received += len(r.Content)
 		}
 		return r, nil
 	}
@@ -352,9 +337,7 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 		}
 	}
 	w.report(doing(t, call))
-	w.lookups++
 	w.writtenBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments)
-	w.resultBytes += len(r.Content)
 	return r, nil
 }
 
@@ -366,33 +349,6 @@ func unknownCall(call toolCall) result {
 	return result{
 		Content: string(data), Failed: true,
 		Server: &ServerCall{Server: server, Tool: tool, Arguments: shorten(call.Function.Arguments, shownCallBytes), Status: CallStatusUnknown},
-	}
-}
-
-// readable is how much the model may read in this run, in bytes. It asks for the
-// window of the model only when a run gets long.
-func (w *work) readable(wanted int) int {
-	if wanted <= leastRead || w.mostRead == nil {
-		return leastRead
-	}
-	return w.mostRead()
-}
-
-// mostRead is what fits beside a conversation of this size, up to the limit of
-// the owner.
-func (s *Service) mostRead(ctx context.Context, model string, conversation int) int {
-	if s.maxRead <= leastRead {
-		return s.maxRead
-	}
-	free := (room(s.window(ctx, model)) - conversation) * tokenBytes
-	return min(s.maxRead, max(leastRead, free))
-}
-
-// tooMuch stands for a result that is longer than what the model may still read.
-func tooMuch(left int) tools.Fields {
-	return tools.Fields{
-		"code": "budget", "bytesLeft": left,
-		"message": "Not shown: this is more than you can still read for this message. If a small part is enough, find it with search_note or read only that. Otherwise answer with what you have, and say what you did not read. After the owner's next message you can read more.",
 	}
 }
 

@@ -69,6 +69,17 @@
   width: 108px;
   padding: 2px 6px;
 }
+.model-settings .model-price label {
+  gap: 4px;
+  color: var(--muted);
+}
+.model-settings .model-price input {
+  width: 62px;
+  appearance: textfield;
+}
+.model-settings .model-price input::-webkit-inner-spin-button {
+  appearance: none;
+}
 .model-settings > .model-actions:last-child {
   margin-top: 8px;
 }

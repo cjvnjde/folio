@@ -35,7 +35,7 @@ func TestHistoryUpgrade(t *testing.T) {
 	if last := chats[0].Messages[2:]; last[0].After != nil || len(last[1].Activity) != 1 || last[1].Activity[0].Server.Tool != "list" {
 		t.Fatalf("%+v", last)
 	}
-	if turns, _, err := s.prior(t.Context(), "new"); err != nil || len(turns) != 2 || turns[0].id != "old" {
+	if turns, _, _, err := s.prior(t.Context(), "new", "synthetic-model"); err != nil || len(turns) != 2 || turns[0].id != "old" {
 		t.Fatal(turns, err)
 	}
 }
@@ -81,7 +81,7 @@ func TestVersionsOfAMessage(t *testing.T) {
 	q := snapshot("lost", "one two")
 	q.ConversationID, q.After = "chat", &other
 	call(t, mux, "POST", "/api/ai/runs", q, 409)
-	if turns, _, err := s.prior(t.Context(), "third"); err != nil || len(turns) != 3 || turns[1].id != "edited" {
+	if turns, _, _, err := s.prior(t.Context(), "third", "synthetic-model"); err != nil || len(turns) != 3 || turns[1].id != "edited" {
 		t.Fatal(turns, err)
 	}
 }

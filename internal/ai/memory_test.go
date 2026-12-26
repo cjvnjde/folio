@@ -27,7 +27,7 @@ func linesOf(p Personal) []string {
 
 func TestTheAssistantRemembersTheOwner(t *testing.T) {
 	step := 0
-	_, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+	s, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
 		system := in.Messages[0].Content
 		if !strings.Contains(system, "Use metric units.") || !in.offers("remember") {
 			t.Error("the instructions of the owner or the tools are missing")
@@ -95,6 +95,7 @@ func TestTheAssistantRemembersTheOwner(t *testing.T) {
 	if got := chats[0].Messages[1].Remembered; !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
 	}
+	s.warm = 0
 	q.ID = "q2"
 	runEvents(t, mux, q)
 }

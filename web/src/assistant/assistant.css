@@ -517,6 +517,11 @@
   color: var(--danger);
   margin-top: 8px;
 }
+.ai-warning button {
+  margin-left: 6px;
+  padding: 3px 8px;
+  color: var(--fg);
+}
 .ai-picker input[type='search'] {
   width: 100%;
   margin-bottom: 6px;
@@ -1146,6 +1151,38 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 12px;
   white-space: pre-wrap;
+}
+.ai-did .ai-edits {
+  max-height: min(40dvh, 320px);
+  margin: 5px 0 3px;
+  overflow: auto;
+  scrollbar-width: thin;
+  color: var(--fg);
+}
+.ai-cost {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ai-did ul:not(:empty) + .ai-cost {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.ai-cost > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 1.5px;
+}
+.ai-cost dt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-cost dd {
+  flex: none;
+  margin: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
   .ai-did {

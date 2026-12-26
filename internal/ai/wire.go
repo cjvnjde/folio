@@ -45,6 +45,56 @@ type ModelSettings struct {
 	ImageModels []string            `json:"imageModels"`
 	// VoiceModel writes down what is said in a recording. Empty turns that off.
 	VoiceModel string `json:"voiceModel"`
+	// Prices are what the owner wrote down for models, by their ID. The others have
+	// that of a list, or none.
+	Prices map[string]ModelPrice `json:"prices,omitempty"`
+}
+
+// ModelPrice is what a model costs, in US dollars for a million tokens.
+type ModelPrice struct {
+	Read    float64 `json:"read"`
+	Written float64 `json:"written"`
+	// Cached is for what it reads again from the provider's cache, if that costs less.
+	Cached *float64 `json:"cached,omitzero"`
+}
+
+// ModelRole is what a model is there for.
+type ModelRole string
+
+const (
+	ModelRoleAdvanced ModelRole = "advanced"
+	ModelRoleDefault  ModelRole = "default"
+	ModelRoleCheap    ModelRole = "cheap"
+	// The image model, which is chosen apart from the others.
+	ModelRolePicture ModelRole = "picture"
+)
+
+// roles in the order in which the owner sees them.
+var roles = []ModelRole{ModelRoleDefault, ModelRoleAdvanced, ModelRoleCheap, ModelRolePicture}
+
+// ModelCost is what one model did for an answer, and about what that cost.
+type ModelCost struct {
+	Role  ModelRole `json:"role"`
+	Model string    `json:"model"`
+	Calls int       `json:"calls"`
+	// Tokens that it read, those of them from the provider's cache, and those that it
+	// wrote.
+	Read    int `json:"read"`
+	Cached  int `json:"cached"`
+	Written int `json:"written"`
+	// Cost is in US dollars, and absent when nobody knows the price.
+	Cost *float64 `json:"cost,omitzero"`
+	// Exact tells that the provider said it. Otherwise it comes from a list of prices.
+	Exact bool `json:"exact,omitzero"`
+}
+
+// ChatCost is what a chat cost until an answer, with all versions of its messages.
+type ChatCost struct {
+	Cost float64 `json:"cost"` // in US dollars
+	// Exact tells that the provider said all of it, and AtLeast that the price of
+	// something is not known.
+	Exact   bool `json:"exact,omitzero"`
+	AtLeast bool `json:"atLeast,omitzero"`
 }
 
 // AvailableModel is a model the provider offers.
@@ -56,8 +106,12 @@ type AvailableModel struct {
 	// Levels are its thinking levels. Absent when the provider does not say,
 	// empty when the model cannot reason.
 	Levels []string `json:"levels,omitzero"`
+	// Price is what it costs, without what the owner wrote down, or absent when nobody
+	// knows.
+	Price *ModelPrice `json:"price,omitempty"`
 	// Window is how many tokens it can read, or 0 when the provider does not say.
 	Window int `json:"-"`
+	price  *price
 }
 
 // ModelCatalog is the answer of GET /api/ai/models.
@@ -145,8 +199,9 @@ type RunMessage struct {
 	Added []string `json:"added"`
 }
 
-// RunInfo is a run that goes on, or one that failed and whose error no browser
-// has shown yet. GET /api/ai/runs lists them, and DELETE removes one.
+// RunInfo is a run that goes on, or one that failed that can go on
+// from there. GET /api/ai/runs lists them, POST …/continue lets one go on, and DELETE
+// removes one.
 type RunInfo struct {
 	ID             string    `json:"id"`
 	DocumentID     string    `json:"documentId,omitempty"`
@@ -207,6 +262,10 @@ type RunEvent struct {
 	Tasks []string `json:"tasks,omitempty"`
 	// Remembered are the lines of memory that the answer saved or forgot.
 	Remembered []Remembered `json:"remembered,omitempty"`
+	// Cost is what the models did for the answer.
+	Cost []ModelCost `json:"cost,omitempty"`
+	// SoFar is what the chat cost with this answer.
+	SoFar *ChatCost `json:"soFar,omitzero"`
 }
 
 // ServerQuestion asks the owner whether a tool of an MCP server may run.
@@ -378,6 +437,10 @@ type ChatMessage struct {
 	// Remembered are the lines of memory that the answer saved, as they are now, and
 	// those that it forgot. One that is gone since then is not there.
 	Remembered []Remembered `json:"remembered,omitempty"`
+	// Cost is what the models did for an answer.
+	Cost []ModelCost `json:"cost,omitempty"`
+	// SoFar is what the chat cost with this answer.
+	SoFar *ChatCost `json:"soFar,omitzero"`
 }
 
 // Personal is what the assistant has of the owner for every message.

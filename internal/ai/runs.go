@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,7 +20,6 @@ import (
 
 const (
 	maxRequestBytes = 12 << 20
-	runLimit        = 30 * time.Minute
 	// Finished runs stay for a browser that reconnects, not as a second chat
 	// archive. The number is a bound for a very fast local provider.
 	maxRuns  = 32
@@ -47,10 +45,6 @@ type run struct {
 	answer   chan tools.CanvasResult
 	question string
 	allow    chan bool
-	// The deadline of the run stands still while the owner thinks.
-	deadline *time.Timer
-	left     time.Duration
-	since    time.Time
 }
 
 // frame is an event as it is sent. One with a call wants an answer, which only
@@ -127,11 +121,11 @@ func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 	if seen {
 		return requestError{409, "This request already completed. Check the conversation before sending again."}
 	}
-	// A run outlives its POST and those who follow it. DELETE, shutdown and this
-	// deadline cancel the actual upstream HTTP request.
+	// A run outlives its POST and those who follow it. DELETE and shutdown cancel the
+	// actual upstream HTTP request. It has no deadline: a provider that is silent for
+	// too long is asked again, and a run that goes in circles ends (room.go).
 	ctx, stop := context.WithCancelCause(context.Background())
-	r := &run{digest: digest, cancel: stop, name: rand.Text()[:8], settled: make(chan struct{}), left: runLimit, since: time.Now()}
-	r.deadline = time.AfterFunc(runLimit, func() { stop(context.DeadlineExceeded) })
+	r := &run{digest: digest, cancel: stop, name: rand.Text()[:8], settled: make(chan struct{})}
 	if len(s.runs) >= maxRuns {
 		var oldest string
 		for id, cached := range s.runs {
@@ -157,14 +151,13 @@ func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	defer s.workers.Done()
 	defer r.cancel(nil)
-	defer r.deadline.Stop()
 	started := time.Now()
 	answered := make(chan bool, 1)
 	if s.untitled(job) {
 		s.workers.Add(1)
 		go s.entitle(job, answered)
 	}
-	final := s.answer(ctx, r, job, body)
+	final, reason := s.answer(ctx, r, job, body)
 	answered <- final.Error == ""
 	defer s.talked.ring()
 	if final.Error != "" {
@@ -179,9 +172,10 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 			r.notify()
 			return
 		case errStopped:
-			s.forget(job.ID, "")
+			s.forget(job.ID)
 		default:
-			s.forget(job.ID, final.Error)
+			// The text can say more than the error.
+			s.fail(job.ID, failure{final.Error, reason})
 		}
 	}
 	final.Done = true
@@ -202,12 +196,12 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 // answer asks the model and records what it said. Whatever goes wrong on the
 // way, also a panic, becomes the error of the last event, so that the run ends
 // for those who follow it.
-func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (final RunEvent) {
-	defer survive("AI run", func() { final = RunEvent{Error: errFault.Error()} })
-	start, err := s.remember(job.ID, body)
+func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (final RunEvent, err error) {
+	defer survive("AI run", func() { final, err = RunEvent{Error: errFault.Error()}, errFault })
+	start, err := s.remember(job.RunRequest, body)
 	s.talked.ring()
 	if err == nil && job.inChat() {
-		job.earlier, job.topics, err = s.prior(ctx, job.parent)
+		err = s.continueChat(ctx, job)
 	}
 	if job.inChat() {
 		s.greet()
@@ -244,9 +238,12 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 			r.append(e)
 		})
 	}
+	if err == nil && job.inChat() && job.target == nil {
+		if final.SoFar, err = s.soFar(ctx, job.ConversationID, final.Cost); err != nil {
+			err = errHistory
+		}
+	}
 	switch {
-	case errors.Is(context.Cause(ctx), context.DeadlineExceeded):
-		final = RunEvent{Error: "AI run timed out."}
 	case ctx.Err() != nil:
 		final = RunEvent{Error: errStopped.Error()}
 	case err != nil:
@@ -254,8 +251,17 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 	case s.record(job, start, final) != nil:
 		final = RunEvent{Error: errHistory.Error()}
 	}
-	return final
+	return final, err
 }
+
+// failure is an error with what the owner reads about it.
+type failure struct {
+	text string
+	error
+}
+
+func (f failure) Error() string { return f.text }
+func (f failure) Unwrap() error { return f.error }
 
 // ask sends a call to the browser that follows the run and waits for its answer.
 func (s *Service) ask(ctx context.Context, r *run, call tools.CanvasCall) (tools.CanvasResult, error) {
@@ -301,13 +307,6 @@ func (s *Service) permit(ctx context.Context, r *run, q ServerQuestion) (bool, e
 	r.question, r.allow = q.ID, allow
 	r.append(RunEvent{Ask: &q})
 	s.mu.Unlock()
-	if r.deadline.Stop() {
-		r.left -= time.Since(r.since)
-		defer func() {
-			r.since = time.Now()
-			r.deadline.Reset(r.left)
-		}()
-	}
 	defer func() {
 		s.mu.Lock()
 		r.allow = nil
@@ -404,15 +403,19 @@ func (s *Service) stop(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		s.close(r)
-		// Or it failed, and the owner has seen why.
+		// Or it failed, and the owner doesn't want it to go on.
 		res, err := s.db.ExecContext(req.Context(), `DELETE FROM ai_runs WHERE request_id=? AND error<>''`, id)
 		if err != nil {
 			refuse(w, errHistory)
 			return
 		}
-		if n, err := res.RowsAffected(); r == nil && (err != nil || n == 0) {
+		n, err := res.RowsAffected()
+		if r == nil && (err != nil || n == 0) {
 			wire.Fail(w, 404, "AI run not found.")
 			return
+		}
+		if n > 0 {
+			s.forget(id)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

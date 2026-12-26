@@ -1,4 +1,4 @@
-import type { AvailableModel, ModelSettings } from '../api'
+import type { AvailableModel, ModelPrice, ModelSettings } from '../api'
 
 // The owner's choice of models while it is edited in Settings. A default always
 // belongs to an enabled model, and is empty until one is chosen.
@@ -28,7 +28,7 @@ export function reconcile(models: AvailableModel[], saved: ModelSettings) {
   if (imageModels.length !== saved.imageModels.length) stale = true
   const voiceModel = offered.get(saved.voiceModel)?.voice ? saved.voiceModel : ''
   if (voiceModel !== saved.voiceModel) stale = true
-  const { model, defaultEffort = '', imageModel } = saved
+  const { model, defaultEffort = '', imageModel, prices = {} } = saved
   const choices: ModelSettings = {
     models: Object.fromEntries(chat),
     model: chat.has(model) ? model : '',
@@ -36,6 +36,7 @@ export function reconcile(models: AvailableModel[], saved: ModelSettings) {
     imageModels,
     imageModel: imageModels.includes(imageModel) ? imageModel : '',
     voiceModel,
+    prices: Object.fromEntries(Object.entries(prices).filter(([id]) => chat.has(id))),
   }
   const enabled = (id: string) => Number(chat.has(id) || imageModels.includes(id) || id === voiceModel)
   const catalog = models.toSorted((a, b) => enabled(b.id) - enabled(a.id) || a.id.localeCompare(b.id))
@@ -55,7 +56,7 @@ export function toggleChat(choices: ModelSettings, id: string): ModelSettings {
     }
   }
   const unset = choices.model === id && { model: '', defaultEffort: '' }
-  return { ...choices, models: others, ...unset }
+  return setPrice({ ...choices, models: others, ...unset }, id)
 }
 
 /** Enables or disables a model for images. The first one becomes the default. */
@@ -80,6 +81,12 @@ export function setLevels(choices: ModelSettings, id: string, levels: string[]):
   const { model, models, defaultEffort = '' } = choices
   const lost = model === id && !levels.includes(defaultEffort)
   return { ...choices, models: { ...models, [id]: levels }, defaultEffort: lost ? '' : defaultEffort }
+}
+
+/** Sets what a model costs, or without a price leaves that to the provider and the public list. */
+export function setPrice(choices: ModelSettings, id: string, price?: ModelPrice): ModelSettings {
+  const { [id]: _, ...prices } = choices.prices ?? {}
+  return { ...choices, prices: price ? { ...prices, [id]: price } : prices }
 }
 
 /** Whether a kind of model is enabled without a default. */

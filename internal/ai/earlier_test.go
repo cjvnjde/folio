@@ -27,7 +27,7 @@ func TestTheFixedTextStaysSmall(t *testing.T) {
 	for _, spec := range specs {
 		size += len(spec.Name) + len(spec.Description) + len(spec.Parameters)
 	}
-	if size > 28<<10 {
+	if size > 29<<10 {
 		t.Errorf("each message starts with %d bytes", size)
 	}
 }
@@ -35,7 +35,7 @@ func TestTheFixedTextStaysSmall(t *testing.T) {
 func TestATopicBringsItsTools(t *testing.T) {
 	canvas, _ := tools.TopicNamed("canvas")
 	round := 0
-	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		round++
 		last := in.Messages[len(in.Messages)-1].Content
 		known, has := strings.Contains(in.Messages[0].Content, canvas.Text), in.offers("edit_canvas")
@@ -70,6 +70,7 @@ func TestATopicBringsItsTools(t *testing.T) {
 			sendChunks(w, "ok")
 		}
 	})
+	s.warm = 0
 	q := snapshot("first", "one two")
 	q.ConversationID, q.Prompt = "chat", "Покажи план поїздки як схему"
 	for _, id := range []string{"first", "second"} {
@@ -170,14 +171,14 @@ func TestCompactingAChat(t *testing.T) {
 	}
 	compact := func(want Compacted) {
 		t.Helper()
-		turns, _, err := s.prior(t.Context(), last())
+		turns, _, _, err := s.prior(t.Context(), last(), "synthetic-model")
 		if err != nil || !compactable(turns) {
 			t.Fatal(turns, err)
 		}
-		if turns, err = s.compact(t.Context(), "synthetic-model", turns, room(usualWindow), 0); err != nil || len(turns) != 1 || *turns[0].compacted() != want {
+		if turns, err = s.compact(t.Context(), &work{RunRequest: RunRequest{Model: "synthetic-model"}}, turns, room(usualWindow), 0); err != nil || len(turns) != 1 || *turns[0].compacted() != want {
 			t.Fatal(turns, err)
 		}
-		if turns, _, err = s.prior(t.Context(), last()); err != nil || compactable(turns) {
+		if turns, _, _, err = s.prior(t.Context(), last(), "synthetic-model"); err != nil || compactable(turns) {
 			t.Fatal("nothing is left to summarize", turns, err)
 		}
 	}
@@ -210,7 +211,7 @@ func TestALongChatIsCompactedByItself(t *testing.T) {
 		said = in.said()
 		sendChunks(w, "answer to "+in.Instruction+strings.Repeat(" word", 4000))
 	})
-	s.keepWindows([]AvailableModel{{ID: "synthetic-model", Window: 32_000}})
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 32_000}})
 	longChat(t, mux, 8)
 	var marked []string
 	for _, m := range messagesOf(t, mux) {

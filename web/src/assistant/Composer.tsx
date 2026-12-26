@@ -5,11 +5,12 @@ import { matches, type SourceRange } from '../markdown/passages'
 import { animateHeight } from './animateHeight'
 import { ChatHeader } from './ChatHeader'
 import { NotEdited } from './Edits'
+import { Failure } from './Failure'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { unavailable } from './models'
-import { chatEnd, chatPending, conversation } from './pageState'
+import { chatEnd, chatPending, conversation, failure } from './pageState'
 import { Prompt } from './Prompt'
 import { OwnChatHeader } from './OwnChatHeader'
 import type { Surface } from './types'
@@ -52,6 +53,7 @@ export function Composer(props: Props) {
   const chat = conversation(page)
   const { question, after } = chatEnd(page)
   const version = useMemo(() => chat && shownChat(chat, { question, after }), [chat, question, after])
+  const failed = page.conversationId ? failure(page) : undefined
   const missed = page.conversationId ? page.missed[page.conversationId] : undefined
   const hasDraft = !!page.drafts.prompt.text
   const { unread } = page
@@ -215,7 +217,7 @@ export function Composer(props: Props) {
       )}
       {open && (
         <div className="ai-log" ref={log}>
-          {docked && !chat && !pending && !page.loading && !page.errors.page && (
+          {docked && !chat && !pending && !page.loading && !failed && !page.errors.page && (
             <div className="ai-chat-empty">
               <MessageCircle size={24} />
               <strong>{own ? 'New chat' : 'Chat about this note'}</strong>
@@ -251,10 +253,8 @@ export function Composer(props: Props) {
               }}
             />
           )}
-          {page.errors.page && (
-            <div className="ai-warning" role="alert">
-              {page.errors.page}
-            </div>
+          {!pending && (
+            <Failure failed={failed} error={page.errors.page} goOn={(run) => void book.goOn(doc.id, run)} />
           )}
         </div>
       )}

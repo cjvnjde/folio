@@ -16,11 +16,11 @@ import (
 func TestToolArgumentsBoundedAndComplete(t *testing.T) {
 	chunk := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","type":"function","function":{"name":"apply_edits","arguments":"{}"}}]}}]}` + "\n\n"
 	p := openAI{maxOutput: 512}
-	if _, err := p.readCompletion(strings.NewReader(chunk), "text/event-stream", nil); err != errIncomplete {
+	if _, err := p.readCompletion(strings.NewReader(chunk), "text/event-stream", nil, func() {}); err != errCut {
 		t.Errorf("accepted an interrupted call: %v", err)
 	}
 	p.maxOutput = 1
-	if _, err := p.readCompletion(strings.NewReader(chunk+"data: [DONE]\n"), "text/event-stream", nil); err != errBudget {
+	if _, err := p.readCompletion(strings.NewReader(chunk+"data: [DONE]\n"), "text/event-stream", nil, func() {}); err != errBudget {
 		t.Errorf("did not charge tool output: %v", err)
 	}
 }
@@ -33,7 +33,7 @@ func TestManyNotesInOneStep(t *testing.T) {
 		}
 		b.WriteString(`data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}` + "\n\n")
 		p := openAI{maxOutput: 64 << 10}
-		return p.readCompletion(strings.NewReader(b.String()), "text/event-stream", nil)
+		return p.readCompletion(strings.NewReader(b.String()), "text/event-stream", nil, func() {})
 	}
 	if out, err := calls(20); err != nil || len(out.ToolCalls) != 20 || out.ToolCalls[19].ID != "call-19" {
 		t.Errorf("got %d calls, %v", len(out.ToolCalls), err)
@@ -75,7 +75,7 @@ func TestCompletionFromDifferentProviders(t *testing.T) {
 	} {
 		p := openAI{maxOutput: 4096}
 		var streamed strings.Builder
-		out, err := p.readCompletion(strings.NewReader("data: "+strings.Join(tc.chunks, "\n\ndata: ")+"\n\n"), "text/event-stream", func(s string) { streamed.WriteString(s) })
+		out, err := p.readCompletion(strings.NewReader("data: "+strings.Join(tc.chunks, "\n\ndata: ")+"\n\n"), "text/event-stream", func(s string) { streamed.WriteString(s) }, func() {})
 		got := []string{}
 		for _, call := range out.ToolCalls {
 			got = append(got, call.ID+" "+call.Function.Name+" "+call.Function.Arguments)

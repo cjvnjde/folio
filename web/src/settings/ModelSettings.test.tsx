@@ -45,3 +45,30 @@ it('enables a model, keeps it over a refresh and saves the choice', async () => 
   expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ models: { a: [], b: [] } }))
   expect(host.textContent).toContain('Models saved for this workspace.')
 })
+
+it('shows what a model costs, and keeps the price of the owner instead', async () => {
+  const price = { read: 1, written: 5, cached: 0.1 }
+  const models = [
+    { id: 'a', chat: true, image: false, voice: false, levels: [], price },
+    { id: 'noname', chat: true, image: false, voice: false, levels: [] },
+  ]
+  vi.mocked(getModels).mockResolvedValue({ models, config: { ...config, models: { a: [], noname: [] } } })
+  const ai: AIConfig = { ...config, models: { a: [], noname: [] } }
+  const session = { trusted: false, ai } as Session
+  const { host, button } = await render(<ModelSettings session={session} onSave={vi.fn()} />)
+  const field = (id: string, what: string) =>
+    host.querySelector<HTMLInputElement>(`[aria-label="Price for what ${id} ${what}"]`)!
+  const type = (input: HTMLInputElement, text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  await act(async () => button('Manage models').click())
+  expect(field('a', 'reads').placeholder).toBe('1')
+  expect(field('noname', 'reads').placeholder).toBe('–')
+  await type(field('a', 'writes'), '8')
+  // Half a price is none.
+  await type(field('noname', 'reads'), '2')
+  await act(async () => button('Save models').click())
+  expect(vi.mocked(saveModels).mock.lastCall![0].prices).toEqual({ a: { read: 1, written: 8, cached: 0.1 } })
+})

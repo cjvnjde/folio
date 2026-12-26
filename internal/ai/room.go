@@ -1,0 +1,155 @@
+package ai
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json/v2"
+	"strings"
+)
+
+// A run has no budget for what it reads. Long research reads more than a model can
+// hold at once, so results that are done with make room for new ones: the model still
+// sees that it made the call, and can make it again. It happens rarely and then for
+// many results together, because the provider has to read everything after the first
+// one again, and not from its cache.
+//
+// A run ends by itself when it goes in circles, and that is noticed here too.
+
+const (
+	// Results below this stay. They are short answers and reports of helpers, which
+	// cost little and have what the model needs.
+	keptResult = 1 << 10
+	// How many of the latest steps stay whole.
+	keptSteps = 2
+	// The most pictures and PDFs that go along at once, in bytes. Providers turn down
+	// a request that is much larger.
+	shownBytes = 20 << 20
+
+	clearedNote = "Cleared to make room, because you read it a while ago. Make the call again if you need it."
+
+	// The same call with the same result, and calls in a row that failed.
+	sameCalls   = 3
+	circleCalls = 6
+	failedCalls = 20
+)
+
+// measure learns from the provider how many tokens a request really had. Folio can
+// only guess that from the bytes, and does not see all: a model's thinking is packed.
+func (w *work) measure(q completionRequest, u used) {
+	if guessed := q.tokens(); guessed > 0 && u.Read > 0 {
+		w.scale = min(max(float64(u.Read)/float64(guessed), 0.25), 8)
+	}
+}
+
+func (w *work) sizeOf(q completionRequest) int {
+	if w.scale == 0 {
+		return q.tokens()
+	}
+	return int(float64(q.tokens()) * w.scale)
+}
+
+// makeRoom clears old results when a request gets too long for the model. It tells
+// whether it changed something.
+func (s *Service) makeRoom(ctx context.Context, w *work, q completionRequest) bool {
+	size := w.sizeOf(q)
+	if size <= smallTokens {
+		return false
+	}
+	most := room(s.window(ctx, w.Model))
+	if size <= most {
+		return false
+	}
+	// Far below the limit, so that the next time is a while away.
+	return w.clear(size-most/3, keptSteps)
+}
+
+// clear takes away so many tokens of results, the oldest first, but none of the
+// latest steps.
+func (w *work) clear(much, steps int) bool {
+	last := len(w.toolHistory)
+	for steps > 0 && last > 0 {
+		if last--; len(w.toolHistory[last].ToolCalls) > 0 {
+			steps--
+		}
+	}
+	scale := w.scale
+	if scale == 0 {
+		scale = 1
+	}
+	free := int(float64(much)/scale) * tokenBytes
+	cleared := false
+	for i := range w.toolHistory[:last] {
+		if free <= 0 {
+			break
+		}
+		m := &w.toolHistory[i]
+		// A topic of the guide holds for the whole chat.
+		if text, ok := m.Content.(string); ok && m.Role == "tool" && m.later == "" && len(text) > keptResult {
+			free -= len(text)
+			m.Content, cleared = `{"cleared":"`+clearedNote+`"}`, true
+		}
+		for j := range m.ToolCalls {
+			// The text of a long note that was written.
+			call := &m.ToolCalls[j].Function
+			if len(call.Arguments) > 4*keptResult {
+				free -= len(call.Arguments)
+				call.Arguments, cleared = `{"cleared":"This was long. It is done."}`, true
+			}
+		}
+	}
+	return cleared
+}
+
+// fewerPictures hides the oldest pictures and PDFs that tools showed, when they get
+// too much for one request.
+func (w *work) fewerPictures() {
+	for i, m := range w.toolHistory {
+		if w.mediaBytes <= shownBytes {
+			return
+		}
+		if m.view != nil {
+			w.hideAt(i, "(Not shown any more, to make room. Look at it again if you need it.)")
+		}
+	}
+}
+
+// circle notices when a run repeats itself.
+type circle struct {
+	made   map[[32]byte]int
+	failed int // calls in a row
+}
+
+// goesOn counts a call with its result. It returns the result that the model gets, and
+// whether the run can still get somewhere.
+func (c *circle) goesOn(call toolCall, r result) (result, bool) {
+	if c.failed++; !r.Failed {
+		c.failed = 0
+	}
+	key := sha256.Sum256([]byte(call.Function.Name + "\x00" + call.Function.Arguments + "\x00" + r.Content))
+	if c.made == nil {
+		c.made = make(map[[32]byte]int)
+	}
+	c.made[key]++
+	n := c.made[key]
+	if n >= sameCalls {
+		data, _ := json.Marshal(map[string]string{
+			"code": "repeated", "message": "You made this call before and got the same result. Use that, try something else, or answer with what you have.",
+		})
+		r.Content = string(data)
+	}
+	return r, n < circleCalls && c.failed < failedCalls
+}
+
+// lastStep tells the model with the result of a call that it has to answer now. All
+// that the run found out would be lost if it ended without an answer.
+func lastStep(r result) result {
+	if at := strings.LastIndexByte(r.Content, '}'); at > 0 && !strings.Contains(r.Content, `"lastStep"`) {
+		note, _ := json.Marshal("You can't use tools again for this message. Answer now with what you have, and say what is missing.")
+		comma := ","
+		if strings.TrimSpace(r.Content[:at]) == "{" {
+			comma = ""
+		}
+		r.Content = r.Content[:at] + comma + `"lastStep":` + string(note) + r.Content[at:]
+	}
+	return r
+}

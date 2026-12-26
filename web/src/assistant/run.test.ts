@@ -138,9 +138,9 @@ it('stops the run for the owner, but not for a page that is closed', async () =>
   expect(vi.mocked(stopRun).mock.lastCall![0]).toBe('r')
 })
 
-it('tells the server that a failure was seen', async () => {
+it('leaves a failed run on the server, so that it can go on', async () => {
   const { done, send } = await started()
   send({ done: true, error: 'Too long.' })
   await expect(done).rejects.toThrow('Too long.')
-  expect(vi.mocked(stopRun).mock.lastCall![0]).toBe('r')
+  expect(stopRun).not.toHaveBeenCalled()
 })

@@ -21,7 +21,7 @@ func restarted(t *testing.T, s *Service, store *vault.Store) (*Service, http.Han
 		t.Fatal(err)
 	}
 	t.Cleanup(next.Close)
-	next.servers = s.servers
+	next.servers, next.pause, next.warm = s.servers, s.pause, s.warm
 	if err := next.Resume(); err != nil {
 		t.Fatal(err)
 	}

@@ -73,6 +73,7 @@ type work struct {
 	earlier []turn   // the chat before this message
 	topics  []string // of the guide that the model has
 	known   []string // those of them that are in the instructions
+	warm    bool     // the provider can still have the chat as it was sent
 
 	outside
 	hearing
@@ -83,15 +84,13 @@ type work struct {
 	activity    []Activity // the same for the owner
 	unseen      string     // why the tools show no more pictures, if they don't
 
-	// Budgets
-	callsLeft      int
-	lookups        int
-	mediaBytes     int
-	resultBytes    int
+	callsLeft      int // of the provider
+	mediaBytes     int // of the pictures and PDFs in the conversation
 	writtenBytes   int
 	reasoningBytes int
-	taskReads      int        // the limit of resultBytes, as a scheduled task is told
-	mostRead       func() int // the limit of resultBytes, or nil for the least one
+	circle
+	scale float64    // how many tokens a request has for each that Folio counts
+	spent []spending // for each request to a model
 }
 
 // prepare checks a request against the vault and collects what the model gets.

@@ -59,10 +59,10 @@ func (s *Service) imageComment(w http.ResponseWriter, r *http.Request) {
 		refuse(w, err)
 		return
 	}
-	answer, err := s.provider.complete(ctx, completionRequest{
+	answer, err := s.complete(ctx, completionRequest{
 		Model: cfg.Model, ReasoningEffort: cfg.DefaultEffort, Messages: messages,
 		Tools: []toolSpec{editImage, resizePreview, drawOnImage},
-	}, nil)
+	}, nil, nil)
 	if err != nil {
 		refuseProvider(ctx, w, fmt.Errorf("Choose a chat model that supports images and tools. %w", err))
 		return

@@ -3,10 +3,10 @@ import {
   addToRun,
   ApiError,
   claimChanges,
+  continueRun,
   getConversations,
   getRuns,
   reportOutcome,
-  stopRun,
   type Entry,
   type Passage,
   type RunEvent,
@@ -14,7 +14,7 @@ import {
   type Thread,
 } from '../api'
 import { commentOnImage } from './images'
-import { follow, left, run } from './run'
+import { follow, left, run, RunError } from './run'
 import { chatEnd, waiting } from './pageState'
 import { file, note, workspace } from './testing'
 import { shownChat } from './versions'
@@ -30,7 +30,7 @@ vi.mock('../api', async (original) => ({
   getConversations: vi.fn(async () => []),
   getEdits: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
-  stopRun: vi.fn(async () => {}),
+  continueRun: vi.fn(async () => ({ id: 'r' })),
   claimChanges: vi.fn(async () => ({ taken: true })),
   reportOutcome: vi.fn(async () => ({})),
   addToRun: vi.fn(async () => {}),
@@ -347,17 +347,64 @@ describe('a run that this page did not start', () => {
     expect(book.get(doc.id).pending).toBeUndefined()
   })
 
-  it('shows once why it failed, with the message to send again', async () => {
+  it('shows why it failed, and goes on from there', async () => {
     const { book, doc } = workspace()
-    vi.mocked(getRuns).mockResolvedValueOnce([{ ...info, error: 'Too long.' }])
+    const failed = { ...info, error: 'Too long.' }
+    vi.mocked(getRuns).mockResolvedValue([failed])
     await book.open(doc.id)
     expect(book.get(doc.id)).toMatchObject({
       conversationId: 'c',
-      errors: { page: 'Too long.' },
+      failed: [failed],
       drafts: { prompt: { text: 'Capitalize it' } },
     })
-    expect(vi.mocked(stopRun).mock.lastCall![0]).toBe('r')
     expect(follow).not.toHaveBeenCalled()
+    // Another chat stays open, and a text that was deleted stays away.
+    book.selectChat(doc.id, 'other')
+    book.prompt(doc.id, { text: '' })
+    await book.refresh(doc.id)
+    expect(book.get(doc.id)).toMatchObject({ conversationId: 'other', drafts: { prompt: { text: '' } } })
+
+    book.selectChat(doc.id, 'c')
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    vi.mocked(continueRun).mockRejectedValueOnce(new Error('Offline.'))
+    await book.goOn(doc.id, failed)
+    expect(book.get(doc.id)).toMatchObject({ failed: [failed], errors: { page: 'Offline.' } })
+
+    vi.mocked(getRuns).mockResolvedValue([])
+    vi.mocked(follow).mockResolvedValueOnce(capitalize)
+    await book.goOn(doc.id, failed)
+    expect(vi.mocked(continueRun).mock.lastCall![0]).toBe('r')
+    expect(vi.mocked(follow).mock.lastCall![0]).toBe('r')
+    expect(book.get(doc.id)).toMatchObject({
+      failed: [],
+      errors: { page: '' },
+      drafts: { prompt: { text: '' } },
+    })
+  })
+
+  it('does not hide a chat that is newer than its failure', async () => {
+    const { book, doc } = workspace()
+    const answer = { id: 'a', author: 'ai', text: 'Yes.', at: '2026-12-26T10:00:00Z' }
+    vi.mocked(getConversations).mockResolvedValueOnce([{ id: 'new', messages: [answer] }])
+    vi.mocked(getRuns).mockResolvedValueOnce([{ ...info, error: 'Too long.' }])
+    await book.open(doc.id)
+    expect(book.get(doc.id)).toMatchObject({ conversationId: 'new', drafts: { prompt: { text: '' } } })
+    expect(book.get(doc.id).failed).toHaveLength(1)
+  })
+
+  it('makes way for the next message', async () => {
+    const { book, doc } = workspace()
+    await book.open(doc.id)
+    book.failed(doc.id, { ...info, error: 'Too long.' })
+    book.failed(doc.id, { ...info, id: 'x', conversationId: 'other', error: 'Too long.' })
+    book.selectChat(doc.id, 'c')
+    book.prompt(doc.id, { text: 'Something else' })
+    vi.mocked(run).mockRejectedValueOnce(new RunError('Again.'))
+    await book.send(doc.id)
+    expect(book.get(doc.id).failed.map(({ id, error }) => [id === 'x', error])).toEqual([
+      [true, 'Too long.'],
+      [false, 'Again.'],
+    ])
   })
 })
 

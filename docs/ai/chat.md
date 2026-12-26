@@ -15,6 +15,12 @@ You can go on writing while it works. A blue dot at the title of the chat tells 
 
 You can also open another note, close Folio or turn off your device. Your server finishes the work and saves the result, even when it restarts in between. Only for [canvases](../write/canvases.md) and for [questions before a change](mcp-servers.md#be-asked-first) does the note have to stay open.
 
+A big task can take hours. When the provider has a problem in the meantime, Folio tries again by itself. If that doesn't help, you see the error with the button **Continue**. It goes on from the last step, so nothing that was found gets lost. The button stays for 7 days, or until you send another message.
+
+## See what it did
+
+**Worked for …** above an answer opens a list of what the assistant searched, read and changed. For the open note, it also compares the text before and after. At the end is [what the answer cost](set-up.md#see-what-an-answer-costs).
+
 ## Chat without a note
 
 For something that belongs to no note, such as research, choose **Chats** in the sidebar, then the **+** beside it. The chat fills the page. It can do everything that a chat in a note can: search, read and write your notes, and open web pages. It names itself after your first message.
@@ -94,7 +100,6 @@ The icons for this are under each message. They show when you point at it, or ta
 | **Edit message** | Lets you change your message and send it again |
 | **Try again** | Gives you another answer to the same message |
 | **Save as prompt** | Keeps your message as a [saved prompt](saved-prompts.md) |
-| **Show changes** | Compares the text of the note before and after the answer |
 
 Nothing gets lost when you change a message or try again. The arrows beside “2 of 2” switch between the versions, each with the messages that followed it. The assistant only knows the version that you see. Changes that an earlier answer made in your notes stay until you [undo](#undo) them.
 
@@ -147,7 +152,7 @@ The chat of a note shows over the note or beside it. **Open chat in right panel*
 ## Undo
 
 - In the open note, press <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>.
-- To compare the old text with the new one, choose **Show changes** under the answer that changed the note.
+- To compare the old text with the new one, open **Worked for …** above the answer that changed the note.
 - For other notes, and when you closed the note before the answer was there, use the [version history](../organize/version-history.md). Deleted files are in the trash.
 
 If you changed the same text while the assistant was working, it leaves your version alone and says so.

@@ -29,7 +29,7 @@ import { commentOnImage } from './images'
 import { modelSettings, unavailable } from './models'
 import { chatOf } from './ownChat'
 import { chatEnd, conversation, type Pending } from './pageState'
-import { follow, left, run } from './run'
+import { follow, left, run, RunError } from './run'
 import type { AssistantProps } from './types'
 import { shownChat } from './versions'
 import { prepareWorkspace } from './workspace'
@@ -311,6 +311,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     editing: thread ? page.editing : undefined,
   })
   book.setError(id, lane, '')
+  book.settled(id, discussion)
   book.setMissed(id, discussion)
   // The answer is there, whatever becomes of its changes.
   let answered = false
@@ -377,6 +378,8 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       activity: result.activity,
       tasks: result.tasks,
       remembered: result.remembered,
+      cost: result.cost,
+      soFar: result.soFar,
     }
     noteRemembered(result.remembered)
     const changed = applied && applied.outcome !== 'skipped'
@@ -395,7 +398,19 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     return !signal.aborted && !applied?.error && !applied?.missed
   } catch (error) {
     failed = true
-    if (error !== left && (!signal.aborted || book.props.preferences.enabled))
+    if (error instanceof RunError) {
+      const { text, at, passages } = pending.user
+      book.failed(id, {
+        id: requestId,
+        threadId: thread?.id,
+        conversationId: prompt?.conversationId,
+        prompt: text,
+        passages,
+        at,
+        after: pending.user.after?.replace(/-ai$/, ''),
+        error: error.message,
+      })
+    } else if (error !== left && (!signal.aborted || book.props.preferences.enabled))
       book.setError(id, lane, signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error))
     return false
   } finally {
@@ -435,7 +450,8 @@ export async function adopt(book: Book, id: string, info: RunInfo): Promise<bool
     return true
   } catch (error) {
     if (error === left) return false
-    book.setError(id, lane, signal.aborted ? 'Stopped.' : errorMessage(error))
+    if (error instanceof RunError) book.failed(id, { ...info, error: error.message })
+    else book.setError(id, lane, signal.aborted ? 'Stopped.' : errorMessage(error))
     const { model, reasoningEffort } = book.get(id).drafts.prompt
     if (!threadId)
       book.back(id, {

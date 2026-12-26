@@ -3,6 +3,7 @@ package ai
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -38,7 +39,8 @@ func (p *openAI) generateImage(ctx context.Context, model, prompt string, source
 		Data [1]struct {
 			Image []byte `json:"b64_json"`
 		} `json:"data"`
-		Error *struct{} `json:"error"`
+		Usage jsontext.Value `json:"usage"`
+		Error *struct{}      `json:"error"`
 	}
 	body := &io.LimitedReader{R: res.Body, N: (24 << 20) + 1}
 	if json.UnmarshalRead(body, &out) != nil || body.N == 0 || out.Error != nil {
@@ -55,6 +57,7 @@ func (p *openAI) generateImage(ctx context.Context, model, prompt string, source
 	if !ok {
 		return picture{}, errImage
 	}
+	result.used = tally(out.Usage)
 	return result, nil
 }
 
@@ -76,7 +79,7 @@ func (p *openAI) editImage(ctx context.Context, model, prompt string, source pic
 		return nil, errProvider
 	}
 	res, err := p.postBody(ctx, "/images/edits", "application/json", form.FormDataContentType(), &buf)
-	if !errors.Is(err, statusError(http.StatusNotFound)) {
+	if !refused(err, http.StatusNotFound) {
 		return res, err
 	}
 	// OpenRouter has no /images/edits and takes the picture as a reference. Do

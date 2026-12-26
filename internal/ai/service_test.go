@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,7 +33,7 @@ func TestRequestBodiesAreBounded(t *testing.T) {
 	}
 }
 
-func TestOnlyFourRequestsAtOnce(t *testing.T) {
+func TestTooManyRequestsAtOnce(t *testing.T) {
 	release := make(chan struct{})
 	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		select {
@@ -41,27 +42,27 @@ func TestOnlyFourRequestsAtOnce(t *testing.T) {
 		}
 		sendChunks(w, "done")
 	})
-	for _, id := range []string{"one", "two", "three", "four"} {
-		call(t, mux, "POST", "/api/ai/runs", snapshot(id, "one two"), 200)
+	for i := range maxActive {
+		call(t, mux, "POST", "/api/ai/runs", snapshot(fmt.Sprint("run-", i), "one two"), 200)
 	}
-	call(t, mux, "POST", "/api/ai/runs", snapshot("five", "one two"), 429)
+	call(t, mux, "POST", "/api/ai/runs", snapshot("more", "one two"), 429)
 	call(t, mux, "POST", "/api/ai/emoji", EmojiRequest{Query: "garden"}, 429)
 	// Repeating a request that runs already is not a new one.
-	call(t, mux, "POST", "/api/ai/runs", snapshot("four", "one two"), 200)
+	call(t, mux, "POST", "/api/ai/runs", snapshot("run-3", "one two"), 200)
 	close(release)
-	for _, id := range []string{"one", "two", "three", "four"} {
-		if _, e := runEvents(t, mux, snapshot(id, "one two")); e.Reply != "done" {
-			t.Errorf("%s: %+v", id, e)
+	for i := range maxActive {
+		if _, e := runEvents(t, mux, snapshot(fmt.Sprint("run-", i), "one two")); e.Reply != "done" {
+			t.Errorf("%d: %+v", i, e)
 		}
 	}
-	call(t, mux, "POST", "/api/ai/runs", snapshot("five", "one two"), 200)
+	call(t, mux, "POST", "/api/ai/runs", snapshot("more", "one two"), 200)
 	s.Close()
 	call(t, mux, "POST", "/api/ai/emoji", EmojiRequest{Query: "garden"}, 503)
 }
 
 func TestNothingWorksWithoutAProvider(t *testing.T) {
 	_, store, _ := fixture(t, nil)
-	s, err := New(Settings{Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10, MaxRead: 256 << 10}, store)
+	s, err := New(Settings{Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10}, store)
 	if err != nil {
 		t.Fatal(err)
 	}

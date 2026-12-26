@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Copy, Pencil, RotateCw } from 'lucide-react'
-import type { ChatMessage, ProposedEdit } from '../api'
+import type { ChatMessage } from '../api'
 import { copyText } from '../ui/clipboard'
 import { TextInput } from '../ui/TextInput'
-import { ShowEdits } from './Edits'
 import { SavePrompt } from './SavePrompt'
 import type { AssistantProps } from './types'
 import type { Versions } from './versions'
@@ -47,12 +46,10 @@ function CopyButton({ text, onError }: { text: string; onError: (message: string
 /** The icons under a message. */
 export function MessageTools({
   message,
-  edits,
   options,
   actions,
 }: {
   message: ChatMessage
-  edits?: ProposedEdit[]
   options: AssistantProps
   actions: ChatActions
 }) {
@@ -98,7 +95,6 @@ export function MessageTools({
           <RotateCw size={15} />
         </button>
       )}
-      {edits && <ShowEdits edits={edits} align="start" onMenu={onMenu} />}
     </div>
   )
 }

@@ -109,6 +109,7 @@ func parseModel(raw jsontext.Value) (AvailableModel, error) {
 		ThinkingLevels   []string       `json:"thinking_levels"`
 		Capabilities     jsontext.Value `json:"capabilities"`
 		ContextLength    jsontext.Value `json:"context_length"`
+		Pricing          jsontext.Value `json:"pricing"`
 	}
 	if json.Unmarshal(raw, &wire) != nil || !validName(wire.ID, 512) {
 		return AvailableModel{}, errCatalog
@@ -122,7 +123,7 @@ func parseModel(raw jsontext.Value) (AvailableModel, error) {
 	if wire.Capabilities.Kind() == '{' && json.Unmarshal(wire.Capabilities, &caps) != nil {
 		return AvailableModel{}, errCatalog
 	}
-	m := AvailableModel{ID: wire.ID, Chat: caps.Chat == nil || *caps.Chat, Image: caps.Image == nil || *caps.Image}
+	m := AvailableModel{ID: wire.ID, Chat: caps.Chat == nil || *caps.Chat, Image: caps.Image == nil || *caps.Image, price: parsePrice(wire.Pricing)}
 	// A list without it, or with something else there, is still a list of models.
 	if json.Unmarshal(wire.ContextLength, &m.Window) != nil || m.Window < 0 {
 		m.Window = 0

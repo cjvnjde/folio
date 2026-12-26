@@ -3,36 +3,37 @@ import { FileDiff } from 'lucide-react'
 import type { ProposedEdit } from '../api'
 import { BackCloses } from '../ui/BackCloses'
 
-interface Props {
-  edits: ProposedEdit[]
-  /** The side of the answer that the button is on. */
-  align: 'start' | 'end'
-  onMenu?: (open: boolean) => void
+/** What an answer took out of the note, and what came in its place. */
+export function Changes({ edits }: { edits: ProposedEdit[] }) {
+  return edits.map(({ from, expected, replacement }) => (
+    <div key={from}>
+      {expected && <del>{expected}</del>}
+      {replacement && <ins>{replacement}</ins>}
+    </div>
+  ))
 }
 
-/** The button at an answer that shows what it changed in the note. */
-export function ShowEdits({ edits, align, onMenu }: Props) {
+/**
+ * The button at an answer to a comment that shows what it changed in the note. In a
+ * chat, that is in the list of what the assistant did.
+ */
+export function ShowEdits({ edits }: { edits: ProposedEdit[] }) {
   return (
-    <Popover.Root onOpenChange={onMenu}>
+    <Popover.Root>
       <Popover.Trigger className="ai-show-edits" aria-label="Show changes" title="Show changes">
         <FileDiff size={15} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
           className="ai-menu-anchor"
-          align={align}
+          align="end"
           sideOffset={5}
           collisionPadding={8}
           // In the right panel, the other side of the button is the note.
           collisionAvoidance={{ align: 'shift' }}
         >
           <Popover.Popup className="menu ai-edits" aria-label="Changes">
-            {edits.map(({ from, expected, replacement }) => (
-              <div key={from}>
-                {expected && <del>{expected}</del>}
-                {replacement && <ins>{replacement}</ins>}
-              </div>
-            ))}
+            <Changes edits={edits} />
             <BackCloses />
           </Popover.Popup>
         </Popover.Positioner>

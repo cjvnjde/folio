@@ -21,6 +21,8 @@ const (
 	maxTasks = 2
 	// After so many failures in a row a task waits for the owner.
 	maxFailures = 3
+	// Nobody looks after a task, and the next run comes anyway.
+	taskLimit = 2 * time.Hour
 	// A note can have no schedule for so long, while the owner edits it, and still
 	// be the task that they turned on.
 	maxUnscheduled = 10 * time.Minute
@@ -202,7 +204,7 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 		s.mu.Unlock()
 		return err
 	}
-	ctx, stop := context.WithTimeout(context.Background(), runLimit)
+	ctx, stop := context.WithTimeout(context.Background(), taskLimit)
 	r := &run{cancel: func(error) { stop() }}
 	s.active[r] = struct{}{}
 	s.workers.Add(1)
@@ -300,9 +302,6 @@ func (s *Service) runTask(ctx context.Context, p plan, allow []ServerTool, now t
 	if err == nil {
 		saving = true
 		result.Pages, err = s.keep(w, p.ID, now)
-	}
-	if err == errCalls {
-		err = errTaskCalls
 	}
 	if err != nil {
 		result.Failed, result.Text = true, err.Error()+w.outcomeOfCalls()

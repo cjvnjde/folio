@@ -22,6 +22,7 @@ type picture struct {
 	data      []byte
 	mediaType string
 	size      image.Point // as it is shown
+	used      used        // for one that a model made
 }
 
 func parsePicture(data []byte) (picture, bool) {

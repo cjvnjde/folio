@@ -39,7 +39,9 @@ CREATE TABLE IF NOT EXISTS ai_turns (
  edits TEXT NOT NULL DEFAULT '[]',
  activity TEXT NOT NULL DEFAULT '[]',
  remembered TEXT NOT NULL DEFAULT '[]',
- parent TEXT NOT NULL DEFAULT ''
+ parent TEXT NOT NULL DEFAULT '',
+ cost TEXT NOT NULL DEFAULT '[]',
+ sent TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
 `
@@ -71,6 +73,10 @@ func openHistory(db *sql.DB) error {
 		{"activity", `TEXT NOT NULL DEFAULT '[]'`},
 		// The lines of memory that it saved or forgot.
 		{"remembered", `TEXT NOT NULL DEFAULT '[]'`},
+		// What the models did for the answer.
+		{"cost", `TEXT NOT NULL DEFAULT '[]'`},
+		// The turn as the model got it, while its provider can still have it.
+		{"sent", `TEXT NOT NULL DEFAULT ''`},
 	} {
 		if _, err := ensureColumn(db, "ai_turns", column.name, column.definition); err != nil {
 			return err
@@ -208,6 +214,22 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
+		kept, err := w.asSent(messages)
+		if err != nil {
+			return errHistory
+		}
+		sent, err := json.Marshal(kept)
+		if err != nil {
+			return errHistory
+		}
+		cost, err := json.Marshal(final.Cost)
+		if err != nil {
+			return errHistory
+		}
+		// Nobody needs those of other chats any more after a while.
+		if _, err = tx.Exec(`UPDATE ai_turns SET sent='' WHERE sent<>'' AND conversation_id NOT IN (SELECT conversation_id FROM ai_turns WHERE finished>?)`, time.Now().Add(-s.warm).UnixMilli()); err != nil {
+			return errHistory
+		}
 		topics, err := json.Marshal(w.topics)
 		if err != nil {
 			return errHistory
@@ -227,8 +249,8 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,edits,remembered,parent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(edits), string(remembered), w.parent); err != nil {
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,edits,remembered,parent,cost,sent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(edits), string(remembered), w.parent, string(cost), string(sent)); err != nil {
 			return errHistory
 		}
 	}
@@ -263,38 +285,66 @@ func (s *Service) parentOf(q RunRequest) (string, error) {
 
 // prior are the turns of a chat that the model gets with the next message, and the
 // topics of the guide that it has loaded. last is the turn that the message follows.
-// The first turn can have a summary, which stands for all before.
-func (s *Service) prior(ctx context.Context, last string) ([]turn, []string, error) {
+// The first turn can have a summary, which stands for all before. If the provider of
+// the model can still have the chat in its cache, the turns are as they were sent, and
+// it also returns how the last one was.
+func (s *Service) prior(ctx context.Context, last, model string) ([]turn, []string, sent, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH RECURSIVE path(seq,parent,summary) AS (
  SELECT seq,parent,summary FROM ai_turns WHERE request_id=? AND request_id<>''
  UNION ALL
  SELECT t.seq,t.parent,t.summary FROM path p JOIN ai_turns t ON t.request_id=p.parent WHERE p.summary=''
-) SELECT request_id,prompt,`+recordedReply+`,transcript,topics,summary FROM ai_turns WHERE seq IN (SELECT seq FROM path) ORDER BY seq`, last)
+) SELECT request_id,prompt,`+recordedReply+`,transcript,topics,summary,sent,finished FROM ai_turns WHERE seq IN (SELECT seq FROM path) ORDER BY seq`, last)
 	if err != nil {
-		return nil, nil, errHistory
+		return nil, nil, sent{}, errHistory
 	}
 	defer rows.Close()
 	var turns []turn
 	var topics []string
+	var asSent []sent
+	warm := false // which only the latest turn tells
 	for rows.Next() {
 		var t turn
-		var transcript, loaded string
-		if rows.Scan(&t.id, &t.prompt, &t.reply, &transcript, &loaded, &t.summary) != nil {
-			return nil, nil, errHistory
+		var transcript, loaded, raw string
+		var finished int64
+		if rows.Scan(&t.id, &t.prompt, &t.reply, &transcript, &loaded, &t.summary, &raw, &finished) != nil {
+			return nil, nil, sent{}, errHistory
 		}
 		if transcript != "" && json.Unmarshal([]byte(transcript), &t.transcript) != nil {
-			return nil, nil, errHistory
+			return nil, nil, sent{}, errHistory
 		}
 		topics = nil // The latest turn has them all.
 		if json.Unmarshal([]byte(loaded), &topics) != nil {
-			return nil, nil, errHistory
+			return nil, nil, sent{}, errHistory
 		}
-		turns = append(turns, t)
+		var was sent
+		if raw != "" && json.Unmarshal([]byte(raw), &was) != nil {
+			return nil, nil, sent{}, errHistory
+		}
+		warm = was.Model == model && time.Since(time.UnixMilli(finished)) < s.warm
+		turns, asSent = append(turns, t), append(asSent, was)
 	}
 	if rows.Err() != nil {
-		return nil, nil, errHistory
+		return nil, nil, sent{}, errHistory
 	}
-	return turns, topics, nil
+	rows.Close()
+	if warm {
+		for i, was := range asSent {
+			if len(was.Messages) > 0 {
+				turns[i].transcript = was.Messages
+			}
+		}
+		return turns, topics, asSent[len(asSent)-1], nil
+	}
+	// From now on it is the transcripts that the provider has.
+	for i, t := range turns {
+		if asSent[i].Model == "" {
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE ai_turns SET sent='' WHERE request_id=?`, t.id); err != nil {
+			return nil, nil, sent{}, errHistory
+		}
+	}
+	return turns, topics, sent{}, nil
 }
 
 // noteOf is the live note in the address of a request. Without one it answers itself.
@@ -352,14 +402,15 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 	}
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=?1 AND conversation_id<>'' AND ?2 IN ('',conversation_id) GROUP BY conversation_id ORDER BY last DESC LIMIT ?3 OFFSET ?4
-) SELECT t.conversation_id,COALESCE((SELECT title FROM ai_chats WHERE id=t.conversation_id),''),request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,remembered,parent FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=?1 ORDER BY recent.last DESC,t.seq`, id, only, limit, offset)
+) SELECT t.conversation_id,COALESCE((SELECT title FROM ai_chats WHERE id=t.conversation_id),''),request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,remembered,parent,cost FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=?1 ORDER BY recent.last DESC,t.seq`, id, only, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var chats []Conversation
+	var sum ChatCost // of the current one
 	for rows.Next() {
-		var cid, title, rid, prompt, reply, did, parent string
+		var cid, title, rid, prompt, reply, did, parent, paid string
 		var start, end int64
 		var refs, summary, made, wrote, saved string
 		var passages []Passage
@@ -367,7 +418,11 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 		var tasks []string
 		var activity []Activity
 		var lines []Remembered
-		if err := rows.Scan(&cid, &title, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &saved, &parent); err != nil {
+		var cost []ModelCost
+		if err := rows.Scan(&cid, &title, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &saved, &parent, &paid); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(paid), &cost); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(did), &activity); err != nil {
@@ -390,7 +445,10 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 		}
 		if len(chats) == 0 || chats[len(chats)-1].ID != cid {
 			chats = append(chats, Conversation{ID: cid, Title: title})
+			sum = ChatCost{Exact: true}
 		}
+		sum = sum.plus(cost)
+		soFar := sum
 		chat := &chats[len(chats)-1]
 		var after *string
 		if parent != "" {
@@ -401,7 +459,7 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 		}
 		chat.Messages = append(chat.Messages,
 			ChatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages, After: after},
-			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary, Activity: activity, Tasks: tasks, Remembered: remembered(lines, memory)})
+			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary, Activity: activity, Tasks: tasks, Remembered: remembered(lines, memory), Cost: cost, SoFar: &soFar})
 	}
 	return chats, rows.Err()
 }

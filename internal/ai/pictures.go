@@ -45,6 +45,8 @@ type studio struct {
 	paint   func(ctx context.Context, prompt string, source *picture) (picture, error)
 	hang    func(name string, p picture) (vault.Entry, error) // saves one
 	painted int                                               // calls so far
+	brush   string                                            // the image model
+	paid    []spending                                        // by the current call
 }
 
 func (s *Service) studio() studio {
@@ -52,7 +54,7 @@ func (s *Service) studio() studio {
 	if model == "" {
 		return studio{}
 	}
-	return studio{hang: s.addPicture, paint: func(ctx context.Context, prompt string, source *picture) (picture, error) {
+	return studio{brush: model, hang: s.addPicture, paint: func(ctx context.Context, prompt string, source *picture) (picture, error) {
 		ctx, cancel := context.WithTimeoutCause(ctx, s.requestTimeout, errTimeout)
 		defer cancel()
 		p, err := s.provider.generateImage(ctx, model, prompt, source)
@@ -85,6 +87,7 @@ func (r recorder) makePicture(c *tools.Call, in pictureArgs) (tools.Fields, erro
 	if err != nil {
 		return nil, problem("failed", "There is no picture. "+err.Error())
 	}
+	r.paid = append(r.paid, spending{ModelRolePicture, r.brush, made.used})
 	e, err := r.hang(r.unusedName(c, in.Name, made.extension()), made)
 	if err != nil {
 		return nil, err

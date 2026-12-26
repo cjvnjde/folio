@@ -62,18 +62,23 @@ func (w *work) hide(name, remark string) (hidden bool) {
 		if m.view == nil || name != "" && m.view.path != name {
 			continue
 		}
-		w.mediaBytes -= m.view.size
-		w.toolHistory[i] = message{Role: "user", Content: m.view.path + ": " + remark}
+		w.hideAt(i, remark)
 		hidden = true
 	}
 	return hidden
+}
+
+func (w *work) hideAt(i int, remark string) {
+	view := w.toolHistory[i].view
+	w.mediaBytes -= view.size
+	w.toolHistory[i] = message{Role: "user", Content: view.path + ": " + remark}
 }
 
 // refusedPictures tells whether to ask again without the pictures of the tools.
 // Not every model can see, and providers don't say which.
 func (w *work) refusedPictures(err error) bool {
 	status, ok := errors.AsType[statusError](err)
-	if !ok || status < 400 || status >= 500 || status == http.StatusUnauthorized || status == http.StatusTooManyRequests {
+	if !ok || status.code < 400 || status.code >= 500 || status.code == http.StatusUnauthorized || status.code == http.StatusPaymentRequired || passes(err) {
 		return false
 	}
 	return w.unsee("you can't see pictures or files.")

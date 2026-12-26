@@ -57,9 +57,9 @@ func loadConfig(env environment) (config, error) {
 		data:   env.data(),
 		ai: ai.Settings{
 			BaseURL: env("AI_BASE_URL"), Key: env("AI_API_KEY"), KeyFile: env("AI_API_KEY_FILE"),
-			MaxCalls: env.budget("AI_MAX_CALLS", 64, 128), MaxOutput: env.budget("AI_MAX_OUTPUT_BYTES", 64<<10, 256<<10),
-			MaxRead:   env.budget("AI_MAX_READ_BYTES", 256<<10, 1<<20),
+			MaxCalls: env.budget("AI_MAX_CALLS", 1000, 10_000), MaxOutput: env.budget("AI_MAX_OUTPUT_BYTES", 1<<20, 4<<20),
 			SearchURL: env("AI_SEARCH_URL"), SearchKey: env("AI_SEARCH_API_KEY"),
+			PriceList: env.or("AI_PRICE_LIST", "https://models.dev/api.json"),
 		},
 		git: backup.Config{
 			Mode: backup.Mode(env("GIT_MODE")), URL: env("GIT_URL"), Branch: env("GIT_BRANCH"),
@@ -83,6 +83,9 @@ func loadConfig(env environment) (config, error) {
 	}
 	if cfg.git.Interval, err = env.duration("GIT_INTERVAL"); err != nil {
 		return config{}, err
+	}
+	if cfg.ai.PriceList == "off" {
+		cfg.ai.PriceList = ""
 	}
 	cfg.mcp.Origin, cfg.mcp.UploadLimit = cfg.server.Origin, cfg.server.UploadLimit
 	// Agents get the same tools as the assistant, set up in the same way.

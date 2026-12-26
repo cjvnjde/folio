@@ -77,7 +77,7 @@ export function addToRun(id: string, addition: wire.Addition, signal?: AbortSign
   return json<void>(`${run(id)}/messages`, sending('POST', addition, signal))
 }
 
-// The runs that go on, on every device, and those that failed while nobody looked.
+// The runs that go on, on every device, and those that failed.
 export function getRuns(signal?: AbortSignal) {
   return json<wire.RunInfo[]>('/api/ai/runs', { signal })
 }
@@ -98,6 +98,12 @@ export function answerCanvas(id: string, call: string, result: CanvasResult, sig
 export function allowCall(id: string, call: string, allow: boolean, signal?: AbortSignal) {
   const body: wire.ServerPermission = { allow }
   return json<void>(`${run(id)}/calls/${encodeURIComponent(call)}`, sending('PUT', body, signal))
+}
+
+// Lets a run that failed go on from its last step. Fails with status 404 when the
+// server no longer has it.
+export function continueRun(id: string, signal?: AbortSignal) {
+  return json<wire.RunStarted>(`${run(id)}/continue`, { method: 'POST', signal })
 }
 
 // Stops a run, or forgets one that failed. Fails with status 404 when it is

@@ -11,7 +11,8 @@
 //     target.go the text to change, attachments.go the other files
 //   - earlier.go adds the chat before it, and compacts one that is too long
 //   - generate.go asks the model until it answers, and policy.go instructs it
-//     talk.go has what the owner adds meanwhile
+//     talk.go has what the owner adds meanwhile, asking.go asks again after an
+//     error, and room.go makes room in a long run
 //   - memory.go has what the owner wants in every chat, and what is remembered
 //   - tools.go runs the tools that it calls. They are those of internal/tools,
 //     which MCP clients get too
@@ -21,7 +22,8 @@
 //   - history.go saves the turn, and chats.go lists the chats
 //   - saving.go makes the changes when no browser takes them
 //
-// provider*.go and completion.go speak the provider's protocol. wire.go has
+// provider*.go and completion.go speak the provider's protocol, and prices.go knows
+// what the models cost. wire.go has
 // the JSON the browser exchanges with the routes below.
 package ai
 
@@ -51,6 +53,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/ai/runs/{id}/canvas/{call}", s.canvas)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/calls/{call}", s.allow)
 	mux.HandleFunc("POST /api/ai/runs/{id}/messages", s.add)
+	mux.HandleFunc("POST /api/ai/runs/{id}/continue", s.goOn)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
 	mux.HandleFunc("POST /api/ai/runs/{id}/changes", s.claim)
 
