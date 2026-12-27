@@ -121,6 +121,8 @@ export interface Change {
   focus: number
   /** The name in the code of someone that it was about, which can be another one than before. */
   id?: string
+  /** Who has to be there after it, from left to right. */
+  order?: string[]
 }
 
 const styles = (Object.keys(signs) as Stroke[]).flatMap((stroke) =>
@@ -217,6 +219,8 @@ export class Sequence {
   /** The lines that start and end a bar by themselves. */
   private readonly bars: { line: number; who: string; active: boolean }[] = []
   private readonly numbering: { line: number; on: boolean }[] = []
+  /** The lines with the links and other details of someone. */
+  private readonly details: { line: number; who: string }[] = []
   /** Every place that names someone. */
   private readonly mentions: { who: string; line: number; at: Span }[] = []
   private header = 0
@@ -268,6 +272,8 @@ export class Sequence {
         if (type === 'Header') this.header = line
         else if (type === 'Autonumber') this.numbering.push({ line, on: one.visible !== false })
         else if (type === 'Activation') this.bars.push({ line, who: one.participant, active: one.active })
+        else if (/^(?:Links?|Properties|Details)$/.test(type))
+          this.details.push({ line, who: one.participant })
         else if (type === 'Participant') {
           // These two belong to the message after them.
           if (one.create || one.keyword === 'destroy') first ??= line
@@ -674,7 +680,8 @@ export class Sequence {
       index,
       all.people.filter((one) => one !== own),
     )
-    return all.draft.done()
+    const order = this.people.map((one) => one.id).filter((one) => one !== id)
+    return { ...all.draft.done(), order: order.toSpliced(index, 0, id) }
   }
   /** Changes the label or the shape of someone, and gives their name in the code. */
   setPerson(id: string, wanted: Partial<Pick<Person, 'label' | 'kind'>>): Change & { id: string } {
@@ -740,7 +747,7 @@ export class Sequence {
         const [line] = draft.lines(token.line)
         line.text = this.noteText(token.id, { people: token.people.filter((one) => one !== id) })(line.text)
       }
-    for (const { line, who } of this.bars) if (who === id) draft.cut(draft.lines(line))
+    for (const { line, who } of [...this.bars, ...this.details]) if (who === id) draft.cut(draft.lines(line))
     this.clean(
       draft,
       this.tokens.filter((token) => !isGone(token)),

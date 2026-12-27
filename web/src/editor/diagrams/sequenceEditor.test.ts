@@ -314,6 +314,20 @@ describe('an open sequence diagram', () => {
     expect(note.messages()).toEqual(['Answer', 'Again'])
   })
 
+  it('says so when someone can’t be moved to a place, and changes nothing', async () => {
+    const note = await openWith(
+      'sequenceDiagram\n  A->>B: Ask\n  create participant C\n  B->>C: New\n  C->>A: Hi',
+    )
+    await note.key('Tab')
+    await note.key('ArrowRight')
+    expect(note.people()).toEqual(['B', 'A', 'C'])
+    const moved = note.text()
+    await note.key('ArrowRight')
+    expect(note.onError.mock.calls).toEqual([['That can only be changed in the code of the diagram.']])
+    expect(note.text()).toBe(moved)
+    expect(note.people()).toEqual(['B', 'A', 'C'])
+  })
+
   it('leaves an undo alone that comes while a move is drawn', async () => {
     const note = await openWith(chart)
     const before = note.text()

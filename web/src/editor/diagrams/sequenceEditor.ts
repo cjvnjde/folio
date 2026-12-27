@@ -186,9 +186,11 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
   /* Changes. They are made one after the other. */
 
   private async draw(change: Change) {
-    const next = await drawing(change, this.dark, this.closing.signal, true)
-    if (!next.picture) throw new Error(byHand)
-    return next.picture
+    const { picture } = await drawing(change, this.dark, this.closing.signal, true)
+    const isInOrder = ({ seq }: Drawn) => !change.order?.some((id, index) => seq.people[index]?.id !== id)
+    // Whoever is named or created further down can't be moved to every place.
+    if (!picture || !isInOrder(picture)) throw new Error(byHand)
+    return picture
   }
 
   /**

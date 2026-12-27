@@ -307,6 +307,19 @@ it('adds, moves, names and removes people', async () => {
   )
 })
 
+it('removes the links and details of someone with them', async () => {
+  const seq = await read(`sequenceDiagram
+  link A: Status @ https://example.org
+  link B: Status @ https://example.org
+  links B: {"Wiki": "https://example.org"}
+  properties B: {"class": "x"}
+  details B: some
+  A->>B: x`)
+  const next = await read(seq.removePerson('B'))
+  expect(next.text).toBe('sequenceDiagram\n  link A: Status @ https://example.org')
+  expect(next.people.map(({ id }) => id)).toEqual(['A'])
+})
+
 it('names and changes someone whose name in the code has spaces', async () => {
   const code = `sequenceDiagram
   participant Web App
