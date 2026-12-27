@@ -1,9 +1,8 @@
-import type { EditorView } from '@codemirror/view'
 import { CaptureUpdateAction, Excalidraw, hashElementsVersion } from '@excalidraw/excalidraw'
 import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { FullView } from '../parts/fullView'
-import { render, unmount } from '../parts/reactWidget'
+import type { FullView } from '../parts/fullView'
+import { render } from '../parts/reactWidget'
 import type { Scene } from './whiteboardScene'
 import { startingStyle } from './whiteboardStyle'
 import { WhiteboardTools } from './WhiteboardTools'
@@ -107,11 +106,9 @@ function WhiteboardPage({ board, page }: { board: Board; page: FullView }) {
   )
 }
 
-/** Opens a canvas over the page of the note. */
-export function openWhiteboard(note: EditorView, id: string, board: Board) {
-  const page = new FullView(note, id, 'Canvas')
+/** Draws a canvas in the view that covers its note. */
+export function openWhiteboard(page: FullView, board: Board) {
   const { element } = page
-  element.classList.add('whiteboard-page')
   page.close = board.close
   page.focus = () => element.querySelector<HTMLElement>('.excalidraw')?.focus()
   // The browser's menu isn't for the canvas.
@@ -119,6 +116,5 @@ export function openWhiteboard(note: EditorView, id: string, board: Board) {
     event.preventDefault()
     event.stopPropagation()
   })
-  page.signal.addEventListener('abort', () => unmount(element))
   render(element, <WhiteboardPage board={board} page={page} />)
 }

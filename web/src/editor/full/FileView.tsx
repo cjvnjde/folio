@@ -14,10 +14,10 @@ import { OpenTable } from '../files/OpenTable'
 import type { TableFile } from '../files/tableFile'
 import { readText } from '../files/textFile'
 import { htmlPreview } from '../media/htmlPreview'
-import { FullView, type FilePlace } from '../parts/fullView'
+import type { FilePlace, FullView } from '../parts/fullView'
 import { FullTools, ToolGroup } from '../parts/FullTools'
 import { Opening } from '../parts/Opening'
-import { render, unmount } from '../parts/reactWidget'
+import { render } from '../parts/reactWidget'
 import { Tool } from '../parts/ToolButtons'
 import { FileName } from './FileName'
 import { fullKind, type Shown } from './openFile'
@@ -189,12 +189,7 @@ function FileView({ page, entry: opened, place, shown }: Props & { place?: FileP
   }
 }
 
-/** Shows a file over the page of the note. */
-export function showFile(note: EditorView, entry: Entry, place?: FilePlace, shown?: Shown) {
-  const page = new FullView(note, entry.id, basename(entry.path))
-  const { element } = page
-  element.classList.add(fullKind(entry) === 'PDF' ? 'is-paper' : 'is-file')
-  page.signal.addEventListener('abort', () => unmount(element))
-  render(element, <FileView page={page} entry={entry} place={place} shown={shown} />)
-  page.focus()
+/** Shows a file in the view that covers its note. */
+export function showFile(page: FullView, entry: Entry, place?: FilePlace, shown?: Shown) {
+  render(page.element, <FileView page={page} entry={entry} place={place} shown={shown} />)
 }

@@ -3,7 +3,9 @@ import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { LoadError } from '../../lib/lazyPart'
 import { canvasPath, htmlPath, pdfPath, textLook } from '../../vault/fileTypes'
+import { basename } from '../../vault/paths'
 import { coverOf, type FilePlace } from '../parts/fullView'
+import { coverNote } from '../parts/Opening'
 import { workspace } from '../text/presentation'
 import { openCanvas } from '../whiteboard/whiteboard'
 
@@ -36,15 +38,18 @@ export async function openFile(note: EditorView, entry: Entry, place?: FilePlace
   }
   // It stays when it can't be saved.
   if (cover && !(await cover.leave())) return
-  if (fullKind(entry) === 'canvas') return openCanvas(note, entry.id, props)
+  const kind = fullKind(entry)
+  if (kind === 'canvas') return openCanvas(note, entry.id, props)
+  // Another one can be there by now, or another note.
+  if (coverOf(note) || !note.dom.isConnected) return
+  const page = coverNote(note, entry.id, basename(entry.path), kind === 'PDF' ? 'is-paper' : 'is-file')
   try {
     const { showFile } = await import('./FileView').catch((error: unknown) => {
       throw new LoadError(error)
     })
-    // Another one can be there by now, or another note.
-    if (!coverOf(note) && note.dom.isConnected) showFile(note, entry, place, shown)
+    if (coverOf(note) === page) showFile(page, entry, place, shown)
   } catch (error) {
-    props.onError(errorMessage(error))
+    if (await page.leave()) props.onError(errorMessage(error))
   }
 }
 

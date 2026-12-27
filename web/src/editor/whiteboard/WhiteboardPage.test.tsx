@@ -3,6 +3,7 @@ import '../testing/testDom'
 import { EditorView } from '@codemirror/view'
 import { useEffect } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { FullView } from '../parts/fullView'
 import { openWhiteboard } from './WhiteboardPage'
 import type { Scene } from './whiteboardScene'
 
@@ -44,7 +45,8 @@ function open() {
   const view = new EditorView({ parent: document.body })
   const close = vi.fn<(gone?: boolean) => Promise<void>>().mockRejectedValue(new Error('Too large'))
   const scene = { elements: [], files: {} } as unknown as Scene
-  openWhiteboard(view, 'canvas', {
+  const page = new FullView(view, 'canvas', 'Canvas')
+  openWhiteboard(page, {
     scene,
     view: { x: 0, y: 0, zoom: 1 },
     ready() {},
@@ -57,14 +59,14 @@ function open() {
     document.body.replaceChildren()
     tools.leave = undefined
   })
-  return { view, close, page: () => document.querySelector<HTMLElement>('.whiteboard-page') }
+  return { view, close, page: page.element }
 }
 
 it('stays open when its toolbar leaves a canvas that can not be saved', async () => {
   const { close, page } = open()
   await vi.waitFor(() => expect(tools.leave).toBeDefined())
   tools.leave!()
-  await vi.waitFor(() => expect(page()!.inert).toBe(false))
+  await vi.waitFor(() => expect(page.inert).toBe(false))
   expect(close).toHaveBeenCalledExactlyOnceWith()
 })
 
@@ -73,5 +75,5 @@ it('says that nothing shows the canvas any more when another note takes the plac
   view.dom.remove()
   for (const changed of resized) changed()
   expect(close).toHaveBeenCalledExactlyOnceWith(true)
-  expect(page()).toBeNull()
+  expect(page.isConnected).toBe(false)
 })

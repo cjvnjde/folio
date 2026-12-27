@@ -5,6 +5,8 @@ import { LoadError } from '../../lib/lazyPart'
 import { home } from '../../vault/address'
 import { iconButton } from '../parts/blockTools'
 import type { Context } from '../render/markup'
+import { coverOf } from '../parts/fullView'
+import { coverNote } from '../parts/Opening'
 import { pointerDrag } from '../parts/pointerDrag'
 import type { EditorProps } from '../types'
 import type { Scene } from './whiteboardScene'
@@ -30,6 +32,7 @@ const views = new Map<string, View>()
 const larger = new Set<string>()
 /** Draws all windows onto a file again. */
 const windows = new Map<string, Set<() => Promise<void>>>()
+const redrawAll = (id: string) => Promise.allSettled(Array.from(windows.get(id) ?? [], (redraw) => redraw()))
 /** The files that are open over the page. Their windows wait until that ends. */
 const expanded = new Set<string>()
 /** The same ones, once they can be drawn on. */
@@ -64,15 +67,26 @@ function keep(id: string, hash: string, scene: Scene) {
   kept.set(id, { hash, scene, drawn: kept.get(id)?.drawn ?? null })
 }
 
+function moveDots(element: HTMLElement, { x, y, zoom }: View) {
+  const { clientWidth, clientHeight, style } = element
+  style.setProperty('--zoom', String(zoom))
+  style.setProperty('--x', clientWidth / 2 - x * zoom + 'px')
+  style.setProperty('--y', clientHeight / 2 - y * zoom + 'px')
+}
+
 /** Opens a canvas over the page of the note. All windows onto it show the change when it closes. */
 export async function openCanvas(
-  page: EditorView,
+  note: EditorView,
   id: string,
   { openAsset, onError }: Pick<EditorProps, 'openAsset'> & Partial<Pick<EditorProps, 'onError'>>,
   view: View = { x: 0, y: 0, zoom: 1 },
 ) {
-  if (expanded.has(id)) return
+  // Another file can be open by now, or another note.
+  if (expanded.has(id) || coverOf(note) || !note.dom.isConnected) return
   expanded.add(id)
+  const page = coverNote(note, id, 'Canvas', 'whiteboard-page')
+  page.close = async () => forget(id)
+  moveDots(page.element, view)
   try {
     const [{ readScene, writeScene }, { openWhiteboard }] = await Promise.all([
       loadScenes(),
@@ -90,6 +104,11 @@ export async function openCanvas(
       },
     })
     const opened = (scene = readScene(file.text))
+    if (coverOf(note) !== page) {
+      // It was left before it was there. Someone can have opened it again since.
+      keep(id, await file.close(), scene)
+      return await redrawAll(id)
+    }
     boards.set(id, {
       get scene() {
         return scene
@@ -100,7 +119,7 @@ export async function openCanvas(
         update?.(next, true)
       },
     })
-    openWhiteboard(page, id, {
+    openWhiteboard(page, {
       scene,
       view,
       ready(show) {
@@ -125,12 +144,11 @@ export async function openCanvas(
           throw error
         }
         forget(id)
-        await Promise.allSettled(Array.from(windows.get(id) ?? [], (redraw) => redraw()))
+        await redrawAll(id)
       },
     })
   } catch (error) {
-    forget(id)
-    onError?.(errorMessage(error))
+    if (await page.leave()) onError?.(errorMessage(error))
   }
 }
 
@@ -166,9 +184,7 @@ export async function whiteboard(
   function place(next: View = view(), smooth = false) {
     const { width, height } = room()
     pane.classList.toggle('is-fitting', smooth)
-    pane.style.setProperty('--zoom', String(next.zoom))
-    pane.style.setProperty('--x', width / 2 - next.x * next.zoom + 'px')
-    pane.style.setProperty('--y', height / 2 - next.y * next.zoom + 'px')
+    moveDots(pane, next)
     if (!drawn) return
     const [x, y] = [width / 2 + (drawn.x - next.x) * next.zoom, height / 2 + (drawn.y - next.y) * next.zoom]
     drawn.svg.style.transform = `translate(${x}px, ${y}px) scale(${next.zoom})`
