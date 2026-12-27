@@ -43,6 +43,20 @@ it('finds the markers in the text', () => {
   expect(found.map(({ from }) => from)).toEqual([1, 18])
 })
 
+it('is no picture behind a "!", which only makes one with an address', () => {
+  const kinds = (text: string) => {
+    const found: string[] = []
+    read(text)[0].iterate({
+      enter({ name }) {
+        if (/^(?:Footnote|Image)$/.test(name)) found.push(name)
+      },
+    })
+    return found
+  }
+  expect(kinds('Wow![^1]')).toEqual(['Footnote'])
+  expect(kinds('![^1](a.png)')).toEqual(['Image'])
+})
+
 it('counts on from the highest number', () => {
   expect(nextNumber(...read('Text'))).toBe(1)
   expect(nextNumber(...read('A[^7] b[^note]\n\n[^3]: c\n\n`[^90]`'))).toBe(8)

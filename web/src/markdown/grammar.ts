@@ -170,9 +170,12 @@ const extra: MarkdownConfig = {
           const name = tagAt(cx.text, i)
           return name ? cx.addElement(cx.elt('Tag', pos, pos + 1 + name.length)) : -1
         }
-        const match = (name: string, re: RegExp) => {
+        const find = (re: RegExp) => {
           re.lastIndex = i
-          const found = re.exec(cx.text)
+          return re.exec(cx.text)
+        }
+        const match = (name: string, re: RegExp) => {
+          const found = find(re)
           return found ? cx.addElement(cx.elt(name, pos, pos + found[0].length)) : -1
         }
         if (char === 123) {
@@ -184,7 +187,11 @@ const extra: MarkdownConfig = {
           if (cx.char(pos + 1) === 94) return match('Footnote', /\[\^[^\s\[\]]+\]/y)
           if (!i || cx.text[i - 1] === '\n') return match('TaskShorthand', /\[[ xX]?\](?=[ \t\n]|$)/y)
         }
-        if (char === 33 && cx.char(pos + 1) === 91) return match('WikiEmbed', /!\[\[[^\[\]\n]+\]\]/y)
+        if (char === 33 && cx.char(pos + 1) === 91) {
+          // The end of a sentence with a footnote, and not a picture.
+          if (find(/!\[\^[^\s\[\]]+\](?!\()/y)) return pos + 1
+          return match('WikiEmbed', /!\[\[[^\[\]\n]+\]\]/y)
+        }
         if (char === 61 && cx.char(pos + 1) === 61)
           return cx.addDelimiter(highlight, pos, pos + 2, true, true)
         if (char === 37 && cx.char(pos + 1) === 37) return match('NoteComment', /%%[\s\S]+?%%/y)
