@@ -93,8 +93,11 @@ async function open(
     pointer('mouseup', x2, y2)
     await pause()
   }
+  const isOpen = () => !!view.state.facet(openView)
   const edit = async (quote = '![[cat.png]]', nth = 0) => {
     await editPicture(view, find(quote, nth))
+    // The tools show once the picture is drawn, which takes longer on a busy computer.
+    await vi.waitUntil(() => !isOpen() || button('Text'), { timeout: 5000 })
     await pause()
   }
   await edit()
@@ -108,7 +111,7 @@ async function open(
     edit,
     onError,
     onUpload,
-    isOpen: () => !!view.state.facet(openView),
+    isOpen,
     /** The note after it was closed and changed. */
     closed: () => closed,
     key: async (key: string, modifiers: KeyboardEventInit = {}) => {
