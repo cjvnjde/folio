@@ -16,7 +16,7 @@ import { kindOf, type Drawn, type Hit, type Lifted, type Picked, type SequenceSt
 // go would give.
 
 /** What letting go of a message in the air would do. */
-export interface Drop {
+interface Drop {
   /** Who gets its end. */
   to?: string
   /** Or where someone new comes in. */

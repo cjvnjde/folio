@@ -4,8 +4,8 @@ import { either, isPlain, readYaml, unusual, YamlEditing } from '../parts/yamlSe
 // The settings of a chart are a few lines of YAML in the note. The toolbar of the chart
 // changes them there.
 
-export const chartTypes = ['column', 'bar', 'line', 'area', 'donut'] as const
-export type ChartType = (typeof chartTypes)[number]
+const chartTypes = ['column', 'bar', 'line', 'area', 'donut'] as const
+type ChartType = (typeof chartTypes)[number]
 
 /** What becomes of the rows of a table that have the same label. */
 export const combinations = ['sum', 'average', 'count'] as const

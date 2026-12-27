@@ -13,7 +13,7 @@ const drawable = /\.(png|jpe?g|webp)$/i
 
 // Point the picture's link at another file in one undoable edit. Find the
 // link again if the note changed while the drawing dialog was open.
-export function relinkPicture(
+function relinkPicture(
   view: EditorView,
   { doc, entries }: Pick<EditorProps, 'doc' | 'entries'>,
   range: SourceRange,

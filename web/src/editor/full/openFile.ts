@@ -9,7 +9,7 @@ import { coverNote } from '../parts/Opening'
 import { workspace } from '../text/presentation'
 import { openCanvas } from '../whiteboard/whiteboard'
 
-export type FileKind = 'canvas' | 'PDF' | 'table' | 'file' | 'page'
+type FileKind = 'canvas' | 'PDF' | 'table' | 'file' | 'page'
 
 /** What a file is that can cover the page of a note, to read it or to work on it. */
 export function fullKind(entry: Pick<Entry, 'kind' | 'path' | 'size'>): FileKind | undefined {

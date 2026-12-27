@@ -27,7 +27,7 @@ export async function languageOf(name: string) {
 }
 
 /** The language that a block of code in a note names. */
-export const languageNamed = (name: string) =>
+const languageNamed = (name: string) =>
   LanguageDescription.matchLanguageName(languages, name)
     ?.load()
     .catch(() => undefined)

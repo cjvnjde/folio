@@ -1,6 +1,5 @@
 /* A canvas in the note: a window that the drawing moves under (see whiteboard.ts). */
 .fr-widget .fr-whiteboard {
-  --dots: 0;
   position: relative;
   display: block;
   flex: 1 1 0;

@@ -6,7 +6,7 @@ import type { ChartSettings } from './chartSettings'
 // changes with it without being drawn anew.
 
 /** The colors of the columns of a table, in their order. They are told apart in this order only. */
-export const colorOf = (i: number) => `var(--chart-${(i % 8) + 1})`
+const colorOf = (i: number) => `var(--chart-${(i % 8) + 1})`
 
 /** All small slices together have no color of their own. */
 const sliceColor = ({ isRest }: Slice, i: number) => (isRest ? 'var(--chart-rest)' : colorOf(i))

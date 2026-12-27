@@ -48,9 +48,9 @@ export interface ChartData {
   count: number
 }
 
-export const MOST_LABELS = 500
+const MOST_LABELS = 500
 /** More slices can't be told apart by their colors. */
-export const MOST_SLICES = 8
+const MOST_SLICES = 8
 
 const markdown = /[\\`*_~[\]<>&!#$=^:]/
 const words = (cell: string) => (markdown.test(cell) ? plainText(cell) : cell).replace(/\s+/g, ' ').trim()
