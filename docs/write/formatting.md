@@ -55,7 +55,7 @@ In the file, it is a quote that GitHub and Obsidian know too:
 
 ## Footnotes
 
-Type `/footnote` right after a word. A small box opens for the text: <kbd>Enter</kbd> saves it, <kbd>Escape</kbd> cancels.
+Type a space and `/footnote` after a word. The number goes right behind the word, without the space. A small box opens for the text: <kbd>Enter</kbd> saves it, <kbd>Escape</kbd> cancels.
 
 ![A footnote open in a small box beside its number](../images/footnote.webp)
 
