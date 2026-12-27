@@ -421,6 +421,17 @@ export function FileTable({
           else setNaming({ column: idx - 1, value: names[idx - 1] ?? '' })
         }
       }}
+      // The grid knows only copying and pasting.
+      onCut={(event) => {
+        const target = event.target as Element
+        const row = target.matches('[role="gridcell"]') && target.closest('[role="row"]')
+        const column = Number(target.getAttribute('aria-colindex')) - 2
+        if (!editable || !row || column < 0 || window.getSelection()?.isCollapsed === false) return
+        const index = Number(row.getAttribute('aria-rowindex')) - 1
+        event.preventDefault()
+        event.clipboardData.setData('text/plain', file.table.rows[index].cells[column] ?? '')
+        file.change(setCell(file.table, index, column, ''))
+      }}
     >
       <DataGrid
         ref={grid}

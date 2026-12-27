@@ -217,7 +217,7 @@ it('has the menus of rows and columns', async () => {
   expect(text()).toBe('Name,Price\nTea,2\nCoffee,3\n')
 })
 
-it('copies a cell and pastes into another', async () => {
+it('copies or cuts a cell and pastes into another', async () => {
   const { cell, click, press, text } = open()
   const clipboard = { data: '', setData: (_: string, data: string) => void (clipboard.data = data) }
   const send = (type: string) =>
@@ -233,6 +233,11 @@ it('copies a cell and pastes into another', async () => {
   await press('ArrowDown')
   await send('paste')
   expect(text()).toBe('Name,Price\nCoffee,3\nCoffee,2\n')
+  await press('ArrowRight')
+  await send('cut')
+  expect(clipboard.data).toBe('2')
+  expect(text()).toBe('Name,Price\nCoffee,3\nCoffee,\n')
+  expect(document.activeElement).toBe(cell(2, 1))
 })
 
 it('starts a table that has only names', async () => {
