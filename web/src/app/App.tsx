@@ -184,14 +184,8 @@ export default function App({
     closeDialog()
     nav.current?.search(name)
   }
-  function reveal(path: string) {
-    panels.showTree(true)
-    nav.current?.reveal(path)
-  }
-  function create(kind: 'note' | 'folder') {
-    panels.showTree(true)
-    nav.current?.create(kind)
-  }
+  const reveal = (path: string) => nav.current?.reveal(path)
+  const create = (kind: 'note' | 'folder') => nav.current?.create(kind)
   function editTitle() {
     title.current?.focus()
     title.current?.select()
