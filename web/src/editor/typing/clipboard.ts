@@ -9,6 +9,7 @@ import { imageTarget } from '../media/imageReference'
 import { primeEmbed, primeImage } from '../render/compile'
 import { readGoogleDocs } from './googleDocs'
 import { placeMedia } from './input'
+import { editLeft } from '../text/leftNote'
 import { treeTo } from '../text/syntax'
 import { serializeTable, setCell } from '../tables/tableModel'
 import type { Span } from '../text/textChanges'
@@ -226,11 +227,14 @@ export function clipboard(props: () => EditorProps) {
     uploads.add(span)
     try {
       const insert = await props().onFiles(files)
-      if (!insert || !view.dom.isConnected) return
-      if (arrive) {
-        await loadPictures(insert, props())
-        return view.dom.isConnected ? arrive(insert, span) : undefined
+      if (!insert) return
+      if (arrive && view.dom.isConnected) await loadPictures(insert, props())
+      if (!view.dom.isConnected) {
+        // The span can be a picture that they go beside.
+        const { changes } = placeMedia(view.state, arrive ? span.to : span.from, span.to, insert)
+        return await editLeft(view, files.map(({ name }) => name).join(', '), changes)
       }
+      if (arrive) return arrive(insert, span)
       const follow = view.hasFocus && view.state.selection.main.head === span.to
       const placed = placeMedia(view.state, span.from, span.to, insert)
       view.dispatch({

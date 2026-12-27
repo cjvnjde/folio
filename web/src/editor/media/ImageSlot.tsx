@@ -16,7 +16,7 @@ import type { EditorProps } from '../types'
 import { pictureTypes } from '../../vault/fileTypes'
 import { picturePath } from '../../vault/fileTypes'
 import { linkPicture } from './newPicture'
-import { dropImage, fillImage, imagePlace, imageSlot } from './pictureSlot'
+import { dropImage, fillImage, fillLeft, imagePlace, imageSlot } from './pictureSlot'
 import { errorMessage } from '../../lib/errors'
 import { left } from '../../lib/left'
 
@@ -134,9 +134,15 @@ export function ImageSlot({
       setPending(undefined)
     }
   }
+  // What comes after the note was left still goes into it.
+  async function arrive(signal: AbortSignal, what: string, coming: Promise<string>) {
+    const links = await coming
+    if (links && signal.reason === left) await fillLeft(view, what, links)
+    return links
+  }
   function send() {
     if (!words.trim()) return
-    if (asking === 'linked') void fill('Loading…', () => linkPicture(words))
+    if (asking === 'linked') void fill('Loading…', (signal) => arrive(signal, words, linkPicture(words)))
     else if (model)
       void fill('Generating…', async (signal) => {
         const place = imagePlace(view)
@@ -146,10 +152,10 @@ export function ImageSlot({
   function use(list: FileList | null) {
     const files = Array.from(list ?? [])
     if (!files.length) return
-    void fill('Attaching…', async () => {
+    void fill('Attaching…', async (signal) => {
       if (!files.every((file) => picturePath.test(file.name)))
         throw new Error('Choose PNG, JPEG, GIF, WebP, SVG or AVIF images, or MP4, MOV, WebM or OGV videos.')
-      return attach(files)
+      return arrive(signal, files.map(({ name }) => name).join(', '), attach(files))
     })
   }
   // The button that opened the field gets the focus back.

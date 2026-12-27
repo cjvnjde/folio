@@ -5,6 +5,8 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { markdownSupport } from '../../markdown/grammar'
 import { asMarkdown, clipboard, takenAsWritten } from './clipboard'
 import { editorState, show, type } from '../testing/testState'
+import { buffer } from '../text/buffer'
+import { workspace, type Workspace } from '../text/presentation'
 import type { EditorProps } from '../types'
 
 describe('pasted HTML', () => {
@@ -153,6 +155,48 @@ it('lets files arrive where their place is by then', async () => {
   await done
   expect(arrive).toHaveBeenCalledExactlyOnceWith('[a](a.pdf)', { from: 9, to: 12 })
   expect(view.state.doc.toString()).toBe('New One\n\nTwo')
+})
+
+describe('files of a note that is left before they are stored', () => {
+  /** Adds a file to a note, leaves it, and gives the note once the file is there. */
+  async function leave(editNote: (id: string, change: (text: string) => string) => Promise<never>) {
+    let store = (_: string) => {}
+    const onFiles = () => new Promise<string>((resolve) => (store = resolve))
+    const onError = vi.fn()
+    const props = { onFiles, onError, editNote, doc: { id: 'note', path: 'Note.md' }, entries: [] }
+    const given = () => props as unknown as EditorProps
+    const { extension, upload } = clipboard(given)
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: 'One\n\nTwo',
+        extensions: [buffer, markdownSupport, extension, workspace.of({ props: given } as Workspace)],
+      }),
+    })
+    document.body.append(view.dom)
+    const done = upload(view, [new File([''], 'a.png')], { from: 3, to: 3 })
+    view.destroy()
+    store('![a](a.png)')
+    await done
+    return onError
+  }
+
+  it('get their place in it, as it is by then', async () => {
+    let text = 'New\n\nOne\n\nTwo!'
+    const onError = await leave(async (id, change) => {
+      expect(id).toBe('note')
+      text = change(text)
+      return undefined as never
+    })
+    expect(text).toBe('New\n\nOne\n![a](a.png)\n\nTwo!')
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('are named when that is not possible', async () => {
+    const onError = await leave(() => Promise.reject(new Error('This note is in the trash.')))
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      'Could not put a.png into the note. This note is in the trash.',
+    )
+  })
 })
 
 describe('a clipboard with a file', () => {

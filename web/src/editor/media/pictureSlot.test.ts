@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from 'vitest'
+import { act } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
 import { fillImage, imagePlace, showImage } from './pictureSlot'
 import { openEditor } from '../testing/testMount'
 
@@ -38,4 +39,26 @@ it.each([
   await editor.do((view) => fillImage(view, link))
   expect(there).toBe(editor.handle.getText())
   expect(there).toBe(want)
+})
+
+it('gets a chosen picture also when the note is left before it is stored', async () => {
+  let store = (_: string) => {}
+  const onFiles = () => new Promise<string>((resolve) => (store = resolve))
+  let text = 'one\r\n\r\ntwo\r\n'
+  const editNote = vi.fn(async (_: string, change: (text: string) => string) => {
+    text = change(text)
+    return { before: '', after: text }
+  })
+  editor = await openEditor(text, { onFiles, editNote })
+  await editor.do((view) => view.dispatch({ selection: { anchor: 3 } }))
+  await act(async () => editor.handle.insertBlock('image'))
+  const picker = editor.host.querySelector<HTMLInputElement>('.image-slot input[type=file]')!
+  Object.defineProperty(picker, 'files', { value: [new File([''], 'A lake.png')] })
+  await editor.do(() => picker.dispatchEvent(new Event('change', { bubbles: true })))
+  await editor.close()
+  // Another device goes on writing.
+  text = 'zero\r\n' + text
+  store(link)
+  await vi.waitUntil(() => editNote.mock.calls.length)
+  expect(text).toBe(`zero\r\none\r\n\r\n${link}\r\n\r\n\r\ntwo\r\n`)
 })
