@@ -4,7 +4,7 @@ import { ContextMenu } from '@base-ui/react/context-menu'
 import { FileText, MessageCircle, Pencil, Trash2 } from 'lucide-react'
 import { renameChat, type ChatInfo, type ChatKind, type Entry } from '../api'
 import { pageImage, type PictureSource } from '../icons/pageIcons'
-import { errorMessage } from '../lib/errors'
+import { telling } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { BackCloses } from '../ui/BackCloses'
 import { indent } from '../ui/indent'
@@ -120,12 +120,7 @@ export const ChatList = memo(function ChatList({
             <ChatName
               title={title}
               save={async (name) => {
-                try {
-                  await renameChat(id, name)
-                } catch (reason) {
-                  onError(errorMessage(reason))
-                  throw reason
-                }
+                await telling(renameChat(id, name), onError)
                 await refresh()
               }}
               close={(byKey) => {
