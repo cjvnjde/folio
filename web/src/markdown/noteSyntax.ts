@@ -13,7 +13,10 @@ export function escape(text: string) {
 
 const isMermaid = (lang?: string) => lang?.trim().toLowerCase() === 'mermaid'
 
-/** What a note has beyond the usual Markdown, wherever it shows without the editor. */
+/**
+ * What a note has beyond the usual Markdown, wherever it shows without the editor. The editor
+ * has the same rules in grammar.ts. Both have to pass the cases in noteSyntax.test.ts.
+ */
 export const noteSyntax: MarkedExtension = {
   gfm: true,
   // The editor shows every line of a paragraph on its own line.
@@ -63,7 +66,7 @@ export const noteSyntax: MarkedExtension = {
       level: 'inline',
       start: (src) => src.search(/!?\[\[/),
       tokenizer(src) {
-        const match = /^(!?)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/.exec(src)
+        const match = /^(!?)\[\[([^[\]\n|]+)(?:\|([^[\]\n]*))?\]\]/.exec(src)
         if (match)
           return { type: 'wiki', raw: match[0], embed: !!match[1], target: match[2], alias: match[3] }
       },
@@ -90,7 +93,7 @@ export const noteSyntax: MarkedExtension = {
       level: 'inline',
       start: (src) => src.indexOf('$'),
       tokenizer(src) {
-        const match = /^\$\$([\s\S]+?)\$\$|^\$(?!\s)((?:\\.|[^$\n\\])+?)\$(?!\d)/.exec(src)
+        const match = /^\$\$([^$\n]+)\$\$|^\$(?!\s)((?:\\.|[^$\n\\])+)(?<!\s)\$(?!\d)/.exec(src)
         if (match) return { type: 'formula', raw: match[0], display: !!match[1], text: match[1] ?? match[2] }
       },
       renderer({ display, text }) {
@@ -102,7 +105,8 @@ export const noteSyntax: MarkedExtension = {
       level: 'inline',
       start: (src) => src.indexOf('=='),
       tokenizer(src) {
-        const match = /^==([^=\n]+)==/.exec(src)
+        // An == in code doesn't end it.
+        const match = /^==(?!==)((?:`[^`]*`|`(?![^`]*`)|\\[^]|[^`\\])+?)==/.exec(src)
         if (match) return { type: 'highlight', raw: match[0], tokens: this.lexer.inlineTokens(match[1]) }
       },
       renderer({ tokens }) {

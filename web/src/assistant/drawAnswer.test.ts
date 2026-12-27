@@ -98,6 +98,10 @@ it.each([
   expect(seen.filter((text) => /[$\\=[\]<>^]/.test(text))).toEqual([])
 })
 
+it('marks a highlight with an equation before its end is there', () => {
+  for (const end of ['', '=', '==']) expect(partial('So ==a = b' + end)).toBe('So a = b')
+})
+
 it('keeps money while it is written', () => {
   expect(partial('It costs $5 and')).toBe('It costs $5 and')
   expect(partial('It costs $5 and $6')).toBe('It costs $5 and $6')

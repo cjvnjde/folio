@@ -11,6 +11,7 @@ it.each([
   ['models write', '\\[\nE = mc^2\n\\]', math('E = mc^2')],
   ['begins with a minus', 'So\n\\[\na\n- b\n\\]\nholds', `<p>So</p>\n${math('a\n- b')}\n<p>holds</p>`],
   ['is in a line', 'So \\(a_1\\) and $b$', `<p>So ${inline('a_1')} and ${inline('b')}</p>`],
+  ['has several lines', 'So $$a\nb$$', `<p>So <span data-render="math">a\nb</span></p>`],
   ['is in a line of its own', 'So \\[ x = 1 \\]', `<p>So <span data-render="math"> x = 1 </span></p>`],
 ])('reads a formula as %s', (_, text, expected) => {
   expect(html(text)).toBe(expected)
@@ -19,6 +20,7 @@ it.each([
 it.each([
   ['\\[1\\] and \\[sic\\]', '<p>[1] and [sic]</p>'],
   ['It costs $5 or $6', '<p>It costs $5 or $6</p>'],
+  ['It costs $5 now, or 10 $ later', '<p>It costs $5 now, or 10 $ later</p>'],
   ['`\\(a\\)`', '<p><code>\\(a\\)</code></p>'],
 ])('leaves alone what is no formula: %s', (text, expected) => {
   expect(html(text)).toBe(expected)

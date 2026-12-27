@@ -3,7 +3,7 @@ import { withBlocks, withFootnotes } from '../editor/render/source'
 import { escape, fences, lex, noteSyntax } from '../markdown/noteSyntax'
 
 // An answer is Markdown with all that a note can have, and with the LaTeX of models that
-// write \( \) and \[ \] around it.
+// write \( \) and \[ \] around it, or $$ around several lines.
 
 /** Whether brackets with a backslash stand around a formula, and not only around words. */
 const isFormula = (text: string) => /[\\^_=+<>{}]|^\s[^]*\s$/.test(text)
@@ -21,14 +21,14 @@ const latex: TokenizerAndRendererExtension[] = [
   {
     name: 'latex',
     level: 'inline',
-    start: (src) => src.search(/\\[([]/),
+    start: (src) => src.search(/\\[([]|\$\$/),
     tokenizer(src) {
       if (this.lexer.state.inLink) return
-      const match = /^(?:\\\(([^]+?)\\\)|\\\[([^]+?)\\\])/.exec(src)
+      const match = /^(?:\\\(([^]+?)\\\)|\\\[([^]+?)\\\]|\$\$([^$]+)\$\$)/.exec(src)
       if (!match) return
-      const [raw, inline, display] = match
+      const [raw, inline, display, lines] = match
       if (inline) return { type: 'formula', raw, text: inline.trim() }
-      if (isFormula(display)) return { type: 'formula', raw, display: true, text: display }
+      if (lines || isFormula(display)) return { type: 'formula', raw, display: true, text: lines || display }
     },
   },
 ]
@@ -69,7 +69,7 @@ const unfinished: TokenizerAndRendererExtension = {
     const wiki = unfinishedWiki.exec(src)
     if (soFar.endsWith(src.trimEnd())) {
       if (unfinishedMark.test(src) || beginsFormula(src)) return { type, raw: src }
-      const marked = /^==(?=[^=\s])([^=\n]*)=?$/.exec(src)?.[1]
+      const marked = /^==(?=[^=\s])((?:=?[^=\n])*)=?$/.exec(src)?.[1]
       if (marked) return { type: 'highlight', raw: src, tokens: this.lexer.inlineTokens(marked) }
     }
     const name = wiki ? wiki[2] || wiki[1] : unfinishedLink.exec(src)?.[1]
