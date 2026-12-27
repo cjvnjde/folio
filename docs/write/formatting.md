@@ -77,6 +77,8 @@ For text that should be out of the way, type `/collapsible`. It has a title and 
 
 Type `/code` for a block. Choose the language at its top, and copy the code with the button beside it, which stays in view while you scroll. For code in a sentence, use <kbd>Ctrl/⌘</kbd> <kbd>`</kbd>.
 
+A block with more than 20 lines shows only the first ones. Click **Show all** below them to open it, and **Show less** to make it short again. It also opens when you move the caret on into it, or when a search or a comment leads there. The copy button always takes all of the code, and a PDF or a print has all of it. This browser remembers what you opened, and nothing changes in the file.
+
 ## Paste
 
 Text from a website or a document keeps its headings, lists, links and text styles. That includes Google Docs, with its checklists, highlights and tables: text in a monospaced font becomes code there, and fonts and text colors are left out. Cells from a spreadsheet become a [table](tables.md) with the first row as its header. Press <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd> to paste only the plain text.

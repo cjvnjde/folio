@@ -2,7 +2,7 @@ import { undo } from '@codemirror/commands'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState, Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { collapsed, keysToSave, sectionTags, setOpen, shownSections } from './folds'
+import { collapsed, keysToSave, longCodeAt, sectionTags, setOpen, shownSections } from './folds'
 import { formatSelection } from '../typing/format'
 import { formatting } from '../text/presentation'
 import { apply, backspace, del, editorState, show, type } from '../testing/testState'
@@ -248,5 +248,116 @@ describe('collapsible blocks', () => {
     const one = block('One', 'text')
     expect(show(cut(editor(`${one}\n‸\nab‸cd`)))).toBe(`${one}\n\n‸cd`)
     expect(show(type(editor(`${one}\n‸\nab‸cd`), 'x'))).toBe(`${one}\n\nx‸cd`)
+  })
+})
+
+describe('long code', () => {
+  const lines = (count: number, from = 1) =>
+    Array.from({ length: count }, (_, i) => `line ${i + from};`).join('\n')
+  const code = (count: number) => `\`\`\`js\n${lines(count)}\n\`\`\``
+  const at = (state: EditorState, text: string) => state.doc.toString().indexOf(text)
+  const sizes = (state: EditorState) =>
+    shownSections(state).flatMap(({ section, open }) => (section.code ? [open ? 'open' : section.code] : []))
+
+  it('shows its first lines', () => {
+    const state = editor(`a\n\n${code(78)}\n\nb‸`)
+    expect(hidden(state)).toEqual([lines(63, 16)])
+    expect(sizes(state)).toEqual([78])
+    expect(longCodeAt(state, at(state, '```'))?.section.code).toBe(78)
+  })
+
+  it('is longer than twenty lines, and has an end', () => {
+    expect(sizes(editor(code(20) + '\n‸'))).toEqual([])
+    expect(sizes(editor(code(21) + '\n‸'))).toEqual([21])
+    expect(sizes(editor(`‸\n\`\`\`\n${lines(30)}`))).toEqual([])
+  })
+
+  it('can be in lists, quotes and collapsible blocks', () => {
+    const inside = (mark: string) => code(30).replaceAll('\n', '\n' + mark)
+    const note = `- a\n\n  - ${inside('    ')}\n\n> [!tip] b\n> ${inside('> ')}\n\n${block('c', code(30))}\n‸`
+    expect(sizes(editor(note))).toEqual([30, 30])
+    expect(sizes(editor(note, ['<details>']))).toEqual([30, 30, 30])
+  })
+
+  it('leaves alone what is drawn in place of its code', () => {
+    const drawn = (kind: string) => code(30).replace('js', kind)
+    const note = ['mermaid', 'html-embed', 'folio-chart', 'folio-view'].map(drawn).join('\n\n')
+    expect(sizes(editor(`${note}\n\n${drawn('html')}\n‸`))).toEqual([30])
+  })
+
+  it('is all there in Source', () => {
+    expect(hidden(editor(code(30) + '\n‸', [], true))).toEqual([])
+  })
+
+  it('opens for a caret that goes on to its hidden lines, and for what selects them', () => {
+    const state = editor(`${code(30)}\n\nb‸`)
+    const end = at(state, 'line 15;') + 8
+    const last = move(state, end)
+    expect(sizes(last)).toEqual([30])
+    const next = move(last, end + 1)
+    expect(sizes(next)).toEqual(['open'])
+    expect(show(next)).toContain('line 15;\n‸line 16;')
+    expect(sizes(move(state, at(state, 'line 25;'), 'select.search'))).toEqual(['open'])
+    expect(sizes(apply(state, { selection: { anchor: at(state, 'line 25;') } }))).toEqual(['open'])
+  })
+
+  it('stays short for a click, and for a selection that goes across it', () => {
+    const state = editor(`a\n\n${code(30)}\n\nb‸`)
+    const click = move(state, at(state, 'line 30;') + 9, 'select.pointer')
+    expect(show(click)).toContain('line 15;‸\n')
+    expect(sizes(click)).toEqual([30])
+    const all = apply(state, { selection: { anchor: 0, head: state.doc.length }, userEvent: 'select' })
+    expect(sizes(all)).toEqual([30])
+  })
+
+  it('opens for an edit in its hidden lines, but not for one from another device', () => {
+    const state = editor(`${code(30)}\n\nb‸`)
+    const changes = { from: at(state, 'line 25;'), insert: 'x' }
+    expect(sizes(apply(state, { changes, userEvent: 'input.ai' }))).toEqual(['open'])
+    expect(sizes(apply(state, { changes, annotations: Transaction.remote.of(true) }))).toEqual([30])
+    expect(sizes(enter(move(state, at(state, 'line 15;') + 8)))).toEqual(['open'])
+  })
+
+  it('stays open while it is written, and when the caret leaves', () => {
+    let state = editor(`a\n\n\`\`\`js\n${lines(19)}‸\n\`\`\``)
+    for (let i = 0; i < 3; i++) state = type(enter(state), 'x')
+    expect(sizes(state)).toEqual(['open'])
+    expect(sizes(move(state, 0))).toEqual(['open'])
+  })
+
+  it('starts short when it is pasted as a whole', () => {
+    expect(sizes(type(editor('a\n\n‸'), code(30) + '\n', 'input.paste'))).toEqual([30])
+    // Only the lines are new, and the caret is in them.
+    expect(sizes(type(editor('```\na\n‸\n```'), lines(30), 'input.paste'))).toEqual(['open'])
+  })
+
+  it('stays short while a fence is written above it', () => {
+    let state = editor(`‸\n\n${code(30)}\n\n${code(40)}\n`)
+    state = type(state, '```')
+    expect(sizes(state)).not.toContain('open')
+    state = type(enter(state), '```')
+    expect(sizes(state)).toEqual([30, 40])
+  })
+
+  it('goes with its heading, and comes back as it was', () => {
+    let state = editor(`# One\n\n${code(30)}\n\n# Two‸`)
+    const line = at(state, '```')
+    state = set(state, '# One', false)
+    expect(hidden(state)).toEqual([`\n${code(30)}\n`])
+    state = set(state, '# One', true)
+    expect(sizes(state)).toEqual([30])
+    state = apply(state, { effects: setOpen.of({ line, open: true }) })
+    expect(sizes(set(set(state, '# One', false), '# One', true))).toEqual(['open'])
+  })
+
+  it('is remembered only while it is open', () => {
+    const state = editor(`${code(30)}\n\n${code(40)}\n‸`)
+    const opened = set(state, '```js', true)
+    expect(sizes(opened)).toEqual(['open', 40])
+    const keys = keysToSave(state, opened)
+    expect(keys).toHaveLength(1)
+    expect(keysToSave(opened, set(opened, '```js', false))).toEqual([])
+    // Nothing about it is stored just because the note was opened.
+    expect(keysToSave(state, type(state, 'text'))).toBeNull()
   })
 })

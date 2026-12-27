@@ -47,7 +47,7 @@ These also work while you write a title or a chat message.
 | Mod+G or F3, with Shift for back | Next match |
 | Mod+Alt+G | Go to a line |
 | Mod+Enter with the caret on a link, a tag, a footnote or an equation | Open it |
-| ⌘⌥[ and ⌘⌥], elsewhere Ctrl+Shift+[ and Ctrl+Shift+] | Collapse or expand the section |
+| ⌘⌥[ and ⌘⌥], elsewhere Ctrl+Shift+[ and Ctrl+Shift+] | Collapse or expand the section, or a long block of code |
 
 ## In an open file
 

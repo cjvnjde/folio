@@ -111,6 +111,14 @@ describe('dropping blocks', () => {
     expect(go(state, dropPlace(state, { first: 1, last: 1 }, 3, true))).toBe(note(details('text'), '', '‸a‸'))
   })
 
+  it('takes only the code along that is short, and goes past it as a whole', () => {
+    const code = note('```', ...Array.from({ length: 30 }, (_, i) => `line ${i}`), '```')
+    expect(step(note('‸a‸', '', code, '', 'End'), true, true)).toBe(note(code, '', '‸a‸', '', 'End'))
+    expect(step(note('Start', '', '‸' + code + '‸', '', 'End'), true, true)).toBe(
+      note('Start', '', 'End', '', '‸' + code + '‸'),
+    )
+  })
+
   it('moves blocks into a callout and out of it', () => {
     const callout = note('> [!NOTE] T', '> text')
     expect(drop(note('‸a‸', '', callout, '', 'End'), '> text')).toBe(note(callout, '>', '> ‸a‸', '', 'End'))

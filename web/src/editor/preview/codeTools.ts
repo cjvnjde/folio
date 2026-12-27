@@ -1,8 +1,10 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
-import { layer, type EditorView, type LayerMarker } from '@codemirror/view'
+import { EditorView, layer, type LayerMarker } from '@codemirror/view'
 import type { SyntaxNodeRef } from '@lezer/common'
+import { longCodeAt, toggle, type Shown } from '../folding/folds'
 import { blockTools, copyButton } from '../parts/blockTools'
+import { icon } from '../parts/icons'
 import { passage } from '../text/buffer'
 import type { Span } from '../text/textChanges'
 import type { EditorProps } from '../types'
@@ -20,22 +22,41 @@ export function codeIn(state: EditorState, block: Span) {
 
 const blocks = new WeakMap<HTMLElement, Span>()
 
+// The bar at the end of long code.
+function sizeBar(view: EditorView, block: () => Span) {
+  const bar = document.createElement('button')
+  bar.type = 'button'
+  bar.className = 'folio-code-size'
+  bar.onmousedown = (event) => event.preventDefault()
+  bar.onclick = () => {
+    const long = longCodeAt(view.state, view.state.doc.lineAt(block().from).from)
+    if (long) toggle(view, long)
+  }
+  return bar
+}
+
 // As high as its block, so that the toolbar in it sticks to the top of the page
-// for as long as some of the code is there.
+// for as long as some of the code is there, and the bar of open code to the bottom.
 class CodeFrame implements LayerMarker {
   constructor(
     private readonly view: EditorView,
     private readonly props: () => EditorProps,
     readonly block: Span,
     readonly used: boolean,
+    // Only for long code, and whether the caret is in the lines that fade out.
+    readonly long: Shown | undefined,
+    readonly clear: boolean,
     readonly box: { left: number; top: number; width: number; height: number },
   ) {}
 
-  eq({ block, used, box }: CodeFrame) {
+  eq({ block, used, long, clear, box }: CodeFrame) {
     return (
       block.from === this.block.from &&
       block.to === this.block.to &&
       used === this.used &&
+      long?.open === this.long?.open &&
+      long?.section.code === this.long?.section.code &&
+      clear === this.clear &&
       box.left === this.box.left &&
       box.top === this.box.top &&
       box.width === this.box.width &&
@@ -53,7 +74,7 @@ class CodeFrame implements LayerMarker {
       () => codeIn(view.state, block()),
       (message) => props().onError(message),
     )
-    frame.append(blockTools('code', { comment, primary: [copy] }))
+    frame.append(blockTools('code', { comment, primary: [copy] }), sizeBar(view, block))
     this.place(frame)
     return frame
   }
@@ -64,18 +85,38 @@ class CodeFrame implements LayerMarker {
   }
 
   private place(frame: HTMLElement) {
+    const { long } = this
     blocks.set(frame, this.block)
-    frame.className = 'folio-code-frame' + (this.used ? ' is-used' : '')
+    frame.className = 'folio-code-frame'
+    frame.classList.toggle('is-used', this.used)
+    frame.classList.toggle('is-open', !!long?.open)
+    frame.classList.toggle('is-short', long?.open === false)
+    frame.classList.toggle('is-clear', this.clear)
+    const bar = frame.querySelector<HTMLElement>('.folio-code-size')!
+    const label = long?.open ? 'Show less' : `Show all ${long?.section.code} lines`
+    bar.hidden = !long
+    if (long && bar.textContent !== label) bar.replaceChildren(icon(long.open ? 'fold' : 'unfold'), label)
+    bar.setAttribute('aria-expanded', String(!!long?.open))
     for (const [name, value] of Object.entries(this.box)) frame.style.setProperty(name, `${value}px`)
   }
 }
 
+const FADED = 4
+
+// The bar of open code lies over the last lines on the screen. The caret stays above it.
+const clearOfBar = EditorView.scrollMargins.of(({ scrollDOM }) => {
+  const bar = scrollDOM.querySelector<HTMLElement>('.is-used > .folio-code-size:not([hidden])')
+  return bar && { bottom: parseFloat(getComputedStyle(bar).bottom) + bar.offsetHeight + 6 }
+})
+
 /**
- * The toolbar of each block of code. CodeMirror takes the first line of long code off the page
- * once it is far enough out of sight, and a toolbar in it would go as well. So it lies over the
- * text, in a frame around the block, and only CSS keeps it in view.
+ * The toolbar of each block of code, and the bar that opens long code. CodeMirror takes the
+ * first line of long code off the page once it is far enough out of sight, and a toolbar in it
+ * would go as well. So both lie over the text, in a frame around the block, and only CSS keeps
+ * them in view.
  */
-export const codeTools = (props: () => EditorProps) =>
+export const codeTools = (props: () => EditorProps) => [
+  clearOfBar,
   layer({
     above: true,
     class: 'folio-code-layer',
@@ -99,11 +140,22 @@ export const codeTools = (props: () => EditorProps) =>
         const shown = view.domAtPos(state.doc.lineAt(Math.max(from, viewport.from)).from, 1).node
         const line = (shown instanceof Element ? shown : shown.parentElement)?.closest('.folio-code-line')
         if (!line) return
-        const { left, width } = line.getBoundingClientRect()
+        const { left, right } = line.getBoundingClientRect()
+        // The line beside a quote stays free.
+        const start = left + line.clientLeft
         const { top } = view.lineBlockAt(from),
           { bottom } = view.lineBlockAt(to)
-        const box = { left: left + x, top: view.documentTop + top + y, width, height: bottom - top }
-        frames.push(new CodeFrame(view, props, { from, to }, touchesSelection(state, from, to), box))
+        const box = {
+          left: start + x,
+          top: view.documentTop + top + y,
+          width: right - start,
+          height: bottom - top,
+        }
+        const long = longCodeAt(state, state.doc.lineAt(from).from)
+        const used = touchesSelection(state, from, to)
+        const end = long && !long.open ? state.doc.lineAt(long.section.head) : null
+        const clear = !!end && touchesSelection(state, state.doc.line(end.number - FADED + 1).from, end.to)
+        frames.push(new CodeFrame(view, props, { from, to }, used, long, clear, box))
       }
       syntaxTree(state).iterate({
         ...viewport,
@@ -113,4 +165,5 @@ export const codeTools = (props: () => EditorProps) =>
       })
       return frames
     },
-  })
+  }),
+]

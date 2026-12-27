@@ -1,9 +1,10 @@
 import type { Text } from '@codemirror/state'
-import type { Tree } from '@lezer/common'
+import type { SyntaxNode, Tree } from '@lezer/common'
+import { readFence } from '../text/codeFence'
 
-// A part of a note that can be collapsed: a heading with the text below it, or
-// a collapsible block. A block is ordinary <details> HTML around Markdown, so
-// other apps fold it too:
+// A part of a note that can be collapsed: a heading with the text below it, long
+// code after its first lines, or a collapsible block. A block is ordinary <details>
+// HTML around Markdown, so other apps fold it too:
 //
 //   <details><summary>Title</summary>
 //
@@ -12,10 +13,12 @@ import type { Tree } from '@lezer/common'
 //   </details>
 export interface Section {
   details: Details | null
+  // How many lines a long block of code has, or 0 for anything else.
+  code: number
   // From the start of its first line to the end of its last one.
   from: number
   to: number
-  // The line with the heading or title, and where its visible text ends.
+  // The line with the heading or title, and where the text ends that is always visible.
   line: number
   head: number
   // Collapsing hides everything from here on.
@@ -41,6 +44,11 @@ export interface Sections {
   // Where the HTML blocks that only hold tags of these sections start.
   tags: Set<number>
 }
+
+// Longer code can be collapsed to its first lines. A few more than those always show, as a
+// bar in place of three lines would save no room.
+const LONG = 20
+const FIRST = 15
 
 const wrap = '(?:b|strong|i|em|code|h[1-6])'
 const opening = /^ {0,3}<details(\s[^<>]*)?>[ \t]*$/i
@@ -106,6 +114,31 @@ function tagsIn(doc: Text, from: number, to: number): (Open | Close)[] | null {
   return found
 }
 
+// The long blocks of code in a block of the note, also in lists and quotes. Code without its
+// end is still being written.
+function longCode(doc: Text, block: SyntaxNode) {
+  const found: Omit<Section, 'key'>[] = []
+  block.cursor().iterate((ref) => {
+    if (ref.name !== 'FencedCode') return /^(?:Blockquote|BulletList|OrderedList|ListItem)$/.test(ref.name)
+    const { head, tail, drawn } = readFence(doc, ref.node)
+    const code = tail ? tail.number - head.number - 1 : 0
+    if (code <= LONG || drawn) return false
+    const last = doc.line(head.number + FIRST)
+    found.push({
+      details: null,
+      code,
+      from: head.from,
+      to: tail.from - 1,
+      line: head.from,
+      head: last.to,
+      hide: last.to + 1,
+      open: true,
+    })
+    return false
+  })
+  return found
+}
+
 function hash(text: string) {
   let value = 0x811c9dc5
   for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i), 0x01000193)
@@ -113,7 +146,7 @@ function hash(text: string) {
 }
 
 export function readSections(tree: Tree, doc: Text): Sections {
-  type Item = Heading | Open | Close | { kind: 'text' }
+  type Item = Heading | Open | Close | { kind: 'text'; code?: Omit<Section, 'key'>[] }
   const items: Item[] = []
   for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
     const level = /^(?:ATX|Setext)Heading(\d)$/.exec(node.name)?.[1]
@@ -128,7 +161,7 @@ export function readSections(tree: Tree, doc: Text): Sections {
     const text =
       node.name === 'HTMLBlock' && node.to - node.from < 4096 ? tagsIn(doc, node.from, node.to) : null
     if (text) items.push(...text)
-    else items.push({ kind: 'text' })
+    else items.push({ kind: 'text', code: longCode(doc, node) })
   }
   // Pair the tags. An HTML block with a tag that has no partner stays HTML, and
   // so do its partners elsewhere.
@@ -182,11 +215,15 @@ export function readSections(tree: Tree, doc: Text): Sections {
     if (item.kind === 'heading') finish(block, item.level, doc.lineAt(item.from).from - 1)
     if (!tag || item.kind === 'open')
       for (const outer of blocks) for (const heading of outer) heading.filled = true
+    if (item.kind === 'text')
+      for (const code of item.code ?? [])
+        list.push({ ...code, key: key('c' + doc.sliceString(code.from, code.head)) })
     if (item.kind === 'heading') {
       const { from, end, level } = item
       const line = doc.lineAt(from).from
       const section: Section = {
         details: null,
+        code: 0,
         from: line,
         to: end,
         line,
@@ -214,6 +251,7 @@ export function readSections(tree: Tree, doc: Text): Sections {
           tail: doc.line(trailing ? close - 1 : close).from,
           depth: blocks.length - 1,
         },
+        code: 0,
         from: doc.line(item.first).from,
         to: doc.line(close).to,
         line: line.from,

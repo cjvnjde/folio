@@ -1,7 +1,7 @@
 import { Transaction } from '@codemirror/state'
-import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
+import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { isStill, timing } from '../../ui/motion'
-import { shownSections } from './folds'
+import { passes, shownSections } from './folds'
 import type { Section } from './sections'
 
 // Opening and collapsing a section in motion. The editor lays out the result at
@@ -15,16 +15,21 @@ export const FOLD_MOTION = 'folio-fold-motion'
 
 const moved = (y: number) => ({ transform: `translateY(${y}px)` })
 // Arrows and frames reach a little into the margin.
-const clip = (bottom: number) => ({ clipPath: `inset(0 -40px ${bottom}px -40px)` })
+const clip = (bottom: number, top = 0) => ({ clipPath: `inset(${top}px -40px ${bottom}px -40px)` })
 
 interface Extent {
-  // The line with the heading or title, and where the section ends.
+  // The line above what can be hidden, such as the heading or title. It is infinitely far up
+  // while it is outside the drawn part of a long note.
   top: number
   head: number
+  // Where the section ends.
   end: number
+  // The bar at the end of long code.
+  bar?: HTMLElement
+  barTop: number
 }
 
-function extent(view: EditorView, { line, to }: Section): Extent | null {
+function extent(view: EditorView, { line, head, to, code }: Section): Extent {
   let title: DOMRect | undefined,
     end = 0
   for (const child of view.contentDOM.children) {
@@ -32,17 +37,34 @@ function extent(view: EditorView, { line, to }: Section): Extent | null {
     const rect = child.getBoundingClientRect()
     if (pos > to) break
     end = rect.bottom
-    // Outside the drawn part of a long note there is nothing to move.
-    if (pos <= line) title = child.classList.contains('cm-gap') ? undefined : rect
+    if (pos <= (code ? head : line)) title = child.classList.contains('cm-gap') ? undefined : rect
   }
-  return title ? { top: title.top, head: title.bottom, end } : null
+  const bar = code ? codeBar(view, line) : undefined
+  return {
+    top: title?.top ?? -Infinity,
+    head: title?.bottom ?? -Infinity,
+    end,
+    bar,
+    barTop: bar?.getBoundingClientRect().top ?? NaN,
+  }
 }
 
 // The frame of a collapsible block, and the one with the toolbar of a block of code.
 const framesOf = (view: EditorView) =>
   view.scrollDOM.querySelectorAll<HTMLElement>(':is(.folio-details, .folio-code-frame)')
 
-// A picture of the text that is about to be hidden, as far as it is on screen.
+// The bar at the end of the long code that starts on this line (see codeTools.ts).
+function codeBar(view: EditorView, line: number) {
+  const { top, bottom } = view.lineBlockAt(line)
+  const y = view.documentTop + (top + bottom) / 2
+  return [...view.scrollDOM.querySelectorAll<HTMLElement>('.folio-code-size:not([hidden])')].find((bar) => {
+    const frame = bar.parentElement!.getBoundingClientRect()
+    return frame.top <= y && frame.bottom > y
+  })
+}
+
+// A picture of the text that is about to be hidden, as far as it is drawn above the end of
+// the screen, and where it is.
 function picture(view: EditorView, { head, end }: Extent) {
   const screen = view.scrollDOM.getBoundingClientRect(),
     content = view.contentDOM.getBoundingClientRect()
@@ -53,18 +75,12 @@ function picture(view: EditorView, { head, end }: Extent) {
   ghost.inert = true
   ghost.ariaHidden = 'true'
   ghost.style.width = content.width + 'px'
-  let height = 0
-  for (const frame of framesOf(view)) {
-    const rect = frame.getBoundingClientRect()
-    if (rect.top < head - 1 || rect.top >= end - 1 || rect.top > screen.bottom) continue
-    const copy = frame.cloneNode(true) as HTMLElement
-    copy.style.left = rect.left - content.left + 'px'
-    copy.style.top = rect.top - head + 'px'
-    ghost.append(copy)
-  }
+  let top = NaN,
+    bottom = 0
   for (const child of view.contentDOM.children) {
     const rect = child.getBoundingClientRect()
     if (rect.top < head - 1 || rect.top >= end - 1 || rect.top > screen.bottom) continue
+    if (child.classList.contains('cm-gap')) continue
     const copy = child.cloneNode(true) as HTMLElement
     // A copied frame would load its page again.
     for (const frame of copy.querySelectorAll('iframe')) {
@@ -72,9 +88,19 @@ function picture(view: EditorView, { head, end }: Extent) {
       frame.removeAttribute('srcdoc')
     }
     ghost.append(copy)
-    height = rect.bottom - head
+    if (!bottom) top = rect.top
+    bottom = rect.bottom
   }
-  return height ? { ghost, height } : null
+  if (!bottom) return null
+  for (const frame of framesOf(view)) {
+    const rect = frame.getBoundingClientRect()
+    if (rect.top < top - 1 || rect.top >= end - 1 || rect.top > screen.bottom) continue
+    const copy = frame.cloneNode(true) as HTMLElement
+    copy.style.left = rect.left - content.left + 'px'
+    copy.style.top = rect.top - top + 'px'
+    ghost.prepend(copy)
+  }
+  return { ghost, top, height: bottom - top }
 }
 
 function changedSection({ startState, state, changes }: ViewUpdate) {
@@ -104,28 +130,47 @@ class FoldMotion {
     // Typing always shows at once.
     if (change || update.docChanged) this.stop()
     if (!change || update.transactions.some((tr) => tr.annotation(Transaction.remote))) return
-    if (isStill()) return
     const { view } = this
     const before = extent(view, change.old)
-    if (!before) return
+    // The caret goes up into the end of long code. What is below that stays where it is, and
+    // the lines above the caret come into view.
+    const upwards =
+      change.open &&
+      update.startState.selection.main.head > change.old.to &&
+      update.transactions.some(passes) &&
+      before.end < view.scrollDOM.getBoundingClientRect().bottom
+    if (!upwards && isStill()) return
     const hidden = change.open ? null : picture(view, before)
     this.frame = requestAnimationFrame(() => {
       // Finishes the layout, along with the frames and the scrolling.
       view.elementAtHeight(0)
       const after = extent(view, change.section)
-      if (after) this.play(before, after, hidden)
+      if (!upwards) return this.play(before, after, hidden)
+      view.scrollDOM.scrollTop += after.end - before.end
+      view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) })
+      view.elementAtHeight(0)
     })
   }
 
   private play(before: Extent, after: Extent, hidden: ReturnType<typeof picture>) {
     const { view } = this
     const screen = view.scrollDOM.getBoundingClientRect()
+    // Long code that was closed further down comes back to its first lines. The rest of it
+    // is covered where it was on the screen.
+    const back = !!hidden && !!after.bar && before.head < screen.top
+    if (back) before = { ...before, top: after.top, head: after.head }
     if (Math.max(before.top, after.top) < screen.top - 1 || Math.min(before.top, after.top) > screen.bottom)
       return
+    const scrolled = before.top - after.top
+    // Everything is somewhere else.
+    if (!(Math.abs(scrolled) <= screen.height)) return
     const grown = after.end - after.top - (before.end - before.top)
     // There is no need to come from farther away than one screen.
-    const travel = Math.sign(grown) * Math.min(Math.abs(grown), screen.height)
-    const scrolled = before.top - after.top
+    let travel = Math.sign(grown) * Math.min(Math.abs(grown), screen.height)
+    // How far the bar goes. It can stick to the end of the screen while the code is open.
+    const reach = after.barTop - (before.barTop - scrolled)
+    if (hidden && reach < 0) travel = reach
+    if (back && travel > 0) return
     this.notify(timing)
     const animate = (element: Element, keyframes: Keyframe[]) =>
       this.running.push(element.animate(keyframes, timing))
@@ -160,8 +205,19 @@ class FoldMotion {
         animate(element, [{ height: rect.height - travel + 'px' }, { height: rect.height + 'px' }])
       slide(element, from)
     }
+    if (after.bar && travel < 0) {
+      slide(after.bar, -travel)
+      const fade = [{ opacity: 0 }, { opacity: 1 }]
+      this.running.push(after.bar.parentElement!.animate(fade, { ...timing, pseudoElement: '::after' }))
+    } else if (after.bar && reach > 0) {
+      // It goes along with the edge, which can go on below it.
+      const offset = Math.min(1, reach / travel)
+      animate(after.bar, [moved(-reach), { ...moved(0), offset }, moved(0)])
+      const heights = [{ height: 0 }, { height: 0, offset }, { height: travel - reach + 'px' }]
+      this.running.push(after.bar.animate(heights, { ...timing, pseudoElement: '::after' }))
+    }
 
-    if (hidden && travel < 0) this.cover(hidden, after, travel, scrolled)
+    if (hidden && travel < 0) this.cover(hidden, after, travel, scrolled, back)
     if (!this.running.length) return
     this.moving = true
     this.running[0].finished.then(
@@ -182,11 +238,17 @@ class FoldMotion {
     after: Extent,
     travel: number,
     scrolled: number,
+    back: boolean,
   ) {
     const { view } = this
     const screen = view.scrollDOM.getBoundingClientRect()
-    const { ghost, height } = hidden
-    ghost.style.top = after.head - screen.top + view.scrollDOM.scrollTop + 'px'
+    const { ghost } = hidden
+    const top = back ? hidden.top : after.head
+    // The lines that are always visible have their place above this.
+    const cut = after.head - top
+    const height = hidden.height - cut
+    if (height <= 0) return
+    ghost.style.top = top - screen.top + view.scrollDOM.scrollTop + 'px'
     ghost.style.left =
       view.contentDOM.getBoundingClientRect().left - screen.left + view.scrollDOM.scrollLeft + 'px'
     view.scrollDOM.append(ghost)
@@ -195,9 +257,9 @@ class FoldMotion {
     this.running.push(
       ghost.animate(
         [
-          { ...clip(Math.max(0, height + travel)), offset: 0 },
-          { ...clip(Math.max(0, height + travel)), offset: Math.max(0, 1 + height / travel) },
-          { ...clip(height), offset: 1 },
+          { ...clip(Math.max(0, height + travel), cut), offset: 0 },
+          { ...clip(Math.max(0, height + travel), cut), offset: Math.max(0, 1 + height / travel) },
+          { ...clip(height, cut), offset: 1 },
         ],
         { ...timing, fill: 'forwards' },
       ),

@@ -18,20 +18,23 @@ import {
   keymap,
   layer,
   RectangleMarker,
+  ViewPlugin,
   WidgetType,
   type DecorationSet,
 } from '@codemirror/view'
 import { readStoredJSON, store } from '../../lib/storage'
 import type { EditorProps } from '../types'
 import { iconButton, relabel } from '../parts/blockTools'
+import { barSpace } from '../parts/pageSize'
 import { formatting } from '../text/presentation'
 import { redraw } from '../text/reveal'
 import { singleChange, type Filtered } from '../text/transactions'
 import { readSections, type Details, type Section, type Sections } from './sections'
 
-// Collapsed headings and blocks in Live Preview. What is open is a matter of
-// this device: it is kept beside the note's other view settings, never in the
-// Markdown, so opening a section doesn't edit or sync the note.
+// Collapsed headings and blocks in Live Preview, and long code that shows only its
+// first lines. What is open is a matter of this device: it is kept beside the note's
+// other view settings, never in the Markdown, so opening a section doesn't edit or
+// sync the note.
 
 export interface Shown {
   section: Section
@@ -41,17 +44,24 @@ interface Folds {
   sections: Sections
   // Whether the whole note was parsed.
   done: boolean
-  // Where sections start that aren't in their initial state.
+  // Where sections start that aren't in the state that their Markdown says. Long code is
+  // open by that, so that it stays as it is while it is written, and is here while it is short.
   flipped: readonly number[]
   // The sections with a visible heading or title, in order.
   shown: readonly Shown[]
+  // What is hidden, and the parts of it that the caret passes over.
   ranges: DecorationSet
+  passed: DecorationSet
+  // The page is being printed, with all of its code.
+  printing: boolean
 }
 
 const settings = Facet.define<() => EditorProps, () => EditorProps>({ combine: (values) => values[0] })
 export const setOpen = StateEffect.define<{ line: number; open: boolean }>({
   map: ({ line, open }, changes) => ({ line: changes.mapPos(line, 1), open }),
 })
+
+const setPrinting = StateEffect.define<boolean>()
 
 // The syntax tree of the whole note, where it can be had quickly. The editor
 // itself only parses what is near the viewport at first.
@@ -91,22 +101,36 @@ function mapSections({ list, tags }: Sections, changes: ChangeDesc): Sections {
   }
 }
 
-function arrange(state: EditorState, sections: Sections, done: boolean, flipped: readonly number[]): Folds {
+function arrange(
+  state: EditorState,
+  { sections, done, flipped, printing }: Pick<Folds, 'sections' | 'done' | 'flipped' | 'printing'>,
+): Folds {
   const shown: Shown[] = [],
-    ranges = []
+    ranges = [],
+    passed = []
   if (!state.facet(settings)().source) {
     const changed = new Set(flipped)
     let hidden = -1
     for (const section of sections.list) {
       if (section.from <= hidden) continue
-      const open = section.open !== changed.has(section.from)
+      const open = section.open !== changed.has(section.from) || (printing && !!section.code)
       shown.push({ section, open })
       if (open) continue
       hidden = section.to
-      ranges.push(Decoration.replace({ block: true }).range(section.hide, section.to))
+      const range = Decoration.replace({ block: true }).range(section.hide, section.to)
+      ranges.push(range)
+      if (!section.code) passed.push(range)
     }
   }
-  return { sections, done, flipped, shown, ranges: Decoration.set(ranges) }
+  return {
+    sections,
+    done,
+    flipped,
+    shown,
+    ranges: Decoration.set(ranges),
+    passed: Decoration.set(passed),
+    printing,
+  }
 }
 
 const storageKey = (id: string) => `folio.folds.${id}`
@@ -117,25 +141,34 @@ function saved(id: string): Set<string> {
 function save(id: string, keys: string[]) {
   store(storageKey(id), keys.length ? JSON.stringify(keys) : null)
 }
+// Remembers long code that was opened, and any other section that isn't as its Markdown says.
+// The same rule tells from what is remembered whether the section is flipped.
+const isKept = (section: Section, flipped: boolean) => flipped !== !!section.code
 
 // Moving the caret with a key or the pointer passes over hidden text. Anything
-// else that selects it, such as a search or a link, opens it.
-const passes = (tr: Transaction) => tr.isUserEvent('select') && !tr.isUserEvent('select.search')
+// else that selects it, such as a search or a link, opens it. Long code also opens
+// for the caret, because its hidden lines are the next ones of the same text.
+export const passes = (tr: Transaction) => tr.isUserEvent('select') && !tr.isUserEvent('select.search')
+
+// The start of code whose fence is still there. While another fence is written above it,
+// the code can be something else for a moment, and is the same again after that.
+const fenced = (state: EditorState, from: number) => /`{3}|~{3}/.test(state.doc.lineAt(from).text)
 
 const folds = StateField.define<Folds>({
   create(state) {
     const { sections, done } = read(state)
     const keys = saved(state.facet(settings)().doc.id)
-    const flipped = sections.list.filter((s) => keys.has(s.key)).map((s) => s.from)
-    return arrange(state, sections, done, flipped)
+    const flipped = sections.list.filter((s) => isKept(s, keys.has(s.key))).map((s) => s.from)
+    return arrange(state, { sections, done, flipped, printing: false })
   },
   update(value, tr) {
     const { state } = tr
-    let { sections, done, flipped } = value
+    let { sections, done, flipped, printing } = value
     const redrawn = tr.effects.some((effect) => effect.is(redraw))
+    for (const effect of tr.effects) if (effect.is(setPrinting)) printing = effect.value
     const parsing = !done && syntaxTree(tr.startState) !== syntaxTree(state)
-    if (!tr.docChanged && !parsing && !tr.selection && !redrawn && !tr.effects.some((e) => e.is(setOpen)))
-      return value
+    const asked = tr.effects.some((effect) => effect.is(setOpen)) || printing !== value.printing
+    if (!tr.docChanged && !parsing && !tr.selection && !redrawn && !asked) return value
     if (tr.docChanged || parsing) {
       const next = read(state)
       if (next.done || !tr.docChanged) ({ sections, done } = next)
@@ -149,41 +182,48 @@ const folds = StateField.define<Folds>({
           const old = value.sections.list.find((s) => s.from === from)
           return old && tr.changes.touchesRange(from, old.head) === 'cover' ? [] : tr.changes.mapPos(from, 1)
         })
-      if (done) flipped = flipped.filter((from) => sections.list.some((s) => s.from === from))
+      if (done)
+        flipped = flipped.filter((from) => sections.list.some((s) => s.from === from) || fenced(state, from))
       // Notes too long to parse at once get their saved state as they are read.
       if (parsing) {
         const keys = saved(state.facet(settings)().doc.id)
         const known = new Set(value.sections.list.map((s) => s.key))
         for (const s of sections.list)
-          if (keys.has(s.key) && !known.has(s.key)) flipped = [...flipped, s.from]
+          if (isKept(s, keys.has(s.key)) && !known.has(s.key)) flipped = [...flipped, s.from]
       }
     }
     const isOpen = (s: Section) => s.open !== flipped.includes(s.from)
     const flip = (s: Section) => {
       flipped = flipped.includes(s.from) ? flipped.filter((from) => from !== s.from) : [...flipped, s.from]
     }
+    // Code that comes in as a whole starts short, as after pasting it.
+    if (tr.docChanged)
+      tr.changes.iterChangedRanges((_a, _b, from, to) => {
+        for (const s of sections.list) if (s.code && isOpen(s) && from <= s.from && to >= s.to) flip(s)
+      })
     for (const effect of tr.effects)
       if (effect.is(setOpen)) {
         const section = sections.list.find((s) => s.line === effect.value.line)
         if (section && isOpen(section) !== effect.value.open) flip(section)
       }
     // Never leave the caret or an edit where nobody can see it.
-    const reveal = (from: number, to: number) => {
-      for (const s of sections.list)
+    const reveal = (from: number, to: number, list = sections.list) => {
+      for (const s of list)
         if (!isOpen(s) && s.hide <= to && from <= s.to && !(from <= s.from && to >= s.to)) flip(s)
     }
-    if (tr.docChanged || redrawn || (tr.selection && !passes(tr))) {
-      const { head } = state.selection.main
-      reveal(head, head)
-    }
+    const all = tr.docChanged || redrawn || (tr.selection && !passes(tr))
+    const { anchor, head } = state.selection.main
+    for (const pos of [anchor, head])
+      reveal(pos, pos, all ? sections.list : sections.list.filter((s) => s.code))
     if (tr.docChanged && !tr.annotation(Transaction.remote))
       tr.changes.iterChangedRanges((_a, _b, from, to) => reveal(from, to))
-    if (sections === value.sections && flipped === value.flipped && !redrawn) return value
-    return arrange(state, sections, done, flipped)
+    if (sections === value.sections && flipped === value.flipped && !redrawn && printing === value.printing)
+      return value
+    return arrange(state, { sections, done, flipped, printing })
   },
   provide: (field) => [
     EditorView.decorations.from(field, (value) => value.ranges),
-    EditorView.atomicRanges.of((view) => view.state.field(field).ranges),
+    EditorView.atomicRanges.of((view) => view.state.field(field).passed),
   ],
 })
 
@@ -193,7 +233,7 @@ export function keysToSave(before: EditorState, after: EditorState) {
     value = after.field(folds)
   if (value === old || !value.done) return null
   const keys = ({ sections, flipped }: Folds) =>
-    sections.list.filter((s) => flipped.includes(s.from)).map((s) => s.key)
+    sections.list.filter((s) => isKept(s, flipped.includes(s.from))).map((s) => s.key)
   const next = keys(value)
   // What was opened while the note was still being read hasn't been saved yet.
   return old.done && next.join() === keys(old).join() ? null : next
@@ -208,6 +248,9 @@ export function collapsed(state: EditorState) {
     open ? [] : [{ from: section.hide, to: section.to }],
   )
 }
+/** The long block of code that starts on this line, whether it is open or not. */
+export const longCodeAt = (state: EditorState, line: number) =>
+  shownSections(state).find(({ section }) => section.code && section.line === line)
 // Where the HTML that only marks collapsible blocks starts.
 export function sectionTags(state: EditorState): ReadonlySet<number> {
   return state.field(folds, false)?.sections.tags ?? new Set()
@@ -230,11 +273,13 @@ interface Gap {
   after: number | null
   block: boolean
 }
-function gapAt(state: EditorState, pos: number): Gap | undefined {
+function gapAt(state: EditorState, pos: number, click = false): Gap | undefined {
   const formatted = !!state.facet(formatting)
   const next = (to: number) => (to < state.doc.length ? to + 1 : null)
   for (const { section: s, open } of shownSections(state)) {
     if (pos < s.from) return
+    // The caret opens long code. A click doesn't, as the text would move away below the mouse.
+    if (s.code && !click) continue
     const block = !!s.details
     if (!open && pos > s.head && pos <= s.to && (formatted || pos >= s.hide))
       return { before: s.head, after: next(s.to), block }
@@ -250,7 +295,8 @@ function gapAt(state: EditorState, pos: number): Gap | undefined {
 // Take a caret out of hidden text. It crosses only when it moves on from the
 // very edge, so End stays on its line. A click has no direction.
 export function leaveGap(state: EditorState, pos: number, forward: boolean | null, old: number) {
-  let gap = gapAt(state, pos)
+  const click = forward === null
+  let gap = gapAt(state, pos, click)
   if (!gap) return pos
   const edge = gap.before
   const through = !!forward && old === edge
@@ -258,7 +304,7 @@ export function leaveGap(state: EditorState, pos: number, forward: boolean | nul
     const next: number | null = through ? gap.after : (gap.before ?? gap.after)
     if (next === null) return edge ?? pos
     pos = next
-    gap = gapAt(state, pos)
+    gap = gapAt(state, pos, click)
   }
   return pos
 }
@@ -525,12 +571,22 @@ export class SectionEnd extends WidgetType {
   }
 }
 
-function toggle(view: EditorView, { section: s, open }: Shown) {
-  const { main } = view.state.selection
+/** Opens a section, or collapses it. */
+export function toggle(view: EditorView, { section: s, open }: Shown) {
+  const { doc, selection } = view.state,
+    { main } = selection
   const inside = (pos: number) => pos > s.head && pos <= s.to
+  const effects: StateEffect<unknown>[] = [setOpen.of({ line: s.line, open: !open })]
+  // The first lines of long code can be far above the screen.
+  const top = view.documentTop + view.lineBlockAt(s.line).top
+  if (open && s.code && top < view.scrollDOM.getBoundingClientRect().top + barSpace(view))
+    effects.push(EditorView.scrollIntoView(s.line, { y: 'start' }))
   view.dispatch({
-    effects: setOpen.of({ line: s.line, open: !open }),
-    selection: open && (inside(main.head) || inside(main.anchor)) ? { anchor: s.head } : undefined,
+    effects,
+    selection:
+      open && (inside(main.head) || inside(main.anchor))
+        ? { anchor: s.code ? doc.lineAt(doc.lineAt(s.line).to + 1).to : s.head }
+        : undefined,
   })
 }
 
@@ -600,12 +656,25 @@ const frames = layer({
   },
 })
 
+const printsAll = ViewPlugin.define((view) => {
+  const events = new AbortController()
+  const print = (whole: boolean) => () => {
+    view.dispatch({ effects: setPrinting.of(whole) })
+    // Lays it out at once, before the browser takes its picture of the page.
+    view.elementAtHeight(0)
+  }
+  window.addEventListener('beforeprint', print(true), events)
+  window.addEventListener('afterprint', print(false), events)
+  return { destroy: () => events.abort() }
+})
+
 export function folding(props: () => EditorProps): Extension {
   return [
     settings.of(props),
     folds,
     guard,
     frames,
+    printsAll,
     EditorView.updateListener.of(({ state, startState }) => {
       const keys = keysToSave(startState, state)
       if (keys) save(props().doc.id, keys)

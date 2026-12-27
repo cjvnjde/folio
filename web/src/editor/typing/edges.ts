@@ -104,7 +104,12 @@ function leaveFence(state: EditorState, pos: number, forward: boolean | null) {
         ? !fence.empty && forward !== false
         : !fence.empty && (forward === false || (forward === null && !last))
     )
-      return part === 'head' ? fence.start : fence.end
+      // The end of long code can be hidden, and a click stays out of that.
+      return part === 'head'
+        ? fence.start
+        : forward === null
+          ? leaveGap(state, fence.end, null, pos)
+          : fence.end
     if (forward === null) return pos
     if (forward) {
       if (last || touchesBlock(state, fence)) return fence.to

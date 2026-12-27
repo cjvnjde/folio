@@ -5,6 +5,8 @@
   /* Room for the top bar that floats over the note. */
   --ed-top: calc(var(--bar-space, 0px) + clamp(32px, 5vh, 64px));
   --ed-code: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  /* The bar at the end of long code. */
+  --ed-code-bar: 38px;
   --ed-select: color-mix(in srgb, var(--accent) 21%, transparent);
   position: relative;
   height: 100%;
@@ -375,6 +377,9 @@
   }
 }
 @media (pointer: coarse) {
+  .folio-editor {
+    --ed-code-bar: 44px;
+  }
   .folio-editor .folio-fold-title {
     position: relative;
   }
@@ -950,6 +955,9 @@
   font-size: 0;
   line-height: 0;
 }
+.folio-editor .folio-code-long {
+  padding-bottom: calc(var(--ed-code-bar) + 6px);
+}
 .folio-code-tools {
   display: inline-flex;
   align-items: center;
@@ -984,15 +992,102 @@
   z-index: 4 !important;
 }
 .folio-code-frame {
+  /* What the translucent background of the code looks like on the page. */
+  --code: color-mix(in srgb, var(--fg) 7%, var(--bg));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   box-sizing: border-box;
   padding: 7px 16px 12px;
   pointer-events: none;
+}
+.folio-code-frame.is-open {
+  overflow: clip;
+  border-radius: 0 0 var(--corner-l) var(--corner-l);
 }
 .folio-code-frame > .fr-block-tools {
   position: sticky;
   top: calc(var(--bar-space, 0px) + 2px);
   margin-left: auto;
   pointer-events: auto;
+}
+/* The first lines of long code fade out above the bar that opens the rest. */
+.folio-code-frame.is-short::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 var(--ed-code-bar);
+  height: 80px;
+  background: linear-gradient(transparent, var(--code));
+}
+.folio-code-frame.is-clear::after {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-code-frame.is-short::after {
+    transition: opacity var(--quick) var(--ease);
+  }
+}
+.folio-code-size {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--ed-code-bar);
+  /* Clear of the chat bar, as long as the end of the code is below the screen. */
+  bottom: calc(var(--bottom-space, 96px) - 10px);
+  /* It never gets closer to the first line than this. */
+  margin: 90px -16px -12px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--corner-l) var(--corner-l);
+  font:
+    500 13px/1.4 system-ui,
+    sans-serif;
+  pointer-events: auto;
+  user-select: none;
+  /* The text must not shine through while the code opens. */
+  transition: none;
+}
+.folio-code-size[hidden] {
+  display: none;
+}
+.folio-code-size svg {
+  width: 15px;
+  height: 15px;
+}
+.document-area.no-ai .folio-code-size {
+  bottom: env(safe-area-inset-bottom, 0px);
+}
+.folio-code-frame.is-open > .folio-code-size {
+  position: sticky;
+  background: var(--code);
+}
+/* The code ends with the bar, and doesn't go on around the chat bar. */
+.folio-code-frame.is-open > .folio-code-size::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 100vh;
+  background: inherit;
+  pointer-events: none;
+}
+.folio-code-size:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .folio-code-size:hover {
+    color: var(--fg);
+  }
+}
+@media print {
+  .folio-code-size {
+    display: none;
+  }
+  .folio-editor .folio-code-long {
+    padding-bottom: 12px;
+  }
 }
 @media (hover: none) {
   .folio-code-frame > .fr-block-tools {

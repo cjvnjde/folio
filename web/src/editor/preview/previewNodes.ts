@@ -18,10 +18,10 @@ import { drawMark } from '../marks/dictatedMark'
 import { isAfter } from '../typing/afterBlock'
 import type { Fence } from '../typing/edges'
 import { equationAt } from '../equations/equation'
-import { sectionTags } from '../folding/folds'
+import { longCodeAt, sectionTags } from '../folding/folds'
 import { COLUMN } from '../text/lists'
 import { namedTable, tableInput } from '../charts/liveData'
-import { blockNames } from '../text/presentation'
+import { readFence } from '../text/codeFence'
 import type { PreviewRanges } from './previewRanges'
 import { PropertyTable } from '../properties/PropertyTable'
 import { CalloutIcon, CalloutName, Checkbox, FootnoteNumber, SymbolWidget } from './inlineWidgets'
@@ -84,22 +84,11 @@ const fencedCode: Draw = (page, node) => {
   const { doc, state } = page
   const { from, to } = node
   const { main } = state.selection
-  const head = doc.lineAt(from),
-    close = node.getChildren('CodeMark')[1]
-  const info = node.getChild('CodeInfo')
-  const description = info ? page.text(info).trim() : ''
-  const language = description.split(/\s/, 1)[0]
-  const tail = close && doc.lineAt(close.from)
-  const html =
-    node.parent?.name === 'Document' &&
-    /^html-embed(?:[ \t]+table=(previous|[1-9]\d{0,5}))?$/i.exec(description)
-  const diagram = /^mermaid$/i.test(language) && head.from === from
-  const drawn = head.from === from && node.parent?.name === 'Document' && blockNames.get(description)
-  if (tail && (html || diagram || drawn)) {
+  const { head, close, tail, language, drawn, table } = readFence(doc, node)
+  if (tail && drawn) {
     const source = doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1))
-    const input = html ? tableInput(page.tree, from, html[1]) : undefined
-    const kind = drawn ? drawn : html ? 'interactive' : 'mermaid'
-    if (!page.render(head.from, to, kind, source, input)) return false
+    const input = drawn === 'interactive' ? tableInput(page.tree, from, table) : undefined
+    if (!page.render(head.from, to, drawn, source, input)) return false
   }
   // Only the delimiters are widgets. Never replace the code or change
   // its geometry as a pointer selection grows through the block.
@@ -116,7 +105,11 @@ const fencedCode: Draw = (page, node) => {
     end: tail ? tail.from - 1 : to,
     empty,
   }
-  if (tail) page.take(from, to, fence)
+  if (tail) {
+    page.take(from, to, fence)
+    // Room for the bar in codeTools.ts.
+    if (longCodeAt(state, head.from)) page.line(tail.from, 'folio-code-long')
+  }
   if (!main.empty || !page.active(from + 1, head.to)) {
     page.replace(from, head.to, new CodeHeader(language), false, undefined, { part: 'head', fence })
   }

@@ -55,10 +55,12 @@ import { __iconData as sliders } from 'lucide-react/icons/sliders-horizontal'
 import { __iconData as source } from 'lucide-react/icons/code-xml'
 import { __iconData as sparkles } from 'lucide-react/icons/sparkles'
 import { __iconData as codeBlock } from 'lucide-react/icons/square-code'
+import { __iconData as fold } from 'lucide-react/icons/arrows-to-axis-dashed-horizontal'
 import { __iconData as footnote } from 'lucide-react/icons/superscript'
 import { __iconData as table } from 'lucide-react/icons/table-2'
 import { __iconData as template } from 'lucide-react/icons/layout-template'
 import { __iconData as trash } from 'lucide-react/icons/trash'
+import { __iconData as unfold } from 'lucide-react/icons/arrows-from-axis-dashed-horizontal'
 import { __iconData as warning } from 'lucide-react/icons/triangle-exclamation-point'
 import { __iconData as type } from 'lucide-react/icons/type'
 import { __iconData as workflow } from 'lucide-react/icons/workflow'
@@ -104,6 +106,7 @@ export const icons = {
   filter,
   fit,
   fitAll,
+  fold,
   footnote,
   globe,
   hash,
@@ -138,6 +141,7 @@ export const icons = {
   template,
   trash,
   type,
+  unfold,
   warning,
   workflow,
   zoomIn,

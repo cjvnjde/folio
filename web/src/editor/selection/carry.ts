@@ -132,7 +132,9 @@ export function placer(view: EditorView, rows: () => Rows | null) {
   }
   function rest(y: number) {
     const line = view.lineBlockAtHeight(y - view.documentTop).from
-    const closed = shownSections(view.state).find(({ section, open }) => !open && section.line === line)
+    const closed = shownSections(view.state).find(
+      ({ section, open }) => !open && !section.code && section.line === line,
+    )
     if (resting === closed?.section.line) return
     stop()
     const own = rows()

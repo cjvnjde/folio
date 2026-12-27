@@ -57,6 +57,9 @@ const read = (state: EditorState): Page => ({
   sections: shownSections(state),
 })
 
+// What is below a collapsed heading goes with it.
+const isClosedHeading = ({ section, open }: Shown) => !open && !section.details && !section.code
+
 const same = (a?: SyntaxNode, b?: SyntaxNode) => a?.from === b?.from && a?.to === b?.to && a?.name === b?.name
 const rowOf = (doc: Text, pos: number) => doc.lineAt(pos).number
 const within = (inner: Rows, outer: Rows) => inner.first >= outer.first && inner.last <= outer.last
@@ -243,9 +246,8 @@ function rowsOf(page: Page, { from, to }: Span): Rows | null {
       if (first <= fold.last && last >= fold.first && !(first > fold.title && last < fold.tail)) grow(fold)
     for (const rows of joined) if (first <= rows.last && last >= rows.first) grow(rows)
     // So does what is hidden below a collapsed heading.
-    for (const { section, open } of sections)
-      if (!open && !section.details && holds({ first, last }, rowOf(doc, section.line)))
-        grow({ first, last: rowOf(doc, section.to) })
+    for (const { section } of sections.filter(isClosedHeading))
+      if (holds({ first, last }, rowOf(doc, section.line))) grow({ first, last: rowOf(doc, section.to) })
   }
   while (last > first && blank(doc, last)) last--
   return { first, last }
@@ -380,8 +382,8 @@ export function dropPlace(state: EditorState, rows: Rows, after: number, over: b
       else continue
       over = false
     }
-    for (const { section, open } of page.sections)
-      if (!open && !section.details && holds(extent(doc, { from: section.line, to: section.to - 1 }), after))
+    for (const { section } of page.sections.filter(isClosedHeading))
+      if (holds(extent(doc, { from: section.line, to: section.to - 1 }), after))
         after = rowOf(doc, section.to)
     if (after >= rows.first && after < rows.last) return null
     const above = boxesAt(page, after).filter((box) => !within(extent(doc, box), rows))
@@ -443,9 +445,9 @@ export function stepPlace(state: EditorState, rows: Rows, down: boolean): Place 
     if (fold) return inBoxes(page, fold.open ? (down ? fold.title : fold.end) : beyond(fold), [])
     const closed = folds.find((fold) => !fold.open && holds(fold, n))
     if (closed) return inBoxes(page, beyond(closed), [])
-    for (const { section, open } of page.sections) {
+    for (const { section } of page.sections.filter(isClosedHeading)) {
       const hidden = extent(doc, { from: section.line, to: section.to })
-      if (!open && !section.details && holds(hidden, n)) return inBoxes(page, beyond(hidden), [])
+      if (holds(hidden, n)) return inBoxes(page, beyond(hidden), [])
     }
     const joined = together(page).find((rows) => holds(rows, n))
     if (joined) return inBoxes(page, beyond(joined), [])

@@ -2,7 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState } from '@codemirror/state'
 import type { EditorView, KeyBinding } from '@codemirror/view'
 import { betweenBlocks, fenceAt } from '../typing/edges'
-import { collapsed } from '../folding/folds'
+import { collapsed, setOpen, shownSections } from '../folding/folds'
 import { galleryAt, stepPicture } from '../media/gallery'
 import type { Drawn } from './previewRanges'
 import { revealBlock } from '../text/reveal'
@@ -56,6 +56,25 @@ export function blockMotion(preview: (state: EditorState) => Preview): KeyBindin
     const { main } = view.state.selection
     const line = view.state.doc.lineAt(main.head)
     return view.moveToLineBoundary(main, down, true).head === (down ? line.to : line.from)
+  }
+
+  // Long code opens before the caret goes on to the lines of it that are hidden.
+  function openCode(view: EditorView, down: boolean) {
+    const { state } = view,
+      { doc } = state
+    let line = doc.lineAt(state.selection.main.head)
+    // Fences without a place for the caret can be between it and the end of the code.
+    if (!down)
+      do {
+        if (line.number === 1) return
+        line = doc.line(line.number - 1)
+      } while (fenceAt(state, line.from))
+    const code = shownSections(state).find(
+      ({ section: s, open }) => !open && s.code && line.to === (down ? s.head : s.to),
+    )
+    if (!code || !onLastRow(view, down)) return
+    const effects = setOpen.of({ line: code.section.line, open: true })
+    view.dispatch({ effects, userEvent: 'select', scrollIntoView: true })
   }
 
   // Leaves code for the place between it and a block that touches it.
@@ -112,6 +131,7 @@ export function blockMotion(preview: (state: EditorState) => Preview): KeyBindin
     const { ime, hidden } = preview(view.state)
     const { main } = selection
     if (ime || selection.ranges.length !== 1) return false
+    if (main.empty) openCode(view, down)
     if (!hidden) return main.empty && enter(view, down)
     const picture =
       !main.empty &&
@@ -124,9 +144,15 @@ export function blockMotion(preview: (state: EditorState) => Preview): KeyBindin
     )
   }
 
+  // CodeMirror then selects one more line.
+  function select(view: EditorView, down: boolean) {
+    if (!preview(view.state).ime) openCode(view, down)
+    return false
+  }
+
   return [
-    { key: 'ArrowDown', run: (view) => vertical(view, true) },
-    { key: 'ArrowUp', run: (view) => vertical(view, false) },
+    { key: 'ArrowDown', run: (view) => vertical(view, true), shift: (view) => select(view, true) },
+    { key: 'ArrowUp', run: (view) => vertical(view, false), shift: (view) => select(view, false) },
     { key: 'ArrowRight', run: (view) => step(view, true) },
     { key: 'ArrowLeft', run: (view) => step(view, false) },
   ]

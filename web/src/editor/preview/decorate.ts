@@ -55,9 +55,10 @@ function drawSections(page: PreviewRanges) {
   const { doc, region } = page
   let framed = 0
   for (const { section, open } of shownSections(page.state)) {
-    const { from, to, line, head, hide, details } = section
+    const { from, to, line, head, hide, details, code } = section
     if (from > region.to) break
-    if (to < region.from) continue
+    // The bar of long code is in codeTools.ts.
+    if (to < region.from || code) continue
     const button = new SectionToggle(open, !!details)
     const raw = !page.formatted && page.focused(from, to)
     if (!details || raw) page.widget(line, button, -1)
