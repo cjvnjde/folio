@@ -504,3 +504,172 @@ it('takes a color from the picture', async () => {
   await drag([10, 10], [100, 10])
   expect((await keep()).objects).toMatchObject([{ stroke: '#ef7a05' }])
 })
+
+const percent = () => document.querySelector('.picture-zoom')?.textContent ?? '100'
+/** Waits until the picture stands still, which is a little after the number is right. */
+async function zoomedTo(value: string) {
+  await vi.waitUntil(() => percent() === value, { timeout: 2000 })
+  await pause()
+}
+const hand = () => document.querySelector('.picture-hand')
+
+it('zooms with the usual keys, and draws where the pointer is', async () => {
+  const { key, drag, keep, press, button } = await open()
+  await key('l')
+  await key('+', { metaKey: true })
+  await zoomedTo('200')
+  // The middle half is in view: from 150 to 450, and from 100 to 300.
+  await drag([100, 100], [200, 100])
+  await key('ArrowRight')
+  await drag([100, 200], [200, 200])
+  await key('=')
+  await zoomedTo('300')
+  await key('-')
+  await zoomedTo('200')
+  await key('0', { ctrlKey: true })
+  await zoomedTo('100')
+  await drag([100, 300], [200, 300])
+  await press('Zoom and move')
+  expect(button('Zoom out').disabled).toBe(true)
+  // The zoom is no edit.
+  await press('Undo')
+  const { objects } = await keep()
+  expect(objects).toMatchObject([
+    {
+      path: [
+        ['M', 200, 150],
+        ['L', 250, 150],
+      ],
+    },
+    {
+      path: [
+        ['M', 230, 200],
+        ['L', 280, 200],
+      ],
+    },
+  ])
+})
+
+it('goes back to the tool from before the zoom, which stays as it is', async () => {
+  const { key, press, button, isOpen, drag, keep } = await open()
+  await key('r')
+  await key('z')
+  expect(hand()).not.toBeNull()
+  await press('Zoom in')
+  await zoomedTo('200')
+  await key('z')
+  expect(button('Rectangle').ariaPressed).toBe('true')
+  await key('z')
+  await key('Escape')
+  expect(isOpen()).toBe(true)
+  expect(hand()).toBeNull()
+  // The space bar is enough to move it.
+  await key(' ')
+  expect(hand()).not.toBeNull()
+  window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }))
+  await pause()
+  expect(hand()).toBeNull()
+  await drag([0, 0], [100, 100])
+  expect((await keep()).objects).toMatchObject([{ left: 150, top: 100, width: 50, height: 50 }])
+})
+
+it('shows all of the picture for the crop, and after it was turned', async () => {
+  const { key, press } = await open()
+  const width = () => document.querySelector<HTMLElement>('.picture-stage')!.style.width
+  await key('+')
+  await zoomedTo('200')
+  await key('c')
+  expect(percent()).toBe('100')
+  await key('+')
+  await key('p')
+  expect(percent()).toBe('200')
+  expect(width()).toBe('600px')
+  await key('c')
+  await press('Turn')
+  await key('p')
+  expect(percent()).toBe('100')
+})
+
+it('moves and zooms with two fingers, and forgets what the first one began', async () => {
+  const place = { left: 300, top: 100, width: 100, height: 100, originX: 'left', originY: 'top' }
+  const edits = {
+    objects: [{ type: 'Rect', ...place, stroke: '#2f7fe0', fill: '#2f7fe0' }],
+    layout: { turn: 0, mirror: false },
+  }
+  const { key, drag, keep, editor, button, press } = await open(undefined, { edits })
+  const canvas = document.querySelector('.upper-canvas')!
+  const touch = async (type: string, ...at: number[][]) => {
+    const touches = at.map(([clientX, clientY], identifier) => ({
+      identifier,
+      clientX,
+      clientY,
+      target: canvas,
+    }))
+    const changedTouches = touches.length
+      ? touches
+      : [{ identifier: 0, clientX: 0, clientY: 0, target: canvas }]
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    canvas.dispatchEvent(Object.assign(event, { touches, changedTouches }))
+    await pause()
+  }
+  for (const tool of ['p', 'l', 't']) {
+    await key(tool)
+    await touch('touchstart', [10, 10])
+    await touch('touchmove', [20, 20])
+    await touch('touchstart', [0, 0], [100, 0])
+    await touch('touchmove', [0, 0], [200, 0])
+    await touch('touchend', [0, 0])
+    await touch('touchmove', [50, 50])
+    await touch('touchend')
+    expect(percent()).toBe('200')
+    await key('0')
+    await zoomedTo('100')
+  }
+  expect(editor()!.querySelector('textarea')).toBeNull()
+  // One finger moves a mark, and a second one brings it back.
+  await key('v')
+  const move = async () => {
+    await touch('touchstart', [350, 150])
+    await touch('touchmove', [380, 180])
+  }
+  await move()
+  await touch('touchend')
+  expect(button('Undo').disabled).toBe(false)
+  await press('Undo')
+  await move()
+  await touch('touchstart', [380, 180], [480, 180])
+  await touch('touchend')
+  expect(button('Undo').disabled).toBe(true)
+  await key('l')
+  // Fabric.js waits for a while after a finger before it follows a mouse.
+  await new Promise((resolve) => setTimeout(resolve, 450))
+  await drag([10, 10], [100, 10])
+  expect((await keep()).objects).toMatchObject([{ left: 300, top: 100 }, { type: 'Path' }])
+})
+
+it('keeps the end of a text in view while someone types', async () => {
+  const { key, write, press, drag, keep } = await open()
+  await key('+')
+  await zoomedTo('200')
+  // The right side of what is in view is at 450. The text begins just before it.
+  await write('A label', 598, 200)
+  await press('Line')
+  await drag([600, 0], [500, 0])
+  const objects = (await keep()).objects as { left: number; path?: number[][] }[]
+  expect(objects[0].left).toBeLessThan(450)
+  expect(objects[1].path![0][1]).toBeGreaterThan(455)
+})
+
+it('leaves the wheel to the page until the picture is larger', async () => {
+  const { editor } = await open()
+  const wheel = (init: WheelEventInit) => {
+    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+    editor()!.querySelector('.upper-canvas')!.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(wheel({ deltaY: 50 })).toBe(false)
+  expect(wheel({ deltaY: -50, ctrlKey: true })).toBe(true)
+  await pause()
+  expect(Number(percent())).toBeGreaterThan(100)
+  expect(wheel({ deltaY: 50 })).toBe(true)
+})

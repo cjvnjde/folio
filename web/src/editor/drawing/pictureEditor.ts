@@ -3,7 +3,8 @@ import { repositionTooltips, EditorView, type ViewUpdate } from '@codemirror/vie
 import { createElement } from 'react'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
-import { whole, withRatio, type Box } from '../../ui/crop'
+import { sameBox, whole, withRatio, type Box, type Size } from '../../ui/crop'
+import { isStill, timing } from '../../ui/motion'
 import { shortcutLetter } from '../../ui/shortcuts'
 import { leaveText } from '../../ui/takeFocus'
 import { smallScreen } from '../../ui/useMediaQuery'
@@ -11,6 +12,7 @@ import { primeImage } from '../render/compile'
 import { editablePicture, imageTarget } from '../media/imageReference'
 import { resizeBlock, sizesFor } from '../render/layout'
 import { leaveView, showEditorTools } from '../render/openView'
+import { pointerDrag } from '../parts/pointerDrag'
 import { appBars, placeAtTop, placeBelow } from '../parts/toolbar'
 import { render, unmount } from '../parts/reactWidget'
 import { follow, maximum, type BlockSize } from '../parts/resize'
@@ -21,10 +23,22 @@ import { colors, isOwn, keepColor, lastColors } from './colors'
 import { renderPicture, sizes, unitOf, type Picture } from './drawing'
 import { DrawingBoard, untouched, type BoardState } from './drawingBoard'
 import { isUnedited, type Edits } from './drawingFile'
-import { pens, ratios, shapes, tools, type Mode, type Ratio } from './drawingTools'
-import { shownPart } from './pictureLayout'
-import { CropLayer, PictureTools } from './PictureTools'
+import { isForMarks, pens, ratios, shapes, tools, type Mode, type Ratio } from './drawingTools'
+import { shownPart, type Layout } from './pictureLayout'
+import { PictureLayers, PictureTools } from './PictureTools'
+import {
+  allOf,
+  between,
+  inside,
+  nextZoom,
+  reveal,
+  windowOf,
+  zoomAt,
+  type Frame,
+  type View,
+} from './pictureView'
 import { Pipette } from './pipette'
+import { followGestures, type Place } from './zoomGestures'
 import './pictureEditor.css'
 
 export interface EditorState extends BoardState {
@@ -46,6 +60,10 @@ export interface EditorState extends BoardState {
   ratio: Ratio
   /** The crop while it is dragged. */
   draft?: Box
+  /** How many times larger the picture is than with all of it in view. */
+  zoom: number
+  /** Whether the space bar is down, with which any tool moves the picture. */
+  holding: boolean
   message: string
   failed: boolean
 }
@@ -55,6 +73,14 @@ const least = { width: 280, height: 130 }
 /** Between the toolbar and what it is for. */
 const GAP = 8
 const isNarrow = () => matchMedia(smallScreen).matches
+/** How far an arrow key moves the picture. */
+const STEP = 60
+const arrows: Record<string, [number, number]> = {
+  ArrowLeft: [-STEP, 0],
+  ArrowRight: [STEP, 0],
+  ArrowUp: [0, -STEP],
+  ArrowDown: [0, STEP],
+}
 
 /**
  * A picture that is open for drawing and cropping: its place in the note or over the page, its
@@ -79,6 +105,16 @@ export class PictureEditor {
   private scale = 1
   /** The middle of the picture as it was then, from the left of the page. */
   private center = 0
+  /** The part of the picture that is in view, or nothing for all of it. */
+  private seen?: View
+  private frame: Frame = { part: whole({ width: 1, height: 1 }), scale: 1, room: { width: 1, height: 1 } }
+  /** Whether the frame is one over the page. */
+  private wide = false
+  /** Where it glides to, and the frame of the animation. */
+  private goal?: View
+  private gliding = 0
+  /** The tool that was in use before the zoom. */
+  private former: Mode = 'pen'
   /** How wide the note will show what is kept, while that is saved. */
   private kept?: number
   private phase: 'coming' | 'open' | 'saving' | 'closed' = 'coming'
@@ -111,6 +147,8 @@ export class PictureEditor {
       big: false,
       fits: false,
       ratio: 'Free',
+      zoom: 1,
+      holding: false,
       message: picture.lost
         ? 'The original of this picture is no longer in the vault. New edits go on top of the saved copy.'
         : '',
@@ -132,8 +170,12 @@ export class PictureEditor {
     element.addEventListener('contextmenu', (event) => event.preventDefault())
     // Whoever goes on with the picture has the color.
     stage.addEventListener('pointerdown', () => this.mix(false), { capture: true })
+    // The middle button moves the picture, whatever the tool.
+    stage.addEventListener('pointerdown', (event) => event.button === 1 && this.grab(event))
+    stage.addEventListener('mousedown', (event) => event.button === 1 && event.preventDefault())
     this.board = new DrawingBoard(host, element, picture, this.style, (state) => {
-      const { color } = this.state
+      const { color, layout } = this.state
+      if (!this.isSamePart(layout, state.layout)) this.stopZoom()
       // It brings the color of what is selected, which can then be changed a little.
       this.set(state)
       if (this.state.color !== color) this.board.use(this.style)
@@ -174,7 +216,7 @@ export class PictureEditor {
     this.span = { from, to }
     this.quote = view.state.sliceDoc(from, to)
     this.phase = 'open'
-    render(layer, createElement(CropLayer, { editor: this }))
+    render(layer, createElement(PictureLayers, { editor: this }))
     const slot = this.slot
     const image = slot?.querySelector('.fr-picture > img')?.getBoundingClientRect()
     const page = view.dom.getBoundingClientRect()
@@ -200,6 +242,10 @@ export class PictureEditor {
     signal.addEventListener('abort', () => resized.disconnect())
     // A page that goes away takes along what isn't saved.
     window.addEventListener('beforeunload', (event) => this.state.dirty && event.preventDefault(), { signal })
+    followGestures(this.element, { zoomBy: this.zoomBy, moveBy: this.moveBy, begin: this.beginPinch }, signal)
+    const letGo = () => this.state.holding && this.set({ holding: false })
+    window.addEventListener('keyup', (event) => event.key === ' ' && letGo(), { signal })
+    window.addEventListener('blur', letGo, { signal })
     this.showTools()
     this.board.use(this.style)
     this.focus()
@@ -227,19 +273,23 @@ export class PictureEditor {
 
   /** Gives the picture the size that there is room for. */
   private fit() {
-    const { board, element, stage, state, view } = this
+    const { board, element, state, view } = this
     if (!element.parentElement || this.phase === 'closed') return
-    const { width, height } = board.shown
+    const part = board.shown
+    const { width, height } = part
     const page = view.dom.getBoundingClientRect()
     let scale: number
+    let room: Size | undefined
     if (state.big) {
       const { top: bar, bottom } = appBars(view)
       // What the toolbar opens lies over the picture, which stays as it is.
       const top = bar + 2 + GAP + this.toolsHeight - (this.shelf?.offsetHeight ?? 0)
       element.style.padding = `${top}px 0 ${bottom}px`
-      const room = 2 * (isNarrow() ? 16 : 28)
+      const edge = 2 * (isNarrow() ? 16 : 28)
+      // A part of it can have the page up to the sides.
+      room = { width: page.width, height: Math.max(1, page.height - top - bottom) }
       // Small pictures may grow to twice their size.
-      scale = Math.min((page.width - room) / width, (page.height - top - bottom - room) / height, 2)
+      scale = Math.min((room.width - edge) / width, (room.height - edge) / height, 2)
     } else if (this.kept) {
       element.style.padding = ''
       scale = this.kept / width
@@ -252,9 +302,16 @@ export class PictureEditor {
       if (state.mode === 'crop') scale = Math.min(scale, this.room.height / height)
     }
     scale = Math.max(scale, 0.01)
-    board.resize(scale)
-    stage.style.width = Math.round(width * scale) + 'px'
-    stage.style.height = Math.round(height * scale) + 'px'
+    room ??= { width: width * scale, height: height * scale }
+    const { frame: before, seen, wide } = this
+    this.frame = { part, scale, room }
+    this.wide = state.big
+    // What is larger keeps its size while the page gets another one, such as for a keyboard.
+    if (seen && seen.zoom > 1 && wide && state.big && sameBox(part, before.part))
+      this.seen = { ...seen, zoom: (seen.zoom * before.scale) / scale }
+    const { caret } = board
+    if (caret && this.seen) this.seen = reveal(this.frame, this.inView, caret)
+    this.show()
   }
 
   private get tools() {
@@ -338,6 +395,104 @@ export class PictureEditor {
   }
   readonly focus = () => leaveText(this.element)
 
+  /* What is in view */
+
+  // The crop needs all sides of the picture. After it, the part from before is there again.
+  private get inView() {
+    const { frame, seen, state } = this
+    return seen && state.mode !== 'crop' ? inside(frame, seen) : allOf(frame.part)
+  }
+  private show() {
+    const { board, frame, inView, stage } = this
+    const part = windowOf(frame, inView)
+    const scale = frame.scale * inView.zoom
+    board.look(part, scale)
+    stage.style.width = Math.round(part.width * scale) + 'px'
+    stage.style.height = Math.round(part.height * scale) + 'px'
+    this.pipette?.refresh()
+    if (inView.zoom !== this.state.zoom) this.set({ zoom: inView.zoom })
+  }
+  private look(view: View) {
+    this.stopZoom()
+    this.seen = view
+    this.show()
+  }
+  /** From the next fit on, all of the picture is in view. */
+  private stopZoom() {
+    cancelAnimationFrame(this.gliding)
+    this.goal = this.seen = undefined
+  }
+  private glide(to: View) {
+    if (isStill()) return this.look(to)
+    const from = this.inView
+    cancelAnimationFrame(this.gliding)
+    this.goal = to
+    const start = performance.now()
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / timing.duration)
+      this.seen = t < 1 ? between(from, to, 1 - (1 - t) ** 3) : to
+      this.show()
+      if (t < 1) this.gliding = requestAnimationFrame(step)
+      else this.goal = undefined
+    }
+    this.gliding = requestAnimationFrame(step)
+  }
+  private get canZoom() {
+    return this.phase === 'open' && this.state.mode !== 'crop'
+  }
+  /** A place on the page, from the middle of the picture. */
+  private fromMiddle({ clientX, clientY }: Place) {
+    const { left, top, width, height } = this.stage.getBoundingClientRect()
+    return { x: clientX - left - width / 2, y: clientY - top - height / 2 }
+  }
+  private readonly zoomBy = (factor: number, at: Place) => {
+    if (!this.canZoom) return false
+    const { frame, inView } = this
+    this.look(zoomAt(frame, inView, inView.zoom * factor, this.fromMiddle(at)))
+    return true
+  }
+  private readonly moveBy = (x: number, y: number) => {
+    const { frame, inView } = this
+    if (!this.canZoom || inView.zoom === 1) return false
+    const scale = frame.scale * inView.zoom
+    this.look(inside(frame, { ...inView, x: inView.x + x / scale, y: inView.y + y / scale }))
+    return true
+  }
+  private readonly beginPinch = () => {
+    if (!this.canZoom) return false
+    this.board.stop()
+    return true
+  }
+  /** Makes the picture larger or smaller by one step, around a place or the middle. */
+  readonly zoomStep = (larger: boolean, at?: Place) => {
+    if (!this.canZoom) return
+    const from = this.goal ?? this.inView
+    this.glide(zoomAt(this.frame, from, nextZoom(from.zoom, larger), at && this.fromMiddle(at)))
+  }
+  readonly showAll = () => this.canZoom && this.glide(allOf(this.frame.part))
+
+  /** Moves the picture with the pointer. With the tool for that, a click zooms in. */
+  readonly grab = (event: PointerEvent) => {
+    if (event.button > 1 || !event.isPrimary || !this.canZoom) return
+    event.preventDefault()
+    const clicks = event.button === 0 && !this.state.holding
+    const from = this.inView
+    const scale = this.frame.scale * from.zoom
+    let moves = false
+    const { stage } = this
+    stage.style.cursor = 'grabbing'
+    pointerDrag(stage, event, {
+      move: (x, y) => {
+        moves ||= Math.hypot(x, y) > 3
+        if (moves) this.look(inside(this.frame, { ...from, x: from.x - x / scale, y: from.y - y / scale }))
+      },
+      end: (done) => {
+        stage.style.cursor = ''
+        if (done && !moves && clicks) this.zoomStep(!event.altKey, event)
+      },
+    })
+  }
+
   /* The tools */
 
   private get style() {
@@ -346,9 +501,13 @@ export class PictureEditor {
   }
   /** Takes another tool. The crop applies as soon as it isn't the one for that. */
   readonly choose = (mode: Mode) => {
+    const { mode: current } = this.state
+    // The zoom is only for a moment. Its key and its button also lead back.
+    if (mode === 'zoom' && current === 'zoom') mode = this.former
+    else if (mode === 'zoom') this.former = current
     this.board.endText()
     this.pick(false)
-    if (mode === 'crop') this.mix(false)
+    if (!isForMarks(mode)) this.mix(false)
     this.set({
       mode,
       ...(pens.some((tool) => tool.mode === mode) && { pen: mode }),
@@ -415,6 +574,11 @@ export class PictureEditor {
     if (!this.board.goOn()) this.focus()
   }
 
+  // Whether both show the same part of the picture in the same way.
+  private isSamePart(a: Layout, b: Layout) {
+    const { size } = this.picture
+    return a.turn === b.turn && a.mirror === b.mirror && sameBox(shownPart(size, a), shownPart(size, b))
+  }
   /** Width to height of the crop, or nothing if it is free. */
   get ratio() {
     const ratio = ratios[this.state.ratio]
@@ -438,24 +602,37 @@ export class PictureEditor {
 
   /** Handles a key. The toolbar has the same ones. */
   press(event: Pick<KeyboardEvent, keyof KeyboardEvent>) {
-    if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
     const { board } = this
-    const { mode, mixing, picking } = this.state
+    const { mode, mixing, picking, zoom } = this.state
     const mod = event.metaKey || event.ctrlKey
     const key = shortcutLetter(event)
     const plain = !mod && !event.altKey
+    const isText = event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
+    const larger = key === '+' || key === '='
+    if ((mod || (plain && !isText)) && (larger || key === '-' || key === '_' || key === '0')) {
+      // The page itself would zoom with Ctrl or ⌘.
+      if (key === '0') this.showAll()
+      else this.zoomStep(larger)
+      event.preventDefault()
+      return event.stopPropagation()
+    }
+    if (isText) return
+    const isButton = event.target instanceof HTMLButtonElement
     const tool = plain && tools.find((one) => one.key.toLowerCase() === key)
     // Space and Enter press the button that has the focus.
-    if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) this.leave()
+    if (event.key === 'Enter' && !isButton) this.leave()
+    else if (event.key === ' ' && !isButton && this.canZoom) this.set({ holding: true })
     else if (event.key === 'Escape') {
       if (picking) this.pick(false)
       else if (mixing) this.mix(false)
+      else if (mode === 'zoom') this.choose('zoom')
       else if (!board.deselect()) this.leave()
     } else if (mod && key === 'z') void (event.shiftKey ? board.redo() : board.undo())
     else if (mod && key === 'y') void board.redo()
     else if (event.key === 'Backspace' || event.key === 'Delete') board.remove()
     else if (tool) this.choose(tool.mode)
-    else if (plain && key === 'i' && mode !== 'crop') this.pick()
+    else if (plain && key === 'i' && isForMarks(mode)) this.pick()
+    else if (plain && zoom > 1 && arrows[event.key]) this.moveBy(...arrows[event.key])
     else return
     event.preventDefault()
     event.stopPropagation()
@@ -504,6 +681,7 @@ export class PictureEditor {
     element.inert = true
     // What is kept shows from now on, in the note if it has a place there.
     if (!this.gone) this.kept = this.widthInNote(edits)
+    this.stopZoom()
     this.set({ mode: 'select', big: big && !fits })
     board.use(this.style)
     if (!this.gone) this.put()
@@ -634,6 +812,7 @@ export class PictureEditor {
     const { element, layer, picture } = this
     if (this.phase === 'closed') return
     this.phase = 'closed'
+    this.stopZoom()
     this.closing.abort()
     this.closed(this)
     this.board.destroy()

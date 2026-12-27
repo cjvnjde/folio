@@ -1,5 +1,14 @@
-import { ActiveSelection, Canvas, IText, PencilBrush, Point, util, type FabricObject } from 'fabric'
-import { sameBox, whole, type Box, type Point as Position, type Size } from '../../ui/crop'
+import {
+  ActiveSelection,
+  Canvas,
+  IText,
+  PencilBrush,
+  Point,
+  util,
+  type FabricObject,
+  type TMat2D,
+} from 'fabric'
+import { whole, type Box, type Point as Position, type Size } from '../../ui/crop'
 import {
   arrow,
   backdrop,
@@ -77,15 +86,14 @@ export class DrawingBoard {
   private stack: string[] = []
   private index = 0
   private layout: Layout
-  // What is on the canvas, and how large.
-  private part: Box
-  private scale = 1
   private restoring = false
   private disposed = false
   /** Done once the marks are on the picture. */
   readonly ready: Promise<void>
   // The shape that follows the pointer.
   private draft?: { kind: Shape; start: Position; end: Position; object: FabricObject }
+  // Where a text begins once the pointer is up.
+  private begun?: Position
   // Set during a click that only ends the typing. It does not start another text.
   private finishing = false
 
@@ -107,7 +115,6 @@ export class DrawingBoard {
     canvas.selectionColor = rgba('#7aa7e0', 0.15)
     canvas.selectionBorderColor = accentOf(editor)
     this.layout = picture.edits.layout
-    this.part = shownPart(picture.size, this.layout)
     canvas.backgroundImage = backdrop(picture, this.layout)
     canvas.freeDrawingBrush = new PencilBrush(canvas)
     this.ready = this.load(picture.edits)
@@ -121,6 +128,9 @@ export class DrawingBoard {
       this.record()
     })
     canvas.on('object:modified', () => this.record())
+    // The caret can have left what is in view.
+    canvas.on('text:changed', () => this.report())
+    canvas.on('text:selection:changed', () => this.report())
     canvas.on('text:editing:exited', ({ target }) => {
       if (this.restoring) return
       if (!target.text.trim()) canvas.remove(target)
@@ -151,7 +161,7 @@ export class DrawingBoard {
     canvas.selection = mode === 'select'
     canvas.defaultCursor = mode === 'select' ? 'default' : mode === 'text' ? 'text' : 'crosshair'
     canvas.getObjects().forEach((object) => this.interactive(object))
-    if (mode !== 'select' && mode !== 'text') canvas.discardActiveObject()
+    if (mode !== 'select' && mode !== 'text' && mode !== 'zoom') canvas.discardActiveObject()
     canvas.requestRenderAll()
     const brush = canvas.freeDrawingBrush!
     brush.color = mode === 'marker' ? rgba(color, highlighter.opacity) : color
@@ -162,22 +172,22 @@ export class DrawingBoard {
   get area(): Size {
     return turnedSize(this.picture.size, this.layout)
   }
-  /** What is on the canvas: all of the picture while it is cropped, and else what is kept. */
+  /** All that there is to see: the whole picture while it is cropped, and else what is kept. */
   get shown(): Box {
     return this.style.mode === 'crop' ? whole(this.area) : shownPart(this.picture.size, this.layout)
   }
-  /** Shows that part, with so many pixels of the page for each one of the picture. */
-  resize(scale: number) {
-    const { canvas, shown } = this
-    if (scale === this.scale && sameBox(shown, this.part) && canvas.getZoom() === scale) return
-    this.scale = scale
-    this.part = shown
-    canvas.setDimensions({
-      width: Math.round(shown.width * scale),
-      height: Math.round(shown.height * scale),
-    })
-    canvas.setViewportTransform([scale, 0, 0, scale, -shown.x * scale, -shown.y * scale])
-    canvas.requestRenderAll()
+  /** Shows a part of the picture, with so many pixels of the page for each one of it. */
+  look({ x, y, width, height }: Box, scale: number) {
+    const { canvas } = this
+    const size = { width: Math.round(width * scale), height: Math.round(height * scale) }
+    const place: TMat2D = [scale, 0, 0, scale, -x * scale, -y * scale]
+    const fits = size.width === canvas.width && size.height === canvas.height
+    if (fits && place.every((value, index) => value === canvas.viewportTransform[index])) return
+    if (!fits) canvas.setDimensions(size)
+    canvas.setViewportTransform(place)
+    // A canvas is empty after it got another size, which nobody should see.
+    if (fits) canvas.requestRenderAll()
+    else canvas.renderAll()
   }
 
   /** Keeps another part of the picture, or saves it in another width. */
@@ -237,6 +247,21 @@ export class DrawingBoard {
   private get typing() {
     const active = this.canvas.getActiveObject()
     return active instanceof IText && active.isEditing ? active : undefined
+  }
+  /** Where someone types in the picture. */
+  get caret(): Box | undefined {
+    const { typing } = this
+    if (!typing) return
+    const at = typing.selectionStart
+    const { left, top, height } = typing.getCursorRenderingData(at, typing._getCursorBoundaries(at, true))
+    const ends = [new Point(left, top), new Point(left, top + height)]
+    const [a, b] = ends.map((end) => end.transform(typing.calcTransformMatrix()))
+    return {
+      x: Math.min(a.x, b.x),
+      y: Math.min(a.y, b.y),
+      width: Math.abs(a.x - b.x),
+      height: Math.abs(a.y - b.y),
+    }
   }
   /** Ends the typing in a text, and tells whether there was any. */
   endText() {
@@ -406,7 +431,7 @@ export class DrawingBoard {
   }
 
   private clamp({ x, y }: Position): Position {
-    const { part } = this
+    const part = this.shown
     return {
       x: Math.max(part.x, Math.min(part.x + part.width, x)),
       y: Math.max(part.y, Math.min(part.y + part.height, y)),
@@ -416,12 +441,7 @@ export class DrawingBoard {
     const { canvas, finishing } = this
     const { mode, color, width } = this.style
     if (mode === 'text') {
-      if (target instanceof IText || finishing) return
-      const text = label('', at, color, width)
-      this.prepare(text)
-      canvas.add(text)
-      canvas.setActiveObject(text)
-      text.enterEditing()
+      if (!(target instanceof IText) && !finishing) this.begun = at
     } else if (isShape(mode)) {
       this.draft = { kind: mode, start: at, end: at, object: shape(mode, at, at, color, width) }
       canvas.add(this.draft.object)
@@ -445,8 +465,20 @@ export class DrawingBoard {
     canvas.requestRenderAll()
   }
   private release(target?: FabricObject) {
-    const { canvas, draft } = this
-    if (this.style.mode === 'text' && target instanceof IText && !target.isEditing && !this.finishing) {
+    const { canvas, draft, begun } = this
+    this.begun = undefined
+    if (begun) {
+      const text = label('', begun, this.style.color, this.style.width)
+      this.prepare(text)
+      canvas.add(text)
+      canvas.setActiveObject(text)
+      text.enterEditing()
+    } else if (
+      this.style.mode === 'text' &&
+      target instanceof IText &&
+      !target.isEditing &&
+      !this.finishing
+    ) {
       target.enterEditing()
       target.selectAll()
     }
@@ -459,5 +491,30 @@ export class DrawingBoard {
     }
     this.prepare(object)
     this.record()
+  }
+
+  /** Gives up what the pointer has begun, such as a line or a move, because it is not meant. */
+  stop() {
+    const { canvas, draft } = this
+    this.begun = undefined
+    this.draft = undefined
+    this.finishing = true
+    if (draft) canvas.remove(draft.object)
+    // Fabric.js has no way to end these without keeping them.
+    const inside = canvas as unknown as { _isCurrentlyDrawing: boolean; _groupSelector: unknown }
+    inside._isCurrentlyDrawing = false
+    inside._groupSelector = null
+    canvas.freeDrawingBrush = new PencilBrush(canvas)
+    this.use(this.style)
+    const move = canvas._currentTransform
+    canvas._currentTransform = null
+    if (move) {
+      // The origin is the one of the move, not of the mark.
+      const { originX: _x, originY: _y, ...before } = move.original
+      move.target.set(before)
+      move.target.setCoords()
+    }
+    canvas.clearContext(canvas.contextTop)
+    canvas.requestRenderAll()
   }
 }

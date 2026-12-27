@@ -45,6 +45,7 @@
   display: grid;
   place-items: center;
   background: var(--bg);
+  touch-action: none;
 }
 .is-big > .picture-stage {
   outline: none;
@@ -52,7 +53,7 @@
 
 /* Its toolbar. What it shares with other toolbars is in toolbar.css. */
 .folio-editor .cm-editor .cm-tooltip.is-picture {
-  width: min(476px, 100vw - 16px);
+  width: min(500px, 100vw - 16px);
 }
 .is-picture button[aria-pressed='true'] {
   color: var(--accent);
@@ -210,6 +211,33 @@
   flex: none;
   width: 86px;
   margin-inline: 4px 8px;
+}
+/* How much larger the picture is, on the button for that and beside its steps. */
+.picture-zoom {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.picture-percent {
+  width: 56px;
+  text-align: center;
+  white-space: nowrap;
+}
+.picture-zoom,
+.picture-percent {
+  font-variant-numeric: tabular-nums;
+}
+/* Moves the picture with any tool, so it is above the pipette too. */
+.picture-hand {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  cursor: zoom-in;
+  touch-action: none;
+}
+.picture-hand.is-moving {
+  cursor: grab;
 }
 /* It takes a color from the picture, with a glass that shows the pixels around the pointer. */
 .picture-pipette {

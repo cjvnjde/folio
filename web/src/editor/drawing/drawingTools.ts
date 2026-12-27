@@ -8,11 +8,12 @@ import {
   Slash,
   Square,
   Type,
+  ZoomIn,
   type LucideIcon,
 } from 'lucide-react'
 
 export type Shape = 'line' | 'arrow' | 'rect' | 'ellipse'
-export type Mode = 'select' | 'pen' | 'marker' | Shape | 'text' | 'crop'
+export type Mode = 'select' | 'pen' | 'marker' | Shape | 'text' | 'crop' | 'zoom'
 export interface Tool {
   mode: Mode
   label: string
@@ -39,7 +40,10 @@ export const shapes: Tool[] = [
 ]
 export const text: Tool = { mode: 'text', label: 'Text', key: 'T', icon: Type }
 export const crop: Tool = { mode: 'crop', label: 'Crop and turn', key: 'C', icon: Crop }
-export const tools = [select, ...pens, ...shapes, text, crop]
+export const zoom: Tool = { mode: 'zoom', label: 'Zoom and move', key: 'Z', icon: ZoomIn }
+export const tools = [select, ...pens, ...shapes, text, crop, zoom]
+/** Whether the tool draws, writes or changes marks. The others have a row of their own. */
+export const isForMarks = (mode: Mode) => mode !== 'crop' && mode !== 'zoom'
 export const isShape = (mode: Mode): mode is Shape => shapes.some((tool) => tool.mode === mode)
 
 /** The shapes that a crop can keep, as width to height. A high one has them the other way round. */

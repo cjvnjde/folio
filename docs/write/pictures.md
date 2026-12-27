@@ -62,9 +62,18 @@ Choose the pen on a PNG, JPEG or WebP picture. It opens where it is, with a tool
 
 - **Draw:** add lines, arrows, boxes, text or strokes of a pen or a highlighter. **Select** moves and changes them later.
 - **Colors:** the last circle is for any other color. Mix it, type its code, or choose the pipette (<kbd>I</kbd>) and press a place in the picture. The last six stay there on this device, together with those that are already on the picture.
+- **Zoom:** choose **Zoom and move** (<kbd>Z</kbd>) to draw on a small part. A click makes it larger, and dragging moves the picture. The part stays while you use the other tools, and the saved picture is not affected.
 - **Crop and turn:** drag the frame, choose a shape such as **1 : 1**, turn or mirror the picture, or type how many pixels wide it should be.
 - **More room:** choose **Expand picture**. A small picture, one in a gallery, and any on a phone opens large at once.
 - **Finish:** click outside, press <kbd>Enter</kbd> or <kbd>Escape</kbd>, or choose the check mark to keep the changes. Only the cross drops them.
+
+These also zoom and move while you draw:
+
+| To | Use |
+| --- | --- |
+| Zoom in or out | <kbd>+</kbd> or <kbd>-</kbd>, also with <kbd>Ctrl/⌘</kbd>. Pinch, or hold <kbd>Ctrl/⌘</kbd> and turn the wheel, to zoom where you point |
+| Show the whole picture | <kbd>0</kbd>, also with <kbd>Ctrl/⌘</kbd> |
+| Move the picture | Hold <kbd>Space</kbd> and drag, scroll, use the arrow keys, or move two fingers |
 
 <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes single steps while the picture is open, and all of them at once after that.
 
