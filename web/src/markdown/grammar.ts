@@ -14,6 +14,7 @@ import { tagAt } from './tags'
 // lines so incomplete input can't swallow the rest of the note.
 const inputs = new WeakMap<PartialParse, Input>()
 const frameStart = /^ {0,3}(?:(`{1,2})[ \t]*)?<iframe(?=\s|$)/i
+const footnoteStart = /^\[\^[^\s[\]]+\]:/
 const codeDelimiter = /^ {0,3}(`{1,2})[ \t]*$/
 
 function frameEnd(input: Input, from: number, ticks: string) {
@@ -69,6 +70,17 @@ const extra: MarkdownConfig = {
     { name: 'HighlightMark', style: tags.processingInstruction },
   ],
   parseBlock: [
+    {
+      // The text of a footnote is a paragraph. If it is one word or link, the parser would
+      // take it for the address of a reference link.
+      name: 'FolioFootnote',
+      after: 'LinkReference',
+      leaf(_, leaf) {
+        if (footnoteStart.test(leaf.content)) leaf.parsers.pop()
+        return null
+      },
+      endLeaf: (_, line) => footnoteStart.test(line.text.slice(line.pos)),
+    },
     {
       // "2." below a bullet starts a numbered list. The parser would take the line for more
       // text of the bullet, because in the middle of a paragraph only "1." starts one.

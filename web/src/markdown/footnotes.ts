@@ -4,8 +4,7 @@ import { enclosing, isRaw } from './nodes'
 
 // A footnote has a marker in the text, such as "[^1]", and its own text on a line that
 // starts with "[^1]:". Further lines of that text are indented. The grammar reads the
-// markers, but it takes the text for a paragraph, or for the address of a link when it
-// is one word.
+// markers, but it takes the text for a paragraph.
 
 /** The text of a footnote. */
 export interface Footnote {
@@ -34,8 +33,7 @@ const sameLabel = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 // The paragraph or the like that starts at a position, and what holds it.
 function paragraph(tree: Tree, pos: number) {
-  const names = /^(?:Paragraph|LinkReference)$/
-  const parent = enclosing(tree.resolveInner(pos, 1), (name) => names.test(name))?.parent
+  const parent = enclosing(tree.resolveInner(pos, 1), (name) => name === 'Paragraph')?.parent
   return parent ? `${parent.name} ${parent.from}` : null
 }
 

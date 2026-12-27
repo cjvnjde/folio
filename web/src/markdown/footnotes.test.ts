@@ -34,6 +34,7 @@ describe('the text of a footnote', () => {
     expect(ends('[^1]: a b\n\nAfter')).toEqual(['[^1]: a b'])
     expect(ends('[^1]: a b\n# After')).toEqual(['[^1]: a b'])
     expect(ends('[^1]: a\n[^2]: b')).toEqual(['[^1]: a', '[^1]: a\n[^2]: b'])
+    expect(ends('- Text\n[^1]: a b')).toEqual(['- Text\n[^1]: a b'])
   })
 })
 

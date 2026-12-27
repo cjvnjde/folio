@@ -242,5 +242,12 @@
     "text": "<u>[[Old]]</u> <mark>[b](Old.md)</mark> <img src=\"Old.md\"> <a href=\"Old.md\">c</a>",
     "tags": {},
     "links": [3, 21]
+  },
+  {
+    "text": "A[^1] b[^2] c[^3]\n\n[^1]: [[Old]]\n[^2]: #word\n[^3]: [a](Old.md)\n[x]: Old.md\n",
+    "tags": {
+      "word": 39
+    },
+    "links": [25, 51]
   }
 ]

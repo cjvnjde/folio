@@ -61,4 +61,8 @@ describe('a link', () => {
     expect(target('[www.a.org][1].\n\n[1]: b.md\n')).toEqual(['b.md'])
     expect(target('[www.a.org].')).toEqual(['https://www.a.org'])
   })
+  it('can be all of the text of a footnote', () => {
+    expect(target('A[^1]\n\n[^1]: [Paper](a.md)\n[^2]: [[Note]]\n')).toEqual(['a.md', 'Note'])
+    expect(target('A[^1]\n\n[^1]: https://a.org\n')).toEqual(['https://a.org'])
+  })
 })

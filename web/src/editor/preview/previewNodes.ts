@@ -293,16 +293,7 @@ const blank: Draw = (page, node) => {
   return false
 }
 
-const linkReference: Draw = (page, node) => {
-  const { from, to } = node
-  const label = node.getChild('LinkLabel'),
-    url = node.getChild('URL')
-  // The text of a footnote that is one word.
-  if (label && page.doc.sliceString(from, from + 2) === '[^') {
-    footnoteLabel(page, label)
-    if (url && /^(?:https?:\/\/|www\.)/i.test(page.text(url))) webLink(page, url.from, url.to)
-    return false
-  }
+const linkReference: Draw = (page, { from, to }) => {
   page.lines(from, to, 'folio-reference')
   return false
 }
