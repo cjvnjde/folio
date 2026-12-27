@@ -21,6 +21,7 @@ In Live Preview, [Markdown](#markdown-that-folio-knows) becomes formatting as so
 - **In a sentence**, with the last mark: `` `code` `` or `**bold**`. A first mark that you add later counts too.
 - **At the start of a line**, with the space: `# `, `- `, `1. `, `[] ` for a task or `> `.
 - **For a block of code**, with the third backtick: ```` ``` ````. Write a language, such as `python`, and press <kbd>Enter</kbd> to choose it.
+- **For a line across the note**, with the third dash: `---`.
 - **For arrows and signs**, with a space before and after: `->` `<-` `=>` `<=` `>=` `!=` `~=` `+-` become → ← ⇒ ≤ ≥ ≠ ≈ ±.
 
 **To keep the characters**, press <kbd>Backspace</kbd> right after they change, or undo. They come back and stay as they are. You can also type a backslash in front of them, such as `` \` ``. Either way, the file has a backslash there, as is usual in Markdown, and Live Preview hides it. To format the text after all, delete one of the marks and type it again.
