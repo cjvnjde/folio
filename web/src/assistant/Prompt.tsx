@@ -45,6 +45,7 @@ import {
   passageLimit,
   passageMentions,
   serverLimit,
+  startedName,
 } from './context'
 import type { PromptDraft } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
@@ -165,9 +166,9 @@ export function Prompt({
     }
     if (!changed && picker.picker?.source !== 'mention') return
     const { empty, to } = state.selection.main
-    const file = empty && value.includes('@') && /(?:^|[\s([{"'“])@([^\n@]*)$/u.exec(value.slice(0, to))
-    if (file && !codeAt(syntaxTree(state), to))
-      picker.show({ kind: 'files', query: file[1], from: to - file[1].length - 1, to, source: 'mention' })
+    const query = empty ? startedName(value.slice(0, to)) : undefined
+    if (query !== undefined && !codeAt(syntaxTree(state), to))
+      picker.show({ kind: 'files', query, from: to - query.length - 1, to, source: 'mention' })
     else picker.close()
     if (changed) patch({ text: value })
   }

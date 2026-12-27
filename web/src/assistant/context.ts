@@ -64,6 +64,13 @@ export function codeAt(tree: Tree, pos: number) {
   }
 }
 
+// What can be before the "@" of a name: a space, a dash, or a quote or bracket of any language.
+const opening = String.raw`(?:^|[\s"'–—\p{Ps}\p{Pi}\p{Pf}])`
+const unfinished = new RegExp(`${opening}@([^\\n@]*)$`, 'u')
+
+/** What is written after an "@" at the end of a text, which can become a name. */
+export const startedName = (text: string) => (text.includes('@') ? unfinished.exec(text)?.[1] : undefined)
+
 export function mentions(text: string, { files, servers: named, longest }: ContextFiles) {
   const ranges: { from: number; to: number; entry: Entry }[] = []
   const servers: { from: number; to: number; server: ServerInfo }[] = []
@@ -71,7 +78,7 @@ export function mentions(text: string, { files, servers: named, longest }: Conte
   // Examples in Markdown code are not requests to share matching vault files.
   const tree = longest && text.includes('@') ? parser.parse(text) : null
   // Match the longest complete vault path, not just the first word or extension.
-  const start = /(?:^|[\s([{"'“])(?:[*~]+|<u>)?@/gu
+  const start = new RegExp(`${opening}(?:[*~]+|<u>)?@`, 'gu')
   while (start.exec(text)) {
     const from = start.lastIndex - 1
     if (tree && codeAt(tree, from + 1)) continue
@@ -84,7 +91,7 @@ export function mentions(text: string, { files, servers: named, longest }: Conte
       const next = text[end]
       if (
         next &&
-        !/[\s,;:!?)}\]"'”*~]/u.test(next) &&
+        !/[\s,;:!?"'*~–—…、。，；：！？\p{Pe}\p{Pi}\p{Pf}]/u.test(next) &&
         !(next === '.' && !/\w/.test(text[end + 1] ?? '')) &&
         !text.startsWith('</u>', end)
       )

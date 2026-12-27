@@ -13,6 +13,7 @@ import {
   mentions,
   passageMentions,
   showPassage,
+  startedName,
 } from './context'
 
 function file(path: string, kind: Entry['kind'] = 'asset'): Entry {
@@ -49,6 +50,20 @@ it('keeps formatted context but never attaches files from code examples', () => 
   const index = contextFiles([file('Plan.md', 'note'), file('private.txt')], 'current')
   const text = '**@Plan.md** and `example @private.txt `\n```ts\n@private.txt\n```'
   expect([...mentions(text, index).ids]).toEqual(['Plan.md'])
+})
+
+it('knows a file also beside the quotes, dashes and marks of other languages', () => {
+  const index = contextFiles([file('Plan.md', 'note'), file('Plan.md — old.md', 'note')], 'current')
+  const named = (text: string) => mentions(text, index).ranges.map(({ entry }) => entry.path)
+  for (const after of ['’s dates', '…', '—now', '–x', '»', '“', '。', '、', '）', '」'])
+    expect([after, named(`@Plan.md${after}`)]).toEqual([after, ['Plan.md']])
+  for (const before of ['„', '«', '»', '‘', '”', '—', '（', '「']) {
+    expect([before, named(`Read ${before}@Plan.md`)]).toEqual([before, ['Plan.md']])
+    expect([before, startedName(`Read ${before}@Pl`)]).toEqual([before, 'Pl'])
+  }
+  expect(named('@Plan.md — old.md…')).toEqual(['Plan.md — old.md'])
+  expect(named('packages/@Plan.md and me@Plan.md')).toEqual([])
+  expect(startedName('me@Pl')).toBeUndefined()
 })
 
 it('does not send files for emails, partially edited paths, or unavailable entries', () => {
