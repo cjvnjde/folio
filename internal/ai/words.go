@@ -124,19 +124,20 @@ func wordsAfter(before, after, said string) string {
 	said = strings.TrimSpace(said)
 	line := before[strings.LastIndexByte(before, '\n')+1:]
 	written := strings.TrimRightFunc(line, unicode.IsSpace)
-	words, repeats := withoutStart(written, said)
+	words, repeats := withoutStart(written, said, written != line)
 	if written != line {
 		words = strings.TrimLeftFunc(words, unicode.IsSpace)
-	} else if last, _ := utf8.DecodeLastRuneInString(written); !repeats && last != '(' {
-		if unicode.IsLetter(last) || unicode.IsDigit(last) {
+	} else if !repeats && !opens(written) {
+		if last, _ := utf8.DecodeLastRuneInString(written); unicode.IsLetter(last) || unicode.IsDigit(last) {
 			// Nobody knows whether this ends the last word or starts the next one.
 			return ""
 		}
 		words = " " + words
 	}
 	if len(words) > maxWords {
-		words = words[:maxWords]
-		words = words[:max(strings.LastIndexFunc(words, unicode.IsSpace), 0)]
+		words = words[:max(strings.LastIndexFunc(words[:maxWords], func(r rune) bool {
+			return unicode.IsSpace(r) || unspaced(r)
+		}), 0)]
 	}
 	words = strings.TrimRightFunc(words, unicode.IsSpace)
 	if strings.HasPrefix(strings.TrimSpace(after), strings.TrimSpace(words)) {
@@ -146,15 +147,35 @@ func wordsAfter(before, after, said string) string {
 }
 
 // withoutStart takes the end of the line off an answer that repeats it: the last word,
-// as asked for, or more.
-func withoutStart(line, said string) (string, bool) {
+// as asked for, or more. When that word is complete, the start of a longer one is no
+// repeat: after "to the " comes "theater".
+func withoutStart(line, said string, complete bool) (string, bool) {
 	start := true
 	for i, r := range line {
-		if n := len(line) - i; start && len(said) >= n && strings.EqualFold(said[:n], line[i:]) {
+		if n := len(line) - i; start && len(said) >= n && strings.EqualFold(said[:n], line[i:]) && !(complete && goesOn(said[n:])) {
 			return said[n:], true
 		}
-		// Some languages have no spaces between words.
-		start = unicode.IsSpace(r) || unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai)
+		start = unicode.IsSpace(r) || unspaced(r)
 	}
 	return said, false
+}
+
+// goesOn tells whether a text starts in the middle of a word.
+func goesOn(text string) bool {
+	r, _ := utf8.DecodeRuneInString(text)
+	return (unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r)) && !unspaced(r)
+}
+
+// unspaced tells whether a character is of a language without spaces between words.
+func unspaced(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai)
+}
+
+// opens tells whether a line ends with a bracket or quote that the next word follows
+// without a space.
+func opens(line string) bool {
+	last, size := utf8.DecodeLastRuneInString(line)
+	// „These“ and »these« end with a sign that starts others.
+	return unicode.Is(unicode.Ps, last) ||
+		unicode.Is(unicode.Pi, last) && !strings.ContainsAny(line[:len(line)-size], "„‚»›")
 }
