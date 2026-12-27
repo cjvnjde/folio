@@ -43,7 +43,7 @@ export function placed(entries: Entry[], path: string) {
 }
 
 /** A path that nothing has yet, also in another form of its accents. */
-export function availableName(entries: Entry[], folder: string, name: string) {
+export function availableName(entries: Pick<Entry, 'path' | 'deleted'>[], folder: string, name: string) {
   const path = folder ? `${folder}/${name}` : name
   const taken = new Set(entries.filter((e) => !e.deleted).map((e) => oneForm(e.path)))
   if (!taken.has(oneForm(path))) return path

@@ -6,7 +6,7 @@ import { copyText } from '../ui/clipboard'
 import { notify } from '../ui/Toasts'
 import { useStableCallbacks } from '../ui/useStableCallback'
 import { pageAddress } from '../vault/address'
-import { join } from '../vault/paths'
+import { availableName } from '../vault/paths'
 import { newNote } from '../vault/templates'
 import { download, duplicate } from './files'
 import type { TreeHandle } from './FileTree'
@@ -52,11 +52,8 @@ export function useFileActions({
         treeRef.current?.newFolder(parent)
         return
       }
-      const base = join(parent, filename(name, 'note')).slice(0, -3)
-      let path = `${base}.md`
-      for (let i = 2; tree.paths.has(path) || pendingNames.current.has(path); i++) {
-        path = `${base} (${i}).md`
-      }
+      const pending = [...pendingNames.current].map((path) => ({ path }))
+      const path = availableName([...vault.entries, ...pending], parent, filename(name, 'note'))
       pendingNames.current.add(path)
       try {
         const text = await newNote(path, '', vault.entries, vault.read)
