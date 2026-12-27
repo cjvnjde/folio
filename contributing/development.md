@@ -66,7 +66,7 @@ Run `./workspace` with the same variables and a password hash, as in [Without Do
 ./scripts/check.sh --fix
 ```
 
-This generates the API types, formats the code and runs all checks side by side: formatting (gofmt, Prettier), linters (go vet, staticcheck, oxlint), types and unit tests. It prints only what fails. Without `--fix` it changes nothing but the generated types. GitHub runs the same script for each push to `main` and each pull request.
+This generates the API types, formats the code and runs all checks side by side: formatting (gofmt, Prettier), linters (go vet, staticcheck, oxlint), types and unit tests. It prints one line for each check, and the output of those that fail. Without `--fix` it changes nothing but the generated types. GitHub runs the same script for each push to `main` and each pull request.
 
 The website is separate, so that it is built only when it changes. After a change in `docs/` or `site/`, run `npm ci --prefix site` once, and then `npm run build --prefix site`. It fails for a link that leads nowhere. The website also has [a demo of the app](user-docs.md#the-demo), which is built from `web/`.
 

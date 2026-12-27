@@ -89,7 +89,7 @@ These are the ways that Folio solves something once. Use them instead of a secon
 
 ### Web app folders
 
-A folder of `web/src` may import only from the folders above it in this table. The linter reports anything else: the order is the list at the top of [oxlint.config.ts](../web/oxlint.config.ts), and a new folder needs a line there. `history`, `navigation` and `assistant` don't know each other; `app` connects them.
+A folder of `web/src` may import only from the folders above it in this table. A few folders are also kept apart from one above them: `ui`, for example, makes no requests, and `history`, `navigation` and `assistant` don't know each other; `app` connects them. The list at the top of [oxlint.config.ts](../web/oxlint.config.ts) has the order and these exceptions, and the linter reports anything else. A new folder needs a line there.
 
 | Folder | What belongs there |
 | --- | --- |
@@ -106,7 +106,7 @@ A folder of `web/src` may import only from the folders above it in this table. T
 | [editor](../web/src/editor/) | An open note, made with CodeMirror. It has a [folder for each topic](#inside-the-editor). |
 | [pdf](../web/src/pdf/) | A note as a PDF: all of it drawn once more for paper, the page breaks, the letters, the file. See [how it works](#a-note-as-a-pdf). |
 | [tasks](../web/src/tasks/) | Scheduled tasks: the strip above a prompt, the schedule dialog, the list and the cards in the chat. See [how they run](ai-protocol.md#scheduled-tasks). |
-| [chats](../web/src/chats/) | The list of all chats in the sidebar, and chats without a note. The chat itself is in [assistant](../web/src/assistant/). See [how they differ](ai-protocol.md#chats-without-a-note). |
+| [chats](../web/src/chats/) | The list of all chats in the sidebar, and which chat without a note is open. The chat itself is in [assistant](../web/src/assistant/), and so is the page of one without a note: [OwnChatView.tsx](../web/src/assistant/OwnChatView.tsx). See [how they differ](ai-protocol.md#chats-without-a-note). |
 | [memory](../web/src/memory/) | What the assistant remembers about the owner: the lines that a chat shows, and the list in the settings. See [how it works](ai-protocol.md#instructions-and-memory). |
 | [history](../web/src/history/), [navigation](../web/src/navigation/), [assistant](../web/src/assistant/) | Versions of a page; file tree, switcher and file dialogs; chat, comments and proposed edits. |
 | [settings](../web/src/settings/) | The settings dialog and the choice of AI models. |
@@ -135,7 +135,7 @@ Put new code in the first folder of this list that has everything it needs. A te
 | [media](../web/src/editor/media/), [files](../web/src/editor/files/) | Pictures, sound, video, PDFs and web pages; text files and CSV tables. |
 | [full](../web/src/editor/full/) | Files [over the note](#a-file-over-its-note): the reader for PDFs, and the full view of tables, text files and web pages. |
 | [whiteboard](../web/src/editor/whiteboard/), [drawing](../web/src/editor/drawing/) | Canvases, which are files of their own; and marks that are drawn on a picture. |
-| [testing](../web/src/editor/testing/) | Helpers for tests. |
+| [testing](../web/src/editor/testing/) | Helpers that several tests share. |
 
 `text` imports from no other folder of the editor, `parts` only from `text`, and no folder from the files beside `Editor.tsx`. Types and tests are free of this. The linter checks it.
 
