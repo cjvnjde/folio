@@ -14,6 +14,10 @@ it('reads a note that starts with a rule', () => {
   expect(headings('# Only').map((h) => h.from)).toEqual([0])
 })
 
+it('takes no line of an equation for a heading', () => {
+  expect(headings('# One\n$$\nE\n=\nmc^2\n$$\n## Two').map((h) => h.title)).toEqual(['One', 'Two'])
+})
+
 describe('the part of a note that a link leads to', () => {
   const text = '# First part\n\nSome words ^one\n\n## Second *part*\n\nx^two ^two\n\n## C# basics\n'
   it.each([
