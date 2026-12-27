@@ -919,6 +919,8 @@
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   padding-inline: 16px;
   font: var(--ed-size, 13.5px)/1.5 var(--ed-mono);
+  /* The strip that joins the lines of a callout would shine through. */
+  box-shadow: none;
 }
 .folio-editor .folio-code-head {
   padding-top: 7px;
