@@ -98,4 +98,6 @@ Your notes save as usual, whatever Git does. **Settings → Git** says what is w
 | Someone changed the repository, and the mode is `backup` | Folio never overwrites it. Make a [full backup](back-up.md), then use `two-way`, or connect an empty repository |
 | The repository already had other files | Connect an empty one |
 | Someone added a file there that Folio [leaves out](#what-is-left-out) | Remove the commit that added it from the branch, or connect an empty repository |
+| Your notes came with a `.git` folder that has hidden files in it, such as `.gitignore` or `.obsidian` | Folio never sends hidden files. Stop it, move `.git` out of the `vault` folder and start it again. It begins a new record |
+| `Git index locked`, also after a restart | Folio was cut off while it wrote the record. Stop it, delete `vault/.git/index.lock` and start it again |
 | A file is too large | GitHub takes up to 100 MB for each file. Keep `UPLOAD_LIMIT_MIB` below that. A file that is already in the record has to stay out of a new repository |
