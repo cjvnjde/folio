@@ -1,9 +1,10 @@
+import { IterMode } from '@lezer/common'
 import type { Entry, Hit, Tag } from '../api'
 import { byName } from '../lib/text'
 import { inSlices } from '../lib/inSlices'
 import { noteTags, type TagUse } from '../markdown/noteTags'
-import { linkUrl } from '../markdown/nodes'
 import { properties } from '../markdown/properties'
+import { linkAddress } from '../markdown/references'
 import { hasTag } from '../markdown/tags'
 import { linkTarget, resolve } from '../vault/links'
 import { label } from '../vault/titles'
@@ -26,23 +27,32 @@ interface Indexed {
 
 // Use the editor's grammar so examples in comments and code do
 // not create backlinks. Resolve against the current (possibly offline) tree.
+// internal/links/parse.go finds the same links.
 function parse(text: string, header = true) {
   const links: Target[] = []
   if (header) {
     for (const ref of properties(text).references)
       for (const link of parse(ref.text, false)) links.push({ ...link, from: link.from + ref.from })
   }
-  markdownSupport.language.parser.parse(text).iterate({
-    enter(node) {
-      if (node.name === 'Frontmatter') return false
-      if (node.name === 'Wiki' || node.name === 'WikiEmbed') {
-        const written = text.slice(node.from + (node.name === 'Wiki' ? 2 : 3), node.to - 2)
-        links.push({ target: linkTarget(written, true), wiki: true, from: node.from })
-      } else if (node.name === 'URL') {
-        const link = node.node.parent!
-        if (link.name !== 'LinkReference' && linkUrl(link)?.from !== node.from) return
-        const target = linkTarget(text.slice(node.from, node.to), false)
-        if (!/^(?:\w+:|\/\/)/.test(target)) links.push({ target, wiki: false, from: link.from })
+  const tree = markdownSupport.language.parser.parse(text)
+  const doc = { sliceString: (from: number, to?: number) => text.slice(from, to) }
+  // How many links there were before each <code> that is still open.
+  const open: number[] = []
+  tree.iterate({
+    mode: IterMode.IgnoreMounts,
+    enter({ name, from, to, node }) {
+      if (name === 'Frontmatter') return false
+      if (name === 'Wiki' || name === 'WikiEmbed') {
+        const written = text.slice(from + (name === 'Wiki' ? 2 : 3), to - 2)
+        links.push({ target: linkTarget(written, true), wiki: true, from })
+      } else if (name === 'Link' || name === 'Image') {
+        const address = linkAddress(tree, doc, node)
+        const target = address === undefined ? undefined : linkTarget(address, false)
+        if (target !== undefined && !/^(?:\w+:|\/\/)/.test(target)) links.push({ target, wiki: false, from })
+      } else if (name === 'HTMLTag') {
+        const tag = text.slice(from, to)
+        if (/^<\/code\s*>/i.test(tag)) links.length = open.pop() ?? links.length
+        else if (/^<code[\s>]/i.test(tag) && !tag.endsWith('/>')) open.push(links.length)
       }
     },
   })

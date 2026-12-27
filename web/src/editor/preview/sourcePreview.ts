@@ -8,7 +8,7 @@ import { appBars } from '../parts/toolbar'
 import { blockNames } from '../text/presentation'
 import { renderBlock, type Block } from '../render/render'
 import { linkUrl } from '../../markdown/nodes'
-import { referenceTarget } from '../../markdown/references'
+import { linkAddress } from '../../markdown/references'
 import { whileResting } from '../../ui/rest'
 import { linkTarget } from '../../vault/links'
 import { OtherNotes } from '../views/views'
@@ -33,17 +33,13 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
         const marks = node.getChildren('LinkMark')
         if (marks.length < 2) return null
         const label = text(marks[0].to, marks[1].from)
-        const url = linkUrl(node),
-          key = node.getChild('LinkLabel')
-        const target = url
-          ? text(url.from, url.to)
-          : referenceTarget(syntaxTree(state), state.doc, (key && text(key.from + 1, key.to - 1)) || label)
+        const target = linkAddress(syntaxTree(state), state.doc, node)
         if (!target) return null
         return {
           from,
           to,
           kind: 'embed',
-          source: url ? text(from, to) : `![${label}](${target})`,
+          source: linkUrl(node) ? text(from, to) : `![${label}](${target})`,
           target: linkTarget(target, false),
         }
       }

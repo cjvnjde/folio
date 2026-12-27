@@ -6,7 +6,7 @@ import { inLink } from '../../markdown/noteTags'
 import { properties } from '../../markdown/properties'
 import { titleWords } from '../../markdown/quotes'
 import { followsMarker, startsText } from '../../markdown/footnotes'
-import { referenceTarget } from '../../markdown/references'
+import { linkAddress } from '../../markdown/references'
 import { keys } from '../../ui/shortcuts'
 import { isDictated } from '../../vault/dictated'
 import { linkTarget } from '../../vault/links'
@@ -240,11 +240,8 @@ const link: Draw = (page, node) => {
     calloutTitle(page, callout)
     return false
   }
-  const url = linkUrl(node),
-    key = node.getChild('LinkLabel')
-  const target = url
-    ? page.text(url)
-    : referenceTarget(page.tree, page.doc, (key && page.text(key).slice(1, -1)) || label)
+  const url = linkUrl(node)
+  const target = linkAddress(page.tree, page.doc, node)
   // Brackets around ordinary words.
   if (!target) return name === 'Image' ? false : undefined
   const path = linkTarget(target, false)

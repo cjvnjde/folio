@@ -249,5 +249,15 @@
       "word": 39
     },
     "links": [25, 51]
+  },
+  {
+    "text": "[one][old] [Old] ![two][old] [none][other]\n\n[old]: Old.md\n[Old Page]: Old.md",
+    "tags": {},
+    "links": [0, 11, 17]
+  },
+  {
+    "text": "<code>[[Old]] [a](Old.md)</code> [[Old]] <kbd>[[Old]]</kbd>\n\nA <code /> [[Old]]</code> <code>[[Old]]",
+    "tags": {},
+    "links": [33, 46, 72, 93]
   }
 ]
