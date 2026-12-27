@@ -95,28 +95,58 @@ export function renumber(state: EditorState, list: SyntaxNode, start: number) {
     .filter(({ from, to, insert }) => state.sliceDoc(from, to) !== insert)
 }
 
-// Moves the lines of the items by this many columns. A line keeps as much of its
-// indentation as fits, tabs included.
-function move(state: EditorState, items: SyntaxNode[], shift: number, numbers: Numbers) {
-  const { doc } = state
-  const quoted = (() => {
-    for (let up = items[0].parent; up; up = up.parent) if (up.name === 'Blockquote') return true
-    return false
-  })()
+/** By how many columns lines move, by their number. */
+export type Shifts = Map<number, number>
+
+/** Moves lines. Each keeps as much of its indentation as fits, tabs included. */
+export function shiftLines({ doc }: EditorState, shifts: Shifts) {
   const changes: { from: number; to: number; insert: string }[] = []
-  const last = doc.lineAt(items[items.length - 1].to).number
-  for (let n = doc.lineAt(items[0].from).number; n <= last; n++) {
+  for (const [n, shift] of shifts) {
     const line = doc.line(n)
-    const start = quoted ? /^(?:[ \t]{0,3}>[ \t]?)*/.exec(line.text)![0].length : 0
+    const start = /^(?:[ \t]{0,3}>[ \t]?)*/.exec(line.text)![0].length
     const end = start + /^[ \t]*/.exec(line.text.slice(start))![0].length
-    if (end === line.length) continue
+    if (!shift || end === line.length) continue
     const target = countColumn(line.text, 4, end) + shift
     let kept = end
     while (kept > start && countColumn(line.text, 4, kept) > target) kept--
     const insert = ' '.repeat(Math.max(0, target - countColumn(line.text, 4, kept)))
     changes.push({ from: line.from + kept, to: line.from + end, insert })
   }
+  return changes
+}
+
+/**
+ * Moves what is below the text of the item at a position when it gets this marker. It stays
+ * below that in the list, or comes out of the list with it.
+ */
+export function shiftChildren(state: EditorState, pos: number, marker: string, shifts: Shifts) {
+  const { doc } = state
+  const line = doc.lineAt(pos)
+  const item = enclosing(
+    treeTo(state, doc.lineAt(pos).to).resolveInner(pos, 1),
+    (name) => name === 'ListItem',
+  )
+  if (!item || doc.lineAt(item.from).number !== line.number) return
+  const { column } = itemMarker(state, item)
+  const listed = /^(?:-|\d+\.) /.exec(marker)?.[0].length ?? 0
+  const shift = column + listed - itemColumn(doc, item)
+  for (let child = item.firstChild; child; child = child.nextSibling) {
+    const first = child.name.endsWith('List') && !listed ? child.getChild('ListItem') : null
+    const by = first ? column - itemMarker(state, first).column : shift
+    const last = doc.lineAt(child.to).number
+    for (let n = Math.max(line.number + 1, doc.lineAt(child.from).number); n <= last; n++)
+      shifts.set(n, (shifts.get(n) ?? 0) + by)
+  }
+}
+
+// Moves the lines of the items by this many columns.
+function move(state: EditorState, items: SyntaxNode[], shift: number, numbers: Numbers) {
+  const { doc } = state
+  const first = doc.lineAt(items[0].from).number
+  const last = doc.lineAt(items[items.length - 1].to).number
+  const lines = Array.from({ length: last - first + 1 }, (_, i): [number, number] => [first + i, shift])
   // The indentation of a line goes before the new number behind it.
+  const changes = shiftLines(state, new Map(lines))
   for (const [from, change] of numbers) changes.push({ from, ...change })
   const set = state.changes(changes.sort((a, b) => a.from - b.from))
   return { changes: set, selection: state.selection.map(set, 1), scrollIntoView: true }

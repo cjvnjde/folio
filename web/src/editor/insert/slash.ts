@@ -125,7 +125,9 @@ export function slashCommands(
         const removal = state.update({ changes: { from, to }, selection: { anchor: from } })
         const next = removal.state
         const kind = action as TextBlock
-        const format = currentBlock(next) === kind ? null : formatSelection(next, kind)
+        // An item in a quote is both.
+        const quoted = kind === 'quote' && /^[ \t]*>/.test(next.doc.lineAt(from).text)
+        const format = quoted || currentBlock(next) === kind ? null : formatSelection(next, kind)
         const changes = format?.changes
           ? removal.changes.compose(next.changes(format.changes))
           : removal.changes

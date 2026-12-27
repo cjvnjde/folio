@@ -16,11 +16,12 @@ import type { Span } from '../text/textChanges'
 import type { Format } from '../types'
 import { mediaLine } from '../../markdown/grammar'
 import { enclosing, isOwnBlock, isRaw, isTextBlock, linkUrl } from '../../markdown/nodes'
-import { calloutTitleAt } from '../marks/callouts'
-import { pastPrefix } from './edges'
+import { calloutAt, calloutTitleAt } from '../marks/callouts'
+import { absorbs, pastPrefix, weak } from './edges'
 import { sectionTags, titleAt } from '../folding/folds'
 import { belowHeader } from './headerEdges'
 import { editLink, linkActions, linkEditor, linkTools } from '../marks/linkEditor'
+import { shiftChildren, shiftLines, type Shifts } from './listIndent'
 import { markStart } from './listMark'
 import { keys } from '../../ui/shortcuts'
 import './formatting.css'
@@ -76,12 +77,21 @@ interface Prefix {
   at: number
 }
 
-function linePrefix(text: string): Prefix {
-  const prefix =
-    /^([ \t]*)(?:#{1,6}[ \t]+|>[ \t]*(?:\[![\w-]+\][ \t]*)?|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
-      text,
-    )!
-  const written = prefix[0].slice(prefix[1].length)
+const quoteMark = /^>[ \t]*(\[![\w-]+\][ \t]*)?/
+const blockMark =
+  /^(?:#{1,6}[ \t]+|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)/
+
+// In a quote, the marker behind its own, if there is one. Or the outermost quote.
+function linePrefix(text: string, outermost = false): Prefix {
+  let at = /^[ \t]*/.exec(text)![0].length
+  let quote: Prefix | null = null
+  for (let mark = quoteMark.exec(text.slice(at)); mark; mark = quoteMark.exec(text.slice(at))) {
+    quote = { existing: '>', written: mark[0], at }
+    if (outermost || mark[1]) return quote
+    at += mark[0].length
+  }
+  const written = blockMark.exec(text.slice(at))?.[0]
+  if (!written) return quote ?? { existing: '', written: '', at }
   const current = written.trimEnd()
   const existing = /\[[ xX]?\]$/.test(current)
     ? 'task'
@@ -89,10 +99,8 @@ function linePrefix(text: string): Prefix {
       ? 'number'
       : /^[-+*]$/.test(current)
         ? 'bullet'
-        : current.startsWith('>')
-          ? '>'
-          : current
-  return { existing, written, at: prefix[1].length }
+        : current
+  return { existing, written, at }
 }
 
 // A selected line, and the block with a syntax of its own that it is a part of.
@@ -148,9 +156,6 @@ export function currentBlock(state: EditorState): TextBlock | null {
   return found
 }
 
-const isCalloutTitle = (state: EditorState, { to }: Line) =>
-  !!state.facet(formatting) && !!calloutTitleAt(state, to)
-
 // The prefix of a line in a block with a syntax of its own: a quote around it, or nothing.
 // The spaces at its start can be part of the code.
 function ownPrefix({ doc }: EditorState, text: string, block: SyntaxNode): Prefix {
@@ -161,27 +166,58 @@ function ownPrefix({ doc }: EditorState, text: string, block: SyntaxNode): Prefi
   return { existing: '', written: '', at: Math.min(column, indent.length) }
 }
 
-function blockFormat(state: EditorState, kind: keyof typeof blocks): TransactionSpec {
+function blockFormat(state: EditorState, kind: TextBlock): TransactionSpec {
+  const { doc } = state
   const { all, text } = selectedLines(state, kind === 'quote' || kind === 'text')
   const own = new Set(text)
   const edits = []
+  // Lists and headings are made inside of a callout. Text and quotes leave it.
+  const inside = kind !== 'quote' && kind !== 'text'
   let toggle = kind !== 'text'
-  let n = 1
+  // How many numbers there are so far, by the column they are in.
+  const counts: number[] = []
   // A blank line would end a quote.
   for (const row of kind === 'quote' ? all : text) {
     const { line, block } = row
     // The title of a callout is no text block of its own.
-    if (all.length === 1 && isCalloutTitle(state, line)) continue
-    const { existing, written, at } = block ? ownPrefix(state, line.text, block) : linePrefix(line.text)
+    if ((all.length === 1 ? state.facet(formatting) : inside) && calloutTitleAt(state, line.to)) continue
+    let { existing, written, at } = block
+      ? ownPrefix(state, line.text, block)
+      : linePrefix(line.text, kind === 'quote')
     if (own.has(row) && existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
+    const callout = existing === '>' && calloutAt(state, line.to)
+    if (callout && inside) {
+      at += written.length
+      existing = written = ''
+    }
+    counts.length = at + 1
+    counts[at] = (counts[at] ?? 0) + 1
     const isQuote = kind === 'quote' && existing === '>'
-    const insert = isQuote ? written : kind === 'number' ? `${n++}. ` : blocks[kind]
-    const from = line.from + at
-    edits.push({ from, to: from + written.length, insert })
+    const insert = isQuote ? written : kind === 'number' ? `${counts[at]}. ` : blocks[kind]
+    edits.push({ line, at, written, insert, joins: !callout })
   }
   if (toggle) for (const edit of edits) edit.insert = ''
-  const changes = state.changes(edits)
-  return { changes, selection: state.selection.map(changes, 1) }
+  const changed = new Set(edits.map(({ line }) => line.number))
+  const shifts: Shifts = new Map()
+  const changes: { from: number; to?: number; insert: string }[] = []
+  for (const { line, at, written, insert, joins } of edits) {
+    if (written === insert) continue
+    const from = line.from + at
+    shiftChildren(state, from, insert, shifts)
+    const prefix = line.text.slice(0, at)
+    const gap = prefix.trimEnd() + state.lineBreak
+    const beside = (n: number) => (!insert && n > 0 && n <= doc.lines && !changed.has(n) ? doc.line(n) : null)
+    // Below an item or a quote that stays, text would go on with that.
+    const above = joins && beside(line.number - 1)
+    if (above && absorbs(state, above) && !calloutTitleAt(state, above.to))
+      changes.push({ from: line.from, insert: gap })
+    changes.push({ from, to: from + written.length, insert })
+    const below = beside(line.number + 1)
+    if (below?.text.startsWith(prefix) && weak.test(below.text.slice(at)))
+      changes.push({ from: below.from, insert: gap })
+  }
+  const set = state.changes([...shiftLines(state, shifts), ...changes])
+  return { changes: set, selection: state.selection.map(set, 1) }
 }
 
 // The selected text without the markup that Live Preview hides at its edges.

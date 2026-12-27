@@ -91,7 +91,7 @@ function nodeAt(state: EditorState, line: Line, side: 1 | -1) {
 
 // How the block on this line takes in text on the next one, as a table row, as
 // more HTML, or as a lazy line of a list item or quote.
-function absorbs(state: EditorState, line: Line): 'table' | 'html' | 'lazy' | null {
+export function absorbs(state: EditorState, line: Line): 'table' | 'html' | 'lazy' | null {
   let text = false
   for (let node: SyntaxNode | null = nodeAt(state, line, -1); node; node = node.parent) {
     if (node.name === 'Table') return 'table'
@@ -115,7 +115,7 @@ export function lazyLine(state: EditorState, line: Line) {
 const underline = /^ {0,3}(?:-+|=+)[ \t]*$/
 // Markers that only start a list after a blank line: empty ones, and numbers
 // other than one.
-const weak = /^ {0,3}(?:(?:[-+*]|\d{1,9}[.)])[ \t]*$|(?!1[.)])\d{1,9}[.)][ \t])/
+export const weak = /^ {0,3}(?:(?:[-+*]|\d{1,9}[.)])[ \t]*$|(?!1[.)])\d{1,9}[.)][ \t])/
 // Lines that end a paragraph or a table on their own.
 export const interrupts = /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|[-+*][ \t]+\S|1[.)][ \t]+\S|`{3}|~{3}|\$\$)/
 

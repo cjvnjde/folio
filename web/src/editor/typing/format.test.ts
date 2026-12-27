@@ -140,6 +140,46 @@ describe('block formats over several lines', () => {
   })
 })
 
+describe('the block type of a line', () => {
+  const format = (marked: string, kind: Format) => {
+    const state = editorState(marked)
+    return show(state.update(formatSelection(state, kind)).state)
+  }
+
+  it('changes behind the marks of the quote around it', () => {
+    expect(format('> - a‸', 'task')).toBe('> - [ ] a‸')
+    expect(format('> - a‸', 'h2')).toBe('> ## a‸')
+    expect(format('> - a‸', 'text')).toBe('> a‸')
+    expect(format('> - a‸', 'quote')).toBe('- a‸')
+    expect(format('> > a‸', 'bullet')).toBe('> - a‸')
+    expect(currentBlock(editorState('> - a‸'))).toBe('bullet')
+  })
+  it('stays inside a callout, except for text', () => {
+    const callout = '> [!NOTE] T\n> one\n> two‸\n> three'
+    expect(format(callout, 'bullet')).toBe(callout.replace('two', '- two'))
+    expect(format(callout, 'h2')).toBe(callout.replace('two', '## two'))
+    expect(format(callout, 'text')).toBe(callout.replace('> two', 'two'))
+    expect(format('‸> [!NOTE] T\n> a\n> b‸', 'number')).toBe('‸> [!NOTE] T\n> 1. a\n> 2. b‸')
+    expect(format('> [!NOTE] T\n> - a‸', 'text')).toBe('> [!NOTE] T\n> a‸')
+  })
+  it('leaves a plain quote', () => {
+    expect(format('> one\n> two‸\n> three', 'bullet')).toBe('> one\n- two‸\n> three')
+    expect(format('> one\n> two‸\n> three', 'text')).toBe('> one\n\ntwo‸\n> three')
+  })
+  it('is text that the item above does not go on with', () => {
+    expect(format('- a\n- b‸\n- c', 'text')).toBe('- a\n\nb‸\n- c')
+    expect(format('1. a\n2. b‸\n3. c', 'text')).toBe('1. a\n\nb‸\n\n3. c')
+    expect(format('> - a\n> - b‸', 'bullet')).toBe('> - a\n>\n> b‸')
+  })
+  it('takes what is below an item along', () => {
+    expect(format('- a‸\n    - b', 'h2')).toBe('## a‸\n- b')
+    expect(format('- a‸\n  more\n  - b', 'text')).toBe('a‸\nmore\n- b')
+    expect(format('- a‸\n  - b', 'number')).toBe('1. a‸\n   - b')
+    expect(format('> - a‸\n>   - b', 'h2')).toBe('> ## a‸\n> - b')
+    expect(format('‸- a\n  - b\n- c‸', 'number')).toBe('‸1. a\n   1. b\n2. c‸')
+  })
+})
+
 describe('a style over several blocks', () => {
   const format = (marked: string, kind: Format = 'bold', source = false) => {
     const state = editorState(marked, { source })
