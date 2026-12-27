@@ -40,10 +40,15 @@ export async function forgetLine(
   })
 }
 
-/** Notes what an answer saved and forgot, and when. An old answer changes nothing in what came later. */
-export function noteRemembered(lines: Remembered[] = [], at?: string) {
+/**
+ * Notes what an answer saved and forgot. In the history, a line is as it was when the
+ * server was asked, but the answer forgot one when it was written. Neither changes
+ * anything in what came later.
+ */
+export function noteRemembered(lines: Remembered[] = [], history?: { at: string; asked: number }) {
   for (const { id, text, details, forgotten } of lines)
-    note(id, forgotten ? { text: '' } : { text, details }, at ? Date.parse(at) : undefined)
+    if (forgotten) note(id, { text: '' }, history && Date.parse(history.at))
+    else note(id, { text, details }, history?.asked)
 }
 
 /** What a line says now. It has no text when it is gone. */

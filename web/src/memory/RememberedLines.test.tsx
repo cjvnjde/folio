@@ -57,19 +57,24 @@ it('changes and forgets a line in every chat that shows it', async () => {
   expect(lines()).toEqual(['Remembered: Likes coffee', 'Forgot: Has a car', 'Remembered: Likes coffee'])
 })
 
-it('lets no old answer change what came later', async () => {
+it('shows what the server says now, but lets nothing older change what came later', async () => {
   const at = (minute: number) => new Date(2026, 0, 1, 12, minute).toISOString()
+  /** The history with the answer of the first minute. */
+  const history = (asked: number) => ({ at: at(1), asked: Date.parse(at(asked)) })
   // Changes can come within the same millisecond.
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse(at(5)))
   const old = { id: 'pet', text: 'Has a cat' }
   const { host } = await render(<RememberedLines lines={[old]} onError={vi.fn()} />)
   const text = () => host.querySelector('li')?.textContent
   await act(() => saveLine('pet', { text: 'Has a dog' }))
-  await act(async () => noteRemembered([old], at(1)))
+  await act(async () => noteRemembered([old], history(5)))
   expect(text()).toBe('Remembered: Has a dog')
   await act(() => forgetLine('pet', { text: 'Has a dog' }))
-  await act(async () => noteRemembered([old], at(1)))
+  await act(async () => noteRemembered([old], history(5)))
   expect(text()).toBeUndefined()
-  await act(async () => noteRemembered([{ ...old, text: 'Has two cats' }], at(9)))
+  // Another device changed the line that this answer had saved.
+  await act(async () => noteRemembered([{ ...old, text: 'Has two cats' }], history(9)))
+  expect(text()).toBe('Remembered: Has two cats')
+  await act(async () => noteRemembered([{ ...old, forgotten: true }], history(10)))
   expect(text()).toBe('Remembered: Has two cats')
 })

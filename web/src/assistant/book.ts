@@ -191,6 +191,7 @@ export class Book {
     this.history ??= new AbortController()
     const { signal } = this.history
     if (start.asking === undefined) this.set(id, { asking: true })
+    const asked = Date.now()
     try {
       const [chats, edits] = own
         ? [[await getChat(own, signal)].filter(({ messages }) => messages.length), {}]
@@ -201,7 +202,7 @@ export class Book {
       if (page.pending?.controller !== answered?.controller) return
       this.set(id, { historyError: '', edits: { ...edits, ...page.edits } })
       for (const { remembered, at } of conversations.flatMap(({ messages }) => messages))
-        noteRemembered(remembered, at)
+        noteRemembered(remembered, { at, asked })
       if (answered) this.over(id, answered, conversations)
       this.show(id, conversations)
       this.persist('chat', id, conversations)
