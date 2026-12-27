@@ -115,6 +115,7 @@ function PasswordForm({
           type="button"
           className="icon absolute right-2 top-1/2 -translate-y-1/2"
           aria-label={visible ? 'Hide password' : 'Show password'}
+          title={visible ? 'Hide password' : 'Show password'}
           onClick={() => setVisible(!visible)}
         >
           {visible ? <EyeOff /> : <Eye />}

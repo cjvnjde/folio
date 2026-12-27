@@ -30,6 +30,7 @@ export function AttachedFiles({
           <button
             type="button"
             aria-label={'Remove ' + file.path}
+            title="Remove"
             disabled={locked}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => remove(file)}
