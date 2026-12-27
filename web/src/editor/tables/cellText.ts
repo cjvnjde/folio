@@ -1,4 +1,5 @@
 import { markdownSupport } from '../../markdown/grammar'
+import { linkUrl } from '../../markdown/nodes'
 import { cellRanges, rowRange } from './tableModel'
 
 /** A place in the text that a cell shows, or in its Markdown while it is being edited. */
@@ -31,7 +32,8 @@ export function shownMarkdown(markdown: string) {
         shown.fill('\0', to - 2, to)
       } else if (link && /^(?:LinkMark|URL|LinkTitle)$/.test(name)) {
         // Without an address it isn't a link, and shows its brackets.
-        if (link.getChild('URL')) shown.fill('\0', from, to)
+        const url = linkUrl(link)
+        if (url && (name !== 'URL' || range.from === url.from)) shown.fill('\0', from, to)
       } else if (hidden.test(name)) shown.fill('\0', from, to)
     },
   })

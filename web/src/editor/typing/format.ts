@@ -15,7 +15,7 @@ import type { SyntaxNode } from '@lezer/common'
 import type { Span } from '../text/textChanges'
 import type { Format } from '../types'
 import { mediaLine } from '../../markdown/grammar'
-import { enclosing, isOwnBlock, isRaw, isTextBlock } from '../../markdown/nodes'
+import { enclosing, isOwnBlock, isRaw, isTextBlock, linkUrl } from '../../markdown/nodes'
 import { calloutTitleAt } from '../marks/callouts'
 import { pastPrefix } from './edges'
 import { sectionTags, titleAt } from '../folding/folds'
@@ -343,7 +343,7 @@ function textFormat(state: EditorState, kind: keyof typeof spans, { from, to }: 
         }
       }
       if (kind === 'link' && to <= node.to) {
-        const url = node.getChild('URL')
+        const url = linkUrl(node)
         if (url) return { selection: EditorSelection.single(url.from, url.to) }
       } else if (from === to && live && a <= from && from <= b) {
         if (from === b) return { selection: { anchor: node.to } }

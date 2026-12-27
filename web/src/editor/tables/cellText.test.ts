@@ -30,6 +30,7 @@ describe('a selection in a table', () => {
     ['Fox<br>brown', 'Foxbrown', 'brown', 'brown'],
     ['one<br>two<br>red', 'onetwored', 'red', 'red'],
     ['[Docs](https://x.com/a.b "see"). See', 'Docs. See', '. See', '. See'],
+    ['[www.x.com](https://y.com) red', 'www.x.com red', 'x.com', 'x.com'],
     ['[[Tools\\|My tools]] sold', 'My tools sold', 'tools sold', 'tools]] sold'],
     ['[[Tools]] sold', 'Tools sold', 'sold', 'sold'],
     ['![a cat](cat.png) a cat', ' a cat', 'a cat', 'a cat'],

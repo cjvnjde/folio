@@ -1,6 +1,7 @@
 import type { Entry } from '../../api'
 import { markdownSupport } from '../../markdown/grammar'
 import { htmlImages } from '../../markdown/htmlImages'
+import { linkUrl } from '../../markdown/nodes'
 import { imagePath, linkedFile } from '../../vault/fileTypes'
 import { resolve, wikiPath } from '../../vault/links'
 import { relative } from '../../vault/paths'
@@ -17,7 +18,7 @@ function destination(quote: string) {
   const node = markdownSupport.language.parser.parse(quote).topNode.firstChild?.firstChild
   if (!node || node.from !== 0 || node.to !== quote.length) return
   const wiki = node.name === 'WikiEmbed'
-  const url = node.name === 'Image' ? node.getChild('URL') : undefined
+  const url = node.name === 'Image' ? linkUrl(node) : undefined
   if (!wiki && !url) return
   const from = url?.from ?? 3
   const to = url?.to ?? (quote.includes('|') ? quote.indexOf('|') : quote.length - 2)

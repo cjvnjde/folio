@@ -1,6 +1,7 @@
 import type { SyntaxNode } from '@lezer/common'
 import { parseDocument } from 'yaml'
 import { markdownSupport } from './grammar'
+import { linkUrl } from './nodes'
 import { bodyStart, properties } from './properties'
 import { anyTag, validTag } from './tags'
 import { folded } from '../lib/text'
@@ -8,8 +9,7 @@ import { folded } from '../lib/text'
 // The whole label of a link opens the link. Brackets alone are not a link.
 export function inLink(node: SyntaxNode) {
   for (let up = node.parent; up; up = up.parent)
-    if ((up.name === 'Link' || up.name === 'Image') && (up.getChild('URL') || up.getChild('LinkLabel')))
-      return true
+    if ((up.name === 'Link' || up.name === 'Image') && (linkUrl(up) || up.getChild('LinkLabel'))) return true
   return false
 }
 

@@ -33,6 +33,7 @@ describe('plain text', () => {
       'See [the map](../Map.md "Map"), ![A lake](lake.png) and <https://example.com>',
       'See the map, A lake and https://example.com',
     ],
+    ['[www.a.org](b.md), [me@a.org][1] and [www.a.org]', 'www.a.org, me@a.org and [www.a.org]'],
     [
       '[[Trips/Lake.md#Boats]], [[#Next steps]] and ![[assets/lake.png|300]]',
       'Lake#Boats, Next steps and lake.png',

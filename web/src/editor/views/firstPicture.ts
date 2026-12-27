@@ -1,6 +1,7 @@
 import type { Entry } from '../../api'
 import { markdownSupport } from '../../markdown/grammar'
 import { htmlImages } from '../../markdown/htmlImages'
+import { linkUrl } from '../../markdown/nodes'
 import { imagePath, linkedFile } from '../../vault/fileTypes'
 import { linkTarget, resolve } from '../../vault/links'
 
@@ -25,7 +26,7 @@ export function firstPicture(text: string, path: string, entries: Entry[]) {
       if (found) return false
       if (name === 'WikiEmbed') take(linkTarget(text.slice(from + 3, to - 2), true).trim(), true)
       else if (name === 'Image') {
-        const url = node.getChild('URL')
+        const url = linkUrl(node)
         if (url) take(linkTarget(text.slice(url.from, url.to), false), false)
       } else if (name === 'HTMLTag' || name === 'HTMLBlock')
         for (const { src } of htmlImages(text.slice(from, to))) if (!found) take(src, false)

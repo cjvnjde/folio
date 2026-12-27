@@ -1,6 +1,7 @@
 import { startOf } from '../lib/text'
 import { bodyStart } from './properties'
 import { markdownSupport } from './grammar'
+import { linkUrl } from './nodes'
 
 const hidden =
   /^(?:HeaderMark|EmphasisMark|CodeMark|CodeInfo|StrikethroughMark|UnderlineMark|HighlightMark|QuoteMark|HorizontalRule|LinkReference|Frontmatter|Footnote|NoteComment|Comment|CommentBlock|FrameBlock|FrameCode)$/
@@ -44,10 +45,11 @@ export function plainText(source: string) {
         const callout = /^\[!([\w-]+)\]$/.exec(value)
         if (callout) replace(from, to, callout[1][0].toUpperCase() + callout[1].slice(1).toLowerCase())
       } else if (name === 'LinkMark' || name === 'URL' || name === 'LinkLabel') {
-        const link = node.parent!
+        const link = node.parent!,
+          url = linkUrl(link)
         // Brackets around ordinary words are not a link.
         if (
-          link.name === 'Autolink' ? name === 'LinkMark' : link.getChild('URL') || link.getChild('LinkLabel')
+          name === 'URL' ? from === url?.from : link.name === 'Autolink' || url || link.getChild('LinkLabel')
         )
           replace(from, to)
       } else return

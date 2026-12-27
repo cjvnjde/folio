@@ -3,7 +3,7 @@ import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import type { Entry } from '../../api'
-import { enclosing } from '../../markdown/nodes'
+import { enclosing, linkUrl } from '../../markdown/nodes'
 import { plainText } from '../../markdown/plain'
 import { titleWords } from '../../markdown/quotes'
 import { linkTarget, resolve } from '../../vault/links'
@@ -46,7 +46,7 @@ function usesOf(state: EditorState, file: string, { path, entries }: Around) {
   treeTo(state, state.doc.length).iterate({
     enter({ name, from, to, node }) {
       const wiki = name === 'Wiki' || name === 'WikiEmbed'
-      const url = name === 'Link' || name === 'Image' ? node.getChild('URL') : null
+      const url = name === 'Link' || name === 'Image' ? linkUrl(node) : undefined
       if (!wiki && !url) return
       const target = wiki
         ? linkTarget(read(from + (name === 'Wiki' ? 2 : 3), to - 2), true)

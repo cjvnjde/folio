@@ -1,6 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type Text as Doc } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
+import { linkUrl } from '../../markdown/nodes'
 import { linkedFile, picturePath } from '../../vault/fileTypes'
 import { linkTarget } from '../../vault/links'
 import { reel } from './reel'
@@ -35,7 +36,7 @@ export function galleryAt(tree: Tree, doc: Doc, pos: number): Picture[] | null {
         pictures.push({ from, to, target, wiki: true, alt: width ? '' : alias, width })
         return false
       }
-      const url = node.getChild('URL'),
+      const url = linkUrl(node),
         marks = node.getChildren('LinkMark')
       const plain = (a: number, b: number) => doc.sliceString(a, b).replace(/\\([!-/:-@[-`{-~])/g, '$1')
       pictures.push({

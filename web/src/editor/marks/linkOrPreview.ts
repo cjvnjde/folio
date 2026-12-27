@@ -1,7 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, TransactionSpec } from '@codemirror/state'
-import { enclosing, isTextBlock } from '../../markdown/nodes'
+import { enclosing, isTextBlock, linkUrl } from '../../markdown/nodes'
 import { hasPreview, imagePath, linkedFile } from '../../vault/fileTypes'
 import { decodeFragment, resolve } from '../../vault/links'
 import { basename, noteName } from '../../vault/paths'
@@ -26,7 +26,7 @@ export function asLink(state: EditorState, { from, to }: Span): TransactionSpec 
     if (width) changes.push({ from: from + width.index, to: to - 2, insert: '' })
   } else {
     const [start, end] = node.getChildren('LinkMark')
-    const url = node.getChild('URL')
+    const url = linkUrl(node)
     // The preview hides these words. Folio writes the name of a file there, without its ending.
     const label = state.sliceDoc(start.to, end.from)
     const target = url ? state.sliceDoc(url.from, url.to).replace(/^<|>$/g, '') : ''

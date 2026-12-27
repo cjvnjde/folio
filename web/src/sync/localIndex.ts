@@ -2,6 +2,7 @@ import type { Entry, Hit, Tag } from '../api'
 import { byName } from '../lib/text'
 import { inSlices } from '../lib/inSlices'
 import { noteTags, type TagUse } from '../markdown/noteTags'
+import { linkUrl } from '../markdown/nodes'
 import { properties } from '../markdown/properties'
 import { hasTag } from '../markdown/tags'
 import { linkTarget, resolve } from '../vault/links'
@@ -37,9 +38,11 @@ function parse(text: string, header = true) {
       if (node.name === 'Wiki' || node.name === 'WikiEmbed') {
         const written = text.slice(node.from + (node.name === 'Wiki' ? 2 : 3), node.to - 2)
         links.push({ target: linkTarget(written, true), wiki: true, from: node.from })
-      } else if (node.name === 'URL' && /^(Link|Image|LinkReference)$/.test(node.node.parent?.name ?? '')) {
+      } else if (node.name === 'URL') {
+        const link = node.node.parent!
+        if (link.name !== 'LinkReference' && linkUrl(link)?.from !== node.from) return
         const target = linkTarget(text.slice(node.from, node.to), false)
-        if (!/^(?:\w+:|\/\/)/.test(target)) links.push({ target, wiki: false, from: node.node.parent!.from })
+        if (!/^(?:\w+:|\/\/)/.test(target)) links.push({ target, wiki: false, from: link.from })
       }
     },
   })

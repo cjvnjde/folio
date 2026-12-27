@@ -27,6 +27,12 @@ export const isRaw = group(code, comments, spans, 'HTMLBlock DisplayMath Frontma
 // What is no part of the text: links in it are only examples or notes.
 export const isInert = group(code, comments, 'InlineCode Frontmatter')
 
+/** The address that a link or picture leads to. Its text can hold a URL as well, as in [a.com](b.md). */
+export function linkUrl(node: SyntaxNode) {
+  const end = node.getChildren('LinkMark')[1]
+  return end && node.getChildren('URL').find(({ from }) => from >= end.to)
+}
+
 // The innermost node around this one, or the node itself, that is in a group.
 export function enclosing(node: SyntaxNode | null, test: (name: string) => boolean) {
   while (node && !test(node.name)) node = node.parent

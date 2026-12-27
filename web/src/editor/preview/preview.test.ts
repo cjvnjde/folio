@@ -54,4 +54,11 @@ describe('a link', () => {
     expect(target('[a](<b (1).md>).')).toEqual(['b (1).md'])
     expect(target('[[Note\\|name]].')).toEqual(['Note'])
   })
+  it('leads to its address also when its text is one', () => {
+    expect(target('[www.a.org](https://b.org).')).toEqual(['https://b.org'])
+    expect(target('[me@a.org](Me.md).')).toEqual(['Me.md'])
+    expect(target('[**www.a.org**](b.md).')).toEqual(['b.md'])
+    expect(target('[www.a.org][1].\n\n[1]: b.md\n')).toEqual(['b.md'])
+    expect(target('[www.a.org].')).toEqual(['https://www.a.org'])
+  })
 })

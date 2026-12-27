@@ -4,6 +4,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from 
 import type { Passage, ServerInfo } from '../api'
 import { BlankWidget } from '../editor/insert/blanks'
 import { blankAt } from '../markdown/blank'
+import { linkUrl } from '../markdown/nodes'
 
 // How the Markdown of an unsent prompt looks in its field.
 
@@ -61,6 +62,7 @@ function decorate(view: EditorView) {
         spans.push((editing || block ? source : hidden).range(start, end))
       } else if (node.name === 'URL' && node.node.parent?.name === 'Link') {
         const parent = node.node.parent
+        if (linkUrl(parent)?.from !== start) return
         spans.push((parent.from < to && from < parent.to ? source : hidden).range(start, end))
       }
     },

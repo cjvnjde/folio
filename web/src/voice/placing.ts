@@ -1,7 +1,7 @@
 import type { SyntaxNode, Tree } from '@lezer/common'
 import type { Entry } from '../api'
 import { mediaLine, markdownSupport } from '../markdown/grammar'
-import { isInert } from '../markdown/nodes'
+import { isInert, linkUrl } from '../markdown/nodes'
 import type { Patch } from '../markdown/passages'
 import { isDictated } from '../vault/dictated'
 import { linkTarget, resolve } from '../vault/links'
@@ -132,7 +132,7 @@ function recordings(tree: Tree, text: string, path: string, entries: Entry[]) {
       const wiki = ref.name === 'WikiEmbed'
       if (!wiki && ref.name !== 'Image' && ref.name !== 'Link') return
       const { node } = ref
-      const url = wiki ? undefined : node.getChild('URL')
+      const url = wiki ? undefined : linkUrl(node)
       if (!wiki && !url) return
       if (ref.name === 'Link') {
         const [open, close] = node.getChildren('LinkMark')

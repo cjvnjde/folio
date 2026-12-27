@@ -6,6 +6,7 @@ import { equationAt } from '../equations/equation'
 import { liveData, tableInput } from '../charts/liveData'
 import { blockNames } from '../text/presentation'
 import { renderBlock, type Block } from '../render/render'
+import { linkUrl } from '../../markdown/nodes'
 import { referenceTarget } from '../../markdown/references'
 import { whileResting } from '../../ui/rest'
 import { linkTarget } from '../../vault/links'
@@ -31,7 +32,7 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
         const marks = node.getChildren('LinkMark')
         if (marks.length < 2) return null
         const label = text(marks[0].to, marks[1].from)
-        const url = node.getChild('URL'),
+        const url = linkUrl(node),
           key = node.getChild('LinkLabel')
         const target = url
           ? text(url.from, url.to)

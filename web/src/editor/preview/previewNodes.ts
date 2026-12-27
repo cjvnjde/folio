@@ -1,7 +1,7 @@
 import { countColumn } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { blankAt } from '../../markdown/blank'
-import { isOwnBlock } from '../../markdown/nodes'
+import { isOwnBlock, linkUrl } from '../../markdown/nodes'
 import { inLink } from '../../markdown/noteTags'
 import { properties } from '../../markdown/properties'
 import { titleWords } from '../../markdown/quotes'
@@ -238,7 +238,7 @@ const link: Draw = (page, node) => {
     calloutTitle(page, callout)
     return false
   }
-  const url = node.getChild('URL'),
+  const url = linkUrl(node),
     key = node.getChild('LinkLabel')
   const target = url
     ? page.text(url)
@@ -260,7 +260,7 @@ const link: Draw = (page, node) => {
 
 const address: Draw = (page, node) => {
   const { from, to, name } = node
-  if (name === 'URL' && /^(Link|Image|LinkReference)$/.test(node.parent?.name ?? '')) return false
+  if (name === 'URL' && (node.parent?.name === 'LinkReference' || inLink(node))) return false
   webLink(page, from, to, name === 'Autolink' ? 1 : 0)
   return false
 }

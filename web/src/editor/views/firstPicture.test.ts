@@ -23,6 +23,7 @@ describe('firstPicture', () => {
     expect(found('<p align="center"><img width="10" src="assets/b.jpg"></p>')).toBe('Trips/assets/b.jpg')
     expect(found('Beside <img src="assets/b.jpg"> text')).toBe('Trips/assets/b.jpg')
     expect(found('![](https://example.com/a.webp?w=2)')).toBe('https://example.com/a.webp?w=2')
+    expect(found('![www.example.com/a.png](assets/b.jpg)')).toBe('Trips/assets/b.jpg')
   })
 
   it('goes on after what is no picture or not there', () => {
