@@ -87,6 +87,9 @@ export async function openPaper(
     annotationEditorMode: -1,
     removePageBorders: true,
     supportsPinchToZoom: false,
+    // The page colors what is selected (see full.css). In Firefox the viewer would show a box of
+    // its own as well.
+    enableSelectionRendering: false,
     abortSignal: signal,
   } as ConstructorParameters<typeof PDFViewer>[0])
   linkService.setViewer(viewer)
