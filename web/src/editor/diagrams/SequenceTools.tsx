@@ -12,7 +12,7 @@ import {
   Ungroup,
 } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
-import { MenuPopup } from '../../ui/MenuPopup'
+import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { ShelfButton, Tool } from '../parts/ToolButtons'
 import { CanvasTools, Choices, ViewTools } from './CanvasTools'
 import { hasParts, isFrameKind, type Border, type FrameKind } from './sequence'
@@ -155,7 +155,7 @@ function Frames({
 }) {
   const name = frame ? 'Kind' : 'More frames'
   return (
-    <Menu.Root modal={false}>
+    <MenuRoot>
       <Menu.Trigger
         className={frame ? 'edit-menu has-name' : 'edit-menu is-narrow'}
         title={name}
@@ -187,6 +187,6 @@ function Frames({
           ))}
         </Menu.RadioGroup>
       </MenuPopup>
-    </Menu.Root>
+    </MenuRoot>
   )
 }

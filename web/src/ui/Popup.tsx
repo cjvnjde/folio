@@ -1,6 +1,6 @@
 import { useRef, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Menu } from '@base-ui/react/menu'
-import { MenuPopup } from './MenuPopup'
+import { MenuPopup, MenuRoot } from './MenuPopup'
 import { useKeyboardOpen } from './typing'
 
 /**
@@ -46,8 +46,7 @@ export function Popup({
     if (left || focus.closest('.ai-menu:not([data-open])')) refocus?.()
   }
   return (
-    <Menu.Root
-      modal={false}
+    <MenuRoot
       // The highlight comes with the focus, and a tap counts as hovering too.
       highlightItemOnHover={!typing && !still}
       actionsRef={actions}
@@ -77,6 +76,6 @@ export function Popup({
       >
         {children}
       </MenuPopup>
-    </Menu.Root>
+    </MenuRoot>
   )
 }

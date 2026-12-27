@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Menu } from '@base-ui/react/menu'
 import { DndContext, DragOverlay, useDraggable, useDroppable } from '@dnd-kit/core'
 import { Check, Ellipsis } from 'lucide-react'
-import { MenuPopup } from '../../ui/MenuPopup'
+import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import type { ShownGroup, ViewParts } from './DynamicView'
 import { rowName } from './viewActions'
 import { NewNote } from './NewNote'
@@ -225,7 +225,7 @@ function Card({
       {choices && (
         // In React, the menu is inside of the card. What happens in it is not for the card.
         <span onClick={stop} onMouseDown={stop} onTouchStart={stop}>
-          <Menu.Root modal={false}>
+          <MenuRoot>
             <Menu.Trigger className="icon view-card-menu" aria-label={`Move ${rowName(row)}`} title="Move">
               <Ellipsis />
             </Menu.Trigger>
@@ -242,7 +242,7 @@ function Card({
                 ))}
               </Menu.RadioGroup>
             </MenuPopup>
-          </Menu.Root>
+          </MenuRoot>
         </span>
       )}
       <CardValues row={row} {...view} seen={[view.settings.group]} />

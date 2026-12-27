@@ -8,7 +8,7 @@ import {
   Ellipsis,
   FolderPlus,
 } from 'lucide-react'
-import { MenuPopup } from '../ui/MenuPopup'
+import { MenuPopup, MenuRoot } from '../ui/MenuPopup'
 import type { Sort } from './tree'
 
 const sorts = [
@@ -32,7 +32,7 @@ export function TreeMenu({
   collapse: () => void
 }) {
   return (
-    <Menu.Root>
+    <MenuRoot>
       <Menu.Trigger className="icon" title="File options" aria-label="File options">
         <Ellipsis size={16} />
       </Menu.Trigger>
@@ -61,6 +61,6 @@ export function TreeMenu({
           <ChevronsDownUp size={16} /> Collapse all
         </Menu.Item>
       </MenuPopup>
-    </Menu.Root>
+    </MenuRoot>
   )
 }

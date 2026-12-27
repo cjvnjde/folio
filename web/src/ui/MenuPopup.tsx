@@ -2,7 +2,11 @@ import { Menu } from '@base-ui/react/menu'
 import type { ReactNode } from 'react'
 import { BackCloses } from './BackCloses'
 
-// The list of a menu that opens from a button.
+/** A menu that opens from a button. Unlike the one of Base UI, it leaves the page as it is:
+    that can still be scrolled, and a click there does what it always does. */
+export const MenuRoot = (props: Omit<Menu.Root.Props, 'modal'>) => <Menu.Root modal={false} {...props} />
+
+// The list of a menu.
 export function MenuPopup({
   children,
   label,

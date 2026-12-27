@@ -1,7 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
 import type { EditorView } from '@codemirror/view'
 import { Check } from 'lucide-react'
-import { MenuPopup } from '../../ui/MenuPopup'
+import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { BlockIcon } from '../parts/BlockIcon'
 import { calloutAt, calloutStyle, calloutTypes, setCalloutType, type CalloutType } from './callouts'
 import { render, unmount } from '../parts/reactWidget'
@@ -21,8 +21,7 @@ function TypeMenu(props: {
 }) {
   const { button, open, current, pick, close, closed, back } = props
   return (
-    <Menu.Root
-      modal={false}
+    <MenuRoot
       open={open}
       onOpenChange={(open) => open || close()}
       onOpenChangeComplete={(open) => open || closed()}
@@ -57,7 +56,7 @@ function TypeMenu(props: {
           })}
         </Menu.RadioGroup>
       </MenuPopup>
-    </Menu.Root>
+    </MenuRoot>
   )
 }
 

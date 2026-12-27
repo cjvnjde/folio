@@ -22,7 +22,7 @@ import { errorMessage } from '../lib/errors'
 import { saveFile } from '../lib/saveFile'
 import type { Vault } from '../sync/types'
 import { copyText } from '../ui/clipboard'
-import { MenuPopup } from '../ui/MenuPopup'
+import { MenuPopup, MenuRoot } from '../ui/MenuPopup'
 import { keys } from '../ui/shortcuts'
 import { notify } from '../ui/Toasts'
 import { availableName, basename } from '../vault/paths'
@@ -117,7 +117,7 @@ export function PageMenu({
   }
 
   return (
-    <Menu.Root>
+    <MenuRoot>
       <Menu.Trigger className="icon" aria-label={name} title={name}>
         <ChevronDown />
       </Menu.Trigger>
@@ -169,6 +169,6 @@ export function PageMenu({
           </Menu.Item>
         )}
       </MenuPopup>
-    </Menu.Root>
+    </MenuRoot>
   )
 }

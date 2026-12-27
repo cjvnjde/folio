@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { Captions, Download, ExternalLink, Ellipsis, Link, MessageSquarePlus, Trash2 } from 'lucide-react'
-import { MenuPopup } from '../../ui/MenuPopup'
+import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { AudioPlayer } from '../../voice/AudioPlayer'
 import { useTranscription, type VoiceNotes } from '../../voice/voiceNotes'
 
@@ -38,7 +38,7 @@ export function AudioRow({ name, url, actions }: { name: string; url: string; ac
           {name.replace(/\.[^.]+$/, '')}
         </span>
       </AudioPlayer>
-      <Menu.Root modal={false}>
+      <MenuRoot>
         <Menu.Trigger ref={more} className="icon" aria-label="Audio actions" title="More">
           <Ellipsis />
         </Menu.Trigger>
@@ -72,7 +72,7 @@ export function AudioRow({ name, url, actions }: { name: string; url: string; ac
             </>
           )}
         </MenuPopup>
-      </Menu.Root>
+      </MenuRoot>
     </span>
   )
 }

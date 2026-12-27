@@ -1,7 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
 import { Check, FileText, ListFilter, MessageCircle, MessagesSquare } from 'lucide-react'
 import type { ChatKind } from '../api'
-import { MenuPopup } from '../ui/MenuPopup'
+import { MenuPopup, MenuRoot } from '../ui/MenuPopup'
 
 const kinds = [
   { value: 'all', label: 'All chats', Icon: MessagesSquare },
@@ -13,7 +13,7 @@ const kinds = [
 export function ChatsMenu({ kind, onKind }: { kind: ChatKind; onKind: (kind: ChatKind) => void }) {
   const chosen = kinds.find(({ value }) => value === kind)
   return (
-    <Menu.Root>
+    <MenuRoot>
       <Menu.Trigger
         className={kind === 'all' ? 'icon' : 'icon is-filtered'}
         title={`Filter · ${chosen?.label}`}
@@ -33,6 +33,6 @@ export function ChatsMenu({ kind, onKind }: { kind: ChatKind; onKind: (kind: Cha
           ))}
         </Menu.RadioGroup>
       </MenuPopup>
-    </Menu.Root>
+    </MenuRoot>
   )
 }

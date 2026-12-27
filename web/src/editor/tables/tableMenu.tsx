@@ -1,7 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
 import { useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MenuPopup } from '../../ui/MenuPopup'
+import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { BlockIcon } from '../parts/BlockIcon'
 import type { IconName } from '../parts/icons'
 import type { Axis, Change } from './tableModel'
@@ -82,9 +82,8 @@ export function tableMenu(
     !!anchor.closest('table, [role="grid"]')?.contains(target)
   const render = () =>
     root.render(
-      <Menu.Root
+      <MenuRoot
         open={open}
-        modal={false}
         onOpenChange={(_, { event }) => {
           // A grip closes the menu or moves it when it is clicked.
           if (open && !ownGrip(event.target)) choose()
@@ -107,7 +106,7 @@ export function tableMenu(
         >
           <Items axis={axis} index={index} count={count} choose={choose} />
         </MenuPopup>
-      </Menu.Root>,
+      </MenuRoot>,
     )
   anchor.setAttribute('aria-expanded', 'true')
   render()

@@ -1,7 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
 import { Check, ChevronDown, Group, Network, Trash2, Ungroup } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { MenuPopup } from '../../ui/MenuPopup'
+import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { ShelfButton, Tool } from '../parts/ToolButtons'
 import { CanvasTools, Choices, ViewTools } from './CanvasTools'
 import type { DiagramEditor } from './diagramEditor'
@@ -139,7 +139,7 @@ const faceOf = (choices: Choice<string>[], value: string) =>
 /** The ways that Arrange can go, as a list like the other menus of the app. */
 function Directions({ editor, direction }: { editor: DiagramEditor; direction?: Direction }) {
   return (
-    <Menu.Root modal={false}>
+    <MenuRoot>
       <Menu.Trigger
         className="edit-menu is-narrow"
         title="Direction"
@@ -175,6 +175,6 @@ function Directions({ editor, direction }: { editor: DiagramEditor; direction?: 
           ))}
         </Menu.RadioGroup>
       </MenuPopup>
-    </Menu.Root>
+    </MenuRoot>
   )
 }
