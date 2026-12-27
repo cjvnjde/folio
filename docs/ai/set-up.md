@@ -46,22 +46,24 @@ Open **Settings → AI**. It lists the models that are on, by what they are for.
 
 The choice counts for all your devices. No restart is needed.
 
-| Kind | What it is for | Which one |
+| Kind | What it is for | What the model needs |
 | --- | --- | --- |
-| **Chat** | Answers, and all work with your notes | One that can use tools. If it sees pictures too, you can ask about images and scanned pages |
-| **Pictures** | [Makes and changes pictures](pictures.md) | Any. Prices differ a lot |
-| **Voice** | Turns what you [dictate](../write/voice-notes.md) into text | With OpenRouter, `elevenlabs/scribe-v3` is on from the start, because it keeps each language when you mix several. With others, one that works with `/audio/transcriptions`, such as `gpt-transcribe` of OpenAI |
-| **Suggested words** | Shows [how a sentence could go on](../write/suggested-words.md) while you write. Off without a model | A small, fast one that can answer without thinking, such as `openai/gpt-6-luna` |
+| **Chat** | Answers, and all work with your notes | It can use tools. If it sees pictures too, you can ask about images and scanned pages. With a large context, long chats and notes stay whole |
+| **Pictures** | [Makes and changes pictures](pictures.md) | It makes a picture from words. To change one, it also has to take a picture |
+| **Voice** | Turns what you [dictate](../write/voice-notes.md) into text | It writes down speech, through `/audio/transcriptions`. If you mix languages, it has to keep each one instead of translating. With OpenRouter, one is on from the start |
+| **Suggested words** | Shows [how a sentence could go on](../write/suggested-words.md) while you write. Off without a model | It answers in about half a second without thinking, follows instructions exactly, and uses the text below the caret. [See why](../write/suggested-words.md#what-the-model-needs) |
 
 ### Use a strong and a cheap model
 
 One chat model is enough. With two or three, each does what it is best at. All of them have to be on below **Chat**, and each has its own thinking level.
 
-| Role | What it does | Without one |
+| Role | What it does | What the model needs |
 | --- | --- | --- |
-| **Default** | Answers you and changes your notes | |
-| **Advanced** | Gives advice when the work is difficult, or checks a conclusion. The assistant decides when to ask it. You can also say “ask the advanced model” | The assistant works alone |
-| **Cheap** | Searches and reads for the assistant, names your chats and finds emoji | The default model does it |
+| **Default** | Answers you and changes your notes | Tools, and care with long texts |
+| **Advanced** | Gives advice when the work is difficult, or checks a conclusion. The assistant decides when to ask it. You can also say “ask the advanced model” | Tools, and strong reasoning. It can be slow |
+| **Cheap** | Searches and reads for the assistant, names your chats and finds emoji | Tools, speed, and exact quotes from what it reads |
+
+Without an advanced model, the assistant works alone. Without a cheap one, the default model does that work too.
 
 When there is much to read, the assistant sends out up to eight **helpers** at once. They use the cheap model, search and read the web and your notes, and report back with quotes and sources. They can't change anything. This is faster and costs less.
 
