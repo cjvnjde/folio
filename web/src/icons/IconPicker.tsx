@@ -3,7 +3,7 @@ import { Popover } from '@base-ui/react/popover'
 import { ImagePlus, SmilePlus, Trash2 } from 'lucide-react'
 import { BackCloses } from '../ui/BackCloses'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
-import { requestImage, type Entry } from '../api'
+import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
 import { lazyPart } from '../lib/lazyPart'
 import type { Box } from '../ui/crop'
@@ -12,20 +12,11 @@ import type { Vault } from '../sync/types'
 import { ownIconFolder } from '../vault/paths'
 import { IconEditor } from './IconEditor'
 import { iconName, ownIcons, type OwnIcon } from './ownIcons'
-import { cutOut, iconFile, IconImage, iconPrompt, openPicture } from './pageIcons'
+import { iconFile, IconImage, openPicture } from './pageIcons'
+import type { Painter } from './usePainting'
 import './pageIcons.css'
 
 const EmojiPicker = lazyPart(async () => (await import('./EmojiPicker')).EmojiPicker)
-
-// What AI can do for an icon: suggest emoji with the chat model and paint one with the
-// image model.
-export interface IconAI {
-  suggest: boolean
-  imageModel?: string
-}
-
-/** An icon that the image model paints, or why it could not. */
-export type Painting = { description: string; error?: string }
 
 // The same parts as in EmojiPicker, so that the popup has its size from the start.
 const LoadingEmoji = () => (
@@ -48,7 +39,8 @@ export function IconPicker({
   vault,
   uploadLimit,
   onError,
-  ai,
+  suggest,
+  painter,
 }: {
   icon: string
   image?: Entry
@@ -58,11 +50,12 @@ export function IconPicker({
   vault: Pick<Vault, 'entries' | 'upload' | 'trash' | 'assetURL' | 'online'>
   uploadLimit: number
   onError: (message: string) => void
-  ai?: IconAI
+  /** Whether the chat model can suggest emoji. */
+  suggest?: boolean
+  painter: Painter
 }) {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<{ picture: HTMLImageElement; name: string; own?: OwnIcon }>()
-  const [painting, setPainting] = useState<Painting>()
   const upload = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   // Back from the editor, the caret is in the search again.
@@ -127,19 +120,6 @@ export function IconPicker({
     }
   }
 
-  // It goes on when the popup closes, and the icon is there the next time.
-  async function paint(description: string) {
-    setPainting({ description })
-    try {
-      const picture = await requestImage({ prompt: iconPrompt(description), model: ai!.imageModel! })
-      const icon = new File([await cutOut(picture)], 'icon.png', { type: 'image/png' })
-      await add(await iconFile(await openPicture(icon, Infinity), iconName(description)))
-      setPainting(undefined)
-    } catch (error) {
-      setPainting({ description, error: errorMessage(error) })
-    }
-  }
-
   return (
     <Popover.Root
       open={open}
@@ -183,9 +163,8 @@ export function IconPicker({
                     vault={vault}
                     select={choose}
                     edit={(own) => void edit(own)}
-                    suggest={ai?.suggest}
-                    paint={ai?.imageModel ? paint : undefined}
-                    painting={painting}
+                    suggest={suggest}
+                    {...painter}
                   />
                 </Suspense>
               </ErrorBoundary>

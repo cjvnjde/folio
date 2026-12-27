@@ -1,21 +1,37 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Entry } from '../api'
+import { requestImage, type Entry } from '../api'
+import type { Painter } from '../icons/usePainting'
 import type { Vault } from '../sync/types'
 import { render, type } from '../ui/testing'
 import PageTitle from './PageTitle'
 
-// Only the button, which chooses one icon or takes it away.
+// Only the button, which chooses one icon or takes it away, and what it knows about painting.
+const picker = vi.hoisted(() => ({ painter: {} as Painter }))
 vi.mock('../icons/IconPicker', () => ({
-  IconPicker: ({ icon, busy, select }: { icon: string; busy: boolean; select: (icon: string) => void }) => (
-    <button
-      className={icon ? 'page-icon' : 'add-icon'}
-      disabled={busy}
-      onClick={() => select(icon ? '' : '🚀')}
-    />
-  ),
+  IconPicker: ({
+    icon,
+    busy,
+    select,
+    painter,
+  }: {
+    icon: string
+    busy: boolean
+    select: (icon: string) => void
+    painter: Painter
+  }) => {
+    picker.painter = painter
+    return (
+      <button
+        className={icon ? 'page-icon' : 'add-icon'}
+        disabled={busy}
+        onClick={() => select(icon ? '' : '🚀')}
+      />
+    )
+  },
 }))
+vi.mock('../api', async (original) => ({ ...(await original<object>()), requestImage: vi.fn() }))
 
 const move = vi.fn<Vault['move']>(async () => {})
 const onError = vi.fn()
@@ -35,6 +51,7 @@ function page(entry: Entry) {
       onTitled={() => {}}
       addProperties={() => {}}
       onError={onError}
+      ai={{ suggest: true, imageModel: 'painter' }}
     />
   )
 }
@@ -157,4 +174,21 @@ it('has the focus on the button for the icon after the icon changed', async () =
   }
   expect(move.mock.calls.map(([, path]) => path)).toEqual(['🚀 Plan.md', 'Plan.md'])
   unmount()
+})
+
+it('tells what became of a painted icon, also after the note got another one or was left', async () => {
+  const fail: ((error: Error) => void)[] = []
+  vi.mocked(requestImage).mockImplementation(() => new Promise((_, reject) => fail.push(reject)))
+  const { rerender, unmount } = render(page(note('a', 'Plan.md')))
+  await act(async () => void picker.painter.paint!('a kite'))
+  rerender(page(note('a', '🚀 Plan.md')))
+  expect(picker.painter.painting).toEqual({ description: 'a kite' })
+  await act(async () => fail[0](new Error('The provider is busy.')))
+  expect(picker.painter.painting).toEqual({ description: 'a kite', error: 'The provider is busy.' })
+  expect(onError).not.toHaveBeenCalled()
+
+  await act(async () => void picker.painter.paint!('a boat'))
+  unmount()
+  await act(async () => fail[1](new Error('The provider is busy.')))
+  expect(onError.mock.calls).toEqual([['There is no icon of “a boat”. The provider is busy.']])
 })

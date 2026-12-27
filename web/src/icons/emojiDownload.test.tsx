@@ -15,7 +15,7 @@ it('keeps the page and offers a reload when the emoji cannot be downloaded', asy
   const vault = { entries: [], upload: never, trash: never, assetURL: never, online: true }
   const { host, unmount } = render(
     <main>
-      <IconPicker icon="" select={() => {}} vault={vault} uploadLimit={1} onError={() => {}} />
+      <IconPicker painter={{}} icon="" select={() => {}} vault={vault} uploadLimit={1} onError={() => {}} />
     </main>,
   )
   const button = host.querySelector<HTMLElement>('[aria-label="Add icon"]')!

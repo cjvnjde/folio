@@ -6,6 +6,7 @@ import { render } from '../ui/testing'
 import { ownIconFolder } from '../vault/paths'
 import type { EmojiPicker } from './EmojiPicker'
 import { IconPicker } from './IconPicker'
+import { usePainting } from './usePainting'
 
 type Shown = Parameters<typeof EmojiPicker>[0]
 const list = vi.hoisted(() => ({ shown: undefined as unknown }))
@@ -57,16 +58,13 @@ async function open(entries: Entry[] = []) {
     assetURL: async (id: string) => `data:,${id}`,
     online: true,
   }
+  function Picker() {
+    const painter = usePainting(vault, 'painter', onError)
+    return <IconPicker icon="" uploadLimit={1000} {...{ select, vault, onError, painter }} />
+  }
   const { host } = render(
     <main>
-      <IconPicker
-        icon=""
-        select={select}
-        vault={vault}
-        uploadLimit={1000}
-        onError={onError}
-        ai={{ suggest: true, imageModel: 'painter' }}
-      />
+      <Picker />
     </main>,
   )
   await act(async () => host.querySelector<HTMLElement>('[aria-label="Add icon"]')!.click())

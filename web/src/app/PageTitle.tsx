@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { Clock, ListPlus } from 'lucide-react'
-import { IconPicker, type IconAI } from '../icons/IconPicker'
+import { IconPicker } from '../icons/IconPicker'
 import { iconPicture, placeIcon } from '../icons/pageIcons'
+import { usePainting } from '../icons/usePainting'
 import { copyAsset } from '../sync/copyAsset'
 import { dirname, iconPath, join } from '../vault/paths'
 import type { Entry } from '../api'
@@ -40,8 +41,8 @@ export default function PageTitle({
   // Makes a scheduled task of a prompt that isn't one yet.
   schedule?: () => void
   onError: (message: string) => void
-  // AI suggestions and generated icons, when available.
-  ai?: IconAI
+  // What AI can do for an icon: suggest emoji with the chat model and paint one with the image model.
+  ai?: { suggest: boolean; imageModel?: string }
 }) {
   const folder = dirname(entry.path)
   const { title, icon } = splitTitle(label(entry))
@@ -60,6 +61,7 @@ export default function PageTitle({
   const cancel = useRef(false)
   const left = useRef(false)
   const untitled = useRef(!pageTitle(title))
+  const painter = usePainting(vault, ai?.imageModel, onError)
 
   async function save(value: string, nextIcon: string, finish: boolean) {
     const name = cleaned(value) || title
@@ -148,7 +150,8 @@ export default function PageTitle({
       vault={vault}
       uploadLimit={uploadLimit}
       onError={onError}
-      ai={ai}
+      suggest={ai?.suggest}
+      painter={painter}
     />
   )
   return (

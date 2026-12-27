@@ -22,7 +22,7 @@ import { keys } from '../ui/shortcuts'
 import { keyboardClosed } from '../ui/typing'
 import { useHold } from '../ui/useHold'
 import { errorMessage } from '../lib/errors'
-import type { Painting } from './IconPicker'
+import type { Painter } from './usePainting'
 import { searchOwnIcons, type OwnIcon } from './ownIcons'
 import { IconImage, type PictureSource } from './pageIcons'
 import { step } from './steps'
@@ -74,10 +74,7 @@ export function EmojiPicker({
   edit: (icon: OwnIcon) => void
   // The chat model can suggest emoji for a description.
   suggest?: boolean
-  /** Has the image model paint an icon, which then is one of the owner's. */
-  paint?: (description: string) => Promise<void>
-  painting?: Painting
-}) {
+} & Painter) {
   const id = useId()
   const searchInput = useRef<HTMLInputElement>(null)
   const grid = useRef<HTMLDivElement>(null)
