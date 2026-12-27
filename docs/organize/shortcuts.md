@@ -54,6 +54,8 @@ These also work while you write a title or a chat message.
 | Tab with [suggested words](../write/suggested-words.md) after the caret | Take them. ⌥→, elsewhere Ctrl+→, takes one word, and Escape hides them |
 | Alt+Up, Alt+Down | [Move the paragraph or the selected blocks](../write/formatting.md#move-blocks) |
 | Mod+Z, Mod+Shift+Z | Undo, redo |
+| Backspace right after [typed Markdown](../write/formatting.md#write-markdown-yourself) became formatting | Bring the characters back and keep them |
+| Enter after a language at the start of new code | Choose it |
 | Mod+Shift+V | Paste as plain text |
 | Mod+Alt+M | Comment on the selected text |
 | Shift+right-click | Open the menu of the browser in place of Folio's |

@@ -1,4 +1,4 @@
-import { Facet, type EditorState } from '@codemirror/state'
+import { Facet, StateEffect, type EditorState } from '@codemirror/state'
 import type { DecorationSet } from '@codemirror/view'
 import type { Span } from './textChanges'
 import type { EditorProps } from '../types'
@@ -29,6 +29,8 @@ export interface Presentation {
 export const formatting = Facet.define<Presentation | null, Presentation | null>({
   combine: (values) => values[0] ?? null,
 })
+/** Whether an input method composes a word now, such as an accent with its letter. */
+export const composing = StateEffect.define<boolean>()
 // The equation that is open for editing, in place of its Markdown.
 export const openEquation = Facet.define<Span | null, Span | null>({
   combine: (values) => values[0] ?? null,

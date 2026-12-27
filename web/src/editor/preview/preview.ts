@@ -15,7 +15,15 @@ import { editFootnote, footnoteBox, markerAt } from '../marks/footnoteBox'
 import { Hint } from './hints'
 import { layouts } from '../render/layout'
 import { blockAt, editView, pictureAt, viewTools } from '../render/openView'
-import { drawnHeader, formatting, openEquation, openView, takenBlocks, workspace } from '../text/presentation'
+import {
+  composing,
+  drawnHeader,
+  formatting,
+  openEquation,
+  openView,
+  takenBlocks,
+  workspace,
+} from '../text/presentation'
 import type { Drawn, Region } from './previewRanges'
 import { PreviewSizes } from '../parts/resize'
 import { redraw, revealBlock, setView } from '../text/reveal'
@@ -31,7 +39,6 @@ import { symbolClicks } from './symbolClicks'
 // Live Preview: the note as a page, drawn over its Markdown. previewNodes.ts says
 // how each kind of Markdown looks, and this keeps the drawing up to date.
 
-export const composing = StateEffect.define<boolean>()
 const focus = StateEffect.define<boolean>()
 const viewport = StateEffect.define<{ from: number; to: number }>()
 

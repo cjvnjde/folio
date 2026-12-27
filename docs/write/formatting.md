@@ -3,11 +3,12 @@ title: Text and formatting
 description: Format text in Folio with the slash menu, the selection toolbar, shortcuts or Markdown, including callouts, footnotes and collapsible blocks.
 ---
 
-## Three ways to format
+## Four ways to format
 
 - **Type `/`** at the start of a line or after a space, then a few letters: `/h2`, `/todo`, `/table`, `/tip`.
 - **Select text** for a toolbar with bold, links and more.
 - **Use shortcuts**, such as <kbd>Ctrl/⌘</kbd> <kbd>B</kbd>. Here are [all of them](../organize/shortcuts.md).
+- **Type Markdown**, such as `**bold**` or `- ` for a list.
 
 ![A selected phrase with the toolbar above it](../images/selection.webp)
 
@@ -15,7 +16,16 @@ Right-click a table, a picture, a diagram or another block to comment on it, cop
 
 ### Write Markdown yourself
 
-In Live Preview, Markdown characters stay as you type them: `**` is just two stars there. Switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd> to write [Markdown](#markdown-that-folio-knows). `/` is an ordinary character there, so the plus at the top has the blocks of the slash menu.
+In Live Preview, [Markdown](#markdown-that-folio-knows) becomes formatting as soon as it is complete:
+
+- **In a sentence**, with the last mark: `` `code` `` or `**bold**`. A first mark that you add later counts too.
+- **At the start of a line**, with the space: `# `, `- `, `1. `, `[] ` for a task or `> `.
+- **For a block of code**, with the third backtick: ```` ``` ````. Write a language, such as `python`, and press <kbd>Enter</kbd> to choose it.
+- **For arrows and signs**, with a space before and after: `->` `<-` `=>` `<=` `>=` `!=` `~=` `+-` become → ← ⇒ ≤ ≥ ≠ ≈ ±.
+
+**To keep the characters**, press <kbd>Backspace</kbd> right after they change, or undo. They come back and stay as they are. You can also type a backslash in front of them, such as `` \` ``. Either way, the file has a backslash there, as is usual in Markdown, and Live Preview hides it. To format the text after all, delete one of the marks and type it again.
+
+Switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd> to write the Markdown of the file itself. Nothing changes there while you type. `/` is an ordinary character, so the plus at the top has the blocks of the slash menu.
 
 To see the Markdown around the caret in Live Preview, turn on **Settings → Editor → Reveal Markdown on focus**.
 
@@ -75,7 +85,7 @@ For text that should be out of the way, type `/collapsible`. It has a title and 
 
 ## Code
 
-Type `/code` for a block. Choose the language at its top, and copy the code with the button beside it, which stays in view while you scroll. For code in a sentence, use <kbd>Ctrl/⌘</kbd> <kbd>`</kbd>.
+Type `/code` or ```` ``` ```` for a block. Choose the language at its top, and copy the code with the button beside it, which stays in view while you scroll. For code in a sentence, type it between two backticks or use <kbd>Ctrl/⌘</kbd> <kbd>`</kbd>.
 
 A block with more than 20 lines shows only the first ones. Click **Show all** below them to open it, and **Show less** to make it short again. It also opens when you move the caret on into it, or when a search or a comment leads there. The copy button always takes all of the code, and a PDF or a print has all of it. This browser remembers what you opened, and nothing changes in the file.
 
@@ -87,18 +97,19 @@ In a code block, a formula or the properties, text is always pasted as it is, an
 
 ## Markdown that Folio knows
 
-| Write in Source | You get |
+| Write | You get |
 | --- | --- |
 | `# Title` to `###### Title` | Headings |
 | `**bold**`, `*italic*`, `~~gone~~`, `==marked==` | **Bold**, *italic*, crossed out, highlighted |
 | `- item`, `1. item`, `- [ ] task` | Lists and tasks |
 | `> quote`, `---` | A quote, a line |
 | `` `code` `` | `code` |
-| `$n^2$` and `$$…$$` | [Equations](equations.md) |
-| `[^1]` and `[^1]: Text` | A footnote |
-| `%%hidden%%` | A remark that shows as dots |
+| `$n^2$` | An [equation](equations.md) in a sentence |
+| `$$…$$`, only in Source | An equation of its own |
+| `[^1]` and `[^1]: Text`, only in Source | A footnote |
+| `%%hidden%%`, only in Source | A remark that shows as dots |
 
-Simple HTML such as `<kbd>`, `<mark>`, `<sub>` and `<details>` works too. In a sentence, `H<sub>2</sub>O` stays in its line: double-click the small number, or tap it on a phone, to edit its HTML. Put a backslash before a character that should stay as it is.
+In Source, simple HTML such as `<kbd>`, `<mark>`, `<sub>` and `<details>` works too. In a sentence, `H<sub>2</sub>O` stays in its line: double-click the small number, or tap it on a phone, to edit its HTML. Put a backslash before a character that should stay as it is.
 
 > [!CAUTION]
 > Text in `%%…%%` is hidden on the page, but it is still in the file.

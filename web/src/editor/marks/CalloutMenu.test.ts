@@ -2,7 +2,7 @@
 import { undo } from '@codemirror/commands'
 import { describe, expect, it, vi } from 'vitest'
 import { markup, type Context } from '../render/markup'
-import { composing } from '../preview/preview'
+import { composing } from '../text/presentation'
 import { openNote, settled } from '../testing/testNote'
 
 const lines = (root: HTMLElement) => [...root.querySelectorAll('.cm-line')].map((line) => line.textContent)

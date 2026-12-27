@@ -1,6 +1,7 @@
 import { history } from '@codemirror/commands'
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { markdownSupport } from '../../markdown/grammar'
+import { typedSymbols, withFormatting } from '../typing/conversion'
 import { editingRules } from '../typing/editingRules'
 import { preview } from '../preview/preview'
 import type { EditorProps } from '../types'
@@ -20,7 +21,7 @@ export function editorState(marked: string, props: Partial<EditorProps> = {}) {
   return EditorState.create({
     doc: text,
     selection: { anchor: before.length, head: before.length + (after === undefined ? 0 : middle.length) },
-    extensions: [history(), editingRules, preview(() => note), markdownSupport],
+    extensions: [history(), typedSymbols, editingRules, preview(() => note), markdownSupport],
   })
 }
 
@@ -36,6 +37,15 @@ export const apply = (state: EditorState, spec: TransactionSpec) => state.update
 // Types or pastes the text over the selection.
 export const type = (state: EditorState, text: string, userEvent = 'input.type') =>
   apply(state, { ...state.replaceSelection(text), userEvent })
+
+/** Types one key at a time, and turns finished symbols into formatting as the editor does. */
+export function write(state: EditorState, keys: string) {
+  for (const key of keys) {
+    const typed = state.update({ ...state.replaceSelection(key), userEvent: 'input.type' })
+    state = withFormatting([typed]).at(-1)!.state
+  }
+  return state
+}
 
 // Backspace, or Delete, the way the browser reports it.
 function remove(state: EditorState, by: -1 | 1) {

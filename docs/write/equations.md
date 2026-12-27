@@ -21,7 +21,7 @@ You write the formula as it looks. The toolbar has the common parts, and its men
 
 ## With LaTeX
 
-The `</>` button shows the LaTeX. You can also select LaTeX in the note and turn it into an equation. An equation with something that the field can't show, such as a comment or `\bm{x}`, opens as LaTeX. In the file, an equation is between dollar signs:
+The `</>` button shows the LaTeX. In a sentence, you can type it between dollar signs, such as `$n^2$`. You can also select LaTeX in the note and turn it into an equation. An equation with something that the field can't show, such as a comment or `\bm{x}`, opens as LaTeX. In the file, an equation is between dollar signs:
 
 ```markdown
 The estimate is $n^2$.

@@ -2,51 +2,11 @@ import { useState } from 'react'
 import { Combobox } from '@base-ui/react/combobox'
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
-import { languages } from '@codemirror/language-data'
 import { EditorView, WidgetType } from '@codemirror/view'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { BackCloses } from '../../ui/BackCloses'
 import { render, unmount } from '../parts/reactWidget'
-
-interface LanguageOption {
-  label: string
-  value: string
-  alias: readonly string[]
-}
-// The languages people reach for most come first, then all others by name.
-const common = [
-  'javascript',
-  'typescript',
-  'python',
-  'html',
-  'css',
-  'json',
-  'shell',
-  'sql',
-  'yaml',
-  'markdown',
-  'mermaid',
-]
-function place({ value }: LanguageOption) {
-  const at = common.indexOf(value)
-  return at < 0 ? common.length : at
-}
-const plain = { label: 'Plain text', value: '', alias: ['text', 'txt', 'plaintext'] }
-const options: LanguageOption[] = [
-  plain,
-  ...languages
-    .flatMap(({ name, alias }) => {
-      // A Markdown info string names the language with its first word only.
-      const value = /\s/.test(name) ? alias.find((a) => !/\s/.test(a)) : name.toLowerCase()
-      return value ? [{ label: name, value, alias }] : []
-    })
-    .concat(
-      { label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] },
-      { label: 'Chart', value: 'folio-chart', alias: ['folio-chart'] },
-      { label: 'Dynamic view', value: 'folio-view', alias: ['folio-view'] },
-    )
-    .sort((a, b) => place(a) - place(b) || a.label.localeCompare(b.label)),
-]
+import { languageNamed, languageOptions, type LanguageOption } from '../text/codeLanguages'
 
 // The code block below a header.
 function fenceOf(view: EditorView, host: HTMLElement) {
@@ -57,8 +17,7 @@ function fenceOf(view: EditorView, host: HTMLElement) {
 
 function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLElement; language: string }) {
   const [open, setOpen] = useState(false)
-  const id = language.toLowerCase()
-  const selected = options.find((item) => item.value === id || item.alias.includes(id))
+  const selected = languageNamed(language)
 
   function choose(item: LanguageOption | null) {
     if (!item || item === selected) return
@@ -78,7 +37,7 @@ function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLEl
   }
   return (
     <Combobox.Root<LanguageOption>
-      items={options}
+      items={languageOptions}
       value={selected ?? null}
       onValueChange={choose}
       open={open}

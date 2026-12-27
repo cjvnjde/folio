@@ -15,13 +15,14 @@ import { classHighlighter } from '@lezer/highlight'
 import { markdownSupport } from '../markdown/grammar'
 import { blankClicks, blankKeys, emptyPageSlot, filling } from './insert/blanks'
 import { buffer, BufferText, changesBetween, exact, Snapshots } from './text/buffer'
-import { spaceComposed } from './marks/calloutEdits'
 import { clearance } from './clearance'
 import { enterAfter } from './typing/afterBlock'
 import { clipboard } from './typing/clipboard'
 import { wikiPicker } from './marks/completions'
 import { enterPastMark } from './marks/dictatedMark'
 import { displayChanges, displayMode } from './displayMode'
+import { composition, followContext } from './typing/composition'
+import { chooseLanguage, keepSymbols, typedSymbols, withFormatting } from './typing/conversion'
 import { editingRules } from './typing/editingRules'
 import { refreshLinks } from './render/markup'
 import { continueMarkdown } from './typing/enter'
@@ -42,7 +43,7 @@ import { liveData } from './charts/liveData'
 import { newLines } from './preview/newLine'
 import { noteHover } from './marks/noteHover'
 import { imageSlot } from './media/pictureSlot'
-import { composing, preview } from './preview/preview'
+import { preview } from './preview/preview'
 import { propertyDraft } from './properties/PropertyTable'
 import { readingPosition } from './readingPosition'
 import type { RecentEditors } from './recent'
@@ -90,6 +91,7 @@ const firstKeys = (props: () => EditorProps) =>
   Prec.highest(
     keymap.of([
       { key: 'Enter', run: acceptCompletion },
+      { key: 'Enter', run: chooseLanguage },
       { key: 'Enter', run: leaveEquation },
       {
         key: 'Enter',
@@ -100,6 +102,7 @@ const firstKeys = (props: () => EditorProps) =>
       { key: 'Enter', run: enterAbove },
       { key: 'Enter', run: breakCode },
       { key: 'Enter', run: continueMarkdown },
+      { key: 'Backspace', run: keepSymbols },
       { key: 'Backspace', run: deleteAbove },
       { key: 'Backspace', run: joinCode },
       { key: 'Backspace', run: deleteMarkup },
@@ -111,21 +114,6 @@ const firstKeys = (props: () => EditorProps) =>
       { key: 'Tab', run: keepText },
     ]),
   )
-
-// Drawing the text anew while an input method composes a word would end it.
-const composition = EditorView.domEventObservers({
-  compositionstart(_, view) {
-    view.dispatch({ effects: composing.of(true) })
-  },
-  compositionend(_, view) {
-    queueMicrotask(() => {
-      if (!view.dom.isConnected) return
-      view.dispatch({ effects: composing.of(false) })
-      const title = spaceComposed(view.state)
-      if (title) view.dispatch(title)
-    })
-  },
-})
 
 // Passages of a table are marked in its cells, which are not part of the text.
 const cellHighlights = EditorView.updateListener.of(({ view, startState, state }) => {
@@ -184,6 +172,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     edgeTyping,
     lineHints,
     newLines,
+    typedSymbols,
     editingRules,
     liveData,
     preview(props, cached?.viewport),
@@ -220,7 +209,9 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
       ? cached.restore(extensions)
       : EditorState.create({ doc: text, selection: { anchor: caretAtOpen(text) }, extensions }),
     scrollTo: cached?.scroll,
+    dispatchTransactions: (transactions, view) => view.update(withFormatting(transactions)),
   })
+  followContext(view)
   const events = new AbortController()
   noteHover(view.contentDOM, props, events.signal, (label) =>
     // The box shows the text already.
