@@ -267,6 +267,11 @@ describe('an open sequence diagram', () => {
       '  alt It is new\n    A->>B: Ask\n    B-->>A: Answer\n  end',
     )
     expect(note.code()).toBe(framed)
+    await note.press('Kind')
+    const kinds = [...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')]
+    expect(kinds.filter((one) => one.ariaChecked === 'true')).toEqual([kinds[1]])
+    await note.do(() => kinds[2].click())
+    expect(note.code()).toBe(framed.replace('alt', 'opt'))
     await note.press('Ungroup')
     expect(note.code()).toBe(chart)
   })

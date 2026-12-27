@@ -1,7 +1,4 @@
-import { Menu } from '@base-ui/react/menu'
 import {
-  Check,
-  ChevronDown,
   ListOrdered,
   RectangleVertical,
   Repeat,
@@ -12,13 +9,13 @@ import {
   Ungroup,
 } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
-import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { ShelfButton, Tool } from '../parts/ToolButtons'
-import { CanvasTools, Choices, ViewTools } from './CanvasTools'
-import { hasParts, isFrameKind, type Border, type FrameKind } from './sequence'
+import { CanvasTools, ChoiceMenu, Choices, ViewTools } from './CanvasTools'
+import { hasParts, isFrameKind } from './sequence'
 import type { SequenceEditor } from './sequenceEditor'
 import {
   faceOf,
+  frameChoices,
   frameNames,
   messageEnds,
   MessagePicture,
@@ -97,7 +94,13 @@ export function SequenceTools({ editor }: { editor: SequenceEditor }) {
       />
       <Tool name="Note" icon={<StickyNote />} disabled={isEmpty} act={editor.addNote} />
       <Tool name="Loop" icon={<Repeat />} disabled={isEmpty} act={() => editor.wrap('loop')} />
-      <Frames editor={editor} disabled={isEmpty} pick={editor.wrap} />
+      <ChoiceMenu
+        editor={editor}
+        name="More frames"
+        choices={frameChoices}
+        disabled={isEmpty}
+        pick={editor.wrap}
+      />
       {seq && picked && (
         <>
           <hr />
@@ -113,7 +116,14 @@ export function SequenceTools({ editor }: { editor: SequenceEditor }) {
             />
           )}
           {frame && isFrameKind(frame.kind) && (
-            <Frames editor={editor} frame={frame} pick={(kind) => editor.setKind(frame.id, kind)} />
+            <ChoiceMenu
+              editor={editor}
+              name="Kind"
+              text={frameNames[frame.kind]}
+              choices={frameChoices}
+              chosen={frame.kind}
+              pick={(kind) => editor.setKind(frame.id, kind)}
+            />
           )}
           {frame && hasParts(frame.kind) && (
             <Tool name="Add part" icon={<Rows2 />} act={() => editor.addPart(frame.id)} />
@@ -138,55 +148,5 @@ export function SequenceTools({ editor }: { editor: SequenceEditor }) {
       <hr className={picked ? 'is-less' : undefined} />
       <ViewTools editor={editor} canExpand={!!seq} />
     </CanvasTools>
-  )
-}
-
-/** The kinds of frames: to add one, or for the one that is picked. */
-function Frames({
-  editor,
-  frame,
-  disabled,
-  pick,
-}: {
-  editor: SequenceEditor
-  frame?: Border
-  disabled?: boolean
-  pick: (kind: FrameKind) => unknown
-}) {
-  const name = frame ? 'Kind' : 'More frames'
-  return (
-    <MenuRoot>
-      <Menu.Trigger
-        className={frame ? 'edit-menu has-name' : 'edit-menu is-narrow'}
-        title={name}
-        aria-label={name}
-        disabled={disabled}
-      >
-        {frame && frameNames[frame.kind as FrameKind]}
-        <ChevronDown />
-      </Menu.Trigger>
-      <MenuPopup
-        label={name}
-        layer="folio-diagram-layer z-50"
-        align="start"
-        sideOffset={9}
-        // The title of a new frame has the focus.
-        finalFocus={() => {
-          if (!editor.getState().typing) editor.focus()
-          return false
-        }}
-      >
-        <Menu.RadioGroup value={frame?.kind ?? null}>
-          {(Object.keys(frameNames) as FrameKind[]).map((kind) => (
-            <Menu.RadioItem key={kind} value={kind} closeOnClick onClick={() => void pick(kind)}>
-              <span>{frameNames[kind]}</span>
-              <Menu.RadioItemIndicator>
-                <Check size={15} />
-              </Menu.RadioItemIndicator>
-            </Menu.RadioItem>
-          ))}
-        </Menu.RadioGroup>
-      </MenuPopup>
-    </MenuRoot>
   )
 }

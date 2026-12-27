@@ -84,3 +84,7 @@ export const frameNames: Record<FrameKind, string> = {
   critical: 'Critical',
   break: 'Stop',
 }
+export const frameChoices = (Object.keys(frameNames) as FrameKind[]).map((value) => ({
+  value,
+  name: frameNames[value],
+}))

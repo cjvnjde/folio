@@ -1,9 +1,7 @@
-import { Menu } from '@base-ui/react/menu'
-import { Check, ChevronDown, Group, Network, Trash2, Ungroup } from 'lucide-react'
+import { Group, Network, Trash2, Ungroup } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { ShelfButton, Tool } from '../parts/ToolButtons'
-import { CanvasTools, Choices, ViewTools } from './CanvasTools'
+import { CanvasTools, ChoiceMenu, Choices, ViewTools } from './CanvasTools'
 import type { DiagramEditor } from './diagramEditor'
 import {
   ArrowPicture,
@@ -17,7 +15,6 @@ import {
   shapeChoices,
   type Choice,
 } from './diagramShapes'
-import type { Direction } from './flowchart'
 
 /** Adds shapes, changes what is picked and arranges everything, below the open diagram. */
 export function DiagramTools({ editor }: { editor: DiagramEditor }) {
@@ -126,7 +123,15 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
         <Network />
         <span>Arrange</span>
       </button>
-      <Directions editor={editor} direction={flow?.direction} />
+      <ChoiceMenu
+        editor={editor}
+        name="Direction"
+        align="end"
+        choices={directionChoices}
+        chosen={flow?.direction}
+        disabled={!flow}
+        pick={editor.arrange}
+      />
       <hr />
       <ViewTools editor={editor} canExpand={!!flow} />
     </CanvasTools>
@@ -135,46 +140,3 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
 
 const faceOf = (choices: Choice<string>[], value: string) =>
   (choices.find((one) => one.value === value) ?? choices[0]).face
-
-/** The ways that Arrange can go, as a list like the other menus of the app. */
-function Directions({ editor, direction }: { editor: DiagramEditor; direction?: Direction }) {
-  return (
-    <MenuRoot>
-      <Menu.Trigger
-        className="edit-menu is-narrow"
-        title="Direction"
-        aria-label="Direction"
-        disabled={!direction}
-      >
-        <ChevronDown />
-      </Menu.Trigger>
-      <MenuPopup
-        label="Direction"
-        layer="folio-diagram-layer z-50"
-        align="end"
-        sideOffset={9}
-        finalFocus={() => {
-          editor.focus()
-          return false
-        }}
-      >
-        <Menu.RadioGroup value={direction ?? null}>
-          {directionChoices.map(({ value, name, face }) => (
-            <Menu.RadioItem
-              key={value}
-              value={value}
-              closeOnClick
-              // The current one arranges everything again.
-              onClick={() => void editor.arrange(value)}
-            >
-              {face} <span>{name}</span>
-              <Menu.RadioItemIndicator>
-                <Check size={15} />
-              </Menu.RadioItemIndicator>
-            </Menu.RadioItem>
-          ))}
-        </Menu.RadioGroup>
-      </MenuPopup>
-    </MenuRoot>
-  )
-}
