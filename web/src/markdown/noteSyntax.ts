@@ -1,4 +1,4 @@
-import type { Marked, MarkedExtension, Tokens } from 'marked'
+import type { Marked, MarkedExtension, TokenizerAndRendererExtension, Tokens } from 'marked'
 import { blankAt } from './blank'
 import { tagMarkup } from './tags'
 
@@ -12,6 +12,21 @@ export function escape(text: string) {
 }
 
 const isMermaid = (lang?: string) => lang?.trim().toLowerCase() === 'mermaid'
+
+/** ==Marked== text. */
+export const highlight: TokenizerAndRendererExtension = {
+  name: 'highlight',
+  level: 'inline',
+  start: (src) => src.indexOf('=='),
+  tokenizer(src) {
+    // An == in code doesn't end it.
+    const match = /^==(?!==)((?:`[^`]*`|`(?![^`]*`)|\\[^]|[^`\\])+?)==/.exec(src)
+    if (match) return { type: 'highlight', raw: match[0], tokens: this.lexer.inlineTokens(match[1]) }
+  },
+  renderer({ tokens }) {
+    return `<mark>${this.parser.parseInline(tokens!)}</mark>`
+  },
+}
 
 /**
  * What a note has beyond the usual Markdown, wherever it shows without the editor. The editor
@@ -100,19 +115,7 @@ export const noteSyntax: MarkedExtension = {
         return `<span data-render="${display ? 'math' : 'inlineMath'}">${escape(text)}</span>`
       },
     },
-    {
-      name: 'highlight',
-      level: 'inline',
-      start: (src) => src.indexOf('=='),
-      tokenizer(src) {
-        // An == in code doesn't end it.
-        const match = /^==(?!==)((?:`[^`]*`|`(?![^`]*`)|\\[^]|[^`\\])+?)==/.exec(src)
-        if (match) return { type: 'highlight', raw: match[0], tokens: this.lexer.inlineTokens(match[1]) }
-      },
-      renderer({ tokens }) {
-        return `<mark>${this.parser.parseInline(tokens!)}</mark>`
-      },
-    },
+    highlight,
   ],
 }
 

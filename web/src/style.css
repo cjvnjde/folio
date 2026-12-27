@@ -120,6 +120,12 @@ body {
 a {
   color: var(--accent);
 }
+/* ==Marked== text, wherever it is drawn. Browsers have a yellow of their own. */
+mark {
+  border-radius: var(--corner-s);
+  color: inherit;
+  background: var(--highlight);
+}
 button,
 input,
 textarea {

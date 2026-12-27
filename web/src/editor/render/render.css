@@ -927,10 +927,6 @@
 .fr-widget .fr-inert {
   white-space: pre-wrap;
 }
-:is(.fr-widget, .ai-markdown) mark {
-  color: inherit;
-  background: var(--highlight);
-}
 @media (hover: none) {
   /* A finger scrolls the pictures itself, also in the preview. */
   .fr-arrow {

@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
 import type { Entry, Passage } from '../api'
+import { highlight } from '../markdown/noteSyntax'
 import { findPage } from '../vault/address'
 import { resolve } from '../vault/links'
 import { attachments, mentions, passageMentions, type ContextFiles } from './context'
@@ -9,7 +10,9 @@ import { attachments, mentions, passageMentions, type ContextFiles } from './con
 // sanitize(). Only what is added after it can be active. See drawAnswer.ts for answers.
 
 const prose =
-  'p strong em del h1 h2 h3 h4 h5 h6 pre code ul ol li blockquote br hr table thead tbody tr th td'.split(' ')
+  'p strong em del mark h1 h2 h3 h4 h5 h6 pre code ul ol li blockquote br hr table thead tbody tr th td'.split(
+    ' ',
+  )
 
 function sanitize(html: string, tags: string[] = [], attributes: string[] = []): DocumentFragment | null {
   return DOMPurify.sanitize(html, {
@@ -55,6 +58,7 @@ export function connectFiles(answer: HTMLElement, path: string, entries: Entry[]
 const questionMarkdown = new Marked({
   gfm: true,
   breaks: true,
+  extensions: [highlight],
   renderer: {
     html: ({ raw }) => (raw === '<u>' || raw === '</u>' ? raw : literal(raw)),
     image: ({ raw }) => literal(raw),
