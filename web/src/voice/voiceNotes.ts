@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { errorMessage, outOfSpace } from '../lib/errors'
 import type { Place } from './placing'
 import type { Meter } from './Levels'
-import { Recorder } from './recorder'
+import { microphoneBusy, otherRecording, Recorder } from './recorder'
 import { finished, soundFormat, soundLength } from './sound'
 import { Takes, type Take } from './takes'
 import { VoiceJobs, type Surroundings, type Transcription } from './voiceJobs'
@@ -213,7 +213,8 @@ export class VoiceNotes implements Meter {
     if (recording.kept && this.take) {
       this.show({ phase: 'saving', error: undefined })
       void this.save(this.take)
-    } else void this.record(recording.note, this.follow?.() ?? recording.place)
+    } else if (microphoneBusy()) this.around.notify(otherRecording)
+    else void this.record(recording.note, this.follow?.() ?? recording.place)
   }
 
   /** The sound that could not be saved, as a file for the owner. */

@@ -55,7 +55,10 @@ class FakeRecorder {
     if (phase === 'recording') queueMicrotask(() => this.events.ended(reason))
   }
 }
+const microphoneBusy = vi.fn(() => false)
 vi.mock('./recorder', () => ({
+  microphoneBusy: () => microphoneBusy(),
+  otherRecording: 'Another one.',
   Recorder: class {
     constructor(...args: ConstructorParameters<typeof FakeRecorder>) {
       return new FakeRecorder(...args)
@@ -484,6 +487,20 @@ it('saves what there is when the microphone goes away, and says so', async () =>
   expect(here.told[0].message).toBe(
     'The microphone was turned off. What was recorded until then is in the note.',
   )
+})
+
+it('does not try again while a dictation has the microphone', async () => {
+  const here = world()
+  const voice = here.open()
+  refusal = new Error('No microphone.')
+  await voice.record('Note', start)
+  refusal = undefined
+  microphoneBusy.mockReturnValueOnce(true)
+  voice.retry()
+  expect(here.told).toMatchObject([{ message: 'Another one.' }])
+  expect(voice.snapshot().recording?.phase).toBe('failed')
+  voice.retry()
+  await until(() => expect(voice.snapshot().recording?.phase).toBe('recording'))
 })
 
 it('takes a file instead when it can’t record', async () => {
