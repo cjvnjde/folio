@@ -13,7 +13,7 @@ import { resizeBlock, sizesFor } from '../render/layout'
 import { leaveView, showEditorTools } from '../render/openView'
 import { appBars, placeAtTop, placeBelow } from '../parts/toolbar'
 import { render, unmount } from '../parts/reactWidget'
-import type { BlockSize } from '../parts/resize'
+import { follow, type BlockSize } from '../parts/resize'
 import { openView, workspace } from '../text/presentation'
 import { setView } from '../text/reveal'
 import type { Span } from '../text/textChanges'
@@ -65,8 +65,8 @@ export class PictureEditor {
   private readonly props
   private state: EditorState
   /** Where the picture is in the note now, and its Markdown. */
-  private span: Span | null
-  private quote: string
+  private span: Span | null = null
+  private quote = ''
   /** How large it was shown before, as pixels of the page for each one of the picture. */
   private scale = 1
   /** The middle of the picture as it was then, from the left of the page. */
@@ -82,12 +82,11 @@ export class PictureEditor {
   constructor(
     private readonly view: EditorView,
     readonly picture: Picture,
-    private readonly link: Span & { quote: string; entry: Entry },
+    /** The file that the note shows. */
+    private readonly entry: Entry,
     private readonly closed: (editor: PictureEditor) => void,
   ) {
     this.props = view.state.facet(workspace)!.props
-    this.span = { from: link.from, to: link.to }
-    this.quote = link.quote
     this.state = {
       ...untouched,
       layout: picture.edits.layout,
@@ -150,9 +149,11 @@ export class PictureEditor {
     return null
   }
 
-  /** Shows the editor. The note already has the picture open. */
-  open() {
+  /** Shows the editor. The note already has the picture open, which is at this place. */
+  open({ from, to }: Span) {
     const { view, layer, picture } = this
+    this.span = { from, to }
+    this.quote = view.state.sliceDoc(from, to)
     this.phase = 'open'
     render(layer, createElement(CropLayer, { editor: this }))
     const slot = this.slot
@@ -378,10 +379,8 @@ export class PictureEditor {
   follow({ changes, docChanged, state }: ViewUpdate) {
     const { span } = this
     if (docChanged && span) {
-      const from = changes.mapPos(span.from, 1),
-        to = changes.mapPos(span.to, -1)
-      this.span = from < to ? { from, to } : null
-      if (this.span) this.quote = state.sliceDoc(from, to)
+      this.span = follow(span, changes) ?? null
+      if (this.span) this.quote = state.sliceDoc(this.span.from, this.span.to)
     }
     if (this.phase === 'closed' || this.phase === 'coming') return
     const open = state.facet(openView)
@@ -464,7 +463,7 @@ export class PictureEditor {
   private linkTo(saved: Entry, edits: Edits) {
     const { doc, entries } = this.props()
     const target = imageTarget(this.quote, doc.path, entries, editablePicture)
-    if (target?.entry.id !== this.link.entry.id) throw this.moved(saved)
+    if (target?.entry.id !== this.entry.id) throw this.moved(saved)
     return this.scaledWidth(target.replace(saved.path), edits)
   }
   private readonly moved = ({ path }: Entry) =>

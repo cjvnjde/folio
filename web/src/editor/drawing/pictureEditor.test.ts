@@ -320,6 +320,30 @@ it('opens again with everything that was drawn when it can not be saved', async 
   expect(text()).toBe('Before\n\n![[./cat-edited.png]]\n\nAfter')
 })
 
+it('opens the picture where it is once the editor has loaded', async () => {
+  const { view, key, editor, isOpen } = await open()
+  await key('Escape')
+  const opening = editPicture(view, { from: 8, to: 20 })
+  view.dispatch({ changes: { from: 0, insert: 'New\n\n' } })
+  await opening
+  expect(isOpen()).toBe(true)
+  expect(editor()!.closest('.folio-rendered')).not.toBeNull()
+})
+
+it('opens nothing in a note that was left while the editor loaded', async () => {
+  const { view, key, onError } = await open()
+  await key('Escape')
+  const revoke = vi.spyOn(URL, 'revokeObjectURL'),
+    listen = vi.spyOn(window, 'addEventListener')
+  onTestFinished(() => void vi.restoreAllMocks())
+  const opening = editPicture(view, { from: 8, to: 20 })
+  view.destroy()
+  await opening
+  expect(revoke).toHaveBeenCalledOnce()
+  expect(listen.mock.calls.filter(([type]) => type === 'beforeunload')).toEqual([])
+  expect(onError).not.toHaveBeenCalled()
+})
+
 it('says why a picture can not be edited', async () => {
   const { edit, editor, onError, key } = await open('![[cat.png]]\n\n![[lost.png]]')
   await key('Escape')
