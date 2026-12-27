@@ -11,7 +11,8 @@ const utf8 = (text: string) => new TextEncoder().encode(text).buffer
 describe('the files', () => {
   it('stay as they are when they are UTF-8', () => {
     const rules = 'SET UTF-8\nTRY éa\n'
-    expect(decodeDictionary(utf8(rules), utf8('1\nété'))).toEqual({ rules, words: '1\nété' })
+    for (const mark of ['', '\uFEFF'])
+      expect(decodeDictionary(utf8(mark + rules), utf8(mark + '1\nété'))).toEqual({ rules, words: '1\nété' })
   })
   it('become UTF-8, and keep rules with the name of any letter', async () => {
     const rules = 'SET ISO8859-1\r\nSFX é Y 1\r\nSFX é 0 s .\r\n'

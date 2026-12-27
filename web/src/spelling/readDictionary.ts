@@ -16,7 +16,8 @@ function decode(bytes: ArrayBuffer, encoding: string) {
 
 /** Reads the two files of a dictionary. The older ones say in the rules how both are encoded. */
 export function decodeDictionary(aff: ArrayBuffer, dic: ArrayBuffer): DictionaryFiles {
-  const encoding = setting(decode(aff, 'latin1'), 'SET') ?? 'ISO8859-1'
+  // Some editors put a mark before UTF-8, which is no part of the first rule.
+  const encoding = setting(decode(aff, 'latin1').replace(/^ï»¿/, ''), 'SET') ?? 'ISO8859-1'
   const rules = decode(aff, encoding)
   const words = decode(dic, encoding)
   if (/^utf-?8$/i.test(encoding)) return { rules, words }
