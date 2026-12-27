@@ -48,6 +48,19 @@ export function withProperty(text: string, name: string, seen: string, { type, v
   )
 }
 
+/** Takes a property out of the note, if it still has the value that was `seen`. */
+export function withoutProperty(text: string, name: string, seen: string) {
+  const { fields } = properties(text)
+  const before = fields.find((field) => field.name === name)
+  if (before?.value !== seen) throw new Outdated()
+  const rest = fields.filter((other) => other !== before).map((other) => ({ ...other, was: other.name }))
+  // Without any others, the whole header goes.
+  const { from, to } = propertyPatches(text, rest).find(
+    (patch) => patch.from <= before.start && patch.to >= before.end,
+  )!
+  return text.slice(0, from) + text.slice(to)
+}
+
 // Like the owner would write it, without quotes that it doesn't need.
 function asWritten(field: Field) {
   if (field.type === 'List') return inlineYAML(JSON.parse(encodeValue(field)))

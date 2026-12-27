@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Outdated, storedValue, withProperty, withTask, type Task } from './noteChanges'
+import { Outdated, storedValue, withoutProperty, withProperty, withTask, type Task } from './noteChanges'
 
 const note = [
   '\uFEFF---',
@@ -51,6 +51,15 @@ describe('changing a property of another note', () => {
     expect(withProperty('Text\n', 'status', '', { type: 'Text', value: 'Done' })).toBe(
       '---\nstatus: Done\n---\nText\n',
     )
+  })
+
+  it('takes a property out with its line, and leaves every other byte alone', () => {
+    expect(withoutProperty(note, 'due', '2027-01-08')).toBe(note.replace('due: 2027-01-08\r\n', ''))
+    expect(withoutProperty(note, 'tags', 'tea, green')).toBe(
+      note.replace('tags:\r\n  - tea\r\n  - green\r\n', ''),
+    )
+    expect(withoutProperty('---\nstatus: Done\n---\nText\n', 'status', 'Done')).toBe('Text\n')
+    expect(() => withoutProperty(note, 'due', '2027-02-01')).toThrow(Outdated)
   })
 
   it('leaves the other keys as they are written', () => {

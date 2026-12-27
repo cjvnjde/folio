@@ -1,6 +1,6 @@
 import type { Document } from '../../api'
 import { errorMessage } from '../../lib/errors'
-import { storedValue, withProperty, withTask, type Value } from '../../markdown/noteChanges'
+import { storedValue, withoutProperty, withProperty, withTask, type Value } from '../../markdown/noteChanges'
 import { notify } from '../../ui/Toasts'
 import { availableName, dirname, entryAt } from '../../vault/paths'
 import { newNote } from '../../vault/templates'
@@ -27,7 +27,7 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
     { entry: { id } }: ViewRow,
     title: string,
     run: (text: string) => string,
-    back: (after: string) => (text: string) => string,
+    back: (after: string, before: string) => (text: string) => string,
     changed?: () => void,
   ) {
     const { editNote, onError } = props()
@@ -42,7 +42,7 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
         // The keyboard can undo it too.
         close()
         try {
-          const undone = await editNote(id, (text) => (text === after ? before : back(after)(text)))
+          const undone = await editNote(id, (text) => (text === after ? before : back(after, before)(text)))
           others.changed(id, undone.after)
         } catch (error) {
           others.changed(id)
@@ -76,7 +76,12 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
         row,
         title,
         (text) => withProperty(text, name, seen.value, value),
-        (after) => (text) => withProperty(text, name, storedValue(after, name)?.value ?? '', seen),
+        (after, before) => (text) => {
+          const now = storedValue(after, name)?.value ?? ''
+          return storedValue(before, name)
+            ? withProperty(text, name, now, seen)
+            : withoutProperty(text, name, now)
+        },
         changed,
       )
     },

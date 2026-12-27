@@ -229,6 +229,15 @@ describe('changing values in a table', () => {
     expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'] + '\nMore')
   })
 
+  it('takes a new property away again if the note went on', async () => {
+    const view = await open(table)
+    await view.click(view.cell('Rome', 1))
+    await view.click(view.all('.view-editor [role=option]')[0])
+    view.files.set('Trips/Rome.md', view.files.get('Trips/Rome.md') + 'More')
+    await view.undo()
+    expect(view.files.get('Trips/Rome.md')).toBe(notes['Trips/Rome.md'] + 'More')
+  })
+
   it('goes from cell to cell with the arrow keys, and undoes with the keyboard', async () => {
     const view = await open(table)
     view.cell('Oslo', 0).querySelector('button')!.focus()
