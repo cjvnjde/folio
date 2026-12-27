@@ -530,9 +530,7 @@ export class Book {
     const { prompt } = this.get(id).drafts
     const { text, passages } = prompt
     this.prompt(id, { text: '', passages: undefined, failed: undefined })
-    if (await question.answer({ words: inWords(text, passages) })) return
-    // It comes back, unless the owner has begun to write something else.
-    if (!this.get(id).drafts.prompt.text) this.prompt(id, prompt)
+    if (!(await question.answer({ words: inWords(text, passages) }))) this.reuse(id, prompt)
   }
   /**
    * Sends all messages that wait as one, and after its answer those that came meanwhile.

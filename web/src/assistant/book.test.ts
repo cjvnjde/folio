@@ -164,6 +164,10 @@ it('answers a question with what the owner writes in the chat', async () => {
   book.prompt(doc.id, { text: 'Green' })
   await book.send(doc.id)
   expect(book.get(doc.id).drafts.prompt).toMatchObject({ text: 'Green', model: 'other' })
+  const sent = book.send(doc.id)
+  book.prompt(doc.id, { text: 'And add a frame' })
+  await sent
+  expect(book.get(doc.id).drafts.prompt.text).toBe('Green\nAnd add a frame')
 
   // A message that waits already can be the answer too.
   const waits = { id: 'w', conversationId: 'chat', text: 'Yellow' }
