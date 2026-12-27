@@ -1,6 +1,6 @@
 import { Prec } from '@codemirror/state'
 import { EditorView, WidgetType } from '@codemirror/view'
-import { LoadError } from '../../lib/lazyPart'
+import { loadPart } from '../../lib/lazyPart'
 import { compile } from '../render/compile'
 import { leaveEquation } from './equation'
 import type { EquationEditor } from './equationEditor'
@@ -27,13 +27,7 @@ export interface EquationDescription {
 
 // The field and its toolbar are only needed by those who write equations.
 let part: typeof import('./equationEditor') | undefined
-async function load() {
-  try {
-    return (part ??= await import('./equationEditor'))
-  } catch (error) {
-    throw new LoadError(error)
-  }
-}
+const load = async () => (part ??= await loadPart(import('./equationEditor')))
 
 // Set while an equation of the note is opened, and not while a new one is put in.
 let opening: { point?: Point } | undefined

@@ -1,6 +1,6 @@
 import type { Document } from '../api'
 import { errorMessage } from '../lib/errors'
-import { LoadError } from '../lib/lazyPart'
+import { loadPart } from '../lib/lazyPart'
 import { saveFile } from '../lib/saveFile'
 import type { Vault } from '../sync/types'
 import { notify, notifyWhile, offer } from '../ui/Toasts'
@@ -22,9 +22,7 @@ async function share(file: File) {
 }
 
 async function make(doc: Document, vault: Vault) {
-  const { notePdf } = await import('../pdf/notePdf').catch((error: unknown) => {
-    throw new LoadError(error)
-  })
+  const { notePdf } = await loadPart(import('../pdf/notePdf'))
   const name = noteName(doc.path)
   return new File([await notePdf(doc, vault)], `${splitTitle(name).title || name}.pdf`, {
     type: 'application/pdf',

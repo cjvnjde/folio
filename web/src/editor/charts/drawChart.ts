@@ -1,5 +1,5 @@
 import type { ECharts } from 'echarts/core'
-import { LoadError } from '../../lib/lazyPart'
+import { loadPart } from '../../lib/lazyPart'
 import { isStill } from '../../ui/motion'
 import { showError } from '../parts/blockTools'
 import {
@@ -223,12 +223,7 @@ export async function renderChart(
   const drawing = drawings.get(host) ?? start(host, signal, follow)
   drawing.source = source
   if (!drawing.create || drawing.table === undefined) {
-    const [{ newChart }] = await Promise.all([
-      import('./echarts').catch((error) => {
-        throw new LoadError(error)
-      }),
-      drawing.answered,
-    ])
+    const [{ newChart }] = await Promise.all([loadPart(import('./echarts')), drawing.answered])
     if (signal.aborted) return
     drawing.create = newChart
   }

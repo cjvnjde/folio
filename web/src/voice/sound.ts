@@ -1,11 +1,12 @@
 import type { EncodedPacket, Input, InputAudioTrack } from 'mediabunny'
+import { loadPart } from '../lib/lazyPart'
 import { audioPath } from '../vault/fileTypes'
 
 // What happens to the bytes of a recording. Nothing is encoded again: the parts of
 // the sound move from one file to another, which takes a moment even for an hour.
 
 // It reads and writes the files. Only recordings and transcripts need it.
-const media = () => import('./media')
+const media = () => loadPart(import('./media'))
 
 /** What a sound is sent as, by its extension: other endings mean the same. */
 export function soundFormat(path: string) {

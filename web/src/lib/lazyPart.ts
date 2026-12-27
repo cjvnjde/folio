@@ -11,6 +11,15 @@ export class LoadError extends Error {
   }
 }
 
+/**
+ * Waits for the code of a part, as in `await loadPart(import('./part'))`. If it did not download,
+ * the error says so in words for a person. That of the browser names the address of a file.
+ */
+export const loadPart = <Part>(part: Promise<Part>) =>
+  part.catch((error: unknown) => {
+    throw new LoadError(error)
+  })
+
 // A promise answers a moment later, and React shows what stands in for the component until
 // then. This one answers at once.
 const settled = <Value>(value: Value) =>
@@ -27,11 +36,6 @@ export function lazyPart<Part extends AnyComponent>(load: () => Part | Promise<P
   return lazy(() => {
     const part = load()
     if (!(part instanceof Promise)) return settled({ default: part })
-    return part.then(
-      (part) => ({ default: part }),
-      (error) => {
-        throw new LoadError(error)
-      },
-    )
+    return loadPart(part).then((part) => ({ default: part }))
   })
 }

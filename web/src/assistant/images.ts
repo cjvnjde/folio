@@ -2,6 +2,7 @@ import { extract, isUnedited } from '../editor/drawing/drawingFile'
 import { shownPart } from '../editor/drawing/pictureLayout'
 import type { Picture } from '../editor/drawing/drawing'
 import { primeImage } from '../editor/render/compile'
+import { loadPart } from '../lib/lazyPart'
 import { relative, attachmentFolder } from '../vault/paths'
 import type { Drawing, Entry, ProposedEdit } from '../api'
 import type { Vault } from '../sync/types'
@@ -28,7 +29,7 @@ async function withPicture<T>(
   signal: AbortSignal,
   work: (tools: typeof import('../editor/drawing/drawing'), picture: Picture) => Promise<T>,
 ) {
-  const tools = await import('../editor/drawing/drawing')
+  const tools = await loadPart(import('../editor/drawing/drawing'))
   const picture = await tools.openPicture(entry, entries, assetURL, signal)
   try {
     return await work(tools, picture)

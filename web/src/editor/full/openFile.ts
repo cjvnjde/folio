@@ -1,7 +1,7 @@
 import { EditorView } from '@codemirror/view'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
-import { LoadError } from '../../lib/lazyPart'
+import { loadPart } from '../../lib/lazyPart'
 import { canvasPath, htmlPath, pdfPath, textLook } from '../../vault/fileTypes'
 import { basename } from '../../vault/paths'
 import { coverOf, type FilePlace } from '../parts/fullView'
@@ -44,9 +44,7 @@ export async function openFile(note: EditorView, entry: Entry, place?: FilePlace
   if (coverOf(note) || !note.dom.isConnected) return
   const page = coverNote(note, entry.id, basename(entry.path), kind === 'PDF' ? 'is-paper' : 'is-file')
   try {
-    const { showFile } = await import('./FileView').catch((error: unknown) => {
-      throw new LoadError(error)
-    })
+    const { showFile } = await loadPart(import('./FileView'))
     if (coverOf(note) === page) showFile(page, entry, place, shown)
   } catch (error) {
     if (await page.leave()) props.onError(errorMessage(error))

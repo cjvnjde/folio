@@ -1,7 +1,7 @@
 import { fetchAsset, type CanvasCall, type CanvasEdit, type CanvasResult, type Entry } from '../api'
 import { openBoard } from '../editor/whiteboard/whiteboard'
 import type { Pictures } from '../editor/whiteboard/whiteboardAnswer'
-import { LoadError } from '../lib/lazyPart'
+import { loadPart } from '../lib/lazyPart'
 import type { Vault } from '../sync/types'
 import { imagePath } from '../vault/fileTypes'
 import { basename, dirname } from '../vault/paths'
@@ -11,16 +11,14 @@ import { basename, dirname } from '../vault/paths'
 // when it is over, and those of an agent by the server.
 
 async function load() {
-  try {
-    const [scenes, answers, { emptyCanvas }] = await Promise.all([
+  const [scenes, answers, { emptyCanvas }] = await loadPart(
+    Promise.all([
       import('../editor/whiteboard/whiteboardScene'),
       import('../editor/whiteboard/whiteboardAnswer'),
       import('../editor/whiteboard/insertCanvas'),
-    ])
-    return { ...scenes, ...answers, emptyCanvas }
-  } catch (error) {
-    throw new LoadError(error)
-  }
+    ]),
+  )
+  return { ...scenes, ...answers, emptyCanvas }
 }
 type Tools = Awaited<ReturnType<typeof load>>
 

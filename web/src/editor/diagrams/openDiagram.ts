@@ -1,5 +1,5 @@
 import type { EditorView } from '@codemirror/view'
-import { LoadError } from '../../lib/lazyPart'
+import { loadPart } from '../../lib/lazyPart'
 import { isStill, timing } from '../../ui/motion'
 import { drawingIn } from './diagram'
 import { isFlowchart } from './diagramKind'
@@ -41,11 +41,7 @@ const loaded: Partial<Record<keyof typeof loaders, Part>> = {}
 const kindOf = (source: string) => (isFlowchart(source) ? 'flowchart' : 'sequence')
 async function load(source: string) {
   const kind = kindOf(source)
-  try {
-    return (loaded[kind] ??= await loaders[kind]())
-  } catch (error) {
-    throw new LoadError(error)
-  }
+  return (loaded[kind] ??= await loadPart(loaders[kind]()))
 }
 
 /** The mouse, from the moment its button went down on a closed diagram. */

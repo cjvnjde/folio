@@ -1,5 +1,6 @@
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
+import { loadPart } from '../../lib/lazyPart'
 import { iconButton, showError } from '../parts/blockTools'
 import './pdf.css'
 
@@ -8,8 +9,8 @@ import './pdf.css'
  * page, so that has to be there first.
  */
 export async function load() {
-  const runtime = await import('pdfjs-dist')
-  const viewer = await import('pdfjs-dist/web/pdf_viewer.mjs')
+  const runtime = await loadPart(import('pdfjs-dist'))
+  const viewer = await loadPart(import('pdfjs-dist/web/pdf_viewer.mjs'))
   runtime.GlobalWorkerOptions.workerSrc = pdfWorker
   runtime.GlobalWorkerOptions.rendererSrc = pdfRenderer
   return { ...runtime, ...viewer }

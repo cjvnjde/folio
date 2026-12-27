@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
-import { LoadError } from '../../lib/lazyPart'
+import { loadPart } from '../../lib/lazyPart'
 import { decode } from '../../lib/text'
 import type { Vault } from '../../sync/types'
 import { basename } from '../../vault/paths'
@@ -44,9 +44,7 @@ export async function showText(
     if (!signal.aborted) host.replaceChildren(...content)
     return
   }
-  const { FileTable } = await import('./FileTable').catch((error: unknown) => {
-    throw new LoadError(error)
-  })
+  const { FileTable } = await loadPart(import('./FileTable'))
   signal.throwIfAborted()
   const file = new TableFile(text, { tabs: /\.tsv$/i.test(name), save, onError })
   signal.addEventListener('abort', () => unmount(host), { once: true })

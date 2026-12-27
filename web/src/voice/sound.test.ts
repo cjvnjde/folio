@@ -130,3 +130,13 @@ it('leaves alone what it can’t read', async () => {
   expect(await finished(blob)).toEqual({ blob, ext: 'm4a' })
   expect(await all(blob)).toMatchObject([{ last: true }])
 })
+
+it('says what to do when the code for sound does not download', async () => {
+  vi.resetModules()
+  vi.doMock('./media', () => {
+    throw new TypeError('Failed to fetch dynamically imported module: https://notes.example/media.js')
+  })
+  const { finished } = await import('./sound')
+  await expect(finished(new Blob(['sound']))).rejects.toThrow(/^Could not load this part of Folio/)
+  vi.doUnmock('./media')
+})

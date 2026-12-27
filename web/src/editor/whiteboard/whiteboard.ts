@@ -1,7 +1,7 @@
 import { EditorView } from '@codemirror/view'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
-import { LoadError } from '../../lib/lazyPart'
+import { loadPart } from '../../lib/lazyPart'
 import { home } from '../../vault/address'
 import { iconButton, unavailable } from '../parts/blockTools'
 import type { Context } from '../render/markup'
@@ -48,14 +48,10 @@ declare global {
 }
 
 // Excalidraw is large, and only notes with a canvas need it.
-export async function loadScenes() {
+export function loadScenes() {
   // Its fonts come from Folio and never from another site (see vite.config.ts).
   window.EXCALIDRAW_ASSET_PATH = home + 'excalidraw/'
-  try {
-    return await import('./whiteboardScene')
-  } catch (error) {
-    throw new LoadError(error)
-  }
+  return loadPart(import('./whiteboardScene'))
 }
 
 function forget(id: string) {
@@ -90,9 +86,7 @@ export async function openCanvas(
   try {
     const [{ readScene, writeScene }, { openWhiteboard }] = await Promise.all([
       loadScenes(),
-      import('./WhiteboardPage').catch((error: unknown) => {
-        throw new LoadError(error)
-      }),
+      loadPart(import('./WhiteboardPage')),
     ])
     let scene: Scene
     let update: ((scene: Scene, undoable?: boolean) => void) | undefined

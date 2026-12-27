@@ -1,6 +1,6 @@
 import { ViewPlugin, type EditorView } from '@codemirror/view'
 import { errorMessage } from '../../lib/errors'
-import { LoadError } from '../../lib/lazyPart'
+import { loadPart } from '../../lib/lazyPart'
 import { editablePicture, imageTarget } from '../media/imageReference'
 import { openView, workspace } from '../text/presentation'
 import { setView } from '../text/reveal'
@@ -27,15 +27,10 @@ export const openPictures = ViewPlugin.define(() => new OpenPictures())
 
 // Fabric.js is only needed by those who edit pictures.
 async function load() {
-  try {
-    const [{ PictureEditor }, { openPicture }] = await Promise.all([
-      import('./pictureEditor'),
-      import('./drawing'),
-    ])
-    return { PictureEditor, openPicture }
-  } catch (error) {
-    throw new LoadError(error)
-  }
+  const [{ PictureEditor }, { openPicture }] = await loadPart(
+    Promise.all([import('./pictureEditor'), import('./drawing')]),
+  )
+  return { PictureEditor, openPicture }
 }
 
 /** Opens a picture of the note for editing. The span is all of its Markdown. */
