@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { Clock, ListPlus } from 'lucide-react'
 import { IconPicker, type IconAI } from '../icons/IconPicker'
 import { IconImage, iconFile, iconPicture, placeIcon } from '../icons/pageIcons'
@@ -6,6 +7,7 @@ import { dirname, iconFolder, join } from '../vault/paths'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
 import { shortcutLetter } from '../ui/shortcuts'
+import { takeFocus } from '../ui/takeFocus'
 import { label, pageTitle, splitTitle } from '../vault/titles'
 import { nameProblems } from '../vault/validation'
 import { errorMessage } from '../lib/errors'
@@ -47,6 +49,7 @@ export default function PageTitle({
   const [failure, setFailure] = useState<{ value: string; message: string }>()
   const invalid = failure && failure.value === draft
   const image = useMemo(() => iconPicture(vault.entries, entry), [vault.entries, entry])
+  const heading = useRef<HTMLDivElement>(null)
   const saving = useRef('')
   // The name that was asked for last, and the title before the current one.
   const asked = useRef('')
@@ -129,12 +132,15 @@ export default function PageTitle({
     } catch (error) {
       onError(errorMessage(error))
     } finally {
-      setBusy(false)
+      flushSync(() => setBusy(false))
+      // The button for the icon was off meanwhile, or another one is there now.
+      const button = (name: string) => heading.current?.querySelector<HTMLElement>(name)
+      if (document.activeElement === document.body) takeFocus(button('.page-icon') ?? button('.add-icon'))
     }
   }
 
   return (
-    <div className="page-heading">
+    <div className="page-heading" ref={heading}>
       <div className="page-heading-actions">
         {!icon && !image && (
           <IconPicker icon="" busy={busy} select={changeIcon} ai={ai && { ...ai, subject: title }} />

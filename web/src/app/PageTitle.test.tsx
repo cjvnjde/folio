@@ -6,6 +6,17 @@ import type { Vault } from '../sync/types'
 import { render, type } from '../ui/testing'
 import PageTitle from './PageTitle'
 
+// Only the button, which chooses one icon or takes it away.
+vi.mock('../icons/IconPicker', () => ({
+  IconPicker: ({ icon, busy, select }: { icon: string; busy: boolean; select: (icon: string) => void }) => (
+    <button
+      className={icon ? 'page-icon' : 'add-icon'}
+      disabled={busy}
+      onClick={() => select(icon ? '' : '🚀')}
+    />
+  ),
+}))
+
 const move = vi.fn<Vault['move']>(async () => {})
 const onError = vi.fn()
 const note = (id: string, path: string): Entry => ({ id, path, kind: 'note', revision: 1, size: 1, hash: '' })
@@ -130,4 +141,20 @@ it('goes back to the title from before with Escape, also after a pause', async (
   await act(async () => arrived())
   unmount()
   expect(move.mock.calls.map(([, path]) => path)).toEqual(['New.md', 'Old.md', 'Newer.md', 'Old.md'])
+})
+
+it('has the focus on the button for the icon after the icon changed', async () => {
+  const { host, rerender, unmount } = render(page(note('a', 'Plan.md')))
+  move.mockImplementation(async (_, path) => rerender(page(note('a', path))))
+  for (const [from, to] of [
+    ['add-icon', 'page-icon'],
+    ['page-icon', 'add-icon'],
+  ]) {
+    const button = host.querySelector<HTMLElement>('.' + from)!
+    button.focus()
+    await act(async () => button.click())
+    expect(document.activeElement?.className).toBe(to)
+  }
+  expect(move.mock.calls.map(([, path]) => path)).toEqual(['🚀 Plan.md', 'Plan.md'])
+  unmount()
 })
