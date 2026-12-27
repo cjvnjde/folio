@@ -390,11 +390,14 @@ export class TableGrid {
       event.preventDefault()
       this.select({ ...position(this.current), edit: event.clipboardData.getData('text/plain') })
     })
-    on('copy', (event) => {
+    const copy = (event: ClipboardEvent) => {
       if (this.hasText() || event.target !== this.current || !event.clipboardData) return
       event.preventDefault()
       event.clipboardData.setData('text/plain', this.value())
-    })
+      if (event.type === 'cut') this.select(position(this.current), '')
+    }
+    on('copy', copy)
+    on('cut', copy)
     // The buttons in a block keep the focus where it is, so blur alone cannot save.
     frame.addEventListener(
       'click',

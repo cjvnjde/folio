@@ -284,6 +284,20 @@ describe('clearing a selected cell', () => {
     expect(text()).toBe('A | B\n:--|--:\nfoo |  bar\n x | y')
   })
 
+  it('gives its text to the clipboard when it is cut', async () => {
+    const { table, text } = await openTable(plain)
+    const cell = table().rows[1].cells[0]
+    click(cell)
+    press(field()!, 'Escape')
+    const setData = vi.fn()
+    const cut = Object.assign(new Event('cut', { bubbles: true, cancelable: true }), {
+      clipboardData: { setData },
+    })
+    document.activeElement!.dispatchEvent(cut)
+    expect(setData).toHaveBeenCalledWith('text/plain', 'a')
+    expect(text()).toBe(plain.replace('| a |', '|  |'))
+  })
+
   it('does nothing in an empty cell', async () => {
     const source = '| A | B |\n| --- | --- |\n|  | x |'
     const { table, text } = await openTable(source)
