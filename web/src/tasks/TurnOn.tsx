@@ -58,9 +58,11 @@ function AllowTools({
 }) {
   const [offer, setOffer] = useState<TaskTools>()
   const [error, setError] = useState('')
+  const [tries, setTries] = useState(0)
   const [allow, setAllow] = useState(task.allow ?? [])
   const finish = useEffectEvent(done)
   useEffect(() => {
+    setError('')
     const controller = new AbortController()
     getTaskTools(task.id, controller.signal).then(
       (offer) => {
@@ -74,7 +76,7 @@ function AllowTools({
       },
     )
     return () => controller.abort()
-  }, [task.id])
+  }, [task.id, tries])
   if (!offer && !error)
     return (
       <Modal title="Turn on" close={close}>
@@ -122,16 +124,20 @@ function AllowTools({
         </>
       )}
       <footer>
-        <button
-          className="primary"
-          data-focus
-          // A tool that is gone, or no longer needs to be asked about, is not agreed to.
-          onClick={() =>
-            done((offer?.tools ?? []).filter((tool) => allow.some((allowed) => same(allowed, tool))))
-          }
-        >
-          Turn on
-        </button>
+        {offer ? (
+          <button
+            className="primary"
+            data-focus
+            // A tool that is gone, or no longer needs to be asked about, is not agreed to.
+            onClick={() => done(offer.tools.filter((tool) => allow.some((allowed) => same(allowed, tool))))}
+          >
+            Turn on
+          </button>
+        ) : (
+          <button className="primary" onClick={() => setTries(tries + 1)}>
+            Try again
+          </button>
+        )}
       </footer>
     </Modal>
   )

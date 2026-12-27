@@ -169,6 +169,17 @@ it('asks which tools may change something before it turns a task on', async () =
   expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [tool('create_issue')])
 })
 
+it('turns nothing on before it knows what the servers can do', async () => {
+  vi.mocked(getTaskTools).mockRejectedValueOnce(new Error('No connection')).mockResolvedValue({ tools: [] })
+  const tasks = tasksOf(task({ servers: ['Tracker'] }))
+  const { host, toggle, press } = await strip(tasks)
+  await toggle()
+  expect(host.querySelector('[role=alert]')!.textContent).toBe('No connection')
+  expect(host.querySelector('footer')!.textContent).toBe('Try again')
+  await press('Try again')
+  expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [])
+})
+
 it('turns a task on without a question if its servers only read', async () => {
   vi.mocked(getTaskTools).mockResolvedValue({ tools: [] })
   const tasks = tasksOf(task({ servers: ['Tracker'] }))
