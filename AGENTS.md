@@ -85,6 +85,8 @@ GitHub runs the same script, and the production build, on every push to `main` a
 
 Automated tests are unit tests only. Do not add browser or end-to-end tests, Playwright or a similar tool. Try interface changes by hand in a browser instead.
 
+**No shortcuts in tests.** When a test fails, first find out why. If the code is wrong, fix the code. Change the test only when it is wrong itself, or when the behavior that it describes was meant to change. Never get it to pass by loosening an assertion, skipping it, adding a delay or treating it as a special case in the code. Write tests with the same care as the code: each one checks behavior that matters, and fails when that behavior breaks.
+
 - **Go:** run `go test` on the changed packages and their callers. For example, `go test ./internal/merge ./internal/links ./internal/vault ./internal/server` covers the main note-editing path.
 - **Web:** run `npm run check --prefix web` for types and `npm test --prefix web` for Vitest. For editor changes, check mixed line endings, emoji, undo and mode switches in the browser.
 - **Offline:** build the production shell with `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Run `./workspace` on loopback to exercise the service worker. Test reconnects in two independent browser profiles, not two tabs sharing storage.
