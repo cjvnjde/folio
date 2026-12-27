@@ -141,6 +141,20 @@ func TestFilenameThatReadsLikeAnEntity(t *testing.T) {
 	}
 }
 
+func TestFilenameThatReadsLikeAnEquation(t *testing.T) {
+	before := map[string]string{"a": "Budget $.md"}
+	after := map[string]string{"a": "Budget US$.md"}
+	input := "[Budget $](Budget%20%24.md)\n\n[$](<Budget $.md>)\n\n[[Budget $]]"
+	want := "[Budget $](Budget%20US%24.md)\n\n[$](<Budget US%24.md>)\n\n[[Budget US$]]"
+	got := rewrite(input, "X.md", "X.md", before, after)
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if refs := references(got, "X.md", after); len(refs) != 3 {
+		t.Errorf("not all links lead to the file: %+v", refs)
+	}
+}
+
 func TestEncodingAndNestedLinks(t *testing.T) {
 	before := map[string]string{"p": "Images/é.png", "n": "N(1).md"}
 	after := map[string]string{"p": "Archive/é.png", "n": "Next(2).md"}

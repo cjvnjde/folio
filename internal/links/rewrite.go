@@ -163,6 +163,8 @@ func (s span) encode(raw, old, name string) string {
 			b.WriteString("&amp;")
 		case !s.wiki && r == '&' && entity.MatchString(name[i:]):
 			b.WriteString("%26") // PathEscape leaves it
+		case !s.wiki && r == '$':
+			b.WriteString("%24") // could be the end of an equation
 		case !s.wiki && escaped && (r == '(' || r == ')'):
 			b.WriteByte('\\')
 			b.WriteRune(r)
