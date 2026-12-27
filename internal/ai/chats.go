@@ -113,7 +113,7 @@ func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, e
 		at := slices.IndexFunc(list, func(c ChatInfo) bool { return c.ID == r.ConversationID })
 		if at < 0 {
 			at = len(list)
-			list = append(list, ChatInfo{ID: r.ConversationID, DocumentID: r.DocumentID, Title: heading(r.Prompt), At: r.At})
+			list = append(list, ChatInfo{ID: r.ConversationID, DocumentID: r.DocumentID, Title: heading(r.Prompt), At: r.At, Unanswered: true})
 		}
 		if r.Error == "" {
 			list[at].Running, list[at].Asks, list[at].At = true, s.asks(r.ID), r.At

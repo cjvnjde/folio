@@ -177,9 +177,10 @@ func TestTheListOfChats(t *testing.T) {
 
 	call(t, mux, "POST", "/api/ai/runs", inOwnChat("d1", "d", "wait"), 200)
 	eventually(t, "the chat is not in the list", func() bool { return len(chatsOf(t, mux, "?kind=own").Chats) == 2 })
-	if first := chatsOf(t, mux, "").Chats[0]; first.ID != "d" || first.Title != "wait" || !first.Running {
+	if first := chatsOf(t, mux, "").Chats[0]; first.ID != "d" || first.Title != "wait" || !first.Running || !first.Unanswered {
 		t.Errorf("a chat shows from its first message on: %+v", first)
 	}
+	call(t, mux, "PUT", "/api/ai/chats/d", ChatTitle{Title: "Too early"}, 404)
 	if err := trash(store, "Trips-Rome-md"); err != nil {
 		t.Fatal(err)
 	}

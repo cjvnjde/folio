@@ -208,3 +208,14 @@ it('keeps the menu of a chat that another device deletes', async () => {
   await act(async () => document.querySelector<HTMLElement>('[role="menuitem"].danger')!.click())
   expect(remove).toHaveBeenCalledExactlyOnceWith(films)
 })
+
+it('renames no chat before its first answer', async () => {
+  vi.mocked(getChats).mockResolvedValue({ chats: [{ ...films, running: true, unanswered: true }] })
+  const { page, row, press } = await list()
+  act(() => row('films').focus())
+  await press(row('films'), 'F2')
+  expect(page.querySelector('.chat-name')).toBeNull()
+  await press(row('films'), 'ContextMenu')
+  await act(async () => vi.advanceTimersByTimeAsync(50))
+  expect(document.querySelector('[role="menuitem"]')!.ariaDisabled).toBe('true')
+})

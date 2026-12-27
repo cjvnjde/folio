@@ -948,6 +948,10 @@ export interface ChatInfo {
    */
   asks?: boolean
   /**
+   * Unanswered tells that its first answer is not there yet. It can't get a name then.
+   */
+  unanswered?: boolean
+  /**
    * Excerpt is what a search found in its messages, if the name doesn't have it.
    */
   excerpt?: string

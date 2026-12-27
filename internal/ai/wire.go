@@ -691,6 +691,8 @@ type ChatInfo struct {
 	Running bool      `json:"running,omitzero"`
 	// Asks tells that the assistant waits there for the owner.
 	Asks bool `json:"asks,omitzero"`
+	// Unanswered tells that its first answer is not there yet. It can't get a name then.
+	Unanswered bool `json:"unanswered,omitzero"`
 	// Excerpt is what a search found in its messages, if the name doesn't have it.
 	Excerpt string `json:"excerpt,omitempty"`
 }

@@ -92,7 +92,7 @@ export const ChatList = memo(function ChatList({
         rows[rows.length - 1].focus()
         return true
       case 'F2':
-        setRenaming(chat.id)
+        if (!chat.unanswered) setRenaming(chat.id)
         return true
       case 'Delete':
       case 'Backspace': // The delete key of a Mac.
@@ -190,7 +190,8 @@ export const ChatList = memo(function ChatList({
       items={
         menuChat && (
           <>
-            <ContextMenu.Item onClick={() => setRenaming(menuChat.id)}>
+            {/* The server knows it by the first answer. */}
+            <ContextMenu.Item disabled={menuChat.unanswered} onClick={() => setRenaming(menuChat.id)}>
               <Pencil size={16} /> Rename<kbd>F2</kbd>
             </ContextMenu.Item>
             <ContextMenu.Separator />
