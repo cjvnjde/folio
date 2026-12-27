@@ -128,7 +128,14 @@ func (g git) blobs(ctx context.Context, prev tree) (blobs, error) {
 }
 
 // put returns the ID of the content, which must have this SHA-256 if one is given.
-func (b blobs) put(ctx context.Context, src io.ReadSeeker, size int64, want string) (string, error) {
+func (b blobs) put(ctx context.Context, src io.ReadSeeker, want string) (string, error) {
+	size, err := src.Seek(0, io.SeekEnd)
+	if err != nil {
+		return "", errGit
+	}
+	if _, err := src.Seek(0, io.SeekStart); err != nil {
+		return "", errGit
+	}
 	sum, id := sha256.New(), b.new()
 	fmt.Fprintf(id, "blob %d\x00", size)
 	if _, err := io.Copy(io.MultiWriter(sum, id), src); err != nil {
@@ -171,7 +178,7 @@ func (w *Worker) metadata(ctx context.Context, b blobs, name string, data []byte
 			return cachedFile{hash, committed}, nil
 		}
 	}
-	oid, err := b.put(ctx, bytes.NewReader(data), int64(len(data)), "")
+	oid, err := b.put(ctx, bytes.NewReader(data), "")
 	return cachedFile{hash, object{"100644", oid}}, err
 }
 
@@ -206,20 +213,21 @@ func (g git) entries(ctx context.Context, files tree) (map[string]item, error) {
 	return entries, nil
 }
 
-func (w *Worker) file(ctx context.Context, root *os.Root, b blobs, e item, prev object) (object, error) {
+// file stores the content of a note or an attachment. It comes from Folio's own copy:
+// the working file can change meanwhile, or be one that Folio can't read for now.
+func (w *Worker) file(ctx context.Context, b blobs, e item, prev object) (object, error) {
 	if c, ok := w.cached[e.Path]; ok && c.hash == e.Hash && c.obj == prev {
 		return c.obj, nil
 	}
-	f, err := regular(root, e.Path)
+	content, err := w.store.Stored(e.Hash)
+	if errors.Is(err, os.ErrNotExist) {
+		return object{}, errMoved // deleted for good since the manifest was read
+	}
 	if err != nil {
 		return object{}, errGit
 	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return object{}, errGit
-	}
-	oid, err := b.put(ctx, f, st.Size(), e.Hash)
+	defer content.Close()
+	oid, err := b.put(ctx, content, e.Hash)
 	if err != nil {
 		return object{}, err
 	}
@@ -231,8 +239,8 @@ func (w *Worker) file(ctx context.Context, root *os.Root, b blobs, e item, prev 
 }
 
 // Hold the writer lock just long enough to copy portable metadata. All large
-// reads and every Git process run outside it. A changed file must match the
-// captured hash, or no ref is advanced.
+// reads and every Git process run outside it. The contents must match the hashes
+// in that metadata, or no ref is advanced.
 //
 // In a merge, second is the commit of the remote. It also lists what it leaves out.
 func (w *Worker) stage(ctx context.Context, prev tree, second string) (tree, map[string]cachedFile, []string, error) {
@@ -318,7 +326,7 @@ func (w *Worker) stage(ctx context.Context, prev tree, second string) (tree, map
 		if e.Kind == vault.KindFolder {
 			continue
 		}
-		obj, err := w.file(ctx, root, blobs, e, prev[e.Path])
+		obj, err := w.file(ctx, blobs, e, prev[e.Path])
 		if err != nil {
 			return nil, nil, nil, err
 		}

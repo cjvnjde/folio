@@ -82,6 +82,32 @@ func TestCheckpointAfterARestartOnlyStoresWhatChanged(t *testing.T) {
 	run(t, w.repo, "fsck", "--strict")
 }
 
+func TestNoteThatFolioCannotReadStaysInTheRecord(t *testing.T) {
+	root := t.TempDir()
+	vaultDir := filepath.Join(root, "vault")
+	write(t, vaultDir, "text.md", "text")
+	write(t, vaultDir, "locked.md", "locked")
+	w := worker(t, root)
+	syncNow(t, w, false)
+
+	write(t, vaultDir, "text.md", "caf\xe9")
+	if err := os.Chmod(filepath.Join(vaultDir, "locked.md"), 0); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(root, w.store, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.unsubscribe()
+	create(t, w, "new", "new.md", "new")
+	syncNow(t, w, false)
+	for name, want := range map[string]string{"text.md": "text", "locked.md": "locked", "new.md": "new"} {
+		if got := run(t, w.repo, "show", "HEAD:"+name); got != want {
+			t.Errorf("%s is %q", name, got)
+		}
+	}
+}
+
 // Folders of notes can have the names that programs use for their own files.
 func TestOnlySecretsAndLeftoversStayOutOfTheRecord(t *testing.T) {
 	root := t.TempDir()

@@ -55,11 +55,22 @@ func (s *Store) Read(id string) (Document, error) {
 	return Document{h.Entry, h.Text, threads}, nil
 }
 
-// Content is what an attachment has in it.
+// Content is what a file has in it.
 type Content interface {
 	io.ReadSeeker
 	io.ReaderAt
 	io.Closer
+}
+
+// Stored opens the copy of a file's content that Folio keeps, by its hash.
+func (s *Store) Stored(hash string) (Content, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	f, err := s.blobs.Open(hash)
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
 }
 
 // Asset opens the content of an attachment.
