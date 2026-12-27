@@ -26,6 +26,7 @@ var testHash = sync.OnceValues(func() (string, error) { return PasswordHash(test
 // app is a workspace on an empty vault with one browser in front of it.
 type app struct {
 	t       *testing.T
+	dir     string // of the data
 	handler http.Handler
 	store   *vault.Store
 	cookies []*http.Cookie
@@ -83,7 +84,7 @@ func appWith(t *testing.T, checkpoints backup.Config) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &app{t: t, handler: handler, store: store}
+	return &app{t: t, dir: dir, handler: handler, store: store}
 }
 
 // signedIn returns an app whose browser has a session.

@@ -21,9 +21,10 @@ type work struct {
 	baseCursor  int64
 	parentStamp merge.Stamp
 
-	summary     map[string]string // by entry: what a merge decided, for people
-	alternative map[string]string // by entry: the hash of the version that lost
-	corrected   map[string]bool   // by entry: only links to moved files changed
+	summary     map[string]string  // by entry: what a merge decided, for people
+	alternative map[string]string  // by entry: the hash of the version that lost
+	corrected   map[string]bool    // by entry: only links to moved files changed
+	sizes       map[string][]*size // by note, as far as they were needed: see sizes.go
 }
 
 func (s *Store) begin(o Operation, digest string) *work {
@@ -42,6 +43,7 @@ func (s *Store) begin(o Operation, digest string) *work {
 		summary:     map[string]string{},
 		alternative: map[string]string{},
 		corrected:   map[string]bool{},
+		sizes:       map[string][]*size{},
 	}
 }
 

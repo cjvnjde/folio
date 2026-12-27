@@ -25,7 +25,7 @@ Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 - **Select several:** <kbd>Ctrl/⌘</kbd>-click adds one, <kbd>Shift</kbd>-click a range. Then drag or delete them together. <kbd>Alt</kbd> <kbd>M</kbd> moves all of them too.
 - **Find your place:** in the menu with the three dots, **Reveal active file** shows the open note in the tree, and **Collapse all** closes all folders.
 
-Links in your other notes follow when you move or rename a file.
+Links in your other notes follow when you move or rename a file, and pictures there keep the size that you gave them.
 
 Names can't have a slash, a backslash, a colon or a dot at the start.
 

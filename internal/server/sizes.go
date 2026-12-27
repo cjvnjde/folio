@@ -10,12 +10,14 @@ import (
 	"unicode/utf8"
 
 	"folio/internal/bell"
+	"folio/internal/vault"
 	"folio/internal/wire"
 )
 
 // sizes keeps how large the owner made the pictures, tables and other blocks of notes, for
 // all devices. They are no part of the Markdown. The browser finds the block of a size and
-// follows it through edits, see web/src/sync/blockSizes.ts. Here the last change counts.
+// follows it through edits, see web/src/sync/blockSizes.ts. Here the last change counts. Only
+// when a file gets another name, the vault changes it here too: internal/vault/sizes.go.
 type sizes struct {
 	db      *sql.DB
 	changed bell.Bell
@@ -75,7 +77,7 @@ func (s *sizes) after(cursor int64) (Sizes, error) {
 			return page, err
 		}
 		if size.Valid {
-			one.Place, one.Size = new(BlockPlace), new(BlockSize)
+			one.Place, one.Size = new(vault.BlockPlace), new(BlockSize)
 			if err := cmp.Or(json.Unmarshal([]byte(place.String), one.Place), json.Unmarshal([]byte(size.String), one.Size)); err != nil {
 				return page, err
 			}
@@ -198,6 +200,16 @@ func (s *Server) changeSizes(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := s.sizes.change(in.Changes); err != nil {
+		problem(w, err)
+		return
+	}
+	arrived := map[string][]string{}
+	for _, one := range in.Changes {
+		if one.Place != nil {
+			arrived[one.Entry] = append(arrived[one.Entry], one.ID)
+		}
+	}
+	if err := s.store.FindSizes(arrived); err != nil {
 		problem(w, err)
 		return
 	}

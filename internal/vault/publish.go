@@ -38,6 +38,9 @@ func (w *work) publish(observed map[string]string) error {
 	if err := w.s.checkDisk(w.b.Disk); err != nil {
 		return err
 	}
+	if w.b.Sizes, err = w.movedSizes(); err != nil {
+		return err
+	}
 	w.b.prepared = w.heads
 	return w.s.commit(&w.b)
 }
@@ -56,10 +59,13 @@ func (w *work) settle(external bool) error {
 			return err
 		}
 		// What is on disk came back as it is.
-		if !external {
-			if err := w.relinkRestored(); err != nil {
-				return err
-			}
+		if external {
+			err = w.renameSizes()
+		} else {
+			err = w.relinkRestored()
+		}
+		if err != nil {
+			return err
 		}
 		if err := w.rewriteMoves(external); err != nil {
 			return err

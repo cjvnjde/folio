@@ -82,14 +82,14 @@ func (w *work) rewriteMoves(external bool) error {
 }
 
 // relink corrects links of a note. Their words change in the passages of the threads
-// too, which would lose them otherwise.
+// too, and in the places of the sizes, which would lose their blocks otherwise.
 func (w *work) relink(h *item, changes []links.Change) error {
 	before, threads := h.Text, h.Threads
 	if err := w.combine(h, before, links.Apply(before, changes)); err != nil {
 		return err
 	}
 	h.Threads = followLinks(threads, before, h.Text, changes, h.Revision)
-	return nil
+	return w.moveSizes(h.ID, before, changes)
 }
 
 // restored tells whether a note comes back from the trash with the text that it had.

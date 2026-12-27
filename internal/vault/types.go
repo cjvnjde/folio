@@ -79,6 +79,22 @@ type Thread struct {
 	Messages  []Message    `json:"messages"`
 }
 
+// BlockPlace tells which block of a note a size belongs to.
+type BlockPlace struct {
+	// Kind is what the block is, as web/src/editor/render names it.
+	Kind string `json:"kind"`
+	// From and To are where it was when the browser last saw it. They count a line break as
+	// one character.
+	From int `json:"from"`
+	To   int `json:"to"`
+	// File is the name of the file that the block shows. Others have Start, the text that they
+	// begin with. Nth is how many blocks above have the same. An older version of the app
+	// knew none of them.
+	File  *string `json:"file,omitzero"`
+	Start *string `json:"start,omitzero"`
+	Nth   *int    `json:"nth,omitzero"`
+}
+
 // OpKind is what an operation does.
 type OpKind string
 

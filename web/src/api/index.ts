@@ -18,6 +18,7 @@ export * from './assistant'
 export * from './push'
 export type { Status as GitStatus } from './wire/backup'
 export type {
+  BlockPlace,
   Document,
   Entry,
   Hit,
@@ -31,7 +32,6 @@ export type {
   Thread,
 } from './wire/vault'
 export type {
-  BlockPlace,
   BlockSize,
   Dictionary,
   DictionaryFiles,

@@ -168,7 +168,7 @@ The browser [checks the spelling](architecture.md#inside-the-editor). The server
 
 ## Sizes of blocks
 
-How large the owner made pictures, tables and other blocks is not in the Markdown. The server only keeps the sizes for all devices. The browser [finds the block of each](sync.md#sizes-of-blocks).
+How large the owner made pictures, tables and other blocks is not in the Markdown. The server only keeps the sizes for all devices. The browser [finds the block of each](sync.md#sizes-of-blocks). The server changes a place itself only when a file has another name.
 
 | Route | Result |
 |---|---|

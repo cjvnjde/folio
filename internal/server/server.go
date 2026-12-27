@@ -79,6 +79,7 @@ func New(cfg Config, services Services) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	services.Vault.OnSizes(sizes.changed.Ring)
 	words, err := newWords(services.Vault.DB())
 	if err != nil {
 		return nil, err

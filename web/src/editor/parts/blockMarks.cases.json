@@ -1,0 +1,134 @@
+[
+  {
+    "name": "a picture goes by its name, without the folders and the label",
+    "text": "🙂 ![[a.png]] ![[Trip/a.png|300]] ![b](../b.png \"B\") ![[a.png]]",
+    "blocks": [
+      {
+        "from": 3,
+        "to": 13,
+        "file": "a.png",
+        "nth": 0
+      },
+      {
+        "from": 14,
+        "to": 33,
+        "file": "a.png",
+        "nth": 1
+      },
+      {
+        "from": 34,
+        "to": 52,
+        "file": "b.png",
+        "nth": 0
+      },
+      {
+        "from": 53,
+        "to": 63,
+        "file": "a.png",
+        "nth": 2
+      }
+    ]
+  },
+  {
+    "name": "a name is the same however the link writes it",
+    "text": "![](my%20photo.png) ![](<my photo.png>) ![[my photo.png]] ![](my&#32;photo.png) ![](my\\_photo.png) ![](50%.png)",
+    "blocks": [
+      {
+        "from": 0,
+        "to": 19,
+        "file": "my photo.png",
+        "nth": 0
+      },
+      {
+        "from": 20,
+        "to": 39,
+        "file": "my photo.png",
+        "nth": 1
+      },
+      {
+        "from": 40,
+        "to": 57,
+        "file": "my photo.png",
+        "nth": 2
+      },
+      {
+        "from": 58,
+        "to": 79,
+        "file": "my photo.png",
+        "nth": 3
+      },
+      {
+        "from": 80,
+        "to": 98,
+        "file": "my_photo.png",
+        "nth": 0
+      },
+      {
+        "from": 99,
+        "to": 111,
+        "file": "50%.png",
+        "nth": 0
+      }
+    ]
+  },
+  {
+    "name": "in a table, the bar before the label is escaped",
+    "text": "| ![[a.png\\|90]] |",
+    "blocks": [
+      {
+        "from": 2,
+        "to": 16,
+        "file": "a.png",
+        "nth": 0
+      }
+    ]
+  },
+  {
+    "name": "a row of pictures goes by the first one",
+    "text": "![[a.png]] ![[b.png]]",
+    "blocks": [
+      {
+        "from": 0,
+        "to": 21,
+        "file": "a.png",
+        "nth": 0
+      }
+    ]
+  },
+  {
+    "name": "other blocks go by what they start with",
+    "text": "| a |\n| - |\n\nText\n\n| a |\n| - |\n\n<img src=\"a.png\">",
+    "blocks": [
+      {
+        "from": 0,
+        "to": 11,
+        "start": "| a |\n| - |",
+        "nth": 0
+      },
+      {
+        "from": 19,
+        "to": 30,
+        "start": "| a |\n| - |",
+        "nth": 1
+      },
+      {
+        "from": 32,
+        "to": 49,
+        "start": "<img src=\"a.png\">",
+        "nth": 0
+      }
+    ]
+  },
+  {
+    "name": "the start has at most 200 characters, and no half of an emoji",
+    "text": "| 🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂a🙂🙂 |",
+    "blocks": [
+      {
+        "from": 0,
+        "to": 205,
+        "start": "| 🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂a",
+        "nth": 0
+      }
+    ]
+  }
+]

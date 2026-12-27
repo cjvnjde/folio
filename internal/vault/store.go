@@ -9,7 +9,8 @@
 //     change copies of the heads: content.go merges text, threads.go comments,
 //     tree.go names and folders. base.go finds what the client had seen.
 //   - publish (publish.go) adds what follows from the change, such as final paths
-//     (layout.go) and links in other notes (relink.go), and makes one batch of it.
+//     (layout.go), links in other notes (relink.go) and the sizes of the pictures
+//     there (sizes.go), and makes one batch of it.
 //   - commit (journal.go) writes the batch to the journal, then the files (disk.go),
 //     then the history. After a crash the next start finishes it.
 //
@@ -96,6 +97,7 @@ type Store struct {
 	stays       map[string]bool     // the keys of those that the last scan found as Folio left them
 	allRead     bool                // whether the last scan could read every file
 	subscribers map[chan struct{}]struct{}
+	sizesMoved  func() // tells the devices, see OnSizes
 
 	watcher    *fsnotify.Watcher
 	stop, done chan struct{}
@@ -139,7 +141,7 @@ func Open(dataDir string) (_ *Store, err error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{items: make(map[string]*item), left: make(map[string]string), subscribers: make(map[chan struct{}]struct{}), stop: make(chan struct{}), done: make(chan struct{})}
+	s := &Store{items: make(map[string]*item), left: make(map[string]string), subscribers: make(map[chan struct{}]struct{}), sizesMoved: func() {}, stop: make(chan struct{}), done: make(chan struct{})}
 	defer func() {
 		if err != nil {
 			s.release()

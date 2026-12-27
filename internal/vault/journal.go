@@ -44,7 +44,8 @@ type batch struct {
 	At, Received                           time.Time
 	Estimated                              bool
 	Changes                                []change
-	Purge                                  []string `json:",omitempty"`
+	Purge                                  []string   `json:",omitempty"`
+	Sizes                                  []sizeMove `json:",omitempty"`
 	Disk                                   []delta
 }
 
@@ -122,6 +123,9 @@ func (s *Store) finish() error {
 		default:
 		}
 	}
+	if len(b.Sizes) != 0 {
+		s.sizesMoved()
+	}
 	return nil
 }
 
@@ -138,6 +142,11 @@ func (s *Store) finalize(b *batch) error {
 	}
 	if err != nil {
 		return err
+	}
+	for _, m := range b.Sizes {
+		if err = writeSize(tx, m); err != nil {
+			return err
+		}
 	}
 	if err = recordLeft(tx, b.left); err != nil {
 		return err

@@ -87,6 +87,29 @@ export interface Thread {
   messages: Message[]
 }
 /**
+ * BlockPlace tells which block of a note a size belongs to.
+ */
+export interface BlockPlace {
+  /**
+   * Kind is what the block is, as web/src/editor/render names it.
+   */
+  kind: string
+  /**
+   * From and To are where it was when the browser last saw it. They count a line break as
+   * one character.
+   */
+  from: number /* int */
+  to: number /* int */
+  /**
+   * File is the name of the file that the block shows. Others have Start, the text that they
+   * begin with. Nth is how many blocks above have the same. An older version of the app
+   * knew none of them.
+   */
+  file?: string
+  start?: string
+  nth?: number /* int */
+}
+/**
  * OpKind is what an operation does.
  */
 export const OpKindCreate = 'create'

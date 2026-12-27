@@ -23,7 +23,7 @@ The browser's part is in [web/src/sync](../web/src/sync/), and the rest of the a
 | `queries.ts`, `localIndex.ts`, `wordSearch.ts` | Search, tags and backlinks, from the server and from the notes on this device. The `*.cases.json` files are tests that the Go server has to pass too. |
 | `testing.ts` | A server in memory for the tests of this folder. |
 
-On the server, [internal/server/sync.go](../internal/server/sync.go) takes the operations and [internal/vault](../internal/vault/) applies them. The comment at the top of its `store.go` follows a change through the files. [sizes.go](../internal/server/sizes.go) keeps the sizes of blocks.
+On the server, [internal/server/sync.go](../internal/server/sync.go) takes the operations and [internal/vault](../internal/vault/) applies them. The comment at the top of its `store.go` follows a change through the files. [sizes.go](../internal/server/sizes.go) keeps the sizes of blocks, and [another one](../internal/vault/sizes.go) in the vault moves them along with corrected links.
 
 ## Before going offline
 
@@ -149,12 +149,14 @@ A file from a Mac can have `ü` as a `u` with a combining mark (NFD), while the 
 
 ## Sizes of blocks
 
-How large a picture, a table or another block is shown is not in the Markdown, so it has no revisions and no history. Each size has an ID and a place in its note: the offsets, and a mark that finds the block again in another text. The mark is the name of the file that the block shows, or else what it starts with, and how many blocks above it have the same ([blockMarks.ts](../web/src/editor/parts/blockMarks.ts)).
+How large a picture, a table or another block is shown is not in the Markdown, so it has no revisions and no history. Each size has an ID and a place in its note: the offsets, and a mark that finds the block again in another text. The mark is the name of the file that the block shows, or else what it starts with, and how many blocks above it have the same. The browser ([blockMarks.ts](../web/src/editor/parts/blockMarks.ts)) and the server ([marks.go](../internal/links/marks.go)) have to mark a block in the same way, and [blockMarks.cases.json](../web/src/editor/parts/blockMarks.cases.json) tests both.
 
 - **Exchange:** after the notes in the same pass, so that a block is there before its size. It first [asks for what is new](api.md#sizes-of-blocks) and then sends what was chosen, moved or taken away here. Trouble with it never holds up the notes: the next pass tries again.
 - **Two devices choose a size for one block:** the one that arrives last counts. A device that only follows a block to its new place never brings back an older size.
 - **The first time on a device, or after the server got a backup back:** for a block that has a size on the server, that one counts. The server gets the others.
 - **A block that isn't in the text yet:** its size waits for it, and doesn't go to another block.
+- **A file gets another name:** when the server [corrects the links](#names-deletion-attachments-and-comments) to it, it changes the places of the sizes in the same transaction ([sizes.go](../internal/vault/sizes.go)), and the devices get them as news. So it doesn't matter who renamed the file, or whether a device has the note open. This also holds for a table or an HTML tag that begins with such a link, for a note that comes back from the trash, and when another program changed the name and the links together.
+- **A size from a device that didn't know the new name yet:** if the note doesn't show the file of the size, the server looks for one there that had this name before. The device gets the place back with the new name.
 - **Storage:** the local storage of a trusted browser, one item per note, up to 300 sizes each. Without **Keep me signed in** they are only in memory. Signing out removes them. So does the permanent deletion of the note.
 
 ## Trash and daily cleanup

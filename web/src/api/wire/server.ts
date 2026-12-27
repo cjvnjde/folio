@@ -95,29 +95,6 @@ export interface SyncFailure {
   purged?: boolean
 }
 /**
- * BlockPlace tells which block of a note a size belongs to.
- */
-export interface BlockPlace {
-  /**
-   * Kind is what the block is, as web/src/editor/render names it.
-   */
-  kind: string
-  /**
-   * From and To are where it was when the browser last saw it. They count a line break as
-   * one character.
-   */
-  from: number /* int */
-  to: number /* int */
-  /**
-   * File is the name of the file that the block shows. Others have Start, the text that they
-   * begin with. Nth is how many blocks above have the same. An older version of the app
-   * knew none of them.
-   */
-  file?: string
-  start?: string
-  nth?: number /* int */
-}
-/**
  * BlockSize is how large the owner made a block. A side that is 0 follows from the other one.
  */
 export interface BlockSize {
@@ -144,7 +121,7 @@ export interface KeptSize {
    * ID is made up by the browser, and stays while the size and the place change.
    */
   id: string
-  place?: BlockPlace
+  place?: vault.BlockPlace
   size?: BlockSize
 }
 /**

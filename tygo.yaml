@@ -8,6 +8,7 @@ type_mappings:
   ai.Config: ai.Config
   tools.CanvasCall: tools.CanvasCall
   tools.CanvasEdit: tools.CanvasEdit
+  vault.BlockPlace: vault.BlockPlace
   vault.Entry: vault.Entry
   vault.Operation: vault.Operation
   vault.Receipt: vault.Receipt
