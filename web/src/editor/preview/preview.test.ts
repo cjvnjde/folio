@@ -31,6 +31,12 @@ describe('an escaped character', () => {
   })
 })
 
+describe('brackets without a link', () => {
+  it('leave the style of their words', () => {
+    expect(atoms(editor('[a **b** ==c==].'))).toEqual(['**', '**', '==', '=='])
+  })
+})
+
 describe('a link', () => {
   const target = (text: string) => {
     const targets: string[] = []

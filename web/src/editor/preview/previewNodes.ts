@@ -243,7 +243,8 @@ const link: Draw = (page, node) => {
   const target = url
     ? page.text(url)
     : referenceTarget(page.tree, page.doc, (key && page.text(key).slice(1, -1)) || label)
-  if (!target) return false
+  // Brackets around ordinary words.
+  if (!target) return name === 'Image' ? false : undefined
   const path = linkTarget(target, false)
   if (name === 'Image') {
     page.embed(from, to, url ? page.text(node) : `![${label}](${target})`, path, false)
