@@ -34,6 +34,8 @@ export const shapeChoices: Choice<Shape>[] = [
   { value: 'hexagon', name: 'Hexagon', face: picture(<path d="M9 4h16l6 7-6 7H9l-6-7Z" />) },
   { value: 'subroutine', name: 'Subprocess', face: picture(<path d="M3 4h28v14H3ZM8 4v14M26 4v14" />) },
 ]
+export const faceOf = (shape: string) =>
+  (shapeChoices.find(({ value }) => value === shape) ?? shapeChoices[0]).face
 export const quickShapes = shapeChoices.slice(0, 4)
 /** The others, with the last one of those: a small toolbar has no room for it. */
 export const moreShapes = shapeChoices.slice(3)

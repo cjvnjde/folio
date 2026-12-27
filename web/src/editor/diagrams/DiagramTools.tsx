@@ -1,7 +1,7 @@
 import { Group, Network, Trash2, Ungroup } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ShelfButton, Tool } from '../parts/ToolButtons'
-import { CanvasTools, ChoiceMenu, Choices, ViewTools } from './CanvasTools'
+import { CanvasTools, ChoiceMenu, Choices, SizeAndCode } from './CanvasTools'
 import type { DiagramEditor } from './diagramEditor'
 import {
   ArrowPicture,
@@ -9,11 +9,11 @@ import {
   endChoices,
   ending,
   endingOf,
+  faceOf,
   lineChoices,
   moreShapes,
   quickShapes,
   shapeChoices,
-  type Choice,
 } from './diagramShapes'
 
 /** Adds shapes, changes what is picked and arranges everything, below the open diagram. */
@@ -101,7 +101,7 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
       {flow && picked && (
         <>
           <hr />
-          {box && menu('style', 'Shape', faceOf(shapeChoices, box.shape))}
+          {box && menu('style', 'Shape', faceOf(box.shape))}
           {arrow && menu('style', 'Style', <ArrowPicture arrow={arrow} />)}
           <Tool
             name={remove[picked.kind]}
@@ -133,10 +133,7 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
         pick={editor.arrange}
       />
       <hr />
-      <ViewTools editor={editor} canExpand={!!flow} />
+      <SizeAndCode editor={editor} canExpand={!!flow} />
     </CanvasTools>
   )
 }
-
-const faceOf = (choices: Choice<string>[], value: string) =>
-  (choices.find((one) => one.value === value) ?? choices[0]).face

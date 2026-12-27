@@ -1,12 +1,13 @@
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { ArrowRight, Check, Group, Network, PenLine, Plus, Trash2, Ungroup } from 'lucide-react'
-import { Choices, Submenu, ViewItems } from './CanvasMenu'
+import { ChoiceItems, Submenu, ViewItems } from './CanvasMenu'
 import type { DiagramEditor } from './diagramEditor'
 import {
   ArrowPicture,
   endChoices,
   ending,
   endingOf,
+  faceOf,
   lineChoices,
   quickShapes,
   shapeChoices,
@@ -90,7 +91,7 @@ export function DiagramMenu({ editor, at }: { editor: DiagramEditor; at: Point }
           </Submenu>
         )}
         <Submenu name="Shape" icon={faceOf(box.shape)}>
-          <Choices
+          <ChoiceItems
             label="Shape"
             choices={shapeChoices}
             chosen={box.shape}
@@ -129,14 +130,14 @@ export function DiagramMenu({ editor, at }: { editor: DiagramEditor; at: Point }
           <PenLine /> {arrow.label ? 'Edit label' : 'Add label'}
         </ContextMenu.Item>
         <Submenu name="Style" icon={<ArrowPicture arrow={arrow} />}>
-          <Choices
+          <ChoiceItems
             label="Line"
             choices={lineChoices}
             chosen={arrow.line}
             pick={(line) => void editor.restyle(arrow.id, { line })}
           />
           <ContextMenu.Separator />
-          <Choices
+          <ChoiceItems
             label="Ends"
             choices={endChoices}
             chosen={endingOf(arrow)}
@@ -160,5 +161,3 @@ export function DiagramMenu({ editor, at }: { editor: DiagramEditor; at: Point }
     </>
   )
 }
-
-const faceOf = (shape: string) => (shapeChoices.find(({ value }) => value === shape) ?? shapeChoices[0]).face

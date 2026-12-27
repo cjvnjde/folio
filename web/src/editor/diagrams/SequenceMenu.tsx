@@ -11,7 +11,7 @@ import {
   Ungroup,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Choices, Submenu, ViewItems } from './CanvasMenu'
+import { ChoiceItems, Submenu, ViewItems } from './CanvasMenu'
 import { hasParts } from './sequence'
 import type { SequenceEditor } from './sequenceEditor'
 import {
@@ -59,7 +59,7 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
         {item(<ArrowRight />, 'Add message', editor.addNext)}
         {note}
         <Submenu name="Shape" icon={faceOf(person.kind)}>
-          <Choices
+          <ChoiceItems
             label="Shape"
             choices={personChoices}
             chosen={person.kind}
@@ -77,14 +77,14 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
         {note}
         {wrap}
         <Submenu name="Style" icon={<MessagePicture message={token} />}>
-          <Choices
+          <ChoiceItems
             label="Line"
             choices={strokeChoices}
             chosen={token.stroke}
             pick={(stroke) => void editor.setMessage(token.id, { stroke })}
           />
           <ContextMenu.Separator />
-          <Choices
+          <ChoiceItems
             label="Ends"
             choices={messageEnds}
             chosen={token.end}

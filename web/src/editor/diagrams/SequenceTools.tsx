@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
 import { ShelfButton, Tool } from '../parts/ToolButtons'
-import { CanvasTools, ChoiceMenu, Choices, ViewTools } from './CanvasTools'
+import { CanvasTools, ChoiceMenu, Choices, SizeAndCode } from './CanvasTools'
 import { hasParts, isFrameKind } from './sequence'
 import type { SequenceEditor } from './sequenceEditor'
 import {
@@ -146,7 +146,7 @@ export function SequenceTools({ editor }: { editor: SequenceEditor }) {
         act={editor.toggleNumbers}
       />
       <hr className={picked ? 'is-less' : undefined} />
-      <ViewTools editor={editor} canExpand={!!seq} />
+      <SizeAndCode editor={editor} canExpand={!!seq} />
     </CanvasTools>
   )
 }

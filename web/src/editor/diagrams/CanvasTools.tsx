@@ -41,7 +41,7 @@ export function CanvasTools({
 }
 
 /** Shows the diagram over the whole page, and its code. */
-export function ViewTools<State extends CanvasState>({
+export function SizeAndCode<State extends CanvasState>({
   editor,
   canExpand,
 }: {

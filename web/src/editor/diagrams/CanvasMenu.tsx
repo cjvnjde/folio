@@ -22,7 +22,7 @@ export function Submenu({ name, icon, children }: { name: string; icon: ReactNod
 }
 
 /** Pictures to choose from. Their names show on hover, and screen readers say them. */
-export function Choices<Value extends string>({
+export function ChoiceItems<Value extends string>({
   label,
   choices,
   chosen,
