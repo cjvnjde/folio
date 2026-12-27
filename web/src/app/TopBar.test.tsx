@@ -2,6 +2,7 @@
 import { act, type ComponentProps } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { Document, Thread } from '../api'
+import type { EditorRef } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
 import { TopBar } from './TopBar'
@@ -73,4 +74,24 @@ it('keeps the button of an open panel, although the last comment is resolved', a
 it('leaves resolved comments to the page menu, and has none without the assistant', () => {
   expect(bar(note('resolved')).names).toEqual(place)
   expect(bar(note('open'), { comments: false, unsent: 1 }).names).toEqual(place)
+})
+
+it('gives the focus back to the note when its button for the sidebar goes', () => {
+  const focus = vi.fn()
+  const showTree = vi.fn()
+  const props = {
+    editor: { current: { focus } } as unknown as EditorRef,
+    panels: { tree: false, showTree } as unknown as Panels,
+  }
+  const open = (screen: Partial<Screen>) => {
+    const { buttons } = bar(note(), { ...props, screen: screen as Screen })
+    act(() => buttons[0].click())
+  }
+  open({ small: false, touch: false })
+  expect(showTree.mock.calls).toEqual([[true]])
+  expect(focus).toHaveBeenCalledTimes(1)
+  // There it stays, or the keyboard of a tablet would come up.
+  open({ small: true, touch: false })
+  open({ small: false, touch: true })
+  expect(focus).toHaveBeenCalledTimes(1)
 })

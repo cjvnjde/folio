@@ -72,7 +72,11 @@ export function TopBar({
           title={`Open sidebar (${keys('Mod-.')})`}
           aria-label="Open sidebar"
           aria-expanded={panels.tree}
-          onClick={() => panels.showTree(!panels.tree)}
+          onClick={() => {
+            panels.showTree(!panels.tree)
+            // This button goes when the tree is beside the page.
+            if (!screen.small && !screen.touch) editor.current?.focus()
+          }}
         >
           <PanelLeft />
         </button>
