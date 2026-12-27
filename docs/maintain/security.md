@@ -38,7 +38,7 @@ Signing out removes the notes from the device. A device that is lost or offline 
 
 ## Change the password
 
-Stop Folio and give it a new password. This signs out all browsers.
+Stop Folio and give it a new password. This signs out all browsers. The commands are for Bash:
 
 ```bash
 docker compose stop workspace

@@ -7,7 +7,7 @@ description: Deploy Folio with Dokploy from its Git repository, with a domain, H
 
 ## 1. Make a password hash
 
-Run this once on any computer with Docker:
+Run this once on any computer with Docker. The commands are for Bash. On a Mac, type `bash` in the terminal first.
 
 ```bash
 git clone https://github.com/cjvnjde/folio.git && cd folio
