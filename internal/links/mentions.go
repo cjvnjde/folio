@@ -24,6 +24,9 @@ type Mentions map[string][]mention
 type mention struct{ name, id string }
 
 func word(r rune) bool {
+	if r < utf8.RuneSelf { // most letters of most texts, and much faster
+		return 'a' <= r|0x20 && r|0x20 <= 'z' || '0' <= r && r <= '9'
+	}
 	return (unicode.IsLetter(r) || unicode.IsNumber(r)) && !unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana)
 }
 
@@ -72,8 +75,8 @@ func (m Mentions) Scan(text string, keep func(string)) {
 	}
 }
 
-// ScanReader uses overlapping windows for large markup files. Half a window
-// spans even an entity-escaped 255-byte filename crossing a buffer boundary.
+// ScanReader reads a file of any size in parts that overlap. The overlap spans even an
+// entity-escaped 255-byte filename that two parts share.
 func (m Mentions) ScanReader(src io.Reader, keep func(string)) error {
 	r := bufio.NewReaderSize(src, 32<<10)
 	for {
@@ -85,7 +88,7 @@ func (m Mentions) ScanReader(src io.Reader, keep func(string)) error {
 		if err != nil {
 			return err
 		}
-		if _, err := r.Discard(r.Size() / 2); err != nil {
+		if _, err := r.Discard(r.Size() - 4<<10); err != nil {
 			return err
 		}
 	}

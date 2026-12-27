@@ -10,17 +10,19 @@ type referenceCheck struct {
 	*Store
 	unused, expired map[string]bool
 	mentions        links.Mentions
+	texts           *textCheck
 	followed        []*item // attachments in use that can refer to others
 }
 
 // protectReferences removes the attachments that are in use from unused. It says
 // no when it can't find out. Expired are the entries whose time in the trash is
-// over, and mentioned are files that are in use for another reason.
-func (s *Store) protectReferences(unused, expired, mentioned map[string]bool) (known bool, err error) {
+// over, mentioned are files that are in use for another reason, and texts knows what the
+// attachments name.
+func (s *Store) protectReferences(unused, expired, mentioned map[string]bool, texts *textCheck) (known bool, err error) {
 	if !s.canCheckReferences() {
 		return false, nil
 	}
-	c := referenceCheck{Store: s, unused: unused, expired: expired, mentions: links.Mentions{}}
+	c := referenceCheck{Store: s, unused: unused, expired: expired, mentions: links.Mentions{}, texts: texts}
 	addMentioned := func() error {
 		for id := range mentioned {
 			c.keep(id)
@@ -74,7 +76,7 @@ func (c *referenceCheck) isPageIcon(p string) bool {
 }
 
 func (c *referenceCheck) addFormerNames() error {
-	return c.formerNames(c.unused, c.mentions)
+	return c.formerNames(c.unused, c.mentions.Add)
 }
 
 func (c *referenceCheck) keep(id string) {
@@ -84,11 +86,11 @@ func (c *referenceCheck) keep(id string) {
 	}
 }
 
-// Follow attachments from retained roots only. An unreferenced HTML page
-// and its resources, or an edited picture and its original, can then
+// Follow attachments from retained roots only. An unreferenced page or paper
+// and its figures, or an edited picture and its original, can then
 // disappear in the same sweep.
 func (c *referenceCheck) follow(h *item) {
-	if isMarkup(h.Path) || canBeEdited(h.Path) {
+	if namesFiles(h.Path) || canBeEdited(h.Path) {
 		c.followed = append(c.followed, h)
 	}
 }
@@ -178,10 +180,9 @@ func (c *referenceCheck) scanFile(h *item) error {
 		}
 		return err
 	}
-	file, err := c.blobs.Open(h.Hash)
-	if err != nil {
-		return err
+	ids, err := c.texts.in(textKeyOf(h.Path, h.Hash))
+	for _, id := range ids {
+		c.keep(id)
 	}
-	defer file.Close()
-	return c.mentions.ScanReader(file, c.keep)
+	return err
 }

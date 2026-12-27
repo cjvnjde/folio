@@ -2,8 +2,10 @@ package vault
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -349,5 +351,209 @@ func TestPicturesOfAChatAreInUse(t *testing.T) {
 	sweepAt(t, s, time.Now().Add(2*day))
 	if !inTrash(t, s, made.ID) {
 		t.Fatal("kept the picture of a chat that is gone")
+	}
+}
+
+// putText uploads a text file, or the next version of one.
+func putText(t *testing.T, s *Store, id, p, text string) {
+	t.Helper()
+	e, _ := s.Lookup(id)
+	o := op(id, "asset", "A", int(9+e.Revision%10), e.Revision)
+	o.DeviceSequence = 100 + e.Revision
+	o.EditedAt = time.Now().UTC()
+	o.Path, o.Data = p, []byte(text)
+	apply(t, s, o)
+}
+
+func TestFiguresThatATextFileNamesStay(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	putText(t, s, "paper", "paper/main.tex", `\graphicspath{{figures/}}
+\includegraphics[width=3cm]{figures/full.png} \includegraphics{short} \includegraphics{{plot.v1}}
+\includegraphics{with\_mark} \input{chapter}`)
+	putText(t, s, "chapter", "paper/chapter.tex", `\includegraphics{figures/nested}`)
+	putText(t, s, "manual", "manual/index.rst", ".. figure:: images/manual.png\n\n.. image:: images/any.*\n")
+	putText(t, s, "script", "plot.py", `show("code.png", title="titled")`)
+	putText(t, s, "data", "data.json", `{"picture": "listed.png"}`)
+	putText(t, s, "make", "Makefile", "all: made.png\n")
+	putText(t, s, "draft", "draft.tex", `\includegraphics{orphan}`)
+	create(t, s, "page", "Page.md", "[[main.tex]] [[index.rst]] [[plot.py]] [[data.json]] [[Makefile]]")
+	kept := []string{"figures/full.png", "figures/short.pdf", "figures/plot.v1.png", "figures/with_mark.png", "figures/nested.png",
+		"manual.png", "any.svg", "code.png", "listed.png", "made.png"}
+	// Code needs the whole name, and nothing mentions the draft either.
+	gone := []string{"unnamed.png", "titled.png", "orphan.png"}
+	idOf := strings.NewReplacer("/", "-", ".", "-").Replace
+	for _, p := range slices.Concat(kept, gone) {
+		upload(t, s, idOf(p), "paper/"+p)
+	}
+	for days := range 2 {
+		sweepAt(t, s, time.Now().Add(time.Duration(days+1)*day))
+		for _, p := range kept {
+			if !live(t, s, dir, idOf(p)) {
+				t.Errorf("took %s away, which a text file names", p)
+			}
+		}
+		for _, p := range append(gone, "draft") {
+			if !inTrash(t, s, idOf(p)) {
+				t.Errorf("kept %s, which nothing in use names", p)
+			}
+		}
+	}
+}
+
+func TestFiguresComeBackWhenATextFileNamesThem(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	putText(t, s, "one", "one/main.tex", "Nothing yet.")
+	putText(t, s, "script", "plot.py", "pass")
+	create(t, s, "page", "Page.md", "[[one/main.tex]] [[plot.py]]")
+	putText(t, s, "chapter", "one/parts/chapter.tex", `\includegraphics{../figures/overview} \includegraphics{results}`)
+	for id, p := range map[string]string{
+		"overview": "one/figures/overview.pdf", "results": "one/figures/results.pdf", "other": "two/figures/results.pdf",
+		"code": "code.png", "deleted": "deleted.png",
+	} {
+		upload(t, s, id, p)
+	}
+	apply(t, s, op("deleted", "trash", "A", 8, 1))
+	sweepAt(t, s, time.Now().Add(day))
+	for _, id := range []string{"chapter", "overview", "results", "other", "code"} {
+		if !inTrash(t, s, id) {
+			t.Fatalf("%s is not in the trash", id)
+		}
+	}
+	// The chapter comes back with the figures that it names.
+	putText(t, s, "one", "one/main.tex", `\input{parts/chapter}`)
+	for _, id := range []string{"chapter", "overview", "results"} {
+		if !live(t, s, dir, id) {
+			t.Errorf("%s did not come back", id)
+		}
+	}
+	if !inTrash(t, s, "other") {
+		t.Error("brought back the figure of another paper")
+	}
+	// This one is longer than a note can be.
+	putText(t, s, "script", "plot.py", strings.Repeat("x = 1\n", MaxNoteBytes/6+1)+`show("code.png", "deleted.png")`)
+	if !live(t, s, dir, "code") || !inTrash(t, s, "deleted") {
+		t.Error("the script brought back the wrong files")
+	}
+}
+
+// An earlier version of Folio moved them to the trash, because it didn't read such files.
+func TestFiguresComeBackWithTheNextCleanup(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	putText(t, s, "paper", "one/main.tex", `\includegraphics{plot} \input{chapter}`)
+	putText(t, s, "chapter", "one/chapter.tex", `\includegraphics{deep} \includegraphics{deleted}`)
+	create(t, s, "page", "Page.md", "[[main.tex]]")
+	upload(t, s, "plot", "one/plot.png")
+	upload(t, s, "far", "two/plot.png")
+	upload(t, s, "deep", "one/deep.png")
+	upload(t, s, "other", "one/other.png")
+	upload(t, s, "deleted", "one/deleted.png")
+	s.mu.Lock()
+	err := s.discard([]string{"chapter", "plot", "far", "deep", "other", "deleted"})
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The owner deletes this one too, so it stays where it is.
+	apply(t, s, op("deleted", "trash", "A", 10, 2))
+
+	sweepAt(t, s, time.Now().Add(day))
+	for _, id := range []string{"plot", "chapter", "deep"} {
+		if !live(t, s, dir, id) {
+			t.Errorf("%s stays in the trash, although the paper uses it", id)
+		}
+	}
+	for _, id := range []string{"far", "other", "deleted"} {
+		if !inTrash(t, s, id) {
+			t.Errorf("brought back %s, which the paper doesn't use or the owner deleted", id)
+		}
+	}
+	cursor := s.cursor
+	sweepAt(t, s, time.Now().Add(2*day))
+	if s.cursor != cursor {
+		t.Error("the next cleanup changed something again")
+	}
+}
+
+// The cleanup reads the texts before it holds up anyone. What changes meanwhile counts.
+func TestCleanupKnowsWhatChangedWhileItRead(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	putText(t, s, "paper", "main.tex", `\includegraphics{before}`)
+	putText(t, s, "chapter", "chapter.tex", `\includegraphics{renamed}`)
+	create(t, s, "page", "Page.md", "[[main.tex]] [[chapter.tex]]")
+	for _, id := range []string{"before", "after", "moved", "other"} {
+		upload(t, s, id, id+".png")
+	}
+	now := time.Now().Add(day)
+	versions, err := s.versionsOf(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts, err := s.textsOf(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	putText(t, s, "paper", "main.tex", `\includegraphics{after}`)
+	move := op("moved", "move", "A", 10, 1)
+	move.Path = "renamed.png"
+	apply(t, s, move)
+	if err := s.exclusive(t.Context(), func() error { return s.cleanUp(now, versions, texts) }); err != nil {
+		t.Fatal(err)
+	}
+	if !live(t, s, dir, "after") || !live(t, s, dir, "moved") {
+		t.Error("took a figure away that a paper uses now")
+	}
+	if !inTrash(t, s, "before") || !inTrash(t, s, "other") {
+		t.Error("kept a figure that the paper doesn't use")
+	}
+}
+
+// The same text says more once it is LaTeX.
+func TestFigureWaitsForAnEarlierVersionOfAPaper(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	upload(t, s, "plot", "plot.pdf")
+	upload(t, s, "other", "other.pdf")
+	putText(t, s, "paper", "paper.txt", `\includegraphics{plot}`)
+	create(t, s, "page", "Page.md", "[[paper.txt]]")
+	move := op("paper", "move", "A", 10, 1)
+	move.Path = "paper.tex"
+	apply(t, s, move)
+	putText(t, s, "paper", "paper.tex", "No figure.")
+	sweepAt(t, s, time.Now().Add(day))
+	if !inTrash(t, s, "plot") {
+		t.Fatal("not the case to test")
+	}
+	sweepAt(t, s, time.Now().Add(32*day))
+	if !inTrash(t, s, "plot") {
+		t.Error("deleted a figure that an earlier version of the paper shows")
+	}
+	if _, ok := s.Lookup("other"); ok {
+		t.Error("kept a figure that no version shows")
+	}
+}
+
+// endless is a log that never ends.
+type endless struct{ read int }
+
+func (e *endless) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = '.'
+	}
+	e.read += len(p)
+	return len(p), nil
+}
+
+func TestOnlyTheBeginningOfAHugeLogIsSearched(t *testing.T) {
+	names := newFileNames()
+	names.add("photo", "photo.png")
+	found, log := false, &endless{}
+	if err := names.search(io.MultiReader(strings.NewReader("photo.png "), log), ".log", func(string) { found = true }); err != nil {
+		t.Fatal(err)
+	}
+	if !found || log.read > largestSearch {
+		t.Errorf("found the name: %v, after %d MiB", found, log.read>>20)
 	}
 }

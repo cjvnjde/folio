@@ -1,6 +1,7 @@
 package links
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -65,6 +66,30 @@ func TestMentionsWithEitherFormOfAnAccent(t *testing.T) {
 		m.Scan(tc.text, func(string) { found = true })
 		if !found {
 			t.Errorf("%+q is not found in %+q", tc.file, tc.text)
+		}
+	}
+}
+
+// A name can lie across two of the parts in which a long file is read, also when each
+// of its letters is escaped.
+func TestMentionsAcrossTwoPartsOfALongFile(t *testing.T) {
+	name := strings.Repeat("a-", 125) + ".png"
+	m := Mentions{}
+	m.Add("file", name)
+	var escaped strings.Builder
+	for _, r := range name {
+		fmt.Fprintf(&escaped, "&#x%04X;", r)
+	}
+	for _, before := range []int{28 << 10, 30 << 10, 32 << 10, 56 << 10, 60 << 10} {
+		for _, move := range []int{-escaped.Len(), -escaped.Len() / 2, -1, 0, 1} {
+			text := strings.Repeat(" ", before+move) + escaped.String() + strings.Repeat(" ", 40<<10)
+			found := false
+			if err := m.ScanReader(strings.NewReader(text), func(string) { found = true }); err != nil {
+				t.Fatal(err)
+			}
+			if !found {
+				t.Errorf("a name at %d is not found", before+move)
+			}
 		}
 	}
 }

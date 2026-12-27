@@ -45,5 +45,5 @@ Stop Folio and copy the contents of your folder to `data/vault`. The notes go ri
 
 - Notes are at most 4 MiB, and saved as UTF-8.
 - Names have no colon, backslash or leading dot. Hidden files are skipped.
-- **Attachments need a link.** Once a day, Folio moves files that no note mentions [to the trash](../organize/files-and-search.md#files-that-no-note-mentions), and it deletes them 30 days later. Link the files that you want to keep, or leave them out.
+- **Attachments need a link.** Once a day, Folio moves files that no note mentions [to the trash](../organize/files-and-search.md#files-that-no-note-mentions), and it deletes them 30 days later. Link the files that you want to keep, or leave them out. For a paper in LaTeX, a link to its main file is enough.
 - Don't copy a `.git` folder from someone that you don't trust. Leave out your own too if it has hidden files in it, such as `.gitignore`, and you want to [keep the notes in a Git repository](../maintain/git.md). Folio begins a new record.

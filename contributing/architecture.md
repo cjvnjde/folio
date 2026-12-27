@@ -87,7 +87,7 @@ Then update the [user docs](user-docs.md#when-folio-changes-the-docs-change-with
 | A picture, on canvases and in the chat | `IsPictureFile` in [canvas.go](../internal/tools/canvas.go) and `hasThumbnail` in [Thumbnail.tsx](../web/src/assistant/Thumbnail.tsx) |
 | What the browser may show in place, and as which type | `inlineMedia` in [assets.go](../internal/server/assets.go) |
 | What the assistant can read | `readable` in [context.ts](../web/src/assistant/context.ts), [ai/attachments.go](../internal/ai/attachments.go) and [tools/asset.go](../internal/tools/asset.go) |
-| A file that mentions other files | `isMarkup` in [unused.go](../internal/vault/unused.go). Without it, those files go to the trash |
+| A file that mentions other files | `TextPath` in [text.go](../internal/vault/text.go), or `isMarkup` in [named.go](../internal/vault/named.go) if Folio can follow its links. Without it, those files go to the trash |
 
 ## Patterns
 

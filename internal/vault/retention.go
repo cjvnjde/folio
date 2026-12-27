@@ -156,8 +156,8 @@ func (s *Store) runDue(ctx context.Context, now time.Time) (next time.Time, err 
 // that nothing mentions. A file that it moved there itself stays as long as an
 // earlier version of a note mentions it.
 func (s *Store) sweep(ctx context.Context, now time.Time) error {
-	// The first part can read a lot, so it doesn't hold up anyone. Only versions that
-	// are added meanwhile are left for the second one.
+	// The first part can read a lot, so it doesn't hold up anyone. Only what is added
+	// meanwhile is left for the second one.
 	if err := s.verify(ctx); err != nil {
 		return err
 	}
@@ -166,6 +166,10 @@ func (s *Store) sweep(ctx context.Context, now time.Time) error {
 		return err
 	}
 	if err = versions.read(ctx); err != nil {
+		return err
+	}
+	texts, err := s.textsOf(ctx, now)
+	if err != nil {
 		return err
 	}
 	return s.exclusive(ctx, func() error {
@@ -178,13 +182,16 @@ func (s *Store) sweep(ctx context.Context, now time.Time) error {
 		if err := versions.read(ctx); err != nil {
 			return err
 		}
-		return s.cleanUp(now, versions)
+		return s.cleanUp(now, versions, texts)
 	})
 }
 
-func (s *Store) cleanUp(now time.Time, versions *versionCheck) error {
+func (s *Store) cleanUp(now time.Time, versions *versionCheck, texts *textCheck) error {
 	due, err := s.due(now)
 	if err != nil {
+		return err
+	}
+	if err = texts.lookFor(due); err != nil {
 		return err
 	}
 	expired, unused := map[string]bool{}, map[string]bool{}
@@ -196,7 +203,7 @@ func (s *Store) cleanUp(now time.Time, versions *versionCheck) error {
 		}
 	}
 	candidates := slices.Sorted(maps.Keys(unused))
-	known, err := s.protectReferences(unused, expired, versions.mentioned)
+	known, err := s.protectReferences(unused, expired, versions.mentioned, texts)
 	if err != nil {
 		return err
 	}
@@ -244,7 +251,7 @@ func (s *Store) cleanUp(now time.Time, versions *versionCheck) error {
 	if err := s.discard(discard); err != nil {
 		return err
 	}
-	return s.returnOriginals()
+	return s.returnUsed(texts)
 }
 
 // due lists the entries whose time in the trash is over, and the attachments
