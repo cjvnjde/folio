@@ -7,7 +7,7 @@ import { typesEarly } from '../equations/equationWidget'
 import { footnoteDeletes } from '../marks/footnotes'
 import { formatKeys } from './format'
 import { headerEdges } from './headerEdges'
-import { besideBlocks, galleryEdits } from './input'
+import { besideBlocks, galleryEdits, pastedLines } from './input'
 import { literalTyping } from './literal'
 
 // What keeps an ordinary edit in Live Preview from breaking the Markdown that it
@@ -25,6 +25,8 @@ export const editingRules: Extension = [
   formatKeys,
   // Keeps text off the line of a picture or another drawn block.
   besideBlocks,
+  // Keeps pasted lines in the quote they are put in.
+  pastedLines,
   // Deletes one picture of a gallery and not all of them.
   galleryEdits,
   // Stops an edit that would join text to a block or cut off one of its fences.

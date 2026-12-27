@@ -4,7 +4,7 @@ import { EditorView } from '@codemirror/view'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { markdownSupport } from '../../markdown/grammar'
 import { asMarkdown, clipboard, takenAsWritten } from './clipboard'
-import { editorState } from '../testing/testState'
+import { editorState, show, type } from '../testing/testState'
 import type { EditorProps } from '../types'
 
 describe('pasted HTML', () => {
@@ -100,6 +100,29 @@ describe('a pasted table', () => {
       '<tr height=21><td height=21 width=87>name</td><td width=87>price</td></tr>' +
       '<tr height=21><td height=21>Tea</td><td align=right>2.5</td></tr><!--EndFragment--></table></body></html>'
     expect(asMarkdown(html)).toBe('| name | price |\n| --- | --- |\n| Tea | 2.5 |')
+  })
+})
+
+describe('pasted lines', () => {
+  const pasted = (marked: string, text: string) => show(type(editorState(marked), text, 'input.paste'))
+
+  it('stay in the quote or callout around them', () => {
+    expect(pasted('> [!TIP] T\n> a‸\n> c', 'x\n\ny')).toBe('> [!TIP] T\n> ax\n>\n> y‸\n> c')
+    expect(pasted('> ‸', '- a\n- b')).toBe('> - a\n> - b‸')
+    expect(pasted('> ```\n> ‸\n> ```', 'a\n  b')).toBe('> ```\n> a\n>   b‸\n> ```')
+    expect(pasted('> [!TIP] ‸', 'x\ny')).toBe('> [!TIP] x y‸')
+  })
+  it('that were copied from a quote get no second mark', () => {
+    expect(pasted('> ‸', 'a\n> b')).toBe('> a\n> b‸')
+    expect(pasted('> ‸', '> a\n> b')).toBe('> a\n> b‸')
+  })
+  it('bring their own markers to an empty item or heading', () => {
+    expect(pasted('- ‸', '- a\n  - b')).toBe('- a\n  - b‸')
+    expect(pasted('- x\n  - [ ] ‸', '- [ ] a\n- [ ] b')).toBe('- x\n  - [ ] a\n  - [ ] b‸')
+    expect(pasted('> 1. ‸', '1. a\n2. b')).toBe('> 1. a\n> 2. b‸')
+    expect(pasted('# ‸', '## a')).toBe('## a‸')
+    expect(pasted('- ‸', 'a')).toBe('- a‸')
+    expect(pasted('```\n- ‸\n```', '- a')).toBe('```\n- - a‸\n```')
   })
 })
 

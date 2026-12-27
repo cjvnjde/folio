@@ -3,8 +3,10 @@ import { syntaxTree } from '@codemirror/language'
 import { EditorState, Transaction } from '@codemirror/state'
 import { hiddenAt } from './edges'
 import { formatting } from '../text/presentation'
+import { calloutTitleAt } from '../marks/callouts'
 import { galleryAt, leaves } from '../media/gallery'
 import { mediaLine } from '../../markdown/grammar'
+import { enclosing, isOwnBlock } from '../../markdown/nodes'
 import { listColumn } from '../text/lists'
 import { singleChange } from '../text/transactions'
 
@@ -86,6 +88,50 @@ export const besideBlocks = EditorState.transactionFilter.of((tr) => {
   return {
     changes: move.change,
     selection: { anchor: move.anchor },
+    effects: tr.effects,
+    userEvent: event,
+    scrollIntoView: tr.scrollIntoView,
+  }
+})
+
+// What an empty line starts with: the quotes around it and its indentation, and the marker of
+// its item or heading.
+const bare =
+  /^((?:[ \t]*>[ \t]?)*[ \t]*)((?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?(?:\[[ xX]?\][ \t]*)?|#{1,6}[ \t]+)$/
+const marked = /^(?:(?:[-+*]|\d{1,9}[.)]|#{1,6})[ \t]|\[[ xX]?\][ \t])/
+
+// Lines that are pasted into a quote stay in it, also into code there. In an empty item, or at
+// the start of a quote, they replace the marker by their own.
+export const pastedLines = EditorState.transactionFilter.of((tr) => {
+  const state = tr.startState
+  const event = tr.annotation(Transaction.userEvent) ?? ''
+  if (!/^input\.(?:paste|drop)$/.test(event) || !state.facet(formatting) || tr.annotation(Transaction.remote))
+    return tr
+  const change = singleChange(tr)
+  // The title of a callout is one line.
+  if (!change?.insert.trim() || calloutTitleAt(state, change.from)) return tr
+  const line = state.doc.lineAt(change.from)
+  const before = line.text.slice(0, change.from - line.from)
+  const empty = !/\S/.test(state.sliceDoc(change.to, state.doc.lineAt(change.to).to))
+  const block = enclosing(syntaxTree(state).resolveInner(change.from, -1), isOwnBlock)
+  const own = !block && empty ? bare.exec(before) : null
+  let { from } = change
+  let lines = change.insert.split('\n')
+  let prefix = /^(?:[ \t]*>[ \t]?)*/.exec(before)![0]
+  const indent = /^[ \t]*/.exec(lines[0])![0]
+  const first = lines[0].slice(indent.length)
+  if (own && (own[2] ? marked.test(first) : own[1] && first.startsWith('>'))) {
+    prefix = own[2] ? own[1] : own[1].slice(0, own[1].lastIndexOf('>'))
+    from = line.from + prefix.length
+    lines = lines.map((text) => (text.startsWith(indent) ? text.slice(indent.length) : text))
+  } else if (lines.slice(1).every((text) => /^[ \t]*>/.test(text))) return tr
+  if (!prefix && from === change.from) return tr
+  const insert = lines
+    .map((text, i) => (!i ? text : text || i === lines.length - 1 ? prefix + text : prefix.trimEnd()))
+    .join('\n')
+  return {
+    changes: { from, to: change.to, insert },
+    selection: { anchor: from + insert.length },
     effects: tr.effects,
     userEvent: event,
     scrollIntoView: tr.scrollIntoView,
