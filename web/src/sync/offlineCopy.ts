@@ -3,6 +3,7 @@ import { eachLimited } from '../lib/eachLimited'
 import { errorMessage, outOfSpace } from '../lib/errors'
 import { retryDelay } from '../lib/retryDelay'
 import { fetchNotes } from './fetchNotes'
+import { unreachable } from './health'
 import { inTurn } from './inTurn'
 import type { Repository, Snapshot } from './storage'
 
@@ -136,11 +137,19 @@ export class OfflineCopy {
     await fetchNotes([...notes.keys()], signal, async (docs) => {
       await Promise.all(docs.map((doc) => keep(notes.get(doc.id)!, () => this.repo.cache(doc))))
     })
+    const failures: unknown[] = []
     await eachLimited(missing, async (entry) => {
       if (entry.kind === 'note' || !current(entry)) return
-      const file = await this.repo.download(entry, signal)
-      await keep(entry, () => this.repo.pin(entry, file))
+      try {
+        const file = await this.repo.download(entry, signal)
+        await keep(entry, () => this.repo.pin(entry, file))
+      } catch (error) {
+        if (signal.aborted || outOfSpace(error) || statusOf(error) === 401 || unreachable(error)) throw error
+        // The other files don't wait for one that the server can't give.
+        failures.push(error)
+      }
     })
+    if (failures.length) throw failures[0]
     if (!complete(catalog)) await this.events.completed(catalog.cursor)
   }
 

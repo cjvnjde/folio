@@ -80,7 +80,8 @@ export class Health {
   }
 }
 
-function unreachable(error: unknown) {
+/** Whether an error says that nothing gets through to the server. */
+export function unreachable(error: unknown) {
   return (
     !navigator.onLine ||
     [502, 503, 504].includes(Number(statusOf(error))) ||

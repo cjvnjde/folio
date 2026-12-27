@@ -14,7 +14,7 @@ afterEach(() => {
 })
 
 async function device(vaultId: string, notes: Record<string, string> = {}) {
-  vi.stubGlobal('navigator', {})
+  vi.stubGlobal('navigator', { onLine: true })
   const server = new FakeServer(session(vaultId), notes)
   const repo = new Repository()
   await repo.start(server.session)
@@ -98,6 +98,21 @@ it('goes on where it stopped, a while after a failure', async () => {
   await vi.waitFor(() => expect(copy.error).toBe(''))
   expect(server.requests).toEqual(['/api/assets/c.png'])
   expect((await repo.snapshot()).pins).toEqual([''])
+})
+
+it('gets all other files when the server can’t give one', async () => {
+  const { server, repo, copy, update, settled } = await device('broken')
+  const names = Array.from({ length: 9 }, (_, i) => `${i}.png`)
+  for (const name of names) server.attach(name)
+  server.intercept = (path) =>
+    path === '/api/assets/0.png' ? Response.json({ error: 'Unreadable' }, { status: 500 }) : undefined
+  await update()
+  await settled()
+  const here = await Promise.all(names.map((name) => repo.blob(name)))
+  expect(here.map((file) => !!file)).toEqual([false, ...Array<boolean>(8).fill(true)])
+  expect(copy.error).toBe('Could not download 0.png')
+  expect((await repo.snapshot()).pins).toBeUndefined()
+  copy.stop()
 })
 
 it('does not bring back a note that was deleted for good meanwhile', async () => {
