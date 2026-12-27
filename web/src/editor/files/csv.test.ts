@@ -4,6 +4,7 @@ import {
   addRow,
   applyChanges,
   inverse,
+  keepSeparator,
   moveChanges,
   moveColumnRight,
   moveRowDown,
@@ -17,7 +18,8 @@ import {
 
 const cells = (text: string, tabs?: boolean) => readTable(text, tabs).rows.map((row) => row.cells)
 function after(text: string, change: (table: Table) => Change[]) {
-  const changes = change(readTable(text))
+  const table = readTable(text)
+  const changes = keepSeparator(table, change(table))
   const result = applyChanges(text, changes)
   expect(applyChanges(result, inverse(text, changes))).toBe(text)
   return result
@@ -139,6 +141,26 @@ describe('changing rows and columns', () => {
     expect(left).toBe('a\n""')
     expect(cells(left)).toEqual([['a'], ['']])
     expect(cells(after('a,b\nx,\n1,2\n', (table) => removeColumn(table, 0)))).toEqual([['b'], [''], ['2']])
+  })
+})
+
+describe('a file whose separator is not clear any more', () => {
+  it.each([
+    ['Name;Price\r\nApple;1,50\r\nPear;2,20\r\n', 'Price\r\n"1,50"\r\n"2,20"\r\n'],
+    ['Date;Note\n2026-01-01;Milk, bread\n2026-01-02;Eggs, tea\n', 'Note\n"Milk, bread"\n"Eggs, tea"\n'],
+    // Without a comma or semicolon in it, the text stays as it was written.
+    ['Name;Price\nApple;1\n', 'Price\n1\n'],
+  ])('keeps its cells when a column is removed: %j', (text, left) => {
+    expect(after(text, (table) => removeColumn(table, 0))).toBe(left)
+  })
+
+  it('keeps its cells when its clear row is removed', () => {
+    const text = 'City;Price\nBerlin, Mitte;1,50\nParis, Est;1,70'
+    const left = after(text, (table) => removeRow(table, 0))
+    expect(cells(left)).toEqual([
+      ['Berlin, Mitte', '1,50'],
+      ['Paris, Est', '1,70'],
+    ])
   })
 })
 

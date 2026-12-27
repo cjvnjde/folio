@@ -44,7 +44,7 @@ A `.csv` or `.tsv` file shows as a table. You can change it in the note and when
 | Make a column wider | Drag its border |
 | Undo | <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> |
 
-Folio changes only what you edit. The separator, the quotes and all other rows stay as they are in the file, so other programs can go on using it.
+Folio changes only what you edit. The separator, the quotes and all other rows stay as they are in the file, so other programs can go on using it. Only if a change would leave a file whose columns are not clear any more, such as a single column of prices like `1,50`, these values get quotes.
 
 ## Text and code
 

@@ -1,6 +1,14 @@
-import { diff } from '@codemirror/merge'
 import { errorMessage } from '../../lib/errors'
-import { applyChanges, inverse, moveChanges, readTable, type Change, type Table } from './csv'
+import {
+  applyChanges,
+  changesBetween,
+  inverse,
+  keepSeparator,
+  moveChanges,
+  readTable,
+  type Change,
+  type Table,
+} from './csv'
 
 interface Options {
   /** The columns are separated by tabs. */
@@ -82,6 +90,9 @@ export class TableFile {
   }
 
   change(changes: Change[]) {
+    this.step(keepSeparator(this.table, changes))
+  }
+  private step(changes: Change[]) {
     if (!changes.length) return
     this.done = [...this.done.slice(-mostSteps), this.apply(changes)]
     this.undone = []
@@ -92,14 +103,7 @@ export class TableFile {
     const openAgain = this.leaveCell?.()
     try {
       const { text } = this.table
-      const next = edit(text)
-      this.change(
-        diff(text, next).map(({ fromA, toA, fromB, toB }) => ({
-          from: fromA,
-          to: toA,
-          text: next.slice(fromB, toB),
-        })),
-      )
+      this.step(changesBetween(text, edit(text)))
     } finally {
       openAgain?.()
     }
