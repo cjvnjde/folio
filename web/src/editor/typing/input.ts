@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { countColumn, EditorState, Transaction } from '@codemirror/state'
+import type { SyntaxNode } from '@lezer/common'
 import { isAfter } from './afterBlock'
 import { hiddenAt } from './edges'
 import { formatting, showsMarkup } from '../text/presentation'
@@ -11,17 +12,21 @@ import { forInputMethod } from '../../ui/inputMethod'
 import { innerItem, isMarkers, itemColumn, picturesAlone, quoteMarks } from '../text/lists'
 import { ownMarkup, singleChange } from '../text/transactions'
 
+// The spaces between the marks of a quote and the text of a list item in it.
+function itemPad({ doc }: EditorState, item: SyntaxNode | null, marks: string) {
+  const first = item && doc.lineAt(item.from)
+  if (!item || !first || !/^[ \t>]*$/.test(doc.sliceString(first.from, item.from))) return ''
+  return ' '.repeat(Math.max(0, itemColumn(doc, item) - countColumn(marks, 4)))
+}
+
 // The prefix that keeps a new line in the same block: the marks of the quotes around it, and
 // the text column of its list item.
 export function mediaPad(state: EditorState, pos: number) {
-  const { doc } = state
-  const line = doc.lineAt(pos)
+  const line = state.doc.lineAt(pos)
   const marks = quoteMarks(line.text)
   const start = marks.length + /^[ \t]*/.exec(line.text.slice(marks.length))![0].length
   const item = innerItem(syntaxTree(state).resolve(line.from + start, 1))
-  const first = item && doc.lineAt(item.from)
-  if (!item || !first || !/^[ \t>]*$/.test(doc.sliceString(first.from, item.from))) return marks
-  return marks + ' '.repeat(Math.max(0, itemColumn(doc, item) - countColumn(marks, 4)))
+  return marks + itemPad(state, item, marks)
 }
 
 // Images and embeds go on their own line, indented into the list item or
@@ -121,9 +126,12 @@ export const besideBlocks = EditorState.transactionFilter.of((tr) => {
 const bare =
   /^((?:[ \t]*>[ \t]?)*[ \t]*)((?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?(?:\[[ xX]?\][ \t]*)?|#{1,6}[ \t]+)$/
 const marked = /^(?:(?:[-+*]|\d{1,9}[.)]|#{1,6})[ \t]|\[[ xX]?\][ \t])/
+// Whether a line is an item of a list, and a text starts with another one of the same kind.
+const sameMark = (line: string, text: string) =>
+  [/^[ \t>]*[-+*][ \t]/, /^[ \t>]*\d{1,9}[.)][ \t]/].some((mark) => mark.test(line) && mark.test(text))
 
-// Lines that are pasted into a quote stay in it, also into code there. In an empty item, or at
-// the start of a quote, they replace the marker by their own.
+// Lines that are pasted into a quote or a list item stay in it, also into code there. In an
+// empty item, or at the start of a quote, they replace the marker by their own.
 export const pastedLines = EditorState.transactionFilter.of((tr) => {
   const state = tr.startState
   const event = tr.annotation(Transaction.userEvent) ?? ''
@@ -137,20 +145,36 @@ export const pastedLines = EditorState.transactionFilter.of((tr) => {
   const empty = !/\S/.test(state.sliceDoc(change.to, state.doc.lineAt(change.to).to))
   const block = enclosing(syntaxTree(state).resolveInner(change.from, -1), isOwnBlock)
   const own = !block && empty ? bare.exec(before) : null
+  const marks = quoteMarks(before)
   let { from } = change
   let lines = change.insert.split('\n')
-  let prefix = /^(?:[ \t]*>[ \t]?)*/.exec(before)![0]
+  let prefix = marks,
+    end = marks
   const indent = /^[ \t]*/.exec(lines[0])![0]
   const first = lines[0].slice(indent.length)
   if (own && (own[2] ? marked.test(first) : own[1] && first.startsWith('>'))) {
-    prefix = own[2] ? own[1] : own[1].slice(0, own[1].lastIndexOf('>'))
+    prefix = end = own[2] ? own[1] : own[1].slice(0, own[1].lastIndexOf('>'))
     from = line.from + prefix.length
     lines = lines.map((text) => (text.startsWith(indent) ? text.slice(indent.length) : text))
-  } else if (lines.slice(1).every((text) => /^[ \t]*>/.test(text))) return tr
-  if (!prefix && from === change.from) return tr
+  } else {
+    if (block) prefix += itemPad(state, innerItem(block.parent), marks)
+    else if (own && !own[2]) prefix = own[1]
+    // More items go below an item, and other text into it.
+    else if (sameMark(before, first)) prefix = /^[ \t>]*/.exec(before)![0]
+    else prefix = mediaPad(state, from)
+    // What was copied from the same place has the marks and the spaces already.
+    const rest = lines.slice(1).filter((text) => /\S/.test(text))
+    const ready = rest.every((text) => /^[ \t]*>/.test(text) || text.startsWith(prefix))
+    if (rest.length && ready) return tr
+    if (block || !empty) end = prefix
+  }
   const insert = lines
-    .map((text, i) => (!i ? text : text || i === lines.length - 1 ? prefix + text : prefix.trimEnd()))
+    .map((text, i) => {
+      if (!i) return text
+      return text ? prefix + text : i === lines.length - 1 ? end : prefix.trimEnd()
+    })
     .join('\n')
+  if (from === change.from && insert === change.insert) return tr
   return {
     changes: { from, to: change.to, insert },
     selection: { anchor: from + insert.length },

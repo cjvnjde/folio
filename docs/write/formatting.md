@@ -95,6 +95,8 @@ Text from a website or a document keeps its headings, lists, links and text styl
 
 In a code block, a formula or the properties, text is always pasted as it is, and so is code from a code editor.
 
+Several lines that you paste into a list item, a quote or a callout stay in it.
+
 ## Markdown that Folio knows
 
 | Write | You get |

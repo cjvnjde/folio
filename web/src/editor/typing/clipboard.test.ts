@@ -121,8 +121,29 @@ describe('pasted lines', () => {
   it('stay in the quote or callout around them', () => {
     expect(pasted('> [!TIP] T\n> a‸\n> c', 'x\n\ny')).toBe('> [!TIP] T\n> ax\n>\n> y‸\n> c')
     expect(pasted('> ‸', '- a\n- b')).toBe('> - a\n> - b‸')
+    expect(pasted('> a‸', 'x\n')).toBe('> ax\n> ‸')
     expect(pasted('> ```\n> ‸\n> ```', 'a\n  b')).toBe('> ```\n> a\n>   b‸\n> ```')
     expect(pasted('> [!TIP] ‸', 'x\ny')).toBe('> [!TIP] x y‸')
+  })
+  it('stay in the list item around them', () => {
+    expect(pasted('1. a\n2. ‸\n3. b', 'x\n\ny')).toBe('1. a\n2. x\n\n   y‸\n3. b')
+    expect(pasted('> - a‸', 'x\n\ny')).toBe('> - ax\n>\n>   y‸')
+    expect(pasted('- ‸\n- b', '```\nx\n```')).toBe('- ```\n  x\n  ```‸\n- b')
+    expect(pasted('- a\n  ‸', '- x\n- y')).toBe('- a\n  - x\n  - y‸')
+    expect(pasted('- a ‸b', 'x\n')).toBe('- a x\n  ‸b')
+    // A line break at the end leaves it.
+    expect(pasted('- a‸', 'x\n')).toBe('- ax\n‸')
+  })
+  it('stay in the code of an item', () => {
+    const code = (text: string) => `- a\n  \`\`\`\n  ${text}\n  \`\`\`\n\nb`
+    expect(pasted(code('x‸'), '1\ny')).toBe(code('x1\n  y‸'))
+    expect(pasted(code('x‸'), '1\n')).toBe(code('x1\n  ‸'))
+    // It was copied from there.
+    expect(pasted(code('x‸'), '1\n  y')).toBe(code('x1\n  y‸'))
+  })
+  it('are items of the same list when they are of the same kind', () => {
+    expect(pasted('- a\n  - b‸', '- x\n- y')).toBe('- a\n  - b- x\n  - y‸')
+    expect(pasted('1. a‸\n2. b', '- x\n- y')).toBe('1. a- x\n   - y‸\n2. b')
   })
   it('that were copied from a quote get no second mark', () => {
     expect(pasted('> ‸', 'a\n> b')).toBe('> a\n> b‸')

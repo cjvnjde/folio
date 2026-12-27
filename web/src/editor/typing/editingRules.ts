@@ -28,7 +28,7 @@ export const editingRules: Extension = [
   formatKeys,
   // Keeps text off the line of a picture or another drawn block.
   besideBlocks,
-  // Keeps pasted lines in the quote they are put in.
+  // Keeps pasted lines in the quote or the list item they are put in.
   pastedLines,
   // Deletes one picture of a gallery and not all of them.
   galleryEdits,
