@@ -70,7 +70,7 @@ const changeKindReply ChangeKind = "reply"
 // unsaved is everything that a run leaves to be saved.
 type unsaved struct {
 	Changes []change `json:"changes"`
-	// Sizes tells that blocks get another size, which only a browser keeps.
+	// Sizes tells that blocks get another size, which only an open page can do.
 	Sizes bool `json:"sizes,omitzero"`
 	// Drawing tells that there are marks for a picture, which only a browser draws.
 	Drawing bool `json:"drawing,omitzero"`

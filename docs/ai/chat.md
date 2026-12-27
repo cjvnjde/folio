@@ -80,7 +80,7 @@ The assistant works in one chat of a note at a time. A message in another chat o
 
 Your server does the work, not your browser. You can open another note, close Folio or turn off your device, and the answer and all changes are there when you come back. That is also true for work that takes hours, and when the server restarts in between.
 
-Only drawing on a [canvas](../write/canvases.md) or a picture, and [questions before a change](mcp-servers.md#be-asked-first), need the open note.
+Only drawing on a [canvas](../write/canvases.md) or a picture, a new size for something in the note, and [questions before a change](mcp-servers.md#be-asked-first), need the open note.
 
 When the provider has a problem, Folio tries again by itself. If that doesn't help, you see the error and the button **Continue**, which goes on from the last step. It stays for 7 days, or until you send another message.
 
