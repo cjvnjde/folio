@@ -37,7 +37,6 @@ const (
 	toolBytes      = 16 << 10
 	allToolBytes   = 96 << 10
 	noteBytes      = 1 << 10 // of the description of a tool
-	maxPages       = 10
 )
 
 // Session is a connection to the servers of one message.
@@ -261,7 +260,7 @@ func connect(ctx context.Context, server Server) (session *mcp.ClientSession, to
 		return nil, nil, wire.problem()
 	}
 	params := &mcp.ListToolsParams{}
-	for range maxPages {
+	for len(tools) <= maxTools { // With one more, the owner learns that some are missing.
 		list, err := session.ListTools(ctx, params)
 		if err != nil {
 			return session, nil, wire.problem()

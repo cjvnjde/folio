@@ -113,9 +113,9 @@ func TestToolsForTheModel(t *testing.T) {
 }
 
 // serve runs an MCP server that wants a token, and counts requests without it.
-func serve(t *testing.T, add func(*mcp.Server)) Server {
+func serve(t *testing.T, add func(*mcp.Server), options ...*mcp.ServerOptions) Server {
 	t.Helper()
-	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, append(options, nil)[0])
 	add(server)
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -293,12 +293,25 @@ func TestPanicWhileConnecting(t *testing.T) {
 	}
 }
 
+func TestToolsOnManyPages(t *testing.T) {
+	server := serve(t, func(s *mcp.Server) {
+		for i := range 12 {
+			s.AddTool(tool(fmt.Sprint("tool", i), nil), answering(""))
+		}
+	}, &mcp.ServerOptions{PageSize: 1})
+	s := Open(t.Context(), []Server{server})
+	defer s.Close()
+	if len(s.Tools) != 12 || len(s.Problems) > 0 {
+		t.Fatal(len(s.Tools), s.Problems)
+	}
+}
+
 func TestTooManyTools(t *testing.T) {
 	server := serve(t, func(s *mcp.Server) {
 		for i := range maxTools + 5 {
 			s.AddTool(tool("tool"+strings.Repeat("x", i), nil), answering(""))
 		}
-	})
+	}, &mcp.ServerOptions{PageSize: 7})
 	s := Open(t.Context(), []Server{server})
 	defer s.Close()
 	if len(s.Tools) != maxTools || !strings.Contains(s.Problems["test"], "more tools") {
