@@ -2,6 +2,7 @@ import type { EditorProps } from '../types'
 import { excerpt, plainText } from '../../markdown/plain'
 import { placeOf } from '../../markdown/quotes'
 import { resolve } from '../../vault/links'
+import { withoutEnding } from '../../vault/paths'
 import { whileResting } from '../../ui/rest'
 import { keys } from '../../ui/shortcuts'
 import { sourceIcon } from '../parts/sourceIcon'
@@ -45,7 +46,7 @@ export function noteHover(
     const content = document.createDocumentFragment()
     if (entry) {
       const heading = document.createElement('strong')
-      heading.textContent = entry.path.replace(/\.md$/i, '')
+      heading.textContent = withoutEnding(entry.path)
       const preview = document.createElement('span')
       try {
         preview.textContent = excerpt((await read(entry.id)).text)

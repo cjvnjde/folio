@@ -3,6 +3,7 @@ import { Link2 } from 'lucide-react'
 import { snippet } from '../markdown/plain'
 import type { Vault } from '../sync/types'
 import { PanelHeader } from '../ui/PanelHeader'
+import { withoutEnding } from '../vault/paths'
 
 /** The panel with the notes that link to this one. */
 export function Backlinks({
@@ -65,7 +66,7 @@ function IncomingLinks({
       )}
       {hits.map((h) => (
         <button key={h.id + ':' + h.from} onClick={() => open(h.id, h.from)}>
-          {h.path.replace(/\.md$/i, '')}
+          {withoutEnding(h.path)}
           <small>{snippet(h.excerpt)}</small>
         </button>
       ))}

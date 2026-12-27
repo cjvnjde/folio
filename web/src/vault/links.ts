@@ -1,6 +1,6 @@
 import type { Entry } from '../api'
 import { showsInNote } from './fileTypes'
-import { basename, linkPath } from './paths'
+import { basename, linkPath, withoutEnding } from './paths'
 import { oneForm } from '../lib/text'
 
 interface LinkIndex {
@@ -102,7 +102,7 @@ export function wikiPath(path: string) {
 
 // The shortest wiki path that opens this file and no other: its name if possible.
 export function wikiTarget(entry: Entry, source: string, entries: Entry[]) {
-  const path = wikiPath(entry.kind === 'note' ? entry.path.replace(/\.md$/i, '') : entry.path)
+  const path = wikiPath(entry.kind === 'note' ? withoutEnding(entry.path) : entry.path)
   const target = [path.slice(path.lastIndexOf('/') + 1), path].find((target) => {
     const found = resolve(target, true, source, entries)
     return found.length === 1 && found[0].id === entry.id

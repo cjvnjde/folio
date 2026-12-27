@@ -4,6 +4,7 @@ import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
 import { useSettled } from '../ui/useSettled'
+import { withoutEnding } from '../vault/paths'
 
 const report = (error: unknown) => notify(errorMessage(error))
 
@@ -81,7 +82,7 @@ export function MergeNotice({
   return (
     <div className="merge-notice row" role="status">
       <span title={merge.summary}>
-        {merge.path} · {merge.summary}
+        {withoutEnding(merge.path)} · {merge.summary}
       </span>
       <button
         onClick={async () => {

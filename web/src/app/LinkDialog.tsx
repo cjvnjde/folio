@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
+import { presentation } from '../navigation/tree'
 import { Modal } from '../ui/Modal'
-import { noteName } from '../vault/paths'
+import { dirname, noteName, withoutEnding } from '../vault/paths'
 import { newNote } from '../vault/templates'
 import { pageTitle } from '../vault/titles'
 import type { LinkTarget, OpenOptions } from './usePageNavigation'
@@ -33,14 +34,28 @@ export function LinkDialog({
   return (
     <Modal title={matches.length ? 'Choose a destination' : 'Create linked note?'} close={close}>
       {matches.length ? (
-        matches.map((entry) => (
-          <button key={entry.id} onClick={() => void open(entry.id, { anchor })}>
-            {entry.path}
-          </button>
-        ))
+        <div className="fn-results">
+          {matches.map((entry) => {
+            const { icon, title, Glyph } = presentation(entry)
+            return (
+              <button
+                key={entry.id}
+                className="fn-result"
+                title={entry.path}
+                onClick={() => void open(entry.id, { anchor })}
+              >
+                {icon || <Glyph size={17} />}
+                <div>
+                  <strong>{title}</strong>
+                  <small>{dirname(entry.path)}</small>
+                </div>
+              </button>
+            )
+          })}
+        </div>
       ) : (
         <button className="primary" onClick={() => void create()}>
-          Create {path}
+          Create {withoutEnding(path)}
         </button>
       )}
       {error && <p role="alert">{error}</p>}

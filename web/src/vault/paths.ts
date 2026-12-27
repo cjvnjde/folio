@@ -3,8 +3,10 @@ import { oneForm } from '../lib/text'
 
 // Paths of files in the vault: relative to its root, with "/" between names.
 export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+/** A path as people read it, and as wiki links have it: a note without the ending of its file. */
+export const withoutEnding = (path: string) => path.replace(/\.md$/i, '')
 /** The name of a note, without the ending of its file. */
-export const noteName = (path: string) => basename(path).replace(/\.md$/i, '')
+export const noteName = (path: string) => withoutEnding(basename(path))
 export const dirname = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 export const join = (parent: string, name: string) => (parent ? `${parent}/${name}` : name)
 

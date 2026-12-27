@@ -1,6 +1,6 @@
 import type { Entry } from '../api'
 import { promptNotes } from '../vault/noteFolders'
-import { entryAt } from '../vault/paths'
+import { entryAt, withoutEnding } from '../vault/paths'
 
 const live = (entries: Entry[], path: string, kind: Entry['kind']) => entryAt(entries, path)?.kind === kind
 
@@ -18,8 +18,7 @@ export function readTarget(typed: string, entries: Entry[]) {
 }
 
 /** The other way round, for the field. */
-export const writeTarget = (path: string) =>
-  path && (/\.md$/i.test(path) ? path.replace(/\.md$/i, '') : path + '/')
+export const writeTarget = (path: string) => path && (/\.md$/i.test(path) ? withoutEnding(path) : path + '/')
 
 /** What the field suggests. Prompts can't be written to. */
 export const targets = (entries: Entry[]) =>

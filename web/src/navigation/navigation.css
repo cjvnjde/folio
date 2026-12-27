@@ -544,6 +544,12 @@
 .fn-result[aria-selected='true'] {
   background: var(--hover);
 }
+/* A row that is a button itself. */
+button.fn-result {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
 .fn-result > svg {
   color: var(--muted);
 }

@@ -4,7 +4,7 @@ import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
-import { basename, dirname, join } from '../vault/paths'
+import { basename, dirname, join, withoutEnding } from '../vault/paths'
 import { invalidParent, moveError, outermost, type Tree } from './tree'
 
 /** Asks for the folder that one entry moves to, or all that are picked. */
@@ -59,7 +59,9 @@ export function MoveDialog({
           void submit()
         }}
       >
-        <p className="fn-path">{moving.length > 1 ? `${moving.length} items` : moving[0].path}</p>
+        <p className="fn-path">
+          {moving.length > 1 ? `${moving.length} items` : withoutEnding(moving[0].path)}
+        </p>
         <label>
           Folder
           <Select
