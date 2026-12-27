@@ -78,7 +78,7 @@ It has to answer means: the results of the next calls say `lastStep`, that it ca
 
 Clearing is rare and takes much at once on purpose. Everything after the first change is read anew by the provider, and not from its cache. When the chat before the message takes most of the room, Folio [summarizes](#compaction) it first: results would be cleared every few steps otherwise.
 
-**A run that failed keeps its steps** for seven days. `POST /api/ai/runs/{id}/continue` lets it go on after the last one. The next message in the same chat or thread gives it up. It also goes with a note that is deleted for good, because its request has the text of the note. A run that still works on such a note stops.
+**A run that failed keeps its steps** until seven days after it began. `POST /api/ai/runs/{id}/continue` lets it go on after the last one. The next message in the same chat or thread gives it up. It also goes with a note that is deleted for good, because its request has the text of the note. A run that still works on such a note stops.
 
 #### The cache of the provider
 
@@ -152,7 +152,7 @@ When a chat gets too long, a summary takes the place of older messages, for the 
 
 Folio estimates four bytes for each token. It asks the provider's `/models` for `context_length`, only when a chat gets over 16,000 tokens, and assumes 128,000 when it isn't there. The chat's model writes the summary, with little thinking. It starts from the summary before, so nothing gets lost on the way, and a chat that is longer than the model reads is summarized part by part. The summary is stored with the last turn that it stands for, and that turn's message and answer also go along, up to 8 KiB each. When it fails, the message fails too, and nothing is changed.
 
-Page prompts, transcripts, summaries, final replies and the edits of the open note are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Only the edits of an inline answer are in the history. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
+Page prompts, transcripts, summaries, final replies and the edits of the open note are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads. The client saves those of the owner, and [whoever makes the changes](#how-a-change-is-made) the reply. Only the edits of an inline answer are in the history. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
 
 ## Folio HTTP protocol
 
@@ -275,14 +275,14 @@ Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. U
 - `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures and `onDemand: true` for on-demand reads.
 - `servers` has the names of up to four [MCP servers](#other-mcp-servers) of `MCP_SERVERS` that the message mentions. Page chat only. An unknown name gives 400. The model can open the others by itself.
 - The provider can read files that are offered on demand, and any other file of the vault, with its tools. The contents of a file in `linkIds` stay hidden from it, also from its other tools: a search finds the file by the words in its path and never by its text or its tags, its tags and its links are not listed, and a copy of it stays hidden too.
-- For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. The run endpoint does not append thread messages for you.
+- For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. Save the message in the thread before you start the run: the endpoint doesn't do it. The reply comes with [the changes](#how-a-change-is-made).
 
 ### 2. Read the result
 
-`GET /api/ai/runs/run-demo-1/events` returns `text/event-stream`. Frames have ascending IDs starting at 1 and JSON `data` without named event types. Example edit stream:
+`GET /api/ai/runs/run-demo-1/events` returns `text/event-stream`. Each frame has JSON `data` without a named event type, and an ID: the name of this attempt, then a number that starts at 1 and goes up. Example edit stream:
 
 ```text
-id: 1
+id: K3VQ7ZPA-1
 data: {"done":true,"reply":"Capitalized the greeting.","edits":[{"from":0,"to":5,"expected":"hello","replacement":"Hello"}]}
 
 ```
@@ -297,7 +297,7 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 - A server that started again answers an older ID with `{"restarted":true}` and all events from the start. Forget the text so far.
 - `?watching` follows a run without taking its changes: the server doesn't wait for such a browser.
 - The browser connects again for as long as it takes. When the run is no longer in `GET /api/ai/runs` and has no events, it ended meanwhile, and the browser syncs and loads the chat. It also asks for the changes until the server says whether it may make them. It does not automatically repeat the POST after the run started. **Stop** aborts locally and attempts `DELETE /api/ai/runs/{id}` with a four-second client timeout. Closing the page or opening another note only stops listening. The server returns 204 for a known run, including an already finished one, or 404 if absent. Changes that nobody has saved by then are given up. Cancellation cannot retract already sent data or reverse completed edits. If cancellation is unconfirmed, check history before sending again.
-- For an uncertain POST, retry with the same ID and **byte-identical body** while cached. Even whitespace or field order changes the body digest. A matching retry returns the same ID; different bytes give 409. The process holds at most 32 runs, evicts oldest completed entries as needed and expires results five minutes after completion. Successful IDs, including inline IDs, remain in SQLite after cache expiry, restart and chat deletion; reuse after eviction yields 409, not a regenerated result. The error of a failed run stays for seven days, until a browser showed it and sent a DELETE. For a deliberate retry, use a new ID after checking the prior outcome.
+- For an uncertain POST, retry with the same ID and **byte-identical body** while cached. Even whitespace or field order changes the body digest. A matching retry returns the same ID; different bytes give 409. The process holds at most 32 runs, evicts oldest completed entries as needed and expires results five minutes after completion. Successful IDs, including inline IDs, remain in SQLite after cache expiry, restart and chat deletion; reuse after eviction yields 409, not a regenerated result. The error of a failed run stays until seven days after its start, or until a browser showed it and sent a DELETE. For a deliberate retry, use a new ID after checking the prior outcome.
 - At most 16 runs or image requests execute concurrently per service; the browser allows one pending submission per note, in one of its chats or comments. A run has [no deadline](#long-work), a scheduled task two hours and an image request three minutes. The deadline of a run stands still while it waits for the owner, and a run with an open [question](#questions-to-the-owner) doesn't count. A provider call that failed for a reason that can pass is [tried again](#long-work).
 
 ### A run goes on by itself
@@ -437,6 +437,10 @@ The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `e
 
 `open_url` returns the final URL and up to 16 KiB of text at a time, from the first 4 MiB of the response, with `nextOffset` to read on. [page.go](../internal/tools/page.go) takes the `main` part of an HTML page, drops menus and what else is around the text, and turns the rest into Markdown with [html-to-markdown](https://github.com/JohannesKaufmann/html-to-markdown). Links and pictures keep their full addresses, so the model can follow a link or put a picture into a note. Pictures reach the model like those of `read_asset`.
 
+Nothing is written while the run works, apart from [new pictures](#pictures-in-a-chat). The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
+
+A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself in the same run. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
+
 ### PDFs
 
 Every PDF reaches the model as text, whether the owner attached it or a tool opened it. [internal/pdf](../internal/pdf/pdf.go) gets the text of each page with PDFium, and [pdf.go](../internal/tools/pdf.go) puts `[Page N]` before it. The file itself is never sent: not every provider takes one, it costs several times as many tokens, it can't be read in parts, and Folio could not check what the model quotes. A part has 32 KiB, because each further part makes the model read the whole conversation again.
@@ -480,10 +484,6 @@ The run sends `{"question":{"id":"…","question":"…","choices":[…]}}` and w
 `free` has the copy on arXiv first, then the one in PubMed Central, because many publishers turn programs away. PubMed Central does that too, so [pubmed.go](../internal/tools/pubmed.go) gets a paper there through the [interface for programs](https://www.ncbi.nlm.nih.gov/books/NBK25501/), as XML in the format of journals, which [jats.go](../internal/tools/jats.go) reads. Some publishers don't allow that. The abstracts of a search are kept like the excerpts of a web search, so a quote from one can be checked even if the paper can't be opened.
 
 PubMed answers a program with a small check page in place of an abstract, so abstracts come from the same interface, in a format of their own. The two share one line, with half a second between requests. The model always gets the address of the page for people, and quotes are checked under it, because the owner opens a source from a note months later. That is also so when a model opens the interface itself (`efetch.fcgi` or `esummary.fcgi` with `db=pubmed` or `db=pmc`) for one paper. An address that asks for several has no such page and stays as it is.
-
-Nothing is written while the run works, apart from [new pictures](#pictures-in-a-chat). The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
-
-A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself in the same run. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
 
 ### Web search
 
