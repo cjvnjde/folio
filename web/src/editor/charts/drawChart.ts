@@ -2,7 +2,15 @@ import type { ECharts } from 'echarts/core'
 import { LoadError } from '../../lib/lazyPart'
 import { isStill } from '../../ui/motion'
 import { showError } from '../parts/blockTools'
-import { chartData, slicesOf, type ChartData, type Series, type Slice, type TableCells } from './chartData'
+import {
+  chartData,
+  slicesOf,
+  TOO_LARGE,
+  type ChartData,
+  type ChartTable,
+  type Series,
+  type Slice,
+} from './chartData'
 import { chartOption, heightOf, legendOf } from './chartOption'
 import { readChart, type ChartSettings } from './chartSettings'
 import './chart.css'
@@ -10,7 +18,7 @@ import './chart.css'
 /** Tells what the table of a chart has, soon and then after each change, until the signal. */
 export type FollowTable = (
   table: () => string,
-  changed: (cells: TableCells | null) => void,
+  changed: (table: ChartTable) => void,
   signal: AbortSignal,
 ) => void
 
@@ -25,7 +33,7 @@ interface Drawing {
   more: HTMLElement
   source: string
   /** Nothing if there is none. It is not known before the first answer. */
-  table?: TableCells | null
+  table?: ChartTable
   answered?: Promise<void>
   /** Missing until ECharts has loaded. */
   create?: (element: HTMLElement) => ECharts
@@ -180,6 +188,7 @@ function draw(host: HTMLElement, drawing: Drawing, resized = false) {
           : `This note has no table “${settings.table}”.`
         : 'Add a table to this note, and the chart shows its numbers.',
     )
+  if (table === 'large') throw new Error(TOO_LARGE)
   const data = chartData(settings, table)
   const slices = settings.type === 'donut' ? slicesOf(data) : undefined
   showTotal(drawing, data.series, slices)

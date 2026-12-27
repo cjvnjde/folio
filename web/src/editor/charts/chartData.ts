@@ -3,6 +3,10 @@ import type { ChartSettings, Combination } from './chartSettings'
 
 // Reads the cells of a table as the numbers of a chart.
 
+/** The table of a chart: its cells, or that it has too many of them, or nothing if there is none. */
+export type ChartTable = TableCells | 'large' | null
+export const TOO_LARGE = 'This table is too large for a chart.'
+
 export interface TableCells {
   headers: string[]
   rows: string[][]

@@ -2,7 +2,7 @@ import { ensureSyntaxTree } from '@codemirror/language'
 import type { Text } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
-import type { TableCells } from './chartData'
+import type { ChartTable } from './chartData'
 import { cellValue, parseTable } from '../tables/tableModel'
 
 const declaration = /^<!--[ \t]*folio:table[ \t]+([a-zA-Z][\w-]{0,63})[ \t]*-->$/
@@ -59,6 +59,7 @@ interface Draft {
   value: string
 }
 
+/** The cells of tables by number or name, as JSON. A table that is too large has no text. */
 export function tableValues(doc: Text, tree: Tree, wanted: Set<string>, draft?: Draft) {
   const sources = new Map<string, SyntaxNode | null>()
   for (const [index, node] of tablesIn(tree).entries()) {
@@ -67,13 +68,17 @@ export function tableValues(doc: Text, tree: Tree, wanted: Set<string>, draft?: 
     const name = namedTable(doc, node)
     if (name && wanted.has(name)) sources.set(name, sources.has(name) ? null : node)
   }
-  const result = new Map<string, string>()
+  const result = new Map<string, string | undefined>()
   for (const [name, node] of sources) {
-    if (!node || node.to - node.from > 64_000) continue
-    if (draft?.from === node.from && draft.value.length > 64_000) continue
-    const model = parseTable(doc.sliceString(node.from, node.to))
+    if (!node) continue
+    const isLong = node.to - node.from > 64_000 || (draft?.from === node.from && draft.value.length > 64_000)
+    const model = isLong ? undefined : parseTable(doc.sliceString(node.from, node.to))
+    if (!model && !isLong) continue
     // A ragged source can otherwise expand to a huge rectangle.
-    if (!model || model.rows.length * model.rules.length > maxTableCells) continue
+    if (!model || model.rows.length * model.rules.length > maxTableCells) {
+      result.set(name, undefined)
+      continue
+    }
     const [headers, ...rows] = model.rows.map((row, r) =>
       model.rules.map((_, c) =>
         draft?.from === node.from && draft.row === r && draft.col === c ? draft.value : cellValue(row, c),
@@ -84,6 +89,10 @@ export function tableValues(doc: Text, tree: Tree, wanted: Set<string>, draft?: 
   return result
 }
 
+/** What a chart gets of these tables, as JSON. */
+export const tableOfChart = (tables: ReturnType<typeof tableValues>, name: string) =>
+  tables.get(name) ?? JSON.stringify(tables.has(name) ? 'large' : null)
+
 interface Client {
   port: MessagePort
   input?: string
@@ -93,7 +102,7 @@ interface Client {
 /** A chart in the note, and what it knows of its table. */
 interface Follower {
   where: () => { from: number; table: string }
-  changed: (table: TableCells | null) => void
+  changed: (table: ChartTable) => void
   known?: string
 }
 
@@ -210,10 +219,10 @@ export class LiveData {
         }
       }
       for (const { follower, name } of charts) {
-        const value = tables.get(name) ?? 'null'
+        const value = tableOfChart(tables, name)
         if (follower.known === value || !followers.has(follower)) continue
         follower.known = value
-        follower.changed(JSON.parse(value) as TableCells | null)
+        follower.changed(JSON.parse(value) as ChartTable)
       }
     }, 32)
   }

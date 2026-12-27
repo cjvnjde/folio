@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChartArea, ChartBar, ChartColumn, ChartLine, ChartPie, Layers } from 'lucide-react'
-import { choose, columnsOf, type Column, type TableCells } from './chartData'
+import { choose, columnsOf, TOO_LARGE, type ChartTable, type Column } from './chartData'
 import { MOST_VALUES, openChart, type ChartSettings, type Combination } from './chartSettings'
 import type { FollowTable } from './drawChart'
 import { Kinds, SettingsTools, ToolMenu, type ToolActions } from '../parts/SettingsTools'
@@ -35,7 +35,9 @@ export function ChartTools({ source, markdown, follow, actions }: Props) {
   // The buttons stay as they were while there is a mistake in the Markdown.
   const [last, setLast] = useState(settings)
   if (settings && settings !== last) setLast(settings)
-  const columns = useColumns(last?.table ?? '', follow)
+  const table = useTable(last?.table ?? '', follow)
+  const columns = table && table !== 'large' ? columnsOf(table) : []
+  const missing = <p>{table === 'large' ? TOO_LARGE : 'This note has no table yet.'}</p>
   const { change } = actions
   const chosen = last && columns.length > 0 ? chosenIn(last, columns) : undefined
   const stacks = !!chosen && chosen.values.length > 1 && /^(?:column|bar|area)$/.test(last?.type ?? '')
@@ -57,15 +59,11 @@ export function ChartTools({ source, markdown, follow, actions }: Props) {
             onPick={(labels) => change({ labels })}
           />
         ) : (
-          <p>This note has no table yet.</p>
+          missing
         )}
       </ToolMenu>
       <ToolMenu name="Values">
-        {chosen ? (
-          <Values settings={last!} chosen={chosen} columns={columns} change={change} />
-        ) : (
-          <p>This note has no table yet.</p>
-        )}
+        {chosen ? <Values settings={last!} chosen={chosen} columns={columns} change={change} /> : missing}
       </ToolMenu>
       {stacks && (
         <button
@@ -149,13 +147,13 @@ function Values({
   )
 }
 
-/** The columns of the table that the chart is of. */
-function useColumns(table: string, follow: FollowTable) {
-  const [cells, setCells] = useState<TableCells | null>(null)
+/** The table that the chart is of. */
+function useTable(chosen: string, follow: FollowTable) {
+  const [table, setTable] = useState<ChartTable>(null)
   useEffect(() => {
     const controller = new AbortController()
-    follow(() => table, setCells, controller.signal)
+    follow(() => chosen, setTable, controller.signal)
     return () => controller.abort()
-  }, [table, follow])
-  return cells ? columnsOf(cells) : []
+  }, [chosen, follow])
+  return table
 }

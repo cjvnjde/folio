@@ -79,6 +79,15 @@ describe('a chart in a note', () => {
     expect(note.shown()).toBe('Bar chart of Visits by Day. Mon 3')
   })
 
+  it('says that a table is too large', async () => {
+    const rows = '\n| July | €20 | €20 |'.repeat(4000)
+    const note = await open(block('type: column') + '\n\n' + table + rows)
+    expect(note.shown()).toBe('This table is too large for a chart.')
+    await note.openTools()
+    await note.press('Labels')
+    expect(document.querySelector('.view-menu')!.textContent).toBe('This table is too large for a chart.')
+  })
+
   it('says what is wrong, and goes on once it is right', async () => {
     const note = await open(block('type: column'))
     expect(note.shown()).toContain('Add a table to this note')

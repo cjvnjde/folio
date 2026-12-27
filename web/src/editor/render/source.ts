@@ -3,9 +3,9 @@ import type { SyntaxNode, Tree } from '@lezer/common'
 import { footnoteMarkers, footnoteTexts } from '../../markdown/footnotes'
 import { markdownSupport } from '../../markdown/grammar'
 import { escape } from '../../markdown/noteSyntax'
-import type { TableCells } from '../charts/chartData'
+import type { ChartTable } from '../charts/chartData'
 import { readChart } from '../charts/chartSettings'
-import { chartTable, tableValues } from '../charts/liveData'
+import { chartTable, tableOfChart, tableValues } from '../charts/liveData'
 import { applyChanges, type Change } from '../text/textChanges'
 
 // Where a note or an answer shows without the editor, its Markdown is changed first: what the
@@ -17,7 +17,7 @@ export const special = { view: 'drawn-view', chart: 'drawn-chart', page: 'drawn-
 /** What such a fence has: the code, and for a chart also its table, if there is one. */
 export interface DrawnBlock {
   source: string
-  table?: TableCells | null
+  table?: ChartTable
 }
 
 const parse = (text: string) => markdownSupport.language.parser.parse(text)
@@ -33,8 +33,7 @@ function fenced(doc: Text, node: SyntaxNode) {
 function chart(doc: Text, tree: Tree, from: number, source: string): DrawnBlock {
   try {
     const name = chartTable(tree, from, readChart(source).table)
-    const cells = tableValues(doc, tree, new Set([name])).get(name)
-    return { source, table: cells ? JSON.parse(cells) : null }
+    return { source, table: JSON.parse(tableOfChart(tableValues(doc, tree, new Set([name])), name)) }
   } catch {
     // Its drawing says what is wrong with the settings.
     return { source, table: null }
