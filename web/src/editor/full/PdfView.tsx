@@ -14,7 +14,7 @@ import {
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { keys } from '../../ui/shortcuts'
-import { pdfLimit } from '../media/pdf'
+import { largestPdf } from '../../vault/fileTypes'
 import type { FilePlace, FullView } from '../parts/fullView'
 import { FullTools, ToolGroup } from '../parts/FullTools'
 import { Tool } from '../parts/ToolButtons'
@@ -53,7 +53,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
     container.append(document.createElement('div'))
     host.current!.replaceChildren(container)
     async function open() {
-      if (size > pdfLimit) throw new Error('This PDF is too large to show.')
+      if (size > largestPdf) throw new Error('This PDF is too large to show.')
       const url = await assetURL(id)
       signal.throwIfAborted()
       const paper = await openPaper(container, id, url, signal, {

@@ -63,7 +63,8 @@ export async function coloredBlock(source: string, info: string) {
   return colored(source, language ? await languageNamed(language) : undefined)
 }
 
-const mostLines = 1000
+/** As much of a file as a note shows, also on paper. */
+export const mostLines = 1000
 const mostText = 100_000
 
 /**

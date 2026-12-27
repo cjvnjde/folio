@@ -4,13 +4,21 @@ import { saveFile } from '../../lib/saveFile'
 import { fileSize } from '../../lib/text'
 import { htmlLimit } from '../../markdown/htmlLimit'
 import type { Vault } from '../../sync/types'
-import { audioPath, htmlPath, imagePath, picturePath, videoPath } from '../../vault/fileTypes'
+import {
+  audioPath,
+  htmlPath,
+  imagePath,
+  largestPdf,
+  pdfPath,
+  picturePath,
+  videoPath,
+} from '../../vault/fileTypes'
 import { basename } from '../../vault/paths'
 import type { VoiceNotes } from '../../voice/voiceNotes'
 import { AudioRow } from './AudioRow'
 import { action, fileButtons, showError, type ShowTools } from '../parts/blockTools'
 import { htmlPreview } from './htmlPreview'
-import { pdf, pdfLimit } from './pdf'
+import { pdf } from './pdf'
 import { picture, type ImageOptions } from './picture'
 import { render, unmount } from '../parts/reactWidget'
 import { resizable } from '../render/resizable'
@@ -58,7 +66,7 @@ export async function asset(
   const video = videoPath.test(name)
   // A video in a note is a picture. On a page of its own it plays in place.
   const still = image || (video && !!options)
-  const paged = type === 'pdf'
+  const paged = pdfPath.test(name)
   const nameless = !image && !html && !audio && !video && !paged
   const content = document.createElement('span')
   content.className = 'fr-media'
@@ -148,7 +156,7 @@ export async function asset(
       player.src = url
       content.replaceChildren(player)
     } else if (paged) {
-      if (entry.size > pdfLimit) throw new Error('PDF is too large to preview')
+      if (entry.size > largestPdf) throw new Error('PDF is too large to preview')
       const showPager = (pager: HTMLElement[]) => {
         if (options) return showTools(...pager)
         const row = document.createElement('span')

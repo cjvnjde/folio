@@ -2,7 +2,7 @@ import { EditorView } from '@codemirror/view'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { LoadError } from '../../lib/lazyPart'
-import { canvasPath, htmlPath, textLook } from '../../vault/fileTypes'
+import { canvasPath, htmlPath, pdfPath, textLook } from '../../vault/fileTypes'
 import { coverOf, type FilePlace } from '../parts/fullView'
 import { workspace } from '../text/presentation'
 import { openCanvas } from '../whiteboard/whiteboard'
@@ -14,7 +14,7 @@ export function fullKind(entry: Pick<Entry, 'kind' | 'path' | 'size'>): FileKind
   const { kind, path } = entry
   if (kind !== 'asset') return
   if (canvasPath.test(path)) return 'canvas'
-  if (/\.pdf$/i.test(path)) return 'PDF'
+  if (pdfPath.test(path)) return 'PDF'
   if (htmlPath.test(path)) return 'page'
   const look = textLook(entry)
   return look === 'text' ? 'file' : look

@@ -1,5 +1,5 @@
 import type { Document, Entry } from '../api'
-import { colored, coloredBlock, languageOf } from '../editor/files/codeText'
+import { colored, coloredBlock, languageOf, mostLines } from '../editor/files/codeText'
 import { compilePrint } from '../editor/render/compile'
 import { readTable } from '../editor/files/csv'
 import { renderChart } from '../editor/charts/drawChart'
@@ -19,6 +19,7 @@ import {
   canvasPath,
   htmlPath,
   imagePath,
+  pdfPath,
   tablePath,
   textLook,
   videoPath,
@@ -33,9 +34,6 @@ export type Source = Pick<Vault, 'entries' | 'read' | 'assetURL'>
 
 /** Marks a picture that is sharp at any size. */
 export const vector = 'pdf-vector'
-
-// As much of a file as the page of the note shows.
-const mostLines = 1000
 
 /** The most room that a picture has on a page, in pixels: two thirds of it. */
 const highest = 640
@@ -157,7 +155,7 @@ function printer(ctx: Context, width: number) {
       const image = await canvasPicture(canvas, alt || name, signal)
       return show(host, image, canvas.width / sharpness)
     }
-    if (/\.pdf$/i.test(path)) {
+    if (pdfPath.test(path)) {
       const { canvas, pages } = await firstPage(await props.assetURL(entry.id), width, sharpness, signal)
       const count = `${alt || name} · ${pages} ${pages === 1 ? 'page' : 'pages'}`
       await show(host, await canvasPicture(canvas, count, signal), canvas.width / sharpness)

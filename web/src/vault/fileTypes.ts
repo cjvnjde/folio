@@ -9,6 +9,9 @@ export const picturePath = new RegExp(`${imagePath.source}|${videoPath.source}`,
 export const canvasPath = /\.excalidraw$/i
 /** A web page, which shows in a frame of its own. */
 export const htmlPath = /\.html?$/i
+export const pdfPath = /\.pdf$/i
+/** The largest PDF that shows. The server reads as much: see MaxBytes in internal/pdf/pdf.go. */
+export const largestPdf = 64 * 1024 ** 2
 /** A table in a text file. */
 export const tablePath = /\.(?:csv|tsv)$/i
 /** Text and code. The server has the same list: see TextPath in internal/vault/text.go. */
@@ -35,7 +38,7 @@ export const showsInNote = (path: string) =>
 
 /** Whether a note can show what is in such a file, or only its name. */
 export const hasPreview = (file: { path: string; size: number }) =>
-  /\.pdf$/i.test(file.path) ||
+  pdfPath.test(file.path) ||
   (textPath.test(file.path) || tablePath.test(file.path) ? !!textLook(file) : showsInNote(file.path))
 
 // The same types for a file picker. A phone then converts its photos to one of them.

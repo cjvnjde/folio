@@ -15,9 +15,6 @@ export async function load() {
   return { ...runtime, ...viewer }
 }
 
-/** The largest PDF that shows, in bytes. */
-export const pdfLimit = 64 * 1024 ** 2
-
 export const source = (url: string) => ({
   url,
   enableXfa: false,

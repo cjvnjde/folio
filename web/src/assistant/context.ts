@@ -1,6 +1,6 @@
 import type { Tree } from '@lezer/common'
 import { parser } from '@lezer/markdown'
-import { canvasPath, htmlPath, tablePath, textPath } from '../vault/fileTypes'
+import { canvasPath, htmlPath, largestPdf, pdfPath, tablePath, textPath } from '../vault/fileTypes'
 import { iconFolder } from '../vault/paths'
 import type { Entry, Passage, ServerInfo } from '../api'
 import type { EditorHandle } from '../editor/types'
@@ -15,7 +15,7 @@ const image = /\.(?:png|jpe?g|gif|webp)$/i
 /** Whether the assistant can read a file. It reads a long text in parts, so its size doesn't matter. */
 export function readable({ path, size, kind }: Entry) {
   if (kind === 'note') return true
-  if (/\.pdf$/i.test(path)) return size <= 64 << 20
+  if (pdfPath.test(path)) return size <= largestPdf
   return [image, canvasPath, textPath, tablePath, htmlPath, /\.svg$/i].some((type) => type.test(path))
 }
 
