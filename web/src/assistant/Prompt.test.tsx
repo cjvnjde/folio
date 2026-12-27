@@ -345,6 +345,19 @@ it('puts what is said at the cursor, or sends it at once', async () => {
   expect(draft().text).toBe('Write two words, and two words')
 })
 
+it('waits for the microphone when Enter is pressed', async () => {
+  const { book, options, button, press, submit, ...chat } = await prompt()
+  options.session.ai.voiceModel = 'speech'
+  await chat.reopen(() => {})
+  microphone.permission = new Promise(() => {})
+  await act(async () => button('Dictate').click())
+  microphone.permission = undefined
+  await act(async () => input.current!.focus())
+  await press('Enter')
+  expect(book.dictation.at('page')?.phase).toBe('starting')
+  expect(submit).not.toHaveBeenCalled()
+})
+
 it('leaves the keyboard of a phone closed after what is said', async () => {
   const { draft, submit, options, button, ...chat } = await prompt()
   options.session.ai.voiceModel = 'speech'

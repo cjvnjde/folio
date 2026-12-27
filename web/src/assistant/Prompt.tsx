@@ -377,10 +377,11 @@ export function Prompt({
   const marked = items[picker.active(items.length)]
   const visible = !!picker.picker && (picker.picker.source !== 'mention' || items.length > 0)
 
+  const canSend = !locked && !disabled && (speech ? speech.phase === 'recording' : !!prompt.text.trim())
   function send() {
     if (visible) return marked?.choose()
+    if (!canSend) return
     if (speech) return dictation.stop(id, true)
-    if (locked || disabled || !prompt.text.trim()) return
     picker.close()
     resize(false)
     back()
@@ -535,11 +536,7 @@ export function Prompt({
         <Send
           label={question ? 'Answer' : page.pending ? 'Send after this answer' : 'Send to AI'}
           stop={pending && !speech && !prompt.text.trim() ? () => pending.controller.abort() : undefined}
-          disabled={
-            visible
-              ? !marked
-              : locked || !!disabled || (speech ? speech.phase !== 'recording' : !prompt.text.trim())
-          }
+          disabled={visible ? !marked : !canSend}
           send={send}
         />
       </div>
