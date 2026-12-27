@@ -54,7 +54,7 @@ A folder can hold files that Folio doesn't show, such as hidden ones that anothe
 
 ### Files that no note mentions
 
-Once a day, Folio moves pictures and other files there that no note mentions. A comment, a chat and a note in the trash count as mentions too.
+Once a day, Folio moves pictures and other files there that no note mentions. A comment, a chat and a note in the trash count as mentions too, and so does a picture that you made from another one: the original stays.
 
 - Such a file comes back by itself when you mention it again, undo the edit that removed it, or [go back to a version](version-history.md) that shows it.
 - As long as an earlier version of a note shows it, it stays in the trash, even for more than 30 days. Only **Clear trash** deletes it earlier.

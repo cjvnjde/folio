@@ -10,7 +10,7 @@ type referenceCheck struct {
 	*Store
 	unused, expired map[string]bool
 	mentions        links.Mentions
-	markup          []*item // attachments in use that can refer to others
+	followed        []*item // attachments in use that can refer to others
 }
 
 // protectReferences removes the attachments that are in use from unused. It says
@@ -27,7 +27,7 @@ func (s *Store) protectReferences(unused, expired, mentioned map[string]bool) (k
 		}
 		return nil
 	}
-	for _, step := range []func() error{c.addNames, addMentioned, c.addFormerNames, c.scanNotes, c.scanChats, c.scanMarkup} {
+	for _, step := range []func() error{c.addNames, addMentioned, c.addFormerNames, c.scanNotes, c.scanChats, c.scanFollowed} {
 		if len(unused) == 0 {
 			break
 		}
@@ -84,11 +84,12 @@ func (c *referenceCheck) keep(id string) {
 	}
 }
 
-// Follow markup attachments from retained roots only. An unreferenced
-// HTML page and its resources can then disappear in the same sweep.
+// Follow attachments from retained roots only. An unreferenced HTML page
+// and its resources, or an edited picture and its original, can then
+// disappear in the same sweep.
 func (c *referenceCheck) follow(h *item) {
-	if isMarkup(h.Path) {
-		c.markup = append(c.markup, h)
+	if isMarkup(h.Path) || canBeEdited(h.Path) {
+		c.followed = append(c.followed, h)
 	}
 }
 
@@ -158,19 +159,29 @@ func (c *referenceCheck) scanShown() error {
 	return rows.Err()
 }
 
-func (c *referenceCheck) scanMarkup() error {
-	for len(c.markup) > 0 && len(c.unused) > 0 {
-		h := c.markup[len(c.markup)-1]
-		c.markup = c.markup[:len(c.markup)-1]
-		file, err := c.blobs.Open(h.Hash)
-		if err != nil {
-			return err
-		}
-		err = c.mentions.ScanReader(file, c.keep)
-		file.Close()
-		if err != nil {
+func (c *referenceCheck) scanFollowed() error {
+	for len(c.followed) > 0 && len(c.unused) > 0 {
+		h := c.followed[len(c.followed)-1]
+		c.followed = c.followed[:len(c.followed)-1]
+		if err := c.scanFile(h); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (c *referenceCheck) scanFile(h *item) error {
+	if canBeEdited(h.Path) {
+		id, err := c.originalOf(h.Hash)
+		if err == nil {
+			c.keep(id)
+		}
+		return err
+	}
+	file, err := c.blobs.Open(h.Hash)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return c.mentions.ScanReader(file, c.keep)
 }

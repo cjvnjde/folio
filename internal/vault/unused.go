@@ -72,6 +72,18 @@ func (w *work) bringBack() (found bool, err error) {
 			if text, err = w.s.scanAttachment(h.Hash, mentions, add); err != nil {
 				return found, err
 			}
+		} else if h.Kind == KindAsset && canBeEdited(h.Path) {
+			id, err := w.s.originalOf(h.Hash)
+			if err != nil {
+				return found, err
+			}
+			// It is known by its ID, and not by a name that others can have.
+			if original := unused[id]; original != nil {
+				w.revive(original)
+				delete(unused, id)
+				found = true
+				changed = append(changed, w.heads[id])
+			}
 		}
 		if len(named) == 0 {
 			continue
