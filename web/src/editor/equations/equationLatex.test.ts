@@ -62,6 +62,12 @@ describe('what the formula field can show', () => {
     '5\\%',
     '\\boldsymbol{\\beta}x',
     '\\bm\\beta_{x}',
+    '\\mathbf{x}\\alpha',
+    '\\mathbf{x_{1}^\\top}',
+    '\\mathbf{A\\,B}',
+    '\\mathrm{km\\,h^{-1}}',
+    '\\textcolor{red}{x}',
+    '\\begin{pmatrix*}a & b\\end{pmatrix*}',
   ])('takes %s', (latex) => expect(fits(latex, macros)).toBe(true))
 
   it.each([
@@ -73,5 +79,15 @@ describe('what the formula field can show', () => {
     '\\bm{x}',
     '\\boldsymbol x',
     '\\boldsymbol{\\hat{y}}',
+    '\\mathbf\\alpha',
+    '\\mathbf{\\hat{x}}',
+    '\\mathbf{x_{1}\\cdot y}',
+    'a + \\color{red}{b}',
+    '{\\bf x} + y',
+    '\\it x',
+    '\\href{https://example.com}{x}',
+    '\\begin{equation}x\\end{equation}',
+    '\\begin{equation*}x\\end{equation*}',
+    '\\begin{pmatrix*}[r]a & b\\end{pmatrix*}',
   ])('leaves %s to its LaTeX', (latex) => expect(fits(latex, macros)).toBe(false))
 })

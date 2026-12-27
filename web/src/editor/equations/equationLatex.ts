@@ -104,11 +104,20 @@ export const readable = <Shortcut extends string | { value: string }>(
     ),
   )
 
-// The field drops these: definitions, comments, and what makes bold letters italic as well.
+// The field drops these or writes something else, some only once there is an edit.
 const lost = [
+  // Definitions and comments.
   /\\(?:g?def|(?:re)?newcommand|let|global)(?![a-zA-Z])/,
   /(?<!\\)(?:\\\\)*%/,
+  // What makes bold letters italic as well.
   /\\(?:bm|boldsymbol)(?![a-zA-Z])\s*(?:\{(?:\\[a-zA-Z]+(?![a-zA-Z])|\\[^a-zA-Z]|[^a-zA-Z\\}])*)?[a-zA-Z]/,
+  // Upright bold gets italic with a command in it, unless that is a power or an index.
+  /\\mathbf\s*(?:\{(?:[^{}]|\{[^{}]*\})*?)?(?<![_^]\s*)\\[a-zA-Z]/,
+  // A color or a font for all that follows, and the address of a link.
+  /\\(?:color|bf|it|href)(?![a-zA-Z])/,
+  // An equation in the equation, and the columns of a matrix that says how they are aligned.
+  /\\begin\{equation\*?\}/,
+  /\\begin\{[a-zA-Z]*matrix\*\}\s*\[/,
 ]
 
 /** Whether the field can show this LaTeX without losing any of it. */
