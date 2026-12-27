@@ -79,7 +79,7 @@ Type `/code` for a block. Choose the language at its top, and copy the code with
 
 ## Paste
 
-Text from a website or a document keeps its headings, lists and links. Cells from a spreadsheet become a [table](tables.md) with the first row as its header. Press <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd> to paste only the plain text.
+Text from a website or a document keeps its headings, lists, links and text styles. That includes Google Docs, with its checklists, highlights and tables: text in a monospaced font becomes code there, and fonts and text colors are left out. Cells from a spreadsheet become a [table](tables.md) with the first row as its header. Press <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd> to paste only the plain text.
 
 In a code block, a formula or the properties, text is always pasted as it is, and so is code from a code editor.
 

@@ -42,6 +42,12 @@ describe('pasted HTML', () => {
     const box = (checked = '') => `<input type="checkbox"${checked}>`
     expect(asMarkdown(`<ul><li>${box(' checked')} a</li><li>${box()} b</li></ul>`)).toBe('- [x] a\n- [ ] b')
   })
+  it('nests a list that stands beside its item, as some programs write it', () => {
+    expect(asMarkdown('<ol><li>a</li><ol><li>b</li></ol><li>c</li></ol>')).toBe('1. a\n   1. b\n2. c')
+  })
+  it('keeps a heading on one line', () => {
+    expect(asMarkdown('<h2>One<br>two</h2><p>three</p>')).toBe('## One two\n\nthree')
+  })
   it('keeps marked text, and links around a card', () => {
     expect(asMarkdown('a <mark>b</mark>')).toBe('a ==b==')
     expect(asMarkdown('<a href="https://e.org"><h3>Card</h3><p>text</p></a>')).toBe(
@@ -85,6 +91,10 @@ describe('a pasted table', () => {
     expect(asMarkdown(table(['a', 'b', 'c'], ['d'], ['', 'e']))).toBe(
       '| a | b | c |\n| --- | --- | --- |\n| d |  |  |\n|  | e |  |',
     )
+  })
+  it('has no more columns than cells, however many one of them covers', () => {
+    const html = '<table><tr><td colspan="99">a</td></tr><tr><td>b</td><td align="right">c</td></tr></table>'
+    expect(asMarkdown(html)).toBe('| a |  |\n| --- | ---: |\n| b | c |')
   })
   it('is text when it has one cell, which is what copying a cell gives', () => {
     expect(asMarkdown(table(['Tea']))).toBe('Tea')
@@ -158,6 +168,11 @@ describe('a clipboard with a file', () => {
     const { text, onFiles } = paste({ 'text/html': '<style>p {}</style><p>Some <b>words</b></p>' }, [picture])
     expect(text()).toBe('Some **words**')
     expect(onFiles).not.toHaveBeenCalled()
+  })
+  it('keeps the look of a long document', () => {
+    const html = `<p style="${'color:#000000;'.repeat(50_000)}">Some <b>words</b></p>`
+    const { text } = paste({ 'text/html': html, 'text/plain': 'Some words' }, [])
+    expect(text()).toBe('Some **words**')
   })
   it('pastes such cells as they are into code', () => {
     const types = { 'text/html': cells, 'text/plain': 'name\tprice' }

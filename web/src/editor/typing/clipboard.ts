@@ -4,6 +4,7 @@ import TurndownService from 'turndown'
 import { enclosing, isRaw } from '../../markdown/nodes'
 import { shortcutLetter } from '../../ui/shortcuts'
 import { pasteAddress } from '../marks/linkEditor'
+import { readGoogleDocs } from './googleDocs'
 import { placeMedia } from './input'
 import { treeTo } from '../text/syntax'
 import { serializeTable, setCell } from '../tables/tableModel'
@@ -57,16 +58,30 @@ markdown.addRule('table', {
   filter: 'table',
   replacement(content, node) {
     const table = node as HTMLTableElement
-    const width = Math.max(0, ...Array.from(table.rows, (row) => row.cells.length))
+    // A cell stays in its column when one before it or above it covers several.
+    const rows = Array.from(table.rows, (): string[] => [])
+    const aligns: string[][] = []
+    let width = 0
+    for (const [line, row] of Array.from(table.rows).entries())
+      for (const cell of row.cells) {
+        let column = 0
+        while (rows[line][column] !== undefined) column++
+        width = Math.max(width, column + 1)
+        for (const covered of rows.slice(line, line + (cell.rowSpan || rows.length)))
+          for (let i = 0; i < cell.colSpan; i++) covered[column + i] ??= ''
+        const text = (cellText.get(cell) ?? '').trim().replace(/\s*\n\s*/g, '\n')
+        setCell(rows[line], column, text)
+        if (text) (aligns[column] ??= []).push(cell.getAttribute('align') ?? '')
+      }
     // One cell is text that was copied out of a table. A table in a table is the layout of a page.
-    if (table.rows.length * width < 2 || table.querySelector('table')) return content
-    const rows = Array.from(table.rows, (row) => {
-      const cells = Array<string>(width).fill('')
-      for (const [column, cell] of Array.from(row.cells).entries())
-        setCell(cells, column, (cellText.get(cell) ?? '').trim().replace(/\s*\n\s*/g, '\n'))
-      return cells
+    if (rows.length * width < 2 || table.querySelector('table')) return content
+    const columns = [...Array(width).keys()]
+    const rules = columns.map((column) => {
+      const [align, ...others] = new Set(aligns[column])
+      return (!others.length && { right: '---:', center: ':---:' }[align]) || '---'
     })
-    return `\n\n${serializeTable({ rows, rules: Array<string>(width).fill('---'), indent: '' })}\n\n`
+    const cells = rows.map((row) => columns.map((column) => row[column] ?? ''))
+    return `\n\n${serializeTable({ rows: cells, rules, indent: '' })}\n\n`
   },
 })
 
@@ -83,6 +98,10 @@ markdown.escape = (text) =>
     )
     .join('')
 
+// How much HTML becomes Markdown, which takes about a second for this much. Google Docs
+// writes 25 times as much HTML as there is text.
+const LIMIT = 5_000_000
+
 const blocks =
   'address,article,aside,blockquote,dd,div,dl,dt,figcaption,figure,footer,h1,h2,h3,h4,h5,h6,header,li,ol,p,pre,section,table,td,th,ul'
 
@@ -95,6 +114,26 @@ function linkFirstLine(link: Element) {
   inner.append(...line.childNodes)
   line.append(inner)
   link.replaceWith(...link.childNodes)
+}
+
+/** Some programs put a nested list beside the item that it belongs to, and not into it. */
+function nestList(list: Element) {
+  const around = list.parentElement
+  if (!around?.matches('ul,ol')) return
+  const item = list.previousElementSibling
+  if (item) item.append(list)
+  // What was copied starts in the nested list.
+  else if (around.tagName === list.tagName) list.replaceWith(...list.childNodes)
+  else around.before(list)
+  if (!around.childElementCount) around.remove()
+}
+
+/** Google leads links in documents and mails over an address of its own. */
+function directAddress(address: string) {
+  if (!/^https?:\/\/(?:www\.)?google\.[a-z.]+\/url\?/i.test(address)) return address
+  const { searchParams } = new URL(address)
+  const target = searchParams.get('q') ?? searchParams.get('url')
+  return target && /^(?:https?|mailto):/i.test(target) ? target : address
 }
 
 export function asMarkdown(html: string) {
@@ -111,11 +150,15 @@ export function asMarkdown(html: string) {
   // would lose the indentation and get a backslash before every "_" and "*".
   const [box] = root.children
   if (root.children.length === 1 && box instanceof HTMLElement && box.style.whiteSpace === 'pre') return ''
+  // A heading is one line in Markdown.
+  root.querySelectorAll('h1 br,h2 br,h3 br,h4 br,h5 br,h6 br').forEach((el) => el.replaceWith(' '))
+  readGoogleDocs(root)
   // Google Docs puts everything it copies in a <b> that isn't bold.
   for (const el of root.querySelectorAll<HTMLElement>('b,strong'))
     if (/^(?:normal|400)$/.test(el.style.fontWeight)) el.replaceWith(...el.childNodes)
   for (const el of root.querySelectorAll('sup,sub'))
     if (el.querySelector('a,img')) el.replaceWith(...el.childNodes)
+  root.querySelectorAll('ul,ol').forEach(nestList)
   for (const el of root.querySelectorAll('*')) {
     for (const attr of [...el.attributes]) {
       const key = attr.name
@@ -123,6 +166,7 @@ export function asMarkdown(html: string) {
       // The language of code, and the first number of a list.
       if ((key === 'class' && el.tagName === 'CODE') || (key === 'start' && el.tagName === 'OL')) continue
       if ((key === 'type' || key === 'checked') && el.tagName === 'INPUT') continue
+      if (/^(?:align|colspan|rowspan)$/.test(key) && /^T[DH]$/.test(el.tagName)) continue
       if (
         (key === 'href' || key === 'src') &&
         !/^(?!(?:https?|mailto):)[a-z][\w+.\-]*:|^\/\/|[\u0000-\u001f]/i.test(attr.value.trim())
@@ -132,7 +176,10 @@ export function asMarkdown(html: string) {
     }
     if (el.tagName === 'IMG' && !el.hasAttribute('src')) el.replaceWith(el.getAttribute('alt') ?? '')
   }
-  root.querySelectorAll('a[href]').forEach(linkFirstLine)
+  for (const link of root.querySelectorAll('a[href]')) {
+    link.setAttribute('href', directAddress(link.getAttribute('href')!))
+    linkFirstLine(link)
+  }
   return markdown.turndown(root)
 }
 
@@ -212,7 +259,7 @@ export function clipboard(props: () => EditorProps) {
         if (takenAsWritten(view.state, from)) return false
         let insert = data.getData('text/markdown')
         if (!insert) {
-          if (!html || html.length > 500_000) return false
+          if (!html || html.length > LIMIT) return false
           insert = asMarkdown(html)
         }
         if (!insert) return false
