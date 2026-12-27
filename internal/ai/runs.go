@@ -144,7 +144,9 @@ func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 		}
 		return nil
 	}
-	if err := s.capacity(); err != nil {
+	// More runs can wait for the owner than can work. After a restart, they count as work
+	// until they are at their question again.
+	if err := s.capacity(); err != nil && !(job.resumed && err == errBusy) {
 		return err
 	}
 	if seen {

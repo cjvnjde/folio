@@ -197,6 +197,25 @@ func TestARunThatWaitsForTheOwner(t *testing.T) {
 	}
 }
 
+func TestManyRunsThatWaitForTheOwnerDoSoAfterARestart(t *testing.T) {
+	s, store, mux := fixture(t, script(colorQuestion))
+	const many = maxActive + 2
+	for i := range many {
+		id := fmt.Sprint("r", i)
+		call(t, mux, "POST", "/api/ai/runs", snapshot(id, "one two"), 200)
+		asked(t, s, id)
+	}
+	s, mux = restarted(t, s, store)
+	for i := range many {
+		asked(t, s, fmt.Sprint("r", i))
+	}
+	for _, r := range runs(t, mux) {
+		if r.Error != "" {
+			t.Error(r.Error)
+		}
+	}
+}
+
 func TestStoppingARunThatWaitsForTheOwner(t *testing.T) {
 	s, _, mux := fixture(t, script(colorQuestion))
 	call(t, mux, "POST", "/api/ai/runs", snapshot("a", "one two"), 200)

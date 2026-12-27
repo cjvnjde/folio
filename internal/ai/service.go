@@ -180,7 +180,7 @@ func (s *Service) capacity() error {
 		}
 	}
 	if working >= maxActive {
-		return requestError{429, "Stop an active AI run before starting another."}
+		return errBusy
 	}
 	return nil
 }

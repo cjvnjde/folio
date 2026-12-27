@@ -27,6 +27,7 @@ var (
 	errReused   = requestError{409, "Request ID already in use."}
 	errLate     = requestError{409, "The answer is already there."}
 	errAfter    = requestError{409, "The message before this one is gone. Open the chat again."}
+	errBusy     = requestError{429, "Stop an active AI run before starting another."}
 	errHistory  = requestError{500, "Chat history is unavailable."}
 	errDisabled = requestError{503, "AI is not configured."}
 	// For a panic, which the log of the server has.

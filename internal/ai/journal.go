@@ -311,7 +311,7 @@ func (s *Service) goOn(w http.ResponseWriter, r *http.Request) {
 		delete(s.runs, id)
 	}
 	s.mu.Unlock()
-	if err := s.again(id, []byte(request)); err != nil {
+	if err := s.again(id, []byte(request), false); err != nil {
 		s.fail(id, err)
 		refuse(w, err)
 		return
@@ -357,7 +357,7 @@ func (s *Service) Resume() error {
 		if _, err := s.db.Exec(`UPDATE ai_runs SET attempts=attempts+1 WHERE request_id=?`, a.id); err != nil {
 			return err
 		}
-		if err := s.again(a.id, []byte(a.request)); err != nil {
+		if err := s.again(a.id, []byte(a.request), true); err != nil {
 			s.giveUp(a.id, a.request, err)
 		}
 	}
@@ -389,7 +389,7 @@ func (s *Service) tellLeft(q RunRequest, problem string) {
 	s.workers.Go(func() { s.tell(context.Background(), &run{}, 1, s.answerNotice(job, RunEvent{Error: problem})) })
 }
 
-func (s *Service) again(id string, body []byte) error {
+func (s *Service) again(id string, body []byte, resumed bool) error {
 	if !s.Config().Configured {
 		return errDisabled
 	}
@@ -425,7 +425,7 @@ func (s *Service) again(id string, body []byte) error {
 	for _, step := range steps {
 		job.spent = append(job.spent, step.Spent...)
 	}
-	job.journal = s.journalOf(id, steps)
+	job.journal, job.resumed = s.journalOf(id, steps), resumed
 	return s.launch(job, sha256.Sum256(body), body)
 }
 
