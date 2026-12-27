@@ -132,24 +132,27 @@ func (c *referenceCheck) scanChats() error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	return c.scanMade()
+	return c.scanShown()
 }
 
-// scanMade keeps the pictures that the assistant made in a chat. They show below
-// its answer, whose text doesn't have to name them.
-func (c *referenceCheck) scanMade() error {
-	rows, err := c.db.Query(`SELECT document_id,made.value->>'$.picture.id' FROM ai_turns,json_each(activity) made WHERE made.value->>'$.picture.id'<>''`)
+// scanShown keeps the files that a chat shows without naming them: the pictures that
+// the assistant made, below its answer, and those with the passages of a question.
+func (c *referenceCheck) scanShown() error {
+	rows, err := c.db.Query(`SELECT document_id,made.value->>'$.picture.id' file FROM ai_turns,json_each(activity) made WHERE file<>''
+		UNION ALL SELECT document_id,passage.value->>'$.file' file FROM ai_turns,json_each(passages) passage WHERE file<>''
+		UNION ALL SELECT '',passage.value->>'$.file' file FROM ai_runs,json_each(request,'$.passages') passage WHERE file<>''
+		UNION ALL SELECT '',passage.value->>'$.file' file FROM ai_next,json_each(request,'$.passages') passage WHERE file<>''`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, picture string
-		if err := rows.Scan(&id, &picture); err != nil {
+		var id, file string
+		if err := rows.Scan(&id, &file); err != nil {
 			return err
 		}
 		if !c.expired[id] {
-			c.keep(picture)
+			c.keep(file)
 		}
 	}
 	return rows.Err()

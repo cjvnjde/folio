@@ -297,24 +297,25 @@ func TestPicturesOfAChatAreInUse(t *testing.T) {
 	s := testStore(t, dir)
 	made, other := upload(t, s, "made", "assets/made.png"), upload(t, s, "other", "assets/other.png")
 	working, unsaved := upload(t, s, "working", "assets/Working.png"), upload(t, s, "unsaved", "assets/Not saved.png")
-	if _, err := s.DB().Exec(`CREATE TABLE ai_turns(document_id TEXT, prompt TEXT, reply TEXT, activity TEXT NOT NULL DEFAULT '[]');
+	if _, err := s.DB().Exec(`CREATE TABLE ai_turns(document_id TEXT, prompt TEXT, reply TEXT, activity TEXT NOT NULL DEFAULT '[]', passages TEXT NOT NULL DEFAULT '[]');
 		CREATE TABLE ai_steps(step TEXT); CREATE TABLE ai_unsaved(changes TEXT);
 		CREATE TABLE ai_runs(request TEXT); CREATE TABLE ai_next(request TEXT); CREATE TABLE ai_added(prompt TEXT);
-		INSERT INTO ai_runs VALUES('{"prompt":"What is this?\nasked.png"}'),('{}');
-		INSERT INTO ai_next VALUES('{"prompt":"And ![](waits.png)?"}');
+		INSERT INTO ai_runs VALUES('{"prompt":"What is this?\nasked.png","passages":[{"id":1,"file":"running"}]}'),('{}');
+		INSERT INTO ai_next VALUES('{"prompt":"And ![](waits.png)?","passages":[{"id":1,"file":"next"}]}');
 		INSERT INTO ai_added VALUES('Look at added.png, too.');
 		INSERT INTO ai_steps VALUES('{"calls":[{"content":"{\"id\":\"working\",\"path\":\"assets/Working.png\"}"}]}');
 		INSERT INTO ai_unsaved VALUES('{"changes":[{"op":{"text":"![A lake](<assets/Not saved.png>)\n"}}]}');
-		INSERT INTO ai_turns VALUES('','A fox','Here.','[{"kind":"read","path":"assets/other.png"},{"kind":"picture","path":"assets/made.png","picture":{"id":"made","width":4,"height":4}}]'),('','Hi','Hello','[]')`); err != nil {
+		INSERT INTO ai_turns VALUES('','A fox','Here.','[{"kind":"read","path":"assets/other.png"},{"kind":"picture","path":"assets/made.png","picture":{"id":"made","width":4,"height":4}}]','null'),('','@selection:1','Hello','[]','[{"id":1,"quote":"Hi","file":"quoted","page":2},{"id":2,"quote":"Hi"}]')`); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"asked", "waits", "added"} {
+	files := []string{"asked", "waits", "added", "running", "next", "quoted"}
+	for _, id := range files {
 		upload(t, s, id, id+".png")
 	}
 	sweepAt(t, s, time.Now().Add(day))
-	for _, id := range []string{"asked", "waits", "added"} {
+	for _, id := range files {
 		if !live(t, s, dir, id) {
-			t.Errorf("took %s.png away before its question has an answer", id)
+			t.Errorf("took %s.png away, which a question is about", id)
 		}
 	}
 	if !live(t, s, dir, made.ID) || !inTrash(t, s, other.ID) {
