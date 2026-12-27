@@ -17,6 +17,10 @@
 .fr-widget .fr-media.fr-one-page {
   max-height: none;
 }
+/* Rounding can leave a part of a pixel to scroll, and then the wheel would not move the note. */
+.fr-frame:is(:not(.fr-sized), .fr-auto-height) .fr-one-page .fr-pages {
+  overflow: hidden;
+}
 .fr-sized:not(.fr-auto-height) .fr-media.fr-pdf {
   flex: 1 1 0;
   aspect-ratio: auto;
