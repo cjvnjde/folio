@@ -148,10 +148,11 @@ func (a *WebAccess) papers(ctx context.Context, in papersArgs) (Fields, error) {
 		}
 		if doi, isDOI := strings.CutPrefix(workID(in.Query), "doi:"); isDOI {
 			list, err = a.crossrefPaper(ctx, doi)
-		} else if workID(in.Query) != "" {
-			err = errNoWork // It would find other papers with these numbers.
-		} else {
+		} else if workID(in.Query) == "" { // It would find other papers with another number.
 			list, err = a.crossrefPapers(ctx, in)
+		}
+		if _, ok := AsProblem(err); ok {
+			return nil, err
 		}
 		if err != nil {
 			return nil, problem("source_unavailable", "The index of papers didn't answer. Use web_search, or go on without it and say so.")
@@ -401,6 +402,9 @@ func (a *WebAccess) askCrossref(ctx context.Context, what string, into any) erro
 	}
 	defer a.crossrefTurn.pass(a.pause)
 	status, _, err := a.getJSON(ctx, a.crossref+"/works"+what, nil, into)
+	if status == http.StatusNotFound {
+		return errNoWork
+	}
 	if err == nil && status != http.StatusOK {
 		err = fmt.Errorf("Crossref answered with %d", status)
 	}

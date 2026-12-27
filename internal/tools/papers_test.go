@@ -152,14 +152,21 @@ func TestAPaperByItsNumberWithoutTheIndex(t *testing.T) {
 			w.WriteHeader(503)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/invented") {
+			w.WriteHeader(404)
+			return
+		}
 		fmt.Fprint(w, `{"message":{"DOI":"10.1038/a(1)","title":["One"],"issued":{"date-parts":[[null]]}}}`)
 	})
 	out, err := searchPapers.Run(c, []byte(`{"query":"https://doi.org/10.1038/a(1)"}`))
 	if want := []Paper{{Title: "One", URL: "https://doi.org/10.1038/a(1)"}}; err != nil || !reflect.DeepEqual(out["results"], want) {
 		t.Error(out, err)
 	}
+	if out, err := searchPapers.Run(c, []byte(`{"query":"10.1038/invented"}`)); err != errNoWork {
+		t.Error(out, err)
+	}
 	before := len(*asked)
-	if out, err := searchPapers.Run(c, []byte(`{"query":"arXiv:1706.03762"}`)); err == nil || len(*asked) != before+1 {
+	if out, err := searchPapers.Run(c, []byte(`{"query":"arXiv:1706.03762"}`)); err == nil || err == errNoWork || len(*asked) != before+1 {
 		t.Error(out, err, *asked)
 	}
 }
