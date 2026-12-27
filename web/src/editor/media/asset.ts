@@ -192,16 +192,20 @@ export function previewAsset(
   body.className = 'fr-body'
   frame.append(body)
   host.replaceChildren(frame)
-  const sizes = new PreviewSizes(entry.id, 1)
-  resizable(frame, {
+  // The file is all that there is.
+  const sizes = new PreviewSizes(entry.id, ' ')
+  const resize = resizable(frame, {
     kind: 'asset',
     shaped: picturePath.test(entry.path),
     size: sizes.get(0, 'asset'),
     save: (size) => sizes.set(0, 1, 'asset', size),
   })
+  sizes.listen(() => resize(sizes.get(0, 'asset')))
+  const unwatch = sizes.watch()
   void asset(body, entry, assetURL, controller.signal, undefined, notes && { notes })
   return () => {
     controller.abort()
+    unwatch()
     host.classList.remove('fr-widget', 'fr-asset')
     host.replaceChildren()
   }

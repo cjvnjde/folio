@@ -38,7 +38,7 @@ In Live Preview, click beside a picture to write before or after it. Next to a p
 - **Move:** drag the picture to another place in the text, also into a callout, a list or a collapsible block. [Other blocks](formatting.md#move-blocks) move once you select them.
 - **More:** right-click it to copy, comment, draw or delete.
 
-Everything that has this mark can be resized, such as a diagram, a canvas or a PDF. In a note, <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes it. Sizes are saved in this browser, not in the file.
+Everything that has this mark can be resized, such as a diagram, a canvas or a PDF. In a note, <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes it. Sizes are saved in this browser, not in the file. Its other tabs show a new size at once.
 
 ## Galleries
 

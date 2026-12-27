@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ChangeSet } from '@codemirror/state'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mapSizes, PreviewSizes } from './resize'
 
 describe('rendered previews', () => {
@@ -28,14 +28,16 @@ describe('rendered previews', () => {
   })
 })
 
+const pictures = '![a](a.png) ![b](b.png)'
+
 describe('the size of a row of pictures', () => {
   const row = { from: 0, to: 23, kind: 'gallery', width: 0, height: 300 }
   const heights = (sizes: PreviewSizes, to: number) => sizes.get(0, 'gallery', to)?.height
 
   it('stays with the row when a picture is put in front of it', () => {
-    const sizes = new PreviewSizes('front', 23)
+    const sizes = new PreviewSizes('front', pictures)
     sizes.set(row.from, row.to, row.kind, row)
-    sizes.map(ChangeSet.of({ from: 0, insert: '![c](c.png) ' }, 23))
+    sizes.map(ChangeSet.of({ from: 0, insert: '![c](c.png) ' }, 23), '![c](c.png) ' + pictures)
     expect(heights(sizes, 35)).toBe(300)
     sizes.set(0, 35, 'gallery', { width: 0, height: 200 })
     expect(heights(sizes, 35)).toBe(200)
@@ -44,26 +46,160 @@ describe('the size of a row of pictures', () => {
   })
 
   it('leaves alone the size that a picture has without the others', () => {
-    const sizes = new PreviewSizes('alone', 23)
+    const sizes = new PreviewSizes('alone', pictures)
     sizes.set(0, 11, 'embed', { width: 200, height: 0 })
     sizes.set(row.from, row.to, row.kind, row)
-    sizes.map(ChangeSet.of({ from: 11, to: 23 }, 23))
+    sizes.map(ChangeSet.of({ from: 11, to: 23 }, 23), '![a](a.png)')
     expect(sizes.get(0, 'embed')?.width).toBe(200)
   })
 })
 
+// Several tabs with the same note. As in the browser, only the others hear of a change.
+describe('sizes in several tabs', () => {
+  const one = '![a](assets/a.png)'
+  const note = `One\n\n${one}\n\n| a |\n| - |\n\n![[b.png]]\n`
+  const at = (text: string, part: string) => [text.indexOf(part), text.indexOf(part) + part.length] as const
+  const width = (sizes: PreviewSizes, text: string, part: string, kind = 'embed') =>
+    sizes.get(...([text.indexOf(part), kind] as const))?.width
+
+  let tabs = 0
+  function open(text: string, id = `tabs ${tabs}`) {
+    const sizes = new PreviewSizes(id, text)
+    const key = `folio.previewSizes.${id}`
+    onTestFinished(sizes.watch())
+    return {
+      sizes,
+      width: (part: string, kind?: string) => width(sizes, text, part, kind),
+      choose(part: string, width: number, kind = 'embed') {
+        sizes.set(...at(text, part), kind, { width, height: 0 })
+      },
+      edit(from: number, to: number, insert: string) {
+        const changes = ChangeSet.of({ from, to, insert }, text.length)
+        text = text.slice(0, from) + insert + text.slice(to)
+        sizes.map(changes, text)
+      },
+      // The browser tells the other tabs.
+      hears: () => window.dispatchEvent(new StorageEvent('storage', { key })),
+    }
+  }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    tabs++
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows a size at once that is chosen, changed or taken away in another one', () => {
+    const [first, second] = [open(note), open(note)]
+    const drawn = vi.fn()
+    second.sizes.listen(drawn)
+    first.choose(one, 300)
+    second.hears()
+    expect(second.width(one)).toBe(300)
+    expect(drawn).toHaveBeenCalled()
+    second.choose(one, 200)
+    first.hears()
+    expect(first.width(one)).toBe(200)
+    const [from, to] = at(note, one)
+    first.sizes.set(from, to, 'embed')
+    second.hears()
+    expect(second.width(one)).toBeUndefined()
+  })
+
+  it('never takes back what another one chose', () => {
+    const [first, second] = [open(note), open(note)]
+    first.choose(one, 300)
+    // This one did not hear of it yet, as a tab in the background.
+    second.choose('![[b.png]]', 150)
+    second.choose('| a |\n| - |', 500, 'table')
+    first.edit(0, 0, 'More\n')
+    vi.advanceTimersByTime(600)
+    const later = open(note)
+    expect(['![[b.png]]', one].map((part) => later.width(part))).toEqual([150, 300])
+    expect(later.width('| a |\n| - |', 'table')).toBe(500)
+  })
+
+  it('keeps its own places while the text of the other one is further', () => {
+    const [first, second] = [open(note), open(note)]
+    first.choose(one, 300)
+    second.hears()
+    first.edit(0, 0, 'Some more text above\n\n')
+    vi.advanceTimersByTime(600)
+    second.hears()
+    expect(second.width(one)).toBe(300)
+    second.edit(0, 0, 'Some more text above\n\n')
+    expect(second.width(one)).toBe(300)
+    expect(first.width(one)).toBe(300)
+  })
+
+  it('waits for a block that is not in the text yet', () => {
+    const [first, second] = [open(note), open(note)]
+    const added = '![c](c.png)\n\n'
+    first.edit(0, 0, added)
+    first.choose('![c](c.png)', 120)
+    second.hears()
+    second.choose('![[b.png]]', 150)
+    second.edit(0, 0, added)
+    expect(second.width('![c](c.png)')).toBe(120)
+  })
+
+  it('gives a size to the block that has it, wherever the note was changed since', () => {
+    const picture = '![[b.png]]'
+    const first = open(note)
+    first.choose(picture, 150)
+    first.choose('| a |\n| - |', 500, 'table')
+    for (const text of [
+      '![new](new.png)\n\n' + note,
+      note.replace(one, ''),
+      note.replace(picture, '![b](photos/b.png)'),
+    ]) {
+      const later = open(text)
+      expect(later.width(text.includes(picture) ? picture : '![b](photos/b.png)')).toBe(150)
+      expect(later.width('| a |\n| - |', 'table')).toBe(500)
+      if (text.includes(one)) expect(later.width(one)).toBeUndefined()
+      if (text.includes('new.png')) expect(later.width('![new](new.png)')).toBeUndefined()
+    }
+    const without = open(note.replace(picture, '![[c.png]]'))
+    expect(without.width('![[c.png]]')).toBeUndefined()
+  })
+
+  it('tells the same picture in two places apart', () => {
+    const twice = `${one}\n\nText\n\n${one} \n`
+    const second = twice.lastIndexOf(one)
+    open(twice).sizes.set(second, second + one.length, 'embed', { width: 90, height: 0 })
+    const text = 'Longer than before.\n\n' + twice
+    const later = open(text)
+    expect(later.width(one)).toBeUndefined()
+    expect(later.sizes.get(text.lastIndexOf(one), 'embed')?.width).toBe(90)
+  })
+
+  it('reads what an older version kept, and marks it', () => {
+    const key = `folio.previewSizes.tabs ${tabs}`
+    const [from, to] = at(note, one)
+    localStorage.setItem(key, JSON.stringify([{ from, to, kind: 'embed', width: 300, height: 0 }]))
+    const first = open(note)
+    expect(first.width(one)).toBe(300)
+    first.edit(0, 0, 'More\n')
+    vi.advanceTimersByTime(600)
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject([{ file: 'a.png', nth: 0, from: from + 5 }])
+    expect(open('A lot more\n\n' + note).width(one)).toBe(300)
+  })
+})
+
 it('remembers how far a gallery is scrolled when text is added above it', () => {
-  const sizes = new PreviewSizes('note', 20)
+  const text = 'x'.repeat(20)
+  const sizes = new PreviewSizes('note', text)
   sizes.scrolled.set(10, 240)
-  sizes.map(ChangeSet.of({ from: 0, insert: 'above\n' }, 20))
+  sizes.map(ChangeSet.of({ from: 0, insert: 'above\n' }, 20), 'above\n' + text)
   expect(sizes.scrolled.get(16)).toBe(240)
   expect(sizes.scrolled.get(10)).toBeUndefined()
 })
 
 it('keeps the places of blocks free when their note opens again', () => {
   const view = '```folio-view\nlayout: board\n```'
-  new PreviewSizes('trips', 100).measure(view, 270)
-  expect(new PreviewSizes('trips', 100).measure(view)).toBe(270)
+  new PreviewSizes('trips', view).measure(view, 270)
+  expect(new PreviewSizes('trips', view).measure(view)).toBe(270)
   // The same block can show something else in another note.
-  expect(new PreviewSizes('plans', 100).measure(view)).toBeUndefined()
+  expect(new PreviewSizes('plans', view).measure(view)).toBeUndefined()
 })

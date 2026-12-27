@@ -231,18 +231,6 @@ function closeSource(field: DrawingField) {
   })
 }
 
-function saveSizes(sizes: PreviewSizes) {
-  return ViewPlugin.define(() => {
-    window.addEventListener('pagehide', sizes.flush)
-    return {
-      destroy() {
-        window.removeEventListener('pagehide', sizes.flush)
-        sizes.flush()
-      },
-    }
-  })
-}
-
 // Opens the tag, the equation, the footnote, the recording, the link, the dynamic view or
 // the diagram at the caret.
 function openAtCaret(field: DrawingField, props: () => EditorProps, open: EditorProps['onLink']) {
@@ -328,7 +316,7 @@ function clicks(props: () => EditorProps, open: EditorProps['onLink']) {
 export function preview(props: () => EditorProps, previous?: EditorView['viewport']) {
   const open: EditorProps['onLink'] = (...link) => props().onLink(...link)
   const { id, text } = props().doc
-  const sizes = new PreviewSizes(id, text.length)
+  const sizes = new PreviewSizes(id, text.replace(/\r\n?/g, '\n'))
   const others = new OtherNotes()
   const field = drawing(props, open, sizes, others, previous)
   return [
@@ -343,7 +331,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     selectionTint,
     selectionDrag,
     codeTools(props),
-    saveSizes(sizes),
+    ViewPlugin.define(() => ({ destroy: sizes.watch() })),
     followViewport(field),
     EditorView.focusChangeEffect.of((state, focused) => {
       // Switching windows leaves the editor as the active element. Don't

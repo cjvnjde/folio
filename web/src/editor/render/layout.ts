@@ -67,7 +67,7 @@ export function layouts(sizes: PreviewSizes) {
         // A block that an edit draws looks for its size after this.
         update({ transactions }) {
           for (const tr of transactions) {
-            if (tr.docChanged) sizes.map(tr.changes)
+            if (tr.docChanged) sizes.map(tr.changes, tr.newDoc)
             for (const { from, to, kind, size } of resizes(tr)) sizes.set(from, to, kind, size)
           }
         },
