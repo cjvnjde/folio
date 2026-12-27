@@ -6,6 +6,8 @@
 //   - internal/vault/types.go: notes, folders, attachments, operations
 //   - internal/server/wire.go: sessions, sync and the other browser routes
 //   - internal/ai/wire.go: the assistant
+//   - internal/tools/wire.go: the canvas that a tool reads or changes
+//   - internal/backup/wire.go: the Git status
 package wire
 
 import (
