@@ -23,12 +23,6 @@
     display: none;
   }
 }
-.full-problem {
-  position: absolute;
-  inset: 45% 24px auto;
-  text-align: center;
-  color: var(--muted);
-}
 
 /* Words that are selected. It looks like the toolbar of a passage in the note. */
 .full-picked {

@@ -16,6 +16,7 @@ import { readText } from '../files/textFile'
 import { htmlPreview } from '../media/htmlPreview'
 import { FullView, type FilePlace } from '../parts/fullView'
 import { FullTools, ToolGroup } from '../parts/FullTools'
+import { Opening } from '../parts/Opening'
 import { render, unmount } from '../parts/reactWidget'
 import { Tool } from '../parts/ToolButtons'
 import { FileName } from './FileName'
@@ -140,7 +141,7 @@ function HtmlView({ page, entry, shown }: Props & { shown?: Shown }) {
   const { id, hash, size, path } = entry
   const { assetURL } = useNote(page)
   const host = useRef<HTMLDivElement>(null)
-  const [problem, setProblem] = useState('')
+  const [missing, setMissing] = useState<{ problem?: string } | undefined>({})
   const connect = useEffectEvent(() => shown?.connectData?.())
   useEffect(() => {
     const ended = new AbortController()
@@ -151,8 +152,8 @@ function HtmlView({ page, entry, shown }: Props & { shown?: Shown }) {
       host.current!.replaceChildren(frame)
     }
     open().then(
-      () => setProblem(''),
-      (error: unknown) => ended.signal.aborted || setProblem(errorMessage(error)),
+      () => setMissing(undefined),
+      (error: unknown) => ended.signal.aborted || setMissing({ problem: errorMessage(error) }),
     )
     return () => ended.abort()
   }, [id, hash, size, path, assetURL])
@@ -162,7 +163,7 @@ function HtmlView({ page, entry, shown }: Props & { shown?: Shown }) {
         <FileName entry={entry} />
       </FullTools>
       <div className="full-file full-html" ref={host} />
-      {problem && <p className="full-problem">{problem}</p>}
+      {missing && <Opening {...missing} />}
     </>
   )
 }

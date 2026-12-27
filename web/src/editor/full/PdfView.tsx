@@ -17,6 +17,7 @@ import { keys } from '../../ui/shortcuts'
 import { largestPdf } from '../../vault/fileTypes'
 import type { FilePlace, FullView } from '../parts/fullView'
 import { FullTools, ToolGroup } from '../parts/FullTools'
+import { Opening } from '../parts/Opening'
 import { Tool } from '../parts/ToolButtons'
 import { historyCommand } from '../tables/tableGrid'
 import { openPaper, type Matches, type Paper, type PickedQuote } from './paper'
@@ -136,9 +137,9 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
         className="full-paper"
         ref={host}
         role="group"
-        aria-label={`${pages} ${pages === 1 ? 'page' : 'pages'}`}
+        aria-label={paper && `${pages} ${pages === 1 ? 'page' : 'pages'}`}
       />
-      {problem && <p className="full-problem">{problem}</p>}
+      {(problem || !paper) && <Opening problem={problem} />}
       <FullTools
         label="PDF tools"
         leave={() => void page.leave()}

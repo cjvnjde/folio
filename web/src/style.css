@@ -452,6 +452,10 @@ dialog::backdrop {
 #root > .loading {
   height: 100dvh;
 }
+/* Most of the time it is there too shortly to be read, and would only flash. */
+.is-late {
+  animation: folio-fade var(--quick) 300ms both;
+}
 .signin-form {
   display: flex;
   flex-direction: column;

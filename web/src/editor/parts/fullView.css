@@ -29,6 +29,18 @@ div.full-view:focus-visible,
 .full-top > * {
   pointer-events: auto;
 }
+/* In place of a file that is not there yet. The pages of a PDF have this class too. */
+.full-view > .loading,
+.full-file .loading {
+  padding: 0 24px;
+  text-align: center;
+}
+.full-view > .loading {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  pointer-events: none;
+}
 /* The toolbar of an open diagram, which is a tooltip of the editor. */
 .full-tools {
   max-width: 100%;

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from '@codemirror/commands'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { search, searchKeymap } from '@codemirror/search'
@@ -10,10 +10,10 @@ import { errorMessage } from '../../lib/errors'
 import { spellchecked } from '../../ui/typing'
 import type { OpenedAsset, Vault } from '../../sync/types'
 import { basename } from '../../vault/paths'
-import { showError } from '../parts/blockTools'
 import { buffer, BufferText, changesBetween, exact } from '../text/buffer'
 import { languageOf } from './codeText'
 import { findPanel } from '../parts/FindPanel'
+import { Opening } from '../parts/Opening'
 import { loadedVim } from '../typing/vim'
 import '../editor.css'
 
@@ -43,6 +43,7 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
   const name = basename(path)
   const host = useRef<HTMLDivElement>(null)
   const shown = useRef<EditorView>(undefined)
+  const [missing, setMissing] = useState<{ problem?: string } | undefined>({})
   const save = useEffectEvent(() => onSave())
   const isOpen = useEffectEvent((text: OpenText) => onOpen?.(text))
   const report = useEffectEvent((error: unknown) => onError(errorMessage(error)))
@@ -100,6 +101,7 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
       })
       if (left) return file
       shown.current = view = mount(file, language)
+      setMissing(undefined)
       isOpen({
         view,
         close: file.close,
@@ -108,11 +110,12 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
       return file
     }
     const opened = open()
-    opened.catch((error: unknown) => left || showError(host.current!, error))
+    opened.catch((error: unknown) => left || setMissing({ problem: errorMessage(error) }))
     return () => {
       left = true
       shown.current = undefined
       view?.destroy()
+      setMissing({})
       opened.then((file) => file?.close()).catch((error: unknown) => view && report(error))
     }
   }, [id, name, openAsset])
@@ -124,6 +127,7 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
   return (
     <div className="folio-editor is-source is-file">
       <div className="folio-editor-host" ref={host} />
+      {missing && <Opening {...missing} />}
     </div>
   )
 }

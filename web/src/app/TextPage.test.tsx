@@ -48,10 +48,26 @@ it('shows a table with its name, and each new version of it in place', async () 
   expect(host.querySelector('.file-table')).toBe(table)
 })
 
+it('says that a file is opening until it is there', async () => {
+  stored = 'Name,Price\nCoffee,3\n'
+  let arrive!: () => void
+  const there = new Promise<void>((resolve) => (arrive = resolve))
+  const assetURL = (id: string) => there.then(() => id)
+  const openAsset = () => there.then(() => ({ text: 'a = 1\n', changed() {}, close: async () => '' }))
+  const table = open(entry('prices.csv'), { assetURL }).host
+  const text = open(entry('settings.toml'), { openAsset }).host
+  const wait = (host: HTMLElement) => host.querySelector('.loading.is-late')
+  await until(() => wait(table) && wait(text))
+  expect([wait(table)!.textContent, wait(text)!.textContent]).toEqual(['Opening…', 'Opening…'])
+  arrive()
+  await until(() => table.querySelector('.file-table') && text.querySelector('.cm-content'))
+  expect([wait(table), wait(text)]).toEqual([null, null])
+})
+
 it('says why a table does not show', async () => {
   const assetURL = vi.fn().mockRejectedValue(new Error('This file is not on this device yet'))
   const { host } = open(entry('prices.csv'), { assetURL })
-  await until(() => host.querySelector('.file-problem'))
+  await until(() => host.querySelector('.loading:not(.is-late)'))
   expect(host.textContent).toContain('This file is not on this device yet')
 })
 
@@ -85,6 +101,6 @@ it('changes text, keeps its line ends and saves it when the page closes', async 
 it('says why text does not open', async () => {
   const openAsset = vi.fn().mockRejectedValue(new Error('its text is not in UTF-8'))
   const { host } = open(entry('old.txt'), { openAsset })
-  await until(() => host.querySelector('.folio-editor-host')?.textContent)
+  await until(() => host.querySelector('.loading:not(.is-late)'))
   expect(host.textContent).toContain('its text is not in UTF-8')
 })

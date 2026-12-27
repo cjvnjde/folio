@@ -1039,6 +1039,10 @@
   --ed-top: 0px;
   --measure: 100%;
 }
+.folio-editor.is-file > .loading {
+  position: absolute;
+  inset: 0;
+}
 .folio-editor.is-file.is-source .cm-lineNumbers .cm-gutterElement {
   padding-right: 12px;
 }

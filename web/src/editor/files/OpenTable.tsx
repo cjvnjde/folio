@@ -3,6 +3,7 @@ import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import type { Vault } from '../../sync/types'
 import { basename } from '../../vault/paths'
+import { Opening } from '../parts/Opening'
 import { FileTable } from './FileTable'
 import { TableFile } from './tableFile'
 import { readText } from './textFile'
@@ -43,5 +44,5 @@ export function OpenTable({ entry, assetURL, editAsset, onError, onOpen, onCell 
     return () => controller.abort()
   }, [id, path, hash, assetURL, editAsset])
   if (file) return <FileTable file={file} name={basename(path)} onCell={onCell} />
-  return problem && <p className="file-problem">{problem}</p>
+  return <Opening problem={problem} />
 }
