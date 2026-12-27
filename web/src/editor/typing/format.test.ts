@@ -6,7 +6,7 @@ import { continueMarkdown } from './enter'
 import { activeFormats, currentBlock, formatSelection } from './format'
 import { formatting } from '../text/presentation'
 import { revealBlock } from '../text/reveal'
-import { editorState, show, type as typeAt } from '../testing/testState'
+import { backspace, editorState, show, type as typeAt } from '../testing/testState'
 
 function editor(text: string, anchor = 0, head = anchor) {
   const selected = head === anchor ? '' : text.slice(anchor, head) + '‸'
@@ -306,6 +306,26 @@ describe('formatted editing', () => {
     const plain = state.update(formatSelection(state, 'bold')).state
     expect(plain.sliceDoc()).toBe('**one** two **three**')
     expect(plain.sliceDoc(plain.selection.main.from, plain.selection.main.to)).toBe('two')
+  })
+
+  it('makes one of two parts with the same format that meet', () => {
+    const over = (text: string) => show(typeAt(editorState(text), '', 'delete.selection'))
+    expect(show(backspace(editorState('**a** ‸**b**')))).toBe('**a‸b**')
+    expect(show(backspace(editorState('**a**\n‸**b**')))).toBe('**a‸b**')
+    expect(show(backspace(editorState('***a*** ‸***b***')))).toBe('***a‸b***')
+    expect(over('~~a‸b~~ c ~~d‸e~~')).toBe('~~a‸e~~')
+    expect(show(backspace(editorState('**a** ‸*b*')))).toBe('**a**‸*b*')
+    expect(show(backspace(editorState('[a](u) ‸[b](u)')))).toBe('[a](u)‸[b](u)')
+    const bold = (text: string) => {
+      const state = editorState(text)
+      return state.update(formatSelection(state, 'bold')).state
+    }
+    expect(show(bold('‸a‸**b** c'))).toBe('**‸a‸b** c')
+    expect(show(bold('**a**‸b‸ c'))).toBe('**a‸b‸** c')
+    expect(show(bold('‸a**b**c‸'))).toBe('**‸abc‸**')
+    // A style that is chosen for what is typed next.
+    expect(show(type(bold('**a**‸'), 'b'))).toBe('**ab‸**')
+    expect(show(type(bold('‸**b**'), 'a'))).toBe('**a‸b**')
   })
 
   it('leaves the space outside when a part of a format is deleted or written over', () => {

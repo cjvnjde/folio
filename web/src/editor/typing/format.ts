@@ -434,16 +434,44 @@ function textFormat(state: EditorState, kind: keyof typeof spans, { from, to }: 
   }
   const start = from + left.length,
     end = to + left.length
-  return {
-    changes: [
-      { from, insert: left },
-      { from: to, insert: right },
-    ],
-    selection:
-      kind === 'link' && from !== to
-        ? EditorSelection.single(end + 2, end + right.length - 1)
-        : EditorSelection.single(start, end),
-  }
+  if (from === to || kind === 'link')
+    return {
+      changes: [
+        { from, insert: left },
+        { from: to, insert: right },
+      ],
+      selection:
+        from === to
+          ? EditorSelection.single(start, end)
+          : EditorSelection.single(end + 2, end + right.length - 1),
+    }
+  // A part right beside the text, or in the middle of a word of it, becomes one with it when it
+  // has the same format. Markdown can't read the marks in "**a****b**" or "**x**a**b**".
+  const changes: ChangeSpec[] = []
+  const isLetter = (at: number) => /[\p{L}\p{N}]/u.test(doc.sliceString(at, at + 1))
+  let first = left,
+    last = right
+  treeTo(state, to).iterate({
+    from,
+    to,
+    enter({ node }) {
+      const { firstChild, lastChild } = node
+      if (node.name !== name || !firstChild || !lastChild) return
+      const opening = { from: node.from, to: firstChild.to },
+        closing = { from: lastChild.from, to: node.to }
+      if (doc.sliceString(opening.from, opening.to) !== left) return
+      if (node.to === from) {
+        changes.push(closing)
+        first = ''
+      } else if (node.from === to) {
+        changes.push(opening)
+        last = ''
+      } else if ((from < node.from && isLetter(node.from - 1)) || (node.to < to && isLetter(node.to)))
+        changes.push(opening, closing)
+    },
+  })
+  const set = state.changes([{ from, insert: first }, ...changes, { from: to, insert: last }])
+  return { changes: set, selection: EditorSelection.single(set.mapPos(from, 1), set.mapPos(to, -1)) }
 }
 
 export function formatSelection(state: EditorState, kind: Format): TransactionSpec {
@@ -469,13 +497,38 @@ function edge(hidden: DecorationSet, pos: number, forward: boolean) {
   return result
 }
 
-// Where text goes to be outside the formats that end, or start, right at pos.
-export function outside(hidden: DecorationSet, pos: number, forward: boolean) {
+// The formats whose text ends, or starts, right at pos, from the inside out.
+function atEdge(hidden: DecorationSet, pos: number, forward: boolean) {
+  const found: InlineSpan[] = []
   for (;;) {
-    const next = edge(hidden, pos, forward)
-    if (!next || next.guard === 'prefix' || next.guard[forward ? 'end' : 'start'] !== pos) return pos
-    pos = forward ? next.to : next.from
+    const guard = edge(hidden, pos, forward)?.guard
+    if (!guard || guard === 'prefix' || guard[forward ? 'end' : 'start'] !== pos) return found
+    found.push(guard)
+    pos = forward ? guard.to : guard.from
   }
+}
+
+// Where text goes to be outside of them.
+export const outside = (hidden: DecorationSet, pos: number, forward: boolean) =>
+  atEdge(hidden, pos, forward).at(-1)?.[forward ? 'to' : 'from'] ?? pos
+
+// The formats that start right behind pos, or end right before it, from the outside in.
+function touching(hidden: DecorationSet, pos: number, forward: boolean) {
+  const found: InlineSpan[] = []
+  for (;;) {
+    const guard = edge(hidden, pos, forward)?.guard
+    if (!guard || guard === 'prefix' || guard[forward ? 'from' : 'to'] !== pos) return found
+    found.push(guard)
+    pos = forward ? guard.start : guard.end
+  }
+}
+
+// How many formats go on where two parts meet, as in "**a****b**". Markdown reads the marks
+// between them as text, so they have to go. Both lists of marks start where the parts meet.
+function joined(closing: string[], opening: string[]) {
+  let count = 0
+  while (count < closing.length && closing[count] === opening[count]) count++
+  return count
 }
 
 // The formats around pos, from the inside out. With atEnd also those that end there.
@@ -682,8 +735,11 @@ function input(tr: Transaction): TransactionSpec {
     live = state.facet(formatting)
   if (!live || state.selection.ranges.length !== 1 || tr.annotation(Transaction.remote)) return tr
   if (!live.hidden.size && !state.field(pending)?.styles.length) return tr
-  const { hidden } = live,
+  const { doc } = state,
+    { hidden } = live,
     sel = state.selection.main
+  const openOf = (span: InlineSpan) => doc.sliceString(span.from, span.start)
+  const closeOf = (span: InlineSpan) => doc.sliceString(span.end, span.to)
   if (!tr.docChanged) {
     // A click or Home can land on the invisible side of a leading marker.
     if (!tr.selection?.main.empty || !tr.isUserEvent('select')) return tr
@@ -730,11 +786,16 @@ function input(tr: Transaction): TransactionSpec {
         left = state.sliceDoc(waiting.resume.to, to)
         right = state.sliceDoc(from, waiting.resume.to)
       } else {
-        for (const kind of waiting.styles) {
-          const [, open, close = open] = spans[kind]
-          left += open
-          right = close + right
-        }
+        const opening = waiting.styles.map((kind) => spans[kind][1])
+        const closing = waiting.styles.map((kind) => spans[kind][2] ?? spans[kind][1])
+        const ended = touching(hidden, from, false),
+          started = touching(hidden, to, true)
+        const before = joined(ended.map(closeOf), opening),
+          behind = joined(closing, started.map(openOf))
+        if (before) from = ended[before - 1].end
+        if (behind) to = started[behind - 1].start
+        left = opening.slice(before).join('')
+        right = closing.slice(behind).reverse().join('')
       }
       const body = insert.trimEnd(),
         end = from + left.length + body.length
@@ -793,10 +854,10 @@ function input(tr: Transaction): TransactionSpec {
   }
   // Preserve both halves of spans partially crossed by a selection, and
   // remove both halves when deleting their final visible character.
-  const { doc } = state
   const blank = !insert.trim()
-  let before = '',
-    after = ''
+  // The parts that stay at both sides, from the outside in.
+  const closing: InlineSpan[] = [],
+    opening: InlineSpan[] = []
   hidden.between(from, to, (a, b, value) => {
     const span: Edge['guard'] | undefined = value.spec.guard
     if (!span || span === 'prefix' || from >= span.to || to <= span.from) return
@@ -810,13 +871,13 @@ function input(tr: Transaction): TransactionSpec {
       }
     } else if (a === span.from && from < b && to >= b) {
       from = Math.min(from, a)
-      after += state.sliceDoc(a, b)
+      opening.push(span)
     } else if (b === span.to && to > a && from <= a) {
       to = Math.max(to, b)
-      before += state.sliceDoc(a, b)
+      closing.unshift(span)
     }
   })
-  if (blank && !before && !after) {
+  if (blank && !closing.length && !opening.length) {
     for (;;) {
       const outer = edge(hidden, from, false)?.guard
       if (!outer || outer === 'prefix' || outer.start !== from || outer.end !== to) break
@@ -829,15 +890,24 @@ function input(tr: Transaction): TransactionSpec {
   const spaceBefore = /[ \t]*$/.exec(doc.sliceString(doc.lineAt(from).from, from))![0]
   const spaceAfter = /^[ \t]*/.exec(doc.sliceString(to, doc.lineAt(to).to))![0]
   if (blank && (spaceBefore || insert)) {
-    const end = outside(hidden, to, true)
-    before += doc.sliceString(to, end)
-    to = end
+    closing.unshift(...atEdge(hidden, to, true).reverse())
+    to = outside(hidden, to, true)
   }
   if (blank && (spaceAfter || insert)) {
-    const start = outside(hidden, from, false)
-    after = doc.sliceString(start, from) + after
-    from = start
+    opening.unshift(...atEdge(hidden, from, false).reverse())
+    from = outside(hidden, from, false)
   }
+  if (!insert && !spaceBefore && !spaceAfter) {
+    const left = [...closing, ...touching(hidden, from, false)],
+      right = [...opening, ...touching(hidden, to, true)]
+    const count = joined(left.map(closeOf), right.map(openOf))
+    if (count > closing.length) from = left[count - 1].end
+    if (count > opening.length) to = right[count - 1].start
+    closing.splice(0, count)
+    opening.splice(0, count)
+  }
+  let before = closing.map(closeOf).reverse().join(''),
+    after = opening.map(openOf).join('')
   if (before) {
     from -= spaceBefore.length
     before += spaceBefore
