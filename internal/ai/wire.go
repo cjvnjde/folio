@@ -49,6 +49,8 @@ type ModelSettings struct {
 	ImageModels []string            `json:"imageModels"`
 	// VoiceModel writes down what is said in a recording. Empty turns that off.
 	VoiceModel string `json:"voiceModel"`
+	// WordsModel suggests the next words while the owner writes. Empty turns that off.
+	WordsModel string `json:"wordsModel"`
 	// Prices are what the owner wrote down for models, by their ID. The others have
 	// that of a list, or none.
 	Prices map[string]ModelPrice `json:"prices,omitempty"`
@@ -815,6 +817,19 @@ type EmojiRequest struct {
 // EmojiSuggestions is its answer, best first.
 type EmojiSuggestions struct {
 	Emoji []string `json:"emoji"`
+}
+
+// WordsRequest is the body of POST /api/ai/words: the text around the caret of a note.
+type WordsRequest struct {
+	Title  string `json:"title"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+// NextWords is its answer: what can stand at the caret, with the space in front of it,
+// or nothing.
+type NextWords struct {
+	Words string `json:"words"`
 }
 
 // Task is a saved prompt with a schedule, as its note and the server have it.

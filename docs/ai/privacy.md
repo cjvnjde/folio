@@ -3,7 +3,7 @@ title: What the AI can see
 description: Which parts of your notes Folio sends to an AI provider, when it does, and how to keep notes away from it.
 ---
 
-**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a recording, or a request for a picture or icon. A [scheduled task](scheduled-tasks.md) sends something at each run while it is on.
+**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a recording, or a request for a picture or icon. Two things send something by themselves while they are on: a [scheduled task](scheduled-tasks.md) at each run, and [suggested words](../write/suggested-words.md) whenever you pause while you write. Neither is there before you ask for it.
 
 ## What goes to the provider
 
@@ -19,6 +19,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Comment on a picture | The picture and this conversation, not the note |
 | Dictate into a note, the chat or a comment, or choose **Transcribe** | Only the sound. Not the note, and not the name of the file |
 | Turn on a scheduled task | At each run: the prompt, the note that it writes to, and what the assistant looks up in other notes |
+| Turn on [suggested words](../write/suggested-words.md) | Each time you pause: the title of the note and up to about 2,500 characters around the caret, without the properties |
 | Generate a picture or icon in a note | Only your description |
 | Ask for a picture in the chat | The image model gets a description that the assistant writes, and the picture that it changes |
 | Ask for an emoji | Only the words that you typed |
@@ -51,6 +52,7 @@ There is no setting for single notes. You can:
 - Not set up a provider, and use only [comments and notes](../write/first-note.md) without answers.
 - Run a [model of your own](set-up.md#1-get-a-key), so that nothing leaves your machines.
 - Keep your voice on your server: remove the model below **Voice** in **Settings → AI**. You can still record into a note, without the text.
+- Send nothing while you write: leave **Suggested words** in **Settings → AI** without a model.
 - Give an outside [agent](../agents/connect.md#permissions) only one folder.
 
 How long a provider keeps your data is up to its terms. Read them before you send something private.

@@ -36,6 +36,7 @@ import { lineHints } from './preview/hints'
 import { edgeTyping } from './typing/input'
 import { indentItems, keepText, outdentItems } from './typing/listIndent'
 import { deleteAbove, enterAbove } from './typing/listMark'
+import { nextWords, nextWordsKeys } from './typing/nextWords'
 import { breakCode, indentCode, joinCode, outdentCode } from './typing/quotedCode'
 import { liveData } from './charts/liveData'
 import { newLines } from './preview/newLine'
@@ -103,6 +104,7 @@ const firstKeys = (props: () => EditorProps) =>
       { key: 'Backspace', run: joinCode },
       { key: 'Backspace', run: deleteMarkup },
       { key: 'Tab', run: acceptCompletion },
+      ...nextWordsKeys,
       blankKeys(() => props().source),
       { key: 'Tab', run: indentItems, shift: outdentItems },
       { key: 'Tab', run: indentCode, shift: outdentCode },
@@ -199,6 +201,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     search({ top: true, literal: true, createPanel: findPanel('Find in note') }),
     findCommands,
     lineCommands,
+    nextWords(props),
     baseKeys([indentWithTab], searchKeymap, defaultKeymap, historyKeymap),
     EditorView.domEventObservers({
       scroll: (_, view) => props().onScroll(view.scrollDOM.scrollTop),

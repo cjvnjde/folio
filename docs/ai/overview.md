@@ -17,6 +17,8 @@ With AI turned on, Folio has an assistant that can read, write and organize your
 
 You can type or [dictate](../write/voice-notes.md#dictate-into-the-chat-or-a-comment).
 
+In the text of a note, a small model can also [suggest the next words](../write/suggested-words.md) while you write.
+
 ## Things to try
 
 | Goal | Say |

@@ -35,7 +35,7 @@ The enabled models are saved in the workspace database for the configured provid
 
 ## What is sent to the provider
 
-[Image generation](#generate-one-image) sends only the image prompt and chosen image model, also for a [picture for a note](#a-picture-for-a-note). A generated page icon sends only its description, inside a fixed icon prompt. [Emoji suggestions](#suggest-emoji) send only the words typed in the icon search. [Image comments](#image-comments) add the picture, including any embedded metadata, and a list of the marks drawn on it. To repaint it, the picture also goes to the image model. The following scope rules apply to chat and comments.
+[Image generation](#generate-one-image) sends only the image prompt and chosen image model, also for a [picture for a note](#a-picture-for-a-note). A generated page icon sends only its description, inside a fixed icon prompt. [Emoji suggestions](#suggest-emoji) send only the words typed in the icon search. [Suggested words](#suggest-the-next-words) send the title and the text near the caret, and are the only request that comes from writing alone. They are off until the owner chooses a model for them. [Image comments](#image-comments) add the picture, including any embedded metadata, and a list of the marks drawn on it. To repaint it, the picture also goes to the image model. The following scope rules apply to chat and comments.
 
 The browser sends the **full current Markdown snapshot** to Folio even for a selection, including unsynced text. Folio verifies its hash and selection and reads the live note's path, thread and any requested context from the vault. It does not require the snapshot to equal the stored revision. The provider receives the instruction, your local date and time, document path, scoped content and applicable discussion/context below, not the request's full transport envelope. A selection limits the editable range **on the current page**. The provider can also receive nearby text, previous exchanges, search hits, paths and content from elsewhere in the vault. Use a provider you trust with the workspace.
 
@@ -196,6 +196,17 @@ A canvas, a PDF, a table, a text file or a web page can [cover the note](archite
 ### Suggest emoji
 
 `POST /api/ai/emoji` takes `{"query":"…"}`, nonblank, up to 200 characters and at most 4 KiB, and returns `{"emoji":["🧾","📊"]}`. The [cheap model](#helpers), or else the default chat model, receives only a fixed instruction and the query, with the lowest thinking level it offers (none, minimal or low) because the answer is short. Folio keeps up to 24 tokens that contain a symbol and no letters; the browser shows only those it knows as emoji. An unknown field or invalid query returns 400, no chat model 503 and a provider failure 502. The request shares the active AI slots with chat and images.
+
+### Suggest the next words
+
+`POST /api/ai/words` takes `{"title":"Trip","before":"Lisbon and Porto are","after":""}` and returns `{"words":" both on the coast."}`, or an empty text when nothing fits. The code is in [words.go](../internal/ai/words.go), and in the browser in [nextWords.ts](../web/src/editor/typing/nextWords.ts).
+
+- **When.** The browser asks half a second after the last typed key, and only with the caret at the end of a line with words, outside of code, equations, tables and properties. Each key, a move of the caret and a lost focus cancel the request. After an error it asks nothing for a minute.
+- **What is sent.** The title, up to 2,000 characters before the caret and 500 after it. Never the properties, the instructions or the memory. Folio keeps none of it.
+- **The last word again.** Models are bad at saying whether their words need a space in front, or finish the last word. So the model repeats that word and goes on from it, and `wordsAfter` takes it off again. An answer without it, after a letter, could be either, and is dropped.
+- **Fast.** The model has 8 seconds, no second try, and the lowest thinking level that it offers. When the provider doesn't say which levels there are, Folio asks for `none`, and without a level after a 400. It doesn't wait for more than one line of the answer.
+
+An invalid request returns 400, no model for it 503 and a provider failure 502. The request shares the active AI slots with chat and images.
 
 ### Generate one image
 

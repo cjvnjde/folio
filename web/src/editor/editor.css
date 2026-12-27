@@ -199,6 +199,19 @@
 .folio-editor .folio-hint {
   color: var(--muted);
 }
+/* Words that could come next, until someone takes them. */
+.folio-next-words {
+  color: var(--muted);
+  opacity: 0.75;
+  white-space: pre-wrap;
+  cursor: pointer;
+  user-select: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-next-words {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+}
 /* The recorder is there instead. The caret would be as high as it is. */
 .folio-editor .cm-line:has(.voice-recorder) > :is(.cm-placeholder, .folio-hint) {
   display: none;

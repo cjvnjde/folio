@@ -40,8 +40,8 @@
 // picture that is described in the page is new_picture.go.
 //
 // Beside the runs there are the list of chats in chats.go, scheduled tasks in tasks.go
-// and task_*.go, dictation in voice.go, icons in emoji.go, pictures without a chat in
-// images.go, and the settings in models.go.
+// and task_*.go, dictation in voice.go, icons in emoji.go, suggested
+// words in words.go, pictures without a chat in images.go, and the settings in models.go.
 //
 // provider*.go and completion.go speak the provider's protocol, and prices.go knows
 // what the models cost. wire.go has the JSON that the browser exchanges with the
@@ -112,4 +112,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	// Page icons: emoji.go
 	mux.HandleFunc("POST /api/ai/emoji", s.emoji)
+
+	// Suggested words: words.go
+	mux.HandleFunc("POST /api/ai/words", s.nextWords)
 }

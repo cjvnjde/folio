@@ -21,6 +21,7 @@ const config: AIConfig = {
   imageModel: '',
   imageModels: [],
   voiceModel: '',
+  wordsModel: '',
 }
 const model = (id: string, fields: Partial<AvailableModel> = {}): AvailableModel => ({
   id,
@@ -94,8 +95,12 @@ it('shows only the models that are on, and adds others from a search', async () 
   await page.choose('lab/b')
   await page.click('Add a model: Voice')
   await page.choose('lab/ears')
+  await page.click('Add a model: Suggested words')
+  expect(page.options()).toEqual(['lab/a', 'lab/b$0.25 / $2', 'lab/freeFree'])
+  await page.choose('lab/free')
   expect(page.rows('Chat')).toEqual(['lab/a*', 'lab/b'])
   expect(page.rows('Voice')).toEqual(['lab/ears'])
+  expect(page.rows('Suggested words')).toEqual(['lab/free'])
 
   await page.click('Default: lab/b')
   expect(page.find('Default: lab/b')!.ariaPressed).toBe('true')
@@ -105,6 +110,7 @@ it('shows only the models that are on, and adds others from a search', async () 
     model: 'lab/b',
     models: { 'lab/b': ['low', 'high'] },
     voiceModel: 'lab/ears',
+    wordsModel: 'lab/free',
   })
   expect(page.save).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'lab/b' }))
   expect(page.host.textContent).not.toContain('Not saved yet')

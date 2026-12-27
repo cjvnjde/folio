@@ -7,7 +7,7 @@ import { notify } from '../ui/Toasts'
 import { useExit } from '../ui/useExit'
 import { ChatModelDetails, RoleFields, ThinkingLevel } from './ChatModel'
 import { ModelGroup } from './ModelGroup'
-import { available, chat, choicesOf, pictures, roles, same, voice } from './models'
+import { available, chat, choicesOf, pictures, roles, same, voice, words } from './models'
 import { useCatalog } from './useCatalog'
 import './model-settings.css'
 
@@ -63,6 +63,11 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
       </ModelGroup>
       <ModelGroup {...shared} use={pictures} />
       <ModelGroup {...shared} use={voice} />
+      <ModelGroup {...shared} use={words}>
+        <small className="muted">
+          They come after a pause, and Tab takes them. The text around the caret goes to the model each time.
+        </small>
+      </ModelGroup>
       <SaveBar
         shown={changed}
         page={fields?.closest('.dialog-body')}

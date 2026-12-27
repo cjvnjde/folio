@@ -13,6 +13,7 @@ import type { VoiceNotes } from '../voice/voiceNotes'
 import { notify } from '../ui/Toasts'
 import { promptNotes } from '../vault/noteFolders'
 import { label, pageTitle, splitTitle } from '../vault/titles'
+import { nextWordsFor } from './nextWords'
 import PageTitle from './PageTitle'
 import type { Preferences } from './preferences'
 import { useAttachments } from './useAttachments'
@@ -122,6 +123,11 @@ export function NotePage({
       onPaint={(...picture) => paint({ vault, editor }, ...picture)}
       voice={voice}
       imageModel={prefs.ai.enabled ? ai.imageModel : undefined}
+      nextWords={
+        prefs.ai.enabled && ai.configured && ai.wordsModel
+          ? nextWordsFor(() => title.current?.value ?? '')
+          : undefined
+      }
       onError={notify}
     />
   )

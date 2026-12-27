@@ -24,6 +24,7 @@ const session: Session = {
     imageModel: '',
     imageModels: [],
     voiceModel: '',
+    wordsModel: '',
   },
   // What was chosen on the website, which is at the same address.
   theme: (['light', 'dark'] as const).find((theme) => theme === readStored('starlight-theme')) ?? 'system',

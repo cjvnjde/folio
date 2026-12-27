@@ -21,6 +21,7 @@ export const session = (vaultId: string, trusted = true): Session => ({
     imageModel: '',
     imageModels: [],
     voiceModel: '',
+    wordsModel: '',
   },
   theme: 'system',
   vimMode: false,

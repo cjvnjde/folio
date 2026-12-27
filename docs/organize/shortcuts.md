@@ -51,6 +51,7 @@ These also work while you write a title or a chat message.
 | Mod+Shift+7, 8, 9 | Numbered list, bulleted list, checklist |
 | Mod+Shift+. | Quote |
 | Tab, Shift+Tab | Move an item in or out. In a template or a saved prompt, go to the next or previous blank |
+| Tab with [suggested words](../write/suggested-words.md) after the caret | Take them. ⌥→, elsewhere Ctrl+→, takes one word, and Escape hides them |
 | Alt+Up, Alt+Down | [Move the paragraph or the selected blocks](../write/formatting.md#move-blocks) |
 | Mod+Z, Mod+Shift+Z | Undo, redo |
 | Mod+Shift+V | Paste as plain text |

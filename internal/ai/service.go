@@ -69,6 +69,8 @@ type Service struct {
 	active  map[*run]struct{} // includes synchronous provider requests
 	closed  bool
 	workers sync.WaitGroup
+
+	thinks sync.Map // the models for suggested words that can't be told not to think
 }
 
 // keeper is the part of the vault that saves something.

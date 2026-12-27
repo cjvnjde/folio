@@ -145,6 +145,8 @@ export interface EditorProps {
   // Store one file beside the note's other attachments.
   onUpload: (file: File) => Promise<Entry>
   imageModel?: string
+  /** Suggests how the text goes on between two pieces of it. Missing while the owner has that off. */
+  nextWords?: (before: string, after: string, signal: AbortSignal) => Promise<string>
   // Recordings and their words. A note that is only shown has none.
   voice?: VoiceNotes
   // Asks the assistant about words of a file that covers the note.

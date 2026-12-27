@@ -53,7 +53,7 @@ export const pictures: ModelUse = {
 }
 
 /** Has one model or none, so another one takes its place. */
-const single = (key: 'voiceModel'): Pick<ModelUse, 'on' | 'add' | 'remove'> => ({
+const single = (key: 'voiceModel' | 'wordsModel'): Pick<ModelUse, 'on' | 'add' | 'remove'> => ({
   on: ({ [key]: id }) => (id ? [id] : []),
   add: (choices, { id }) => ({ ...choices, [key]: id }),
   remove: (choices) => ({ ...choices, [key]: '' }),
@@ -61,8 +61,15 @@ const single = (key: 'voiceModel'): Pick<ModelUse, 'on' | 'add' | 'remove'> => (
 
 export const voice: ModelUse = { name: 'Voice', fits: (model) => model.voice, ...single('voiceModel') }
 
+/** Suggests the next words while the owner writes. */
+export const words: ModelUse = {
+  name: 'Suggested words',
+  fits: (model) => model.chat,
+  ...single('wordsModel'),
+}
+
 /** Every use. What is not in this list is never checked against the models of the provider. */
-const uses = [chat, pictures, voice]
+const uses = [chat, pictures, voice, words]
 
 /** What another chat model can do for the default one. Nobody has to. */
 export const roles = ['advanced', 'cheap'] as const

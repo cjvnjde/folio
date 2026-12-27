@@ -27,6 +27,7 @@ export const sidebar = [
       page('Your first note', 'write/first-note'),
       page('Text and formatting', 'write/formatting'),
       page('Spelling', 'write/spelling'),
+      page('Suggested words', 'write/suggested-words'),
       page('Links and tags', 'write/links-and-tags'),
       page('Tables', 'write/tables'),
       page('Charts', 'write/charts'),

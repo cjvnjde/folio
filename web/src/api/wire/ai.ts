@@ -58,6 +58,10 @@ export interface ModelSettings {
    */
   voiceModel: string
   /**
+   * WordsModel suggests the next words while the owner writes. Empty turns that off.
+   */
+  wordsModel: string
+  /**
    * Prices are what the owner wrote down for models, by their ID. The others have
    * that of a list, or none.
    */
@@ -1102,6 +1106,21 @@ export interface EmojiRequest {
  */
 export interface EmojiSuggestions {
   emoji: string[]
+}
+/**
+ * WordsRequest is the body of POST /api/ai/words: the text around the caret of a note.
+ */
+export interface WordsRequest {
+  title: string
+  before: string
+  after: string
+}
+/**
+ * NextWords is its answer: what can stand at the caret, with the space in front of it,
+ * or nothing.
+ */
+export interface NextWords {
+  words: string
 }
 /**
  * Task is a saved prompt with a schedule, as its note and the server have it.

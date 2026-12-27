@@ -210,6 +210,11 @@ export async function suggestEmoji(query: string, signal?: AbortSignal) {
   return (await json<wire.EmojiSuggestions>('/api/ai/emoji', sending('POST', body, signal))).emoji
 }
 
+// What can come next at the caret of a note, with the space in front of it, or nothing.
+export async function suggestWords(body: wire.WordsRequest, signal?: AbortSignal) {
+  return (await json<wire.NextWords>('/api/ai/words', sending('POST', body, signal))).words
+}
+
 const task = (id: string) => `/api/ai/tasks/${encodeURIComponent(id)}`
 
 // The saved prompts that have a schedule, and how their last runs went.

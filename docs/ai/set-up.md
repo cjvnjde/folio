@@ -39,7 +39,7 @@ Open **Settings → AI**. It lists the models that are on, by what they are for.
 
 ![The AI settings with the models that are on. A search over the models of the provider is open beside Chat, with the price of each one](../images/ai-models.webp)
 
-1. Choose the plus beside **Chat**, **Pictures** or **Voice**, search and choose a model. The prices are in dollars per million tokens, for what the model reads and what it writes.
+1. Choose the plus beside **Chat**, **Pictures**, **Voice** or **Suggested words**, search and choose a model. The prices are in dollars per million tokens, for what the model reads and what it writes.
 2. Turn on as many as you like for chat and pictures. The star makes one the default. In the chat you can switch.
 3. Choose how much a chat model thinks. A click on its name shows which levels you can choose from in the chat.
 4. Choose models [for hard and for simple work](#use-a-strong-and-a-cheap-model) if you like. Then **Save models**.
@@ -51,6 +51,7 @@ The choice counts for all your devices. No restart is needed.
 | **Chat** | Answers, and all work with your notes | One that can use tools. If it sees pictures too, you can ask about images and scanned pages |
 | **Pictures** | [Makes and changes pictures](pictures.md) | Any. Prices differ a lot |
 | **Voice** | Turns what you [dictate](../write/voice-notes.md) into text | With OpenRouter, `elevenlabs/scribe-v3` is on from the start, because it keeps each language when you mix several. With others, one that works with `/audio/transcriptions`, such as `gpt-transcribe` of OpenAI |
+| **Suggested words** | Shows [how a sentence could go on](../write/suggested-words.md) while you write. Off without a model | A small, fast one that can answer without thinking, such as `openai/gpt-6-luna` |
 
 ### Use a strong and a cheap model
 

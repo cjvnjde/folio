@@ -73,7 +73,7 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 	}
 	// A page from before an update leaves out what it does not know.
 	now := s.Config()
-	choices := ModelSettings{VoiceModel: now.VoiceModel, Advanced: now.Advanced, Cheap: now.Cheap}
+	choices := ModelSettings{VoiceModel: now.VoiceModel, WordsModel: now.WordsModel, Advanced: now.Advanced, Cheap: now.Cheap}
 	if !wire.Read(w, r, &choices, 256<<10) {
 		return
 	}
@@ -173,6 +173,9 @@ func (c ModelSettings) validate(catalog []AvailableModel) error {
 	}
 	if c.VoiceModel != "" && !byID[c.VoiceModel].Voice {
 		return errors.New("Choose an available voice model. Reload models if the provider list changed.")
+	}
+	if c.WordsModel != "" && !byID[c.WordsModel].Chat {
+		return errors.New("Choose an available model for suggested words. Reload models if the provider list changed.")
 	}
 	return nil
 }
