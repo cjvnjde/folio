@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -208,7 +209,8 @@ func TestSession(t *testing.T) {
 // when it is started again.
 func TestServerThatForgotTheSession(t *testing.T) {
 	var starts, calls atomic.Int32
-	var down atomic.Bool
+	var down, holds, breaks atomic.Bool
+	held, release := make(chan bool), make(chan bool)
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		const header = "Mcp-Session-Id"
 		var in struct {
@@ -219,6 +221,9 @@ func TestServerThatForgotTheSession(t *testing.T) {
 		session := fmt.Sprint(starts.Load())
 		result := ""
 		switch {
+		case r.Method == http.MethodGet: // For the rest of an answer.
+			w.WriteHeader(http.StatusNotFound)
+			return
 		case r.Method != http.MethodPost:
 			return
 		case down.Load():
@@ -237,6 +242,17 @@ func TestServerThatForgotTheSession(t *testing.T) {
 			result = `{"tools":[{"name":"get","inputSchema":{"type":"object"}}]}`
 		case in.Method == "tools/call":
 			calls.Add(1)
+			if holds.Swap(false) {
+				w.Header().Set("Content-Type", "application/json")
+				w.(http.Flusher).Flush()
+				held <- true
+				<-release
+			}
+			if breaks.Swap(false) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprint(w, "id: 1\nretry: 1\ndata:\n\n")
+				return
+			}
 			result = `{"content":[{"type":"text","text":"start ` + session + `"}]}`
 		default:
 			w.WriteHeader(http.StatusAccepted)
@@ -267,6 +283,40 @@ func TestServerThatForgotTheSession(t *testing.T) {
 	starts.Add(1)
 	down.Store(false)
 	check("start 2", 3)
+
+	// The session can be closed before the call ends that was turned down for it.
+	starts.Add(1)
+	if _, err := tool.line.call(slow{t.Context()}, &mcp.CallToolParams{Name: "get"}); err != nil || calls.Load() != 4 {
+		t.Fatalf("%v after %d calls", err, calls.Load())
+	}
+
+	// That also ends another call, which the server may have run. It is not repeated.
+	defer close(release)
+	holds.Store(true)
+	other := make(chan error, 1)
+	go func() {
+		_, err := tool.Call(t.Context(), jsontext.Value(`{}`))
+		other <- err
+	}()
+	<-held
+	starts.Add(1)
+	check("start 4", 6)
+	if err := <-other; err != ErrNoAnswer || calls.Load() != 6 {
+		t.Fatalf("%v after %d calls", err, calls.Load())
+	}
+
+	// Nor is one whose answer broke off before the server forgot the session.
+	breaks.Store(true)
+	check("", 7)
+	check("start 4", 8)
+}
+
+// slow lets everything else go first whenever someone asks whether it has ended.
+type slow struct{ context.Context }
+
+func (s slow) Err() error {
+	time.Sleep(5 * time.Millisecond)
+	return s.Context.Err()
 }
 
 type roundTrip func(*http.Request) (*http.Response, error)

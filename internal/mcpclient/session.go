@@ -184,18 +184,24 @@ func (l *line) call(ctx context.Context, params *mcp.CallToolParams) (*mcp.CallT
 	if err != nil {
 		return nil, err
 	}
-	answer, err := session.CallTool(ctx, params)
+	var arrived atomic.Bool
+	answer, err := session.CallTool(context.WithValue(ctx, arrivedKey{}, &arrived), params)
 	if !errors.Is(err, mcp.ErrSessionMissing) {
 		return answer, err
 	}
 	next, failed := l.current(ctx, session)
 	// The answer to another call can have closed the session. Nobody knows then how far
 	// this one came.
-	if failed != nil || errors.Is(err, mcp.ErrConnectionClosed) {
+	if failed != nil || arrived.Load() {
 		return nil, err
 	}
 	return next.CallTool(ctx, params)
 }
+
+// arrivedKey is for what a call wants to know from its transport: whether the server
+// can have run it. The error doesn't tell, because the session is closed at the same
+// moment.
+type arrivedKey struct{}
 
 // current is the session, or a new one in place of the lost one.
 func (l *line) current(ctx context.Context, lost *mcp.ClientSession) (_ *mcp.ClientSession, err error) {
@@ -293,9 +299,18 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		req = req.Clone(req.Context())
 		req.Header.Set(t.name, t.value)
 	}
+	// Later requests of a call only ask for the rest of its answer. They are no POST.
+	arrived, ok := req.Context().Value(arrivedKey{}).(*atomic.Bool)
+	ok = ok && req.Method == http.MethodPost
+	if ok {
+		arrived.Store(true)
+	}
 	res, err := t.base.RoundTrip(req)
 	if err != nil {
 		return nil, err
+	}
+	if ok && res.StatusCode == http.StatusNotFound {
+		arrived.Store(false)
 	}
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
 		t.refused.Store(true)
