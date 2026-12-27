@@ -126,6 +126,8 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
     ) {
       const { doc, entries, read, createNote, onError } = props()
       try {
+        // It would be the name of a folder.
+        if (name.includes('/')) throw new Error('A title cannot contain a slash.')
         const place = folder ? (entryAt(entries, folder)?.path ?? folder) : dirname(doc.path)
         const path = availableName(entries, place, name.trim() + '.md')
         let text = await newNote(path, name.trim(), entries, read)

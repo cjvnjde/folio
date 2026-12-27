@@ -590,6 +590,17 @@ describe('a board', () => {
     expect(view.all('.view-new-name')).toEqual([])
   })
 
+  it('gives a name with a slash back, and makes no folder of it', async () => {
+    const view = await open(board)
+    await view.click(view.all('.view-new')[0])
+    const name = document.activeElement as HTMLInputElement
+    await view.run(() => name.setRangeText('24/7 support'))
+    await view.key('Enter')
+    expect(view.onError).toHaveBeenCalledWith('A title cannot contain a slash.')
+    expect(name.value).toBe('24/7 support')
+    expect(view.files.size).toBe(3)
+  })
+
   it('creates a note with the tags of the filter, the column and the template', async () => {
     const view = await open(board + '\nfolder: Trips\ngroup: tags\nfilters: {tags: city}', {
       ...notes,
