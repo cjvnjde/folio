@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { redo, undo } from '@codemirror/commands'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { openSearchPanel } from '@codemirror/search'
 import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -31,16 +31,27 @@ interface Props {
   entry: Entry
 }
 
-const History = ({ back, forward }: { back: () => void; forward: () => void }) => (
+interface Steps {
+  canUndo: boolean
+  canRedo: boolean
+  back: () => void
+  forward: () => void
+}
+const History = ({ canUndo, canRedo, back, forward }: Steps) => (
   <>
-    <Tool name={`Undo (${keys('Mod-z')})`} icon={<Undo2 />} act={back} />
-    <Tool name={`Redo (${keys('Mod-Shift-z')})`} icon={<Redo2 />} act={forward} />
+    <Tool name={`Undo (${keys('Mod-z')})`} icon={<Undo2 />} disabled={!canUndo} act={back} />
+    <Tool name={`Redo (${keys('Mod-Shift-z')})`} icon={<Redo2 />} disabled={!canRedo} act={forward} />
   </>
 )
+
+const never = () => () => {}
 
 function TableView({ page, entry }: Props) {
   const { assetURL, editAsset, onError } = useNote(page)
   const [table, setTable] = useState<TableFile>()
+  const follow = table?.subscribe ?? never
+  const canUndo = useSyncExternalStore(follow, () => !!table?.canUndo)
+  const canRedo = useSyncExternalStore(follow, () => !!table?.canRedo)
   function open(table: TableFile) {
     setTable(table)
     page.edit = (change) => table.replace(change)
@@ -51,7 +62,12 @@ function TableView({ page, entry }: Props) {
       <FullTools label="Table tools" leave={() => void page.leave()}>
         <FileName entry={entry} />
         <ToolGroup>
-          <History back={() => table?.undo()} forward={() => table?.redo()} />
+          <History
+            canUndo={canUndo}
+            canRedo={canRedo}
+            back={() => table?.undo()}
+            forward={() => table?.redo()}
+          />
         </ToolGroup>
       </FullTools>
       <div className="full-file">
@@ -84,8 +100,15 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
   const { openAsset, dark, vimMode, onSave, onError, onFilePassage, comments } = useNote(page)
   const area = useRef<HTMLDivElement>(null)
   const [text, setText] = useState<OpenText>()
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
+  function changed({ state }: EditorView) {
+    setCanUndo(undoDepth(state) > 0)
+    setCanRedo(redoDepth(state) > 0)
+  }
   function open(text: OpenText) {
     setText(text)
+    changed(text.view)
     page.edit = async (change) => text.change(change)
     page.find = () => void openSearchPanel(text.view)
     page.show = ({ words }) => showWords(text.view, words)
@@ -107,7 +130,12 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
       <FullTools label="Text tools" leave={() => void page.leave()}>
         <FileName entry={entry} />
         <ToolGroup>
-          <History back={() => text && undo(text.view)} forward={() => text && redo(text.view)} />
+          <History
+            canUndo={canUndo}
+            canRedo={canRedo}
+            back={() => text && undo(text.view)}
+            forward={() => text && redo(text.view)}
+          />
           <Tool
             name={`Find (${keys('Mod-f')})`}
             icon={<Search />}
@@ -124,6 +152,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
           onSave={onSave}
           onError={onError}
           onOpen={open}
+          onChange={changed}
         />
       </div>
       {picked && asks && (

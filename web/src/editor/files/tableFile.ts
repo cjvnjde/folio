@@ -94,8 +94,9 @@ export class TableFile {
   }
   private step(changes: Change[]) {
     if (!changes.length) return
-    this.done = [...this.done.slice(-mostSteps), this.apply(changes)]
+    this.done = this.done.slice(-mostSteps)
     this.undone = []
+    this.apply(changes, this.done)
   }
   /** Makes a change that comes from elsewhere, but can be undone here. Waits until it is saved. */
   replace(edit: (text: string) => string) {
@@ -109,22 +110,28 @@ export class TableFile {
     }
     return this.saved
   }
+  get canUndo() {
+    return this.done.length > 0
+  }
+  get canRedo() {
+    return this.undone.length > 0
+  }
   undo() {
     const step = this.done.pop()
-    if (step) this.undone.push(this.apply(step))
+    if (step) this.apply(step, this.undone)
   }
   redo() {
     const step = this.undone.pop()
-    if (step) this.done.push(this.apply(step))
+    if (step) this.apply(step, this.done)
   }
 
-  // Gives what takes the changes back.
-  private apply(changes: Change[]) {
+  // What takes the changes back becomes the last one of the steps.
+  private apply(changes: Change[], steps: Change[][]) {
     const before = this.table
+    steps.push(inverse(before.text, changes))
     this.set(applyChanges(before.text, changes))
     this.saving++
     this.saved = this.saved.then(() => this.store(before, changes))
-    return inverse(before.text, changes)
   }
 
   private async store(before: Table, changes: Change[]) {

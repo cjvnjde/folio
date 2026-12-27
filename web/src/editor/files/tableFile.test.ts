@@ -45,6 +45,16 @@ it('undoes and repeats changes', async () => {
   expect(file.text).toBe('a,b\n"one, two",5\n')
 })
 
+it('says whether there is something to undo or to repeat', () => {
+  const { table } = vault('a,b\n1,2\n')
+  const seen: string[] = []
+  table.subscribe(() => seen.push(`${table.canUndo} ${table.canRedo}`))
+  table.change(setCell(table.table, 1, 1, '3'))
+  table.undo()
+  table.redo()
+  expect(seen).toEqual(['true false', 'false true', 'true false'])
+})
+
 it('takes a change of the assistant as one step to undo', async () => {
   const { file, table } = vault('a,b\n1,2\n')
   await table.replace(() => 'a,b,sum\n1,5,6\n')

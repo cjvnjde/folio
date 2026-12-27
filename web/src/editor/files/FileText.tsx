@@ -33,12 +33,13 @@ interface Props {
   onSave: () => void
   onError: (message: string) => void
   onOpen?: (text: OpenText) => void
+  onChange?: (view: EditorView) => void
 }
 
 const theme = new Compartment()
 
 /** The text of a file, to read and change it. It looks like a note does in Source. */
-export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onOpen }: Props) {
+export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onOpen, onChange }: Props) {
   const { id, path } = entry
   const name = basename(path)
   const host = useRef<HTMLDivElement>(null)
@@ -46,6 +47,7 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
   const [missing, setMissing] = useState<{ problem?: string } | undefined>({})
   const save = useEffectEvent(() => onSave())
   const isOpen = useEffectEvent((text: OpenText) => onOpen?.(text))
+  const isChanged = useEffectEvent((view: EditorView) => onChange?.(view))
   const report = useEffectEvent((error: unknown) => onError(errorMessage(error)))
 
   const mount = useEffectEvent((file: OpenedAsset, language: Awaited<ReturnType<typeof languageOf>>) => {
@@ -70,8 +72,10 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
           syntaxHighlighting(classHighlighter),
           search({ top: true, literal: true, createPanel: findPanel }),
           keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
-          EditorView.updateListener.of(({ docChanged, transactions }) => {
-            if (docChanged && !transactions.some((tr) => tr.annotation(Transaction.remote))) file.changed()
+          EditorView.updateListener.of(({ docChanged, transactions, view }) => {
+            if (!docChanged) return
+            if (!transactions.some((tr) => tr.annotation(Transaction.remote))) file.changed()
+            isChanged(view)
           }),
         ],
       }),
