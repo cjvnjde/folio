@@ -263,6 +263,38 @@ it('follows its picture while the note changes on another device', async () => {
   expect(text()).toBe('New\n\nBefore\n\n![[./cat-edited.png]]\n\nAfter')
 })
 
+it.each([
+  // Another device moved the picture, or described it.
+  ['![[cat.png]]', '![[Trips/cat.png]]', '![[./cat-edited.png]]'],
+  ['![](cat.png)', '![A cat](cat.png)', '![A cat](cat-edited.png)'],
+])('saves a picture whose link changed from %s to %s', async (before, now, after) => {
+  const { sync, update, drag, edit, key, keep, text } = await open(before)
+  await edit(before)
+  await key('l')
+  await drag([10, 10], [100, 10])
+  const path = now.includes('Trips') ? 'Trips/cat.png' : 'cat.png'
+  update({ entries: [{ ...entry('cat.png'), path }, entry('cat-edited.png')] })
+  sync(now)
+  await settled()
+  await keep()
+  expect(text()).toBe(after)
+})
+
+it('stores the edited copy once when its picture is gone from the note', async () => {
+  const { sync, drag, key, press, onUpload, text } = await open('![[cat.png]]')
+  await key('l')
+  await drag([10, 10], [100, 10])
+  sync('![[cat-edited.png]]')
+  await settled()
+  for (let i = 0; i < 2; i++) {
+    await press('Done')
+    await vi.waitUntil(() => document.querySelector('.is-picture [role=alert]'))
+  }
+  expect(document.querySelector('.is-picture [role=alert]')!.textContent).toContain('is saved as')
+  expect(onUpload).toHaveBeenCalledOnce()
+  expect(text()).toBe('![[cat-edited.png]]')
+})
+
 it('saves into the note that was left, at the link that was edited', async () => {
   const text = '![[cat.png]]\n\n![[cat.png]]\n\n![[cat.png]]'
   const { key, drag, edit, view, closed } = await open(text)

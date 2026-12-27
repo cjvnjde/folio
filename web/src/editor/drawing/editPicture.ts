@@ -46,7 +46,7 @@ export async function editPicture(view: EditorView, { from, to }: Span) {
   try {
     const { PictureEditor, openPicture } = await load()
     const picture = await openPicture(target.entry, entries, assetURL, closed.signal)
-    const editor = new PictureEditor(view, picture, { from, to, quote }, (editor) =>
+    const editor = new PictureEditor(view, picture, { from, to, quote, entry: target.entry }, (editor) =>
       pictures.editors.delete(editor),
     )
     await editor.ready

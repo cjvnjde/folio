@@ -1,6 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import { repositionTooltips, EditorView, type ViewUpdate } from '@codemirror/view'
 import { createElement } from 'react'
+import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { whole, withRatio, type Box } from '../../ui/crop'
 import { shortcutLetter } from '../../ui/shortcuts'
@@ -63,8 +64,9 @@ export class PictureEditor {
   private readonly closing = new AbortController()
   private readonly props
   private state: EditorState
-  /** Where the picture is in the note now. */
+  /** Where the picture is in the note now, and its Markdown. */
   private span: Span | null
+  private quote: string
   /** How large it was shown before, as pixels of the page for each one of the picture. */
   private scale = 1
   /** The middle of the picture as it was then, from the left of the page. */
@@ -74,15 +76,18 @@ export class PictureEditor {
   /** Whether the note was closed meanwhile, and which of its links to the picture this was. */
   private gone = false
   private before = 0
+  /** The edited copy that was stored, and what is on it. */
+  private copy?: { drawn: string; entry: Entry }
 
   constructor(
     private readonly view: EditorView,
     readonly picture: Picture,
-    private readonly link: Span & { quote: string },
+    private readonly link: Span & { quote: string; entry: Entry },
     private readonly closed: (editor: PictureEditor) => void,
   ) {
     this.props = view.state.facet(workspace)!.props
     this.span = { from: link.from, to: link.to }
+    this.quote = link.quote
     this.state = {
       ...untouched,
       layout: picture.edits.layout,
@@ -376,6 +381,7 @@ export class PictureEditor {
       const from = changes.mapPos(span.from, 1),
         to = changes.mapPos(span.to, -1)
       this.span = from < to ? { from, to } : null
+      if (this.span) this.quote = state.sliceDoc(from, to)
     }
     if (this.phase === 'closed' || this.phase === 'coming') return
     const open = state.facet(openView)
@@ -387,8 +393,8 @@ export class PictureEditor {
   /** The note is closed. What was drawn is saved without it. */
   leaveNote() {
     this.gone = true
-    const { span, link, view } = this
-    this.before = span ? view.state.sliceDoc(0, span.from).split(link.quote).length : 0
+    const { span, quote, view } = this
+    this.before = span ? view.state.sliceDoc(0, span.from).split(quote).length : 0
     if (this.phase === 'open') void this.finish()
   }
 
@@ -427,24 +433,42 @@ export class PictureEditor {
   }
 
   private async save(edits: Edits) {
-    const { picture, link } = this
-    const { onUpload, assetURL, editNote, doc, entries } = this.props()
-    const saved = isUnedited(edits) ? picture.base : await onUpload(await renderPicture(picture, edits))
-    const target = imageTarget(link.quote, doc.path, entries, editablePicture)
-    const next = target && this.scaledWidth(target.replace(saved.path), edits)
-    const moved = `The picture moved while you were editing it. The new one is saved as ${saved.path}.`
-    if (!next) throw new Error(moved)
+    const { assetURL, editNote, doc } = this.props()
+    const saved = await this.store(edits)
     if (!this.gone) {
-      await primeImage(next, await assetURL(saved.id), this.closing.signal).catch(() => {})
-      if (!this.gone) return this.relink(next, edits, moved)
+      const url = await assetURL(saved.id)
+      await primeImage(this.linkTo(saved, edits), url, this.closing.signal).catch(() => {})
+      if (!this.gone) return this.relink(saved, edits)
     }
+    const { quote, before } = this
+    const next = this.linkTo(saved, edits)
     await editNote(doc.id, (text) => {
-      const parts = text.split(link.quote)
-      const { before } = this
-      if (!before || before >= parts.length) throw new Error(moved)
-      return parts.slice(0, before).join(link.quote) + next + parts.slice(before).join(link.quote)
+      const parts = text.split(quote)
+      if (!before || before >= parts.length) throw this.moved(saved)
+      return parts.slice(0, before).join(quote) + next + parts.slice(before).join(quote)
     })
   }
+
+  /** Stores the edited copy. The next try takes the same one, unless something was drawn since. */
+  private async store(edits: Edits) {
+    if (isUnedited(edits)) return this.picture.base
+    const drawn = JSON.stringify(edits)
+    if (this.copy?.drawn !== drawn) {
+      const { onUpload } = this.props()
+      this.copy = { drawn, entry: await onUpload(await renderPicture(this.picture, edits)) }
+    }
+    return this.copy.entry
+  }
+
+  /** The Markdown of the picture as it is now, with a link to another file. */
+  private linkTo(saved: Entry, edits: Edits) {
+    const { doc, entries } = this.props()
+    const target = imageTarget(this.quote, doc.path, entries, editablePicture)
+    if (target?.entry.id !== this.link.entry.id) throw this.moved(saved)
+    return this.scaledWidth(target.replace(saved.path), edits)
+  }
+  private readonly moved = ({ path }: Entry) =>
+    new Error(`The picture moved while you were editing it. The new one is saved as ${path}.`)
 
   /** How much wider what is shown is than it was before. */
   private growth(edits: Edits) {
@@ -459,9 +483,10 @@ export class PictureEditor {
   }
 
   // Points the link at the new file. One undo brings the old one back.
-  private async relink(next: string, edits: Edits, moved: string) {
-    const { view, span, link } = this
-    if (!span || view.state.sliceDoc(span.from, span.to) !== link.quote) throw new Error(moved)
+  private async relink(saved: Entry, edits: Edits) {
+    const { view, span } = this
+    if (!span) throw this.moved(saved)
+    const next = this.linkTo(saved, edits)
     const { from, to } = span
     const size = this.scaledSize(sizesFor.get(view)?.get(from, 'embed', to), edits)
     this.span = null
