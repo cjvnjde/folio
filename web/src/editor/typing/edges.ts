@@ -256,7 +256,7 @@ function guardReplace(tr: Transaction): Filtered {
     if (a >= to || b <= from) return
     kept.push({ from: Math.max(a, from), to: Math.min(b, to) })
     // From the blank line below a block, the text goes to what is left after it.
-    if (from > a && from < b) at = start ?? end ?? (from > lower.to ? b : from)
+    if (from > a && from < b) at = from > lower.to ? b : (start ?? end ?? from)
   }
   state
     .facet(formatting)!

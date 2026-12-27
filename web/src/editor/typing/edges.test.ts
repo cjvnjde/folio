@@ -53,6 +53,7 @@ describe('a selection that covers part of a hidden block', () => {
     expect(replace('up\n```js\nlet a‸\n‸```\ndown', 'x')).toBe('up\n```js\nlet ax‸\n```\ndown')
     expect(replace('up\n```js\nlet‸ a\n```\ndo‸wn', 'x')).toBe('up\n```js\nletx‸\n```\nwn')
     expect(replace('u‸p\n```js\nlet‸ a\n```\ndown', 'x')).toBe('ux‸\n```js\n a\n```\ndown')
+    expect(replace(`${code}\n‸\ndo‸wn`, 'x')).toBe(`${code}\n\nx‸wn`)
     expect(replace('```js\nlet‸ a\n```\n\nmid\n\n```js\nlet‸ b\n```', '')).toBe(
       '```js\nlet‸\n```\n\n\n\n```js\n b\n```',
     )
