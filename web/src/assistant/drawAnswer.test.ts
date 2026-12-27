@@ -148,8 +148,8 @@ it('ends an answer that goes away before it is finished', async () => {
 it('draws formulas and diagrams, and shows the source of those that are wrong', async () => {
   const { host, drawn } = answer()
   drawn.show('So $x$, $broken$.\n\n```mermaid\nflowchart TD\n```\n\n```mermaid\nbroken\n```')
-  await settle()
-  expect(host.querySelector('.fr-inlineMath b')!.textContent).toBe('x')
+  // The first formula loads the styles of KaTeX.
+  await vi.waitFor(() => expect(host.querySelector('.fr-inlineMath b')!.textContent).toBe('x'))
   expect(host.querySelector('.fr-inlineMath > code')!.textContent).toBe('broken')
   expect(host.querySelectorAll('.fr-mermaid img')).toHaveLength(1)
   expect(host.querySelector('.fr-mermaid pre')!.textContent).toBe('broken')

@@ -161,6 +161,12 @@ func modelFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Stor
 			http.NotFound(w, r)
 			return
 		}
+		// A service that closes at the end of a test can leave half a request.
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		handler(w, r)
 	}))
 	t.Cleanup(server.Close)
