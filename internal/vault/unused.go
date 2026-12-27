@@ -24,13 +24,59 @@ func (s *Store) discard(ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	op := Operation{Kind: OpKindTrash, OpID: newID(), EntityID: slices.Min(ids), DeviceID: "folio", DeviceSequence: s.cursor + 1, Source: SourceCleanup}
-	w := s.begin(op, op.OpID)
+	w := s.cleaning(OpKindTrash, ids)
 	for _, id := range ids {
 		h := w.touch(id)
 		h.Deleted, h.Unused, h.LifeAt = true, true, w.stamp
 	}
 	return w.publish(nil)
+}
+
+// returnOriginals takes the originals of the edited pictures out of the trash. Folio
+// moved them there before it knew that they are in use.
+func (s *Store) returnOriginals() error {
+	unused := map[string]bool{}
+	for id, h := range s.items {
+		if h.Deleted && h.Unused {
+			unused[id] = true
+		}
+	}
+	var found []string
+	for _, h := range s.items {
+		if len(unused) == 0 {
+			break
+		}
+		if h.Kind != KindAsset || h.Deleted || !canBeEdited(h.Path) {
+			continue
+		}
+		id, err := s.originalOf(h.Hash)
+		if err != nil {
+			return err
+		}
+		if !unused[id] {
+			continue
+		}
+		delete(unused, id)
+		if err := s.checkWrite(s.items[id].Path); err == nil {
+			found = append(found, id)
+		} else if !errors.Is(err, ErrRejected) {
+			return err
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	w := s.cleaning(OpKindRestore, found)
+	for _, id := range found {
+		w.revive(w.touch(id))
+	}
+	return w.publish(nil)
+}
+
+// cleaning begins a change of the daily cleanup.
+func (s *Store) cleaning(kind OpKind, ids []string) *work {
+	op := Operation{Kind: kind, OpID: newID(), EntityID: slices.Min(ids), DeviceID: "folio", DeviceSequence: s.cursor + 1, Source: SourceCleanup}
+	return s.begin(op, op.OpID)
 }
 
 // bringBack takes unused files out of the trash that this change mentions: after

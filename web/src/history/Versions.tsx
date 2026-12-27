@@ -200,7 +200,9 @@ export function Versions({
   }
   // An entry for several saves says what they changed together.
   function choice(r: Revision, first?: Revision) {
-    const notes = [r.revision === item.revision && 'Current', sources[r.source], mergeNote(r) && 'Merged']
+    // The cleanup also brings a file back, once something needs it.
+    const source = (r.source !== 'cleanup' || r.deleted) && sources[r.source]
+    const notes = [r.revision === item.revision && 'Current', source, mergeNote(r) && 'Merged']
     const change = changesSince(r, first)
     return (
       <button

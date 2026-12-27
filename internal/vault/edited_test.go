@@ -70,6 +70,42 @@ func TestOriginalsOfEditedPicturesStay(t *testing.T) {
 	}
 }
 
+// An earlier version of Folio moved them to the trash, because no note mentions them.
+func TestOriginalsComeBackWithTheNextCleanup(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "sea", "assets/sea.png")
+	upload(t, s, "lake", "assets/lake.png")
+	upload(t, s, "other", "assets/other.png")
+	for i, id := range []string{"sea", "lake"} {
+		o := op(id+"-edited", "asset", "A", 8+i, 0)
+		o.Path, o.Data = "assets/"+id+"-edited.png", editedPNG(id)
+		apply(t, s, o)
+	}
+	create(t, s, "page", "Page.md", "![](assets/sea-edited.png) ![](assets/lake-edited.png)")
+	s.mu.Lock()
+	err := s.discard([]string{"sea", "lake", "other"})
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The owner deletes this one too, so it stays where it is.
+	apply(t, s, op("lake", "trash", "A", 10, 2))
+
+	sweepAt(t, s, time.Now().Add(day))
+	if !live(t, s, dir, "sea") {
+		t.Error("the original of an edited picture stays in the trash")
+	}
+	if !inTrash(t, s, "lake") || !inTrash(t, s, "other") {
+		t.Error("brought back what the owner deleted, or what nothing needs")
+	}
+	cursor := s.cursor
+	sweepAt(t, s, time.Now().Add(2*day))
+	if !live(t, s, dir, "sea") || s.cursor != cursor {
+		t.Error("the next cleanup changed it again")
+	}
+}
+
 func TestPicturesWithoutEdits(t *testing.T) {
 	whole := editedPNG("sea")
 	for name, data := range map[string][]byte{

@@ -79,6 +79,15 @@ it('has nothing to compare for the current version, and for a note with only one
   expect(one.button('Compare')).toBeUndefined()
 })
 
+it('says that nothing used a file only where that moved it to the trash', async () => {
+  const cleanup = { kind: 'asset', source: 'cleanup' } as const
+  const back = { ...version(3, 'one'), ...cleanup }
+  const gone = { ...version(2, 'one'), ...cleanup, deleted: true }
+  await open(back, gone, version(1, 'one'))
+  const notes = [...document.querySelectorAll('.history-save')].map((one) => one.children[1].textContent)
+  expect(notes).toEqual(['Current', 'Not used in any note', ''])
+})
+
 it('says so when two texts differ too much to mark the changes', async () => {
   const history = await open(version(2, 'one\ntwo\n'), version(1, 'three\n'))
   // The comparison has a third of a second, which is over at once here.

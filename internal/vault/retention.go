@@ -236,7 +236,10 @@ func (s *Store) cleanUp(now time.Time, versions *versionCheck) error {
 	if err := s.purge(remove); err != nil {
 		return err
 	}
-	return s.discard(discard)
+	if err := s.discard(discard); err != nil {
+		return err
+	}
+	return s.returnOriginals()
 }
 
 // due lists the entries whose time in the trash is over, and the attachments
