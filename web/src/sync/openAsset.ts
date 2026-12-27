@@ -173,7 +173,6 @@ export class OpenAsset {
     if (blob.size > copy.session.uploadLimit) throw new TooLarge(`${path} exceeds the upload limit.`)
     const hash = await sha256(await blob.arrayBuffer())
     if (hash === file.hash) return
-    const last = copy.lastChange(id)
     const op = await copy.append(
       {
         kind: 'asset',
@@ -186,7 +185,6 @@ export class OpenAsset {
       },
       blob,
       at,
-      last?.opId === file.parentOpId ? last : undefined,
     )
     file.hash = hash
     file.parentOpId = op.opId

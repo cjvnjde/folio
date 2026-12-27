@@ -110,7 +110,6 @@ export class OpenNote {
       this.health.notSaved(error)
       throw error
     }
-    const last = this.copy.lastChange(view.id)
     const op = await this.copy.append(
       {
         kind: 'edit',
@@ -124,7 +123,6 @@ export class OpenNote {
       },
       undefined,
       draft.at,
-      last?.opId === base.parentOpId ? last : undefined,
     )
     // A keystroke can arrive while IndexedDB commits. Advance that draft's
     // parent, never replace it with the snapshot we just saved.

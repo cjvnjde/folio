@@ -138,10 +138,8 @@ describe('changing a note that is not open', () => {
     server.intercept = () => undefined
     await client.snapshot().sync()
     expect(server.files.get('B.md')!.text).toBe('1\n2\n3')
-    const [first, ...others] = server.stored
-    // The server merges the first one with what others made of the note, and the rest follow.
-    expect(first).toMatchObject({ baseRevision: 1, baseText: notes['B.md'] })
-    expect(others.map((op) => op.parentOpId)).toEqual(server.stored.slice(0, 2).map((op) => op.opId))
+    // One edit has all of it, which the server merges with what others made of the note.
+    expect(server.stored).toMatchObject([{ baseRevision: 1, baseText: notes['B.md'] }])
   })
 
   it('takes the place of typing if the note is open by now', async () => {
