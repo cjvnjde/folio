@@ -57,6 +57,22 @@ it('brings the whole vault to the device, then only what is new', async () => {
   expect(server.requests).toEqual([])
 })
 
+it('gets a file again when an earlier version of it was restored', async () => {
+  const { server, repo, update, settled } = await device('restored')
+  const board = async () => (await repo.blob('board.excalidraw'))?.blob.text()
+  server.attach('board.excalidraw', 'first')
+  await update()
+  await settled()
+  server.attach('board.excalidraw', 'second')
+  await update()
+  await settled()
+  expect(await board()).toBe('second')
+  server.attach('board.excalidraw', 'first')
+  await update()
+  await settled()
+  expect(await board()).toBe('first')
+})
+
 it('leaves the download to a tab that is at it, but not to one that the browser froze', async () => {
   const locks = navigator.locks
   const { server, repo, copy, update, settled } = await device('one-tab', { 'A.md': 'one' })

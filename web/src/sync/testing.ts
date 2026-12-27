@@ -71,6 +71,9 @@ export function freeze(name: string) {
 
 type Answer = Response | undefined | Promise<Response | undefined>
 
+// The same content has the same hash.
+const hashOf = (text: string) => `#${text}`
+
 /** Answers fetch like the Go server does, as far as the sync client can tell. */
 export class FakeServer {
   cursor = 0
@@ -115,7 +118,7 @@ export class FakeServer {
       threads: [],
       revision,
       size: text.length,
-      hash: `${id}@${revision}`,
+      hash: hashOf(text),
       editedAt: this.now,
     })
   }
@@ -166,7 +169,7 @@ export class FakeServer {
         text,
         revision,
         size: text.length,
-        hash: `${op.entityId}@${revision}`,
+        hash: hashOf(text),
         editedAt: op.text === undefined && !content && file ? file.editedAt : op.editedAt,
         deletedAt: op.kind === 'trash' ? op.editedAt : undefined,
         ...content,

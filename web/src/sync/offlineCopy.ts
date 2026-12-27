@@ -35,9 +35,9 @@ export class OfflineCopy {
   private retry?: number
   private failures = 0
   private wanted?: Snapshot
-  // The files that are known to be here, so that not every change to the vault
-  // has to look for all of them.
-  private readonly here = new Set<string>()
+  // The version of each file that is known to be here, so that not every change to the
+  // vault has to look for all of them. An earlier one can come back later.
+  private readonly here = new Map<string, string>()
 
   constructor(
     private readonly repo: Repository,
@@ -72,10 +72,15 @@ export class OfflineCopy {
     const notes = !complete(catalog)
     return catalog.entries.filter(
       (entry) =>
-        !entry.deleted &&
-        (entry.kind === 'asset' || (notes && entry.kind === 'note')) &&
-        !this.here.has(version(entry)),
+        !entry.deleted && (entry.kind === 'asset' || (notes && entry.kind === 'note')) && !this.known(entry),
     )
+  }
+
+  private known(entry: Entry) {
+    if (this.here.get(entry.id) === version(entry)) return true
+    // Another tab can take the new one, and this tab wouldn't notice.
+    this.here.delete(entry.id)
+    return false
   }
 
   private async run(catalog: Snapshot, signal: AbortSignal) {
@@ -108,7 +113,7 @@ export class OfflineCopy {
   private async download(catalog: Snapshot, signal: AbortSignal) {
     const missing: Entry[] = []
     await eachLimited(this.unknown(catalog), async (entry) => {
-      if (await this.stored(entry)) this.here.add(version(entry))
+      if (await this.stored(entry)) this.here.set(entry.id, version(entry))
       else missing.push(entry)
     })
     const { quota, usage } = (await navigator.storage?.estimate?.()) ?? {}
@@ -131,7 +136,7 @@ export class OfflineCopy {
       signal.throwIfAborted()
       if (!current(entry)) return
       await store()
-      this.here.add(version(entry))
+      this.here.set(entry.id, version(entry))
     }
     const notes = new Map(missing.filter(({ kind }) => kind === 'note').map((entry) => [entry.id, entry]))
     await fetchNotes([...notes.keys()], signal, async (docs) => {
