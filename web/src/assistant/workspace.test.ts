@@ -1,15 +1,22 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Entry, Thread, VaultAction } from '../api'
+import { getHistory, type Document, type Entry, type Revision, type Thread, type VaultAction } from '../api'
 import type { AssistantProps } from './types'
 import { editOpenFile } from '../editor/parts/fullView'
+import { RecentEditors } from '../editor/recent'
+import { BufferText, Snapshots } from '../editor/text/buffer'
 import { changeIcon } from '../icons/pageIcons'
 import { copyAsset } from '../sync/copyAsset'
 import { project } from '../sync/model'
+import type { Patch } from '../markdown/passages'
 import { validatePath } from '../vault/validation'
 import { file, note } from './testing'
 import { changeCanvas, createCanvas } from './canvas'
 import { prepareWorkspace } from './workspace'
 
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  getHistory: vi.fn(async () => []),
+}))
 vi.mock('./canvas', () => ({ changeCanvas: vi.fn(), createCanvas: vi.fn() }))
 vi.mock('../editor/parts/fullView', () => ({ editOpenFile: vi.fn() }))
 vi.mock('../icons/pageIcons', () => ({ changeIcon: vi.fn() }))
@@ -44,6 +51,7 @@ function setup(...paths: string[]) {
   const props = { vault } as unknown as AssistantProps
   return {
     vault,
+    props,
     run: async (...actions: VaultAction[]) => {
       for (const step of await prepareWorkspace(() => props, actions, new AbortController().signal))
         await step()
@@ -209,6 +217,115 @@ it('leaves files alone that changed, went away or came back meanwhile', async ()
   // A move only needs the file to be where it was.
   const before = file('A.md', { hash: 'before' })
   expect(await newer.run({ kind: 'move', path: 'A.md', to: 'B.md', entry: before })).toEqual(['B.md'])
+})
+
+describe('the text of other notes', () => {
+  const seen = 'One line.\r\n\r\nAnother line.\r\n'
+  const newer = 'One line.\r\n\r\nA new one.\r\n\r\nAnother line.\r\n'
+
+  // Notes that have these texts now. The assistant saw the text above in all of them.
+  function notes(texts: Record<string, string>, open?: string) {
+    const test = setup()
+    const docs = Object.entries(texts).map(([path, text]): Document => {
+      const now = text === seen ? {} : { revision: 3, hash: 'newer' }
+      return note(text, { ...file(path), ...now })
+    })
+    test.vault.entries.push(...docs)
+    const read = (id: string) => docs.find((doc) => doc.id === id)!
+    const editNote = vi.fn(async (id: string, change: (text: string) => string, _assisted?: boolean) => {
+      read(id).text = change(read(id).text)
+    })
+    const editor = {
+      apply: vi.fn((base: string, patches: Patch[]) => {
+        const doc = read(open!)
+        const change = new Snapshots().prepare(base, patches, new BufferText(doc.text))
+        if (change) doc.text = change.source.text
+        return !!change
+      }),
+    }
+    const recent = new RecentEditors()
+    Object.assign(test.vault, { read: async (id: string) => read(id), editNote, doc: open && read(open) })
+    Object.assign(test.props, { recent, editor: { current: open ? editor : null } })
+    return { ...test, editNote, editor, recent, text: (path: string) => read(path).text }
+  }
+  const edit = (path: string): VaultAction => ({
+    kind: 'edit',
+    path,
+    entry: file(path),
+    edits: [{ from: 13, to: 26, expected: 'Another line.', replacement: 'The last line.' }],
+  })
+  const version = { ...file('A.md'), text: seen } as Revision
+
+  it('changes what the assistant saw, and marks it as its words', async () => {
+    const { run, text, editNote, recent } = notes({ 'A.md': seen })
+    vi.mocked(getHistory).mockClear()
+    await run(edit('A.md'))
+    expect(text('A.md')).toBe('One line.\r\n\r\nThe last line.\r\n')
+    // A scheduled task must not take it for the words of the owner.
+    expect(editNote).toHaveBeenCalledWith('A.md', expect.any(Function), true)
+    expect(getHistory).not.toHaveBeenCalled()
+    expect(recent.take('A.md', text('A.md'))).toBeDefined()
+  })
+
+  it('keeps what was written in a note meanwhile, open or not', async () => {
+    vi.mocked(getHistory).mockResolvedValue([version])
+    const both = 'One line.\r\n\r\nA new one.\r\n\r\nThe last line.\r\n'
+    const closed = notes({ 'A.md': newer })
+    await closed.run(edit('A.md'))
+    expect(getHistory).toHaveBeenCalledWith('A.md', 2, expect.any(AbortSignal))
+    expect(closed.text('A.md')).toBe(both)
+    // It can be undone once the note is open again.
+    expect(closed.recent.take('A.md', both)).toBeDefined()
+
+    const open = notes({ 'A.md': newer }, 'A.md')
+    await open.run(edit('A.md'))
+    expect(open.text('A.md')).toBe(both)
+    expect(open.editNote).not.toHaveBeenCalled()
+  })
+
+  it('also finds the passage when the note changes once more before its turn', async () => {
+    vi.mocked(getHistory).mockResolvedValue([version])
+    const { run, text, editNote } = notes({ 'A.md': newer, 'B.md': seen })
+    const change = editNote.getMockImplementation()!
+    editNote.mockImplementationOnce(async (...first) => {
+      await change(...first)
+      await change('B.md', (text) => 'Title\r\n\r\n' + text)
+    })
+    await run(edit('A.md'), edit('B.md'))
+    expect(text('B.md')).toBe('Title\r\n\r\nOne line.\r\n\r\nThe last line.\r\n')
+  })
+
+  it.each([undefined, 'B.md'])('changes no note when one has other words in the passage', async (open) => {
+    vi.mocked(getHistory).mockImplementation(async (id) => [{ ...version, ...file(id) }])
+    const { run, text, editNote, editor } = notes(
+      { 'A.md': newer, 'B.md': seen.replace('Another', 'My') },
+      open,
+    )
+    await expect(run(edit('A.md'), edit('B.md'))).rejects.toThrow('no longer matches the note')
+    await expect(run(edit('B.md'), edit('A.md'))).rejects.toThrow('no longer matches the note')
+    expect(text('A.md')).toBe(newer)
+    expect(editNote).not.toHaveBeenCalled()
+    expect(editor.apply).not.toHaveBeenCalled()
+  })
+
+  it('changes nothing without the text that the assistant saw', async () => {
+    const { run, editNote } = notes({ 'A.md': newer })
+    vi.mocked(getHistory).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(run(edit('A.md'))).rejects.toThrow('A target changed')
+    // The history doesn't have it any more.
+    vi.mocked(getHistory).mockResolvedValueOnce([])
+    await expect(run(edit('A.md'))).rejects.toThrow('A target changed')
+    vi.mocked(getHistory).mockResolvedValueOnce([{ ...version, revision: 0 }])
+    await expect(run(edit('A.md'))).rejects.toThrow('A target changed')
+    expect(editNote).not.toHaveBeenCalled()
+  })
+
+  it('leaves a note alone that has another place now', async () => {
+    const { run, vault, editNote } = notes({ 'A.md': seen })
+    vault.entries[0].path = 'B.md'
+    await expect(run(edit('A.md'))).rejects.toThrow('A target changed')
+    expect(editNote).not.toHaveBeenCalled()
+  })
 })
 
 describe('discussions', () => {

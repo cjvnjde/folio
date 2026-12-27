@@ -1,8 +1,16 @@
-import type { Entry, Operation, ProposedEdit, Revision, Thread, VaultAction } from '../api'
+import {
+  getHistory,
+  type Entry,
+  type Operation,
+  type ProposedEdit,
+  type Revision,
+  type Thread,
+  type VaultAction,
+} from '../api'
 import { editOpenFile } from '../editor/parts/fullView'
 import { changeIcon } from '../icons/pageIcons'
 import { copyAsset } from '../sync/copyAsset'
-import { locate, project } from '../sync/model'
+import { locate, project, type View } from '../sync/model'
 import type { Queued } from '../sync/storage'
 import type { Vault } from '../sync/types'
 import { dirname } from '../vault/paths'
@@ -23,8 +31,7 @@ function after(entries: Entry[], op: Partial<Operation>): Entry[] {
 }
 
 // Changes to a canvas name single shapes and those to a discussion single
-// messages, so they also fit a newer version. A move leaves the content alone, and
-// the picture of an icon is a file of its own.
+// messages, so they also fit a newer version. The picture of an icon is a file of its own.
 const tolerant = new Set<VaultAction['kind']>([
   'edit_canvas',
   'create_canvas',
@@ -33,13 +40,31 @@ const tolerant = new Set<VaultAction['kind']>([
   'icon',
 ])
 
+// They need the file in its place, but not its content: a move leaves that alone, and an
+// edit follows its passages to the newest text.
+const inPlace = new Set<VaultAction['kind']>(['edit', 'move'])
+
+const targetChanged = 'A target changed. Try again.'
 const sameContent = (a: Entry, b: Entry) => a.revision === b.revision && a.hash === b.hash
 
 function check(kind: VaultAction['kind'], seen: Entry, now?: Entry) {
   if (!now || (now.deleted && !seen.deleted)) throw new Error(`${seen.path} is gone.`)
   if (tolerant.has(kind)) return
   const moved = now.path !== seen.path || !now.deleted !== !seen.deleted
-  if (moved || (!sameContent(now, seen) && kind !== 'move')) throw new Error('A target changed. Try again.')
+  if (moved || (!inPlace.has(kind) && !sameContent(now, seen))) throw new Error(targetChanged)
+}
+
+/** The text of a note that the assistant saw. The note can have another one by now. */
+async function seenText(seen: Entry, now: View, signal: AbortSignal) {
+  if (sameContent(now, seen) && !now.parentOpId) return now.text
+  try {
+    const [version] = await getHistory(seen.id, seen.revision + 1, signal)
+    if (version && sameContent(version, seen)) return version.text ?? ''
+  } catch {
+    // Without a connection there is no history.
+    signal.throwIfAborted()
+  }
+  throw new Error(targetChanged)
 }
 
 /** The text of a file with some changes. Fails unless every one fits the text it was made for. */
@@ -75,7 +100,8 @@ async function discuss(vault: Vault, documentId: string, thread: Thread, anchore
 }
 
 // Resolve and stage every target before modifying the first buffer. Identity,
-// place and for most changes the content have to be those that the run saw.
+// place and for most changes the content have to be those that the run saw. The text of
+// a note can be a newer one, as long as the passages to change are still in it.
 // Where files go is checked against the vault as the operations before leave it.
 export async function prepareWorkspace(
   props: () => AssistantProps,
@@ -109,26 +135,27 @@ export async function prepareWorkspace(
     switch (action.kind) {
       case 'edit': {
         const { entry } = action
-        const base = await abortable(vault.read(entry.id), signal)
-        if (
-          base.kind !== 'note' ||
-          base.deleted ||
-          base.path !== entry.path ||
-          !sameContent(base, entry) ||
-          ('parentOpId' in base && base.parentOpId)
-        )
+        const note = await abortable(vault.read(entry.id), signal)
+        if (note.kind !== 'note' || note.deleted || note.path !== entry.path)
           throw new Error('A target changed. Sync and try again.')
-        const patches = validate(base.text, action.edits)
-        const change = recent.prepare(base.id, base.text, patches)
-        validateText(change.text)
+        const base = await seenText(entry, note, signal)
+        const patches = validate(base, action.edits)
+        const changed = (text: string) => recent.prepare(entry.id, text, patches, base)
+        validateText(changed(note.text).text)
         steps.push(async () => {
           const now = props()
-          if (now.editor.current && now.vault.doc?.id === base.id) {
-            if (applyChange(now, base.id, base.text, patches)) return
+          if (now.editor.current && now.vault.doc?.id === entry.id) {
+            if (applyChange(now, entry.id, base, patches)) return
             throw new Error('The open note changed too much meanwhile. Try again.')
           }
-          await vault.editOther(base, change.text)
-          change.remember()
+          let remember = () => {}
+          const change = (text: string) => {
+            const next = changed(text)
+            remember = next.remember
+            return next.text
+          }
+          await vault.editNote(entry.id, change, true)
+          remember()
         })
         break
       }

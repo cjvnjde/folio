@@ -216,6 +216,25 @@ describe('selection edits', () => {
     expect(new Snapshots().prepare(base, target, typing.state.field(buffer))).toBeNull()
   })
 
+  it('finds words that are there only once in a text that nobody followed', () => {
+    const base = 'One\r\n\r\nAnother one\r\nAnother two'
+    const patch = (quote: string) => ({
+      from: base.indexOf(quote),
+      to: base.indexOf(quote) + quote.length,
+      quote,
+      replacement: 'x',
+    })
+    // What is new starts like the passage below it.
+    const now = new BufferText('One\r\n\r\nA new one\r\n\r\nAnother one\r\nAnother two')
+    const prepare = (...quotes: string[]) => new Snapshots().prepare(base, quotes.map(patch), now)
+    expect(prepare('Another one', 'two')?.source.text).toBe('One\r\n\r\nA new one\r\n\r\nx\r\nAnother x')
+    expect(prepare('Another two', 'Another')).toBeNull()
+    // The two passages changed places.
+    const swapped = new BufferText('Another two\r\nAnother one')
+    expect(new Snapshots().prepare(base, [patch('Another two')], swapped)).not.toBeNull()
+    expect(new Snapshots().prepare(base, [patch('Another one'), patch('Another two')], swapped)).toBeNull()
+  })
+
   it('rejects invalid UTF-16, line-ending splits and overlapping edits before changing anything', () => {
     const snapshots = new Snapshots(),
       value = new BufferText('😀\r\ntext')

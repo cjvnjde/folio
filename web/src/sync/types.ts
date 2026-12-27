@@ -79,13 +79,17 @@ export interface VaultActions {
    * owner turned on doesn't go on with such a change before they agree to it.
    */
   edit: (id: string, text: string, assisted?: boolean) => void
-  /** For AI, on a note that is not open: the assistant, and the text of a voice note. */
+  /** For the text of a voice note, in a note that is not open. */
   editOther: (base: Document, text: string) => Promise<void>
   /**
    * Changes the newest text of a note, whether it is open, waits to be sent or neither.
    * Gives the text before and after. An error in `change` leaves the note as it is.
    */
-  editNote: (id: string, change: (text: string) => string) => Promise<{ before: string; after: string }>
+  editNote: (
+    id: string,
+    change: (text: string) => string,
+    assisted?: boolean,
+  ) => Promise<{ before: string; after: string }>
   flush: () => Promise<void>
   sync: () => Promise<void>
   create: (path: string, kind: 'folder' | 'note', text?: string, assisted?: boolean) => Promise<Entry>

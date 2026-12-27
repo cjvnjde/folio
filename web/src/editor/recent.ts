@@ -27,10 +27,11 @@ export class RecentEditors {
   }
 
   // Stage background edits in a real editor state. Publish its undo stack
-  // only after the normal outbox accepts the corresponding source.
-  prepare(id: string, text: string, patches: Patch[]) {
+  // only after the normal outbox accepts the corresponding source. Patches for an
+  // older text find their passages in this one like in an open editor.
+  prepare(id: string, text: string, patches: Patch[], older = text) {
     const source = new BufferText(text)
-    const change = new Snapshots().prepare(text, patches, source)
+    const change = new Snapshots().prepare(older, patches, source)
     if (!change) throw new Error('The proposed change no longer matches the note.')
     const page = this.pages.get(id)
     const base =

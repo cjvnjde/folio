@@ -81,7 +81,7 @@ export class Changes {
     }
   }
 
-  /** Changes a note that is not open, unless it is no longer what the assistant saw. */
+  /** Changes a note that is not open, unless it is no longer what the change was made for. */
   editOther = (base: Document, text: string) =>
     this.copy.order(async () => {
       const entry = this.copy.entry(base.id)
@@ -112,7 +112,7 @@ export class Changes {
    * Changes the newest text of a note, and gives the text before and after. The note can be
    * open, and can have changes that are not sent yet. An error in `change` leaves it as it is.
    */
-  editNote = async (id: string, change: (text: string) => string) => {
+  editNote = async (id: string, change: (text: string) => string, assisted?: boolean) => {
     const { copy, note } = this
     const read = await note.read(id)
     return copy.order(async () => {
@@ -124,11 +124,20 @@ export class Changes {
       const result = { before: base.text, after: text }
       if (text === base.text) return result
       validateText(text)
-      if (open) note.edit(id, text)
+      if (open) note.edit(id, text, assisted)
       else {
         const { path, revision: baseRevision, parentOpId } = base
         const baseText = parentOpId ? undefined : base.text
-        await copy.append({ kind: 'edit', entityId: id, path, text, baseRevision, parentOpId, baseText })
+        await copy.append({
+          kind: 'edit',
+          entityId: id,
+          path,
+          text,
+          baseRevision,
+          parentOpId,
+          baseText,
+          assisted,
+        })
         this.changed()
       }
       return result

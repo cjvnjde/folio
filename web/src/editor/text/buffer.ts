@@ -181,7 +181,7 @@ export class Snapshots {
     if (!patches.length) return null
     const snapshot = this.tracked.get(text)
     const base = text === current.text ? current : (snapshot?.base ?? new BufferText(text))
-    const changes = base === current ? undefined : (snapshot?.changes ?? changesBetween(text, current.text))
+    const changes = base === current ? undefined : snapshot?.changes
     const mapped: Patch[] = []
     let end = 0,
       result = '',
@@ -192,7 +192,6 @@ export class Snapshots {
         return null
       let { from, to } = patch
       if (changes) {
-        if (!snapshot && (!unique(text, quote) || !unique(current.text, quote))) return null
         const a = base.cm(from),
           b = base.cm(to)
         let touched = false
@@ -202,8 +201,14 @@ export class Snapshots {
         if (touched) return null
         from = current.raw(changes.mapPos(a, 1))
         to = current.raw(changes.mapPos(b, -1))
+      } else if (base !== current) {
+        // Nobody followed the changes, and a comparison can take the start of a new paragraph
+        // for the start of this one. Words that are there only once are the same ones.
+        if (!unique(text, quote) || !unique(current.text, quote)) return null
+        from = current.text.indexOf(quote)
+        to = from + quote.length
       }
-      if (from < end || from === last || from > to || current.text.slice(from, to) !== quote) return null
+      if (from < end || from === last || !matches(current.text, { from, to, quote })) return null
       result += current.text.slice(end, from) + replacement
       mapped.push({ from, to, quote, replacement })
       last = from
