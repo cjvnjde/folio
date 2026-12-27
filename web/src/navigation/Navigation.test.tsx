@@ -5,9 +5,11 @@ import type { Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 import { render, type } from '../ui/testing'
+import { notify } from '../ui/Toasts'
 import Navigation from './Navigation'
 import type { NavigationHandle, NavigationProps } from './types'
 
+vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 const drawn = vi.hoisted(() => vi.fn())
 vi.mock('./tree', async (actual) => {
   const tree = await actual<typeof import('./tree')>()
@@ -273,4 +275,28 @@ it('goes on to the next row when one goes to the trash, or else to the one befor
   for (const id of ['D.md', 'A.md', 'C.md']) await pick(id)
   await press('C.md', 'Delete')
   expect(document.activeElement).toBe(row('A.md'))
+})
+
+it('tells what went to the trash before one failed, and can take it back', async () => {
+  const trash = vi.fn(async (id: string) => {
+    if (id === 'C.md') throw new Error('The storage is full.')
+  })
+  const restore = vi.fn()
+  const entries = ['A.md', 'B.md', 'C.md', 'D.md'].map(note)
+  const { host } = render(navigation({ ...vault, entries, trash, restore }))
+  const row = (id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
+  await act(
+    async () =>
+      void row('D.md').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }),
+      ),
+  )
+  await act(
+    async () =>
+      void row('D.md').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })),
+  )
+  const [message, undo] = vi.mocked(notify).mock.lastCall!
+  expect(message).toBe('Moved 2 of 4 items to trash. The storage is full.')
+  undo!()
+  await vi.waitFor(() => expect(restore.mock.calls).toEqual([['A.md'], ['B.md']]))
 })

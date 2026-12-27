@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { organize, outermost, pathError, presentation } from './tree'
+import { moveError, organize, outermost, pathError, presentation } from './tree'
 
 function entry(path: string, kind: Entry['kind'] = 'folder'): Entry {
   return { id: path, path, kind, hash: '', revision: 1, size: 0 }
@@ -96,6 +96,16 @@ it('skips selected entries whose folder is selected too', () => {
     entry('C.md', 'note'),
   ]
   expect(outermost(picked).map((entry) => entry.path)).toEqual(['A', 'AB/three.md', 'C.md'])
+})
+
+it('moves no two files with one name to the same folder', () => {
+  const files = ['Trips', 'A/Plan.md', 'B/Plan.md', 'Trips/Rome.md'].map((path) =>
+    entry(path, path.endsWith('.md') ? 'note' : 'folder'),
+  )
+  const [, one, two, there] = files
+  const tree = organize(files, '')
+  expect(moveError(tree, 'Trips', [one, there])).toBeUndefined()
+  expect(moveError(tree, 'Trips', [one, two])).toMatch(/taken/)
 })
 
 it('takes a name in another form of its accents for the same one', () => {

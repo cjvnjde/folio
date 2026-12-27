@@ -84,17 +84,24 @@ export function useFileActions({
     },
     move,
     async trash(entries) {
+      const all = outermost(entries)
       const moved: Entry[] = []
+      let failure = ''
       try {
-        for (const entry of outermost(entries)) {
+        for (const entry of all) {
           await vault.trash(entry.id)
           moved.push(entry)
         }
       } catch (error) {
-        return onError(errorMessage(error))
+        failure = errorMessage(error)
+        if (!moved.length) return onError(failure)
       }
-      const what = entries.length > 1 ? `${entries.length} items` : `“${presentation(entries[0]).title}”`
-      notify(`Moved ${what} to trash`, async () => {
+      const what = failure
+        ? `${moved.length} of ${all.length} items`
+        : entries.length > 1
+          ? `${entries.length} items`
+          : `“${presentation(entries[0]).title}”`
+      notify(`Moved ${what} to trash${failure && `. ${failure}`}`, async () => {
         try {
           for (const entry of moved) await vault.restore(entry.id)
         } catch (error) {

@@ -7,7 +7,7 @@ import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { basename, dirname, join } from '../vault/paths'
 import { label } from '../vault/titles'
-import { outermost, pathError, type Tree } from './tree'
+import { moveError, outermost, type Tree } from './tree'
 import type { NavigationProps } from './types'
 
 const rootId = 'vault-root'
@@ -54,13 +54,7 @@ export function useTreeDrag({
   const entry = tree.byId.get(source)
   const moving = source ? outermost(group(source)) : []
   const folder = destination(tree, over)
-  const problem =
-    folder !== undefined
-      ? moving
-          .filter((item) => dirname(item.path) !== folder)
-          .map((item) => pathError(tree, folder, basename(item.path), item))
-          .find(Boolean)
-      : undefined
+  const problem = folder === undefined ? undefined : moveError(tree, folder, moving)
   useEffect(() => {
     if (!folder || problem) return
     const timer = setTimeout(() => expand(folder), 550)
@@ -92,10 +86,8 @@ export function useTreeDrag({
       const parent = destination(tree, String(hit.id))
       if (parent === undefined) return
       const items = outermost(group(item.id)).filter((entry) => dirname(entry.path) !== parent)
-      for (const entry of items) {
-        const error = pathError(tree, parent, basename(entry.path), entry)
-        if (error) return onError(error)
-      }
+      const error = moveError(tree, parent, items)
+      if (error) return onError(error)
       try {
         for (const entry of items) await move(entry.id, join(parent, basename(entry.path)))
         if (items.length) expand(parent)

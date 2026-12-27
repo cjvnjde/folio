@@ -110,6 +110,8 @@ export function invalidParent(entry: Entry, folder: string) {
   return entry.kind === 'folder' && (folder === entry.path || folder.startsWith(entry.path + '/'))
 }
 
+const taken = 'This name is already taken. Choose a different name.'
+
 export function pathError(tree: Tree, folder: string, name: string, entry?: Entry) {
   if (!name || name === '.' || name === '..' || name.toLowerCase() === '.md' || /[\\/]/.test(name)) {
     return 'Enter a name without slashes.'
@@ -121,7 +123,20 @@ export function pathError(tree: Tree, folder: string, name: string, entry?: Entr
     tree.paths.get(join(folder, name)) ??
     // On some servers, a name in another form of its accents would be a second file.
     tree.children.get(folder)?.find(({ id, path }) => id !== entry?.id && oneForm(basename(path)) === form)
-  if (other && other.id !== entry?.id) return 'This name is already taken. Choose a different name.'
+  if (other && other.id !== entry?.id) return taken
+}
+
+/** Why these entries can't move to a folder together. Those that are in it already stay. */
+export function moveError(tree: Tree, folder: string, entries: Entry[]) {
+  const names = new Set<string>()
+  for (const entry of entries) {
+    if (dirname(entry.path) === folder) continue
+    const name = basename(entry.path)
+    const error = pathError(tree, folder, name, entry)
+    if (error) return error
+    if (names.has(oneForm(name))) return taken
+    names.add(oneForm(name))
+  }
 }
 
 // Entries without a selected ancestor: moving or trashing a folder already
