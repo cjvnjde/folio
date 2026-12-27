@@ -16,6 +16,32 @@ const markdown = new TurndownService({
 })
 markdown.addRule('strike', { filter: ['del', 's'], replacement: (content) => `~~${content}~~` })
 markdown.addRule('underline', { filter: 'u', replacement: (content) => `<u>${content}</u>` })
+markdown.addRule('highlight', { filter: 'mark', replacement: (content) => `==${content}==` })
+// HTML in a line is shown as it is, so there is no Markdown in it, not even a backslash.
+markdown.addRule('raised', {
+  filter: (node) => !!node.closest('sup,sub'),
+  replacement(content, { nodeName }) {
+    if (!/^SU[BP]$/.test(nodeName)) return content
+    const tag = nodeName.toLowerCase()
+    const text = content.replace(/\\(.)/g, (_, char: string) =>
+      /[-+.#>]/.test(char) ? char : `&#${char.charCodeAt(0)};`,
+    )
+    return `<${tag}>${text}</${tag}>`
+  },
+})
+// Turndown's own rule puts four columns before the text.
+markdown.addRule('item', {
+  filter: 'li',
+  replacement(content, node) {
+    const list = node.parentElement
+    const number = list instanceof HTMLOListElement && list.start + Array.from(list.children).indexOf(node)
+    const mark = number === false ? '- ' : `${number}. `
+    const box = node.querySelector('input[type="checkbox"]')
+    const task = box?.closest('li') !== node ? '' : box.hasAttribute('checked') ? '[x] ' : '[ ] '
+    const text = content.trim().replace(/\n(?=.)/g, '\n' + ' '.repeat(mark.length))
+    return mark + task + text + (content.endsWith('\n') ? '\n' : '') + (node.nextSibling ? '\n' : '')
+  },
+})
 // What each cell of a table became, until its table is written.
 const cellText = new WeakMap<Node, string>()
 markdown.addRule('cell', {
@@ -43,6 +69,33 @@ markdown.addRule('table', {
   },
 })
 
+const escapeText = markdown.escape.bind(markdown)
+// A backslash in an address would be a part of it. The rest is what only Folio or HTML takes
+// for more than text.
+markdown.escape = (text) =>
+  text
+    .split(/((?:https?:\/\/|www\.)[^\s<>]+)/)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : escapeText(part).replace(/<(?=[a-z/!?])|&(?=#?\w+;)|~(?=~)|=(?==)|%(?=%)|\{(?=\{)/gi, '\\$&'),
+    )
+    .join('')
+
+const blocks =
+  'address,article,aside,blockquote,dd,div,dl,dt,figcaption,figure,footer,h1,h2,h3,h4,h5,h6,header,li,ol,p,pre,section,table,td,th,ul'
+
+/** A link around a whole card goes around its first line, because in Markdown a link is in a line. */
+function linkFirstLine(link: Element) {
+  const lines = [...link.querySelectorAll(blocks)].filter((el) => !el.querySelector(blocks))
+  if (!lines.length) return
+  const line = lines.find((el) => el.textContent?.trim()) ?? lines[0]
+  const inner = link.cloneNode() as Element
+  inner.append(...line.childNodes)
+  line.append(inner)
+  link.replaceWith(...link.childNodes)
+}
+
 export function asMarkdown(html: string) {
   // Use an inert template, never a live DOM or a detached document that can
   // start remote requests. Turndown only sees cleaned, inert elements.
@@ -60,12 +113,15 @@ export function asMarkdown(html: string) {
   // Google Docs puts everything it copies in a <b> that isn't bold.
   for (const el of root.querySelectorAll<HTMLElement>('b,strong'))
     if (/^(?:normal|400)$/.test(el.style.fontWeight)) el.replaceWith(...el.childNodes)
+  for (const el of root.querySelectorAll('sup,sub'))
+    if (el.querySelector('a,img')) el.replaceWith(...el.childNodes)
   for (const el of root.querySelectorAll('*')) {
     for (const attr of [...el.attributes]) {
       const key = attr.name
       if (key === 'alt' || key === 'title') continue
       // The language of code, and the first number of a list.
       if ((key === 'class' && el.tagName === 'CODE') || (key === 'start' && el.tagName === 'OL')) continue
+      if ((key === 'type' || key === 'checked') && el.tagName === 'INPUT') continue
       if (
         (key === 'href' || key === 'src') &&
         !/^(?!(?:https?|mailto):)[a-z][\w+.\-]*:|^\/\/|[\u0000-\u001f]/i.test(attr.value.trim())
@@ -75,6 +131,7 @@ export function asMarkdown(html: string) {
     }
     if (el.tagName === 'IMG' && !el.hasAttribute('src')) el.replaceWith(el.getAttribute('alt') ?? '')
   }
+  root.querySelectorAll('a[href]').forEach(linkFirstLine)
   return markdown.turndown(root)
 }
 

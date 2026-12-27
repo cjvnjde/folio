@@ -12,17 +12,41 @@ describe('pasted HTML', () => {
     const wrap = (html: string) =>
       `<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1">${html}</b>`
     expect(asMarkdown(wrap('<p>One</p><p>Two <b>three</b></p>'))).toBe('One\n\nTwo **three**')
-    expect(asMarkdown(wrap('<h1>Title</h1><ul><li>a</li></ul>'))).toBe('# Title\n\n-   a')
+    expect(asMarkdown(wrap('<h1>Title</h1><ul><li>a</li></ul>'))).toBe('# Title\n\n- a')
   })
   it('keeps the language of code and the first number of a list', () => {
     expect(asMarkdown('<pre><code class="hljs language-js">let a\n</code></pre>')).toBe('```js\nlet a\n```')
-    expect(asMarkdown('<ol start="3"><li>c</li><li>d</li></ol>')).toBe('3.  c\n4.  d')
+    expect(asMarkdown('<ol start="3"><li>c</li><li>d</li></ol>')).toBe('3. c\n4. d')
   })
   it('keeps web links and pictures, but no scripts, styles or local files', () => {
     const html =
       '<style>p {}</style><p onclick="a()"><a href="https://example.org">web</a> <a href="javascript:a()">code</a> ' +
       '<img src="file:///a.png" alt="local"></p><script>a()</script>'
     expect(asMarkdown(html)).toBe('[web](https://example.org) code local')
+  })
+  it('keeps raised and lowered text, also with characters that mark something in Markdown', () => {
+    expect(asMarkdown('10<sup>-5</sup> H<sub>2</sub>O')).toBe('10<sup>-5</sup> H<sub>2</sub>O')
+    expect(asMarkdown('a<sup>*</sup> 2<sup><i>n</i></sup>')).toBe('a<sup>&#42;</sup> 2<sup>n</sup>')
+    expect(asMarkdown('x<sup><a href="https://e.org/#n">1</a></sup>')).toBe('x[1](https://e.org/#n)')
+  })
+  it('keeps the characters that Folio or HTML would take for more', () => {
+    expect(asMarkdown('a &lt;name&gt; &amp;amp; {{b}} == %% 3 &lt; 4')).toBe(
+      'a \\<name> \\&amp; \\{{b}} \\== \\%% 3 < 4',
+    )
+    expect(asMarkdown('snake_case https://e.org/a_b_c')).toBe('snake\\_case https://e.org/a_b_c')
+  })
+  it('writes lists as Folio does, with the boxes of tasks', () => {
+    expect(asMarkdown('<ul><li>a<ol><li>b</li></ol></li><li><p>c</p><p>d</p></li></ul>')).toBe(
+      '- a\n  1. b\n- c\n\n  d',
+    )
+    const box = (checked = '') => `<input type="checkbox"${checked}>`
+    expect(asMarkdown(`<ul><li>${box(' checked')} a</li><li>${box()} b</li></ul>`)).toBe('- [x] a\n- [ ] b')
+  })
+  it('keeps marked text, and links around a card', () => {
+    expect(asMarkdown('a <mark>b</mark>')).toBe('a ==b==')
+    expect(asMarkdown('<a href="https://e.org"><h3>Card</h3><p>text</p></a>')).toBe(
+      '### [Card](https://e.org)\n\ntext',
+    )
   })
   it('comes from the editor as the Markdown it already is', () => {
     expect(asMarkdown('<div class="cm-line">**a**</div>')).toBe('')
