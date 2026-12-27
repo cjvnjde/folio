@@ -306,7 +306,7 @@ export function FileTable({
               onBlur={() => rename(true)}
               onKeyDown={(event) => {
                 event.stopPropagation()
-                if (event.key !== 'Enter' && event.key !== 'Escape' && event.key !== 'Tab') return
+                if (event.nativeEvent.isComposing || !['Enter', 'Escape', 'Tab'].includes(event.key)) return
                 event.preventDefault()
                 rename(event.key !== 'Escape')
                 const next = index + (event.shiftKey ? -1 : 1)

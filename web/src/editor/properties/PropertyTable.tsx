@@ -186,6 +186,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     if (draft && !rows.some((row) => row.name.trim())) view.dispatch({ effects: drafting.of(false) })
   }
   function key(event: KeyboardEvent) {
+    if (event.nativeEvent.isComposing) return
     const target = event.target as HTMLElement
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -194,11 +195,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
       setError('')
       if (draft) view.dispatch({ effects: drafting.of(false) })
       view.focus()
-    } else if (
-      event.key === 'Enter' &&
-      target instanceof HTMLInputElement &&
-      !event.nativeEvent.isComposing
-    ) {
+    } else if (event.key === 'Enter' && target instanceof HTMLInputElement) {
       event.preventDefault()
       // Enter on a name moves to its value; on a value it saves the table.
       if (target.dataset.part === 'name') focus(Number(target.dataset.row), 'value')

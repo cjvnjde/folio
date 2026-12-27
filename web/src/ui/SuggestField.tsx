@@ -61,7 +61,7 @@ export function SuggestField<T extends string | { id: string }>({
   function key(event: BaseUIEvent<KeyboardEvent>) {
     if (event.key !== 'Escape') return
     event.preventBaseUIHandler()
-    if (!shown) return
+    if (!shown || event.nativeEvent.isComposing) return
     event.preventDefault()
     event.stopPropagation()
     setOpen(false)

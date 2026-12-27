@@ -145,6 +145,14 @@ it('changes the name of a column', async () => {
   expect(document.activeElement).toBe(cell(0, 1))
 })
 
+it('leaves the keys of an input method alone in the name of a column', async () => {
+  const { cell, click, field, press, text } = open()
+  await click(cell(0, 0).querySelector('.file-table-name')!)
+  await press({ key: 'Enter', isComposing: true }, { key: 'Escape', isComposing: true })
+  expect(document.activeElement).toBe(field())
+  expect(text()).toBe(source)
+})
+
 it('keeps what is typed in its row while the assistant changes the table', async () => {
   const { cell, click, field, file, press, text, type } = open()
   const replace = (edit: (text: string) => string) => act(() => file.replace(edit))

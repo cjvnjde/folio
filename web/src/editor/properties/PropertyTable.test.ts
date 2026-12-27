@@ -15,9 +15,9 @@ async function type(input: HTMLInputElement, text: string) {
   input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
   await settled()
 }
-async function press(key: string) {
+async function press(key: string, isComposing = false) {
   document.activeElement!.dispatchEvent(
-    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+    new KeyboardEvent('keydown', { key, isComposing, bubbles: true, cancelable: true }),
   )
   await settled()
 }
@@ -169,6 +169,10 @@ describe('the properties of the other notes', () => {
     const note = '---\nstatus: open\n---\nBody'
     const { view, text } = await open(note)
     await type(part(0, 'value'), 'plan')
+    const offered = options()
+    // It belongs to an input method then.
+    await press('Escape', true)
+    expect([part(0, 'value').value, options()]).toEqual(['plan', offered])
     await press('Escape')
     expect(options()).toEqual([])
     expect(part(0, 'value').value).toBe('plan')
