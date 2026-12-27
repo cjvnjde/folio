@@ -69,15 +69,19 @@ it('only watches what the server has sent itself', async () => {
   vi.mocked(startRun).mockResolvedValue({ id: 'r', sent })
   const stream = { close: vi.fn() } as unknown as EventSource
   vi.mocked(runEvents).mockReturnValue(stream)
+  vi.mocked(claimChanges).mockResolvedValueOnce({ outcome: 'skipped', error: 'Page.md is gone.' })
   const begun = vi.fn()
+  const unmade = vi.fn()
   const { signal } = new AbortController()
-  const done = run({ requestId: 'r', text: '' } as Parameters<typeof run>[0], signal, { started: begun })
+  const request = { requestId: 'r', text: '' } as Parameters<typeof run>[0]
+  const done = run(request, signal, { started: begun, unmade })
   await vi.waitFor(() => expect(stream.onmessage).toBeTruthy())
   expect(begun).toHaveBeenCalledWith(sent)
   expect(runEvents).toHaveBeenCalledWith('r', true)
   stream.onmessage!({ data: JSON.stringify({ done: true, reply: 'Yes.' }) } as MessageEvent<string>)
   expect(await done).toBeUndefined()
   expect(vi.mocked(claimChanges).mock.lastCall!.slice(0, 2)).toEqual(['r', { watching: true }])
+  expect(unmade).toHaveBeenCalledWith('Page.md is gone.')
 })
 
 it('tells that the owner sees the end, but only when somebody is there', async () => {

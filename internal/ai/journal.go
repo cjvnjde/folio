@@ -370,11 +370,16 @@ func (s *Service) giveUp(id, request string, reason error) {
 	if q.inChat() {
 		q.ConversationID = cmp.Or(q.ConversationID, id)
 	}
+	s.tellLeft(q, reason.Error())
+}
+
+// tellLeft tells the owner what went wrong with a run that the last server left.
+func (s *Service) tellLeft(q RunRequest, problem string) {
 	job := &work{RunRequest: q}
 	if e, ok := s.docs.Lookup(q.DocumentID); ok {
 		job.in.Document = e.Path
 	}
-	s.workers.Go(func() { s.tell(context.Background(), &run{}, 1, s.answerNotice(job, RunEvent{Error: reason.Error()})) })
+	s.workers.Go(func() { s.tell(context.Background(), &run{}, 1, s.answerNotice(job, RunEvent{Error: problem})) })
 }
 
 func (s *Service) again(id string, body []byte) error {

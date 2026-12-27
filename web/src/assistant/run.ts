@@ -51,6 +51,8 @@ interface Watch {
   look?: (call: CanvasCall) => Promise<CanvasResult>
   /** The chat got too long, and its older messages have a summary now. */
   compacted?: (value: Compacted) => void
+  /** Why the server could not make the changes, when this page only watched. */
+  unmade?: (reason: string) => void
 }
 
 const pause = (ms: number, signal: AbortSignal) =>
@@ -91,13 +93,16 @@ export async function run(
   watch?.started?.(started.sent)
   if (!started.sent) return follow(prompt.requestId, signal, watch)
   // It waited, and this page was too late. The server makes its changes, too.
-  if (await follow(prompt.requestId, signal, watch, true)) await savedByServer(prompt.requestId, signal)
+  if (await follow(prompt.requestId, signal, watch, true)) {
+    const saved = await savedByServer(prompt.requestId, signal)
+    if (saved?.error) watch?.unmade?.(saved.error)
+  }
 }
 
 /** Waits until the server has saved the changes of a run. The answer is there in any case. */
 export async function savedByServer(id: string, signal: AbortSignal) {
   try {
-    await claimChanges(id, { watching: true }, signal)
+    return await claimChanges(id, { watching: true }, signal)
   } catch {
     if (signal.aborted) await stop(id, signal)
     signal.throwIfAborted()

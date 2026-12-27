@@ -348,6 +348,19 @@ describe('a run that is still going', () => {
     expect(book.get(doc.id).conversations[0].messages[1].text).toBe('Changes skipped. Nothing was applied.')
   })
 
+  it('says it too when the server had sent the message itself', async () => {
+    const { book, doc } = workspace()
+    await book.open(doc.id)
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    vi.mocked(run).mockImplementationOnce(async (_request, _signal, watch) => {
+      watch!.unmade!('Page.md is gone.')
+      return undefined
+    })
+    await book.send(doc.id)
+    expect(chatError(book.get(doc.id))).toBe('Page.md is gone.')
+    expect(book.get(doc.id).paused).toBe(true)
+  })
+
   it('stays in the chat when nobody can say what became of its changes', async () => {
     const { book, doc, editor } = workspace()
     await book.open(doc.id)
@@ -512,6 +525,23 @@ describe('a run that this page did not start', () => {
     await book.open(doc.id)
     await vi.waitFor(() => expect(book.get(doc.id).historyError).toBe('Offline.'))
     await vi.waitFor(() => expect(book.get(doc.id).pending).toBeUndefined())
+  })
+
+  it('says why the server could not make its changes, before the next message goes out', async () => {
+    const { book, doc } = workspace()
+    vi.mocked(getRuns).mockResolvedValueOnce([info])
+    vi.mocked(follow).mockResolvedValueOnce(capitalize)
+    vi.mocked(claimChanges).mockResolvedValueOnce({ outcome: 'skipped', error: 'Page.md is gone.' })
+    const queue = [{ id: 'next', conversationId: 'c', text: 'And this' }]
+    book.set(doc.id, { drafts: { ...book.get(doc.id).drafts, queue } })
+    await book.open(doc.id)
+    await vi.waitFor(() => expect(book.get(doc.id).pending).toBeUndefined())
+    expect(book.get(doc.id)).toMatchObject({
+      errors: { c: 'Page.md is gone.' },
+      paused: true,
+      drafts: { queue },
+    })
+    expect(run).not.toHaveBeenCalled()
   })
 
   it('shows why it failed, and goes on from there', async () => {

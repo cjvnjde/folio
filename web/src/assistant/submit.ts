@@ -178,6 +178,7 @@ async function ask(
       update: progress,
       look: (call) => lookAtCanvas(() => book.props.vault, book.props.dark, call),
       compacted: (value) => book.compacted(doc.id, request.conversationId, value),
+      unmade: (reason) => book.setError(doc.id, request.conversationId!, reason),
     },
   )
 }
@@ -372,7 +373,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     book.unqueue(id, ...(pending.joined ?? []))
     if (!result) {
       behind = true
-      return true
+      return !book.get(id).errors[discussion]
     }
 
     const changes = !!(result.edits?.length || result.actions?.length)
@@ -507,10 +508,14 @@ export async function adopt(
       update: reporter(book, id, pending),
       look: (call: CanvasCall) => lookAtCanvas(() => book.props.vault, book.props.dark, call),
     }
-    if (await follow(info.id, signal, watch, true)) await savedByServer(info.id, signal)
+    const saved = (await follow(info.id, signal, watch, true)) && (await savedByServer(info.id, signal))
     await book.props.vault.sync().catch(() => {})
     answered = true
-    return true
+    if (!saved?.error) return true
+    // The owner looks at it first, before the next message goes out.
+    book.setError(id, discussion, saved.error)
+    book.set(id, { paused: true })
+    return false
   } catch (error) {
     if (error === left) return false
     if (error instanceof RunError) book.failed(id, { ...info, error: error.message })

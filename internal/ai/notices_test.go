@@ -150,6 +150,21 @@ func TestTheOwnerHearsOfAQuestion(t *testing.T) {
 	}
 }
 
+// noticedAfterRestart are the notices of the next start of the server.
+func noticedAfterRestart(t *testing.T, s *Service, store *vault.Store) chan Notice {
+	t.Helper()
+	next, err := New(settingsFor(s.Config().Endpoint), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(next.Close)
+	sent := noticed(next)
+	if err := next.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	return sent
+}
+
 func TestTheOwnerHearsOfARunThatCannotGoOnAfterARestart(t *testing.T) {
 	for name, one := range map[string]struct {
 		before func(t *testing.T, s *Service, store *vault.Store)
@@ -170,19 +185,20 @@ func TestTheOwnerHearsOfARunThatCannotGoOnAfterARestart(t *testing.T) {
 			eventually(t, "it did not begin", func() bool { return len(asked()) == 1 })
 			s.Close()
 			one.before(t, s, store)
-			next, err := New(settingsFor(s.Config().Endpoint), store)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(next.Close)
-			sent := noticed(next)
-			if err := next.Resume(); err != nil {
-				t.Fatal(err)
-			}
-			if n := heard(t, sent); n.Title != "Main" || n.Path != "/n/main#chat-chat" || n.Text == "" || !strings.Contains(n.Text, one.text) {
+			if n := heard(t, noticedAfterRestart(t, s, store)); n.Title != "Main" || n.Path != "/n/main#chat-chat" || n.Text == "" || !strings.Contains(n.Text, one.text) {
 				t.Errorf("%+v", n)
 			}
 		})
+	}
+}
+
+func TestTheOwnerHearsOfChangesThatWereLeftAndDoNotFit(t *testing.T) {
+	s, store, mux := fixture(t, script(`trash {"id":"Other.md"}`))
+	runEvents(t, mux, snapshot("late", "one two"))
+	s.Close()
+	changedByOwner(t, store, vault.Operation{Kind: "edit", EntityID: "other", BaseText: new("not attached"), Text: "still needed"})
+	if n := heard(t, noticedAfterRestart(t, s, store)); n.Path != "/n/main#chat-late" || n.Text != "Changes skipped. Nothing was applied. Other.md changed at the same time." {
+		t.Errorf("%+v", n)
 	}
 }
 

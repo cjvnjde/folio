@@ -183,15 +183,22 @@ func (s *Service) settle(r *run, id string, followed bool) string {
 		case <-time.After(s.takeTimeout):
 		}
 	}
+	problem := s.saveRun(id)
+	s.close(r)
+	return problem
+}
+
+// saveRun saves the changes of a run, and returns what went wrong for the owner to read.
+func (s *Service) saveRun(id string) string {
 	saved, err := s.saveChanges(id)
 	if err != nil {
 		log.Printf("ai run: %v", err)
-		saved.Error = "The changes could not be saved."
-	} else if saved.Error != "" {
-		saved.Error = strings.TrimSpace(unmade[saved.Outcome] + " " + saved.Error)
+		return "The changes could not be saved."
 	}
-	s.close(r)
-	return saved.Error
+	if saved.Error == "" {
+		return ""
+	}
+	return strings.TrimSpace(unmade[saved.Outcome] + " " + saved.Error)
 }
 
 // close tells those who wait for it that the changes of a run are taken or saved.
@@ -230,12 +237,16 @@ func (s *Service) saveLeft() error {
 	rows.Close()
 	for _, id := range ids {
 		// Whatever is wrong with them must not keep Folio from starting.
-		saved, err := s.saveChanges(id)
-		if err != nil {
-			log.Printf("ai run: %v", err)
+		problem := s.saveRun(id)
+		if problem == "" {
+			continue
 		}
-		if err != nil || saved.Error != "" {
-			s.takeNext(nil, id) // The owner looks at it first.
+		log.Printf("ai run %s: %s", id, problem)
+		s.takeNext(nil, id) // The owner looks at it first.
+		var q RunRequest
+		// A comment has it in its answer.
+		if s.db.QueryRow(`SELECT document_id,conversation_id,prompt FROM ai_turns WHERE request_id=? AND conversation_id<>''`, id).Scan(&q.DocumentID, &q.ConversationID, &q.Prompt) == nil {
+			s.tellLeft(q, problem)
 		}
 	}
 	return nil
@@ -266,7 +277,7 @@ func (s *Service) claim(w http.ResponseWriter, req *http.Request) {
 	case q.By != "":
 		saved, err = s.take(req.Context(), id, q.By)
 	case q.Watching:
-		saved.Outcome, err = s.outcomeOf(id)
+		saved, err = s.savedOf(id)
 	default:
 		saved, err = s.saveChanges(id)
 	}
@@ -291,8 +302,7 @@ func (s *Service) take(ctx context.Context, id, by string) (ChangesSaved, error)
 	if n, err := res.RowsAffected(); err != nil || n == 1 {
 		return ChangesSaved{Taken: n == 1}, err
 	}
-	outcome, err := s.outcomeOf(id)
-	return ChangesSaved{Outcome: outcome}, err
+	return s.savedOf(id)
 }
 
 // drop gives up the changes of a run that nobody has taken or saved yet.
@@ -308,6 +318,17 @@ func (s *Service) drop(ctx context.Context, id string) error {
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome=?`, OutcomeSkipped, id, outcomePending)
 	return err
+}
+
+// savedOf is what became of the changes that somebody has made already.
+func (s *Service) savedOf(id string) (saved ChangesSaved, err error) {
+	s.mu.Lock()
+	if r := s.runs[id]; r != nil {
+		saved.Error = r.unmade
+	}
+	s.mu.Unlock()
+	saved.Outcome, err = s.outcomeOf(id)
+	return saved, err
 }
 
 func (s *Service) outcomeOf(id string) (outcome Outcome, err error) {
@@ -326,8 +347,7 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 	var data, taken string
 	err = s.db.QueryRow(`SELECT changes,taken FROM ai_unsaved WHERE request_id=?`, id).Scan(&data, &taken)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && taken != "" {
-		saved.Outcome, err = s.outcomeOf(id)
-		return saved, err
+		return s.savedOf(id)
 	}
 	if err != nil {
 		return saved, err
@@ -341,6 +361,11 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 	if failure != nil {
 		saved.Error = failure.Error()
 	}
+	s.mu.Lock()
+	if r := s.runs[id]; r != nil {
+		r.unmade = saved.Error
+	}
+	s.mu.Unlock()
 	if _, ok := errors.AsType[errUnwritable](failure); ok {
 		return saved, nil // They wait for the next start.
 	}

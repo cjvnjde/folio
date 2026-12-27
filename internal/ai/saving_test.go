@@ -152,6 +152,12 @@ func TestChangesThatDoNotFitAnyMore(t *testing.T) {
 	if outcomes(t, s, "late") != OutcomeSkipped {
 		t.Fatal("not in the history")
 	}
+	for name, claim := range map[string]ChangesClaim{"watching": {Watching: true}, "too late": {By: "phone"}, "in another note": {}} {
+		var other ChangesSaved
+		if decode(t, call(t, mux, "POST", "/api/ai/runs/late/changes", claim, 200), &other); other != saved {
+			t.Errorf("a page that is %s gets %+v", name, other)
+		}
+	}
 }
 
 func TestAnAnswerToACommentWithoutABrowser(t *testing.T) {

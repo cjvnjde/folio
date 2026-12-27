@@ -43,6 +43,8 @@ type run struct {
 	seen      int
 	settled   chan struct{}
 	isSettled bool
+	// Why the server could not make its changes, or not all of them.
+	unmade string
 	// The messages that it is made of, if they waited, and whether it is too late to let
 	// others wait for it.
 	joined []string
