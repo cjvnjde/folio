@@ -31,7 +31,7 @@ async function open(state: Partial<Vault> = {}, props: Partial<ComponentProps<ty
       panels={{} as Panels}
       source={false}
       toggleSource={() => {}}
-      resolved={false}
+      comments={false}
       touch={false}
       showHistory={() => {}}
       open={async () => true}
@@ -62,9 +62,9 @@ it.each([
   expect(calls).toEqual([call])
 })
 
-it.each([true, false])('has the comments only while they are all resolved: %o', async (resolved) => {
-  const item = await open({}, { resolved })
-  expect(!!item('Comments')).toBe(resolved)
+it.each([true, false])('has the comments only when the top bar does not: %o', async (comments) => {
+  const item = await open({}, { comments })
+  expect(!!item('Comments')).toBe(comments)
 })
 
 it('sends the latest changes before it downloads the archive', async () => {

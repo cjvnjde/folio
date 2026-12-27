@@ -93,7 +93,7 @@ export async function openPaper(
     abortSignal: signal,
   } as ConstructorParameters<typeof PDFViewer>[0])
   linkService.setViewer(viewer)
-  // The toolbar covers the place that the viewer scrolls things to.
+  // The header covers the place that the viewer scrolls things to.
   const clear = () => {
     container.scrollTop -= parseFloat(getComputedStyle(container).scrollPaddingTop) || 0
   }

@@ -15,11 +15,12 @@ import {
   Undo2,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { keys } from '../../ui/shortcuts'
 import { Choices } from '../diagrams/CanvasTools'
 import { picture, type Choice } from '../diagrams/diagramShapes'
 import { FullTools, ToolGroup } from '../parts/FullTools'
+import type { FullView } from '../parts/fullView'
 import { ShelfButton, Tool } from '../parts/ToolButtons'
 import { keyTarget } from './whiteboardKeys'
 import { inks, type Width } from './whiteboardInks'
@@ -111,16 +112,9 @@ function read(api: ExcalidrawImperativeAPI): Shown {
   }
 }
 
-/** Draws, and changes how things look, over a drawing that covers the page. */
-export function WhiteboardTools({
-  api,
-  page,
-  leave,
-}: {
-  api: ExcalidrawImperativeAPI
-  page: HTMLElement
-  leave: () => void
-}) {
+/** Draws, and changes how things look, in a drawing that covers the page. */
+export function WhiteboardTools({ api, view }: { api: ExcalidrawImperativeAPI; view: FullView }) {
+  const { element: page, leave } = view
   const [{ mode, style, picked, typing, lost }, setShown] = useState(() => read(api))
   const [shelf, setShelf] = useState<'color' | 'style'>()
   useEffect(() => {
@@ -140,7 +134,7 @@ export function WhiteboardTools({
       event.preventDefault()
       event.stopPropagation()
       if (shelf) setShelf(undefined)
-      else leave()
+      else void leave()
     }
     page.addEventListener('keydown', escape, { capture: true })
     return () => page.removeEventListener('keydown', escape, { capture: true })
@@ -169,112 +163,121 @@ export function WhiteboardTools({
       toggle={() => setShelf(shelf === name ? undefined : name)}
     />
   )
+  const separate = (tools: ReactNode, index: number) => (
+    <Fragment key={index}>
+      {index > 0 && <hr />}
+      {tools}
+    </Fragment>
+  )
+  const menus = (
+    <>
+      {menu('color', 'Color', <Swatch color={style.color} />)}
+      {menu(
+        'style',
+        'Style',
+        style.dashed ? line(2, '4 4.5') : widthChoices.find(({ value }) => value === style.width)!.face,
+      )}
+    </>
+  )
   return (
-    <FullTools
-      label="Canvas tools"
-      leave={leave}
-      shelf={
-        shelf === 'color' ? (
-          <div key="color" className="edit-shelf diagram-shelf">
-            <div role="group" aria-label="Color" className="diagram-choices">
-              {inks.map(({ name, line: color }) => (
-                <Tool
-                  key={color}
-                  name={name}
-                  icon={<Swatch color={color} />}
-                  pressed={style.color === color}
-                  act={() => set({ color })}
+    <>
+      <FullTools
+        label="Canvas tools"
+        page={view}
+        row={[
+          ...groups.map((group) =>
+            group.map(([value, name, key, Icon]) => (
+              <Tool
+                key={value}
+                name={name}
+                keys={key}
+                icon={<Icon />}
+                pressed={mode === value}
+                act={() => api.setActiveTool({ type: value })}
+              />
+            )),
+          ),
+          menus,
+        ].map(separate)}
+        shelf={
+          shelf === 'color' ? (
+            <div key="color" className="diagram-shelf">
+              <div role="group" aria-label="Color" className="diagram-choices">
+                {inks.map(({ name, line: color }) => (
+                  <Tool
+                    key={color}
+                    name={name}
+                    icon={<Swatch color={color} />}
+                    pressed={style.color === color}
+                    act={() => set({ color })}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : (
+            shelf && (
+              <div key="style" className="diagram-shelf">
+                <Choices
+                  label="Width"
+                  choices={widthChoices}
+                  chosen={style.width}
+                  pick={(width) => set({ width })}
                 />
-              ))}
-            </div>
-          </div>
-        ) : (
-          shelf && (
-            <div key="style" className="edit-shelf diagram-shelf">
-              <Choices
-                label="Width"
-                choices={widthChoices}
-                chosen={style.width}
-                pick={(width) => set({ width })}
-              />
-              <hr />
-              <Choices
-                label="Line"
-                choices={dashChoices}
-                chosen={style.dashed ? 'dashed' : 'solid'}
-                pick={(value) => set({ dashed: value === 'dashed' })}
-              />
-              <hr />
-              <Choices
-                label="Fill"
-                choices={fillChoices}
-                chosen={style.filled ? 'filled' : 'open'}
-                pick={(value) => set({ filled: value === 'filled' })}
-              />
-              <hr />
-              <Choices
-                label="Look"
-                choices={lookChoices}
-                chosen={style.sketch ? 'sketch' : 'clean'}
-                pick={(value) => set({ sketch: value === 'sketch' })}
-              />
-            </div>
+                <hr />
+                <Choices
+                  label="Line"
+                  choices={dashChoices}
+                  chosen={style.dashed ? 'dashed' : 'solid'}
+                  pick={(value) => set({ dashed: value === 'dashed' })}
+                />
+                <hr />
+                <Choices
+                  label="Fill"
+                  choices={fillChoices}
+                  chosen={style.filled ? 'filled' : 'open'}
+                  pick={(value) => set({ filled: value === 'filled' })}
+                />
+                <hr />
+                <Choices
+                  label="Look"
+                  choices={lookChoices}
+                  chosen={style.sketch ? 'sketch' : 'clean'}
+                  pick={(value) => set({ sketch: value === 'sketch' })}
+                />
+              </div>
+            )
           )
-        )
-      }
-      below={
-        lost && (
-          <button
-            type="button"
-            className="whiteboard-back"
-            onClick={() =>
-              api.setViewport({
-                target: api.getSceneElements(),
-                fit: 'scale-down',
-                animation: true,
-                // The bars at the top and bottom of the page.
-                offsets: { top: 120, right: 32, bottom: 96, left: 32 },
-              })
-            }
-          >
-            Back to the drawing
-          </button>
-        )
-      }
-    >
-      {groups.map((group, index) => (
-        <ToolGroup key={index}>
-          {group.map(([value, name, key, Icon]) => (
-            <Tool
-              key={value}
-              name={name}
-              keys={key}
-              icon={<Icon />}
-              pressed={mode === value}
-              act={() => api.setActiveTool({ type: value })}
-            />
-          ))}
+        }
+      >
+        <ToolGroup>
+          <Tool name="Undo" keys={keys('Mod-z')} icon={<Undo2 />} act={() => press(page, 'z', mod)} />
+          <Tool
+            name="Redo"
+            keys={keys('Mod-Shift-z')}
+            icon={<Redo2 />}
+            act={() => press(page, 'z', { ...mod, shiftKey: true })}
+          />
+          <Tool name="Delete" icon={<Trash2 />} disabled={!picked} act={() => press(page, 'Delete')} />
         </ToolGroup>
-      ))}
-      <ToolGroup>
-        {menu('color', 'Color', <Swatch color={style.color} />)}
-        {menu(
-          'style',
-          'Style',
-          style.dashed ? line(2, '4 4.5') : widthChoices.find(({ value }) => value === style.width)!.face,
-        )}
-      </ToolGroup>
-      <ToolGroup>
-        <Tool name="Undo" keys={keys('Mod-z')} icon={<Undo2 />} act={() => press(page, 'z', mod)} />
-        <Tool
-          name="Redo"
-          keys={keys('Mod-Shift-z')}
-          icon={<Redo2 />}
-          act={() => press(page, 'z', { ...mod, shiftKey: true })}
-        />
-        <Tool name="Delete" icon={<Trash2 />} disabled={!picked} act={() => press(page, 'Delete')} />
-      </ToolGroup>
-    </FullTools>
+      </FullTools>
+      {lost && (
+        <button
+          type="button"
+          className="whiteboard-back"
+          onClick={({ currentTarget }) =>
+            api.setViewport({
+              target: api.getSceneElements(),
+              fit: 'scale-down',
+              animation: true,
+              // The button itself is right below the tools.
+              offsets: { top: currentTarget.offsetTop, right: 32, bottom: 96, left: 32 },
+            })
+          }
+        >
+          Back to the drawing
+        </button>
+      )}
+    </>
   )
 }
 

@@ -103,13 +103,24 @@
 [data-theme='dark'] .whiteboard-swatch {
   filter: invert(93%) hue-rotate(180deg);
 }
+/* Below the header, and below the row that the tools have where the page is narrow. */
 .whiteboard-back {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--bar) + 8px);
+  left: 50%;
+  translate: -50%;
   height: var(--button-l);
   padding: 0 16px;
   border: 1px solid var(--line);
   border-radius: var(--corner-full);
   background: var(--raised);
   box-shadow: var(--shadow);
+}
+@container page (max-width: 860px) {
+  .whiteboard-back {
+    top: calc(var(--bar) + 54px);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .whiteboard-back {

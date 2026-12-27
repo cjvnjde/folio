@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { act, type ComponentProps } from 'react'
-import { expect, it, vi } from 'vitest'
-import type { Document, Thread } from '../api'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import type { Document, Entry, Thread } from '../api'
+import { EditorView } from '@codemirror/view'
+import { FullView } from '../editor/parts/fullView'
 import type { EditorRef } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
@@ -42,7 +44,7 @@ function bar(doc: Document, props: Partial<ComponentProps<typeof TopBar>> = {}, 
     />,
   )
   const buttons = [...host.querySelectorAll('button')]
-  return { buttons, names: buttons.map((button) => button.ariaLabel ?? button.textContent) }
+  return { host, buttons, names: buttons.map((button) => button.ariaLabel ?? button.textContent) }
 }
 
 const place = ['Work', 'Plan', 'Note actions']
@@ -94,4 +96,33 @@ it('gives the focus back to the note when its button for the sidebar goes', () =
   open({ small: true, touch: false })
   open({ small: false, touch: true })
   expect(focus).toHaveBeenCalledTimes(1)
+})
+
+it('names the file that covers the note, and has no tools of the note meanwhile', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  Element.prototype.getAnimations = () => []
+  const view = new EditorView({ parent: document.body })
+  const page = new FullView(view, 'map', 'Canvas')
+  onTestFinished(() => {
+    view.destroy()
+    page.element.remove()
+    vi.unstubAllGlobals()
+  })
+  const doc = note('open')
+  const map = { id: 'map', path: 'assets/Weekend map.excalidraw', kind: 'asset' } as Entry
+  const vault = { entries: [doc, map] } as unknown as Vault
+  const { host, names, buttons } = bar(doc, { vault, source: true })
+  expect(names).toEqual(place)
+  expect(host.querySelector('.file-over')!.textContent).toBe('Weekend map')
+  // The name of the note leads back to it.
+  await act(async () => buttons[1].click())
+  expect(page.element.classList.contains('is-leaving') || !page.element.isConnected).toBe(true)
+  expect(host.querySelector('.file-over')).toBeNull()
+  expect(host.querySelector('[aria-label="Comments (1)"]')).not.toBeNull()
 })

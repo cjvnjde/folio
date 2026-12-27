@@ -2,9 +2,11 @@ import type { ReactNode } from 'react'
 import { ChevronRight, CodeXml, MessageSquare, PanelLeft } from 'lucide-react'
 import type { Document, Entry } from '../api'
 import { InsertTools } from '../editor/insert/InsertTools'
+import { leaveOpenFile, setFullBar, useOpenFile } from '../editor/parts/fullView'
 import type { EditorRef } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { useKeys } from '../ui/commands'
+import { canvasPath } from '../vault/fileTypes'
 import { label } from '../vault/titles'
 import { PageMenu } from './PageMenu'
 import type { Panels } from './usePanels'
@@ -12,7 +14,8 @@ import type { Screen } from './useScreen'
 
 /**
  * The bar above the page: where it is in the vault, and what the note needs right now. All
- * other things to do with a page are in its menu.
+ * other things to do with a page are in its menu. A file that covers the note has its name
+ * after that of the note, and its own tools in place of those of the note.
  */
 export function TopBar({
   item,
@@ -59,11 +62,38 @@ export function TopBar({
   const { titled } = useKeys()
   const file = item?.deleted ? undefined : item
   const folders = file ? file.path.split('/').slice(0, -1) : []
+  const covering = useOpenFile()?.id
+  const over = covering && doc ? vault.entries.find(({ id }) => id === covering) : undefined
   const threads = (comments && doc?.threads) || []
   // As many as the panel lists.
   const waiting = threads.filter(({ status }) => status !== 'resolved').length + (comments ? unsent : 0)
   const showsComments = comments && panels.side === 'Comments'
-  const commentsHere = waiting > 0 || showsComments
+  const commentsHere = !over && (waiting > 0 || showsComments)
+  const ofNote = !!doc && !over
+  const name = file && (
+    <>
+      <button
+        className="file-title"
+        title={over ? 'Back to the note' : doc ? 'Edit title' : 'Reveal in tree'}
+        onClick={() => (over ? leaveOpenFile() : doc ? editTitle() : reveal(file.path))}
+      >
+        {label(file)}
+      </button>
+      <PageMenu
+        doc={doc}
+        vault={vault}
+        editor={editor}
+        panels={panels}
+        source={source}
+        toggleSource={toggleSource}
+        // The button for them is gone, but they can be read and opened again.
+        comments={!commentsHere && (threads.length > 0 || waiting > 0)}
+        touch={screen.touch}
+        showHistory={showHistory}
+        open={open}
+      />
+    </>
+  )
   return (
     <header className="topbar">
       {/* The tree of a small screen covers it, so nothing there has to move. */}
@@ -90,35 +120,24 @@ export function TopBar({
             <ChevronRight size={13} />
           </span>
         ))}
-        {file && (
+        {over ? (
           <>
-            <button
-              className="file-title"
-              title={doc ? 'Edit title' : 'Reveal in tree'}
-              onClick={() => (doc ? editTitle() : reveal(file.path))}
-            >
-              {label(file)}
-            </button>
-            <PageMenu
-              doc={doc}
-              vault={vault}
-              editor={editor}
-              panels={panels}
-              source={source}
-              toggleSource={toggleSource}
-              // The button for them is gone, but they can be read and opened again.
-              resolved={!commentsHere && threads.length > 0}
-              touch={screen.touch}
-              showHistory={showHistory}
-              open={open}
-            />
+            <span>
+              {name}
+              <ChevronRight size={13} />
+            </span>
+            <div className="file-over" title={label(over)}>
+              {label(over).replace(canvasPath, '')}
+            </div>
           </>
+        ) : (
+          name
         )}
       </div>
       {children}
       {/* "/" is an ordinary character in the Markdown. */}
-      {doc && source && <InsertTools editor={editor} />}
-      {doc && (source || commentsHere) && (
+      {ofNote && source && <InsertTools editor={editor} />}
+      {ofNote && (source || commentsHere) && (
         <div className="page-tools" role="group" aria-label="Note tools">
           {source && (
             <button
@@ -145,6 +164,7 @@ export function TopBar({
           )}
         </div>
       )}
+      <div className="full-bar" ref={setFullBar} />
     </header>
   )
 }

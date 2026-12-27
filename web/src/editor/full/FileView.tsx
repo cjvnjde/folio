@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { openSearchPanel } from '@codemirror/search'
-import { EditorSelection } from '@codemirror/state'
+import { EditorSelection, type EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { MessageCircle, Redo2, Search, Undo2 } from 'lucide-react'
 import type { Entry } from '../../api'
@@ -22,10 +22,10 @@ import { FullTools, ToolGroup } from '../parts/FullTools'
 import { Opening } from '../parts/Opening'
 import { render } from '../parts/reactWidget'
 import { Tool } from '../parts/ToolButtons'
-import { FileName } from './FileName'
 import { fullKind, type Shown } from './openFile'
 import { PdfView } from './PdfView'
 import { SelectionTools, usePicked } from './SelectionTools'
+import { searchElsewhere, TextSearch } from './TextSearch'
 import { useNote } from './useNote'
 import './full.css'
 
@@ -62,8 +62,7 @@ function TableView({ page, entry }: Props) {
   }
   return (
     <>
-      <FullTools label="Table tools" leave={() => void page.leave()}>
-        <FileName entry={entry} />
+      <FullTools label="Table tools" page={page}>
         <ToolGroup>
           <History
             canUndo={canUndo}
@@ -106,6 +105,15 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
   const [text, setText] = useState<OpenText>()
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
+  // The text while someone looks for words in it.
+  const [searched, setSearched] = useState<EditorState>()
+  const input = useRef<HTMLInputElement>(null)
+  function find(view: EditorView) {
+    openSearchPanel(view)
+    // It is there already when the search is open.
+    input.current?.select()
+    return true
+  }
   function changed({ state }: EditorView) {
     setCanUndo(undoDepth(state) > 0)
     setCanRedo(redoDepth(state) > 0)
@@ -114,7 +122,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
     setText(text)
     changed(text.view)
     page.edit = async (change) => text.change(change)
-    page.find = () => void openSearchPanel(text.view)
+    page.find = () => void find(text.view)
     page.show = ({ words }) => showWords(text.view, words)
     page.focus = () => text.view.focus()
     page.close = (gone) => telling(text.close(gone), onError)
@@ -131,8 +139,11 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
   const picked = usePicked(page, area, read, asks)
   return (
     <>
-      <FullTools label="Text tools" leave={() => void page.leave()}>
-        <FileName entry={entry} />
+      <FullTools
+        label="Text tools"
+        page={page}
+        search={text && searched && <TextSearch view={text.view} state={searched} input={input} />}
+      >
         <ToolGroup>
           <History
             canUndo={canUndo}
@@ -144,7 +155,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
             name="Find in file"
             keys={shown('find')}
             icon={<Search />}
-            act={() => text && openSearchPanel(text.view)}
+            act={() => text && find(text.view)}
           />
         </ToolGroup>
       </FullTools>
@@ -158,6 +169,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
           onError={onError}
           onOpen={open}
           onChange={changed}
+          finder={{ open: find, panel: searchElsewhere(setSearched) }}
         />
       </div>
       {picked && asks && (
@@ -205,9 +217,7 @@ function HtmlView({ page, entry, shown }: Props & { shown?: Shown }) {
   }, [name])
   return (
     <>
-      <FullTools label="Page tools" leave={() => void page.leave()}>
-        <FileName entry={entry} />
-      </FullTools>
+      <FullTools label="Page tools" page={page} />
       <div className="full-file full-html" ref={host} />
       {missing && <Opening {...missing} />}
     </>

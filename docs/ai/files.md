@@ -19,7 +19,7 @@ Rest the mouse on the file in the note, or tap it, and choose **Expand PDF**. Fo
 | [Text or code](../write/text-files.md#text-and-code) | Write and search |
 | [Web page](../write/interactive-html.md) | Use it with more room |
 
-<kbd>Escape</kbd> or **Back to the note** closes it. Changes save by themselves. If the chat covers the file, choose **Open chat in right panel**.
+The tools for the file are at the top, next to its name. <kbd>Escape</kbd> or **Back to the note** closes it. Changes save by themselves. If the chat covers the file, choose **Open chat in right panel**.
 
 ## Ask about it
 

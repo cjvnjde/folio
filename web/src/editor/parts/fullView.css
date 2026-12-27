@@ -14,21 +14,6 @@ div.full-view:focus-visible,
 .full-view .full-pages:focus-visible {
   outline: none;
 }
-.full-top {
-  position: absolute;
-  z-index: 5;
-  top: calc(var(--bar) + 8px);
-  left: 8px;
-  right: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-}
-.full-top > * {
-  pointer-events: auto;
-}
 /* In place of a file that is not there yet. The pages of a PDF have this class too. */
 .full-view > .loading,
 .full-file .loading {
@@ -41,51 +26,159 @@ div.full-view:focus-visible,
   height: auto;
   pointer-events: none;
 }
-/* The toolbar of an open diagram, which is a tooltip of the editor. */
+/* The tools are in the header of the page (see TopBar.tsx). */
+.full-bar {
+  display: contents;
+}
 .full-tools {
-  max-width: 100%;
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+  color: var(--fg);
+  user-select: none;
+}
+.full-bar,
+.full-tools {
+  gap: inherit;
+}
+.topbar .full-group > hr {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  border: 0;
+  background: var(--line);
+}
+.topbar .full-group > .edit-menu {
+  width: auto;
+  padding: 0 7px;
+  gap: 3px;
+  border-radius: var(--corner-full);
+}
+.topbar .full-group > .edit-menu > svg:last-child {
+  width: 13px;
+  height: 13px;
+}
+.full-row,
+.full-search {
+  position: relative;
+}
+/* What a button opens below them. */
+.full-shelf {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: calc(100cqw - 16px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
   border: 1px solid var(--line);
   border-radius: var(--corner-l);
   background: var(--raised);
   box-shadow: var(--shadow);
   color: var(--fg);
-  overflow: hidden;
-  user-select: none;
 }
-/* A wider part that opens below it, such as a search, leaves the buttons where they are. */
-.full-tools .edit-row {
-  width: fit-content;
+.full-search > .full-shelf {
   max-width: 100%;
-  margin-inline: auto;
 }
-.full-group {
+.full-shelf > .diagram-shelf {
+  padding: 0;
+}
+.full-shelf .diagram-choices > button {
+  padding: 0 3px;
+  overflow: hidden;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .full-shelf .diagram-choices > button {
+    height: var(--button-touch);
+  }
+}
+
+/* A search takes the place of all tools but the way back. */
+.full-tools:has(> .full-search) {
+  flex: 1 1 270px;
+  max-width: 460px;
+  min-width: 0;
+}
+.full-search {
+  flex: 1;
+  min-width: 0;
+}
+.topbar .full-search > .full-group {
+  padding-left: 12px;
+}
+.full-search > .full-group > svg {
+  flex: none;
+  margin-right: 2px;
+  color: var(--muted);
+}
+.full-tools .full-search input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: var(--tool-size);
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+}
+.full-tools .full-search input:focus-visible {
+  outline: none;
+}
+.full-search [role='status'] {
+  flex: none;
+  color: var(--muted);
+  padding: 0 4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.full-replace {
   display: flex;
   align-items: center;
+  gap: 2px;
 }
-.full-group + .full-group::before {
-  content: '';
-  width: 1px;
-  height: 18px;
-  margin: 0 5px;
-  background: var(--line);
+.full-replace button {
+  height: var(--tool-size);
+  padding: 0 10px;
+  white-space: nowrap;
 }
-@media (max-width: 660px) {
-  .full-tools .edit-row {
+
+/* The header can be wider than the page, and then spans the panels beside it. The row does not. */
+@container bar (max-width: 860px) {
+  .full-row {
+    position: absolute;
+    top: calc(50% + var(--group-size) / 2 + 6px);
+    left: var(--over-left, 0px);
+    right: var(--over-right, 0px);
+    width: fit-content;
+    max-width: calc(100% - var(--over-left, 0px) - var(--over-right, 0px) - 16px);
+    margin-inline: auto;
+  }
+  .full-row > .full-group {
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .full-tools .edit-row > * {
+  .full-row > .full-group > * {
     flex: none;
   }
-  /* The way back stays in view. */
-  .full-group:last-child {
-    position: sticky;
-    right: -5px;
-    padding-right: 5px;
-    background: var(--raised);
+}
+/* Two fingers zoom there, and turn the pages. */
+@container bar (max-width: 480px) {
+  .topbar .full-spare,
+  .topbar:has(.full-search) > :is(.icon, .crumbs) {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* The way back is there from the start, before the file is. */
+  .full-tools > :not(:last-child) {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+  .full-shelf {
+    animation: folio-pop var(--smooth) var(--ease);
+  }
   .full-view {
     animation: folio-fade var(--smooth) var(--ease);
   }

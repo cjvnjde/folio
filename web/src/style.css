@@ -662,6 +662,7 @@ dialog::backdrop {
   --bar-space: 52px;
 }
 .topbar {
+  container: bar / inline-size;
   position: absolute;
   inset: 0 0 auto;
   z-index: 5;
@@ -730,7 +731,7 @@ dialog::backdrop {
     background: color-mix(in srgb, var(--surface) 90%, var(--fg));
   }
 }
-.topbar :is(.insert-tools, .page-tools, .crumbs:not(:empty)) {
+.topbar :is(.insert-tools, .page-tools, .full-group, .crumbs:not(:empty)) {
   display: flex;
   align-items: center;
   padding: 2px;
@@ -751,7 +752,7 @@ dialog::backdrop {
     animation: folio-fade var(--smooth) var(--ease);
   }
 }
-.topbar :is(.insert-tools, .page-tools) button,
+.topbar :is(.insert-tools, .page-tools, .full-group) button,
 .topbar > button {
   color: var(--fg);
   width: var(--tool-size);
@@ -821,6 +822,42 @@ dialog::backdrop {
 .crumbs .file-title {
   color: var(--fg);
   font-weight: 500;
+}
+/* A file that is open over the note comes after it. */
+.crumbs .file-over {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  height: var(--tool-size);
+  line-height: var(--tool-size);
+  padding: 0 12px 0 7px;
+  color: var(--fg);
+  font-weight: 500;
+}
+.crumbs:has(> .file-over) .file-title {
+  padding-right: 2px;
+  color: inherit;
+  font-weight: inherit;
+}
+.crumbs:has(> .file-over) .icon {
+  width: 24px;
+}
+/* Its own name is the last to get shorter. */
+.crumbs:has(> .file-over) > span {
+  flex-shrink: 20;
+}
+/* The folders are the first to go. */
+@container bar (max-width: 640px) {
+  .crumbs:has(> .file-over) > span:not(:has(> .file-title)) {
+    display: none;
+  }
+}
+@container bar (max-width: 1060px) {
+  .topbar:has(.full-row) .crumbs > span:not(:has(> .file-title)) {
+    display: none;
+  }
 }
 .crumbs .icon {
   display: grid;
@@ -1294,8 +1331,10 @@ input[role='switch']:checked::before {
   }
   /* The top bar spans the panels that float below it. */
   .topbar {
-    left: calc(var(--outline-open) * (-1 * var(--outline-width) - 12px));
-    right: calc(var(--review-open) * (-1 * var(--review-width) - 16px));
+    --over-left: calc(var(--outline-open) * (var(--outline-width) + 12px));
+    --over-right: calc(var(--review-open) * (var(--review-width) + 16px));
+    left: calc(-1 * var(--over-left));
+    right: calc(-1 * var(--over-right));
   }
   /* Its fade stays over the page. */
   .topbar::before {
@@ -1627,14 +1666,14 @@ input[role='switch']:checked::before {
 /* The tools for Markdown leave no room to spare. A phone still needs larger buttons. */
 @container page (max-width: 350px) {
   .topbar:where(:has(> .insert-tools)) {
-    --tool-size: min(28px, 9cqi);
+    --tool-size: min(28px, 9.2cqi);
     gap: 2px;
     padding-inline: 2px;
   }
 }
 @media (max-width: 480px) {
   .topbar {
-    --tool-size: min(var(--button-touch), 12cqi);
+    --tool-size: min(var(--button-touch), 12.4cqi);
   }
 }
 @container page (max-width: 310px) {
@@ -1802,8 +1841,7 @@ input[role='switch']:checked::before {
   display: none;
 }
 /* There is nothing to insert into while something else covers the note. */
-.page:has(.history-preview) .document-area,
-.page:has(.history-preview, .full-view) .insert-tools {
+.page:has(.history-preview) :is(.document-area, .insert-tools, .full-tools) {
   visibility: hidden;
   pointer-events: none;
 }

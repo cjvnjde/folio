@@ -65,7 +65,7 @@ export function PageMenu({
   panels,
   source,
   toggleSource,
-  resolved,
+  comments,
   touch,
   showHistory,
   open,
@@ -78,8 +78,8 @@ export function PageMenu({
   // The note shows its Markdown.
   source: boolean
   toggleSource: () => void
-  // Its comments are all resolved, so the top bar has no button for them.
-  resolved: boolean
+  // It has comments, and the top bar has no button for them.
+  comments: boolean
   touch: boolean
   showHistory: () => void
   open: (id: string) => Promise<boolean>
@@ -128,7 +128,7 @@ export function PageMenu({
             <Toggle Icon={ListTree} label="Contents" on={panels.outline} set={panels.showOutline} />
             {side('Backlinks', Link2)}
             {side('History', History)}
-            {resolved && side('Comments', MessageSquare)}
+            {comments && side('Comments', MessageSquare)}
             <Toggle
               Icon={CodeXml}
               label="Source"

@@ -20,9 +20,7 @@ export function coverNote(note: EditorView, id: string, label: string, look: str
     element,
     <>
       <Opening />
-      <div className="is-late">
-        <FullTools label="File tools" leave={() => void page.leave()} />
-      </div>
+      <FullTools label="File tools" page={page} />
     </>,
   )
   page.focus()

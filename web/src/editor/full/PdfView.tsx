@@ -1,16 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { undo } from '@codemirror/commands'
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronLeft,
-  ChevronRight,
-  MessageCircle,
-  Quote,
-  Search,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, MessageCircle, Quote, Search, ZoomIn, ZoomOut } from 'lucide-react'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { useContent } from '../../sync/useContent'
@@ -19,13 +9,12 @@ import { forInputMethod } from '../../ui/inputMethod'
 import { largestPdf } from '../../vault/fileTypes'
 import type { FilePlace, FullView } from '../parts/fullView'
 import { tooLarge } from '../parts/blockTools'
-import { FullTools, ToolGroup } from '../parts/FullTools'
+import { FileSearch, FullTools, ToolGroup } from '../parts/FullTools'
 import { Opening } from '../parts/Opening'
 import { Tool } from '../parts/ToolButtons'
 import { historyCommand } from '../tables/tableGrid'
 import { openPaper, type Matches, type Paper, type PickedQuote } from './paper'
 import { addQuote, quotesFrom } from './paperQuotes'
-import { FileName } from './FileName'
 import { SelectionTools, usePicked } from './SelectionTools'
 import { useNote, useNoteText } from './useNote'
 
@@ -147,53 +136,40 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
       {(problem || !paper) && <Opening problem={problem} />}
       <FullTools
         label="PDF tools"
-        leave={() => void page.leave()}
-        shelf={
+        page={page}
+        search={
           query !== undefined && (
-            <div className="edit-shelf full-search" role="search">
-              <input
-                ref={input}
-                autoFocus
-                aria-label="Find in PDF"
-                placeholder="Find in PDF…"
-                value={query}
-                onChange={({ target: { value } }) => {
-                  setQuery(value)
-                  paper?.find(value)
-                }}
-                onKeyDown={(event) => {
-                  if (forInputMethod(event)) return
-                  if (event.key === 'Enter') paper?.find(query, event.shiftKey ? 'previous' : 'next')
-                  else if (event.key === 'Escape') endSearch()
-                  else return
-                  event.preventDefault()
-                  event.stopPropagation()
-                }}
-              />
-              <span role="status">
-                {query && (matches.total ? `${matches.current} / ${matches.total}` : 'No matches')}
-              </span>
-              <Tool
-                name="Previous match"
-                icon={<ArrowUp />}
-                disabled={!matches.total}
-                act={() => paper?.find(query, 'previous')}
-              />
-              <Tool
-                name="Next match"
-                icon={<ArrowDown />}
-                disabled={!matches.total}
-                act={() => paper?.find(query, 'next')}
-              />
-            </div>
+            <FileSearch
+              label="Find in PDF"
+              input={input}
+              query={query}
+              change={(query) => {
+                setQuery(query)
+                paper?.find(query)
+              }}
+              press={(event) => {
+                if (forInputMethod(event)) return
+                const { key, target } = event
+                if (key === 'Escape') endSearch()
+                else if (key === 'Enter' && target instanceof HTMLInputElement)
+                  paper?.find(query, event.shiftKey ? 'previous' : 'next')
+                else return
+                event.preventDefault()
+                event.stopPropagation()
+              }}
+              {...matches}
+              previous={() => paper?.find(query, 'previous')}
+              next={() => paper?.find(query, 'next')}
+              close={endSearch}
+            />
           )
         }
       >
-        <FileName entry={entry} />
         {pages > 1 && (
           <ToolGroup>
             <Tool
               name="Previous page"
+              className="full-spare"
               icon={<ChevronLeft />}
               disabled={current === 1}
               act={() => paper?.turn(-1)}
@@ -203,6 +179,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
             </span>
             <Tool
               name="Next page"
+              className="full-spare"
               icon={<ChevronRight />}
               disabled={current === pages}
               act={() => paper?.turn(1)}
@@ -210,15 +187,9 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
           </ToolGroup>
         )}
         <ToolGroup>
-          <Tool name="Zoom out" icon={<ZoomOut />} act={() => paper?.zoom(1 / 1.2)} />
-          <Tool name="Zoom in" icon={<ZoomIn />} act={() => paper?.zoom(1.2)} />
-          <Tool
-            name="Find in PDF"
-            keys={shown('find')}
-            icon={<Search />}
-            pressed={query !== undefined}
-            act={query === undefined ? find : endSearch}
-          />
+          <Tool name="Zoom out" className="full-spare" icon={<ZoomOut />} act={() => paper?.zoom(1 / 1.2)} />
+          <Tool name="Zoom in" className="full-spare" icon={<ZoomIn />} act={() => paper?.zoom(1.2)} />
+          <Tool name="Find in PDF" keys={shown('find')} icon={<Search />} act={find} />
         </ToolGroup>
       </FullTools>
       {picked && (

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { EditorSelection, type EditorState, type Text } from '@codemirror/state'
 import { EditorView, type Panel } from '@codemirror/view'
@@ -28,20 +28,14 @@ export function findMatches(query: SearchQuery, doc: Text) {
   return matches
 }
 
-function Find({ view, state, label }: { view: EditorView; state: EditorState; label: string }) {
-  const input = useRef<HTMLInputElement>(null)
-  const [expanded, expand] = useState(false)
+/** What an editor finds, and how to look for other words. `input` is the field for them. */
+export function useFind(view: EditorView, state: EditorState, input: RefObject<HTMLInputElement | null>) {
   const query = getSearchQuery(state)
   const { from, to } = state.selection.main
   const { doc } = state
   const matches = useMemo(() => findMatches(query, doc), [query, doc])
   const total = matches?.length ?? 0
   const current = matches ? matches.findIndex((match) => match.from === from && match.to === to) + 1 : 0
-  useLayoutEffect(() => {
-    input.current!.setAttribute('main-field', 'true')
-    input.current!.focus()
-    input.current!.select()
-  }, [])
 
   function search(search: string) {
     const next = findQuery(search, query.replace)
@@ -56,21 +50,31 @@ function Find({ view, state, label }: { view: EditorView; state: EditorState; la
       })
     } else view.dispatch({ effects })
   }
+  const replaceWith = (text: string) =>
+    view.dispatch({ effects: setSearchQuery.of(findQuery(query.search, text)) })
+  function press(event: KeyboardEvent) {
+    if (forInputMethod(event)) return
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+      event.preventDefault()
+      if (!total) return
+      if (event.target === input.current) (event.shiftKey ? findPrevious : findNext)(view)
+      else replaceNext(view)
+    } else if (panelKeys(view, event.nativeEvent)) event.preventDefault()
+  }
+  return { query, matches, total, current, search, replaceWith, press }
+}
+
+function Find({ view, state, label }: { view: EditorView; state: EditorState; label: string }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [expanded, expand] = useState(false)
+  const { query, matches, total, current, search, replaceWith, press } = useFind(view, state, input)
+  useLayoutEffect(() => {
+    input.current!.setAttribute('main-field', 'true')
+    input.current!.focus()
+    input.current!.select()
+  }, [])
   return (
-    <div
-      className="folio-find"
-      role="search"
-      aria-label={label}
-      onKeyDown={(event) => {
-        if (forInputMethod(event)) return
-        if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-          event.preventDefault()
-          if (!total) return
-          if (event.target === input.current) (event.shiftKey ? findPrevious : findNext)(view)
-          else replaceNext(view)
-        } else if (panelKeys(view, event.nativeEvent)) event.preventDefault()
-      }}
-    >
+    <div className="folio-find" role="search" aria-label={label} onKeyDown={press}>
       <div className="find-row">
         <Search size={16} />
         <input
@@ -109,11 +113,7 @@ function Find({ view, state, label }: { view: EditorView; state: EditorState; la
             aria-label="Replace with"
             placeholder="Replace with…"
             value={query.replace}
-            onChange={(e) =>
-              view.dispatch({
-                effects: setSearchQuery.of(findQuery(query.search, e.target.value)),
-              })
-            }
+            onChange={(e) => replaceWith(e.target.value)}
           />
         </div>
       )}

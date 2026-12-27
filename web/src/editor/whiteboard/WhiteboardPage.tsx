@@ -101,7 +101,7 @@ function WhiteboardPage({ board, page }: { board: Board; page: FullView }) {
         }}
         onScrollChange={follow}
       />
-      {api && <WhiteboardTools api={api} page={element} leave={() => void page.leave()} />}
+      {api && <WhiteboardTools api={api} view={page} />}
     </>
   )
 }

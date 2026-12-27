@@ -30,6 +30,18 @@ const watch = (watcher: () => void) => {
 /** The file that covers the page of the note, and what the owner looks at in it. */
 export const openFileNow = () => current?.file
 export const useOpenFile = () => useSyncExternalStore(watch, openFileNow)
+/** Goes back from it to the note. */
+export const leaveOpenFile = () => void current?.leave()
+
+let bar: HTMLElement | null = null
+/** Says where the header of the page has room for the tools of a file. */
+export function setFullBar(place: HTMLElement | null) {
+  bar = place
+  tell()
+}
+/** Where the tools of a file go, until it is left. */
+export const useFullBar = (page: FullView) =>
+  useSyncExternalStore(watch, () => (current === page ? bar : null))
 
 /** What covers the page of a note. It has the keyboard meanwhile, and the note is out of reach. */
 export const coverOf = (note: EditorView) => (current?.note === note ? current : undefined)
@@ -124,21 +136,28 @@ export class FullView {
   /** Goes back to the note. Tells whether that worked. */
   leave = async () => {
     if (!this.isOpen) return false
-    const { element, note } = this
+    const { note } = this
     this.isOpen = false
-    element.inert = true
+    this.freeze(true)
     try {
       await this.close?.()
     } catch {
       // The changes are nowhere else.
-      element.inert = false
+      this.freeze(false)
       this.isOpen = true
       return false
     }
+    // The next file has the same place in the header.
+    if (bar) bar.inert = false
     note.dom.inert = false
     this.forget()
     void this.fade()
     return true
+  }
+
+  private freeze(inert: boolean) {
+    this.element.inert = inert
+    if (bar) bar.inert = inert
   }
 
   private async fade() {

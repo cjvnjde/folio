@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } 
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState, Prec, Transaction, type Annotation } from '@codemirror/state'
-import { drawSelection, EditorView, lineNumbers } from '@codemirror/view'
+import { drawSelection, EditorView, lineNumbers, type Command, type PanelConstructor } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
@@ -12,7 +12,7 @@ import type { OpenedAsset, Vault } from '../../sync/types'
 import { basename } from '../../vault/paths'
 import { buffer, BufferText, changesBetween, exact } from '../text/buffer'
 import { languageOf } from './codeText'
-import { baseKeys, findCommands, lineCommands } from '../parts/commandKeys'
+import { baseKeys, commandKeys, findCommands, lineCommands } from '../parts/commandKeys'
 import { findPanel } from '../parts/FindPanel'
 import { Opening } from '../parts/Opening'
 import { loadedVim } from '../typing/vim'
@@ -35,6 +35,8 @@ interface Props {
   onError: (message: string) => void
   onOpen?: (text: OpenText) => void
   onChange?: (view: EditorView) => void
+  /** A search that is not in the editor itself, but around it. */
+  finder?: { open: Command; panel: PanelConstructor }
 }
 
 const theme = new Compartment()
@@ -52,7 +54,17 @@ const forName = (name: string, language: Language) => [
 ]
 
 /** The text of a file, to read and change it. It looks like a note does in Source. */
-export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onOpen, onChange }: Props) {
+export function FileText({
+  entry,
+  openAsset,
+  dark,
+  vimMode,
+  onSave,
+  onError,
+  onOpen,
+  onChange,
+  finder,
+}: Props) {
   const { id, path } = entry
   const name = basename(path)
   const host = useRef<HTMLDivElement>(null)
@@ -80,7 +92,8 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
           theme.of(EditorView.darkTheme.of(dark)),
           byName.of(forName(name, language)),
           syntaxHighlighting(classHighlighter),
-          search({ top: true, literal: true, createPanel: findPanel('Find in file') }),
+          search({ top: true, literal: true, createPanel: finder?.panel ?? findPanel('Find in file') }),
+          finder ? commandKeys({ find: finder.open }) : [],
           findCommands,
           lineCommands,
           baseKeys([indentWithTab], searchKeymap, defaultKeymap, historyKeymap),

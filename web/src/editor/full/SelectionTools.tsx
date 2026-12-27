@@ -83,7 +83,7 @@ export function SelectionTools({
 }) {
   const bounds = page.element.getBoundingClientRect()
   const top = rect.top - bounds.top
-  const floor = parseFloat(page.element.style.getPropertyValue('--bar')) + 60
+  const floor = parseFloat(page.element.style.getPropertyValue('--bar')) + 8
   // A touch screen has its own menu beside the words.
   const docked = useTouch()
   return (

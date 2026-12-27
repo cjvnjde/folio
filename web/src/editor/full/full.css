@@ -1,27 +1,10 @@
 /* The files that cover the page of their note (see parts/fullView.css). */
-.full-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 260px;
-  padding: 0 8px 0 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .full-page {
   min-width: 48px;
   text-align: center;
   white-space: nowrap;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-}
-@media (max-width: 660px) {
-  .full-name {
-    display: none;
-  }
-  .full-name + .full-group::before {
-    display: none;
-  }
 }
 
 /* Words that are selected. It looks like the toolbar of a passage in the note. */
@@ -65,17 +48,11 @@
   }
 }
 
-/* Text, tables and web pages start below the toolbar. */
+/* Text, tables and web pages start below the header. */
 .full-view.is-file {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   padding-top: calc(var(--bar) + 8px);
-}
-.full-view.is-file > .full-top {
-  position: static;
-  flex: none;
-  margin-inline: 8px;
 }
 .full-file {
   position: relative;
@@ -88,6 +65,10 @@
   flex: 1;
   /* The chat floats over the end of it. */
   --bottom-space: inherit;
+}
+/* Its search is in the header. */
+.full-file .cm-panels-top:has(> .find-elsewhere:only-child) {
+  display: none;
 }
 .full-file > .file-table {
   flex: 0 1 auto;
@@ -111,7 +92,7 @@
   resize: none;
 }
 
-/* The pages of a PDF go on behind the toolbar and the chat. */
+/* The pages of a PDF go on behind the header and the chat. */
 .full-paper {
   position: absolute;
   inset: 0;
@@ -121,7 +102,7 @@
   inset: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scroll-padding-top: calc(var(--bar) + 60px);
+  scroll-padding-top: calc(var(--bar) + 10px);
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
   touch-action: pan-x pan-y;
@@ -129,7 +110,7 @@
 .full-pages > div {
   width: max-content;
   min-width: 100%;
-  padding: calc(var(--bar) + 60px) 12px calc(var(--bottom-space, 0px) + 12px);
+  padding: calc(var(--bar) + 10px) 12px calc(var(--bottom-space, 0px) + 12px);
 }
 /* What the viewer of PDF.js needs of its own styles, which bring along a whole app. */
 .full-pages .page {
@@ -274,36 +255,4 @@
 }
 ::highlight(folio-sought) {
   background-color: rgb(255 140 0 / 0.42);
-}
-
-.full-search {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  padding: 4px 0 0;
-}
-.full-search input {
-  flex: 1;
-  min-width: 0;
-  width: 200px;
-  height: 34px;
-  padding: 0 8px;
-  border: 0;
-  background: transparent;
-}
-.full-search input:focus-visible {
-  outline: none;
-}
-.full-search span {
-  color: var(--muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.full-search button {
-  width: 34px;
-  height: 34px;
-}
-.full-search svg {
-  width: 17px;
-  height: 17px;
 }
