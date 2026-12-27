@@ -9,7 +9,7 @@ import { leaveEquation, missing } from '../equations/equation'
 import { setOpen } from '../folding/folds'
 import { insertFootnote } from '../marks/footnoteBox'
 import { formatSelection } from '../typing/format'
-import { insertionPoint, putBlock } from '../text/newBlock'
+import { addBlock, putBlock } from '../text/newBlock'
 import { insertChart } from '../charts/newChart'
 import { editDiagram } from '../diagrams/openDiagram'
 import { editView } from '../render/openView'
@@ -38,7 +38,7 @@ const details = '<details><summary>'
 
 // A new block starts open, with the caret in its title.
 function insertDetails(view: EditorView) {
-  putBlock(view, insertionPoint(view.state), details + '</summary>\n\n\n\n</details>', details.length)
+  addBlock(view, details + '</summary>\n\n\n\n</details>', details.length)
   const line = view.state.selection.main.head - details.length
   view.dispatch({ effects: setOpen.of({ line, open: true }) })
 }
@@ -48,7 +48,7 @@ function insertCallout(view: EditorView, type: CalloutType) {
   const { state } = view
   const mark = `> [!${type.toUpperCase()}]`,
     text = mark + '\n> '
-  putBlock(view, insertionPoint(state), text, (state.facet(formatting) ? mark : text).length)
+  addBlock(view, text, (state.facet(formatting) ? mark : text).length)
 }
 
 // The selected words as LaTeX, without the backslashes that Live Preview hides.
@@ -88,8 +88,7 @@ function insertEquation(view: EditorView) {
     to = node.to
     formula = ''
   }
-  if (hiddenAt(state, to, 'to') || hiddenAt(state, to, 'from'))
-    return putBlock(view, insertionPoint(state), `$${missing}$`, missing)
+  if (hiddenAt(state, to, 'to') || hiddenAt(state, to, 'from')) return addBlock(view, `$${missing}$`, missing)
   const from = formula ? main.from : to
   // A dollar sign or a digit right beside it would change what `$` means.
   const before = /[$\\]/.test(state.sliceDoc(Math.max(0, from - 1), from)) ? ' ' : '',
@@ -135,7 +134,7 @@ export function insertBlock(
   // These open for editing in Live Preview, without their Markdown.
   const isDiagram = kind === 'flowchart' || kind === 'sequence'
   const opens = (kind === 'view' || isDiagram) && !!view.state.facet(formatting)
-  const start = putBlock(view, insertionPoint(view.state), text, opens ? undefined : select)
+  const start = addBlock(view, text, opens ? undefined : select)
   const span = { from: start, to: start + text.length }
   if (opens && kind === 'view') editView(view, span)
   else if (opens) editDiagram(view, span, { isNew: true })

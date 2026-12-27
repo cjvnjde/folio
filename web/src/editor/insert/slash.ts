@@ -6,7 +6,7 @@ import {
 } from '@codemirror/autocomplete'
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
-import type { EditorState } from '@codemirror/state'
+import { Transaction, type EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { label } from '../../vault/titles'
 import type { Entry } from '../../api'
@@ -22,6 +22,7 @@ import {
   type CalloutType,
 } from '../marks/callouts'
 import { currentBlock, formatSelection, type TextBlock } from '../typing/format'
+import { bareLine } from '../text/newBlock'
 import { formatting } from '../text/presentation'
 import type { Span } from '../text/textChanges'
 
@@ -36,6 +37,9 @@ interface Command extends Block<Action> {
 const text = new Set<Action>(textBlocks.map((block) => block.action))
 // These go into the line's own text.
 const inline = new Set<Action>(['equation', 'footnote', 'inlineCode'])
+// These ask for something first. What the last three add can also stay in a callout.
+const asking = new Set<Action>(['image', 'generate', 'linked', 'pictures', 'voice', 'file'])
+const staying = new Set<Action>(['pictures', 'voice', 'file'])
 
 const texts = textBlocks.map((block): Command => ({ ...block, section: 'Text' }))
 const inserts = insertCommands.map((block): Command => ({ ...block, section: 'Insert' }))
@@ -119,11 +123,9 @@ export function slashCommands(
   function apply(action: Action) {
     return (view: EditorView, completion: Completion, from: number, to: number) => {
       const { state } = view
-      const line = state.doc.lineAt(from)
-      const rest = state.sliceDoc(line.from, from) + state.sliceDoc(to, line.to)
+      const removal = state.update({ changes: { from, to }, selection: { anchor: from } })
+      const next = removal.state
       if (text.has(action)) {
-        const removal = state.update({ changes: { from, to }, selection: { anchor: from } })
-        const next = removal.state
         const kind = action as TextBlock
         // An item in a quote is both.
         const quoted = kind === 'quote' && /^[ \t]*>/.test(next.doc.lineAt(from).text)
@@ -140,14 +142,15 @@ export function slashCommands(
         })
         return
       }
-      // A block replaces a line that only held its list or quote marker.
-      const bare =
-        !inline.has(action) &&
-        /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]?\][ \t]*)?|>[ \t]*|#{1,6}[ \t]*)?$/.test(rest)
+      const asks = asking.has(action)
+      let bare = asks ? bareLine(next) : null
+      if (staying.has(action) && bare && bare.from < next.doc.lineAt(from).from) bare = null
+      const changes = removal.changes.compose(next.changes(bare ?? []))
       view.dispatch({
-        changes: bare ? { from: line.from, to: line.to } : { from, to },
-        selection: { anchor: bare ? line.from : from },
-        annotations: pickedCompletion.of(completion),
+        changes,
+        selection: { anchor: changes.mapPos(from) },
+        // The block and the command that made it are one step to undo.
+        annotations: [pickedCompletion.of(completion), Transaction.addToHistory.of(asks)],
         userEvent: 'input.complete',
       })
       insert(view, action as BlockKind)

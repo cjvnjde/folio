@@ -1,7 +1,7 @@
 import type { EditorView } from '@codemirror/view'
 import { errorMessage } from '../../lib/errors'
 import { relative } from '../../vault/paths'
-import { insertionPoint, putBlock } from '../text/newBlock'
+import { addBlock } from '../text/newBlock'
 import type { EditorProps } from '../types'
 import { openCanvas } from './whiteboard'
 
@@ -17,7 +17,7 @@ export async function insertCanvas(
   try {
     const entry = await onUpload(emptyCanvas('Canvas.excalidraw'))
     if (!view.dom.isConnected) return
-    putBlock(view, insertionPoint(view.state), `![Canvas](${relative(doc.path, entry.path)})`)
+    addBlock(view, `![Canvas](${relative(doc.path, entry.path)})`)
     await openCanvas(view, entry.id, { openAsset, onError })
   } catch (error) {
     onError(errorMessage(error))

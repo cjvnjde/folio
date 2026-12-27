@@ -12,6 +12,7 @@ import type { Tree } from '@lezer/common'
 import { bodyStart } from '../../markdown/properties'
 import { keepsBlanks } from '../../vault/noteFolders'
 import { fillTemplate, headerChanges, type Values } from '../../vault/templates'
+import { insertionPoint, isBare } from '../text/newBlock'
 import { treeTo } from '../text/syntax'
 import type { Span } from '../text/textChanges'
 import type { EditorProps } from '../types'
@@ -177,7 +178,6 @@ export function emptyPageSlot(host: HTMLElement) {
 
 // One line of text goes where the caret is. Blocks get lines of their own.
 const startsBlock = /^(?:(?:#{1,6}|[-+*]|\d+[.)]|>)[ \t]|---|\$\$|```|~~~|\||<|!\[)/
-const marker = /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]?\][ \t]*)?|>[ \t]*|#{1,6}[ \t]*)?$/
 
 // Fills an empty page with a template, or adds it to a note in place of `typed`,
 // such as the command that chose it. The first blank is selected.
@@ -222,8 +222,15 @@ export function templateEdit(
       changes.push({ ...typed, insert: before + written })
     } else {
       const filled = (n: number) => n > 0 && n <= doc.lines && /\S/.test(doc.line(n).text)
-      const after = filled(line.number + 1) ? '\n' : ''
-      if (marker.test(left)) {
+      const end = insertionPoint(state, typed.from)
+      const after = filled(doc.lineAt(end).number + 1) ? '\n' : ''
+      if (end > line.to) {
+        // The rest of a callout stays together above it.
+        const gone = isBare(left) ? { from: line.from - 1, to: line.to } : typed
+        at = end - (gone.to - gone.from)
+        before = '\n\n'
+        changes.push(gone, { from: end, insert: before + written + after })
+      } else if (isBare(left)) {
         at = line.from
         before = filled(line.number - 1) ? '\n' : ''
         changes.push({ from: line.from, to: line.to, insert: before + written + after })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { calloutMark, calloutStyle } from './callouts'
+import { calloutMark } from '../../markdown/callouts'
+import { calloutStyle } from './callouts'
 
 describe('callouts', () => {
   it('styles known kinds in any case, synonyms alike and the rest as notes', () => {

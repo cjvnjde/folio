@@ -1,10 +1,12 @@
 import { CompletionContext, type Completion } from '@codemirror/autocomplete'
+import { history, undo } from '@codemirror/commands'
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { Decoration, type EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../api'
 import { formatting } from '../text/presentation'
 import { markdownSupport } from '../../markdown/grammar'
+import { insertBlock } from './insert'
 import { rank, slashCommands } from './slash'
 
 const live = formatting.of({
@@ -18,7 +20,7 @@ function state(text: string, formatted = true) {
   return EditorState.create({
     doc: text.replace('|', ''),
     selection: { anchor: text.indexOf('|') },
-    extensions: [markdownSupport, formatted ? live : []],
+    extensions: [markdownSupport, history(), formatted ? live : []],
   })
 }
 
@@ -28,8 +30,8 @@ function commands(text: string, formatted = true) {
   return source(new CompletionContext(current, current.selection.main.head, false))
 }
 
-// Picks a command by name and returns the document with the caret as "|".
-function pick(text: string, label: string, insert: Parameters<typeof slashCommands>[0] = () => {}) {
+// Picks a command by name.
+function choose(text: string, label: string, insert: Parameters<typeof slashCommands>[0]) {
   let current = state(text)
   const result = slashCommands(insert)(new CompletionContext(current, current.selection.main.head, false))!
   const option = result.options.find((option) => option.label === label)!
@@ -40,6 +42,7 @@ function pick(text: string, label: string, insert: Parameters<typeof slashComman
     dispatch(spec: TransactionSpec) {
       current = current.update(spec).state
     },
+    focus() {},
   } as unknown as EditorView
   ;(option.apply as (view: EditorView, completion: Completion, from: number, to: number) => void)(
     view,
@@ -47,9 +50,17 @@ function pick(text: string, label: string, insert: Parameters<typeof slashComman
     result.from,
     result.to ?? current.selection.main.head,
   )
-  const head = current.selection.main.head
-  return current.doc.sliceString(0, head) + '|' + current.doc.sliceString(head)
+  return current
 }
+
+// The document with the caret as "|".
+function shown({ doc, selection }: EditorState) {
+  const { head } = selection.main
+  return doc.sliceString(0, head) + '|' + doc.sliceString(head)
+}
+
+const pick = (text: string, label: string, insert: Parameters<typeof slashCommands>[0] = () => {}) =>
+  shown(choose(text, label, insert))
 
 describe('slash commands', () => {
   it('ranks name prefixes above aliases and scattered letters', () => {
@@ -99,12 +110,26 @@ describe('slash commands', () => {
     expect(pick('## Old /text|', 'Text')).toBe('Old |')
   })
 
-  it('puts inline equations and code into the line, and blocks in place of a bare marker', () => {
+  it('puts a block in place of a bare marker, as one step to undo', () => {
+    for (const text of ['- a\n- |\n- b', '> > |', 'Some| text']) {
+      let chosen = choose(text.replace('|', ' /div|'), 'Divider', (view) => insertBlock(view, 'divider'))
+      expect(chosen.sliceDoc()).toMatch(/^(?:- a\n\n---\n\n\n- b|---\n\n|Some {2}text\n\n---\n\n)$/)
+      undo({ state: chosen, dispatch: (tr) => (chosen = tr.state) })
+      expect(shown(chosen)).toBe(text.replace('|', ' |'))
+    }
+  })
+  it('keeps the place of a file, a recording or a picture that is still to come', () => {
+    expect(pick('- a\n- /attach|', 'Attach files…')).toBe('- a\n|')
+    expect(pick('> [!TIP]\n> a\n> /attach|\n> b', 'Attach files…')).toBe('> [!TIP]\n> a\n> |\n> b')
+    expect(pick('> [!TIP]\n> a\n> /link|\n> b', 'Image or video from link')).toBe('> [!TIP]\n> a|\n> b')
+  })
+
+  it('puts inline equations and code into the line', () => {
     const inserted: string[] = []
     const insert = (_: EditorView, kind: string) => void inserted.push(kind)
     expect(pick('- /equ|', 'Equation', insert)).toBe('- |')
     expect(pick('So /code|', 'Inline code', insert)).toBe('So |')
-    expect(pick('- /equ|', 'Equation block', insert)).toBe('|')
+    pick('- /equ|', 'Equation block', insert)
     expect(inserted).toEqual(['equation', 'inlineCode', 'math'])
     const found = commands('/equation|')!.options.map((option) => option.label)
     expect(found.slice(0, 2)).toEqual(['Equation', 'Equation block'])

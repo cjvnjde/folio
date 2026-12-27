@@ -27,6 +27,12 @@ describe('a new block', () => {
     expect(insert('- one\n  ```\n  a‸\n  b\n  ```')).toBe('- one\n  ```\n  a\n  b\n  ```\n\n---\n\n‸')
     expect(insert('> ```\n> a‸\n> b\n> ```')).toBe('> ```\n> a\n> b\n> ```\n\n---\n\n‸')
   })
+  it('goes below all of a callout, and takes the place of an empty line in it', () => {
+    expect(insert('> [!TIP]\n> on‸e\n> two\n\nend')).toBe('> [!TIP]\n> one\n> two\n\n---\n‸\n\nend')
+    expect(insert('> [!TIP]\n> - a\n> - ‸\n> - b')).toBe('> [!TIP]\n> - a\n> - b\n\n---\n\n‸')
+    expect(insert('> [!TIP]\n> ```\n> a‸\n> ```\n> b')).toBe('> [!TIP]\n> ```\n> a\n> ```\n> b\n\n---\n\n‸')
+    expect(insert('> one\n> ‸\n> two')).toBe('> one\n\n---\n\n‸\n> two')
+  })
   it('starts in the title of a callout, or in its text where the Markdown shows', () => {
     expect(insert('one‸', 'callout')).toBe('one\n\n> [!NOTE]‸\n> \n\n')
     expect(insert('‸\n\ntwo', 'error')).toBe('> [!ERROR]‸\n> \n\n\ntwo')

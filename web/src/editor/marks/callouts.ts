@@ -1,5 +1,6 @@
 import type { EditorState, Text, TransactionSpec } from '@codemirror/state'
 import { isolateHistory } from '@codemirror/commands'
+import { calloutMark, calloutStart } from '../../markdown/callouts'
 import { enclosing } from '../../markdown/nodes'
 import type { IconName } from '../parts/icons'
 import { treeTo } from '../text/syntax'
@@ -22,9 +23,6 @@ const synonyms: [Look, RegExp][] = [
   ['warning', /^(?:warning|attention)$/i],
   ['caution', /^(?:caution|danger|error|fail|failure|missing|bug)$/i],
 ]
-
-// The marker that turns a quote into a callout, at the start of its text.
-export const calloutMark = /^\[!([\w-]+)\][ \t]*/
 
 export function calloutStyle(name: string): { kind: Look; icon: IconName } {
   const kind = synonyms.find(([, names]) => names.test(name))?.[0] ?? 'note'
@@ -54,13 +52,12 @@ export interface Callout extends Span {
 
 /** Reads a quote as a callout. */
 export function readCallout(doc: Text, { from, to }: Span): Callout | null {
-  const line = doc.lineAt(from)
-  const text = line.text.slice(from - line.from)
-  const start = /^>[ \t]{0,4}(?=\[)/.exec(text)?.[0].length
-  const found = start && calloutMark.exec(text.slice(start))
-  if (!found) return null
-  const mark = { from: from + start, to: from + start + found[0].trimEnd().length }
-  return { from, to, name: found[1], mark, title: { from: mark.from + found[0].length, to: line.to } }
+  const start = calloutStart(doc, from)
+  if (start === null) return null
+  const end = doc.lineAt(from).to
+  const [written, name] = calloutMark.exec(doc.sliceString(start, end))!
+  const mark = { from: start, to: start + written.trimEnd().length }
+  return { from, to, name, mark, title: { from: start + written.length, to: end } }
 }
 
 /** The callout that holds a position, unless that is in another quote inside of it. */

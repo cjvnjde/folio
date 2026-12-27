@@ -42,6 +42,13 @@ function editor(state: EditorState) {
 }
 
 describe('adding a template', () => {
+  it('does not cut a callout in two', () => {
+    expect(add('> [!TIP]\n> a\n> /t\n> b\n\nend', '# Title').sliceDoc()).toBe(
+      '> [!TIP]\n> a\n> b\n\n# Title\n\nend',
+    )
+    expect(add('> [!TIP]\n> a /t\n> b', '# Title').sliceDoc()).toBe('> [!TIP]\n> a \n> b\n\n# Title')
+  })
+
   const template = '---\ntags: [trip]\n---\n\nTo **{{Where?}}** on {{date}}\n\n- {{Idea}}\n'
 
   it('fills an empty page', () => {

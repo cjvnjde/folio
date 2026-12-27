@@ -2,7 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import sample from './chart.md?raw'
-import { insertionPoint, putBlock } from '../text/newBlock'
+import { addBlock, putBlock } from '../text/newBlock'
 import { blockAt, editView } from '../render/openView'
 import { formatting } from '../text/presentation'
 import { treeTo } from '../text/syntax'
@@ -18,8 +18,7 @@ export function tableAt(state: EditorState, from: number) {
   if (node.name === 'Table' && node.from === from) return node
 }
 
-function add(view: EditorView, pos: number, text: string) {
-  const start = putBlock(view, pos, text)
+function open(view: EditorView, start: number, text: string) {
   const chart = { from: start + text.indexOf('```'), to: start + text.length }
   if (view.state.facet(formatting)) editView(view, chart)
   return start
@@ -32,12 +31,13 @@ export function chartTable(view: EditorView, from: number) {
   if (!table) return
   const next = table.nextSibling
   if (next && blockAt(state.doc, next)?.kind === 'chart') editView(view, next)
-  else add(view, table.to, block)
+  else open(view, putBlock(view, table.to, block), block)
 }
 
 /** Adds a chart at the caret, with a table to begin with if the note has none. */
 export function insertChart(view: EditorView) {
   const { state } = view
   const hasTable = treeTo(state, state.doc.length).topNode.getChild('Table')
-  return add(view, insertionPoint(state), hasTable ? block : sample.trim())
+  const text = hasTable ? block : sample.trim()
+  return open(view, addBlock(view, text), text)
 }

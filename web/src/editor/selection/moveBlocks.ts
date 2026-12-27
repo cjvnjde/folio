@@ -1,9 +1,9 @@
 import { isolateHistory } from '@codemirror/commands'
 import { countColumn, type EditorState, type Text, type TransactionSpec } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
+import { isCallout } from '../../markdown/callouts'
 import { mediaLine } from '../../markdown/grammar'
 import { enclosing } from '../../markdown/nodes'
-import { readCallout } from '../marks/callouts'
 import { interrupts } from '../typing/edges'
 import { sectionTags, setOpen, shownSections, type Shown } from '../folding/folds'
 import { firstNumber, itemMarker, renumber, sibling } from '../typing/listIndent'
@@ -123,8 +123,6 @@ function areItems(page: Page, rows: Rows) {
   }
   return true
 }
-
-const isCallout = (doc: Text, box: SyntaxNode) => box.name === 'Blockquote' && !!readCallout(doc, box)
 
 // What a line in these boxes starts with.
 function prefixOf(doc: Text, boxes: readonly SyntaxNode[]) {
