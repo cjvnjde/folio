@@ -98,6 +98,15 @@ it('asks as well when the original keys belong to another command by now', async
   expect(page.keys('Sidebar')).toEqual(['F6'])
 })
 
+it('finds the pressed keys of a command also when Shift changes what they type', async () => {
+  const page = open()
+  const field = page.host.querySelector('input')!
+  act(() => field.focus())
+  expect(await page.press('&', { ctrlKey: true, shiftKey: true, keyCode: 55 })).toBe(true)
+  expect(field.value).toBe('Ctrl+Shift+7')
+  expect(page.keys('Numbered list')).toEqual(['Ctrl+Shift+7'])
+})
+
 it('finds commands by name or by their keys, typed or pressed', async () => {
   const page = open()
   const rows = () => [...page.host.querySelectorAll('.shortcut-row > span')].map((name) => name.textContent)

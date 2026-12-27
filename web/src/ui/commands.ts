@@ -123,6 +123,10 @@ setShortcuts({})
 export const commandsFor = (event: KeyPress, mac = onMac) =>
   pressed(event, mac).flatMap((combo) => byKeys.get(combo) ?? [])
 
+/** The name of the pressed keys that a command has, such as "Mod-Shift-7". */
+export const comboFor = (event: KeyPress, mac = onMac) =>
+  pressed(event, mac).find((combo) => byKeys.has(combo))
+
 function watch(watcher: () => void) {
   watchers.add(watcher)
   return () => void watchers.delete(watcher)

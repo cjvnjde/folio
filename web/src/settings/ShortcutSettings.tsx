@@ -3,8 +3,8 @@ import { Collapsible } from '@base-ui/react/collapsible'
 import { RotateCcw, Search } from 'lucide-react'
 import {
   assign,
+  comboFor,
   commands,
-  commandsFor,
   groups,
   holders,
   isChanged,
@@ -12,7 +12,7 @@ import {
   type CommandId,
   type Shortcuts,
 } from '../ui/commands'
-import { keys, pressed } from '../ui/shortcuts'
+import { keys } from '../ui/shortcuts'
 import { matches, readKeys } from './pressedKeys'
 import './shortcut-settings.css'
 
@@ -76,9 +76,10 @@ export function ShortcutSettings({
           onChange={(event) => setTyped(event.target.value)}
           // The keys of a command find it.
           onKeyDown={(event) => {
-            if (!commandsFor(event.nativeEvent).length) return
+            const combo = comboFor(event.nativeEvent)
+            if (!combo) return
             event.preventDefault()
-            setTyped(keys(pressed(event.nativeEvent)[0]))
+            setTyped(keys(combo))
           }}
         />
       </label>
