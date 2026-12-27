@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { readStoredJSON, store } from '../lib/storage'
+import { setShortcuts } from '../ui/commands'
 import { change, parsePreferences, withSettings, type Preferences } from './preferences'
 
 /**
@@ -26,5 +27,7 @@ export function usePreferences(storageKey: string, aiConfigured: boolean) {
     window.addEventListener('storage', follow)
     return () => window.removeEventListener('storage', follow)
   }, [key, read])
+  const { shortcuts } = prefs
+  useLayoutEffect(() => setShortcuts(shortcuts), [shortcuts])
   return [prefs, update] as const
 }

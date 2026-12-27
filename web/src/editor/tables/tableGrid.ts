@@ -1,6 +1,7 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
 import type { Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { commandsFor } from '../../ui/commands'
 import { iconButton } from '../parts/blockTools'
 import { cellEditor, clicked, type CellEditor } from './cellEditor'
 import { primeTable } from '../render/compile'
@@ -436,8 +437,8 @@ export class TableGrid {
         this.select(place, null)
         this.travel(command)
       } else {
-        // The app's shortcuts for the note need the text in it.
-        if ((event.metaKey || event.ctrlKey) && /^[es]$/i.test(key)) this.select(place)
+        // These commands of the app need the text in the note.
+        if (commandsFor(event).some((id) => id === 'source' || id === 'save')) this.select(place)
         return false
       }
     }

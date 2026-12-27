@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { runScopeHandlers } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import { boxEnd } from '../preview/blockCaret'
-import { openEditor } from '../testing/testMount'
+import { openEditor, pressKey } from '../testing/testMount'
 import { apply, backspace, editorState, show, type } from '../testing/testState'
 import { goAfter, isAfter } from './afterBlock'
 import { betweenBlocks } from './edges'
@@ -26,7 +25,7 @@ async function enter(marked: string, after = false) {
   await editor.do(() =>
     view.dispatch({ selection: { anchor: from, head: to }, effects: after ? goAfter.of(from) : [] }),
   )
-  await editor.do(() => runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor'))
+  await editor.do(() => pressKey(view, 'Enter'))
   const text = show(view.state)
   await editor.close()
   return text

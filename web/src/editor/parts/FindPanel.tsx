@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { EditorSelection, type EditorState, type Text } from '@codemirror/state'
-import { EditorView, runScopeHandlers, type Panel } from '@codemirror/view'
+import { EditorView, type Panel } from '@codemirror/view'
 import {
   closeSearchPanel,
   findNext,
@@ -12,6 +12,7 @@ import {
   SearchQuery,
   setSearchQuery,
 } from '@codemirror/search'
+import { panelKeys } from './commandKeys'
 import { render, unmount } from './reactWidget'
 
 // Finds the words as they are typed. Otherwise "\n" in a search would mean a line
@@ -66,7 +67,7 @@ function Find({ view, state, label }: { view: EditorView; state: EditorState; la
           if (!total) return
           if (event.target === input.current) (event.shiftKey ? findPrevious : findNext)(view)
           else replaceNext(view)
-        } else if (runScopeHandlers(view, event.nativeEvent, 'search-panel')) event.preventDefault()
+        } else if (panelKeys(view, event.nativeEvent)) event.preventDefault()
       }}
     >
       <div className="find-row">

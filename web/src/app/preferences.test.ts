@@ -19,6 +19,7 @@ const defaults = {
   invisibles: false,
   spelling: true,
   spellingLanguages: undefined,
+  shortcuts: {},
   ai: { enabled: true },
 }
 
@@ -46,6 +47,7 @@ it('keeps everything that was chosen, except for the open side panel', () => {
     invisibles: true,
     spelling: false,
     spellingLanguages: ['en-gb', '5f0c'],
+    shortcuts: { chat: ['Mod-Shift-c'], rename: [] },
     ai: { enabled: false },
   }
   expect(parsePreferences(chosen, true)).toEqual({ ...chosen, side: null })
@@ -70,6 +72,7 @@ it('ignores values that cannot be right', () => {
     outlineWidth: {},
     reviewWidth: 'x',
     spellingLanguages: 'en',
+    shortcuts: { chat: 'Mod-d', search: [1], unknown: ['Mod-d'] },
     ai: null,
   }
   expect(parsePreferences(damaged, true)).toEqual(defaults)

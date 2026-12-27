@@ -79,7 +79,7 @@ export function ModelGroup({ use, choices, change, endpoint, catalog, row, more,
                 </button>
               </div>
               {more && (
-                <Collapsible.Panel className="model-more">
+                <Collapsible.Panel className="settings-fold model-more">
                   <div>{more(id)}</div>
                 </Collapsible.Panel>
               )}

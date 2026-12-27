@@ -48,6 +48,7 @@ const values: SettingsValues = {
   revealMarkup: false,
   invisibles: false,
   spelling: true,
+  shortcuts: {},
   ai: { enabled: true },
 }
 
@@ -91,7 +92,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getPersonal).mockResolvedValue(personal)
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: small && query === '(max-width: 760px)',
+    matches: small && ['(max-width: 760px)', '(pointer: coarse)'].includes(query),
     addEventListener() {},
     removeEventListener() {},
   }))
@@ -102,6 +103,7 @@ it('shows one area beside the list of all', async () => {
   expect([...page.querySelectorAll('nav button')].map((b) => b.textContent)).toEqual([
     'Appearance',
     'Editor',
+    'Shortcuts',
     'AI',
     'About',
   ])
@@ -166,7 +168,7 @@ it('says what works without asking, and can bring the questions back', async () 
   expect(part.textContent).toContain('It asks before it changes something in Tracker.')
 })
 
-it('goes from page to page on a phone, and back with Escape', async () => {
+it('goes from page to page on a phone, which has no keys, and back with Escape', async () => {
   small = true
   const { props } = await open()
   expect([...page.querySelectorAll('nav small')].map((state) => state.textContent)).toEqual([

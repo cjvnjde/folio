@@ -39,7 +39,7 @@ When empty, offer **New note**, **New folder** and **Open file**. With an existi
 - Give every file a stable authenticated URL such as `/n/{name}-{code}#heading`. The code alone identifies the file and is derived from its ID. The name follows the filename, and an address with an outdated name still opens the file. `/n/{id}` works too. Copying a URL never grants access. Breadcrumbs reflect the current filesystem path. The filename can be renamed in the header and is independent of the first H1. Never inject a duplicate title into Markdown.
 - The outline follows headings and jumps to the corresponding line. It marks the section being read: the caret's section while the caret is on screen, otherwise the section in the middle of the page. Backlinks show the referring path and a short excerpt. Clicking a backlink focuses its source.
 
-Suggested keyboard map, using Cmd on macOS and Ctrl elsewhere. Provide visible menu alternatives and avoid trapping browser shortcuts outside the editor.
+Default keyboard map, using Cmd on macOS and Ctrl elsewhere. The owner can change the keys of commands, but not those for typing, for each browser. Provide visible menu alternatives and avoid trapping browser shortcuts outside the editor.
 
 | Action | Shortcut |
 | --- | --- |

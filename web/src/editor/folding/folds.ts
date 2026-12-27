@@ -25,6 +25,7 @@ import {
 import { readStoredJSON, store } from '../../lib/storage'
 import type { EditorProps } from '../types'
 import { iconButton, relabel } from '../parts/blockTools'
+import { commandKeys } from '../parts/commandKeys'
 import { barSpace } from '../parts/pageSize'
 import { formatting } from '../text/presentation'
 import { redraw } from '../text/reveal'
@@ -691,10 +692,9 @@ export function folding(props: () => EditorProps): Extension {
             return (head === main.head || head === view.state.doc.length) && writeBelow(view)
           },
         },
-        { key: 'Ctrl-Shift-[', mac: 'Cmd-Alt-[', run: toggleAt(false) },
-        { key: 'Ctrl-Shift-]', mac: 'Cmd-Alt-]', run: toggleAt(true) },
       ]),
     ),
+    commandKeys({ fold: toggleAt(false), unfold: toggleAt(true) }),
     EditorView.domEventHandlers({
       mousedown(event, view) {
         if (event.button !== 0 || event.shiftKey || event.target !== view.contentDOM) return false

@@ -4,7 +4,7 @@ import type { Document, Entry } from '../api'
 import { InsertTools } from '../editor/insert/InsertTools'
 import type { EditorRef } from '../editor/types'
 import type { Vault } from '../sync/types'
-import { keys } from '../ui/shortcuts'
+import { useKeys } from '../ui/commands'
 import { label } from '../vault/titles'
 import { PageMenu } from './PageMenu'
 import type { Panels } from './usePanels'
@@ -56,6 +56,7 @@ export function TopBar({
   // What goes on elsewhere, before the tools.
   children?: ReactNode
 }) {
+  const { titled } = useKeys()
   const file = item?.deleted ? undefined : item
   const folders = file ? file.path.split('/').slice(0, -1) : []
   const threads = (comments && doc?.threads) || []
@@ -69,7 +70,7 @@ export function TopBar({
       {(screen.small || !panels.tree) && (
         <button
           className="icon"
-          title={`Open sidebar (${keys('Mod-.')})`}
+          title={titled('Open sidebar', 'sidebar')}
           aria-label="Open sidebar"
           aria-expanded={panels.tree}
           onClick={() => {
@@ -124,7 +125,7 @@ export function TopBar({
               className="icon"
               aria-pressed
               aria-label="Switch to Live Preview"
-              title={`Switch to Live Preview (${keys('Mod-e')})`}
+              title={titled('Switch to Live Preview', 'source')}
               onClick={toggleSource}
             >
               <CodeXml />

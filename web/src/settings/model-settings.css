@@ -89,14 +89,6 @@
 .settings .model-role .select:not(.model-level, :has(~ .model-level)) {
   flex-basis: 362px;
 }
-.model-more {
-  height: var(--collapsible-panel-height);
-  overflow: hidden;
-}
-.model-more:is([data-starting-style], [data-ending-style]) {
-  height: 0;
-  opacity: 0;
-}
 .model-more > div {
   display: grid;
   gap: 8px;
@@ -179,28 +171,6 @@
   gap: 4px;
   margin-bottom: 5px;
 }
-.model-search label {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--corner-m);
-  color: var(--muted);
-}
-.model-search label:focus-within {
-  border-color: var(--muted);
-}
-.model-search label input {
-  flex: 1;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: var(--fg);
-}
 .model-picker [role='listbox'] {
   flex: 1;
   min-height: 0;
@@ -276,11 +246,6 @@
   }
   .model-open > svg {
     transition: rotate var(--smooth) var(--ease);
-  }
-  .model-more {
-    transition:
-      height var(--smooth) var(--ease),
-      opacity var(--smooth) var(--ease);
   }
   .model-save {
     transition:

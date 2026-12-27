@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
-import { keys } from '../../ui/shortcuts'
+import { useKeys } from '../../ui/commands'
 import { largestPdf } from '../../vault/fileTypes'
 import type { FilePlace, FullView } from '../parts/fullView'
 import { tooLarge } from '../parts/blockTools'
@@ -88,6 +88,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
     if (paper) paper.mark(quotesFrom(page.note.state, id, around))
   }, [paper, page, id, text, around])
 
+  const { titled } = useKeys()
   const added = useRef(0)
   function quote(words: PickedQuote) {
     paper!.choose(words)
@@ -209,7 +210,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
           <Tool name="Zoom out" icon={<ZoomOut />} act={() => paper?.zoom(1 / 1.2)} />
           <Tool name="Zoom in" icon={<ZoomIn />} act={() => paper?.zoom(1.2)} />
           <Tool
-            name={`Find in PDF (${keys('Mod-f')})`}
+            name={titled('Find in PDF', 'find')}
             icon={<Search />}
             pressed={query !== undefined}
             act={query === undefined ? find : endSearch}
@@ -222,7 +223,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
             <Quote /> Add to note
           </button>
           {asks && (
-            <button type="button" title={`Add to chat (${keys('Mod-j')})`} onClick={() => ask(picked.what)}>
+            <button type="button" title={titled('Add to chat', 'chat')} onClick={() => ask(picked.what)}>
               <MessageCircle /> Chat
             </button>
           )}

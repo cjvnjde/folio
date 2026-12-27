@@ -18,7 +18,7 @@ import { useFileActions } from './useFileActions'
 import { sidebarKey } from './useRecent'
 import { demo } from '../lib/demo'
 import { readStored, store } from '../lib/storage'
-import { keys } from '../ui/shortcuts'
+import { useKeys } from '../ui/commands'
 import { useStableCallback } from '../ui/useStableCallback'
 import { home } from '../vault/address'
 import './navigation.css'
@@ -102,6 +102,7 @@ export default function Navigation({
   )
   useImperativeHandle(ref, () => ({ search, create, reveal }), [search, create, reveal])
 
+  const { shown, titled } = useKeys()
   const name = session.vaultName
   const shared = { tree, vault, close }
   const deleted = tree.trash.length
@@ -114,15 +115,15 @@ export default function Navigation({
         <button
           className="icon"
           aria-label="Close sidebar"
-          title={`Close sidebar (${keys('Mod-.')})`}
+          title={titled('Close sidebar', 'sidebar')}
           onClick={onClose}
         >
           <PanelLeftClose size={17} />
         </button>
       </header>
-      <button className="fn-search" onClick={() => search()} title={`Search (${keys('Mod-k')})`}>
+      <button className="fn-search" onClick={() => search()} title={titled('Search', 'search')}>
         <Search size={16} />
-        Search<kbd>{keys('Mod-k')}</kbd>
+        Search{shown('search') && <kbd>{shown('search')}</kbd>}
       </button>
       <Tabs.Root className="fn-views" value={view} onValueChange={show}>
         <div className="fn-tools">
@@ -156,7 +157,7 @@ export default function Navigation({
             <>
               <button
                 className="icon"
-                title={`New note (${keys('Mod-Shift-o')})`}
+                title={titled('New note', 'create')}
                 aria-label="New note"
                 onClick={() => create('note')}
               >

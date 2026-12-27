@@ -23,7 +23,7 @@ import { saveFile } from '../lib/saveFile'
 import type { Vault } from '../sync/types'
 import { copyText } from '../ui/clipboard'
 import { MenuPopup, MenuRoot } from '../ui/MenuPopup'
-import { keys } from '../ui/shortcuts'
+import { useKeys } from '../ui/commands'
 import { notify } from '../ui/Toasts'
 import { availableName, basename } from '../vault/paths'
 import { saveNote } from '../vault/saveNote'
@@ -84,6 +84,7 @@ export function PageMenu({
   showHistory: () => void
   open: (id: string) => Promise<boolean>
 }) {
+  const { shown } = useKeys()
   const name = doc ? 'Note actions' : 'File actions'
   const text = (doc: Document) => editor.current?.getText() ?? doc.text
   const side = (kind: RightPanel, Icon: LucideIcon) => (
@@ -131,7 +132,7 @@ export function PageMenu({
             <Toggle
               Icon={CodeXml}
               label="Source"
-              shortcut={touch ? undefined : keys('Mod-e')}
+              shortcut={touch ? undefined : shown('source')}
               on={source}
               set={toggleSource}
             />

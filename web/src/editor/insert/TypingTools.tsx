@@ -4,8 +4,8 @@ import { formats, type Inline } from '../typing/FormatButtons'
 import type { Format, EditorRef } from '../types'
 import { BlockIcon } from '../parts/BlockIcon'
 import { insertBlocks, textBlocks } from './blocks'
-import { formatTitle } from '../typing/format'
 import { PinnableTools, type Tool } from '../parts/PinnableTools'
+import { useKeys } from '../../ui/commands'
 import { returnFocus } from '../../ui/takeFocus'
 
 // Stands in for the chat bar on a touch screen. While the keyboard is open it has
@@ -34,6 +34,7 @@ export function TypingTools({
   }
 }) {
   const shown = typing || !!passage
+  const { titled } = useKeys()
   const [current, setCurrent] = useState<Format | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
@@ -74,7 +75,7 @@ export function TypingTools({
     return {
       id: kind,
       label,
-      title: formatTitle(kind, label),
+      title: titled(label, kind),
       icon: <Icon />,
       pressed: passage?.formats.includes(kind),
       use: () => editor.current?.format(kind),

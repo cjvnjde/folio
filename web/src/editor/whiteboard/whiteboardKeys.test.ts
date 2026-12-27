@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+// @vitest-environment jsdom
+import { describe, expect, it, onTestFinished } from 'vitest'
+import { setShortcuts } from '../../ui/commands'
 import { keyTarget } from './whiteboardKeys'
 
-const target = (key: string, held: object = {}) =>
-  keyTarget({ key, code: '', altKey: false, ctrlKey: false, metaKey: false, ...held }, 'VHR')
+const target = (key: string, held: KeyboardEventInit = {}) =>
+  keyTarget(new KeyboardEvent('keydown', { key, ...held }), 'VHR')
 
 describe('keys over an open drawing', () => {
   it('gives the drawing the keys of its tools and of editing', () => {
@@ -18,6 +20,13 @@ describe('keys over an open drawing', () => {
     expect(target('.', { metaKey: true })).toBe('workspace')
     // On a Russian keyboard, the place of the key counts.
     expect(target('л', { metaKey: true, code: 'KeyK' })).toBe('workspace')
+  })
+
+  it('follows the keys that the owner chose', () => {
+    setShortcuts({ chat: ['Mod-d'] })
+    onTestFinished(() => setShortcuts({}))
+    expect(target('d', { metaKey: true, ctrlKey: true })).toBe('workspace')
+    expect(target('j', { metaKey: true })).toBe('nobody')
   })
 
   it('leaves out tools and windows that Folio has no button for', () => {

@@ -1,9 +1,27 @@
 ---
 title: Keyboard shortcuts
-description: All keyboard shortcuts of Folio for writing, searching, tables, diagrams, the file tree and the chats, and how to turn on Vim keys.
+description: All keyboard shortcuts of Folio for writing, searching, tables, diagrams, the file tree and the chats, how to change them, and how to turn on Vim keys.
 ---
 
-**Mod** is <kbd>⌘</kbd> on a Mac and <kbd>Ctrl</kbd> on other computers.
+**Mod** is <kbd>⌘</kbd> on a Mac and <kbd>Ctrl</kbd> on other computers. The tables show the keys that Folio starts with.
+
+## Change the keys
+
+**Settings → Shortcuts** lists the commands of the app, of the text and of its blocks. Search for a name or for keys, such as `Ctrl+K`.
+
+![The shortcuts in the settings: a search field and a list of commands with their keys. The new keys for Chat are used by another command, and the buttons beside it are Use it here and Cancel](../images/shortcuts.webp)
+
+1. Click the keys of a command.
+2. Press the new ones. Escape cancels.
+3. If another command has them, choose **Use it here** to take them away from it.
+
+The arrow beside a command brings its first keys back. Tooltips and menus show the new keys at once.
+
+- **Possible** are keys with <kbd>⌘</kbd>, <kbd>⌃</kbd> or <kbd>Ctrl</kbd>, or with <kbd>Alt</kbd> if they don't type a character, and F1 to F24.
+- **Fixed** are the keys for writing, such as Enter, Tab and the arrows, copy and paste, undo and redo, and all keys inside a diagram, a table, the file tree and the list of chats.
+- **Not possible** are keys that the browser or the system has for itself, such as Mod+N, Mod+T and Mod+W. Some browsers have more of them. If nothing happens when you press yours, choose others.
+
+Your keys count for this browser, because each keyboard and each browser leaves other ones free. A phone has no **Shortcuts** in its settings.
 
 ## Everywhere
 

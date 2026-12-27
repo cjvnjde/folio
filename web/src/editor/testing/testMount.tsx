@@ -71,3 +71,9 @@ export async function openEditor(
       }),
   }
 }
+
+/** Presses a key in a note, with everything that the browser says about it. */
+export const pressKey = (view: EditorView, key: string, held: KeyboardEventInit = {}) =>
+  view.contentDOM.dispatchEvent(
+    new KeyboardEvent('keydown', { key, ...held, bubbles: true, cancelable: true }),
+  )

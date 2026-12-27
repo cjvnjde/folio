@@ -7,6 +7,7 @@ import { MessageCircle, Redo2, Search, Undo2 } from 'lucide-react'
 import type { Entry } from '../../api'
 import { errorMessage, telling } from '../../lib/errors'
 import { htmlLimit } from '../../markdown/htmlLimit'
+import { useKeys } from '../../ui/commands'
 import { keys } from '../../ui/shortcuts'
 import { basename } from '../../vault/paths'
 import { FileText, type OpenText } from '../files/FileText'
@@ -99,6 +100,7 @@ function showWords(view: EditorView, words = '') {
 
 function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
   const { openAsset, dark, vimMode, onSave, onError, onFilePassage, comments } = useNote(page)
+  const { titled } = useKeys()
   const area = useRef<HTMLDivElement>(null)
   const [text, setText] = useState<OpenText>()
   const [canUndo, setCanUndo] = useState(false)
@@ -138,7 +140,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
             forward={() => text && redo(text.view)}
           />
           <Tool
-            name={`Find in file (${keys('Mod-f')})`}
+            name={titled('Find in file', 'find')}
             icon={<Search />}
             act={() => text && openSearchPanel(text.view)}
           />
@@ -158,7 +160,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
       </div>
       {picked && asks && (
         <SelectionTools page={page} rect={picked.rect}>
-          <button type="button" title={`Add to chat (${keys('Mod-j')})`} onClick={() => ask(picked.what)}>
+          <button type="button" title={titled('Add to chat', 'chat')} onClick={() => ask(picked.what)}>
             <MessageCircle /> Chat
           </button>
         </SelectionTools>

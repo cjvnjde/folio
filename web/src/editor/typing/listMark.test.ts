@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { undo } from '@codemirror/commands'
-import { runScopeHandlers } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
-import { openEditor } from '../testing/testMount'
+import { openEditor, pressKey } from '../testing/testMount'
 import { show, type as write } from '../testing/testState'
 
 /** The note after these keys. "‸" marks the caret. A key that is one character is typed. */
@@ -14,10 +13,10 @@ async function press(marked: string, ...keys: string[]) {
   for (const name of keys) {
     await editor.do(() => {
       const key = name.split('-').at(-1)!
-      const init = { key, ctrlKey: name.startsWith('Ctrl-'), shiftKey: name.startsWith('Shift-') }
+      const held = { ctrlKey: name.startsWith('Ctrl-'), shiftKey: name.startsWith('Shift-') }
       if (name === 'undo') undo(view)
       else if (key.length === 1) view.setState(write(view.state, key))
-      else runScopeHandlers(view, new KeyboardEvent('keydown', init), 'editor')
+      else pressKey(view, key, held)
     })
     seen.push(show(view.state))
   }

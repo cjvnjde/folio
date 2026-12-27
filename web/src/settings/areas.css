@@ -110,9 +110,48 @@
   flex: none;
   color: var(--muted);
 }
+/* A field with a sign, for a list below it. A popup is outside of .settings. */
+.settings-search.settings-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  color: var(--muted);
+}
+.settings-search.settings-search:focus-within {
+  border-color: var(--muted);
+}
+.settings-search.settings-search input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
+}
+/* What opens below its row. */
+.settings-fold {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+}
+.settings-fold:is([data-starting-style], [data-ending-style]) {
+  height: 0;
+  opacity: 0;
+}
 @media (prefers-reduced-motion: no-preference) {
   .settings-page,
   .instructions-head small {
     animation: folio-fade var(--quick) var(--ease);
+  }
+  .settings-fold {
+    transition:
+      height var(--smooth) var(--ease),
+      opacity var(--smooth) var(--ease);
   }
 }

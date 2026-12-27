@@ -1,0 +1,68 @@
+.settings-search + .settings-part {
+  margin-top: 8px;
+  border-top: 0;
+}
+.shortcut-group {
+  font-weight: 550;
+}
+.shortcut-settings ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+}
+.shortcut-row > span {
+  flex: 1;
+  min-width: 0;
+}
+.shortcut-row > .icon {
+  color: var(--muted);
+}
+.shortcut-keys {
+  flex: none;
+  justify-content: center;
+  min-width: 56px;
+  min-height: 28px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.shortcut-keys[data-waits] {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--accent);
+}
+.shortcut-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 0 0 8px;
+  font-size: 13px;
+}
+.shortcut-answer > span {
+  flex: 1;
+  color: var(--muted);
+}
+.shortcut-answer button {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+}
+@media (pointer: coarse) {
+  .shortcut-row {
+    min-height: 46px;
+  }
+  .shortcut-keys {
+    min-height: 36px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shortcut-row > .icon {
+    animation: folio-fade var(--quick) var(--ease);
+  }
+}

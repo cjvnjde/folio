@@ -2,7 +2,7 @@ import { MessageCircle, MessageSquarePlus } from 'lucide-react'
 import { FormatButtons } from '../editor/typing/FormatButtons'
 import { TextMenu } from '../editor/insert/TextMenu'
 import type { Format } from '../editor/types'
-import { keys } from '../ui/shortcuts'
+import { useKeys } from '../ui/commands'
 import type { AssistantProps } from './types'
 
 interface Props {
@@ -19,6 +19,7 @@ interface Props {
 
 /** What to do with the selected passage, floating beside it. */
 export function PassageToolbar({ editor, rect, bounds, formats, assist, reattach }: Props) {
+  const { titled } = useKeys()
   const y = rect.top - bounds.top
   return (
     <div
@@ -50,10 +51,10 @@ export function PassageToolbar({ editor, rect, bounds, formats, assist, reattach
           {rect.table !== 'cells' && assist && <span className="ai-divider" />}
           {assist && (
             <>
-              <button title={`Add to chat (${keys('Mod-j')})`} aria-label="Add to chat" onClick={assist.chat}>
+              <button title={titled('Add to chat', 'chat')} aria-label="Add to chat" onClick={assist.chat}>
                 <MessageCircle size={16} /> <span>Chat</span>
               </button>
-              <button title={`Comment (${keys('Mod-Alt-m')})`} aria-label="Comment" onClick={assist.comment}>
+              <button title={titled('Comment', 'comment')} aria-label="Comment" onClick={assist.comment}>
                 <MessageSquarePlus size={16} /> <span>Comment</span>
               </button>
             </>

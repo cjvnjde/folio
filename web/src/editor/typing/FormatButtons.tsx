@@ -1,5 +1,5 @@
 import { Bold, Code, Italic, Link, Strikethrough, Underline, type LucideIcon } from 'lucide-react'
-import { formatTitle } from './format'
+import { useKeys } from '../../ui/commands'
 import type { Format } from '../types'
 
 export const formats = {
@@ -23,12 +23,13 @@ export function FormatButtons({
   current?: Format[]
   format: (kind: Format) => void
 }) {
+  const { titled } = useKeys()
   return kinds.map((kind) => {
     const [label, Icon] = formats[kind]
     return (
       <button
         key={kind}
-        title={formatTitle(kind, label)}
+        title={titled(label, kind)}
         aria-label={label}
         aria-pressed={current?.includes(kind)}
         onClick={() => format(kind)}

@@ -23,7 +23,7 @@ import { belowHeader } from './headerEdges'
 import { editLink, linkActions, linkEditor, linkTools } from '../marks/linkEditor'
 import { shiftChildren, shiftLines, type Shifts } from './listIndent'
 import { markStart } from './listMark'
-import { keys } from '../../ui/shortcuts'
+import { commandKeys } from '../parts/commandKeys'
 import { drawnHeader, formatting, type InlineSpan } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 import { ownMarkup, singleChange } from '../text/transactions'
@@ -765,28 +765,22 @@ function input(tr: Transaction): TransactionSpec {
   }
 }
 
-const shortcuts: Record<string, Format> = {
-  'Mod-b': 'bold',
-  'Mod-i': 'italic',
-  'Mod-u': 'underline',
-  'Mod-Shift-x': 'strike',
-  'Mod-`': 'code',
-  'Mod-k': 'link',
-  'Mod-Alt-0': 'text',
-  'Mod-Alt-1': 'h1',
-  'Mod-Alt-2': 'h2',
-  'Mod-Alt-3': 'h3',
-  'Mod-Shift-7': 'number',
-  'Mod-Shift-8': 'bullet',
-  'Mod-Shift-9': 'task',
-  'Mod-Shift-.': 'quote',
-}
-
-/** The name of a format with its shortcut, for tooltips. */
-export function formatTitle(kind: Format, label: string) {
-  const shortcut = Object.keys(shortcuts).find((key) => shortcuts[key] === kind)
-  return shortcut ? `${label} (${keys(shortcut)})` : label
-}
+const formats = [
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'code',
+  'link',
+  'text',
+  'h1',
+  'h2',
+  'h3',
+  'number',
+  'bullet',
+  'task',
+  'quote',
+] satisfies Format[]
 
 export const formatKeys = [
   pending,
@@ -807,14 +801,16 @@ export const formatKeys = [
     { key: 'ArrowRight', run: (v) => move(v, true, false), shift: (v) => move(v, true, true) },
     { key: 'Ctrl-ArrowLeft', mac: 'Alt-ArrowLeft', run: wordLeft },
   ]),
-  keymap.of(
-    Object.entries(shortcuts).map(([key, kind]) => ({
-      key,
-      run(view) {
-        if (view.state.readOnly || (kind === 'link' && view.state.selection.main.empty)) return false
-        view.dispatch(formatSelection(view.state, kind))
-        return true
-      },
-    })),
+  commandKeys(
+    Object.fromEntries(
+      formats.map((kind) => [
+        kind,
+        (view: EditorView) => {
+          if (view.state.readOnly || (kind === 'link' && view.state.selection.main.empty)) return false
+          view.dispatch(formatSelection(view.state, kind))
+          return true
+        },
+      ]),
+    ),
   ),
 ]

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { setShortcuts } from '../ui/commands'
 import { renderHook } from '../ui/testing'
 import { useShortcuts } from './useShortcuts'
 
@@ -58,13 +59,13 @@ it('runs the action of a shortcut and keeps the key from the browser', () => {
   expect(press('k')).toBe(true)
 })
 
-it('knows the key for a comment by its place, because Option changes its letter on a Mac', () => {
+it('knows the key for a comment by its number, because Option changes its letter on a Mac', () => {
   const run = actions()
   const { unmount } = renderHook(useShortcuts, run)
-  expect(press('µ', { metaKey: true, altKey: true, code: 'KeyM' })).toBe(false)
+  expect(press('µ', { metaKey: true, altKey: true, code: 'KeyM', keyCode: 77 })).toBe(false)
   expect(run.comment).toHaveBeenCalledTimes(1)
   // AltGr types that letter on other keyboards, and Windows reports it as Ctrl with Alt.
-  const altGr = { ctrlKey: true, altKey: true, code: 'KeyM', modifierAltGraph: true }
+  const altGr = { ctrlKey: true, altKey: true, code: 'KeyM', keyCode: 77, modifierAltGraph: true }
   expect(press('µ', altGr)).toBe(true)
   expect(run.comment).toHaveBeenCalledTimes(1)
   unmount()
@@ -85,6 +86,20 @@ it('finds the keys by their place on a keyboard with another alphabet', () => {
   expect(press('t', { ctrlKey: true, code: 'KeyK' })).toBe(true)
   expect(press('k', { ctrlKey: true, code: 'KeyV' })).toBe(false)
   expect(run.search).toHaveBeenCalledTimes(3)
+  unmount()
+})
+
+it('runs a command with the keys that the owner chose, and no longer with the old ones', () => {
+  setShortcuts({ chat: ['Mod-Shift-7'], search: ['F4'] })
+  onTestFinished(() => setShortcuts({}))
+  const run = actions()
+  const { unmount } = renderHook(useShortcuts, run)
+  // A German keyboard types "/" with these keys.
+  expect(press('/', { ctrlKey: true, shiftKey: true, keyCode: 55 })).toBe(false)
+  expect(run.chat).toHaveBeenCalledTimes(1)
+  expect(press('F4', {})).toBe(false)
+  expect(run.search).toHaveBeenCalledTimes(1)
+  for (const key of ['j', 'k', 'o']) expect(press(key)).toBe(true)
   unmount()
 })
 

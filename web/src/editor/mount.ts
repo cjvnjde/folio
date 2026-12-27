@@ -26,6 +26,7 @@ import { editingRules } from './typing/editingRules'
 import { refreshLinks } from './render/markup'
 import { continueMarkdown } from './typing/enter'
 import { leaveEquation } from './equations/equation'
+import { baseKeys, findCommands, lineCommands } from './parts/commandKeys'
 import { findPanel } from './parts/FindPanel'
 import { coverOf } from './parts/fullView'
 import { caretAtOpen } from './firstLine'
@@ -193,7 +194,9 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     propertyDraft,
     readingPosition,
     search({ top: true, literal: true, createPanel: findPanel('Find in note') }),
-    keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
+    findCommands,
+    lineCommands,
+    baseKeys([indentWithTab], searchKeymap, defaultKeymap, historyKeymap),
     EditorView.domEventObservers({
       scroll: (_, view) => props().onScroll(view.scrollDOM.scrollTop),
     }),

@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } 
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState, Prec, Transaction, type Annotation } from '@codemirror/state'
-import { drawSelection, EditorView, keymap, lineNumbers } from '@codemirror/view'
+import { drawSelection, EditorView, lineNumbers } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
@@ -12,6 +12,7 @@ import type { OpenedAsset, Vault } from '../../sync/types'
 import { basename } from '../../vault/paths'
 import { buffer, BufferText, changesBetween, exact } from '../text/buffer'
 import { languageOf } from './codeText'
+import { baseKeys, findCommands, lineCommands } from '../parts/commandKeys'
 import { findPanel } from '../parts/FindPanel'
 import { Opening } from '../parts/Opening'
 import { loadedVim } from '../typing/vim'
@@ -71,7 +72,9 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
           language ?? [],
           syntaxHighlighting(classHighlighter),
           search({ top: true, literal: true, createPanel: findPanel('Find in file') }),
-          keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
+          findCommands,
+          lineCommands,
+          baseKeys([indentWithTab], searchKeymap, defaultKeymap, historyKeymap),
           EditorView.updateListener.of(({ docChanged, transactions, view }) => {
             if (!docChanged) return
             if (!transactions.some((tr) => tr.annotation(Transaction.remote))) file.changed()

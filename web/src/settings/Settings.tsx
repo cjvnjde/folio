@@ -1,5 +1,14 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ChevronRight, GitBranch, Info, Palette, Sparkles, Type, type LucideIcon } from 'lucide-react'
+import {
+  ChevronRight,
+  GitBranch,
+  Info,
+  Keyboard,
+  Palette,
+  Sparkles,
+  Type,
+  type LucideIcon,
+} from 'lucide-react'
 import type { GitStatus, Personal } from '../api'
 import { MemorySettings } from '../memory/MemorySettings'
 import { Modal } from '../ui/Modal'
@@ -7,11 +16,13 @@ import { GitSettings } from './GitSettings'
 import { ModelSettings } from './ModelSettings'
 import { Instructions } from './Instructions'
 import { NotificationSettings } from './NotificationSettings'
+import { ShortcutSettings } from './ShortcutSettings'
 import { gitStuck, type useGitStatus } from './useGitStatus'
 import { usePersonal, type PersonalState } from './usePersonal'
 import { demo } from '../lib/demo'
 import { errorMessage } from '../lib/errors'
 import { release } from '../lib/release'
+import type { Shortcuts } from '../ui/commands'
 import { Select, SelectSeveral } from '../ui/Select'
 import { useTouch } from '../ui/typing'
 import { useMediaQuery } from '../ui/useMediaQuery'
@@ -33,6 +44,7 @@ export interface SettingsValues {
   spelling: boolean
   // The languages to check, also IDs of dictionaries. Without a choice, the ones of the browser.
   spellingLanguages?: string[]
+  shortcuts: Shortcuts
   ai: AIPreferences
 }
 
@@ -294,7 +306,7 @@ function About({ deployed, pending }: { deployed?: string; pending: number }) {
   )
 }
 
-type AreaName = 'Appearance' | 'Editor' | 'AI' | 'Git' | 'About'
+type AreaName = 'Appearance' | 'Editor' | 'Shortcuts' | 'AI' | 'Git' | 'About'
 interface Area {
   name: AreaName
   Icon: LucideIcon
@@ -342,6 +354,7 @@ export function Settings({
   const { configured, model } = session.ai
   // style.css has the same width.
   const small = useMediaQuery('(max-width: 760px)')
+  const phone = useTouch() && small
   const state = usePersonal(!demo && configured)
   const [chosen, choose] = useState(start)
   const [left, setLeft] = useState<AreaName | 'Memory'>()
@@ -365,6 +378,16 @@ export function Settings({
       page: <EditorSettings {...{ values, dictionaries, update }} />,
     },
   ]
+  // A phone has no keys to press.
+  if (!phone) {
+    const changed = Object.keys(values.shortcuts).length
+    areas.push({
+      name: 'Shortcuts',
+      Icon: Keyboard,
+      state: changed ? `${changed} changed` : 'Default',
+      page: <ShortcutSettings shortcuts={values.shortcuts} change={(shortcuts) => update({ shortcuts })} />,
+    })
+  }
   if (!demo) {
     areas.push({
       name: 'AI',

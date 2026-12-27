@@ -4,6 +4,7 @@ import { syntaxTree } from '@codemirror/language'
 import { Compartment, EditorState, type SelectionRange, type Transaction } from '@codemirror/state'
 import { EditorView, keymap, placeholder } from '@codemirror/view'
 import { blankClicks, blankKeys, filling } from '../editor/insert/blanks'
+import { baseKeys, lineCommands } from '../editor/parts/commandKeys'
 import { formatKeys } from '../editor/typing/format'
 import { blankAt } from '../markdown/blank'
 import { markdownSupport } from '../markdown/grammar'
@@ -23,7 +24,8 @@ import { PromptToolbar } from './PromptToolbar'
 const common = [
   history(),
   EditorView.lineWrapping,
-  keymap.of([...historyKeymap, ...defaultKeymap]),
+  lineCommands,
+  baseKeys(historyKeymap, defaultKeymap),
   EditorView.contentAttributes.of(() => ({
     'aria-label': 'Message',
     'aria-autocomplete': 'list',

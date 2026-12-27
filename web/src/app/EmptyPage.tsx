@@ -1,6 +1,6 @@
 import { ArrowLeft, FilePlus2, FolderPlus, RotateCcw, Search, Settings } from 'lucide-react'
 import type { Entry } from '../api'
-import { keys } from '../ui/shortcuts'
+import { useKeys } from '../ui/commands'
 import { home } from '../vault/address'
 import { dirname } from '../vault/paths'
 
@@ -30,6 +30,7 @@ export function EmptyPage({
   create: (kind: 'note' | 'folder') => void
   search: () => void
 }) {
+  const { shown } = useKeys()
   const parent = item && dirname(item.path)
   const folder = parent && entries.find((e) => e.kind === 'folder' && !e.deleted && e.path === parent)
   return (
@@ -56,7 +57,7 @@ export function EmptyPage({
         )}
         <button onClick={() => create('note')}>
           <FilePlus2 />
-          New note <kbd>{keys('Mod-Shift-o')}</kbd>
+          New note {shown('create') && <kbd>{shown('create')}</kbd>}
         </button>
         <button onClick={() => create('folder')}>
           <FolderPlus />
@@ -64,7 +65,7 @@ export function EmptyPage({
         </button>
         <button onClick={search}>
           <Search />
-          Search <kbd>{keys('Mod-k')}</kbd>
+          Search {shown('search') && <kbd>{shown('search')}</kbd>}
         </button>
       </div>
     </div>

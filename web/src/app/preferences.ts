@@ -1,5 +1,6 @@
 import { demo } from '../lib/demo'
 import type { SettingsValues } from '../settings/Settings'
+import { parseShortcuts } from '../ui/commands'
 import type { RightPanel } from './panels'
 
 /** What this browser remembers about the workspace. The settings are a part of it. */
@@ -52,6 +53,7 @@ export function parsePreferences(stored: unknown, aiConfigured: boolean): Prefer
     spellingLanguages: Array.isArray(given.spellingLanguages)
       ? given.spellingLanguages.filter((value) => typeof value === 'string')
       : undefined,
+    shortcuts: parseShortcuts(given.shortcuts),
     ai: { enabled: !demo && ai?.enabled !== false },
   }
 }
@@ -65,6 +67,7 @@ const settingsOf = (prefs: Preferences): SettingsValues => ({
   invisibles: prefs.invisibles,
   spelling: prefs.spelling,
   spellingLanguages: prefs.spellingLanguages,
+  shortcuts: prefs.shortcuts,
   ai: prefs.ai,
 })
 

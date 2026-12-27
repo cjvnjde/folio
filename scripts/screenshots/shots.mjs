@@ -842,6 +842,21 @@ export const shots = {
       return around(page, '.git-settings', 16)
     },
   },
+  shortcuts: {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      await page.click('.fn-bottom button', 'Settings')
+      await page.click('dialog[open] nav button', 'Shortcuts')
+      await page.wait(`document.querySelector('.shortcut-row')`)
+      await sleep(700)
+      await page.click('.shortcut-row .shortcut-keys', '⌘J')
+      await page.key('o', 'cmd')
+      await page.wait(`document.querySelector('.shortcut-answer button')`)
+      await sleep(900)
+      await page.blur()
+      return around(page, 'dialog[open]', 40)
+    },
+  },
   'ai-models': {
     async take(page) {
       await open(page, 'Trips/Alpine escape')

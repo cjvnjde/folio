@@ -1,8 +1,9 @@
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
-import { EditorView, keymap, layer, RectangleMarker, ViewPlugin, type Command } from '@codemirror/view'
+import { EditorView, layer, RectangleMarker, ViewPlugin, type Command } from '@codemirror/view'
 import { enclosing } from '../../markdown/nodes'
 import { carry, markPlace, placer } from './carry'
+import { commandKeys } from '../parts/commandKeys'
 import { moveSizes } from '../render/layout'
 import {
   draggedRows,
@@ -175,12 +176,4 @@ const step =
     return true
   }
 
-export const selectionDrag = [
-  carrying,
-  veil,
-  drag,
-  keymap.of([
-    { key: 'Alt-ArrowUp', run: step(false) },
-    { key: 'Alt-ArrowDown', run: step(true) },
-  ]),
-]
+export const selectionDrag = [carrying, veil, drag, commandKeys({ up: step(false), down: step(true) })]
