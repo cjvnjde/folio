@@ -16,7 +16,7 @@ import { coverOf } from './parts/fullView'
 import { passageRect } from './passageRect'
 import { drafting } from './properties/PropertyTable'
 import { fullKind, openFile } from './full/openFile'
-import { readingOffset, watchReading } from './readingPosition'
+import { readingOffset, showPlace, watchReading } from './readingPosition'
 import { selectedCells } from './tables/tableSelection'
 import { markPassages } from './marks/threads'
 import type { BlockKind, EditorHandle, EditorProps } from './types'
@@ -135,9 +135,8 @@ export function editorHandle(
       void openFile(view, entry, place)
       return true
     },
-    scrollTop: () => view.scrollDOM.scrollTop,
-    restoreScroll(top) {
-      if (!restored) view.scrollDOM.scrollTop = top
+    restorePlace(place) {
+      if (!restored) showPlace(view, place)
     },
     jump(target, to) {
       void coverOf(view)?.leave()

@@ -6,6 +6,7 @@ import type { SpellChecker } from '../spelling/spellChecker'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import type { CalloutType } from './marks/callouts'
 import type { FilePlace } from './parts/fullView'
+import type { Place } from './readingPosition'
 
 export type Format =
   | 'bold'
@@ -95,8 +96,8 @@ export interface EditorHandle {
   quoteFile(): boolean
   /** Opens a file over the note, unless it is of a kind that has only a page of its own. */
   openFile(id: string, place?: FilePlace): boolean
-  scrollTop(): number
-  restoreScroll(top: number): void
+  /** Shows a new editor where the reader was. One that the app still had is there already. */
+  restorePlace(place: Place): void
 }
 // Holds the open editor. Empty while no note is open.
 export type EditorRef = RefObject<EditorHandle | null>
@@ -151,6 +152,7 @@ export interface EditorProps {
   voice?: VoiceNotes
   // Asks the assistant about words of a file that covers the note.
   onFilePassage?: (passage: Quoted) => void
-  onScroll: (top: number) => void
+  // Without a place when the note is at its top.
+  onScroll: (place?: Place) => void
   onError: (message: string) => void
 }

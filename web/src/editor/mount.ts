@@ -45,7 +45,7 @@ import { noteHover } from './marks/noteHover'
 import { imageSlot } from './media/pictureSlot'
 import { preview } from './preview/preview'
 import { propertyDraft } from './properties/PropertyTable'
-import { readingPosition } from './readingPosition'
+import { placeOf, readingPosition } from './readingPosition'
 import type { RecentEditors } from './recent'
 import { recorderSlot } from './marks/RecorderSlot'
 import { fileRoom } from './selection/mediaDrag'
@@ -193,7 +193,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     nextWords(props),
     baseKeys([indentWithTab], searchKeymap, defaultKeymap, historyKeymap),
     EditorView.domEventObservers({
-      scroll: (_, view) => props().onScroll(view.scrollDOM.scrollTop),
+      scroll: (_, view) => props().onScroll(placeOf(view)),
     }),
     composition,
     cellHighlights,
