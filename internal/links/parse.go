@@ -24,6 +24,7 @@ type site struct {
 type span struct {
 	start, end        int
 	wiki, angle, html bool
+	bare              bool // in an HTML tag without quotes
 }
 
 var markdown = parser.New(

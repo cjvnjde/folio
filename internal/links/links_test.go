@@ -56,6 +56,18 @@ func TestMovePreservesSyntax(t *testing.T) {
 	}
 }
 
+// A space at the start of a link is no part of the name.
+func TestNameThatStartsWithASpace(t *testing.T) {
+	before, after := map[string]string{"a": "old/ my plan.pdf"}, map[string]string{"a": " my plan.pdf"}
+	got := rewrite("[[old/ my plan.pdf|x]]", "n.md", "n.md", before, after)
+	if want := "[[%20my plan.pdf|x]]"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if refs := references(got, "n.md", after); len(refs) != 1 || refs[0].ID != "a" {
+		t.Fatalf("%q leads to %#v", got, refs)
+	}
+}
+
 func TestRelativeMovesAndAmbiguity(t *testing.T) {
 	before := map[string]string{"s": "one/Page.md", "a": "one/A.md", "b": "two/A.md", "c": "one/C.md", "z": "three/Z.md", "z2": "four/Z.md"}
 	after := map[string]string{"s": "two/Page.md", "a": "one/A.md", "b": "two/A.md", "c": "two/C.md", "z": "three/Y.md", "z2": "four/Z.md"}

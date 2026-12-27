@@ -65,7 +65,7 @@ func attributeSpan(tag []byte, from int, name string) span {
 		for value := 4; value < len(m); value += 2 {
 			if m[value] >= 0 {
 				start := from + m[value]
-				return span{start: start, end: start + pathEnd(tag[start:from+m[value+1]], false), html: true}
+				return span{start: start, end: start + pathEnd(tag[start:from+m[value+1]], false), html: true, bare: value == 8}
 			}
 		}
 		break // only the first one counts

@@ -53,6 +53,15 @@ func TestPathsInHTMLFollowMoves(t *testing.T) {
 	}
 }
 
+// Without quotes, some characters would end the tag.
+func TestPathsWithoutQuotes(t *testing.T) {
+	before, after := map[string]string{"a": "a.png"}, map[string]string{"a": "x=`1`.png"}
+	want := "<img src=x%3D%601%60.png> <img src=\"x=`1`.png\">"
+	if got := rewrite(`<img src=a.png> <img src="a.png">`, "n.md", "n.md", before, after); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestPathsInHTMLAreNotListedAsLinks(t *testing.T) {
 	refs := references(`é <img src="a.png"> [[Plan]]`, "Page.md", map[string]string{"a": "a.png", "n": "Plan.md"})
 	if len(refs) != 2 || refs[0].ID != "a" || !refs[0].Tag || refs[0].From != 2 || refs[1].ID != "n" || refs[1].Tag {

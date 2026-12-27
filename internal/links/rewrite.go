@@ -127,6 +127,11 @@ func keep(old, name string) string {
 // Markdown reads "&amp;" in a destination as "&", also when a file is called that.
 var entity = regexp.MustCompile(`^&#?[0-9A-Za-z]+;`)
 
+func startsWithSpace(name string) bool {
+	r, _ := utf8.DecodeRuneInString(name)
+	return unicode.IsSpace(r)
+}
+
 // Reuse the original bytes of unchanged path components (including escapes
 // and percent-encoding case). Fragments, queries and aliases lie outside span.
 func (s span) encode(raw, old, name string) string {
@@ -146,6 +151,9 @@ func (s span) encode(raw, old, name string) string {
 		i, j := strings.LastIndexByte(old, '/'), strings.LastIndexByte(name, '/')
 		if old[i+1:] != name[j+1:] {
 			break
+		}
+		if j < 0 && prefix == 0 && s.wiki && startsWithSpace(name) {
+			break // the space is at the start of the link now, and has to be encoded
 		}
 		k := strings.LastIndexByte(raw[:suffix], '/')
 		if i < 0 || j < 0 {
@@ -168,6 +176,10 @@ func (s span) encode(raw, old, name string) string {
 			b.WriteString("%26") // PathEscape leaves it
 		case !s.wiki && r == '$':
 			b.WriteString("%24") // could be the end of an equation
+		case s.bare && r == '=':
+			b.WriteString("%3D") // PathEscape leaves it
+		case s.bare && r == '`':
+			b.WriteString("%60")
 		case s.wiki && unicode.IsSpace(r) && (first || last):
 			b.WriteString(url.PathEscape(string(r))) // would not count as a part of the name
 		case !s.wiki && escaped && (r == '(' || r == ')'):
