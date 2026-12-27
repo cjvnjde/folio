@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { getTaskTools, type Entry, type Task } from '../api'
 import type { EditorHandle } from '../editor/types'
 import type { Vault } from '../sync/types'
+import { pageAddress } from '../vault/address'
 import { render } from '../ui/testing'
 import { notify } from '../ui/Toasts'
 import { TaskCards } from './TaskCards'
@@ -238,6 +239,10 @@ it('links the pages that the last run wrote, but not the page of the task again'
   const many = await links({ writes: 'Daily', last: last(mon, tue, wed, thu) })
   expect([many.text, many.links.length]).toEqual(['wrote Mon, Tue, Wed and 1 more', 3])
   expect((await links({ last: last('Today.md') })).links).toEqual([])
+
+  const id = '00000000-0000-4000-8000-00000000abcd'
+  entries.push({ ...entries[0], id, path: 'Daily/Fri.md' })
+  expect((await links({ last: last(id) })).links).toEqual([pageAddress(entries.at(-1)!, entries)])
 
   // The page can have its accents in another form than the prompt.
   entries.push({ ...entries[0], id: 'own', path: 'U\u0308bung.md' })

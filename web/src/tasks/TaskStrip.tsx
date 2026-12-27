@@ -4,6 +4,7 @@ import type { Entry, Task } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
+import { pageAddress } from '../vault/address'
 import { entryAt } from '../vault/paths'
 import { label } from '../vault/titles'
 import { ScheduleDialog, type ScheduleOptions } from './ScheduleDialog'
@@ -12,8 +13,8 @@ import type { Tasks } from './useTasks'
 import { active, concern, status, targetName } from './words'
 import './tasks.css'
 
-const PageLink = ({ page }: { page: Entry }) => (
-  <a href={`/n/${encodeURIComponent(page.id)}`} title={page.path}>
+const PageLink = ({ page, vault }: { page: Entry; vault: Vault }) => (
+  <a href={pageAddress(page, vault.entries)} title={page.path}>
     {label(page)}
   </a>
 )
@@ -21,7 +22,7 @@ const PageLink = ({ page }: { page: Entry }) => (
 /** The page or folder that a task writes to, as a link once it is there. */
 function Target({ task, vault }: { task: Task; vault: Vault }) {
   const page = entryAt(vault.entries, task.writes)
-  if (page?.kind === 'note') return <PageLink page={page} />
+  if (page?.kind === 'note') return <PageLink page={page} vault={vault} />
   return <span title={task.writes}>{targetName(task.writes)}</span>
 }
 
@@ -40,7 +41,7 @@ function Written({ task: { last, writes, running }, vault }: { task: Task; vault
       {pages.slice(0, MOST_LINKS).map((page, i) => (
         <Fragment key={page.id}>
           {i > 0 && ', '}
-          <PageLink page={page} />
+          <PageLink page={page} vault={vault} />
         </Fragment>
       ))}
       {more > 0 && ` and ${more} more`}
