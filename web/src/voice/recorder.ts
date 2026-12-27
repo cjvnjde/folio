@@ -17,7 +17,7 @@ const slice = 1000
 // Without sound for this long, the browser has lost the microphone without saying so.
 const patience = 8000
 
-export type Phase = 'starting' | 'recording' | 'paused' | 'ended'
+type Phase = 'starting' | 'recording' | 'paused' | 'ended'
 
 interface Events {
   changed: () => void
