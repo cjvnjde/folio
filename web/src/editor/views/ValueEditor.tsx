@@ -39,10 +39,13 @@ export function ValueEditor({
   // What was there already doesn't hide the other choices.
   const shown = typed || list ? all.filter((value) => value.toLowerCase().includes(query)) : all
 
-  const toggle = (value: string) =>
+  function toggle(value: string) {
     setChosen((before) =>
       before.includes(value) ? before.filter((one) => one !== value) : [...before, value],
     )
+    // It was only to find this one.
+    setText('')
+  }
   function save(value = text) {
     // The browser gives no text for a number that is only half there.
     if (field.current?.validity.badInput) return onClose()

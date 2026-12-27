@@ -187,6 +187,16 @@ describe('changing values in a table', () => {
     expect(view.cell('Oslo', 5).textContent).toBe('city, snow, winter')
   })
 
+  it('does not add what was typed to find another value of a list', async () => {
+    const view = await open(table, { ...notes, 'Trips/Rome.md': '---\ntags: [hiking]\n---\n' })
+    await view.click(view.cell('Oslo', 5))
+    await view.write('hik')
+    await view.click(view.all('.view-editor [role=option]')[0])
+    expect(view.field().value).toBe('')
+    await view.key('Enter', {}, view.field())
+    expect(view.files.get('Trips/Oslo.md')).toContain('tags: [city, hiking]\n')
+  })
+
   it('can not change the name, the place and the last edit of a note', async () => {
     const view = await open('columns: [note, folder, path, edited, status]')
     const editable = [...view.cell('Oslo', 0).parentElement!.children].map((cell) =>
