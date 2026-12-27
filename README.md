@@ -6,7 +6,7 @@
 
 ![Demo of Folio: a note and its Markdown, writing, a flowchart, a canvas, notes on a board, dictation, AI that draws on a picture, the chat, a question with choices, a paper, a project, research with sources, a scheduled task and version history](docs/demo/demo.webp)
 
-[Watch the demo in full quality](docs/demo/demo.mp4?raw=true) (MP4, 5 MB). Its AI answers come from a local test provider.
+[Watch the demo in full quality](docs/demo/demo.mp4?raw=true) (MP4, 6 MB). Its AI answers come from a local test provider.
 
 ## What it does
 
