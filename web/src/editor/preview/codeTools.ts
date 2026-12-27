@@ -11,7 +11,7 @@ import type { EditorProps } from '../types'
 import { touchesSelection } from './previewRanges'
 
 /** The code of a block, without the indentation or the marks of a list or quote around it. */
-export function codeIn(state: EditorState, block: Span) {
+function codeIn(state: EditorState, block: Span) {
   let node = syntaxTree(state).resolve(block.from, 1)
   while (node.parent && node.name !== 'FencedCode') node = node.parent
   return node

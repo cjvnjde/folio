@@ -31,10 +31,8 @@
 .icon-picker .emoji-groups {
   display: flex;
   justify-content: space-between;
-  color: var(--muted);
-}
-.icon-picker .emoji-groups {
   min-height: 28px;
+  color: var(--muted);
 }
 .icon-picker .emoji-groups button {
   padding: 6px 0;

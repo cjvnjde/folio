@@ -23,6 +23,9 @@
   /* A passage with a comment, and the line below it. */
   --comment: color-mix(in srgb, #f8b42e 26%, transparent);
   --comment-line: #dfa02da8;
+  /* What a change of a text added and removed. */
+  --added: #28a44b33;
+  --removed: #df394233;
   /* The columns of a chart. Neighbors in this order can be told apart also by someone who
      doesn't see all colors. */
   --chart-1: #2876dc;
@@ -1002,12 +1005,6 @@ kbd {
 /* In lists of the types, each has its own color. */
 :is(.menu, .cm-tooltip-autocomplete) .callout > svg {
   color: var(--callout);
-}
-.settings h3 {
-  font-size: 13px;
-  color: var(--muted);
-  font-weight: 550;
-  margin-bottom: 6px;
 }
 .settings label {
   display: flex;

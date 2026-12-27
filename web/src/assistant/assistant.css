@@ -1103,11 +1103,11 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-edits :is(del, ins) {
   padding-inline: 1px;
   border-radius: 3px;
-  background: #df394233;
+  background: var(--removed);
   box-decoration-break: clone;
 }
 .ai-edits ins {
-  background: #28a44b33;
+  background: var(--added);
   text-decoration: none;
 }
 /* Nothing is left of the old text, so the new one is below it. */

@@ -485,9 +485,6 @@
 .fn-drag[data-invalid] {
   color: var(--danger);
 }
-.fn-context {
-  z-index: 100;
-}
 .fn-query {
   display: flex;
   gap: 8px;

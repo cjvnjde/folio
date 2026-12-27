@@ -21,7 +21,7 @@ import { takenBoxes } from './selectionTint'
 // and with the arrow keys. moveBlocks.ts has the rules for the text.
 
 /** Makes a move, and keeps the sizes of the blocks in it. */
-export function applyMove(view: EditorView, { first, last }: Rows, { specs, map }: Move) {
+function applyMove(view: EditorView, { first, last }: Rows, { specs, map }: Move) {
   const { doc } = view.state
   const [edit, ...numbers] = specs
   const sizes = moveSizes(view, { from: doc.line(first).from, to: doc.line(last).to }, map)

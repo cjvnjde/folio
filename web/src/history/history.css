@@ -87,10 +87,10 @@
   margin-left: 4px;
 }
 :is(.history-preview > article > pre, .history-change) > ins {
-  background: #28a44b33;
+  background: var(--added);
 }
 :is(.history-preview > article > pre, .history-change) > del {
-  background: #df394233;
+  background: var(--removed);
 }
 @media (max-width: 760px) {
   .versions {
@@ -182,6 +182,8 @@
   padding: 18px max(16px, 50% - 370px) 80px;
   line-height: 1.65;
   overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 .history-preview > article > h2 {
   margin: 0 0 20px;
@@ -222,10 +224,6 @@
 }
 .history-preview > .is-file .fr-whiteboard {
   height: 100%;
-}
-.history-preview > article {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
 }
 .history-preview .fr-widget {
   font-size: 15.5px;

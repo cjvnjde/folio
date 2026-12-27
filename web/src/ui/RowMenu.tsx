@@ -60,7 +60,7 @@ export function RowMenu({
         {children}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Positioner className="fn-context" sideOffset={3}>
+        <ContextMenu.Positioner className="z-100" sideOffset={3}>
           <ContextMenu.Popup className="menu" aria-label={shown.current.label} finalFocus={false}>
             {shown.current.items}
             <BackCloses />
