@@ -9,7 +9,7 @@ import {
 } from '@codemirror/state'
 import { diff } from '@codemirror/merge'
 import { invertedEffects } from '@codemirror/commands'
-import type { Patch, SourceRange } from '../../markdown/passages'
+import { matches, type Patch, type SourceRange } from '../../markdown/passages'
 
 // CodeMirror counts a line break as one position. The vault, thread and AI
 // coordinates count UTF-16 units of the exact file, including both CR and LF.
@@ -155,16 +155,6 @@ export function changesBetween(before: string, after: string) {
   )
 }
 
-function boundary(text: string, pos: number) {
-  return (
-    Number.isSafeInteger(pos) &&
-    pos >= 0 &&
-    pos <= text.length &&
-    !(text[pos - 1] === '\r' && text[pos] === '\n') &&
-    !(/[\uD800-\uDBFF]/.test(text.charAt(pos - 1)) && /[\uDC00-\uDFFF]/.test(text.charAt(pos)))
-  )
-}
-
 function unique(text: string, quote: string) {
   return quote.length > 0 && text.indexOf(quote) === text.lastIndexOf(quote)
 }
@@ -198,14 +188,7 @@ export class Snapshots {
       last = -1
     for (const patch of patches.toSorted((a, b) => a.from - b.from)) {
       const { quote, replacement } = patch
-      if (
-        !boundary(text, patch.from) ||
-        !boundary(text, patch.to) ||
-        patch.from > patch.to ||
-        text.slice(patch.from, patch.to) !== quote ||
-        /[\uD800-\uDFFF]/u.test(replacement) ||
-        replacement.includes('\0')
-      )
+      if (!matches(text, patch) || /[\uD800-\uDFFF]/u.test(replacement) || replacement.includes('\0'))
         return null
       let { from, to } = patch
       if (changes) {
