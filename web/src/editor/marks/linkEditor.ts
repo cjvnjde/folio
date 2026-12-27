@@ -1,4 +1,5 @@
 import { isolateHistory } from '@codemirror/commands'
+import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
 import { createElement } from 'react'
@@ -93,9 +94,11 @@ function labelled(state: EditorState, { from, to }: Span, links: Link[]) {
   return { from, to, label: label + state.sliceDoc(pos, to) }
 }
 
-// The title in quotes behind an address, with the space in front of it.
-const titleOf = (state: EditorState, { end, to }: Link) =>
-  /[ \t]+(?:"[^"]*"|'[^']*')(?=[ \t]*\)$)/.exec(state.sliceDoc(end, to))?.[0] ?? ''
+// The title behind an address, with the space in front of it.
+function titleOf(state: EditorState, { to }: Link) {
+  const title = syntaxTree(state).resolveInner(to, -1).parent?.getChild('LinkTitle')
+  return title ? ' ' + state.sliceDoc(title.from, title.to) : ''
+}
 
 /** Asks where the selected texts lead, or the one that is a link already. Each gets a link of its own. */
 export function linkTools(state: EditorState, links: Links, selected: Span[]): LinkTooltip {
