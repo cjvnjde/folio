@@ -63,6 +63,7 @@ func exited(err error, code int) bool {
 
 var (
 	errGit    = errors.New("Git checkpoint failed; check the repository, disk space and permissions, then retry")
+	errOpen   = errors.New("Git cannot open the repository of the vault; check that Git is installed and that the vault belongs to the user running Folio, then retry")
 	errUnsafe = errors.New("Git tree contains private, unsupported or unsafe entries; use a clean private history")
 )
 
@@ -76,7 +77,9 @@ func (g git) initialize(ctx context.Context) error {
 	if _, err := os.Lstat(filepath.Join(dir, "objects")); !errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if _, err := g.run(ctx, nil, "init", "--template=", "-b", "main", "--", "."); err != nil {
+	if _, err := g.run(ctx, nil, "init", "--template=", "-b", "main", "--", "."); errors.Is(err, exec.ErrNotFound) {
+		return errOpen
+	} else if err != nil {
 		return errGit
 	}
 	return nil
@@ -89,7 +92,10 @@ func (g git) current(ctx context.Context) (branch, head string, err error) {
 		}
 	}
 	ref, err := g.run(ctx, nil, "symbolic-ref", "-q", "HEAD")
-	if err != nil || !strings.HasPrefix(ref, "refs/heads/") {
+	if err != nil && !exited(err, 1) {
+		return "", "", errOpen
+	}
+	if !strings.HasPrefix(ref, "refs/heads/") {
 		return "", "", errors.New("Git HEAD must be on a local branch before checkpointing")
 	}
 	branch = strings.TrimPrefix(ref, "refs/heads/")

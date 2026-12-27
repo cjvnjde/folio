@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,27 @@ func TestIncompleteRepositoryNeverUsesTheEnclosingOne(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTellsWhenGitCannotOpenTheRepository(t *testing.T) {
+	w := worker(t, t.TempDir())
+	syncNow(t, w, false)
+	fails := func(why string) {
+		t.Helper()
+		if err := w.Sync(t.Context(), false); !errors.Is(err, errOpen) {
+			t.Errorf("%s: %v", why, err)
+		}
+	}
+	mine := w.repo
+	w.repo = mine.with("GIT_TEST_ASSUME_DIFFERENT_OWNER=1")
+	fails("the vault of another user")
+	w.repo = mine
+	t.Setenv("PATH", t.TempDir())
+	fails("no Git")
+	if err := os.RemoveAll(filepath.Join(w.repo.dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	fails("no Git and no repository")
 }
 
 // Some programs write a message as it is, in an encoding that they don't name.

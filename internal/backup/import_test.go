@@ -288,6 +288,18 @@ func TestInterruptedImportContinues(t *testing.T) {
 	}
 }
 
+func TestNoteThatFolioCannotReadIsNamedWhenItStopsAnImport(t *testing.T) {
+	w, remote := twoWay(t)
+	create(t, w, "note", "note.md", "text")
+	connect(t, w)
+	remote.commit(tree{"note.md": remote.blob("new text")})
+	write(t, w.repo.dir, "note.md", "caf\xe9")
+	err := w.Sync(t.Context(), false)
+	if err == nil || !strings.Contains(err.Error(), `"note.md" on the server is not UTF-8 text`) {
+		t.Fatal(err)
+	}
+}
+
 func TestNewFileCanTakeThePathOfAMovedOne(t *testing.T) {
 	w, remote := twoWay(t)
 	create(t, w, "note", "lake.md", "lake")

@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -133,7 +134,9 @@ func (w *Worker) applyStep(s step, files candidates, tip string) error {
 		text := string(content)
 		op.BaseText = &text
 	}
-	if _, err := w.store.Apply(op); err != nil {
+	if _, err := w.store.Apply(op); errors.Is(err, vault.ErrRejected) {
+		return fmt.Errorf("could not apply remote changes: %w", err)
+	} else if err != nil {
 		return errImport
 	}
 	return nil
