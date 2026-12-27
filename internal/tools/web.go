@@ -320,6 +320,9 @@ const userAgent = "Mozilla/5.0 (compatible)"
 
 // open reads a page, a picture, a PDF or a text.
 func (a *WebAccess) open(c *Call, in openArgs) (Fields, error) {
+	if u, err := url.Parse(in.URL); err != nil || !webURL(u) {
+		return nil, problem("invalid_arguments", "Give the whole address, starting with https:// or http://, without a port or a user name.")
+	}
 	page, known := a.shelf.get(in.URL)
 	reading := in.Offset != 0 || in.Page != 0
 	if !reading || !known || page.text == "" || len(in.Show) > 0 {

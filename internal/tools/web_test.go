@@ -45,6 +45,11 @@ func TestWebToolsAndOutboundBoundaries(t *testing.T) {
 	if _, err = openPage(t, a, "http://127.0.0.1", 0); err == nil {
 		t.Error("allowed loopback")
 	}
+	for _, address := range []string{"example.org/page", "https://example.org:8443/", ""} {
+		if _, err := openPage(t, a, address, 0); err == nil || !strings.Contains(err.Error(), "starting with https://") {
+			t.Errorf("%q: %v", address, err)
+		}
+	}
 }
 
 // openPage opens an address as the assistant does.
