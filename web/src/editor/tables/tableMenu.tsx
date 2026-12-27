@@ -1,9 +1,9 @@
 import { Menu } from '@base-ui/react/menu'
 import { useEffect, useRef } from 'react'
-import { createRoot } from 'react-dom/client'
 import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { BlockIcon } from '../parts/BlockIcon'
 import type { IconName } from '../parts/icons'
+import { render, unmount } from '../parts/reactWidget'
 import type { Axis, Change } from './tableModel'
 
 type Action = Change | 'fit'
@@ -74,14 +74,15 @@ export function tableMenu(
   count: number,
   choose: (action?: Action) => void,
 ) {
-  const root = createRoot(document.createElement('div'))
+  const host = document.createElement('div')
   let open = true
   const ownGrip = (target: EventTarget | null) =>
     target instanceof Element &&
     !!target.closest('.fr-table-grip, .file-table-options') &&
     !!anchor.closest('table, [role="grid"]')?.contains(target)
-  const render = () =>
-    root.render(
+  const draw = () =>
+    render(
+      host,
       <MenuRoot
         open={open}
         onOpenChange={(_, { event }) => {
@@ -89,7 +90,7 @@ export function tableMenu(
           if (open && !ownGrip(event.target)) choose()
         }}
         onOpenChangeComplete={(shown) => {
-          if (!shown) queueMicrotask(() => root.unmount())
+          if (!shown) unmount(host)
         }}
       >
         <MenuPopup
@@ -109,7 +110,7 @@ export function tableMenu(
       </MenuRoot>,
     )
   anchor.setAttribute('aria-expanded', 'true')
-  render()
+  draw()
   return () => {
     open = false
     anchor.setAttribute('aria-expanded', 'false')
@@ -117,6 +118,6 @@ export function tableMenu(
     // not even a menu that is still fading out.
     const active = document.activeElement
     if (active instanceof HTMLElement && active.closest('[role="menu"]')) active.blur()
-    render()
+    draw()
   }
 }

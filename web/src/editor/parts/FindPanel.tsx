@@ -1,5 +1,4 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createRoot } from 'react-dom/client'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { EditorSelection, type EditorState, type Text } from '@codemirror/state'
 import { EditorView, runScopeHandlers, type Panel } from '@codemirror/view'
@@ -13,6 +12,7 @@ import {
   SearchQuery,
   setSearchQuery,
 } from '@codemirror/search'
+import { render, unmount } from './reactWidget'
 
 // Finds the words as they are typed. Otherwise "\n" in a search would mean a line
 // break, and a replacement with a backslash would lose it.
@@ -157,20 +157,19 @@ export const findPanel =
   (label: string) =>
   (view: EditorView): Panel => {
     const dom = document.createElement('div')
-    const root = createRoot(dom)
-    const render = () => root.render(<Find view={view} state={view.state} label={label} />)
+    const draw = () => render(dom, <Find view={view} state={view.state} label={label} />)
     return {
       dom,
       top: true,
-      mount: render,
+      mount: draw,
       update(update) {
         if (
           update.docChanged ||
           update.selectionSet ||
           getSearchQuery(update.startState) !== getSearchQuery(update.state)
         )
-          render()
+          draw()
       },
-      destroy: () => queueMicrotask(() => root.unmount()),
+      destroy: () => unmount(dom),
     }
   }
