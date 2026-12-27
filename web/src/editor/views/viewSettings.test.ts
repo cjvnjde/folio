@@ -111,6 +111,19 @@ describe('changing the settings of a view', () => {
     ).toBe('# Next\nsort: due')
   })
 
+  it('empties the only setting, also when its value has lines of its own', () => {
+    expect(change('filters: {status: open}', { filters: new Map() })).toBe('filters: {}')
+    expect(change('filters:\n  status: open\n  tags: x # both\n', { filters: new Map() })).toBe(
+      'filters: {}\n',
+    )
+    expect(change('filters: # mine\r\n  status: open', { filters: new Map() })).toBe('filters: {} # mine')
+    expect(change('order:\n- high\n- low', { order: [] })).toBe('order: []')
+  })
+  it('puts other filters in place of those with lines of their own', () => {
+    expect(change('filters:\n  status: open\nlayout: list', { filters: filters({ tags: 'x' }) })).toBe(
+      'filters: {tags: x}\nlayout: list',
+    )
+  })
   it('adds, removes and moves columns between brackets', () => {
     const columns = (...names: string[]) => change(view, { columns: names }).split('\n')[4]
     expect(columns('note', 'due date', 'status', 'owner, first')).toBe(

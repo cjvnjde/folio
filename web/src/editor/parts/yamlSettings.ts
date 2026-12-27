@@ -55,6 +55,12 @@ function spanOf(node: unknown): Span {
   if (!isScalar(node) || !node.range) throw unusual()
   return { from: node.range[0], to: node.range[1] }
 }
+// Where a value ends, without a comment after it.
+function endOf(value: unknown) {
+  if (!isMap(value) && !isSeq(value)) return spanOf(value).to
+  if (value.flow) return value.range![1]
+  return spanOf(isMap(value) ? value.items.at(-1)?.value : value.items.at(-1)).to
+}
 
 /** Collects the changes that new settings need in the YAML, and leaves the rest as it is. */
 export class YamlEditing {
@@ -115,12 +121,16 @@ export class YamlEditing {
       return this.put(end, end, `${this.newline}${indent}${name}: ${text}`)
     }
     const { key, value: node } = pair
-    if ((isMap(node) || isSeq(node)) && node.flow && node.range)
-      return this.put(node.range[0], node.range[1], text)
+    const colon = this.text.indexOf(':', spanOf(key).to) + 1
+    if ((isMap(node) || isSeq(node)) && node.range) {
+      if (node.flow) return this.put(node.range[0], node.range[1], text)
+      // The value has lines of its own. The first line can have a comment.
+      const first = this.text.slice(colon, this.lineStart(node.range[0])).trimEnd()
+      return this.put(colon, this.lineEnd(endOf(node)), ` ${text}${first}`)
+    }
     const { from, to } = spanOf(node)
     if (from < to) return this.put(from, to, text)
     // There is no value yet, but there can be a comment.
-    const colon = this.text.indexOf(':', spanOf(key).to) + 1
     this.put(colon, colon, ' ' + text)
   }
 
@@ -129,10 +139,7 @@ export class YamlEditing {
     const pair = this.find(name)
     if (!pair) return
     if (this.pairs.length === 1) return this.set(name, empty)
-    const { key, value } = pair
-    const last = isMap(value) ? value.items.at(-1)?.value : isSeq(value) ? value.items.at(-1) : value
-    const flow = (isMap(value) || isSeq(value)) && value.flow
-    this.removeLines({ from: spanOf(key).from, to: flow ? value.range![1] : spanOf(last).to })
+    this.removeLines({ from: spanOf(pair.key).from, to: endOf(pair.value) })
   }
 
   // Takes some items out of a list or a map, and gives the ones that stay.
