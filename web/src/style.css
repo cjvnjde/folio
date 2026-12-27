@@ -443,6 +443,10 @@ dialog::backdrop {
 .loading {
   color: var(--muted);
 }
+/* In place of a part that failed: its message and the button to reload, as in a dialog. */
+.loading p + button {
+  margin-top: 18px;
+}
 /* Most of the time it is there too shortly to be read, and would only flash. */
 .is-late {
   animation: folio-fade var(--quick) 300ms both;
