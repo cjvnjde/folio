@@ -6,9 +6,6 @@ import { languages } from '@codemirror/language-data'
 import { EditorView, WidgetType } from '@codemirror/view'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { BackCloses } from '../../ui/BackCloses'
-import type { EditorProps } from '../types'
-import { blockTools, copyButton } from '../parts/blockTools'
-import { passage } from '../text/buffer'
 import { render, unmount } from '../parts/reactWidget'
 
 interface LanguageOption {
@@ -57,13 +54,6 @@ function fenceOf(view: EditorView, host: HTMLElement) {
   while (node.parent && node.name !== 'FencedCode') node = node.parent
   return node
 }
-
-// Without the indentation or the marks of a list or quote around the block.
-const code = (view: EditorView, host: HTMLElement) =>
-  fenceOf(view, host)
-    .getChildren('CodeText')
-    .map(({ from, to }) => passage(view.state, from, to).quote)
-    .join('')
 
 function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLElement; language: string }) {
   const [open, setOpen] = useState(false)
@@ -128,14 +118,11 @@ function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLEl
   )
 }
 
-// CodeMirror owns and reuses the DOM. Keep the toolbar alive across edits
-// to the code and resolve its current source position only on interaction.
+// CodeMirror owns and reuses the DOM. Keep the menu alive across edits to the
+// code and resolve its current source position only on interaction. The buttons
+// of the block are in codeTools.ts, where they stay in view.
 export class CodeHeader extends WidgetType {
-  constructor(
-    readonly language: string,
-    readonly onError: EditorProps['onError'],
-    readonly comment: EditorProps['onMediaComment'],
-  ) {
+  constructor(readonly language: string) {
     super()
   }
   override eq(other: CodeHeader) {
@@ -153,12 +140,7 @@ export class CodeHeader extends WidgetType {
     }
     const menu = document.createElement('span')
     menu.className = 'folio-code-menu'
-    const discuss = () => {
-      const fence = fenceOf(view, host)
-      if (fence.name === 'FencedCode') this.comment(passage(view.state, fence.from, fence.to), false)
-    }
-    const copy = copyButton('code', () => code(view, host), this.onError)
-    host.append(menu, blockTools('code', { comment: discuss, primary: [copy] }))
+    host.append(menu)
     render(menu, <LanguageMenu view={view} host={host} language={this.language} />)
     return host
   }

@@ -22,7 +22,7 @@ import { sectionTags } from '../folding/folds'
 import { COLUMN } from '../text/lists'
 import { namedTable, tableInput } from '../charts/liveData'
 import { blockNames } from '../text/presentation'
-import { touchesSelection, type PreviewRanges } from './previewRanges'
+import type { PreviewRanges } from './previewRanges'
 import { PropertyTable } from '../properties/PropertyTable'
 import { CalloutIcon, CalloutName, Checkbox, FootnoteNumber, SymbolWidget } from './inlineWidgets'
 
@@ -81,7 +81,7 @@ const codeLines: Draw = (page, { from, to }) => {
 }
 
 const fencedCode: Draw = (page, node) => {
-  const { doc, host, state } = page
+  const { doc, state } = page
   const { from, to } = node
   const { main } = state.selection
   const head = doc.lineAt(from),
@@ -105,8 +105,7 @@ const fencedCode: Draw = (page, node) => {
   // its geometry as a pointer selection grows through the block.
   page.lines(from, to, 'folio-code-line')
   for (const mark of node.getChildren('QuoteMark')) quoteMark(page, mark)
-  const used = touchesSelection(state, from, to) ? ' is-used' : ''
-  page.line(head.from, 'folio-code-head' + used)
+  page.line(head.from, 'folio-code-head')
   const empty = head.to >= to || tail?.from === head.to + 1
   const first = empty ? head : doc.line(head.number + 1)
   const fence: Fence = {
@@ -119,8 +118,7 @@ const fencedCode: Draw = (page, node) => {
   }
   if (tail) page.take(from, to, fence)
   if (!main.empty || !page.active(from + 1, head.to)) {
-    const header = new CodeHeader(language, host.props.onError, host.props.onMediaComment)
-    page.replace(from, head.to, header, false, undefined, { part: 'head', fence })
+    page.replace(from, head.to, new CodeHeader(language), false, undefined, { part: 'head', fence })
   }
   if (!tail) {
     page.line(doc.lineAt(to).from, 'folio-code-tail')

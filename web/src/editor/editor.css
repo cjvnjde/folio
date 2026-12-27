@@ -356,7 +356,7 @@
   padding-block: 0;
   pointer-events: none;
 }
-.folio-fold-ghost > .folio-details {
+.folio-fold-ghost > :is(.folio-details, .folio-code-frame) {
   position: absolute;
 }
 @media (max-width: 900px) {
@@ -939,8 +939,9 @@
 .folio-code-tools {
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
   width: 100%;
+  /* As high as the buttons that lie over its other end. */
+  min-height: 34px;
   vertical-align: top;
   color: var(--muted);
   font:
@@ -964,13 +965,28 @@
   overflow: hidden;
   white-space: nowrap;
 }
+/* CodeMirror would put this layer over everything that floats in the note. */
+.folio-editor .folio-code-layer {
+  z-index: 4 !important;
+}
+.folio-code-frame {
+  box-sizing: border-box;
+  padding: 7px 16px 12px;
+  pointer-events: none;
+}
+.folio-code-frame > .fr-block-tools {
+  position: sticky;
+  top: calc(var(--bar-space, 0px) + 2px);
+  margin-left: auto;
+  pointer-events: auto;
+}
 @media (hover: none) {
-  .folio-code-tools .fr-block-tools {
+  .folio-code-frame > .fr-block-tools {
     transition:
       opacity var(--quick) var(--ease),
       pointer-events 0s var(--quick) allow-discrete;
   }
-  .folio-code-head:not(.is-used) .fr-block-tools {
+  .folio-code-frame:not(.is-used) > .fr-block-tools {
     opacity: 0;
     pointer-events: none;
   }

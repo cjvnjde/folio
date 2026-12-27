@@ -75,7 +75,7 @@ For text that should be out of the way, type `/collapsible`. It has a title and 
 
 ## Code
 
-Type `/code` for a block. Choose the language at its top, and copy the code with the button beside it. For code in a sentence, use <kbd>Ctrl/⌘</kbd> <kbd>`</kbd>.
+Type `/code` for a block. Choose the language at its top, and copy the code with the button beside it, which stays in view while you scroll. For code in a sentence, use <kbd>Ctrl/⌘</kbd> <kbd>`</kbd>.
 
 ## Paste
 

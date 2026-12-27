@@ -38,7 +38,9 @@ function extent(view: EditorView, { line, to }: Section): Extent | null {
   return title ? { top: title.top, head: title.bottom, end } : null
 }
 
-const framesOf = (view: EditorView) => view.scrollDOM.querySelectorAll<HTMLElement>('.folio-details')
+// The frame of a collapsible block, and the one with the toolbar of a block of code.
+const framesOf = (view: EditorView) =>
+  view.scrollDOM.querySelectorAll<HTMLElement>(':is(.folio-details, .folio-code-frame)')
 
 // A picture of the text that is about to be hidden, as far as it is on screen.
 function picture(view: EditorView, { head, end }: Extent) {
@@ -55,7 +57,7 @@ function picture(view: EditorView, { head, end }: Extent) {
   for (const frame of framesOf(view)) {
     const rect = frame.getBoundingClientRect()
     if (rect.top < head - 1 || rect.top >= end - 1 || rect.top > screen.bottom) continue
-    const copy = frame.cloneNode() as HTMLElement
+    const copy = frame.cloneNode(true) as HTMLElement
     copy.style.left = rect.left - content.left + 'px'
     copy.style.top = rect.top - head + 'px'
     ghost.append(copy)

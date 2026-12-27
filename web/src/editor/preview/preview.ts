@@ -4,6 +4,7 @@ import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet } from '
 import { enclosing } from '../../markdown/nodes'
 import { footnoteText } from '../../markdown/footnotes'
 import { blockMotion } from './blockMotion'
+import { codeTools } from './codeTools'
 import { decorate } from './decorate'
 import { openMark } from '../marks/dictatedMark'
 import { editEquation } from '../equations/equationWidget'
@@ -12,7 +13,6 @@ import { collapsed, folding, parsed, shownSections } from '../folding/folds'
 import { editFootnote, footnoteBox, markerAt } from '../marks/footnoteBox'
 import { Hint } from './hints'
 import { layouts } from '../render/layout'
-import { pinnedCodeComment } from './pinnedCode'
 import { blockAt, editView, viewTools } from '../render/openView'
 import { drawnHeader, formatting, openEquation, openView, takenBlocks, workspace } from '../text/presentation'
 import type { Drawn, Region } from './previewRanges'
@@ -341,7 +341,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     footnoteBox,
     selectionTint,
     selectionDrag,
-    pinnedCodeComment(props),
+    codeTools(props),
     saveSizes(sizes),
     followViewport(field),
     EditorView.focusChangeEffect.of((state, focused) => {
