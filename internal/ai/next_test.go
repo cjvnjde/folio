@@ -274,3 +274,18 @@ func TestAMessageWaitsOnlyAsAWholeOne(t *testing.T) {
 		t.Error("it went out")
 	}
 }
+
+// The answer is there when the server stops. What waited for it must not be taken then,
+// because nothing starts any more.
+func TestAMessageWaitsForTheNextStart(t *testing.T) {
+	s, _, mux, _, asked := queue(t)
+	call(t, mux, "POST", "/api/ai/runs", firstMessage(), 200)
+	call(t, mux, "PUT", "/api/ai/runs/first/next", second(), 204)
+	eventually(t, "it did not begin", func() bool { return len(asked()) == 1 })
+	s.Close()
+	for range 20 {
+		if !s.passOn(&run{}, "first", false) || !s.hasNext("first") {
+			t.Fatal("it is gone")
+		}
+	}
+}

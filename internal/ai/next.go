@@ -97,8 +97,12 @@ func (s *Service) passOn(r *run, id string, followed bool) bool {
 	}
 	select {
 	case <-s.closing:
-		return true // It starts together with the server.
 	case <-time.After(wait):
+	}
+	select {
+	case <-s.closing: // Perhaps together with the end of the wait.
+		return true // It starts together with the server.
+	default:
 	}
 	q, ok := s.takeNext(r, id)
 	return ok && s.startNext(q)
