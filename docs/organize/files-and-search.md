@@ -17,7 +17,7 @@ Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 
 ![The menu of a note in the tree, with Rename, Duplicate, Copy path, Copy link, Download Markdown and Move to trash](../images/file-menu.webp)
 
-- **Move:** drag it to another folder. With the keyboard, press <kbd>Alt</kbd> <kbd>M</kbd>.
+- **Move:** drag it to another folder. On a touchscreen, drag it by its icon. With the keyboard, press <kbd>Alt</kbd> <kbd>M</kbd>.
 - **Rename:** press <kbd>F2</kbd>, or change the title of the note. It saves when you click elsewhere or press <kbd>Enter</kbd>. <kbd>Esc</kbd> leaves it as it was.
 - **New folder:** open the menu with the three dots above the files. For a folder inside another one, right-click that one.
 - **Project:** choose **Make a project** in the menu of a folder to tell the assistant [what your work in it is about](../ai/projects.md).

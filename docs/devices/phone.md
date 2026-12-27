@@ -9,6 +9,8 @@ Folio on a phone has the same notes and tools as on a computer. Only the way to 
 
 Swipe right anywhere on the note to bring in the files, and left to put them away. On Android, start a little inside the screen, because the very edge goes back.
 
+Press and hold a file or folder for its menu. To move it, drag it by its icon.
+
 ![The files over the note on a phone](../images/phone-files.webp)
 
 ## Write
