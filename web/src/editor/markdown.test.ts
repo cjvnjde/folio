@@ -167,6 +167,9 @@ describe('live Markdown', () => {
     ['text|', 'text\n![p](p.png)'],
     ['> quoted|', '> quoted\n> ![p](p.png)'],
     ['1. one|', '1. one\n   ![p](p.png)'],
+    ['- [ ] |', '- [ ] ![p](p.png)'],
+    ['> - one|', '> - one\n>   ![p](p.png)'],
+    ['> 1. a\n>    b|', '> 1. a\n>    b\n>    ![p](p.png)'],
   ])('puts pasted media on its own line in its block: %s', (input, expected) => {
     const doc = input.replace('|', '')
     const state = EditorState.create({ doc, extensions: [markdownSupport] })

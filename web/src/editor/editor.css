@@ -827,11 +827,25 @@
   white-space: normal;
   max-width: 100%;
 }
-/* A table in a quote or a list. As a block it would leave an empty line of text
-   above and below it. */
-.folio-inline-rendered:has(> .fr-table) {
+/* A table in a quote or a list, and a picture or another file in a line of text. As a block it
+   would leave an empty line of text above and below it, where nobody can type. */
+.folio-inline-rendered:has(> .fr-table),
+.folio-picture-in-text,
+.folio-row-in-text {
   display: inline-block;
   vertical-align: top;
+}
+.folio-row-in-text {
+  width: 100%;
+}
+/* The picture would cover the caret after it. */
+.folio-picture-in-text {
+  margin-right: 2px;
+}
+/* The words go on right beside a small one, and don't leave room for its tools. */
+.folio-picture-in-text .fr-picture {
+  min-width: 0;
+  min-height: 0;
 }
 /* Inline fields and page text use the same native selection paint. So does
    the text a link is being set on, while the link field has the selection. */

@@ -220,6 +220,30 @@ describe('writing next to a block', () => {
     expect(insert(`${image}‸`, 'new', 'input.paste', true)).toBe(`${image}new‸`)
   })
 
+  it('leaves the line of an item or a quote to the text in front of its picture', () => {
+    expect(insert(`- [ ] ‸${image}`, 'x')).toBe(`- [ ] x‸\n  ${image}`)
+    expect(insert(`1. ‸${image} ${image}`, 'x')).toBe(`1. x‸\n   ${image} ${image}`)
+    expect(insert(`> - ‸${image}`, 'x', 'input.paste')).toBe(`> - x‸\n>   ${image}`)
+    expect(insert(`> ‸${image}`, 'x')).toBe(`> x‸\n> ${image}`)
+    expect(insert(`> ‸${image}`, '#')).toBe(`> #‸\n> ${image}`)
+    expect(insert(`> ‸${image}`, '>')).toBe(`> \\>‸\n> ${image}`)
+    // The next letter goes on after the first one.
+    expect(show(type(type(editor(`- ‸${image}`), 'a'), 'b'))).toBe(`- ab‸\n  ${image}`)
+  })
+
+  it('stays in the item or the quote after its picture', () => {
+    expect(insert(`- [ ] ${image}‸\n- [ ] next`, 'x')).toBe(`- [ ] ${image}\n  x‸\n- [ ] next`)
+    expect(insert(`- one\n  ${image}‸`, 'x')).toBe(`- one\n  ${image}\n  x‸`)
+    expect(insert(`> - ${image}‸`, 'x')).toBe(`> - ${image}\n>   x‸`)
+    expect(insert(`> [!note]\n> ${image}‸`, 'x')).toBe(`> [!note]\n> ${image}\n> x‸`)
+  })
+
+  it('goes on in the line where a picture is part of the text', () => {
+    expect(insert(`- [ ] text ${image}‸`, 'x')).toBe(`- [ ] text ${image}x‸`)
+    expect(insert(`- [ ] text ‸${image}`, 'x')).toBe(`- [ ] text x‸${image}`)
+    expect(insert(`‸${image} text`, 'x')).toBe(`x‸${image} text`)
+  })
+
   it('leaves the text alone where Markdown is shown', () => {
     const state = editor(`${html}\n‸`, true)
     expect(show(apply(state, { ...state.replaceSelection('x'), userEvent: 'input.type' }))).toBe(

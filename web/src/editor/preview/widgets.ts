@@ -352,10 +352,14 @@ export class Rendered extends WidgetType {
     return host
   }
   private createHost() {
-    const { block, kind, indent, inset } = this
+    const { block, kind, editing, indent, inset } = this
     const host = document.createElement(block ? 'div' : 'span')
     host.contentEditable = 'false'
     host.className = block ? 'folio-rendered' : 'folio-inline-rendered'
+    if (!block && !editing && kind !== 'inlineMath') {
+      if (hasShape(this)) host.classList.add('folio-picture-in-text')
+      else if (kind === 'embed' || kind === 'gallery') host.classList.add('folio-row-in-text')
+    }
     if (indent) {
       host.classList.add('folio-list-media')
       host.style.setProperty('--li-pad', indent * 0.75 + 'em')

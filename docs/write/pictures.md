@@ -16,6 +16,10 @@ A file can have up to 64 MiB. The [server setting](../reference/settings.md#file
 > [!IMPORTANT]
 > Files that no note mentions go [to the trash](../organize/files-and-search.md#files-that-no-note-mentions) once a day. Keep a link to a file that you want to keep.
 
+## Write beside a picture
+
+In Live Preview, click beside a picture to write before or after it. Next to a picture in a list, that text becomes part of the item. `/` opens the menu there as well.
+
 ## Look closer, resize, move
 
 - **Zoom:** double-click a picture.

@@ -110,6 +110,19 @@ describe('the sizes in the menu of a block', () => {
   })
 })
 
+describe('a picture in its place', () => {
+  const one = '![a](a.png)'
+  const drawn = async (text: string) => {
+    const { view } = await openNote(text)
+    return view.contentDOM.querySelector<HTMLElement>('.folio-rendered, .folio-inline-rendered')
+  }
+
+  it('goes on in the line with the text around it', async () => {
+    for (const text of [`Look ${one} here`, `- [ ] ${one}`, `> ${one}`, `> [!note]\n> ${one}`])
+      expect((await drawn(text))!.className).toBe('folio-inline-rendered folio-picture-in-text')
+  })
+})
+
 it('keeps the place of a row of pictures for those that stay', async () => {
   const row = '![a](a.png) ![b](b.png) ![c](c.png)'
   const { view, block } = await openBlock(`One\n\n${row}\n\nTwo`)

@@ -83,12 +83,20 @@ export function rank(command: Pick<Command, 'label' | 'aliases'>, query: string)
   return 1
 }
 
+// Whether a picture or another embed ends here. It is drawn, so no word goes on after it.
+function isPicture(state: EditorState, to: number) {
+  const embed = enclosing(syntaxTree(state).resolveInner(to, -1), (name) =>
+    /^(?:Image|WikiEmbed)$/.test(name),
+  )
+  return embed?.to === to
+}
+
 // Whether "/" at `from` starts a command: in formatted Live Preview, at the
-// start of a block's text or after a space, outside code, links and tables.
+// start of a block's text, after a space or after a picture, outside code, links and tables.
 function opens(state: EditorState, from: number) {
   if (!state.facet(formatting)) return false
   const line = state.doc.lineAt(from)
-  if (from > line.from && !/\s/.test(state.sliceDoc(from - 1, from))) return false
+  if (from > line.from && !/\s/.test(state.sliceDoc(from - 1, from)) && !isPicture(state, from)) return false
   if (literal(state, from) || enclosing(syntaxTree(state).resolveInner(from, 1), isOwnBlock)) return false
   return true
 }

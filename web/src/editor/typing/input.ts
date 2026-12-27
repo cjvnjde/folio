@@ -1,23 +1,26 @@
 import { EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
-import { EditorState, Transaction } from '@codemirror/state'
+import { countColumn, EditorState, Transaction } from '@codemirror/state'
 import { isAfter } from './afterBlock'
 import { hiddenAt } from './edges'
 import { formatting } from '../text/presentation'
 import { calloutTitleAt } from '../marks/callouts'
 import { galleryAt, leaves } from '../media/gallery'
-import { mediaLine } from '../../markdown/grammar'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
-import { listColumn } from '../text/lists'
-import { singleChange } from '../text/transactions'
+import { innerItem, isMarkers, itemColumn, picturesAlone, quoteMarks } from '../text/lists'
+import { ownMarkup, singleChange } from '../text/transactions'
 
-// The prefix that keeps a new line in the same block: a list item's text
-// column, or the quote marks and indentation of the line.
+// The prefix that keeps a new line in the same block: the marks of the quotes around it, and
+// the text column of its list item.
 export function mediaPad(state: EditorState, pos: number) {
-  const line = state.doc.lineAt(pos)
-  const space = /^[ \t]*/.exec(line.text)![0].length
-  const column = listColumn(syntaxTree(state), state.doc, line.from + space)
-  return column ? ' '.repeat(column) : /^[ \t]*(?:>[ \t]?)*/.exec(line.text)![0]
+  const { doc } = state
+  const line = doc.lineAt(pos)
+  const marks = quoteMarks(line.text)
+  const start = marks.length + /^[ \t]*/.exec(line.text.slice(marks.length))![0].length
+  const item = innerItem(syntaxTree(state).resolve(line.from + start, 1))
+  const first = item && doc.lineAt(item.from)
+  if (!item || !first || !/^[ \t>]*$/.test(doc.sliceString(first.from, item.from))) return marks
+  return marks + ' '.repeat(Math.max(0, itemColumn(doc, item) - countColumn(marks, 4)))
 }
 
 // Images and embeds go on their own line, indented into the list item or
@@ -30,7 +33,7 @@ export function placeMedia(state: EditorState, from: number, to: number, text: s
   const prefix = mediaPad(state, from)
   const before = doc.sliceString(line.from, from),
     after = doc.sliceString(to, end.to)
-  const own = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?$/.test(before)
+  const own = isMarkers(before)
   const start = own ? from : from - /[ \t]*$/.exec(before)![0].length
   const head = (own ? '' : state.lineBreak + prefix) + text.split('\n').join(state.lineBreak + prefix)
   const rest = /\S/.test(after) ? state.lineBreak + prefix + after.replace(/^[ \t]+/, '') : ''
@@ -40,39 +43,52 @@ export function placeMedia(state: EditorState, from: number, to: number, text: s
   }
 }
 
+// The pictures that have the line of a position for themselves. Where their Markdown shows,
+// it is text like any other.
+function picturesAt(state: EditorState, pos: number) {
+  const pictures = picturesAlone(syntaxTree(state), state.doc, pos)
+  const open = state.facet(formatting)?.revealed
+  return !pictures || (open && open.from <= pictures.to && open.to >= pictures.from) ? null : pictures
+}
+
 // Where text put at the edge of a hidden block, such as an image, a formula or
 // a table, goes instead: a line next to the block, so the text never becomes
-// part of the block's Markdown.
+// part of the block's Markdown. A picture behind the mark of a list item or a quote
+// leaves that to the text in front of it.
 function beside(state: EditorState, pos: number, text: string) {
-  const line = state.doc.lineAt(pos)
-  const media = mediaLine.test(line.text)
-  const space = /^[ \t]*/.exec(line.text)![0].length
+  const { doc, lineBreak } = state
+  const line = doc.lineAt(pos)
+  const media = picturesAt(state, pos)
   const closed = media ? pos === line.to : !!hiddenAt(state, pos, 'to')
   // Below a callout, the next line would still belong to it.
-  const gap = !closed && isAfter(state, pos) ? state.lineBreak : ''
+  const gap = !closed && isAfter(state, pos) ? lineBreak : ''
   const after = closed || !!gap
-  if (!after && !(media ? pos <= line.from + space : hiddenAt(state, pos, 'from'))) return null
-  const prefix = media ? mediaPad(state, line.from) : ''
-  const change = after
-    ? { from: pos, insert: gap + state.lineBreak + prefix + text }
-    : { from: media ? line.from : pos, insert: prefix + text + state.lineBreak }
-  return { after, change, anchor: change.from + (after ? change.insert.length : prefix.length + text.length) }
+  if (!after && !(media ? pos <= media.from : hiddenAt(state, pos, 'from'))) return null
+  const prefix = media ? mediaPad(state, pos) : ''
+  const put = (from: number, before: string, behind = '') => ({
+    after,
+    changes: { from, insert: before + text + behind },
+    selection: { anchor: from + before.length + text.length },
+    // The marks of a quote stay marks. Others that are typed are only characters.
+    annotations: ownMarkup.of({ before: before.length, after: behind.length }),
+  })
+  if (after) return put(pos, gap + lineBreak + prefix)
+  if (!media) return put(pos, '', lineBreak)
+  const marks = doc.sliceString(line.from, media.from)
+  if (!marks.trim()) return put(line.from, prefix, lineBreak)
+  return put(media.from, '', lineBreak + (/^[ \t>]*$/.test(marks) ? marks : prefix))
 }
 
 function typeBeside(view: EditorView, at: number, to: number, text: string) {
-  if (at !== to || !text || text.includes('\n')) return false
   const { state } = view
+  if (at !== to || !text || text.includes('\n')) return false
   const { main } = state.selection
   // The browser shows the caret beside a hidden block on the next or previous
   // line and types there. Use the caret's actual position instead.
   const placed = beside(state, main.empty && main.head !== at ? main.head : at, text)
   if (!placed) return false
-  view.dispatch({
-    changes: placed.change,
-    selection: { anchor: placed.anchor },
-    scrollIntoView: true,
-    userEvent: 'input.type',
-  })
+  const { changes, selection, annotations } = placed
+  view.dispatch({ changes, selection, annotations, scrollIntoView: true, userEvent: 'input.type' })
   return true
 }
 
@@ -88,10 +104,11 @@ export const besideBlocks = EditorState.transactionFilter.of((tr) => {
   if (!change?.insert || change.from !== change.to) return tr
   const move = beside(state, change.from, change.insert)
   // A line break on that side already keeps the text apart.
-  if (!move || (move.after ? /^\r?\n/ : /\n$/).test(change.insert)) return tr
+  if (!move || (move.after ? /^\r?\n/ : /\n[ \t>]*$/).test(change.insert)) return tr
   return {
-    changes: move.change,
-    selection: { anchor: move.anchor },
+    changes: move.changes,
+    selection: move.selection,
+    annotations: move.annotations,
     effects: tr.effects,
     userEvent: event,
     scrollIntoView: tr.scrollIntoView,
