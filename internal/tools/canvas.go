@@ -163,7 +163,7 @@ var editCanvas = DefineWith(Tool{
 			continue
 		}
 		picture, err := c.file(edit.Add[i].Image)
-		if err != nil || !showable(picture.Path) {
+		if err != nil || !IsPictureFile(picture.Path) {
 			return nil, problem("not_found", "Picture not found: "+edit.Add[i].Image+". Find its path with search.")
 		}
 		edit.Add[i].Image = picture.Path
@@ -243,8 +243,8 @@ func (c *Call) unused(name string) error {
 	return nil
 }
 
-// showable tells whether a canvas can show a file as a picture.
-func showable(name string) bool {
+// IsPictureFile tells by its name whether notes and canvases show a file as a picture.
+func IsPictureFile(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg":
 		return true

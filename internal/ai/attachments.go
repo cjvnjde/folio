@@ -27,8 +27,7 @@ type fileLink struct {
 
 func describeFile(from string, entry vault.Entry) fileLink {
 	f := fileLink{Path: entry.Path, Bytes: entry.Size, Markdown: links.Markdown(from, entry.Path)}
-	switch strings.ToLower(path.Ext(entry.Path)) {
-	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg", tools.CanvasExt:
+	if tools.IsPictureFile(entry.Path) || tools.IsCanvas(entry.Path) {
 		f.Image = "!" + f.Markdown
 	}
 	return f
