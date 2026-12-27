@@ -845,6 +845,18 @@
   white-space: normal;
   max-width: 100%;
 }
+/* CodeMirror puts an empty picture on both sides of each widget and hidden symbol. In the text, a
+   line could break there: a comma after bold text would start the next line. */
+.folio-editor .cm-widgetBuffer {
+  position: absolute;
+}
+/* The same for the formula itself, which can still break inside. Safari breaks after it anyway. */
+.folio-inline-rendered:has(> .fr-inlineMath) {
+  white-space: nowrap;
+}
+.fr-inlineMath {
+  white-space: normal;
+}
 /* A table in a quote or a list, and a picture or another file in a line of text. As a block it
    would leave an empty line of text above and below it, where nobody can type. */
 .folio-inline-rendered:has(> .fr-table),
