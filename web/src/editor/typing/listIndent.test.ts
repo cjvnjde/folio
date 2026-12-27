@@ -1,7 +1,8 @@
 import { EditorState, type StateCommand } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { indentItems, outdentItems } from './listIndent'
+import { indentItems, keepText, outdentItems } from './listIndent'
 import { markdownSupport } from '../../markdown/grammar'
+import { editorState } from '../testing/testState'
 
 // A "‸" marks the caret, two of them a selection.
 function run(command: StateCommand, marked: string) {
@@ -56,6 +57,20 @@ describe('Tab in a list', () => {
   it('is an ordinary Tab outside lists and in code', () => {
     expect(run(indentItems, 'text‸')).toBeNull()
     expect(run(indentItems, '- one\n  ```\n  code‸\n  ```')).toBeNull()
+  })
+
+  it.each([
+    ['text‸', true],
+    ['# head‸', true],
+    ['> [!NOTE] T‸', true],
+    ['‸---\ntitle: x\n---\n\ntext‸', true],
+    ['‸text\n\n```\ncode\n```‸', true],
+    ['```\nco‸de\n```', false],
+    ['- one\n  ```\n  code‸\n  ```', false],
+    ['    code‸', false],
+  ])('does nothing in Live Preview to anything but code: %s', (marked, nothing) => {
+    const state = editorState(marked)
+    expect(keepText({ state, dispatch: () => {} })).toBe(nothing)
   })
 })
 

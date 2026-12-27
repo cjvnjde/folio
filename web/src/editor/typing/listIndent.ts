@@ -2,6 +2,7 @@ import { countColumn, type EditorState, type StateCommand } from '@codemirror/st
 import type { SyntaxNode } from '@lezer/common'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
 import { itemColumn } from '../text/lists'
+import { formatting } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 
 const same = (a: SyntaxNode, b: SyntaxNode) => a.from === b.from && a.to === b.to && a.name === b.name
@@ -197,4 +198,15 @@ export const outdentItems: StateCommand = ({ state, dispatch }) => {
   }
   dispatch(state.update({ ...move(state, items, -shift, numbers), userEvent: 'delete.dedent' }))
   return true
+}
+
+// Tab in Live Preview only indents code. In front of other text, the spaces would make it code.
+export const keepText: StateCommand = ({ state }) => {
+  if (!state.facet(formatting)) return false
+  const { from, to } = state.selection.main
+  const tree = treeTo(state, to)
+  return ([-1, 1] as const).every((side) => {
+    const block = enclosing(tree.resolveInner(from, side), isOwnBlock)
+    return !block || to > block.to
+  })
 }

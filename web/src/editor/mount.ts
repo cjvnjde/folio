@@ -26,7 +26,7 @@ import { footnoteBox } from './marks/footnoteBox'
 import { readFootnote } from './marks/footnotes'
 import { lineHints } from './preview/hints'
 import { edgeTyping } from './typing/input'
-import { indentItems, outdentItems } from './typing/listIndent'
+import { indentItems, keepText, outdentItems } from './typing/listIndent'
 import { deleteAbove, enterAbove } from './typing/listMark'
 import { liveData } from './charts/liveData'
 import { newLines } from './preview/newLine'
@@ -86,6 +86,7 @@ const firstKeys = (props: () => EditorProps) =>
       { key: 'Tab', run: acceptCompletion },
       blankKeys(() => props().source),
       { key: 'Tab', run: indentItems, shift: outdentItems },
+      { key: 'Tab', run: keepText },
     ]),
   )
 
