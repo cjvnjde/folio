@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Change is a link of a text that has to be another one: Text goes to the place of the
@@ -156,6 +158,7 @@ func (s span) encode(raw, old, name string) string {
 	b.Grow(prefix + len(name) + len(raw) - suffix)
 	b.WriteString(raw[:prefix])
 	for i, r := range name {
+		first, last := prefix+i == 0, suffix == len(raw) && i+utf8.RuneLen(r) == len(name)
 		switch {
 		case r == '/':
 			b.WriteRune(r)
@@ -165,6 +168,8 @@ func (s span) encode(raw, old, name string) string {
 			b.WriteString("%26") // PathEscape leaves it
 		case !s.wiki && r == '$':
 			b.WriteString("%24") // could be the end of an equation
+		case s.wiki && unicode.IsSpace(r) && (first || last):
+			b.WriteString(url.PathEscape(string(r))) // would not count as a part of the name
 		case !s.wiki && escaped && (r == '(' || r == ')'):
 			b.WriteByte('\\')
 			b.WriteRune(r)

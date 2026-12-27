@@ -58,3 +58,10 @@ it('writes the name of a file as it is saved', () => {
   expect(dragLink(file, 'docs/Page.md', [file])).toBe(`![[${two}.png]]`)
   expect(dragLink(file, 'docs/Page.md', [file, other])).toBe(`![[${two}.png]]`)
 })
+
+it('writes a blank at the start or end of a name so that it counts', () => {
+  const files = entries(' Lake.png', 'docs/ Day.png', 'Notes ')
+  const links = files.map((file) => dragLink(file, 'docs/Page.md', files))
+  expect(links).toEqual(['![[%20Lake.png]]', '![[docs/ Day.png]]', '[[Notes%20]]'])
+  expect(found('Notes%20', true, files)).toEqual(['Notes '])
+})

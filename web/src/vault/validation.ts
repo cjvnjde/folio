@@ -17,6 +17,7 @@ export const nameProblems = {
   inside: 'Cannot move a folder into itself.',
 }
 
+const blankEnd = /^\s|\s(?:\.md)?$/i
 export const bytes = (text: string) => new Blob([text]).size
 
 export function validateText(text: string) {
@@ -39,7 +40,7 @@ export function validatePath(entries: Entry[], path: string, kind: Entry['kind']
   }
   if (
     parts.some(
-      (p, i) => !p || /^(?:\.|%2e)/i.test(p) || (p.trim() !== p && !there(p, i)) || bytes(p) > 255,
+      (p, i) => !p || /^(?:\.|%2e)/i.test(p) || (blankEnd.test(p) && !there(p, i)) || bytes(p) > 255,
     ) ||
     bytes(path) > 4095 ||
     /[\p{Cc}:\\\ud800-\udfff]|%2f|%5c/iu.test(path)

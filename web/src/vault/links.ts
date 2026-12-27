@@ -95,9 +95,10 @@ export function missing(target: string, wiki: boolean, sourcePath: string, entri
   return entries.length > 0 && !resolve(target, wiki, sourcePath, entries).length
 }
 
-// Wiki links keep names as written, escaping only what would end or split them.
+// Wiki links keep names as written, escaping only what would end or split them,
+// and a blank at the start or end, which doesn't count.
 export function wikiPath(path: string) {
-  return path.replace(/[%#?\[\]|]/g, encodeURIComponent)
+  return path.replace(/[%#?\[\]|]|^\s|\s$/g, encodeURIComponent)
 }
 
 // The shortest wiki path that opens this file and no other: its name if possible.

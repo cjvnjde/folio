@@ -22,6 +22,7 @@ it('gives nobody a name with a blank at its start or end, but works with one tha
   const entries = [entry('Notes '), entry('Notes / draft.md', 'note'), entry('Other')]
   expect(() => validatePath(entries, 'Plans /A.md', 'note')).toThrow(refused)
   expect(() => validatePath(entries, 'Other/ A.md', 'note')).toThrow(refused)
+  expect(() => validatePath(entries, 'Other/A .md', 'note')).toThrow(refused)
   expect(() => validatePath(entries, 'Notes /A.md', 'note')).not.toThrow()
   expect(() => validatePath(entries, 'Notes /Sub/A.md', 'note')).not.toThrow()
   // The file keeps its name when it only moves.

@@ -155,6 +155,20 @@ func TestFilenameThatReadsLikeAnEquation(t *testing.T) {
 	}
 }
 
+func TestFilenameWithABlankAtItsStartOrEnd(t *testing.T) {
+	before := map[string]string{"a": "Plan.md", "b": "docs/Day.md"}
+	after := map[string]string{"a": "Plan .md", "b": "docs/ Day \u00a0.md"}
+	input := "[[Plan]] [[Plan#Part|a]] [[docs/Day]] [[Day|b]] [c](Plan.md)"
+	want := "[[Plan%20]] [[Plan%20#Part|a]] [[docs/ Day %C2%A0]] [[%20Day %C2%A0|b]] [c](Plan%20.md)"
+	got := rewrite(input, "X.md", "X.md", before, after)
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if refs := references(got, "X.md", after); len(refs) != 5 {
+		t.Errorf("not all links lead to the file: %+v", refs)
+	}
+}
+
 func TestEncodingAndNestedLinks(t *testing.T) {
 	before := map[string]string{"p": "Images/é.png", "n": "N(1).md"}
 	after := map[string]string{"p": "Archive/é.png", "n": "Next(2).md"}
