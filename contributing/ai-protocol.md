@@ -4,7 +4,7 @@ How the browser, the server and the model provider work together. What the assis
 
 **One chat, one send action.** This is intentional: there is no mode switch and no approval queue. A comment is an instruction for the assistant too.
 
-**A run only reads.** It can't change the vault while it works, and can't run commands. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) of the owner. Its changes are made [when it is over](#how-a-change-is-made): by the browser, or by the server when no browser shows the note. The [tools](tools.md) are the same as those of agents over MCP.
+**A run only reads.** It can't run commands, or change a file of the vault while it works. Only a picture that it makes is saved at once, as a new file. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) of the owner. Its changes are made [when it is over](#how-a-change-is-made): by the browser, or by the server when no browser shows the note. The [tools](tools.md) are the same as those of agents over MCP.
 
 ## How a change is made
 
