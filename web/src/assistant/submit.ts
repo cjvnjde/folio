@@ -326,8 +326,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     // A copy, or the book would not see what changes in it later.
     pending: { ...pending },
     conversationId: page.conversationId ?? prompt?.conversationId,
-    // Another version shows now.
-    editing: prompt?.was ? undefined : page.editing,
+    editing: page.editing?.id === prompt?.was?.id ? undefined : page.editing,
   })
   book.setError(id, discussion, '')
   book.settled(id, discussion)

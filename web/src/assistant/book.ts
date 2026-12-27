@@ -387,12 +387,12 @@ export class Book {
   selectChat(id: string, conversationId: string = crypto.randomUUID()) {
     const { conversationId: before } = this.get(id)
     this.chosen.add(id)
-    this.set(id, { conversationId, editing: undefined })
+    this.set(id, { conversationId })
     if (before && before !== conversationId) this.setError(id, before, '')
   }
   /** Shows the version of a chat that ends with this question, or its newest one. */
   showVersion(id: string, conversationId: string, end?: string) {
-    this.set(id, { ends: { ...this.get(id).ends, [conversationId]: end }, editing: undefined })
+    this.set(id, { ends: { ...this.get(id).ends, [conversationId]: end } })
   }
   /** Opens or closes the list of what the assistant did for an answer. */
   unfold(id: string, answer: string, open: boolean) {
