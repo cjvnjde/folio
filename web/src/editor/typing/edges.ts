@@ -118,13 +118,6 @@ export function absorbs(state: EditorState, line: Line): 'table' | 'html' | 'laz
   return null
 }
 
-// Whether text typed on this empty line would join the block above it.
-export function lazyLine(state: EditorState, line: Line) {
-  if (line.length || line.number === 1) return false
-  const above = state.doc.line(line.number - 1)
-  return !blank(above) && absorbs(state, above) !== null
-}
-
 const underline = /^ {0,3}(?:-+|=+)[ \t]*$/
 // Markers that only start a list after a blank line: empty ones, and numbers
 // other than one.

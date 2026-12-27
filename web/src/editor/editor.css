@@ -1524,15 +1524,13 @@ html.folio-moving-media * {
   border-radius: var(--corner-l);
   background: var(--raised);
   box-shadow: var(--shadow);
-  font-family: var(--ed-font, inherit);
   /* The mouse is never over it, so that it doesn't stay in the way. */
   pointer-events: none;
 }
 .folio-source-preview:not(.is-ready) {
   visibility: hidden;
 }
-.folio-source-preview .fr-block-tools,
-.folio-source-preview .fr-resize {
+.folio-source-preview .fr-block-tools {
   display: none;
 }
 .folio-source-preview .folio-rendered {

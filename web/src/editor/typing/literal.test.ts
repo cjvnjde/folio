@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { Decoration } from '@codemirror/view'
 import { formatting } from '../text/presentation'
-import { lazyLine, separateBlocks } from './edges'
+import { separateBlocks } from './edges'
 import { literalTyping } from './literal'
 import { markdownSupport } from '../../markdown/grammar'
 
@@ -114,7 +114,6 @@ describe('typing in Live Preview', () => {
 
   it('starts a new paragraph instead of joining the list item above', () => {
     const doc = '- item\n  ![[photo.png]]\n'
-    expect(lazyLine(create(doc), create(doc).doc.line(3))).toBe(true)
     const state = type(create(doc), 'te')
     expect(state.doc.toString()).toBe(doc + '\nte')
     expect(state.selection.main.head).toBe(state.doc.length)
