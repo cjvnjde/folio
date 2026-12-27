@@ -80,6 +80,11 @@ func retain(tx *sql.Tx, old, h *item, received time.Time) error {
 	case back:
 		// Someone wants this file, even if nothing mentions it yet.
 		grace = trashPeriod
+	case old != nil:
+		// Another name or content takes nothing of the time that it still has.
+		_, err := tx.Exec(`INSERT INTO vault_retention VALUES(?,?) ON CONFLICT(id) DO UPDATE SET deadline=max(deadline,excluded.deadline)`,
+			h.ID, received.Add(grace).UnixNano())
+		return err
 	}
 	_, err := tx.Exec(`INSERT OR REPLACE INTO vault_retention VALUES(?,?)`, h.ID, received.Add(grace).UnixNano())
 	return err

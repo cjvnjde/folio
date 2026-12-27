@@ -106,6 +106,25 @@ func TestUnusedFilesStayInTheTrashFor30Days(t *testing.T) {
 	}
 }
 
+func TestRestoredFileKeepsItsTimeWhenItMoves(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "pic", "pic.png")
+	sweepAt(t, s, time.Now().Add(day))
+	apply(t, s, op("pic", "restore", "A", 12, 2))
+	move := op("pic", "move", "A", 13, 3)
+	move.Path = "Holiday.png"
+	apply(t, s, move)
+	sweepAt(t, s, time.Now().Add(29*day))
+	if !live(t, s, dir, "pic") {
+		t.Error("a restored file went back to the trash because it got another name")
+	}
+	sweepAt(t, s, time.Now().Add(31*day))
+	if !inTrash(t, s, "pic") {
+		t.Error("nothing uses the file, and its time is over")
+	}
+}
+
 func TestUnusedFilesComeBackWithAMention(t *testing.T) {
 	dir := t.TempDir()
 	s := testStore(t, dir)
