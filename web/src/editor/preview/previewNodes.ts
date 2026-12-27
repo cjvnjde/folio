@@ -364,28 +364,28 @@ const listMark: Draw = (page, node) => {
   const { doc } = page
   const { from, to } = node
   const content = node.nextSibling
+  const line = doc.lineAt(from)
+  const quoted = /^[ \t>]*>[ \t](?=[ \t]+$)/.exec(doc.sliceString(line.from, from))?.[0].length
+  if (quoted) page.guardIndent(line.from + quoted, from)
   // A to-do shows its checkbox in place of the bullet.
   const todo = content && (content.name === 'Task' || content.firstChild?.name === 'TaskShorthand')
   if (todo && !page.active(from, content.from) && content.from > to) {
     page.replace(from, content.from, undefined, false, 'prefix', { item: true })
     return
   }
-  const line = doc.lineAt(from)
   let start = to + /^[ \t]*/.exec(doc.sliceString(to, line.to))![0].length
   if (start - to > 4) start = to + 1
   // The marker fills the columns up to the item's text, so wrapped and
   // continuation lines align with it.
-  const width = /^[ \t]*$/.test(doc.sliceString(line.from, from))
-    ? (countColumn(line.text, 4, start - line.from) - countColumn(line.text, 4, from - line.from)) * COLUMN
-    : 0
-  const end = width ? start : to
+  const width =
+    (countColumn(line.text, 4, start - line.from) - countColumn(line.text, 4, from - line.from)) * COLUMN
   if (!page.active(from, to) && to === from + 1) {
     let depth = 0
     for (let up = node.parent; up; up = up.parent) if (up.name === 'ListItem') depth++
     const bullet = BULLETS[(depth - 1) % BULLETS.length]
-    page.replace(from, end, new SymbolWidget('bullet', bullet, width), false, 'prefix', { item: true })
+    page.replace(from, start, new SymbolWidget('bullet', bullet, width), false, 'prefix', { item: true })
   } else if (page.formatted)
-    page.replace(from, end, new SymbolWidget('number', page.text(node), width), false, 'prefix', {
+    page.replace(from, start, new SymbolWidget('number', page.text(node), width), false, 'prefix', {
       item: true,
     })
 }

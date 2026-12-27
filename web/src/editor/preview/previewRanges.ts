@@ -230,7 +230,7 @@ export class PreviewRanges {
     this.replace(from, to, widget, false, 'prefix', hides)
   }
 
-  // Keeps ordinary keys out of the spaces in front of a marker.
+  // Keeps ordinary keys out of the spaces in front of a nested marker, which belong to that.
   guardIndent(from: number, to: number) {
     if (this.formatted) this.hidden.push(Decoration.replace({ guard: 'prefix' }).range(from, to))
   }

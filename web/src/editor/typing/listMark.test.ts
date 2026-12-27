@@ -35,7 +35,7 @@ describe('the caret in front of the mark of a list item', () => {
     ['a bullet', 'up\n- ‸one', 'up\n‸- one'],
     ['a number', 'up\n1. ‸one', 'up\n‸1. one'],
     ['a nested item', '- up\n  - [ ] ‸one', '- up\n  ‸- [ ] one'],
-    ['an item in a quote', '> up\n> -‸ one', '> up\n> ‸- one'],
+    ['an item in a quote', '> up\n> - ‸one', '> up\n> ‸- one'],
     ['an item that starts in bold', 'up\n- **‸one**', 'up\n‸- **one**'],
   ])('stops before %s, and then goes to the line above', async (_name, from, before) => {
     const above = from.replace('‸', '').replace('up', 'up‸')
@@ -48,6 +48,12 @@ describe('the caret in front of the mark of a list item', () => {
     expect(await last('up\n‸- [ ] one', 'ArrowRight')).toBe('up\n- [ ] ‸one')
     expect(await last('- up\n  ‸- [ ] one', 'ArrowRight')).toBe('- up\n  - [ ] ‸one')
     expect(await last('up‸\n- [ ] one', 'ArrowRight')).toBe('up\n- [ ] ‸one')
+  })
+
+  it('keeps the caret out of the space behind the mark of an item in a quote', async () => {
+    expect(await press('> - one\n> - two‸', 'Home', 'x')).toEqual(['> - one\n> - ‸two', '> - one\n> - x‸two'])
+    expect(await last('> 1. one‸\n> 2. two', 'Delete')).toBe('> 1. one‸two')
+    expect(await last('> - one\n>   - two‸', 'Home', 'x')).toBe('> - one\n>   - x‸two')
   })
 
   it('takes Home to the text first', async () => {

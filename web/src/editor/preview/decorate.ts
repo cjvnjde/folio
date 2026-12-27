@@ -106,7 +106,6 @@ function drawIndentation(page: PreviewRanges, folds: readonly Span[]) {
     const first = item.from >= line.from
     const hang = first ? column : Math.min(indent, column)
     page.mark(line.from, line.from + space, 'folio-indent', { style: `width:${indent * COLUMN}em` })
-    // The indentation before a nested marker belongs to that marker.
     if (space && first) page.guardIndent(line.from, line.from + space)
     page.line(line.from, 'folio-li', `--li-pad:${column * COLUMN}em;--li-hang:${-hang * COLUMN}em`)
   }
