@@ -171,7 +171,8 @@ func (c *Call) entry(ref string) (vault.Entry, bool) {
 		return found[0], true
 	}
 	names := []string{ref, strings.TrimPrefix(ref, "/")}
-	if e, ok := c.Files.Lookup(c.Note); ok {
+	// Without a name, it would be the folder of the page.
+	if e, ok := c.Files.Lookup(c.Note); ok && strings.Trim(ref, "./") != "" {
 		// As it is written in the page that the owner has open.
 		names = append(names, path.Join(path.Dir(e.Path), ref))
 	}

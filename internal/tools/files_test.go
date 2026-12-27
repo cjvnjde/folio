@@ -65,6 +65,15 @@ func TestPathsWithEitherFormOfAnAccent(t *testing.T) {
 	}
 }
 
+func TestAReferenceWithoutANameIsNoFolder(t *testing.T) {
+	c := &Call{Files: aTree{paths: []string{"Trips", "Trips/2026", "Trips/2026/Main.md", "Trips/2026/Porto.md"}}, Note: "id of Trips/2026/Main.md"}
+	for ref, want := range map[string]string{"": "", ".": "", "/": "", "./": "", "..": "", "./Porto.md": "Trips/2026/Porto.md", "../2026": "Trips/2026"} {
+		if e, _ := c.entry(ref); e.Path != want {
+			t.Errorf("%q finds %q", ref, e.Path)
+		}
+	}
+}
+
 func TestFoldersWithEitherFormOfAnAccent(t *testing.T) {
 	c := &Call{Files: aTree{paths: []string{"Trips", "Trips/" + two, "Trips/" + two + "/A.md"}}}
 	if got, err := c.folder("Trips/" + one); err != nil || got != "Trips/"+two {
