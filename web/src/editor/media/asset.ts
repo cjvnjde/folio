@@ -17,7 +17,7 @@ import { basename } from '../../vault/paths'
 import { unplayable } from '../../voice/AudioPlayer'
 import type { VoiceNotes } from '../../voice/voiceNotes'
 import { AudioRow } from './AudioRow'
-import { action, fileButtons, showError, type ShowTools } from '../parts/blockTools'
+import { action, fileButtons, showError, tooLarge, unavailable, type ShowTools } from '../parts/blockTools'
 import { htmlPreview } from './htmlPreview'
 import { pdf } from './pdf'
 import { picture, type ImageOptions } from './picture'
@@ -104,14 +104,13 @@ export async function asset(
     if (options) showTools()
     else actions?.append(action('Download', download))
     if (still) {
-      if (image && entry.size > (type === 'svg' ? 768 * 1024 : 32 * 1024 ** 2))
-        throw new Error('Image is too large to preview')
+      if (image && entry.size > (type === 'svg' ? 768 * 1024 : 32 * 1024 ** 2)) throw tooLarge('image')
       let src = url
       if (type === 'svg') {
         const response = await fetch(url, {
           signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
         })
-        if (!response.ok) throw new Error('SVG unavailable')
+        if (!response.ok) throw unavailable('image')
         src = svgImage(await response.text(), signal)
       }
       picture(
@@ -130,11 +129,11 @@ export async function asset(
         signal,
       )
     } else if (html) {
-      if (entry.size > htmlLimit) throw new Error('HTML is too large to preview')
+      if (entry.size > htmlLimit) throw tooLarge('page')
       const response = await fetch(url, {
         signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       })
-      if (!response.ok) throw new Error('HTML unavailable')
+      if (!response.ok) throw unavailable('page')
       const source = await response.text()
       signal.throwIfAborted()
       const frame = htmlPreview(source, options?.connectData)
@@ -157,7 +156,7 @@ export async function asset(
       player.src = url
       content.replaceChildren(player)
     } else if (paged) {
-      if (entry.size > largestPdf) throw new Error('PDF is too large to preview')
+      if (entry.size > largestPdf) throw tooLarge('PDF')
       const showPager = (pager: HTMLElement[]) => {
         if (options) return showTools(...pager)
         const row = document.createElement('span')

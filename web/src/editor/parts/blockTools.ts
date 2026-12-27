@@ -32,6 +32,10 @@ export function action(label: string, click: () => void) {
   return button
 }
 
+/** Why a file does not show. The subject is what its tools call it. */
+export const tooLarge = (subject: string) => new Error(`This ${subject} is too large to show.`)
+export const unavailable = (subject: string) => new Error(`This ${subject} is unavailable.`)
+
 /** Takes the place of what could not be drawn. */
 export function showError(host: HTMLElement, err: unknown) {
   const message = document.createElement('span')

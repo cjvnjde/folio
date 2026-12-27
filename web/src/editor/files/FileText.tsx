@@ -70,7 +70,7 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
           })),
           language ?? [],
           syntaxHighlighting(classHighlighter),
-          search({ top: true, literal: true, createPanel: findPanel }),
+          search({ top: true, literal: true, createPanel: findPanel('Find in file') }),
           keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
           EditorView.updateListener.of(({ docChanged, transactions, view }) => {
             if (!docChanged) return

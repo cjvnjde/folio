@@ -4,7 +4,7 @@ import { saveFile } from '../../lib/saveFile'
 import { canvasPath, textLook } from '../../vault/fileTypes'
 import { basename } from '../../vault/paths'
 import { asset, fileTitle, saveAsset } from '../media/asset'
-import { action, showError } from '../parts/blockTools'
+import { action, showError, unavailable } from '../parts/blockTools'
 import { readText, showText } from './textFile'
 import { whiteboard } from '../whiteboard/whiteboard'
 import '../render/render.css'
@@ -21,7 +21,7 @@ interface Version {
 
 async function loaded(url: string, signal: AbortSignal) {
   const response = await fetch(url, { signal })
-  if (!response.ok) throw new Error('This file is unavailable.')
+  if (!response.ok) throw unavailable('file')
   const copy = URL.createObjectURL(await response.blob())
   signal.addEventListener('abort', () => URL.revokeObjectURL(copy), { once: true })
   return copy

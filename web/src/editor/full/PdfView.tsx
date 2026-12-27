@@ -16,6 +16,7 @@ import { errorMessage } from '../../lib/errors'
 import { keys } from '../../ui/shortcuts'
 import { largestPdf } from '../../vault/fileTypes'
 import type { FilePlace, FullView } from '../parts/fullView'
+import { tooLarge } from '../parts/blockTools'
 import { FullTools, ToolGroup } from '../parts/FullTools'
 import { Opening } from '../parts/Opening'
 import { Tool } from '../parts/ToolButtons'
@@ -54,7 +55,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
     container.append(document.createElement('div'))
     host.current!.replaceChildren(container)
     async function open() {
-      if (size > largestPdf) throw new Error('This PDF is too large to show.')
+      if (size > largestPdf) throw tooLarge('PDF')
       const url = await assetURL(id)
       signal.throwIfAborted()
       const paper = await openPaper(container, id, url, signal, {
@@ -149,8 +150,8 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
               <input
                 ref={input}
                 autoFocus
-                aria-label="Find in the PDF"
-                placeholder="Find in the PDF"
+                aria-label="Find in PDF"
+                placeholder="Find in PDF…"
                 value={query}
                 onChange={({ target: { value } }) => {
                   setQuery(value)
@@ -208,7 +209,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
           <Tool name="Zoom out" icon={<ZoomOut />} act={() => paper?.zoom(1 / 1.2)} />
           <Tool name="Zoom in" icon={<ZoomIn />} act={() => paper?.zoom(1.2)} />
           <Tool
-            name="Find in the PDF"
+            name={`Find in PDF (${keys('Mod-f')})`}
             icon={<Search />}
             pressed={query !== undefined}
             act={query === undefined ? find : endSearch}

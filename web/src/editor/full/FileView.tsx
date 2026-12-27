@@ -15,6 +15,7 @@ import type { TableFile } from '../files/tableFile'
 import { readText } from '../files/textFile'
 import { htmlPreview } from '../media/htmlPreview'
 import type { FilePlace, FullView } from '../parts/fullView'
+import { tooLarge } from '../parts/blockTools'
 import { FullTools, ToolGroup } from '../parts/FullTools'
 import { Opening } from '../parts/Opening'
 import { render } from '../parts/reactWidget'
@@ -137,7 +138,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
             forward={() => text && redo(text.view)}
           />
           <Tool
-            name={`Find (${keys('Mod-f')})`}
+            name={`Find in file (${keys('Mod-f')})`}
             icon={<Search />}
             act={() => text && openSearchPanel(text.view)}
           />
@@ -175,7 +176,7 @@ function HtmlView({ page, entry, shown }: Props & { shown?: Shown }) {
   useEffect(() => {
     const ended = new AbortController()
     async function open() {
-      if (size > htmlLimit) throw new Error('This page is too large to show.')
+      if (size > htmlLimit) throw tooLarge('page')
       const frame = htmlPreview(await readText(id, assetURL, ended.signal), () => connect())
       frame.title = basename(path)
       host.current!.replaceChildren(frame)

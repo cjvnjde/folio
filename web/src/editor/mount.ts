@@ -175,7 +175,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     recorderSlot,
     propertyDraft,
     readingPosition,
-    search({ top: true, literal: true, createPanel: findPanel }),
+    search({ top: true, literal: true, createPanel: findPanel('Find in note') }),
     keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
     EditorView.domEventObservers({
       scroll: (_, view) => props().onScroll(view.scrollDOM.scrollTop),

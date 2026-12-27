@@ -7,7 +7,7 @@ import type { Vault } from '../../sync/types'
 import { basename } from '../../vault/paths'
 import { textLook } from '../../vault/fileTypes'
 import { saveAsset } from '../media/asset'
-import { fileButtons, showError, showTools } from '../parts/blockTools'
+import { fileButtons, showError, showTools, unavailable } from '../parts/blockTools'
 import { codeText } from './codeText'
 import { expand } from '../full/openFile'
 import type { Context } from '../render/markup'
@@ -19,7 +19,7 @@ export async function readText(id: string, assetURL: Vault['assetURL'], signal: 
   const response = await fetch(await assetURL(id), {
     signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
   })
-  if (!response.ok) throw new Error('This file is unavailable.')
+  if (!response.ok) throw unavailable('file')
   const { text } = decode(await response.arrayBuffer())
   signal.throwIfAborted()
   return text

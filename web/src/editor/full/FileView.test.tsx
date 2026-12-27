@@ -48,3 +48,9 @@ it.each([
   await act(async () => button('Redo').click())
   expect(disabled()).toEqual([false, true])
 })
+
+it('does not call a file a note in its search', async () => {
+  const { page, button } = await open('settings.toml', 'a = 1\n')
+  await act(async () => button('Find in file').click())
+  expect(page.element.querySelector('[role=search]')!.ariaLabel).toBe('Find in file')
+})

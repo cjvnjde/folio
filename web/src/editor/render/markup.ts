@@ -6,7 +6,7 @@ import { isDictated } from '../../vault/dictated'
 import { decodeFragment, missing } from '../../vault/links'
 import { noteName } from '../../vault/paths'
 import { asset } from '../media/asset'
-import { action, fileButtons, showError, showTools, type ShowTools } from '../parts/blockTools'
+import { action, fileButtons, showError, showTools, tooLarge, type ShowTools } from '../parts/blockTools'
 import { calloutMark, calloutStyle } from '../marks/callouts'
 import { compile, limits } from './compile'
 import { diagram } from '../diagrams/diagram'
@@ -217,7 +217,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   host.replaceChildren(body)
   showTools(host, ctx.showTools, 'embedded note', fileButtons(noteName(entry.path), open))
   try {
-    if (!ctx.print && entry.size > limits.note * 4) throw new Error('Note is too large to preview')
+    if (!ctx.print && entry.size > limits.note * 4) throw tooLarge('note')
     const doc = entry.id === props.doc.id ? props.doc : await props.read(entry.id)
     signal.throwIfAborted()
     const content = await (ctx.print

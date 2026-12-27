@@ -26,7 +26,7 @@ export function findMatches(query: SearchQuery, doc: Text) {
   return matches
 }
 
-function Find({ view, state }: { view: EditorView; state: EditorState }) {
+function Find({ view, state, label }: { view: EditorView; state: EditorState; label: string }) {
   const input = useRef<HTMLInputElement>(null)
   const [expanded, expand] = useState(false)
   const query = getSearchQuery(state)
@@ -58,7 +58,7 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
     <div
       className="folio-find"
       role="search"
-      aria-label="Find in note"
+      aria-label={label}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
@@ -73,8 +73,8 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
         <Search size={16} />
         <input
           ref={input}
-          aria-label="Find in note"
-          placeholder="Find in note…"
+          aria-label={label}
+          placeholder={`${label}…`}
           value={query.search}
           onChange={(e) => search(e.target.value)}
         />
@@ -152,22 +152,25 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
   )
 }
 
-export function findPanel(view: EditorView): Panel {
-  const dom = document.createElement('div')
-  const root = createRoot(dom)
-  const render = () => root.render(<Find view={view} state={view.state} />)
-  return {
-    dom,
-    top: true,
-    mount: render,
-    update(update) {
-      if (
-        update.docChanged ||
-        update.selectionSet ||
-        getSearchQuery(update.startState) !== getSearchQuery(update.state)
-      )
-        render()
-    },
-    destroy: () => queueMicrotask(() => root.unmount()),
+/** The search of an editor. The label says what it looks through, such as “Find in note”. */
+export const findPanel =
+  (label: string) =>
+  (view: EditorView): Panel => {
+    const dom = document.createElement('div')
+    const root = createRoot(dom)
+    const render = () => root.render(<Find view={view} state={view.state} label={label} />)
+    return {
+      dom,
+      top: true,
+      mount: render,
+      update(update) {
+        if (
+          update.docChanged ||
+          update.selectionSet ||
+          getSearchQuery(update.startState) !== getSearchQuery(update.state)
+        )
+          render()
+      },
+      destroy: () => queueMicrotask(() => root.unmount()),
+    }
   }
-}

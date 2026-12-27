@@ -3,7 +3,7 @@ import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { LoadError } from '../../lib/lazyPart'
 import { home } from '../../vault/address'
-import { iconButton } from '../parts/blockTools'
+import { iconButton, unavailable } from '../parts/blockTools'
 import type { Context } from '../render/markup'
 import { coverOf } from '../parts/fullView'
 import { coverNote } from '../parts/Opening'
@@ -209,7 +209,7 @@ export async function whiteboard(
       const response = await fetch(await assetURL(id), {
         signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       })
-      if (!response.ok) throw new Error('Canvas unavailable')
+      if (!response.ok) throw unavailable('canvas')
       keep(id, entry.hash, readScene(await response.text()))
     }
     await redraw()

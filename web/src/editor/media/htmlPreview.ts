@@ -1,5 +1,6 @@
 import { htmlLimit } from '../../markdown/htmlLimit'
 import { home } from '../../vault/address'
+import { tooLarge } from '../parts/blockTools'
 import './htmlPreview.css'
 
 // Parse the wrapper in an inert document. Never adopt this iframe or copy its
@@ -86,7 +87,7 @@ export function htmlPreview(source: string, connectData?: ConnectData, answers =
   frame.sandbox.add('allow-scripts')
   frame.referrerPolicy = 'no-referrer'
   frame.src = home + 'embed.html'
-  const folioHTML = source.length > htmlLimit ? 'HTML is too large to preview' : source
+  const folioHTML = source.length > htmlLimit ? tooLarge('page').message : source
   frame.addEventListener('load', () => connect(frame, folioHTML, connectData, answers), { once: true })
   return frame
 }
