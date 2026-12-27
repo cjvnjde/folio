@@ -9,29 +9,34 @@ export interface TableModel {
   indent: string
 }
 
-// Only an even run of backslashes makes the following pipe a delimiter.
-// Keep the original inline Markdown, including escapes, out of the rendered DOM.
-export function cellRanges(line: string) {
-  const cells: { from: number; to: number }[] = []
+// What is between the pipes of a row, with the space around it. Only an even run of
+// backslashes makes the following pipe a delimiter. Keep the original inline Markdown,
+// including escapes, out of the rendered DOM.
+function segments(line: string) {
+  const found: { from: number; to: number }[] = []
   const end = line.trimEnd().length
-  let start = line.length - line.trimStart().length
-  if (line[start] === '|') start++
-  function push(stop: number) {
-    const raw = line.slice(start, stop)
-    const text = raw.trim()
-    // An empty cell begins after its first space, and keeps the other one.
-    const from = start + (text ? raw.indexOf(text) : Math.min(1, raw.length))
-    cells.push({ from, to: from + text.length })
-  }
-  for (let i = start; i < end; i++) {
-    if (line[i] === '\\') i++
-    else if (line[i] === '|') {
-      push(i)
-      start = i + 1
+  let from = line.length - line.trimStart().length
+  if (line[from] === '|') from++
+  for (let to = from; to < end; to++) {
+    if (line[to] === '\\') to++
+    else if (line[to] === '|') {
+      found.push({ from, to })
+      from = to + 1
     }
   }
-  if (start < end || !cells.length) push(end)
-  return cells
+  const open = from < end
+  if (open || !found.length) found.push({ from, to: end })
+  return { found, open }
+}
+
+export function cellRanges(line: string) {
+  return segments(line).found.map((segment) => {
+    const raw = line.slice(segment.from, segment.to)
+    const text = raw.trim()
+    // An empty cell begins after its first space, and keeps the other one.
+    const from = segment.from + (text ? raw.indexOf(text) : Math.min(1, raw.length))
+    return { from, to: from + text.length }
+  })
 }
 
 function splitRow(line: string) {
@@ -104,6 +109,9 @@ export function cellChange(source: string, row: number, col: number, cells: stri
   return { from: start + indent, to: start + line.length, insert: `| ${cells.join(' | ')} |` }
 }
 
+export const applied = (source: string, { from, to, insert }: TableChange) =>
+  source.slice(0, from) + insert + source.slice(to)
+
 export function parseTable(source: string): TableModel | undefined {
   const lines = source.split('\n')
   if (lines.length < 2) return
@@ -115,11 +123,11 @@ export function parseTable(source: string): TableModel | undefined {
   return { rows, rules, indent: /^[ \t]*/.exec(lines[1])![0] }
 }
 
+const rowLine = (cells: string[]) => `| ${cells.join(' | ')} |`
+
 export function serializeTable({ rows, rules, indent }: TableModel) {
-  const line = (cells: string[]) => `| ${cells.join(' | ')} |`
-  const lines = [line(rows[0]), line(rules)]
-  for (let i = 1; i < rows.length; i++) lines.push(line(rows[i]))
-  return lines.join('\n' + indent)
+  const [header, ...body] = rows
+  return [header, rules, ...body].map(rowLine).join('\n' + indent)
 }
 
 export function cellValue(row: string[], col: number) {
@@ -178,4 +186,32 @@ export function changeTable(
     }
   }
   return Math.min(target, (axis === 'column' ? rules.length : rows.length) - 1)
+}
+
+/** The source of a table after `changeTable`. What stays in it is written as it was. */
+export function changeSource(source: string, axis: Axis, index: number, change: Change) {
+  const lines = source.split('\n')
+  const cellsOf = (line: string) => segments(line).found.map(({ from, to }) => line.slice(from, to))
+  const written = new Map(lines.map((line) => [cellsOf(line), line]))
+  const [header, rules, ...body] = written.keys()
+  const spaced = rules[0].startsWith(' ')
+  const indent = /^[ \t]*/.exec(lines[1])![0]
+  const table = { rows: [header, ...body], rules, indent }
+  changeTable(table, axis, index, change)
+  const [first, ...others] = table.rows
+  return [first, rules, ...others]
+    .map((cells, i) => {
+      const line = written.get(cells) ?? ''
+      const start = i ? indent : ''
+      const framed = line.trimStart().startsWith('|') && !segments(line).open
+      if (cells.join('|') === cellsOf(line).join('|')) {
+        if (i && cells !== header) return line
+        // Without pipes around it, a row of one cell can't be the header.
+        if (i || framed || cells === header) return start + line.trimStart()
+      }
+      if (!framed) return start + rowLine(cells.map((cell) => cell.trim()))
+      const filled = cells.map((cell) => (cell === '---' && spaced ? ' --- ' : cell || '  '))
+      return `${start}|${filled.join('|')}|`
+    })
+    .join('\n')
 }

@@ -7,6 +7,7 @@ import { Places } from '../text/places'
 import { treeTo } from '../text/syntax'
 import {
   cellAt,
+  applied,
   cellChange,
   cellStart,
   cellValue,
@@ -187,7 +188,7 @@ export class TableSessions {
     if (!setCell(model.rows[row], col, cell.target.edit)) return
     const change = cellChange(source, row, col, model.rows[row])
     this.cell = undefined
-    cell.session.source = source.slice(0, change.from) + change.insert + source.slice(change.to)
+    cell.session.source = applied(source, change)
     this.places.set(from, cell.session)
     view.dispatch({
       changes: { from: from + change.from, to: from + change.to, insert: change.insert },

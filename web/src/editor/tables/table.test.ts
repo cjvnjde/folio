@@ -116,7 +116,7 @@ describe('a new row', () => {
     click(table().rows[1].cells[1])
     press(field()!, 'Tab')
     await settled()
-    expect(text()).toBe('| Name | N |\n| --- | --- |\n| a | 1 |\n|  |  |')
+    expect(text()).toBe('Name | N\n--- | ---\na | 1\n|  |  |')
     expect(field()?.closest('tr')).toBe(table().rows[2])
   })
 })

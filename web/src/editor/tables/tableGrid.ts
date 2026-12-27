@@ -12,10 +12,11 @@ import { TableColumns } from './tableColumns'
 import { tableGrips } from './tableGrips'
 import { tableMenu } from './tableMenu'
 import {
+  applied,
   cellChange,
   cellValue,
+  changeSource,
   changeTable,
-  serializeTable,
   setCell,
   tableChanges,
   type Axis,
@@ -219,8 +220,9 @@ export class TableGrid {
         return
       }
       const widths = columns.widths?.slice()
+      const source = changeSource(this.session.source, axis, index, action)
       const target = changeTable(model, axis, index, action, widths)
-      this.rewrite({ row, col, [axis === 'row' ? 'row' : 'col']: target, reveal: true }, widths)
+      this.rewrite(source, { row, col, [axis === 'row' ? 'row' : 'col']: target, reveal: true }, widths)
     })
   }
 
@@ -235,22 +237,18 @@ export class TableGrid {
     const plain =
       isPlain(change.insert) &&
       !this.current.querySelector(':scope > :not(.fr-table-grip, .fr-column-resize, .folio-field)')
-    const { source } = session
-    this.write(source.slice(0, change.from) + change.insert + source.slice(change.to), [change], next, {
-      plain,
-    })
+    this.write(applied(session.source, change), [change], next, { plain })
   }
   // Puts the table into the note after its rows or columns have changed.
-  private rewrite(next: Target, widths?: number[]) {
-    const { columns, model, session } = this
+  private rewrite(source: string, next: Target, widths?: number[]) {
+    const { columns, session } = this
     this.close()
-    const insert = serializeTable(model)
-    if (insert === session.source) {
+    if (source === session.source) {
       if (widths) columns.use(widths)
       this.activate(next)
       return
     }
-    this.write(insert, tableChanges(session.source, insert), next, { widths })
+    this.write(source, tableChanges(session.source, source), next, { widths })
   }
   private close() {
     this.closeMenu?.()
@@ -467,6 +465,7 @@ export class TableGrid {
   // Goes to the next cell, and adds a row after the last one.
   private tab(back: boolean) {
     const { editor, model } = this
+    let { source } = this.session
     const { row, col } = position(this.current)
     const count = model.rules.length
     const index = row * count + col + (back ? -1 : 1)
@@ -477,11 +476,13 @@ export class TableGrid {
     const next = { row: Math.floor(index / count), col: index % count }
     const adds = next.row >= model.rows.length
     if (adds) {
-      if (editor) setCell(model.rows[row], col, editor.input.value)
-      changeTable(model, 'row', model.rows.length - 1, 'after')
+      if (editor && setCell(model.rows[row], col, editor.input.value))
+        source = applied(source, cellChange(source, row, col, model.rows[row]))
+      source = changeSource(source, 'row', row, 'after')
+      changeTable(model, 'row', row, 'after')
     }
     const target = { ...next, edit: editor && this.value(next), selectText: true, reveal: true }
-    if (adds) this.rewrite(target)
+    if (adds) this.rewrite(source, target)
     else this.select(target)
     return true
   }

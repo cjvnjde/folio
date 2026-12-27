@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cellChange,
   cellValue,
+  changeSource,
   changeTable,
   parseTable,
   serializeTable,
@@ -36,6 +37,42 @@ describe('the difference between two versions of a table', () => {
     expect(tableChanges(source, serializeTable(table))).toEqual([
       { from: source.length, to: source.length, insert: '\n|  |  |' },
     ])
+  })
+})
+
+describe('the source after a row or column has changed', () => {
+  const source = '| fruit  | price |\n|--------|------:|\n| apple  |     1 |\n| a\\|b   |    20 |'
+
+  it('keeps the spaces and rules of all other cells', () => {
+    expect(changeSource(source, 'row', 1, 'after')).toBe(
+      '| fruit  | price |\n|--------|------:|\n| apple  |     1 |\n|  |  |\n| a\\|b   |    20 |',
+    )
+    expect(changeSource(source, 'row', 1, 'delete')).toBe(
+      '| fruit  | price |\n|--------|------:|\n| a\\|b   |    20 |',
+    )
+    expect(changeSource(source, 'column', 0, 'after')).toBe(
+      '| fruit  |  | price |\n|--------|---|------:|\n| apple  |  |     1 |\n| a\\|b   |  |    20 |',
+    )
+    expect(changeSource(source, 'column', 1, 'previous')).toBe(
+      '| price | fruit  |\n|------:|--------|\n|     1 | apple  |\n|    20 | a\\|b   |',
+    )
+  })
+
+  it.each([
+    source,
+    '| A | B |\n| :-- | --- |\n| x | y | hidden |\n| z |',
+    'A | B\n--- | ---\nfoo | bar\nx',
+    '| A |\n| - |\nfoo\n| b |',
+    '| A | B |\n  | --- | --- |\n  | 1  | 2 |  \n  |3|4|',
+  ])('says the same as the table on the screen: %j', (source) => {
+    for (const axis of ['row', 'column'] as const)
+      for (const index of [0, 1])
+        for (const change of ['before', 'after', 'previous', 'next', 'delete'] as const) {
+          const table = parseTable(source)!
+          if (axis === 'column' && index >= table.rules.length) continue
+          changeTable(table, axis, index, change)
+          expect(parseTable(changeSource(source, axis, index, change))).toEqual(table)
+        }
   })
 })
 
