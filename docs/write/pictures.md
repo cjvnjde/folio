@@ -1,6 +1,6 @@
 ---
 title: Pictures and videos
-description: Add pictures, videos, PDFs and other files to a note in Folio, arrange galleries, and draw on images.
+description: Add pictures, videos, PDFs and other files to a note in Folio, arrange galleries, and crop, turn or draw on images.
 ---
 
 ## Add a file
@@ -36,7 +36,7 @@ In Live Preview, click beside a picture to write before or after it. Next to a p
 - **Zoom:** double-click a picture.
 - **Resize:** drag the mark at its bottom right corner, or the line that shows near a side. Double-click either to go back. On a phone, tap the picture first. The right-click menu has **Full width** and **Reset size**.
 - **Move:** drag the picture to another place in the text, also into a callout, a list or a collapsible block. [Other blocks](formatting.md#move-blocks) move once you select them.
-- **More:** right-click it to copy, comment, draw or delete.
+- **More:** right-click it to copy, comment, edit or delete.
 
 To give several pictures the same width, drag slowly: the edge holds for a moment at 25, 33, 50, 66, 75 and 100 % of the text width, and at the widths of other pictures in the note. A line shows while it holds. Drag on to let go. Every size in between is possible.
 
@@ -52,13 +52,20 @@ Scroll sideways to see the rest. Double-click a picture to open it, then swipe o
 
 Drag the mark of one picture to make the whole gallery higher or lower. It grows until a picture is as wide as the page.
 
-## Draw on a picture
+## Crop and draw on a picture
 
-Choose the pen on a PNG, JPEG or WebP picture. Add arrows, boxes, text or lines, and choose **Save**.
+Choose the pen on a PNG, JPEG or WebP picture. It opens where it is, with a toolbar below it.
 
-![A picture open for drawing, with an arrow and a circle around a canoe](../images/draw-on-image.webp)
+![A picture open in the note, with an arrow and a circle around a canoe, and the toolbar below it](../images/draw-on-image.webp)
 
-The original stays as it is. Folio saves a copy and shows that one. Open it again to change or remove each mark, or to compare it with the original. AI can [draw for you](../ai/pictures.md) as well.
+- **Draw:** add lines, arrows, boxes, text or strokes of a pen or a highlighter. **Select** moves and changes them later.
+- **Crop and turn:** drag the frame, choose a shape such as **1 : 1**, turn or mirror the picture, or type how many pixels wide it should be.
+- **More room:** choose **Expand picture**. A small picture, one in a gallery, and any on a phone opens large at once.
+- **Finish:** click outside, press <kbd>Enter</kbd> or choose the check mark to keep the changes. The cross drops them.
+
+<kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes single steps while the picture is open, and all of them at once after that.
+
+The original stays as it is. Folio saves a copy and shows that one. Open it again to change each mark and the crop, or choose **Back to the original**. AI can [draw for you](../ai/pictures.md) as well.
 
 ## Videos
 

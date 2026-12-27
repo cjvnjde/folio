@@ -2,7 +2,7 @@ import { describe as suite, expect, it } from 'vitest'
 import { safeObjects } from './drawingFile'
 import { behind, change, describe } from './drawing'
 
-const image = { naturalWidth: 2000, naturalHeight: 500 }
+const image = { x: 0, y: 0, width: 2000, height: 500 }
 const at = (x: number, y: number) => ({ x, y })
 
 suite('marks from the assistant', () => {
@@ -65,6 +65,17 @@ suite('marks from the assistant', () => {
     expect(after[0]).toBe(before[0])
     expect(change(before, { marks: [], remove: [1, 2, 3] }, image)).toEqual([])
     expect(() => change(before, { marks: [], remove: [4] }, image)).toThrow(/changed/)
+  })
+
+  it('counts from the edges of what is shown of a cropped picture', async () => {
+    const part = { x: 100, y: 200, width: 500, height: 100 }
+    const marks = [{ kind: 'rect' as const, points: [at(0, 0), at(500, 1000)] }]
+    const [box] = change([], { marks }, part)
+    expect(box).toMatchObject({ left: 100, top: 200, width: 250, height: 100 })
+    const [placed] = await describe([{ ...box, strokeWidth: 0 }], part)
+    expect(placed).toMatchObject({ from: at(0, 0), to: at(500, 1000) })
+    // One on a part that was cut away is still there, beside the grid.
+    expect((await describe([box], { ...part, x: 1100 }))[0].to.x).toBeLessThan(0)
   })
 
   it('puts the label of an arrow behind its tail without touching it', () => {

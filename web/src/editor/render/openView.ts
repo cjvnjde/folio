@@ -28,6 +28,10 @@ import '../views/view.css'
 const opening = /^(?:`{3,}|~{3,})[ \t]*(\S+)(.*)$/
 const closing = /^ {0,3}(?:`{3,}|~{3,})[ \t]*$/
 
+/** Whether there is a picture between two positions, which opens as well. */
+export const pictureAt = (doc: Text, { from, to }: Span) =>
+  from < to && /^(?:!\[[^]*[\])]|<img\b[^]*>)$/i.test(doc.sliceString(from, to))
+
 /**
  * Reads the Markdown between two positions as a block that opens for editing: a dynamic
  * view, a chart or a Mermaid diagram. Tells where its YAML or its code is.
@@ -50,8 +54,9 @@ export function blockAt(doc: Text, { from, to }: Span) {
 const canChange = (kind: 'view' | 'chart', source: string) =>
   !!(kind === 'view' ? openSettings(source) : openChart(source)).settings
 
-// What has the focus while a view or a diagram is open.
-const focus = (view: EditorView) => leaveText(view.dom.querySelector('.folio-view-tools > *, .folio-diagram'))
+// What has the focus while a view, a diagram or a picture is open.
+const focus = (view: EditorView) =>
+  leaveText(view.dom.querySelector('.folio-view-tools > *, .folio-diagram, .picture-editor'))
 
 /** Gives the focus to the note after something in it was dragged, so that undo works at once. */
 export function takeKeys(view: EditorView) {
@@ -152,9 +157,9 @@ export function revert(view: EditorView, forward: boolean) {
   })
 }
 
-/** Shows the toolbar of the open diagram, which the part that edits it brings along. */
-const { show: showDiagramTools, field: diagramTools } = toolbarFor(openView)
-export { showDiagramTools }
+/** Shows the toolbar of an open diagram or picture, which the part that edits it brings along. */
+const { show: showEditorTools, field: editorTools } = toolbarFor(openView)
+export { showEditorTools }
 
 export function viewTools(props: () => EditorProps, others: OtherNotes): Extension {
   function create(view: EditorView): TooltipView {
@@ -244,10 +249,10 @@ export function viewTools(props: () => EditorProps, others: OtherNotes): Extensi
     }
   }
   return [
-    diagramTools,
+    editorTools,
     showTooltip.compute([openView], (state) => {
       const open = state.facet(openView)
-      return open && open.kind !== 'mermaid'
+      return open && (open.kind === 'view' || open.kind === 'chart')
         ? { pos: open.from, above: false, strictSide: true, create }
         : null
     }),

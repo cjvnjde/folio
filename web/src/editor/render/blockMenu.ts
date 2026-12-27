@@ -21,7 +21,7 @@ export interface BlockMenu {
   comment: () => void
   // Set for a file or a note that shows what is in it.
   asLink?: () => void
-  // Set when the picture under the pointer can be drawn on.
+  // Set when the picture under the pointer can be edited.
   draw?: () => void
   // Opens the toolbar of a dynamic view, or a diagram for editing.
   openTools?: () => void
@@ -46,11 +46,6 @@ export const canvasMenus = new WeakMap<
   Element,
   (event: MouseEvent) => { items: ReactNode; focus: () => void }
 >()
-// The editor component owns the drawing dialog. Raw offsets, like comments.
-export const drawEvent = 'folio-draw'
-export function drawOn(view: EditorView, range: SourceRange) {
-  view.dom.dispatchEvent(new CustomEvent<SourceRange>(drawEvent, { bubbles: true, detail: range }))
-}
 // What stays of a row of pictures has the height of the row until it is loaded.
 // Without any height, the page would jump.
 function keepHeight(view: EditorView, part: Span, removal: Transaction) {
@@ -121,7 +116,12 @@ export function offerMenu(
     edit,
     openTools,
     comment,
-  }: Pick<BlockMenu, 'edit' | 'openTools'> & { comment: (range: SourceRange, create: boolean) => void },
+    draw,
+  }: Pick<BlockMenu, 'edit' | 'openTools'> & {
+    comment: (range: SourceRange, create: boolean) => void
+    /** Opens the picture at this place for editing. */
+    draw: (picture: Span) => void
+  },
 ) {
   const { host, view, kind, span } = element
   blockMenus.set(host, (target) => {
@@ -139,7 +139,7 @@ export function offerMenu(
       range,
       comment: () => comment(range, true),
       asLink: kind === 'embed' ? () => showLink(view, span()) : undefined,
-      draw: (image ?? host).querySelector('.fr-draw') ? () => drawOn(view, range) : undefined,
+      draw: picture && (image ?? host).querySelector('.fr-draw') ? () => draw(picture) : undefined,
       openTools,
       edit: () => edit(),
       block: passage(view.state, from, to),

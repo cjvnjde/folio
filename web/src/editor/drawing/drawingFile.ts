@@ -1,13 +1,21 @@
-// A drawing on a picture, kept as Fabric.js objects in image pixels. A saved
-// copy embeds them with a reference to the original file, so the drawing
-// stays editable and the original can be shown or restored later.
+import { asIs, isAsIs, readLayout, type Layout } from './pictureLayout'
 
-export interface SavedDrawing {
-  version: 1
-  original: { id: string; path: string }
-  // As FabricObject.toObject() writes them.
-  objects: Record<string, unknown>[]
+// The marks on a picture, kept as Fabric.js objects, and how it is cropped and turned. A
+// saved copy embeds them with a reference to the original file, so each of them
+// can be changed and the original can be restored later. internal/vault/edited.go reads it.
+
+/** The marks as FabricObject.toObject() writes them, in pixels of the turned picture. */
+export type Objects = Record<string, unknown>[]
+/** What was done with a picture. */
+export interface Edits {
+  objects: Objects
+  layout: Layout
 }
+export interface SavedEdits extends Edits {
+  original: { id: string; path: string }
+}
+export const unedited: Edits = { objects: [], layout: asIs }
+export const isUnedited = ({ objects, layout }: Edits) => !objects.length && isAsIs(layout)
 
 // Existing files have it, so it can't change.
 const keyword = 'folio-annotations'
@@ -40,15 +48,24 @@ export function safeObjects(value: unknown) {
   return objects
 }
 
-function isSavedDrawing(value: unknown): value is SavedDrawing {
-  const data = value as SavedDrawing
-  return (
-    !!data &&
-    data.version === 1 &&
-    typeof data.original?.id === 'string' &&
-    typeof data.original.path === 'string' &&
-    !!safeObjects(data.objects)
+// The first version has only marks. A copy of Folio that knows no other shows a picture with
+// a layout as it is, instead of putting its marks in the wrong place.
+function write({ original, objects, layout }: SavedEdits) {
+  return JSON.stringify(
+    isAsIs(layout) ? { version: 1, original, objects } : { version: 2, original, layout, objects },
   )
+}
+
+function read(text: string): SavedEdits | undefined {
+  try {
+    const { version, original, ...data } = JSON.parse(text)
+    if (typeof original?.id !== 'string' || typeof original.path !== 'string') return
+    const objects = safeObjects(data.objects)
+    const layout = version === 1 ? asIs : version === 2 ? readLayout(data.layout) : undefined
+    return objects && layout && { original: { id: original.id, path: original.path }, objects, layout }
+  } catch {
+    return
+  }
 }
 
 // PNG: an iTXt chunk before IEND. JPEG: comment segments after the JFIF or Exif header.
@@ -97,9 +114,9 @@ function jpegSegments(bytes: Uint8Array) {
 
 const startsWith = (data: Uint8Array, prefix: Uint8Array) => prefix.every((byte, i) => data[i] === byte)
 
-// Puts the drawing into an encoded PNG or JPEG, instead of any earlier one.
-export function embed(bytes: Uint8Array, drawing: SavedDrawing): Uint8Array {
-  const json = new TextEncoder().encode(JSON.stringify(drawing))
+// Puts the edits into an encoded PNG or JPEG, instead of any earlier ones.
+export function embed(bytes: Uint8Array, edits: SavedEdits): Uint8Array {
+  const json = new TextEncoder().encode(write(edits))
   if (isPNG(bytes)) {
     const chunks = pngChunks(bytes).filter(
       (chunk) => !(chunk.type === 'iTXt' && startsWith(chunk.data, new TextEncoder().encode(keyword + '\0'))),
@@ -124,7 +141,7 @@ export function embed(bytes: Uint8Array, drawing: SavedDrawing): Uint8Array {
   if (isJPEG(bytes)) {
     const segments = jpegSegments(bytes)
     const old = segments.filter((item) => item.marker === 0xfe && startsWith(item.data, comment))
-    // JFIF and Exif headers stay first; the drawing follows them.
+    // JFIF and Exif headers stay first; the edits follow them.
     let insert = 2
     for (const item of segments)
       if ((item.marker >= 0xe0 && item.marker <= 0xef) || old.includes(item)) insert = item.end
@@ -151,10 +168,11 @@ export function embed(bytes: Uint8Array, drawing: SavedDrawing): Uint8Array {
     }
     return concat(parts)
   }
-  throw new Error('Only PNG and JPEG pictures can keep their drawing.')
+  throw new Error('Only PNG and JPEG pictures can keep their edits.')
 }
 
-export function extract(bytes: Uint8Array): SavedDrawing | undefined {
+/** Reads the edits from a picture. */
+export function extract(bytes: Uint8Array): SavedEdits | undefined {
   let text: string | undefined
   if (isPNG(bytes)) {
     const prefix = new TextEncoder().encode(keyword + '\0')
@@ -168,13 +186,7 @@ export function extract(bytes: Uint8Array): SavedDrawing | undefined {
       .map((item) => item.data.subarray(comment.length))
     if (pieces.length) text = new TextDecoder().decode(concat(pieces))
   }
-  if (text === undefined) return
-  try {
-    const value: unknown = JSON.parse(text)
-    return isSavedDrawing(value) ? { ...value, objects: safeObjects(value.objects)! } : undefined
-  } catch {
-    return
-  }
+  return text === undefined ? undefined : read(text)
 }
 
 function concat(parts: Uint8Array[]) {

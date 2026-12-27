@@ -2,7 +2,7 @@ import type { Text } from '@codemirror/state'
 import { EditorView, WidgetType } from '@codemirror/view'
 import { clickBeside, placeCaret } from './blockCaret'
 import { settle, type BlockElement } from '../render/blockElement'
-import { deleteBlock, drawOn, offerMenu, showLink } from '../render/blockMenu'
+import { deleteBlock, offerMenu, showLink } from '../render/blockMenu'
 import { passage } from '../text/buffer'
 import { isPicture, type Picture } from '../media/gallery'
 import { commitLayout, widthStops } from '../render/layout'
@@ -11,6 +11,7 @@ import { editView, keepSettings, takeKeys } from '../render/openView'
 import { Lookups } from '../render/lookups'
 import { dragPictures } from '../selection/mediaDrag'
 import { hasEditor } from '../diagrams/diagramKind'
+import { editPicture } from '../drawing/editPicture'
 import { editEquation, type Point } from '../equations/equationWidget'
 import {
   editDiagram,
@@ -31,6 +32,7 @@ import { tableEditor } from '../tables/table'
 import { historyCommand, updatingTable } from '../tables/tableGrid'
 import type { EditorProps } from '../types'
 import type { OtherNotes } from '../views/views'
+import type { Span } from '../text/textChanges'
 
 const cleanup = new WeakMap<HTMLElement, () => void>()
 // Draws other settings of a view or a chart, or another diagram, in the element that it has.
@@ -276,6 +278,7 @@ export class Rendered extends WidgetType {
         : undefined
     const comment: EditorProps['onMediaComment'] = (range, create) =>
       keepInPlace(host, view, () => props.onMediaComment(range, create))
+    const draw = (picture: Span) => void editPicture(view, picture)
     const { frame, body, redraw, stop } = renderBlock(host, {
       kind,
       source,
@@ -301,7 +304,7 @@ export class Rendered extends WidgetType {
           settle(view)
         } else if (action === 'remove') deleteBlock(view, { from: anchor, to: head })
         else if (action === 'link') showLink(view, { from: anchor, to: head })
-        else if (action === 'draw') drawOn(view, passage(view.state, anchor, head))
+        else if (action === 'draw') draw({ from: anchor, to: head })
         else comment(passage(view.state, anchor, head), false)
       },
       connect: (signal) =>
@@ -343,7 +346,7 @@ export class Rendered extends WidgetType {
     }
     if (!editing) {
       if (kind === 'table') ends.push(tableEditor(frame, view, () => span().from, source, comment))
-      offerMenu(element, { edit, comment, openTools: openTools && (() => openTools()) })
+      offerMenu(element, { edit, comment, draw, openTools: openTools && (() => openTools()) })
       if (kind !== 'inlineHtml') clickBeside(element)
       // A picture on a line of its own or in a gallery can be dragged elsewhere.
       if (this.block && (kind === 'embed' || kind === 'gallery')) dragPictures(element)

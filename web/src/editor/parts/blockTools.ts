@@ -104,7 +104,7 @@ export function blockTools(
   if (asLink) tools.append(iconButton('Show as link', 'link', asLink))
   tools.append(...primary)
   if (draw) {
-    const button = iconButton('Draw on image', 'draw', draw)
+    const button = iconButton('Edit image', 'draw', draw)
     button.classList.add('fr-draw')
     tools.append(button)
   }

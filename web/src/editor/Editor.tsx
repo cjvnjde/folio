@@ -22,7 +22,6 @@ import { insertBlock, newTable } from './insert/insert'
 import { insertCanvas } from './whiteboard/insertCanvas'
 import { mountEditor, updateEditor, type MountedEditor } from './mount'
 import { followPageSize } from './parts/pageSize'
-import { PictureDrawing } from './drawing/PictureDrawing'
 import { showImage } from './media/pictureSlot'
 import { RecorderSlot, startRecorder } from './marks/RecorderSlot'
 import type { RecentEditors } from './recent'
@@ -145,7 +144,6 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
           picture.host,
         )}
       {scroller && props.voice && <RecorderSlot voice={props.voice} note={doc.id} view={view} />}
-      <PictureDrawing props={props} host={host} view={view} />
       <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
     </div>
   )

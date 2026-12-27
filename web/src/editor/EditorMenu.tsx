@@ -106,7 +106,7 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
       )}
       {block.draw && (
         <ContextMenu.Item onClick={block.draw}>
-          <PenLine /> Draw on image
+          <PenLine /> Edit image
         </ContextMenu.Item>
       )}
       {block.image && (

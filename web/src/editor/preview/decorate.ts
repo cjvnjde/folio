@@ -32,9 +32,12 @@ function drawNodes(page: PreviewRanges, folds: readonly Span[]) {
     open = revealed
     page.render(open.from, open.to, equation.display ? 'math' : 'inlineMath', equation.source)
   } else if (page.live && region.view && !revealed) {
-    open = region.view
-    const { kind, source } = blockAt(page.doc, open)!
-    page.render(open.from, open.to, kind, source)
+    // A picture is drawn with its text, such as a table or a gallery.
+    const block = blockAt(page.doc, region.view)
+    if (block) {
+      open = region.view
+      page.render(open.from, open.to, block.kind, block.source)
+    }
   }
   if (open) page.covered = -1
   page.tree.iterate({

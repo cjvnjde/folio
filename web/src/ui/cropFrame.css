@@ -1,0 +1,66 @@
+.crop-layer {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+}
+/* What goes. Only this is cut off at the edge of the picture, and not the handles. */
+.crop-dim {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.crop-dim > div {
+  position: absolute;
+  box-shadow: 0 0 0 9999px #0009;
+}
+.crop-frame {
+  position: absolute;
+  outline: 1.5px solid #fff;
+  box-shadow: 0 0 0 2.5px #0004;
+  cursor: move;
+  touch-action: none;
+}
+.crop-frame:focus-visible {
+  outline: 2px solid #fff;
+}
+/* Lines at each third. */
+.crop-frame::before,
+.crop-frame::after {
+  content: '';
+  position: absolute;
+  opacity: 0.45;
+  pointer-events: none;
+}
+.crop-frame::before {
+  inset: 0 33.33%;
+  border-inline: 1px solid #fff;
+}
+.crop-frame::after {
+  inset: 33.33% 0;
+  border-block: 1px solid #fff;
+}
+.crop-frame > span {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  translate: -50% -50%;
+}
+.crop-frame > span::after {
+  content: '';
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 3px #0008;
+}
+@media (pointer: coarse) {
+  .crop-frame > span {
+    width: 40px;
+    height: 40px;
+  }
+}

@@ -1,0 +1,502 @@
+import { isolateHistory } from '@codemirror/commands'
+import { repositionTooltips, EditorView, type ViewUpdate } from '@codemirror/view'
+import { createElement } from 'react'
+import { errorMessage } from '../../lib/errors'
+import { whole, withRatio, type Box } from '../../ui/crop'
+import { shortcutLetter } from '../../ui/shortcuts'
+import { leaveText } from '../../ui/takeFocus'
+import { primeImage } from '../render/compile'
+import { editablePicture, imageTarget } from '../media/imageReference'
+import { resizeBlock, sizesFor } from '../render/layout'
+import { leaveView, showEditorTools } from '../render/openView'
+import { appBars, placeAtTop, placeBelow } from '../parts/toolbar'
+import { render, unmount } from '../parts/reactWidget'
+import type { BlockSize } from '../parts/resize'
+import { openView, workspace } from '../text/presentation'
+import { setView } from '../text/reveal'
+import type { Span } from '../text/textChanges'
+import { colors, renderPicture, sizes, unitOf, type Picture } from './drawing'
+import { DrawingBoard, untouched, type BoardState } from './drawingBoard'
+import { isUnedited, type Edits } from './drawingFile'
+import { pens, ratios, shapes, tools, type Mode, type Ratio } from './drawingTools'
+import { shownPart } from './pictureLayout'
+import { CropLayer, PictureTools } from './PictureTools'
+import './pictureEditor.css'
+
+export interface EditorState extends BoardState {
+  mode: Mode
+  /** The pen and the shape that were used last. */
+  pen: Mode
+  shape: Mode
+  color: string
+  size: number
+  /** Whether it covers the page. */
+  big: boolean
+  /** Whether it can be in its place in the note. */
+  fits: boolean
+  ratio: Ratio
+  /** The crop while it is dragged. */
+  draft?: Box
+  message: string
+  failed: boolean
+}
+
+// How large a picture has to be on the page to be edited in its place.
+const least = { width: 280, height: 130 }
+/** Between the toolbar and what it is for. */
+const GAP = 8
+const isNarrow = () => matchMedia('(max-width: 760px)').matches
+
+/**
+ * A picture that is open for drawing and cropping: its place in the note or over the page, its
+ * toolbar, and how the edited copy gets into the note, as one step to undo.
+ */
+export class PictureEditor {
+  /** Has the picture. It keeps its element when the block gets another one in the note. */
+  readonly element = document.createElement('div')
+  readonly board: DrawingBoard
+  readonly ready: Promise<void>
+  private readonly stage = document.createElement('div')
+  private readonly layer = document.createElement('div')
+  private readonly listeners = new Set<() => void>()
+  private readonly closing = new AbortController()
+  private readonly props
+  private state: EditorState
+  /** Where the picture is in the note now. */
+  private span: Span | null
+  /** How large it was shown before, as pixels of the page for each one of the picture. */
+  private scale = 1
+  /** The middle of the picture as it was then, from the left of the page. */
+  private center = 0
+  private phase: 'coming' | 'open' | 'saving' | 'closed' = 'coming'
+  private keeps = true
+  /** Whether the note was closed meanwhile, and which of its links to the picture this was. */
+  private gone = false
+  private before = 0
+
+  constructor(
+    private readonly view: EditorView,
+    readonly picture: Picture,
+    private readonly link: Span & { quote: string },
+    private readonly closed: (editor: PictureEditor) => void,
+  ) {
+    this.props = view.state.facet(workspace)!.props
+    this.span = { from: link.from, to: link.to }
+    this.state = {
+      ...untouched,
+      layout: picture.edits.layout,
+      mode: 'pen',
+      pen: 'pen',
+      shape: 'line',
+      color: colors[0][0],
+      size: 1,
+      big: false,
+      fits: false,
+      ratio: 'Free',
+      message: picture.lost
+        ? 'The original of this picture is no longer in the vault. New edits go on top of the saved copy.'
+        : '',
+      failed: false,
+    }
+    const { element, stage, layer } = this
+    element.className = 'picture-editor'
+    element.tabIndex = -1
+    element.role = 'group'
+    element.ariaLabel = 'Picture'
+    stage.className = 'picture-stage'
+    const host = document.createElement('div')
+    stage.append(host, layer)
+    element.append(stage)
+    element.addEventListener('keydown', (event) => this.press(event))
+    // The note doesn't see what happens here, such as a click beside a block.
+    for (const type of ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'])
+      element.addEventListener(type, (event) => event.stopPropagation())
+    element.addEventListener('contextmenu', (event) => event.preventDefault())
+    this.board = new DrawingBoard(host, element, picture, this.style, (state) => {
+      this.set(state)
+      this.fit()
+    })
+    this.ready = this.board.ready
+  }
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+  readonly getState = () => this.state
+  private set(change: Partial<EditorState>) {
+    this.state = { ...this.state, ...change }
+    for (const listener of this.listeners) listener()
+  }
+
+  /* Its place */
+
+  /** The block that shows the picture in the note, if it has one of its own there. */
+  private get slot() {
+    const { view, span } = this
+    if (!span) return null
+    const line = view.state.doc.lineAt(span.from)
+    for (const host of view.contentDOM.querySelectorAll<HTMLElement>('.folio-rendered')) {
+      const at = view.posAtDOM(host)
+      if (at >= line.from && at <= span.from)
+        return host.querySelector<HTMLElement>(':scope > .fr-embed > .fr-frame')
+    }
+    return null
+  }
+
+  /** Shows the editor. The note already has the picture open. */
+  open() {
+    const { view, layer, picture } = this
+    this.phase = 'open'
+    render(layer, createElement(CropLayer, { editor: this }))
+    const slot = this.slot
+    const image = slot?.querySelector('.fr-picture > img')?.getBoundingClientRect()
+    const page = view.dom.getBoundingClientRect()
+    if (image?.width) {
+      this.scale = image.width / shownPart(picture.size, this.state.layout).width
+      this.center = (image.left + image.right) / 2 - page.left
+    }
+    const fits =
+      !!image &&
+      !isNarrow() &&
+      page.width >= 520 &&
+      image.width >= least.width &&
+      image.height >= least.height &&
+      image.height <= page.height * 0.86
+    this.set({ fits, big: !fits })
+    this.put()
+    const resized = new ResizeObserver(() => {
+      this.fit()
+      repositionTooltips(view)
+    })
+    resized.observe(view.dom)
+    const { signal } = this.closing
+    signal.addEventListener('abort', () => resized.disconnect())
+    // A page that goes away takes along what isn't saved.
+    window.addEventListener('beforeunload', (event) => this.state.dirty && event.preventDefault(), { signal })
+    this.showTools()
+    this.board.use(this.style)
+    this.focus()
+  }
+
+  // The editor covers the page, or lies in the block in place of its picture.
+  private put() {
+    const { element, view, state } = this
+    element.classList.toggle('is-big', state.big)
+    const place = state.big ? view.dom : this.slot
+    // CodeMirror takes a block away that is far from what is on the screen.
+    if (!place) return element.remove()
+    if (element.parentElement !== place) place.append(element)
+    this.fit()
+    repositionTooltips(view)
+  }
+
+  readonly expand = () => {
+    this.board.endText()
+    this.set({ big: !this.state.big })
+    this.put()
+    this.focus()
+  }
+
+  /** Gives the picture the size that there is room for. */
+  private fit() {
+    const { board, element, stage, state, view } = this
+    if (!element.parentElement || this.phase === 'closed') return
+    const { width, height } = board.shown
+    const page = view.dom.getBoundingClientRect()
+    let scale: number
+    if (state.big) {
+      const { top: bar, bottom } = appBars(view)
+      const top = bar + 2 + GAP + this.toolsHeight
+      element.style.padding = `${top}px 0 ${bottom}px`
+      const room = 2 * (isNarrow() ? 16 : 28)
+      // Small pictures may grow to twice their size.
+      scale = Math.min((page.width - room) / width, (page.height - top - bottom - room) / height, 2)
+    } else {
+      element.style.padding = ''
+      const block = element.closest<HTMLElement>('.folio-rendered')
+      const most = Math.max(block?.clientWidth ?? 0, this.scale * width * +(state.mode !== 'crop'))
+      scale = Math.min(this.scale, most / width)
+      // All of the frame can be reached.
+      if (state.mode === 'crop') scale = Math.min(scale, this.room.height / height)
+    }
+    scale = Math.max(scale, 0.01)
+    board.resize(scale)
+    stage.style.width = Math.round(width * scale) + 'px'
+    stage.style.height = Math.round(height * scale) + 'px'
+  }
+
+  private get toolsHeight() {
+    return this.view.dom.querySelector<HTMLElement>('.folio-edit-tools.is-picture')?.offsetHeight ?? 0
+  }
+  // The part of the page that a picture has in the note, with its toolbar below it.
+  private get room() {
+    const { top, bottom } = appBars(this.view)
+    const page = this.view.dom.getBoundingClientRect()
+    const start = page.top + top + 2 * GAP
+    const end = page.bottom - bottom - 14 - this.toolsHeight - GAP
+    return { top: start, bottom: end, height: Math.max(80, end - start) }
+  }
+  // Scrolls only as far as it takes to see the picture and its toolbar, if that is possible.
+  private makeRoom() {
+    if (this.state.big) return
+    const { top, bottom } = this.stage.getBoundingClientRect()
+    const { room } = this
+    const down = Math.min(bottom - room.bottom, top - room.top)
+    const by = down > 0 ? down : Math.min(0, top - room.top)
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (by) this.view.scrollDOM.scrollBy({ top: by, behavior: calm ? 'auto' : 'smooth' })
+  }
+
+  private showTools() {
+    this.view.dispatch({
+      effects: showEditorTools.of({
+        pos: this.span?.from ?? 0,
+        above: false,
+        strictSide: true,
+        create: () => {
+          const dom = document.createElement('div')
+          dom.className = 'folio-edit-tools is-picture'
+          render(dom, createElement(PictureTools, { editor: this }))
+          // The picture gets the room that the toolbar leaves.
+          let seen = false
+          const resized = new ResizeObserver(() => {
+            this.fit()
+            if (!seen && dom.offsetHeight) this.makeRoom()
+            seen ||= dom.offsetHeight > 0
+          })
+          resized.observe(dom)
+          return {
+            dom,
+            offset: { x: 0, y: GAP },
+            resize: false,
+            getCoords: () => this.place(dom),
+            destroy: () => {
+              resized.disconnect()
+              unmount(dom)
+            },
+          }
+        },
+      }),
+    })
+  }
+  private place(dom: HTMLElement) {
+    const { view, stage, state } = this
+    if (state.big) return placeAtTop(view, dom)
+    // It stays where it is while the crop makes the picture narrower.
+    const { top, height } = stage.getBoundingClientRect()
+    const center = view.dom.getBoundingClientRect().left + this.center
+    return placeBelow(view, dom, new DOMRect(center, top, 0, height))
+  }
+  readonly focus = () => leaveText(this.element)
+
+  /* The tools */
+
+  private get style() {
+    const { mode, color, size, layout } = this.state
+    return { mode, color, width: sizes[size][1] * unitOf(shownPart(this.picture.size, layout)) }
+  }
+  /** Takes another tool. The crop applies as soon as it isn't the one for that. */
+  readonly choose = (mode: Mode) => {
+    this.board.endText()
+    this.set({
+      mode,
+      ...(pens.some((tool) => tool.mode === mode) && { pen: mode }),
+      ...(shapes.some((tool) => tool.mode === mode) && { shape: mode }),
+    })
+    this.board.use(this.style)
+    this.fit()
+    if (mode === 'crop') this.makeRoom()
+    repositionTooltips(this.view)
+  }
+  /** Changes how the next marks look, and those that are selected. */
+  readonly paint = (change: { color?: string; size?: number }) => {
+    this.set(change)
+    this.board.use(this.style)
+    const { color, size } = change
+    this.board.restyle({ color, width: size === undefined ? undefined : this.style.width })
+  }
+
+  /** Width to height of the crop, or nothing if it is free. */
+  get ratio() {
+    const ratio = ratios[this.state.ratio]
+    const { width, height } = this.cropped
+    return ratio && height > width ? 1 / ratio : ratio || undefined
+  }
+  /** The part that the frame shows. */
+  get cropped(): Box {
+    return this.state.draft ?? this.state.layout.crop ?? whole(this.board.area)
+  }
+  readonly setRatio = (ratio: Ratio) => {
+    this.set({ ratio })
+    if (this.ratio) this.board.crop({ crop: withRatio(this.cropped, this.ratio, this.board.area) })
+  }
+  readonly dragCrop = (draft: Box) => this.set({ draft })
+  readonly keepCrop = () => {
+    const { draft } = this.state
+    this.set({ draft: undefined })
+    if (draft) this.board.crop({ crop: draft })
+  }
+
+  /** Handles a key. The toolbar has the same ones. */
+  press(event: Pick<KeyboardEvent, keyof KeyboardEvent>) {
+    if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
+    const { board } = this
+    const mod = event.metaKey || event.ctrlKey
+    const key = shortcutLetter(event)
+    const tool = !mod && !event.altKey && tools.find((one) => one.key.toLowerCase() === key)
+    // Space and Enter press the button that has the focus.
+    if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) this.leave()
+    else if (event.key === 'Escape') {
+      if (!board.deselect()) this.leave()
+    } else if (mod && key === 'z') void (event.shiftKey ? board.redo() : board.undo())
+    else if (mod && key === 'y') void board.redo()
+    else if (event.key === 'Backspace' || event.key === 'Delete') board.remove()
+    else if (tool) this.choose(tool.mode)
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  /* Its end */
+
+  /** Closes the picture and keeps the edits. */
+  readonly leave = () => void leaveView(this.view)
+  /** Closes it as it was before. */
+  readonly drop = () => {
+    this.keeps = false
+    this.leave()
+  }
+
+  /** Follows the picture through a change of the note. */
+  follow({ changes, docChanged, state }: ViewUpdate) {
+    const { span } = this
+    if (docChanged && span) {
+      const from = changes.mapPos(span.from, 1),
+        to = changes.mapPos(span.to, -1)
+      this.span = from < to ? { from, to } : null
+    }
+    if (this.phase === 'closed' || this.phase === 'coming') return
+    const open = state.facet(openView)
+    if (this.phase === 'open' && (!open || open.from !== this.span?.from)) void this.finish()
+    // The block can have another element now.
+    else if (!this.state.big) queueMicrotask(() => this.phase !== 'closed' && this.put())
+  }
+
+  /** The note is closed. What was drawn is saved without it. */
+  leaveNote() {
+    this.gone = true
+    const { span, link, view } = this
+    this.before = span ? view.state.sliceDoc(0, span.from).split(link.quote).length : 0
+    if (this.phase === 'open') void this.finish()
+  }
+
+  private async finish() {
+    this.phase = 'saving'
+    const { board, element, keeps } = this
+    const edits = board.finish()
+    const { dirty, big, fits } = this.state
+    if (!keeps || !dirty) return this.destroy()
+    element.inert = true
+    // What is kept shows from now on, in the note if it has a place there.
+    this.set({ mode: 'select', big: big && !fits })
+    board.use(this.style)
+    if (!this.gone) this.put()
+    try {
+      await this.save(edits)
+      this.destroy()
+    } catch (error) {
+      this.reopen(errorMessage(error))
+    }
+  }
+
+  // Nothing that was drawn is lost when it can't be saved.
+  private reopen(message: string) {
+    const { view, span, element } = this
+    if (this.gone || !span) {
+      this.props().onError(message)
+      return this.destroy()
+    }
+    element.inert = false
+    this.phase = 'open'
+    this.set({ message, failed: true })
+    view.dispatch({ selection: { anchor: span.to }, effects: setView.of(span) })
+    this.showTools()
+    this.put()
+  }
+
+  private async save(edits: Edits) {
+    const { picture, link } = this
+    const { onUpload, assetURL, editNote, doc, entries } = this.props()
+    const saved = isUnedited(edits) ? picture.base : await onUpload(await renderPicture(picture, edits))
+    const target = imageTarget(link.quote, doc.path, entries, editablePicture)
+    const next = target && this.scaledWidth(target.replace(saved.path), edits)
+    const moved = `The picture moved while you were editing it. The new one is saved as ${saved.path}.`
+    if (!next) throw new Error(moved)
+    if (!this.gone) {
+      await primeImage(next, await assetURL(saved.id), this.closing.signal).catch(() => {})
+      if (!this.gone) return this.relink(next, edits, moved)
+    }
+    await editNote(doc.id, (text) => {
+      const parts = text.split(link.quote)
+      const { before } = this
+      if (!before || before >= parts.length) throw new Error(moved)
+      return parts.slice(0, before).join(link.quote) + next + parts.slice(before).join(link.quote)
+    })
+  }
+
+  /** How much wider what is shown is than it was before. */
+  private growth(edits: Edits) {
+    const { size, edits: before } = this.picture
+    return shownPart(size, edits.layout).width / shownPart(size, before.layout).width
+  }
+  // The Markdown can have the width of the picture, which was the one of the part before.
+  private scaledWidth(markdown: string, edits: Edits) {
+    return markdown.replace(/(\|\s*)(\d+)(\s*\]\])$/, (_, start, width, end) =>
+      [start, Math.max(1, Math.round(width * this.growth(edits))), end].join(''),
+    )
+  }
+
+  // Points the link at the new file. One undo brings the old one back.
+  private async relink(next: string, edits: Edits, moved: string) {
+    const { view, span, link } = this
+    if (!span || view.state.sliceDoc(span.from, span.to) !== link.quote) throw new Error(moved)
+    const { from, to } = span
+    const size = this.scaledSize(sizesFor.get(view)?.get(from, 'embed', to), edits)
+    this.span = null
+    view.dispatch({
+      changes: { from, to, insert: next },
+      effects: size ? resizeBlock.of({ from, to: from + next.length, kind: 'embed', size }) : [],
+      annotations: isolateHistory.of('full'),
+      userEvent: 'input.draw',
+    })
+    this.span = { from, to: from + next.length }
+    // The editor stays until the note shows the new picture.
+    if (this.state.big) return
+    this.put()
+    for (let waited = 0; waited < 1500; waited += 20) {
+      const image = this.slot?.querySelector<HTMLImageElement>('.fr-picture > img:not(.fr-loading)')
+      if (image?.complete) return image.decode().catch(() => {})
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+  }
+  // A block that was resized keeps its scale, also when the picture has another shape now.
+  private scaledSize(size: BlockSize | undefined, edits: Edits): BlockSize | undefined {
+    if (!size?.width || size.fullWidth) return size
+    const part = shownPart(this.picture.size, edits.layout)
+    const width = Math.max(24, Math.round(size.width * this.growth(edits)))
+    return { ...size, width, height: Math.round((width * part.height) / part.width) }
+  }
+
+  destroy() {
+    const { element, layer, picture } = this
+    if (this.phase === 'closed') return
+    this.phase = 'closed'
+    this.closing.abort()
+    this.closed(this)
+    this.board.destroy()
+    element.remove()
+    unmount(layer)
+    URL.revokeObjectURL(picture.url)
+  }
+}

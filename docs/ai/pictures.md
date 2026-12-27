@@ -39,7 +39,7 @@ Choose the comment icon on a PNG or JPEG picture in a note, and write what you w
 - “Draw a red arrow to the Export button.”
 - “Box the highest bar and label it Peak.”
 
-The assistant draws arrows, boxes, lines and text over the picture. The rest stays as it is, and you can [change each mark](../write/pictures.md#draw-on-a-picture) yourself. Keep the note open while it draws.
+The assistant draws arrows, boxes, lines and text over the picture. The rest stays as it is, and you can [change each mark](../write/pictures.md#crop-and-draw-on-a-picture) yourself. Keep the note open while it draws.
 
 ## Change a picture in a note
 

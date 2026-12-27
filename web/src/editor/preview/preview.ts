@@ -6,6 +6,7 @@ import { footnoteText } from '../../markdown/footnotes'
 import { blockMotion } from './blockMotion'
 import { codeTools } from './codeTools'
 import { decorate } from './decorate'
+import { openPictures } from '../drawing/editPicture'
 import { openMark } from '../marks/dictatedMark'
 import { editEquation } from '../equations/equationWidget'
 import { foldMotion } from '../folding/foldMotion'
@@ -13,7 +14,7 @@ import { collapsed, folding, parsed, shownSections } from '../folding/folds'
 import { editFootnote, footnoteBox, markerAt } from '../marks/footnoteBox'
 import { Hint } from './hints'
 import { layouts } from '../render/layout'
-import { blockAt, editView, viewTools } from '../render/openView'
+import { blockAt, editView, pictureAt, viewTools } from '../render/openView'
 import { drawnHeader, formatting, openEquation, openView, takenBlocks, workspace } from '../text/presentation'
 import type { Drawn, Region } from './previewRanges'
 import { PreviewSizes } from '../parts/resize'
@@ -121,8 +122,9 @@ function drawing(
       if (!changed) return value
       if (props().source) revealed = view = null
       // An edit of its Markdown can make something else of what is open.
-      const block = view && blockAt(tr.state.doc, view)
-      const shown = block && { ...view!, kind: block.kind, markdown: !!value.view?.markdown }
+      const { doc } = tr.state
+      const kind = view && (blockAt(doc, view)?.kind ?? (pictureAt(doc, view) ? ('embed' as const) : null))
+      const shown = view && kind && { ...view, kind, markdown: !!value.view?.markdown }
       const region = { from, to, focused, ime, revealed, view: shown }
       if (!ime) return draw(tr.state, region)
       // Drawing the text anew would end the composition.
@@ -193,9 +195,9 @@ function followViewport(field: DrawingField) {
   })
 }
 
-// An open equation or diagram, the toolbars, and the menus that open from them.
+// An open equation, diagram or picture, the toolbars, and the menus that open from them.
 const editingTools =
-  '.folio-equation, .folio-diagram, .folio-edit-tools, .folio-diagram-layer, .folio-view-tools, .folio-view-layer, [data-base-ui-inert]'
+  '.folio-equation, .folio-diagram, .picture-editor, .folio-edit-tools, .folio-diagram-layer, .folio-view-tools, .folio-view-layer, [data-base-ui-inert]'
 
 // Closes the Markdown of a block, an equation or the toolbar of a view on a click
 // outside of it.
@@ -219,7 +221,8 @@ function closeSource(field: DrawingField) {
         const widget = target.closest('.folio-rendered, .folio-inline-rendered')
         const at = widget && view.posAtDOM(widget)
         // In the text the caret tells whether it is outside.
-        if (!equation && (at === null || at === open.to || at === shown?.from)) return
+        const beside = at === open.to || (at === shown?.from && shown?.kind !== 'embed')
+        if (!equation && (at === null || beside)) return
       } else if (!equation && (!target.isConnected || target.closest('.folio-language-layer'))) return
       view.dispatch({ effects: [revealBlock.of(null), setView.of(null)] })
     }
@@ -327,6 +330,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     layouts(sizes),
     closeSource(field),
     viewTools(props, others),
+    openPictures,
     footnoteBox,
     selectionTint,
     selectionDrag,

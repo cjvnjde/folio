@@ -13,10 +13,9 @@ import {
   type TSimplePathData,
 } from 'fabric'
 import type { Drawing, Entry, Mark, PlacedMark } from '../../api'
-import { embed, extract } from './drawingFile'
-
-export type Position = { x: number; y: number }
-export type Objects = Record<string, unknown>[]
+import type { Box, Point as Position, Size } from '../../ui/crop'
+import { embed, extract, unedited, type Edits, type Objects } from './drawingFile'
+import { shownPart, tidy, turnedSize, type Layout } from './pictureLayout'
 
 export const colors = [
   ['#e5383b', 'Red'],
@@ -35,9 +34,8 @@ export const sizes = [
 ] as const
 // Highlighter strokes are wider and let the picture show through.
 export const highlighter = { opacity: 0.4, widen: 4 }
-// Line widths grow with the picture, so they look alike on any size.
-export const unitOf = (image: { naturalWidth: number; naturalHeight: number }) =>
-  Math.max(1, Math.max(image.naturalWidth, image.naturalHeight) / 500)
+// Line widths grow with what is shown of the picture, so they look alike on any size.
+export const unitOf = ({ width, height }: Size) => Math.max(1, Math.max(width, height) / 500)
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
 export function rgba(hex: string, alpha: number) {
@@ -110,14 +108,17 @@ export function label(text: string, at: Position, color: string, width: number) 
 }
 
 export interface Picture {
-  // The picture under the drawing: the original when the link already
-  // points to a saved drawing whose original is still in the vault.
+  // The picture under the marks: the original when the link already
+  // points to an edited copy whose original is still in the vault.
   base: Entry
   image: HTMLImageElement
+  size: Size
   // An object URL. Whoever opens the picture revokes it.
   url: string
-  objects: Objects
-  annotated: boolean
+  edits: Edits
+  // Whether the link points to an edited copy.
+  edited: boolean
+  // Whether it does, but the original is gone.
   lost: boolean
 }
 
@@ -139,20 +140,22 @@ export async function openPicture(
     ? (live(entries.find((item) => item.id === data.original.id)) ??
       live(entries.find((item) => item.path === data.original.path)))
     : undefined
-  const annotated = !!source && source.id !== entry.id
-  const url = URL.createObjectURL(annotated ? await blobOf(source.id) : linked)
+  const edited = !!source && source.id !== entry.id
+  const url = URL.createObjectURL(edited ? await blobOf(source.id) : linked)
   try {
     const image = new Image()
     image.src = url
     await image.decode()
     signal.throwIfAborted()
+    const size = { width: image.naturalWidth, height: image.naturalHeight }
     return {
-      base: annotated ? source : entry,
+      base: edited ? source : entry,
       image,
+      size,
       url,
-      objects: annotated ? data!.objects : [],
-      annotated,
-      lost: !!data && !annotated,
+      edits: edited ? { objects: data!.objects, layout: tidy(size, data!.layout) } : unedited,
+      edited,
+      lost: !!data && !edited,
     }
   } catch (error) {
     URL.revokeObjectURL(url)
@@ -160,37 +163,58 @@ export async function openPicture(
   }
 }
 
-// Render at the picture's own size and keep the marks inside the file.
-export async function renderPicture({ image, base }: Picture, objects: Objects) {
+/** The picture under the marks, mirrored and turned. */
+export function backdrop({ image, size }: Picture, layout: Layout) {
+  const { width, height } = turnedSize(size, layout)
+  return new FabricImage(image, {
+    originX: 'center',
+    originY: 'center',
+    left: width / 2,
+    top: height / 2,
+    angle: layout.turn * 90,
+    flipX: layout.mirror,
+    excludeFromExport: true,
+  })
+}
+
+/** Makes the edited copy of a picture, and keeps the edits inside the file. */
+export async function renderPicture(picture: Picture, edits: Edits) {
+  const { base, size } = picture
+  const { objects, layout } = edits
+  const { x: left, y: top, width, height } = shownPart(size, layout)
+  // Its own canvas stays empty: what is saved gets another one.
   const output = new StaticCanvas(undefined, {
-    width: image.naturalWidth,
-    height: image.naturalHeight,
+    width: 1,
+    height: 1,
     enableRetinaScaling: false,
     renderOnAddRemove: false,
   })
   try {
-    output.backgroundImage = new FabricImage(image, { originX: 'left', originY: 'top', left: 0, top: 0 })
+    output.backgroundImage = backdrop(picture, layout)
     output.add(...(await util.enlivenObjects<FabricObject>(objects)))
-    const element = output.toCanvasElement(1)
+    const element = output.toCanvasElement((layout.width ?? width) / width, { left, top, width, height })
     const jpeg = /\.jpe?g$/i.test(base.path)
     const type = jpeg ? 'image/jpeg' : 'image/png'
     const blob = await new Promise<Blob | null>((done) => element.toBlob(done, type, 0.92))
     if (!blob) throw new Error('The picture could not be encoded.')
     const bytes = embed(new Uint8Array(await blob.arrayBuffer()), {
-      version: 1,
+      ...edits,
       original: { id: base.id, path: base.path },
-      objects,
     })
     const name = base.path.slice(base.path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
-    return new File([bytes as Uint8Array<ArrayBuffer>], `${name}-drawing.${jpeg ? 'jpg' : 'png'}`, { type })
+    return new File([bytes as Uint8Array<ArrayBuffer>], `${name}-edited.${jpeg ? 'jpg' : 'png'}`, { type })
   } finally {
     void output.dispose()
   }
 }
 
-// The assistant places marks on a grid from 0 to 1000 along each side.
+// The assistant places marks on a grid from 0 to 1000 along each side of what it sees, which
+// is the part of the picture that is shown.
 const grid = 1000
-type Size = { naturalWidth: number; naturalHeight: number }
+const onPicture = ({ x, y, width, height }: Box, at: Position) => ({
+  x: x + (at.x / grid) * width,
+  y: y + (at.y / grid) * height,
+})
 
 // The center of a box that sits right behind the tail of an arrow.
 export function behind(tail: Position, tip: Position, width: number, height: number, gap: number): Position {
@@ -202,21 +226,21 @@ export function behind(tail: Position, tip: Position, width: number, height: num
   return { x: tail.x - x * (reach + gap), y: tail.y - y * (reach + gap) }
 }
 // Keep a label near an edge readable.
-function keepInside(object: FabricObject, image: Size) {
-  const { left, top, width, height } = object.getBoundingRect()
+function keepInside(object: FabricObject, part: Box) {
+  const box = object.getBoundingRect()
+  const left = box.left - part.x,
+    top = box.top - part.y
   object.set({
-    left: object.left - Math.max(0, left + width - image.naturalWidth) - Math.min(0, left),
-    top: object.top - Math.max(0, top + height - image.naturalHeight) - Math.min(0, top),
+    left: object.left - Math.max(0, left + box.width - part.width) - Math.min(0, left),
+    top: object.top - Math.max(0, top + box.height - part.height) - Math.min(0, top),
   })
 }
 
-function create({ kind, color, size, points, text }: Mark, image: Size): FabricObject[] {
-  const [a, b] = points.map(({ x, y }) => ({
-    x: (x / grid) * image.naturalWidth,
-    y: (y / grid) * image.naturalHeight,
-  }))
+function create({ kind, color, size, points, text }: Mark, part: Box): FabricObject[] {
+  const places = points.map((point) => onPicture(part, point))
+  const [a, b] = places
   const hex = colors.find(([, name]) => name.toLowerCase() === color)?.[0] ?? colors[0][0]
-  const width = (sizes.find(([name]) => name.toLowerCase() === size) ?? sizes[1])[1] * unitOf(image)
+  const width = (sizes.find(([name]) => name.toLowerCase() === size) ?? sizes[1])[1] * unitOf(part)
   switch (kind) {
     case 'line':
       return [line(a, b, hex, width)]
@@ -227,7 +251,7 @@ function create({ kind, color, size, points, text }: Mark, image: Size): FabricO
       const box = object.getBoundingRect()
       const center = behind(a, b, box.width, box.height, width * 2)
       object.set({ left: center.x - box.width / 2, top: center.y - box.height / 2 })
-      keepInside(object, image)
+      keepInside(object, part)
       return [shaft, object]
     }
     case 'rect':
@@ -235,15 +259,11 @@ function create({ kind, color, size, points, text }: Mark, image: Size): FabricO
       return [box(kind, a, b, hex, width)]
     case 'text': {
       const object = label(text ?? '', a, hex, width)
-      keepInside(object, image)
+      keepInside(object, part)
       return [object]
     }
     default: {
-      const path: TSimplePathData = util.getSmoothPathFromPoints(
-        points.map(
-          ({ x, y }) => new Point((x / grid) * image.naturalWidth, (y / grid) * image.naturalHeight),
-        ),
-      )
+      const path: TSimplePathData = util.getSmoothPathFromPoints(places.map(({ x, y }) => new Point(x, y)))
       const wide = kind === 'highlighter'
       return [
         new Path(path, {
@@ -264,12 +284,15 @@ function kindOf(object: FabricObject): Mark['kind'] {
   return object instanceof Path && object.path.length === 2 ? 'line' : 'pen'
 }
 
-// Describe saved marks to the assistant. Their number is their ID.
-export async function describe(objects: Objects, image: Size): Promise<PlacedMark[]> {
+/**
+ * Describes the marks to the assistant. Their number is their ID. Those on a part that was cut
+ * away are beside the grid.
+ */
+export async function describe(objects: Objects, part: Box): Promise<PlacedMark[]> {
+  const x = (value: number) => Math.round(((value - part.x) / part.width) * grid)
+  const y = (value: number) => Math.round(((value - part.y) / part.height) * grid)
   return (await util.enlivenObjects<FabricObject>(objects)).map((object, index) => {
     const { left, top, width, height } = object.getBoundingRect()
-    const x = (value: number) => Math.round((value / image.naturalWidth) * grid)
-    const y = (value: number) => Math.round((value / image.naturalHeight) * grid)
     const hex = object instanceof IText ? object.fill : object.stroke
     return {
       id: index + 1,
@@ -282,11 +305,11 @@ export async function describe(objects: Objects, image: Size): Promise<PlacedMar
   })
 }
 
-// Leave out the marks the assistant removed and add the ones it drew.
-export function change(objects: Objects, { marks, remove = [] }: Drawing, image: Size): Objects {
+/** Leaves out the marks that the assistant removed and adds the ones it drew. */
+export function change(objects: Objects, { marks, remove = [] }: Drawing, part: Box): Objects {
   if (remove.some((id) => !objects[id - 1])) throw new Error('The drawing changed. Try again.')
   return [
     ...objects.filter((_, index) => !remove.includes(index + 1)),
-    ...marks.flatMap((mark) => create(mark, image)).map((object) => object.toObject()),
+    ...marks.flatMap((mark) => create(mark, part)).map((object) => object.toObject()),
   ]
 }

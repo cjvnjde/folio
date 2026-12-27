@@ -42,6 +42,9 @@ export function isVideoReference(quote: string) {
   return !!span && isVideoLink(span.target)
 }
 
+/** The pictures that Folio can draw on and crop. */
+export const editablePicture = /\.(png|jpe?g|webp)$/i
+
 export function imageTarget(quote: string, path: string, entries: Entry[], types = /\.(png|jpe?g)$/i) {
   const span = destination(quote)
   if (!span) return

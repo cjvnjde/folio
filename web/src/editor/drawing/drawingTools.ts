@@ -1,6 +1,7 @@
 import {
   ArrowUpRight,
   Circle,
+  Crop,
   Highlighter,
   MousePointer2,
   Pencil,
@@ -11,7 +12,7 @@ import {
 } from 'lucide-react'
 
 export type Shape = 'line' | 'arrow' | 'rect' | 'ellipse'
-export type Mode = 'select' | 'pen' | 'marker' | Shape | 'text'
+export type Mode = 'select' | 'pen' | 'marker' | Shape | 'text' | 'crop'
 export interface Tool {
   mode: Mode
   label: string
@@ -37,5 +38,10 @@ export const shapes: Tool[] = [
   { mode: 'ellipse', label: 'Ellipse', key: 'O', icon: Circle },
 ]
 export const text: Tool = { mode: 'text', label: 'Text', key: 'T', icon: Type }
-export const tools = [select, ...pens, ...shapes, text]
+export const crop: Tool = { mode: 'crop', label: 'Crop and turn', key: 'C', icon: Crop }
+export const tools = [select, ...pens, ...shapes, text, crop]
 export const isShape = (mode: Mode): mode is Shape => shapes.some((tool) => tool.mode === mode)
+
+/** The shapes that a crop can keep, as width to height. A high one has them the other way round. */
+export const ratios = { Free: 0, '1 : 1': 1, '4 : 3': 4 / 3, '3 : 2': 3 / 2, '16 : 9': 16 / 9 }
+export type Ratio = keyof typeof ratios

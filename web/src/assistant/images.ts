@@ -1,4 +1,5 @@
-import { extract } from '../editor/drawing/drawingFile'
+import { extract, isUnedited } from '../editor/drawing/drawingFile'
+import { shownPart } from '../editor/drawing/pictureLayout'
 import type { Picture } from '../editor/drawing/drawing'
 import { primeImage } from '../editor/render/compile'
 import { relative, attachmentFolder } from '../vault/paths'
@@ -41,17 +42,19 @@ export async function savedMarks(vault: Vault, entry: Entry, signal: AbortSignal
   const response = await fetch(await vault.assetURL(entry.id), { signal })
   if (!response.ok) throw new Error('The picture could not be loaded.')
   if (!extract(new Uint8Array(await response.arrayBuffer()))) return
-  return withPicture(vault, entry, signal, async ({ describe }, { objects, image }) =>
-    objects.length ? describe(objects, image) : undefined,
+  return withPicture(vault, entry, signal, async ({ describe }, { edits, size }) =>
+    edits.objects.length ? describe(edits.objects, shownPart(size, edits.layout)) : undefined,
   )
 }
 
-// Draw on the original below an earlier drawing. Without any marks left, the
-// original itself takes the place of the drawing.
+// Draw on the original below earlier marks. When nothing of all edits is left, the
+// original itself takes the place of the copy.
 function draw(vault: Vault, entry: Entry, drawing: Drawing, signal: AbortSignal) {
   return withPicture(vault, entry, signal, async ({ change, renderPicture }, picture) => {
-    const objects = change(picture.objects, drawing, picture.image)
-    return objects.length ? renderPicture(picture, objects) : picture.base
+    const { edits, size } = picture
+    const { layout } = edits
+    const next = { objects: change(edits.objects, drawing, shownPart(size, layout)), layout }
+    return isUnedited(next) ? picture.base : renderPicture(picture, next)
   })
 }
 

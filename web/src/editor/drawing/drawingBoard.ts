@@ -1,6 +1,8 @@
-import { ActiveSelection, Canvas, FabricImage, IText, PencilBrush, util, type FabricObject } from 'fabric'
+import { ActiveSelection, Canvas, IText, PencilBrush, Point, util, type FabricObject } from 'fabric'
+import { sameBox, whole, type Box, type Point as Position, type Size } from '../../ui/crop'
 import {
   arrow,
+  backdrop,
   box,
   frame,
   highlighter,
@@ -8,26 +10,28 @@ import {
   line,
   rgba,
   textStyle,
-  type Objects,
   type Picture,
-  type Position,
 } from './drawing'
+import { isUnedited, unedited, type Edits, type Objects } from './drawingFile'
 import { isShape, type Shape, type Style } from './drawingTools'
+import { asIs, mirror, shownPart, tidy, turnedSize, turnRight, type Flip, type Layout } from './pictureLayout'
 
 export interface BoardState {
   /** How many marks are selected. */
   selected: number
-  /** Whether there are marks at all. */
-  drawn: boolean
-  /** Whether anything differs from the drawing as it was opened. */
+  /** Whether anything differs from the original. */
+  edited: boolean
+  /** Whether anything differs from the picture as it was opened. */
   dirty: boolean
+  layout: Layout
   canUndo: boolean
   canRedo: boolean
 }
 export const untouched: BoardState = {
   selected: 0,
-  drawn: false,
+  edited: false,
   dirty: false,
+  layout: asIs,
   canUndo: false,
   canRedo: false,
 }
@@ -61,16 +65,22 @@ function shape(kind: Shape, from: Position, to: Position, color: string, width: 
 }
 
 /**
- * The picture with the marks on it, and their undo history. Marks use image
- * pixels; the zoom fits them to the page.
+ * The picture with the marks on it, how it is cropped and turned, and the undo history of
+ * both. Marks use pixels of the turned picture; the zoom fits what is shown to the page.
  */
 export class DrawingBoard {
   private canvas: Canvas
-  // Snapshots of every mark as JSON. The first is the drawing as opened.
+  // Snapshots of all edits as JSON. The first is the picture as opened.
   private stack: string[] = []
   private index = 0
+  private layout: Layout
+  // What is on the canvas, and how large.
+  private part: Box
+  private scale = 1
   private restoring = false
   private disposed = false
+  /** Done once the marks are on the picture. */
+  readonly ready: Promise<void>
   // The shape that follows the pointer.
   private draft?: { kind: Shape; start: Position; end: Position; object: FabricObject }
   // Set during a click that only ends the typing. It does not start another text.
@@ -78,7 +88,7 @@ export class DrawingBoard {
 
   constructor(
     host: HTMLElement,
-    private dialog: HTMLElement,
+    private editor: HTMLElement,
     private picture: Picture,
     private style: Style,
     private changed: (state: BoardState) => void,
@@ -92,16 +102,12 @@ export class DrawingBoard {
     })
     this.canvas = canvas
     canvas.selectionColor = rgba('#7aa7e0', 0.15)
-    canvas.selectionBorderColor = accentOf(dialog)
-    canvas.backgroundImage = new FabricImage(picture.image, {
-      originX: 'left',
-      originY: 'top',
-      left: 0,
-      top: 0,
-      excludeFromExport: true,
-    })
+    canvas.selectionBorderColor = accentOf(editor)
+    this.layout = picture.edits.layout
+    this.part = shownPart(picture.size, this.layout)
+    canvas.backgroundImage = backdrop(picture, this.layout)
     canvas.freeDrawingBrush = new PencilBrush(canvas)
-    void this.load(picture.objects)
+    this.ready = this.load(picture.edits)
     canvas.on('mouse:down:before', () => (this.finishing = this.typing !== undefined))
     canvas.on('mouse:down', ({ scenePoint, target }) => this.press(this.clamp(scenePoint), target))
     canvas.on('mouse:move', ({ scenePoint, e }) => this.drag(this.clamp(scenePoint), e.shiftKey))
@@ -149,15 +155,64 @@ export class DrawingBoard {
     brush.width = mode === 'marker' ? width * highlighter.widen : width
   }
 
+  /** The size of the whole picture, turned as it is now. */
+  get area(): Size {
+    return turnedSize(this.picture.size, this.layout)
+  }
+  /** What is on the canvas: all of the picture while it is cropped, and else what is kept. */
+  get shown(): Box {
+    return this.style.mode === 'crop' ? whole(this.area) : shownPart(this.picture.size, this.layout)
+  }
+  /** Shows that part, with so many pixels of the page for each one of the picture. */
   resize(scale: number) {
-    const { canvas } = this
-    const { naturalWidth, naturalHeight } = this.picture.image
+    const { canvas, shown } = this
+    if (scale === this.scale && sameBox(shown, this.part) && canvas.getZoom() === scale) return
+    this.scale = scale
+    this.part = shown
     canvas.setDimensions({
-      width: Math.round(naturalWidth * scale),
-      height: Math.round(naturalHeight * scale),
+      width: Math.round(shown.width * scale),
+      height: Math.round(shown.height * scale),
     })
-    canvas.setZoom(scale)
+    canvas.setViewportTransform([scale, 0, 0, scale, -shown.x * scale, -shown.y * scale])
     canvas.requestRenderAll()
+  }
+
+  /** Keeps another part of the picture, or saves it in another width. */
+  crop(change: Pick<Layout, 'crop' | 'width'>) {
+    this.endText()
+    this.layout = tidy(this.picture.size, { ...this.layout, ...change })
+    this.record()
+  }
+  turn = () => this.flip(turnRight(this.picture.size, this.layout))
+  mirror = () => this.flip(mirror(this.picture.size, this.layout))
+  // The marks go along with the picture. Only words are never mirrored.
+  private flip({ layout, point, angle, mirrors }: Flip) {
+    const { canvas } = this
+    this.endText()
+    canvas.discardActiveObject()
+    for (const object of canvas.getObjects()) {
+      const { x, y } = point(object.getCenterPoint())
+      object.set({ angle: angle(object.angle) })
+      if (mirrors && !(object instanceof IText)) object.set({ flipX: !object.flipX })
+      object.setPositionByOrigin(new Point(x, y), 'center', 'center')
+      object.setCoords()
+    }
+    this.arrange(layout)
+    this.record()
+  }
+  private arrange(layout: Layout) {
+    this.layout = layout
+    this.canvas.backgroundImage = backdrop(this.picture, layout)
+    this.canvas.requestRenderAll()
+  }
+  /** Takes back all that was ever done with the picture, as one step. */
+  restore() {
+    const { canvas } = this
+    this.endText()
+    canvas.discardActiveObject()
+    canvas.remove(...canvas.getObjects())
+    this.arrange(unedited.layout)
+    this.record()
   }
 
   // The canvas, unlike each mark, writes marks inside a multiple selection
@@ -165,11 +220,15 @@ export class DrawingBoard {
   private marks(): Objects {
     return this.canvas.toObject().objects
   }
-  /** Ends what is going on and returns the marks to save. */
-  finish() {
+  /** Ends what is going on and returns what to save. */
+  finish(): Edits {
     this.endText()
     this.canvas.discardActiveObject()
-    return this.marks()
+    this.canvas.requestRenderAll()
+    return this.edits()
+  }
+  private edits(): Edits {
+    return { objects: this.marks(), layout: this.layout }
   }
 
   private get typing() {
@@ -202,9 +261,12 @@ export class DrawingBoard {
     this.restoring = true
     try {
       canvas.discardActiveObject()
-      const objects = await util.enlivenObjects<FabricObject>(JSON.parse(this.stack[target]))
+      const { objects, layout }: Edits = JSON.parse(this.stack[target])
+      const marks = await util.enlivenObjects<FabricObject>(objects)
+      if (this.disposed) return
       canvas.remove(...canvas.getObjects())
-      this.add(objects)
+      this.add(marks)
+      this.arrange(layout)
       this.index = target
     } finally {
       this.restoring = false
@@ -238,12 +300,11 @@ export class DrawingBoard {
     this.record()
   }
 
-  /** Removes the selected marks, or all of them if none is selected. */
-  remove(orAll = false) {
+  /** Removes the selected marks. */
+  remove() {
     const { canvas } = this
     if (this.typing) return
-    const selected = canvas.getActiveObjects()
-    const objects = selected.length || !orAll ? selected : canvas.getObjects()
+    const objects = canvas.getActiveObjects()
     if (!objects.length) return
     canvas.discardActiveObject()
     canvas.remove(...objects)
@@ -251,10 +312,10 @@ export class DrawingBoard {
     this.record()
   }
 
-  private async load(marks: Objects) {
-    const objects = await util.enlivenObjects<FabricObject>(marks).catch(() => [])
+  private async load({ objects }: Edits) {
+    const marks = await util.enlivenObjects<FabricObject>(objects).catch(() => [])
     if (this.disposed) return
-    this.add(objects)
+    this.add(marks)
     this.stack = [this.snapshot()]
     this.report()
   }
@@ -264,7 +325,7 @@ export class DrawingBoard {
     this.canvas.requestRenderAll()
   }
   private snapshot() {
-    return JSON.stringify(this.marks())
+    return JSON.stringify(this.edits())
   }
   private record() {
     if (this.restoring) return
@@ -279,8 +340,9 @@ export class DrawingBoard {
     if (this.disposed) return
     this.changed({
       selected: this.canvas.getActiveObjects().length,
-      drawn: (stack[index] ?? '[]') !== '[]',
+      edited: !isUnedited(this.edits()),
       dirty: stack.length > 0 && stack[index] !== stack[0],
+      layout: this.layout,
       canUndo: index > 0,
       canRedo: index < stack.length - 1,
     })
@@ -288,7 +350,7 @@ export class DrawingBoard {
 
   private prepare(object: FabricObject) {
     this.decorate(object)
-    if (object instanceof IText) object.hiddenTextareaContainer = this.dialog
+    if (object instanceof IText) object.hiddenTextareaContainer = this.editor
     else object.set({ strokeUniform: true })
     this.interactive(object)
   }
@@ -300,7 +362,7 @@ export class DrawingBoard {
   }
   // Selection frames and handles in the app's accent color.
   private decorate(object: FabricObject) {
-    const accent = accentOf(this.dialog)
+    const accent = accentOf(this.editor)
     object.set({
       borderColor: accent,
       cornerColor: accent,
@@ -313,13 +375,16 @@ export class DrawingBoard {
   // Keeps shortcuts working once a text box or a clicked control goes away.
   private refocus() {
     const active = document.activeElement
-    if (!active || active === document.body || !this.dialog.contains(active))
-      this.dialog.focus({ preventScroll: true })
+    if (!active || active === document.body || !this.editor.contains(active))
+      this.editor.focus({ preventScroll: true })
   }
 
   private clamp({ x, y }: Position): Position {
-    const { naturalWidth, naturalHeight } = this.picture.image
-    return { x: Math.max(0, Math.min(naturalWidth, x)), y: Math.max(0, Math.min(naturalHeight, y)) }
+    const { part } = this
+    return {
+      x: Math.max(part.x, Math.min(part.x + part.width, x)),
+      y: Math.max(part.y, Math.min(part.y + part.height, y)),
+    }
   }
   private press(at: Position, target?: FabricObject) {
     const { canvas, finishing } = this

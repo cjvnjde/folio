@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { embed, extract, safeObjects, type SavedDrawing } from './drawingFile'
+import { embed, extract, safeObjects, type SavedEdits } from './drawingFile'
+import { asIs } from './pictureLayout'
 
 // A 2×1 RGB PNG and the smallest JPEG header with one existing comment.
 const png = new Uint8Array([
@@ -11,8 +12,8 @@ const jpeg = new Uint8Array([
   0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xfe, 0, 5, 104, 105, 33, 0xff, 0xda, 0, 2, 9, 9, 0xff, 0xd9,
 ])
 
-const drawing: SavedDrawing = {
-  version: 1,
+const drawing: SavedEdits = {
+  layout: asIs,
   original: { id: 'asset-1', path: 'assets/photo.png' },
   objects: [
     {
@@ -80,7 +81,7 @@ describe('a drawing in a picture', () => {
     // Everything after the JFIF header, the other comment included, is unchanged.
     expect(Array.from(once.subarray(once.length - jpeg.length + 8))).toEqual(Array.from(jpeg.subarray(8)))
     expect(extract(once)!.objects).toHaveLength(3)
-    const big: SavedDrawing = {
+    const big: SavedEdits = {
       ...drawing,
       objects: [
         { type: 'Path', path: Array.from({ length: 9000 }, (_, i) => ['L', i, i % 7]), stroke: '#000000' },
@@ -91,6 +92,16 @@ describe('a drawing in a picture', () => {
     expect(extract(split)!.objects[0]).toEqual(big.objects[0])
     expect(Array.from(split.subarray(0, 8))).toEqual(Array.from(jpeg.subarray(0, 8)))
     expect(Array.from(split.subarray(split.length - jpeg.length + 8))).toEqual(Array.from(jpeg.subarray(8)))
+  })
+
+  it('keeps how the picture is cropped and turned, which only newer copies of Folio can read', () => {
+    const layout = { turn: 1, mirror: true, crop: { x: 1, y: 2, width: 30, height: 40 } }
+    const cropped = embed(png, { ...drawing, layout })
+    expect(extract(cropped)).toMatchObject({ layout, original: drawing.original })
+    const text = new TextDecoder().decode(cropped)
+    expect(text).toContain('"version":2')
+    expect(new TextDecoder().decode(embed(cropped, drawing))).toContain('"version":1')
+    expect(extract(new TextEncoder().encode(text.replace('"turn":1', '"turn":9')))).toBeUndefined()
   })
 
   it('ignores damaged or foreign data', () => {

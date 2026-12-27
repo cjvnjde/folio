@@ -7,10 +7,10 @@ import { changesBetween } from '../text/buffer'
 import { drawingIn } from './diagram'
 import { EDGE, type Point, type Rect } from './flowPicture'
 import type { Opening, Slot } from './openDiagram'
-import { blockAt, leaveView, revert, showDiagramTools, toggleMarkdown } from '../render/openView'
+import { blockAt, leaveView, revert, showEditorTools, toggleMarkdown } from '../render/openView'
 import { openView } from '../text/presentation'
 import { render, unmount } from '../parts/reactWidget'
-import { placeBelow } from '../parts/toolbar'
+import { appBars, placeAtTop, placeBelow } from '../parts/toolbar'
 import { TypedAhead } from './typedAhead'
 import './diagram.css'
 
@@ -272,7 +272,7 @@ export abstract class CanvasEditor<State extends CanvasState> {
 
   private showTools() {
     this.view.dispatch({
-      effects: showDiagramTools.of({
+      effects: showEditorTools.of({
         pos: this.view.state.facet(openView)?.from ?? 0,
         above: false,
         strictSide: true,
@@ -298,25 +298,19 @@ export abstract class CanvasEditor<State extends CanvasState> {
     const { view } = this
     const page = view.dom.getBoundingClientRect(),
       tools = view.dom.querySelector('.folio-edit-tools .edit-row')?.getBoundingClientRect()
-    const margins = view.state.facet(EditorView.scrollMargins).map((one) => one(view)?.bottom ?? 0)
-    return { top: (tools?.bottom ?? page.top) - page.top, bottom: Math.max(0, ...margins) }
+    return { top: (tools?.bottom ?? page.top) - page.top, bottom: appBars(view).bottom }
   }
 
   /** Where the note starts to be in view, below the bar of the app. */
   protected get top() {
     const { view } = this
-    const margins = view.state.facet(EditorView.scrollMargins).map((one) => one(view)?.top ?? 0)
-    return view.dom.getBoundingClientRect().top + Math.max(0, ...margins)
+    return view.dom.getBoundingClientRect().top + appBars(view).top
   }
   // Over a canvas that covers the page, the toolbar is at the top.
   private place(tools: HTMLElement) {
-    const { view, state, slot, top } = this
-    if (!state.big)
-      return placeBelow(view, tools, (this.isDrawn ? this.element : slot.body).getBoundingClientRect())
-    const page = view.dom.getBoundingClientRect()
-    const { offsetWidth: width } = tools
-    const left = Math.max(page.left + 8, (page.left + page.right - width) / 2)
-    return { top, bottom: top + 2, left, right: left + width }
+    const { view, state, slot } = this
+    if (state.big) return placeAtTop(view, tools)
+    return placeBelow(view, tools, (this.isDrawn ? this.element : slot.body).getBoundingClientRect())
   }
 
   /* Changes. They are made one after the other. */

@@ -38,9 +38,10 @@ export const blockNames = new Map<string | undefined, 'view' | 'chart'>([
   ['folio-view', 'view'],
   ['folio-chart', 'chart'],
 ])
-// A dynamic view or a chart whose toolbar is open, or a diagram that is being edited.
+// A dynamic view or a chart whose toolbar is open, or a diagram or a picture that is being
+// edited. A picture can be anywhere, such as in a gallery or a table.
 export interface OpenView extends Span {
-  kind: 'view' | 'chart' | 'mermaid'
+  kind: 'view' | 'chart' | 'mermaid' | 'embed'
   // Whether its Markdown shows as well, above it.
   markdown: boolean
 }

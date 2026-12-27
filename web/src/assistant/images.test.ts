@@ -110,13 +110,20 @@ describe('a drawing', () => {
     return props
   }
   const { signal } = new AbortController()
+  const size = { width: 400, height: 300 }
+  const layout = { turn: 0, mirror: false }
 
   it('becomes a copy that takes the place of the picture, with links to both', async () => {
-    vi.mocked(tools.openPicture).mockResolvedValue({ url: 'blob:x', objects: [], base: asset } as never)
+    vi.mocked(tools.openPicture).mockResolvedValue({
+      url: 'blob:x',
+      edits: { objects: [], layout },
+      base: asset,
+      size,
+    } as never)
     vi.mocked(tools.change).mockReturnValue([{}])
     vi.mocked(tools.renderPicture).mockResolvedValue(new File([], 'new cat.png'))
     const { edit: made, links } = await drawOn(workspace(), path, asset, edit, signal)
-    expect(tools.change).toHaveBeenLastCalledWith([], drawing, undefined)
+    expect(tools.change).toHaveBeenLastCalledWith([], drawing, { x: 0, y: 0, ...size })
     expect(made.expected).toBe('../files/My%20cat.png')
     expect(quote.slice(0, made.from - 7) + made.replacement + quote.slice(made.to - 7)).toBe(
       '<img src="assets/new%20cat.png" width="360">',
@@ -126,11 +133,31 @@ describe('a drawing', () => {
 
   it('makes room for the original when no mark is left', async () => {
     const props = workspace()
-    vi.mocked(tools.openPicture).mockResolvedValue({ url: 'blob:x', objects: [{}], base: copy } as never)
+    vi.mocked(tools.openPicture).mockResolvedValue({
+      url: 'blob:x',
+      edits: { objects: [{}], layout },
+      base: copy,
+      size,
+    } as never)
     vi.mocked(tools.change).mockReturnValue([])
     const { edit: made, links } = await drawOn(props, path, asset, edit, signal)
     expect(props.vault.upload).not.toHaveBeenCalled()
     expect(made.replacement).toBe('assets/new%20cat.png')
     expect(links).toBe('Removed the drawing. [Original image](assets/new%20cat.png)')
+  })
+
+  it('goes on what a cropped picture shows, and leaves the crop when its last mark is gone', async () => {
+    const crop = { x: 100, y: 50, width: 200, height: 100 }
+    const cropped = { turn: 0, mirror: false, crop }
+    vi.mocked(tools.openPicture).mockResolvedValue({
+      url: 'blob:x',
+      edits: { objects: [{}], layout: cropped },
+      base: copy,
+      size,
+    } as never)
+    vi.mocked(tools.change).mockReturnValue([])
+    await drawOn(workspace(), path, asset, edit, signal)
+    expect(tools.change).toHaveBeenLastCalledWith([{}], drawing, crop)
+    expect(tools.renderPicture).toHaveBeenLastCalledWith(expect.anything(), { objects: [], layout: cropped })
   })
 })

@@ -1,0 +1,294 @@
+// @vitest-environment jsdom
+import { undo } from '@codemirror/commands'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import type { Entry } from '../../api'
+import { openNote, settled } from '../testing/testNote'
+import { openView } from '../text/presentation'
+import { renderPicture } from './drawing'
+import { unedited, type Edits } from './drawingFile'
+import { editPicture } from './editPicture'
+
+const saved = vi.hoisted(() => ({ edits: undefined as unknown }))
+vi.mock('./drawing', async (original) => ({
+  ...(await original<typeof import('./drawing')>()),
+  openPicture: async (base: Entry) => ({
+    base,
+    image: Object.defineProperties(new Image(), {
+      naturalWidth: { value: 600 },
+      naturalHeight: { value: 400 },
+    }),
+    size: { width: 600, height: 400 },
+    url: 'data:,',
+    edits: saved.edits ?? unedited,
+    edited: !!saved.edits,
+    lost: false,
+  }),
+  renderPicture: vi.fn(async () => new File([], 'cat-edited.png')),
+}))
+
+// jsdom doesn't draw, load pictures or have a layout. The picture has a place on the page.
+const results: Record<string, unknown> = { measureText: { width: 10 }, getImageData: { data: [] } }
+HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+  const values: Record<string, unknown> = { canvas: this }
+  return new Proxy(values, {
+    get: (_, key: string) => values[key] ?? (() => results[key]),
+  })
+} as never
+HTMLImageElement.prototype.decode = () => Promise.resolve()
+Object.defineProperty(HTMLImageElement.prototype, 'complete', { get: () => true })
+Object.defineProperty(HTMLImageElement.prototype, 'src', {
+  get: () => '',
+  set(this: HTMLImageElement) {
+    queueMicrotask(() => this.dispatchEvent(new Event('load')))
+  },
+})
+Element.prototype.scrollBy = () => {}
+let shown = 600
+Element.prototype.getBoundingClientRect = function () {
+  if (this.matches('.cm-editor')) return new DOMRect(0, 0, 1000, 900)
+  if (this.matches('.fr-picture > img')) return new DOMRect(100, 100, shown, (shown * 2) / 3)
+  return new DOMRect()
+}
+
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 30))
+const entry = (path: string) => ({ id: path, kind: 'asset', path }) as Entry
+
+async function open(
+  text = 'Before\n\n![[cat.png]]\n\nAfter',
+  { width = 600, edits }: { width?: number; edits?: unknown } = {},
+) {
+  shown = width
+  saved.edits = edits
+  vi.mocked(renderPicture).mockClear()
+  const onError = vi.fn(),
+    onUpload = vi.fn(async (_: File) => entry('cat-edited.png'))
+  let closed = ''
+  const editNote = vi.fn(async (_: string, change: (text: string) => string) => {
+    closed = change(note.text())
+    return { before: '', after: closed }
+  })
+  const entries = ['cat.png', 'cat-edited.png'].map(entry)
+  const assetURL = async (id: string) => 'data:,' + id
+  const note = await openNote(text, { entries, assetURL, onError, onUpload, editNote })
+  const { view } = note
+  const find = (quote: string, nth = 0) => {
+    let from = -1
+    for (let i = 0; i <= nth; i++) from = view.state.doc.toString().indexOf(quote, from + 1)
+    return { from, to: from + quote.length }
+  }
+  const editor = () => document.querySelector<HTMLElement>('.picture-editor')
+  const button = (label: string) =>
+    document.querySelector<HTMLButtonElement>(`.is-picture button[aria-label^="${label}"]`)!
+  const press = async (label: string) => {
+    button(label).click()
+    await pause()
+  }
+  const pointer = (type: string, x: number, y: number) =>
+    (type === 'mousedown' ? document.querySelector('.upper-canvas')! : document).dispatchEvent(
+      new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0 }),
+    )
+  const drag = async ([x, y]: number[], [x2, y2]: number[]) => {
+    pointer('mousedown', x, y)
+    pointer('mousemove', x2, y2)
+    pointer('mouseup', x2, y2)
+    await pause()
+  }
+  const edit = async (quote = '![[cat.png]]', nth = 0) => {
+    await editPicture(view, find(quote, nth))
+    await pause()
+  }
+  await edit()
+  onTestFinished(pause)
+  return {
+    ...note,
+    editor,
+    button,
+    press,
+    drag,
+    edit,
+    onError,
+    onUpload,
+    isOpen: () => !!view.state.facet(openView),
+    /** The note after it was closed and changed. */
+    closed: () => closed,
+    key: async (key: string, modifiers: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers })
+      document.activeElement!.dispatchEvent(event)
+      await pause()
+    },
+    write: async (text: string, x: number, y: number) => {
+      await press('Text')
+      await drag([x, y], [x, y])
+      const input = [...document.querySelectorAll('textarea')].at(-1)!
+      input.value = text
+      input.selectionStart = input.selectionEnd = text.length
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    },
+    /** Keeps the edits, and tells what ends up in the saved picture. */
+    keep: async () => {
+      await press('Done')
+      await vi.waitUntil(() => !editor(), { timeout: 3000 })
+      await settled()
+      return vi.mocked(renderPicture).mock.lastCall?.[1] as Edits
+    },
+  }
+}
+
+it('undoes a text that is still being typed, and brings it back', async () => {
+  const { write, press, keep } = await open()
+  await write('one', 20, 20)
+  await press('Select')
+  await write('two', 20, 200)
+  await press('Undo')
+  expect(document.querySelector('textarea')).toBeNull()
+  await press('Redo')
+  expect((await keep()).objects).toMatchObject([{ text: 'one' }, { text: 'two' }])
+})
+
+it('draws shapes within the picture, and leaves out a mere click', async () => {
+  const { drag, key, keep } = await open()
+  await key('r')
+  await drag([500, 300], [900, 100])
+  await drag([10, 10], [11, 11])
+  expect((await keep()).objects).toMatchObject([
+    { type: 'Rect', left: 500, top: 100, width: 100, height: 200 },
+  ])
+})
+
+it('ends the typing with a click beside the text, and starts another text with the next one', async () => {
+  const { drag, write, keep } = await open()
+  await write('one', 20, 20)
+  await drag([20, 200], [20, 200])
+  expect(document.querySelector('textarea')).toBeNull()
+  await drag([20, 200], [20, 200])
+  expect(document.querySelector('textarea')).not.toBeNull()
+  // A text without any words goes away again.
+  expect((await keep()).objects).toMatchObject([{ text: 'one' }])
+})
+
+it('goes back to the original, which can be undone as well', async () => {
+  const { drag, press, key, keep, text } = await open()
+  await key('l')
+  await drag([10, 10], [100, 10])
+  await key('c')
+  await press('Turn')
+  await press('Back to the original')
+  await press('Undo')
+  expect(await keep()).toMatchObject({ objects: [{ type: 'Path' }], layout: { turn: 1 } })
+  expect(text()).toBe('Before\n\n![[./cat-edited.png]]\n\nAfter')
+})
+
+it('replaces the picture in its place as one step to undo, with what it shows', async () => {
+  const { editor, drag, key, keep, view, text, isOpen } = await open()
+  expect(editor()!.closest('.folio-rendered')).not.toBeNull()
+  expect(editor()!.classList).not.toContain('is-big')
+  await key('l')
+  await drag([10, 10], [100, 10])
+  await keep()
+  expect(isOpen()).toBe(false)
+  expect(text()).toBe('Before\n\n![[./cat-edited.png]]\n\nAfter')
+  undo(view)
+  expect(text()).toBe('Before\n\n![[cat.png]]\n\nAfter')
+})
+
+it('leaves the note alone when nothing changed or when the changes are dropped', async () => {
+  const { drag, key, press, edit, editor, isOpen, text, onUpload } = await open()
+  await key('Escape')
+  expect(editor()).toBeNull()
+  await edit()
+  await key('l')
+  await drag([10, 10], [100, 10])
+  await press('Discard changes')
+  expect(editor()).toBeNull()
+  expect(isOpen()).toBe(false)
+  expect(text()).toBe('Before\n\n![[cat.png]]\n\nAfter')
+  expect(onUpload).not.toHaveBeenCalled()
+})
+
+it('keeps the size of what is left of a cropped picture', async () => {
+  const text = '![[cat.png|300]]'
+  const { key, press, keep, edit, ...note } = await open(text)
+  await edit(text)
+  await key('c')
+  await press('Turn')
+  const { layout } = await keep()
+  expect(layout).toMatchObject({ turn: 1 })
+  // It was 600 pixels wide and is 400 now.
+  expect(note.text()).toBe('![[./cat-edited.png|200]]')
+})
+
+it('points the link at the original again when no edits are left', async () => {
+  const edits = { objects: [], layout: { turn: 1, mirror: false } }
+  const { press, keep, text, onUpload } = await open(undefined, { edits })
+  await press('Back to the original')
+  await keep()
+  expect(onUpload).not.toHaveBeenCalled()
+  expect(text()).toBe('Before\n\n![[./cat.png]]\n\nAfter')
+})
+
+it('covers the page for a small picture or one in a line of text', async () => {
+  const text = 'A ![[cat.png]] in a line'
+  const { editor, button, drag, key, keep, ...note } = await open(text)
+  expect(editor()!.classList).toContain('is-big')
+  expect(button('Fit picture')).toBeNull()
+  await key('l')
+  await drag([10, 10], [100, 10])
+  await keep()
+  expect(note.text()).toBe('A ![[./cat-edited.png]] in a line')
+  const small = await open(undefined, { width: 100 })
+  expect(small.editor()!.classList).toContain('is-big')
+})
+
+it('keeps what was drawn while it covers the page and goes back', async () => {
+  const { editor, drag, key, press, keep } = await open()
+  await key('l')
+  await drag([10, 10], [100, 10])
+  await press('Expand picture')
+  expect(editor()!.classList).toContain('is-big')
+  await press('Fit picture')
+  expect(editor()!.closest('.folio-rendered')).not.toBeNull()
+  expect((await keep()).objects).toHaveLength(1)
+})
+
+it('follows its picture while the note changes on another device', async () => {
+  const { sync, drag, key, keep, text } = await open()
+  await key('l')
+  await drag([10, 10], [100, 10])
+  sync('New\n\nBefore\n\n![[cat.png]]\n\nAfter')
+  await settled()
+  await keep()
+  expect(text()).toBe('New\n\nBefore\n\n![[./cat-edited.png]]\n\nAfter')
+})
+
+it('saves into the note that was left, at the link that was edited', async () => {
+  const text = '![[cat.png]]\n\n![[cat.png]]\n\n![[cat.png]]'
+  const { key, drag, edit, view, closed } = await open(text)
+  await key('Escape')
+  await edit('![[cat.png]]', 1)
+  await key('l')
+  await drag([10, 10], [100, 10])
+  view.destroy()
+  await vi.waitUntil(closed)
+  expect(closed()).toBe('![[cat.png]]\n\n![[./cat-edited.png]]\n\n![[cat.png]]')
+})
+
+it('opens again with everything that was drawn when it can not be saved', async () => {
+  const { key, drag, press, editor, keep, onUpload, text } = await open()
+  onUpload.mockRejectedValueOnce(new Error('The disk is full'))
+  await key('l')
+  await drag([10, 10], [100, 10])
+  await press('Done')
+  await vi.waitUntil(() => document.querySelector('.is-picture [role=alert]'))
+  expect(document.querySelector('.is-picture [role=alert]')!.textContent).toBe('The disk is full')
+  expect(editor()!.inert).toBe(false)
+  expect((await keep()).objects).toHaveLength(1)
+  expect(text()).toBe('Before\n\n![[./cat-edited.png]]\n\nAfter')
+})
+
+it('says why a picture can not be edited', async () => {
+  const { edit, editor, onError, key } = await open('![[cat.png]]\n\n![[lost.png]]')
+  await key('Escape')
+  await edit('![[lost.png]]')
+  expect(editor()).toBeNull()
+  expect(onError).toHaveBeenCalledWith('Only PNG, JPEG and WebP pictures stored in the vault can be edited.')
+})
