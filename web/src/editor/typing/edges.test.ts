@@ -217,6 +217,12 @@ describe('writing next to a block', () => {
     expect(insert('text\n‸', 'x')).toBe('text\nx‸')
   })
 
+  it('takes a ">" for text like any other character', () => {
+    expect(insert('> up\n‸', '>')).toBe('> up\n\n\\>‸')
+    expect(insert('> [!NOTE] up\n> text\n‸', '>')).toBe('> [!NOTE] up\n> text\n\n\\>‸')
+    expect(insert('> up\n> ‸', '>')).toBe('> up\n> \\>‸')
+  })
+
   it('does not turn text above a rule into a heading', () => {
     expect(insert('‸\n---', 'x')).toBe('x‸\n\n---')
     expect(insert('x\n‸', '---', 'input.complete')).toBe('x\n\n---‸')

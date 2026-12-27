@@ -4,6 +4,7 @@ import {
   EditorSelection,
   EditorState,
   Transaction,
+  type ChangeSpec,
   type Line,
   type SelectionRange,
 } from '@codemirror/state'
@@ -370,6 +371,16 @@ export const blockEdges = EditorState.transactionFilter.of((tr): Filtered => {
 const replaced = /^(?:input(?:\.type|\.paste)?|delete\.(?:selection|cut|backward|forward))$/
 const written = /^input(?:\.(?:type|paste|drop|upload|format|complete))?$/
 
+// The changes of an edit with letters in place of what is typed, which is text even where it
+// looks like a marker.
+function asText({ changes, startState }: Transaction) {
+  const typed: ChangeSpec[] = []
+  changes.iterChanges((from, to, _a, _b, text) =>
+    typed.push({ from, to, insert: text.toString().replace(/\S/g, 'x') }),
+  )
+  return startState.changes(typed)
+}
+
 // Text added next to a block on its own line gets a blank line where Markdown
 // would otherwise merge the two.
 export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered => {
@@ -379,8 +390,9 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
   if (!tr.docChanged || !state.facet(formatting) || tr.annotation(Transaction.remote)) return tr
   // Typed markers stay literal text, so only another edit can add real ones.
   const typed = event === 'input.type'
-  const next = tr.newDoc
-  const after = (line: Line) => treeAfter(state, syntaxTree(state), tr.changes, line.to)
+  const changes = typed ? asText(tr) : tr.changes
+  const next = changes.apply(doc)
+  const after = (line: Line) => treeAfter(state, syntaxTree(state), changes, line.to)
   const breaks = new Set<number>()
   const interrupting = (text: string) => !typed && interrupts.test(text)
   const deletes = tr.isUserEvent('delete')
@@ -408,13 +420,10 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
     let listed = 0
     tr.changes.iterChangedRanges((_a, _b, from, to) => {
       const last = Math.min(next.lines, next.lineAt(to).number + 1)
-      // A ">" that is typed is text.
-      const mark = typed && next.sliceString(from, to).includes('>')
-      const none = (line: Line) => (mark ? !line.text.trim() : blank(line))
       for (let n = Math.max(2, next.lineAt(from).number); n <= last; n++) {
         const upper = next.line(n - 1),
           lower = next.line(n)
-        if (none(upper) || none(lower)) continue
+        if (blank(upper) || blank(lower)) continue
         const a = before(upper, 'to'),
           b = before(lower, 'from')
         const own = inside(upper, lower)
