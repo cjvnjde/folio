@@ -209,7 +209,8 @@ func (s *Service) saveRun(id string) string {
 func (s *Service) close(r *run) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if r != nil && !r.isSettled {
+	// Somebody can ask too early, when there are no changes yet.
+	if r != nil && r.done && !r.isSettled {
 		r.isSettled = true
 		close(r.settled)
 	}

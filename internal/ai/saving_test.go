@@ -336,6 +336,21 @@ func TestFolioStartsWithChangesThatCannotBeSaved(t *testing.T) {
 	}
 }
 
+func TestChangesAreSavedAlsoWhenSomebodyAskedTooEarly(t *testing.T) {
+	change := make(chan struct{})
+	made := script(`create_note {"path":"New.md","text":"made"}`)
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		<-change
+		made(w, r, in)
+	})
+	s.takeTimeout = 10 * time.Millisecond
+	call(t, mux, "POST", "/api/ai/runs", snapshot("early", "one two"), 200)
+	call(t, mux, "POST", "/api/ai/runs/early/changes", ChangesClaim{}, 200)
+	close(change)
+	followed(t, mux, "early")
+	eventually(t, "not saved", func() bool { return read(t, store, "New.md").Text == "made" })
+}
+
 func TestStopWhileTheAnswerIsSaved(t *testing.T) {
 	asked, answer := make(chan struct{}), make(chan struct{})
 	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
