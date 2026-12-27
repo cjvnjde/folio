@@ -81,7 +81,7 @@ One scope doesn't include another: an agent that should change notes usually nee
 
 ### Only one folder
 
-Add `folder` to keep an agent inside one folder. It doesn't see the rest:
+Add `folder` to keep an agent inside one folder. It doesn't see the rest. Create the folder yourself first, because the agent can't:
 
 ```json
 [{"tokenSha256":"…","scopes":["read"],"folder":"Projects","remote":true}]

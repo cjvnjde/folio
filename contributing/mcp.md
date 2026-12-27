@@ -16,7 +16,7 @@ Without `MCP_GRANTS`, there is no socket for local clients, and the public endpo
 ## Rules for every call
 
 - The server checks each call independently. One scope never implies another.
-- A folder grant covers what is below that folder, and not siblings with a similar name. Search hits, link targets and old versions are filtered by path. A move fails if a link repair or a descendant crosses the border. The text of a visible note can still contain links to other folders.
+- A folder grant covers what is below that folder, and not siblings with a similar name. Search hits, link targets and old versions are filtered by path. A move fails if a link repair or a descendant crosses the border, and so does a new file whose name notes outside use in a short link to another one. The text of a visible note can still contain links to other folders.
 - An `id` is the ID of an entry, its exact path from the vault root, or a copied link. IDs survive moves. In paths and quotes, only the Unicode form of the accents [can differ](tools.md#paths-and-quotes).
 - Offsets are zero-based and count UTF-16 code units of the exact Markdown, with both characters of a CRLF.
 - A change takes the current **entry** revision and an `idempotencyKey` of at most 256 bytes. A repeated call with the same key and arguments returns the first result.

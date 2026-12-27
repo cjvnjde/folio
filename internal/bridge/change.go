@@ -99,6 +99,11 @@ func (d *direct) Apply(ch *tools.Change) (tools.Fields, error) {
 		return d.receipt(r)
 	case errors.Is(err, vault.ErrStale):
 		return d.stale(ch.Operation)
+	case errors.Is(err, vault.ErrOutside):
+		if _, ok := tools.At(d.call.Files, d.folder); !ok {
+			return nil, failure("invalid_destination", "Your folder "+d.folder+" doesn't exist. Only the owner can create it.")
+		}
+		return nil, failure("mutation_rejected", "Notes outside of your folder have links that would have to change with this, and you may not change them. Nothing was done. Use another name, or ask the owner to do it.")
 	case errors.Is(err, vault.ErrRejected), errors.Is(err, vault.ErrNotFound):
 		return nil, failure("mutation_rejected", "Folio turned this change down and did none of it. There may be a file at this path already, or it would change files that you may not change, such as notes that link to this one.")
 	}

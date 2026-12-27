@@ -57,3 +57,13 @@ func TestScopesAndExcerpts(t *testing.T) {
 	call(t, editor, "create_note", changing(0, "create", fields{"path": "Shared/../else.md", "text": "text"}), "invalid_destination")
 	call(t, editor, "patch_note", changing(hidden.Revision, "patch", fields{"id": hidden.ID, "edits": []any{fields{"expectedText": "secret", "replacement": "new"}}}), "not_found")
 }
+
+func TestAGrantForAFolderThatDoesNotExist(t *testing.T) {
+	w := newWorkspace(t, func(c *Config) {
+		c.Grants = `[{"tokenSha256":"` + digest("early") + `","scopes":["read","write"],"folder":"Later"}]`
+	})
+	out := call(t, w.client(t, "early"), "create_note", changing(0, "create", fields{"path": "Later/new.md", "text": "text"}), "invalid_destination")
+	if !strings.Contains(out["message"].(string), "Later doesn't exist") {
+		t.Error(out)
+	}
+}

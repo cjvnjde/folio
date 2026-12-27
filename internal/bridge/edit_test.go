@@ -35,7 +35,9 @@ func TestMoveAndHistoryStayScoped(t *testing.T) {
 	_, cursor := w.store.Tree()
 	move := map[string]any{"id": note.ID, "expectedRevision": note.Revision, "idempotencyKey": "move", "path": "Shared/moved.md"}
 	// Repairing the link from Shared2/hidden.md would exceed the folder grant.
-	call(t, editor, "move_entry", move, "mutation_rejected")
+	if out := call(t, editor, "move_entry", move, "mutation_rejected"); !strings.Contains(out["message"].(string), "Notes outside of your folder") {
+		t.Error(out)
+	}
 	if _, next := w.store.Tree(); next != cursor {
 		t.Fatal("partial move")
 	}
