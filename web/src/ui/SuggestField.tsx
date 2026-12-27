@@ -10,7 +10,7 @@ const SHOWN = 30
 
 interface Props<T> extends Omit<
   ComponentPropsWithoutRef<'input'>,
-  'value' | 'onChange' | 'onKeyDown' | 'children'
+  'value' | 'onChange' | 'onFocus' | 'onKeyDown' | 'children'
 > {
   value: string
   onChange: (value: string) => void
@@ -44,7 +44,6 @@ export function SuggestField<T extends string | { id: string }>({
   best,
   eager,
   children = String,
-  onFocus,
   ...props
 }: Props<T>) {
   const field = useRef<HTMLInputElement>(null)
@@ -88,10 +87,9 @@ export function SuggestField<T extends string | { id: string }>({
         spellCheck={false}
         {...props}
         ref={field}
-        onFocus={(event) => {
+        onFocus={() => {
           setTyped('')
           if (eager && !value) setOpen(true)
-          onFocus?.(event)
         }}
         onKeyDown={key}
       />

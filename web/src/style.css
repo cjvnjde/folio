@@ -364,6 +364,10 @@ small {
   background: var(--raised);
   box-shadow: var(--shadow);
   color: var(--fg);
+  max-width: min(540px, 95vw);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 20px;
 }
 .veil {
   position: fixed;
@@ -372,12 +376,6 @@ small {
   display: grid;
   place-items: center;
   z-index: 60;
-}
-.dialog {
-  max-width: min(540px, 95vw);
-  max-height: 90dvh;
-  overflow: auto;
-  padding: 20px;
 }
 /* All modal dialogs share one backdrop. A click on it closes the dialog. */
 dialog::backdrop {
@@ -436,7 +434,7 @@ dialog::backdrop {
   height: 100%;
 }
 .signin,
-.loading {
+#root > .loading {
   height: 100dvh;
 }
 .signin,
@@ -446,11 +444,7 @@ dialog::backdrop {
   padding-block: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom));
 }
 .loading {
-  height: 100%;
   color: var(--muted);
-}
-#root > .loading {
-  height: 100dvh;
 }
 /* Most of the time it is there too shortly to be read, and would only flash. */
 .is-late {

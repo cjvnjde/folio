@@ -2,8 +2,6 @@
   color: var(--fg);
   font-size: 14px;
   line-height: 1.4;
-}
-.fn-nav {
   display: flex;
   flex-direction: column;
   height: 100%;

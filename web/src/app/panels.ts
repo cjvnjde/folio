@@ -1,5 +1,5 @@
 /** What the panel on the right shows about the open page. */
-export type ReviewPanel = 'Backlinks' | 'History' | 'Comments'
+type ReviewPanel = 'Backlinks' | 'History' | 'Comments'
 export type RightPanel = ReviewPanel | 'Chat'
 /** Every panel of a page. A small screen shows them in one sheet. */
 export type PagePanel = RightPanel | 'Contents'
