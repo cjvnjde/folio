@@ -430,6 +430,7 @@ describe('a board', () => {
       const cards = [...column.querySelectorAll('.view-card .fr-link')].map((one) => one.textContent)
       return [column.ariaLabel, ...cards].join(': ')
     })
+  const header = (priority: string) => `---\npriority: ${priority}\n---\n`
   async function moveTo(view: View, name: string, to: string, from = '') {
     const column = from ? `[aria-label="${from}"] ` : ''
     await view.click(view.host.querySelector<HTMLElement>(`${column}[aria-label="Move “${name}”"]`)!)
@@ -520,6 +521,25 @@ describe('a board', () => {
     expect(view.files.get('Three.md')).toBe('---\ntags: []\n---\n')
     expect(view.onError).not.toHaveBeenCalled()
     expect(columns(view)).toEqual(['Later: Four: Two', 'plan: Two', 'Work: One', 'No tags: Three'])
+  })
+
+  it('moves a card to a value of another kind', async () => {
+    const values = { One: '1', Two: 'Later', Three: 'true', Four: 'maybe' }
+    const view = await open(
+      board + '\ngroup: priority\norder: [Soon]',
+      Object.fromEntries(Object.entries(values).map(([name, value]) => [name + '.md', header(value)])),
+    )
+    for (const [name, to] of [
+      ['Two', '1'],
+      ['One', 'maybe'],
+      ['Three', 'maybe'],
+      ['Three', '1'],
+      ['Two', 'Soon'],
+    ]) {
+      await moveTo(view, name, to)
+      expect(view.files.get(name + '.md')).toBe(header(to))
+    }
+    expect(view.onError).not.toHaveBeenCalled()
   })
 
   it('shares its room between the columns', async () => {

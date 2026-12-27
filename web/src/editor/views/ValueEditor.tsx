@@ -5,7 +5,7 @@ import type { Value } from '../../markdown/noteChanges'
 import { BackCloses } from '../../ui/BackCloses'
 import { keyboardClosed } from '../../ui/typing'
 import { arrowKeys } from '../parts/ViewMenu'
-import { items, offered, typeOf, type Summaries, type ViewRow } from './views'
+import { items, offered, typeFor, typeOf, type Summaries, type ViewRow } from './views'
 
 /** Changes one property of a note in the place of its cell, with a field for the kind of value. */
 export function ValueEditor({
@@ -51,7 +51,7 @@ export function ValueEditor({
     if (field.current?.validity.badInput) return onClose()
     const added = list ? items([...chosen, ...value.split(',').map((one) => one.trim())].join(', ')) : []
     const next = list ? [...new Set(added)].join(', ') : value.trim()
-    onClose(next === before ? undefined : { type, value: next })
+    onClose(next === before ? undefined : { type: typeFor(notes, name, next, row), value: next })
   }
   return (
     <Popover.Root

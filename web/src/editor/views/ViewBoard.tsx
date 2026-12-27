@@ -9,7 +9,7 @@ import { rowName } from './viewActions'
 import { NewNote } from './NewNote'
 import { CardTitle, CardValues, opensNote, stop } from './ViewCard'
 import { landing, slowly, useCarried } from './viewDrag'
-import { glideId, groupLabel, isProperty, typeOf, withRow, type ViewRow } from './views'
+import { glideId, groupLabel, isProperty, typeFor, typeOf, withRow, type ViewRow } from './views'
 import { orderOf } from './viewSettings'
 
 type Props = ViewParts & { groups: ShownGroup[] }
@@ -125,7 +125,7 @@ export function ViewBoard({ groups, ...view }: Props) {
                         name,
                         settings,
                         notes,
-                        value ? [[group, { type: typeOf(notes, group), value }]] : [],
+                        value ? [[group, { type: typeFor(notes, group, value), value }]] : [],
                       )
                   : undefined
               }

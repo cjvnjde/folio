@@ -5,7 +5,7 @@ import { notify } from '../../ui/Toasts'
 import { availableName, dirname, entryAt } from '../../vault/paths'
 import { newNote } from '../../vault/templates'
 import type { EditorProps } from '../types'
-import { items, sameTag, typeOf, type OtherNotes, type Summaries, type ViewRow } from './views'
+import { items, sameTag, typeFor, type OtherNotes, type Summaries, type ViewRow } from './views'
 import { ofNote, type ViewSettings } from './viewSettings'
 
 /** What a view needs of the editor. Without a way to change notes it only shows them. */
@@ -100,7 +100,7 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
       changed?: () => void,
     ) {
       if (row.task && name === 'done') return actions.tick(row, to === 'true')
-      const type = typeOf(notes, name, row)
+      const type = typeFor(notes, name, to, row)
       if (type !== 'List') return actions.setValue(row, name, { type, value: to }, title, changed)
       const { fields, tags } = row.summary
       const own = items((name === 'tags' ? tags : fields.get(name)) ?? '')
@@ -131,8 +131,9 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
         let text = await newNote(path, name.trim(), entries, read)
         const wanted = [...filters].filter(([name]) => ofNote(name) && !tasks)
         const values = wanted.map(([name, value]): [string, Value] => {
-          const type = { number: 'Number', boolean: 'Checkbox', string: typeOf(notes, name) } as const
-          return [name, { type: type[typeof value as keyof typeof type], value: String(value) }]
+          const text = String(value)
+          const type = { number: 'Number', boolean: 'Checkbox', string: typeFor(notes, name, text) } as const
+          return [name, { type: type[typeof value as keyof typeof type], value: text }]
         })
         for (const [name, { type, value }] of [...values, ...more]) {
           const before = storedValue(text, name)?.value ?? ''

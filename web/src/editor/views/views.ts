@@ -208,6 +208,18 @@ export function typeOf(notes: Summaries, name: string, row?: ViewRow): PropertyT
   return [...counts].sort(([, a], [, b]) => b - a)[0]?.[0] ?? own?.types.get(name) ?? 'Text'
 }
 
+/** The kind that a property gets with this value: as in other notes that have it, or as before. */
+export function typeFor(notes: Summaries, name: string, value: string, row?: ViewRow): PropertyType {
+  const own = typeOf(notes, name, row)
+  if (own === 'List') return own
+  const known = [...notes.values()]
+    .filter(({ fields, types }) => fields.get(name) === value && types.get(name) !== 'List')
+    .map(({ types }) => types.get(name)!)
+  if (known.length) return known.includes(own) ? own : known[0]
+  const holds = own === 'Number' ? !isNaN(Number(value)) : own !== 'Checkbox' || /^(true|false)$/.test(value)
+  return holds ? own : 'Text'
+}
+
 /** Whether this is a value of the note that a view can change. */
 export const isProperty = (name: string, { summary, data }: ViewRow, tasks: boolean) =>
   ofNote(name) &&
