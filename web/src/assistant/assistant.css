@@ -536,8 +536,6 @@
 .ai-picker input[type='search'] {
   width: 100%;
   margin-bottom: 6px;
-  background: var(--hover);
-  border-radius: var(--corner-m);
   font-size: 14px;
 }
 /* What goes along with a message, on one line above it. It scrolls sideways. */
@@ -998,7 +996,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   text-align: center;
 }
 .ai-picture > button:focus-visible {
-  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 .ai-picture img {
@@ -1547,7 +1544,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 }
 @media (hover: hover) {
   .ai-choice:hover {
-    border-color: color-mix(in srgb, var(--fg) 32%, transparent);
+    border-color: var(--line-hover);
   }
   .ai-choice[data-chosen]:hover {
     border-color: var(--accent);
@@ -1825,9 +1822,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .comments-search {
   flex: none;
   margin: 1px 10px 11px 16px;
-  border-radius: var(--corner-m);
-  background: var(--hover);
-  padding-inline: 14px;
 }
 .comments-panel .ai-threads {
   flex: 1;
@@ -1881,7 +1875,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 }
 @media (hover: hover) {
   .ai-margin .ai-card:not(.is-active):hover {
-    border-color: var(--muted);
+    border-color: var(--line-hover);
   }
 }
 .ai-thread-header {

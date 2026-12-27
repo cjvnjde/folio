@@ -54,7 +54,7 @@ function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLEl
       <Combobox.Portal>
         <Combobox.Positioner align="start" sideOffset={4} className="folio-language-layer">
           <Combobox.Popup className="menu folio-language-popup">
-            <label>
+            <label className="field">
               <Search size={15} />
               <Combobox.Input aria-label="Search languages" placeholder="Search languages…" />
             </label>

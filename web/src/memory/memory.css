@@ -49,24 +49,15 @@
 }
 /* A line and its details look like one field. */
 .memory-field {
-  display: flex;
   flex: 1;
   flex-direction: column;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--corner-m);
-  background: var(--bg);
-}
-.memory-field:focus-within {
-  border-color: var(--accent);
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
 }
 .memory-field.memory-field > * {
-  width: 100%;
+  flex: none;
   padding: 6px 8px;
-  border: none;
-  background: none;
-  font: inherit;
-  outline: none;
 }
 .memory-field.memory-field > textarea {
   max-height: 40dvh;

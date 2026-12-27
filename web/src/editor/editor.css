@@ -1140,7 +1140,6 @@
   pointer-events: none;
 }
 .folio-code-size:focus-visible {
-  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 @media (hover: hover) {
@@ -1186,28 +1185,8 @@
   width: min(240px, var(--available-width));
   max-height: min(330px, var(--available-height));
 }
-.folio-language-popup label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  padding: 6px 9px;
+.folio-language-popup .field {
   margin-bottom: 5px;
-  border: 1px solid var(--line);
-  border-radius: var(--corner-m);
-}
-.folio-language-popup label:focus-within {
-  border-color: var(--muted);
-}
-.folio-language-popup label input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--fg);
-  padding: 0;
-  font: inherit;
 }
 .folio-language-popup [role='listbox'] {
   overflow: auto;
@@ -1299,7 +1278,7 @@
 }
 .folio-find {
   background: var(--raised);
-  border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent);
+  border: 1px solid var(--line);
   border-radius: var(--corner-xl);
   box-shadow: var(--shadow);
   color: var(--muted);
@@ -1646,11 +1625,6 @@
   color: var(--muted);
   font-size: 12px;
   opacity: 1;
-}
-.folio-editor
-  :is(button, input, pre):not(.page-heading input, .folio-properties :is(input, .select)):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 @media (max-width: 760px) {
   .folio-editor {

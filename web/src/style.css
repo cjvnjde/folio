@@ -13,6 +13,8 @@
   --fg: #242424;
   --muted: #696967;
   --line: #e7e7e5;
+  /* The line of a card under the mouse. */
+  --line-hover: color-mix(in srgb, var(--fg) 24%, transparent);
   --hover: #ededed;
   --accent: #2268bd;
   /* What the chat points at, also on white paper. */
@@ -197,23 +199,44 @@ button svg {
 }
 button:focus-visible,
 a:focus-visible,
+pre:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
+/* A field to type in. One with a sign or more in it is a .field around its input. */
 input:not([type='checkbox'], [type='radio']),
 textarea,
-.select {
+.select,
+.field {
   border: 1px solid var(--line);
   border-radius: var(--corner-m);
   padding: 7px 10px;
   min-width: 0;
   background: var(--bg);
 }
+/* Its line takes the color and stays as thin, so that it also fits into a small popup. */
 input:not(:where([type='checkbox'], [type='radio'])):focus,
-textarea:focus {
-  outline: 2px solid var(--accent);
+textarea:focus,
+.field:focus-within {
+  outline: 1px solid var(--accent);
   outline-offset: -1px;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+/* Round corners would cut off the caret at the start. */
+.field > :is(input, textarea) {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
 }
 /* What is ticked or switched has a ring only for the keyboard, like a button. */
 input:is([type='checkbox'], [type='radio']):focus-visible {
@@ -785,7 +808,6 @@ dialog::backdrop {
   background: var(--tint);
 }
 .topbar button:focus-visible {
-  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 .topbar .crumbs:empty {
@@ -1067,7 +1089,7 @@ kbd {
 :is(.menu, .cm-tooltip-autocomplete) .callout > svg {
   color: var(--callout);
 }
-.settings label {
+.settings label:where(:not(.field)) {
   display: flex;
   align-items: center;
   justify-content: space-between;

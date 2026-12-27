@@ -87,7 +87,7 @@ export function MemorySettings({
           void add()
         }}
       >
-        <div className="memory-field">
+        <div className="field memory-field">
           <MemoryInputs
             value={fresh}
             change={setFresh}

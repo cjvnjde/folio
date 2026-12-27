@@ -486,26 +486,11 @@
   color: var(--danger);
 }
 .fn-query {
-  display: flex;
-  gap: 8px;
-  align-items: center;
   padding: 5px 6px 5px 11px;
-  border-radius: var(--corner-m);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  background: var(--bg);
 }
-.fn-query:focus-within {
-  border-color: var(--accent);
-}
-.folio-dialog .fn-query input {
-  flex: 1 1 90px;
-  border: none;
-  padding: 4px 2px;
+.fn-query > input {
+  flex-basis: 90px;
   height: 32px;
-}
-.folio-dialog .fn-query input:focus {
-  outline: none;
 }
 .fn-query .fn-tag {
   flex: 0 1 auto;

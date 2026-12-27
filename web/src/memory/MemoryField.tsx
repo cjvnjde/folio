@@ -110,7 +110,7 @@ export function MemoryField({
   return (
     <div
       ref={field}
-      className="memory-field"
+      className="field memory-field"
       onBlur={({ currentTarget, relatedTarget }) => {
         // It keeps the focus when only the window loses it, such as to copy something elsewhere.
         const inside = [relatedTarget, document.activeElement].some((now) => currentTarget.contains(now))

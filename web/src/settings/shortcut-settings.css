@@ -1,4 +1,4 @@
-.settings-search + .settings-part {
+.shortcut-settings > .field + .settings-part {
   margin-top: 8px;
   border-top: 0;
 }

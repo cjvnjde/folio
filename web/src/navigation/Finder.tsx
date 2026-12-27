@@ -266,7 +266,7 @@ export function Finder({
   const places = onChat ? 'notes and chats' : 'notes'
   return (
     <Modal title="Search" close={close} size="list">
-      <div className="fn-query">
+      <div className="field fn-query">
         <Search size={17} />
         {tag && (
           <button

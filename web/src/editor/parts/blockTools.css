@@ -64,6 +64,5 @@
   background: var(--hover);
 }
 :is(.fr-block-tools > .icon, .fr-arrow, .fr-play):focus-visible {
-  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }

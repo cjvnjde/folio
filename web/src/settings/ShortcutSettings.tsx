@@ -65,7 +65,7 @@ export function ShortcutSettings({
   }
   return (
     <div className="shortcut-settings">
-      <label className="settings-search">
+      <label className="field">
         <Search size={15} />
         <input
           aria-label="Search shortcuts"

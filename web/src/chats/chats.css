@@ -49,14 +49,7 @@
 
 .chat-name {
   width: 100%;
-  min-width: 0;
   height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--accent);
-  border-radius: var(--corner-m);
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
 }
 
 .chat-mark {

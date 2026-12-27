@@ -255,7 +255,7 @@ section + section .view-group {
 }
 @media (hover: hover) {
   .view-card:hover {
-    border-color: color-mix(in srgb, var(--fg) 24%, transparent);
+    border-color: var(--line-hover);
   }
   .view-card-menu:not([data-popup-open], :focus-visible) {
     opacity: 0;

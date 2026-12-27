@@ -86,7 +86,7 @@ export function ModelPicker({
         >
           <Combobox.Popup className="menu model-picker" aria-label={label}>
             <div className="model-search">
-              <label className="settings-search">
+              <label className="field">
                 <Search size={15} />
                 <Combobox.Input
                   aria-label="Search models"
