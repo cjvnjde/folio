@@ -74,21 +74,22 @@
   padding: 12px;
   border-radius: var(--corner-l);
 }
-.history-preview :is(ins, del) {
+/* The lines of a comparison. A note can have <ins> and <del> of its own, such as struck text. */
+.history-preview > article > pre > :is(ins, del) {
   display: block;
   /* The lines before a change stay in view when it is scrolled to. */
   scroll-margin-top: 25dvh;
 }
-:is(.history-preview, .history-change) :is(ins, del) {
+:is(.history-preview > article > pre, .history-change) > :is(ins, del) {
   text-decoration: none;
 }
 .history-change del + ins {
   margin-left: 4px;
 }
-:is(.history-preview, .history-change) ins {
+:is(.history-preview > article > pre, .history-change) > ins {
   background: #28a44b33;
 }
-:is(.history-preview, .history-change) del {
+:is(.history-preview > article > pre, .history-change) > del {
   background: #df394233;
 }
 @media (max-width: 760px) {
