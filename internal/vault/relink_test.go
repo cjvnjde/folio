@@ -122,6 +122,59 @@ func TestLinksOfARestoredNoteFollowMoves(t *testing.T) {
 	expect("one", "![](../../Pictures/lake.png) [[Last]] [](Other.md) ![](sketch.png)")
 }
 
+// Another device changes the note without knowing that it went to the trash, or that a
+// file moved while it was there.
+func TestLinksOfANoteThatChangesInTheTrash(t *testing.T) {
+	const quote = "[[Plan]]"
+	for _, tc := range []struct {
+		name string
+		kind OpKind
+		hour int
+	}{
+		{"later edit", "edit", 13},
+		{"earlier edit", "edit", 9},
+		{"earlier comment", "thread", 9},
+		{"another deletion", "trash", 13},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testStore(t, t.TempDir())
+			create(t, s, "plan", "Plan.md", "plan")
+			create(t, s, "one", "One.md", "one "+quote+"\n\ntwo")
+			move := func(hour int, path string) {
+				o := op("plan", "move", "A", hour, s.items["plan"].Revision)
+				o.Path = path
+				apply(t, s, o)
+			}
+			apply(t, s, op("one", "trash", "A", 11, 1))
+			move(12, "Next.md")
+			o := op("one", tc.kind, "B", tc.hour, 1)
+			if tc.kind == "edit" {
+				o.Text = "one " + quote + "\n\ntwo and three"
+			} else if tc.kind == "thread" {
+				o.Thread = &Thread{ID: "t", From: 4, To: 12, Quote: quote, Visible: quote, Status: "open", Messages: []Message{{ID: "m", Author: "owner", Text: "Why?"}}}
+			}
+			apply(t, s, o)
+			move(14, "Last.md")
+			if one := s.items["one"]; one.Deleted {
+				apply(t, s, op("one", "restore", "A", 15, one.Revision))
+			} else if tc.name != "later edit" {
+				t.Fatal("not the case to test")
+			}
+
+			doc, err := s.Read("one")
+			if err != nil || !strings.HasPrefix(doc.Text, "one [[Last]]\n") {
+				t.Errorf("got %q (%v)", doc.Text, err)
+			}
+			if edited := doc.EditedAt.Hour(); edited != 7 && tc.kind != "edit" {
+				t.Errorf("counts as edited at %d", edited)
+			}
+			if tc.kind == "thread" && (len(doc.Threads) != 1 || doc.Threads[0].Quote != "[[Last]]" || doc.Threads[0].Status != "open") {
+				t.Errorf("the comment is %+v", doc.Threads)
+			}
+		})
+	}
+}
+
 // Two files take turns with a name, and then a note gets a link with it. Who made that
 // change, or looks at the files as they are now, means the file that has the name.
 func TestNewLinkToANameThatAnotherFileHadBefore(t *testing.T) {

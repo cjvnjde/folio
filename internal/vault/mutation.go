@@ -22,6 +22,12 @@ func (w *work) mutate(o Operation) error {
 		return err
 	}
 	h := w.touch(old.ID)
+	if old.Deleted && (o.Kind == OpKindEdit || o.Kind == OpKindThread) {
+		if err := w.relinkTrashed(h); err != nil {
+			return err
+		}
+		w.corrected[h.ID] = o.Kind == OpKindThread
+	}
 	switch o.Kind {
 	case OpKindEdit:
 		return w.edit(h, o)

@@ -98,17 +98,37 @@ func (w *work) restored(id string) bool {
 	return old != nil && old.Deleted && !h.Deleted && h.Kind == KindNote && h.Text == old.Text
 }
 
-// relinkRestored changes the links of notes that come back from the trash. Nobody
-// kept them up to date there, while the files that they lead to moved.
+// relinkTrashed changes the links of a note in the trash before something is merged
+// into it that knows the files as they are now.
+func (w *work) relinkTrashed(h *item) error {
+	before, err := w.trashedPaths(h.ID)
+	if err != nil {
+		return err
+	}
+	before[h.ID] = h.Path
+	written := h.ContentAt
+	err = w.relink(h, links.NewIndex(before).Changes(h.Text, h.Path, h.Path, w.s.index.links))
+	// The edit is compared with who wrote the text.
+	h.ContentAt = written
+	return err
+}
+
+// relinkRestored changes the links of notes that come back from the trash, or get
+// another revision there. Nobody kept them up to date, while the files that they lead
+// to moved.
 func (w *work) relinkRestored() error {
 	var ids []string
 	back := map[string]string{} // everything that comes back, with its path in the trash
 	for id, h := range w.heads {
-		if old := w.s.items[id]; old != nil && old.Deleted && !h.Deleted && h.Kind != KindFolder {
+		old := w.s.items[id]
+		if old == nil || old == h || !old.Deleted || h.Kind == KindFolder {
+			continue
+		}
+		if !h.Deleted {
 			back[id] = old.Path
-			if w.restored(id) {
-				ids = append(ids, id)
-			}
+		}
+		if h.Kind == KindNote && h.Text == old.Text {
+			ids = append(ids, id)
 		}
 	}
 	if len(ids) == 0 {
@@ -121,11 +141,7 @@ func (w *work) relinkRestored() error {
 	var then *links.Index
 	for _, id := range ids {
 		old := w.s.items[id]
-		_, cursor, err := w.s.revision(id, old.Revision)
-		if err != nil {
-			return err
-		}
-		before, err := w.historyPaths(cursor, maps.Clone(w.s.index.paths))
+		before, err := w.trashedPaths(id)
 		if err != nil {
 			return err
 		}
@@ -146,6 +162,15 @@ func (w *work) relinkRestored() error {
 		}
 	}
 	return nil
+}
+
+// trashedPaths are the files as a note in the trash knew them.
+func (w *work) trashedPaths(id string) (map[string]string, error) {
+	_, cursor, err := w.s.revision(id, w.s.items[id].Revision)
+	if err != nil {
+		return nil, err
+	}
+	return w.historyPaths(cursor, maps.Clone(w.s.index.paths))
 }
 
 // repairOffline changes the links of a text that was written before files moved
