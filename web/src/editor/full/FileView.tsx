@@ -7,6 +7,7 @@ import { MessageCircle, Redo2, Search, Undo2 } from 'lucide-react'
 import type { Entry } from '../../api'
 import { errorMessage, telling } from '../../lib/errors'
 import { htmlLimit } from '../../markdown/htmlLimit'
+import { useContent } from '../../sync/useContent'
 import { useKeys } from '../../ui/commands'
 import { keys } from '../../ui/shortcuts'
 import { basename } from '../../vault/paths'
@@ -176,25 +177,32 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
 }
 
 function HtmlView({ page, entry, shown }: Props & { shown?: Shown }) {
-  const { id, hash, size, path } = entry
   const { assetURL } = useNote(page)
+  const content = useContent(entry)
+  const name = basename(entry.path)
   const host = useRef<HTMLDivElement>(null)
   const [missing, setMissing] = useState<{ problem?: string } | undefined>({})
   const connect = useEffectEvent(() => shown?.connectData?.())
+  const show = useEffectEvent((frame: HTMLIFrameElement) => {
+    frame.title = name
+    host.current!.replaceChildren(frame)
+  })
   useEffect(() => {
     const ended = new AbortController()
     async function open() {
-      if (size > htmlLimit) throw tooLarge('page')
-      const frame = htmlPreview(await readText(id, assetURL, ended.signal), () => connect())
-      frame.title = basename(path)
-      host.current!.replaceChildren(frame)
+      if (content.size > htmlLimit) throw tooLarge('page')
+      show(htmlPreview(await readText(content.id, assetURL, ended.signal), () => connect()))
     }
     open().then(
       () => setMissing(undefined),
       (error: unknown) => ended.signal.aborted || setMissing({ problem: errorMessage(error) }),
     )
     return () => ended.abort()
-  }, [id, hash, size, path, assetURL])
+  }, [content, assetURL])
+  useEffect(() => {
+    const frame = host.current!.querySelector('iframe')
+    if (frame) frame.title = name
+  }, [name])
   return (
     <>
       <FullTools label="Page tools" leave={() => void page.leave()}>

@@ -11,7 +11,7 @@ The browser's part is in [web/src/sync](../web/src/sync/), and the rest of the a
 | `client.ts` | Ties all parts together, runs one pass of the exchange and holds what the page shows. Start reading here. |
 | `openNote.ts`, `openAsset.ts`, `changes.ts` | Where changes come from: the note on the page, the open canvas or text file, and everything else, such as a move or an upload. |
 | `localCopy.ts` | The vault as this page has it, and one order for all local work. Every change goes through its `append`. |
-| `noteReader.ts`, `assetUrls.ts` | A note or an attachment to show: from this device, or from the server when it is not here. `copyAsset.ts` makes a copy of an attachment. |
+| `noteReader.ts`, `assetUrls.ts` | A note or an attachment to show: from this device, or from the server when it is not here. `useContent.ts` tells a part of the page when to load it again. `copyAsset.ts` makes a copy of an attachment. |
 | `storage.ts` | Reads and writes IndexedDB: the outbox, the catalog, cached notes and bytes. It decides whether a change takes the place of an unsent one. `device.ts` removes what an earlier sign-in left. |
 | `model.ts` | Rules without storage or requests: how waiting changes look on top of what the server had, and where comments go when the text changes. |
 | `scheduler.ts`, `inTurn.ts` | When a pass runs and when it is tried again, and that only one tab at a time does it. |

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
+import { useContent } from '../../sync/useContent'
 import { useKeys } from '../../ui/commands'
 import { largestPdf } from '../../vault/fileTypes'
 import type { FilePlace, FullView } from '../parts/fullView'
@@ -29,7 +30,8 @@ import { useNote, useNoteText } from './useNote'
 
 /** A PDF of the note, to read, search and quote from. */
 export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; place?: FilePlace }) {
-  const { id, hash, size } = entry
+  const { id } = entry
+  const content = useContent(entry)
   const props = useNote(page)
   const { assetURL } = props
   const host = useRef<HTMLDivElement>(null)
@@ -55,10 +57,10 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
     container.append(document.createElement('div'))
     host.current!.replaceChildren(container)
     async function open() {
-      if (size > largestPdf) throw tooLarge('PDF')
-      const url = await assetURL(id)
+      if (content.size > largestPdf) throw tooLarge('PDF')
+      const url = await assetURL(content.id)
       signal.throwIfAborted()
-      const paper = await openPaper(container, id, url, signal, {
+      const paper = await openPaper(container, content.id, url, signal, {
         page: show,
         matches: setMatches,
         failed: (error) => setProblem(errorMessage(error)),
@@ -78,7 +80,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
       setPaper(undefined)
       setProblem('')
     }
-  }, [page, id, hash, size, assetURL])
+  }, [page, content, assetURL])
 
   // What the note quotes is marked.
   const text = useNoteText(page)
