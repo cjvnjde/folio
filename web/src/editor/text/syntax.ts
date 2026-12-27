@@ -1,5 +1,7 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
-import type { EditorState, StateCommand } from '@codemirror/state'
+import type { ChangeSet, EditorState, StateCommand, Text } from '@codemirror/state'
+import { TreeFragment, type ChangedRange, type Input, type Tree } from '@lezer/common'
+import { markdownSupport } from '../../markdown/grammar'
 
 // How long a command may wait for the parser, in milliseconds. With half a tree
 // it would make the wrong edit. What is parsed stays parsed, so only the first
@@ -30,4 +32,38 @@ export function parsedTo({ state, dispatch }: Target, pos: number): Target {
   const parsed = state.update({})
   dispatch(parsed)
   return { state: parsed.state, dispatch }
+}
+
+class TextInput implements Input {
+  readonly lineChunks = false
+  constructor(readonly doc: Text) {}
+  get length() {
+    return this.doc.length
+  }
+  chunk(from: number) {
+    return this.doc.sliceString(from, Math.min(this.doc.length, from + 4096))
+  }
+  read(from: number, to: number) {
+    return this.doc.sliceString(from, to)
+  }
+}
+
+/** The syntax tree after some changes, up to a position. It reuses the tree before them. */
+export function treeAfter(state: EditorState, tree: Tree, changes: ChangeSet, upto: number) {
+  const ranges: ChangedRange[] = []
+  changes.iterChangedRanges((fromA, toA, fromB, toB) => ranges.push({ fromA, toA, fromB, toB }))
+  const fragments = TreeFragment.applyChanges(
+    TreeFragment.addTree(tree, [], tree.length < state.doc.length),
+    ranges,
+  )
+  const doc = changes.apply(state.doc)
+  const parse = markdownSupport.language.parser.startParse(new TextInput(doc), fragments, [
+    { from: 0, to: doc.length },
+  ])
+  parse.stopAt(Math.min(upto, doc.length))
+  for (let step = 0; step < 100_000; step++) {
+    const done = parse.advance()
+    if (done) return done
+  }
+  return null
 }

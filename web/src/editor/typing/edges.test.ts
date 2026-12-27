@@ -1,6 +1,8 @@
 import { undo } from '@codemirror/commands'
 import { describe, expect, it } from 'vitest'
 import { lineHint } from '../preview/hints'
+import { continueMarkdown } from './enter'
+import { formatSelection } from './format'
 import {
   apply,
   backspace as pressBackspace,
@@ -148,6 +150,12 @@ describe('an empty line in a quote', () => {
     expect(insert(`${table}> ‸`, '| b |', 'input.paste')).toBe(`${table}> | b |‸`)
     expect(del(`${table.trim()}‸\n>\n> b`)).toBe(`${table}>\n> ‸b`)
   })
+  it('keeps text out of the rule or the list below', () => {
+    expect(insert('> ‸\n> ---', 'x')).toBe('> x‸\n>\n> ---')
+    expect(insert('> ‸\n> 2. b', 'x')).toBe('> x‸\n>\n> 2. b')
+    expect(insert('> ‸\n> 2. b', '*')).toBe('> \\*‸\n>\n> 2. b')
+    expect(del('> a‸\n>\n> ---')).toBe('> a\n>\n> ‸---')
+  })
   it('goes with its marks', () => {
     expect(del('> a‸\n>\n> b')).toBe('> a‸\n> b')
     expect(del('> a\n>‸\n> # b')).toBe('> a\n> # ‸b')
@@ -160,6 +168,41 @@ describe('an empty line in a quote', () => {
   it('keeps a numbered list when its first item becomes text', () => {
     const changes = { from: 2, to: 5 }
     expect(show(apply(editor('> 1. ‸a\n> 2. b'), { changes, userEvent: 'delete' }))).toBe('> ‸a\n>\n> 2. b')
+  })
+})
+
+describe('an empty list item right below text', () => {
+  // Markdown takes it for text there, or for the underline of a heading.
+  it('stays an item when its text is deleted', () => {
+    expect(backspace('up\n- a‸\n- b')).toBe('up\n\n- ‸\n- b')
+    expect(backspace('up\n1. a‸\n2. b')).toBe('up\n\n1. ‸\n2. b')
+    expect(backspace('> [!NOTE]\n> - a‸')).toBe('> [!NOTE]\n>\n> - ‸')
+    expect(backspace('1. up\n   - a‸')).toBe('1. up\n\n   - ‸')
+    expect(replace('up\n- ‸one two‸', '')).toBe('up\n\n- ‸')
+    // These are items there, too.
+    for (const text of ['up\n- [ ] ‸', '- up\n- ‸', '# up\n- ‸'])
+      expect(backspace(text.replace('‸', 'a‸'))).toBe(text)
+    // This was none before.
+    expect(backspace('up\n2. ab‸')).toBe('up\n2. a‸')
+  })
+  it('is one when a line gets its mark from a menu', () => {
+    const format = (text: string, kind: 'bullet' | 'number') => {
+      const state = editor(text)
+      return show(apply(state, formatSelection(state, kind)))
+    }
+    expect(format('> [!NOTE]\n> ‸', 'bullet')).toBe('> [!NOTE]\n>\n> - ‸')
+    expect(format('> [!NOTE]\n> up\n> ‸', 'number')).toBe('> [!NOTE]\n> up\n>\n> 1. ‸')
+    expect(format('1. up\n2. ‸\n3. down', 'bullet')).toBe('1. up\n\n- ‸\n3. down')
+  })
+  it('stays one when Enter moves its text down', () => {
+    const enter = (text: string) => {
+      let state = editor(text)
+      continueMarkdown({ state, dispatch: (tr) => (state = tr.state) })
+      return show(state)
+    }
+    expect(enter('up\n- ‸a\n- b')).toBe('up\n\n-\n- ‸a\n- b')
+    expect(enter('up\n1. ‸a\n2. b')).toBe('up\n\n1.\n2. ‸a\n3. b')
+    expect(enter('> up\n> - ‸a')).toBe('> up\n>\n> -\n> - ‸a')
   })
 })
 
@@ -177,6 +220,8 @@ describe('writing next to a block', () => {
   it('does not turn text above a rule into a heading', () => {
     expect(insert('‸\n---', 'x')).toBe('x‸\n\n---')
     expect(insert('x\n‸', '---', 'input.complete')).toBe('x\n\n---‸')
+    expect(replace('‸# up‸\n---', 'x')).toBe('x‸\n\n---')
+    expect(insert('- up\n‸text\n---', '\n', 'input')).toBe('- up\n\n‸text\n\n---')
   })
 
   it('undoes the blank line together with the text', () => {

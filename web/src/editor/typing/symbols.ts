@@ -197,20 +197,10 @@ function convertLine(state: EditorState, tree: Tree, line: Line, { loose }: Back
   for (const [pattern, write] of lines) {
     if (!pattern.test(typed) || (mark && typed[0] !== '[') || (quoted && typed === '> ')) continue
     const insert = mark ? write(typed).replace(item, '') : write(typed)
-    // On an empty line, the rules keep it apart from the text above.
+    // The rules keep it apart from the text above.
     const removal = state.update({ changes: { from, to: head }, filter: false })
     const next = removal.state.update({ changes: { from, insert }, userEvent: 'input.format' })
-    const changes = removal.changes.compose(next.changes)
-    const anchor = next.changes.mapPos(from, 1)
-    // In a quote or an item, "- " alone would still make a heading of that text.
-    const start = anchor - insert.length
-    if (!item.test(insert) || treeTo(next.state, anchor).resolveInner(start, 1).name === 'ListMark')
-      return { changes, anchor }
-    const gap = { from: start - around.length, insert: around.trimEnd() + state.lineBreak }
-    return {
-      changes: changes.compose(next.state.changes(gap)),
-      anchor: anchor + gap.insert.length,
-    }
+    return { changes: removal.changes.compose(next.changes), anchor: next.changes.mapPos(from, 1) }
   }
   if (mark || rest.trim() || (typed !== '```' && typed !== '---')) return null
   if (around) {

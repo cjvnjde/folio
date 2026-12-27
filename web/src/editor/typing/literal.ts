@@ -8,12 +8,11 @@ import {
   type Text,
   type TransactionSpec,
 } from '@codemirror/state'
-import { TreeFragment, type ChangedRange, type Input, type Tree } from '@lezer/common'
+import type { Tree } from '@lezer/common'
 import { stylePending } from './format'
 import { formatting } from '../text/presentation'
-import { markdownSupport } from '../../markdown/grammar'
 import { enclosing, isRaw } from '../../markdown/nodes'
-import { wholeTreeTo } from '../text/syntax'
+import { treeAfter, wholeTreeTo } from '../text/syntax'
 import { changeWithGaps, ownMarkup, singleChange, type Edit } from '../text/transactions'
 
 // Markdown that is typed in Live Preview is text at first. A "#", "- ", "1." or "**" stays a
@@ -93,40 +92,6 @@ function marks(tree: Tree, doc: Text, from: number, to: number) {
   return found
 }
 
-class TextInput implements Input {
-  readonly lineChunks = false
-  constructor(readonly doc: Text) {}
-  get length() {
-    return this.doc.length
-  }
-  chunk(from: number) {
-    return this.doc.sliceString(from, Math.min(this.doc.length, from + 4096))
-  }
-  read(from: number, to: number) {
-    return this.doc.sliceString(from, to)
-  }
-}
-
-// Parse the changed document up to `upto`, reusing the current tree.
-function parseAfter(state: EditorState, tree: Tree, changes: ChangeSet, upto: number) {
-  const ranges: ChangedRange[] = []
-  changes.iterChangedRanges((fromA, toA, fromB, toB) => ranges.push({ fromA, toA, fromB, toB }))
-  const fragments = TreeFragment.applyChanges(
-    TreeFragment.addTree(tree, [], tree.length < state.doc.length),
-    ranges,
-  )
-  const doc = changes.apply(state.doc)
-  const parse = markdownSupport.language.parser.startParse(new TextInput(doc), fragments, [
-    { from: 0, to: doc.length },
-  ])
-  parse.stopAt(Math.min(upto, doc.length))
-  for (let step = 0; step < 100_000; step++) {
-    const done = parse.advance()
-    if (done) return done
-  }
-  return null
-}
-
 // Whether this is inside text that is taken as written, and not just beside it.
 function inRaw(tree: Tree, pos: number) {
   let node = enclosing(tree.resolveInner(pos, 0), isRaw)
@@ -147,6 +112,7 @@ function marksMade(
   { from, to, insert }: Edit,
   typing: boolean,
   own = { before: 0, after: 0 },
+  gaps: Edit[] = [],
 ): number[] {
   const { doc } = state
   const { revealed } = state.facet(formatting)!
@@ -170,7 +136,7 @@ function marksMade(
   const start = next.lineAt(changes.mapPos(from, -1)).from
   const endLine = next.lineAt(changes.mapPos(to, 1))
   const end = endLine.number < next.lines ? next.line(endLine.number + 1).to : endLine.to
-  const after = parseAfter(state, tree, changes, end)
+  const after = treeAfter(state, tree, changes, end)
   if (!after) return []
   // Markup that existed before the edit, in the edited document's positions.
   const known = marks(tree, doc, changes.invertedDesc.mapPos(start, -1), changes.invertedDesc.mapPos(end, 1))
@@ -179,7 +145,9 @@ function marksMade(
   const typedFrom = from + own.before,
     typedTo = from + insert.length - own.after
   const intended = ({ from: a, to: b }: Mark) =>
-    (a >= from && b <= typedFrom) || (a >= typedTo && b <= from + insert.length)
+    (a >= from && b <= typedFrom) ||
+    (a >= typedTo && b <= from + insert.length) ||
+    gaps.some((gap) => a >= changes.mapPos(gap.from, -1) && b <= changes.mapPos(gap.from, 1))
   const escapes = new Set<number>()
   const found = marks(after, next, start, end)
   for (const mark of found) {
@@ -240,7 +208,8 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const changes = changed
     ? ChangeSet.of([{ from, to, insert }, ...edit.gaps], doc.length, state.lineBreak)
     : tr.changes
-  const at = marksMade(state, tree, changes, { from, to, insert }, typing, tr.annotation(ownMarkup))
+  const own = tr.annotation(ownMarkup)
+  const at = marksMade(state, tree, changes, { from, to, insert }, typing, own, edit.gaps)
   if (!changed && !at.length) return tr
   const escape = backslashes(at, changes.newLength)
   const selection = changed

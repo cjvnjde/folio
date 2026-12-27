@@ -7,10 +7,12 @@ import {
   type Line,
   type SelectionRange,
 } from '@codemirror/state'
-import type { SyntaxNode } from '@lezer/common'
+import type { SyntaxNode, Tree } from '@lezer/common'
 import { leaveGap } from '../folding/folds'
 import { goAfter, isAfter } from './afterBlock'
+import { enclosing, isTextBlock } from '../../markdown/nodes'
 import { formatting } from '../text/presentation'
+import { treeAfter } from '../text/syntax'
 import { singleChange, type Filtered } from '../text/transactions'
 
 // Live Preview draws some blocks in place of their Markdown: pictures,
@@ -125,10 +127,11 @@ function leaveFence(state: EditorState, pos: number, forward: boolean | null) {
   }
 }
 
-function nodeAt(state: EditorState, line: Line, side: 1 | -1) {
-  const pos = side < 0 ? line.to : line.from + /^[ \t]*/.exec(line.text)![0].length
-  return syntaxTree(state).resolveInner(pos, side)
-}
+// What a line starts with, behind the marks of the quotes around it.
+const startOf = ({ from, text }: Line) => from + /^[ \t>]*/.exec(text)![0].length
+
+const nodeAt = (state: EditorState, line: Line, side: 1 | -1) =>
+  syntaxTree(state).resolveInner(side < 0 ? line.to : startOf(line), side)
 
 // How the block on this line takes in text on the next one, as a table row, as
 // more HTML, or as a lazy line of a list item or quote.
@@ -155,30 +158,42 @@ export const interrupts = /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|[-+*][ \t]+\S|1[.)][ \t
 
 // Whether text directly above this line changes what it is: a rule becomes a
 // heading underline, and indented code or a numbered list turns into text.
-function fragile(state: EditorState, line: Line) {
-  if (underline.test(line.text)) return true
+// `own` is the line without the marks of a quote that the text is in, too.
+function fragile(state: EditorState, line: Line, own: string) {
+  if (underline.test(own)) return true
   for (let node: SyntaxNode | null = nodeAt(state, line, 1); node; node = node.parent) {
     if (/^(?:CodeBlock|LinkReference|SetextHeading\d)$/.test(node.name)) return true
     // Also a later item, which comes first when those above it go.
     if (node.name === 'ListItem' && node.from >= line.from && node.parent?.name === 'OrderedList')
-      return weak.test(line.text)
+      return weak.test(own)
   }
   return false
 }
 
-// A line of an ordinary paragraph, outside lists and quotes.
+// A line of an ordinary paragraph, outside lists.
 function prose(state: EditorState, line: Line) {
-  for (let node: SyntaxNode | null = nodeAt(state, line, -1); node; node = node.parent)
-    if (node.name === 'Paragraph') return node.parent?.name === 'Document'
-  return false
+  let node: SyntaxNode | null = nodeAt(state, line, -1)
+  while (node && node.name !== 'Paragraph') node = node.parent
+  for (node = node?.parent ?? null; node?.name === 'Blockquote';) node = node.parent
+  return node?.name === 'Document'
 }
+
+// What tells whether a line is an item, and whether that has any text.
+const opening = ({ text }: Line) => /^[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?\S?/.exec(text)![0].trimEnd()
+
+// Whether a line starts an item or is a rule.
+const isMark = (state: EditorState, line: Line) =>
+  /^(?:ListMark|HorizontalRule)$/.test(nodeAt(state, line, 1).name)
+// Whether the same characters are only text, or make a heading of the line above.
+const isText = (tree: Tree | null, line: Line) =>
+  !!tree && !!enclosing(tree.resolveInner(startOf(line), 1), isTextBlock)
 
 // Whether these two lines need a blank line between them to stay as they are.
 function needsGap(state: EditorState, upper: Line, lower: Line) {
   const joined = absorbs(state, upper)
   if (joined === 'html') return true
   if (joined === 'table') return !interrupts.test(inside(upper, lower))
-  return prose(state, upper) && fragile(state, lower)
+  return depth(upper) === depth(lower) && prose(state, upper) && fragile(state, lower, inside(upper, lower))
 }
 
 function guardDelete(tr: Transaction): Filtered {
@@ -362,15 +377,16 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
     { doc } = state
   const event = tr.annotation(Transaction.userEvent) ?? ''
   if (!tr.docChanged || !state.facet(formatting) || tr.annotation(Transaction.remote)) return tr
-  const next = tr.newDoc
-  const breaks = new Set<number>()
   // Typed markers stay literal text, so only another edit can add real ones.
   const typed = event === 'input.type'
+  const next = tr.newDoc
+  const after = (line: Line) => treeAfter(state, syntaxTree(state), tr.changes, line.to)
+  const breaks = new Set<number>()
   const interrupting = (text: string) => !typed && interrupts.test(text)
-  // Single characters are left to guardDelete.
-  const cut =
-    tr.isUserEvent('delete') && !(state.selection.main.empty && /^delete\.(?:back|for)ward$/.test(event))
-  if (cut || written.test(event)) {
+  const deletes = tr.isUserEvent('delete')
+  // Line breaks that are deleted one by one are left to guardDelete.
+  const key = deletes && state.selection.main.empty && /^delete\.(?:back|for)ward$/.test(event)
+  if (key ? next.lines === doc.lines : deletes || written.test(event)) {
     const back = tr.changes.invertedDesc
     // The line this one was before the edit, unless it is new or was empty.
     const before = (line: Line, side: 'from' | 'to') => {
@@ -378,6 +394,18 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
       const old = doc.lineAt(pos)
       return old[side] === pos && !blank(old) ? old : null
     }
+    // Whether an item or a rule can have become text: the item lost its own text, or the line
+    // above is another one now. A mark that isn't typed is meant as one.
+    const isLost = (a: Line | null, b: Line | null, upper: Line, lower: Line) => {
+      if (!a && !b) return false
+      const same = !!b && opening(b) === opening(lower)
+      // Most keys only write in a line. This is quicker than parsing.
+      const below = same && a?.number === b.number - 1 && next.lines === doc.lines
+      if (below && opening(a) === opening(upper)) return false
+      return (b && isMark(state, b)) || (!typed && !deletes && !same)
+    }
+    // The last line of a list that gets a blank line above it.
+    let listed = 0
     tr.changes.iterChangedRanges((_a, _b, from, to) => {
       const last = Math.min(next.lines, next.lineAt(to).number + 1)
       // A ">" that is typed is text.
@@ -389,9 +417,17 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
         if (none(upper) || none(lower)) continue
         const a = before(upper, 'to'),
           b = before(lower, 'from')
-        // Both were neighbors already, or both are part of the new text.
-        if (a ? b && b.number === a.number + 1 : !b) continue
         const own = inside(upper, lower)
+        const neighbors = !!a && b?.number === a.number + 1
+        if (weak.test(own.trimStart()) || underline.test(own)) {
+          if (n <= listed + 1) listed = n
+          else if (isLost(a, b, upper, lower) && isText(after(lower), lower)) {
+            breaks.add(lower.from)
+            listed = n
+          }
+        }
+        // Both were neighbors already, or both are part of the new text.
+        if (key || neighbors || (!a && !b)) continue
         let gap = false
         if (a) {
           const joined = absorbs(state, a)
@@ -405,19 +441,20 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
               !/^(?:[ \t]|!\[|[-+*][ \t]|\d{1,9}[.)][ \t])/.test(lower.text) &&
               !interrupting(lower.text)
         }
-        if (!gap && (a ? prose(state, a) : typed || (!interrupts.test(upper.text) && !weak.test(upper.text))))
-          gap = b ? fragile(state, b) : !typed && (weak.test(lower.text) || underline.test(lower.text))
+        const above = a
+          ? depth(a) === depth(lower) && prose(state, a)
+          : typed || (!interrupts.test(upper.text) && !weak.test(upper.text))
+        if (!gap && above) gap = !!b && fragile(state, b, own)
         if (gap) breaks.add(lower.from)
       }
     })
   }
   // Without its first item, the rest of a numbered list needs a blank line
   // above it to stay a list.
-  if (tr.isUserEvent('delete') || event === 'input.format' || event === 'input.complete')
+  if (deletes || event === 'input.format' || event === 'input.complete')
     tr.changes.iterChangedRanges((from, to, at) => {
       const line = doc.lineAt(to)
-      const start = line.from + /^[ \t>]*/.exec(line.text)![0].length
-      let item: SyntaxNode | null = syntaxTree(state).resolveInner(start, 1)
+      let item: SyntaxNode | null = nodeAt(state, line, 1)
       while (item && item.name !== 'ListItem') item = item.parent
       let sibling = item?.nextSibling
       while (sibling?.name === 'QuoteMark') sibling = sibling.nextSibling

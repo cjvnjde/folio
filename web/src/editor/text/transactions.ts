@@ -25,10 +25,10 @@ export function singleChange(tr: Changed) {
   return found.length === 1 ? found[0] : null
 }
 
-// The same, with the blank lines that separateBlocks added elsewhere.
+// The same, with the blank lines that separateBlocks added elsewhere, also in a quote.
 export function changeWithGaps(tr: Changed): { change: Edit; gaps: Edit[] } | null {
   const found = edits(tr)
-  const isGap = ({ from, to, insert }: Edit) => from === to && /^\n+$/.test(insert)
+  const isGap = ({ from, to, insert }: Edit) => from === to && /^(?:[ \t>]*\n)+$/.test(insert)
   const [change, ...others] = found.length === 1 ? found : found.filter((edit) => !isGap(edit))
   return change && !others.length ? { change, gaps: found.filter((edit) => edit !== change) } : null
 }
