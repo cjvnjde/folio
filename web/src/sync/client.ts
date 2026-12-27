@@ -152,6 +152,7 @@ export class Client {
       doc: note.view,
       restoring: !!note.view && copy.restoring(note.view.id),
       loading: health.loading,
+      checked: health.checked,
       pending,
       review: this.review,
       online: health.online,

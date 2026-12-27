@@ -13,6 +13,8 @@ export interface VaultState {
   doc: Document | null
   review?: { id: string; path: string; summary: string; cursor: number }
   loading: boolean
+  /** The server confirmed the entries since this page was opened. */
+  checked: boolean
   status: string
   pending: number
   restoring: boolean

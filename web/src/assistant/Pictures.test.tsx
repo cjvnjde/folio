@@ -67,6 +67,18 @@ it('says that a picture was deleted', async () => {
   expect(host.textContent).toContain('This picture was deleted.')
 })
 
+it('calls a missing picture deleted only once the server told what there is', async () => {
+  const { chat, options } = studio([])
+  options.vault.checked = false
+  const { host, update } = await render(chat())
+  expect(host.querySelector('.ai-picture')).not.toBeNull()
+  expect(host.textContent).not.toContain('deleted')
+  options.vault.checked = true
+  await update(chat())
+  expect(host.querySelector('.ai-picture')).toBeNull()
+  expect(host.textContent).toContain('This picture was deleted.')
+})
+
 it('keeps the place of a picture whose file is still on its way', async () => {
   const user: ChatMessage = { id: 'q', author: 'user', text: 'A fox', at: '' }
   const running = (entries: Entry[]) => {

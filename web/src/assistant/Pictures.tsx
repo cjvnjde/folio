@@ -37,7 +37,9 @@ function PictureOf({ picture, options, arriving }: Props & { picture: Picture })
   }, [id, hash, deleted, assetURL])
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
-  if (deleted || (!entry && !arriving)) return <p className="ai-picture-gone">This picture was deleted.</p>
+  // The chat can be here before the list of files.
+  if (deleted || (!entry && !arriving && vault.checked))
+    return <p className="ai-picture-gone">This picture was deleted.</p>
   const name = entry ? basename(entry.path) : ''
   // A chat on a page of its own has no note beside it.
   const note = own ? null : vault.doc

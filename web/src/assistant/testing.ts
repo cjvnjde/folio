@@ -29,6 +29,7 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     doc,
     entries,
     online: true,
+    checked: true,
     flush: vi.fn(async () => {}),
     sync: vi.fn(async () => {}),
     read: vi.fn(async () => vault.doc),
