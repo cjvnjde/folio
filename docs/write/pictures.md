@@ -73,7 +73,7 @@ These also zoom and move while you draw:
 | --- | --- |
 | Zoom in or out | <kbd>+</kbd> or <kbd>-</kbd>, also with <kbd>Ctrl/⌘</kbd>. Pinch, or hold <kbd>Ctrl/⌘</kbd> and turn the wheel, to zoom where you point |
 | Show the whole picture | <kbd>0</kbd>, also with <kbd>Ctrl/⌘</kbd> |
-| Move the picture | Hold <kbd>Space</kbd> and drag, scroll, use the arrow keys, or move two fingers |
+| Move the picture | Hold <kbd>Space</kbd> and drag, scroll, hold <kbd>Shift</kbd> to scroll sideways, use the arrow keys, or move two fingers |
 
 <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes single steps while the picture is open, and all of them at once after that.
 

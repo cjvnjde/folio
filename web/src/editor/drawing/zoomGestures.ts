@@ -22,13 +22,16 @@ export function followGestures(element: HTMLElement, on: Zoomed, signal: AbortSi
   element.addEventListener(
     'wheel',
     (event) => {
-      const { ctrlKey, metaKey, deltaX, deltaY, deltaMode } = event
+      const { ctrlKey, metaKey, shiftKey, deltaMode } = event
       const lines = deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1
+      const x = event.deltaX * lines
+      const y = event.deltaY * lines
+      let done: boolean
       // A pinch on a trackpad comes with Ctrl.
-      const done =
-        ctrlKey || metaKey
-          ? on.zoomBy(wheelZoom(deltaY * lines), event)
-          : on.moveBy(deltaX * lines, deltaY * lines)
+      if (ctrlKey || metaKey) done = on.zoomBy(wheelZoom(y), event)
+      // With Shift it goes sideways. Not every browser and device turns the wheel for that.
+      else if (shiftKey) done = on.moveBy(Math.abs(x) > Math.abs(y) ? x : y, 0)
+      else done = on.moveBy(x, y)
       if (done) event.preventDefault()
     },
     { passive: false, signal },

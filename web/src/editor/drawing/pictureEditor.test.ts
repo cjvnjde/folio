@@ -661,7 +661,7 @@ it('keeps the end of a text in view while someone types', async () => {
 })
 
 it('leaves the wheel to the page until the picture is larger', async () => {
-  const { editor } = await open()
+  const { editor, key, drag, keep } = await open()
   const wheel = (init: WheelEventInit) => {
     const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
     editor()!.querySelector('.upper-canvas')!.dispatchEvent(event)
@@ -672,4 +672,23 @@ it('leaves the wheel to the page until the picture is larger', async () => {
   await pause()
   expect(Number(percent())).toBeGreaterThan(100)
   expect(wheel({ deltaY: 50 })).toBe(true)
+  await key('0')
+  await zoomedTo('100')
+  await key('+')
+  await zoomedTo('200')
+  // The left upper corner is at 150 and 100. With Shift the wheel goes sideways, whether or not
+  // the browser has turned it already.
+  wheel({ deltaY: 60, shiftKey: true })
+  wheel({ deltaX: 40, shiftKey: true })
+  wheel({ deltaX: -20, deltaY: 10 })
+  await key('l')
+  await drag([0, 0], [100, 0])
+  expect((await keep()).objects).toMatchObject([
+    {
+      path: [
+        ['M', 190, 105],
+        ['L', 240, 105],
+      ],
+    },
+  ])
 })
