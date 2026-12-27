@@ -161,6 +161,13 @@ describe('pasted lines', () => {
     expect(pasted('> ‸', 'a\n> b')).toBe('> a\n> b‸')
     expect(pasted('> ‸', '> a\n> b')).toBe('> a\n> b‸')
   })
+  it('count on in a numbered list', () => {
+    expect(pasted('1. a\n2. ‸\n3. b', '1. x\n2. y')).toBe('1. a\n2. x\n3. y‸\n4. b')
+    expect(pasted('> 8. a\n> 9. ‸', '1. x\n2. y\n   - z')).toBe('> 8. a\n> 9. x\n> 10. y\n>     - z‸')
+    // Not in a list that doesn't count, and not in one that starts with them.
+    expect(pasted('1. a\n1. ‸', '1. x\n2. y')).toBe('1. a\n1. x\n2. y‸')
+    expect(pasted('1. ‸', '3. x\n4. y')).toBe('3. x\n4. y‸')
+  })
   it('bring their own markers to an empty item or heading', () => {
     expect(pasted('- ‸', '- a\n  - b')).toBe('- a\n  - b‸')
     expect(pasted('- x\n  - [ ] ‸', '- [ ] a\n- [ ] b')).toBe('- x\n  - [ ] a\n  - [ ] b‸')

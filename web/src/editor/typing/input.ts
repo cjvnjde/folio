@@ -1,6 +1,6 @@
 import { EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
-import { countColumn, EditorState, Transaction } from '@codemirror/state'
+import { countColumn, EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { isAfter } from './afterBlock'
 import { hiddenAt } from './edges'
@@ -9,7 +9,9 @@ import { calloutTitleAt } from '../marks/callouts'
 import { galleryAt, leaves } from '../media/gallery'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
 import { forInputMethod } from '../../ui/inputMethod'
+import { firstNumber, renumber, shiftLines, type Shifts } from './listIndent'
 import { innerItem, isMarkers, itemColumn, picturesAlone, quoteMarks } from '../text/lists'
+import { treeTo } from '../text/syntax'
 import { ownMarkup, singleChange } from '../text/transactions'
 
 // The spaces between the marks of a quote and the text of a list item in it.
@@ -130,6 +132,26 @@ const marked = /^(?:(?:[-+*]|\d{1,9}[.)]|#{1,6})[ \t]|\[[ xX]?\][ \t])/
 const sameMark = (line: string, text: string) =>
   [/^[ \t>]*[-+*][ \t]/, /^[ \t>]*\d{1,9}[.)][ \t]/].some((mark) => mark.test(line) && mark.test(text))
 
+// The numbers of a list that counts up, after items were pasted in place of one of them.
+function countOn(state: EditorState, item: SyntaxNode | null, paste: TransactionSpec, pos: number) {
+  const list = item?.parent
+  if (list?.name !== 'OrderedList' || list.getChildren('ListItem').length < 2) return null
+  const start = firstNumber(state, list)
+  const { state: next } = state.update(paste, { filter: false })
+  const itemAt = (at: number) => innerItem(treeTo(next, next.doc.length).resolveInner(at, 1))
+  const now = itemAt(pos)?.parent
+  if (start === undefined || now?.name !== 'OrderedList') return null
+  const numbers = renumber(next, now, start)
+  // Another digit moves the text of an item, and what is below that goes with it.
+  const shifts: Shifts = new Map()
+  for (const { from, to, insert } of numbers) {
+    const first = next.doc.lineAt(from).number,
+      last = next.doc.lineAt(itemAt(from)!.to).number
+    for (let n = first + 1; n <= last; n++) shifts.set(n, insert.length - (to - from))
+  }
+  return { changes: [...numbers, ...shiftLines(next, shifts)], sequential: true }
+}
+
 // Lines that are pasted into a quote or a list item stay in it, also into code there. In an
 // empty item, or at the start of a quote, they replace the marker by their own.
 export const pastedLines = EditorState.transactionFilter.of((tr) => {
@@ -175,13 +197,17 @@ export const pastedLines = EditorState.transactionFilter.of((tr) => {
     })
     .join('\n')
   if (from === change.from && insert === change.insert) return tr
-  return {
+  const paste = {
     changes: { from, to: change.to, insert },
     selection: { anchor: from + insert.length },
     effects: tr.effects,
     userEvent: event,
     scrollIntoView: tr.scrollIntoView,
   }
+  if (from === change.from || !/^\d/.test(first)) return paste
+  const item = innerItem(syntaxTree(state).resolveInner(change.from, -1))
+  const numbers = countOn(state, item, paste, from)
+  return numbers ? [paste, numbers] : paste
 })
 
 // Backspace and Delete take one picture of a gallery, the selected one or the
