@@ -187,3 +187,15 @@ it('has a menu for each chat', async () => {
   await act(async () => items[1].click())
   expect(remove).toHaveBeenCalledExactlyOnceWith(films)
 })
+
+it('keeps the menu of a chat that another device deletes', async () => {
+  const { row, press, changed, remove } = await list()
+  act(() => row('films').focus())
+  await press(row('films'), 'ContextMenu')
+  await act(async () => vi.advanceTimersByTimeAsync(50))
+  vi.mocked(getChats).mockResolvedValue({ chats: [trains] })
+  await changed()
+  expect(row('films')).toBeNull()
+  await act(async () => document.querySelector<HTMLElement>('[role="menuitem"].danger')!.click())
+  expect(remove).toHaveBeenCalledExactlyOnceWith(films)
+})

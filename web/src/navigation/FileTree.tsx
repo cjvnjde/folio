@@ -1,16 +1,15 @@
 import { Fragment, memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, MouseEvent, Ref } from 'react'
-import { ContextMenu } from '@base-ui/react/context-menu'
+import type { ContextMenu } from '@base-ui/react/context-menu'
 import { DndContext } from '@dnd-kit/core'
 import { ChevronRight, Folder } from 'lucide-react'
 import type { Entry } from '../api'
 import { pageIcon } from '../icons/pageIcons'
 import type { Vault } from '../sync/types'
-import { BackCloses } from '../ui/BackCloses'
 import { indent } from '../ui/indent'
 import { menuKey } from '../ui/menuKey'
+import { RowMenu } from '../ui/RowMenu'
 import { shortcutLetter } from '../ui/shortcuts'
-import { shareTouch } from '../ui/typing'
 import { useStableCallbacks } from '../ui/useStableCallback'
 import { dirname } from '../vault/paths'
 import { label } from '../vault/titles'
@@ -94,9 +93,7 @@ export const FileTree = memo(function FileTree({
   const draftId = useRef(0)
   const [draft, setDraft] = useState<{ parent: string; id: number }>()
   const [context, setContext] = useState('')
-  // The menu keeps its items while it closes.
-  const menuEntries = useRef<Entry[]>([])
-  if (context) menuEntries.current = group(context)
+  const menuEntries = context ? group(context) : []
   const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
   const activePath = tree.byId.get(active)?.path
   const empty = !rows.length && !draft
@@ -258,94 +255,73 @@ export const FileTree = memo(function FileTree({
     <DndContext {...dragContext}>
       <PressedRow ref={pressRow} />
       <div className="fn-tree-wrap">
-        <ContextMenu.Root
-          actionsRef={menuActions}
-          onOpenChange={(open, details) => {
-            if (!open) {
-              if (details.reason === 'escape-key') rowElement(context)?.focus()
-              setContext('')
-              return
-            }
-            const target = details.event.target
-            const item = target instanceof Element && target.closest<HTMLElement>('[data-entry]')
-            if (!item || !item.dataset.entry || item.dataset.entry === editing || drag.entry) {
-              details.cancel()
-              return
-            }
-            item.focus({ preventScroll: true })
-            if (!picked.has(item.dataset.entry)) picks.clear()
-            setContext(item.dataset.entry)
+        <RowMenu
+          list={root}
+          row="entry"
+          open={context}
+          onOpen={(id) => {
+            if (id === editing || drag.entry) return false
+            if (!picked.has(id)) picks.clear()
+            setContext(id)
+            return true
           }}
+          onClose={() => setContext('')}
+          label={
+            menuEntries.length > 1 ? `${menuEntries.length} items` : menuEntries[0] && label(menuEntries[0])
+          }
+          items={
+            menuEntries.length > 0 && (
+              <EntryMenu entries={menuEntries} projects={tree.projects} actions={actions} />
+            )
+          }
+          actions={menuActions}
+          className="fn-tree"
+          role={empty ? 'status' : 'tree'}
+          aria-multiselectable={empty ? undefined : true}
+          aria-label="Files"
         >
-          <ContextMenu.Trigger
-            onTouchStart={shareTouch}
-            ref={root}
-            className="fn-tree"
-            role={empty ? 'status' : 'tree'}
-            aria-multiselectable={empty ? undefined : true}
-            aria-label="Files"
-          >
-            {empty && <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>}
-            {draft?.parent === '' && placeholder(1)}
-            {rows.map(({ entry, level, position, count }) => {
-              const open = expanded.has(entry.id)
-              const project = entry.kind === 'folder' ? tree.projects.get(entry.path) : undefined
-              return (
-                <Fragment key={entry.id}>
-                  <TreeRow
-                    entry={entry}
-                    level={level}
-                    position={position}
-                    count={count}
-                    image={pageIcon(tree.paths, project ?? entry)}
-                    project={project}
-                    vault={vault}
-                    open={open}
-                    selected={picked.size ? picked.has(entry.id) : active === entry.id}
-                    picked={picked.has(entry.id)}
-                    tabStop={tabStop === entry.id}
-                    context={context === entry.id}
-                    target={drag.target === entry.path}
-                    dragging={drag.entry?.id === entry.id}
-                    events={events}
-                  >
-                    {editing === entry.id && (
-                      <NameInput
-                        entry={entry}
-                        parent={dirname(entry.path)}
-                        tree={tree}
-                        save={(path) => vault.move(entry.id, path)}
-                        finish={(restore) => {
-                          setEditing('')
-                          if (restore) rowElement(entry.id)?.focus()
-                        }}
-                      />
-                    )}
-                  </TreeRow>
-                  {open && draft?.parent === entry.path && placeholder(level + 1)}
-                </Fragment>
-              )
-            })}
-          </ContextMenu.Trigger>
-          <ContextMenu.Portal>
-            <ContextMenu.Positioner className="fn-context" sideOffset={3}>
-              <ContextMenu.Popup
-                className="menu"
-                aria-label={
-                  menuEntries.current.length > 1
-                    ? `${menuEntries.current.length} items`
-                    : menuEntries.current[0] && label(menuEntries.current[0])
-                }
-                finalFocus={false}
-              >
-                {menuEntries.current.length > 0 && (
-                  <EntryMenu entries={menuEntries.current} projects={tree.projects} actions={actions} />
-                )}
-                <BackCloses />
-              </ContextMenu.Popup>
-            </ContextMenu.Positioner>
-          </ContextMenu.Portal>
-        </ContextMenu.Root>
+          {empty && <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>}
+          {draft?.parent === '' && placeholder(1)}
+          {rows.map(({ entry, level, position, count }) => {
+            const open = expanded.has(entry.id)
+            const project = entry.kind === 'folder' ? tree.projects.get(entry.path) : undefined
+            return (
+              <Fragment key={entry.id}>
+                <TreeRow
+                  entry={entry}
+                  level={level}
+                  position={position}
+                  count={count}
+                  image={pageIcon(tree.paths, project ?? entry)}
+                  project={project}
+                  vault={vault}
+                  open={open}
+                  selected={picked.size ? picked.has(entry.id) : active === entry.id}
+                  picked={picked.has(entry.id)}
+                  tabStop={tabStop === entry.id}
+                  context={context === entry.id}
+                  target={drag.target === entry.path}
+                  dragging={drag.entry?.id === entry.id}
+                  events={events}
+                >
+                  {editing === entry.id && (
+                    <NameInput
+                      entry={entry}
+                      parent={dirname(entry.path)}
+                      tree={tree}
+                      save={(path) => vault.move(entry.id, path)}
+                      finish={(restore) => {
+                        setEditing('')
+                        if (restore) rowElement(entry.id)?.focus()
+                      }}
+                    />
+                  )}
+                </TreeRow>
+                {open && draft?.parent === entry.path && placeholder(level + 1)}
+              </Fragment>
+            )
+          })}
+        </RowMenu>
         {drag.entry && <RootDrop active={drag.target === ''} />}
       </div>
       <DragPreview drag={drag} />

@@ -6,10 +6,9 @@ import { renameChat, type ChatInfo, type ChatKind, type Entry } from '../api'
 import { pageImage, type PictureSource } from '../icons/pageIcons'
 import { telling } from '../lib/errors'
 import type { Vault } from '../sync/types'
-import { BackCloses } from '../ui/BackCloses'
 import { indent } from '../ui/indent'
 import { menuKey } from '../ui/menuKey'
-import { shareTouch } from '../ui/typing'
+import { RowMenu } from '../ui/RowMenu'
 import { period } from '../vault/dates'
 import { standalone } from '../vault/projects'
 import { ChatName } from './ChatName'
@@ -56,9 +55,7 @@ export const ChatList = memo(function ChatList({
   const [focus, setFocus] = useState('')
   const [renaming, setRenaming] = useState('')
   const [context, setContext] = useState('')
-  // The menu keeps its items while it closes.
-  const menuChat = useRef<ChatInfo>(undefined)
-  if (context) menuChat.current = chats.find(({ id }) => id === context)
+  const menuChat = chats.find(({ id }) => id === context)
   const has = (id: string) => chats.some((chat) => chat.id === id)
   const tabStop = has(focus) ? focus : has(active) ? active : chats[0]?.id
 
@@ -174,56 +171,51 @@ export const ChatList = memo(function ChatList({
   }
   const empty = !online && !known ? 'Chats need a connection' : known ? none[kind] : error || 'Loading chats…'
   return (
-    <ContextMenu.Root
-      onOpenChange={(open, details) => {
-        if (!open) {
-          if (details.reason === 'escape-key') rowElement(context)?.focus()
-          setContext('')
-          return
-        }
-        const { target } = details.event
-        const row = target instanceof Element && target.closest<HTMLElement>('[data-chat]')
-        if (!row) return details.cancel()
-        row.focus({ preventScroll: true })
-        setContext(row.dataset.chat!)
+    <RowMenu
+      list={list}
+      row="chat"
+      open={context}
+      onOpen={(id) => {
+        setContext(id)
+        return true
       }}
-    >
-      <ContextMenu.Trigger ref={list} className="chat-list" onTouchStart={shareTouch}>
-        {!chats.length && (
-          <p className={known ? 'fn-tree-empty' : 'fn-tree-empty chat-wait'} role="status">
-            {empty}
-          </p>
-        )}
-        {[...days].map(([day, chats]) => (
-          <section key={day} aria-label={day}>
-            <h2>{day}</h2>
-            <ul>
-              {chats.map((chat) => (
-                <li key={chat.id}>{row(chat)}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        {more && (
-          <button className="chat-more" onClick={more}>
-            Show more
-          </button>
-        )}
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Positioner className="fn-context" sideOffset={3}>
-          <ContextMenu.Popup className="menu" aria-label={menuChat.current?.title} finalFocus={false}>
-            <ContextMenu.Item onClick={() => setRenaming(menuChat.current!.id)}>
+      onClose={() => setContext('')}
+      label={menuChat?.title}
+      items={
+        menuChat && (
+          <>
+            <ContextMenu.Item onClick={() => setRenaming(menuChat.id)}>
               <Pencil size={16} /> Rename<kbd>F2</kbd>
             </ContextMenu.Item>
             <ContextMenu.Separator />
-            <ContextMenu.Item className="danger" onClick={() => remove(menuChat.current!)}>
+            <ContextMenu.Item className="danger" onClick={() => remove(menuChat)}>
               <Trash2 size={16} /> Delete
             </ContextMenu.Item>
-            <BackCloses />
-          </ContextMenu.Popup>
-        </ContextMenu.Positioner>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+          </>
+        )
+      }
+      className="chat-list"
+    >
+      {!chats.length && (
+        <p className={known ? 'fn-tree-empty' : 'fn-tree-empty chat-wait'} role="status">
+          {empty}
+        </p>
+      )}
+      {[...days].map(([day, chats]) => (
+        <section key={day} aria-label={day}>
+          <h2>{day}</h2>
+          <ul>
+            {chats.map((chat) => (
+              <li key={chat.id}>{row(chat)}</li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {more && (
+        <button className="chat-more" onClick={more}>
+          Show more
+        </button>
+      )}
+    </RowMenu>
   )
 })
