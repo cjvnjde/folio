@@ -57,10 +57,15 @@ if [[ -f "$main/data/state/app.sqlite" && ! -e data/state/app.sqlite ]]; then
 			sqlite3 "$main/data/state/app.sqlite" ".backup data/state/copy.sqlite"
 			# Without a write-ahead log the copy is one file, safe to rename. With
 			# another ID no browser takes it for a vault that it knows. The approval to
-			# push to a repository and the devices that get notifications stay behind.
+			# push to a repository and the devices that get notifications stay behind. So
+			# do the scheduled tasks that are on, and what the assistant works on: with
+			# both copies running, each would be done and paid for twice.
 			sqlite3 data/state/copy.sqlite "PRAGMA journal_mode = DELETE" \
 				"UPDATE folio_owner SET vault = lower(hex(randomblob(32)))" \
-				"DROP TABLE IF EXISTS git_remote" "DROP TABLE IF EXISTS folio_push_devices" >/dev/null
+				"DROP TABLE IF EXISTS git_remote" "DROP TABLE IF EXISTS folio_push_devices" \
+				"DROP TABLE IF EXISTS ai_tasks" "DROP TABLE IF EXISTS ai_tasks_made" \
+				"DROP TABLE IF EXISTS ai_runs" "DROP TABLE IF EXISTS ai_steps" \
+				"DROP TABLE IF EXISTS ai_added" "DROP TABLE IF EXISTS ai_next" >/dev/null
 			cp -Rf "$main/data/vault" "$main/data/recovery" data/
 			mv data/state/copy.sqlite data/state/app.sqlite
 			rm -f data/state/copy.sqlite-*
