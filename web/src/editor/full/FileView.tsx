@@ -5,7 +5,7 @@ import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { MessageCircle, Redo2, Search, Undo2 } from 'lucide-react'
 import type { Entry } from '../../api'
-import { errorMessage } from '../../lib/errors'
+import { errorMessage, telling } from '../../lib/errors'
 import { htmlLimit } from '../../markdown/htmlLimit'
 import { keys } from '../../ui/shortcuts'
 import { basename } from '../../vault/paths'
@@ -89,14 +89,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
     page.find = () => void openSearchPanel(text.view)
     page.show = ({ words }) => showWords(text.view, words)
     page.focus = () => text.view.focus()
-    page.close = async (gone) => {
-      try {
-        await text.close(gone)
-      } catch (error) {
-        onError(errorMessage(error))
-        throw error
-      }
-    }
+    page.close = (gone) => telling(text.close(gone), onError)
     page.focus()
     if (place) page.show(place)
   }

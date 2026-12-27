@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Brain, Pencil, Trash2 } from 'lucide-react'
 import type { Remembered } from '../api'
-import { errorMessage } from '../lib/errors'
+import { telling } from '../lib/errors'
 import { MemoryField } from './MemoryField'
 import { forgetLine, saveLine, useLine } from './lines'
 import './memory.css'
@@ -10,14 +10,6 @@ function Saved({ line, onError }: { line: Remembered; onError: (message: string)
   const now = useLine(line)
   const { text, details } = now
   const [editing, setEditing] = useState(false)
-  const change = (task: Promise<unknown>) =>
-    task.then(
-      () => {},
-      (error) => {
-        onError(errorMessage(error))
-        throw error
-      },
-    )
   if (!text) return null
   return (
     <li>
@@ -25,7 +17,7 @@ function Saved({ line, onError }: { line: Remembered; onError: (message: string)
       {editing ? (
         <MemoryField
           line={now}
-          save={(next) => change(saveLine(line.id, next))}
+          save={(next) => telling(saveLine(line.id, next), onError)}
           close={() => setEditing(false)}
         />
       ) : (
@@ -40,7 +32,7 @@ function Saved({ line, onError }: { line: Remembered; onError: (message: string)
           <button
             aria-label={`Forget “${text}”`}
             title="Forget"
-            onClick={() => void change(forgetLine(line.id, now)).catch(() => {})}
+            onClick={() => void telling(forgetLine(line.id, now), onError).catch(() => {})}
           >
             <Trash2 size={13} />
           </button>

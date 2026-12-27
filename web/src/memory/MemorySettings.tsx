@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Memory, Personal, PersonalChange } from '../api'
-import { errorMessage } from '../lib/errors'
+import { telling } from '../lib/errors'
 import { day } from '../vault/dates'
 import { forgetLine, saveLine } from './lines'
 import { MemoryField, MemoryInputs, type MemoryLine } from './MemoryField'
@@ -22,14 +22,9 @@ export function MemorySettings({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  async function run(task: () => Promise<void>) {
+  function run(task: () => Promise<void>) {
     setError('')
-    try {
-      await task()
-    } catch (failure) {
-      setError(errorMessage(failure))
-      throw failure
-    }
+    return telling(task(), setError)
   }
   // A line that was changed keeps its place.
   const save = (id: string, next: MemoryLine) =>

@@ -58,7 +58,7 @@ export function MemoryField({
   close,
 }: {
   line: MemoryLine
-  save: (line: MemoryLine) => Promise<void>
+  save: (line: MemoryLine) => Promise<unknown>
   close: () => void
 }) {
   const [value, setValue] = useState(line)
