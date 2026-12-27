@@ -30,6 +30,9 @@ type Session = {
   ai: {
     configured: boolean; endpoint: string; model: string; defaultEffort?: string
     models: Record<string, string[]>; imageModel: string; imageModels: string[]; voiceModel: string
+    prices?: Record<string, { read: number; written: number; cached?: number }>
+    advanced?: { model: string; effort: string }; cheap?: { model: string; effort: string }
+    servers?: { name: string; host: string }[]
   }
 }
 ```
@@ -56,7 +59,7 @@ type Thread = {
   status: 'open' | 'resolved' | 'detached'; updatedAt: string; messages: Message[]
 }
 type Revision = Entry & {
-  at: string; source: 'browser' | 'assistant' | 'task' | 'mcp' | 'git' | 'external' | 'cleanup'; actor: string; merge?: string; alternative?: string; text?: string
+  at: string; source: 'browser' | 'assistant' | 'task' | 'mcp' | 'git' | 'external' | 'cleanup'; actor: string; branchFrom?: number; merge?: string; alternative?: string; text?: string
 }
 type Receipt = Entry & { opId: string; cursor: number; merge?: string; text?: string }
 type Page = { receipts: Receipt[]; cursor: number }
@@ -254,17 +257,17 @@ Final run events can carry visual changes in `edits[].layout`. Each targets the 
 
 ## HTTP errors
 
-Normal JSON success is `200`. Application errors generally return `{"error":"…"}`. Branch on HTTP status; router, proxy and binary-serving errors need not be JSON. JSON request decoders for login, sync, restore, Git sync and AI start reject unknown fields. Multipart `operation` is decoded separately. Size limits apply to the request body, not just note text.
+Normal JSON success is `200`. Application errors generally return `{"error":"…"}`. Branch on HTTP status; router, proxy and binary-serving errors need not be JSON. Unknown fields in a JSON body are an error (`400`), but not in the `operation` of an upload. Size limits apply to the request body, not just note text.
 
 | Status | Meaning / response |
 |---|---|
-| `400` | Invalid path, JSON, cursor, count or fields. Missing or invalid upload parts can also return `400`. |
+| `400` | Invalid path, JSON, cursor, count, fields or upload form. |
 | `401` | Incorrect password, missing, revoked or expired session. Preserve drafts. |
 | `403` | Origin mismatch or missing same-origin headers; checked before authentication. |
 | `404` / `405` | Missing item, revision, run or route / unsupported method. |
 | `409` | Revision or identity conflict (including create with a used entity ID), Git sync failure or AI conflict. Read current state before deciding what to do. |
 | `410` | Pull cursor ahead of the vault or older than a permanent deletion. Refresh the manifest. |
-| `413` | Invalid or oversized multipart upload, file too large or oversized JSON body. |
+| `413` | File, upload or JSON body too large. |
 | `422` | Rejected vault operation, e.g. device mismatch, changed replay, unsafe path, invalid text, missing parent operation or bad anchor. The message says why. Sending the same operation again gives the same answer. |
 | `429` | Login throttled after eight failed checks within one minute, shared across clients (`Retry-After: 60`), or too many active AI runs. |
 | `500` / `502` / `503` | Fault while reading or writing the vault, e.g. a full disk, or AI history failure / image provider failure / unavailable owner, device, session or AI service, or a sync that the server's stop cut off. After a `500`, keep the operation and send it again unchanged. The server log has the cause. |
