@@ -154,7 +154,7 @@ function Loaded({
 }) {
   const { personal, error, load } = state
   if (personal) return children(personal)
-  if (!error) return null
+  if (!error) return <small>Loading…</small>
   return (
     <p role="alert">
       {error}{' '}

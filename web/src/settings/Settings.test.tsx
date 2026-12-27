@@ -138,6 +138,17 @@ it('adds the language of a new dictionary to those that are chosen by then', asy
   expect(update).toHaveBeenCalledExactlyOnceWith({ spellingLanguages: ['en-gb', 'fi'] })
 })
 
+it('says that what is stored about the owner is loading', async () => {
+  let answer = (_: Personal) => {}
+  vi.mocked(getPersonal).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  await open()
+  await click('AI')
+  expect(page.textContent).toContain('Loading…')
+  await act(async () => answer(personal))
+  expect(page.textContent).not.toContain('Loading…')
+  expect(page.textContent).toContain('Memory')
+})
+
 it('says what works without asking, and can bring the questions back', async () => {
   await open({
     start: 'AI',
