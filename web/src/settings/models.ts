@@ -124,10 +124,16 @@ export function available(models: AvailableModel[], choices: ModelSettings) {
   return left
 }
 
-/** The models with every typed word in their name. */
+/** The models with every typed word in their name. One with exactly this name comes first. */
 export function matching(models: AvailableModel[], typed: string) {
-  const words = folded(typed).split(/\s+/).filter(Boolean)
-  return words.length ? models.filter(({ id }) => words.every((word) => folded(id).includes(word))) : models
+  const name = folded(typed).trim()
+  if (!name) return models
+  const words = name.split(/\s+/)
+  const found = models.filter(({ id }) => words.every((word) => folded(id).includes(word)))
+  // The provider in front of the name can be left out.
+  const isExact = ({ id }: AvailableModel) =>
+    [id, id.slice(id.lastIndexOf('/') + 1)].map(folded).includes(name)
+  return [...found.filter(isExact), ...found.filter((model) => !isExact(model))]
 }
 
 /** Takes away roles, levels and prices of models that don't have them any more. */

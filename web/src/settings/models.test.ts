@@ -75,6 +75,16 @@ it('finds models by any part of their name', () => {
   expect(found('gemini 6')).toEqual([])
 })
 
+it('puts the model with exactly the typed name first', () => {
+  const all = ['openai/gpt-6-luna-pro', 'openai/gpt-6-luna', 'other/gpt-6-luna'].map((id) => model(id))
+  const found = (typed: string) => matching(all, typed).map(({ id }) => id)
+  const byName = ['openai/gpt-6-luna', 'other/gpt-6-luna', 'openai/gpt-6-luna-pro']
+  expect(found(' GPT-6-luna')).toEqual(byName)
+  expect(found('openai/gpt-6-luna')).toEqual(['openai/gpt-6-luna', 'openai/gpt-6-luna-pro'])
+  // Nothing moves for only a part of a name.
+  expect(found('luna')).toEqual(all.map(({ id }) => id))
+})
+
 describe('What the provider no longer has', () => {
   it('leaves everything as it is when nothing is gone', () => {
     // Without levels, the provider says nothing about them.
