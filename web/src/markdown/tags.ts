@@ -1,6 +1,6 @@
 import type { TokenizerAndRendererExtension } from 'marked'
 import type { Tag } from '../api'
-import { folded } from '../lib/text'
+import { byName, folded } from '../lib/text'
 
 // The same rules as internal/links/tags.go: letters, digits, emoji, "_" and
 // "-", with "/" between nested names, and more than a number.
@@ -56,8 +56,6 @@ export const withoutNotes = (tags: Tag[], ids: Set<string>) =>
     return rest.length ? [{ name, notes: rest }] : []
   })
 
-const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-
 // One entry per tag, as most notes spell it. Groups that only nested tags name
 // are tags too: "trip/hiking" is also in "trip".
 export function groupTags(tags: Tag[]): Tag[] {
@@ -78,7 +76,7 @@ export function groupTags(tags: Tag[]): Tag[] {
       name: [...names].reduce((a, b) => (b[1] > a[1] ? b : a))[0],
       notes: [...notes],
     }))
-    .sort((a, b) => order.compare(a.name, b.name))
+    .sort((a, b) => byName(a.name, b.name))
 }
 
 // The tags whose name, or a nested part of it, starts with the text. Those that

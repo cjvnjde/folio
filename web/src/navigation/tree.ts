@@ -1,9 +1,8 @@
 import { FileText, Folder, FolderDot, FolderOpen } from 'lucide-react'
 import { splitTitle, label } from '../vault/titles'
-import { byName } from '../vault/noteFolders'
 import { isProject } from '../vault/projects'
 import { iconFolder, basename, dirname, join } from '../vault/paths'
-import { oneForm } from '../lib/text'
+import { byName, oneForm } from '../lib/text'
 import type { Entry } from '../api'
 import { deletionTime, newestFirst } from '../vault/dates'
 

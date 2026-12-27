@@ -7,11 +7,14 @@ import { basename } from './paths'
 // nobody gets a name with a blank at its start or end, which is hard to see, or one
 // that looks the same as another, because only the form of an accent is different.
 
+/** The size of the largest note, and of the largest text file that Folio reads. */
+export const largestText = 4 * 1024 ** 2
+
 export const bytes = (text: string) => new Blob([text]).size
 
 export function validateText(text: string) {
   if (text.includes('\0') || /[\ud800-\udfff]/u.test(text)) throw new Error('The note contains invalid text.')
-  if (bytes(text) > 4 * 1024 * 1024)
+  if (bytes(text) > largestText)
     throw new Error('Note exceeds 4 MiB. Export a copy or shorten the note before syncing.')
 }
 

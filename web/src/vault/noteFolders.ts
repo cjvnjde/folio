@@ -1,9 +1,6 @@
 import type { Entry } from '../api'
+import { byName } from '../lib/text'
 import { label } from './titles'
-
-const { compare } = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-/** The order of names in a list: "Trip 9" comes before "Trip 10". */
-export const byName = compare
 
 /** A folder at the root of the vault whose notes have a purpose of their own. */
 function noteFolder(name: string) {

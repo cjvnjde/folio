@@ -1,8 +1,8 @@
 import { getLinks, getTagged, getTags, searchNotes, type Entry, type Hit } from '../api'
+import { byName } from '../lib/text'
 import { groupTags, withoutNotes } from '../markdown/tags'
 import type { Health } from './health'
 import type { LocalCopy } from './localCopy'
-import { byName } from '../vault/noteFolders'
 import { LocalIndex, type LocalHits } from './localIndex'
 import type { OpenNote } from './openNote'
 

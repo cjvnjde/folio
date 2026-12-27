@@ -1,3 +1,5 @@
+import { largestText } from './validation'
+
 // What the app shows a file as, by its extension. The server has the content types of these
 // files: inlineMedia in internal/server/assets.go.
 export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
@@ -24,7 +26,6 @@ export const textPath = new RegExp(
     ')|(?:^|/)(?:makefile|dockerfile|containerfile|gemfile|rakefile))$',
   'i',
 )
-const largestText = 4 * 1024 ** 2
 
 /** How a text file shows: as a table, or as text with colors. A very large one has no preview. */
 export function textLook({ path, size }: { path: string; size: number }) {

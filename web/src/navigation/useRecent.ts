@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Entry } from '../api'
+import { byName } from '../lib/text'
 import { readStoredJSON, store } from '../lib/storage'
 import type { Session } from '../session/session'
 import { editTime } from '../vault/dates'
-import { byName } from '../vault/noteFolders'
 
 type Visits = Record<string, number>
 const visits = (key: string) => (readStoredJSON(key) ?? {}) as Visits

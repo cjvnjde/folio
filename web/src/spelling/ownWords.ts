@@ -1,4 +1,5 @@
 import { changeWords, getWords } from '../api'
+import { oneForm } from '../lib/text'
 import type { Session } from '../session/session'
 import { changePrivate, getPrivate } from '../sync/storage'
 import { whenBack } from './whenBack'
@@ -11,7 +12,7 @@ interface Kept {
 const key = 'words'
 
 // Both apostrophes and both ways to write an accent are the same word.
-const plain = (word: string) => word.normalize('NFC').replaceAll('’', "'")
+const plain = (word: string) => oneForm(word).replaceAll('’', "'")
 
 /**
  * The words that the owner added to the dictionary. The server has them for all devices. A

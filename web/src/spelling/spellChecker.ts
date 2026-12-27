@@ -1,3 +1,4 @@
+import { oneForm } from '../lib/text'
 import { isLanguage } from './dictionaries'
 import { openWorker, type Known } from './openWorker'
 import type { OwnDictionaries } from './ownDictionaries'
@@ -49,7 +50,7 @@ export class SpellChecker {
   /** Whether a word is right. Undefined says that the answer is on its way. */
   isRight(word: string) {
     if (this.own.has(word)) return true
-    word = word.normalize('NFC')
+    word = oneForm(word)
     const known = this.known.get(word)
     if (known === undefined && !this.asked.has(word) && this.start()) {
       this.asked.add(word)
@@ -64,7 +65,7 @@ export class SpellChecker {
 
   /** What was probably meant, the best first. Empty when there is no idea. */
   async suggest(word: string) {
-    word = word.normalize('NFC')
+    word = oneForm(word)
     const known = this.corrections.get(word)
     if (known || !this.start()) return known ?? []
     return new Promise<string[]>((resolve) => {
@@ -76,7 +77,7 @@ export class SpellChecker {
   }
   /** The same, if it is known already. */
   suggested(word: string) {
-    return this.corrections.get(word.normalize('NFC'))
+    return this.corrections.get(oneForm(word))
   }
 
   private ask(question: Question) {

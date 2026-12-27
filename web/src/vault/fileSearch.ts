@@ -1,6 +1,5 @@
 import type { Entry } from '../api'
-import { byName } from './noteFolders'
-import { folded } from '../lib/text'
+import { byName, folded } from '../lib/text'
 import { label, splitTitle } from './titles'
 
 /**

@@ -37,3 +37,7 @@ export const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\
 export const oneForm = (text: string) => text.normalize('NFC')
 /** The same for two names that differ only in capital letters or in the form of an accent. */
 export const folded = (text: string) => oneForm(oneForm(text).toLowerCase())
+
+const { compare } = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+/** The order of names in a list: "Trip 9" comes before "Trip 10". */
+export const byName = compare
