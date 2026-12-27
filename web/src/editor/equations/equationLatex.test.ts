@@ -54,12 +54,24 @@ describe('LaTeX of the formula field', () => {
 describe('what the formula field can show', () => {
   const macros = withMacros({})
 
-  it.each(['x^2', '\\frac{\\square}{2}', '\\dots', '\\begin{cases}a & b\\\\ c & d\\end{cases}'])(
-    'takes %s',
-    (latex) => expect(fits(latex, macros)).toBe(true),
-  )
+  it.each([
+    'x^2',
+    '\\frac{\\square}{2}',
+    '\\dots',
+    '\\begin{cases}a & b\\\\ c & d\\end{cases}',
+    '5\\%',
+    '\\boldsymbol{\\beta}x',
+    '\\bm\\beta_{x}',
+  ])('takes %s', (latex) => expect(fits(latex, macros)).toBe(true))
 
-  it.each(['a \\tag{1}', '\\def\\R{x}\\R', '\\foo'])('leaves %s to its LaTeX', (latex) =>
-    expect(fits(latex, macros)).toBe(false),
-  )
+  it.each([
+    'a \\tag{1}',
+    '\\def\\R{x}\\R',
+    '\\foo',
+    'x % the mean',
+    'a\\\\% b',
+    '\\bm{x}',
+    '\\boldsymbol x',
+    '\\boldsymbol{\\hat{y}}',
+  ])('leaves %s to its LaTeX', (latex) => expect(fits(latex, macros)).toBe(false))
 })

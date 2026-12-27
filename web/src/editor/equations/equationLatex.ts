@@ -104,7 +104,13 @@ export const readable = <Shortcut extends string | { value: string }>(
     ),
   )
 
+// The field drops these: definitions, comments, and what makes bold letters italic as well.
+const lost = [
+  /\\(?:g?def|(?:re)?newcommand|let|global)(?![a-zA-Z])/,
+  /(?<!\\)(?:\\\\)*%/,
+  /\\(?:bm|boldsymbol)(?![a-zA-Z])\s*(?:\{(?:\\[a-zA-Z]+(?![a-zA-Z])|\\[^a-zA-Z]|[^a-zA-Z\\}])*)?[a-zA-Z]/,
+]
+
 /** Whether the field can show this LaTeX without losing any of it. */
 export const fits = (source: string, macros: MacroDictionary) =>
-  !/\\(?:g?def|(?:re)?newcommand|let|global)(?![a-zA-Z])/.test(source) &&
-  !validateLatex(source, { macros }).length
+  !lost.some((part) => part.test(source)) && !validateLatex(source, { macros }).length
