@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { Group } from 'unicode-emoji'
 import {
   Apple,
@@ -30,6 +30,9 @@ const groups = {
   symbols: [Hash, 'Symbols'],
   flags: [Flag, 'Flags'],
 } as const
+
+// A click on something here leaves the caret in the search.
+const keepFocus = (event: MouseEvent) => event.preventDefault()
 
 const columns = 8
 const batch = columns * 12
@@ -139,7 +142,7 @@ export function EmojiPicker({
           requestAnimationFrame(() => grid.current?.children[next]?.scrollIntoView({ block: 'nearest' }))
         }}
       />
-      <div className="emoji-groups" role="group" aria-label="Emoji categories">
+      <div className="emoji-groups" role="group" aria-label="Emoji categories" onMouseDown={keepFocus}>
         {(Object.keys(groups) as Group[]).map((category) => {
           const [Glyph, label] = groups[category]
           return (
@@ -158,56 +161,62 @@ export function EmojiPicker({
           )
         })}
       </div>
-      <div
-        ref={grid}
-        className="emoji-choices"
-        id={id}
-        role="listbox"
-        aria-label="Emoji"
-        onScroll={({ currentTarget: el }) => {
-          if (limit < results.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 160)
-            setLimit(limit + batch)
-        }}
-      >
-        {results.slice(0, limit).map(({ item }, index) => (
+      <div className="emoji-list">
+        <div
+          ref={grid}
+          className="emoji-choices"
+          id={id}
+          role="listbox"
+          aria-label="Emoji"
+          onScroll={({ currentTarget: el }) => {
+            if (limit < results.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 160)
+              setLimit(limit + batch)
+          }}
+        >
+          {results.slice(0, limit).map(({ item }, index) => (
+            <button
+              key={item.emoji}
+              id={`${id}-${index}`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={icon === item.emoji}
+              aria-label={item.description}
+              title={index < suggested.length ? `${item.description} · suggested by AI` : item.description}
+              data-current={cursor === index || undefined}
+              data-suggested={index < suggested.length || undefined}
+              onClick={() => select(item.emoji)}
+            >
+              {item.emoji}
+            </button>
+          ))}
+          {!results.length && (
+            <p className="muted" role="status">
+              No matching emoji
+            </p>
+          )}
+        </div>
+        {suggest && query.trim() && !group && (
           <button
-            key={item.emoji}
-            id={`${id}-${index}`}
-            role="option"
-            tabIndex={-1}
-            aria-selected={icon === item.emoji}
-            aria-label={item.description}
-            title={index < suggested.length ? `${item.description} · suggested by AI` : item.description}
-            data-current={cursor === index || undefined}
-            data-suggested={index < suggested.length || undefined}
-            onClick={() => select(item.emoji)}
+            className="emoji-ask"
+            disabled={ai && 'busy' in ai}
+            title={`Ask AI for emoji that fit “${query.trim()}” (${keys('Mod-Enter')})`}
+            onClick={() => void askAI()}
           >
-            {item.emoji}
+            {ai && 'busy' in ai ? (
+              <LoaderCircle size={15} className="animate-spin" />
+            ) : (
+              <Sparkles size={15} />
+            )}
+            {ai && 'busy' in ai
+              ? 'Asking AI…'
+              : suggested.length
+                ? `AI suggestions are shown first`
+                : ai && 'error' in ai && ai.query === query.trim()
+                  ? ai.error
+                  : `Suggest emoji for “${query.trim()}”`}
           </button>
-        ))}
-        {!results.length && (
-          <p className="muted" role="status">
-            No matching emoji
-          </p>
         )}
       </div>
-      {suggest && query.trim() && !group && (
-        <button
-          className="emoji-ask"
-          disabled={ai && 'busy' in ai}
-          title={`Ask AI for emoji that fit “${query.trim()}” (${keys('Mod-Enter')})`}
-          onClick={() => void askAI()}
-        >
-          {ai && 'busy' in ai ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}
-          {ai && 'busy' in ai
-            ? 'Asking AI…'
-            : suggested.length
-              ? `AI suggestions are shown first`
-              : ai && 'error' in ai && ai.query === query.trim()
-                ? ai.error
-                : `Suggest emoji for “${query.trim()}”`}
-        </button>
-      )}
     </>
   )
 }

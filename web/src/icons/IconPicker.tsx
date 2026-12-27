@@ -29,6 +29,19 @@ export interface IconAI {
   subject?: string
 }
 
+// The same parts as in EmojiPicker, so that the popup has its size from the start.
+const LoadingEmoji = () => (
+  <>
+    <input disabled aria-label="Search emoji" placeholder="Search emoji…" />
+    <div className="emoji-groups" />
+    <div className="emoji-list">
+      <p className="muted" role="status">
+        Loading emoji…
+      </p>
+    </div>
+  </>
+)
+
 export function IconPicker({
   icon,
   image,
@@ -81,7 +94,7 @@ export function IconPicker({
             ) : (
               <>
                 <ErrorBoundary>
-                  <Suspense fallback={<p className="muted">Loading emoji…</p>}>
+                  <Suspense fallback={<LoadingEmoji />}>
                     <EmojiPicker icon={icon} select={choose} suggest={ai?.suggest} />
                   </Suspense>
                 </ErrorBoundary>

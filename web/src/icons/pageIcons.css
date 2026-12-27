@@ -25,16 +25,27 @@
   justify-content: space-between;
   color: var(--muted);
 }
+.icon-picker .emoji-groups {
+  min-height: 28px;
+}
 .icon-picker .emoji-groups button {
   padding: 6px 0;
   flex: 1;
+}
+/* The button that asks AI takes its room from the emoji, so the popup keeps its size. */
+.icon-picker .emoji-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 228px;
+  min-height: 76px;
 }
 .icon-picker .emoji-choices {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   align-content: start;
-  height: 228px;
-  min-height: 76px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   overscroll-behavior: contain;
@@ -52,7 +63,7 @@
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
-.icon-picker .emoji-choices p {
+.icon-picker .emoji-list p {
   grid-column: 1 / -1;
   text-align: center;
   margin-block: 20px;
