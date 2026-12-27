@@ -7,6 +7,7 @@ import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
 import { containing, SuggestField } from '../ui/SuggestField'
+import { notify } from '../ui/Toasts'
 import { promptNotes } from '../vault/noteFolders'
 import {
   dates,
@@ -113,7 +114,7 @@ export function ScheduleDialog({
       const more = chosen.some((server) => !task?.servers?.includes(server))
       if (saved && !saved.problem && (on || (running && more))) turnOn(saved)
       // It can have been on before somebody took its schedule out.
-      else if (saved?.on && !task) await tasks.turnOff(saved)
+      else if (saved?.on && !task) await tasks.turnOff(saved).catch((error) => notify(errorMessage(error)))
     } catch (reason) {
       setError(errorMessage(reason))
     } finally {

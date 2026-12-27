@@ -2,6 +2,7 @@
 import { act, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getTaskTools, type Entry, type Task } from '../api'
+import type { EditorHandle } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
 import { notify } from '../ui/Toasts'
@@ -122,6 +123,29 @@ it('shows why a task could not be turned on', async () => {
   const { toggle } = await strip(tasks)
   await toggle()
   expect(notify).toHaveBeenCalledWith('This prompt just changed.')
+})
+
+it('says that a task that got its schedule back stays on', async () => {
+  const saved = task({ on: true })
+  const tasks = tasksOf()
+  tasks.refresh.mockResolvedValue({ tasks: [saved] })
+  tasks.turnOff.mockRejectedValue(new Error('No connection.'))
+  const setEditing = vi.fn()
+  const { press } = await show(
+    <PageSchedule
+      {...{ tasks, setEditing }}
+      id="open"
+      name="Open tasks"
+      vault={{ ...vault, flush: vi.fn(), sync: vi.fn() }}
+      editor={{ current: { getText: () => 'List them.', revise: () => true } as unknown as EditorHandle }}
+      servers={[]}
+      editing
+    />,
+  )
+  await press('Save')
+  expect(tasks.turnOff).toHaveBeenCalledWith(saved)
+  expect(setEditing).toHaveBeenCalledWith(false)
+  expect(notify).toHaveBeenCalledWith('No connection.')
 })
 
 it('asks which tools may change something before it turns a task on', async () => {
