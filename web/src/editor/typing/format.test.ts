@@ -275,8 +275,11 @@ describe('a style over several blocks', () => {
     expect(bold('| ‸a | b‸ |\n| - | - |')).toBe('| a | b |\n| - | - |')
     expect(bold('```\n‸a‸ b\n```')).toBe('```\n**a** b\n```')
   })
-  it('has nothing to mark in a selected line break', () => {
+  it('leaves a selected line break out', () => {
     expect(show(format('- one‸\n‸- two'))).toBe('- one‸\n‸- two')
+    expect(show(format('> ‸one\n> ‸two'))).toBe('> **‸one‸**\n> two')
+    expect(show(format('> one‸\n> two‸'))).toBe('> one\n> **‸two‸**')
+    expect(show(format('> one‸\n> ‸two'))).toBe('> one‸\n> ‸two')
     expect(show(format('- one‸\n‸- two', 'link'))).toBe('- one‸\n‸- two')
   })
 })

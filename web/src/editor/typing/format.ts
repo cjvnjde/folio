@@ -275,11 +275,11 @@ function selectedTexts(state: EditorState, kind: keyof typeof spans = 'code'): S
   const texts: Span[] = []
   const add = (block: SyntaxNode | null, from: number, to: number) => {
     const text = state.sliceDoc(from, to)
-    if (!text.trim()) return
-    const trimmed = {
-      from: from + text.length - text.trimStart().length,
-      to: to - text.length + text.trimEnd().length,
-    }
+    // A selected line break in a quote has the marks of the next line behind it.
+    const start = /^(?:[^\S\n]*\n[\s>]*)?\s*/.exec(text)![0].length
+    const end = /\s*(?:\n[\s>]*)?$/.exec(text)!.index
+    if (start >= end) return
+    const trimmed = { from: from + start, to: from + end }
     texts.push(block ? whole(block, spans[kind][0], trimmed) : trimmed)
   }
   let blocks = 0
