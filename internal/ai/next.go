@@ -170,10 +170,13 @@ func (s *Service) startNext(q RunRequest) bool {
 }
 
 // free fails when a chat has gone on with another message meanwhile. The browser that
-// sent that one lets this one wait for it.
+// sent that one lets this one wait for it. An answer that failed is over: the next message
+// gives it up.
 func (s *Service) free(conversation string) error {
 	runs, err := s.unfinished(context.Background())
-	if err == nil && slices.ContainsFunc(runs, func(r RunInfo) bool { return r.ThreadID == "" && r.ConversationID == conversation }) {
+	if err == nil && slices.ContainsFunc(runs, func(r RunInfo) bool {
+		return r.Error == "" && r.ThreadID == "" && r.ConversationID == conversation
+	}) {
 		err = errMeanwhile
 	}
 	return err

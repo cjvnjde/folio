@@ -106,6 +106,24 @@ func TestAMessageThatWaitsGoesOutWithoutABrowser(t *testing.T) {
 	call(t, mux, "PUT", "/api/ai/runs/first/next", second(), 404)
 }
 
+func TestAMessageWaitsForAnotherChatAfterAFailedAnswer(t *testing.T) {
+	s, _, mux, let, _ := queue(t)
+	call(t, mux, "POST", "/api/ai/runs", firstMessage(), 200)
+	let <- ""
+	if final := followed(t, mux, "first"); final.Error == "" {
+		t.Fatal("it did not fail")
+	}
+	call(t, mux, "POST", "/api/ai/runs", snapshot("other", "one two"), 200)
+	call(t, mux, "PUT", "/api/ai/runs/other/next", second(), 204)
+	let <- "Other answer"
+	let <- "Second answer"
+	followed(t, mux, "other")
+	eventually(t, "it did not go out", func() bool {
+		var n int
+		return s.db.QueryRow(`SELECT count(*) FROM ai_turns WHERE request_id='second'`).Scan(&n) == nil && n == 1
+	})
+}
+
 func TestABrowserSendsItself(t *testing.T) {
 	s, _, mux, let, asked := queue(t)
 	s.takeTimeout = time.Minute
