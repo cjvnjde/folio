@@ -60,6 +60,8 @@ export class EquationEditor {
   private writing = false
   // Empty parts of the formula that have no box.
   private gaps = 0
+  // What the field made of the LaTeX of the note when it opened, and that LaTeX.
+  private opened = { field: '', note: '' }
   // Whether the next edit here belongs to the last change of the note.
   private continues: boolean
 
@@ -214,6 +216,7 @@ export class EquationEditor {
     const sink = sinkOf(field)
     sink?.setAttribute('inputmode', 'text')
     field.setValue(toField(this.source), { mode: 'math', silenceNotifications: true })
+    this.opened = { field: fromField(field.value), note: this.source }
     this.gaps = countGaps(field.value)
     this.set({
       latex: false,
@@ -353,7 +356,12 @@ export class EquationEditor {
 
   private writeField() {
     if (!this.field) return
-    this.write(fromField(this.field.value))
+    const { opened } = this
+    const latex = fromField(this.field.value)
+    // The field writes most formulas in its own way. The note keeps its LaTeX until there is
+    // another formula, and gets it again when that is taken back.
+    if (latex !== opened.field) this.write(latex)
+    else if (this.source !== opened.note) this.write(opened.note)
     this.set({ matrix: this.hasMatrix() })
   }
 
