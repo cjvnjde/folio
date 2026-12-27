@@ -87,7 +87,7 @@ export function uploadAsset(
 
 // Permanently deletes everything in the trash.
 export function emptyTrash() {
-  return json<Ack>('/api/trash', { method: 'DELETE' })
+  return json<Ack>('/api/trash', { method: 'DELETE', signal: limited() })
 }
 
 // Where the browser itself can load an attachment from, as it is now or in an
@@ -125,5 +125,5 @@ export function changeEvents() {
 // Tells an agent how a canvas looks. Fails with status 404 when another browser
 // did that already.
 export function answerAgent(call: string, result: CanvasResult) {
-  return json<Ack>(`/api/canvas/${encodeURIComponent(call)}`, sending('PUT', result))
+  return json<Ack>(`/api/canvas/${encodeURIComponent(call)}`, sending('PUT', result, limited()))
 }

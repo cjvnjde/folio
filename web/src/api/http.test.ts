@@ -1,5 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { fetchAsset, getTree, requestImage, type Entry, type ImageRequest } from '.'
+import {
+  answerAgent,
+  emptyTrash,
+  fetchAsset,
+  getTree,
+  requestImage,
+  revokeSession,
+  signIn,
+  type Entry,
+  type ImageRequest,
+} from '.'
 import { limited, request } from './http'
 
 afterEach(() => vi.restoreAllMocks())
@@ -50,4 +60,21 @@ it('leaves a request that was given up as it is', async () => {
   const stopped = new DOMException('Stopped', 'AbortError')
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(stopped)
   await expect(request('/api/session')).rejects.toBe(stopped)
+})
+
+it('ends a request that hangs, and says so in the same words', async () => {
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(() =>
+    AbortSignal.abort(new DOMException('signal timed out', 'TimeoutError')),
+  )
+  vi.spyOn(globalThis, 'fetch').mockImplementation(
+    (_, init) => new Promise((_, reject) => init?.signal?.aborted && reject(init.signal.reason as Error)),
+  )
+  const asks = [() => signIn('password', true), revokeSession, emptyTrash, () => answerAgent('call', {})]
+  for (const ask of asks) {
+    const error = await ask().catch((error: unknown) => error)
+    expect(error).toMatchObject({
+      name: 'TimeoutError',
+      message: expect.stringContaining('cannot be reached'),
+    })
+  }
 })

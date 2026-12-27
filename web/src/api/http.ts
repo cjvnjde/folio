@@ -20,10 +20,12 @@ export function statusOf(error: unknown) {
 }
 
 // Each browser words a lost connection in its own way, and not for its users.
+const away = 'The server cannot be reached. Try again when you are online.'
 const connected = <T>(answer: Promise<T>) =>
   answer.catch((error: unknown) => {
-    if (error instanceof TypeError)
-      throw new TypeError('The server cannot be reached. Try again when you are online.', { cause: error })
+    if (error instanceof TypeError) throw new TypeError(away, { cause: error })
+    if (error instanceof DOMException && error.name === 'TimeoutError')
+      throw new DOMException(away, 'TimeoutError')
     throw error
   })
 

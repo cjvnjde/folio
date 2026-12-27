@@ -3,7 +3,8 @@ import type { LoginRequest, Session } from './wire/server'
 import type { Ack } from './wire/shared'
 
 export function signIn(password: string, remember: boolean) {
-  return json<Session>('/api/session', sending('POST', { password, remember } satisfies LoginRequest))
+  const body = { password, remember } satisfies LoginRequest
+  return json<Session>('/api/session', sending('POST', body, limited()))
 }
 
 // Fails with status 401 when this browser is not signed in.
@@ -13,5 +14,5 @@ export function getSession(signal?: AbortSignal) {
 
 // Ends the session of this browser.
 export function revokeSession() {
-  return json<Ack>('/api/session', { method: 'DELETE' })
+  return json<Ack>('/api/session', { method: 'DELETE', signal: limited() })
 }
