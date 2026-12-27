@@ -27,7 +27,7 @@ At the start of an item, <kbd>←</kbd> puts the caret in front of its box, bull
 
 ## Add a line between blocks
 
-Click to the right of a block, and the caret stands after it. <kbd>Enter</kbd> adds a line below, also between two blocks that touch. That works for code, callouts, tables, equations, diagrams, pictures and files.
+Click to the right of a block, and the caret stands after it. <kbd>Enter</kbd> adds a line below, also between two blocks that touch. That works for code, callouts, tables, equations, diagrams, pictures and files. When a picture is selected, <kbd>Enter</kbd> goes on below it.
 
 After a list or a quote, press <kbd>Enter</kbd> twice. Under a collapsible block, click the empty line.
 

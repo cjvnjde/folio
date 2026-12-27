@@ -20,11 +20,11 @@ const beside = (marked: string) => {
 
 /** The note after Enter. */
 async function enter(marked: string, after = false) {
-  const { head } = editorState(marked).selection.main
-  const editor = await openEditor(marked.replace('‸', ''))
+  const { from, to } = editorState(marked).selection.main
+  const editor = await openEditor(marked.replaceAll('‸', ''))
   const { view } = editor
   await editor.do(() =>
-    view.dispatch({ selection: { anchor: head }, effects: after ? goAfter.of(head) : [] }),
+    view.dispatch({ selection: { anchor: from, head: to }, effects: after ? goAfter.of(from) : [] }),
   )
   await editor.do(() => runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor'))
   const text = show(view.state)
@@ -60,6 +60,14 @@ describe('Enter after a block', () => {
 
   it('still goes on in the callout from its text', async () => {
     expect(await enter(`${callout}‸\n${code}`)).toBe(`${callout}\n> ‸\n${code}`)
+  })
+
+  it('leaves a selected picture and goes on below it', async () => {
+    expect(await enter(`‸${picture}‸\n${code}`)).toBe(`${picture}\n‸\n${code}`)
+    expect(await enter(`${picture} ‸![b](b.png)‸\ndown`)).toBe(`${picture} ![b](b.png)\n‸\ndown`)
+    expect(await enter(`- ‸${picture}‸\n- b`)).toBe(`- ${picture}\n- ‸\n- b`)
+    expect(await enter(`up ‸${picture}‸ down`)).toBe(`up ${picture}\n‸down`)
+    expect(await enter('a ‸word‸ b')).toBe('a \n‸b')
   })
 })
 
