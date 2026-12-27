@@ -12,6 +12,7 @@ import { onLeave } from '../parts/leaving'
 import { lineMarkers } from '../text/lists'
 import { formatting } from '../text/presentation'
 import { treeTo } from '../text/syntax'
+import './footnoteBox.css'
 
 // The box at the number of a footnote, to write its text in. The note changes when the
 // box closes, in one step.

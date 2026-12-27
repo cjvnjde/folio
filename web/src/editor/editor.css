@@ -666,6 +666,11 @@
   padding-left: 0.2em;
   box-sizing: border-box;
 }
+.folio-editor .folio-number {
+  margin-right: 0.35em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .folio-editor .folio-number.folio-marker {
   margin-right: 0;
   padding-right: 0.4em;

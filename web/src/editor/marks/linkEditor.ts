@@ -15,6 +15,7 @@ import { asPreview, canPreview } from './linkOrPreview'
 import { formatting, workspace, type Link, type Presentation } from '../text/presentation'
 import { render, unmount } from '../parts/reactWidget'
 import type { Span } from '../text/textChanges'
+import './linkTools.css'
 
 type LinkTooltip = Tooltip & { marked?: Span[] }
 const marked = Decoration.mark({ class: 'folio-link-target' })

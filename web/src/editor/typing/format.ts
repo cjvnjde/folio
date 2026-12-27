@@ -24,7 +24,6 @@ import { editLink, linkActions, linkEditor, linkTools } from '../marks/linkEdito
 import { shiftChildren, shiftLines, type Shifts } from './listIndent'
 import { markStart } from './listMark'
 import { keys } from '../../ui/shortcuts'
-import './formatting.css'
 import { drawnHeader, formatting, type InlineSpan } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 import { ownMarkup, singleChange } from '../text/transactions'
