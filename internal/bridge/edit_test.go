@@ -124,4 +124,6 @@ func TestDestructiveToolsNeedSeparateGrants(t *testing.T) {
 	if out := call(t, operator, "list_trash", fields{}, ""); len(out["entries"].([]any)) != 0 {
 		t.Fatal(out)
 	}
+	// Repeating it later would not help either.
+	call(t, editor, "trash", changing(note.Revision, "trash", fields{"id": note.ID}), "not_found")
 }

@@ -68,6 +68,8 @@ func (d *direct) begin(tool string, args []byte, on tools.Target) (*tools.Change
 		return ch, out, err
 	case errors.Is(err, vault.ErrRejected):
 		return nil, nil, failure("idempotency_conflict", "This idempotencyKey belongs to another call. Use a new one.")
+	case errors.Is(err, vault.ErrStale):
+		return nil, nil, failure("not_found", "This call was done before, and what it changed was deleted for good since. Use a new idempotencyKey to do it again.")
 	case !errors.Is(err, vault.ErrNotFound):
 		return nil, nil, err
 	}
