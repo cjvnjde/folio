@@ -182,9 +182,11 @@ function prose(state: EditorState, line: Line) {
 // What tells whether a line is an item, and whether that has any text.
 const opening = ({ text }: Line) => /^[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?\S?/.exec(text)![0].trimEnd()
 
-// Whether a line starts an item or is a rule.
+// Whether a line starts an item or is a rule, or makes a heading of the one above.
 const isMark = (state: EditorState, line: Line) =>
   /^(?:ListMark|HorizontalRule)$/.test(nodeAt(state, line, 1).name)
+const isUnderline = (state: EditorState, line: Line) =>
+  underline.test(line.text.replace(/^[ \t>]*/, '')) && nodeAt(state, line, 1).name === 'HeaderMark'
 // Whether the same characters are only text, or make a heading of the line above.
 const isText = (tree: Tree | null, line: Line) =>
   !!tree && !!enclosing(tree.resolveInner(startOf(line), 1), isTextBlock)
@@ -410,6 +412,8 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
     // above is another one now. A mark that isn't typed is meant as one.
     const isLost = (a: Line | null, b: Line | null, upper: Line, lower: Line) => {
       if (!a && !b) return false
+      // It may have lost only the marks of a quote around the heading.
+      if (isUnderline(state, doc.lineAt(back.mapPos(lower.from, 1)))) return false
       const same = !!b && opening(b) === opening(lower)
       // Most keys only write in a line. This is quicker than parsing.
       const below = same && a?.number === b.number - 1 && next.lines === doc.lines

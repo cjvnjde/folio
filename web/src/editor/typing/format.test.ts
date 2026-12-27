@@ -179,6 +179,21 @@ describe('the block type of a line', () => {
     expect(format('> > a‸', 'bullet')).toBe('> - a‸')
     expect(currentBlock(editorState('> - a‸'))).toBe('bullet')
   })
+  it('is one with the line below an underlined heading', () => {
+    expect(currentBlock(editorState('On‸e\n==='))).toBe('h1')
+    expect(format('On‸e\n===', 'h2')).toBe('## On‸e')
+    expect(format('One\n--‸-', 'text')).toBe('One‸')
+    expect(format('‸One\n---\n\ntwo‸', 'bullet')).toBe('- ‸One\n\n- two‸')
+    expect(format('‸One\n===\n\n# two‸', 'h1')).toBe('‸One\n\ntwo‸')
+    // It has the type already.
+    expect(format('‸One\n===\n\ntwo‸', 'h1')).toBe('‸One\n===\n\n# two‸')
+    expect(format('> On‸e\n> ===', 'h3')).toBe('> ### On‸e')
+    expect(format('On‸e\n===', 'quote')).toBe('> On‸e')
+    // Without what is around it, it is still a heading.
+    expect(format('> On‸e\n> ===', 'quote')).toBe('On‸e\n===')
+    expect(format('- On‸e\n  ===', 'text')).toBe('On‸e\n===')
+  })
+
   it('stays inside a callout, except for text', () => {
     const callout = '> [!NOTE] T\n> one\n> two‸\n> three'
     expect(format(callout, 'bullet')).toBe(callout.replace('two', '- two'))

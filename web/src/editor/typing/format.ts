@@ -102,10 +102,26 @@ function linePrefix(text: string, outermost = false): Prefix {
   return { existing, written, at }
 }
 
-// A selected line, and the block with a syntax of its own that it is a part of.
+// A selected line, with the block with a syntax of its own that it is a part of, or the line of
+// "===" or "---" below that makes a heading of it.
 interface Row {
   line: Line
   block: SyntaxNode | null
+  underline?: Line
+}
+
+const isUnderlined = (name: string) => name.startsWith('SetextHeading')
+
+// The prefix of a selected line, where an underlined heading counts as one with "#".
+function rowPrefix({ line, underline }: Row, outermost = false): Prefix {
+  const prefix = linePrefix(line.text, outermost)
+  const { existing, written, at } = prefix
+  if (!underline || (existing && (outermost || existing !== '>'))) return prefix
+  return {
+    existing: underline.text.trimEnd().endsWith('=') ? '#' : '##',
+    written: '',
+    at: at + written.length,
+  }
 }
 
 const hasOwnLines = (name: string) => isOwnBlock(name) || name === 'Frontmatter' || name === 'HorizontalRule'
@@ -121,7 +137,7 @@ function selectedLines(state: EditorState, quotes = false) {
   const { from, to } = below === null ? main : { from: below, to: below }
   const first = doc.lineAt(from),
     last = doc.lineAt(Math.max(from, to - 1))
-  const tree = treeTo(state, last.to)
+  const tree = treeTo(state, doc.line(Math.min(last.number + 1, doc.lines)).to)
   const quotable = ({ name, from, to }: SyntaxNode) =>
     quotes && name !== 'Frontmatter' && !sectionTags(state).has(from) && first.from <= from && to <= last.to
   // The note can end with them.
@@ -130,7 +146,17 @@ function selectedLines(state: EditorState, quotes = false) {
   for (let { number } = first; number <= last.number; number++) {
     const line = doc.line(number)
     const end = line.from + line.text.trimEnd().length
-    const block = enclosing(tree.resolveInner(end, -1), hasOwnLines)
+    const node = tree.resolveInner(end, -1)
+    // All of an underlined heading changes at once.
+    const heading = enclosing(node, isUnderlined)
+    if (heading) {
+      const underline = doc.lineAt(heading.to)
+      for (let n = doc.lineAt(heading.from).number; n < underline.number; n++)
+        all.push({ line: doc.line(n), block: null, underline })
+      ;({ number } = underline)
+      continue
+    }
+    const block = enclosing(node, hasOwnLines)
     if (!block || ends(block)) all.push({ line, block: null })
     else if (quotable(block)) all.push({ line, block })
   }
@@ -146,8 +172,8 @@ const kinds = Object.entries(blocks) as [TextBlock, string][]
 // a type the text menu doesn't offer, such as a fourth level heading.
 export function currentBlock(state: EditorState): TextBlock | null {
   let found: TextBlock | null = null
-  for (const { line } of selectedLines(state).text) {
-    const { existing } = linePrefix(line.text)
+  for (const row of selectedLines(state).text) {
+    const { existing } = rowPrefix(row)
     const kind = kinds.find(([kind, marker]) => existing === kind || existing === marker.trimEnd())?.[0]
     if (!kind || (found && kind !== found)) return null
     found = kind
@@ -182,8 +208,9 @@ function blockFormat(state: EditorState, kind: TextBlock): TransactionSpec {
     if ((all.length === 1 ? state.facet(formatting) : inside) && calloutTitleAt(state, line.to)) continue
     let { existing, written, at } = block
       ? ownPrefix(state, line.text, block)
-      : linePrefix(line.text, kind === 'quote')
-    if (own.has(row) && existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
+      : rowPrefix(row, kind === 'quote')
+    const same = existing === kind || existing === blocks[kind].trimEnd()
+    if (own.has(row) && !same) toggle = false
     const callout = existing === '>' && calloutAt(state, line.to)
     if (callout && inside) {
       at += written.length
@@ -193,14 +220,21 @@ function blockFormat(state: EditorState, kind: TextBlock): TransactionSpec {
     counts[at] = (counts[at] ?? 0) + 1
     const isQuote = kind === 'quote' && existing === '>'
     const insert = isQuote ? written : kind === 'number' ? `${counts[at]}. ` : blocks[kind]
-    edits.push({ line, at, written, insert, joins: !callout })
+    // The mark of an underlined heading is the line below it.
+    const replaced = existing.startsWith('#') && !written
+    const underline = replaced || (!isQuote && /^[#>]/.test(blocks[kind])) ? row.underline : undefined
+    edits.push({ line, at, written, insert, joins: !callout, underline, same })
+    if (isQuote && row.underline?.number === line.number + 1) {
+      const { at, written } = linePrefix(row.underline.text, true)
+      edits.push({ line: row.underline, at, written, insert: written, joins: false, same })
+    }
   }
   if (toggle) for (const edit of edits) edit.insert = ''
   const changed = new Set(edits.map(({ line }) => line.number))
   const shifts: Shifts = new Map()
   const changes: { from: number; to?: number; insert: string }[] = []
-  for (const { line, at, written, insert, joins } of edits) {
-    if (written === insert) continue
+  for (const { line, at, written, insert, joins, underline, same } of edits) {
+    if (underline ? same && !toggle : written === insert) continue
     const from = line.from + at
     shiftChildren(state, from, insert, shifts)
     const prefix = line.text.slice(0, at)
@@ -211,7 +245,8 @@ function blockFormat(state: EditorState, kind: TextBlock): TransactionSpec {
     if (above && absorbs(state, above) && !calloutTitleAt(state, above.to))
       changes.push({ from: line.from, insert: gap })
     changes.push({ from, to: from + written.length, insert })
-    const below = beside(line.number + 1)
+    if (underline?.number === line.number + 1) changes.push({ from: line.to, to: underline.to, insert: '' })
+    const below = beside((underline ?? line).number + 1)
     if (below?.text.startsWith(prefix) && weak.test(below.text.slice(at)))
       changes.push({ from: below.from, insert: gap })
   }
