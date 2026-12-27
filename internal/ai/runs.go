@@ -239,9 +239,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 		}
 		s.takeNext(r, job.ID)
 	}
-	if context.Cause(ctx) != errStopped {
-		s.tell(context.Background(), r, number, s.answerNotice(job, final))
-	}
+	s.tell(ctx, r, number, s.answerNotice(job, final))
 }
 
 // stopWithout stops a run when its note is deleted for good. Nobody could see it any more,
@@ -487,8 +485,8 @@ func (s *Service) stop(w http.ResponseWriter, req *http.Request) {
 	s.mu.Lock()
 	r := s.runs[id]
 	running := r != nil && !r.done
-	if running {
-		r.cancel(errStopped)
+	if r != nil {
+		r.cancel(errStopped) // Also after its end, when a notice would come.
 	}
 	s.mu.Unlock()
 	if !running {

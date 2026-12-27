@@ -84,6 +84,13 @@ func TestTheOwnerHearsNothingThatTheySee(t *testing.T) {
 			long(t, s, "first")
 			call(t, mux, "DELETE", "/api/ai/runs/first", nil, 204)
 		},
+		"they stopped it just after its end": func(s *Service, mux http.Handler, let chan string) {
+			s.seenTimeout = 50 * time.Millisecond
+			long(t, s, "first")
+			let <- "Answer"
+			followed(t, mux, "first")
+			call(t, mux, "DELETE", "/api/ai/runs/first", nil, 204)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, mux, let, asked := queue(t)
