@@ -154,7 +154,8 @@ export function propertyPatches(text: string, fields: Field[]): Patch[] {
   for (const f of fields) {
     const name = f.name.trim()
     if (!name && !f.value) continue
-    if (!name || /[\r\n:]/.test(name) || used.has(name))
+    // A name that another app gave can have a colon, such as "dc:creator".
+    if (!name || (/[\r\n:]/.test(name) && !keys.has(name)) || used.has(name))
       throw new Error('Choose a unique property name without a colon.')
     used.add(name)
     const stored = f.was ?? name

@@ -73,6 +73,17 @@ it('renames a property in place and lets another field take the freed name', () 
   expect(() => apply(input, [{ ...stored[0], name: 'tags' }, stored[1], stored[2]])).toThrow()
 })
 
+it('keeps names with a colon that are there, but takes no new ones', () => {
+  const input = '---\ndc:creator: Anna\n"a:b": 1\nstatus: idea\n---\n'
+  const stored = properties(input).fields
+  const status = { name: 'status', type: 'Text', value: 'done' } as const
+  expect(apply(input, [stored[0], stored[1], status])).toBe(input.replace('idea', '"done"'))
+  expect(() => apply(input, [...stored, { ...status, name: 'c:d' }])).toThrow('without a colon')
+  expect(() => apply(input, [stored[0], stored[1], { ...status, name: 'c:d', was: 'status' }])).toThrow(
+    'without a colon',
+  )
+})
+
 it('keeps numbers as they are written', () => {
   const input = '---\nversion: 1.10\nid: 12345678901234567890\nlimit: 0x1F\n---\n'
   const { fields } = properties(input)
