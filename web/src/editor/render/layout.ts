@@ -12,6 +12,7 @@ import {
   type Size,
 } from '../parts/resize'
 import { tableSessions } from '../tables/tableSession'
+import { stopsFor } from './stops'
 import type { Span } from '../text/textChanges'
 
 /** A block and its new size, or nothing for its own one. */
@@ -82,6 +83,22 @@ export function layouts(sizes: PreviewSizes) {
       if (docChanged || transactions.some((tr) => resizes(tr).length)) sizes.refresh()
     }),
   ]
+}
+
+/** Where a drag of a block holds: at parts of the width of the text, and at the widths of other pictures. */
+export function widthStops(view: EditorView, frame: HTMLElement, { from, to }: Span) {
+  const { contentDOM, state } = view
+  const others = [...contentDOM.querySelectorAll('.fr-frame:not(:has(.fr-strip, .fr-note)) .fr-picture')]
+  // Of pictures that are out of sight, only a width that was chosen is known.
+  const chosen = sizesFor.get(view)?.within({ from: 0, to: state.doc.length }) ?? []
+  return stopsFor(contentDOM.clientWidth, [
+    ...others.filter((one) => !frame.contains(one)).map((one) => one.getBoundingClientRect().width),
+    ...chosen
+      .filter(
+        (one) => one.kind === 'embed' && !one.fullWidth && one.width && (one.to <= from || one.from >= to),
+      )
+      .map(({ width }) => width),
+  ])
 }
 
 /**

@@ -1,6 +1,7 @@
 import { isPicture } from '../media/gallery'
 import { pointerDrag } from '../parts/pointerDrag'
 import { maximum, sameSize, type Size } from '../parts/resize'
+import { beginHold, goOn } from './stops'
 import './resizable.css'
 
 /** The size of a box after a drag of one of its edges or corners. */
@@ -81,11 +82,21 @@ interface Way {
   edges: string[]
   /** Shows the block in a size, or in its own. */
   apply: (size?: Size) => void
-  /** Measures the block at the start of a drag. The result shows the size after one this far. */
-  start: () => (edge: string, dx: number, dy: number) => Size
+  /**
+   * Measures the block at the start of a drag. The result shows the size after one this far. With
+   * the time of each step, it can hold on the way.
+   */
+  start: (time?: number) => (edge: string, dx: number, dy: number, time?: number) => Size
 }
 
-function whole(frame: HTMLElement, handles: HTMLElement, shaped: boolean, centered: boolean): Way {
+const HELD = 'fr-held'
+
+function whole(
+  frame: HTMLElement,
+  handles: HTMLElement,
+  { kind, shaped = false, stops }: Pick<Options, 'kind' | 'shaped' | 'stops'>,
+): Way {
+  const centered = kind === 'asset'
   frame.append(handles)
   function show(width: string, height: number) {
     frame.classList.toggle('fr-sized', !!width || !!height)
@@ -108,11 +119,18 @@ function whole(frame: HTMLElement, handles: HTMLElement, shaped: boolean, center
   return {
     edges: Object.keys(edges),
     apply,
-    start() {
+    start(begun = 0) {
       const box = ((shaped && shapeOf(frame)) || frame).getBoundingClientRect()
-      return (edge, dx, dy) => {
+      const widths = stops?.()
+      let hold = beginHold(box.width, begun)
+      return (edge, dx, dy, time) => {
         // In the middle of a page it grows to both sides.
         const size = dragSize(box, edge, centered ? 2 * dx : dx, dy, shaped)
+        if (widths && time !== undefined) {
+          hold = goOn(hold, size.width, time, widths)
+          size.width = hold.size
+          frame.classList.toggle(HELD, hold.stop !== undefined)
+        }
         if (shaped) size.height = 0
         apply(size)
         return size
@@ -227,12 +245,15 @@ interface Options {
   /** See `hasShape`. */
   shaped?: boolean
   size?: Size
+  /** The widths where a drag holds for a moment. */
+  stops?: () => number[]
   /** Keeps a size, or nothing for its own one. `held` tells that a key was not let go since the last one. */
   save: (size?: Size, held?: boolean) => void
 }
 
 /** Lets a block be dragged to another size. Gives a way to show one that comes from elsewhere. */
-export function resizable(frame: HTMLElement, { kind, shaped = false, size: initial, save }: Options) {
+export function resizable(frame: HTMLElement, options: Options) {
+  const { kind, shaped, size: initial, save } = options
   const handles = document.createElement('span')
   handles.className = 'fr-handles'
   // A row has one set of them, at the picture under the mouse. The page of a file has its
@@ -252,7 +273,7 @@ export function resizable(frame: HTMLElement, { kind, shaped = false, size: init
       ? row(frame, handles)
       : kind === 'view'
         ? board(frame, handles)
-        : whole(frame, handles, shaped, kind === 'asset')
+        : whole(frame, handles, options)
   const { apply, start } = way
   let saved = initial
   if (initial) apply(initial)
@@ -314,15 +335,15 @@ export function resizable(frame: HTMLElement, { kind, shaped = false, size: init
     const handle = (event.target as Element).closest('button')
     if (!handle || !event.isPrimary || event.button !== 0) return
     event.preventDefault()
-    const drag = start()
+    const drag = start(event.timeStamp)
     let size: Size | undefined
     frame.classList.add('fr-resizing')
     pointerDrag(handle, event, {
-      move(dx, dy) {
-        if (size || Math.abs(dx) + Math.abs(dy) >= 3) size = drag(handle.value, dx, dy)
+      move(dx, dy, { timeStamp }) {
+        if (size || Math.abs(dx) + Math.abs(dy) >= 3) size = drag(handle.value, dx, dy, timeStamp)
       },
       end(complete) {
-        frame.classList.remove('fr-resizing')
+        frame.classList.remove('fr-resizing', HELD)
         if (!complete) apply(saved)
         else if (size) commit(size)
       },

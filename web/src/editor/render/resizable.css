@@ -171,6 +171,19 @@
   opacity: 1;
   pointer-events: auto;
 }
+/* A drag holds at a width that other pictures have as well. */
+.fr-frame > .fr-handles::after {
+  content: '';
+  position: absolute;
+  inset: -28px 0 -28px auto;
+  width: 1px;
+  background: linear-gradient(transparent, var(--accent) 28px calc(100% - 28px), transparent);
+  opacity: 0;
+  transition: opacity var(--quick) var(--ease);
+}
+.fr-held > .fr-handles::after {
+  opacity: 1;
+}
 /* A formula fills its height, so the lines above and below it would cover it. */
 .fr-math > .fr-frame:not(.fr-sized) :is(.fr-n, .fr-s) {
   display: none;

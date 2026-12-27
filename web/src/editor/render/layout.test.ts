@@ -3,7 +3,7 @@ import { redo, undo, undoDepth } from '@codemirror/commands'
 import type { Transaction } from '@codemirror/state'
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { blockMenus } from './blockMenu'
-import { dimensions } from './layout'
+import { commitLayout, dimensions, widthStops } from './layout'
 import { openNote } from '../testing/testNote'
 
 describe('visual proposals', () => {
@@ -217,4 +217,25 @@ it('goes along with a picture that is dragged elsewhere, and back with undo', as
   redo(view)
   expect(view.state.doc.toString()).toBe(moved)
   expect([shows(0), shows(1)]).toEqual(['', size])
+})
+
+it('holds a drag at the widths of the other pictures in the note, not at its own', async () => {
+  const text = ['![[a.png]]', '![[b.png]]', '```mermaid\npie\n```', '![[c.png]]'].join('\n\n')
+  const { view } = await openNote(text)
+  Object.defineProperty(view.contentDOM, 'clientWidth', { value: 800 })
+  const at = (source: string) => ({ from: text.indexOf(source), to: text.indexOf(source) + source.length })
+  const size = (source: string, kind: string, width: number) => ({
+    ...at(source),
+    kind,
+    size: { width, height: 0 },
+  })
+  commitLayout(view, [
+    size('![[a.png]]', 'embed', 333),
+    size('![[b.png]]', 'embed', 444),
+    size('```mermaid\npie\n```', 'mermaid', 555),
+  ])
+  const shares = [200, 267, 400, 533, 600, 800]
+  const [a, , , c] = view.contentDOM.querySelectorAll<HTMLElement>('.fr-frame')
+  expect(widthStops(view, a, at('![[a.png]]'))).toEqual([...shares, 444])
+  expect(widthStops(view, c, at('![[c.png]]'))).toEqual([...shares, 333, 444])
 })

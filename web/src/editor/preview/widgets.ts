@@ -5,7 +5,7 @@ import { settle, type BlockElement } from '../render/blockElement'
 import { deleteBlock, drawOn, offerMenu, showLink } from '../render/blockMenu'
 import { passage } from '../text/buffer'
 import { isPicture, type Picture } from '../media/gallery'
-import { commitLayout } from '../render/layout'
+import { commitLayout, widthStops } from '../render/layout'
 import { liveData } from '../charts/liveData'
 import { editView, keepSettings, takeKeys } from '../render/openView'
 import { Lookups } from '../render/lookups'
@@ -333,6 +333,7 @@ export class Rendered extends WidgetType {
         kind,
         shaped: hasShape(this),
         size: saved({ from: this.from, to: this.from + this.length }),
+        stops: () => widthStops(view, frame, span()),
         save(size, held) {
           const changed = commitLayout(view, [{ ...span(), kind, size }], held)
           if (changed && !frame.querySelector('.fr-grip:focus')) takeKeys(view)

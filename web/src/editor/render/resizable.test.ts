@@ -85,10 +85,13 @@ it('stops a row of pictures when one of them is as wide as the page', () => {
 })
 
 /** A block with one picture, or another element that gives it its shape. */
-function block(kind: string, { size, shaped = true }: { size?: Size; shaped?: boolean } = {}) {
+function block(
+  kind: string,
+  { size, shaped = true, stops }: { size?: Size; shaped?: boolean; stops?: () => number[] } = {},
+) {
   const frame = onPage('<span class="fr-body"><span class="fr-picture"></span></span>')
   const save = vi.fn()
-  resizable(frame, { kind, shaped, size, save: (size) => save(size) })
+  resizable(frame, { kind, shaped, size, stops, save: (size) => save(size) })
   /** The picture arrives, with 2 to 1 as its shape. */
   const load = () => {
     const image = document.createElement('img')
@@ -112,6 +115,28 @@ describe('a picture', () => {
     reset(frame)
     expect(save).toHaveBeenLastCalledWith(undefined)
     expect(shows()).toEqual(['', ''])
+  })
+
+  it('holds at a stop with a line at its edge, and keeps that width', () => {
+    const { frame, save, load, shows } = block('embed', { stops: () => [500] })
+    load()
+    const handle = frame.querySelector('.fr-e')!
+    const send = (type: string, clientX: number, time = 16 * clientX) => {
+      const event = new PointerEvent(type, { clientX, pointerId: 1, isPrimary: true, bubbles: true })
+      Object.defineProperty(event, 'timeStamp', { value: time })
+      handle.dispatchEvent(event)
+    }
+    const held = () => frame.classList.contains('fr-held')
+    send('pointerdown', 0)
+    for (let x = 1; x < 100; x++) send('pointermove', x)
+    expect([shows()[0], held()]).toEqual(['499px', false])
+    for (let x = 100; x < 107; x++) send('pointermove', x)
+    expect([shows()[0], held()]).toEqual(['500px', true])
+    send('pointerup', 106)
+    expect(save).toHaveBeenLastCalledWith({ width: 500, height: 0 })
+    expect(held()).toBe(false)
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    expect(save).toHaveBeenLastCalledWith({ width: 508, height: 0 })
   })
 
   it('leaves out a height that an older version saved beside the width', () => {
