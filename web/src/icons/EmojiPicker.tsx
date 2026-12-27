@@ -81,7 +81,7 @@ export function EmojiPicker({
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<Category>()
   const [limit, setLimit] = useState(batch)
-  const [cursor, setCursor] = useState(0)
+  const [chosen, setCursor] = useState(0)
   const [ai, setAI] = useState<Suggestions>()
   const asking = useRef<AbortController>(null)
   useEffect(() => () => asking.current?.abort(), [])
@@ -101,9 +101,14 @@ export function EmojiPicker({
     return [...suggested, ...found.filter((choice) => !shown.has(choice))]
   }, [group, query, suggested])
   const count = shownOwn.length + results.length
+  // An icon of the owner can be deleted meanwhile, also the last one.
+  const cursor = Math.min(chosen, Math.max(0, count - 1))
   const busy = painting && !painting.error
   // What the line below the icons would paint. It also shows what became of the last one.
   const description = group ? '' : query.trim() || (painting?.description ?? '')
+
+  // The owner can look for something else before AI is done. The cursor stays there then.
+  const stillSearches = (text: string) => searchInput.current?.value.trim() === text
 
   async function askAI() {
     const text = query.trim()
@@ -117,6 +122,7 @@ export function EmojiPicker({
       setAI(
         list.length ? { query: text, list } : { query: text, error: 'No emoji suggested. Try other words.' },
       )
+      if (!stillSearches(text)) return
       // Past the owner's icons, where the first suggestion is.
       setCursor(searchOwnIcons(text, icons).length)
       grid.current?.scrollTo({ top: 0 })
@@ -131,7 +137,7 @@ export function EmojiPicker({
     if (!paint || !description || busy) return
     grid.current?.scrollTo({ top: 0 })
     await paint(description)
-    setCursor(0)
+    if (stillSearches(query.trim())) setCursor(0)
   }
   // On a touchscreen nothing hovers, so an icon is held for its pencil.
   const hold = useHold((target) => {

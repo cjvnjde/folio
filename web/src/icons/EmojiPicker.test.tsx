@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { act, type ComponentProps } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { Entry } from '../api'
+import { suggestEmoji, type Entry } from '../api'
 import { render, type } from '../ui/testing'
 import { EmojiPicker } from './EmojiPicker'
 import type { OwnIcon } from './ownIcons'
+
+vi.mock('../api', async (original) => ({ ...(await original<object>()), suggestEmoji: vi.fn() }))
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -79,6 +81,18 @@ it('shows the icons of the owner above the emoji', async () => {
   expect(host.querySelectorAll('[role="option"]').length).toBeGreaterThan(50)
 })
 
+it('chooses another icon with Enter after the one at the cursor was deleted', async () => {
+  const plane = own('A paper plane'),
+    cat = own('My cat')
+  const { host, select, button, press, update } = await open({ own: [plane, cat] })
+  await act(async () => button('Your icons')!.click())
+  await press('ArrowRight')
+  update({ own: [plane] })
+  expect(host.querySelector('[data-current]')?.ariaLabel).toBe('A paper plane')
+  await press('Enter')
+  expect(select).toHaveBeenLastCalledWith(plane.entry)
+})
+
 it('shows only the first icons of many, and all of them on request', async () => {
   const many = Array.from({ length: 40 }, (_, i) => own(`Icon ${i}`))
   const { host, headings } = await open({ own: many })
@@ -86,6 +100,29 @@ it('shows only the first icons of many, and all of them on request', async () =>
   expect(host.querySelectorAll('.own-icon')).toHaveLength(24)
   await act(async () => host.querySelector<HTMLElement>('h3 button')!.click())
   expect(host.querySelectorAll('.own-icon')).toHaveLength(40)
+})
+
+it('leaves the cursor where it is when suggestions for another search arrive', async () => {
+  let answer!: (emoji: string[]) => void
+  vi.mocked(suggestEmoji).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const { host, field, line, press } = await open({ suggest: true })
+  const current = () => host.querySelector('[data-current]')!.ariaLabel
+  type(field, 'party')
+  await act(async () => line('Suggest emoji')!.click())
+  type(field, 'animal')
+  await press('ArrowDown')
+  const chosen = current()
+  await act(async () => answer(['🎈']))
+  expect(current()).toBe(chosen)
+
+  // The ones for this search are shown first.
+  type(field, 'party')
+  await press('ArrowDown')
+  expect(line('AI suggestions are shown first')).toBeDefined()
+  type(field, 'animal')
+  await act(async () => line('Suggest emoji')!.click())
+  await act(async () => answer(['🎈']))
+  expect(current()).toBe('balloon')
 })
 
 it('paints what the search says, and tells what became of it', async () => {
