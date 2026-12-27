@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { MessageSquarePlus, MessageSquareText, Search } from 'lucide-react'
 import type { Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
+import { forInputMethod } from '../ui/inputMethod'
 import { PanelHeader } from '../ui/PanelHeader'
 import { ThreadCard } from './ThreadCard'
 import type { NoteSurface } from './types'
@@ -110,7 +111,7 @@ export function Threads({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+                if (event.key === 'Escape' && !forInputMethod(event)) {
                   event.preventDefault()
                   flushSync(toggleSearch)
                   searchButton.current?.focus()
@@ -124,7 +125,7 @@ export function Threads({
         ref={host}
         className={`ai-threads${floating ? ' ai-margin' : ''}`}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+          if (event.key === 'Escape' && !event.defaultPrevented && !forInputMethod(event)) {
             event.preventDefault()
             close()
           }

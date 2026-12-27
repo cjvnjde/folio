@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import type { EditorView } from '@codemirror/view'
+import { forInputMethod } from '../../ui/inputMethod'
 import { Send } from '../../ui/Send'
 import { TextInput } from '../../ui/TextInput'
 import type { EditorProps } from '../types'
@@ -178,7 +179,7 @@ export function ImageSlot({
         event.stopPropagation()
         // Holding the key to clear the field stops there, before it reaches the note.
         const empty = asking && event.key === 'Backspace' && !event.repeat && !words
-        if ((event.key !== 'Escape' && !empty) || event.nativeEvent.isComposing) return
+        if ((event.key !== 'Escape' && !empty) || forInputMethod(event)) return
         event.preventDefault()
         if (asking && pending) pending.controller.abort()
         else if (asking) leave()

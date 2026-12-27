@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent } from 'react'
 import { commandsFor, type CommandId } from '../ui/commands'
+import { forInputMethod } from '../ui/inputMethod'
 import { onMac } from '../ui/shortcuts'
 
 type Shortcut = 'search' | 'create' | 'rename' | 'find' | 'save' | 'source' | 'sidebar' | 'chat' | 'comment'
@@ -18,7 +19,7 @@ export function useShortcuts({
   covered: () => boolean
 }) {
   const press = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing) return
+    if (event.defaultPrevented || forInputMethod(event)) return
     if (document.querySelector('dialog[open]')) return
     const target = event.target as HTMLElement
     if (event.key === 'Escape') {

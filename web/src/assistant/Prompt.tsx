@@ -22,6 +22,7 @@ import { useOpenFile } from '../editor/parts/fullView'
 import { errorMessage } from '../lib/errors'
 import type { Quoted, SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
+import { forInputMethod } from '../ui/inputMethod'
 import { Send } from '../ui/Send'
 import { useStableCallback } from '../ui/useStableCallback'
 import { uploadEach } from '../vault/attachments'
@@ -408,8 +409,7 @@ export function Prompt({
   }
   function keys(event: KeyboardEvent) {
     const filter = event.target instanceof HTMLInputElement && event.target.type === 'search'
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || (!filter && event.target !== input.current))
-      return
+    if (forInputMethod(event) || (!filter && event.target !== input.current)) return
     if (filter && event.key === 'Enter' && event.shiftKey) return
     const handled = () => {
       event.preventDefault()

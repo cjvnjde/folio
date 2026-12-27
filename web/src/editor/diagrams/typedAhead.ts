@@ -1,4 +1,5 @@
 import type { EditorView } from '@codemirror/view'
+import { forInputMethod } from '../../ui/inputMethod'
 
 /** How the typing of a text ends. */
 export interface End {
@@ -40,7 +41,7 @@ export class TypedAhead {
     field.ariaLabel = 'Text'
     field.addEventListener('keydown', (event) => {
       event.stopPropagation()
-      const end = event.isComposing ? undefined : endOf(event)
+      const end = forInputMethod(event) ? undefined : endOf(event)
       if (!end) return
       event.preventDefault()
       this.ended.push({ text: field.value, end })

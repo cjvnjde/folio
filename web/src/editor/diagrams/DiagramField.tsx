@@ -1,4 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { forInputMethod } from '../../ui/inputMethod'
 import { endOf, type End, type Typed } from './typedAhead'
 
 /** The field for a text of an open diagram, in its place there. */
@@ -76,7 +77,7 @@ export function DiagramField({
       onContextMenu={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation()
-        const how = event.nativeEvent.isComposing ? undefined : endOf(event)
+        const how = forInputMethod(event) ? undefined : endOf(event)
         if (!how) return
         end(how)
         event.preventDefault()

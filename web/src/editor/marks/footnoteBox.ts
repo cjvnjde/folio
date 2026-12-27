@@ -4,6 +4,7 @@ import { Decoration, EditorView, showTooltip, type Tooltip } from '@codemirror/v
 import type { SyntaxNode } from '@lezer/common'
 import { followsMarker, startsText, type FootnoteMarker } from '../../markdown/footnotes'
 import { isOwnBlock, isRaw } from '../../markdown/nodes'
+import { forInputMethod } from '../../ui/inputMethod'
 import { hiddenAt, pastPrefix } from '../typing/edges'
 import { leaveEquation } from '../equations/equation'
 import { addFootnote, changeFootnote, newLabel, readFootnote, type Place } from './footnotes'
@@ -86,7 +87,7 @@ function openBox(view: EditorView, at: Box['at'], isNew: boolean) {
       if (back) view.focus()
     }
     input.onkeydown = (event) => {
-      if (event.isComposing) return
+      if (forInputMethod(event)) return
       const saves = event.key === 'Enter' && !event.shiftKey
       if (!saves && event.key !== 'Escape') return
       event.preventDefault()

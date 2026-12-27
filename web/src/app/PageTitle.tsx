@@ -9,6 +9,7 @@ import { dirname, iconPath, join } from '../vault/paths'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
 import { commandsFor } from '../ui/commands'
+import { forInputMethod } from '../ui/inputMethod'
 import { takeFocus } from '../ui/takeFocus'
 import { label, pageTitle, splitTitle } from '../vault/titles'
 import { nameProblems } from '../vault/validation'
@@ -194,7 +195,7 @@ export default function PageTitle({
           }
         }}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
+          if (forInputMethod(e)) return
           if (e.key === 'Escape') {
             cancel.current = true
             setDraft(start.current)

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, 
 import { MessageCircle } from 'lucide-react'
 import type { ChatMessage } from '../api'
 import type { Quoted } from '../markdown/passages'
+import { forInputMethod } from '../ui/inputMethod'
 import { animateHeight } from './animateHeight'
 import { ChatHeader } from './ChatHeader'
 import { NotEdited } from './Edits'
@@ -195,7 +196,7 @@ export function Composer(props: Props) {
         else leave()
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing && !menu) {
+        if (event.key === 'Escape' && !event.defaultPrevented && !forInputMethod(event) && !menu) {
           event.preventDefault()
           if (document.activeElement?.matches('button.ai-mention'))
             input.current?.focus({ preventScroll: true })

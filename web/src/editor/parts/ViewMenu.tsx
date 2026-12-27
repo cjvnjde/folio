@@ -4,6 +4,7 @@ import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Check } from 'lucide-react'
 import { BackCloses } from '../../ui/BackCloses'
+import { forInputMethod } from '../../ui/inputMethod'
 import type { FilterValue } from '../views/viewSettings'
 
 // The parts that the menus of a dynamic view, of its toolbar and of that of a chart are made of.
@@ -119,7 +120,7 @@ export function Items<T extends FilterValue>({
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing || !query || !first) return
+            if (event.key !== 'Enter' || forInputMethod(event) || !query || !first) return
             // The next page would get the key as well.
             event.preventDefault()
             onPick(first.value)

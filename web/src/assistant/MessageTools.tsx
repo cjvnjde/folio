@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Check, ChevronLeft, ChevronRight, Copy, Pencil, RotateCw } from 'lucide-react'
 import type { ChatMessage } from '../api'
 import { copyText } from '../ui/clipboard'
+import { forInputMethod } from '../ui/inputMethod'
 import { TextInput } from '../ui/TextInput'
 import { useDone } from '../ui/useDone'
 import { SavePrompt } from './SavePrompt'
@@ -112,7 +113,7 @@ export function EditMessage({ message, actions }: { message: ChatMessage; action
     <div
       className="ai-editing"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        if (event.key !== 'Escape' || forInputMethod(event)) return
         event.preventDefault()
         edit()
       }}

@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NumberField } from '@base-ui/react/number-field'
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Eye, EyeOff, Folder, Plus, X } from 'lucide-react'
+import { forInputMethod } from '../../ui/inputMethod'
 import { keyboardClosed } from '../../ui/typing'
 import { oneForm } from '../../lib/text'
 import { datesOf } from './calendar'
@@ -194,7 +195,7 @@ export function GroupMenu({ settings, notes, change }: MenuProps) {
               onKeyDown={(event) => {
                 const { currentTarget: field, key } = event
                 const value = field.value.trim()
-                if (key !== 'Enter' || event.nativeEvent.isComposing || !value) return
+                if (key !== 'Enter' || forInputMethod(event) || !value) return
                 event.preventDefault()
                 field.value = ''
                 if (values.includes(value)) return

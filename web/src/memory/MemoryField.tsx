@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
+import { forInputMethod } from '../ui/inputMethod'
 import { useTouch } from '../ui/typing'
 
 /** The most characters of a line and of its details. The server refuses more. */
@@ -35,7 +36,7 @@ export function MemoryInputs({
   // A touch keyboard has no Shift+Enter. Its Enter starts a line in the details.
   const touch = useTouch()
   function enter(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+    if (event.key !== 'Enter' || forInputMethod(event)) return
     const first = event.currentTarget instanceof HTMLInputElement
     if (event.shiftKey) {
       if (!first) return
@@ -116,7 +117,7 @@ export function MemoryField({
         if (!inside) void done()
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        if (event.key !== 'Escape' || forInputMethod(event)) return
         event.preventDefault()
         event.stopPropagation()
         leave()

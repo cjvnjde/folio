@@ -79,6 +79,13 @@ export default defineConfig({
     'eslint/no-control-regex': 'off',
     // "[" needs no escape in a character class, but it reads better with one.
     'eslint/no-useless-escape': 'off',
+    'eslint/no-restricted-properties': [
+      'error',
+      {
+        property: 'isComposing',
+        message: 'Use forInputMethod() from ui/inputMethod.ts, which also knows Safari.',
+      },
+    ],
     'eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', ignoreRestSiblings: true }],
     'eslint/preserve-caught-error': 'error',
     'import/no-cycle': ['error', { ignoreTypes: true }],

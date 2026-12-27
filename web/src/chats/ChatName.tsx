@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { forInputMethod } from '../ui/inputMethod'
 import { longestTitle } from './title'
 
 /**
@@ -40,7 +41,7 @@ export function ChatName({
       onFocus={(event) => event.currentTarget.select()}
       onBlur={(event) => void done(event.currentTarget)}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing || !['Enter', 'Escape'].includes(event.key)) return
+        if (forInputMethod(event) || !['Enter', 'Escape'].includes(event.key)) return
         event.preventDefault()
         event.stopPropagation()
         if (event.key === 'Enter') return void done(event.currentTarget, true)

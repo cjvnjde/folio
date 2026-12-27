@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Entry } from '../../api'
+import { forInputMethod } from '../../ui/inputMethod'
 import { SuggestField } from '../../ui/SuggestField'
 import { BlockIcon } from '../parts/BlockIcon'
 import { describeFile } from './completions'
@@ -31,7 +32,7 @@ export function LinkField({
         if (target.trim()) onSave(target.trim())
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        if (event.key !== 'Escape' || forInputMethod(event)) return
         event.preventDefault()
         event.stopPropagation()
         onClose()

@@ -34,6 +34,7 @@ import {
   type Table,
 } from './csv'
 import type { TableFile } from './tableFile'
+import { forInputMethod } from '../../ui/inputMethod'
 import { onLeave } from '../parts/leaving'
 import { historyCommand } from '../tables/tableGrid'
 import { tableMenu } from '../tables/tableMenu'
@@ -306,7 +307,7 @@ export function FileTable({
               onBlur={() => rename(true)}
               onKeyDown={(event) => {
                 event.stopPropagation()
-                if (event.nativeEvent.isComposing || !['Enter', 'Escape', 'Tab'].includes(event.key)) return
+                if (forInputMethod(event) || !['Enter', 'Escape', 'Tab'].includes(event.key)) return
                 event.preventDefault()
                 rename(event.key !== 'Escape')
                 const next = index + (event.shiftKey ? -1 : 1)
@@ -366,7 +367,7 @@ export function FileTable({
     }
     if (!column || !editable) return
     if (args.mode === 'EDIT') {
-      if (event.nativeEvent.isComposing) return event.preventGridDefault()
+      if (forInputMethod(event)) return event.preventGridDefault()
       // The app closes its panels with it otherwise.
       if (key === 'Escape') event.preventDefault()
       // A new line in the cell.

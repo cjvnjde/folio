@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/errors'
 import { matchTags } from '../markdown/tags'
 import type { Vault } from '../sync/types'
 import { WordSearch } from '../sync/wordSearch'
+import { forInputMethod } from '../ui/inputMethod'
 import { Modal } from '../ui/Modal'
 import { basename } from '../vault/paths'
 import { validatePath } from '../vault/validation'
@@ -237,7 +238,7 @@ export function Finder({
     else onOpen(item.id)
   }
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return
+    if (forInputMethod(event)) return
     if (event.key === 'Backspace' && tag && !text && !event.repeat) {
       event.preventDefault()
       choose()

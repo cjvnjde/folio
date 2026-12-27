@@ -7,6 +7,7 @@ import { formatting, showsMarkup } from '../text/presentation'
 import { calloutTitleAt } from '../marks/callouts'
 import { galleryAt, leaves } from '../media/gallery'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
+import { forInputMethod } from '../../ui/inputMethod'
 import { innerItem, isMarkers, itemColumn, picturesAlone, quoteMarks } from '../text/lists'
 import { ownMarkup, singleChange } from '../text/transactions'
 
@@ -201,7 +202,7 @@ export const edgeTyping = [
       const { state } = view,
         text = event.data
       const { from, to } = state.selection.main
-      if (event.inputType !== 'insertText' || !text || event.isComposing || view.composing) return false
+      if (event.inputType !== 'insertText' || !text || forInputMethod(event) || view.composing) return false
       if (event.target !== view.contentDOM || state.readOnly || state.selection.ranges.length !== 1)
         return false
       if (!state.facet(formatting) || state.doc.lineAt(from).to >= to) return false
@@ -213,7 +214,7 @@ export const edgeTyping = [
     },
     keypress(event, view) {
       if (event.target !== view.contentDOM || view.contentDOM.querySelector('.cm-line')) return false
-      if (view.state.readOnly || event.ctrlKey || event.metaKey || event.isComposing) return false
+      if (view.state.readOnly || event.ctrlKey || event.metaKey || forInputMethod(event)) return false
       if (Array.from(event.key).length !== 1) return false
       const { from, to } = view.state.selection.main
       if (!typeBeside(view, from, to, event.key))

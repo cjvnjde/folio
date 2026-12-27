@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject, type TextareaHTMLAttributes } from 'react'
+import { forInputMethod } from './inputMethod'
 
 /** A text field that grows with its text. Enter sends it, Shift+Enter starts a line. */
 export function TextInput({
@@ -43,13 +44,7 @@ export function TextInput({
       rows={1}
       onKeyDown={(event) => {
         props.onKeyDown?.(event)
-        if (
-          !event.defaultPrevented &&
-          event.key === 'Enter' &&
-          !event.shiftKey &&
-          !event.nativeEvent.isComposing &&
-          event.keyCode !== 229
-        ) {
+        if (!event.defaultPrevented && event.key === 'Enter' && !event.shiftKey && !forInputMethod(event)) {
           event.preventDefault()
           send()
         }

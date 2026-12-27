@@ -1,5 +1,6 @@
 import type { EditorView } from '@codemirror/view'
 import { createElement } from 'react'
+import { forInputMethod } from '../../ui/inputMethod'
 import { shortcutLetter } from '../../ui/shortcuts'
 import { byHand, CanvasEditor, pointIn, type CanvasState } from './canvasEditor'
 import { drawFlowchart, keepDiagram } from '../render/compile'
@@ -666,7 +667,7 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
   protected press(event: KeyboardEvent) {
     const { key, target } = event
     const { picked, more, big, flow } = this.state
-    if (event.isComposing || (target as Element).matches('textarea')) return
+    if (forInputMethod(event) || (target as Element).matches('textarea')) return
     const mod = event.metaKey || event.ctrlKey
     const way = ({ ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'left', ArrowRight: 'right' } as const)[
       key

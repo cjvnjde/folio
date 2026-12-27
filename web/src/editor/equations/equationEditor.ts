@@ -4,6 +4,7 @@ import { MathfieldElement } from 'mathlive'
 import { createElement } from 'react'
 import 'katex/dist/katex.min.css'
 import 'mathlive/static.css'
+import { forInputMethod } from '../../ui/inputMethod'
 import { shortcutLetter } from '../../ui/shortcuts'
 import { compile } from '../render/compile'
 import { hasGap, isBlank, leaveEquation, rewrite, showTools } from './equation'
@@ -294,7 +295,8 @@ export class EquationEditor {
     box.addEventListener(
       'keydown',
       (event) => {
-        if (event.isComposing || (event.key !== 'Escape' && (event.key !== 'Enter' || event.shiftKey))) return
+        if (forInputMethod(event) || (event.key !== 'Escape' && (event.key !== 'Enter' || event.shiftKey)))
+          return
         event.preventDefault()
         event.stopPropagation()
         this.leave()
@@ -342,7 +344,7 @@ export class EquationEditor {
 
   private press(event: KeyboardEvent, field: MathfieldElement) {
     // A command that is being typed after a backslash ends with these keys.
-    if (event.isComposing || field.mode === 'latex') return
+    if (forInputMethod(event) || field.mode === 'latex') return
     const { key } = event
     if ((key === 'ArrowUp' || key === 'ArrowDown') && !event.shiftKey) return leaveStart(field)
     const undoes = shortcutLetter(event) === 'z' && (event.metaKey || event.ctrlKey) && !event.shiftKey

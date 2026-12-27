@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { suggestEmoji, type Entry } from '../api'
 import { choices, findEmoji, searchEmoji, type Choice } from './emojiSearch'
+import { forInputMethod } from '../ui/inputMethod'
 import { keys } from '../ui/shortcuts'
 import { keyboardClosed } from '../ui/typing'
 import { useHold } from '../ui/useHold'
@@ -206,7 +207,7 @@ export function EmojiPicker({
         value={query}
         onChange={(event) => filter(event.target.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
+          if (forInputMethod(event)) return
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && suggest) {
             event.preventDefault()
             void askAI()

@@ -19,6 +19,7 @@ import {
   type Field,
   type PropertyType,
 } from '../../markdown/properties'
+import { forInputMethod } from '../../ui/inputMethod'
 import { Select } from '../../ui/Select'
 import { SuggestField } from '../../ui/SuggestField'
 import { dateLabel } from '../../vault/dates'
@@ -186,7 +187,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     if (draft && !rows.some((row) => row.name.trim())) view.dispatch({ effects: drafting.of(false) })
   }
   function key(event: KeyboardEvent) {
-    if (event.nativeEvent.isComposing) return
+    if (forInputMethod(event)) return
     const target = event.target as HTMLElement
     if (event.key === 'Escape') {
       event.preventDefault()

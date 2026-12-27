@@ -59,9 +59,9 @@ async function list(given: Partial<ComponentProps<typeof ChatList>> = {}) {
   const { host: page, rerender } = render(<ChatList {...props} />)
   await act(async () => {})
   const row = (id: string) => page.querySelector<HTMLElement>(`button[data-chat="${id}"]`)!
-  const press = (target: HTMLElement, key: string) =>
+  const press = (target: HTMLElement, key: string, init?: KeyboardEventInit) =>
     act(async () => {
-      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }))
     })
   return {
     ...props,
@@ -175,6 +175,19 @@ it('works with the keyboard: moves, renames and asks to delete', async () => {
   expect(renameChat).toHaveBeenLastCalledWith('trains', 'By train')
   expect(row('trains').textContent).toBe('By trainRome')
   expect(document.activeElement).toBe(row('trains'))
+})
+
+it('takes a word of an input method into the name, and saves with the next Enter', async () => {
+  const { page, row, press } = await list()
+  await press(row('films'), 'F2')
+  const field = page.querySelector<HTMLInputElement>('.chat-name')!
+  type(field, '映画')
+  vi.mocked(renameChat).mockClear()
+  // How Safari sends the Enter that takes the word.
+  await press(field, 'Enter', { keyCode: 229 })
+  expect(renameChat).not.toHaveBeenCalled()
+  await press(field, 'Enter')
+  expect(renameChat).toHaveBeenCalledExactlyOnceWith('films', '映画')
 })
 
 it('has a menu for each chat', async () => {

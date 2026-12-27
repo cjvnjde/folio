@@ -2,6 +2,7 @@ import { isolateHistory, redo, undo } from '@codemirror/commands'
 import type { Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { commandsFor } from '../../ui/commands'
+import { forInputMethod } from '../../ui/inputMethod'
 import { iconButton } from '../parts/blockTools'
 import { cellEditor, clicked, type CellEditor } from './cellEditor'
 import { primeTable } from '../render/compile'
@@ -383,7 +384,7 @@ export class TableGrid {
     )
     on('keydown', (event) => {
       const { current, editor } = this
-      if (event.isComposing || (event.target !== current && event.target !== editor?.input)) return
+      if (forInputMethod(event) || (event.target !== current && event.target !== editor?.input)) return
       if (editor ? this.typingKey(event, editor) : this.cellKey(event)) event.preventDefault()
     })
     on('paste', (event) => {

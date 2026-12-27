@@ -15,6 +15,7 @@ import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { useContent } from '../../sync/useContent'
 import { useKeys } from '../../ui/commands'
+import { forInputMethod } from '../../ui/inputMethod'
 import { largestPdf } from '../../vault/fileTypes'
 import type { FilePlace, FullView } from '../parts/fullView'
 import { tooLarge } from '../parts/blockTools'
@@ -161,7 +162,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
                   paper?.find(value)
                 }}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return
+                  if (forInputMethod(event)) return
                   if (event.key === 'Enter') paper?.find(query, event.shiftKey ? 'previous' : 'next')
                   else if (event.key === 'Escape') endSearch()
                   else return

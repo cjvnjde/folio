@@ -3,6 +3,7 @@ import { Popover } from '@base-ui/react/popover'
 import { Check } from 'lucide-react'
 import type { Value } from '../../markdown/noteChanges'
 import { BackCloses } from '../../ui/BackCloses'
+import { forInputMethod } from '../../ui/inputMethod'
 import { keyboardClosed } from '../../ui/typing'
 import { arrowKeys } from '../parts/ViewMenu'
 import { items, offered, typeFor, typeOf, type Summaries, type ViewRow } from './views'
@@ -101,7 +102,7 @@ export function ValueEditor({
                 setTyped(true)
               }}
               onKeyDown={(event) => {
-                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                if (event.key !== 'Enter' || forInputMethod(event)) return
                 event.preventDefault()
                 if (!list || !text.trim()) return save()
                 setChosen((before) =>

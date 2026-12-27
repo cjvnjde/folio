@@ -12,6 +12,7 @@ import {
   SearchQuery,
   setSearchQuery,
 } from '@codemirror/search'
+import { forInputMethod } from '../../ui/inputMethod'
 import { panelKeys } from './commandKeys'
 import { render, unmount } from './reactWidget'
 
@@ -61,7 +62,7 @@ function Find({ view, state, label }: { view: EditorView; state: EditorState; la
       role="search"
       aria-label={label}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return
+        if (forInputMethod(event)) return
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
           event.preventDefault()
           if (!total) return

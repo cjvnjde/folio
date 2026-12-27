@@ -1,5 +1,6 @@
 import type { EditorView } from '@codemirror/view'
 import { createElement } from 'react'
+import { forInputMethod } from '../../ui/inputMethod'
 import { shortcutLetter } from '../../ui/shortcuts'
 import { byHand, CanvasEditor, pointIn, type CanvasState } from './canvasEditor'
 import { drawSequence, keepDiagram } from '../render/compile'
@@ -491,7 +492,7 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
   protected press(event: KeyboardEvent) {
     const { key } = event
     const { seq, picked, more, big } = this.state
-    if (event.isComposing || (event.target as Element).matches('textarea')) return
+    if (forInputMethod(event) || (event.target as Element).matches('textarea')) return
     const mod = event.metaKey || event.ctrlKey
     const letter = shortcutLetter(event)
     if (mod && /^[zy]$/.test(letter)) this.undo(event.shiftKey || letter === 'y')

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { EditorView } from '@codemirror/view'
 import type { OpenFile } from '../../api'
+import { forInputMethod } from '../../ui/inputMethod'
 import { keyboardClosed } from '../../ui/typing'
 import { appBars } from './toolbar'
 import './fullView.css'
@@ -79,7 +80,7 @@ export class FullView {
     note.dom.inert = true
     // What is in it comes first, such as a menu or a search that closes.
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      if (event.key !== 'Escape' || event.defaultPrevented || forInputMethod(event)) return
       if (!element.contains(event.target as Node)) return
       event.preventDefault()
       event.stopPropagation()

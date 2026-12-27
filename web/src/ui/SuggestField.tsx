@@ -3,6 +3,7 @@ import { Autocomplete } from '@base-ui/react/autocomplete'
 import type { BaseUIEvent } from '@base-ui/react/types'
 import { folded } from '../lib/text'
 import { BackCloses } from './BackCloses'
+import { forInputMethod } from './inputMethod'
 import { useMenuHost } from './useMenuHost'
 
 // Whoever looks for something else types another letter.
@@ -60,7 +61,7 @@ export function SuggestField<T extends string | { id: string }>({
   function key(event: BaseUIEvent<KeyboardEvent>) {
     if (event.key !== 'Escape') return
     event.preventBaseUIHandler()
-    if (!shown || event.nativeEvent.isComposing) return
+    if (!shown || forInputMethod(event)) return
     event.preventDefault()
     event.stopPropagation()
     setOpen(false)

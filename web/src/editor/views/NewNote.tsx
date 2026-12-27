@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
+import { forInputMethod } from '../../ui/inputMethod'
 
 /** A button that becomes a field for the name of a new note. Several can follow each other. */
 export function NewNote({
@@ -34,7 +35,7 @@ export function NewNote({
       onKeyDown={async (event) => {
         const { currentTarget: field, key } = event
         const name = field.value
-        const isEnter = key === 'Enter' && !event.nativeEvent.isComposing && !!name.trim()
+        const isEnter = key === 'Enter' && !forInputMethod(event) && !!name.trim()
         if (!isEnter && key !== 'Escape') return
         event.preventDefault()
         event.stopPropagation()

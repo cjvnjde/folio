@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
+import { forInputMethod } from '../ui/inputMethod'
 import { join } from '../vault/paths'
 import { label } from '../vault/titles'
 import { filename, pathError, type Tree } from './tree'
@@ -55,7 +56,7 @@ export function NameInput({
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation()
-        if (event.nativeEvent.isComposing || busy) return
+        if (forInputMethod(event) || busy) return
         if (event.key === 'Enter') {
           event.preventDefault()
           void submit(true)
