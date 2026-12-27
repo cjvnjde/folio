@@ -88,8 +88,8 @@ func (w *work) changed() ([]string, error) {
 		}
 		// Renaming a subtree can repair links outside the grant. Check both
 		// sides of every implicit move before writing the journal.
-		if root := w.b.Op.RestrictedFolder; root != "" && !w.ofIcon(h) && (!nested(h.Path, root) || old != nil && !nested(old.Path, root)) {
-			return nil, reject("change crosses folder grant")
+		if root := w.b.Op.RestrictedFolder; root != "" && !w.ofIcon(h) && !w.ofTask(id) && (!nested(h.Path, root) || old != nil && !nested(old.Path, root)) {
+			return nil, ErrOutside
 		}
 		if id != main {
 			ids = append(ids, id)
@@ -100,6 +100,13 @@ func (w *work) changed() ([]string, error) {
 		ids = append(ids, main)
 	}
 	return ids, nil
+}
+
+// ofTask tells whether a scheduled task has only made Folio correct a link in this
+// note. The owner agreed to what the task writes, and a new note can have a name that
+// links elsewhere already use.
+func (w *work) ofTask(id string) bool {
+	return w.b.Source == SourceTask && id != w.b.Op.EntityID && w.corrected[id] && w.heads[id].Path == w.s.items[id].Path
 }
 
 // record completes the new head of an entry and adds it to the batch.

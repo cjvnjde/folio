@@ -13,6 +13,9 @@ var (
 	// The message says why.
 	ErrRejected = errors.New("change rejected")
 
+	// ErrOutside is an ErrRejected of a change that reaches beyond its RestrictedFolder.
+	ErrOutside = reject("change crosses folder grant")
+
 	errReuse       = reject("operation ID reused for a different request")
 	errDiskChanged = errors.New("file changed during save")
 )

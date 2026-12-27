@@ -19,7 +19,8 @@ type Adapter struct {
 	// Recursive lets a strict operation move a folder to trash with its content.
 	Recursive bool
 	// RestrictedFolder is the only folder that the change may touch, also with
-	// what follows from it, such as links in other notes.
+	// what follows from it, such as links in other notes. Those of a scheduled task
+	// may be corrected.
 	RestrictedFolder string
 	// RequiredEntry is another file that must not have changed, for example the
 	// one that the text links to.

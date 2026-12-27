@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -200,5 +201,32 @@ func TestNewShortLinkPrefersTheFormThatItHas(t *testing.T) {
 	}
 	if out := s.Links("index").Outbound; len(out) != 2 || out[0].ID != "first" || out[1].ID != "second" {
 		t.Errorf("got %+v", out)
+	}
+}
+
+// A new name can lead short links in other notes astray. Folio corrects them for a
+// scheduled task too, but an agent has no way to change notes outside of its folder.
+func TestLinksOutsideOfTheFolderOfAChange(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "day", "Daily/Monday.md", "day")
+	create(t, s, "index", "Index.md", "[[Monday]]")
+	createFolder(t, s, "news", "News")
+	add := func(source Source, id, path string) error {
+		o := op(id, "create", "B", 8, 0)
+		o.Strict, o.RestrictedFolder, o.Source, o.Path = true, "News", source, path
+		_, err := s.Apply(o)
+		return err
+	}
+	if err := add(SourceMCP, "agent", "News/Monday.md"); !errors.Is(err, ErrOutside) || !errors.Is(err, ErrRejected) {
+		t.Fatal(err)
+	}
+	if err := add(SourceTask, "outside", "Monday.md"); !errors.Is(err, ErrOutside) {
+		t.Fatal(err)
+	}
+	if err := add(SourceTask, "task", "News/Monday.md"); err != nil {
+		t.Fatal(err)
+	}
+	if doc, err := s.Read("index"); err != nil || doc.Text != "[[Daily/Monday]]" {
+		t.Fatalf("%q %v", doc.Text, err)
 	}
 }

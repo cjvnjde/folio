@@ -413,6 +413,22 @@ func TestTheVaultRefusesWhatIsOutsideOfTheTarget(t *testing.T) {
 	}
 }
 
+func TestATaskWritesANoteWithANameThatLinksUse(t *testing.T) {
+	s, store, mux, now := taskFixture(t, strings.Replace(taskText, "Today.md", "News", 1), func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		sendTool(w, "1", "create_note", `{"path":"News/Monday.md","text":"New.","finalReply":"Done."}`)
+	})
+	addNotes(t, store, map[string]string{"Daily/Monday.md": "day", "Index.md": "[[Monday]]"})
+	turnOn(t, mux)
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	if last := seen(t, mux).Last; last == nil || last.Failed || len(last.Pages) != 1 {
+		t.Fatalf("%+v", last)
+	}
+	if note, index := textOf(t, store, "News/Monday.md"), textOf(t, store, "Index.md"); note != "New." || index != "[[Daily/Monday]]" {
+		t.Errorf("%q %q", note, index)
+	}
+}
+
 func TestATaskMergesWithWhatWasWrittenMeanwhile(t *testing.T) {
 	var store *vault.Store
 	s, opened, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
