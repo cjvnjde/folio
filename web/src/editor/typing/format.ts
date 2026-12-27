@@ -714,13 +714,15 @@ function input(tr: Transaction): TransactionSpec {
   }
   // Preserve both halves of spans partially crossed by a selection, and
   // remove both halves when deleting their final visible character.
+  const { doc } = state
+  const blank = !insert.trim()
   let before = '',
     after = ''
   hidden.between(from, to, (a, b, value) => {
     const span: Edge['guard'] | undefined = value.spec.guard
     if (!span || span === 'prefix' || from >= span.to || to <= span.from) return
     if (from <= span.start && to >= span.end) {
-      if (insert && from >= span.from && to <= span.to) {
+      if (!blank && from >= span.from && to <= span.to) {
         from = span.start
         to = span.end
       } else {
@@ -733,28 +735,37 @@ function input(tr: Transaction): TransactionSpec {
     } else if (b === span.to && to > a && from <= a) {
       to = Math.max(to, b)
       before += state.sliceDoc(a, b)
-    } else if (!insert && to === span.end && /[ \t]/.test(state.sliceDoc(from - 1, from))) {
-      // Deleting the final word must not leave invalid `**one **` markup.
-      const body = state.sliceDoc(span.start, from)
-      const space = body.slice(body.trimEnd().length)
-      from -= space.length
-      to = span.to
-      before += state.sliceDoc(span.end, to) + space
-    } else if (!insert && from === span.start && /[ \t]/.test(state.sliceDoc(to, to + 1))) {
-      const body = state.sliceDoc(to, span.end)
-      const space = body.slice(0, body.length - body.trimStart().length)
-      from = span.from
-      to += space.length
-      after += space + state.sliceDoc(from, span.start)
     }
   })
-  if (!insert && !before && !after) {
+  if (blank && !before && !after) {
     for (;;) {
       const outer = edge(hidden, from, false)?.guard
       if (!outer || outer === 'prefix' || outer.start !== from || outer.end !== to) break
       from = outer.from
       to = outer.to
     }
+  }
+  // Marks beside a space are no marks, as in "**one **". What is left of a format ends
+  // before the space, or starts after it.
+  const spaceBefore = /[ \t]*$/.exec(doc.sliceString(doc.lineAt(from).from, from))![0]
+  const spaceAfter = /^[ \t]*/.exec(doc.sliceString(to, doc.lineAt(to).to))![0]
+  if (blank && (spaceBefore || insert)) {
+    const end = outside(hidden, to, true)
+    before += doc.sliceString(to, end)
+    to = end
+  }
+  if (blank && (spaceAfter || insert)) {
+    const start = outside(hidden, from, false)
+    after = doc.sliceString(start, from) + after
+    from = start
+  }
+  if (before) {
+    from -= spaceBefore.length
+    before += spaceBefore
+  }
+  if (after) {
+    to += spaceAfter.length
+    after = spaceAfter + after
   }
   if (from === originalFrom && to === originalTo && !before && !after) return tr
   return {

@@ -283,6 +283,21 @@ describe('formatted editing', () => {
     expect(plain.sliceDoc(plain.selection.main.from, plain.selection.main.to)).toBe('two')
   })
 
+  it('leaves the space outside when a part of a format is deleted or written over', () => {
+    const over = (text: string, insert = '') =>
+      show(typeAt(editorState(text), insert, insert ? 'input.type' : 'delete.selection'))
+    expect(over('‸**one‸ two**')).toBe('‸ **two**')
+    expect(over('**one ‸two**‸')).toBe('**one** ‸')
+    expect(over('‸**one‸ two**', 'x')).toBe('x‸ **two**')
+    // All formats that end or start there.
+    expect(over('***one ‸two‸***')).toBe('***one*** ‸')
+    expect(over('**one *‸two‸***')).toBe('**one** ‸')
+    expect(over('***‸one‸ two***')).toBe('‸ ***two***')
+    // A space takes the place of the text.
+    expect(over('**on‸e‸**', ' ')).toBe('**on** ‸')
+    expect(over('a**‸b‸**c', ' ')).toBe('a ‸c')
+  })
+
   it('backspaces over a whole grapheme at the far side of an invisible link destination', () => {
     const text = '[see e\u0301](https://example.org)'
     const state = editor(text, text.length)
