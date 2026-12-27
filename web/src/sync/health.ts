@@ -54,20 +54,29 @@ export class Health {
   failed = (error: unknown) => {
     if (this.muted) return
     if (outOfSpace(error)) return this.notSaved(error)
-    if (statusOf(error) === 401) this.expired = true
-    else if (unreachable(error)) this.online = false
-    this.error = this.reachable ? errorMessage(error) : ''
+    this.hear(error)
+    if (this.reachable) this.error = errorMessage(error)
     this.changed()
   }
 
   /**
    * For a request beside the sync passes, such as a search. One that fails can say that
-   * the server is away, and only a pass ever says that it is back.
+   * the server is away, and only a pass ever says that it is back. Any other error is
+   * for whoever asked, because the passes go on.
    */
   missed = (error: unknown) => {
-    const { online } = this
-    this.failed(error)
+    if (this.muted) return
+    const { online, reachable } = this
+    this.hear(error)
+    if (reachable && !this.reachable) this.changed()
     if (online && !this.online) this.check()
+  }
+
+  // What an error says about the contact with the server.
+  private hear(error: unknown) {
+    if (statusOf(error) === 401) this.expired = true
+    else if (unreachable(error)) this.online = false
+    if (!this.reachable) this.error = ''
   }
 }
 

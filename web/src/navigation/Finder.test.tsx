@@ -21,6 +21,7 @@ function open(paths: string[], recent = paths, onChat?: (chat: ChatInfo) => void
     entries,
     online: true,
     search: async (query: string) => ({ hits: search(query), partial: false }),
+    tags: () => Promise.reject(new Error('The disk is broken')),
   }
   const actions = { close: vi.fn(), onOpen: vi.fn(), onFolder: vi.fn(), onCreate: vi.fn() }
   render(
@@ -223,4 +224,11 @@ it('creates nothing before the search is done or with a name that is not allowed
   expect(finder.onCreate).not.toHaveBeenCalled()
   await finder.type('Paella: the best/worst')
   expect(finder.results()).toEqual([])
+})
+
+it('says why it has no tags to show', async () => {
+  const finder = open(['A.md'])
+  await finder.type('#')
+  expect(document.querySelector('[role=alert]')?.textContent).toBe('The disk is broken')
+  expect(document.body.textContent).not.toContain('No tags yet')
 })

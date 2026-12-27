@@ -111,7 +111,7 @@ export function Finder({
   // The tag to search in, and the notes that have it.
   const [tag, setTag] = useState(initial)
   const [tagged, setTagged] = useState<Matches>()
-  const [tags, setTags] = useState<Awaited<ReturnType<Vault['tags']>>>()
+  const [tags, setTags] = useState<Awaited<ReturnType<Vault['tags']>> & { error?: string }>()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   // The height of the list before the words that are searched for now. It keeps that until the
@@ -204,8 +204,8 @@ export function Finder({
   useEffect(() => {
     if (!tagging) return
     const controller = new AbortController()
-    allTags(controller.signal).then(setTags, () => {
-      if (!controller.signal.aborted) setTags({ tags: [], partial: false })
+    allTags(controller.signal).then(setTags, (reason) => {
+      if (!controller.signal.aborted) setTags({ tags: [], partial: false, error: errorMessage(reason) })
     })
     return () => controller.abort()
   }, [tagging, vault.online, allTags])
@@ -261,7 +261,7 @@ export function Finder({
     }
   }
   const source = listing ? tags : query ? found : tagged
-  const error = found?.error || (tag && tagged?.error)
+  const error = (listing && tags?.error) || found?.error || (tag && tagged?.error)
   const places = onChat ? 'notes and chats' : 'notes'
   return (
     <Modal title="Search" close={close} size="list">

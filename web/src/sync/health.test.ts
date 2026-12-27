@@ -39,6 +39,7 @@ it('lets a sync pass find out whether the server is away when something else can
   health = new Health(() => {}, check)
   health.missed(new ApiError('Broken', 500))
   expect(check).not.toHaveBeenCalled()
+  expect(health.error).toBe('')
   health.missed(new TypeError('Failed to fetch'))
   health.missed(new TypeError('Failed to fetch'))
   expect(health.online).toBe(false)
