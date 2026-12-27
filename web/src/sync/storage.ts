@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { fetchAsset, type Document, type Entry, type Operation } from '../api'
 import type { Session } from '../session/session'
+import { forgetSizes } from './blockSizes'
 import { mapThreads } from './model'
 
 /** An operation in the queue, with what only this device knows about it. */
@@ -471,6 +472,7 @@ export class Repository {
         this.blobs.delete(id)
         this.docs.delete(id)
       }
+      forgetSizes(discard.map(({ id }) => id))
       for (const doc of docs) this.docs.set(doc.id, doc)
       for (const op of uploads) {
         const entry = first(op),
@@ -536,6 +538,7 @@ export class Repository {
       ...done.map((op) => outbox.delete(op.deviceSequence)),
       tx.done,
     ])
+    forgetSizes(discard.map(({ id }) => id))
     return true
   }
 

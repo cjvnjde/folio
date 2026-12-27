@@ -60,6 +60,11 @@ export function clearSizes() {
   for (const key of kept()) store(key, null)
 }
 
+/** Forgets those of notes and files that are gone for good. The server does the same. */
+export function forgetSizes(entries: string[]) {
+  for (const entry of entries) write(sizesOf + entry, null)
+}
+
 const between = (value: unknown, least: number, most: number) =>
   Number.isInteger(value) && Number(value) >= least && Number(value) <= most
 const short = (value: unknown, most: number) => typeof value === 'string' && value.length <= most

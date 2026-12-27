@@ -155,7 +155,7 @@ How large a picture, a table or another block is shown is not in the Markdown, s
 - **Two devices choose a size for one block:** the one that arrives last counts. A device that only follows a block to its new place never brings back an older size.
 - **The first time on a device, or after the server got a backup back:** for a block that has a size on the server, that one counts. The server gets the others.
 - **A block that isn't in the text yet:** its size waits for it, and doesn't go to another block.
-- **Storage:** the local storage of a trusted browser, one item per note, up to 300 sizes each. Without **Keep me signed in** they are only in memory. Signing out removes them.
+- **Storage:** the local storage of a trusted browser, one item per note, up to 300 sizes each. Without **Keep me signed in** they are only in memory. Signing out removes them. So does the permanent deletion of the note.
 
 ## Trash and daily cleanup
 

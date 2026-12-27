@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Entry, Thread } from '../api'
+import { clearSizes, keepSizes, openSizes, readSizes } from './blockSizes'
 import { compare, exchange } from './exchange'
 import { overlay, project } from './model'
 import { getPrivate, putPrivate, Repository, type Draft } from './storage'
@@ -11,6 +12,7 @@ const signal = new AbortController().signal
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  clearSizes()
 })
 
 async function offline(vaultId: string, uploads: string[]) {
@@ -155,6 +157,9 @@ it.each([true, false])(
     await repo.accept(-1, { ...head, entries: [trashed, asset] }, [base], [])
     await repo.pin(asset, new Blob(['photo']))
     if (trusted) await putPrivate(s, 'chat:n', ['private'])
+    openSizes(false)
+    const size = { id: 's', kind: 'embed', from: 0, to: 10, width: 300, height: 0, sent: true }
+    for (const id of ['n', 'other']) keepSizes(id, [size])
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(Response.json({}, { status: 410 }))
@@ -165,6 +170,7 @@ it.each([true, false])(
     await exchange(repo, await repo.snapshot(), 0, signal)
     expect(await repo.document('n')).toBeUndefined()
     if (trusted) expect(await getPrivate(s, 'chat:n')).toBeUndefined()
+    expect(['n', 'other'].map((id) => readSizes(id).length)).toEqual([0, 1])
     expect(await (await repo.blob('img'))?.blob.text()).toBe('photo')
     await exchange(repo, await repo.snapshot(), 0, signal)
     expect(await repo.blob('img')).toBeUndefined()
