@@ -765,9 +765,33 @@
 .fr-widget h3 {
   font-size: 1.16em;
 }
-.fr-widget summary {
+:is(.fr-widget, .ai-markdown) summary {
   cursor: pointer;
   font-weight: 550;
+  list-style: none;
+}
+:is(.fr-widget, .ai-markdown) summary::-webkit-details-marker {
+  display: none;
+}
+/* The arrow of a collapsible block in the note. */
+:is(.fr-widget, .ai-markdown) summary::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 15px;
+  margin: -2px 4px 0 0;
+  vertical-align: middle;
+  background: var(--muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 18l6-6-6-6' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 15px no-repeat;
+}
+:is(.fr-widget, .ai-markdown) details[open] > summary::before {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.fr-widget, .ai-markdown) summary::before {
+    transition: rotate var(--smooth) var(--ease);
+  }
 }
 .fr-widget hr {
   border: 0;
@@ -905,7 +929,7 @@
 }
 :is(.fr-widget, .ai-markdown) mark {
   color: inherit;
-  background: color-mix(in srgb, #e8b632 32%, transparent);
+  background: var(--highlight);
 }
 @media (hover: none) {
   /* A finger scrolls the pictures itself, also in the preview. */

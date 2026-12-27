@@ -1706,10 +1706,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-markdown > :last-child {
   margin-bottom: 0;
 }
-.ai-markdown summary {
-  cursor: pointer;
-  font-weight: 550;
-}
 .ai-markdown > .fr-widget,
 .ai-markdown :is(p, li, .callout) > .fr-widget:not(.fr-inlineMath) {
   margin-block: 0.9em;

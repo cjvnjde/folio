@@ -20,6 +20,8 @@
   --green: #3e7654;
   --purple: #8452a1;
   --amber: #8f5f00;
+  /* ==Marked== text. */
+  --highlight: color-mix(in srgb, #efcc59 38%, transparent);
   /* A passage with a comment, and the line below it. */
   --comment: color-mix(in srgb, #f8b42e 26%, transparent);
   --comment-line: #dfa02da8;

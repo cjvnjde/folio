@@ -68,11 +68,8 @@
 .paper ::marker {
   color: var(--muted);
 }
-.paper summary {
-  list-style: none;
-}
-.paper summary::-webkit-details-marker {
-  display: none;
+.paper.fr-widget summary::before {
+  content: none;
 }
 .paper :is(code, pre, kbd) {
   font-family: 'Folio Code', ui-monospace, monospace;

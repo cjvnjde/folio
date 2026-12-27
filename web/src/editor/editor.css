@@ -424,7 +424,7 @@
   color: var(--muted);
 }
 .folio-Highlight {
-  background: color-mix(in srgb, #efcc59 38%, transparent);
+  background: var(--highlight);
   border-radius: var(--corner-s);
 }
 .folio-InlineCode {
