@@ -10,13 +10,14 @@ import { indent } from '../ui/indent'
 import { menuKey } from '../ui/menuKey'
 import { RowMenu } from '../ui/RowMenu'
 import { shortcutLetter } from '../ui/shortcuts'
+import { useNextRow } from '../ui/useNextRow'
 import { useStableCallbacks } from '../ui/useStableCallback'
 import { dirname } from '../vault/paths'
 import { label } from '../vault/titles'
 import { EntryMenu } from './EntryMenu'
 import { NameInput } from './NameInput'
 import { PressedRow, useRowTargets, type PressRow } from './rowDrag'
-import { visibleRows, type Tree } from './tree'
+import { invalidParent, visibleRows, type Tree } from './tree'
 import { DragPreview, RootDrop, useTreeDrag } from './treeDrag'
 import { arrowTarget, findTitle } from './treeKeys'
 import { TreeRow, type RowEvents } from './TreeRow'
@@ -93,6 +94,7 @@ export const FileTree = memo(function FileTree({
   const draftId = useRef(0)
   const [draft, setDraft] = useState<{ parent: string; id: number }>()
   const [context, setContext] = useState('')
+  const leaveRow = useNextRow(root, 'entry')
   const menuEntries = context ? group(context) : []
   const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
   const activePath = tree.byId.get(active)?.path
@@ -149,6 +151,13 @@ export const FileTree = memo(function FileTree({
     [expand, collapse],
   )
 
+  function trash(id: string, entries: Entry[]) {
+    leaveRow(id, (other) => {
+      const { path } = tree.byId.get(other)!
+      return !entries.some((gone) => gone.id === other || invalidParent(gone, path))
+    })
+    return actions.trash(entries)
+  }
   function activate(entry: Entry) {
     if (entry.kind === 'folder') toggle(entry)
     else onOpen(entry.id)
@@ -190,7 +199,7 @@ export const FileTree = memo(function FileTree({
         return true
       case 'Delete':
       case 'Backspace': // The delete key of a Mac.
-        void actions.trash(group(entry.id))
+        void trash(entry.id, group(entry.id))
         return true
       case 'Enter':
       case ' ':
@@ -271,7 +280,11 @@ export const FileTree = memo(function FileTree({
           }
           items={
             menuEntries.length > 0 && (
-              <EntryMenu entries={menuEntries} projects={tree.projects} actions={actions} />
+              <EntryMenu
+                entries={menuEntries}
+                projects={tree.projects}
+                actions={{ ...actions, trash: (entries) => trash(context, entries) }}
+              />
             )
           }
           actions={menuActions}

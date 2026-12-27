@@ -188,6 +188,15 @@ it('has a menu for each chat', async () => {
   expect(remove).toHaveBeenCalledExactlyOnceWith(films)
 })
 
+it('goes on to the next chat once one is deleted', async () => {
+  const { row, press, changed } = await list()
+  act(() => row('films').focus())
+  await press(row('films'), 'Delete')
+  vi.mocked(getChats).mockResolvedValue({ chats: [trains] })
+  await changed()
+  expect(document.activeElement).toBe(row('trains'))
+})
+
 it('keeps the menu of a chat that another device deletes', async () => {
   const { row, press, changed, remove } = await list()
   act(() => row('films').focus())

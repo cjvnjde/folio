@@ -277,7 +277,8 @@ export default function App({
           dark={dark}
           onLink={follow}
           onTag={showTag}
-          previewHost={historyHost}
+          // The note comes back at once when the panel closes, and not when it has slid away.
+          previewHost={side === 'History' ? historyHost : null}
         />
       )
     return null

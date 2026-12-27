@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ReactNode } from 'react'
+import { act, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
@@ -57,4 +57,27 @@ it('finds a name with its accents in another form', () => {
   type(host.querySelector('input')!, 'z\u00fcri')
   expect(rows()).toHaveLength(1)
   expect(host.querySelector('mark')?.textContent).toBe('Z\u00fcri')
+})
+
+it('keeps the focus after an item is restored, and when it asks before clearing', async () => {
+  function Dialog() {
+    const [entries, setEntries] = useState(['A.md', 'B.md', 'C.md'].map((path) => gone(path)))
+    const restore = async (id: string) =>
+      setEntries((all) => all.map((entry) => (entry.id === id ? { ...entry, deleted: false } : entry)))
+    const vault = { entries, online: true, restore } as unknown as Vault
+    return <TrashDialog tree={organize(entries, '')} vault={vault} close={() => {}} />
+  }
+  const { host } = render(<Dialog />)
+  const press = async (name: string) => {
+    const button = [...host.querySelectorAll('button')].find(
+      (one) => (one.ariaLabel ?? one.textContent) === name,
+    )!
+    button.focus()
+    await act(async () => button.click())
+    return document.activeElement?.ariaLabel ?? document.activeElement?.textContent
+  }
+  expect(await press('Restore B.md')).toBe('Restore C.md')
+  expect(await press('Restore C.md')).toBe('Restore A.md')
+  expect(await press('Clear trash')).toBe('Cancel')
+  expect(await press('Cancel')).toBe('Clear trash')
 })

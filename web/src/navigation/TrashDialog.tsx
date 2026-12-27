@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { RotateCcw, Search } from 'lucide-react'
 import { emptyTrash, type Entry } from '../api'
 import { pageImage } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
+import { takeFocus } from '../ui/takeFocus'
 import { day } from '../vault/dates'
 import { dirname } from '../vault/paths'
 import { folded } from '../lib/text'
@@ -17,10 +19,25 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const [query, setQuery] = useState('')
+  const list = useRef<HTMLDivElement>(null)
+  const tools = useRef<HTMLElement>(null)
   const words = folded(query).split(/\s+/).filter(Boolean)
   const pattern = words.length ? wordPattern(query) : undefined
   const found = tree.trash.filter(({ path }) => words.every((word) => folded(path).includes(word)))
+  // The button that was used is gone or changed, so the focus goes to what took its place.
+  function focus(place: HTMLElement | null, index = 0) {
+    const buttons = place?.querySelectorAll('button') ?? []
+    takeFocus(
+      buttons[Math.min(index, buttons.length - 1)] ??
+        list.current?.closest('dialog')?.querySelector('button'),
+    )
+  }
+  function ask(value: boolean) {
+    flushSync(() => setConfirm(value))
+    focus(tools.current)
+  }
   async function apply(entry?: Entry) {
+    const index = entry ? found.indexOf(entry) : 0
     setBusy(entry?.id ?? 'clear')
     setError('')
     try {
@@ -34,7 +51,8 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
     } catch (reason) {
       setError(errorMessage(reason))
     } finally {
-      setBusy('')
+      flushSync(() => setBusy(''))
+      focus(entry ? list.current : tools.current, index)
     }
   }
   return (
@@ -54,7 +72,7 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="fn-results">
+      <div className="fn-results" ref={list}>
         {found.length === 0 && (
           <p className="fn-empty" role="status">
             {tree.trash.length ? 'No matches' : 'Trash is empty'}
@@ -92,11 +110,11 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
         })}
       </div>
       {tree.trash.length > 0 && (
-        <footer className="fn-trash-tools">
+        <footer className="fn-trash-tools" ref={tools}>
           {confirm ? (
             <>
               <span>Permanently delete everything in the trash?</span>
-              <button disabled={!!busy} onClick={() => setConfirm(false)}>
+              <button disabled={!!busy} onClick={() => ask(false)}>
                 Cancel
               </button>
               <button className="primary fn-destructive" disabled={!!busy} onClick={() => void apply()}>
@@ -106,7 +124,7 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
           ) : (
             <>
               <span>Items are kept for 30 days.</span>
-              <button disabled={!!busy || !vault.online || vault.expired} onClick={() => setConfirm(true)}>
+              <button disabled={!!busy || !vault.online || vault.expired} onClick={() => ask(true)}>
                 Clear trash
               </button>
             </>

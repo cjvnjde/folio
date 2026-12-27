@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createRef } from 'react'
+import { act, createRef, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
 import type { Session } from '../session/session'
@@ -244,4 +244,33 @@ it('has no chats to switch to without an AI', () => {
   expect(host.querySelector('[role="tab"]')).toBeNull()
   expect(host.querySelector('[data-entry="A.md"]')).not.toBeNull()
   unmount()
+})
+
+/** The sidebar with a vault that carries out what it is told. */
+function Working({ paths }: { paths: string[] }) {
+  const [entries, setEntries] = useState(() => paths.map(note))
+  const change = async (id: string, next: Partial<Entry>) =>
+    setEntries((all) => all.map((entry) => (entry.id === id ? { ...entry, ...next } : entry)))
+  return navigation({
+    ...vault,
+    entries,
+    trash: (id: string) => change(id, { deleted: true }),
+    move: (id: string, path: string) => change(id, { path }),
+  })
+}
+
+it('goes on to the next row when one goes to the trash, or else to the one before', async () => {
+  const { host } = render(<Working paths={['A.md', 'B.md', 'C.md', 'D.md']} />)
+  const row = (id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
+  const press = (id: string, key: string) =>
+    act(async () => void row(id).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+  const pick = (id: string) =>
+    act(async () => void row(id).dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })))
+  act(() => row('B.md').focus())
+  await press('B.md', 'Delete')
+  expect(document.activeElement).toBe(row('C.md'))
+  // The open note is the first one that is picked.
+  for (const id of ['D.md', 'A.md', 'C.md']) await pick(id)
+  await press('C.md', 'Delete')
+  expect(document.activeElement).toBe(row('A.md'))
 })

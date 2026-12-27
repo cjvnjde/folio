@@ -1,6 +1,7 @@
 import { useRef, type ReactNode, type RefObject } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { BackCloses } from './BackCloses'
+import { takeFocus } from './takeFocus'
 import { shareTouch } from './typing'
 
 /**
@@ -43,8 +44,9 @@ export function RowMenu({
       actionsRef={actions}
       onOpenChange={(opens, details) => {
         if (!opens) {
-          if (details.reason === 'escape-key')
-            list.current?.querySelector<HTMLElement>(`[data-${row}="${CSS.escape(open)}"]`)?.focus()
+          // What an item opens takes the focus after this, and gives it back to the row.
+          if (details.reason === 'escape-key' || details.reason === 'item-press')
+            takeFocus(list.current?.querySelector<HTMLElement>(`[data-${row}="${CSS.escape(open)}"]`))
           return onClose()
         }
         const { target } = details.event

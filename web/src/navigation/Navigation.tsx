@@ -250,11 +250,7 @@ export default function Navigation({
       )}
       {dialog?.type === 'trash' && <TrashDialog {...shared} />}
       {dialog?.type === 'move' && (
-        <MoveDialog
-          {...shared}
-          entry={dialog.entry}
-          onMoved={(path) => treeRef.current?.reveal(path, false)}
-        />
+        <MoveDialog {...shared} entry={dialog.entry} onMoved={(path) => treeRef.current?.reveal(path)} />
       )}
     </nav>
   )

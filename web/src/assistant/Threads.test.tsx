@@ -217,6 +217,22 @@ it('shows a comment in the panel as a row, which opens and closes with a click',
   expect(select).toHaveBeenLastCalledWith(null)
 })
 
+it('gives the focus back to the button when the search closes', async () => {
+  const { doc, options, book } = workspace()
+  const { host, button } = await render(<Panel {...{ book, options, doc }} active={null} select={vi.fn()} />)
+  await act(async () => button('Search comments').click())
+  const field = host.querySelector('.comments-search')!
+  expect(document.activeElement).toBe(field)
+  await act(
+    async () =>
+      void field.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      ),
+  )
+  expect(field.isConnected).toBe(false)
+  expect(document.activeElement).toBe(button('Search comments'))
+})
+
 it('tells in the row what the assistant does, and why there is no answer', async () => {
   const { doc, options, book } = workspace()
   const user = { ...message('user', 'Why?'), id: 'run-user' }

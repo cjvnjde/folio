@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Document } from '../api'
 import type { RightPanel } from './panels'
 import type { Preferences } from './preferences'
@@ -41,9 +42,14 @@ export function usePanels({
   const side = doc && !drawer ? prefs.side : null
   const outline = doc?.kind === 'note' && prefs.outline && !drawer
   const showSide = (kind: RightPanel | null) => {
-    setDrawer(false)
-    // A small screen shows one panel at a time.
-    update(small && kind ? { side: kind, outline: false } : { side: kind })
+    const show = () => {
+      setDrawer(false)
+      // A small screen shows one panel at a time.
+      update(small && kind ? { side: kind, outline: false } : { side: kind })
+    }
+    // A version can cover the note, which takes no focus before that is gone.
+    if (side === 'History') flushSync(show)
+    else show()
     if (!kind) refocus()
   }
   const showOutline = (value: boolean) => {

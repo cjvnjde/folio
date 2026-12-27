@@ -9,6 +9,7 @@ import type { Vault } from '../sync/types'
 import { indent } from '../ui/indent'
 import { menuKey } from '../ui/menuKey'
 import { RowMenu } from '../ui/RowMenu'
+import { useNextRow } from '../ui/useNextRow'
 import { period } from '../vault/dates'
 import { standalone } from '../vault/projects'
 import { ChatName } from './ChatName'
@@ -55,6 +56,7 @@ export const ChatList = memo(function ChatList({
   const [focus, setFocus] = useState('')
   const [renaming, setRenaming] = useState('')
   const [context, setContext] = useState('')
+  const leaveRow = useNextRow(list, 'chat')
   const menuChat = chats.find(({ id }) => id === context)
   const has = (id: string) => chats.some((chat) => chat.id === id)
   const tabStop = has(focus) ? focus : has(active) ? active : chats[0]?.id
@@ -66,6 +68,10 @@ export const ChatList = memo(function ChatList({
     if (activeShown) rowElement(active)?.scrollIntoView({ block: 'nearest' })
   }, [active, activeShown])
 
+  function askToRemove(chat: ChatInfo) {
+    leaveRow(chat.id)
+    remove(chat)
+  }
   // Does what a key says. False leaves the key to the rest of the app.
   function press(event: KeyboardEvent<HTMLElement>, chat: ChatInfo) {
     if (event.altKey || event.ctrlKey || event.metaKey) return false
@@ -90,7 +96,7 @@ export const ChatList = memo(function ChatList({
         return true
       case 'Delete':
       case 'Backspace': // The delete key of a Mac.
-        remove(chat)
+        askToRemove(chat)
         return true
     }
     return false
@@ -188,7 +194,7 @@ export const ChatList = memo(function ChatList({
               <Pencil size={16} /> Rename<kbd>F2</kbd>
             </ContextMenu.Item>
             <ContextMenu.Separator />
-            <ContextMenu.Item className="danger" onClick={() => remove(menuChat)}>
+            <ContextMenu.Item className="danger" onClick={() => askToRemove(menuChat)}>
               <Trash2 size={16} /> Delete
             </ContextMenu.Item>
           </>

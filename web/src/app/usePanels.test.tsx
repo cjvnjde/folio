@@ -79,6 +79,16 @@ it('closes the topmost panel, and says when there is none', () => {
   unmount()
 })
 
+it('gives the focus back once the version over the note is gone', () => {
+  const { result, unmount } = open({})
+  act(() => result.current.showSide('History'))
+  let shown = result.current.side
+  refocus.mockImplementationOnce(() => (shown = result.current.side))
+  act(() => result.current.showSide(null))
+  expect(shown).toBe(null)
+  unmount()
+})
+
 it('gives the focus back to the note when the tree beside it closes', () => {
   const { result, unmount } = open({})
   refocus.mockClear()

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { MessageSquarePlus, MessageSquareText, Search } from 'lucide-react'
 import type { Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
@@ -36,6 +37,7 @@ export function Threads({
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
   const passage = options.selection
+  const searchButton = useRef<HTMLButtonElement>(null)
   function toggleSearch() {
     setQuery('')
     setSearching(!searching)
@@ -88,6 +90,7 @@ export function Threads({
         <>
           <PanelHeader title="Comments" close={close}>
             <button
+              ref={searchButton}
               className="icon"
               title="Search comments"
               aria-label="Search comments"
@@ -109,7 +112,8 @@ export function Threads({
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
                   event.preventDefault()
-                  toggleSearch()
+                  flushSync(toggleSearch)
+                  searchButton.current?.focus()
                 }
               }}
             />
