@@ -37,8 +37,10 @@ export function usePanels({
   // Gives the focus back to the note.
   refocus: () => void
 }): Panels {
-  // A small screen starts without the tree, whatever the preference says.
-  const [drawer, setDrawer] = useState(false)
+  // A small screen starts without the tree, whatever the preference says. A window that was
+  // small can still have it open.
+  const [opened, setDrawer] = useState(false)
+  const drawer = small && opened
   const side = doc && !drawer ? prefs.side : null
   const outline = doc?.kind === 'note' && prefs.outline && !drawer
   const showSide = (kind: RightPanel | null) => {

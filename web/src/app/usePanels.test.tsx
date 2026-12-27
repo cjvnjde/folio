@@ -111,6 +111,17 @@ it('leaves the focus in a field of the page when the tree closes', () => {
   unmount()
 })
 
+it('has no drawer any more in a window that got larger', () => {
+  const { result, rerender } = open({ small: true, narrow: true })
+  act(() => result.current.showOutline(true))
+  act(() => result.current.showTree(true))
+  rerender(wide)
+  expect(result.current).toMatchObject({ tree: true, outline: true })
+  let closed = true
+  act(() => void (closed = result.current.closeTop()))
+  expect(closed).toBe(false)
+})
+
 it('keeps the contents beside the page of a large screen', () => {
   const { result, unmount } = open({ small: false, narrow: false })
   act(() => result.current.showOutline(true))
