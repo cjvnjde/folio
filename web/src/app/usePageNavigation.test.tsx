@@ -262,6 +262,20 @@ it('gives a chat the page, and goes back and forth between it and a note', async
   expect(result.current).toMatchObject({ chat: 'c-1', doc: null })
 })
 
+it('stays at the chat when the owner returns to it before a note has opened', async () => {
+  const { result, settle, back } = await start()
+  await act(() => result.current.openChat('c-1'))
+  await settle()
+  vault.open.mockImplementationOnce(() => new Promise(() => {}))
+  await back()
+  expect(location.pathname).toBe(address.alpha)
+  await act(() => result.current.openChat('c-1'))
+  await settle()
+  expect(vault.open).toHaveBeenLastCalledWith(null)
+  expect(location.pathname).toBe('/chat/c-1')
+  expect(result.current).toMatchObject({ chat: 'c-1', doc: null, active: '' })
+})
+
 it('starts with the chat of the address, and not with the note of the last visit', async () => {
   history.replaceState(null, '', '/chat/c-1')
   localStorage.setItem('test.last', id(2))

@@ -180,26 +180,25 @@ export function usePageNavigation({
   // Gives a chat without a note the whole page. Tells whether it is there now.
   async function openChat(id: string, addressed = false) {
     const intent = ++turn.current
-    if (id !== chat) {
-      leaveField()
-      opening.current = true
-      try {
-        await vault.open(null)
-        if (intent !== turn.current) return false
-      } catch (error) {
-        // The last words of the note can't be saved, so it stays.
-        if (intent !== turn.current) return false
-        if (addressed && doc) history.replaceState(null, '', pageAddress(doc, entries.current))
-        notify(errorMessage(error))
-        return false
-      } finally {
-        if (intent === turn.current) opening.current = false
-      }
-      if (!addressed) history.pushState(null, '', chatAddress(id))
-      setChat(id)
-      setActive('')
-      setFailed('')
+    if (id !== chat) leaveField()
+    opening.current = true
+    try {
+      // Also when the chat is there already: a note can be on its way.
+      await vault.open(null)
+      if (intent !== turn.current) return false
+    } catch (error) {
+      // The last words of the note can't be saved, so it stays.
+      if (intent !== turn.current) return false
+      if (addressed && doc) history.replaceState(null, '', pageAddress(doc, entries.current))
+      notify(errorMessage(error))
+      return false
+    } finally {
+      if (intent === turn.current) opening.current = false
     }
+    if (!addressed && here() !== chatAddress(id)) history.pushState(null, '', chatAddress(id))
+    setChat(id)
+    setActive('')
+    setFailed('')
     onOpened()
     return true
   }
