@@ -10,7 +10,7 @@ import { standalone } from '../vault/projects'
 import { isStill, timing } from '../ui/motion'
 import type { Tree } from './tree'
 
-/** A few notes above the tree. The browser keeps under the key whether they are hidden. */
+/** A few notes above the tree, hidden at first. The browser keeps under the key whether they are shown. */
 export const Recent = memo(function Recent({
   notes,
   active,
@@ -26,7 +26,7 @@ export const Recent = memo(function Recent({
   storageKey: string
   onOpen: (id: string) => void
 }) {
-  const [open, setOpen] = useState(() => readStored(storageKey) !== 'closed')
+  const [open, setOpen] = useState(() => readStored(storageKey) === 'open')
   const list = useRef<HTMLUListElement>(null)
   useGlide(list, notes)
   if (!notes.length) return null
@@ -37,7 +37,7 @@ export const Recent = memo(function Recent({
       open={open}
       onOpenChange={(show) => {
         setOpen(show)
-        store(storageKey, show ? null : 'closed')
+        store(storageKey, show ? 'open' : null)
       }}
     >
       <h2>

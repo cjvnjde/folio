@@ -7,7 +7,7 @@ Your **vault** is the folder with all your notes. The sidebar shows it as a tree
 
 ## Go back to a recent note
 
-**Recent**, above your files, has the last notes that you opened on this device, or that changed on another one or by an assistant. Choose the word **Recent** to hide or show the list.
+**Recent**, above your files, has the last notes that you opened on this device, or that changed on another one or by an assistant. The list is hidden at first: choose the word **Recent** to show or hide it.
 
 For more of them, press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd>. Before you type, the search lists all your notes, the most recent first. <kbd>Enter</kbd> opens the first one, so these keys take you back and forth between two notes.
 
