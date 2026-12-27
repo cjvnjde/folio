@@ -105,6 +105,9 @@ export function renderVersion(host: HTMLElement, props: Context['props']) {
   return () => controller.abort()
 }
 
+/** Whether it is a part of a line of text, however much of the line it takes. */
+export const inText = (kind: Block) => kind === 'inlineMath' || kind === 'inlineHtml'
+
 /** What tooltips and menus call each block. */
 export const subjects: Record<Block, string> = {
   mermaid: 'diagram',
@@ -116,6 +119,7 @@ export const subjects: Record<Block, string> = {
   interactive: 'HTML preview',
   srcdoc: 'HTML preview',
   html: 'HTML block',
+  inlineHtml: 'HTML element',
   embed: 'attachment',
   gallery: 'gallery',
 }
@@ -141,6 +145,7 @@ async function draw(
     case 'srcdoc':
       return body.replaceChildren(iframePreview(source, connectData) ?? inert(source))
     case 'html':
+    case 'inlineHtml':
       return markup(body, source, ctx, false)
     case 'table':
     case 'embed':
@@ -237,8 +242,14 @@ function opensSource(body: HTMLElement, kind: Block, edit: () => void, revealMar
   }
   // A gallery is as wide as the page, so most of it can be empty.
   if (kind !== 'gallery') body.ondblclick = showSource
-  if (revealMarkup && kind !== 'mermaid')
+  // An iPhone sends no double click for an element in the text, so there a tap is enough, as it
+  // is for a formula.
+  let touched = false
+  if (kind === 'inlineHtml')
+    body.addEventListener('pointerdown', ({ pointerType }) => (touched = pointerType === 'touch'))
+  if (kind !== 'mermaid')
     body.onclick = (event) => {
+      if (!revealMarkup && !touched) return
       if (!event.defaultPrevented && event.detail === 1 && window.getSelection()?.isCollapsed)
         showSource(event)
     }
@@ -326,7 +337,8 @@ export function renderBlock(
   frame.append(body)
   root.append(frame)
   const isFormula = kind === 'math' || kind === 'inlineMath'
-  if (kind !== 'inlineMath') {
+  // Tools would cover the words around it.
+  if (!inText(kind)) {
     // Source stays reachable even if the renderer fails. Once the content
     // resolves, specialize the actions for the actual embed or diagram.
     let tools = blockTools(subjects[kind], {
@@ -391,6 +403,7 @@ export function renderBlock(
   const ready =
     cached !== undefined ||
     kind === 'gallery' ||
+    kind === 'inlineHtml' ||
     (kind === 'html' && /^\s*<img\b/i.test(source) && !/https?:/i.test(source))
   // Let tableEditor attach its observer before the first DOM changes.
   if (ready) queueMicrotask(() => void show(cached))

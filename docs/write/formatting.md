@@ -96,7 +96,7 @@ In a code block, a formula or the properties, text is always pasted as it is, an
 | `[^1]` and `[^1]: Text` | A footnote |
 | `%%hidden%%` | A remark that shows as dots |
 
-Simple HTML such as `<kbd>`, `<mark>`, `<sub>` and `<details>` works too. Put a backslash before a character that should stay as it is.
+Simple HTML such as `<kbd>`, `<mark>`, `<sub>` and `<details>` works too. In a sentence, `H<sub>2</sub>O` stays in its line: double-click the small number, or tap it on a phone, to edit its HTML. Put a backslash before a character that should stay as it is.
 
 > [!CAUTION]
 > Text in `%%…%%` is hidden on the page, but it is still in the file.

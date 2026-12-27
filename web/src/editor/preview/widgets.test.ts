@@ -276,3 +276,75 @@ it('keeps the focus on the box of a to-do that is checked', async () => {
   undo(view)
   expect(box.checked).toBe(false)
 })
+
+describe('an HTML element inside a line', () => {
+  const drawn = (host: ParentNode) =>
+    [...host.querySelectorAll('.fr-widget')].map((widget) => widget.querySelector('.fr-body')!.innerHTML)
+  const tools = '.fr-block-tools, .fr-handles'
+
+  it.each([
+    ['a paragraph', 'x<sup>2</sup> and H<sub>2</sub>O', ['<sup>2</sup>', '<sub>2</sub>']],
+    ['a list item', '- Press <kbd>Esc</kbd> now', ['<kbd>Esc</kbd>']],
+    ['a heading', '# A <mark>new</mark> day', ['<mark>new</mark>']],
+    ['a quote', '> One <b>big <i>step</i></b> on', ['<b>big <i>step</i></b>']],
+    ['a line of its own', 'One\n\n<kbd>Esc</kbd>\n\nTwo', ['<kbd>Esc</kbd>']],
+    ['a broken line', 'One<br>two', ['<br>']],
+  ])('is a part of the text in %s', async (_, text, elements) => {
+    const { view } = await openNote(text)
+    expect(drawn(view.contentDOM)).toEqual(elements)
+    expect(view.contentDOM.querySelectorAll('.cm-line .fr-inlineHtml')).toHaveLength(elements.length)
+    expect(view.contentDOM.querySelector(tools)).toBeNull()
+  })
+
+  it.each([
+    '<details><summary>More</summary>Text</details>',
+    '<div>Text</div>',
+    '<span>One <p>two</p></span>',
+    '<img src="cat.png" width="80">',
+    '<a href="https://example.com"><img src="cat.png"></a>',
+    '<hr>',
+  ])('keeps its own lines and tools as %j', async (source) => {
+    const { view } = await openNote(`Before ${source} after`)
+    const block = view.contentDOM.querySelector('.fr-html')!
+    expect(block.querySelectorAll(tools).length).toBeGreaterThanOrEqual(2)
+    expect(view.contentDOM.querySelector('.fr-inlineHtml')).toBeNull()
+  })
+
+  it('shows its Markdown after a double click, and hides it once the caret leaves', async () => {
+    const { view } = await openNote('Press <kbd>Esc</kbd> now')
+    const line = () => view.contentDOM.querySelector('.cm-line')!.textContent
+    expect(line()).toBe('Press Esc now')
+    const key = view.contentDOM.querySelector('kbd')!
+    key.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
+    expect(view.state.selection.main.head).toBe('Press '.length)
+    expect(line()).toContain('<kbd>Esc</kbd>')
+    view.dispatch({ selection: { anchor: 0 } })
+    await settled()
+    expect(line()).toBe('Press Esc now')
+  })
+
+  it.each([
+    ['touch', true],
+    ['mouse', false],
+  ])('shows its Markdown after one tap, not after one click: %s', async (pointerType, shows) => {
+    const { view } = await openNote('Press <kbd>Esc</kbd> now')
+    const key = view.contentDOM.querySelector('kbd')!
+    key.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType }))
+    key.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+    expect(view.contentDOM.textContent.includes('<kbd>')).toBe(shows)
+  })
+
+  it('leaves a press on it to the editor, but not one on a link', async () => {
+    const { view } = await openNote('A <mark>word</mark> and <a href="B.md">a link</a>')
+    const pressed = vi.spyOn(view, 'posAndSideAtCoords').mockReturnValue({ pos: 2, assoc: 1 })
+    const press = (target: string) =>
+      view.contentDOM
+        .querySelector(target)!
+        .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 }))
+    press('.fr-link')
+    expect(pressed).not.toHaveBeenCalled()
+    press('mark')
+    expect(pressed).toHaveBeenCalled()
+    expect(view.state.selection.main.head).toBe(2)
+  })
+})

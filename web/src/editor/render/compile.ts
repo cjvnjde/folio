@@ -10,6 +10,7 @@ export const limits = {
   math: 4096,
   inlineMath: 4096,
   html: 64_000,
+  inlineHtml: 64_000,
   view: 8192,
   chart: 8192,
   interactive: htmlLimit,

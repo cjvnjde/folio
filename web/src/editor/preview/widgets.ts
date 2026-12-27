@@ -181,7 +181,7 @@ export class Rendered extends WidgetType {
     if (this.kind === 'view')
       return this.props.entries === other.props.entries && this.props.doc.path === other.props.doc.path
     if (this.kind === 'mermaid') return this.props.dark === other.props.dark
-    if (!/^(?:embed|gallery|html|table)$/.test(this.kind)) return true
+    if (!/^(?:embed|gallery|html|inlineHtml|table)$/.test(this.kind)) return true
     if (this.props.doc.path !== other.props.doc.path) return false
     // Both describe the one element that stays.
     const lookups = (this.lookups ??= other.lookups)
@@ -327,7 +327,7 @@ export class Rendered extends WidgetType {
       if (this.open) this.showCanvas(host, view)
       ends.push(() => releaseDiagram(view, host))
     }
-    if (kind !== 'table') {
+    if (kind !== 'table' && kind !== 'inlineHtml') {
       const saved = ({ from, to } = span()) => sizes.get(from, kind, to)
       const resize = resizable(frame, {
         kind,
@@ -344,7 +344,7 @@ export class Rendered extends WidgetType {
     if (!editing) {
       if (kind === 'table') ends.push(tableEditor(frame, view, () => span().from, source, comment))
       offerMenu(element, { edit, comment, openTools: openTools && (() => openTools()) })
-      clickBeside(element)
+      if (kind !== 'inlineHtml') clickBeside(element)
       // A picture on a line of its own or in a gallery can be dragged elsewhere.
       if (this.block && (kind === 'embed' || kind === 'gallery')) dragPictures(element)
     }
@@ -410,10 +410,12 @@ export class Rendered extends WidgetType {
       view.focus()
     }
   }
-  // Keys in a block are its own, but undo also works while a handle has the focus.
+  // Keys in a block are its own, but undo also works while a handle has the focus. A press on
+  // an element in the text is one on the text, so that a selection can start there.
   override ignoreEvent(event: Event) {
-    const onHandle = event.target instanceof Element && event.target.matches('.fr-grip')
-    return !(onHandle && event instanceof KeyboardEvent && historyCommand(event))
+    const target = event.target instanceof Element ? event.target : null
+    if (this.kind === 'inlineHtml' && event.type === 'mousedown') return !!target?.closest('a, button')
+    return !(target?.matches('.fr-grip') && event instanceof KeyboardEvent && historyCommand(event))
   }
   override destroy(host: HTMLElement) {
     cleanup.get(host)?.()

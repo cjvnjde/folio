@@ -14,6 +14,7 @@ import type { PreviewSizes } from '../parts/resize'
 import type { EditorProps } from '../types'
 import { OpenLink, SourceIcon } from './inlineWidgets'
 import type { OtherNotes } from '../views/views'
+import { inText } from '../render/render'
 import { Rendered } from './widgets'
 
 // The part of the note that is drawn, and what the way it is drawn depends on.
@@ -327,7 +328,7 @@ export class PreviewRanges {
     // The toolbar of an open block shows its Markdown, and the caret beside it does not.
     const editing = explicit || (!selected && !open && this.active(from, to))
     if (open) this.view = { kind, from, to, markdown: editing }
-    const block = kind !== 'inlineMath' && (line.from === from || lead > 0) && doc.lineAt(to).to === to
+    const block = !inText(kind) && (line.from === from || lead > 0) && doc.lineAt(to).to === to
     const inset = (block && this.insets.get(line.from)) || 0
     const hides = block ? ({ part: 'block' } as const) : undefined
     if (explicit && (kind === 'math' || kind === 'inlineMath')) {
@@ -366,7 +367,7 @@ export class PreviewRanges {
       if (!block && pictured) this.moveIn(line, from)
       // A picture that was clicked has a frame, and has to stay in its own colors.
       const framed = selected && media && (kind !== 'embed' || isPicture(target ?? ''))
-      const alone = block || (kind !== 'inlineMath' && this.alone(from, to))
+      const alone = block || (!inText(kind) && this.alone(from, to))
       if (alone && !framed) this.take(from, to, { widget: true })
     }
     this.covered = to

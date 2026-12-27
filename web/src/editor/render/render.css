@@ -215,8 +215,18 @@
   min-width: 0.24em;
   margin: 0;
 }
+/* An element in the text wraps with it and is as high as its line. */
+.fr-inlineHtml,
+.fr-inlineHtml > .fr-frame,
+.fr-inlineHtml > .fr-frame > .fr-body {
+  display: inline;
+  line-height: inherit;
+}
+.fr-inlineHtml {
+  color: inherit;
+}
 /* Beside its Markdown, while that shows. */
-.fr-inlineMath.fr-editing {
+:is(.fr-inlineMath, .fr-inlineHtml).fr-editing {
   margin-inline-start: 0.45em;
 }
 .fr-inlineMath .fr-body {
@@ -859,6 +869,13 @@
     monospace;
   border-radius: var(--corner-s);
   padding: 0.12em 0.3em;
+}
+/* These don't push the lines of the text apart. */
+.fr-widget :is(sub, sup) {
+  line-height: 0;
+}
+.fr-inlineHtml :is(code, kbd) {
+  line-height: inherit;
 }
 :is(.fr-widget, .ai-markdown) kbd {
   border: 1px solid var(--line);

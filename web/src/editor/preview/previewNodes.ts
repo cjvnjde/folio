@@ -159,14 +159,23 @@ const block =
     return false
   }
 
+// Elements that have lines of their own, and media, which has tools and a size. Everything
+// else is a part of the text.
+const blockElement =
+  /<(?:address|article|aside|audio|blockquote|canvas|caption|center|col|colgroup|dd|details|dialog|div|dl|dt|embed|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|iframe|img|li|main|menu|nav|object|ol|p|picture|pre|section|summary|svg|table|tbody|td|tfoot|th|thead|tr|ul|video)(?![\w-])/i
+
 // An HTML element inside a line, up to its closing tag.
 const htmlTag: Draw = (page, node) => {
   const { from, to } = node
   const source = page.text(node)
   const tag = /^<([a-z][\w-]*)\b/i.exec(source)?.[1]?.toLowerCase()
   if (!tag || tag === 'iframe') return false
+  const render = (end: number) => {
+    const html = page.doc.sliceString(from, end)
+    page.render(from, end, blockElement.test(html) ? 'html' : 'inlineHtml', html)
+  }
   if (/^(img|br|hr|wbr)$/.test(tag) || source.endsWith('/>')) {
-    page.render(from, to, 'html', source)
+    render(to)
     return false
   }
   let depth = 1
@@ -176,7 +185,7 @@ const htmlTag: Draw = (page, node) => {
     if (token?.[2].toLowerCase() !== tag) continue
     depth += token[1] ? -1 : 1
     if (depth) continue
-    page.render(from, next.to, 'html', page.doc.sliceString(from, next.to))
+    render(next.to)
     break
   }
   return false
