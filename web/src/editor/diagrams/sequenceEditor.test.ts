@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
+import { ContextMenu } from '@base-ui/react/context-menu'
+import { createElement as h, type ReactNode } from 'react'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { render, unmount } from '../parts/reactWidget'
+import { canvasMenus } from '../render/blockMenu'
 import { openView } from '../text/presentation'
 import { rebuilt } from './sequencePicture'
 import { holdRenderer, hurry, openDiagram } from '../testing/testDiagram'
@@ -82,6 +86,24 @@ async function openWith(code: string, eol?: string) {
         send(window, 'pointermove', to)
       })
       if (drops) await note.do(() => send(window, 'pointerup', to))
+    },
+    /** Opens the right-click menu for a part or for a place without any, and gives its items. */
+    menu: async (target: Element = svg(), point: [number, number] = [0, 0]) => {
+      const canvas = note.canvas()!
+      const host = document.createElement('div')
+      onTestFinished(() => unmount(host))
+      let items: ReactNode
+      const open = (event: MouseEvent) => ({ items } = canvasMenus.get(canvas)!(event))
+      canvas.addEventListener('contextmenu', open, { once: true })
+      target.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, ...at(point) }))
+      // A click elsewhere would close the diagram.
+      const layer = { className: 'folio-diagram-layer' }
+      const popup = h(ContextMenu.Positioner, layer, h(ContextMenu.Popup, null, items))
+      await note.do(() =>
+        render(host, h(ContextMenu.Root, { open: true }, h(ContextMenu.Portal, null, popup))),
+      )
+      const found = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+      return new Map(found.map((one) => [one.textContent.trim(), one]))
     },
     people: () =>
       [...svg().querySelectorAll('.seq-participant .seq-actor-top')].map((one) => one.textContent.trim()),
@@ -247,6 +269,27 @@ describe('an open sequence diagram', () => {
     expect(note.code()).toBe(framed)
     await note.press('Ungroup')
     expect(note.code()).toBe(chart)
+  })
+
+  it('has what fits to a part in its right-click menu', async () => {
+    const note = await openWith(chart)
+    const names = [...(await note.menu(note.part('message', 'Ask'))).keys()]
+    expect(names).toEqual(['Edit text', 'Reply', 'Add note', 'Put in a loop', 'Style', 'Delete message'])
+  })
+
+  it('adds someone at the place without any part that was clicked', async () => {
+    const note = await openWith(chart)
+    const [x] = note.middle(note.part('person', 'Bob'))
+    const menu = await note.menu(undefined, [x - 5, 0])
+    expect([...menu.keys()].slice(0, 5)).toEqual([
+      'Add box',
+      'Add person',
+      'Add note',
+      'Add loop',
+      'Show numbers',
+    ])
+    await note.do(() => menu.get('Add box')!.click())
+    expect(note.code()).toMatch(/participant A as Ann\n {2}participant C\b.*\n {2}actor B as Bob\n/)
   })
 
   it('works with the keyboard alone', async () => {

@@ -32,7 +32,7 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
       {icon} {name}
     </ContextMenu.Item>
   )
-  const remove = (
+  const remove = () => (
     <>
       <ContextMenu.Separator />
       <ContextMenu.Item className="danger" onClick={() => void editor.remove()}>
@@ -45,7 +45,7 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
     return (
       <>
         {wrap}
-        {remove}
+        {remove()}
       </>
     )
   const person = picked?.kind === 'person' ? seq?.person(picked.id) : undefined
@@ -66,7 +66,7 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
             pick={(kind) => void editor.setPerson(person.id, { kind })}
           />
         </Submenu>
-        {remove}
+        {remove()}
       </>
     )
   if (token?.type === 'message')
@@ -91,7 +91,7 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
             pick={(end) => void editor.setMessage(token.id, { end })}
           />
         </Submenu>
-        {remove}
+        {remove()}
       </>
     )
   if (token?.type === 'note')
@@ -99,7 +99,7 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
       <>
         {edit()}
         {wrap}
-        {remove}
+        {remove()}
       </>
     )
   if (token?.type === 'open')
@@ -115,7 +115,7 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
     return (
       <>
         {edit('Edit title')}
-        {remove}
+        {remove()}
       </>
     )
   return (
