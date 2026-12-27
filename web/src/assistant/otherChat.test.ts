@@ -142,6 +142,30 @@ it('finds a new chat again while its first answer is on its way, and when that f
   })
 })
 
+it('shows after an answer what changed in the chats of the note meanwhile', async () => {
+  const { book, id, send, answers } = await open('a', 'b')
+  send('One')
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  const named = { ...chat('b'), title: 'Films' }
+  vi.mocked(getConversations).mockResolvedValue([chat('a'), named])
+  await book.refresh(id)
+  expect(book.get(id).conversations[1]).toEqual(chat('b'))
+  answers[0]({ done: true, reply: 'Done.' })
+  await vi.waitFor(() => expect(book.get(id).conversations[1]).toEqual(named))
+})
+
+it('asks again when something changed here before the chats came', async () => {
+  const { book, id } = await open('a')
+  let answer = (_: Conversation[]) => {}
+  vi.mocked(getConversations).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  const asked = book.refresh(id)
+  book.named(id, 'a', 'Films')
+  vi.mocked(getConversations).mockResolvedValue([{ ...chat('a'), title: 'Films' }, chat('b')])
+  answer([chat('a')])
+  await asked
+  expect(book.get(id).conversations.map(({ title }) => title)).toEqual(['Films', undefined])
+})
+
 it('leaves the open chat alone when another device writes in a different one', async () => {
   const { book, id, send, sent, field } = await open('a', 'b')
   book.selectChat(id, 'b')

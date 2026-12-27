@@ -61,6 +61,8 @@ export class Book {
   private shown = ''
   // Pages whose open chat stays as it is. Until then, it is the one where something happens.
   private chosen = new Set<string>()
+  // Pages whose chats changed on the server while a message was on its way here.
+  private outdated = new Set<string>()
   private visit = 0
   private mounted = true
   private history?: AbortController
@@ -187,7 +189,8 @@ export class Book {
     const own = chatOf(id)
     if (!own && (!id || vault.doc?.id !== id || !vault.doc.revision || vault.restoring)) return
     if (!vault.online || vault.expired || start.loading) return
-    if (start.pending?.controller !== answered?.controller) return
+    if (start.pending?.controller !== answered?.controller) return void this.outdated.add(id)
+    this.outdated.delete(id)
     this.history ??= new AbortController()
     const { signal } = this.history
     if (start.asking === undefined) this.set(id, { asking: true })
@@ -198,8 +201,10 @@ export class Book {
         : await Promise.all([getConversations(id, signal), getEdits(id, signal)])
       const conversations = chats ?? []
       const page = this.get(id)
-      if (signal.aborted || page.conversations !== start.conversations) return
-      if (page.pending?.controller !== answered?.controller) return
+      if (signal.aborted) return
+      // Something happened here meanwhile, which this may not have yet.
+      if (page.conversations !== start.conversations || page.pending?.controller !== answered?.controller)
+        return await this.getChats(id, answered)
       this.set(id, { historyError: '', edits: { ...edits, ...page.edits } })
       for (const { remembered, at } of conversations.flatMap(({ messages }) => messages))
         noteRemembered(remembered, { at, asked })
@@ -221,6 +226,10 @@ export class Book {
     if (this.get(id).pending?.controller !== controller) return
     if (conversationId) this.unread(id, conversationId, !controller.signal.aborted)
     this.set(id, { pending: undefined, conversations })
+  }
+  /** Gets the page's chats if they changed while a message was on its way. */
+  catchUp(id: string) {
+    if (this.outdated.has(id)) void this.refresh(id)
   }
   /** Shows an answer that goes on without this page, or why one failed. */
   private async resume(id: string, signal: AbortSignal) {

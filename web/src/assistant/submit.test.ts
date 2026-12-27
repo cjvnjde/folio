@@ -325,6 +325,8 @@ describe('a run that is still going', () => {
       return { ...capitalize, activity }
     })
     vi.mocked(claimChanges).mockResolvedValueOnce({ outcome: 'applied' })
+    // Coming back also asks for the history, once the answer is there.
+    vi.mocked(getConversations).mockReturnValueOnce(new Promise(() => {}))
     await book.send(doc.id)
     expect(vi.mocked(claimChanges).mock.lastCall![1]).toEqual({})
     expect(editor.apply).not.toHaveBeenCalled()

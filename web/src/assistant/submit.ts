@@ -464,6 +464,8 @@ async function end(book: Book, id: string, pending: Pending, onServer: boolean, 
   const missing = onServer && !!pending.conversationId
   if (!missing) book.over(id, pending)
   if (missing || refresh) await book.refresh(id, missing ? pending : undefined)
+  // Not awaited, because the next message can go out already.
+  book.catchUp(id)
 }
 
 /** What a page shows of a run that it did not start. */
