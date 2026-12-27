@@ -143,7 +143,7 @@ export function offerMenu(
       openTools,
       edit: () => edit(),
       block: passage(view.state, from, to),
-      widens: sizeable && !size?.fullWidth && kind !== 'gallery' && kind !== 'view',
+      widens: sizeable && !size?.fullWidth && kind !== 'gallery',
       resized: sizeable && !!size,
       image: (picture && !video && slot.querySelector<HTMLImageElement>('.fr-picture > img')) || undefined,
       subject: picture ? (video ? 'video' : 'image') : subjectOf(element),

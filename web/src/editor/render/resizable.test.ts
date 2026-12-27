@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '../testing/testDom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { dragSize, edgeNear, hasShape, resizable, rowLimit } from './resizable'
+import { dragSize, edgeNear, hasShape, resizable, rowLimit, widening } from './resizable'
 import type { Size } from '../parts/resize'
 
 const rect = (width: number, height: number, left = 0, top = 0) =>
@@ -65,6 +65,19 @@ describe('a dragged handle', () => {
     expect(Math.min(...steps)).toBeGreaterThanOrEqual(-4)
     expect(Math.abs(widths.at(-1)! - (480 + way * 298))).toBeLessThan(5)
   })
+})
+
+it('keeps the dragged side of a block under the mouse, also where it grows to both sides', () => {
+  const room = { text: 700, page: 1200 }
+  // On the right, a block as wide as the text or narrower starts where that does.
+  const right = (width: number) => (width > 700 ? 350 + width / 2 : width)
+  for (const width of [300, 700, 900])
+    for (const out of [-350, -120, 0, 80, 150])
+      expect(right(width + widening(width, out, room))).toBe(right(width) + out)
+  expect(widening(900, 2000, room)).toBe(300)
+  // In a list it always starts at the same place, and a picture on its own page is in the middle.
+  expect(widening(900, 100, { text: Infinity, page: Infinity })).toBe(100)
+  expect(widening(900, 100, { text: 0, page: Infinity })).toBe(200)
 })
 
 it('finds the edge or corner that the mouse is close to', () => {
@@ -259,24 +272,65 @@ describe('a row of pictures', () => {
   })
 })
 
-describe('a board', () => {
-  function board(shown: number, cards: number) {
-    const frame = onPage('<span class="view-board"></span>')
+describe('a dynamic view', () => {
+  /** A view that is 700px wide, like the text around it. A board has a height and cards. */
+  function open({ board, size }: { board?: { shown: number; cards: number }; size?: Size } = {}) {
+    const block = onPage('<span></span>')
+    block.className = 'folio-rendered'
+    block.style.setProperty('--ed-text', '700px')
+    block.style.setProperty('--ed-full', '1200px')
+    const frame = block.firstElementChild as HTMLElement
+    if (board) frame.innerHTML = '<span class="view-board"></span>'
+    frame.getBoundingClientRect = () => rect(parseFloat(frame.style.width) || 700, 300)
     const save = vi.fn()
-    resizable(frame, { kind: 'view', save: (size) => save(size) })
-    const height = () => parseFloat(frame.style.getPropertyValue('--chosen-height')) || shown
-    Object.defineProperties(frame.firstElementChild!, {
-      offsetHeight: { get: height },
-      // A scroll bar takes 15px.
-      clientHeight: { get: () => height() - 15 },
-      scrollHeight: { get: () => Math.max(cards, height() - 15) },
-    })
-    return { frame, save }
+    resizable(frame, { kind: 'view', size, save: (size) => save(size) })
+    const height = () => parseFloat(frame.style.getPropertyValue('--chosen-height')) || board!.shown
+    if (board)
+      Object.defineProperties(frame.firstElementChild!, {
+        offsetHeight: { get: height },
+        // A scroll bar takes 15px.
+        clientHeight: { get: () => height() - 15 },
+        scrollHeight: { get: () => Math.max(board.cards, height() - 15) },
+      })
+    const press = (key: string) =>
+      frame.querySelector('.fr-se')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    return { frame, save, press }
   }
+  const board = { shown: 640, cards: 1000 }
 
-  it('can be lower, or so high that all cards are in view', () => {
-    const { frame, save } = board(640, 1000)
-    pull(frame, 'se', 300, -200)
+  it('gets wider than the text at both sides, up to the page, and is as high as what it lists', () => {
+    const { frame, save } = open()
+    pull(frame, 'e', 100, 40)
+    expect(save).toHaveBeenLastCalledWith({ width: 900, height: 0 })
+    expect([frame.className, frame.style.width, frame.style.height]).toEqual([
+      'fr-sized fr-auto-height',
+      '900px',
+      '',
+    ])
+    pull(frame, 'w', 200, 0)
+    expect(save).toHaveBeenLastCalledWith({ width: 600, height: 0 })
+    pull(frame, 'se', 900, 0)
+    expect(save).toHaveBeenLastCalledWith({ width: 1200, height: 0 })
+    pull(frame, 'w', 900, 0)
+    expect(save).toHaveBeenLastCalledWith({ width: 300, height: 0 })
+    reset(frame)
+    expect(save).toHaveBeenLastCalledWith(undefined)
+    expect([frame.className, frame.style.width]).toEqual(['', ''])
+  })
+
+  it('has no height without a board', () => {
+    const { frame, save, press } = open()
+    pull(frame, 'se', 0, 80)
+    expect(save).not.toHaveBeenCalled()
+    press('ArrowDown')
+    expect(save).toHaveBeenLastCalledWith(undefined)
+    press('ArrowRight')
+    expect(save).toHaveBeenLastCalledWith({ width: 716, height: 0 })
+  })
+
+  it('can be a lower board, or one so high that all cards are in view', () => {
+    const { frame, save } = open({ board })
+    pull(frame, 's', 300, -200)
     expect(save).toHaveBeenLastCalledWith({ width: 0, height: 440 })
     pull(frame, 's', 0, 5000)
     expect(save).toHaveBeenLastCalledWith({ width: 0, height: 1015 })
@@ -284,16 +338,25 @@ describe('a board', () => {
     expect(save).toHaveBeenLastCalledWith({ width: 0, height: 96 })
   })
 
-  it('has handles only where they do something, and no width for the arrow keys', () => {
-    const { frame, save } = board(640, 1000)
-    const values = Array.from(frame.querySelectorAll('button'), (one) => one.value)
-    expect(values).toEqual(['se', 's'])
-    const press = (key: string) =>
-      frame.querySelector('button')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-    press('ArrowRight')
-    expect(save).not.toHaveBeenCalled()
-    press('ArrowDown')
-    expect(save).toHaveBeenLastCalledWith({ width: 0, height: 648 })
+  it('keeps the side of a board that is not dragged, although a hand is not steady', () => {
+    const { frame, save, press } = open({ board })
+    pull(frame, 'se', 100, -20)
+    expect(save).toHaveBeenLastCalledWith({ width: 900, height: 0 })
+    pull(frame, 'se', 12, -200)
+    expect(save).toHaveBeenLastCalledWith({ width: 900, height: 440 })
+    pull(frame, 'se', 50, 40)
+    expect(save).toHaveBeenLastCalledWith({ width: 1000, height: 480 })
+    press('ArrowUp')
+    expect(save).toHaveBeenLastCalledWith({ width: 1000, height: 472 })
+    pull(frame, 'e', -100, 30)
+    expect(save).toHaveBeenLastCalledWith({ width: 800, height: 472 })
+  })
+
+  it('stays as wide as the page when only its height changes', () => {
+    const { frame, save } = open({ board, size: { width: 1200, height: 0, fullWidth: true } })
+    expect(frame.style.width).toBe('var(--ed-full)')
+    pull(frame, 's', 0, -100)
+    expect(save).toHaveBeenLastCalledWith({ width: 1200, height: 540, fullWidth: true })
   })
 })
 

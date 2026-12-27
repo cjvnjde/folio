@@ -85,17 +85,21 @@ export function layouts(sizes: PreviewSizes) {
   ]
 }
 
-/** Where a drag of a block holds: at parts of the width of the text, and at the widths of other pictures. */
+/**
+ * Where a drag of a block holds: at parts of the width of the text, and at the widths of other
+ * pictures and views.
+ */
 export function widthStops(view: EditorView, frame: HTMLElement, { from, to }: Span) {
   const { contentDOM, state } = view
   const others = [...contentDOM.querySelectorAll('.fr-frame:not(:has(.fr-strip, .fr-note)) .fr-picture')]
-  // Of pictures that are out of sight, only a width that was chosen is known.
+  // Of what is out of sight, only a width that was chosen is known.
   const chosen = sizesFor.get(view)?.within({ from: 0, to: state.doc.length }) ?? []
   return stopsFor(contentDOM.clientWidth, [
     ...others.filter((one) => !frame.contains(one)).map((one) => one.getBoundingClientRect().width),
     ...chosen
       .filter(
-        (one) => one.kind === 'embed' && !one.fullWidth && one.width && (one.to <= from || one.from >= to),
+        ({ kind, width, fullWidth, ...one }) =>
+          /^(?:embed|view)$/.test(kind) && !fullWidth && width && (one.to <= from || one.from >= to),
       )
       .map(({ width }) => width),
   ])

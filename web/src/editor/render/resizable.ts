@@ -9,6 +9,10 @@ import './resizable.css'
 const DRIFT = 1 / 3
 const steady = (way: number, other: number) =>
   Math.sign(way) * Math.max(0, Math.abs(way) - Math.abs(other) * DRIFT)
+// Where each direction has a side of its own, it does nothing until it is more than that. Then it
+// catches up with the hand.
+const meant = (way: number, other: number) =>
+  Math.sign(way) * Math.min(Math.abs(way), 2 * Math.abs(steady(way, other)))
 
 /**
  * How much larger a box gets that keeps its shape. The corner follows the direction that makes
@@ -38,6 +42,22 @@ export function dragSize(start: Size, edge: string, dx: number, dy: number, prop
     width: Math.min(maximum, Math.max(x ? 48 : 1, Math.round(start.width + x))),
     height: Math.min(maximum, Math.max(y ? 32 : 1, Math.round(start.height + y))),
   }
+}
+
+/** How wide the text around a block is, and how wide the page lets the block be. */
+interface Room {
+  text: number
+  page: number
+}
+
+/**
+ * How much wider a block gets when one of its sides goes this far out. Once it is wider than the
+ * text, it is in the middle of the page and grows to both sides.
+ */
+export function widening(width: number, out: number, { text, page }: Room) {
+  // Where the side is, seen from the other end of the text.
+  const side = Math.min(width, (width + text) / 2) + out
+  return Math.min(page, Math.max(side, 2 * side - text)) - width
 }
 
 // How close the mouse gets to an edge before the handle there shows.
@@ -103,7 +123,7 @@ interface Way {
    * Measures the block at the start of a drag. The result shows the size after one this far. With
    * the time of each step, it can hold on the way.
    */
-  start: (time?: number) => (edge: string, dx: number, dy: number, time?: number) => Size
+  start: (time?: number) => (edge: string, dx: number, dy: number, time?: number) => Size | undefined
 }
 
 /** Lines at the stops that a drag comes close to. They are there until the next drag, and fade with this one. */
@@ -127,6 +147,31 @@ function stopLines(handles: HTMLElement, stops: number[]) {
   }
 }
 
+/** Follows a drag with the width of a block, which holds at the stops on the way. */
+function holding(handles: HTMLElement, width: number, begun = 0, stops?: number[]) {
+  let hold = beginHold(width, begun)
+  let show: ReturnType<typeof stopLines> | undefined
+  return (asked: number, time?: number) => {
+    if (!stops || time === undefined) return asked
+    hold = goOn(hold, asked, time, stops)
+    show ??= stopLines(handles, stops)
+    show(hold)
+    return hold.size
+  }
+}
+
+// A block in a line or in a list stays where it begins.
+const beside: Room = { text: Infinity, page: Infinity }
+
+function roomFor(frame: HTMLElement): Room {
+  if (!frame.closest('.folio-rendered:not(.folio-list-media)')) return beside
+  const style = getComputedStyle(frame)
+  const [text, page, inset] = ['--ed-text', '--ed-full', '--inset'].map(
+    (name) => parseFloat(style.getPropertyValue(name)) || 0,
+  )
+  return text ? { text: text - 2 * inset, page } : beside
+}
+
 function showSize(frame: HTMLElement, width: string, height: number) {
   frame.classList.toggle('fr-sized', !!width || !!height)
   frame.classList.toggle('fr-auto-height', !!width && !height)
@@ -145,7 +190,6 @@ function whole(
   handles: HTMLElement,
   { kind, shaped = false, stops }: Pick<Options, 'kind' | 'shaped' | 'stops'>,
 ): Way {
-  const centered = kind === 'asset'
   frame.append(handles)
   function apply(size?: Size) {
     const height = heightOf(size, shaped)
@@ -161,20 +205,15 @@ function whole(
   return {
     edges: Object.keys(edges),
     apply,
-    start(begun = 0) {
+    start(begun) {
       const box = ((shaped && shapeOf(frame)) || frame).getBoundingClientRect()
-      const widths = stops?.()
-      let hold = beginHold(box.width, begun)
-      let show: ReturnType<typeof stopLines> | undefined
+      const held = holding(handles, box.width, begun, stops?.())
+      // On a page of its own, a picture is always in the middle.
+      const room = kind === 'asset' ? { text: 0, page: Infinity } : roomFor(frame)
       return (edge, dx, dy, time) => {
-        // In the middle of a page it grows to both sides.
-        const size = dragSize(box, edge, centered ? 2 * dx : dx, dy, shaped)
-        if (widths && time !== undefined) {
-          hold = goOn(hold, size.width, time, widths)
-          size.width = hold.size
-          show ??= stopLines(handles, widths)
-          show(hold)
-        }
+        const out = edge.includes('w') ? -1 : 1
+        const size = dragSize(box, edge, out * widening(box.width, out * dx, room), dy, shaped)
+        size.width = held(size.width, time)
         if (shaped) size.height = 0
         apply(size)
         return size
@@ -183,7 +222,7 @@ function whole(
   }
 }
 
-// A row of pictures and a board are as wide as the page lets them be, and scroll sideways.
+// How high the pictures of a row or the columns of a board are, which can scroll.
 const setHeight = (frame: HTMLElement, height?: number) =>
   frame.style.setProperty('--chosen-height', height ? `${height}px` : '')
 
@@ -258,16 +297,39 @@ function row(frame: HTMLElement, handles: HTMLElement): Way {
   }
 }
 
-function board(frame: HTMLElement, handles: HTMLElement): Way {
+/** A narrower view has no room for the month of a calendar and the buttons beside it. */
+export const narrowestView = 300
+
+// A dynamic view is as high as what it lists. Only a board has a height to choose as well.
+function listing(frame: HTMLElement, handles: HTMLElement, { stops }: Pick<Options, 'stops'>): Way {
+  let shown: Size | undefined
   frame.append(handles)
-  const apply = (size?: Size) => setHeight(frame, size?.height)
+  function apply(size?: Size) {
+    shown = size
+    showSize(frame, widthOf(size), 0)
+    setHeight(frame, size?.height)
+  }
   return {
-    edges: ['s', 'se'],
+    // The other corners have its own buttons, and how many notes there are.
+    edges: ['e', 'se', 's', 'w'],
     apply,
-    start() {
-      const { shown, sized } = boardHeights(frame)!
-      return (_edge, _dx, dy) => {
-        const size = sized(shown + dy)
+    start(begun) {
+      const before = shown
+      const { width } = frame.getBoundingClientRect()
+      const held = holding(handles, width, begun, stops?.())
+      const room = roomFor(frame)
+      const board = boardHeights(frame)
+      return (edge, dx, dy, time) => {
+        const both = board && edge === 'se'
+        const out = edge === 's' ? 0 : edge === 'w' ? -dx : both ? meant(dx, dy) : dx
+        const down = both ? meant(dy, dx) : edge === 's' ? dy : 0
+        let size = before
+        // A side that is not dragged stays as it was chosen, or free.
+        if (out) {
+          const wide = Math.max(narrowestView, Math.round(width + widening(width, out, room)))
+          size = { width: held(Math.min(maximum, wide), time), height: before?.height ?? 0 }
+        }
+        if (board && down) size = { width: 0, ...size, height: board.sized(board.shown + down).height }
         apply(size)
         return size
       }
@@ -316,7 +378,7 @@ export function resizable(frame: HTMLElement, options: Options) {
     kind === 'gallery'
       ? row(frame, handles)
       : kind === 'view'
-        ? board(frame, handles)
+        ? listing(frame, handles, options)
         : whole(frame, handles, options)
   const { apply, start } = way
   let saved = initial
@@ -369,8 +431,7 @@ export function resizable(frame: HTMLElement, options: Options) {
     const step = event.shiftKey ? 32 : 8
     const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0
     const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0
-    // A board has only a height.
-    if (dy || way.edges.includes('e')) commit(start()('se', dx, dy), event.repeat)
+    commit(start()('se', dx, dy), event.repeat)
   }
   handles.onclick = (event) => {
     if (event.detail === 0 || event.detail === 2) commit()

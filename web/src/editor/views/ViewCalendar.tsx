@@ -5,8 +5,9 @@ import { DndContext, DragOverlay, useDraggable, useDroppable } from '@dnd-kit/co
 import dayjs, { type Dayjs } from 'dayjs'
 import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react'
 import { BackCloses } from '../../ui/BackCloses'
-import { dayName, dayOf, daysAround, format, onDay, timeIn, timeOf } from './calendar'
+import { dayName, dayOf, daysAround, entries, format, onDay, timeIn, timeOf } from './calendar'
 import type { ViewParts } from './DynamicView'
+import { MonthPicker } from './MonthPicker'
 import { NewNote } from './NewNote'
 import { ValueEditor } from './ValueEditor'
 import { rowName } from './viewActions'
@@ -153,7 +154,17 @@ export function ViewCalendar({
           >
             <ChevronRight />
           </button>
-          <h3 aria-live="polite">{format(month, { month: 'long', year: 'numeric' })}</h3>
+          <h3 aria-live="polite">
+            {props.wait ? (
+              format(month, { month: 'long', year: 'numeric' })
+            ) : (
+              <MonthPicker
+                month={month}
+                days={dated.map((one) => one.day!)}
+                onPick={(one) => look(key(one))}
+              />
+            )}
+          </h3>
         </header>
         <div className="view-weekdays" aria-hidden="true">
           {days.slice(0, 7).map((one) => (
@@ -326,7 +337,7 @@ function Day({
         className="view-day-number"
         data-day={id}
         tabIndex={look.first ? 0 : -1}
-        aria-label={`${dayName(id)}, ${count || 'no'} ${count === 1 ? 'entry' : 'entries'}`}
+        aria-label={`${dayName(id)}, ${entries(count)}`}
         aria-current={look.today ? 'date' : undefined}
         aria-pressed={compact ? look.chosen : undefined}
       >

@@ -433,6 +433,7 @@ section + section .view-group {
 .view-calendar > header > button {
   min-height: var(--button-m);
   padding: 4px 9px;
+  white-space: nowrap;
 }
 .view-calendar > header > button.icon {
   width: var(--button-m);
@@ -444,13 +445,67 @@ section + section .view-group {
   height: 17px;
 }
 .fr-view .view-calendar > header > h3 {
-  margin: 0 0 0 6px;
+  margin: 0;
   font-size: 16px;
   font-weight: 600;
   line-height: 1.4;
 }
-.view-calendar > header > h3::first-letter {
+.view-calendar > header > h3 > button {
+  gap: 5px;
+  min-height: var(--button-m);
+  padding: 2px 7px;
+  text-align: start;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.view-calendar > header > h3::first-letter,
+.view-months > div > button > span::first-letter {
   text-transform: uppercase;
+}
+/* The months of a year, or some years. */
+.menu.view-menu.view-months {
+  width: 252px;
+}
+.view-months > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+.view-months > header > .edit-menu {
+  gap: 5px;
+  min-height: var(--button-m);
+  padding: 2px 9px;
+  font-weight: 600;
+}
+.view-months > header > .icon {
+  width: var(--button-m);
+  height: var(--button-m);
+  padding: 0;
+}
+.view-months > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+.view-months > div > button {
+  position: relative;
+  height: 42px;
+  padding: 0;
+}
+.view-months > div > button[aria-current] {
+  color: var(--accent);
+  font-weight: 600;
+}
+/* A mark for what has notes. The names stay in line. */
+.view-months > div > button[data-filled]::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .view-weekdays,
 .view-days {
@@ -575,7 +630,8 @@ section + section .view-group {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .view-days {
+  .view-days,
+  .view-months > div {
     animation: view-appear var(--smooth) both;
   }
 }

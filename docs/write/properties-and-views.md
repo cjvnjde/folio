@@ -39,6 +39,8 @@ To change a view, point at it and press **Edit view** in its corner:
 
 In a filter for `tags`, a [tag in the text](links-and-tags.md#tags) counts too, and `trip` also finds `#trip/hiking`. A click on the name of a group closes it on this device.
 
+A view can be wider than the text, up to the width of the page. Drag the mark at its bottom right corner, or the line that shows near a side. This works [as with a picture](pictures.md#look-closer-resize-move), and a double-click goes back.
+
 ### Change notes in a view
 
 In a table, click a value to change it. The arrow keys go from cell to cell, and <kbd>Enter</kbd> opens one. In a view of tasks, tick a task and it is ticked in its note. The name, folder and last edit of a note can't be changed here.
@@ -54,7 +56,7 @@ A board has a column for each value of a property, which is `status` until you c
 - **Move a card:** drag it to another column, and the property in its note changes. On a phone, hold the card first. Or press its `···` button and choose where it moves.
 - **Add a note:** **New note** below a column creates one with that value, in the folder of the view. It also gets what the filters ask for, so that it stays in the view.
 - **Change the columns:** in **Group**, drag them into order, hide some, or add one that has no notes yet.
-- **Resize:** a long board scrolls. Drag the mark at its bottom right corner to make it higher or lower.
+- **Resize:** a long board scrolls. The mark at its corner makes it higher or lower as well as wider, and the line at the bottom changes only its height.
 
 A board of tasks has the columns **Open** and **Done**.
 
@@ -68,7 +70,7 @@ Cards show the first picture of each note, its name and the chosen properties. A
 
 ![A calendar with the trips of July](../images/calendar.webp)
 
-A calendar shows a month with each note on the day of a property. That is `date` until you choose another one in **Date**. **Edited** shows what you worked on each day. The arrows go to the months before and after, and **Today** comes back.
+A calendar shows a month with each note on the day of a property. That is `date` until you choose another one in **Date**. **Edited** shows what you worked on each day. The arrows go to the months before and after, and **Today** comes back. To go further, click the name of the month and choose another one. A click on the year there shows other years. A dot marks the months and years that have notes.
 
 Drag a note to another day to change the date in the note. Click a day for the list of its notes. There you can also change a date without dragging, and create a note for that day.
 

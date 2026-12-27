@@ -6,7 +6,7 @@ import { linkedFile, tablePath } from '../../vault/fileTypes'
 import { buffer } from '../text/buffer'
 import { decorate } from '../preview/decorate'
 import { commitLayout, dimensions, sizesFor } from './layout'
-import { boardHeights, hasShape, heightOf, resizes, rowHeights, shapeOf } from './resizable'
+import { boardHeights, hasShape, heightOf, narrowestView, resizes, rowHeights, shapeOf } from './resizable'
 import { maximum, type PreviewSizes, type SavedSize } from '../parts/resize'
 import { parseTable, type TableModel } from '../tables/tableModel'
 import type { EditorProps, LayoutEdit } from '../types'
@@ -31,31 +31,34 @@ function expectedSize(view: EditorView, sizes: PreviewSizes, block: Rendered, ta
   }
 }
 
-function isBoard(source: string) {
+function viewLayout(source: string) {
   try {
-    return readSettings(source).layout === 'board'
+    return readSettings(source).layout
   } catch {
-    return false
+    return
   }
 }
 
-// Whether a block can have the size that was asked for. A row of pictures and a board have a
-// height only, and a wider row is a higher one.
+// Whether a block can have the size that was asked for. A row of pictures has a height only, and a
+// wider row is a higher one. Of the views only a board has a height.
 function fits(block: Rendered, host: HTMLElement | undefined, layout: BlockLayout) {
-  const { fullWidth, width, widthScale } = layout
+  const { fullWidth, width, height, heightScale } = layout
   switch (block.kind) {
     case 'table':
       return true
     case 'gallery':
       return !fullWidth && !width
-    case 'view':
-      return !fullWidth && !width && !widthScale && isBoard(block.source)
+    case 'view': {
+      const shown = viewLayout(block.source)
+      return !!shown && (shown === 'board' || (!height && !heightScale))
+    }
     default:
       return !host || resizes(host)
   }
 }
 
-function newHeight(
+// The height of a row of pictures.
+function rowHeight(
   view: EditorView,
   sizes: PreviewSizes,
   block: Rendered,
@@ -63,7 +66,7 @@ function newHeight(
   { widthScale, ...layout }: BlockLayout,
 ) {
   const frame = host?.querySelector<HTMLElement>('.fr-frame')
-  const heights = frame && (block.kind === 'gallery' ? rowHeights(frame) : boardHeights(frame))
+  const heights = frame && rowHeights(frame)
   const measured = { width: 0, height: heights?.shown ?? expectedSize(view, sizes, block).height }
   const size = dimensions({ heightScale: widthScale, ...layout }, measured)
   return heights ? heights.sized(size.height) : size
@@ -81,12 +84,13 @@ function newSize(
   if (layout.reset) return
   const { from, kind } = block
   const place = { from, to: from + block.length, kind }
-  if (kind === 'gallery' || kind === 'view')
-    return { ...place, ...newHeight(view, sizes, block, host, layout) }
+  if (kind === 'gallery') return { ...place, ...rowHeight(view, sizes, block, host, layout) }
   const shaped = hasShape(block)
   const frame = host?.querySelector<HTMLElement>(table ? '.fr-grid' : '.fr-frame')
   const box = (shaped && frame && shapeOf(frame)) || frame
-  const measured = box?.getBoundingClientRect() ?? expectedSize(view, sizes, block, table)
+  const board = kind === 'view' && frame ? boardHeights(frame) : undefined
+  const { width, height } = box?.getBoundingClientRect() ?? expectedSize(view, sizes, block, table)
+  const measured = { width, height: board?.shown ?? height }
   const fullWidth = Math.round(
     parseFloat(getComputedStyle(view.scrollDOM).getPropertyValue('--ed-full')) || measured.width,
   )
@@ -96,6 +100,11 @@ function newSize(
     ...dimensions(request, measured, savedFor(sizes, block), table?.rules.length),
   }
   if (table) return size
+  if (kind === 'view') {
+    if (size.width) size.width = Math.max(narrowestView, size.width)
+    if (board && (layout.height || layout.heightScale)) size.height = board.sized(size.height).height
+    return size
+  }
   // A picture takes one side. The other follows from it, once the picture is there.
   if (shaped)
     return request.width || request.widthScale

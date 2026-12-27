@@ -1,7 +1,17 @@
 import dayjs from 'dayjs'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../../api'
-import { datesOf, dayIn, dayName, daysAround, firstWeekday, onDay, timeIn } from './calendar'
+import {
+  datesOf,
+  dayIn,
+  dayName,
+  daysAround,
+  firstWeekday,
+  onDay,
+  pageOfMonths,
+  pageOfYears,
+  timeIn,
+} from './calendar'
 import { summarize } from './views'
 
 describe('dates in properties', () => {
@@ -45,6 +55,22 @@ describe('a month', () => {
     expect(days('2027-05-01', 1)).toEqual(['2027-04-26', '2027-06-06', 42])
     // Nothing is lost or there twice when the clocks change.
     expect(new Set(daysAround(dayjs('2027-03-01'), 1).map((day) => day.format('MM-DD'))).size).toBe(35)
+  })
+
+  it('is one of twelve in a year, and the year one of twelve on a page', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-24T12:00') })
+    onTestFinished(() => void vi.useRealTimers())
+    expect(pageOfMonths(2027).map((one) => one.format('YYYY-MM-DD'))).toEqual(
+      Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}-01`),
+    )
+    const years = (year: number) => {
+      const all = pageOfYears(year).map((one) => one.year())
+      return [all[0], all.at(-1), all.length]
+    }
+    // Every year is on one page only.
+    expect([2021, 2026, 2032].map(years)).toEqual(Array(3).fill([2021, 2032, 12]))
+    expect(years(2020)).toEqual([2009, 2020, 12])
+    expect(years(2033)).toEqual([2033, 2044, 12])
   })
 
   it('starts the week as people do here', () => {

@@ -86,7 +86,7 @@ describe('the sizes in the menu of a block', () => {
     [table, 'table', true],
     [picture, 'embed', true],
     [row, 'gallery', false],
-    [board, 'view', false],
+    [board, 'view', true],
   ])('go back once %j has another one', async (source, kind, widens) => {
     const entries = ['a.png', 'b.png'].map((path) => ({ kind: 'asset', id: path, path }) as Entry)
     const { view } = await openNote(source, { entries, assetURL: async () => 'data:,' })

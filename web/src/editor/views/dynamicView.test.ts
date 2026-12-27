@@ -760,6 +760,87 @@ describe('a calendar', () => {
     expect(title(view)).toBe('December 2026')
   })
 
+  /** The popup at the title, with the months or the years. */
+  const months = (view: View) => {
+    const [popup] = view.all('.view-months[data-open]')
+    if (!popup) return
+    const all = [...popup.querySelectorAll<HTMLElement>('[tabindex]')].filter((one) => one.ariaLabel)
+    const labels = (selector: string) =>
+      all.filter((one) => one.matches(selector)).map((one) => one.ariaLabel)
+    return {
+      year: popup.querySelector('header .edit-menu')!.textContent,
+      names: all.map((one) => one.textContent),
+      filled: labels('[data-filled]'),
+      shown: labels('[aria-pressed=true]'),
+      now: labels('[aria-current]'),
+    }
+  }
+
+  it('goes to any month from its title', async () => {
+    const view = await open(calendar, dated)
+    await press(view, 'December 2026')
+    expect(months(view)).toEqual({
+      year: '2026',
+      names: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+      filled: ['December 2026, 2 entries'],
+      shown: ['December 2026, 2 entries'],
+      now: ['December 2026, 2 entries'],
+    })
+    await press(view, 'Next year')
+    expect(months(view)).toMatchObject({
+      year: '2027',
+      filled: ['January 2027, 1 entry', 'March 2027, 1 entry'],
+      shown: [],
+      now: [],
+    })
+    await press(view, 'March 2027, 1 entry')
+    expect(months(view)).toBeUndefined()
+    expect([title(view), ...days(view)]).toEqual(['March 2027', '5 Crete'])
+    await press(view, 'Today')
+    expect(title(view)).toBe('December 2026')
+  })
+
+  it('goes to any year', async () => {
+    const view = await open(calendar, dated)
+    await press(view, 'December 2026')
+    await press(view, '2026')
+    expect(months(view)).toMatchObject({
+      year: '2021 – 2032',
+      filled: ['2026, 2 entries', '2027, 2 entries'],
+      shown: ['2026, 2 entries'],
+      now: ['2026, 2 entries'],
+    })
+    await press(view, 'Later years')
+    // Back at the months, the year is the one that was there before.
+    await press(view, '2033 – 2044')
+    expect(months(view)!.year).toBe('2026')
+    await press(view, '2026')
+    await press(view, 'Earlier years')
+    await press(view, '2019, no entries')
+    expect(months(view)!.year).toBe('2019')
+    expect(document.activeElement!.ariaLabel).toBe('January 2019, no entries')
+    expect(title(view)).toBe('December 2026')
+    await press(view, 'May 2019, no entries')
+    expect(title(view)).toBe('May 2019')
+    await press(view, 'Today')
+  })
+
+  it('goes from month to month in the popup with the arrow keys', async () => {
+    const view = await open(calendar, dated)
+    await press(view, 'December 2026')
+    const focused = () => document.activeElement!.ariaLabel!.split(',')[0]
+    await vi.waitFor(() => expect(focused()).toBe('December 2026'))
+    await view.key('ArrowUp')
+    await view.key('ArrowLeft')
+    expect(focused()).toBe('August 2026')
+    await view.key('ArrowDown')
+    await view.key('ArrowDown')
+    expect([focused(), months(view)!.year]).toEqual(['February 2027', '2027'])
+    await view.key('Escape')
+    expect(months(view)).toBeUndefined()
+    await vi.waitFor(() => expect(document.activeElement!.textContent).toBe('December 2026'))
+  })
+
   it('goes from day to day with the arrow keys', async () => {
     const view = await open(calendar, dated)
     day(view, '2026-12-24').focus()
@@ -921,6 +1002,8 @@ describe('a calendar', () => {
     const texts = names.map((name) => [`${name}.md`, '---\nwhen: 2026-12-10\n---\n'])
     const view = await open(calendar, Object.fromEntries(texts), { wait: () => {} })
     expect(view.all('.view-chip').map((one) => one.textContent)).toEqual(names)
+    // Its title is only a text.
+    expect([title(view), view.all('h3 button').length]).toEqual(['December 2026', 0])
   })
 
   it('only shows the last edits', async () => {

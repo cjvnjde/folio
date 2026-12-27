@@ -55,6 +55,19 @@ export function daysAround(month: Dayjs, first = firstWeekday()) {
   return Array.from({ length: weeks * 7 }, (_, i) => start.add(i - before, 'day'))
 }
 
+/** The months of a year. */
+export const pageOfMonths = (year: number) => Array.from({ length: 12 }, (_, i) => dayjs(new Date(year, i)))
+
+/** The twelve years with this one, on a page of years to choose from. The first page is around today. */
+export function pageOfYears(year: number) {
+  const first = dayjs().year() - 5
+  const start = first + Math.floor((year - first) / 12) * 12
+  return Array.from({ length: 12 }, (_, i) => dayjs(new Date(start + i, 0)))
+}
+
+/** How many rows a day, a month or a year has, for a screen reader. */
+export const entries = (count: number) => `${count || 'no'} ${count === 1 ? 'entry' : 'entries'}`
+
 export const format = (day: Dayjs, options: Intl.DateTimeFormatOptions) =>
   day.toDate().toLocaleDateString(undefined, options)
 

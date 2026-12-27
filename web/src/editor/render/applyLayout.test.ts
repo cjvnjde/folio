@@ -79,17 +79,30 @@ describe('a size that the assistant asks for', () => {
     expect(size('gallery')).toEqual({ width: 0, height: 240 })
   })
 
-  it('is the height of a board', async () => {
-    const { ask, size } = await open('```folio-view\nlayout: board\n```', 'layout: board')
+  it('is the width and the height of a board, each on its own', async () => {
+    const { ask, size, view } = await open('```folio-view\nlayout: board\n```', 'layout: board')
+    view.scrollDOM.style.setProperty('--ed-full', '1200px')
     expect(ask({ height: 400 })).toBe(true)
-    for (const layout of [{ width: 400 }, { widthScale: 2 }, { fullWidth: true }])
-      expect(ask(layout)).toBe(false)
     expect(size('view')).toEqual({ width: 0, height: 400 })
+    expect(ask({ width: 900 })).toBe(true)
+    expect(size('view')).toEqual({ width: 900, height: 400 })
+    expect(ask({ fullWidth: true })).toBe(true)
+    expect(size('view')).toEqual({ width: 1200, height: 400, fullWidth: true })
   })
 
-  it.each(['layout: list', 'layout: ['])('is refused for a view with %j', async (settings) => {
-    const { ask } = await open('```folio-view\n' + settings + '\n```', settings)
-    expect(ask({ height: 400 })).toBe(false)
+  it('is only the width of another view, which has room for its buttons', async () => {
+    const { ask, size } = await open('```folio-view\nlayout: list\n```', 'layout: list')
+    for (const layout of [{ height: 400 }, { heightScale: 2 }, { width: 900, height: 400 }])
+      expect(ask(layout)).toBe(false)
+    expect(ask({ width: 900 })).toBe(true)
+    expect(size('view')).toEqual({ width: 900, height: 0 })
+    expect(ask({ width: 60 })).toBe(true)
+    expect(size('view')).toEqual({ width: 300, height: 0 })
+  })
+
+  it('is refused for a view with a mistake in its settings', async () => {
+    const { ask } = await open('```folio-view\nlayout: [\n```', 'layout: [')
+    for (const layout of [{ height: 400 }, { width: 900 }]) expect(ask(layout)).toBe(false)
   })
 
   it('is refused for a sound or a plain file, which are one line', async () => {

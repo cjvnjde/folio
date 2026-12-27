@@ -212,9 +212,13 @@
 .fr-frame:has(.fr-html-preview) > .fr-handles > :is(.fr-nw, .fr-n, .fr-sw, .fr-w) {
   display: none;
 }
-/* Of the views only a board has a height to choose. A sound, or a file that shows only its
+/* Of the views only a board has a height to choose. */
+.fr-view > .fr-frame:not(:has(.view-board)) > .fr-handles > .fr-s {
+  display: none;
+}
+/* A view with a mistake in its settings shows only that. A sound, or a file that shows only its
    name, is one line. Without handles, the menu has no sizes either. */
-.fr-view > .fr-frame:not(:has(.view-board)) > .fr-handles,
+.fr-view > .fr-frame:not(:has(.view-box)) > .fr-handles,
 :is(.fr-embed, .fr-asset)
   > .fr-frame:not(:has(.fr-note, .fr-text)):has(.audio-row, .fr-file, .fr-error)
   > .fr-handles {
@@ -240,6 +244,10 @@
     > .fr-grip {
     opacity: 1;
     pointer-events: auto;
+  }
+  /* A view is tapped for what it lists, which is below its sides. The corner does the same. */
+  .fr-view > .fr-frame > .fr-handles > .fr-side:not(.fr-s) {
+    display: none;
   }
   /* They would cover the words around a formula, where a tap opens it, and the cell of a
      table that someone types in. */
