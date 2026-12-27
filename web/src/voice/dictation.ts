@@ -66,6 +66,12 @@ export class Dictation implements Meter {
 
   /** What a field shows. */
   at = (field: string) => this.takes.get(field)?.speech
+  /** Whether something was said into a field that is not text yet. */
+  holds = (field: string) => {
+    const take = this.takes.get(field)
+    if (take?.speech.phase === 'failed') return !!take.chunks.length
+    return !!take && take.speech.phase !== 'starting'
+  }
 
   private get recorder() {
     for (const { recorder } of this.takes.values()) if (recorder) return recorder

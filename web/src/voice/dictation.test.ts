@@ -65,6 +65,30 @@ it('tells the field when the words are to be sent', async () => {
   await until(() => expect(receive).toHaveBeenCalledWith('Hello.', true))
 })
 
+it('holds what was said until it is text, but nothing without a microphone', async () => {
+  microphone.permission = new Promise(() => {})
+  void dictation.start('chat', keep)
+  expect(dictation.holds('chat')).toBe(false)
+  dictation.cancel('chat')
+  microphone.permission = undefined
+  microphone.refusal = new Error('No microphone.')
+  await dictation.start('chat', keep)
+  expect(dictation.at('chat')?.phase).toBe('failed')
+  expect(dictation.holds('chat')).toBe(false)
+
+  microphone.refusal = undefined
+  vi.mocked(transcribe).mockRejectedValueOnce(new Error('No connection.'))
+  await speak()
+  expect(dictation.holds('chat')).toBe(true)
+  dictation.stop('chat')
+  expect(dictation.holds('chat')).toBe(true)
+  await until(() => expect(dictation.at('chat')?.phase).toBe('failed'))
+  expect(dictation.holds('chat')).toBe(true)
+  dictation.retry('chat')
+  await until(() => expect(dictation.at('chat')).toBeUndefined())
+  expect(dictation.holds('chat')).toBe(false)
+})
+
 it('keeps the words of a field that goes away', async () => {
   const leave = dictation.attach('chat', receive)
   await speak()

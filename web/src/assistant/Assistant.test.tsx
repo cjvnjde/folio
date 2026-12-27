@@ -4,12 +4,14 @@ import { act, createRef, useState } from 'react'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { SourceRange } from '../markdown/passages'
 import { render } from '../ui/testingDom'
+import { microphone } from '../voice/testing'
 import Assistant from './Assistant'
 import { run } from './run'
 import { note, workspace } from './testing'
 import type { AssistantHandle, AssistantProps } from './types'
 
 vi.mock('./run', async (original) => ({ ...(await original<typeof import('./run')>()), run: vi.fn() }))
+vi.mock('../voice/recorder', () => import('../voice/testing'))
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
@@ -32,8 +34,9 @@ async function send(host: Element) {
   await act(async () => host.querySelector<HTMLElement>('button[aria-label="Send to AI"]')!.click())
 }
 
-async function assistant() {
+async function assistant(ai: Partial<AssistantProps['session']['ai']> = {}) {
   const { doc, options, vault } = workspace()
+  Object.assign(options.session.ai, ai)
   const comments = document.body.appendChild(document.createElement('div'))
   const handle = createRef<AssistantHandle>()
   const element = (changes: Partial<AssistantProps>) => (
@@ -97,6 +100,16 @@ it('drops an empty comment when something else is clicked, but not one with text
   await type('Why?')
   await clickNote()
   expect(cards()).toBe(1)
+})
+
+it('drops an empty comment also when there was no microphone for it', async () => {
+  const { comments, handle, host } = await assistant({ voiceModel: 'voice' })
+  microphone.refusal = new Error('No microphone.')
+  await act(async () => handle.current!.comment(hello))
+  await act(async () => comments.querySelector<HTMLElement>('[aria-label="Dictate"]')!.click())
+  expect(comments.textContent).toContain('No microphone.')
+  await act(async () => void host.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
+  expect(comments.querySelectorAll('.ai-card')).toHaveLength(0)
 })
 
 it('drops an empty comment also when another note opens without a click', async () => {
