@@ -1,6 +1,6 @@
 import { changeWords, getWords } from '../api'
 import type { Session } from '../session/session'
-import { getPrivate, putPrivate } from '../sync/storage'
+import { changePrivate, getPrivate } from '../sync/storage'
 import { whenBack } from './whenBack'
 
 interface Kept {
@@ -61,7 +61,7 @@ export class OwnWords {
   private change(word: string, own: boolean) {
     this.unsent.set(word, own)
     this.report()
-    void this.keep()
+    void this.keep((unsent) => unsent.set(word, own))
     void this.sync()
   }
 
@@ -78,11 +78,15 @@ export class OwnWords {
     this.unsent = new Map([...kept.unsent, ...this.unsent])
     this.report()
   }
-  private async keep() {
+  // Another tab can have words that are not sent yet, and they stay.
+  private async keep(change: (unsent: Map<string, boolean>) => void, words?: string[]) {
     if (!this.session.trusted) return
-    const kept: Kept = { words: [...this.saved], unsent: [...this.unsent] }
     // Without room on the device, they are still here until the page closes.
-    await putPrivate(this.session, key, kept).catch(() => {})
+    await changePrivate<Kept>(this.session, key, (kept) => {
+      const unsent = new Map(kept?.unsent)
+      change(unsent)
+      return { words: words ?? kept?.words ?? [], unsent: [...unsent] }
+    }).catch(() => {})
   }
 
   private async sync() {
@@ -95,9 +99,12 @@ export class OwnWords {
         ? changeWords({ add: words(true), remove: words(false) })
         : getWords())
       this.saved = new Set(answer.words)
-      for (const [word, own] of sent) if (this.unsent.get(word) === own) this.unsent.delete(word)
+      const settle = (unsent: Map<string, boolean>) => {
+        for (const [word, own] of sent) if (unsent.get(word) === own) unsent.delete(word)
+      }
+      settle(this.unsent)
       this.report()
-      await this.keep()
+      await this.keep(settle, answer.words)
     } catch {
       // Offline, or signed out. The next time it is asked again.
       return

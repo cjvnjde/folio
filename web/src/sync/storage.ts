@@ -75,6 +75,12 @@ export async function putPrivate(session: Session, key: string, value: unknown) 
   if (value === undefined) await db.delete('private', key)
   else await db.put('private', value, key)
 }
+/** Changes what is stored in one step, so that no other tab can write in between. */
+export async function changePrivate<T>(session: Session, key: string, change: (stored?: T) => T) {
+  const tx = (await connect(session)).transaction('private', 'readwrite')
+  await tx.store.put(change((await tx.store.get(key)) as T | undefined), key)
+  await tx.done
+}
 
 const startingWith = (prefix: string) => IDBKeyRange.bound(prefix, prefix + '\uffff')
 

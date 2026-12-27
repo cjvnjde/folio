@@ -63,6 +63,16 @@ it('keeps a change on a trusted device until the server has it', async () => {
   stop()
 })
 
+it('keeps what two tabs changed without the server', async () => {
+  const device = session(true)
+  server.online = false
+  new OwnWords(device).add('one')
+  new OwnWords(device).add('two')
+  const later = new OwnWords(device)
+  later.start()()
+  await vi.waitFor(() => expect([later.has('one'), later.has('two')]).toEqual([true, true]))
+})
+
 it('sends what changed while a request was on its way', async () => {
   const own = new OwnWords(session(false))
   own.add('one')
