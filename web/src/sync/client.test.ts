@@ -664,15 +664,54 @@ it('asks for news at once, and sends a change only to the vault it knows', async
   expect(server.stored).toHaveLength(1)
 })
 
-it('says that the storage is full only until there is room again', async () => {
-  const server = new FakeServer(session('room'), { 'A.md': 'one' })
+describe('without room for the offline copy', () => {
   const room = { quota: 0, usage: 0 }
-  const storage = { estimate: async () => room }
-  vi.stubGlobal('navigator', { onLine: true, locks: navigator.locks, storage })
-  const client = open(server.session)
-  await status(client, 'Storage full')
-  room.quota = 1_000_000
-  await client.snapshot().sync()
-  await status(client, 'Synced')
-  expect(client.snapshot().error).toBe('')
+  beforeEach(() => {
+    room.quota = 0
+    const storage = { estimate: async () => room }
+    vi.stubGlobal('navigator', { onLine: true, locks: navigator.locks, storage })
+  })
+
+  it('says so until there is room again', async () => {
+    const server = new FakeServer(session('room'), { 'A.md': 'one' })
+    const client = open(server.session)
+    await status(client, 'Storage full')
+    room.quota = 1_000_000
+    await client.snapshot().sync()
+    await status(client, 'Synced')
+    expect(client.snapshot()).toMatchObject({ error: '', incomplete: false })
+  })
+
+  it('says the same all the time while the owner writes and everything syncs', async () => {
+    const server = new FakeServer(session('no room'), { 'A.md': 'one' })
+    server.attach('photo.png')
+    const client = open(server.session)
+    await status(client, 'Storage full')
+    await client.snapshot().open('A.md')
+    const said = new Set<string>()
+    client.subscribe(() => {
+      const { status, error, incomplete } = client.snapshot()
+      said.add([status, error, incomplete].join(' | '))
+    })
+    for (const text of ['one two', 'one two three']) {
+      client.snapshot().edit('A.md', text)
+      await client.snapshot().sync()
+    }
+    expect(server.files.get('A.md')!.text).toBe('one two three')
+    expect([...said]).toEqual(['Storage full | Not enough space for the offline vault. | true'])
+  })
+
+  it('sends a change again after a sync that failed', async () => {
+    const server = new FakeServer(session('no room, again'), { 'A.md': 'one' })
+    const client = open(server.session)
+    await status(client, 'Storage full')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    server.intercept = () => Response.json({ error: 'Busy' }, { status: 500 })
+    await client.snapshot().create('B.md', 'note')
+    await expect(client.snapshot().sync()).rejects.toThrow('Busy')
+    expect(client.snapshot()).toMatchObject({ status: 'Sync failed', error: 'Busy', incomplete: false })
+    server.intercept = () => undefined
+    await vi.advanceTimersByTimeAsync(1500)
+    await vi.waitFor(() => expect(client.snapshot().pending).toBe(0))
+  })
 })

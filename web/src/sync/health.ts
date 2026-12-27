@@ -99,11 +99,13 @@ interface Work {
   blocked: boolean
   syncing: boolean
   failed: boolean
+  /** Files of the vault that are missing have no room on this device. */
+  full: boolean
 }
 
 /** The one line about all this. What needs the owner most comes first. */
 export function statusLabel(health: Health, work: Work) {
-  if (health.storageFull) return 'Storage full'
+  if (health.storageFull || work.full) return 'Storage full'
   if (health.storageError) return 'Not saved'
   if (work.unsaved) return 'Saving locally'
   if (health.expired) return 'Sign in to sync'

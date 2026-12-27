@@ -19,6 +19,8 @@ export interface VaultState {
   online: boolean
   expired: boolean
   error: string
+  /** The error is only about files that are missing on this device. All changes are safe. */
+  incomplete: boolean
   recovery?: { path: string; save: () => Promise<Entry> }
 }
 

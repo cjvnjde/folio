@@ -51,7 +51,7 @@ The copy on a device is **not encrypted**. On your own devices, use a screen loc
 ## If something is stuck
 
 - **Sign in to sync:** sign in with the same browser. Your waiting changes are still there.
-- **Sync failed** or **Storage full:** choose **Export pending work** first. It downloads everything that was not sent. Then free some space or check the server, and click the cloud to try again.
+- **Sync failed** or **Storage full:** choose **Export pending work** first. It downloads everything that was not sent. Then free some space or check the server, and click the cloud to try again. If there is no such button, all your changes are safe, and only the copy for offline use is not complete.
 - **Needs recovery:** the server refused a change, for example because the note was deleted for good on another device. Choose **Save as new note** to keep your text.
 
 More help is in [Troubleshooting](../maintain/troubleshooting.md).

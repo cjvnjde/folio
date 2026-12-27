@@ -67,7 +67,7 @@ export class Client {
     }))
     this.offline = new OfflineCopy(copy.repo, namespace(session) + ':offline', {
       changed: this.emit,
-      failed: health.failed,
+      failed: health.missed,
       retry: scheduler.attempt,
       completed: this.complete,
     })
@@ -143,7 +143,9 @@ export class Client {
     const { trusted } = copy.session
     const blocked = copy.data.blocked ?? []
     // Without the server, what is missing on this device is no news.
-    const incomplete = health.reachable ? offline.error : ''
+    const missing = health.reachable ? offline.error : ''
+    const trouble = health.storageError || health.error || blockedMessage(blocked, trusted)
+    const incomplete = !trouble && !!missing
     return {
       entries: copy.entries,
       ai: this.ai,
@@ -154,14 +156,16 @@ export class Client {
       review: this.review,
       online: health.online,
       expired: health.expired,
-      error: health.storageError || health.error || incomplete || blockedMessage(blocked, trusted),
+      error: trouble || missing,
+      incomplete,
       status: statusLabel(health, {
         trusted,
         unsaved: this.unsaved,
         pending,
         blocked: blocked.length > 0,
         syncing: scheduler.busy || offline.busy,
-        failed: !!health.error || !!incomplete,
+        failed: !!health.error || incomplete,
+        full: incomplete && offline.full,
       }),
       recovery: this.recovery(),
     }
@@ -294,8 +298,8 @@ export class Client {
     copy.data.offset = offset
     health.checked = true
     health.loading = false
-    // An earlier pass or download can have found no room on this device, and no save says
-    // that there is some again. What is still missing makes the next download say so.
+    // An earlier pass can have found no room on this device, and no save says that there
+    // is some again.
     if (!this.unsaved) health.saved()
     if (copy.session.trusted) this.offline.update(copy.data)
     this.scheduler.listen()

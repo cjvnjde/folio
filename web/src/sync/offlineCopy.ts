@@ -28,6 +28,8 @@ const version = ({ id, kind, hash, revision }: Entry) => `${id}:${kind === 'note
 export class OfflineCopy {
   /** Why some files are missing, until they are here. */
   error = ''
+  /** They have no room on this device. */
+  full = false
   private running?: AbortController
   private retry?: number
   private failures = 0
@@ -82,10 +84,12 @@ export class OfflineCopy {
       await inTurn({ name: this.lock, signal, alive, wait: false }, () => this.download(catalog, signal))
       this.failures = 0
       this.error = ''
+      this.full = false
       again = this.wanted?.cursor !== catalog.cursor
     } catch (error) {
       if (signal.aborted) return
       this.error = errorMessage(error)
+      this.full = outOfSpace(error)
       this.events.failed(error)
       // The next exchange tries again after these: someone has to sign in or make room first.
       if (statusOf(error) !== 401 && !outOfSpace(error))

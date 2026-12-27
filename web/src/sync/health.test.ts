@@ -2,7 +2,15 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from '../api'
 import { Health, statusLabel } from './health'
 
-const idle = { trusted: true, unsaved: false, pending: 0, blocked: false, syncing: false, failed: false }
+const idle = {
+  trusted: true,
+  unsaved: false,
+  pending: 0,
+  blocked: false,
+  syncing: false,
+  failed: false,
+  full: false,
+}
 let health: Health
 
 beforeEach(() => {

@@ -2,7 +2,8 @@
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { render } from '../ui/testing'
-import { SyncNews } from './Notices'
+import type { Vault } from '../sync/types'
+import { SyncAlert, SyncNews } from './Notices'
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
@@ -25,4 +26,14 @@ it('tells a screen reader what lasts, and nothing that passes or is as usual', (
   // An alert says this one.
   expect(after(5000, { error: 'The server is full', status: 'Sync failed' })).toBe('')
   expect(after(5000)).toBe('Synced')
+})
+
+it('offers to export only what is not safe yet', () => {
+  const alert = (incomplete: boolean) => {
+    const vault = { error: 'Not enough space', incomplete } as Vault
+    const { host } = render(<SyncAlert vault={vault} signIn={() => {}} open={async () => true} />)
+    return host.textContent
+  }
+  expect(alert(false)).toContain('Export pending work')
+  expect(alert(true).trim()).toBe('Not enough space')
 })

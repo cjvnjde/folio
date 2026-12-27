@@ -17,7 +17,7 @@ export function SyncAlert({
   signIn: () => void
   open: (id: string) => Promise<boolean>
 }) {
-  const { expired, error, recovery, exportPending } = vault
+  const { expired, error, incomplete, recovery, exportPending } = vault
   if (!expired && !error) return null
   return (
     <div className="alert" role="alert">
@@ -35,7 +35,7 @@ export function SyncAlert({
           Save as new note
         </button>
       )}
-      <button onClick={() => void exportPending().catch(report)}>Export pending work</button>
+      {!incomplete && <button onClick={() => void exportPending().catch(report)}>Export pending work</button>}
     </div>
   )
 }
