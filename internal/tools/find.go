@@ -276,6 +276,8 @@ var read = Define(Tool{
 	end := offset.UTF16(doc.Text)
 	if in.To == 0 {
 		in.To = end
+	} else if in.From > in.To {
+		return nil, problem("invalid_offset", "from has to be before to.")
 	}
 	text, err := merge.Slice(doc.Text, in.From, min(in.To, end))
 	if err != nil {

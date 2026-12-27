@@ -18,6 +18,7 @@ func TestModelCanCorrectItsMistakes(t *testing.T) {
 		{"search_note", `{"id":"Main.md","query":"foo(?=bar)","regex":true}`, "RE2"},
 		{"search_note", `{"id":"Main.md","query":"line","limit":90}`, "limit of 1 to 50"},
 		{"read", `{"id":"Main.md","from":90000}`, "0 to 30000"},
+		{"read", `{"id":"Main.md","from":9,"to":5}`, "from has to be before to"},
 		{"read", `{"id":"Missing.md"}`, "not_found"},
 		{"read_asset", `{"id":"Missing.pdf"}`, "not_found"},
 		{"read_asset", `{"id":"Backup.zip"}`, "format is not supported"},
