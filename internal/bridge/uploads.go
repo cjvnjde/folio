@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"folio/internal/links"
 	"folio/internal/tools"
@@ -167,7 +168,7 @@ func (u *uploads) upload(a access, in uploadArgs) (tools.Fields, error) {
 		return done, err
 	}
 	if in.ID == "" {
-		if err := tools.Distinct(call.Files, to, ""); err != nil {
+		if err := tools.Free(call.Files, to, vault.FileKind(to), ""); err != nil {
 			return nil, err
 		}
 		ch.EntityID = digest("asset:" + ch.OpID)[:32]
@@ -188,6 +189,9 @@ func (u *uploads) upload(a access, in uploadArgs) (tools.Fields, error) {
 	}
 	ch.Path = to
 	if note {
+		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+			return nil, failure("invalid_text", "A note has to be UTF-8 text without NUL characters.")
+		}
 		ch.Kind, ch.FileKind, ch.Text = vault.OpKindCreate, vault.KindNote, string(data)
 	} else {
 		ch.Kind, ch.Data = vault.OpKindAsset, data

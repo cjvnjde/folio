@@ -188,7 +188,7 @@ var editCanvas = DefineWith(Tool{
 		ch.Path = ch.Before.Path
 	} else {
 		// Only now, as a repeated call finds the canvas that it made.
-		if err := c.unused(name); err != nil {
+		if err := cmp.Or(c.unused(name), Free(c.Files, name, vault.KindAsset, "")); err != nil {
 			return nil, err
 		}
 		ch.EntityID = newID("asset", ch.OpID)

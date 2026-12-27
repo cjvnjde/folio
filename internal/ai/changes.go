@@ -100,9 +100,7 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 			action.Kind = ChangeKindCreateFolder
 		}
 		out["path"] = ch.Path
-		if err := r.create(ch, ch.FileKind, action); err != nil {
-			return nil, err
-		}
+		r.create(ch, ch.FileKind, action)
 		if ch.FileKind == vault.KindNote {
 			d := newDraft(vault.Document{Entry: r.entries[ch.EntityID], Text: ch.Text})
 			d.Size = int64(len(ch.Text))
@@ -123,9 +121,7 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		return out, r.edit(e.ID, ch.Edits)
 	case vault.OpKindMove:
 		out["path"] = ch.Path
-		if err := r.move(e, ch.Path); err != nil {
-			return nil, err
-		}
+		r.move(e, ch.Path)
 		if ch.Icon != nil {
 			r.icon(e.ID, *ch.Icon)
 		}
@@ -143,13 +139,9 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 	return nil, problem("unsupported", "This change is not possible here.")
 }
 
-func (c *changes) create(ch *tools.Change, kind vault.Kind, action VaultAction) error {
-	if err := c.free(ch.Path, kind); err != nil {
-		return err
-	}
+func (c *changes) create(ch *tools.Change, kind vault.Kind, action VaultAction) {
 	c.put(vault.Entry{ID: ch.EntityID, Path: ch.Path, Kind: kind})
 	c.steps = append(c.steps, &step{action, ch.EntityID})
-	return nil
 }
 
 func (r recorder) edit(id string, edits []tools.Edit) error {
@@ -199,9 +191,7 @@ func (r recorder) copy(ch *tools.Change) error {
 	action := VaultAction{Kind: ChangeKindCopy, Path: ch.Path}
 	if tools.IsCanvas(ch.Copy.Path) && tools.IsCanvas(ch.Path) {
 		from := r.canvas(source)
-		if err := r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateCanvas, Path: ch.Path, Entry: from.entry}); err != nil {
-			return err
-		}
+		r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateCanvas, Path: ch.Path, Entry: from.entry})
 		r.canvases[ch.EntityID] = &canvas{from.entry, slices.Clone(from.edits), from.file}
 		return nil
 	}
@@ -213,9 +203,7 @@ func (r recorder) copy(ch *tools.Change) error {
 		return problem("not_saved", "This file is new. It can be copied in the next request.")
 	}
 	action.Entry = &original
-	if err := r.create(ch, vault.KindAsset, action); err != nil {
-		return err
-	}
+	r.create(ch, vault.KindAsset, action)
 	e := r.entries[ch.EntityID]
 	e.Hash, e.Size = ch.Copy.Hash, ch.Copy.Size
 	r.entries[e.ID], r.sources[e.ID] = e, source
@@ -237,15 +225,9 @@ func (c *changes) target(kind ChangeKind, e vault.Entry) VaultAction {
 	return action
 }
 
-func (c *changes) move(e vault.Entry, to string) error {
+func (c *changes) move(e vault.Entry, to string) {
 	if to == e.Path {
-		return nil
-	}
-	if e.Kind == vault.KindFolder && tools.Inside(e.Path, to) {
-		return problem("invalid_destination", "A folder can't be moved inside itself.")
-	}
-	if err := c.free(to, e.Kind); err != nil {
-		return err
+		return
 	}
 	if made := c.made(e); made != nil && e.Kind != vault.KindFolder {
 		// Make it at its new place instead, after the folders for it.
@@ -262,7 +244,6 @@ func (c *changes) move(e vault.Entry, to string) error {
 	}
 	c.moved = true
 	c.change(e, func(e *vault.Entry) { e.Path = to })
-	return nil
 }
 
 // icon keeps the picture that a note gets as its icon. Nothing has to be done when it
@@ -301,7 +282,7 @@ func (c *changes) trash(e vault.Entry, group string) error {
 }
 
 func (c *changes) restore(e vault.Entry) error {
-	if err := c.free(e.Path, e.Kind); err != nil {
+	if err := tools.Free(c.staged, e.Path, e.Kind, ""); err != nil {
 		return problem("exists", "There is another file at "+e.Path+" now. Move that one first.")
 	}
 	c.steps = append(c.steps, &step{c.target(ChangeKindRestore, e), e.ID})
@@ -402,8 +383,6 @@ func (r recorder) Draw(ch *tools.Change, edit tools.CanvasEdit) (tools.CanvasRes
 			return tools.CanvasResult{}, nil, err
 		}
 		v = r.canvas(ch.Before.ID)
-	} else if err := r.free(ch.Path, vault.KindAsset); err != nil {
-		return tools.CanvasResult{}, nil, err
 	}
 	edits := append(slices.Clone(v.edits), edit)
 	seen, err := r.ask(r.call.Context, tools.CanvasCall{Entry: v.entry, Edits: edits, File: true})
@@ -412,9 +391,7 @@ func (r recorder) Draw(ch *tools.Change, edit tools.CanvasEdit) (tools.CanvasRes
 	}
 	v.edits, v.file = edits, seen.File
 	if ch.Before.ID == "" {
-		if err := r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateCanvas, Path: ch.Path}); err != nil {
-			return seen, nil, err
-		}
+		r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateCanvas, Path: ch.Path})
 		r.canvases[ch.EntityID] = v
 		r.shown[ch.EntityID] = true
 	} else if r.made(ch.Before.Entry) == nil && !slices.Contains(r.drawn, ch.Before.ID) {

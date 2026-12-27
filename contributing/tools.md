@@ -35,7 +35,7 @@ A model copies a path or a quote from what it read, but it writes `ü` as one le
 | --- | --- |
 | A file or folder that a call names | `entry`, `file`, `note` or `folder` of the `Call`, or `At` outside of the tools, all in [files.go](../internal/tools/files.go) |
 | A path for something new | `destination`, or `Place` outside of the tools. It keeps the names of the folders that are there, so that no second folder comes that looks the same. The new name stays as the model wrote it. |
-| A new name that has to be free | `Distinct`, before the change is saved. It refuses a name that looks the same as that of another file. The vault only refuses the very same one. |
+| A path for something new or moved | `Free`. `change` of the `Call` does it for every tool. It says when the path is taken, also by a name that only looks the same, when it has the wrong ending, or when it leads through a file. |
 | Text that a call quotes | `Locate` in [change.go](../internal/tools/change.go). The change or comment then has the text of the note, not that of the quote. |
 
 ## Exceptions

@@ -172,10 +172,9 @@ func TestANewNameThatLooksLikeAnother(t *testing.T) {
 		{one + ".md", "", true},
 		// It gets its own name in another form.
 		{"Trips/" + one + ".md", "id of Trips/" + two + ".md", true},
-		// The vault knows what to do with the very same name.
-		{"Trips/" + two + ".md", "", true},
+		{"Trips/" + two + ".md", "", false},
 	} {
-		if err := Distinct(files, tc.name, tc.own); (err == nil) != tc.free {
+		if err := Free(files, tc.name, vault.FileKind(tc.name), tc.own); (err == nil) != tc.free {
 			t.Errorf("%q: %v", tc.name, err)
 		}
 	}

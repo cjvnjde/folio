@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
@@ -94,6 +95,12 @@ func (c *Call) change(tool string, args any, target Target, build func(*Change) 
 	}
 	if err := build(ch); err != nil {
 		return nil, err
+	}
+	if ch.Kind == vault.OpKindMove || target == newFile {
+		kind := cmp.Or(ch.Before.Kind, ch.FileKind, vault.KindAsset)
+		if err := Free(c.Files, ch.Path, kind, ch.Before.ID); err != nil {
+			return nil, err
+		}
 	}
 	return c.Changes.Apply(ch)
 }

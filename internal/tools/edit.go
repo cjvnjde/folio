@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"path"
 	"regexp"
 	"strings"
 
@@ -24,16 +23,13 @@ var createNote = Define(Tool{
 	if err != nil {
 		return nil, err
 	}
-	if !strings.EqualFold(path.Ext(in.Path), ".md") {
-		return nil, problem("invalid_destination", "The path of a note ends in .md.")
-	}
 	if len(in.Text) > vault.MaxNoteBytes || strings.ContainsRune(in.Text, 0) {
 		return nil, problem("invalid_text", "The text is too long or has a character that no note can have.")
 	}
 	return c.change("create_note", in, newFile, func(ch *Change) error {
 		ch.Kind, ch.FileKind = vault.OpKindCreate, vault.KindNote
 		ch.EntityID, ch.Path, ch.Text = newID("note", ch.OpID), to, in.Text
-		return Distinct(c.Files, to, "")
+		return nil
 	})
 })
 
@@ -53,7 +49,7 @@ var createFolder = Define(Tool{
 	return c.change("create_folder", in, newFile, func(ch *Change) error {
 		ch.Kind, ch.FileKind, ch.Path = vault.OpKindCreate, vault.KindFolder, to
 		ch.EntityID = newID("folder", ch.OpID)
-		return Distinct(c.Files, to, "")
+		return nil
 	})
 })
 
@@ -300,7 +296,7 @@ var moveEntry = Define(Tool{
 			return problem("invalid_destination", "This folder can't be moved.")
 		}
 		ch.Kind, ch.Path = vault.OpKindMove, to
-		return Distinct(c.Files, to, ch.Before.ID)
+		return nil
 	})
 })
 
@@ -320,9 +316,6 @@ var duplicateFile = Define(Tool{
 		return nil, err
 	}
 	return c.change("duplicate_file", in, newFile, func(ch *Change) error {
-		if err := Distinct(c.Files, to, ""); err != nil {
-			return err
-		}
 		file, err := c.file(in.Source)
 		if err != nil {
 			return err

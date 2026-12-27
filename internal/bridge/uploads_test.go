@@ -76,7 +76,7 @@ func TestDuplicateFile(t *testing.T) {
 	call(t, editor, "duplicate_file", copyOf("hidden", hidden.ID, hidden.Revision, "Shared/hidden.md"), "not_found")
 	call(t, editor, "duplicate_file", copyOf("outside", note.ID, note.Revision, "Shared2/copy.md"), "invalid_destination")
 	call(t, editor, "duplicate_file", copyOf("old", note.ID, note.Revision+1, "Shared/old.md"), "stale_revision")
-	call(t, editor, "duplicate_file", copyOf("taken", note.ID, note.Revision, "Shared/note.md"), "mutation_rejected")
+	call(t, editor, "duplicate_file", copyOf("taken", note.ID, note.Revision, "Shared/note.md"), "exists")
 	// Copying needs both scopes. "unrestricted" may write but not read.
 	if out := call(t, w.client(t, "unrestricted"), "duplicate_file", copyOf("blind", note.ID, note.Revision, "copy.md"), "insufficient_scope"); out["requiredScope"] != "read" {
 		t.Fatal(out)

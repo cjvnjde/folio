@@ -312,15 +312,29 @@ func Place(files Files, name string) string {
 	return name
 }
 
-// Distinct makes sure that a new name doesn't look the same as that of another file. own
-// is the ID of the file that gets the name. If the very same name is taken, the vault
-// says so when it saves the change.
-func Distinct(files Files, name, own string) error {
+// Free makes sure that a file of this kind can be put at a path, under the same rules as
+// in the vault, and that its name doesn't look the same as that of another file. own is
+// the ID of the file that gets the path, if it is there already.
+func Free(files Files, name string, kind vault.Kind, own string) error {
+	if !vault.ValidPath(name) {
+		return problem("invalid_destination", "This is not a valid path.")
+	}
+	if kind != vault.KindFolder && kind != vault.FileKind(name) {
+		return problem("invalid_destination", "The path of a note ends in .md, and that of no other file.")
+	}
 	form := links.Form(name)
 	tree, _ := files.Tree()
 	for _, e := range tree {
-		if !e.Deleted && e.ID != own && e.Path != name && links.Form(e.Path) == form {
+		inside := strings.HasPrefix(form, links.Form(e.Path)+"/")
+		switch {
+		case e.Deleted:
+		case e.ID == own && inside:
+			return problem("invalid_destination", "A file or folder can't be moved inside itself.")
+		case e.ID == own:
+		case links.Form(e.Path) == form:
 			return problem("exists", "There is already a file or folder at "+e.Path+". Choose another path.")
+		case inside && e.Kind != vault.KindFolder:
+			return problem("invalid_destination", e.Path+" is not a folder.")
 		}
 	}
 	return nil

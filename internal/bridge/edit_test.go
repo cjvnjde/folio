@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -24,6 +25,38 @@ func TestWriteNoteReplacesTheWholeText(t *testing.T) {
 	// Only a note has text.
 	file := call(t, editor, "upload_asset", uploadArgs{uploadMeta: uploadMeta{change: change{Key: "file"}, Path: "Shared/a.zip"}, Data: "UEsDBA=="}, "")
 	call(t, editor, "write_note", changing(1, "zip", fields{"id": file["id"], "text": "text"}), "not_found")
+}
+
+func TestWhyAPathCannotBeUsed(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	ref := w.entries["Shared/ref.md"]
+	for i, tc := range []struct {
+		tool string
+		args fields
+		code string
+		says string
+	}{
+		{"create_note", fields{"path": "Shared/note.md", "text": ""}, "exists", "Shared/note.md"},
+		{"create_note", fields{"path": "Shared/note.md/in.md", "text": ""}, "invalid_destination", "Shared/note.md is not a folder"},
+		{"create_note", fields{"path": "Shared/note.txt", "text": ""}, "invalid_destination", "ends in .md"},
+		{"create_folder", fields{"path": "Shared/note.md"}, "exists", "Shared/note.md"},
+		{"move_entry", fields{"id": ref.ID, "path": "Shared/Porto"}, "invalid_destination", "ends in .md"},
+		{"duplicate_file", fields{"sourceId": ref.ID, "path": "Shared/Porto.txt"}, "invalid_destination", "ends in .md"},
+		{"upload_asset", fields{"path": "Shared/note.md", "dataBase64": "YQ=="}, "exists", "Shared/note.md"},
+		{"upload_asset", fields{"path": "Shared/old.md", "dataBase64": "6fw="}, "invalid_text", "UTF-8"},
+	} {
+		revision := int64(0)
+		if tc.tool == "move_entry" {
+			revision = ref.Revision
+		}
+		out := call(t, editor, tc.tool, changing(revision, fmt.Sprint(i), tc.args), tc.code)
+		if !strings.Contains(out["message"].(string), tc.says) {
+			t.Errorf("%s %v: %v", tc.tool, tc.args, out)
+		}
+	}
+	folder := call(t, editor, "create_folder", changing(0, "folder", fields{"path": "Shared/Trips"}), "")
+	call(t, editor, "move_entry", changing(folder["revision"], "inside", fields{"id": folder["id"], "path": "Shared/Trips/In"}), "invalid_destination")
 }
 
 func TestMoveAndHistoryStayScoped(t *testing.T) {

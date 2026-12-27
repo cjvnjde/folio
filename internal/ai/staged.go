@@ -269,29 +269,6 @@ func (s *staged) at(name string) (vault.Entry, bool) {
 	return vault.Entry{}, false
 }
 
-// free tells whether something can be put at a path, under the same rules as in
-// the vault.
-func (s *staged) free(name string, kind vault.Kind) error {
-	if !vault.ValidPath(name) {
-		return problem("invalid_destination", "This is not a valid path.")
-	}
-	if kind != vault.KindFolder && strings.EqualFold(path.Ext(name), ".md") != (kind == vault.KindNote) {
-		return problem("invalid_destination", "The path of a note ends in .md, and that of no other file.")
-	}
-	if _, taken := s.at(name); taken {
-		return problem("exists", "There is already a file or folder at "+name+". Choose another path.")
-	}
-	for parent := path.Dir(name); parent != "."; parent = path.Dir(parent) {
-		if e, ok := s.at(parent); ok {
-			if e.Kind != vault.KindFolder {
-				return problem("invalid_destination", parent+" is not a folder.")
-			}
-			return nil
-		}
-	}
-	return nil
-}
-
 // put sets an entry and makes the folders above it.
 func (s *staged) put(e vault.Entry) {
 	for parent := path.Dir(e.Path); parent != "."; parent = path.Dir(parent) {
