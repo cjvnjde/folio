@@ -20,6 +20,7 @@ There is no save button. Folio saves while you type. Rest the mouse on the cloud
 | Status | Meaning |
 | --- | --- |
 | **Saved on device** | The change is in this browser, and waits to be sent |
+| **Offline · 3 pending** | There is no connection. Three changes wait in this browser |
 | **Synced** | The server has everything |
 
 ## Two views of the same text

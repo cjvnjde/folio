@@ -27,6 +27,8 @@ Folio works without a connection, in the browser and as an app. Your changes go 
 | Beside the cloud, or with the mouse on it | It means |
 | --- | --- |
 | **Saved on device** | Only this browser has the change |
+| **Offline · 3 pending** | There is no connection to the server, and only this browser has three changes |
+| **Offline** | There is no connection to the server, but it has all your changes |
 | **Synced** | The server has it too |
 
 The cloud shows how many changes are waiting. Folio sends them by itself while it is open. If you close it before, they are sent the next time you open it.
