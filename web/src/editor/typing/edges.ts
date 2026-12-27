@@ -32,7 +32,13 @@ export interface Hidden {
   fence?: Fence
 }
 
-const blank = (line: Line) => !/\S/.test(line.text)
+// Whether a line has nothing but the marks of a quote around it.
+const blank = (line: Line) => !/[^\s>]/.test(line.text)
+const depth = (line: Line) => /^[ \t>]*/.exec(line.text)![0].replace(/[^>]/g, '').length
+// The marks on this line of the quote that the line above it is in, and what comes after them.
+const marksBelow = (upper: Line, { text }: Line) =>
+  new RegExp(`^(?:[ \\t]*>[ \\t]?){0,${depth(upper)}}`).exec(text)![0]
+const inside = (upper: Line, lower: Line) => lower.text.slice(marksBelow(upper, lower).length)
 
 // The hidden block that starts or ends exactly at pos.
 export function hiddenAt(state: EditorState, pos: number, side: 'from' | 'to') {
@@ -150,7 +156,7 @@ function prose(state: EditorState, line: Line) {
 function needsGap(state: EditorState, upper: Line, lower: Line) {
   const joined = absorbs(state, upper)
   if (joined === 'html') return true
-  if (joined === 'table') return !interrupts.test(lower.text)
+  if (joined === 'table') return !interrupts.test(inside(upper, lower))
   return prose(state, upper) && fragile(state, lower)
 }
 
@@ -191,28 +197,32 @@ function guardDelete(tr: Transaction): Filtered {
     const { fence } = (above?.part === 'head' ? above : below)!
     if (!doc.sliceString(fence!.start, fence!.end).trim())
       return backward ? remove(fence!.from, fence!.to, fence!.from) : []
-    return backward && blank(lower) ? remove(lower.from, lower.to + 1, lower.from) : []
+    return backward && !lower.text.trim() ? remove(lower.from, lower.to + 1, lower.from) : []
   }
   const end = (line: Line, hidden = hiddenAt(state, line.to, 'to')) => hidden?.fence?.end ?? line.to
-  const start = (line: Line, hidden = fenceAt(state, line.from)) => hidden?.fence.start ?? line.from
+  const start = (line: Line, hidden = fenceAt(state, line.from)) =>
+    hidden?.fence.start ?? pastPrefix(state, line.from)
+  // Joining the next line leaves its hidden quote, heading or list marker behind.
+  const text = pastPrefix(state, lower.from)
+  const join = () => (text === lower.from ? tr : remove(from, text, from))
   if (!blank(upper) && !blank(lower)) {
-    if (!above && !below) {
-      // Joining the next line leaves its hidden heading or list marker behind.
-      const text = pastPrefix(state, lower.from)
-      return text === lower.from ? tr : remove(from, text, from)
-    }
+    if (!above && !below) return join()
     if (backward && above?.fence?.empty) return remove(above.fence.from, above.fence.to, above.fence.from)
     return go(backward ? end(upper) : start(lower))
   }
-  if (blank(upper) && blank(lower)) return tr
+  if (blank(upper) && blank(lower)) return join()
   // Removing the only blank line between two blocks makes them neighbors.
   const a = !blank(upper) ? upper : upper.number > 1 ? doc.line(upper.number - 1) : null
   const b = !blank(lower) ? lower : lower.number < doc.lines ? doc.line(lower.number + 1) : null
   if (a && b && !blank(a) && !blank(b) && needsGap(state, a, b)) return go(backward ? end(a) : start(b))
-  if (above?.fence && !above.fence.empty) return remove(from, to, above.fence.end)
-  if (below?.fence && !below.fence.empty) return remove(from, to, below.fence.start + from - to)
-  // Spaces left on an empty line would indent the block below it.
-  if (below && blank(upper) && upper.length) return remove(upper.from, to, upper.from)
+  if (above?.fence && !above.fence.empty) return remove(from, text, above.fence.end)
+  if (blank(lower)) return join()
+  const gone = upper.from - to
+  if (below?.fence && !below.fence.empty) return remove(upper.from, to, below.fence.start + gone)
+  // Spaces left on an empty line would indent the block below it, and a mark of the same quote
+  // would be there twice.
+  const quoted = text > lower.from && depth(upper) === depth(lower)
+  if (upper.length && (depth(upper) ? quoted : below)) return remove(upper.from, to, text + gone)
   return tr
 }
 
@@ -330,7 +340,7 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
   const breaks = new Set<number>()
   // Typed markers stay literal text, so only another edit can add real ones.
   const typed = event === 'input.type'
-  const interrupting = (line: Line) => !typed && interrupts.test(line.text)
+  const interrupting = (text: string) => !typed && interrupts.test(text)
   // Single characters are left to guardDelete.
   const cut =
     tr.isUserEvent('delete') && !(state.selection.main.empty && /^delete\.(?:back|for)ward$/.test(event))
@@ -344,26 +354,30 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
     }
     tr.changes.iterChangedRanges((_a, _b, from, to) => {
       const last = Math.min(next.lines, next.lineAt(to).number + 1)
+      // A ">" that is typed is text.
+      const mark = typed && next.sliceString(from, to).includes('>')
+      const none = (line: Line) => (mark ? !line.text.trim() : blank(line))
       for (let n = Math.max(2, next.lineAt(from).number); n <= last; n++) {
         const upper = next.line(n - 1),
           lower = next.line(n)
-        if (blank(upper) || blank(lower)) continue
+        if (none(upper) || none(lower)) continue
         const a = before(upper, 'to'),
           b = before(lower, 'from')
         // Both were neighbors already, or both are part of the new text.
         if (a ? b && b.number === a.number + 1 : !b) continue
+        const own = inside(upper, lower)
         let gap = false
         if (a) {
           const joined = absorbs(state, a)
-          const row = !typed && /^[ \t]*\|/.test(lower.text)
+          const row = !typed && /^[ \t]*\|/.test(own)
           if (joined === 'html') gap = true
-          else if (joined === 'table') gap = !row && !interrupting(lower)
+          else if (joined === 'table') gap = !row && !interrupting(own)
           else if (joined === 'lazy')
             gap =
               !b &&
               !doc.lineAt(back.mapPos(lower.from, 1)).length &&
               !/^(?:[ \t]|!\[|[-+*][ \t]|\d{1,9}[.)][ \t])/.test(lower.text) &&
-              !interrupting(lower)
+              !interrupting(lower.text)
         }
         if (!gap && (a ? prose(state, a) : typed || (!interrupts.test(upper.text) && !weak.test(upper.text))))
           gap = b ? fragile(state, b) : !typed && (weak.test(lower.text) || underline.test(lower.text))
@@ -376,23 +390,31 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
   if (tr.isUserEvent('delete') || event === 'input.format' || event === 'input.complete')
     tr.changes.iterChangedRanges((from, to, at) => {
       const line = doc.lineAt(to)
-      let item: SyntaxNode | null = nodeAt(state, line, 1)
+      const start = line.from + /^[ \t>]*/.exec(line.text)![0].length
+      let item: SyntaxNode | null = syntaxTree(state).resolveInner(start, 1)
       while (item && item.name !== 'ListItem') item = item.parent
-      const sibling = item?.nextSibling
+      let sibling = item?.nextSibling
+      while (sibling?.name === 'QuoteMark') sibling = sibling.nextSibling
       const list = item?.parent
       if (!item || list?.name !== 'OrderedList' || sibling?.name !== 'ListItem') return
       if (item.prevSibling && from > list.from) return
       if (doc.lineAt(item.from).number !== line.number) return
       const first = next.lineAt(at),
         rest = next.lineAt(tr.changes.mapPos(doc.lineAt(sibling.from).from, 1))
-      const number = /^[ \t]*\d{1,9}[.)](?:[ \t]|$)/
+      const number = /^[ \t>]*\d{1,9}[.)](?:[ \t]|$)/
       if (rest.number <= first.number || number.test(first.text) || !number.test(rest.text)) return
-      if (/^[ \t]*#/.test(first.text) || blank(next.line(rest.number - 1))) return
+      if (/^[ \t>]*#/.test(first.text) || blank(next.line(rest.number - 1))) return
       breaks.add(rest.from)
     })
   if (!breaks.size) return tr
   const gaps = ChangeSet.of(
-    [...breaks].sort((a, b) => a - b).map((from) => ({ from, insert: state.lineBreak })),
+    [...breaks]
+      .sort((a, b) => a - b)
+      .map((from) => {
+        const lower = next.lineAt(from)
+        const marks = marksBelow(next.line(lower.number - 1), lower)
+        return { from, insert: marks.trimEnd() + state.lineBreak }
+      }),
     next.length,
     state.lineBreak,
   )

@@ -139,6 +139,29 @@ describe('deleting next to a block', () => {
   })
 })
 
+describe('an empty line in a quote', () => {
+  const table = '> | a |\n> | - |\n'
+  it('keeps text out of the table or HTML above', () => {
+    expect(insert(`${table}> ‸`, 'x')).toBe(`${table}>\n> x‸`)
+    expect(insert('> <div>a</div>\n>‸', 'x')).toBe('> <div>a</div>\n>\n>x‸')
+    expect(insert(`${table}> ‸`, '| b |', 'input.paste')).toBe(`${table}> | b |‸`)
+    expect(del(`${table.trim()}‸\n>\n> b`)).toBe(`${table}>\n> ‸b`)
+  })
+  it('goes with its marks', () => {
+    expect(del('> a‸\n>\n> b')).toBe('> a‸\n> b')
+    expect(del('> a\n>‸\n> # b')).toBe('> a\n> # ‸b')
+    expect(del('> a\n>‸\n> ```\n> b\n> ```')).toBe('> a\n> ```\n> ‸b\n> ```')
+  })
+  it('is text in a code block', () => {
+    expect(del('```\n>‸\n>b\n```')).toBe('```\n>‸>b\n```')
+    expect(backspace('```\n‸>\nb\n```')).toBe('```\n‸>\nb\n```')
+  })
+  it('keeps a numbered list when its first item becomes text', () => {
+    const changes = { from: 2, to: 5 }
+    expect(show(apply(editor('> 1. ‸a\n> 2. b'), { changes, userEvent: 'delete' }))).toBe('> ‸a\n>\n> 2. b')
+  })
+})
+
 describe('writing next to a block', () => {
   it('starts a paragraph under a table, HTML or a to-do list', () => {
     for (const block of ['| A |\n| - |\n| 1 |', html, '- [ ] todo'])
