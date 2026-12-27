@@ -230,3 +230,15 @@ describe('a block that shows files of the vault', () => {
     expect(block().querySelector('.fr-picture')).not.toBeNull()
   })
 })
+
+it('keeps the focus on the box of a to-do that is checked', async () => {
+  const { view } = await openNote('- [ ] one\n- [ ] two')
+  const box = view.contentDOM.querySelectorAll<HTMLInputElement>('.folio-task')[1]
+  box.focus()
+  box.click()
+  expect(view.state.doc.toString()).toBe('- [ ] one\n- [x] two')
+  expect(document.activeElement).toBe(box)
+  expect(box.getAttribute('aria-label')).toBe('Mark incomplete')
+  undo(view)
+  expect(box.checked).toBe(false)
+})

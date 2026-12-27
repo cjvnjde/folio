@@ -19,8 +19,7 @@ export class Checkbox extends WidgetType {
     const box = document.createElement('input')
     box.className = 'folio-task'
     box.type = 'checkbox'
-    box.checked = this.checked
-    box.setAttribute('aria-label', this.checked ? 'Mark incomplete' : 'Mark complete')
+    this.updateDOM(box)
     box.onmousedown = (event) => event.preventDefault()
     box.onchange = () => {
       const from = view.posAtDOM(box) + 1
@@ -35,6 +34,12 @@ export class Checkbox extends WidgetType {
       })
     }
     return box
+  }
+  // The box keeps the focus when it is toggled.
+  override updateDOM(box: HTMLElement) {
+    ;(box as HTMLInputElement).checked = this.checked
+    box.setAttribute('aria-label', this.checked ? 'Mark incomplete' : 'Mark complete')
+    return true
   }
 }
 
