@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"mime"
 	"net"
 	"net/http"
@@ -64,10 +65,12 @@ func serve(ctx context.Context, cfg config) error {
 	if err := assistant.StartTasks(ctx); err != nil {
 		return err
 	}
-	return listen(ctx, cfg.listen, handler)
+	return listen(ctx, cfg.listen, handler, 8*time.Second)
 }
 
-func listen(ctx context.Context, addr string, handler http.Handler) error {
+// listen answers requests until ctx ends. Those that are under way then have some
+// time left to finish.
+func listen(ctx context.Context, addr string, handler http.Handler, left time.Duration) error {
 	srv := http.Server{
 		Addr: addr, Handler: handler, MaxHeaderBytes: 16 << 10,
 		// An upload gets longer: internal/server/assets.go.
@@ -81,7 +84,12 @@ func listen(ctx context.Context, addr string, handler http.Handler) error {
 		return err
 	case <-ctx.Done():
 	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	shutdown, cancel := context.WithTimeout(context.Background(), left)
 	defer cancel()
-	return srv.Shutdown(shutdown)
+	err := srv.Shutdown(shutdown)
+	if errors.Is(err, context.DeadlineExceeded) {
+		// Mostly an upload. The browser sends it again.
+		return srv.Close()
+	}
+	return err
 }
