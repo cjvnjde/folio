@@ -670,8 +670,24 @@ dialog::backdrop {
 .page:has(> .topbar [data-popup-open]) .ai-toolbar {
   visibility: hidden;
 }
-.page > .topbar + :is(.alert, .merge-notice) {
-  margin-top: var(--bar-space);
+/* What the owner has to know, right below the bar. The page after it has room for the bar of
+   its own, so this pushes it down by no more than its height. */
+.notices {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  margin-block: var(--bar-space) calc(-1 * var(--bar-space));
+}
+/* The text of a note stays in place while someone writes, so it is covered instead. */
+.page:has(> .document-area > .folio-editor):not(:has(.full-view, .history-preview)) > .notices {
+  height: 0;
+}
+@container page (max-width: 760px) {
+  /* An alert stays until all is well, and would hide the title. The search takes the whole top. */
+  .page:has(> .document-area > .folio-editor):not(:has(.full-view, .history-preview))
+    > .notices:is(:has(.alert), :has(~ .document-area .folio-find)) {
+    height: auto;
+  }
 }
 .page > .history-host:not(:empty) {
   padding-top: 52px;

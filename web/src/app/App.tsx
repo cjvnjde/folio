@@ -447,8 +447,10 @@ export default function App({
           >
             <VoicePill voice={voice} open={open} />
           </TopBar>
-          <SyncAlert vault={vault} signIn={signIn} open={open} />
-          <MergeNotice merge={vault.review} open={open} onReview={() => setDialog({ type: 'history' })} />
+          <div className="notices">
+            <SyncAlert vault={vault} signIn={signIn} open={open} />
+            <MergeNotice merge={vault.review} open={open} onReview={() => setDialog({ type: 'history' })} />
+          </div>
           <SyncNews vault={vault} />
           <div
             style={prefs.fontSize ? ({ '--ed-size': `${prefs.fontSize}px` } as CSSProperties) : undefined}
