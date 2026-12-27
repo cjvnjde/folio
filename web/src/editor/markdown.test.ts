@@ -146,6 +146,7 @@ describe('live Markdown', () => {
     ['- one\n  - two\n    ![a](a.png)', '- one\n  - two\n    ![a](a.png)\n  - '],
     ['- [x] one\n  ![a](a.png)', '- [x] one\n  ![a](a.png)\n- [ ] '],
     ['1. one\n   ![a](a.png)|\n2. two', '1. one\n   ![a](a.png)\n2. \n3. two'],
+    ['1. one\n   ![a](a.png)|\n1. two', '1. one\n   ![a](a.png)\n2. \n1. two'],
   ])('starts the next item after the last line of a list item: %s', (input, expected) => {
     const doc = input.replace('|', '')
     const at = input.includes('|') ? input.indexOf('|') : doc.length

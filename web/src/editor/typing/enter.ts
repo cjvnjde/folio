@@ -29,7 +29,7 @@ function nextItem(target: Parameters<StateCommand>[0]) {
     (marker[5].length > 4 ? ' ' : marker[5]) +
     (marker[6] ? '[ ] ' : '')
   const changes: { from: number; to?: number; insert: string }[] = [{ from: head, insert }]
-  // Renumber the following items of an ordered list.
+  // Renumber the following items as long as they count up, unlike in a list like "1. 1. 1.".
   if (number)
     for (
       let next = item.nextSibling, n = number + 1;
@@ -37,8 +37,8 @@ function nextItem(target: Parameters<StateCommand>[0]) {
       next = next.nextSibling, n++
     ) {
       const at = /^[ \t]*\d{1,9}/.exec(state.sliceDoc(next.from, next.from + 16))
-      if (!at) break
-      const digits = /\d+/.exec(at[0])!
+      const digits = at && /\d+/.exec(at[0])!
+      if (!digits || Number(digits[0]) !== n - 1) break
       changes.push({ from: next.from + digits.index, to: next.from + at[0].length, insert: String(n) })
     }
   dispatch(
