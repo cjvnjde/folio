@@ -171,17 +171,25 @@
   opacity: 1;
   pointer-events: auto;
 }
-/* A drag holds at a width that other pictures have as well. */
-.fr-frame > .fr-handles::after {
-  content: '';
+/* A width where a drag holds. The line is easy to see as soon as it comes up, gets stronger
+   while the edge comes closer, and is strongest once the edge is there. It also has to show on
+   a picture that gets smaller. */
+.fr-handles > .fr-stop {
+  --near: 0;
   position: absolute;
-  inset: -28px 0 -28px auto;
-  width: 1px;
-  background: linear-gradient(transparent, var(--accent) 28px calc(100% - 28px), transparent);
+  inset-block: -28px;
+  width: 2px;
+  margin-left: -2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 60%, transparent);
+  mask: linear-gradient(transparent, #000 28px calc(100% - 28px), transparent);
   opacity: 0;
   transition: opacity var(--quick) var(--ease);
 }
-.fr-held > .fr-handles::after {
+.fr-resizing .fr-stop {
+  opacity: min(var(--near) * 10, 0.4 + var(--near) * 0.35);
+}
+.fr-resizing .fr-stop.is-held {
   opacity: 1;
 }
 /* A formula fills its height, so the lines above and below it would cover it. */

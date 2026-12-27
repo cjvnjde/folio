@@ -17,12 +17,13 @@ The browser's part is in [web/src/sync](../web/src/sync/), and the rest of the a
 | `scheduler.ts`, `inTurn.ts` | When a pass runs and when it is tried again, and that only one tab at a time does it. |
 | `exchange.ts`, `push.ts` | One pass: compare with the server, and send the outbox with what happens after a rejection. |
 | `offlineCopy.ts` | Downloads what is missing on a trusted device, beside the passes. `fetchNotes.ts` gets many notes with each request, also for a pass. |
+| `blockSizes.ts`, `exchangeSizes.ts` | The [sizes of blocks](#sizes-of-blocks) on this device, and their exchange with the server at the end of a pass. |
 | `saveExport.ts` | Saves what the server doesn't have to a file, for **Export pending work**. |
 | `health.ts` | What went wrong, and the one line about it in the sidebar. |
 | `queries.ts`, `localIndex.ts`, `wordSearch.ts` | Search, tags and backlinks, from the server and from the notes on this device. The `*.cases.json` files are tests that the Go server has to pass too. |
 | `testing.ts` | A server in memory for the tests of this folder. |
 
-On the server, [internal/server/sync.go](../internal/server/sync.go) takes the operations and [internal/vault](../internal/vault/) applies them. The comment at the top of its `store.go` follows a change through the files.
+On the server, [internal/server/sync.go](../internal/server/sync.go) takes the operations and [internal/vault](../internal/vault/) applies them. The comment at the top of its `store.go` follows a change through the files. [sizes.go](../internal/server/sizes.go) keeps the sizes of blocks.
 
 ## Before going offline
 
@@ -145,6 +146,16 @@ A file from a Mac can have `ü` as a `u` with a combining mark (NFD), while the 
 - **Tags:** two tags that differ only in their form or in capitals are one tag, as `links.Fold` and `folded` compare them. The notes keep their spellings. [noteIndex.cases.json](../web/src/sync/noteIndex.cases.json) tests the server and the browser.
 - **Folders and pages that a property or a setting names:** the folder of a template is compared like a tag. The page or folder of a scheduled task and the folder of a view follow the rule of links, with `At` on the server and `entryAt` in the browser.
 - **New names:** the app and the tools for AI take a name for taken if another file has it in any form, and put a new file into the folder that is there. The vault itself allows both where the file system does, because such files can come from outside of Folio.
+
+## Sizes of blocks
+
+How large a picture, a table or another block is shown is not in the Markdown, so it has no revisions and no history. Each size has an ID and a place in its note: the offsets, and a mark that finds the block again in another text. The mark is the name of the file that the block shows, or else what it starts with, and how many blocks above it have the same ([blockMarks.ts](../web/src/editor/parts/blockMarks.ts)).
+
+- **Exchange:** after the notes in the same pass, so that a block is there before its size. It first [asks for what is new](api.md#sizes-of-blocks) and then sends what was chosen, moved or taken away here. Trouble with it never holds up the notes: the next pass tries again.
+- **Two devices choose a size for one block:** the one that arrives last counts. A device that only follows a block to its new place never brings back an older size.
+- **The first time on a device, or after the server got a backup back:** for a block that has a size on the server, that one counts. The server gets the others.
+- **A block that isn't in the text yet:** its size waits for it, and doesn't go to another block.
+- **Storage:** the local storage of a trusted browser, one item per note, up to 300 sizes each. Without **Keep me signed in** they are only in memory. Signing out removes them.
 
 ## Trash and daily cleanup
 

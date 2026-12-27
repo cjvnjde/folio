@@ -46,7 +46,7 @@
 // provider*.go and completion.go speak the provider's protocol, and prices.go knows
 // what the models cost. wire.go has the JSON that the browser exchanges with the
 // routes below. errors.go has the errors that the owner reads, and keeps a panic from
-// ending the server, and bell.go tells those who wait that something changed.
+// ending the server, and the package bell tells those who wait that something changed.
 package ai
 
 import "net/http"

@@ -4,8 +4,10 @@ import type { Session } from '../session/session'
 import { availableName, dirname, noteName } from '../vault/paths'
 import { validatePath } from '../vault/validation'
 import { AssetUrls } from './assetUrls'
+import { clearSizes, openSizes, sizesWait, whenChosen } from './blockSizes'
 import { Changes } from './changes'
 import { compare, exchange, identify } from './exchange'
+import { exchangeSizes } from './exchangeSizes'
 import { Health, statusLabel } from './health'
 import { LocalCopy } from './localCopy'
 import { NoteReader } from './noteReader'
@@ -29,6 +31,8 @@ export class Client {
   private ai: AIConfig
   private review?: Vault['review']
   private look?: CanvasReader
+  private resized = true
+  private stopSizes?: () => void
   private watchers = { tasks: new Set<() => void>(), chats: new Set<() => void>() }
 
   private readonly health: Health
@@ -54,6 +58,9 @@ export class Client {
       changed: this.emit,
       asked: (call) => void this.answer(call),
       heard: (what) => this.watchers[what].forEach((heard) => heard()),
+      resized: () => {
+        this.resized = true
+      },
     }))
     const copy = (this.copy = new LocalCopy(session, health, {
       loaded: this.emit,
@@ -177,6 +184,8 @@ export class Client {
     this.copy.start()
     const { signal } = this.copy
     const { scheduler, health } = this
+    openSizes(this.copy.session.trusted)
+    this.stopSizes = whenChosen(() => scheduler.plan())
     window.addEventListener('online', scheduler.attempt, { signal })
     window.addEventListener('focus', scheduler.attempt, { signal })
     window.addEventListener('offline', health.disconnected, { signal })
@@ -197,6 +206,7 @@ export class Client {
   stop = () => {
     this.health.muted = true
     this.scheduler.stop()
+    this.stopSizes?.()
     this.offline.stop()
     this.note.stop()
     this.asset.stop()
@@ -303,7 +313,20 @@ export class Client {
     // is some again.
     if (!this.unsaved) health.saved()
     if (copy.session.trusted) this.offline.update(copy.data)
+    await this.exchangeSizes(signal)
     this.scheduler.listen()
+  }
+
+  // After the notes, so that the blocks are there before their sizes. How large something is
+  // must not hold up what the owner writes: after trouble, the next pass tries again.
+  private async exchangeSizes(signal: AbortSignal) {
+    if (!this.resized && !sizesWait()) return
+    this.resized = false
+    try {
+      await exchangeSizes(this.copy.session.vaultId, signal)
+    } catch {
+      this.resized = true
+    }
   }
 
   // Shows what an exchange stored, and tells the other tabs. IndexedDB returns
@@ -407,6 +430,7 @@ export class Client {
       // A download that ends now would put its file back.
       this.offline.stop()
       await copy.repo.clear()
+      clearSizes()
       copy.forgotten = true
     })
     copy.announce('forget')

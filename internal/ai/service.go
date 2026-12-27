@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"folio/internal/bell"
 	"folio/internal/mcpclient"
 	"folio/internal/pdf"
 	"folio/internal/tools"
@@ -40,7 +41,7 @@ type Service struct {
 	ownerTimeout time.Duration
 	servers      []mcpclient.Server
 	tasks        taskBook
-	talked       bell // when the list of chats changed
+	talked       bell.Bell // when the list of chats changed
 	// Only saving.go may use it. The rest of the package reads the vault.
 	vault keeper
 	// How long the browsers that follow a run may take to take its changes.

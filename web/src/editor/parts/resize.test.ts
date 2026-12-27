@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { ChangeSet } from '@codemirror/state'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { exchangeSizes } from '../../sync/exchangeSizes'
+import { FakeServer, session } from '../../sync/testing'
 import { mapSizes, PreviewSizes } from './resize'
 
 describe('rendered previews', () => {
@@ -184,6 +186,123 @@ describe('sizes in several tabs', () => {
     vi.advanceTimersByTime(600)
     expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject([{ file: 'a.png', nth: 0, from: from + 5 }])
     expect(open('A lot more\n\n' + note).width(one)).toBe(300)
+  })
+})
+
+// The note itself is synced apart from them, so a device can have another text than the one where
+// a size was chosen.
+describe('sizes from another device', () => {
+  const one = '![a](a.png)'
+  let notes = 0
+  let server: FakeServer
+  beforeEach(() => {
+    notes++
+    localStorage.clear()
+    server = new FakeServer(session('devices'))
+  })
+  afterEach(() => {
+    localStorage.clear()
+    vi.unstubAllGlobals()
+  })
+  const sync = () => exchangeSizes('vault', new AbortController().signal)
+  /** Another device chose a width for the picture with this name. */
+  const elsewhere = (id: string, file: string, width: number, nth = 0, from = 0) =>
+    server.resize({
+      entry: `devices ${notes}`,
+      id,
+      place: { kind: 'embed', from, to: from + one.length, file, nth },
+      size: { width, height: 0 },
+    })
+  function open(text: string) {
+    const sizes = new PreviewSizes(`devices ${notes}`, text)
+    onTestFinished(sizes.watch())
+    return {
+      sizes,
+      width: (from: number) => sizes.get(from, 'embed')?.width,
+      edit(at: number, insert: string) {
+        const changes = ChangeSet.of({ from: at, insert }, text.length)
+        text = text.slice(0, at) + insert + text.slice(at)
+        sizes.map(changes, text)
+      },
+    }
+  }
+
+  it('show at once, and go there', async () => {
+    const note = open(`Text\n\n${one}\n`)
+    elsewhere('theirs', 'a.png', 300)
+    const drawn = vi.fn()
+    note.sizes.listen(drawn)
+    await sync()
+    expect(note.width(6)).toBe(300)
+    expect(drawn).toHaveBeenCalledTimes(1)
+    note.sizes.set(6, 6 + one.length, 'embed', { width: 200, height: 0 })
+    await sync()
+    expect(server.sizes).toMatchObject([{ id: 'theirs', place: { from: 6 }, size: { width: 200 } }])
+    note.sizes.set(6, 6 + one.length, 'embed')
+    await sync()
+    expect(server.sizes).toMatchObject([{ id: 'theirs', size: undefined }])
+  })
+
+  it('leave one for each block, when two devices chose one', async () => {
+    const note = open(one)
+    note.sizes.set(0, one.length, 'embed', { width: 200, height: 0 })
+    await sync()
+    // It did not know of the other one.
+    elsewhere('later', 'a.png', 300)
+    await sync()
+    expect(note.width(0)).toBe(300)
+    note.edit(0, 'Text\n\n')
+    note.sizes.set(6, 6 + one.length, 'embed', { width: 310, height: 0 })
+    await sync()
+    expect(server.sizes.flatMap(({ size }) => size?.width ?? [])).toEqual([310])
+  })
+
+  it('wait for their block, and leave the size of another one alone', async () => {
+    const note = open(one)
+    note.sizes.set(0, one.length, 'embed', { width: 200, height: 0 })
+    await sync()
+    elsewhere('second', 'a.png', 90, 1, 13)
+    elsewhere('unknown', 'b.png', 80)
+    await sync()
+    expect(note.width(0)).toBe(200)
+    note.edit(one.length, `\n\n${one}\n\n![b](b.png)`)
+    expect([note.width(0), note.width(13), note.width(26)]).toEqual([200, 90, 80])
+  })
+
+  it('take little room, also of a picture that is all in its address', async () => {
+    const whole = `![a](data:image/png;base64,${'A'.repeat(20000)})`
+    const table = `| ${'🙂'.repeat(150)} |\n| - |`
+    const text = `${whole}\n\n${table}`
+    const note = open(text)
+    note.sizes.set(0, whole.length, 'embed', { width: 200, height: 0 })
+    note.sizes.set(whole.length + 2, text.length, 'table', { width: 300, height: 0 })
+    await sync()
+    expect(JSON.stringify(server.sizes).length).toBeLessThan(2000)
+    expect(JSON.stringify(server.sizes)).not.toContain('\\ud')
+    localStorage.clear()
+    await sync()
+    const later = open(`More\n\n${text}`)
+    expect(later.width(6)).toBe(200)
+    expect(later.sizes.get(whole.length + 8, 'table')?.width).toBe(300)
+  })
+
+  it('learn where their block is after an edit', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const twice = `${one}\n\n${one}`
+    const note = open(twice)
+    note.sizes.set(13, 13 + one.length, 'embed', { width: 200, height: 0 })
+    await sync()
+    note.edit(0, `${one}\n\n`)
+    vi.advanceTimersByTime(600)
+    await sync()
+    expect(server.sizes).toMatchObject([{ place: { from: 26, nth: 2 }, size: { width: 200 } }])
+    // An edit somewhere else is nothing to tell, as the block is still found.
+    const cursor = server.sizeCursor
+    note.edit(0, 'Text\n\n')
+    vi.advanceTimersByTime(600)
+    await sync()
+    expect(server.sizeCursor).toBe(cursor)
   })
 })
 

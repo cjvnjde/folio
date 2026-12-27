@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import type { Document, Entry, Operation, Receipt, SyncFailure } from '../api'
+import type { Document, Entry, KeptSize, Operation, Receipt, SizesChange, SyncFailure } from '../api'
 import { sha256 } from '../lib/sha256'
 import type { Session } from '../session/session'
 import type { Draft } from './storage'
@@ -81,6 +81,9 @@ export class FakeServer {
   now = '2026-01-01T00:00:00Z'
   /** The operations it has stored, in order. */
   readonly stored: Operation[] = []
+  /** The sizes of blocks, each as it was changed last. */
+  sizes: (KeptSize & { cursor: number })[] = []
+  sizeCursor = 0
   /** Whether this browser signed out. */
   ended = false
   /** Answers a request instead of the vault, unless it returns nothing. */
@@ -124,6 +127,14 @@ export class FakeServer {
     this.files.delete(id)
     this.receipts.length = 0
     this.cursor++
+  }
+  /** A size that another device chose, moved or took away. */
+  resize(...changes: KeptSize[]) {
+    for (const one of changes) {
+      const old = this.sizes.find(({ entry, id }) => entry === one.entry && id === one.id)
+      this.sizes = this.sizes.filter((other) => other !== old)
+      this.sizes.push({ ...one, size: one.size ?? (one.place && old?.size), cursor: ++this.sizeCursor })
+    }
   }
   private save(file: Document, opId = '') {
     this.files.set(file.id, file)
@@ -181,6 +192,16 @@ export class FakeServer {
       const receipts = this.receipts.filter((receipt) => receipt.cursor > after)
       if (receipts.length !== this.cursor - after) return Response.json({ error: 'reset' }, { status: 410 })
       return Response.json({ cursor: this.cursor, receipts })
+    }
+    if (pathname === '/api/sizes') {
+      if (init.method === 'POST') {
+        this.resize(...(JSON.parse(init.body as string) as SizesChange).changes)
+        return Response.json({ ok: true })
+      }
+      const asked = Number(searchParams.get('after'))
+      const after = asked > this.sizeCursor ? 0 : asked
+      const sizes = this.sizes.filter(({ cursor, size }) => cursor > after && (after || size))
+      return Response.json({ sizes: sizes.map(({ cursor, ...one }) => one), cursor: this.sizeCursor })
     }
     if (pathname === '/api/assets') {
       const form = init.body as FormData

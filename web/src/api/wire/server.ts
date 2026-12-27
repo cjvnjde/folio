@@ -95,6 +95,74 @@ export interface SyncFailure {
   purged?: boolean
 }
 /**
+ * BlockPlace tells which block of a note a size belongs to.
+ */
+export interface BlockPlace {
+  /**
+   * Kind is what the block is, as web/src/editor/render names it.
+   */
+  kind: string
+  /**
+   * From and To are where it was when the browser last saw it. They count a line break as
+   * one character.
+   */
+  from: number /* int */
+  to: number /* int */
+  /**
+   * File is the name of the file that the block shows. Others have Start, the text that they
+   * begin with. Nth is how many blocks above have the same. An older version of the app
+   * knew none of them.
+   */
+  file?: string
+  start?: string
+  nth?: number /* int */
+}
+/**
+ * BlockSize is how large the owner made a block. A side that is 0 follows from the other one.
+ */
+export interface BlockSize {
+  width: number /* int */
+  height: number /* int */
+  /**
+   * FullWidth makes it as wide as the page, whatever Width was at that time.
+   */
+  fullWidth?: boolean
+  /**
+   * Columns are the widths of those of a table.
+   */
+  columns?: number /* int */[]
+}
+/**
+ * KeptSize is the size of a block for all devices. Without Size, the block has its own again.
+ */
+export interface KeptSize {
+  /**
+   * Entry is the ID of the note, or of a file on its own page.
+   */
+  entry: string
+  /**
+   * ID is made up by the browser, and stays while the size and the place change.
+   */
+  id: string
+  place?: BlockPlace
+  size?: BlockSize
+}
+/**
+ * Sizes is what changed after a cursor, and the cursor to continue from. It is lower than the
+ * one that was asked for when the server has an older state, and then these are all sizes.
+ */
+export interface Sizes {
+  sizes: KeptSize[]
+  cursor: number /* int64 */
+}
+/**
+ * SizesChange is the body of POST /api/sizes. One with only a Place moves the size that is
+ * there. A change can be sent again.
+ */
+export interface SizesChange {
+  changes: KeptSize[]
+}
+/**
  * Words is what the owner added to the dictionary of the spell check, sorted.
  */
 export interface Words {

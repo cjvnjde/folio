@@ -109,7 +109,7 @@ func (s *Service) putPersonal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q.AskFirst != nil {
-		s.tasks.changed.ring()
+		s.tasks.changed.Ring()
 	}
 	s.getPersonal(w, r)
 }

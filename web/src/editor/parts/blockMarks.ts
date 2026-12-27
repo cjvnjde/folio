@@ -1,3 +1,4 @@
+import { startOf } from '../../lib/text'
 import { linkTarget } from '../../vault/links'
 import type { Span } from '../text/textChanges'
 
@@ -13,16 +14,17 @@ export interface Mark {
 }
 
 const embed = /!\[\[([^[\]\n]+)\]\]|!\[[^\]\n]*\]\(\s*(<[^>\n]*>|[^)\s]*)[^)\n]*\)/g
-// Long enough to tell two tables or diagrams apart.
+// Long enough to tell two tables or diagrams apart, and short enough for a picture that is all
+// in its address.
 const START = 200
 
 // The name stays when the file or the note moves to another folder.
 function nameOf(target: string) {
   const name = target.slice(target.lastIndexOf('/') + 1) || target
   try {
-    return decodeURIComponent(name)
+    return startOf(decodeURIComponent(name), START)
   } catch {
-    return name
+    return startOf(name, START)
   }
 }
 
@@ -44,7 +46,7 @@ export function blockMarks(text: string) {
   return {
     at({ from, to }: Span): Mark {
       const file = embeds().find((one) => one.from === from)?.file
-      const own = file === undefined ? { start: text.slice(from, Math.min(to, from + START)) } : { file }
+      const own = file === undefined ? { start: startOf(text.slice(from, to), START) } : { file }
       return { ...own, nth: all(own).filter((one) => one.from < from).length }
     },
     /** With fewer of them than before, it is the last one. */

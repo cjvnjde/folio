@@ -60,6 +60,23 @@ export function goOn(hold: Hold, asked: number, time: number, stops: number[]): 
   return { ...now, behind, size: stop ?? size, stop }
 }
 
+// From this far away, a stop shows.
+const SEEN = 140
+
+/**
+ * The stops to show on the way: the next one on each side, and the one where the drag is. Each
+ * has how close it is, from 0 to 1, so that it comes up slowly.
+ */
+export function stopsNear({ size }: Pick<Hold, 'size'>, stops: number[]) {
+  const next = [
+    Math.max(...stops.filter((one) => one < size)),
+    Math.min(...stops.filter((one) => one > size)),
+    ...stops.filter((one) => one === size),
+  ]
+  const near = next.map((stop) => [stop, 1 - Math.abs(stop - size) / SEEN] as const)
+  return new Map(near.filter(([, close]) => close > 0))
+}
+
 const shares = [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1]
 
 /** Where a drag holds: at parts of the width of the text, and at the widths of other pictures. */

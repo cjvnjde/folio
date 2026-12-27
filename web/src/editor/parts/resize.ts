@@ -1,21 +1,14 @@
 import type { ChangeDesc } from '@codemirror/state'
-import { readStoredJSON, store } from '../../lib/storage'
-import { blockMarks, type Mark } from './blockMarks'
+import type { BlockSize } from '../../api'
+import { isGone, keepSizes, readSizes, watchSizes, type Kept } from '../../sync/blockSizes'
+import { blockMarks } from './blockMarks'
 import { Places } from '../text/places'
 import type { Span } from '../text/textChanges'
 
-export interface Size {
-  fullWidth?: boolean
-  width: number
-  height: number
-}
 /** The size of a block. A table has the widths of its columns as well. */
-export interface BlockSize extends Size {
-  columns?: number[]
-}
-export interface SavedSize extends BlockSize {
-  from: number
-  to: number
+export type { BlockSize }
+export type Size = Omit<BlockSize, 'columns'>
+export interface SavedSize extends BlockSize, Span {
   kind: string
 }
 
@@ -29,37 +22,6 @@ export const sameSize = (a?: BlockSize, b?: BlockSize) =>
     : a === b
 
 const sizeOf = ({ width, height, fullWidth, columns }: BlockSize) => ({ width, height, fullWidth, columns })
-
-const between = (value: unknown, least: number, most: number) =>
-  Number.isInteger(value) && Number(value) >= least && Number(value) <= most
-
-/**
- * A size as this browser keeps it. Its ID tells the tabs which one another tab changed. Its mark
- * finds the block again. An older version of the app kept neither of them.
- */
-interface Kept extends SavedSize, Partial<Mark> {
-  id: string
-}
-
-// What this browser kept can be older than this version of the app, or damaged.
-function isKept(value: unknown): value is SavedSize & Partial<Kept> {
-  if (typeof value !== 'object' || !value) return false
-  const { kind, from, to, width, height, fullWidth, columns, id, file, start, nth } = value as Record<
-    string,
-    unknown
-  >
-  return (
-    typeof kind === 'string' &&
-    between(from, 0, Infinity) &&
-    between(to, Number(from) + 1, Infinity) &&
-    between(width, 0, 16384) &&
-    between(height, 0, 16384) &&
-    (fullWidth === undefined || typeof fullWidth === 'boolean') &&
-    (columns === undefined || (Array.isArray(columns) && columns.every((n) => between(n, 1, 4096)))) &&
-    [id, file, start].every((text) => text === undefined || typeof text === 'string') &&
-    (nth === undefined || between(nth, 0, Infinity))
-  )
-}
 
 /** Follows a block through an edit. Gives nothing when the block is gone after it. */
 export function follow<T extends Span>(block: T, changes: ChangeDesc): T | undefined {
@@ -83,18 +45,15 @@ const measured = new Map<string, number>()
 export const maximum = 8192
 /** The text of a note, as a string or as the editor has it. */
 type Doc = Pick<string, 'length' | 'toString'>
-// Sizes of blocks that are gone stay until there are this many newer ones.
-const most = 300
 
 /**
- * The sizes that were chosen for the blocks of a note. Each tab of this browser follows its
- * blocks through the edits that it sees. What it keeps for all tabs is only what changed here,
- * so that no tab takes back what another one did.
+ * The sizes that were chosen for the blocks of a note, on any device. Each open note follows
+ * its blocks through the edits that it sees. What it keeps for the others is only what changed
+ * here, so that none takes back what another one did.
  */
 export class PreviewSizes {
-  private readonly key: string
   private sizes: Kept[] = []
-  // Of blocks that are not in the text. It can be older than the one in the tab they come from.
+  // Of blocks that are not in the text. It can be older than the one where they come from.
   private waiting: Kept[] = []
   // The sizes that were chosen and taken away here since the last time they were saved.
   private readonly chosen = new Set<string>()
@@ -106,7 +65,7 @@ export class PreviewSizes {
 
   /** The height of a block with this source when it was last drawn, or takes it down. */
   measure(source: string, height?: number) {
-    const key = `${this.key}\n${source}`
+    const key = `${this.id}\n${source}`
     if (height && height > 0) {
       measured.delete(key)
       measured.set(key, height)
@@ -123,27 +82,24 @@ export class PreviewSizes {
   }
 
   constructor(
-    id: string,
+    private readonly id: string,
     private doc: Doc,
   ) {
-    this.key = `folio.previewSizes.${id}`
     this.take()
   }
 
-  /** Shows what is chosen in other tabs, until the result is called. */
+  /** Shows what is chosen in other tabs and on other devices, until the result is called. */
   watch() {
-    const follow = ({ key }: StorageEvent) => {
-      if (key !== null && key !== this.key) return
+    const unwatch = watchSizes(this.id, () => {
       this.take()
       this.refresh()
-    }
+    })
     const flush = () => {
       if (this.pending) this.save()
     }
-    window.addEventListener('storage', follow)
     window.addEventListener('pagehide', flush)
     return () => {
-      window.removeEventListener('storage', follow)
+      unwatch()
       window.removeEventListener('pagehide', flush)
       flush()
     }
@@ -196,50 +152,53 @@ export class PreviewSizes {
     const sizes = mapSizes(this.sizes, changes)
     if (sizes !== this.sizes || changed) this.pending ??= window.setTimeout(this.save, 500)
     this.sizes = sizes
-    if (this.waiting.length) this.place(this.waiting)
+    if (this.waiting.length) this.take()
   }
 
-  private read(): Kept[] {
-    const stored = readStoredJSON(this.key)
-    if (!Array.isArray(stored)) return []
-    return stored.filter(isKept).map((size) => ({
-      ...size,
-      // The same one in each tab.
-      id: size.id ?? `${size.kind}@${size.from}`,
-      width: Math.min(maximum, size.width),
-      height: Math.min(maximum, size.height),
-    }))
-  }
-
-  // Finds the blocks of sizes that come from elsewhere.
-  private place(sizes: Kept[]) {
-    const marks = blockMarks(this.doc.toString())
-    this.waiting = []
-    for (const one of sizes) {
-      const { from, to, kind, nth } = one
-      const found = nth === undefined ? one.to <= this.doc.length && one : marks.find({ ...one, nth })
-      if (!found) {
-        this.waiting.push(one)
-        continue
-      }
-      // Only of an embed is it known where it ends now.
-      const whole = one.file === undefined || kind === 'gallery'
-      const end = whole ? Math.min(this.doc.length, found.from + to - from) : found.to
-      this.sizes.push({ ...one, from: found.from, to: end })
-    }
-  }
-
-  // Takes over what is kept. This tab knows best where its own blocks are.
+  // Takes over what is kept, and finds the blocks of what comes from elsewhere. Here it is known
+  // best where the own ones are.
   private take() {
-    const stored = new Map(this.read().map((one) => [one.id, one]))
-    const known = this.sizes.flatMap((own) => {
-      const now = stored.get(own.id)
-      stored.delete(own.id)
-      if (this.chosen.has(own.id)) return own
-      return now ? { ...own, ...sizeOf(now) } : []
-    })
-    this.sizes = known
-    this.place([...stored.values()].filter(({ id }) => !this.gone.has(id)))
+    const text = this.doc.toString()
+    const marks = blockMarks(text)
+    const own = new Map(this.sizes.map((one) => [one.id, one]))
+    const chosen = this.sizes.filter(({ id }) => this.chosen.has(id))
+    const unsure: Kept[] = []
+    this.sizes = []
+    this.waiting = []
+    const put = (one: Kept, { from, to }: Span) => {
+      // Two devices chose a size for one block. The later one counts.
+      const before = this.sizes.find((other) => other.kind === one.kind && other.from === from)
+      if (before) this.gone.add(before.id)
+      this.sizes = this.sizes.filter((other) => other !== before)
+      this.sizes.push({ ...one, from, to })
+    }
+    // Only of an embed is it known where it ends now.
+    const spanOf = ({ from, to, kind, file }: Kept, found: Span) =>
+      file === undefined || kind === 'gallery'
+        ? { from: found.from, to: Math.min(text.length, found.from + to - from) }
+        : found
+    for (const one of readSizes(this.id)) {
+      if (isGone(one) || this.gone.has(one.id) || this.chosen.has(one.id)) continue
+      const size = { ...one, width: Math.min(maximum, one.width), height: Math.min(maximum, one.height) }
+      const known = own.get(one.id)
+      const { nth } = size
+      if (known) put({ ...known, ...sizeOf(size) }, known)
+      else if (nth === undefined) {
+        if (size.to <= text.length) put(size, size)
+        else this.waiting.push(size)
+      } else {
+        const found = marks.find({ ...size, nth })
+        if (found && marks.at(found).nth === nth) put(size, spanOf(size, found))
+        else unsure.push(size)
+      }
+    }
+    for (const one of chosen) put(one, one)
+    // There are fewer of the same blocks than where it comes from. The others can be on their way.
+    for (const one of unsure) {
+      const found = marks.find({ ...one, nth: one.nth! })
+      if (found && !this.get(found.from, one.kind)) put(one, spanOf(one, found))
+      else this.waiting.push(one)
+    }
   }
 
   private save = () => {
@@ -247,15 +206,18 @@ export class PreviewSizes {
     this.pending = undefined
     const marks = blockMarks(this.doc.toString())
     const here = new Map(this.sizes.map((one) => [one.id, { ...one, ...marks.at(one) }]))
-    const kept = this.read().flatMap((one) => {
-      const { id } = one
-      if (this.gone.has(id) || this.chosen.has(id)) return []
-      const own = here.get(id)
-      return own ? { ...own, ...sizeOf(one) } : one
+    const kept = readSizes(this.id).flatMap((one) => {
+      if (this.gone.has(one.id) || this.chosen.has(one.id)) return []
+      const own = here.get(one.id)
+      if (!own || isGone(one)) return one
+      const { from, to, file, start, nth } = own
+      const stays =
+        file === one.file && start === one.start && nth === one.nth && to - from === one.to - one.from
+      return { ...one, from, to, file, start, nth, ...(!stays && { moved: true }) }
     })
+    kept.push(...[...this.gone].map((id) => ({ id, gone: true as const })))
     kept.push(...[...this.chosen].flatMap((id) => here.get(id) ?? []))
-    const text = kept.length ? JSON.stringify(kept.slice(-most)) : null
-    if (!store(this.key, text)) return
+    if (!keepSizes(this.id, kept)) return
     this.chosen.clear()
     this.gone.clear()
   }

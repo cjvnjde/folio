@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Operation, Thread } from '../api'
+import { clearSizes, keepSizes, readSizes } from './blockSizes'
 import { namespace, Repository } from './storage'
 import { deferred, FakeEvents, FakeServer, freeze, session } from './testing'
 import { Client } from './client'
@@ -35,7 +36,63 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   for (const client of clients.splice(0)) client.stop()
+  clearSizes()
   vi.unstubAllGlobals()
+})
+
+describe('the sizes of blocks', () => {
+  const size = { id: 'a', kind: 'embed', from: 0, to: 10, width: 300, height: 0 }
+  const place = { kind: 'embed', from: 0, to: 10 }
+
+  it('reach the server after the text that they belong to', async () => {
+    const server = new FakeServer(session('sizes', false), { 'A.md': 'one' })
+    const client = await writing(server, 'A.md')
+    client.snapshot().edit('A.md', '![[a.png]]')
+    keepSizes('A.md', [size])
+    server.requests.length = 0
+    await client.snapshot().sync()
+    await vi.waitFor(() =>
+      expect(server.sizes).toMatchObject([{ entry: 'A.md', id: 'a', place, size: { width: 300 } }]),
+    )
+    expect(server.stored).toHaveLength(1)
+    const text = server.requests.findIndex((path) => path === '/api/sync')
+    expect(text).toBeGreaterThanOrEqual(0)
+    expect(server.requests.lastIndexOf('/api/sizes')).toBeGreaterThan(text)
+  })
+
+  it('never hold up the notes', async () => {
+    const server = new FakeServer(session('sizes-trouble', false), { 'A.md': 'one' })
+    server.intercept = (path) =>
+      path.startsWith('/api/sizes') ? Response.json({ error: 'Full' }, { status: 500 }) : undefined
+    const client = await writing(server, 'A.md')
+    keepSizes('A.md', [size])
+    await client.snapshot().sync()
+    expect(client.snapshot().status).toBe('Synced')
+    expect(server.sizes).toHaveLength(0)
+    server.intercept = () => undefined
+    await client.snapshot().sync()
+    expect(server.sizes).toHaveLength(1)
+  })
+
+  it('are asked for only when there can be news', async () => {
+    const server = new FakeServer(session('sizes-quiet', false), { 'A.md': 'one' })
+    const client = await writing(server, 'A.md')
+    await client.snapshot().sync()
+    server.requests.length = 0
+    await client.snapshot().sync()
+    expect(server.requests.length).toBeGreaterThan(0)
+    expect(server.requests.filter((path) => path.startsWith('/api/sizes'))).toEqual([])
+  })
+
+  it('leave this browser with the notes', async () => {
+    const server = new FakeServer(session('sizes-sign-out', false), { 'A.md': 'one' })
+    const client = await writing(server, 'A.md')
+    keepSizes('A.md', [size])
+    await client.snapshot().sync()
+    await client.snapshot().signOut()
+    expect(readSizes('A.md')).toEqual([])
+    expect(server.sizes).toHaveLength(1)
+  })
 })
 
 it('syncs although a tab that the browser froze still has the lock', async () => {
@@ -245,6 +302,14 @@ describe('while the server is away', () => {
     stop()
     FakeEvents.opened[0].send('tasks', {})
     expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  it('hears of the size of a block', async () => {
+    const place = { kind: 'embed', from: 0, to: 10 }
+    server.resize({ entry: 'A.md', id: 'a', place, size: { width: 300, height: 0 } })
+    FakeEvents.opened[0].send('sizes', {})
+    await vi.advanceTimersByTimeAsync(200)
+    expect(readSizes('A.md')).toMatchObject([{ id: 'a', width: 300 }])
   })
 
   it('waits longer and longer, however often the browser tries to listen', async () => {

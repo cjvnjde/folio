@@ -39,6 +39,10 @@ func (s *Server) routes() (open, private *http.ServeMux) {
 	private.HandleFunc("POST /api/assets", s.upload)
 	private.HandleFunc("GET /api/assets/{id}", s.asset)
 
+	// How large the owner made the blocks of notes: sizes.go
+	private.HandleFunc("GET /api/sizes", s.blockSizes)
+	private.HandleFunc("POST /api/sizes", s.changeSizes)
+
 	// The owner's own words for the spell check: words.go
 	private.HandleFunc("GET /api/words", s.ownWords)
 	private.HandleFunc("POST /api/words", s.changeWords)

@@ -30,3 +30,12 @@ export function store(key: string, value: string | null) {
     return false
   }
 }
+
+/** The keys that start like this. */
+export function storedKeys(prefix: string) {
+  try {
+    return Object.keys(localStorage).filter((key) => key.startsWith(prefix))
+  } catch {
+    return []
+  }
+}

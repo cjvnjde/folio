@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beginHold, goOn, reachAt, stopsFor, type Hold } from './stops'
+import { beginHold, goOn, reachAt, stopsFor, stopsNear, type Hold } from './stops'
 
 // Drags from one size through others, with as many pixels in each frame. Gives the sizes on the way.
 function drag(from: number, to: number[], step: number, stops: number[]) {
@@ -102,6 +102,21 @@ describe('a stop', () => {
     const stops = drag(200, [400], 1, [300, 305]).flatMap(({ stop }) => stop ?? [])
     expect([...new Set(stops)]).toEqual([300, 305])
   })
+})
+
+it('shows the next stop on each side from far away, and stronger the closer it is', () => {
+  const stops = [200, 300, 400, 700]
+  const near = (size: number) => stopsNear({ size }, stops)
+  const shown = (size: number) => stops.filter((stop) => near(size).has(stop))
+  expect(shown(320)).toEqual([300, 400])
+  expect(near(320).get(300)).toBeGreaterThan(near(320).get(400)!)
+  expect(near(380).get(400)).toBeGreaterThan(near(320).get(400)!)
+  expect(near(300).get(300)).toBe(1)
+  expect(shown(300)).toEqual([200, 300, 400])
+  // Neither of them is close.
+  expect(shown(550)).toEqual([])
+  expect(shown(800)).toEqual([700])
+  expect(stopsNear({ size: 300 }, []).size).toBe(0)
 })
 
 it('stops at parts of the text and at other pictures, each once', () => {

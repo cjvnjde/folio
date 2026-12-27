@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { readStored, readStoredJSON, store } from './storage'
+import { readStored, readStoredJSON, store, storedKeys } from './storage'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -34,9 +34,10 @@ it('goes on without storage', () => {
   const blocked = () => {
     throw new DOMException('Denied', 'SecurityError')
   }
-  vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+  vi.stubGlobal('localStorage', new Proxy({}, { get: blocked, ownKeys: blocked }))
   expect(readStored('width')).toBeNull()
   expect(readStoredJSON('open')).toBeNull()
   expect(store('width', '1')).toBe(false)
   expect(store('width', null)).toBe(false)
+  expect(storedKeys('w')).toEqual([])
 })

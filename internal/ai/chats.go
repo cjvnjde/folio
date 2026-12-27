@@ -45,7 +45,7 @@ var errNoChat = requestError{404, "This chat is gone."}
 
 // WatchChats tells when a chat started, got an answer or another name, or was
 // deleted, until the returned function is called.
-func (s *Service) WatchChats() (<-chan struct{}, func()) { return s.talked.watch() }
+func (s *Service) WatchChats() (<-chan struct{}, func()) { return s.talked.Watch() }
 
 func (s *Service) listChats(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
@@ -262,7 +262,7 @@ func (s *Service) renameChat(w http.ResponseWriter, r *http.Request) {
 		refuse(w, errHistory)
 		return
 	}
-	s.talked.ring()
+	s.talked.Ring()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -284,7 +284,7 @@ func (s *Service) deleteChat(w http.ResponseWriter, r *http.Request) {
 		refuse(w, errHistory)
 		return
 	}
-	s.talked.ring()
+	s.talked.Ring()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -339,7 +339,7 @@ func (s *Service) entitle(job *work, answered <-chan bool) {
 		log.Printf("ai chats: %v", err)
 		return
 	}
-	s.talked.ring()
+	s.talked.Ring()
 }
 
 // capital starts a text with a large letter.

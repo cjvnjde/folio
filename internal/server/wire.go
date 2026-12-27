@@ -81,6 +81,55 @@ type SyncFailure struct {
 	Purged bool `json:"purged,omitzero"`
 }
 
+// BlockPlace tells which block of a note a size belongs to.
+type BlockPlace struct {
+	// Kind is what the block is, as web/src/editor/render names it.
+	Kind string `json:"kind"`
+	// From and To are where it was when the browser last saw it. They count a line break as
+	// one character.
+	From int `json:"from"`
+	To   int `json:"to"`
+	// File is the name of the file that the block shows. Others have Start, the text that they
+	// begin with. Nth is how many blocks above have the same. An older version of the app
+	// knew none of them.
+	File  *string `json:"file,omitzero"`
+	Start *string `json:"start,omitzero"`
+	Nth   *int    `json:"nth,omitzero"`
+}
+
+// BlockSize is how large the owner made a block. A side that is 0 follows from the other one.
+type BlockSize struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	// FullWidth makes it as wide as the page, whatever Width was at that time.
+	FullWidth bool `json:"fullWidth,omitzero"`
+	// Columns are the widths of those of a table.
+	Columns []int `json:"columns,omitzero"`
+}
+
+// KeptSize is the size of a block for all devices. Without Size, the block has its own again.
+type KeptSize struct {
+	// Entry is the ID of the note, or of a file on its own page.
+	Entry string `json:"entry"`
+	// ID is made up by the browser, and stays while the size and the place change.
+	ID    string      `json:"id"`
+	Place *BlockPlace `json:"place,omitzero"`
+	Size  *BlockSize  `json:"size,omitzero"`
+}
+
+// Sizes is what changed after a cursor, and the cursor to continue from. It is lower than the
+// one that was asked for when the server has an older state, and then these are all sizes.
+type Sizes struct {
+	Sizes  []KeptSize `json:"sizes"`
+	Cursor int64      `json:"cursor"`
+}
+
+// SizesChange is the body of POST /api/sizes. One with only a Place moves the size that is
+// there. A change can be sent again.
+type SizesChange struct {
+	Changes []KeptSize `json:"changes"`
+}
+
 // Words is what the owner added to the dictionary of the spell check, sorted.
 type Words struct {
 	Words []string `json:"words"`

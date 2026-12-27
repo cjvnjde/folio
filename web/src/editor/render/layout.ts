@@ -34,7 +34,7 @@ function inView(view: EditorView, { from }: Span) {
   return view.documentTop + bottom > page.top && view.documentTop + top < page.bottom
 }
 
-// Layout is local presentation. Record reversible effects in the same undo
+// Layout is no part of the text. Record reversible effects in the same undo
 // stack as typing without generating a note change or a sync revision.
 export function layouts(sizes: PreviewSizes) {
   let view: EditorView

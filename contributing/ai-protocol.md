@@ -160,7 +160,7 @@ Use the authenticated [Folio API](api.md), not the provider key. Send the sessio
 
 ### Block sizes
 
-For visual changes the provider calls `resize_block` with an excerpt that is in the block and its [new sizes](api.md), for example `{"expectedText":"| City | Month |","equalColumns":true,"heightScale":1.25}`. One request changes either sizes or the Markdown of the page. The browser checks the snapshot and selection, resolves the blocks and applies the sizes in one undo step. Local presentation does not sync or change the Markdown.
+For visual changes the provider calls `resize_block` with an excerpt that is in the block and its [new sizes](api.md), for example `{"expectedText":"| City | Month |","equalColumns":true,"heightScale":1.25}`. One request changes either sizes or the Markdown of the page. The browser checks the snapshot and selection, resolves the blocks and applies the sizes in one undo step. [They sync](sync.md#sizes-of-blocks), but don't change the Markdown.
 
 ### Image comments
 

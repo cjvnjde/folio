@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"folio/internal/bell"
 	"folio/internal/links"
 	"folio/internal/mcpclient"
 	"folio/internal/schedule"
@@ -73,7 +74,7 @@ type taskBook struct {
 
 	mu      sync.Mutex // guards the table and what follows
 	running map[string]context.CancelFunc
-	changed bell
+	changed bell.Bell
 	wake    chan struct{}
 }
 
@@ -95,7 +96,7 @@ var (
 
 // WatchTasks tells when the state of a task changed, until the returned function
 // is called.
-func (s *Service) WatchTasks() (<-chan struct{}, func()) { return s.tasks.changed.watch() }
+func (s *Service) WatchTasks() (<-chan struct{}, func()) { return s.tasks.changed.Watch() }
 
 // load reads an agreement. Call it, save and forget with mu held.
 func (s *Service) load(id string) (a agreement, err error) {
@@ -118,7 +119,7 @@ func (s *Service) save(id string, a agreement) error {
 	if _, err := s.db.Exec(`INSERT INTO ai_tasks(note,agreement) VALUES (?,?) ON CONFLICT(note) DO UPDATE SET agreement=excluded.agreement`, id, string(raw)); err != nil {
 		return err
 	}
-	s.tasks.changed.ring()
+	s.tasks.changed.Ring()
 	return nil
 }
 

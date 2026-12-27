@@ -1,19 +1,36 @@
 import { isPicture } from '../media/gallery'
 import { pointerDrag } from '../parts/pointerDrag'
 import { maximum, sameSize, type Size } from '../parts/resize'
-import { beginHold, goOn } from './stops'
+import { beginHold, goOn, stopsNear, type Hold } from './stops'
 import './resizable.css'
+
+// A hand that goes along one direction drifts into the other one. Up to this share of the way,
+// going back there does nothing.
+const DRIFT = 1 / 3
+const steady = (way: number, other: number) =>
+  Math.sign(way) * Math.max(0, Math.abs(way) - Math.abs(other) * DRIFT)
+
+/**
+ * How much larger a box gets that keeps its shape. The corner follows the direction that makes
+ * more of a difference. When one direction makes the box larger and the other one smaller, both
+ * count, so that the size never jumps from what the one asks for to what the other does.
+ */
+function growth({ width, height }: Size, x: number, y: number) {
+  const apart = x * y < 0
+  const across = (apart ? steady(x, y) : x) / width
+  const down = (apart ? steady(y, x) : y) / height
+  return Math.max(0, across, down) + Math.min(0, across, down)
+}
 
 /** The size of a box after a drag of one of its edges or corners. */
 export function dragSize(start: Size, edge: string, dx: number, dy: number, proportional: boolean) {
   const x = edge.includes('w') ? -dx : edge.includes('e') ? dx : 0
   const y = edge.includes('n') ? -dy : edge.includes('s') ? dy : 0
   if (proportional) {
-    const delta = Math.abs(x / start.width) > Math.abs(y / start.height) ? x / start.width : y / start.height
     const factor = Math.min(
       maximum / start.width,
       maximum / start.height,
-      Math.max(48 / start.width, 32 / start.height, 1 + delta),
+      Math.max(48 / start.width, 32 / start.height, 1 + growth(start, x, y)),
     )
     return { width: Math.round(start.width * factor), height: Math.round(start.height * factor) }
   }
@@ -89,7 +106,26 @@ interface Way {
   start: (time?: number) => (edge: string, dx: number, dy: number, time?: number) => Size
 }
 
-const HELD = 'fr-held'
+/** Lines at the stops that a drag comes close to. They are there until the next drag, and fade with this one. */
+function stopLines(handles: HTMLElement, stops: number[]) {
+  const lines = new Map(
+    stops.map((stop) => {
+      const line = document.createElement('span')
+      line.className = 'fr-stop'
+      line.style.left = `${stop}px`
+      return [stop, line]
+    }),
+  )
+  handles.querySelectorAll('.fr-stop').forEach((line) => line.remove())
+  handles.append(...lines.values())
+  return (hold: Hold) => {
+    const near = stopsNear(hold, stops)
+    for (const [stop, line] of lines) {
+      line.style.setProperty('--near', `${near.get(stop) ?? 0}`)
+      line.classList.toggle('is-held', stop === hold.stop)
+    }
+  }
+}
 
 function showSize(frame: HTMLElement, width: string, height: number) {
   frame.classList.toggle('fr-sized', !!width || !!height)
@@ -129,13 +165,15 @@ function whole(
       const box = ((shaped && shapeOf(frame)) || frame).getBoundingClientRect()
       const widths = stops?.()
       let hold = beginHold(box.width, begun)
+      let show: ReturnType<typeof stopLines> | undefined
       return (edge, dx, dy, time) => {
         // In the middle of a page it grows to both sides.
         const size = dragSize(box, edge, centered ? 2 * dx : dx, dy, shaped)
         if (widths && time !== undefined) {
           hold = goOn(hold, size.width, time, widths)
           size.width = hold.size
-          frame.classList.toggle(HELD, hold.stop !== undefined)
+          show ??= stopLines(handles, widths)
+          show(hold)
         }
         if (shaped) size.height = 0
         apply(size)
@@ -349,7 +387,7 @@ export function resizable(frame: HTMLElement, options: Options) {
         if (size || Math.abs(dx) + Math.abs(dy) >= 3) size = drag(handle.value, dx, dy, timeStamp)
       },
       end(complete) {
-        frame.classList.remove('fr-resizing', HELD)
+        frame.classList.remove('fr-resizing')
         if (!complete) apply(saved)
         else if (size) commit(size)
       },

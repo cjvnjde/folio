@@ -200,7 +200,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 		s.takeNext(r, job.ID)
 	}
 	answered <- final.Error == ""
-	defer s.talked.ring()
+	defer s.talked.Ring()
 	if final.Error != "" {
 		final.Error += job.outcomeOfCalls()
 		switch context.Cause(ctx) {
@@ -233,7 +233,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	time.AfterFunc(keptRuns, s.expire)
 	if final.Error == "" {
 		final.Error = s.settle(r, job.ID, followed && job.leaves)
-		s.talked.ring()
+		s.talked.Ring()
 		if final.Error == "" && (s.passOn(r, job.ID, followed) || s.wentOn(job)) {
 			return // The owner gets one notice, when all of it is done.
 		}
@@ -266,7 +266,7 @@ func (s *Service) stopWithout(ctx context.Context, r *run, note string) {
 func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (final RunEvent, err error) {
 	defer survive("AI run", func() { final, err = RunEvent{Error: errFault.Error()}, errFault })
 	start, err := s.remember(job.RunRequest, body)
-	s.talked.ring()
+	s.talked.Ring()
 	if err == nil && job.inChat() {
 		err = s.continueChat(ctx, job)
 	}
@@ -399,13 +399,13 @@ func (s *Service) permit(ctx context.Context, r *run, job *work, q ServerQuestio
 func (s *Service) awaitOwner(ctx context.Context, r *run, number int, n Notice) func() {
 	ctx, over := context.WithCancel(ctx)
 	s.workers.Go(func() { s.tell(ctx, r, number, n) })
-	s.talked.ring()
+	s.talked.Ring()
 	return func() {
 		over()
 		s.mu.Lock()
 		r.allow, r.asked = nil, nil
 		s.mu.Unlock()
-		s.talked.ring()
+		s.talked.Ring()
 	}
 }
 

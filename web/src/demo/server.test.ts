@@ -159,6 +159,23 @@ it('keeps the words of the spell check', async () => {
   expect(await (await server.answer('/api/words')).json()).toEqual({ words: ['Zell'] })
 })
 
+it('keeps the sizes of blocks', async () => {
+  const { server } = await open({})
+  const place = { kind: 'embed', from: 0, to: 10 }
+  const change = (body: object) =>
+    server.answer('/api/sizes', { method: 'POST', body: JSON.stringify({ changes: [body] }) })
+  const after = async (cursor: number) => (await server.answer(`/api/sizes?after=${cursor}`)).json()
+  await change({ entry: 'n', id: 'a', place, size: { width: 300, height: 0 } })
+  await change({ entry: 'n', id: 'b', place, size: { width: 200, height: 0 } })
+  await change({ entry: 'n', id: 'a', place: { ...place, from: 5 } })
+  expect(await after(2)).toEqual({
+    sizes: [{ entry: 'n', id: 'a', place: { ...place, from: 5 }, size: { width: 300, height: 0 } }],
+    cursor: 3,
+  })
+  await change({ entry: 'n', id: 'b' })
+  expect(await after(3)).toEqual({ sizes: [{ entry: 'n', id: 'b' }], cursor: 4 })
+})
+
 it('keeps uploaded dictionaries', async () => {
   const { server } = await open({})
   const dictionaries = async () => (await server.answer('/api/dictionaries')).json()

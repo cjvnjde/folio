@@ -41,12 +41,29 @@ describe('a dragged handle', () => {
   })
 
   it('keeps the shape of a picture at every side, even past the opposite one', () => {
-    expect(dragSize(start, 'nw', 5, -100, true)).toEqual({ width: 600, height: 300 })
+    expect(dragSize(start, 'nw', 0, -100, true)).toEqual({ width: 600, height: 300 })
     expect(dragSize(start, 'w', 100, 240, true)).toEqual({ width: 300, height: 150 })
     expect(dragSize(start, 's', 70, 50, true)).toEqual({ width: 500, height: 250 })
     const small = dragSize(start, 'nw', 500, 300, true)
     expect(small.height).toBeGreaterThan(0)
     expect(small.width).toBe(2 * small.height)
+  })
+
+  // A hand that goes to the side also goes up and down a bit. In a wide picture that makes much
+  // more of a difference, so the corner must not follow one direction and then the other.
+  it.each([
+    ['smaller', -1],
+    ['larger', 1],
+  ])('makes a picture %s without a jump while the hand is not steady', (_, way) => {
+    const wide = { width: 480, height: 200 }
+    const widths = Array.from(
+      { length: 150 },
+      (_, i) => dragSize(wide, 'se', way * i * 2, Math.round(6 * Math.sin(i / 4)), true).width,
+    )
+    const steps = widths.slice(1).map((width, i) => (width - widths[i]) * way)
+    expect(Math.max(...steps)).toBeLessThanOrEqual(8)
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(-4)
+    expect(Math.abs(widths.at(-1)! - (480 + way * 298))).toBeLessThan(5)
   })
 })
 
@@ -126,15 +143,24 @@ describe('a picture', () => {
       Object.defineProperty(event, 'timeStamp', { value: time })
       handle.dispatchEvent(event)
     }
-    const held = () => frame.classList.contains('fr-held')
+    const line = () => frame.querySelector<HTMLElement>('.fr-stop')!
+    const held = () => line().classList.contains('is-held')
+    const near = () => Number(line().style.getPropertyValue('--near'))
     send('pointerdown', 0)
-    for (let x = 1; x < 100; x++) send('pointermove', x)
+    for (let x = 1; x < 50; x++) send('pointermove', x)
+    // The line shows long before the edge is there.
+    const far = near()
+    expect(far).toBeGreaterThan(0)
+    expect(line().style.left).toBe('500px')
+    for (let x = 50; x < 100; x++) send('pointermove', x)
     expect([shows()[0], held()]).toEqual(['499px', false])
+    expect(near()).toBeGreaterThan(far)
     for (let x = 100; x < 107; x++) send('pointermove', x)
     expect([shows()[0], held()]).toEqual(['500px', true])
     send('pointerup', 106)
     expect(save).toHaveBeenLastCalledWith({ width: 500, height: 0 })
-    expect(held()).toBe(false)
+    // With the drag, its lines go.
+    expect(frame.classList.contains('fr-resizing')).toBe(false)
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     expect(save).toHaveBeenLastCalledWith({ width: 508, height: 0 })
   })

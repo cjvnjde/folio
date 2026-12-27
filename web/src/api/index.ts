@@ -1,8 +1,8 @@
 // The browser's side of the server API: one function per route, and the
 // types of what they send and receive.
 //
-// - session.ts, vault.ts, words.ts, dictionaries.ts, git.ts, assistant.ts and push.ts call the
-//   routes that internal/server/routes.go and internal/ai/routes.go list
+// - session.ts, vault.ts, sizes.ts, words.ts, dictionaries.ts, git.ts, assistant.ts and push.ts
+//   call the routes that internal/server/routes.go and internal/ai/routes.go list
 // - wire/ mirrors the Go types of the request and response bodies
 // - http.ts is the one place that talks to fetch
 //
@@ -10,6 +10,7 @@
 export { ApiError, statusOf } from './http'
 export * from './session'
 export * from './vault'
+export * from './sizes'
 export * from './words'
 export * from './dictionaries'
 export * from './git'
@@ -30,11 +31,16 @@ export type {
   Thread,
 } from './wire/vault'
 export type {
+  BlockPlace,
+  BlockSize,
   Dictionary,
   DictionaryFiles,
+  KeptSize,
   NewDictionary,
   Page,
   Session as ServerSession,
+  Sizes,
+  SizesChange,
   SyncFailure,
   Tree,
   Words,

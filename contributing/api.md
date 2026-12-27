@@ -94,7 +94,7 @@ Offsets count UTF-16 code units from zero in the exact saved source. `from` is i
 
 **Do not advance the pull cursor from a POST.** A write can cause other revisions, such as new parents, renamed children and rewritten links. Their `implicit:` receipts precede the explicit one in the feed. A POST can also skip unrelated writes or replay an older receipt.
 
-`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Named `canvas` events ask the browser to [draw for an agent](#git-ai-and-tools). A named `tasks` event tells that a scheduled task started, ended or was switched: ask `GET /api/ai/tasks` again. A named `chats` event does the same for `GET /api/ai/chats`, when a chat started, got an answer or another name, or was deleted. Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
+`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Named `canvas` events ask the browser to [draw for an agent](#git-ai-and-tools). A named `tasks` event tells that a scheduled task started, ended or was switched: ask `GET /api/ai/tasks` again. A named `chats` event does the same for `GET /api/ai/chats`, when a chat started, got an answer or another name, or was deleted. A named `sizes` event tells that a [block got another size](#sizes-of-blocks). Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
 
 ## Writing operations
 
@@ -165,6 +165,17 @@ The browser [checks the spelling](architecture.md#inside-the-editor). The server
 | `POST /api/dictionaries` | `{name: string, rules: string, words: string}` (64 MiB body limit) → `{id, name}`. `rules` is the `.aff` file of a Hunspell dictionary and `words` its `.dic` file, both as UTF-8, also in their `SET` line: the browser converts older ones. The ID comes from the files. The same files again only change the name, so a request can be repeated. A name must have 1–60 characters, or → `422`. |
 | `GET /api/dictionaries/{id}` | `{rules: string, words: string}`. They never change for an ID, so a trusted browser keeps them. Removed → `404`. |
 | `DELETE /api/dictionaries/{id}` | `{ok: true}`, also when it was removed before. |
+
+## Sizes of blocks
+
+How large the owner made pictures, tables and other blocks is not in the Markdown. The server only keeps the sizes for all devices. The browser [finds the block of each](sync.md#sizes-of-blocks).
+
+| Route | Result |
+|---|---|
+| `GET /api/sizes?after=N` | `{sizes: KeptSize[], cursor: number}`: what changed after a cursor that an earlier answer gave, in that order. `0` gives all. So does a cursor that is ahead, which comes from before a backup was restored: the answer then has a lower one. |
+| `POST /api/sizes` | `{changes: KeptSize[]}` (4 MiB body limit) → `{ok: true}`. The last change of a size counts. The same one again changes nothing, so a request can be repeated. When one of them isn't valid → `422`, and nothing changes. |
+
+A `KeptSize` has the ID of its note or file as `entry`, and an `id` that the browser makes up for the size. With `place` and `size` it chooses a size. With only a `place` it says where the block is now, and keeps the size, unless that was taken away meanwhile. With neither, the block has its own size again, and `GET` tells this to the devices that ask with a cursor. When an item is deleted for good, its sizes go too, and later ones are ignored.
 
 ## Git, AI and tools
 
@@ -252,7 +263,7 @@ A `canvas` event is a `CanvasCall`: how does this canvas look after these edits?
 
 Check the original `entry` identity, path, revision and hash. Apply each note's validated UTF-16 edits in one transaction. Send the outcome only for page turns that proposed changes. Replaying SSE frames must never replay a mutation. See the [assistant protocol](ai-protocol.md#folio-http-protocol).
 
-Final run events can carry visual changes in `edits[].layout`. Each targets the rendered block containing the exact `expected` excerpt at `from` and `to`. The server echoes `expected` as `replacement` for these edits. A run proposes either layout or Markdown changes. `BlockLayout` accepts optional pixel `width` (48–8192), `height` (32–8192), or relative `widthScale` and `heightScale` (0.1–10). Use `fullWidth: true` to follow the full editor width. It excludes `width` and `widthScale`. Use only one unit per axis. Give a picture or a diagram one axis, so that the browser can keep its shape. A row of pictures and a board have only a height. Tables also accept `equalColumns: true` or `columnWidths` (one integer of 64–4096 pixels per column, up to 256). Use `reset: true` alone to clear sizing. The browser validates and stores the presentation locally.
+Final run events can carry visual changes in `edits[].layout`. Each targets the rendered block containing the exact `expected` excerpt at `from` and `to`. The server echoes `expected` as `replacement` for these edits. A run proposes either layout or Markdown changes. `BlockLayout` accepts optional pixel `width` (48–8192), `height` (32–8192), or relative `widthScale` and `heightScale` (0.1–10). Use `fullWidth: true` to follow the full editor width. It excludes `width` and `widthScale`. Use only one unit per axis. Give a picture or a diagram one axis, so that the browser can keep its shape. A row of pictures and a board have only a height. Tables also accept `equalColumns: true` or `columnWidths` (one integer of 64–4096 pixels per column, up to 256). Use `reset: true` alone to clear sizing. The browser validates it and keeps the [sizes of the blocks](#sizes-of-blocks).
 
 `/mcp` and its discovery routes use a separate authorization protocol. See [MCP](mcp.md) for transports, credentials, grants and tool schemas.
 

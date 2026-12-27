@@ -2,10 +2,13 @@ import type {
   Document,
   Entry,
   Hit,
+  KeptSize,
   NewDictionary,
   Operation,
   Receipt,
   Revision,
+  Sizes,
+  SizesChange,
   SyncFailure,
   WordsChange,
 } from '../api'
@@ -39,6 +42,9 @@ export class DemoServer {
   private readonly files = new Map<string, Blob | string>()
   // Newest first.
   private readonly versions = new Map<string, Revision[]>()
+  // The latest change of each size.
+  private readonly sizes = new Map<string, KeptSize & { cursor: number }>()
+  private sizeCursor = 0
   private readonly dictionaries = new Map<string, NewDictionary>()
   private readonly index = new LocalIndex({
     document: async (id) => this.document(id),
@@ -261,6 +267,23 @@ export class DemoServer {
           : this.entries.find((entry) => entry.id === id && !entry.deleted)
         const file = entry && (await this.content(entry))
         return file ? new Response(file, { headers: { ETag: `"${entry.hash}"` } }) : missing()
+      }
+      case 'POST sizes': {
+        const { changes } = JSON.parse(body as string) as SizesChange
+        for (const one of changes) {
+          const key = `${one.entry}/${one.id}`
+          const size = one.size ?? (one.place && this.sizes.get(key)?.size)
+          this.sizes.set(key, { ...one, size, cursor: ++this.sizeCursor })
+        }
+        return Response.json({ ok: true })
+      }
+      case 'GET sizes': {
+        const after = Number(searchParams.get('after'))
+        const sizes = [...this.sizes.values()]
+          .filter(({ cursor }) => cursor > after)
+          .sort((a, b) => a.cursor - b.cursor)
+          .map(({ cursor: _cursor, ...one }) => one)
+        return Response.json({ sizes, cursor: this.sizeCursor } satisfies Sizes)
       }
       case 'POST words': {
         const { add = [], remove = [] } = JSON.parse(body as string) as WordsChange

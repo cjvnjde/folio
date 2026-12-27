@@ -157,9 +157,9 @@ func TestEventsFollowTheVaultAndEndWithTheSession(t *testing.T) {
 		t.Fatal(res.StatusCode, typ)
 	}
 	stream := bufio.NewReader(res.Body)
-	event := func() {
+	event := func(name ...string) {
 		t.Helper()
-		for _, want := range []string{"data: {}\n", "\n"} {
+		for _, want := range append(name, "data: {}\n", "\n") {
 			if line, err := stream.ReadString('\n'); err != nil || line != want {
 				t.Fatalf("got %q %v, want %q", line, err, want)
 			}
@@ -168,6 +168,8 @@ func TestEventsFollowTheVaultAndEndWithTheSession(t *testing.T) {
 	event() // on connection
 	a.createNote("One.md", "text")
 	event()
+	a.size(`{"entry":"note","id":"one",`+aPicture+`,"size":{"width":300,"height":0}}`, 200)
+	event("event: sizes\n")
 
 	a.call("DELETE", "/api/session", "", 200)
 	if _, err := a.store.Apply(a.stamp(vault.Operation{Kind: vault.OpKindCreate, EntityID: random(), Path: "Two.md"})); err != nil {

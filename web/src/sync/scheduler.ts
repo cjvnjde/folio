@@ -15,6 +15,8 @@ interface Pass {
   asked: (call: CanvasCall) => void
   /** Something that the vault doesn't have changed on the server, or it may have. */
   heard: (what: News) => void
+  /** A block got another size on another device, or it may have. The next pass can ask. */
+  resized: () => void
 }
 
 /**
@@ -106,10 +108,15 @@ export class Scheduler {
     stream.addEventListener('canvas', ({ data }) => this.pass.asked(JSON.parse(data)))
     stream.addEventListener('tasks', () => this.pass.heard('tasks'))
     stream.addEventListener('chats', () => this.pass.heard('chats'))
+    stream.addEventListener('sizes', () => {
+      this.pass.resized()
+      this.attemptIn(120)
+    })
     // Nobody told this device while the connection was lost.
     stream.addEventListener('open', () => {
       this.pass.heard('tasks')
       this.pass.heard('chats')
+      this.pass.resized()
     })
     stream.onerror = () => {
       // The browser connects again by itself, except after an answer such as 502.
