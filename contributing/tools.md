@@ -106,11 +106,23 @@ The pages are [built into the server](../docs/pages.go). So they fit the version
 1. Write it in the file of its topic in [internal/tools](../internal/tools/) with `Define`. The struct of its arguments is the schema: a `jsonschema` tag describes a field, and `omitempty` makes it optional.
 2. Read through `Call.Files`, and change something only through `Call.Changes`. Then the tool works on both sides. Never call the vault store directly.
 3. Return a `problem` for a mistake that the model can correct, with a message that says how. Any other error is a fault of the server.
-4. Give it the words for the owner: `Activity` while it runs (“Reading…”), and `Did` for the list of what the assistant did (“Read”). `Did` stands before a query, an address or a path. Leave it out only when the owner has no use for knowing.
-5. Add it to `Shared`, with a test beside it.
-6. If it needs a new kind of change, add that to [bridge/change.go](../internal/bridge/change.go) and [ai/changes.go](../internal/ai/changes.go), and to [assistant/workspace.ts](../web/src/assistant/workspace.ts), which makes it in the browser.
-7. Describe it in the user docs, in [Tools for agents](../docs/agents/tools.md). Agents outside of this repository depend on names and fields, so change those only for a good reason. A [test](../cmd/workspace/tools_test.go) says when the page lacks a tool, a field or a topic.
+4. Say in `Needs` which access an agent must have for it, and set `Changes` if it changes something. Such a tool is off in comments and scheduled tasks. To allow it there, add its name to `inComment` in [ai/tools.go](../internal/ai/tools.go) or `inTask` in [ai/task_run.go](../internal/ai/task_run.go).
+5. Give it the words for the owner: `Activity` while it runs (“Reading…”), and `Did` for the list of what the assistant did (“Read”). `Did` stands before a query, an address or a path. Leave it out only when the owner has no use for knowing.
+6. Add it to `Shared`, with a test beside it.
+7. If it needs a [new kind of change](#a-new-kind-of-change), add that on both sides.
+8. Describe it in the user docs, in [Tools for agents](../docs/agents/tools.md). Agents outside of this repository depend on names and fields, so change those only for a good reason. A [test](../cmd/workspace/tools_test.go) says when the page lacks a tool, a field or a topic.
 
 A tool belongs to one side alone only when the other one can't have it. Then define it there, add it to the table above and to the list in the test.
 
 New syntax for notes goes into the [guide](#the-guide), so that both sides learn it.
+
+### A new kind of change
+
+| Where | What to add |
+| --- | --- |
+| [tools/change.go](../internal/tools/change.go) | What the tool tells about the change, in `Change` or as a method of `Changes`. |
+| [bridge/change.go](../internal/bridge/change.go) | How it is made at once, for an agent. |
+| [ai/wire.go](../internal/ai/wire.go) | A `ChangeKind`, and what the browser has to know in `VaultAction`. Then run `./scripts/check.sh --fix`. |
+| [ai/changes.go](../internal/ai/changes.go), [ai/staged.go](../internal/ai/staged.go) | How it is kept until the run is over, and what the next tools see of it. |
+| [assistant/workspace.ts](../web/src/assistant/workspace.ts) | How the browser makes it. |
+| [ai/saving.go](../internal/ai/saving.go) | How the server makes it when no browser does: `changeOf` turns it into an operation, and `check` says what else may have changed meanwhile. Nothing warns when a kind is missing here. |
