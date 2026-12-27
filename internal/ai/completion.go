@@ -301,7 +301,7 @@ func (a *assembly) add(data []byte) error {
 		if tooLong(data) {
 			return errTooLong
 		}
-		return errProvider
+		return reported(chunk.Error)
 	}
 	a.tally(chunk.Usage)
 	if len(chunk.Choices) == 0 {

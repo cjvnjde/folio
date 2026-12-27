@@ -67,7 +67,7 @@ A run can take hours and read more than the model can hold. It has no limit of t
 
 | When | What Folio does |
 | --- | --- |
-| The provider has a problem that can pass: a 408, 429 or 5xx, a cut stream, 15 minutes of silence | It asks again, up to 14 times in about ten minutes, or when `Retry-After` says so. What arrived of the answer goes away. Three times silence or half an answer is enough. |
+| The provider has a problem that can pass: a 408, 429 or 5xx, also as the `code` of an `error` in a stream, a cut stream, 15 minutes of silence | It asks again, up to 14 times in about ten minutes, or when `Retry-After` says so. What arrived of the answer goes away. Three times silence or half an answer is enough. |
 | A request is over ¾ of the window, or over 200,000 tokens | The oldest results of tools over 1 KiB get a short remark in their place, down to a third. The two latest steps stay. The model is told in advance to write down what it needs. |
 | The provider says that a request is too long | The same, and then [compaction](#compaction) |
 | The model makes the same call with the same result, for the third time | It gets `repeated` instead of the result |

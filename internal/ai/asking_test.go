@@ -39,15 +39,26 @@ func TestAskingAgain(t *testing.T) {
 }
 
 func TestWhatDoesNotPass(t *testing.T) {
-	calls, status := 0, 0
+	calls, status, code := 0, 0, ""
 	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		calls++
 		w.WriteHeader(status)
+		if status == 200 {
+			fmt.Fprintf(w, "data: {\"error\":{\"code\":%s,\"message\":\"synthetic\"}}\n\n", code)
+		}
 	})
 	for _, status = range []int{400, 401, 402, 403, 404} {
 		calls = 0
 		if _, e := runEvents(t, mux, snapshot(fmt.Sprint("status-", status), "one two")); e.Error == "" || calls != 1 {
 			t.Errorf("%d: %d calls, %+v", status, calls, e)
+		}
+	}
+	status = 200
+	for _, code = range []string{`400`, `402`, `"401"`} {
+		number := strings.Trim(code, `"`)
+		calls = 0
+		if _, e := runEvents(t, mux, snapshot("inside-"+number, "one two")); !strings.Contains(e.Error, "HTTP "+number) || calls != 1 {
+			t.Errorf("%s in the answer: %d calls, %+v", code, calls, e)
 		}
 	}
 	calls, status = 0, 500

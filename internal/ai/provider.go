@@ -91,6 +91,18 @@ func (e statusError) Error() string {
 	return fmt.Sprintf("AI endpoint returned HTTP %d. Check the model and credentials.", e.code)
 }
 
+// reported is the error that an answer tells although its status is 200, because it was
+// noticed too late for another one. A status in it counts like one of the answer.
+func reported(problem any) error {
+	fields, _ := problem.(map[string]any)
+	// Most send a number, and proxies the same as a text.
+	code, _ := strconv.Atoi(fmt.Sprint(fields["code"]))
+	if code < 400 || code > 599 {
+		return errProvider
+	}
+	return statusError{code: code}
+}
+
 // refused tells whether an error is this status.
 func refused(err error, code int) bool {
 	e, ok := errors.AsType[statusError](err)
