@@ -15,6 +15,11 @@
   --line: #e7e7e5;
   --hover: #ededed;
   --accent: #2268bd;
+  /* What the chat points at, also on white paper. */
+  --part: #2f7de1;
+  --part-tint: rgb(0 110 255 / 0.2);
+  --part-line: rgb(0 110 255 / 0.55);
+  --part-lit: rgb(0 110 255 / 0.36);
   --tint: #e6f0ff;
   --danger: #b22d41;
   --green: #3e7654;

@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import { dropNext, keepNext, statusOf, type NextMessage } from '../api'
 import type { Book } from './book'
-import { contextFiles, fits, quotedPassages, sharedBy } from './context'
+import { contextFiles, fits, sharedBy } from './context'
 import { joinWaiting, type Waiting } from './drafts'
 import { modelSettings } from './models'
 import { chatOf } from './ownChat'
@@ -12,7 +12,7 @@ import { shownChat } from './versions'
 // How long to wait before the server is told again after a lost connection.
 const patience = 5000
 
-/** Makes one message of the first that wait, as many as one can have files and passages for. */
+/** Makes one message of the first that wait, as many as one can have files and parts for. */
 export function together({ vault, session }: AssistantProps, id: string, [message, ...others]: Waiting[]) {
   const index = contextFiles(others.length ? vault.entries : [], id, session.ai.servers)
   const joined = [message.id]
@@ -105,7 +105,7 @@ export class Handover {
       ...modelSettings(props, message),
       prompt: message.text,
       theme: dark ? 'dark' : 'light',
-      passages: quotedPassages(message),
+      passages: message.passages?.length ? message.passages : undefined,
       open: message.open,
       after: after?.replace(/-ai$/, ''),
       ...sharedBy(message.text, contextFiles(vault.entries, id, session.ai.servers)),

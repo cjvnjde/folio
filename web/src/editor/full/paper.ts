@@ -1,12 +1,17 @@
 import type { PDFPageView } from 'pdfjs-dist/web/pdf_viewer.mjs'
+import type { Frame } from '../../api'
 import { readStoredJSON, store } from '../../lib/storage'
+import { partKey } from '../../markdown/passages'
 import { load, source } from '../media/pdf'
+import { boxIn, isInside, lineBoxes, place, rectOf } from '../parts/boxes'
 import type { FilePlace } from '../parts/fullView'
+import { partBoxes } from '../parts/partFrames'
+import { partMarks, type PartMark } from '../parts/partMarks'
 import type { PaperQuote } from './paperQuotes'
 import { findWords, isRepeated, joinLines, linesOf, readLetters, wholeWords } from './paperWords'
 
 // A PDF to read: its text can be selected and searched, its links work, and what the note
-// quotes from it is marked.
+// quotes from it is marked, and what the chat points at.
 
 /** How often some words are in the PDF, and which of these places shows. */
 export interface Matches {
@@ -30,8 +35,19 @@ interface Events {
 const widest = 880
 const [smallest, largest] = [0.25, 5]
 
-const quoted = 'folio-quoted'
-const sought = 'folio-sought'
+/** Something that is marked on a page: a quote of the note, a part of the chat, or what a link leads to. */
+export interface Mark {
+  boxes: Frame[]
+  quote?: PaperQuote
+  part?: PartMark
+}
+const isSought = ({ quote, part }: Mark) => !quote && !part
+/** Whether a part is the place that something leads to. */
+const isAt = ({ page, quote, frame }: PartMark, place: FilePlace) =>
+  page === place.page &&
+  (place.frame
+    ? !!frame && Object.entries(place.frame).every(([side, value]) => frame[side as keyof Frame] === value)
+    : !frame && quote === place.words)
 
 // Where each PDF was left, as a page and how far down in it.
 const placeKey = (id: string) => `folio.paper.${id}`
@@ -40,6 +56,9 @@ function keptPlace(id: string) {
   if (!Array.isArray(place) || !place.every(Number.isFinite)) return
   return place as [page: number, down: number]
 }
+
+const bottomSpace = (element: Element) =>
+  parseFloat(getComputedStyle(element).getPropertyValue('--bottom-space')) || 0
 
 // Which place someone chose for words that a page has more than once: the page, and how many
 // letters come before. A quote in the note has only its words and the page.
@@ -142,52 +161,85 @@ export async function openPaper(
     const layer: HTMLElement | undefined = viewer.getPageView(page - 1)?.textLayer?.div
     return layer?.isConnected ? layer : undefined
   }
+  const pageAt = (page: number): HTMLElement | undefined => viewer.getPageView(page - 1)?.div
   let quotes: PaperQuote[] = []
+  let parts: PartMark[] = []
   let chosen = keptChosen(id)
   let wanted: FilePlace | undefined
-  const marks = new Map<number, Range[]>()
-  const wantedMarks = new Map<number, Range[]>()
+  const marks = new Map<number, Mark[]>()
   function lettersIn(layer: HTMLElement) {
     const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
     const nodes: Text[] = []
     while (walker.nextNode()) nodes.push(walker.currentNode as Text)
     return { nodes, letters: readLetters(nodes.map(({ data }) => data)) }
   }
-  function ranges(page: number, layer: HTMLElement, words: string[]) {
+  /** Finds words on a page whose text is there. */
+  function finder(page: number) {
+    const layer = text(page)
+    if (!layer) return () => []
+    const area = pageAt(page)!.getBoundingClientRect()
     const { nodes, letters } = lettersIn(layer)
     const here = chosen.filter(([other]) => other === page).map(([, at]) => at)
-    return words.flatMap((part) =>
-      findWords(letters, part, here).map(({ from, to }) => {
+    return (words: string) =>
+      findWords(letters, words, here).flatMap(({ from, to }) => {
         const range = new Range()
         range.setStart(nodes[from[0]], from[1])
         range.setEnd(nodes[to[0]], to[1])
-        return range
-      }),
-    )
+        return lineBoxes(range.getClientRects()).map((line) => boxIn(area, line))
+      })
   }
-  function draw(name: string, marks: Map<number, Range[]>) {
-    // An older browser shows the page without them.
-    if (typeof Highlight !== 'undefined')
-      CSS.highlights.set(name, new Highlight(...[...marks.values()].flat()))
+  function marksOn(page: number): Mark[] {
+    const find = finder(page)
+    const pointed = parts
+      .filter((part) => part.page === page)
+      .map((part) => ({ part, boxes: part.frame ? [part.frame] : find(part.quote) }))
+    const found: Mark[] = quotes
+      .filter((quote) => (quote.page ?? page) === page)
+      .map((quote) => ({ quote, boxes: find(quote.words) }))
+    if (wanted?.page === page && !parts.some((part) => isAt(part, wanted!))) {
+      const { frame, words } = wanted
+      if (frame || words) found.push({ boxes: frame ? [frame] : find(words!) })
+    }
+    return [...found, ...pointed].filter(({ boxes }) => boxes.length)
   }
-  function markPage(page: number) {
-    const layer = text(page)
-    const here = quotes.filter((quote) => (quote.page ?? page) === page).map(({ words }) => words)
-    marks.set(page, layer ? ranges(page, layer, here) : [])
-    const seek = layer && wanted?.words && wanted.page === page
-    wantedMarks.set(page, seek ? ranges(page, layer, [wanted!.words!]) : [])
+  /** Draws what is marked on a page. The viewer clears a page that is far away or changes its size. */
+  function drawPage(page: number, again = true) {
+    const element = pageAt(page)
+    if (!element) return
+    if (again || !marks.has(page)) marks.set(page, marksOn(page))
+    const { lit } = partMarks()
+    element.querySelector(':scope > .paper-marks')?.remove()
+    const layer = document.createElement('div')
+    layer.className = 'paper-marks'
+    // Two colors on the same words would be a third one.
+    const blue = marks
+      .get(page)!
+      .flatMap(({ part, boxes }) => (part && !part.sent && !part.frame ? boxes : []))
+    for (const { boxes, quote, part } of marks.get(page)!)
+      if (part) layer.append(...partBoxes(part, boxes, lit))
+      else
+        for (const box of boxes) {
+          if (blue.some((other) => isInside(box, other))) continue
+          const mark = document.createElement('span')
+          mark.className = quote ? 'paper-quote' : 'paper-sought'
+          place(mark, box)
+          layer.append(mark)
+        }
+    if (layer.childElementCount) element.append(layer)
   }
-  function drawMarks() {
-    draw(quoted, marks)
-    draw(sought, wantedMarks)
+  const drawPages = () => {
+    for (const page of marks.keys()) drawPage(page)
   }
-  /** Scrolls to the words that a link leads to, once their page has its text. */
+  /** Scrolls to what a link leads to, once its page has its text. */
   let arriving = false
   function arrive() {
-    const [range] = (arriving && wanted?.page && wantedMarks.get(wanted.page)) || []
-    if (!range) return
+    const page = arriving && wanted?.page
+    if (!page) return
+    const all = marks.get(page)
+    const mark = all?.find(({ part }) => part && isAt(part, wanted!)) ?? all?.find((mark) => isSought(mark))
+    if (!mark) return
     arriving = false
-    const { top } = range.getBoundingClientRect()
+    const { top } = rectOf(pageAt(page)!.getBoundingClientRect(), mark.boxes[0])
     container.scrollTop += top - container.getBoundingClientRect().top - container.clientHeight / 3
   }
 
@@ -199,19 +251,14 @@ export async function openPaper(
   )
   eventBus.on('pagesinit', fit)
   eventBus.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => events.page(pageNumber))
-  eventBus.on('pagerendered', ({ error }: { error?: unknown }) => {
+  eventBus.on('pagerendered', ({ pageNumber, error }: { pageNumber: number; error?: unknown }) => {
     if (error && !signal.aborted) events.failed(new Error('This page of the PDF cannot be shown.'))
-  })
-  eventBus.on('textlayerrendered', ({ pageNumber }: { pageNumber: number }) => {
-    markPage(pageNumber)
-    drawMarks()
+    drawPage(pageNumber, false)
     arrive()
   })
-  // The search puts elements into the text, so the marks are somewhere else after it.
-  eventBus.on('updatetextlayermatches', ({ pageIndex }: { pageIndex: number }) => {
-    if (pageIndex < 0) for (const page of marks.keys()) markPage(page)
-    else markPage(pageIndex + 1)
-    drawMarks()
+  eventBus.on('textlayerrendered', ({ pageNumber }: { pageNumber: number }) => {
+    drawPage(pageNumber)
+    arrive()
   })
   const count = ({ matchesCount }: { matchesCount: Matches }) => events.matches(matchesCount)
   eventBus.on('updatefindmatchescount', count)
@@ -274,20 +321,17 @@ export async function openPaper(
       resized.disconnect()
       viewer.setDocument(null)
       linkService.setDocument(null)
-      CSS.highlights?.delete(quoted)
-      CSS.highlights?.delete(sought)
     },
     { once: true },
   )
 
-  /** Goes to a page, and marks some words there. */
+  /** Goes to a page, and marks some words or a detail there. */
   function go(place: FilePlace) {
     if (!place.page || place.page > doc.numPages) return
     wanted = place
-    arriving = !!place.words
+    arriving = !!(place.words || place.frame)
     toPage(place.page)
-    for (const page of wantedMarks.keys()) markPage(page)
-    drawMarks()
+    drawPages()
     arrive()
   }
   const before = keptPlace(id)
@@ -308,8 +352,44 @@ export async function openPaper(
     /** Marks what the note quotes. */
     mark(next: PaperQuote[]) {
       quotes = next
-      for (const page of marks.keys()) markPage(page)
-      drawMarks()
+      drawPages()
+    },
+    /** Marks what the chat points at. */
+    point(next: PartMark[]) {
+      parts = next
+      drawPages()
+    },
+    /** Shows on which part the mouse is, here or in the chat. */
+    light(lit?: string) {
+      for (const box of container.querySelectorAll<HTMLElement>('.part-box[data-part]'))
+        box.classList.toggle('is-lit', box.dataset.part === lit)
+    },
+    /** What is marked below a point of the screen, and where. */
+    at(target: EventTarget | null, x: number, y: number) {
+      const element = target instanceof Element ? target.closest<HTMLElement>('.page') : null
+      if (!element) return
+      const area = element.getBoundingClientRect()
+      const here = (marks.get(Number(element.dataset.pageNumber)) ?? []).flatMap(({ boxes, ...mark }) =>
+        boxes
+          .map((box) => ({ ...mark, rect: rectOf(area, box) }))
+          .filter(({ rect }) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom),
+      )
+      return { quote: here.findLast(({ quote }) => quote), part: here.findLast(({ part }) => part)?.part }
+    },
+    /** Moves a part out from under the chat, which floats over the page and grows with it. */
+    uncover(key: string) {
+      const move = () => {
+        for (const [page, all] of marks) {
+          const mark = all.find(({ part }) => part && partKey(part) === key)
+          const element = mark && pageAt(page)
+          if (!element) continue
+          const { bottom } = rectOf(element.getBoundingClientRect(), mark.boxes.at(-1)!)
+          const free = container.getBoundingClientRect().bottom - bottomSpace(container) - 16
+          if (bottom > free) container.scrollBy({ top: bottom - free })
+        }
+      }
+      // It has its new size after that.
+      requestAnimationFrame(() => requestAnimationFrame(move))
     },
     /** Finds words in the whole PDF. With a direction it goes to the next or the last place. */
     find(query: string, direction?: 'next' | 'previous') {

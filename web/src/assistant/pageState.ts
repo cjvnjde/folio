@@ -1,4 +1,4 @@
-import type { Activity, AnswerEdits, ChatMessage, Conversation, RunInfo } from '../api'
+import type { Activity, AnswerEdits, ChatMessage, Conversation, Passage, RunInfo } from '../api'
 import type { Drafts, PromptDraft } from './drafts'
 import type { AskedPermission } from './Permission'
 import type { AskedOwner } from './Question'
@@ -136,6 +136,17 @@ export function chatEnd(page: PageState, chat = page.conversationId): ChatEnd {
 /** The message on its way in a chat, or else in the open one. */
 export function chatPending({ pending, conversationId }: PageState, chat = conversationId) {
   return pending?.conversationId && pending.conversationId === chat ? pending : undefined
+}
+
+/** What the messages of the open chat point at, in their order, also those that wait. */
+export function chatParts(page: PageState): Passage[] {
+  const pending = chatPending(page)
+  const messages = [
+    ...(conversation(page)?.messages ?? []),
+    ...(pending ? [pending.user] : []),
+    ...waiting(page),
+  ]
+  return messages.flatMap(({ passages = [] }) => passages)
 }
 
 /** What the assistant wants to know in the open chat. What the owner writes there is the answer. */

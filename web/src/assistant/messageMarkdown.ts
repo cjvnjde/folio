@@ -4,7 +4,9 @@ import type { Entry, Passage } from '../api'
 import { highlight } from '../markdown/noteSyntax'
 import { findPage } from '../vault/address'
 import { resolve } from '../vault/links'
-import { attachments, mentions, passageMentions, type ContextFiles } from './context'
+import { attachments, mentions, type ContextFiles } from './context'
+import { partKey } from '../markdown/passages'
+import { partButton, partMentions, partName } from './parts'
 
 // How the Markdown that the owner sent becomes elements. All of it goes through
 // sanitize(). Only what is added after it can be active. See drawAnswer.ts for answers.
@@ -65,18 +67,18 @@ const questionMarkdown = new Marked({
   },
 })
 
-const passageLink = (id: number) => `#passage-${id}`
+const partLink = (part: Passage) => `#${partKey(part)}`
 const serverLink = (name: string) => `#server-${name}`
 
-/** Makes links of the files, passages and servers a sent prompt refers to, and lists the files. */
+/** Makes links of the files, parts and servers a sent prompt refers to, and lists the files. */
 export function linkMentions(text: string, passages?: Passage[], index?: ContextFiles) {
   const { ranges: files, servers } = index ? mentions(text, index) : { ranges: [], servers: [] }
   let markdown = text
-  const all = [...files, ...servers, ...passageMentions(text, passages)]
+  const all = [...files, ...servers, ...partMentions(text, passages)]
   for (const mention of all.sort((a, b) => b.from - a.from)) {
     const { from, to } = mention
     let link: string
-    if ('passage' in mention) link = `[${text.slice(from, to)}](${passageLink(mention.passage.id)})`
+    if ('passage' in mention) link = `[${partName(mention.passage)}](${partLink(mention.passage)})`
     else if ('server' in mention) link = `[${text.slice(from, to)}](${serverLink(text.slice(from + 1, to))})`
     else {
       const name = mention.entry.path.split('/').at(-1)!
@@ -93,26 +95,15 @@ export function linkMentions(text: string, passages?: Passage[], index?: Context
  */
 export function renderQuestion(
   { markdown, files }: { markdown: string; files: Entry[] },
-  {
-    path,
-    entries,
-    passages,
-    onPassage,
-  }: { path: string; entries: Entry[]; passages?: Passage[]; onPassage: (passage: Passage) => void },
+  { path, entries, passages }: { path: string; entries: Entry[]; passages?: Passage[] },
 ) {
   const content = sanitize(questionMarkdown.parse(markdown, { async: false }), ['a', 'u'], ['href'])
   if (!content) return null
   for (const link of content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = link.getAttribute('href')!
-    const passage = passages?.find((p) => href === passageLink(p.id))
+    const passage = passages?.find((p) => href === partLink(p))
     if (passage) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = 'ai-passage'
-      button.dataset.preview = passage.quote.slice(0, 500)
-      button.textContent = link.textContent
-      button.onclick = () => onPassage(passage)
-      link.replaceWith(button)
+      link.replaceWith(partButton(passage))
       continue
     }
     if (href.startsWith(serverLink('')) && link.textContent === '@' + href.slice(serverLink('').length)) {

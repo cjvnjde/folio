@@ -27,6 +27,11 @@ export interface Around {
 
 interface Use {
   quote?: PaperQuote
+  /** Where the link or the picture is. */
+  from: number
+  to: number
+  /** The quote around it, if there is one. */
+  block?: SyntaxNode
   /** Where the block of the note ends that it is in. */
   end: number
 }
@@ -62,6 +67,9 @@ function usesOf(state: EditorState, file: string, { path, entries }: Around) {
       last = to
       uses.push({
         quote: words?.trim() && !/Image|Embed/.test(name) ? { words, page } : undefined,
+        from,
+        to,
+        block: block ?? undefined,
         end: blockOf(node).to,
       })
     },
@@ -72,6 +80,34 @@ function usesOf(state: EditorState, file: string, { path, entries }: Around) {
 /** What the note quotes from a file. */
 export const quotesFrom = (state: EditorState, file: string, around: Around) =>
   usesOf(state, file, around).flatMap(({ quote }) => quote ?? [])
+
+const findQuote = (state: EditorState, file: string, { words, page }: PaperQuote, around: Around) =>
+  usesOf(state, file, around).find(({ quote }) => quote?.words === words && quote.page === page)
+
+/** Where a quote is in the note, with the link to its page. */
+export function placeOfQuote(state: EditorState, file: string, quote: PaperQuote, around: Around) {
+  const use = findQuote(state, file, quote, around)
+  return use && { from: use.block?.from ?? use.from, to: use.to }
+}
+
+/**
+ * The change that takes a quote out of the note, as long as it is as Folio adds it: a block of its
+ * own, with the words and the link below them. Otherwise something else would go with it.
+ */
+export function removalOfQuote(state: EditorState, file: string, quote: PaperQuote, around: Around) {
+  const use = findQuote(state, file, quote, around)
+  const block = use?.block
+  if (!block || block.parent?.parent || state.sliceDoc(use.to, block.to).trim()) return
+  const inside = usesOf(state, file, around).filter(({ from, to }) => from >= block.from && to <= block.to)
+  const others = block.getChildren('Paragraph').length > 1 || inside.length > 1
+  if (others || plainText(state.sliceDoc(block.from, use.from)).trim() !== quote.words.trim()) return
+  // The empty line before it goes too.
+  const first = state.doc.lineAt(block.from)
+  const before = first.number > 1 ? state.doc.line(first.number - 1) : undefined
+  const from = before && !before.length ? before.from : first.from
+  const to = state.doc.lineAt(block.to).to
+  return { from, to: Math.min(state.doc.length, to + 1) }
+}
 
 /** Keeps words as they are where Markdown would take some of their signs for its own. */
 const literal = (text: string) =>

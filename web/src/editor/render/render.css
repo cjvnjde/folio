@@ -1061,3 +1061,12 @@
     opacity: 0.5;
   }
 }
+/* Takes the presses while a part of a picture gets a frame. */
+.fr-framing {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  outline: 1.5px dashed var(--part);
+  outline-offset: 2px;
+}

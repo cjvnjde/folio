@@ -32,6 +32,10 @@
 .fr-block-tools:is([hidden], :empty) {
   display: none;
 }
+/* A small picture has the others in its menu. */
+.fr-block-tools.is-short > :is(.fr-chat, .fr-frame-part) {
+  display: none;
+}
 .fr-block-tools > .icon {
   color: inherit;
   border-radius: calc(var(--corner-m) - 2px);

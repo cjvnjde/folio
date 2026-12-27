@@ -1,6 +1,6 @@
 // What a conversation shows outside of itself, and what only gives it more or less room.
 const parts = [
-  '.ai-passage-preview',
+  '.ai-reference-preview',
   '.source-card',
   '.ai-menu-anchor',
   // It is above the whole page, and what was open is there again after it.

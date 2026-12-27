@@ -186,8 +186,16 @@ func (s *Service) found(ctx context.Context, list []ChatInfo, words []string) ([
 	return kept, nil
 }
 
-// heading is what a chat without a name is called: the start of its first message.
+var (
+	partLabel   = regexp.MustCompile(`@(quote|image|selection):(\d+)`)
+	labelsFirst = regexp.MustCompile(`^(?:@(?:quote|image|selection):\d+\s*)+`)
+)
+
+// heading is what a chat without a name is called: the start of its first message. What
+// that points at says nothing there (web/src/chats/title.ts does the same).
 func heading(prompt string) string {
+	prompt = strings.TrimSpace(prompt)
+	prompt = partLabel.ReplaceAllString(cmp.Or(labelsFirst.ReplaceAllString(prompt, ""), prompt), "@$1 $2")
 	for line := range strings.Lines(prompt) {
 		if line = oneLine(line); line != "" {
 			return clip(line, maxTitle)

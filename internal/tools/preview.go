@@ -12,6 +12,8 @@ import (
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
+
+	"folio/internal/pdf"
 )
 
 // Pictures that a model can look at. SVG is text.
@@ -43,7 +45,20 @@ func Preview(f io.ReaderAt) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	dst := upright(img, orientation, size, 1600, image.White, draw.ApproxBiLinear)
+	return small(upright(img, orientation, size, 1600, image.White, draw.ApproxBiLinear))
+}
+
+// Detail is an area of a picture as it is shown, as sharp as the file has it.
+func Detail(f io.ReaderAt, area pdf.Area) ([]byte, error) {
+	img, orientation, size, err := decode(f)
+	if err != nil {
+		return nil, err
+	}
+	return small(uprightArea(img, orientation, size, area, 1600, image.White, draw.ApproxBiLinear))
+}
+
+// small writes a picture for a model.
+func small(dst image.Image) ([]byte, error) {
 	var out bytes.Buffer
 	for _, quality := range []int{85, 70} {
 		out.Reset()

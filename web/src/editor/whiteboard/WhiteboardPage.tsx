@@ -1,11 +1,12 @@
 import { CaptureUpdateAction, Excalidraw, hashElementsVersion } from '@excalidraw/excalidraw'
 import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { FullView } from '../parts/fullView'
+import type { FilePlace, FullView } from '../parts/fullView'
 import { render } from '../parts/reactWidget'
 import type { Scene } from './whiteboardScene'
 import { startingStyle } from './whiteboardStyle'
 import { WhiteboardTools } from './WhiteboardTools'
+import { showShapes, WhiteboardParts } from './WhiteboardParts'
 import type { View } from './whiteboardView'
 import '@excalidraw/excalidraw/index.css'
 import '../diagrams/diagram.css'
@@ -38,7 +39,7 @@ function onTheme(changed: () => void) {
   return () => observer.disconnect()
 }
 
-function WhiteboardPage({ board, page }: { board: Board; page: FullView }) {
+function WhiteboardPage({ board, page, place }: { board: Board; page: FullView; place?: FilePlace }) {
   const { element } = page
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
   const dark = useSyncExternalStore(onTheme, isDark)
@@ -73,6 +74,9 @@ function WhiteboardPage({ board, page }: { board: Board; page: FullView }) {
       if (!undoable) known.current = hashElementsVersion(api.getSceneElementsIncludingDeleted())
     })
   }, [api, board])
+  useEffect(() => {
+    if (api && place?.place) return showShapes(api, place.place)
+  }, [api, place])
   function follow(scrollX: number, scrollY: number, { value: zoom }: AppState['zoom']) {
     element.style.setProperty('--zoom', String(zoom))
     element.style.setProperty('--x', scrollX * zoom + 'px')
@@ -101,6 +105,7 @@ function WhiteboardPage({ board, page }: { board: Board; page: FullView }) {
         }}
         onScrollChange={follow}
       />
+      {api && <WhiteboardParts api={api} file={page.file.id} />}
       {api && <WhiteboardTools api={api} view={page} />}
     </>
   )
@@ -116,5 +121,6 @@ export function openWhiteboard(page: FullView, board: Board) {
     event.preventDefault()
     event.stopPropagation()
   })
-  render(element, <WhiteboardPage board={board} page={page} />)
+  page.show = (place) => render(element, <WhiteboardPage board={board} page={page} place={place} />)
+  page.show({})
 }

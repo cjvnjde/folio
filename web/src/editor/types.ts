@@ -96,6 +96,8 @@ export interface EditorHandle {
   quoteFile(): boolean
   /** Opens a file over the note, unless it is of a kind that has only a page of its own. */
   openFile(id: string, place?: FilePlace): boolean
+  /** Goes to where the note shows a file, such as a picture, if it does. */
+  showFile(id: string): boolean
   /** Shows a new editor where the reader was. One that the app still had is there already. */
   restorePlace(place: Place): void
 }

@@ -52,7 +52,7 @@ export function OwnChatView({
       key={key}
       {...{ book, page, doc, input }}
       options={{ ...options, chatHost: host, selection: null, rect: null }}
-      insertPassage={nothing}
+      insertPart={nothing}
       expanded
       expand={() => {}}
       close={() => {}}

@@ -22,31 +22,32 @@ const maxSelected = 4 << 10
 type input struct {
 	// Summary stands for the messages of the chat up to this one, which then has
 	// nothing but the instruction.
-	Summary     string       `json:"summary,omitempty"`
-	Memory      []known      `json:"memory,omitempty"`
-	Projects    []project    `json:"projects,omitempty"`
-	Files       []fileLink   `json:"files,omitempty"`
-	Instruction string       `json:"instruction"`
-	Now         string       `json:"now,omitempty"`
-	Theme       Theme        `json:"theme,omitempty"`
-	Document    string       `json:"document,omitempty"`
-	Page        string       `json:"page,omitempty"`
-	History     []Remark     `json:"discussion,omitempty"`
-	ReadOnly    []fragment   `json:"readOnly,omitempty"`
-	Images      []string     `json:"imageNames,omitempty"`
-	Selection   bool         `json:"selection,omitzero"`
-	Before      string       `json:"readOnlyBefore,omitempty"`
-	After       string       `json:"readOnlyAfter,omitempty"`
-	Passages    []part       `json:"passages,omitempty"`
-	Editable    *part        `json:"editable,omitempty"`
-	Open        *openFile    `json:"open,omitempty"`
-	Quotes      []quotedPart `json:"quotes,omitempty"`
-	Canvases    []string     `json:"canvases,omitempty"`
-	Picture     *seenPicture `json:"picture,omitempty"`
-	Servers     []offered    `json:"servers,omitempty"`
-	AskFirst    bool         `json:"askFirst,omitzero"`
-	Target      *place       `json:"target,omitempty"`
-	Omissions   []string     `json:"omissions,omitempty"`
+	Summary     string        `json:"summary,omitempty"`
+	Memory      []known       `json:"memory,omitempty"`
+	Projects    []project     `json:"projects,omitempty"`
+	Files       []fileLink    `json:"files,omitempty"`
+	Instruction string        `json:"instruction"`
+	Now         string        `json:"now,omitempty"`
+	Theme       Theme         `json:"theme,omitempty"`
+	Document    string        `json:"document,omitempty"`
+	Page        string        `json:"page,omitempty"`
+	History     []Remark      `json:"discussion,omitempty"`
+	ReadOnly    []fragment    `json:"readOnly,omitempty"`
+	Images      []string      `json:"imageNames,omitempty"`
+	Selection   bool          `json:"selection,omitzero"`
+	Before      string        `json:"readOnlyBefore,omitempty"`
+	After       string        `json:"readOnlyAfter,omitempty"`
+	Whole       string        `json:"wholePage,omitempty"`
+	Passages    []part        `json:"passages,omitempty"`
+	Editable    *part         `json:"editable,omitempty"`
+	Open        *openFile     `json:"open,omitempty"`
+	Parts       []pointedPart `json:"parts,omitempty"`
+	Canvases    []string      `json:"canvases,omitempty"`
+	Picture     *seenPicture  `json:"picture,omitempty"`
+	Servers     []offered     `json:"servers,omitempty"`
+	AskFirst    bool          `json:"askFirst,omitzero"`
+	Target      *place        `json:"target,omitempty"`
+	Omissions   []string      `json:"omissions,omitempty"`
 }
 
 // known is a line of memory.
@@ -158,11 +159,11 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	if err := w.attach(); err != nil {
 		return nil, err
 	}
+	if err := w.showParts(); err != nil {
+		return nil, err
+	}
 	if w.onPage() {
 		w.showOpen()
-		if err := w.quoteFiles(); err != nil {
-			return nil, err
-		}
 		w.listCanvases()
 		if err := w.showTarget(); err != nil {
 			return nil, err
@@ -207,7 +208,7 @@ func validRequest(q RunRequest) bool {
 		return false
 	}
 	if q.DocumentID == "" {
-		if q.Text != "" || q.BaseRevision != 0 || q.ThreadID != "" || q.Selection != nil || len(q.Passages) > 0 || q.Open != nil {
+		if q.Text != "" || q.BaseRevision != 0 || q.ThreadID != "" || q.Selection != nil || len(q.inPage()) > 0 || q.Open != nil {
 			return false
 		}
 	} else if !vault.ValidID(q.DocumentID) {
@@ -235,7 +236,7 @@ func validRequest(q RunRequest) bool {
 	if q.ConversationID != "" && !vault.ValidID(q.ConversationID) {
 		return false
 	}
-	return len(q.Passages) == 0 || len(q.Passages) <= maxPassages && q.Selection == nil
+	return len(q.Passages) == 0 || validPassages(q.Passages) && q.Selection == nil
 }
 
 // chooseModel fills in the owner's defaults and refuses what is not turned on.

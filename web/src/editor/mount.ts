@@ -58,6 +58,7 @@ import { cellMarkers, highlightCells } from './tables/tableSelection'
 import { tagSuggestions } from './marks/tagInput'
 import { passageHighlights, threads, updateThreads, widgetThreads } from './marks/threads'
 import type { BlockKind, EditorProps } from './types'
+import { noteParts } from './marks/noteParts'
 import { loadedVim } from './typing/vim'
 
 export interface MountedEditor {
@@ -164,6 +165,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     displayMode(initial),
     emptyPageSlot(offer),
     threads(props),
+    noteParts(props),
     clear,
     firstKeys(props),
     pasting,

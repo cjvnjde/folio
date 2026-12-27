@@ -44,10 +44,11 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | Input | Behavior and limit |
 | --- | --- |
 | Request | 12 MiB JSON body; note text required, at most 4 MiB, no NUL; nonblank prompt with no separate length limit |
-| Scope | The current page, a single passage with up to 512 bytes of context on either side, or up to 16 separate passages totaling 24 KiB. For multiple passages the model receives the quoted regions without the intervening text. The active color scheme informs HTML generation. |
+| Scope | The current page, a single passage with up to 512 bytes of context on either side, or up to 16 separate passages totaling 24 KiB. With passages, a page of up to 24 KiB goes along as `wholePage`, only to read. Of a longer one the model looks up what is around them. The active color scheme informs HTML generation. |
 | The owner | The [instructions and memory](#instructions-and-memory) of the owner, in chats, comments and scheduled tasks. |
 | Projects | The [project notes](#project-notes) of all folders around the note: up to 8 KiB each and 24 KiB together. |
 | Open file | The name of [the file that covers the note](#an-open-file), the page of a PDF and what is selected, but not its contents. |
+| Parts of files | [What the owner points at](#what-a-message-points-at) in a PDF, a picture, a table, a text file or a canvas: up to 16 together with the passages of the page, and 24 KiB of words. The file around them goes along too. |
 | Comments | Page chat can read discussions of any note on demand, and change them when you ask. Inline chats can only read them. |
 | Discussion | Page chat: [the whole conversation](#what-a-chat-remembers), or its summary and everything after it. Inline runs: the open thread, up to 256 KiB, excluding a matching final user prompt already passed as the instruction. |
 | Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images count in the divisor. Notes and supported text attachments are excerpted if necessary. |
@@ -188,10 +189,26 @@ The page has to stay open while the assistant works on a canvas. The browser als
 A canvas, a PDF, a table, a text file or a web page can [cover the note](architecture.md#a-file-over-its-note), with the chat of the note beside it. The chat stays the one of the note, and the file only adds to the message what the owner looks at:
 
 - **`open`** has the ID of the file, the page of a PDF, and in `selected` what is picked, up to 4 KiB: a cell as its row and column, or the IDs of the shapes. The provider gets the path and the link of the file with it, but not what is in the file: the model reads that with `read_asset` or `read_canvas`, from the open page on. A file that is gone by then is left out.
-- **Quoted words** are `passages` with the ID of their `file`, and with the `page` of a PDF. `from` and `to` mean nothing then. The provider gets them as `quotes`. They are there to read: they don't limit what may change in the note, and count with the other passages toward the 24 KiB.
 - **What is meant.** While a file is open, "this" is the file, and a selection in the note below it doesn't go along.
 - **Changes** come back as `edit_file` and `edit_canvas`, as without an open file. The browser makes them in the open editor as one step to undo (`edit` of [fullView.ts](../web/src/editor/parts/fullView.ts)), and then saves them.
 - **A message that waits** keeps the file that was open when it was written. **Send now** can't add it to an answer about another file.
+
+### What a message points at
+
+Words, pictures, framed details, cells and shapes are all `passages` of a message, on the page and in files. The app calls them parts. Each has a label in the prompt: `@quote:1` for what is read, and `@image:1` for what is seen, which has `"image": true`. Both kinds have numbers of their own, and a number means the same thing in the whole chat. [parts.ts](../web/src/assistant/parts.ts) gives them. A part goes along also when its label is not in the text. Answers use the same labels, and the app makes links of them. Until December 2026 only words could be a part, as `@selection:1`. Old chats keep that, and the app shows it as `@quote 1`.
+
+| Part | Fields besides `id` | The provider gets |
+| --- | --- | --- |
+| Words or cells of the note | `from`, `to`, `quote` | `passages` or `editable`, the only ones that limit what may change, and `wholePage` |
+| Words in a PDF or a text file | `file`, `quote`, and `page` or `place`, such as `line 5` | `parts` with the words, and the text of the file in `readOnly` |
+| A cell of a CSV table | `file`, `quote`, and `place`, such as `row 2, column Height` | The same |
+| A detail of a page or a picture | `file`, `image`, `frame` in percent from the top left corner, and the `page` of a PDF | The detail as a picture of its own, after the whole page or picture, and the text of a PDF |
+| A whole picture | `file`, `image` | The picture |
+| Shapes of a canvas | `file`, `image`, `quote` with their words, and `place` with their IDs | `parts`. The model sees the canvas with `read_canvas` |
+
+What a part means often depends on the rest of its file: the reason for a number on page 20 can be on page 2. So [parts.go](../internal/ai/parts.go) sends up to 100 KiB of text of all these files, and only up to 24 KiB around the parts of a longer one. `omissions` tells what is missing. A file that an earlier message of the chat already brought along is not sent again. A part whose file is gone by the time the message goes out keeps its words.
+
+On the page, [partMarks.ts](../web/src/editor/parts/partMarks.ts) knows what is marked and what the mouse is on, for the chat and for each view. Another kind of view draws the marks itself, with `partBox` from [partFrames.ts](../web/src/editor/parts/partFrames.ts), and gives `quote` and `show` to its [page](architecture.md#a-file-over-its-note).
 
 ### Suggest emoji
 
@@ -282,7 +299,7 @@ Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. U
 - `hash` is lowercase SHA-256 hex over the exact UTF-8 bytes of `text`, not the JSON encoding. `baseRevision` must be between 1 and the live note's current revision inclusive.
 - Optional `model` defaults to the workspace chat model. Optional `reasoningEffort` must be enabled for that model. Disallowed combinations are rejected before contacting the provider. Optional `theme` is `light` or `dark`. Optional `now` is the local time of the device with its offset, such as `2026-12-22T09:05:00+01:00`; the provider receives it, and templates use it. The default is the server's clock.
 - Omit both `selection` and `passages` for the whole page. Otherwise supply a nonempty exact quote and zero-based half-open `[from,to)` offsets in **UTF-16 code units** of raw Markdown. Preserve CRLF and do not split a surrogate pair or CRLF. The same coordinate system applies to returned edits.
-- For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and matches a prompt token such as `@selection:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage. A passage with `file` is [from a file](#an-open-file) and limits no edit.
+- For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and [its kind](#what-a-message-points-at), and matches a prompt token such as `@quote:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage. A passage with `file` is [from a file](#what-a-message-points-at) and limits no edit. A chat without a note can have only those.
 - `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures and `onDemand: true` for on-demand reads.
 - `servers` has the names of up to four [MCP servers](#other-mcp-servers) of `MCP_SERVERS` that the message mentions. Page chat only. An unknown name gives 400. The model can open the others by itself.
 - The provider can read files that are offered on demand, and any other file of the vault, with its tools. The contents of a file in `linkIds` stay hidden from it, also from its other tools: a search finds the file by the words in its path and never by its text or its tags, its tags and its links are not listed, and a copy of it stays hidden too.
@@ -456,7 +473,7 @@ A call with a mistake, such as an unknown path, text that is not there or a name
 
 Every PDF reaches the model as text, whether the owner attached it or a tool opened it. [internal/pdf](../internal/pdf/pdf.go) gets the text of each page with PDFium, and [pdf.go](../internal/tools/pdf.go) puts `[Page N]` before it. The file itself is never sent: not every provider takes one, it costs several times as many tokens, it can't be read in parts, and Folio could not check what the model quotes. A part has 32 KiB, because each further part makes the model read the whole conversation again.
 
-What is no text, such as a figure or a scan, the model asks for with `show`. It gets up to four pages as pictures.
+What is no text, such as a figure or a scan, the model asks for with `show`. It gets up to four pages as pictures. With `find` it searches the whole file for words, and gets the pages and lines that have them.
 
 PDFium runs as WebAssembly in [wazero](https://wazero.io), without CGO. Each file gets a sandbox of its own, one file at a time, which takes 40 ms to start and about 10 ms for a page. To make machine code of PDFium takes a second and 300 MB, so that is kept in `cache/pdf`. A new version of the library starts over. The texts of the latest files stay in memory, by their content.
 

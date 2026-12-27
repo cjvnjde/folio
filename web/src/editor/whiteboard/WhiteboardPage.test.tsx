@@ -17,6 +17,7 @@ vi.mock('@excalidraw/excalidraw', () => ({
   },
 }))
 vi.mock('./whiteboardStyle', () => ({ startingStyle: () => ({}) }))
+vi.mock('./WhiteboardParts', () => ({ WhiteboardParts: () => null }))
 const tools = vi.hoisted(() => ({ leave: undefined as (() => void) | undefined }))
 vi.mock('./WhiteboardTools', () => ({
   WhiteboardTools: ({ view }: { view: FullView }) => {

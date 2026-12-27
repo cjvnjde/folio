@@ -20,10 +20,10 @@ import { useTouch, useTouchTyping } from '../ui/typing'
 import { smallScreen } from '../ui/useMediaQuery'
 import { Book } from './book'
 import { Composer } from './Composer'
-import { sameRange } from './context'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { keyOf } from './ownChat'
 import { chatPending, isUnread } from './pageState'
+import { samePart } from './parts'
 import { PassageToolbar } from './PassageToolbar'
 import { Threads } from './Threads'
 import { OwnChatView } from './OwnChatView'
@@ -48,8 +48,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLElement>(null)
-  const insertPassage = useRef<((range: Quoted) => void) | null>(null)
-  const pendingRange = useRef<Quoted | null>(null)
+  const insertPart = useRef<((part: Quoted) => void) | null>(null)
+  const pendingPart = useRef<Quoted | null>(null)
   const focusOnRestore = useRef(false)
   // Whether the conversation shows over the note. It can't while its place is beside it.
   const [unfolded, unfold] = useState(false)
@@ -76,8 +76,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const restore = useEffectEvent(() => {
     if (!focusOnRestore.current) return
     focusOnRestore.current = false
-    if (pendingRange.current) insertPassage.current?.(pendingRange.current)
-    pendingRange.current = null
+    if (pendingPart.current) insertPart.current?.(pendingPart.current)
+    pendingPart.current = null
     // An answer is there to be read first.
     if (isUnread(page)) focusWithoutKeyboard(input.current)
     else input.current?.focus({ preventScroll: true })
@@ -250,16 +250,16 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       options.setMinimized(false)
     } else input.current?.focus({ preventScroll: true })
   }
-  function compose(range: Quoted | null) {
+  function compose(passage: Quoted | null) {
     if (!enabled) return
     if (own) return input.current?.focus({ preventScroll: true })
     if (!doc) return
-    dismiss(range)
+    dismiss(passage)
     deactivate()
     if (commentsHost && window.matchMedia(smallScreen).matches) options.hideComments()
-    if (range) {
-      if (options.minimized) pendingRange.current = range
-      else insertPassage.current?.(range)
+    if (passage) {
+      if (options.minimized) pendingPart.current = passage
+      else insertPart.current?.(passage)
     }
     focusChat()
   }
@@ -270,7 +270,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       if (!enabled) return
       if (create) return comment(range)
       if (!doc || !matches(doc.text, range)) return
-      const existing = doc.threads.find((t) => t.status === 'open' && sameRange(t, range))
+      const existing = doc.threads.find((t) => t.status === 'open' && samePart(t, range))
       dismiss(selection)
       reveal(existing?.id ?? book.newThread(doc, range))
     },
@@ -328,7 +328,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         {...surface}
         key={id}
         input={input}
-        insertPassage={insertPassage}
+        insertPart={insertPart}
         expanded={expanded}
         expand={expand}
         move={
@@ -373,7 +373,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     bounds &&
     // Selected table cells offer only AI actions.
     (enabled || moving || rect.table !== 'cells') &&
-    !(dismissed && sameRange(dismissed, selection)) &&
+    !(dismissed && samePart(dismissed, selection)) &&
     selection
   // On touch, the handles and the phone's own menu are around the text. The
   // actions stay out of their way, in the bar at the bottom.

@@ -5,6 +5,7 @@ import type { Passage, ServerInfo } from '../api'
 import { BlankWidget } from '../editor/insert/blanks'
 import { blankAt } from '../markdown/blank'
 import { linkUrl } from '../markdown/nodes'
+import { partButton } from './parts'
 
 // How the Markdown of an unsent prompt looks in its field.
 
@@ -110,12 +111,25 @@ class FileWidget extends WidgetType {
   }
 }
 
+/** The label of a part. The draft has it as "@quote:2". */
+class PartWidget extends WidgetType {
+  constructor(readonly part: Passage) {
+    super()
+  }
+  override eq(other: PartWidget) {
+    return this.part === other.part
+  }
+  toDOM() {
+    return partButton(this.part)
+  }
+}
+
 interface Place {
   from: number
   to: number
 }
 export type FileMention = Place & { entry: { path: string } }
-export type PassageMention = Place & { passage: Passage }
+export type PartMention = Place & { passage: Passage }
 export type ServerMention = Place & { server: ServerInfo }
 
 // Marks for what the prompt refers to. Prompt finds these places in the text
@@ -141,15 +155,8 @@ function referenceMarks<T extends Place>(decoration: (item: T) => Decoration) {
 const files = referenceMarks<FileMention>(({ entry }) =>
   Decoration.replace({ widget: new FileWidget(entry.path) }),
 )
-const passages = referenceMarks<PassageMention>(({ passage }) =>
-  Decoration.mark({
-    class: 'ai-passage',
-    attributes: {
-      'data-preview': passage.quote.slice(0, 500),
-      'data-passage': String(passage.id),
-      spellcheck: 'false',
-    },
-  }),
+const parts = referenceMarks<PartMention>(({ passage }) =>
+  Decoration.replace({ widget: new PartWidget(passage) }),
 )
 const servers = referenceMarks<ServerMention>(({ server }) =>
   Decoration.mark({
@@ -158,11 +165,11 @@ const servers = referenceMarks<ServerMention>(({ server }) =>
   }),
 )
 
-/** Shows files, passages and servers as units that are moved over and deleted whole. */
-export const references = [files.field, passages.field, servers.field]
+/** Shows files, parts and servers as units that are moved over and deleted whole. */
+export const references = [files.field, parts.field, servers.field]
 export const hasReferences = (state: EditorState) => references.some((field) => state.field(field).size > 0)
-export const setReferences = (mentions: FileMention[], quotes: PassageMention[], named: ServerMention[]) => [
+export const setReferences = (mentions: FileMention[], labels: PartMention[], named: ServerMention[]) => [
   files.set.of(mentions),
-  passages.set.of(quotes),
+  parts.set.of(labels),
   servers.set.of(named),
 ]

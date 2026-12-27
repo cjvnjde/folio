@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/pdf"
 )
@@ -19,8 +20,9 @@ import (
 
 // pdfArgs are the arguments for it, of every tool that opens files.
 type pdfArgs struct {
-	Page int   `json:"page,omitempty" jsonschema:"Of a PDF: start at this page"`
-	Show []int `json:"show,omitempty" jsonschema:"Of a PDF: see these pages as pictures instead, at most 4, for figures, tables, formulas and scans"`
+	Page int    `json:"page,omitempty" jsonschema:"Of a PDF: start at this page"`
+	Find string `json:"find,omitempty" jsonschema:"Of a PDF: get the places with these words instead, and their pages"`
+	Show []int  `json:"show,omitempty" jsonschema:"Of a PDF: see these pages as pictures instead, at most 4, for figures, tables, formulas and scans"`
 }
 
 const (
@@ -28,6 +30,10 @@ const (
 	// each part the model reads the whole conversation again.
 	pdfPart  = 32 << 10
 	maxShown = 4
+
+	// What a search in one gives: the text around each place in bytes, how many places of
+	// a page, and after how many it stops.
+	placeBytes, placesOnPage, maxPlaces = 320, 3, 20
 
 	noText = "(No text. It may be a scan or a picture.)"
 )
@@ -84,6 +90,9 @@ func (p paper) part(c *Call, in pdfArgs, at int, out Fields) error {
 		}
 		at = max(at, p.starts[in.Page-1])
 	}
+	if in.Find != "" {
+		return p.search(in, out)
+	}
 	if !between(p.text, at) {
 		return problem("invalid_offset", "Pass nextOffset unchanged.")
 	}
@@ -98,23 +107,109 @@ func (p paper) part(c *Call, in pdfArgs, at int, out Fields) error {
 	return nil
 }
 
+// A foundPlace is where a PDF has the words of a search.
+type foundPlace struct {
+	Page int    `json:"page"`
+	Text string `json:"text"`
+}
+
+// search adds the places with some words to an answer. Where no page has them in this
+// order, it is the pages that have all of them.
+func (p paper) search(in pdfArgs, out Fields) error {
+	words := strings.Fields(links.Fold(in.Find))
+	if len(words) == 0 || len(in.Find) > 256 {
+		return problem("invalid_query", "Use 1 to 256 bytes for find.")
+	}
+	first := max(in.Page, 1)
+	found, next := p.places(first, func(page string) []int { return allOf(page, strings.Join(words, " ")) })
+	if len(found) == 0 {
+		found, next = p.places(first, func(page string) []int {
+			for _, word := range words {
+				if !strings.Contains(page, word) {
+					return nil
+				}
+			}
+			return allOf(page, slices.MaxFunc(words, func(a, b string) int { return len(a) - len(b) }))
+		})
+	}
+	out["pages"], out["found"] = len(p.starts), found
+	if next > 0 {
+		out["nextPage"] = next
+	}
+	return nil
+}
+
+// places are those that a search finds from a page on, and the page to go on with.
+func (p paper) places(first int, find func(page string) []int) (found []foundPlace, next int) {
+	found = []foundPlace{}
+	for i := first - 1; i < len(p.starts); i++ {
+		if len(found) >= maxPlaces {
+			return found, i + 1
+		}
+		// Words can be apart at the end of a line.
+		_, text, _ := strings.Cut(p.page(i), "\n")
+		page := strings.Join(strings.Fields(text), " ")
+		at := find(links.Fold(page))
+		for _, at := range at[:min(len(at), placesOnPage)] {
+			// Small letters can have another length, so this is only near the place.
+			from := len(offset.Left(page, max(0, at-placeBytes/2)))
+			found = append(found, foundPlace{i + 1, offset.Left(page[from:], placeBytes)})
+		}
+	}
+	return found, 0
+}
+
+// page is the text of a page with its mark, counted from 0.
+func (p paper) page(i int) string {
+	if i+1 < len(p.starts) {
+		return p.text[p.starts[i]:p.starts[i+1]]
+	}
+	return p.text[p.starts[i]:]
+}
+
+// allOf is where a text has some words, without those that are close to the one before.
+func allOf(text, words string) (places []int) {
+	for from := 0; from < len(text); {
+		at := strings.Index(text[from:], words)
+		if at < 0 {
+			break
+		}
+		places = append(places, from+at)
+		from += at + max(len(words), placeBytes/2)
+	}
+	return places
+}
+
 // showPDF shows pages to the model.
 func (c *Call) showPDF(name string, data []byte, pages []int) error {
 	pages = slices.Compact(slices.Sorted(slices.Values(pages)))
 	if len(pages) > maxShown {
 		return problem("invalid_arguments", fmt.Sprintf("Look at no more than %d pages at once.", maxShown))
 	}
-	if c.PDFs == nil {
-		return problemOfPDF(pdf.ErrBroken)
+	views := make([]pdf.View, len(pages))
+	for i, page := range pages {
+		views[i].Page = page
 	}
-	pictures, err := c.PDFs.Draw(c.Context, data, pages)
+	pictures, err := DrawPDF(c.Context, c.PDFs, data, views)
 	if err != nil {
-		return problemOfPDF(err)
+		return err
 	}
 	for i, picture := range pictures {
 		c.Media = append(c.Media, Media{fmt.Sprintf("%s, page %d", name, pages[i]), "image/jpeg", picture})
 	}
 	return nil
+}
+
+// DrawPDF returns pages of an attachment, or areas of them, as JPEG pictures.
+func DrawPDF(ctx context.Context, r *pdf.Reader, data []byte, views []pdf.View) ([][]byte, error) {
+	if r == nil {
+		return nil, problemOfPDF(pdf.ErrBroken)
+	}
+	pictures, err := r.Draw(ctx, data, views)
+	if err != nil {
+		return nil, problemOfPDF(err)
+	}
+	return pictures, nil
 }
 
 // Quoted tells whether the words of a quote are in a source.
@@ -165,4 +260,14 @@ func QuotedInPDF(ctx context.Context, r *pdf.Reader, data []byte, quote string) 
 func TextOfPDF(ctx context.Context, r *pdf.Reader, data []byte) (string, error) {
 	p, err := readPDF(ctx, r, data)
 	return p.text, err
+}
+
+// PagesOfPDF is the text of an attachment as read_asset returns it, one for each page.
+func PagesOfPDF(ctx context.Context, r *pdf.Reader, data []byte) ([]string, error) {
+	p, err := readPDF(ctx, r, data)
+	pages := make([]string, len(p.starts))
+	for i := range pages {
+		pages[i] = p.page(i)
+	}
+	return pages, err
 }

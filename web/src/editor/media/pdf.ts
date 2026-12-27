@@ -1,5 +1,6 @@
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
+import type { Frame } from '../../api'
 import { loadPart } from '../../lib/lazyPart'
 import { iconButton, showError } from '../parts/blockTools'
 import './pdf.css'
@@ -44,6 +45,27 @@ export async function firstPage(url: string, width: number, sharpness: number, s
     await page.render({ canvas, viewport, intent, annotationMode: AnnotationMode.DISABLE }).promise
     signal.throwIfAborted()
     return { canvas, pages: doc.numPages }
+  } finally {
+    void task.destroy()
+  }
+}
+
+/** Draws an area of a page of a PDF, in percent of the page, in this width. */
+export async function drawArea(url: string, number: number, area: Frame, width: number) {
+  const { getDocument, AnnotationMode } = await load()
+  const task = getDocument(source(url))
+  try {
+    const page = await (await task.promise).getPage(number)
+    const whole = page.getViewport({ scale: 1 })
+    const scale = Math.min(6, (100 * width) / (area.width * whole.width))
+    const across = (whole.width * scale) / 100
+    const down = (whole.height * scale) / 100
+    const viewport = page.getViewport({ scale, offsetX: -area.x * across, offsetY: -area.y * down })
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(area.width * across))
+    canvas.height = Math.max(1, Math.round(area.height * down))
+    await page.render({ canvas, viewport, intent: 'print', annotationMode: AnnotationMode.DISABLE }).promise
+    return canvas
   } finally {
     void task.destroy()
   }

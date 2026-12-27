@@ -74,8 +74,8 @@ function selectedText(table: HTMLTableElement): [CellPoint, CellPoint] | undefin
 // widget. Keep a single browser selection and map it back only for actions.
 const grids = new WeakMap<HTMLTableElement, () => { start: number; markdown: string } | undefined>()
 
-function highlightCell(
-  highlight: Highlight,
+function rangesInCell(
+  add: (range: Range) => void,
   cell: HTMLTableCellElement,
   raw: string,
   from: number,
@@ -84,7 +84,7 @@ function highlightCell(
   if (from <= 0 && to >= raw.length) {
     const range = document.createRange()
     range.selectNodeContents(cell)
-    highlight.add(range)
+    add(range)
     return
   }
   const shown = shownMarkdown(raw)
@@ -106,28 +106,17 @@ function highlightCell(
       const range = document.createRange()
       range.setStart(node, first)
       range.setEnd(node, last)
-      highlight.add(range)
+      add(range)
     }
     if (cursor >= to) break
   }
 }
 
-/**
- * Marks passages of the note in the cells that show them, or none any more. Rendered grids
- * replace the source in CodeMirror. The Highlight API lets us mark the same glyphs without
- * moving focus or mutating cell DOM.
- */
-export function markCells(
-  view: EditorView,
-  name: string,
-  passages?: (from: number, to: number) => { from: number; to: number }[],
-) {
-  if (typeof Highlight === 'undefined') return
-  if (!passages) {
-    CSS.highlights.delete(name)
-    return
-  }
-  const highlight = new Highlight()
+type Passages = (from: number, to: number) => { from: number; to: number }[]
+
+/** Where the cells of the tables show passages of the note. */
+export function cellsWith(view: EditorView, passages: Passages) {
+  const found: Range[] = []
   for (const table of view.contentDOM.querySelectorAll<HTMLTableElement>('table.fr-grid')) {
     const grid = grids.get(table)?.()
     if (!grid) continue
@@ -144,11 +133,27 @@ export function markCells(
           const td = row?.cells[j]
           const at = base + cell.from
           if (!td || base + cell.to <= from || at >= to) continue
-          highlightCell(highlight, td, line.slice(cell.from, cell.to), from - at, to - at)
+          rangesInCell((range) => found.push(range), td, line.slice(cell.from, cell.to), from - at, to - at)
         }
       }
     }
   }
+  return found
+}
+
+/**
+ * Marks passages of the note in the cells that show them, or none any more. Rendered grids
+ * replace the source in CodeMirror. The Highlight API lets us mark the same glyphs without
+ * moving focus or mutating cell DOM.
+ */
+export function markCells(view: EditorView, name: string, passages?: Passages) {
+  if (typeof Highlight === 'undefined') return
+  if (!passages) {
+    CSS.highlights.delete(name)
+    return
+  }
+  const highlight = new Highlight()
+  for (const range of cellsWith(view, passages)) highlight.add(range)
   CSS.highlights.set(name, highlight)
 }
 

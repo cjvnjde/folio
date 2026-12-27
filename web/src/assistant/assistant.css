@@ -540,66 +540,116 @@
   border-radius: var(--corner-m);
   font-size: 14px;
 }
-.ai-files {
+/* What goes along with a message, on one line above it. It scrolls sideways. */
+.ai-attached {
+  --before: 0px;
+  --after: 0px;
   display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  scrollbar-width: thin;
-  gap: 5px;
-  max-height: 104px;
-  overflow: auto;
+  gap: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--before) calc(100% - var(--after)),
+    transparent
+  );
+}
+.ai-attached.has-before {
+  --before: 28px;
+}
+.ai-attached.has-after {
+  --after: 28px;
+}
+.ai-prompt > .ai-attached {
   padding: 9px 12px 0;
 }
-.ai-file,
-.ai-file-preview {
+.ai-log .ai-user > .ai-attached {
+  max-width: 85%;
+}
+.ai-attachment {
   position: relative;
+  display: flex;
   flex: none;
+  max-width: 176px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--bg);
+  overflow: hidden;
+}
+.ai-attached-show {
   display: flex;
   align-items: center;
-  max-width: 100%;
+  justify-content: flex-start;
   gap: 6px;
-  padding: 4px 6px 4px 10px;
-  border-radius: var(--corner-m);
-  font-size: 12px;
-  background: var(--hover);
+  min-width: 0;
+  height: 100%;
+  padding: 0 9px 0 6px;
+  border-radius: 0;
+  font-size: 12.5px;
+  font-weight: 400;
 }
-.ai-file span {
+.ai-attached-show > svg {
+  flex: none;
+  color: var(--muted);
+}
+.ai-attached-show > span:last-child:not(.part-number) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.ai-file-preview {
-  padding: 0;
-  border-radius: var(--corner-l);
-}
-.ai-files button {
-  border-radius: 50%;
-  width: 21px;
-  height: 21px;
-  padding: 0;
+.ai-attached .ai-thumbnail {
   flex: none;
+  width: auto;
+  min-width: 16px;
+  max-width: 64px;
+  height: 22px;
+  border-radius: 4px;
 }
-.ai-file-preview button {
+.ai-attached-show:has(> .ai-thumbnail) {
+  padding-right: 4px;
+}
+.ai-attached-show:has(> .ai-thumbnail:first-child) {
+  padding-left: 4px;
+}
+.ai-attached-remove {
   position: absolute;
-  right: 4px;
-  top: 4px;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line);
+  inset: 0 0 0 auto;
+  width: 30px;
+  height: auto;
+  padding: 0 0 0 6px;
+  border-radius: 0;
+  background: linear-gradient(to right, transparent, var(--bg) 40%);
 }
 @media (hover: hover) {
-  .ai-files button:enabled:hover {
-    background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+  .ai-attached-show:is(button):hover {
+    background: none;
   }
+  .ai-attachment:not(:hover) > .ai-attached-remove:not(:focus-visible) {
+    opacity: 0;
+  }
+  .ai-attachment > .ai-attached-remove:enabled:hover {
+    background: linear-gradient(to right, transparent, var(--bg) 40%);
+    color: var(--danger);
+  }
+}
+@media (hover: none) {
+  .ai-attachment:has(> .ai-attached-remove) > .ai-attached-show {
+    padding-right: 28px;
+  }
+}
+.ai-attachment.is-lit {
+  border-color: var(--part);
 }
 .ai-thumbnail {
   display: block;
-  width: 84px;
-  height: 84px;
   object-fit: cover;
-  border-radius: inherit;
   background: var(--hover);
 }
-.ai-composer :is(.ai-passage, .ai-mention, .ai-server) {
+.ai-composer :is(.ai-part, .ai-mention, .ai-server) {
   display: inline;
   font: inherit;
   font-weight: 500;
@@ -623,15 +673,20 @@
   padding-block: 0;
 }
 @media (hover: hover) {
-  .ai-composer :is(.ai-passage, .ai-mention):hover {
+  .ai-composer :is(.ai-part, .ai-mention):hover {
     background: color-mix(in srgb, var(--accent) 22%, transparent);
   }
 }
-.ai-log .ai-user :is(.ai-passage, .ai-mention, .ai-server) {
+.ai-log .ai-user :is(.ai-part, .ai-mention, .ai-server) {
   color: inherit;
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
-.ai-passage-preview {
+.ai-composer .ai-part.is-lit,
+.ai-log .ai-user .ai-part.is-lit {
+  color: #fff;
+  background: var(--part);
+}
+.ai-reference-preview {
   position: fixed;
   z-index: 100;
   pointer-events: none;
@@ -652,7 +707,34 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.ai-passage-preview[data-pinned] {
+/* A part, with the place that it is from below it. */
+.ai-reference-preview:has(> small) {
+  display: block;
+  max-width: min(280px, 90vw);
+}
+.ai-reference-preview > p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  margin: 0;
+  overflow: hidden;
+}
+.ai-reference-preview > .ai-thumbnail {
+  width: 240px;
+  max-width: 100%;
+  height: auto;
+  min-height: 40px;
+  max-height: 240px;
+  border-radius: var(--corner-s);
+  object-fit: contain;
+}
+.ai-reference-preview > small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ai-reference-preview[data-pinned] {
   display: block;
   max-height: 40dvh;
   overflow: auto;
@@ -753,6 +835,9 @@
 }
 .ai-picker-label {
   padding: 6px 9px;
+}
+.ai-picker .is-whole {
+  flex: none;
 }
 .ai-picker small {
   font-size: 13px;
@@ -883,24 +968,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   flex-direction: column;
   align-items: flex-end;
   gap: 7px;
-}
-.ai-sent-images {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  max-width: 85%;
-}
-.ai-sent-images button {
-  height: auto;
-  padding: 0;
-  border-radius: var(--corner-l);
-  overflow: hidden;
-}
-@media (hover: hover) {
-  .ai-sent-images button:hover {
-    outline: 2px solid var(--accent);
-  }
 }
 /* Pictures that the assistant made, below its answer. */
 .ai-picture {

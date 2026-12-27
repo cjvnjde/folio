@@ -37,6 +37,7 @@ import { __iconData as collapsible } from 'lucide-react/icons/list-collapse'
 import { __iconData as filter } from 'lucide-react/icons/list-filter'
 import { __iconData as numbers } from 'lucide-react/icons/list-ordered'
 import { __iconData as maximize } from 'lucide-react/icons/maximize-2'
+import { __iconData as chat } from 'lucide-react/icons/message-circle'
 import { __iconData as important } from 'lucide-react/icons/message-square-exclamation-point'
 import { __iconData as comment } from 'lucide-react/icons/message-square-text'
 import { __iconData as minimize } from 'lucide-react/icons/minimize-2'
@@ -54,6 +55,7 @@ import { __iconData as sigma } from 'lucide-react/icons/sigma'
 import { __iconData as sliders } from 'lucide-react/icons/sliders-horizontal'
 import { __iconData as source } from 'lucide-react/icons/code-xml'
 import { __iconData as sparkles } from 'lucide-react/icons/sparkles'
+import { __iconData as frame } from 'lucide-react/icons/square-dashed-mouse-pointer'
 import { __iconData as codeBlock } from 'lucide-react/icons/square-code'
 import { __iconData as fold } from 'lucide-react/icons/arrows-to-axis-dashed-horizontal'
 import { __iconData as footnote } from 'lucide-react/icons/superscript'
@@ -84,6 +86,7 @@ export const icons = {
   bullets,
   caution,
   chart,
+  chat,
   check,
   checklist,
   chevronLeft,
@@ -108,6 +111,7 @@ export const icons = {
   fitAll,
   fold,
   footnote,
+  frame,
   globe,
   hash,
   heading,

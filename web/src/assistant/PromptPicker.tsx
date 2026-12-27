@@ -45,7 +45,7 @@ export function PromptPicker({
       )}
       {shown.kind === 'effort' && <div className="ai-picker-label">Thinking · {model}</div>}
       <div role="listbox" aria-label="Prompt options" id={listId} ref={list}>
-        {choices.map(({ id, label, icon: Icon, hint, apart, submenu, selected, choose }, index) => (
+        {choices.map(({ id, label, icon: Icon, whole, hint, apart, submenu, selected, choose }, index) => (
           <button
             key={id ?? label}
             className={apart && index ? 'is-apart' : undefined}
@@ -57,7 +57,7 @@ export function PromptPicker({
             onClick={choose}
           >
             <Icon size={17} />
-            <span>{label}</span>
+            <span className={whole ? 'is-whole' : undefined}>{label}</span>
             {hint && <small>{hint}</small>}
             {submenu && <ChevronRight className="ml-auto" size={14} />}
             {selected && <Check className="ml-auto" size={15} />}

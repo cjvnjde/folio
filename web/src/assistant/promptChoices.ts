@@ -8,19 +8,23 @@ import {
   MessageSquarePlus,
   Paperclip,
   Plug,
+  Image,
+  Quote,
   ScanText,
   Upload,
   type LucideIcon,
 } from 'lucide-react'
-import type { AIConfig, Entry, ServerInfo } from '../api'
+import type { AIConfig, Entry, Passage, ServerInfo } from '../api'
 import { rank } from '../editor/insert/slash'
-import type { SourceRange } from '../markdown/passages'
+import type { Quoted } from '../markdown/passages'
 import { matchFiles } from '../vault/fileSearch'
-import { dirname } from '../vault/paths'
+import { basename, dirname } from '../vault/paths'
 import { folded } from '../lib/text'
 import { label } from '../vault/titles'
 import type { PromptDraft } from './drafts'
 import type { modelInUse } from './models'
+import { partName } from './parts'
+import { partWords } from './partWords'
 import type { Picker } from './usePromptPicker'
 import type { SavedPrompt } from './usePrompts'
 
@@ -34,6 +38,8 @@ export interface Choice {
   apart?: boolean
   icon: LucideIcon
   label: string
+  /** The label is short and stays whole. Only the hint is cut. */
+  whole?: boolean
   hint?: string
   selected?: boolean
   submenu?: boolean
@@ -89,13 +95,37 @@ export function serverChoices(
     }))
 }
 
-export function passageChoice(passage: SourceRange, choose: () => void): Choice {
-  return {
-    icon: ScanText,
-    label: 'Selection',
-    hint: passage.quote.replace(/\s+/g, ' ').slice(0, 60),
-    choose,
-  }
+/** What is selected now, to point at. */
+export function selectionChoice(part: Quoted, entries: Entry[], choose: () => void): Choice {
+  const path = entries.find(({ id }) => id === part.file)?.path
+  const hint = (partWords(part) || (path && basename(path)))?.slice(0, 80)
+  return { icon: ScanText, label: 'Selection', whole: true, hint, choose }
+}
+
+/** The parts of the chat behind an "@", which finds them by their name, words and file. */
+export function partChoices(
+  parts: Passage[],
+  query: string,
+  entries: Entry[],
+  choose: (part: Passage) => void,
+): Choice[] {
+  const needle = folded(query.trim())
+  return parts
+    .toSorted((a, b) => Number(!!a.image) - Number(!!b.image) || a.id - b.id)
+    .map((part) => {
+      const path = entries.find(({ id }) => id === part.file)?.path
+      const file = path && basename(path) + (part.page ? `, page ${part.page}` : '')
+      return { part, name: partName(part).slice(1), words: partWords(part), file }
+    })
+    .filter(({ name, words, file = '' }) => folded(`${name} ${words} ${file}`).includes(needle))
+    .map(({ part, name, words, file }) => ({
+      id: name,
+      icon: part.image ? Image : Quote,
+      label: name,
+      whole: true,
+      hint: (words || file)?.slice(0, 80),
+      choose: () => choose(part),
+    }))
 }
 
 export function modelChoices(

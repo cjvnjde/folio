@@ -1,5 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
-import type { Source } from '../api'
+import type { Passage, Source } from '../api'
 import { DrawnAnswer } from './drawAnswer'
 import { connectFiles } from './messageMarkdown'
 import { useSourceCard } from './SourceCard'
@@ -10,6 +10,8 @@ import type { AssistantProps, Subject } from './types'
 export interface Setting {
   doc: Subject
   options: AssistantProps
+  /** What the messages so far point at. An answer can name it. */
+  parts?: Passage[]
 }
 
 /** Markdown of the assistant, with all that a note can show. While it is `growing`, more comes. */
@@ -19,6 +21,7 @@ export function Answer({
   growing,
   doc,
   options,
+  parts = [],
 }: Setting & { text: string; sources?: Source[]; growing?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const drawn = useRef<DrawnAnswer>(null)
@@ -28,6 +31,7 @@ export function Answer({
   const follow = useEffectEvent((...to: Parameters<AssistantProps['onLink']>) => options.onLink(...to))
   const tag = useEffectEvent((name: string) => options.onTag(name))
   const fail = useEffectEvent((message: string) => options.onError(message))
+  const known = useEffectEvent(() => parts)
   useLayoutEffect(() => {
     const answer = (drawn.current = DrawnAnswer.in(ref.current!))
     return () => (growing ? answer.leave() : answer.stop())
@@ -43,6 +47,7 @@ export function Answer({
         onLink: (...to) => follow(...to),
         onTag: (name) => tag(name),
         onError: (message) => fail(message),
+        parts: () => known(),
       }),
     [growing, doc, dark, entries, read, assetURL],
   )

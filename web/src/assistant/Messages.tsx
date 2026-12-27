@@ -6,7 +6,8 @@ import { RememberedLines } from '../memory/RememberedLines'
 import { TaskCards } from '../tasks/TaskCards'
 import { relative } from '../vault/paths'
 import { Answer, type Setting } from './Answer'
-import { contextFiles, showPassage, type ContextFiles } from './context'
+import { Attached } from './Attached'
+import { contextFiles, type ContextFiles } from './context'
 import { Cost } from './Cost'
 import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
@@ -19,14 +20,14 @@ import { Plan } from './Plan'
 import { Pictures } from './Pictures'
 import { Answered, Question } from './Question'
 import { planOf, withoutPlan } from './steps'
-import { hasThumbnail, Thumbnail } from './Thumbnail'
+import { hasThumbnail } from './Thumbnail'
 
 /** What the owner sent. */
 function Sent({
   text,
   passages,
   doc,
-  options: { vault, editor, onError },
+  options: { vault },
   index,
 }: Setting & { text: string; passages?: Passage[]; index?: ContextFiles }) {
   const linked = useMemo(() => linkMentions(text, passages, index), [text, passages, index])
@@ -36,31 +37,17 @@ function Sent({
       path: doc.path,
       entries: vault.entries,
       passages,
-      onPassage(passage) {
-        showPassage(editor.current, passage, onError)
-      },
     })
     // Most changes of the files change nothing here, and what is selected stays selected.
     const next = document.createDocumentFragment()
     next.append(content ?? text)
     growTo(ref.current!, next)
-  }, [text, linked, doc.path, vault.entries, passages, editor, onError])
+  }, [text, linked, doc.path, vault.entries, passages])
   const pictures = linked.files.filter(hasThumbnail)
   return (
     <>
-      {!!pictures.length && (
-        <div className="ai-sent-images">
-          {pictures.map((file) => (
-            <button
-              key={file.id}
-              title={file.path}
-              aria-label="Show large"
-              onClick={(event) => zoom(event.currentTarget.querySelector('img')!)}
-            >
-              <Thumbnail file={file} vault={vault} />
-            </button>
-          ))}
-        </div>
+      {!!(passages?.length || pictures.length) && (
+        <Attached parts={passages} files={pictures} vault={vault} enlarge={zoom} />
       )}
       <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
     </>
@@ -109,6 +96,7 @@ export function Messages({
   )
   // A newer summary also stands for the ones before it.
   const compacted = items.findLast((message) => message.summary)
+  const pointed = items.map(({ passages = [] }) => passages)
   return items.map((message, at) => {
     const { id, author, text, passages, summary, activity } = message
     // Only the last answer that wrote a task shows it.
@@ -141,7 +129,11 @@ export function Messages({
               />
             )}
             <Answered activity={activity} />
-            <Answer {...{ text, doc, options }} sources={message.sources} />
+            <Answer
+              {...{ text, doc, options }}
+              sources={message.sources}
+              parts={pointed.slice(0, at).flat()}
+            />
             {chat && <Pictures {...{ activity, options }} />}
             {!!tasks?.length && (
               <TaskCards
@@ -158,6 +150,9 @@ export function Messages({
           </div>
         ) : actions?.editing?.id === id ? (
           <div className="ai-message ai-user">
+            {!!passages?.length && (
+              <Attached parts={passages} files={[]} vault={options.vault} enlarge={zoom} />
+            )}
             <EditMessage {...{ message, actions }} />
           </div>
         ) : (

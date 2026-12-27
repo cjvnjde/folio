@@ -9,14 +9,14 @@ import { formatKeys } from '../editor/typing/format'
 import { blankAt } from '../markdown/blank'
 import { markdownSupport } from '../markdown/grammar'
 import { spellchecked, useTouch } from '../ui/typing'
-import { codeAt } from './context'
+import { codeAt } from './codeAt'
 import {
   hasReferences,
   references,
   richText,
   setReferences,
   type FileMention,
-  type PassageMention,
+  type PartMention,
   type ServerMention,
 } from './promptDecorations'
 import { PromptToolbar } from './PromptToolbar'
@@ -51,7 +51,7 @@ interface Props {
   view: RefObject<EditorView | null>
   text: string
   mentions: FileMention[]
-  passages: PassageMention[]
+  labels: PartMention[]
   servers: ServerMention[]
   /** What to find in a list, typed here in place of the prompt. `hint` says which list. */
   query?: string
@@ -78,7 +78,7 @@ export function PromptEditor({
   view,
   text,
   mentions,
-  passages,
+  labels,
   servers,
   query = '',
   hint,
@@ -196,9 +196,9 @@ export function PromptEditor({
   useLayoutEffect(() => {
     if (hint) return
     const editor = view.current!
-    if (mentions.length || passages.length || servers.length || hasReferences(editor.state))
-      editor.dispatch({ effects: setReferences(mentions, passages, servers) })
-  }, [view, mentions, passages, servers, hint])
+    if (mentions.length || labels.length || servers.length || hasReferences(editor.state))
+      editor.dispatch({ effects: setReferences(mentions, labels, servers) })
+  }, [view, mentions, labels, servers, hint])
   const cleared = !text
   useLayoutEffect(() => {
     if (!hint) view.current!.dispatch({ effects: hints.reconfigure(placeholder(empty)) })

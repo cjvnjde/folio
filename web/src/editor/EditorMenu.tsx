@@ -9,7 +9,9 @@ import {
   Copy,
   Images,
   Link,
+  MessageCircle,
   MessageSquarePlus,
+  SquareDashedMousePointer,
   MoveHorizontal,
   Paperclip,
   PenLine,
@@ -102,6 +104,16 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
       {comments && (
         <ContextMenu.Item onClick={block.comment}>
           <MessageSquarePlus /> Comment
+        </ContextMenu.Item>
+      )}
+      {comments && block.chat && (
+        <ContextMenu.Item onClick={block.chat}>
+          <MessageCircle /> Add to chat
+        </ContextMenu.Item>
+      )}
+      {comments && block.frame && (
+        <ContextMenu.Item onClick={block.frame}>
+          <SquareDashedMousePointer /> Frame a part for the chat
         </ContextMenu.Item>
       )}
       {block.draw && (

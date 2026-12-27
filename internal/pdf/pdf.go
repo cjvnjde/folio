@@ -127,16 +127,37 @@ func (r *Reader) Read(ctx context.Context, data []byte) (Document, error) {
 	return doc, nil
 }
 
-// Draw returns pages as JPEG pictures. The first page is 1.
-func (r *Reader) Draw(ctx context.Context, data []byte, numbers []int) ([][]byte, error) {
+// An Area is a part of a page or picture, in percent of it from the top left corner.
+type Area struct{ X, Y, Width, Height float64 }
+
+// A View is a page, or an area of it. The first page is 1.
+type View struct {
+	Page int
+	Area Area // nothing for the whole page
+}
+
+// Draw returns what is seen as JPEG pictures. A small area gets as many pixels as a page.
+func (r *Reader) Draw(ctx context.Context, data []byte, views []View) ([][]byte, error) {
 	var pictures [][]byte
 	err := r.open(ctx, data, func(in pdfium.Pdfium, file references.FPDF_DOCUMENT, pages int) error {
-		for _, number := range numbers {
-			if number < 1 || number > pages {
+		for _, view := range views {
+			if view.Page < 1 || view.Page > pages {
 				return ErrNoPage
 			}
+			page := pageOf(file, view.Page-1)
+			var crop *requests.RenderPageCrop
+			if a := view.Area; a != (Area{}) {
+				size, err := in.GetPageSize(&requests.GetPageSize{Page: page})
+				if err != nil {
+					return fmt.Errorf("%w: %w", ErrBroken, err)
+				}
+				crop = &requests.RenderPageCrop{
+					X: a.X * size.Width / 100, Y: a.Y * size.Height / 100,
+					Width: a.Width * size.Width / 100, Height: a.Height * size.Height / 100,
+				}
+			}
 			drawn, err := in.RenderToFile(&requests.RenderToFile{
-				RenderPageInPixels: &requests.RenderPageInPixels{Page: pageOf(file, number-1), Width: pictureWidth, Height: pictureHeight},
+				RenderPageInPixels: &requests.RenderPageInPixels{Page: page, Width: pictureWidth, Height: pictureHeight, Crop: crop},
 				OutputFormat:       requests.RenderToFileOutputFormatJPG, OutputQuality: pictureQuality,
 				OutputTarget: requests.RenderToFileOutputTargetBytes,
 			})

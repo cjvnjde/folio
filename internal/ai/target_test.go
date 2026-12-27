@@ -14,17 +14,17 @@ import (
 
 func TestNumberedPassages(t *testing.T) {
 	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		if in.Editable != nil || !in.Selection || len(in.Passages) != 2 || strings.Contains(in.Messages[1].Content, "private gap") {
+		if in.Editable != nil || !in.Selection || len(in.Passages) != 2 || !strings.Contains(in.Whole, "the gap") {
 			t.Errorf("unexpected scope: %+v", in.input)
 		}
-		if in.Passages[1].ID != "@selection:7" || *in.Passages[1].Text != "word" {
+		if in.Passages[1].ID != "@quote:7" || *in.Passages[1].Text != "word" {
 			t.Errorf("%+v", in.Passages)
 		}
 		sendTool(w, "edit", "patch_note", fmt.Sprintf(`{"id":"Main.md","finalReply":"Changed the second word.","edits":[{"expectedText":"word","from":%d,"replacement":"second"}]}`, in.Passages[1].From))
 	})
-	const prefix = "word\r\n🌱 private gap "
+	const prefix = "word\r\n🌱 the gap "
 	q := snapshot("passages", prefix+"word")
-	q.Prompt = "Use @selection:1 as context. Rewrite @selection:7"
+	q.Prompt = "Use @quote:1 as context. Rewrite @quote:7"
 	q.Passages = []Passage{{ID: 1, From: 0, To: 4, Quote: "word"}, {ID: 7, From: offset.UTF16(prefix), To: offset.UTF16(prefix) + 4, Quote: "word"}}
 	_, done := runEvents(t, mux, q)
 	if done.Error != "" || len(done.Edits) != 1 || done.Edits[0].From != offset.UTF16(prefix) || done.Edits[0].To != offset.UTF16(prefix)+4 {
@@ -69,7 +69,7 @@ func TestAFileAtTheTopOfTheSelection(t *testing.T) {
 func TestInvalidPassages(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	q := snapshot("invalid", "two\r\ntwo")
-	q.Prompt = "Compare @selection:1 and @selection:2"
+	q.Prompt = "Compare @quote:1 and @quote:2"
 	first := Passage{ID: 1, From: 0, To: 3, Quote: "two"}
 	for _, bad := range []Passage{
 		{ID: 0, From: 5, To: 8, Quote: "two"},
@@ -87,43 +87,6 @@ func TestInvalidPassages(t *testing.T) {
 	q.Selection = &Selection{From: first.From, To: 3, Quote: "two"}
 	if _, err := s.prepare(q); err != errRequest {
 		t.Errorf("accepted mixed scopes: %v", err)
-	}
-}
-
-// What the owner quotes from a file is there to read. It narrows nothing in the note.
-func TestPassagesOfFiles(t *testing.T) {
-	s, store, _ := fixture(t, nil)
-	const paper = "paper"
-	addAsset(t, store, paper, "Papers/Memory.pdf", []byte("%PDF-1.7"))
-	q := snapshot("files", "one two")
-	q.Prompt = "Does @selection:2 fit to @selection:1?"
-	words := Passage{ID: 2, Quote: "They forgot half of it", File: paper, Page: 3}
-	q.Passages = []Passage{words}
-	w := prepared(t, s, q)
-	want := []quotedPart{{ID: "@selection:2", Path: "Papers/Memory.pdf", Page: 3, Text: words.Quote}}
-	if in := w.in; !slices.Equal(in.Quotes, want) || in.Selection || in.Editable == nil || *in.Editable.Text != q.Text {
-		t.Errorf("%+v", in)
-	}
-	q.Passages = append(q.Passages, Passage{ID: 1, From: 4, To: 7, Quote: "two"})
-	if in := prepared(t, s, q).in; !slices.Equal(in.Quotes, want) || !in.Selection || *in.Editable.Text != "two" {
-		t.Errorf("%+v", in)
-	}
-	// A file can be gone by the time that a message goes out.
-	q.Passages[0].File = "gone"
-	if in := prepared(t, s, q).in; in.Quotes[0].Path != "" || in.Quotes[0].Text != words.Quote {
-		t.Errorf("%+v", in.Quotes)
-	}
-	for _, bad := range []Passage{
-		{ID: 0, Quote: "word", File: paper},
-		{ID: 1, Quote: " ", File: paper},
-		{ID: 1, Quote: "word", File: "../paper"},
-		{ID: 1, Quote: "word", File: paper, Page: -1},
-		{ID: 1, Quote: strings.Repeat("word ", wholeScopeBytes/4), File: paper},
-	} {
-		q.Passages = []Passage{bad}
-		if _, err := s.prepare(q); err == nil {
-			t.Errorf("accepted %.80v", bad)
-		}
 	}
 }
 

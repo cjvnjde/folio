@@ -1,9 +1,10 @@
 import { useState, type RefObject } from 'react'
 import { ArrowUp, CornerDownRight, Pencil, X } from 'lucide-react'
-import { contextFiles, passageMentions, sharedBy } from './context'
+import { contextFiles, sharedBy } from './context'
 import type { Waiting } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { waiting, type PageState } from './pageState'
+import { withNames } from './parts'
 import type { AssistantProps, Surface } from './types'
 
 /** Why a message can't go into the work that is under way, or nothing if it can. */
@@ -12,8 +13,8 @@ function held(message: Waiting, { pending }: PageState, { session }: AssistantPr
   if (!pending.ai || pending.threadId) return 'It waits for the comment'
   if (pending.conversationId !== message.conversationId) return 'It waits for the answer in another chat'
   // The assistant only gets to change what the message pointed to when it was sent.
-  if (pending.user.passages?.length || passageMentions(message.text, message.passages).length)
-    return 'It waits for the answer because of a selection'
+  if (pending.user.passages?.some(({ file }) => !file) || message.passages?.length)
+    return 'It waits for the answer because of what it points at'
   if (message.open && message.open.id !== pending.open)
     return 'It waits for the answer because another file is open'
   const servers = (text: string) => sharedBy(text, contextFiles([], '', session.ai.servers)).servers
@@ -42,8 +43,8 @@ export function Queue({
         return (
           <li key={message.id}>
             <CornerDownRight size={14} />
-            <span dir="auto" title={message.text}>
-              {message.text}
+            <span dir="auto" title={withNames(message.text)}>
+              {withNames(message.text)}
             </span>
             <button
               aria-label="Send now"

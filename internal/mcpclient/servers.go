@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -35,8 +36,10 @@ type Server struct {
 }
 
 var (
-	names   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,23}$`)
-	headers = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+	// "@quote:1" and "@image:1" are what a message points at. Before, it was "@selection:1".
+	reserved = []string{"quote", "image", "selection"}
+	names    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,23}$`)
+	headers  = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 )
 
 // Parse reads the setting. Its errors never repeat what is in it, because it can
@@ -51,9 +54,8 @@ func Parse(raw string) ([]Server, error) {
 	}
 	seen := map[string]bool{}
 	for i, s := range list {
-		// "@selection:1" is a passage of the note.
 		key := strings.ToLower(s.Name)
-		if !names.MatchString(s.Name) || key == "selection" || seen[key] {
+		if !names.MatchString(s.Name) || slices.Contains(reserved, key) || seen[key] {
 			return nil, fmt.Errorf("MCP_SERVERS: entry %d needs a name of its own, up to 24 letters, digits and hyphens that start with a letter", i+1)
 		}
 		seen[key] = true

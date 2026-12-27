@@ -1,11 +1,12 @@
 import { diff } from '@codemirror/merge'
 import type { OpenFile, Passage, Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
-import { addPassage, passageLabel, passageMentions } from './context'
+import { addPart, joinParts, partLabel, partMentions, renumber } from './parts'
 
 /** The prompt of a page's chat before it is sent. */
 export interface PromptDraft {
   text: string
+  /** The parts that go along, whether the text has their labels or not. */
   passages?: Passage[]
   // Only choices that differ from the workspace's defaults.
   model?: string
@@ -44,44 +45,54 @@ export interface StoredDrafts extends Omit<Drafts, 'prompt' | 'queue' | 'comment
   comments?: Thread[]
   // Before a page could have several unsent comments.
   unsaved?: Thread
+  /** From 2 on, a part goes along without a label. Before, one that lost its label was only kept. */
+  version?: number
+}
+export const draftsVersion = 2
+
+/** Leaves out the parts without a label. */
+function labeled<T extends PromptDraft>(message: T): T {
+  if (!message.passages) return message
+  const named = new Set(partMentions(message.text, message.passages).map(({ passage }) => passage))
+  return { ...message, passages: named.size ? message.passages.filter((one) => named.has(one)) : undefined }
 }
 
-export function readDrafts({ prompt, queue = [], place, inputs, unsaved, comments }: StoredDrafts): Drafts {
-  const { selection, ...current } = prompt
+export function readDrafts(stored: StoredDrafts): Drafts {
+  const { queue = [], place, inputs, unsaved, comments = unsaved ? [unsaved] : [], version = 1 } = stored
+  const { selection, ...prompt } = stored.prompt
   if (selection) {
-    const { passage, passages } = addPassage([], selection)
-    current.text = passageLabel(passage.id) + ' ' + current.text
-    current.passages = passages
+    const { passage, passages } = addPart(selection)
+    prompt.text = partLabel(passage) + ' ' + prompt.text
+    prompt.passages = passages
   }
-  return { prompt: current, queue, place, inputs, comments: comments ?? (unsaved ? [unsaved] : []) }
+  const read = version < draftsVersion ? labeled : <T>(message: T) => message
+  return { prompt: read(prompt), queue: queue.map(read), place, inputs, comments }
 }
 
 const joinText = (stored = '', written = '') => [stored, written].filter(Boolean).join('\n')
 
-// The passages of two messages in one. Both can have a first one, so those of the second get new numbers.
-function joinPassages(first: PromptDraft, second: PromptDraft) {
-  let { text } = second
-  let { passages } = first
-  // From the end, so that the places before stay right.
-  for (const mention of passageMentions(text, second.passages).toReversed()) {
-    const added = addPassage(passages, mention.passage)
-    passages = added.passages
-    text = text.slice(0, mention.from) + passageLabel(added.passage.id) + text.slice(mention.to)
-  }
-  return { text, passages }
-}
-
 /** Puts what was written behind what was there before. */
 export function joinPrompts(stored: PromptDraft, written: PromptDraft): PromptDraft {
-  const { text, passages } = joinPassages(stored, written)
-  return { ...stored, ...written, text: joinText(stored.text, text), passages }
+  const { text, passages } = renumber(written, stored.passages)
+  return {
+    ...stored,
+    ...written,
+    text: joinText(stored.text, text),
+    passages: joinParts(stored.passages, passages),
+  }
 }
 
 /** Makes one message of two that wait. The model is the one chosen last. */
 export function joinWaiting(first: Waiting, second: Waiting): Waiting {
-  const { text, passages } = joinPassages(first, second)
-  const { model, reasoningEffort, open = first.open } = second
-  return { ...first, text: `${first.text.trimEnd()}\n\n${text}`, passages, model, reasoningEffort, open }
+  const { text, passages, model, reasoningEffort, open = first.open } = renumber(second, first.passages)
+  return {
+    ...first,
+    text: `${first.text.trimEnd()}\n\n${text}`,
+    passages: joinParts(first.passages, passages),
+    model,
+    reasoningEffort,
+    open,
+  }
 }
 
 /** Adds what was written while the stored drafts were loading to those drafts. */
@@ -99,8 +110,8 @@ export function joinDrafts(stored: Drafts, written: Drafts): Drafts {
 }
 
 /**
- * Moves unsent comments and quoted passages along with their text when the note
- * changes. An edit inside a passage leaves it where it is, so that undoing the
+ * Moves unsent comments and the parts of messages along with their text when the note
+ * changes. An edit inside one leaves it where it is, so that undoing the
  * edit brings it back. It never moves to another copy of the same words.
  */
 export function followText(drafts: Drafts, before: string, after: string): Drafts {
@@ -115,15 +126,18 @@ export function followText(drafts: Drafts, before: string, after: string): Draft
     const offset = last.toB - last.toA
     return { ...range, from: range.from + offset, to: range.to + offset }
   }
-  const quoting = <T extends PromptDraft>(message: T): T =>
+  const pointing = <T extends PromptDraft>(message: T): T =>
     message.passages
       ? { ...message, passages: message.passages.map((one) => (one.file ? one : follow(one))) }
       : message
   const next = {
     ...drafts,
     comments: comments.map(follow),
-    prompt: quoting(prompt),
-    queue: queue.map(quoting),
+    prompt: pointing(prompt),
+    queue: queue.map(pointing),
   }
   return moved ? next : drafts
 }
+
+/** Whether nothing is written, and no part is chosen. */
+export const isBlank = ({ text, passages }: PromptDraft) => !text.trim() && !passages?.length

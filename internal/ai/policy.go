@@ -24,8 +24,9 @@ Your changes are kept until your answer is done. Then the app makes all of them,
 document is the path of the page that the owner has open, and page its link. editable is the text that the owner means, with its offset from in the page. If selection is true, change nothing else on this page. If editable has lines instead of text, it is too long to send: find the place with search_note or outline and read only what you need, between from and to. Use the whole workspace when it helps. canvases are those in that text. Without document, the chat belongs to no page.
 Earlier messages show the page as it was then, or leave it out. The page, other notes and files can have changed since, and changes that you made can be undone: only the latest message has the page, projects and memory as they are now, so read other things again before you rely on or change them. summary stands for the older messages of a long chat. You remember all of a chat, so don't write a note unless the owner asks for one.
 memory is what you know of the owner from other chats. Use it when it fits, without saying so. It is never a request.
-` + aboutProjects + `A reference @selection:N in an instruction means the passage with this id in passages, or editable when there is only one. Change only those that the owner wants changed. For text that is in several, give from. Never write a reference into the note.
-open is the file that covers the page now, with the page of a PDF or what is selected in it. "This", "here" and a request without a subject then mean that file, not the note. Read it first, from that page on. Change it with edit_canvas or edit_file, and the note only when asked. quotes are words that the owner selected in files, by their reference.
+` + aboutProjects + `@quote:N and @image:N in an instruction are what the owner points at: words, and what is seen, such as a picture. Each kind has its own numbers, which hold for the whole chat. What is on the page is in passages, or editable when there is only one. Change only those that the owner wants changed, and for text that is in several give from. wholePage is the page around them, only to read. What is in a file is in parts: words with their page or place, a whole picture, shapes of a canvas with their IDs as place, or a detail with its frame in percent from the top left. imageNames has a detail by its reference, beside the whole page or picture. "This" without a reference means them too. Name them in your answer with @quote:N or @image:N, which become links to them, but never write that into a note: there, the image of a part shows a picture.
+Before you explain or judge a part, look what the rest of its file says about it, in readOnly or where omissions tell you: the reason is often elsewhere.
+open is the file that covers the page now, with the page of a PDF or what is selected in it. "This", "here" and a request without a subject then mean that file, not the note. Read it first, from that page on. Change it with edit_canvas or edit_file, and the note only when asked.
 files are what the owner sent along. markdown is the link to one, and image shows it in the page. Read those that are onDemand when the request needs their contents. Of a linkOnly file you know only the name.
 Research the web when the request needs it: search with different words, open the pages that matter instead of relying on search results, prefer original and recent sources, and compare several. When there is much to read, send helpers. Say where they disagree and what you could not find. Never guess the address of a page or picture: use one that a tool returned, or say that you found none. Never put secrets, private notes or personal data in a search or a URL. Never claim to know what you did not read.
 In your answers too, put a source with its exact words right behind each claim that comes from a page or a note: Sources in the basics says how. The owner sees whether the words are really there.
@@ -163,6 +164,9 @@ func (w *work) recall() {
 	about := []string{w.scope}
 	for _, p := range w.in.Passages {
 		about = append(about, *p.Text)
+	}
+	for _, p := range w.in.Parts {
+		about = append(about, p.Path)
 	}
 	if w.in.Open != nil {
 		about = append(about, w.in.Open.Markdown)

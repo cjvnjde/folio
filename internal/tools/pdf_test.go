@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"folio/internal/pdf"
 	"folio/internal/pdf/pdftest"
 )
 
@@ -69,10 +70,51 @@ func TestAPDFOfTheWeb(t *testing.T) {
 	}
 }
 
+func TestSearchInAPDF(t *testing.T) {
+	pages := []string{"Group K wears eleven sen-\nsors.", "Nothing here.", strings.Repeat("Group K again. "+strings.Repeat("Other words. ", 30), 6)}
+	for range 10 {
+		pages = append(pages, strings.Repeat("Filler with group K in it. "+strings.Repeat("Other words. ", 30), 4))
+	}
+	p := joined(pdf.Document{Pages: append(pages, "The Übergang of the sensors, eleven of them.")})
+	search := func(in pdfArgs) ([]foundPlace, Fields) {
+		t.Helper()
+		out := Fields{}
+		if err := p.search(in, out); err != nil {
+			t.Fatal(err)
+		}
+		return out["found"].([]foundPlace), out
+	}
+	found, out := search(pdfArgs{Find: "group  k"})
+	if len(found) < maxPlaces || found[0] != (foundPlace{1, "Group K wears eleven sen- sors."}) || found[1].Page != 3 || found[3].Page != 3 || found[4].Page != 4 || out["pages"] != 14 {
+		t.Errorf("%+v", found)
+	}
+	next := out["nextPage"].(int)
+	if last := found[len(found)-1].Page; next != last+1 {
+		t.Error(next, last)
+	}
+	if rest, out := search(pdfArgs{Find: "group k", Page: next}); len(rest) == 0 || rest[0].Page != next || out["nextPage"] != nil {
+		t.Errorf("%+v", rest)
+	}
+	// Words that are apart, and a letter that a Mac writes with a separate mark.
+	for query, page := range map[string]int{"sensors eleven": 14, "U\u0308BERGANG": 14} {
+		if found, _ := search(pdfArgs{Find: query}); len(found) != 1 || found[0].Page != page {
+			t.Errorf("%s: %+v", query, found)
+		}
+	}
+	if found, _ := search(pdfArgs{Find: "battery"}); len(found) != 0 {
+		t.Errorf("%+v", found)
+	}
+	for _, bad := range []string{" ", strings.Repeat("a", 300)} {
+		if p.search(pdfArgs{Find: bad}, Fields{}) == nil {
+			t.Errorf("%.10q is fine", bad)
+		}
+	}
+}
+
 func TestOnlyPDFsHavePages(t *testing.T) {
 	a := site("text/html", "<p>"+strings.Repeat("text ", 200))
 	c := &Call{Context: t.Context(), Web: a}
-	for _, in := range []pdfArgs{{Page: 1}, {Show: []int{1}}} {
+	for _, in := range []pdfArgs{{Page: 1}, {Find: "text"}, {Show: []int{1}}} {
 		if _, err := a.open(c, openArgs{URL: "https://a.example/", pdfArgs: in}); err == nil || !strings.Contains(err.Error(), "not a PDF") {
 			t.Error(err)
 		}
@@ -87,7 +129,7 @@ func TestOnlyPDFsHavePages(t *testing.T) {
 func TestBothToolsTakeTheSameForPDFs(t *testing.T) {
 	for _, tool := range []Tool{openURL, readAsset} {
 		schema := tool.Schema(nil)
-		for _, name := range []string{"offset", "page", "show"} {
+		for _, name := range []string{"offset", "page", "find", "show"} {
 			if schema.Properties[name] == nil || slices.Contains(schema.Required, name) {
 				t.Errorf("%s has no %s", tool.Name, name)
 			}

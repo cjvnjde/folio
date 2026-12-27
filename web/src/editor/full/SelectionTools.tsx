@@ -75,10 +75,12 @@ export function usePicked<T>(
 export function SelectionTools({
   page,
   rect,
+  label = 'Selected words',
   children,
 }: {
   page: FullView
   rect: DOMRect
+  label?: string
   children: ReactNode
 }) {
   const bounds = page.element.getBoundingClientRect()
@@ -89,7 +91,7 @@ export function SelectionTools({
   return (
     <div
       role="group"
-      aria-label="Selected words"
+      aria-label={label}
       className={'full-picked' + (docked ? ' is-docked' : '')}
       // The words stay selected.
       onMouseDown={(event) => event.preventDefault()}

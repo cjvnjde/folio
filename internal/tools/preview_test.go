@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"golang.org/x/image/draw"
+
+	"folio/internal/pdf"
 )
 
 // photo stores a picture with a black top left corner, a white top right corner
@@ -107,5 +109,29 @@ func TestOrientation(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestDetailOfAPhoto(t *testing.T) {
+	// The black corner and the white one beside it, however the file is stored.
+	area := pdf.Area{X: 25, Y: 0, Width: 50, Height: 20}
+	for orientation := 1; orientation <= 8; orientation++ {
+		data, err := Detail(bytes.NewReader(photo(t, orientation, 400, 600, binary.BigEndian)), area)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := jpeg.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkUpright(t, img, image.Pt(200, 120))
+	}
+	// One that is larger than a whole picture may be.
+	data, err := Detail(bytes.NewReader(photo(t, 6, 3000, 4000, binary.BigEndian)), pdf.Area{Width: 100, Height: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size, err := jpeg.DecodeConfig(bytes.NewReader(data)); err != nil || size.Width != 1600 || size.Height != 426 {
+		t.Error(size, err)
 	}
 }

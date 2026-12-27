@@ -12,6 +12,7 @@ import {
   type Compacted,
   type Conversation,
   type Document,
+  type Passage,
   type ProposedEdit,
   type RunInfo,
   type Thread,
@@ -19,11 +20,12 @@ import {
 import { openFileNow } from '../editor/parts/fullView'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
-import { anchor, type SourceRange } from '../markdown/passages'
+import { anchor, findAgain, partKey, type Quoted, type SourceRange } from '../markdown/passages'
 import { noteRemembered } from '../memory/lines'
-import { inWords, sameRange } from './context'
 import {
+  draftsVersion,
   followText,
+  isBlank,
   joinDrafts,
   joinPrompts,
   readDrafts,
@@ -34,7 +36,8 @@ import {
 import { titleOf } from '../chats/title'
 import { Handover, together } from './handover'
 import { chatOf, pageOf } from './ownChat'
-import { asked, emptyPage, following, talk, type PageState, type Pending } from './pageState'
+import { asked, chatParts, emptyPage, following, talk, type PageState, type Pending } from './pageState'
+import { addPart, inWords, partMentions, renumber, samePart } from './parts'
 import type { AskedOwner } from './Question'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { adopt, pendingRun, submit, type Comment, type Prompt } from './submit'
@@ -55,6 +58,8 @@ export class Book {
   /** What is said into the fields. */
   readonly dictation = new Dictation()
   private pages = new Map<string, PageState>()
+  // Parts that were taken out of an unsent message. An undo can bring their labels back.
+  private takenOut = new Map<string, Passage[]>()
   private listeners = new Set<() => void>()
   // The text each page's drafts refer to.
   private texts = new Map<string, string>()
@@ -160,7 +165,7 @@ export class Book {
           // or after an answer that is still on its way.
           if (stored?.queue?.length) this.handover.came(id)
           if (stored) this.set(id, { drafts: joinDrafts(readDrafts(stored), page.drafts), paused: true })
-          if (page.drafts !== emptyPage.drafts) this.persist('drafts', id, this.get(id).drafts)
+          if (page.drafts !== emptyPage.drafts) this.persistDrafts(id)
           if (conversations && page.conversations === emptyPage.conversations) this.show(id, conversations)
         } catch (error) {
           // The next visit tries again. Until then, nothing is stored over what is there.
@@ -264,7 +269,7 @@ export class Book {
       // It is the last that happened here, so the owner should see it first.
       if (info.threadId || old) continue
       show(info)
-      if (!page.drafts.prompt.text && this.get(id).conversationId === info.conversationId)
+      if (isBlank(page.drafts.prompt) && this.get(id).conversationId === info.conversationId)
         this.prompt(id, { text: info.prompt, passages: info.passages, failed: info.id })
     }
     this.chosen.add(id)
@@ -332,11 +337,13 @@ export class Book {
     }
   }
 
+  private persistDrafts(id: string) {
+    this.persist('drafts', id, { ...this.get(id).drafts, version: draftsVersion })
+  }
   private drafts(id: string, delta: Partial<Drafts>) {
-    const drafts = { ...this.get(id).drafts, ...delta }
-    this.set(id, { drafts })
+    this.set(id, { drafts: { ...this.get(id).drafts, ...delta } })
     // Until the stored drafts are read, this would replace them.
-    if (this.get(id).draftsLoaded) this.persist('drafts', id, drafts)
+    if (this.get(id).draftsLoaded) this.persistDrafts(id)
   }
   /** Tells the drafts of a page about its text, whenever that changed. */
   follow({ id, text }: Document) {
@@ -349,6 +356,38 @@ export class Book {
   }
   prompt(id: string, patch: Partial<PromptDraft>) {
     this.drafts(id, { prompt: { ...this.get(id).drafts.prompt, ...patch } })
+  }
+  /** Notes what is typed. A label that comes back or is pasted brings its part of the note along. */
+  type(id: string, text: string, note: string) {
+    const { passages = [] } = this.get(id).drafts.prompt
+    const known = text.includes('@')
+      ? [...(this.takenOut.get(id) ?? []).map((part) => findAgain(note, part)), ...this.parts(id, note)]
+      : []
+    const missing = new Set(
+      partMentions(text, [...known, ...passages])
+        .map(({ passage }) => passage)
+        .filter((one) => !passages.some((other) => partKey(other) === partKey(one))),
+    )
+    this.prompt(id, missing.size ? { text, passages: [...passages, ...missing] } : { text })
+  }
+  /** The parts of the open chat where they are now, each with the last place that had its label. */
+  parts(id: string, text: string) {
+    const parts = new Map(chatParts(this.get(id)).map((part) => [partKey(part), part]))
+    return [...parts.values()].map((part) => findAgain(text, part))
+  }
+  /** Adds a part to the unsent message of a note with this text, and gives it with its number. */
+  addPart(id: string, part: Quoted, text: string) {
+    const { prompt } = this.get(id).drafts
+    const { passage, passages } = addPart(part, prompt.passages, this.parts(id, text))
+    this.prompt(id, { passages })
+    return passage
+  }
+  /** Takes a part out of the unsent message. The field does the same with its labels. */
+  removePart(id: string, part: Passage) {
+    const { passages } = this.get(id).drafts.prompt
+    const others = (parts: Passage[] = []) => parts.filter((one) => partKey(one) !== partKey(part))
+    this.takenOut.set(id, [...others(this.takenOut.get(id)), part])
+    this.prompt(id, { passages: others(passages) })
   }
   /** Keeps an unsent comment or reply. */
   input(id: string, threadId: string, text: string) {
@@ -374,7 +413,7 @@ export class Book {
   /** Starts a comment on a passage, or moves the unsent one there. Gives its ID. */
   newThread(doc: Document, range: SourceRange, moving?: string) {
     const { comments } = this.get(doc.id).drafts
-    const index = comments.findIndex((t) => (moving ? t.id === moving : sameRange(t, range)))
+    const index = comments.findIndex((t) => (moving ? t.id === moving : samePart(t, range)))
     const id = comments[index]?.id ?? crypto.randomUUID()
     const thread: Thread = {
       ...anchor(doc, range),
@@ -399,6 +438,11 @@ export class Book {
     this.chosen.add(id)
     this.set(id, { conversationId })
     if (before && before !== conversationId) this.setError(id, before, '')
+    // This chat can have the same numbers for something else.
+    const page = this.get(id)
+    const { prompt } = page.drafts
+    const fitting = renumber(prompt, chatParts(page))
+    if (fitting !== prompt) this.drafts(id, { prompt: fitting })
   }
   /** Shows the version of a chat that ends with this question, or its newest one. */
   showVersion(id: string, conversationId: string, end?: string) {
@@ -532,6 +576,7 @@ export class Book {
       queue: queue.toSpliced(place, 0, message),
       place: undefined,
     })
+    this.takenOut.delete(id)
     if (!pending) await this.go(id, conversationId)
     else if (this.get(id).paused) this.set(id, { paused: false })
   }
@@ -540,7 +585,8 @@ export class Book {
     const { prompt } = this.get(id).drafts
     const { text, passages } = prompt
     this.prompt(id, { text: '', passages: undefined, failed: undefined })
-    if (!(await question.answer({ words: inWords(text, passages) }))) this.reuse(id, prompt)
+    if (!(await question.answer({ words: inWords(text, passages, this.props.vault.entries) })))
+      this.reuse(id, prompt)
   }
   /**
    * Sends all messages that wait as one, and after its answer those that came meanwhile.
@@ -581,7 +627,7 @@ export class Book {
     const { pending } = this.get(id)
     const question = asked(this.get(id))
     if (question && pending!.conversationId === message.conversationId) {
-      if (await question.answer({ words: inWords(message.text, message.passages) }))
+      if (await question.answer({ words: inWords(message.text, message.passages, this.props.vault.entries) }))
         this.unqueue(id, message.id)
       return
     }
@@ -613,7 +659,7 @@ export class Book {
     const at = queue.indexOf(message)
     if (at < 0) return
     const other = { ...prompt, id: crypto.randomUUID(), conversationId }
-    const all = prompt.text.trim() ? queue.toSpliced(place ?? at, 0, other) : queue
+    const all = !isBlank(prompt) ? queue.toSpliced(place ?? at, 0, other) : queue
     const rest = all.filter((waits) => waits !== message)
     this.drafts(id, { prompt: draft, queue: rest, place: all.indexOf(message) })
   }
@@ -627,7 +673,7 @@ export class Book {
     const rest = queue.filter((message) => !joined.includes(message.id))
     const message = { ...draft, failed: sent }
     // It can go out again only as another one. The field belongs to the open chat.
-    if (prompt.text || conversationId !== this.get(id).conversationId)
+    if (!isBlank(prompt) || conversationId !== this.get(id).conversationId)
       this.drafts(id, { queue: [{ ...message, id: crypto.randomUUID(), conversationId }, ...rest] })
     else this.drafts(id, { prompt: message, queue: rest, place: 0 })
   }

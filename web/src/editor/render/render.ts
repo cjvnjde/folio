@@ -319,6 +319,10 @@ export function renderBlock(
       remove: () => interact('remove'),
     }),
     connectData: () => connect(signal),
+    toChat:
+      props.comments && props.onFilePassage
+        ? (part) => props.onFilePassage!({ from: 0, to: 0, quote: '', image: true, ...part })
+        : undefined,
     props,
     isOpen,
     expand,

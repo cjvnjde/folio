@@ -2,7 +2,7 @@ import type { ProposedEdit, Thread } from '../api'
 import type { Patch, SourceRange } from '../markdown/passages'
 import type { AssistantProps } from './types'
 import { anchor, matches } from '../markdown/passages'
-import { sameRange } from './context'
+import { samePart } from './parts'
 
 /** The passages an answer may change. Without any it is the whole note. */
 type Limits = SourceRange[] | undefined
@@ -46,7 +46,7 @@ export function resizeBlocks(
   })
   const anchored =
     !thread ||
-    vault.doc?.threads.some((t) => t.id === thread.id && t.status === 'open' && sameRange(t, thread))
+    vault.doc?.threads.some((t) => t.id === thread.id && t.status === 'open' && samePart(t, thread))
   if (!anchored || !editor.current?.applyLayout(base, sizes))
     throw new Error('Could not resize this block. Check the selection and try again.')
 }

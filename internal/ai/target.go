@@ -1,9 +1,7 @@
 package ai
 
 import (
-	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"folio/internal/merge"
 	"folio/internal/offset"
@@ -33,14 +31,6 @@ type part struct {
 	Lines int     `json:"lines,omitzero"`
 }
 
-// A quotedPart is text of a file that the owner selected there.
-type quotedPart struct {
-	ID   string `json:"id"`
-	Path string `json:"path,omitempty"`
-	Page int    `json:"page,omitzero"`
-	Text string `json:"text"`
-}
-
 // inPage are the passages of the page. The others are from files.
 func (q RunRequest) inPage() []Passage {
 	var own []Passage
@@ -52,38 +42,12 @@ func (q RunRequest) inPage() []Passage {
 	return own
 }
 
-// quoteFiles puts what the owner selected in files in the input. Nothing of it can be
-// changed, so it has no place.
-func (w *work) quoteFiles() error {
-	total := 0
-	for _, p := range w.Passages {
-		if p.File == "" {
-			continue
-		}
-		if p.ID < 1 || p.Page < 0 || !vault.ValidID(p.File) || strings.TrimSpace(p.Quote) == "" || !utf8.ValidString(p.Quote) {
-			return errRequest
-		}
-		if total += len(p.Quote); total > wholeScopeBytes {
-			return errPassages
-		}
-		quote := quotedPart{ID: fmt.Sprintf("@selection:%d", p.ID), Page: p.Page, Text: p.Quote}
-		if entry, ok := w.staged.Lookup(p.File); ok {
-			quote.Path = entry.Path
-		}
-		w.in.Quotes = append(w.in.Quotes, quote)
-	}
-	return nil
-}
-
 // selectTarget narrows the work to the selection of the request, if it has
 // one. Several passages are handled by showTarget instead.
 func (w *work) selectTarget(doc vault.Document) error {
 	if own := w.inPage(); len(own) == 1 {
 		// Keep the existing selection window and long-selection tools.
 		p := own[0]
-		if p.ID < 1 {
-			return errRequest
-		}
 		w.Selection = &Selection{From: p.From, To: p.To, Quote: p.Quote}
 	}
 	if w.Selection == nil {
@@ -101,6 +65,7 @@ func (w *work) selectTarget(doc vault.Document) error {
 	w.scope, w.in.Selection = quote, true
 	w.spans = []tools.Span{{From: len(before), To: len(before) + len(quote)}}
 	w.in.Before, w.in.After = offset.Right(before, 512), offset.Left(text[len(before)+len(quote):], 512)
+	w.showWholePage()
 	if w.ThreadID == "" {
 		return nil
 	}
@@ -134,14 +99,17 @@ func (w *work) showTarget() error {
 	return nil
 }
 
+// showWholePage adds the text around what is selected. The model finds a longer one with
+// its tools.
+func (w *work) showWholePage() {
+	if len(w.Text) <= wholeScopeBytes && w.scope != w.Text {
+		w.in.Whole = w.Text
+	}
+}
+
 func (w *work) showPassages(passages []Passage) error {
 	total := 0
-	seen := map[int]bool{}
 	for _, p := range passages {
-		if p.ID < 1 || seen[p.ID] {
-			return errRequest
-		}
-		seen[p.ID] = true
 		quote, ok := quoted(w.Text, p.From, p.To, p.Quote)
 		if !ok {
 			return errSnapshot
@@ -154,11 +122,12 @@ func (w *work) showPassages(passages []Passage) error {
 		if err != nil {
 			return errSnapshot
 		}
-		w.in.Passages = append(w.in.Passages, part{ID: fmt.Sprintf("@selection:%d", p.ID), From: p.From, Text: &quote})
+		w.in.Passages = append(w.in.Passages, part{ID: p.reference(), From: p.From, Text: &quote})
 		w.spans = append(w.spans, tools.Span{From: len(before), To: len(before) + len(quote)})
 	}
 	w.in.Selection = true
 	w.scope = ""
+	w.showWholePage()
 	return nil
 }
 

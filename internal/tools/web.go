@@ -324,7 +324,7 @@ func (a *WebAccess) open(c *Call, in openArgs) (Fields, error) {
 		return nil, problem("invalid_arguments", "Give the whole address, starting with https:// or http://, without a port or a user name.")
 	}
 	page, known := a.shelf.get(in.URL)
-	reading := in.Offset != 0 || in.Page != 0
+	reading := in.Offset != 0 || in.Page != 0 || in.Find != ""
 	if !reading || !known || page.text == "" || len(in.Show) > 0 {
 		var err error
 		if page, err = a.fetch(c.Context, in.URL); err != nil {
@@ -338,8 +338,8 @@ func (a *WebAccess) open(c *Call, in openArgs) (Fields, error) {
 		return out, c.showPDF(nameOf(page.url), page.body, in.Show)
 	case page.starts != nil:
 		return out, paper{page.title, page.text, page.starts}.part(c, in.pdfArgs, in.Offset, out)
-	case in.Page != 0 || len(in.Show) > 0:
-		return nil, problem("invalid_arguments", "This is not a PDF. Read it without page and show.")
+	case in.Page != 0 || in.Find != "" || len(in.Show) > 0:
+		return nil, problem("invalid_arguments", "This is not a PDF. Read it without page, find and show.")
 	case page.body != nil:
 		if page.cut || !c.showPage(nameOf(page.url), page.body) {
 			return nil, problem("unsupported", "This file can't be shown to you. Its format is not supported or it is too large.")

@@ -477,7 +477,7 @@ export const shots = {
       await page.hover('.fr-widget')
       await sleep(400)
       await page.click('[aria-label="Expand PDF"]')
-      await page.wait(`CSS.highlights.get('folio-quoted')?.size`)
+      await page.wait(`document.querySelector('.paper-quote')`)
       await page.click(chatBox)
       await page.type('What does this mean for Saturday?')
       await page.key('Enter')
@@ -613,23 +613,30 @@ export const shots = {
     },
   },
   passages: {
+    size: [1200, 785],
     async take(page) {
-      await open(page, 'Journal/Morning light', { chat: true })
+      await open(page, 'Trips/Lake study', { chat: true, tree: false })
       await page.click(chatBox)
-      await page.type('Connect ')
-      for (const [text, next] of [
-        ['The path to the shore takes fifteen minutes on foot', 'and '],
-        ['the first ridge turn gold', 'in a single sentence.'],
-      ]) {
+      await page.type('Would ')
+      await page.click('[aria-label="Open chat in right panel"]')
+      await sleep(900)
+      const quote = async (text) => {
         await page.select(text)
         await sleep(400)
-        await page.click('[aria-label="Add to chat"]')
+        await page.click('button[aria-label="Add to chat"]:not(.fr-chat)')
         await sleep(600)
-        await page.type(next)
       }
-      const [x0, y, x1] = await page.textBox('@selection:2', '.ai-composer')
-      await page.move((x0 + x1) / 2, y)
-      await sleep(1400)
+      await quote('matte paper')
+      await page.type('suit the colors of ')
+      await page.hover('.fr-picture')
+      await sleep(400)
+      await page.click('.fr-chat')
+      await sleep(600)
+      await page.type('and leave room for ')
+      await quote('a handwritten date')
+      await page.type('below it?')
+      await park(page)
+      await sleep(600)
     },
   },
   prompts: {

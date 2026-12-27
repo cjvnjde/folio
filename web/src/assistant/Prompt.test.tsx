@@ -3,6 +3,8 @@ import { EditorView } from '@codemirror/view'
 import { act, createRef, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { ServerInfo } from '../api'
+import { partMarks } from '../editor/parts/partMarks'
+import type { Quoted } from '../markdown/passages'
 import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
 import { contextFiles, sharedBy } from './context'
@@ -22,12 +24,13 @@ vi.mock('../voice/sound', () => ({
 }))
 
 const input = createRef<HTMLElement>()
+const insertPart = createRef<(part: Quoted) => void>()
 
 /** The prompt of a page. `saved` has the texts of the saved prompts by path. */
 async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] = []) {
   const doc = note('hello world')
   const entries = [doc, file('Plan.md'), file('Trip.md'), ...Object.keys(saved).map((path) => file(path))]
-  const { options, book, vault } = workspace(doc, entries)
+  const { options, book, vault, editor } = workspace(doc, entries)
   options.session.ai.servers = servers
   const read = async (id: string) => ({ ...doc, ...file(id), text: saved[id] })
   const create = vi.fn(async (path: string) => file(path))
@@ -39,7 +42,7 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
     return (
       <Composer
         {...{ book, page, doc, options, input }}
-        insertPassage={createRef()}
+        insertPart={insertPart}
         expanded={false}
         expand={vi.fn()}
         close={vi.fn()}
@@ -51,6 +54,7 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
   return {
     ...shown,
     book,
+    editor,
     submit,
     shared: () => {
       const { text } = book.get(doc.id).drafts.prompt
@@ -78,6 +82,10 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
         if (!handled) view.dispatch(insert())
       }),
     field: () => input.current!.textContent,
+    /** Presses "Chat" for something on the page. */
+    point: (part: Partial<Quoted>) =>
+      act(async () => insertPart.current!({ from: 0, to: 0, quote: '', ...part })),
+    row: () => [...shown.host.querySelectorAll('.ai-prompt .ai-attachment')].map((one) => one.textContent),
     /** The blank that is selected, or null. */
     blank: () => {
       const { doc, selection } = EditorView.findFromDOM(input.current!)!.state
@@ -395,8 +403,8 @@ it('names an uploaded file also after a message came back into the field meanwhi
     book.back(id, { id: 'r', conversationId: book.get(id).conversationId!, text: 'What is it?' }),
   )
   await act(async () => uploaded())
-  expect(draft().text).toBe('What is it? @cat.png ')
-  expect(field()).toContain('What is it? @cat.png')
+  expect(draft().text).toBe('What is it? @image:1 ')
+  expect(field()).toContain('What is it? @image 1')
 })
 
 it('attaches the other files when one fails, and says which one', async () => {
@@ -410,6 +418,85 @@ it('attaches the other files when one fails, and says which one', async () => {
   const files = ['cat.png', 'bad.png', 'dog.png'].map((name) => new File(['x'], name))
   Object.defineProperty(chooser, 'files', { value: files })
   await act(async () => void chooser.dispatchEvent(new Event('change', { bubbles: true })))
-  expect(draft().text).toBe('@cat.png @dog.png ')
+  expect(draft().text).toBe('@image:1 @image:2 ')
+  expect(draft().passages).toMatchObject([{ file: 'cat.png' }, { file: 'dog.png' }])
   expect(options.onError).toHaveBeenCalledExactlyOnceWith('Could not attach bad.png. This file is damaged.')
+})
+
+const hello = { from: 0, to: 5, quote: 'hello' }
+const paper = { file: 'Wind.pdf', page: 2, quote: 'They grow in calm summers' }
+
+it('adds what is pointed at to the row and at the caret, and keeps its preview without a label', async () => {
+  const { point, type, press, draft, row, field, host } = await prompt()
+  await type('Does it fit? ')
+  await point(hello)
+  await type('and ')
+  await point(paper)
+  expect(draft().text).toBe('Does it fit? @quote:1 and @quote:2 ')
+  expect(field()).toContain('@quote 1 and @quote 2')
+  expect(row()).toEqual(['1hello', '2They grow in calm summers'])
+  // A label says where it is meant. Without one it still goes along.
+  await press('Backspace')
+  await press('Backspace')
+  expect(draft().text).toBe('Does it fit? @quote:1 and ')
+  expect(row()).toHaveLength(2)
+  // The same words again have the same number.
+  await point(paper)
+  expect(draft().text).toBe('Does it fit? @quote:1 and @quote:2 ')
+  await act(async () => host.querySelector<HTMLElement>('[aria-label="Remove quote 1"]')!.click())
+  expect(draft().text).toBe('Does it fit? and @quote:2 ')
+  expect(row()).toEqual(['2They grow in calm summers'])
+  await press('z', { ctrlKey: true })
+  expect(draft().text).toBe('Does it fit? @quote:1 and @quote:2 ')
+  expect(row()).toHaveLength(2)
+})
+
+it('takes the last one out of an empty field with Backspace', async () => {
+  const { point, press, draft, row } = await prompt()
+  await point(hello)
+  await point(paper)
+  for (let i = 0; i < 4; i++) await press('Backspace')
+  expect(draft().text).toBe('')
+  expect(row()).toHaveLength(2)
+  await press('Backspace')
+  expect(row()).toEqual(['1hello'])
+})
+
+it('offers what the chat points at behind an "@", before the files', async () => {
+  const { book, options, point, type, press, offered, draft, row } = await prompt()
+  options.vault.entries.push(file('cat.png', { kind: 'asset' }))
+  const said = { id: 'q', author: 'user' as const, at: '', text: 'Why?', passages: [{ id: 1, ...hello }] }
+  act(() => book.set('page', { conversationId: 'c', conversations: [{ id: 'c', messages: [said] }] }))
+  await point({ file: 'cat.png' })
+  await type('is ')
+  await type('@')
+  expect(offered().slice(0, 2)).toEqual(['quote 1', 'image 1'])
+  await type('hel')
+  expect(offered()).toEqual(['quote 1'])
+  await press('Enter')
+  expect(draft().text).toBe('@image:1 is @quote:1 ')
+  expect(row()).toEqual(['1', '1hello'])
+})
+
+it('counts a picture that is chosen by its name as an image', async () => {
+  const { options, type, press, draft } = await prompt()
+  options.vault.entries.push(file('cat.png', { kind: 'asset' }), file('dog.jpg', { kind: 'asset' }))
+  await type('Which one, @cat')
+  await press('Enter')
+  await type('or @dog')
+  await press('Enter')
+  expect(draft().text).toBe('Which one, @image:1 or @image:2 ')
+})
+
+it('shows a part from its label or its preview, and lights it here and on the page', async () => {
+  const { host, editor, point } = await prompt()
+  await point(hello)
+  const [preview, label] = host.querySelectorAll<HTMLElement>('[data-part="quote:1"]')
+  expect(partMarks()).toMatchObject({ note: 'page', parts: [{ id: 1, ...hello }] })
+  await act(async () => void label.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })))
+  expect(partMarks().lit).toBe('quote:1')
+  expect(preview.classList.contains('is-lit')).toBe(true)
+  await act(async () => preview.querySelector('button')!.click())
+  await act(async () => label.click())
+  expect(editor.jump).toHaveBeenCalledTimes(2)
 })

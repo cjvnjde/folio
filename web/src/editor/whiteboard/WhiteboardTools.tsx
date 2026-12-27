@@ -4,6 +4,7 @@ import {
   Diamond,
   Eraser,
   Hand,
+  MessageCircle,
   MousePointer2,
   MoveUpRight,
   Pencil,
@@ -15,15 +16,18 @@ import {
   Undo2,
   type LucideIcon,
 } from 'lucide-react'
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { useKeys } from '../../ui/commands'
 import { keys } from '../../ui/shortcuts'
 import { Choices } from '../diagrams/CanvasTools'
 import { picture, type Choice } from '../diagrams/diagramShapes'
 import { FullTools, ToolGroup } from '../parts/FullTools'
+import { useNote } from '../full/useNote'
 import type { FullView } from '../parts/fullView'
 import { ShelfButton, Tool } from '../parts/ToolButtons'
 import { keyTarget } from './whiteboardKeys'
 import { inks, type Width } from './whiteboardInks'
+import { pickedShapes } from './WhiteboardParts'
 import { restyle, styleOf, type Style } from './whiteboardStyle'
 
 type Mode =
@@ -154,6 +158,21 @@ export function WhiteboardTools({ api, view }: { api: ExcalidrawImperativeAPI; v
     return () => page.removeEventListener('keydown', share, { capture: true })
   }, [page, typing])
 
+  const { comments, onFilePassage } = useNote(view)
+  const { shown: keysOf } = useKeys()
+  function ask() {
+    const part = pickedShapes(api)
+    if (!part || !onFilePassage) return false
+    // They are marked now.
+    api.updateScene({ appState: { selectedElementIds: {} } })
+    onFilePassage({ from: 0, to: 0, ...part, file: view.file.id, image: true })
+    return true
+  }
+  const quote = useEffectEvent(() => comments && ask())
+  useEffect(() => {
+    view.quote = () => quote()
+  }, [view])
+
   const set = (change: Partial<Style>) => restyle(api, change)
   const menu = (name: NonNullable<typeof shelf>, label: string, face: ReactNode) => (
     <ShelfButton
@@ -257,6 +276,15 @@ export function WhiteboardTools({ api, view }: { api: ExcalidrawImperativeAPI; v
             icon={<Redo2 />}
             act={() => press(page, 'z', { ...mod, shiftKey: true })}
           />
+          {comments && onFilePassage && (
+            <Tool
+              name="Add to chat"
+              keys={keysOf('chat')}
+              icon={<MessageCircle />}
+              disabled={!picked}
+              act={ask}
+            />
+          )}
           <Tool name="Delete" icon={<Trash2 />} disabled={!picked} act={() => press(page, 'Delete')} />
         </ToolGroup>
       </FullTools>

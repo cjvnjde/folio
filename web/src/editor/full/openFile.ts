@@ -39,7 +39,12 @@ export async function openFile(note: EditorView, entry: Entry, place?: FilePlace
   // It stays when it can't be saved.
   if (cover && !(await cover.leave())) return
   const kind = fullKind(entry)
-  if (kind === 'canvas') return openCanvas(note, entry.id, props)
+  if (kind === 'canvas') {
+    await openCanvas(note, entry.id, props)
+    const canvas = coverOf(note)
+    if (place && canvas?.file.id === entry.id) canvas.show?.(place)
+    return
+  }
   // Another one can be there by now, or another note.
   if (coverOf(note) || !note.dom.isConnected) return
   const page = coverNote(note, entry.id, basename(entry.path), kind === 'PDF' ? 'is-paper' : 'is-file')

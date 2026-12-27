@@ -282,20 +282,47 @@ export interface Selection {
   quote: string
 }
 /**
- * A passage number is local to one prompt. Offsets count UTF-16 units in
- * the submitted Markdown, so repeated words can be edited independently.
+ * A Passage is a part of the note or of a file that the owner points at. In the prompt
+ * it is @quote:ID, or @image:ID for what is seen rather than read. Each of the two has
+ * numbers of its own, which are the same in the whole chat. It goes along also when the
+ * prompt does not name it. Offsets count UTF-16 units in the submitted Markdown, so
+ * repeated words can be edited independently.
  */
 export interface Passage {
   id: number /* int */
+  /**
+   * Image tells that it is a picture, a detail of a page or a picture, or shapes of a
+   * canvas. Without words it always is one.
+   */
+  image?: boolean
   from: number /* int */
   to: number /* int */
   quote: string
   /**
-   * File is the ID of the file that the words are from, such as a PDF, instead of the
-   * note. They have no offsets then, and maybe a page.
+   * File is the ID of the file that the part is from, such as a PDF, instead of the
+   * note. It has no offsets then, and maybe a page. A picture without a frame is meant
+   * as a whole.
    */
   file?: string
   page?: number /* int */
+  /**
+   * Place tells where in the file the words are if that is no page, such as a cell.
+   */
+  place?: string
+  /**
+   * Frame is a detail of the page or the picture. It has no words.
+   */
+  frame?: Frame
+}
+/**
+ * Frame is an area of a page or a picture as it is shown, in percent of it from the top
+ * left corner.
+ */
+export interface Frame {
+  x: number /* float64 */
+  y: number /* float64 */
+  width: number /* float64 */
+  height: number /* float64 */
 }
 /**
  * OpenFile is a file of a note that the owner looks at, such as a canvas or a PDF.

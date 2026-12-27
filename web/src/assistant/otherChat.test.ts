@@ -255,7 +255,7 @@ it('lets nothing go out after another try whose changes do not fit', async () =>
 it('finds the passage of a message that came back after the note changed above it', async () => {
   const { book, doc, id, failures, vault } = await open()
   book.follow(doc)
-  book.prompt(id, { text: 'Explain @selection:1', passages: [{ id: 1, from: 6, to: 11, quote: 'world' }] })
+  book.prompt(id, { text: 'Explain @quote:1', passages: [{ id: 1, from: 6, to: 11, quote: 'world' }] })
   void book.send(id)
   await vi.waitFor(() => expect(failures).toHaveLength(1))
   vault.doc = { ...doc, text: 'Oh, hello world' }

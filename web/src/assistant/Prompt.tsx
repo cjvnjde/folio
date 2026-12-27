@@ -15,17 +15,18 @@ import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { Maximize2, Minimize2, Plus } from 'lucide-react'
-import type { Entry } from '../api'
+import type { Entry, Passage } from '../api'
 import { confirmBlank, templateEdit } from '../editor/insert/blanks'
 import { fullKind } from '../editor/full/openFile'
 import { useOpenFile } from '../editor/parts/fullView'
 import { errorMessage } from '../lib/errors'
-import type { Quoted, SourceRange } from '../markdown/passages'
+import { isThere, partKey, type Quoted, type SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
 import { forInputMethod } from '../ui/inputMethod'
 import { Send } from '../ui/Send'
 import { useStableCallback } from '../ui/useStableCallback'
 import { uploadEach } from '../vault/attachments'
+import { imagePath } from '../vault/fileTypes'
 import { attachmentFolder, noteName } from '../vault/paths'
 import { promptText } from '../vault/prompts'
 import { pageTitle, splitTitle } from '../vault/titles'
@@ -33,25 +34,15 @@ import { Dictating, MicButton } from '../voice/Dictating'
 import { useDictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
 import { animateHeight } from './animateHeight'
-import { AttachedFiles } from './AttachedFiles'
-import {
-  addPassage,
-  attachments,
-  codeAt,
-  contextFiles,
-  contextLimit,
-  isThere,
-  mentions,
-  passageLabel,
-  passageLimit,
-  passageMentions,
-  serverLimit,
-  startedName,
-} from './context'
-import type { PromptDraft } from './drafts'
+import { Attached } from './Attached'
+import { codeAt } from './codeAt'
+import { attachments, contextFiles, contextLimit, mentions, serverLimit, startedName } from './context'
+import { isBlank, type PromptDraft } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { dictates, modelInUse, unavailable } from './models'
 import { asked, chatPending } from './pageState'
+import { partLabel, partLimit, partMentions } from './parts'
+import { selectedPart } from './partWords'
 import {
   commandChoices,
   effortChoices,
@@ -59,8 +50,9 @@ import {
   fileFinder,
   matching,
   modelChoices,
-  passageChoice,
+  partChoices,
   promptChoices,
+  selectionChoice,
   serverChoices,
   type Choice,
 } from './promptChoices'
@@ -77,8 +69,8 @@ interface Props extends Surface {
   /** The composer around the prompt. Files can be dropped anywhere on it. */
   root: RefObject<HTMLDivElement | null>
   input: RefObject<HTMLElement | null>
-  /** Set to what quotes a passage in the prompt. */
-  insertPassage: RefObject<((range: Quoted) => void) | null>
+  /** Set to what adds a part to the prompt. */
+  insertPart: RefObject<((part: Quoted) => void) | null>
   focused: boolean
   /** Whether the prompt takes the space of the whole chat. */
   writing: boolean
@@ -97,7 +89,7 @@ export function Prompt({
   options,
   root,
   input,
-  insertPassage,
+  insertPart,
   focused,
   writing,
   resize,
@@ -132,7 +124,8 @@ export function Prompt({
   )
   const { ranges, ids, servers } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
   const { entries: files } = attachments(ranges)
-  const quotes = useMemo(() => passageMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
+  const { passages: parts = [] } = prompt
+  const labels = useMemo(() => partMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
   const serverNames = [...new Set(servers.map(({ server }) => server.name))]
   const typed = shown?.source === 'mention'
   const prompts = usePrompts(vault, shown?.kind === 'commands')
@@ -148,13 +141,12 @@ export function Prompt({
   }, [focused, options.selection])
   const selection = options.selection ?? (focused ? last : null)
   // Only the current browser selection needs a temporary highlight while
-  // chat owns focus. Attached passages stay in the prompt independently.
+  // chat owns focus. The parts of the message are marked on their own.
   useHighlight(editor, focused ? selection : null, doc.text)
 
   const disabled =
     unavailable(options) ||
-    (new Set(quotes.map((quote) => quote.passage)).size > passageLimit &&
-      `Include at most ${passageLimit} different selections.`) ||
+    (parts.length > partLimit && `Include at most ${partLimit} quotes and images.`) ||
     (ids.size > contextLimit && `Include at most ${contextLimit} files.`) ||
     (serverNames.length > serverLimit && `Include at most ${serverLimit} MCP servers.`)
   const patch = (values: Partial<PromptDraft>) => book.prompt(id, values)
@@ -171,10 +163,10 @@ export function Prompt({
     if (query !== undefined && !codeAt(syntaxTree(state), to))
       picker.show({ kind: 'files', query, from: to - query.length - 1, to, source: 'mention' })
     else picker.close()
-    if (changed) patch({ text: value })
+    if (changed) book.type(id, value, doc.text)
   }
 
-  // Puts "@" and each name in place of a part of the prompt, as one step to undo.
+  // Puts "@" and each name in place of a stretch of the prompt, as one step to undo.
   function insert(names: string[], from: number, to: number) {
     const { text } = book.get(id).drafts.prompt
     // A file dropped while writing an unfinished code sample still belongs
@@ -196,18 +188,23 @@ export function Prompt({
     picker.close()
   }
 
-  function quote(range: Quoted, replace?: { from: number; to: number }) {
+  /** Adds a part to the message, and gives its label. */
+  const labelOf = (part: Quoted) => partLabel(book.addPart(id, part, doc.text)).slice(1)
+  /** The name of a file in the message. A picture is an image of the chat. */
+  const nameOf = ({ id: file, path }: Entry) =>
+    imagePath.test(path) ? labelOf({ from: 0, to: 0, quote: '', file, image: true }) : path
+
+  function point(selected: Quoted, replace?: { from: number; to: number }) {
     if (locked) return
-    if (!isThere(doc.text, range)) return onError('Select this passage again. The note has changed.')
-    const { passages, passage } = addPassage(prompt.passages, range)
+    const part = selectedPart(selected, doc.path, vault.entries)
+    if (!isThere(doc.text, part)) return onError('Select this again. The note has changed.')
     const { from, to } = replace ?? searching ?? view.current!.state.selection.main
     // Restore the draft before making a single undoable edit in it.
     if (picker.picker) flushSync(finish)
-    patch({ passages })
-    insert([passageLabel(passage.id).slice(1)], from, to)
+    insert([labelOf(part)], from, to)
     view.current?.focus()
   }
-  useImperativeHandle(insertPassage, () => (range) => quote(range))
+  useImperativeHandle(insertPart, () => (part) => point(part))
 
   const insertPrompt = useStableCallback((chosen: Picker, path: string, text: string) => {
     // The list was closed, or something else is typed in it by now.
@@ -258,7 +255,10 @@ export function Prompt({
 
   async function uploadFiles(files: File[], dropped = false) {
     if (locked || !files.length) return
-    if (files.length + ids.size > contextLimit) return onError(`Include at most ${contextLimit} files.`)
+    const pictures = files.filter(({ name }) => imagePath.test(name)).length
+    if (files.length - pictures + ids.size > contextLimit)
+      return onError(`Include at most ${contextLimit} files.`)
+    if (pictures + parts.length > partLimit) return onError(`Include at most ${partLimit} quotes and images.`)
     const { uploadLimit } = session
     const invalid = files.find((file) => file.size > uploadLimit)
     if (invalid)
@@ -268,11 +268,18 @@ export function Prompt({
       : (searching ?? view.current!.state.selection.main)
     finish()
     setUploading(true)
-    let paths: string[] = []
+    const attached: Entry[] = []
     try {
       const folder = attachmentFolder(session.assets, doc.path)
-      const attached = await uploadEach(files, (file) => vault.upload(file, folder), onError)
-      paths = attached.map(({ path }) => path)
+      await uploadEach(
+        files,
+        async (file) => {
+          const entry = await vault.upload(file, folder)
+          attached.push(entry)
+          return entry
+        },
+        onError,
+      )
     } catch (error) {
       onError(errorMessage(error))
     } finally {
@@ -280,7 +287,7 @@ export function Prompt({
       const { text } = book.get(id).drafts.prompt
       // A message can have come back into the field meanwhile. The files follow it then.
       const [start, end] = text === prompt.text ? [from, to] : [text.length, text.length]
-      if (paths.length) insert(paths, start, end)
+      if (attached.length) insert(attached.map(nameOf), start, end)
     }
   }
   const drop = useEffectEvent((files: File[]) => void uploadFiles(files, true))
@@ -290,16 +297,19 @@ export function Prompt({
     [root, locked],
   )
 
-  function removeFile(file: Entry) {
+  /** Takes names out of the text, as one step to undo. */
+  function removeNames(names: { from: number; to: number }[]) {
     if (picker.picker) flushSync(finish)
     const field = view.current!
     field.dispatch({
-      changes: ranges
-        .filter((range) => range.entry.id === file.id)
-        .map(({ from, to }) => ({ from, to: prompt.text[to] === ' ' ? to + 1 : to })),
+      changes: names.map(({ from, to }) => ({ from, to: prompt.text[to] === ' ' ? to + 1 : to })),
       annotations: isolateHistory.of('full'),
     })
     field.focus()
+  }
+  function removePart(part: Passage) {
+    removeNames(labels.filter(({ passage }) => partKey(passage) === partKey(part)))
+    book.removePart(id, part)
   }
 
   const speaking = !!speech
@@ -330,7 +340,8 @@ export function Prompt({
       patch(values)
       finish()
     }
-    const passage = selection && passageChoice(selection, () => quote(selection, shown))
+    const picked = selection && selectedPart(selection, doc.path, vault.entries)
+    const selected = picked && selectionChoice(picked, vault.entries, () => point(picked, shown))
     const room = ids.size < contextLimit
     switch (shown.kind) {
       case 'models':
@@ -339,19 +350,27 @@ export function Prompt({
         return matching(effortChoices(use, set), query)
       case 'files': {
         // The "@" already names something.
-        if (typed && [...ranges, ...quotes, ...servers].some(({ from }) => from === shown.from)) return []
+        if (typed && [...ranges, ...labels, ...servers].some(({ from }) => from === shown.from)) return []
         const found = (room && findFiles?.(query, ids)) || []
         const offered = fileChoices(found, (file) => {
           // Restore the draft before making a single undoable edit in it.
           flushSync(finish)
-          insert([file.path], shown.from, shown.to)
+          insert([nameOf(file)], shown.from, shown.to)
         })
         if (!typed) return offered
         const named = serverChoices(index.servers.values(), query, ({ name }) => {
           insert([name], shown.from, shown.to)
         })
-        const quoted = passage && 'selection'.startsWith(query.toLowerCase()) ? [passage] : []
-        return [...quoted, ...named, ...offered]
+        const known = [
+          ...parts,
+          ...book.parts(id, doc.text).filter((one) => !parts.some((part) => partKey(part) === partKey(one))),
+        ]
+        return [
+          ...(selected && 'selection'.startsWith(query.toLowerCase()) ? [selected] : []),
+          ...partChoices(known, query, vault.entries, (part) => point(part, shown)),
+          ...named,
+          ...offered,
+        ]
       }
       case 'commands': {
         const commands = commandChoices(
@@ -371,7 +390,7 @@ export function Prompt({
           },
         )
         return [
-          ...matching(passage ? [passage, ...commands] : commands, query, true),
+          ...matching(selected ? [selected, ...commands] : commands, query, true),
           ...promptChoices(prompts, query, {
             insert: (prompt) => void addPrompt(shown, prompt),
             create: () => void startPrompts(),
@@ -423,6 +442,9 @@ export function Prompt({
       if (visible) finish()
       else if (writing) resize(false)
       else close()
+    } else if (event.key === 'Backspace' && !prompt.text && !searching && !event.repeat && parts.length) {
+      handled()
+      removePart(parts.at(-1)!)
     } else if (!visible) return
     else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       handled()
@@ -453,13 +475,22 @@ export function Prompt({
       />
       {(focused || chatHost || page.paused) && <Queue {...{ book, page, doc, options, input }} />}
       <PromptPicker state={picker} choices={items} model={use.model} />
-      {files.length > 0 && <AttachedFiles files={files} vault={vault} locked={locked} remove={removeFile} />}
+      {parts.length + files.length > 0 && (
+        <Attached
+          {...{ parts, files, vault }}
+          remove={{
+            part: removePart,
+            file: (file) => removeNames(ranges.filter(({ entry }) => entry.id === file.id)),
+            disabled: locked,
+          }}
+        />
+      )}
       {uploading && (
         <div className="ai-hint" role="status">
           Adding files…
         </div>
       )}
-      {disabled && prompt.text && (
+      {disabled && !isBlank(prompt) && (
         <div className="ai-hint" role="status">
           {disabled}
         </div>
@@ -483,7 +514,7 @@ export function Prompt({
           view={view}
           text={prompt.text}
           mentions={ranges}
-          passages={quotes}
+          labels={labels}
           servers={servers}
           query={searching?.query}
           hint={searching ? `${searchLabels[searching.kind]}…` : undefined}

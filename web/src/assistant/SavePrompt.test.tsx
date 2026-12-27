@@ -43,14 +43,14 @@ const asked = (text: string, more: Partial<ChatMessage> = {}): ChatMessage => ({
 it('saves a sent message under a name and can undo it', async () => {
   const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
   const { open, name, save, create, trash, onMenu, options } = await chat([
-    asked('explain @selection:1 to a child', { passages }),
+    asked('explain @quote:1 to a child', { passages }),
   ])
   await open()
   expect(onMenu).toHaveBeenLastCalledWith(true)
   expect(name().value).toBe('Explain to a child')
   type(name(), 'Simple/words ')
   await save()
-  expect(create).toHaveBeenCalledWith('Prompts/Simple words.md', 'note', 'explain {{Selection}} to a child')
+  expect(create).toHaveBeenCalledWith('Prompts/Simple words.md', 'note', 'explain {{Quote}} to a child')
   expect(onMenu).toHaveBeenLastCalledWith(false)
   const [said, undo] = vi.mocked(notify).mock.lastCall!
   expect(said).toBe('Saved as “Simple words”. Type / in the chat to use it.')

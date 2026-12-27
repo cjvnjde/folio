@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { openSearchPanel } from '@codemirror/search'
 import { EditorSelection, type EditorState } from '@codemirror/state'
@@ -11,6 +11,7 @@ import { useContent } from '../../sync/useContent'
 import { useKeys } from '../../ui/commands'
 import { keys } from '../../ui/shortcuts'
 import { basename } from '../../vault/paths'
+import { cellAt, placeOfCell, type Cell, type MarkedCell } from '../files/cellParts'
 import { FileText, type OpenText } from '../files/FileText'
 import { OpenTable } from '../files/OpenTable'
 import type { TableFile } from '../files/tableFile'
@@ -19,7 +20,9 @@ import { htmlPreview } from '../media/htmlPreview'
 import type { FilePlace, FullView } from '../parts/fullView'
 import { tooLarge } from '../parts/blockTools'
 import { FullTools, ToolGroup } from '../parts/FullTools'
+import { partMarking } from '../parts/markedParts'
 import { Opening } from '../parts/Opening'
+import { usePartMarks } from '../parts/partMarks'
 import { render } from '../parts/reactWidget'
 import { Tool } from '../parts/ToolButtons'
 import { fullKind, type Shown } from './openFile'
@@ -49,8 +52,9 @@ const History = ({ canUndo, canRedo, back, forward }: Steps) => (
 
 const never = () => () => {}
 
-function TableView({ page, entry }: Props) {
-  const { assetURL, editAsset, onError } = useNote(page)
+function TableView({ page, entry, place }: Props & { place?: FilePlace }) {
+  const { assetURL, editAsset, onError, onFilePassage, comments } = useNote(page)
+  const { shown: keysOf } = useKeys()
   const [table, setTable] = useState<TableFile>()
   const follow = table?.subscribe ?? never
   const canUndo = useSyncExternalStore(follow, () => !!table?.canUndo)
@@ -59,7 +63,33 @@ function TableView({ page, entry }: Props) {
     setTable(table)
     page.edit = (change) => table.replace(change)
     page.close = () => table.finish()
+    page.show = ({ place }) => setShown(cellAt(place, table.table.rows[0].cells))
+    if (place) page.show(place)
   }
+  const { id } = entry
+  const { parts } = usePartMarks()
+  const [shown, setShown] = useState<Cell>()
+  const [cell, setCell] = useState<Cell>()
+  const rows = useSyncExternalStore(follow, () => table?.table.rows)
+  const names = rows?.[0].cells
+  const marked = useMemo(
+    () =>
+      parts.flatMap((part): MarkedCell[] => {
+        const cell = names && part.file === id ? cellAt(part.place, names) : undefined
+        return cell ? [{ ...cell, part }] : []
+      }),
+    [parts, id, names],
+  )
+  const words = cell && rows?.[cell.row]?.cells[cell.column - 1]?.trim()
+  function ask() {
+    if (!words || !onFilePassage) return false
+    onFilePassage({ from: 0, to: 0, quote: words, file: id, place: placeOfCell(cell, names!) })
+    return true
+  }
+  const quote = useEffectEvent(() => comments && ask())
+  useEffect(() => {
+    page.quote = () => quote()
+  }, [page])
   return (
     <>
       <FullTools label="Table tools" page={page}>
@@ -70,6 +100,15 @@ function TableView({ page, entry }: Props) {
             back={() => table?.undo()}
             forward={() => table?.redo()}
           />
+          {comments && onFilePassage && (
+            <Tool
+              name="Add to chat"
+              keys={keysOf('chat')}
+              icon={<MessageCircle />}
+              disabled={!words}
+              act={ask}
+            />
+          )}
         </ToolGroup>
       </FullTools>
       <div className="full-file">
@@ -79,10 +118,12 @@ function TableView({ page, entry }: Props) {
           editAsset={editAsset}
           onError={onError}
           onOpen={open}
+          marked={marked}
+          shown={shown}
           onCell={(row, column) => {
-            const name = table?.table.rows[0].cells[column - 1]
-            const at = row ? `row ${row}` : 'the names of the columns'
-            page.look({ selected: column ? `${at}, column ${name || column}` : undefined })
+            const cell = column ? { row, column } : undefined
+            setCell(cell)
+            page.look({ selected: cell && placeOfCell(cell, table?.table.rows[0].cells ?? []) })
           }}
         />
       </div>
@@ -90,11 +131,22 @@ function TableView({ page, entry }: Props) {
   )
 }
 
+/** Where words of a text are now. The same words can be on several lines. */
+function findIn({ doc }: EditorState, words?: string, place?: string) {
+  if (!words) return
+  const line = Number(place?.match(/^line (\d+)$/)?.[1])
+  const text = doc.toString()
+  const start = line <= doc.lines ? doc.line(line).from : 0
+  const next = text.indexOf(words, start)
+  const at = next < 0 || (start && doc.lineAt(next).number !== line) ? text.indexOf(words) : next
+  return at < 0 ? undefined : { from: at, to: at + words.length }
+}
+
 /** Selects words of a text, if they are still there. */
-function showWords(view: EditorView, words = '') {
-  const at = words ? view.state.doc.toString().indexOf(words) : -1
-  if (at < 0) return
-  const selection = EditorSelection.single(at, at + words.length)
+function showWords(view: EditorView, { words, place }: FilePlace) {
+  const at = findIn(view.state, words, place)
+  if (!at) return
+  const selection = EditorSelection.single(at.from, at.to)
   view.dispatch({ selection, effects: EditorView.scrollIntoView(selection.main, { y: 'center' }) })
 }
 
@@ -123,20 +175,35 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
     changed(text.view)
     page.edit = async (change) => text.change(change)
     page.find = () => void find(text.view)
-    page.show = ({ words }) => showWords(text.view, words)
+    page.show = (place) => showWords(text.view, place)
     page.focus = () => text.view.focus()
     page.close = (gone) => telling(text.close(gone), onError)
     page.focus()
     if (place) page.show(place)
   }
-  const ask = (quote: string) => onFilePassage!({ from: 0, to: 0, quote, file: entry.id })
+  function ask(picked: { quote: string; place: string }) {
+    const { state } = text!.view
+    // It is marked now.
+    text!.view.dispatch({ selection: { anchor: state.selection.main.to } })
+    onFilePassage!({ from: 0, to: 0, ...picked, file: entry.id })
+  }
   const asks = comments && onFilePassage ? ask : undefined
   const read = () => {
     const { state } = text!.view
     const { from, to } = state.selection.main
-    return state.sliceDoc(from, to).trim() || undefined
+    const words = state.sliceDoc(from, to)
+    const quote = words.trim()
+    const start = from + words.length - words.trimStart().length
+    return quote ? { quote, place: `line ${state.doc.lineAt(start).number}` } : undefined
   }
   const picked = usePicked(page, area, read, asks)
+  const { id } = entry
+  const [marks] = useState(() =>
+    partMarking({
+      has: ({ file, quote }) => file === id && !!quote,
+      find: (state, { quote, place }) => findIn(state, quote, place),
+    }),
+  )
   return (
     <>
       <FullTools
@@ -169,6 +236,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
           onError={onError}
           onOpen={open}
           onChange={changed}
+          marks={marks}
           finder={{ open: find, panel: searchElsewhere(setSearched) }}
         />
       </div>
@@ -233,7 +301,7 @@ function FileView({ page, entry: opened, place, shown }: Props & { place?: FileP
     case 'PDF':
       return <PdfView {...props} place={place} />
     case 'table':
-      return <TableView {...props} />
+      return <TableView {...props} place={place} />
     case 'file':
       return <TextView {...props} place={place} />
     case 'page':

@@ -247,7 +247,7 @@ const scenes = {
       await page.hover('.fr-widget')
       await sleep(400)
       await page.click('[aria-label="Expand PDF"]')
-      await page.wait(`CSS.highlights.get('folio-quoted')?.size`)
+      await page.wait(`document.querySelector('.paper-quote')`)
       await page.click(chatBox)
       await sleep(500)
       await page.click('[aria-label="Open chat in right panel"]')

@@ -107,8 +107,8 @@ var readAsset = Define(Tool{
 		}
 		return out, file.part(c, in.pdfArgs, int(in.Offset), out)
 	}
-	if in.Page != 0 || len(in.Show) > 0 {
-		return nil, problem("invalid_arguments", "This is not a PDF. Read it without page and show.")
+	if in.Page != 0 || in.Find != "" || len(in.Show) > 0 {
+		return nil, problem("invalid_arguments", "This is not a PDF. Read it without page, find and show.")
 	}
 	shown := false
 	if in.Offset == 0 {

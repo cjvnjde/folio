@@ -1,19 +1,22 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { MessageCircle } from 'lucide-react'
-import type { ChatMessage } from '../api'
-import type { Quoted } from '../markdown/passages'
+import type { ChatMessage, Passage } from '../api'
+import { lightPart, markParts, partMarks, watchParts } from '../editor/parts/partMarks'
+import { findAgain, partKey, type Quoted } from '../markdown/passages'
 import { forInputMethod } from '../ui/inputMethod'
 import { animateHeight } from './animateHeight'
 import { ChatHeader } from './ChatHeader'
 import { NotEdited } from './Edits'
+import { zoom } from '../editor/media/lightbox'
 import { Failure } from './Failure'
-import { showPassage } from './context'
+import { isBlank } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { unavailable } from './models'
 import { isNew } from './ownChat'
 import { chatEnd, chatPending, conversation, failure, isUnknown, isUnread, occupied } from './pageState'
+import { joinParts, light, partAt, showPart } from './parts'
 import { Prompt } from './Prompt'
 import { OwnChatHeader } from './OwnChatHeader'
 import { staysOpen } from './staysOpen'
@@ -25,8 +28,8 @@ import { shownChat } from './versions'
 
 interface Props extends Surface {
   input: RefObject<HTMLElement | null>
-  /** Set to what quotes a passage in the prompt. */
-  insertPassage: RefObject<((range: Quoted) => void) | null>
+  /** Set to what adds a part to the prompt. */
+  insertPart: RefObject<((part: Quoted) => void) | null>
   /** Whether the floating chat shows its conversation. */
   expanded: boolean
   expand: (value: boolean) => void
@@ -60,7 +63,8 @@ export function Composer(props: Props) {
   const version = useMemo(() => chat && shownChat(chat, { question, after }), [chat, question, after])
   const failed = page.conversationId ? failure(page) : undefined
   const missed = page.conversationId ? page.missed[page.conversationId] : undefined
-  const hasDraft = !!page.drafts.prompt.text
+  const { passages: unsent } = page.drafts.prompt
+  const hasDraft = !isBlank(page.drafts.prompt)
   const error = page.errors[page.conversationId ?? '']
   const unread = isUnread(page)
   // An answer to read, or a question of the assistant.
@@ -86,6 +90,26 @@ export function Composer(props: Props) {
   const shown = open ? (docked ? 'side:' : 'inline:') + (page.conversationId ?? id) : null
   useFollowLog(log, shown, pending, version, options.tasks.list)
   const keepPlace = useVersionPlace(log, version)
+  const items: ChatMessage[] = [...(version?.messages ?? []), ...(pending ? [pending.user] : [])]
+
+  // The page shows what the unsent message points at. Once someone has seen the chat, it also shows
+  // that of the last message, and a part that was pressed.
+  const [seen, setSeen] = useState(open)
+  if (open && !seen) setSeen(true)
+  const [pressed, press] = useState<Passage>()
+  const last = seen ? items.findLast(({ author }) => author === 'user')?.passages : undefined
+  const sent = useMemo(() => joinParts(last, pressed && [pressed]), [last, pressed])
+  useLayoutEffect(() => {
+    const keys = new Set(unsent?.map(partKey))
+    markParts(id, [
+      ...(sent ?? [])
+        .filter((part) => !keys.has(partKey(part)))
+        .map((part) => ({ ...findAgain(doc.text, part), sent: true })),
+      ...(unsent ?? []),
+    ])
+  }, [id, doc.text, sent, unsent])
+  useLayoutEffect(() => () => markParts(id, []), [id])
+  useEffect(() => watchParts(() => root.current && light(root.current, partMarks().lit)), [])
 
   const internal = (target: EventTarget | null) =>
     target instanceof Element && (root.current?.contains(target) || staysOpen(target))
@@ -182,10 +206,20 @@ export function Composer(props: Props) {
           reference.show(file)
           return
         }
-        const id = Number((event.target as Element).closest<HTMLElement>('.ai-passage')?.dataset.passage)
-        const passage = page.drafts.prompt.passages?.find((p) => p.id === id)
-        if (passage) showPassage(options.editor.current, passage, options.onError)
+        const part = !(event.target as Element).closest('.ai-attached-remove') && partAt(event.target)
+        if (!part) return
+        press(part)
+        showPart(options.editor.current, part, options.onError, () => {
+          const image = root.current!.querySelector<HTMLImageElement>(`[data-part='${partKey(part)}'] img`)
+          if (image) zoom(image)
+          return !!image
+        })
       }}
+      onPointerOver={({ pointerType, target }) => {
+        const part = partAt(target)
+        if (pointerType !== 'touch') lightPart(part && partKey(part))
+      }}
+      onPointerLeave={() => lightPart()}
       onFocus={enter}
       // Not on pointerdown: Safari drops a tap that changes the page before it
       // ends, and only a second one would bring up the keyboard.
@@ -238,7 +272,7 @@ export function Composer(props: Props) {
           )}
           <Messages
             chat
-            items={[...(version?.messages ?? []), ...(pending ? [pending.user] : [])]}
+            items={items}
             sent={pending?.user}
             latest={!pending}
             {...{ doc, options, folds, actions }}
@@ -247,6 +281,7 @@ export function Composer(props: Props) {
             <Activity
               chat
               {...{ pending, folds, doc, options }}
+              parts={items.flatMap(({ passages = [] }) => passages)}
               answered={() => focusWithoutKeyboard(input.current)}
             />
           )}

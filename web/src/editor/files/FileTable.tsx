@@ -33,9 +33,13 @@ import {
   type Row,
   type Table,
 } from './csv'
+import type { Cell, MarkedCell } from './cellParts'
 import type { TableFile } from './tableFile'
 import { forInputMethod } from '../../ui/inputMethod'
+import { partKey } from '../../markdown/passages'
 import { onLeave } from '../parts/leaving'
+import { usePartMarks } from '../parts/partMarks'
+import '../parts/partMarks.css'
 import { historyCommand } from '../tables/tableGrid'
 import { tableMenu } from '../tables/tableMenu'
 import type { Axis } from '../tables/tableModel'
@@ -120,16 +124,37 @@ function Field({
   )
 }
 
+const none: MarkedCell[] = []
+/** Marks a cell that the chat points at, with its number. */
+function CellPart({ marked, row, column }: Cell & { marked: MarkedCell[] }) {
+  const { lit } = usePartMarks()
+  const part = marked.findLast((cell) => cell.row === row && cell.column === column)?.part
+  if (!part) return null
+  const key = partKey(part)
+  const names = ['part-box is-words is-cell', part.sent && 'is-sent', lit === key && 'is-lit']
+  return (
+    <span className={names.filter(Boolean).join(' ')} data-part={key}>
+      <span className="part-number">{part.id}</span>
+    </span>
+  )
+}
+
 /** A table in a file, such as CSV. Its first row has the names of the columns. */
 export function FileTable({
   file,
   name,
   onCell,
+  marked = none,
+  shown,
 }: {
   file: TableFile
   name: string
   /** Gets the row and column from 1 of the cell that has the focus. The names are in row 0. */
   onCell?: (row: number, column: number) => void
+  /** The cells that the chat points at. */
+  marked?: MarkedCell[]
+  /** The cell to go to. */
+  shown?: Cell
 }) {
   const table = useSyncExternalStore(file.subscribe, file.current)
   const { editable } = file
@@ -164,6 +189,10 @@ export function FileTable({
     onLeave(() => void file.finish(), left.signal)
     return () => left.abort()
   }, [file])
+
+  useEffect(() => {
+    if (shown) focus(shown.row - 1, shown.column)
+  }, [shown, focus])
 
   const closeMenu = useRef<() => void>(undefined)
   useEffect(() => () => closeMenu.current?.(), [])
@@ -259,7 +288,12 @@ export function FileTable({
         editorOptions: { closeOnExternalRowChange: false },
         cellClass: 'file-table-cell',
         headerCellClass: typed ? 'is-named' : undefined,
-        renderCell: ({ row }) => row.cells[index],
+        renderCell: ({ row, rowIdx }) => (
+          <>
+            {row.cells[index]}
+            <CellPart marked={marked} row={rowIdx + 1} column={index + 1} />
+          </>
+        ),
         renderEditCell: ({ row, rowIdx, onRowChange, onClose }: RenderEditCellContentProps<Row>) => (
           <Field
             file={file}
@@ -329,13 +363,14 @@ export function FileTable({
               >
                 {names[index]}
               </span>
+              <CellPart marked={marked} row={0} column={index + 1} />
               {editable && options('column', index, `Options of ${label}`, <ChevronDown size={14} />)}
             </>
           ),
       }
     })
     return [first, ...others]
-  }, [count, editable, file, focus, names, naming, openMenu, width])
+  }, [count, editable, file, focus, marked, names, naming, openMenu, width])
 
   // Opens a cell, and adds a row for one after the last.
   function edit(rowIdx: number, idx: number) {

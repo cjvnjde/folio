@@ -118,9 +118,7 @@ func (w *work) loadAsset(name string, data []byte, excerpt int) error {
 	}
 	switch mime {
 	case "image/png", "image/jpeg", "image/gif", "image/webp":
-		w.media = append(w.media, imagePart(mime, data))
-		w.in.Images = append(w.in.Images, name)
-		w.mediaBytes += len(data)
+		w.addPicture(name, mime, data)
 	case "application/pdf":
 		// The reader has a time limit of its own.
 		text, err := tools.TextOfPDF(context.Background(), w.pdfs, data)

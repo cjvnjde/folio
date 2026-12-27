@@ -63,7 +63,7 @@ func shorten(text string, size int) string {
 func (w *work) transcript() ([]message, error) {
 	in := w.in
 	in.Memory, in.Projects = nil, nil
-	in.Theme, in.Before, in.After, in.Canvases, in.Images, in.Servers, in.Omissions = "", "", "", nil, nil, nil, nil
+	in.Theme, in.Before, in.After, in.Whole, in.Canvases, in.Images, in.Servers, in.Omissions = "", "", "", "", nil, nil, nil, nil
 	if !in.Selection || in.Editable != nil && in.Editable.Text == nil {
 		in.Editable = nil
 	}

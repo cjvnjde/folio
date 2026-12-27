@@ -2,7 +2,14 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from '@codemirror/commands'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { search, searchKeymap } from '@codemirror/search'
-import { Compartment, EditorState, Prec, Transaction, type Annotation } from '@codemirror/state'
+import {
+  Compartment,
+  EditorState,
+  Prec,
+  Transaction,
+  type Annotation,
+  type Extension,
+} from '@codemirror/state'
 import { drawSelection, EditorView, lineNumbers, type Command, type PanelConstructor } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import type { Entry } from '../../api'
@@ -37,6 +44,8 @@ interface Props {
   onChange?: (view: EditorView) => void
   /** A search that is not in the editor itself, but around it. */
   finder?: { open: Command; panel: PanelConstructor }
+  /** What marks something in it. */
+  marks?: Extension
 }
 
 const theme = new Compartment()
@@ -64,6 +73,7 @@ export function FileText({
   onOpen,
   onChange,
   finder,
+  marks = [],
 }: Props) {
   const { id, path } = entry
   const name = basename(path)
@@ -94,6 +104,7 @@ export function FileText({
           syntaxHighlighting(classHighlighter),
           search({ top: true, literal: true, createPanel: finder?.panel ?? findPanel('Find in file') }),
           finder ? commandKeys({ find: finder.open }) : [],
+          marks,
           findCommands,
           lineCommands,
           baseKeys([indentWithTab], searchKeymap, defaultKeymap, historyKeymap),

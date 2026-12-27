@@ -1,3 +1,4 @@
+import type { Passage } from '../api'
 import { colored, coloredBlock } from '../editor/files/codeText'
 import { htmlPreview, iframePreview } from '../editor/media/htmlPreview'
 import { blockTools, copyButton, showTools } from '../editor/parts/blockTools'
@@ -9,11 +10,16 @@ import { renderView } from '../editor/views/drawView'
 import { OtherNotes } from '../editor/views/views'
 import { answerHTML, making } from './answerMarkdown'
 import { growTo } from './growTo'
+import { labelParts } from './parts'
 import { labelSource } from './sources'
 import '../editor/render/render.css'
 
 /** What an answer shows of the app around it, and what it can do there. */
-export type Around = Context['props'] & { onError: (message: string) => void }
+export type Around = Context['props'] & {
+  onError: (message: string) => void
+  /** What the messages of the chat so far point at. */
+  parts?: () => Passage[]
+}
 
 /** Something in the text that is drawn on its own, such as a formula or a chart. */
 interface Part extends Omit<Slot, 'draw'> {
@@ -244,6 +250,7 @@ export class DrawnAnswer {
   }
 
   private finish(content: HTMLElement) {
+    labelParts(content, this.around.parts?.() ?? [])
     for (const tag of content.querySelectorAll<HTMLElement>('button.folio-tag'))
       this.keep(tag, `tag ${tag.textContent}`)
     for (const link of content.querySelectorAll<HTMLAnchorElement>('a[href]')) {

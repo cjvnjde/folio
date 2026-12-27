@@ -38,6 +38,7 @@ In Live Preview, click beside a picture to write before or after it. Next to a p
 - **Zoom:** double-click a picture.
 - **Resize:** drag the mark at its bottom right corner, or the line that shows near a side. Double-click either to go back. On a phone, tap the picture first. The right-click menu has **Full width** and **Reset size**.
 - **Move:** drag the picture to another place in the text, also into a callout, a list or a collapsible block. A pale copy shows where it lands, and the rest moves aside. <kbd>Escape</kbd> cancels. [Other blocks](formatting.md#move-blocks) move once you select them.
+- **Ask about it:** rest the mouse on it and choose **Add to chat**, or [frame a part of it](../ai/chat.md#point-to-something).
 - **More:** right-click it to copy, comment, edit or delete.
 
 To give several pictures the same width, drag slowly: the edge holds for a moment at 25, 33, 50, 66, 75 and 100 % of the text width, and at the widths of other pictures and views in the note. Lines show the next of these widths while the edge comes closer. Drag on to let go. Every size in between is possible.
@@ -98,7 +99,7 @@ It stays a link, so it needs a connection, and the other site can see that you o
 A PDF shows its pages in the note. An attached one starts as a link: put the caret in it and choose **Show preview**, or write `![Manual](assets/manual.pdf)`.
 
 - **Read:** scroll in it. Rest the mouse on it, or tap it, for the number of the page and buttons to turn it.
-- **Work with it:** double-click it, or choose **Expand PDF**, to [search it, take quotes from it and ask the assistant about it](../ai/files.md).
+- **Work with it:** double-click it, or choose **Expand PDF**, to [search it, highlight in it and ask the assistant about it](../ai/files.md).
 - **Resize:** its width and its height change separately.
 
 Audio gets a player. You can also [turn it into text](voice-notes.md#use-your-own-audio-files), or [dictate](voice-notes.md). [CSV, text and code files](text-files.md) have a page of their own.

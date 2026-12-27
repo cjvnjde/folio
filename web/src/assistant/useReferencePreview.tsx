@@ -1,11 +1,16 @@
 import { useEffect, useEffectEvent, useState, type DOMAttributes, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import type { Passage } from '../api'
 import { excerpt } from '../markdown/plain'
 import type { Vault } from '../sync/types'
 import { whileResting } from '../ui/rest'
+import { PartCard } from './PartCard'
+import { partAt } from './parts'
 
 interface Preview {
   text: string
+  /** Shows this part, and not a text. */
+  part?: Passage
   left: number
   top: number
   above: boolean
@@ -14,10 +19,11 @@ interface Preview {
 }
 
 /**
- * Shows what a file or passage in the chat refers to while the mouse rests on it or it is
- * focused. Its element carries the text to show in `data-preview`.
+ * Shows what a file or a part in the chat refers to while the mouse rests on it or it is
+ * focused. Other elements than those of a part carry the text to show in `data-preview`.
  */
-export function useReferencePreview(root: RefObject<HTMLElement | null>, { entries, read }: Vault) {
+export function useReferencePreview(root: RefObject<HTMLElement | null>, vault: Vault) {
+  const { entries, read } = vault
   const [preview, setPreview] = useState<Preview | null>(null)
   const hide = () => setPreview(null)
 
@@ -25,23 +31,25 @@ export function useReferencePreview(root: RefObject<HTMLElement | null>, { entri
     const token =
       target instanceof Element &&
       target.closest<HTMLElement>(
-        '.ai-passage, .ai-mention, .ai-server, :is(.ai-markdown, .ai-did) a[data-preview]:not(.source-label)',
+        '[data-part], .ai-mention, .ai-server, :is(.ai-markdown, .ai-did) a[data-preview]:not(.source-label)',
       )
-    if (!token || !token.dataset.preview) return
+    const part = partAt(target)
+    if (!token || !(part || token.dataset.preview)) return
     const pinned = token.matches('button.ai-mention:focus')
     if (preview?.pinned && !pinned) return
     const box = token.getBoundingClientRect()
     const above = pinned ? box.top > innerHeight - box.bottom : box.top > 180
     const margin = Math.min(165, innerWidth * 0.45) + 6
     const next: Preview = {
-      text: token.dataset.preview,
+      text: token.dataset.preview ?? '',
+      part,
       pinned,
       left: Math.max(margin, Math.min(innerWidth - margin, box.left + box.width / 2)),
       top: above ? box.top - 7 : box.bottom + 7,
       above,
     }
     setPreview(next)
-    if (token.classList.contains('ai-passage')) return
+    if (part) return
     const note = entries.find((e) => !e.deleted && e.kind === 'note' && e.path === next.text)
     if (!note) return
     void read(note.id).then(
@@ -76,7 +84,7 @@ export function useReferencePreview(root: RefObject<HTMLElement | null>, { entri
     preview &&
     createPortal(
       <div
-        className="ai-passage-preview"
+        className="ai-reference-preview"
         data-pinned={preview.pinned || undefined}
         onMouseDown={(event) => event.preventDefault()}
         role="tooltip"
@@ -86,7 +94,7 @@ export function useReferencePreview(root: RefObject<HTMLElement | null>, { entri
           transform: preview.above ? 'translate(-50%,-100%)' : 'translateX(-50%)',
         }}
       >
-        {preview.text}
+        {preview.part ? <PartCard part={preview.part} vault={vault} /> : preview.text}
       </div>,
       document.body,
     )

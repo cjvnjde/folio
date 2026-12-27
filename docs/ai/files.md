@@ -13,7 +13,7 @@ Rest the mouse on the file in the note, or tap it, and choose **Expand PDF**. Fo
 
 | File | What you can do in it |
 | --- | --- |
-| PDF | Read, zoom, search, and take quotes into the note |
+| PDF | Read, zoom, search, and highlight |
 | [CSV table](../write/text-files.md#tables) | Change cells, rows and columns |
 | [Canvas](../write/canvases.md) | Draw |
 | [Text or code](../write/text-files.md#text-and-code) | Write and search |
@@ -29,9 +29,22 @@ Write as if the assistant looked over your shoulder:
 - “What is weak in this method?”
 - “Does this fit what I wrote in the note?”
 
-To point to certain words, select them and choose **Chat**, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd>. A reference such as `@selection:1` appears in your message. Click it to see the words in the file again.
-
 Behind what the assistant took from a PDF is [a label](research.md#check-the-sources). Click it, and the PDF goes to the page and marks the words.
+
+## Point to something in it
+
+A [label and a preview](chat.md#point-to-something) appear in your message, and the place in the file gets the same number.
+
+| In | Do this |
+| --- | --- |
+| A PDF or a text file | Select words and choose **Chat** |
+| A PDF, for a figure, a formula or a scan | Choose **Frame an area** at the top, and drag a frame around it |
+| A CSV table | Click a cell and choose **Add to chat** at the top |
+| A canvas | Select shapes and choose **Add to chat** at the top |
+
+Then ask: “What could be the reason for this?” The assistant gets the text of the whole file with it, up to about 25 pages, and searches in longer ones. With a frame, it sees the detail and the whole page.
+
+What you have not sent yet is blue on the page. The places of your last message only have a thin line.
 
 ## Let AI change it
 
@@ -45,16 +58,18 @@ The change shows right away, and <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> takes it back.
 
 The note behind the file changes only when you say so: “Write the main points of this paper into the note.”
 
-## Take quotes from a PDF
+## Highlight in a PDF
 
-Select words in the PDF and choose **Add to note**. They go into the note as a quote, with a link to the page:
+Select words in the PDF and choose **Highlight**. They turn yellow, and go into the note as a quote with a link to the page:
 
 ```markdown
 > Practice tests slow down forgetting.
 > [Smith 2021, page 4](assets/Smith%202021.pdf#page=4)
 ```
 
-The words are marked in the PDF as long as the quote is in the note. So your highlights are ordinary text: write your thoughts below them, search for them, or ask the assistant to sum them up. Click the link to go back to the page. The PDF itself never changes.
+The words stay yellow as long as the quote is in the note. So your highlights are ordinary text: write your thoughts below them, search for them, or ask the assistant to sum them up. Click the link to go back to the page. The PDF itself never changes.
+
+Click yellow words to choose **Show in note** or **Chat**, or to remove the quote again. If you wrote something into the quote, change it in the note instead.
 
 > [!NOTE]
-> A scanned page has no words that you can select. The assistant can still read it as a picture if your model can see.
+> A scanned page has no words that you can select. Frame a part of it instead. The assistant reads it as a picture if your model can see.

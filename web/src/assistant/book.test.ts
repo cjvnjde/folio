@@ -34,7 +34,7 @@ it('keeps the unsent prompt and its passages when another chat is opened', () =>
   const { book } = workspace()
   const prompt = {
     model: 'other',
-    text: 'Shorten @selection:1',
+    text: 'Shorten @quote:1',
     passages: [{ id: 1, from: 0, to: 3, quote: 'one' }],
   }
   book.prompt('page', prompt)
@@ -92,12 +92,12 @@ it('does not replace the stored drafts when they could not be read', async () =>
 
 it('puts a request that is used again before what is typed', () => {
   const { book } = workspace()
-  const request = { text: 'Shorten @selection:1', passages: [{ id: 1, from: 0, to: 3, quote: 'one' }] }
+  const request = { text: 'Shorten @quote:1', passages: [{ id: 1, from: 0, to: 3, quote: 'one' }] }
   book.prompt('page', { text: 'Half written', model: 'other' })
   book.reuse('page', request)
   // The button is still there, and a second press changes nothing.
   book.reuse('page', request)
-  const text = 'Shorten @selection:1\nHalf written'
+  const text = 'Shorten @quote:1\nHalf written'
   expect(book.get('page').drafts.prompt).toMatchObject({ ...request, text, model: 'other' })
 
   book.input('page', 'thread', 'Half a reply')
@@ -154,7 +154,7 @@ it('answers a question with what the owner writes in the chat', async () => {
   }
   book.set(doc.id, { conversationId: 'chat', pending })
   const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
-  book.prompt(doc.id, { text: 'Like @selection:1, but green', passages, model: 'other' })
+  book.prompt(doc.id, { text: 'Like @quote:1, but green', passages, model: 'other' })
   await book.send(doc.id)
   expect(answer.mock.lastCall).toEqual([{ words: 'Like “hello”, but green' }])
   expect(book.get(doc.id).drafts).toMatchObject({ prompt: { text: '', model: 'other' }, queue: [] })

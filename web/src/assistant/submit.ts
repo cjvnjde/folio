@@ -15,15 +15,15 @@ import {
 } from '../api'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
-import { scope, type SourceRange } from '../markdown/passages'
+import { findAgain, isThere, scope, type SourceRange } from '../markdown/passages'
 import type { Vault } from '../sync/types'
 import { abortable } from './abortable'
 import type { Book } from './book'
 import { lookAtCanvas } from './canvas'
 import { applyChange, resizeBlocks, validate } from './changes'
 import { noteRemembered } from '../memory/lines'
-import { contextFiles, isThere, quotedPassages, sharedBy } from './context'
-import type { PromptDraft, Waiting } from './drafts'
+import { contextFiles, sharedBy } from './context'
+import { isBlank, type PromptDraft, type Waiting } from './drafts'
 import { drawOn, savedMarks, warmUp } from './images'
 import { modelSettings, unavailable } from './models'
 import { chatOf } from './ownChat'
@@ -106,17 +106,6 @@ const message = (requestId: string, author: 'user' | 'ai', text: string): ChatMe
   text,
   at: new Date().toISOString(),
 })
-
-// The passages of a message where their text is now. The drafts follow the open note,
-// but not a message that was on its way, or is sent again, or whose note is closed.
-function moved(text: string, passages?: Passage[]) {
-  return passages?.map((passage) => {
-    if (isThere(text, passage)) return passage
-    const from = text.indexOf(passage.quote)
-    if (from < 0 || text.indexOf(passage.quote, from + 1) > 0) return passage
-    return { ...passage, from, to: from + passage.quote.length }
-  })
-}
 
 type Progress = Partial<Pending> & { message?: RunMessage }
 
@@ -312,7 +301,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     conversationId: prompt?.conversationId,
     user: {
       ...message(requestId, 'user', question),
-      passages: prompt && quotedPassages(prompt),
+      passages: prompt?.passages?.length ? prompt.passages : undefined,
       after: after === last ? undefined : after,
     },
     controller,
@@ -346,7 +335,9 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       text: text ?? doc.text,
       model: prompt,
       question,
-      passages: moved(text ?? doc.text, pending.user.passages),
+      // The drafts follow the open note, but not a message that was on its way, or is sent again,
+      // or whose note is closed.
+      passages: pending.user.passages?.map((part) => findAgain(text ?? doc.text, part)),
       open: prompt?.open,
       thread,
       image: comment?.image,
@@ -359,7 +350,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     }
     const quoted = thread ? [thread] : (request.passages ?? [])
     if (!quoted.every((range) => isThere(request.text, range)) || (thread && thread.status !== 'open'))
-      throw new Error('The passage changed. Select it again before sending.')
+      throw new Error('A quote from the note has changed. Select it again before sending.')
     if (request.passages) pending.user = { ...pending.user, passages: request.passages }
     if (thread) {
       const { user } = pending
@@ -521,9 +512,10 @@ export async function adopt(
     if (error instanceof RunError) book.failed(id, { ...info, error: error.message })
     else book.setError(id, discussion, signal.aborted ? 'Stopped.' : errorMessage(error))
     book.set(id, { paused: true })
-    const { text: written, model, reasoningEffort } = book.get(id).drafts.prompt
+    const { prompt } = book.get(id).drafts
+    const { model, reasoningEffort } = prompt
     // It can come from another device. Then it must not wait here among other messages.
-    if (chat && (signal.aborted || (!written && book.get(id).conversationId === chat)))
+    if (chat && (signal.aborted || (isBlank(prompt) && book.get(id).conversationId === chat)))
       book.back(id, {
         id: info.id,
         conversationId: chat,

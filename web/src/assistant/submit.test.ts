@@ -90,7 +90,7 @@ it('sends a comment and a quoted passage after the note was edited above them', 
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
   book.input(doc.id, id, 'Capitalize it')
   book.prompt(doc.id, {
-    text: 'Explain @selection:1',
+    text: 'Explain @quote:1',
     passages: [{ id: 1, from: 6, to: 11, quote: 'world' }],
   })
   vault.doc = { ...doc, text: 'Oh, hello world' }
@@ -115,7 +115,7 @@ it('tells which file is open and what is quoted from it, and may still change th
   const { book, doc, editor } = workspace()
   await book.open(doc.id)
   const words = { id: 1, from: 0, to: 0, quote: 'from a paper', file: 'paper', page: 2 }
-  book.prompt(doc.id, { text: 'Add @selection:1', passages: [words] })
+  book.prompt(doc.id, { text: 'Add @quote:1', passages: [words] })
   vi.mocked(openFileNow).mockReturnValue({ id: 'paper', page: 2 })
   vi.mocked(run).mockResolvedValue(capitalize)
   await book.send(doc.id)
@@ -765,7 +765,7 @@ describe('a message that is sent again', () => {
     const { book, doc, vault, messages, texts } = await chat()
     vault.doc = { ...doc, text: 'Oh, hello world' }
     vi.mocked(run).mockRejectedValueOnce(new Error('No answer.'))
-    const text = 'Explain @selection:1'
+    const text = 'Explain @quote:1'
     const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
     await book.again(doc.id, { ...messages[0], passages }, text, '')
     expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({
@@ -816,13 +816,13 @@ describe('messages that wait', () => {
   it('go out together as soon as the answer is there', async () => {
     const { book, doc, write, sent, next, texts, end } = await busy()
     write('Two')
-    write('About @selection:1', [{ id: 1, from: 0, to: 5, quote: 'hello' }])
-    write('Three @selection:1', [{ id: 1, from: 6, to: 11, quote: 'world' }])
-    expect(texts()).toEqual(['Two', 'About @selection:1', 'Three @selection:1'])
+    write('About @quote:1', [{ id: 1, from: 0, to: 5, quote: 'hello' }])
+    write('Three @quote:1', [{ id: 1, from: 6, to: 11, quote: 'world' }])
+    expect(texts()).toEqual(['Two', 'About @quote:1', 'Three @quote:1'])
     expect(book.get(doc.id).drafts.prompt.text).toBe('')
     end()
     await next(2)
-    expect(sent()[1]).toBe('Two\n\nAbout @selection:1\n\nThree @selection:2')
+    expect(sent()[1]).toBe('Two\n\nAbout @quote:1\n\nThree @quote:2')
     expect(vi.mocked(run).mock.lastCall![0].passages).toEqual([
       { id: 1, from: 0, to: 5, quote: 'hello' },
       { id: 2, from: 6, to: 11, quote: 'world' },

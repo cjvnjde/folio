@@ -77,6 +77,10 @@ export function fileButtons(
 
 interface BlockActions {
   comment?: () => void
+  /** Takes a picture to the chat. */
+  chat?: () => void
+  /** The same for a part of it, which gets a frame first. */
+  frame?: () => void
   // Shows a link instead of what is in the file.
   asLink?: () => void
   primary?: HTMLElement[]
@@ -90,7 +94,7 @@ interface BlockActions {
 // interaction.
 export function blockTools(
   subject: string,
-  { comment, asLink, primary = [], draw, edit, editing }: BlockActions,
+  { comment, chat, frame, asLink, primary = [], draw, edit, editing }: BlockActions,
 ) {
   const tools = document.createElement('span')
   tools.className = 'fr-block-tools'
@@ -99,6 +103,16 @@ export function blockTools(
   if (comment) {
     const button = iconButton('Comment on ' + subject, 'comment', comment)
     button.classList.add('fr-comment')
+    tools.append(button)
+  }
+  if (chat) {
+    const button = iconButton('Add to chat', 'chat', chat)
+    button.classList.add('fr-chat')
+    tools.append(button)
+  }
+  if (frame) {
+    const button = iconButton('Frame a part for the chat', 'frame', frame)
+    button.classList.add('fr-frame-part')
     tools.append(button)
   }
   if (asLink) tools.append(iconButton('Show as link', 'link', asLink))

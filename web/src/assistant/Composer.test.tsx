@@ -18,7 +18,7 @@ async function chat() {
     <Composer
       {...{ book, doc, options, input }}
       page={book.get(doc.id)}
-      insertPassage={createRef()}
+      insertPart={createRef()}
       expanded
       expand={vi.fn()}
       close={vi.fn()}
@@ -76,7 +76,7 @@ async function waiting() {
     return (
       <Composer
         {...{ book, page, doc, options, input, expanded, expand }}
-        insertPassage={createRef()}
+        insertPart={createRef()}
         close={vi.fn()}
       />
     )
@@ -158,7 +158,7 @@ async function versions() {
     return (
       <Composer
         {...{ book, page, doc, options, input }}
-        insertPassage={createRef()}
+        insertPart={createRef()}
         expanded
         expand={vi.fn()}
         close={vi.fn()}

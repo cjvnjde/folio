@@ -269,6 +269,7 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 	s.talked.Ring()
 	if err == nil && job.inChat() {
 		err = s.continueChat(ctx, job)
+		job.withoutRepeats()
 	}
 	if job.inChat() {
 		s.greet()

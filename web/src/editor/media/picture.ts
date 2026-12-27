@@ -1,4 +1,6 @@
+import type { Frame } from '../../api'
 import { action, blockTools, iconButton, showError } from '../parts/blockTools'
+import { framePicture } from './framePicture'
 import { poster, type HostedVideo } from './hosted'
 import { zoom } from './lightbox'
 import { firstFrame, playButton, stillSize, unload } from './video'
@@ -20,6 +22,8 @@ export interface ImageOptions {
   video?: boolean
   // Another site that plays this video. The address is then not of the picture.
   hosted?: HostedVideo
+  /** The ID of its file in the vault. */
+  file?: string
   // Identifies the picture's bytes for the natural size cache.
   key?: string
   open?: () => void
@@ -27,6 +31,10 @@ export interface ImageOptions {
   allowHtml?: boolean
   connectData?: () => MessagePort | undefined
   comment?: () => void
+  /** Takes it to the chat of the note, or only a detail of it. */
+  chat?: (frame?: Frame) => void
+  /** Whether a detail of it can go there. */
+  frames?: boolean
   // Open the drawing tools. Only offered for PNG, JPEG and WebP files in the vault.
   draw?: () => void
   // Writes a link to it instead.
@@ -100,6 +108,7 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
   )
   const picture = document.createElement('span')
   picture.className = 'fr-picture'
+  if (options.file) picture.dataset.file = options.file
   picture.ondblclick = (event) => {
     if ((event.target as Element).closest('button, a')) return
     event.preventDefault()
@@ -110,10 +119,17 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     // A video has its button in the middle of the picture.
     primary: video ? [] : [iconButton('Zoom image', 'zoomIn', () => zoom(image))],
     comment: options.comment,
+    chat: options.chat && (() => options.chat!()),
+    frame:
+      options.chat && options.frames
+        ? () => void framePicture(picture).then((frame) => frame && options.chat!(frame))
+        : undefined,
     draw: options.draw,
     edit: options.edit,
     editing: !!host.closest('.fr-editing'),
   })
+  // A small one has more of them in its menu.
+  picture.onpointerenter = () => controls.classList.toggle('is-short', picture.clientWidth < 200)
   // Keep the image toolbar outside the horizontal scroll container.
   const frame = host.closest('.fr-frame')
   const toolbar = frame?.querySelector(':scope > .fr-block-tools')

@@ -1,14 +1,12 @@
-import type { Tree } from '@lezer/common'
 import { parser } from '@lezer/markdown'
 import { canvasPath, htmlPath, largestPdf, pdfPath, tablePath, textPath } from '../vault/fileTypes'
 import { iconFolder } from '../vault/paths'
-import type { Entry, Passage, ServerInfo } from '../api'
-import type { EditorHandle } from '../editor/types'
-import { matches, type Quoted } from '../markdown/passages'
+import type { Entry, ServerInfo } from '../api'
+import { codeAt } from './codeAt'
 import type { PromptDraft } from './drafts'
+import { partLimit, startsLabel } from './parts'
 
 export const contextLimit = 6
-export const passageLimit = 16
 export const serverLimit = 4
 const image = /\.(?:png|jpe?g|gif|webp)$/i
 
@@ -51,19 +49,6 @@ export function attachments(ranges: { entry: Entry }[]) {
   return { entries: [...unique.values()], autoIds, linkIds }
 }
 
-export function codeAt(tree: Tree, pos: number) {
-  for (let node = tree.resolve(pos, -1); ;) {
-    if (node.name === 'InlineCode') return pos < node.to ? 'inline' : null
-    if (node.name === 'CodeBlock') return 'indented'
-    if (node.name === 'FencedCode') {
-      const end = node.lastChild
-      return end?.name === 'CodeMark' && end.from > node.from && pos >= end.to ? null : 'fence'
-    }
-    if (!node.parent) return null
-    node = node.parent
-  }
-}
-
 // What can be before the "@" of a name: a space, a dash, or a quote or bracket of any language.
 const opening = String.raw`(?:^|[\s"'–—\p{Ps}\p{Pi}\p{Pf}])`
 const unfinished = new RegExp(`${opening}@([^\\n@]*)$`, 'u')
@@ -82,8 +67,8 @@ export function mentions(text: string, { files, servers: named, longest }: Conte
   while (start.exec(text)) {
     const from = start.lastIndex - 1
     if (tree && codeAt(tree, from + 1)) continue
-    // A file named "selection" must never be attached by a passage token.
-    if (/^@selection:[1-9]\d*(?![\p{L}\p{N}_/])/u.test(text.slice(from))) continue
+    // A file named "quote" must never be attached by the label of a part.
+    if (startsLabel(text.slice(from))) continue
     const limit = Math.min(text.length, from + 1 + longest)
     let match: Entry | undefined
     let server: ServerInfo | undefined
@@ -122,76 +107,12 @@ export function sharedBy(text: string, index: ContextFiles) {
   return { autoIds, linkIds, servers: [...new Set(servers.map(({ server }) => server.name))] }
 }
 
-/** The passages that a message quotes. */
-export function quotedPassages({ text, passages }: PromptDraft) {
-  const quoted = new Set(passageMentions(text, passages).map(({ passage }) => passage))
-  return quoted.size ? [...quoted] : undefined
-}
-
-/** Whether a message names and quotes no more than one can have. */
+/** Whether a message names and points at no more than one can. */
 export function fits(message: PromptDraft, index: ContextFiles) {
   const { autoIds, linkIds, servers } = sharedBy(message.text, index)
   return (
     autoIds.length + linkIds.length <= contextLimit &&
     servers.length <= serverLimit &&
-    (quotedPassages(message)?.length ?? 0) <= passageLimit
+    (message.passages?.length ?? 0) <= partLimit
   )
-}
-
-export function passageLabel(id: number) {
-  return `@selection:${id}`
-}
-
-/** A message with the words of its passages, for a place that has no passages. */
-export const inWords = (text: string, passages?: Passage[]) =>
-  passageMentions(text, passages).reduceRight(
-    (words, { from, to, passage }) => `${words.slice(0, from)}“${passage.quote}”${words.slice(to)}`,
-    text,
-  )
-
-/** Whether two passages of one text, or of a file, are the same. */
-export function sameRange(a: Quoted, b: Quoted) {
-  return a.from === b.from && a.quote === b.quote && a.file === b.file && a.page === b.page
-}
-
-/** Shows a passage in the note, or in the file that it is from. */
-export function showPassage(
-  editor: EditorHandle | null,
-  passage: Quoted,
-  onError: (message: string) => void,
-) {
-  const { file, page, quote, from, to } = passage
-  if (file) {
-    if (!editor?.openFile(file, { page, words: quote })) onError('This file is gone.')
-  } else if (editor && matches(editor.getText(), passage)) editor.jump(from, to)
-  else onError('This passage has changed since you selected it.')
-}
-
-/** Whether the words of a passage are still where they were. Those of a file are only quoted. */
-export const isThere = (text: string, passage: Quoted) => !!passage.file || matches(text, passage)
-
-export function addPassage(passages: Passage[] = [], range: Quoted) {
-  const existing = passages.find((p) => sameRange(p, range))
-  const passage = existing ?? {
-    id: Math.max(0, ...passages.map((p) => p.id)) + 1,
-    from: range.from,
-    to: range.to,
-    quote: range.quote,
-    ...(range.file && { file: range.file, page: range.page }),
-  }
-  return { passage, passages: existing ? passages : [...passages, passage] }
-}
-
-// Only tokens still present in the prompt grant a passage to this turn.
-// Retain their original numbers across deletion, reordering and undo.
-export function passageMentions(text: string, passages: Passage[] = []) {
-  if (!passages.length || !text.includes('@selection:')) return []
-  const tree = parser.parse(text)
-  const refs = []
-  for (const match of text.matchAll(/(?<![\p{L}\p{N}_@/])@selection:([1-9]\d*)(?![\p{L}\p{N}_/])/gu)) {
-    const from = match.index
-    const passage = passages.find((p) => String(p.id) === match[1])
-    if (passage && !codeAt(tree, from + 1)) refs.push({ from, to: from + match[0].length, passage })
-  }
-  return refs
 }

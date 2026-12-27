@@ -21,6 +21,9 @@ export interface BlockMenu {
   comment: () => void
   // Set for a file or a note that shows what is in it.
   asLink?: () => void
+  /** Set for a picture that can go to the chat, or a part of it. */
+  chat?: () => void
+  frame?: () => void
   // Set when the picture under the pointer can be edited.
   draw?: () => void
   // Opens the toolbar of a dynamic view, or a diagram for editing.
@@ -131,6 +134,10 @@ export function offerMenu(
     const range = passage(view.state, anchor, anchor + Number(image?.dataset.imageLength ?? to - from))
     const picture = pictureAt(element, target)
     const slot = target.closest('.fr-picture') ?? image ?? host
+    const press = (tool: string) => {
+      const button = picture && (image ?? host).querySelector<HTMLElement>(tool)
+      return button ? () => button.click() : undefined
+    }
     const video = !!slot.querySelector('video, [data-player]')
     const size = sizesFor.get(view)?.get(from, kind, to)
     const sizeable = kind === 'table' || resizes(host)
@@ -140,6 +147,8 @@ export function offerMenu(
       comment: () => comment(range, true),
       asLink: kind === 'embed' ? () => showLink(view, span()) : undefined,
       draw: picture && (image ?? host).querySelector('.fr-draw') ? () => draw(picture) : undefined,
+      chat: press('.fr-chat'),
+      frame: press('.fr-frame-part'),
       openTools,
       edit: () => edit(),
       block: passage(view.state, from, to),

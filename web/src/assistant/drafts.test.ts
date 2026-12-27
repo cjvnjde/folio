@@ -12,7 +12,7 @@ it('reads drafts from before prompts and pages could hold several passages', () 
   }
   expect(readDrafts(stored)).toEqual({
     prompt: {
-      text: '@selection:1 Shorten it',
+      text: '@quote:1 Shorten it',
       passages: [{ id: 1, from: 4, to: 7, quote: 'two' }],
     },
     queue: [],
@@ -24,7 +24,7 @@ it('reads drafts from before prompts and pages could hold several passages', () 
 it('keeps the texts and passages of a prompt that is written while a stored one loads', () => {
   const passages = [{ id: 1, from: 0, to: 3, quote: 'one' }]
   const stored = {
-    prompt: { text: 'Shorten @selection:1', passages, model: 'fast' },
+    prompt: { text: 'Shorten @quote:1', passages, model: 'fast' },
     queue: [{ id: 'q', conversationId: 'c', text: 'And then' }],
     inputs: { a: { text: 'Why' } },
     comments: [comment],
@@ -34,15 +34,15 @@ it('keeps the texts and passages of a prompt that is written while a stored one 
   expect(joinDrafts(stored, { ...untouched, inputs: { a: { text: 'now?' } } }).inputs.a.text).toBe(
     'Why\nnow?',
   )
-  const quoting = { text: 'Explain @selection:1', passages: [{ id: 1, from: 4, to: 7, quote: 'two' }] }
+  const quoting = { text: 'Explain @quote:1', passages: [{ id: 1, from: 4, to: 7, quote: 'two' }] }
   expect(joinDrafts(stored, { ...untouched, prompt: quoting }).prompt).toEqual({
-    text: 'Shorten @selection:1\nExplain @selection:2',
+    text: 'Shorten @quote:1\nExplain @quote:2',
     passages: [...passages, { ...quoting.passages[0], id: 2 }],
     model: 'fast',
   })
 })
 
-it('makes one message of two that wait, in which every selection keeps its meaning', () => {
+it('makes one message of two that wait, in which every label keeps its meaning', () => {
   const [one, two, three] = ['one', 'two', 'three'].map((quote, at) => ({
     from: at * 4,
     to: at * 4 + 3,
@@ -52,10 +52,10 @@ it('makes one message of two that wait, in which every selection keeps its meani
   const second = { id: 'b', conversationId: 'c', model: 'slow' }
   expect(
     joinWaiting(
-      { ...first, text: 'Explain @selection:1 ', passages: [{ id: 1, ...one }] },
+      { ...first, text: 'Explain @quote:1 ', passages: [{ id: 1, ...one }] },
       {
         ...second,
-        text: 'Compare @selection:1, @selection:2 and @selection:3',
+        text: 'Compare @quote:1, @quote:2 and @quote:3',
         passages: [
           { id: 1, ...two },
           { id: 2, ...one },
@@ -67,11 +67,11 @@ it('makes one message of two that wait, in which every selection keeps its meani
     id: 'a',
     conversationId: 'c',
     model: 'slow',
-    text: 'Explain @selection:1\n\nCompare @selection:3, @selection:1 and @selection:2',
+    text: 'Explain @quote:1\n\nCompare @quote:2, @quote:1 and @quote:3',
     passages: [
       { id: 1, ...one },
-      { id: 2, ...three },
-      { id: 3, ...two },
+      { id: 2, ...two },
+      { id: 3, ...three },
     ],
   })
   const plain = joinWaiting({ ...first, text: 'One' }, { ...second, text: 'Two' })
@@ -88,8 +88,8 @@ describe('while the note is edited', () => {
   const passage = { id: 1, from: 11, to: 14, quote: 'two' }
   const draft = { ...comment, from: 7, to: 10, prefix: 'intro\n\n', suffix: ' two one' }
   const drafts = {
-    prompt: { text: 'Explain @selection:1', passages: [passage] },
-    queue: [{ id: 'q', conversationId: 'c', text: 'Why @selection:1', passages: [passage] }],
+    prompt: { text: 'Explain @quote:1', passages: [passage] },
+    queue: [{ id: 'q', conversationId: 'c', text: 'Why @quote:1', passages: [passage] }],
     inputs: {},
     comments: [draft],
   }

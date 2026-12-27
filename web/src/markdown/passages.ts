@@ -1,4 +1,4 @@
-import type { Document } from '../api'
+import type { Document, Frame } from '../api'
 
 // A stretch of a note's source, with the text it had when it was taken.
 // Offsets count UTF-16 units.
@@ -7,12 +7,24 @@ export interface SourceRange {
   to: number
   quote: string
 }
-/** What a message quotes: a part of the note, or words of a file. Those have no place in the note. */
+/**
+ * What a message points at: a part of the note, or of a file. That one has no place in the note, and
+ * no words if it is a picture or a detail of one.
+ */
 export interface Quoted extends SourceRange {
   file?: string
   /** The page of a PDF. */
   page?: number
+  /** Where it is in a table, or the IDs of the shapes of a canvas. */
+  place?: string
+  /** The detail of the page or the picture. */
+  frame?: Frame
+  /** It is seen rather than read: a picture, a detail or shapes. */
+  image?: boolean
 }
+/** What tells a part of a chat from its others. Images have numbers of their own. */
+export const partKey = ({ id, image }: { id: number; image?: boolean }) =>
+  `${image ? 'image' : 'quote'}:${id}`
 export interface Patch extends SourceRange {
   replacement: string
 }
@@ -35,6 +47,17 @@ export function matches(text: string, range: SourceRange) {
     range.from <= range.to &&
     text.slice(range.from, range.to) === range.quote
   )
+}
+
+/** Whether a part of the note is still where it was. One of a file has no place in it. */
+export const isThere = (text: string, part: Quoted) => !!part.file || matches(text, part)
+
+/** A part where its words are now, if the note has them only once. */
+export function findAgain<T extends Quoted>(text: string, part: T): T {
+  if (isThere(text, part)) return part
+  const from = text.indexOf(part.quote)
+  if (from < 0 || text.indexOf(part.quote, from + 1) > 0) return part
+  return { ...part, from, to: from + part.quote.length }
 }
 
 export function scope({ from, to, quote }: SourceRange): SourceRange {

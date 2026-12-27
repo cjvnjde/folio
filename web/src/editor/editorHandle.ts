@@ -13,6 +13,7 @@ import { activeFormats, currentBlock, formatSelection, isBlockType } from './typ
 import type { Patch } from '../markdown/passages'
 import type { MountedEditor } from './mount'
 import { coverOf } from './parts/fullView'
+import { pictureIn } from './media/pictureIn'
 import { passageRect } from './passageRect'
 import { drafting } from './properties/PropertyTable'
 import { fullKind, openFile } from './full/openFile'
@@ -133,6 +134,13 @@ export function editorHandle(
       const entry = props().entries.find((entry) => entry.id === id && !entry.deleted)
       if (!entry || !fullKind(entry)) return false
       void openFile(view, entry, place)
+      return true
+    },
+    showFile(id) {
+      const place = pictureIn(view.state, id, props())
+      if (!place) return false
+      const source = view.state.field(buffer)
+      this.jump(source.raw(place.from), source.raw(place.to))
       return true
     },
     restorePlace(place) {

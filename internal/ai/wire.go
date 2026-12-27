@@ -221,17 +221,37 @@ type Selection struct {
 	Quote string `json:"quote"`
 }
 
-// A passage number is local to one prompt. Offsets count UTF-16 units in
-// the submitted Markdown, so repeated words can be edited independently.
+// A Passage is a part of the note or of a file that the owner points at. In the prompt
+// it is @quote:ID, or @image:ID for what is seen rather than read. Each of the two has
+// numbers of its own, which are the same in the whole chat. It goes along also when the
+// prompt does not name it. Offsets count UTF-16 units in the submitted Markdown, so
+// repeated words can be edited independently.
 type Passage struct {
-	ID    int    `json:"id"`
+	ID int `json:"id"`
+	// Image tells that it is a picture, a detail of a page or a picture, or shapes of a
+	// canvas. Without words it always is one.
+	Image bool   `json:"image,omitzero"`
 	From  int    `json:"from"`
 	To    int    `json:"to"`
 	Quote string `json:"quote"`
-	// File is the ID of the file that the words are from, such as a PDF, instead of the
-	// note. They have no offsets then, and maybe a page.
+	// File is the ID of the file that the part is from, such as a PDF, instead of the
+	// note. It has no offsets then, and maybe a page. A picture without a frame is meant
+	// as a whole.
 	File string `json:"file,omitempty"`
 	Page int    `json:"page,omitzero"`
+	// Place tells where in the file the words are if that is no page, such as a cell.
+	Place string `json:"place,omitempty"`
+	// Frame is a detail of the page or the picture. It has no words.
+	Frame Frame `json:"frame,omitzero"`
+}
+
+// Frame is an area of a page or a picture as it is shown, in percent of it from the top
+// left corner.
+type Frame struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
 }
 
 // OpenFile is a file of a note that the owner looks at, such as a canvas or a PDF.

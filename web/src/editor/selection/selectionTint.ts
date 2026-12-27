@@ -36,6 +36,9 @@ function shape(host: Element): Tinted {
   return { box: new DOMRect(left, top, right - left, bottom - top), ...look }
 }
 
+/** What there is to see of a drawn block. */
+export const blockBox = (host: Element) => shape(host).box
+
 /** Where the blocks are on the screen that the selection takes in. */
 export function takenBoxes(view: EditorView): Tinted[] {
   const blocks = view.state.facet(takenBlocks)

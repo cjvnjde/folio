@@ -18,8 +18,10 @@ import { basename } from '../../vault/paths'
 import { unplayable } from '../../voice/AudioPlayer'
 import type { VoiceNotes } from '../../voice/voiceNotes'
 import { AudioRow } from './AudioRow'
+import type { Quoted } from '../../markdown/passages'
 import { action, fileButtons, showError, tooLarge, unavailable, type ShowTools } from '../parts/blockTools'
 import { htmlPreview } from './htmlPreview'
+import { editablePicture } from './imageReference'
 import { pdf } from './pdf'
 import { picture, type ImageOptions } from './picture'
 import { render, unmount } from '../parts/reactWidget'
@@ -46,6 +48,8 @@ export function fileTitle({ path, size }: Pick<Entry, 'path' | 'size'>) {
 interface NoteOptions extends ImageOptions {
   /** Shows these buttons while the mouse is over the file. */
   showTools: ShowTools
+  /** Takes a picture to the chat of the note, or a detail of it. */
+  toChat?: (part: Pick<Quoted, 'file' | 'frame'>) => void
   /** Opens the file over the note. */
   expand?: () => void
 }
@@ -121,10 +125,13 @@ export async function asset(
           alt: options?.alt || name,
           width: options?.width || 0,
           video,
+          file: entry.id,
           key: entry.hash || entry.id,
           open: options?.open,
           edit: options?.edit,
           comment: options?.comment,
+          chat: image && options?.toChat ? (frame) => options.toChat!({ file: entry.id, frame }) : undefined,
+          frames: editablePicture.test(name),
           draw: /^(?:png|jpe?g|webp)$/.test(type) ? options?.draw : undefined,
         },
         signal,

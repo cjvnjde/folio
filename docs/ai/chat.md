@@ -26,11 +26,27 @@ It can do the same as a chat in a note. It only doesn't know which note you mean
 - **Search:** the [search](../organize/files-and-search.md#search) finds chats by their name and by all messages. You can also ask: “What did we say about slow films last week?”
 - **Rename or delete:** right-click a chat in the list. In a note, open the menu behind the title of its chat, and rest the mouse on one: two icons appear. On a touchscreen, press and hold the chat in either list. A deleted chat is gone for good, but what it changed in your notes stays.
 
-## Point to a passage or a file
+## Point to something
 
-Select text and choose **Chat**. A reference such as `@selection:1` appears in your message. Add more to connect several passages, and rest the mouse on one to see its text.
+Select words and choose **Chat**, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd>. A label such as `@quote 1` appears in your message, and a small preview above it. What you see rather than read, such as a picture, becomes `@image 1`. So you can point to several things at once: “Does @quote 1 fit what @image 1 shows?”
 
-![A message with two references, and a preview of the second one](../images/passages.webp)
+![A message that points to two passages and a picture, with their previews above it](../images/passages.webp)
+
+| To point to | Do this |
+| --- | --- |
+| Words | Select them, then choose **Chat** |
+| Cells of a table | Select them, then choose **Chat** |
+| A picture | Rest the mouse on it, or tap it, and choose **Add to chat** |
+| A detail of a picture | Choose **Frame a part for the chat** in the same place, and drag a frame around it |
+| Something in a PDF, a CSV table, a canvas or a text file | [Open the file](files.md#point-to-something-in-it) first |
+
+The same numbers are on the page while the chat is there. Rest the mouse on a label or a preview to see all of it, and click it to go to the place. The assistant uses these labels in its answers as well.
+
+- **What goes along** is what has a preview, with or without a label in your text. The cross on a preview takes it out.
+- **The numbers stay** the same in the whole chat. To name something again later, type `@` and choose it from the list.
+- **The rest is there too.** The assistant also gets the whole picture around a detail, and the page or the file around a passage. Only of a long one it gets the part around your words, and looks up what it needs.
+
+## Point to a note or a file
 
 Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). The **+** left of the field has the same: **From vault** attaches a note or a file, and **From device** adds one to your vault. You can also drop a file into the chat. Then you can say “Put this picture below the introduction.”
 

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { EditorView } from '@codemirror/view'
-import type { OpenFile } from '../../api'
+import type { Frame, OpenFile } from '../../api'
 import { forInputMethod } from '../../ui/inputMethod'
 import { keyboardClosed } from '../../ui/typing'
 import { appBars } from './toolbar'
@@ -14,6 +14,10 @@ export interface FilePlace {
   page?: number
   /** Text to mark there. */
   words?: string
+  /** A cell of a table, or the IDs of shapes of a canvas. */
+  place?: string
+  /** A detail of the page. */
+  frame?: Frame
 }
 
 let current: FullView | undefined

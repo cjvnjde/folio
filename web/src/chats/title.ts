@@ -1,8 +1,14 @@
 // The server cuts it there too (internal/ai/chats.go).
 export const longestTitle = 120
 
+// What the message points at (src/assistant/parts.ts) says nothing at the start.
+const label = /@(quote|image|selection):(\d+)/g
+const labelsFirst = new RegExp(`^(?:${label.source}\\s*)+`)
+
 /** What a chat without a name is called: the start of its first message. */
 export function titleOf(message = '') {
-  const line = message.trim().split('\n', 1)[0].replace(/\s+/g, ' ').trim()
+  const start = message.trim()
+  const text = (start.replace(labelsFirst, '') || start).replace(label, '@$1 $2')
+  const line = text.split('\n', 1)[0].replace(/\s+/g, ' ').trim()
   return line.length > longestTitle ? line.slice(0, longestTitle - 1).trimEnd() + '…' : line
 }

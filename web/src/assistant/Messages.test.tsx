@@ -74,21 +74,24 @@ it('leaves an embedded page of an answer running when the workspace renders agai
 })
 
 it('shows the files and passages a sent prompt refers to', async () => {
-  const { doc, options, editor } = workspace(note('hello world'), [
+  const { doc, options } = workspace(note('hello world'), [
     file('Plan.md', { id: 'plan' }),
     file('cat.png', { kind: 'asset' }),
   ])
   const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
-  const text = 'Compare @selection:1 with @Plan.md and @cat.png <img src=x>'
-  const { host, button } = await render(
+  const text = 'Compare @quote:1 with @Plan.md and @cat.png <img src=x>'
+  const { host } = await render(
     <Messages chat {...{ doc, options }} items={[{ id: 'q', author: 'user', text, passages, at: '' }]} />,
   )
-  expect(host.querySelector('.ai-user-text')!.textContent).toBe(text + '\n')
+  expect(host.querySelector('.ai-user-text')!.textContent).toBe(
+    'Compare @quote 1 with @Plan.md and @cat.png <img src=x>\n',
+  )
   // Both open in the app, as they do from an answer.
   expect(host.querySelector('a.ai-mention')).toMatchObject({ target: '', pathname: '/n/plan' })
   expect(host.querySelectorAll('button img.ai-thumbnail')).toHaveLength(1)
-  await act(async () => button('@selection:1').click())
-  expect(editor.jump).toHaveBeenCalledWith(0, 5)
+  // One line has all that went along. A picture opens large.
+  const row = host.querySelector('.ai-attached')!
+  expect([...row.children].map((one) => one.textContent)).toEqual(['1hello', ''])
 })
 
 it('leaves a sent message as it is when files change that it does not name', async () => {
@@ -438,7 +441,13 @@ it('tells in one line what an answer is based on, and all of it after a click', 
 it('has the icons and the arrows between versions under a message', async () => {
   const { doc, options } = workspace()
   const items: ChatMessage[] = [
-    { id: 'q', author: 'user', text: 'Films', at: '' },
+    {
+      id: 'q',
+      author: 'user',
+      text: 'Films',
+      passages: [{ id: 1, from: 0, to: 10, quote: 'slow films' }],
+      at: '',
+    },
     { id: 'a', author: 'ai', text: '**Three.**', at: '' },
   ]
   const actions: ChatActions = {
@@ -480,6 +489,7 @@ it('has the icons and the arrows between versions under a message', async () => 
   await update(chat({ editing: { id: 'q', text: 'Films from 1970' } }))
   const field = host.querySelector('textarea')!
   expect(document.activeElement).toBe(field)
+  expect(host.querySelector('.ai-attached')!.textContent).toBe('1slow films')
   await act(async () =>
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
   )

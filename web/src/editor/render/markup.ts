@@ -1,3 +1,4 @@
+import type { Quoted } from '../../markdown/passages'
 import type { Document, Entry } from '../../api'
 import { htmlImages } from '../../markdown/htmlImages'
 import { atWords, isQuote, plainQuote } from '../../markdown/quotes'
@@ -50,6 +51,8 @@ export interface Context {
   editEmbed?: () => void
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void
+  /** Takes a picture to the chat of the note, or a detail of it. */
+  toChat?: (part: Pick<Quoted, 'file' | 'frame'>) => void
   draw?: () => void
   /** Writes a link to the file instead. */
   asLink?: () => void
@@ -186,6 +189,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
       allowHtml: !ctx.htmlImage && !!ctx.editEmbed,
       connectData: ctx.connectData,
       comment: ctx.comment,
+      toChat: ctx.toChat,
       draw: ctx.draw,
       asLink: ctx.asLink,
       remove: ctx.remove,
@@ -233,6 +237,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
         editEmbed: undefined,
         connectData: undefined,
         comment: undefined,
+        toChat: undefined,
         draw: undefined,
         asLink: undefined,
         remove: undefined,
