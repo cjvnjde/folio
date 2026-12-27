@@ -55,6 +55,7 @@ func TestModelSettings(t *testing.T) {
 	choices := ModelSettings{
 		Model: "draft", DefaultEffort: "high",
 		Models:     map[string][]string{"draft": {"high"}, "studio/v2": {"custom"}},
+		Efforts:    map[string]string{"studio/v2": "custom"},
 		ImageModel: "studio/v2", ImageModels: []string{"palette", "studio/v2"},
 		VoiceModel: "studio/v2",
 	}
@@ -113,6 +114,8 @@ func TestModelAllowlist(t *testing.T) {
 		{Model: "manual", Models: map[string][]string{"manual": {"bad\nlevel"}}},
 		{Model: "writer", Models: map[string][]string{"manual": {}}},
 		{DefaultEffort: "quick"},
+		{Model: "plain", Models: map[string][]string{"plain": {}, "writer": {"quick"}}, Efforts: map[string]string{"writer": "deep"}},
+		{Model: "plain", Models: map[string][]string{"plain": {}}, Efforts: map[string]string{"writer": "quick"}},
 		{ImageModel: "writer", ImageModels: []string{"writer"}},
 		{ImageModel: "unknown", ImageModels: []string{"unknown"}},
 		{ImageModel: "draw", ImageModels: []string{"draw", "draw"}},
@@ -218,11 +221,15 @@ func TestDefaultReasoningEffort(t *testing.T) {
 		sendChunks(w, effort)
 	})
 	s.config.DefaultEffort = "medium"
+	s.config.Models["careful"] = []string{"low", "high"}
+	s.config.Efforts = map[string]string{"careful": "high"}
 	for _, tc := range []struct{ model, effort, want string }{
 		{"", "", "medium"},
 		{"synthetic-model", "", "medium"},
 		{"", "low", "low"},
 		{"fast", "", "unset"},
+		{"careful", "", "high"},
+		{"careful", "low", "low"},
 	} {
 		q := snapshot("default-"+tc.model+"-"+tc.effort, "one two")
 		q.Model, q.ReasoningEffort = tc.model, tc.effort

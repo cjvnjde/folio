@@ -57,13 +57,10 @@ func quickEffort(cfg Config, model string, wanted ...string) string {
 			return level
 		}
 	}
-	switch model {
-	case cfg.Model:
-		return cfg.DefaultEffort
-	case cfg.Cheap.Model:
+	if model != cfg.Model && model == cfg.Cheap.Model {
 		return cfg.Cheap.Effort
 	}
-	return ""
+	return cfg.effort(model)
 }
 
 // Keep tokens that look like emoji: a symbol or keycap and no letters. The

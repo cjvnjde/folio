@@ -243,8 +243,8 @@ func chooseModel(q *RunRequest, cfg Config) error {
 	if q.Model == "" {
 		q.Model = cfg.Model
 	}
-	if q.Model == cfg.Model && q.ReasoningEffort == "" {
-		q.ReasoningEffort = cfg.DefaultEffort
+	if q.ReasoningEffort == "" {
+		q.ReasoningEffort = cfg.effort(q.Model)
 	}
 	levels, enabled := cfg.Models[q.Model]
 	if !enabled || q.ReasoningEffort != "" && !slices.Contains(levels, q.ReasoningEffort) {

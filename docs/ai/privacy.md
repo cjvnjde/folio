@@ -50,7 +50,7 @@ There is no setting for single notes. You can:
 - Turn AI off on a device in **Settings → AI**.
 - Not set up a provider, and use only [comments and notes](../write/first-note.md) without answers.
 - Run a [model of your own](set-up.md#1-get-a-key), so that nothing leaves your machines.
-- Keep your voice on your server: uncheck **Voice** for the model in **Settings → AI → Manage models**. You can still record into a note, without the text.
+- Keep your voice on your server: remove the model below **Voice** in **Settings → AI**. You can still record into a note, without the text.
 - Give an outside [agent](../agents/connect.md#permissions) only one folder.
 
 How long a provider keeps your data is up to its terms. Read them before you send something private.

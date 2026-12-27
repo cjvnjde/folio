@@ -35,31 +35,32 @@ The address ends before `/chat/completions`. The key stays on your server, and b
 
 ## 3. Choose models
 
-Open **Settings → AI → Manage models**.
+Open **Settings → AI**. It lists the models that are on, by what they are for.
 
-![The models of the provider, with Chat, Image and Voice to turn each one on, and below them the choice of the chat, advanced, cheap and image model](../images/ai-models.webp)
+![The AI settings with the models that are on. A search over the models of the provider is open beside Chat, with the price of each one](../images/ai-models.webp)
 
-1. Search for a model, and check **Chat**, **Image** or **Voice**. You can enable several for chat and pictures, and switch in the chat.
-2. For a chat model, choose its thinking levels, if it has any.
-3. Choose the defaults, and models [for hard and for simple work](#use-a-strong-and-a-cheap-model) if you like. Then **Save models**.
+1. Choose the plus beside **Chat**, **Pictures** or **Voice**, search and choose a model. The prices are in dollars per million tokens, for what the model reads and what it writes.
+2. Turn on as many as you like for chat and pictures. The star makes one the default. In the chat you can switch.
+3. Choose how much a chat model thinks. A click on its name shows which levels you can choose from in the chat.
+4. Choose models [for hard and for simple work](#use-a-strong-and-a-cheap-model) if you like. Then **Save models**.
 
 The choice counts for all your devices. No restart is needed.
 
 | Kind | What it is for | Which one |
 | --- | --- | --- |
 | **Chat** | Answers, and all work with your notes | One that can use tools. If it sees pictures too, you can ask about images and scanned pages |
-| **Image** | [Makes and changes pictures](pictures.md) | Any. Prices differ a lot |
+| **Pictures** | [Makes and changes pictures](pictures.md) | Any. Prices differ a lot |
 | **Voice** | Turns what you [dictate](../write/voice-notes.md) into text | With OpenRouter, `elevenlabs/scribe-v3` is on from the start, because it keeps each language when you mix several. With others, one that works with `/audio/transcriptions`, such as `gpt-transcribe` of OpenAI |
 
 ### Use a strong and a cheap model
 
-One chat model is enough. With two or three, each does what it is best at. All of them have to be on for **Chat**, and each has its own thinking level.
+One chat model is enough. With two or three, each does what it is best at. All of them have to be on below **Chat**, and each has its own thinking level.
 
 | Role | What it does | Without one |
 | --- | --- | --- |
-| **Chat model** | Answers you and changes your notes | |
-| **Advanced model** | Gives advice when the work is difficult, or checks a conclusion. The assistant decides when to ask it. You can also say “ask the advanced model” | The assistant works alone |
-| **Cheap model** | Searches and reads for the assistant, names your chats and finds emoji | The chat model does it |
+| **Default** | Answers you and changes your notes | |
+| **Advanced** | Gives advice when the work is difficult, or checks a conclusion. The assistant decides when to ask it. You can also say “ask the advanced model” | The assistant works alone |
+| **Cheap** | Searches and reads for the assistant, names your chats and finds emoji | The default model does it |
 
 When there is much to read, the assistant sends out up to eight **helpers** at once. They use the cheap model, search and read the web and your notes, and report back with quotes and sources. They can't change anything. This is faster and costs less.
 
@@ -96,7 +97,7 @@ Open **Worked for …** above an answer. At the end of the list is what each mod
 Folio takes the first price that it finds:
 
 1. **What the provider says.** OpenRouter tells the exact amount.
-2. **Your own price**, in dollars per million tokens. Set it in **Settings → AI → Manage models**, below a model that you turned on. Use this for a model that only you know by its name.
+2. **Your own price**, in dollars per million tokens. In **Settings → AI**, a click on the name of a chat model shows the fields for it. Use this for a model that only you know by its name.
 3. **The provider's list of models**, if it has prices.
 4. **A public list**, [models.dev](https://models.dev), by the name of the model. So a proxy or a server of your own has prices too, as long as it uses the usual names.
 
@@ -127,8 +128,8 @@ They count for each run of a [scheduled task](scheduled-tasks.md) too. A number 
 
 | You see | Check |
 | --- | --- |
-| No models in the list | The address and the key. The server has to reach `AI_BASE_URL/models` |
+| No models in the search | The address and the key. The server has to reach `AI_BASE_URL/models` |
 | An error after each question | Whether the model can use tools, and whether you have credit |
 | The whole answer at once, at the end | [Buffering in your proxy](../install/server.md#with-another-proxy) |
-| Recordings get no text | Whether the model with **Voice** can write down speech. Many providers don't say which ones can |
-| No chat at all | **Settings → AI → Enable AI features**, and that a chat model is enabled |
+| Recordings get no text | Whether the model below **Voice** can write down speech. Many providers don't say which ones can |
+| No chat at all | **Settings → AI → Enable AI features**, and that there is a model below **Chat** |

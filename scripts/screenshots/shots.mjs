@@ -848,8 +848,10 @@ export const shots = {
       await page.click('.fn-bottom button', 'Settings')
       await page.click('dialog[open] nav button', 'AI')
       await sleep(700)
-      await page.click('dialog[open] button', 'Manage models')
-      await sleep(1200)
+      await page.click('dialog[open] .model-head button')
+      await page.wait(`document.querySelector('.model-picker [role=option]')`)
+      await sleep(900)
+      await page.blur()
       return around(page, 'dialog[open]', 40)
     },
   },

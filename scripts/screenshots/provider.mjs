@@ -222,16 +222,37 @@ const answers = [
   ],
 ]
 
+const perMillion = (read, written) => ({ prompt: `${read / 1e6}`, completion: `${written / 1e6}` })
+
 const models = [
   {
     id: 'aurora-large',
     capabilities: { chat: true, image_generation: false, reasoning: true },
     supported_reasoning_efforts: ['low', 'medium', 'high'],
+    pricing: perMillion(3, 15),
   },
   {
     id: 'aurora-small',
     capabilities: { chat: true, image_generation: false, reasoning: false },
+    pricing: perMillion(0.25, 1.25),
   },
+  // Only the search for a model shows these.
+  ...Object.entries({
+    'aurora-medium': [1, 5],
+    'aurora-mini': [0.1, 0.4],
+    'boreal-large': [2, 10],
+    'boreal-small': [0.2, 0.8],
+    'fjord-chat': [1.5, 6],
+    'fjord-chat-mini': [0.15, 0.6],
+    'fjord-chat-nano': [0.05, 0.2],
+    'solstice-deep': [10, 40],
+    'solstice-light': [0.5, 2],
+    'tundra-open': [0, 0],
+  }).map(([id, price]) => ({
+    id,
+    capabilities: { chat: true, image_generation: false, reasoning: false },
+    pricing: perMillion(...price),
+  })),
   {
     id: 'aurora-image',
     capabilities: { chat: false, image_generation: true, reasoning: false },

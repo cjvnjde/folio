@@ -37,10 +37,16 @@ export interface ServerInfo {
  */
 export interface ModelSettings {
   /**
-   * Model is the default chat model.
+   * Model is the default chat model, and DefaultEffort the thinking level that it
+   * works with unless a message chooses another one.
    */
   model: string
   defaultEffort?: string
+  /**
+   * Efforts are the same for the other chat models, by their ID. Those without one
+   * have the level of the provider.
+   */
+  efforts?: { [key: string]: string }
   /**
    * Models maps each enabled chat model to its enabled thinking levels.
    */

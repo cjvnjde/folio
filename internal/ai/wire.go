@@ -36,9 +36,13 @@ type ServerInfo struct {
 // ModelSettings are the owner's choices in Settings → AI, and the body of
 // PUT /api/ai/models.
 type ModelSettings struct {
-	// Model is the default chat model.
+	// Model is the default chat model, and DefaultEffort the thinking level that it
+	// works with unless a message chooses another one.
 	Model         string `json:"model"`
 	DefaultEffort string `json:"defaultEffort,omitempty"`
+	// Efforts are the same for the other chat models, by their ID. Those without one
+	// have the level of the provider.
+	Efforts map[string]string `json:"efforts,omitempty"`
 	// Models maps each enabled chat model to its enabled thinking levels.
 	Models      map[string][]string `json:"models"`
 	ImageModel  string              `json:"imageModel"`

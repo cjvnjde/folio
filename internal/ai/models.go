@@ -119,6 +119,14 @@ func (s *Service) available(w http.ResponseWriter, r *http.Request) ([]Available
 	return catalog, true
 }
 
+// effort is the thinking level that a chat model works with when a message chooses none.
+func (c ModelSettings) effort(model string) string {
+	if model == c.Model {
+		return c.DefaultEffort
+	}
+	return c.Efforts[model]
+}
+
 func (c ModelSettings) validate(catalog []AvailableModel) error {
 	byID := make(map[string]AvailableModel, len(catalog))
 	for _, m := range catalog {
@@ -136,6 +144,11 @@ func (c ModelSettings) validate(catalog []AvailableModel) error {
 	if len(c.Models) == 0 && c.Model != "" || len(c.Models) > 0 && c.Models[c.Model] == nil ||
 		c.DefaultEffort != "" && !slices.Contains(c.Models[c.Model], c.DefaultEffort) {
 		return errors.New("Choose an enabled default chat model and thinking level.")
+	}
+	for id, effort := range c.Efforts {
+		if !slices.Contains(c.Models[id], effort) {
+			return errors.New("Choose an enabled thinking level for each chat model.")
+		}
 	}
 	for _, choice := range []ModelChoice{c.Advanced, c.Cheap} {
 		levels, enabled := c.Models[choice.Model]

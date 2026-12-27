@@ -1,138 +1,117 @@
-import { useEffect, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
-import {
-  getModels,
-  saveModels,
-  type AIConfig,
-  type AvailableModel,
-  type ModelSettings as Choices,
-} from '../api'
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { saveModels, type AIConfig, type ModelSettings as Choices } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Session } from '../session/session'
-import { getPrivate, putPrivate } from '../sync/storage'
-import { fullDate } from '../vault/dates'
-import { lists, reconcile } from './models'
-import { ModelsForm } from './ModelsForm'
-import { SelectedModels } from './SelectedModels'
+import { notify } from '../ui/Toasts'
+import { useExit } from '../ui/useExit'
+import { ChatModelDetails, RoleFields, ThinkingLevel } from './ChatModel'
+import { ModelGroup } from './ModelGroup'
+import { available, chat, choicesOf, pictures, roles, same, voice } from './models'
+import { useCatalog } from './useCatalog'
 import './model-settings.css'
 
-/** The provider's models as they were last loaded, kept on a trusted device. */
-interface Catalog {
-  models: AvailableModel[]
-  fetched: number
-}
-
-/** Shows which AI models are enabled, and lets the owner change that. */
+/** The models that are on, by what they are for, and a way to add others. Nothing counts before it is saved. */
 export function ModelSettings({ session, onSave }: { session: Session; onSave: (config: AIConfig) => void }) {
-  const config = session.ai
-  const cacheKey = 'provider-models:' + config.endpoint
-  const [cache, setCache] = useState<Catalog>()
-  const [editing, setEditing] = useState<{ choices: Choices; catalog: AvailableModel[]; opened: number }>()
-  const [busy, setBusy] = useState<'saving' | 'refreshing'>()
+  const catalog = useCatalog(session, onSave)
+  const saved = choicesOf(session.ai)
+  const [draft, setDraft] = useState<Choices>()
+  // Canceling starts again with closed rows and empty fields.
+  const [round, setRound] = useState(0)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [fields, setFields] = useState<HTMLFieldSetElement | null>(null)
+  const { models } = catalog
+  // The provider refuses what it no longer has, so a change leaves that out.
+  const offered = (choices: Choices) => (models ? available(models, choices) : choices)
+  const choices = draft ? offered(draft) : saved
+  const changed = !same(choices, saved)
 
-  useEffect(() => {
-    if (!session.trusted) return
-    let live = true
-    void getPrivate<Catalog>(session, cacheKey)
-      .then((stored) => {
-        if (live && stored?.models.length) setCache((prev) => prev ?? stored)
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [session, cacheKey])
-
-  function manage(models: AvailableModel[], saved: Choices) {
-    const { choices, catalog, stale } = reconcile(models, saved)
-    setError('')
-    setNotice(stale ? 'Some saved choices are no longer available. Saving will remove them.' : '')
-    setEditing({ choices, catalog, opened: Date.now() })
-  }
-  async function run(kind: 'saving' | 'refreshing', task: () => Promise<void>) {
-    setBusy(kind)
+  async function save() {
+    setSaving(true)
     setError('')
     try {
-      await task()
-    } catch (e) {
-      setError(errorMessage(e))
+      onSave(await saveModels(choices))
+      setDraft(undefined)
+      notify('Models saved')
+    } catch (failure) {
+      setError(errorMessage(failure))
+      // The provider may have other models by now.
+      void catalog.load()
     } finally {
-      setBusy(undefined)
+      setSaving(false)
     }
   }
-  const refresh = (open: boolean) =>
-    run('refreshing', async () => {
-      const { models, config: saved } = await getModels()
-      const next = { models, fetched: Date.now() }
-      setCache(next)
-      if (session.trusted) void putPrivate(session, cacheKey, next).catch(() => {})
-      onSave(saved)
-      if (open) manage(models, editing?.choices ?? saved)
-      else setNotice('Model list refreshed.')
-    })
-  const save = (choices: Choices) =>
-    run('saving', async () => {
-      onSave(await saveModels(choices))
-      setEditing(undefined)
-      setNotice('Models saved for this workspace.')
-    })
 
-  if (!config.configured) return null
-  const refreshButton = (
-    <button
-      type="button"
-      className="icon"
-      disabled={!!busy}
-      aria-label="Refresh models"
-      title="Refresh models"
-      onClick={() => void refresh(!!editing)}
-    >
-      <RefreshCw size={15} />
-    </button>
-  )
-  if (editing) {
-    const { choices, catalog, opened } = editing
-    return (
-      <ModelsForm
-        // A new list starts at the top, without a search.
-        key={opened}
-        {...{ choices, catalog, busy }}
-        refresh={refreshButton}
-        messages={{ notice, error }}
-        change={(choices) => setEditing({ ...editing, choices })}
-        cancel={() => {
-          setEditing(undefined)
-          setError('')
-          setNotice('')
-        }}
-        save={() => void save(choices)}
-      />
-    )
+  const change = (next: Choices) => {
+    setDraft(next)
+    setError('')
   }
+  const shared = { choices, change, catalog, endpoint: session.ai.endpoint }
+  const one = (id: string) => ({ id, choices, change, model: models?.find((model) => model.id === id) })
   return (
-    <div className="model-settings">
-      <div className="model-actions">
-        <h3>Models</h3>
-        {refreshButton}
-        <button
-          className="secondary"
-          disabled={!!busy}
-          onClick={() =>
-            cache && lists(cache.models, config) ? manage(cache.models, config) : void refresh(true)
-          }
-        >
-          {busy ? 'Refreshing…' : 'Manage models'}
-        </button>
-      </div>
-      <SelectedModels config={config} />
-      <div className="muted model-provider">
-        {config.endpoint}
-        {cache && <span title={fullDate(cache.fetched)}> · {cache.models.length} models in catalog</span>}
-      </div>
-      {error && <small role="alert">{error}</small>}
-      {notice && <small role="status">{notice}</small>}
+    <fieldset className="model-settings" disabled={saving} ref={setFields}>
+      <ModelGroup
+        key={round}
+        {...shared}
+        use={chat}
+        row={(id) => <ThinkingLevel {...one(id)} />}
+        more={(id) => <ChatModelDetails {...one(id)} />}
+      >
+        {chat.on(choices).length > 0 &&
+          roles.map((role) => <RoleFields key={role} {...{ role, choices, change }} />)}
+      </ModelGroup>
+      <ModelGroup {...shared} use={pictures} />
+      <ModelGroup {...shared} use={voice} />
+      <SaveBar
+        shown={changed}
+        page={fields?.closest('.dialog-body')}
+        note={
+          offered(saved) !== saved ? 'Models that your provider no longer has are left out' : 'Not saved yet'
+        }
+        error={error}
+        saving={saving}
+        cancel={() => {
+          setDraft(undefined)
+          setError('')
+          setRound(round + 1)
+        }}
+        save={() => void save()}
+      />
+    </fieldset>
+  )
+}
+
+/** Stays at the end of the window as long as something is not saved. */
+function SaveBar({
+  shown,
+  page,
+  note,
+  error,
+  saving,
+  cancel,
+  save,
+}: {
+  shown: boolean
+  page?: Element | null
+  note: string
+  error: string
+  saving: boolean
+  cancel: () => void
+  save: () => void
+}) {
+  const bar = useExit(shown || null)
+  if (!bar.shown) return null
+  const content = (
+    <div className="model-save" ref={bar.ref} inert={bar.inert}>
+      {error ? <span role="alert">{error}</span> : <span role="status">{note}</span>}
+      <button type="button" disabled={saving} onClick={cancel}>
+        Cancel
+      </button>
+      <button type="button" className="primary" disabled={saving} onClick={save}>
+        {saving ? 'Saving…' : 'Save models'}
+      </button>
     </div>
   )
+  return page ? createPortal(content, page) : content
 }

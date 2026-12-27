@@ -1,195 +1,296 @@
 .model-settings {
-  border: 0;
-  margin: 4px 0;
-  padding: 0;
   min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-.model-settings input[type='search'] {
-  width: 100%;
-  min-height: var(--button-l);
-}
-.model-settings .model-list {
-  margin: 6px 0;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--corner-m);
-  max-height: min(32dvh, 270px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.model-settings .model-row {
-  padding: 6px 0;
-}
-.model-settings .model-row + .model-row {
-  border-top: 1px solid var(--line);
-}
-.model-settings .model-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.model-settings .model-actions > :first-child {
-  flex: 1;
-  min-width: 0;
-}
-.model-settings .model-actions > .icon {
-  width: var(--button-l);
-  height: var(--button-l);
-}
-.model-settings .model-actions label {
-  gap: 3px;
-  padding: 3px 0;
-}
-/* Paler colors, not a paler label: a layer for each of them would slow down scrolling. */
-.model-settings .model-actions label:has(:disabled:not(:checked)) {
-  color: color-mix(in srgb, var(--fg) 50%, transparent);
-}
-.model-settings .model-actions input[type='checkbox']:disabled:not(:checked) {
-  border-color: color-mix(in srgb, var(--fg) 23%, transparent);
-}
-.model-settings .model-actions input[type='checkbox'] {
-  width: 15px;
-  height: 15px;
   margin: 0;
+  padding: 0;
+  border: 0;
 }
-.model-settings .model-levels,
-.model-settings .model-levels form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-}
-.model-settings .model-levels {
-  margin-top: 5px;
-}
-.model-settings .model-levels button {
-  padding: 2px 6px;
-  border: 1px solid var(--line);
-}
-.model-settings .model-levels button[aria-pressed='true'] {
-  border-color: var(--accent);
-}
-.model-settings .model-levels input {
-  width: 108px;
-  padding: 2px 6px;
-}
-.model-settings .model-price label {
-  gap: 4px;
-  color: var(--muted);
-}
-.model-settings .model-price input {
-  width: 62px;
-  appearance: textfield;
-}
-.model-settings .model-price input::-webkit-inner-spin-button {
-  appearance: none;
-}
-.model-role {
+.model-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 5px 0;
-  font-size: 14px;
-}
-.model-role small {
-  display: block;
-  margin: 0;
-}
-.model-role > div {
-  display: flex;
-  flex: none;
-  gap: 8px;
-  width: min(55%, 340px);
-}
-.settings .model-role .select {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-}
-.settings .model-role .select ~ .select {
-  flex: none;
-  width: 108px;
-}
-/* On a phone the names of the models get the whole width. */
-@media (max-width: 760px) {
-  .model-role {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    padding-block: 7px;
-  }
-  .model-role > div {
-    width: auto;
-  }
-}
-.model-settings > .model-actions:last-child {
-  margin-top: 8px;
-}
-.settings .model-settings h3 {
-  margin: 0;
-}
-.selected-models {
-  margin: 8px 0;
-  padding: 0 12px;
-  border-radius: var(--corner-l);
-  border: 1px solid var(--line);
-  list-style: none;
-}
-.selected-models li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 11px 0;
-}
-.selected-models li + li {
-  border-top: 1px solid var(--line);
-}
-.selected-models li > svg {
-  color: var(--muted);
-  margin-top: 3px;
-  flex: none;
-}
-.selected-models strong {
   font-weight: 550;
 }
-.model-summary,
-.model-provider {
+.model-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.model-row,
+.model-role {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+/* The provider goes first where there is little room. */
+.model-name {
+  display: flex;
+  min-width: 0;
+}
+.model-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-name > .muted {
+  flex-shrink: 1000;
+}
+.model-row > .model-name,
+.model-open {
+  flex: 1;
+  min-width: 0;
+}
+.model-open {
+  justify-content: flex-start;
+  gap: 5px;
+  margin-inline-start: -6px;
+  padding: 5px 6px;
+  text-align: start;
+}
+.model-open > svg {
   color: var(--muted);
+}
+.model-open[data-panel-open] > svg {
+  rotate: 90deg;
+}
+/* Everything in a row that is only an icon stands in one column. */
+.model-row > .icon:last-child {
+  margin-inline-end: 0;
+}
+.model-default {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--corner-s);
+  font-size: 12px;
+  cursor: default;
+}
+.settings .model-level {
+  flex: none;
+  width: 104px;
+}
+.settings :is(.model-row, .model-role) .select {
+  padding-block: 4px;
+}
+.model-role > span {
+  flex: 1;
+  min-width: 0;
+}
+.model-role {
+  padding-block: 4px;
+}
+.settings .model-role small {
+  margin: 0;
+}
+.settings .model-role .select:not(.model-level) {
+  flex: 0 1 250px;
+  min-width: 0;
+}
+/* As wide as a model with its level, so that all of them begin at the same place. */
+.settings .model-role .select:not(.model-level, :has(~ .model-level)) {
+  flex-basis: 362px;
+}
+.model-more {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+}
+.model-more:is([data-starting-style], [data-ending-style]) {
+  height: 0;
+  opacity: 0;
+}
+.model-more > div {
+  display: grid;
+  gap: 8px;
+  padding: 2px 0 12px;
+  font-size: 13px;
+}
+.model-fields,
+.model-fields form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.model-fields > .muted:first-child {
+  width: 100%;
+}
+.model-fields button {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+}
+.model-fields button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+.model-fields input {
+  width: 108px;
+  padding: 3px 8px;
+}
+.model-fields.model-price {
+  gap: 5px 13px;
+}
+.settings .model-price label {
+  gap: 5px;
+  padding: 0;
+  color: var(--muted);
+}
+.model-price input {
+  width: 66px;
+  appearance: textfield;
+  color: var(--fg);
+}
+.model-price input::-webkit-inner-spin-button {
+  appearance: none;
+}
+/* The end of the window, over what scrolls below it. */
+.model-save {
+  position: sticky;
+  bottom: calc(-1 * var(--space));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px calc(-1 * var(--space)) calc(-1 * var(--space));
+  padding: 10px var(--space);
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+}
+.model-save > span {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.model-save > [role='alert'] {
+  color: var(--danger);
+}
+.model-save[inert] {
+  opacity: 0;
+}
+/* The search over all models of the provider. */
+.menu.model-picker {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, var(--available-width));
+  height: min(400px, var(--available-height));
+  overflow: hidden;
+}
+.model-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.model-search label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  color: var(--muted);
+}
+.model-search label:focus-within {
+  border-color: var(--muted);
+}
+.model-search label input {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
+}
+.model-picker [role='listbox'] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.model-picker [role='listbox']:empty {
+  flex: none;
+}
+.model-picker [role='option'] > .model-name {
+  flex: 1;
+}
+.model-picker small {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.model-none {
+  flex: 1;
+  padding: 6px 9px;
+}
+.model-picker .model-source {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 5px;
+  padding: 7px 9px 3px;
+  border-top: 1px solid var(--line);
   font-size: 12px;
 }
-.model-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-top: 3px;
-  gap: 4px;
+.is-turning {
+  opacity: 0.5;
 }
-.model-default,
-.model-level {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 11px;
-  line-height: 1.5;
-  padding: 1px 6px;
-  background: var(--hover);
-  border-radius: var(--corner-s);
+@media (max-width: 760px), (pointer: coarse) {
+  .model-row,
+  .model-role {
+    min-height: 46px;
+  }
+  .model-fields form input {
+    width: 130px;
+  }
 }
-.model-badges {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-  max-width: 40%;
-  margin-left: auto;
+/* A name needs all the room there is, and a role the whole width. */
+@media (max-width: 760px) {
+  .settings .model-row .model-level {
+    width: 92px;
+  }
+  .model-row .model-name {
+    flex-direction: column;
+  }
+  .model-row .model-name span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .model-row .model-name > .muted {
+    font-size: 12px;
+  }
+  .model-role {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .model-role > span {
+    flex-basis: 100%;
+  }
+  .settings .model-role .select.select:not(.model-level) {
+    flex: 1;
+  }
 }
-.model-default,
-.model-level:has(svg) {
-  color: var(--accent);
-  background: var(--tint);
+@media (prefers-reduced-motion: no-preference) {
+  .model-group li {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+  .model-open > svg {
+    transition: rotate var(--smooth) var(--ease);
+  }
+  .model-more {
+    transition:
+      height var(--smooth) var(--ease),
+      opacity var(--smooth) var(--ease);
+  }
+  .model-save {
+    transition:
+      opacity var(--quick) var(--ease),
+      translate var(--smooth) var(--ease);
+  }
+  @starting-style {
+    .model-save {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
 }

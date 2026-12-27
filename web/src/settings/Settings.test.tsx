@@ -154,7 +154,9 @@ it('says what works without asking, and can bring the questions back', async () 
     start: 'AI',
     session: { ai: { ...ai, servers: [{ name: 'Tracker' }] } } as unknown as Session,
   })
-  const part = $('.settings-part')
+  const part = [...page.querySelectorAll('.settings-part')].find((p) =>
+    p.textContent.includes('without asking'),
+  )!
   const box = part.querySelector('input')!
   expect(box.checked).toBe(true)
   expect(part.textContent).toContain('changes things in Tracker')

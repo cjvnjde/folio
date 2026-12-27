@@ -1,29 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import type { AvailableModel, ModelSettings } from '../api'
+import type { AIConfig, AvailableModel, ModelSettings } from '../api'
 import {
-  assign,
-  chosen,
+  available,
+  chat,
+  choicesOf,
+  effortOf,
+  levelsOf,
   lists,
-  missingDefault,
-  reconcile,
+  matching,
+  pictures,
+  same,
+  setEffort,
   setLevels,
   setPrice,
-  toggleChat,
-  toggleImage,
-  toggleVoice,
+  voice,
 } from './models'
 
-const model = (id: string, fields: Partial<AvailableModel> = {}) => ({
+const model = (id: string, fields: Partial<AvailableModel> = {}): AvailableModel => ({
   id,
   chat: true,
   image: true,
   voice: true,
   ...fields,
 })
+const nobody = { model: '', effort: '' }
 const saved: ModelSettings = {
   model: 'a',
   defaultEffort: 'low',
-  models: { a: ['low', 'high'], b: [] },
+  efforts: { b: 'high' },
+  models: { a: ['low', 'high'], b: ['high'] },
   imageModel: 'c',
   imageModels: ['c'],
   voiceModel: 'b',
@@ -34,115 +39,123 @@ const saved: ModelSettings = {
 const none: ModelSettings = {
   model: '',
   defaultEffort: '',
+  efforts: {},
   models: {},
   imageModel: '',
   imageModels: [],
   voiceModel: '',
   prices: {},
-  advanced: { model: '', effort: '' },
-  cheap: { model: '', effort: '' },
+  advanced: nobody,
+  cheap: nobody,
 }
 
-it('notices a list of models that is older than the saved choices', () => {
+it('takes only the choices out of what the session knows, and says when they are the same', () => {
+  const { efforts: _, advanced: __, cheap: ___, prices: ____, ...older } = none
+  const config: AIConfig = { ...older, configured: true, endpoint: 'example.org', servers: [] }
+  expect(choicesOf(config)).toEqual(none)
+  const moved = { ...saved, models: { b: ['high'], a: ['high', 'low'] } }
+  expect(same(saved, moved)).toBe(true)
+  expect(same(saved, { ...moved, defaultEffort: 'high' })).toBe(false)
+})
+
+it('notices a list of models that is older than the choices', () => {
   expect(lists([model('a'), model('b'), model('c'), model('d')], saved)).toBe(true)
   expect(lists([model('a'), model('c')], saved)).toBe(false)
   expect(lists([model('a'), model('b')], saved)).toBe(false)
   expect(lists([model('a')], { ...none, voiceModel: 'b' })).toBe(false)
 })
 
-describe('Editing the saved choices', () => {
-  it('keeps them as they are and lists the enabled models first', () => {
-    const { choices, catalog, stale } = reconcile(
-      ['d', '0', 'c', 'b', 'a'].map((id) => model(id)),
-      saved,
-    )
-    expect(choices).toEqual(saved)
-    expect(catalog.map((m) => m.id)).toEqual(['a', 'b', 'c', '0', 'd'])
-    expect(stale).toBe(false)
+it('finds models by any part of their name', () => {
+  const all = ['openai/gpt-6-luna', 'openai/gpt-6', 'google/gemini-3-pro'].map((id) => model(id))
+  const found = (typed: string) => matching(all, typed).map(({ id }) => id)
+  expect(found(' ')).toHaveLength(3)
+  expect(found('Luna GPT')).toEqual(['openai/gpt-6-luna'])
+  expect(found('gemini 6')).toEqual([])
+})
+
+describe('What the provider no longer has', () => {
+  it('leaves everything as it is when nothing is gone', () => {
+    // Without levels, the provider says nothing about them.
+    expect(available([model('a'), model('b'), model('c')], saved)).toBe(saved)
   })
 
-  it('keeps thinking levels that the provider says nothing about', () => {
-    expect(reconcile([model('a'), model('b'), model('c')], saved).choices.models.a).toEqual(['low', 'high'])
-  })
-
-  it('leaves out models, kinds and levels that are gone, with their defaults', () => {
-    const { choices, stale } = reconcile(
-      [
-        model('a', { levels: ['high'] }),
-        model('b', { chat: false, voice: false }),
-        model('c', { image: false }),
-      ],
-      saved,
-    )
-    expect(stale).toBe(true)
+  it('leaves out models, uses and levels, and what depended on them', () => {
+    const models = [
+      model('a', { levels: ['high'] }),
+      model('b', { chat: false, voice: false }),
+      model('c', { image: false }),
+    ]
     const advanced = { model: 'a', effort: 'high' }
-    expect(choices).toEqual({ ...none, model: 'a', models: { a: ['high'] }, advanced })
-    expect(reconcile([model('b'), model('c')], saved)).toMatchObject({
-      stale: true,
-      choices: { models: { b: [] }, model: '', defaultEffort: '' },
+    expect(available(models, saved)).toEqual({ ...none, model: 'a', models: { a: ['high'] }, advanced })
+    expect(available([model('b'), model('c')], saved)).toMatchObject({
+      models: { b: ['high'] },
+      model: 'b',
+      defaultEffort: 'high',
+      advanced: nobody,
     })
   })
 })
 
-describe('Choosing models', () => {
-  it('makes the first chat model the default, and leaves none when that one is disabled', () => {
-    const one = toggleChat(none, 'a')
-    const two = toggleChat(one, 'b')
-    expect(two).toMatchObject({ models: { a: [], b: [] }, model: 'a' })
-    expect(toggleChat(two, 'b')).toEqual(one)
-    const left = toggleChat(two, 'a')
-    expect(left).toMatchObject({ models: { b: [] }, model: '' })
-    expect(missingDefault(left)).toBe(true)
+describe('Turning models on and off', () => {
+  it('has a default as long as there is a chat model', () => {
+    const one = chat.add(none, model('b', { levels: ['low'] }))
+    expect(one).toMatchObject({ models: { b: ['low'] }, model: 'b' })
+    const two = chat.add(one, model('a'))
+    expect(two).toMatchObject({ models: { a: [], b: ['low'] }, model: 'b' })
+    expect(chat.remove(two, 'a')).toEqual(one)
+    expect(chat.remove(two, 'b').model).toBe('a')
+    expect(chat.remove(one, 'b')).toEqual(none)
   })
 
-  it('does the same for image models', () => {
-    const two = toggleImage(toggleImage(none, 'a'), 'b')
-    expect(two).toMatchObject({ imageModels: ['a', 'b'], imageModel: 'a' })
-    expect(missingDefault(two)).toBe(false)
-    expect(missingDefault(toggleImage(two, 'a'))).toBe(true)
+  it('does the same for pictures', () => {
+    const two = pictures.add(pictures.add(none, model('b')), model('a'))
+    expect(two).toMatchObject({ imageModels: ['b', 'a'], imageModel: 'b' })
+    expect(pictures.remove(two, 'b')).toMatchObject({ imageModels: ['a'], imageModel: 'a' })
+    expect(pictures.standard!.set(two, 'a').imageModel).toBe('a')
+    expect(pictures.remove(pictures.remove(two, 'a'), 'b')).toEqual(none)
   })
 
   it('has one voice model or none', () => {
-    const one = toggleVoice(none, 'a')
-    expect(one.voiceModel).toBe('a')
-    expect(toggleVoice(one, 'b')).toEqual({ ...none, voiceModel: 'b' })
-    expect(toggleVoice(one, 'a')).toEqual(none)
-    expect(missingDefault(one)).toBe(false)
-  })
-
-  it('drops the default thinking level with the level or the model it belongs to', () => {
-    expect(setLevels(saved, 'a', ['high']).defaultEffort).toBe('')
-    expect(setLevels(saved, 'a', ['low']).defaultEffort).toBe('low')
-    expect(setLevels(saved, 'b', ['high']).defaultEffort).toBe('low')
-    expect(toggleChat(saved, 'a').defaultEffort).toBe('')
-    expect(toggleChat(saved, 'b').defaultEffort).toBe('low')
+    const one = voice.add(none, model('a'))
+    expect(voice.on(voice.add(one, model('b')))).toEqual(['b'])
+    expect(voice.on(one)).toEqual(['a'])
+    expect(voice.remove(one, 'a')).toEqual(none)
   })
 })
 
-it('gives each role a model of its own, and takes it away with the model or the level', () => {
-  const roles = (settings: ModelSettings) => [chosen(settings, 'advanced'), chosen(settings, 'cheap')]
-  const nobody = { model: '', effort: '' }
-  const a = { model: 'a', effort: 'low' }
-  const both = assign(assign(saved, 'advanced', a), 'cheap', a)
-  expect(roles(both)).toEqual([a, a])
-  expect(roles(setLevels(both, 'a', ['high']))).toEqual([
-    { model: 'a', effort: '' },
-    { model: 'a', effort: '' },
-  ])
-  expect(roles(toggleChat(both, 'a'))).toEqual([nobody, nobody])
-  expect(assign(saved, 'default', { model: 'b', effort: '' })).toMatchObject({
-    model: 'b',
-    defaultEffort: '',
+describe('Thinking levels', () => {
+  it('offers the usual ones when the provider says nothing', () => {
+    expect(levelsOf(undefined, ['extreme'])).toEqual(['minimal', 'low', 'medium', 'high', 'xhigh', 'extreme'])
+    expect(levelsOf(model('a', { levels: [] }), [])).toEqual([])
   })
-  // Settings from before there were roles.
-  const { advanced: _, cheap: __, ...older } = saved
-  expect(roles(older)).toEqual([nobody, nobody])
+
+  it('stay with each model when another one becomes the default', () => {
+    const other = chat.standard!.set(saved, 'b')
+    expect(other).toMatchObject({ model: 'b', defaultEffort: 'high', efforts: { a: 'low' } })
+    expect([effortOf(other, 'a'), effortOf(other, 'b')]).toEqual(['low', 'high'])
+    expect(chat.standard!.set(other, 'a')).toEqual(saved)
+  })
+
+  it('can be chosen in the chat once a model works with them', () => {
+    const more = setEffort(setEffort(saved, 'b', 'low'), 'a', '')
+    expect(more).toMatchObject({ models: { b: ['low', 'high'] }, efforts: { b: 'low' }, defaultEffort: '' })
+    expect(setEffort(more, 'b', '').efforts).toEqual({})
+  })
+
+  it('leave the models and roles that they are taken from', () => {
+    expect(setLevels(saved, 'a', ['high'])).toMatchObject({ defaultEffort: '', advanced: { effort: 'high' } })
+    expect(setLevels(saved, 'a', ['low'])).toMatchObject({
+      defaultEffort: 'low',
+      advanced: { model: 'a', effort: '' },
+    })
+    expect(setLevels(saved, 'b', []).efforts).toEqual({})
+    expect(chat.remove(saved, 'b')).toMatchObject({ efforts: {}, cheap: nobody })
+  })
 })
 
-it('keeps the price of a model as long as it is enabled', () => {
+it('keeps the price of a model as long as it is on', () => {
   const price = { read: 1, written: 2 }
   const priced = setPrice(setPrice(saved, 'a', price), 'b', price)
-  expect(reconcile([model('a')], priced).choices.prices).toEqual({ a: price })
   expect(setPrice(priced, 'a').prices).toEqual({ b: price })
-  expect(toggleChat(priced, 'b').prices).toEqual({ a: price })
+  expect(chat.remove(priced, 'b').prices).toEqual({ a: price })
 })

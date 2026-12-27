@@ -35,7 +35,7 @@ export function modelSettings({ session: { ai } }: AssistantProps, prompt: Promp
 export function modelInUse(options: AssistantProps, prompt: PromptDraft) {
   const { ai } = options.session
   const { model = ai.model, reasoningEffort: chosenEffort } = modelSettings(options, prompt)
-  const defaultEffort = model === ai.model ? ai.defaultEffort : undefined
+  const defaultEffort = model === ai.model ? ai.defaultEffort : ai.efforts?.[model]
   return {
     model,
     levels: ai.models[model] ?? [],
