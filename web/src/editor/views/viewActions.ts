@@ -134,8 +134,16 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
           const type = { number: 'Number', boolean: 'Checkbox', string: typeOf(notes, name) } as const
           return [name, { type: type[typeof value as keyof typeof type], value: String(value) }]
         })
-        for (const [name, value] of [...values, ...more])
-          text = withProperty(text, name, storedValue(text, name)?.value ?? '', value)
+        for (const [name, { type, value }] of [...values, ...more]) {
+          const before = storedValue(text, name)?.value ?? ''
+          // A list has room for what the template, the filters and the column ask for.
+          const own = type === 'List' && value ? items(before) : []
+          const known = own.some((one) => (name === 'tags' ? sameTag(one, value) : one === value))
+          text = withProperty(text, name, before, {
+            type,
+            value: known ? before : [...own, value].join(', '),
+          })
+        }
         await createNote!(path, 'note', text)
         return true
       } catch (error) {

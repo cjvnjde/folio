@@ -570,6 +570,18 @@ describe('a board', () => {
     expect(view.all('.view-new-name')).toEqual([])
   })
 
+  it('creates a note with the tags of the filter, the column and the template', async () => {
+    const view = await open(board + '\nfolder: Trips\ngroup: tags\nfilters: {tags: city}', {
+      ...notes,
+      'Templates/Trips.md': '---\nfolder: Trips\ntags: [Winter, plan]\n---\n',
+    })
+    expect(columns(view)).toEqual(['city: Oslo', 'winter: Oslo'])
+    await view.click(view.all('.view-new')[1])
+    await view.run(() => (document.activeElement as HTMLInputElement).setRangeText('Alps'))
+    await view.key('Enter')
+    expect(view.files.get('Trips/Alps.md')).toBe('---\ntags: [Winter, plan, city]\n---\n')
+  })
+
   it('moves a card that is dragged, and shows where it can go', async () => {
     const view = await open('layout: board\nhidden: [Later]')
     const places = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
