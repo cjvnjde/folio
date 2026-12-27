@@ -63,7 +63,7 @@ Choose the pen on a PNG, JPEG or WebP picture. It opens where it is, with a tool
 - **Draw:** add lines, arrows, boxes, text or strokes of a pen or a highlighter. **Select** moves and changes them later.
 - **Crop and turn:** drag the frame, choose a shape such as **1 : 1**, turn or mirror the picture, or type how many pixels wide it should be.
 - **More room:** choose **Expand picture**. A small picture, one in a gallery, and any on a phone opens large at once.
-- **Finish:** click outside, press <kbd>Enter</kbd> or choose the check mark to keep the changes. The cross drops them.
+- **Finish:** click outside, press <kbd>Enter</kbd> or <kbd>Escape</kbd>, or choose the check mark to keep the changes. Only the cross drops them.
 
 <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes single steps while the picture is open, and all of them at once after that.
 
