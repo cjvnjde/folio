@@ -72,7 +72,7 @@ it('does not send files for emails, partially edited paths, or unavailable entri
   expect([...mentions('@assets/page-icons/current.png', index).ids]).toEqual([])
 })
 
-it('offers large images and PDFs on demand and keeps archives as links', () => {
+it('offers large images, texts and PDFs on demand and keeps archives as links', () => {
   const index = contextFiles(
     [
       file('files/NestJS guide.zip'),
@@ -81,15 +81,17 @@ it('offers large images and PDFs on demand and keeps archives as links', () => {
       { ...file('big.png'), size: (2 << 20) + 1 },
       { ...file('book.pdf'), size: 64 << 20 },
       { ...file('scans.pdf'), size: (64 << 20) + 1 },
+      { ...file('trails.csv'), size: 3 << 20 },
+      { ...file('server.log'), size: 8 << 20 },
     ],
     'current',
   )
   const { ranges } = mentions(
-    '@files/NestJS guide.zip @big.png @notes.md @small.pdf @big.png @book.pdf @scans.pdf',
+    '@files/NestJS guide.zip @big.png @notes.md @small.pdf @big.png @book.pdf @scans.pdf @trails.csv @server.log',
     index,
   )
   const { autoIds, linkIds } = attachments(ranges)
-  expect(autoIds).toEqual(['big.png', 'notes.md', 'small.pdf', 'book.pdf'])
+  expect(autoIds).toEqual(['big.png', 'notes.md', 'small.pdf', 'book.pdf', 'trails.csv', 'server.log'])
   expect(linkIds).toEqual(['files/NestJS guide.zip', 'scans.pdf'])
 })
 

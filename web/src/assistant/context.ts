@@ -1,6 +1,6 @@
 import type { Tree } from '@lezer/common'
 import { parser } from '@lezer/markdown'
-import { canvasPath } from '../vault/fileTypes'
+import { canvasPath, htmlPath, tablePath, textPath } from '../vault/fileTypes'
 import { iconFolder } from '../vault/paths'
 import type { Entry, Passage, ServerInfo } from '../api'
 import type { EditorHandle } from '../editor/types'
@@ -10,16 +10,13 @@ import type { PromptDraft } from './drafts'
 export const contextLimit = 6
 export const passageLimit = 16
 export const serverLimit = 4
-const source =
-  /\.(?:txt|csv|tsv|jsonc?|jsonl|ya?ml|xml|html?|mdx?|log|rst|toml|ini|cfg|conf|css|scss|sass|less|jsx?|[cm]js|tsx?|[cm]ts|vue|svelte|pyi?|rb|php|go|rs|c|h|cc|hh|cpp|hpp|cxx|hxx|cs|java|kts?|swift|mm?|scala|sh|bash|zsh|fish|ps1|sql|lua|r|dart|exs?|erl|hrl|hs|clj|pl|pm|jl|groovy|zig|proto|graphql|gql|diff|patch|tex|mod|sum)$/i
-const named = /(?:^|\/)(?:Makefile|Dockerfile|Containerfile|Gemfile|Rakefile)$/i
 const image = /\.(?:png|jpe?g|gif|webp)$/i
 
+/** Whether the assistant can read a file. It reads a long text in parts, so its size doesn't matter. */
 export function readable({ path, size, kind }: Entry) {
   if (kind === 'note') return true
-  if (image.test(path) || canvasPath.test(path)) return true
   if (/\.pdf$/i.test(path)) return size <= 64 << 20
-  return size <= 2 << 20 && (source.test(path) || named.test(path) || /\.svg$/i.test(path))
+  return [image, canvasPath, textPath, tablePath, htmlPath, /\.svg$/i].some((type) => type.test(path))
 }
 
 /** What a prompt can name after "@": files by their path, and MCP servers. */

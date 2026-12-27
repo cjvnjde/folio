@@ -29,7 +29,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | --- | --- |
 | A picture that the chat reads as it is | 2 MiB. Larger ones are scaled down |
 | Pictures that the chat makes for one message | 4 |
-| A text file that you add to a message | 2 MiB |
+| A text file that the chat reads | As long as a file may be. It reads a long one in parts, and changes files of up to 4 MiB |
 | Files that you mention in one message | 6 |
 | What the chat looks up for one question | No limit. In long work, it forgets the pages that it read first and keeps its notes about them |
 | Audio that becomes text | As long as a file may be. It is sent in parts of about 10 minutes, or 24 MiB |
