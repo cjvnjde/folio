@@ -184,7 +184,7 @@ export const FileTree = memo(function FileTree({
       return true
     }
     if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyM') {
-      actions.move(entry)
+      actions.move(group(entry.id))
       return true
     }
     if (event.altKey || event.ctrlKey || event.metaKey) return false

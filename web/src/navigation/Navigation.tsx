@@ -24,7 +24,7 @@ import { home } from '../vault/address'
 import './navigation.css'
 
 type View = 'files' | 'chats'
-type Dialog = { type: 'move'; entry: Entry } | { type: 'search'; tag?: string } | { type: 'trash' }
+type Dialog = { type: 'move'; entries: Entry[] } | { type: 'search'; tag?: string } | { type: 'trash' }
 
 /** The sidebar: search, the files or the chats, the trash, and the dialogs they open. */
 export default function Navigation({
@@ -79,7 +79,7 @@ export default function Navigation({
     vault,
     tree,
     treeRef,
-    move: (entry) => setDialog({ type: 'move', entry }),
+    move: (entries) => setDialog({ type: 'move', entries }),
     onOpen,
     onCreated,
     onShowTree: showFiles,
@@ -250,7 +250,7 @@ export default function Navigation({
       )}
       {dialog?.type === 'trash' && <TrashDialog {...shared} />}
       {dialog?.type === 'move' && (
-        <MoveDialog {...shared} entry={dialog.entry} onMoved={(path) => treeRef.current?.reveal(path)} />
+        <MoveDialog {...shared} entries={dialog.entries} onMoved={(path) => treeRef.current?.reveal(path)} />
       )}
     </nav>
   )

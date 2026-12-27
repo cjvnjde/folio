@@ -22,7 +22,7 @@ Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 - **New folder:** open the menu with the three dots above the files. For a folder inside another one, right-click that one.
 - **Project:** choose **Make a project** in the menu of a folder to tell the assistant [what your work in it is about](../ai/projects.md).
 - **Sort:** choose **Sort by last edit** in the menu with the three dots. Folders stay on top, by name. This device remembers your choice.
-- **Select several:** <kbd>Ctrl/⌘</kbd>-click adds one, <kbd>Shift</kbd>-click a range. Then drag them, or delete them together.
+- **Select several:** <kbd>Ctrl/⌘</kbd>-click adds one, <kbd>Shift</kbd>-click a range. Then drag or delete them together. <kbd>Alt</kbd> <kbd>M</kbd> moves all of them too.
 - **Find your place:** in the menu with the three dots, **Reveal active file** shows the open note in the tree, and **Collapse all** closes all folders.
 
 Links in your other notes follow when you move or rename a file.

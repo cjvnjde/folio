@@ -5,40 +5,40 @@ import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
 import { basename, dirname, join } from '../vault/paths'
-import { invalidParent, pathError, type Tree } from './tree'
+import { invalidParent, moveError, outermost, type Tree } from './tree'
 
-/** Asks for the folder an entry moves to. */
+/** Asks for the folder that one entry moves to, or all that are picked. */
 export function MoveDialog({
-  entry,
+  entries,
   tree,
   vault,
   close,
   onMoved,
 }: {
-  entry: Entry
+  entries: Entry[]
   tree: Tree
   vault: Vault
   close: () => void
   onMoved: (path: string) => void
 }) {
-  const [folder, setFolder] = useState(dirname(entry.path))
+  const moving = outermost(entries)
+  const [folder, setFolder] = useState(dirname(moving[0].path))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const file = basename(entry.path)
-  const path = join(folder, file)
-  const stale = tree.byId.get(entry.id)?.path !== entry.path
+  const stale = !busy && moving.some(({ id, path }) => tree.byId.get(id)?.path !== path)
 
   async function submit() {
     if (busy) return
-    const problem = pathError(tree, folder, file, entry)
+    const problem = moveError(tree, folder, moving)
     if (problem) {
       setError(problem)
       return
     }
     setBusy(true)
     try {
-      await vault.move(entry.id, path)
-      onMoved(path)
+      const target = (entry: Entry) => join(folder, basename(entry.path))
+      for (const entry of moving) await vault.move(entry.id, target(entry))
+      onMoved(target(moving[0]))
       close()
     } catch (reason) {
       setError(errorMessage(reason))
@@ -59,7 +59,7 @@ export function MoveDialog({
           void submit()
         }}
       >
-        <p className="fn-path">{entry.path}</p>
+        <p className="fn-path">{moving.length > 1 ? `${moving.length} items` : moving[0].path}</p>
         <label>
           Folder
           <Select
@@ -67,7 +67,9 @@ export function MoveDialog({
             value={folder}
             options={[
               { value: '', label: 'Vault root' },
-              ...tree.folders.filter((item) => !invalidParent(entry, item.path)).map((item) => item.path),
+              ...tree.folders
+                .filter(({ path }) => !moving.some((entry) => invalidParent(entry, path)))
+                .map(({ path }) => path),
             ]}
             onChange={(path) => {
               setFolder(path)
@@ -76,10 +78,14 @@ export function MoveDialog({
           />
         </label>
         {(stale || error) && (
-          <p role="alert">{stale ? 'This item moved or was deleted. Reopen it to continue.' : error}</p>
+          <p role="alert">{error || 'This item moved or was deleted. Reopen it to continue.'}</p>
         )}
         <footer>
-          <button className="primary" type="submit" disabled={busy || stale || path === entry.path}>
+          <button
+            className="primary"
+            type="submit"
+            disabled={busy || stale || moving.every(({ path }) => dirname(path) === folder)}
+          >
             Move
           </button>
         </footer>

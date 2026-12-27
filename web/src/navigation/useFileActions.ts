@@ -19,8 +19,8 @@ export interface FileActions {
   /** Creates the note at this path that makes its folder a project. */
   makeProject: (path: string) => Promise<void>
   rename: (entry: Entry) => void
-  // Asks for the folder. The keyboard alternative to dragging an entry.
-  move: (entry: Entry) => void
+  // Asks for the folder. The keyboard alternative to dragging entries.
+  move: (entries: Entry[]) => void
   trash: (entries: Entry[]) => Promise<void>
   duplicate: (entry: Entry) => Promise<void>
   download: (entry: Entry) => Promise<void>
