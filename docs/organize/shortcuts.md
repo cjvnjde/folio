@@ -1,6 +1,6 @@
 ---
 title: Keyboard shortcuts
-description: All keyboard shortcuts of Folio for writing, searching, tables, diagrams and the file tree, and how to turn on Vim keys.
+description: All keyboard shortcuts of Folio for writing, searching, tables, diagrams, the file tree and the chats, and how to turn on Vim keys.
 ---
 
 **Mod** is <kbd>⌘</kbd> on a Mac and <kbd>Ctrl</kbd> on other computers.
@@ -31,6 +31,7 @@ These also work while you write a title or a chat message.
 | Mod+Alt+1, 2, 3 | Heading |
 | Mod+Alt+0 | Plain text |
 | Mod+Shift+7, 8, 9 | Numbered list, bulleted list, checklist |
+| Mod+Shift+. | Quote |
 | Tab, Shift+Tab | Move an item in or out. In a template or a saved prompt, go to the next or previous blank |
 | Alt+Up, Alt+Down | [Move the paragraph or the selected blocks](../write/formatting.md#move-blocks) |
 | Mod+Z, Mod+Shift+Z | Undo, redo |
@@ -64,10 +65,11 @@ These work in a [PDF, a table, a text file or a canvas](../ai/files.md) that is 
 | --- | --- |
 | Mod+Enter with the caret beside it | Edit the diagram |
 | Tab | Go to the next part |
-| Arrow keys | Move the selected part |
+| Arrow keys, with Shift for bigger steps in a flowchart | Move the selected part |
 | Enter or F2 | Write in it |
 | Mod+Enter | Add the next box or message |
 | Delete | Delete it |
+| Mod+Z, Mod+Shift+Z | Undo, redo |
 | Escape | Close the diagram |
 
 ## In the file tree
@@ -76,11 +78,26 @@ These work in a [PDF, a table, a text file or a canvas](../ai/files.md) that is 
 | --- | --- |
 | Up, Down, Home, End, or the first letters of a name | Go to a file |
 | Right, Left | Open or close a folder |
-| Enter | Open the file |
+| Enter or Space | Open the file |
 | F2 | Rename |
 | Alt+M | Move |
 | Delete or Backspace | Move to the trash |
+| Shift+Up, Shift+Down | Select several files |
+| Mod+A | Select all files |
+| Escape | Select none |
 | Shift+F10 | Open the menu |
+
+## In the list of chats
+
+| Keys | Action |
+| --- | --- |
+| Up, Down, Home, End | Go to a chat |
+| Enter or Space | Open the chat |
+| F2 | Rename |
+| Delete or Backspace | Delete |
+| Shift+F10 | Open the menu |
+
+F2, Delete and Backspace also work in the menu behind the title of a note's chat.
 
 ## Vim keys
 
