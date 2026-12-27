@@ -38,6 +38,18 @@ interface Props {
 }
 
 const theme = new Compartment()
+const byName = new Compartment()
+
+type Language = Awaited<ReturnType<typeof languageOf>>
+
+// What the name of a file decides.
+const forName = (name: string, language: Language) => [
+  EditorView.contentAttributes.of(() => ({
+    'aria-label': name,
+    spellcheck: String(!language && spellchecked()),
+  })),
+  language ?? [],
+]
 
 /** The text of a file, to read and change it. It looks like a note does in Source. */
 export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onOpen, onChange }: Props) {
@@ -51,7 +63,8 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
   const isChanged = useEffectEvent((view: EditorView) => onChange?.(view))
   const report = useEffectEvent((error: unknown) => onError(errorMessage(error)))
 
-  const mount = useEffectEvent((file: OpenedAsset, language: Awaited<ReturnType<typeof languageOf>>) => {
+  const findLanguage = useEffectEvent(() => languageOf(name))
+  const mount = useEffectEvent((file: OpenedAsset, language: Language) => {
     const vim = vimMode ? loadedVim() : undefined
     const view = new EditorView({
       parent: host.current!,
@@ -65,11 +78,7 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
           lineNumbers(),
           indentUnit.of('  '),
           theme.of(EditorView.darkTheme.of(dark)),
-          EditorView.contentAttributes.of(() => ({
-            'aria-label': name,
-            spellcheck: String(!language && spellchecked()),
-          })),
-          language ?? [],
+          byName.of(forName(name, language)),
           syntaxHighlighting(classHighlighter),
           search({ top: true, literal: true, createPanel: findPanel('Find in file') }),
           findCommands,
@@ -92,7 +101,7 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
     let view: EditorView | undefined
     let left = false
     async function open() {
-      const language = await languageOf(name)
+      const language = await findLanguage()
       if (left) return
       const read = () => view!.state.field(buffer).text
       const show = (text: string, ...annotations: Annotation<unknown>[]) =>
@@ -125,7 +134,18 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError, onO
       setMissing({})
       opened.then((file) => file?.close()).catch((error: unknown) => view && report(error))
     }
-  }, [id, name, openAsset])
+  }, [id, openAsset])
+
+  // A file with another name is still the same text, with its caret and its steps to undo.
+  useEffect(() => {
+    let left = false
+    void languageOf(name).then((language) => {
+      if (!left) shown.current?.dispatch({ effects: byName.reconfigure(forName(name, language)) })
+    })
+    return () => {
+      left = true
+    }
+  }, [name])
 
   useEffect(() => {
     shown.current?.dispatch({ effects: theme.reconfigure(EditorView.darkTheme.of(dark)) })

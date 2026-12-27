@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import '../editor/testing/testDom'
 import { act } from 'react'
+import { undoDepth } from '@codemirror/commands'
+import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
@@ -96,6 +98,23 @@ it('changes text, keeps its line ends and saves it when the page closes', async 
   expect(close).not.toHaveBeenCalled()
   unmount()
   await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
+})
+
+it('goes on with the text when the file gets another name', async () => {
+  const openAsset = vi.fn(async () => ({ text: 'a = 1\n', changed() {}, close: async () => 'hash' }))
+  const file = entry('settings.txt')
+  const { host, show } = open(file, { openAsset })
+  await until(() => host.querySelector('.cm-content'))
+  const view = EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!
+  act(() => view.dispatch({ changes: { from: 4, to: 5, insert: '7' }, selection: { anchor: 5 } }))
+  show({ ...file, path: 'settings.toml' })
+  // It gets the colors of its new kind.
+  await until(() => view.state.facet(language))
+  expect(EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)).toBe(view)
+  expect(view.contentDOM.ariaLabel).toBe('settings.toml')
+  expect(view.state.selection.main.head).toBe(5)
+  expect(undoDepth(view.state)).toBe(1)
+  expect(openAsset).toHaveBeenCalledOnce()
 })
 
 it('says why text does not open', async () => {
