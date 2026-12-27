@@ -323,7 +323,8 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   const discussion = prompt?.conversationId ?? thread!.id
   const current = book.visiting(id)
   book.set(id, {
-    pending,
+    // A copy, or the book would not see what changes in it later.
+    pending: { ...pending },
     conversationId: page.conversationId ?? prompt?.conversationId,
     // Another version shows now.
     editing: prompt?.was ? undefined : page.editing,

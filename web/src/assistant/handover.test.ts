@@ -92,6 +92,23 @@ it('gives the server a copy of what waits, as the one message that it will be', 
   expect(dropNext).not.toHaveBeenCalled()
 })
 
+it('gives it also when nothing changes in what waits after the start', async () => {
+  const { book, id, send, answers, failures } = await busy()
+  answers[0]({ done: true, reply: 'Yes.' })
+  await vi.waitFor(() => expect(book.get(id).pending).toBeUndefined())
+  send('Two')
+  await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+  send('Three')
+  failures[1](new Error('No.'))
+  await vi.waitFor(() => expect(book.get(id).paused).toBe(true))
+  vi.mocked(keepNext).mockClear()
+
+  const [question] = book.get(id).conversations[0].messages
+  void book.again(id, question, 'One', '')
+  await vi.waitFor(() => expect(told()[1]).toMatchObject({ prompt: 'Three' }))
+  expect(told()[0]).toBe(vi.mocked(run).mock.lastCall![0].requestId)
+})
+
 it('takes the copy back when nothing waits any more', async () => {
   const { book, id, send, first } = await busy()
   send('Two')
