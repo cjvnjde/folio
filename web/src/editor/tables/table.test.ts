@@ -119,6 +119,18 @@ describe('a new row', () => {
     expect(text()).toBe('Name | N\n--- | ---\na | 1\n|  |  |')
     expect(field()?.closest('tr')).toBe(table().rows[2])
   })
+
+  it('gets what is typed after Tab in a table with one column', async () => {
+    const one = '| Task |\n| --- |\n| a |\n| b |\n\nafter'
+    const { table, text } = await openTable(one)
+    click(table().rows[2].cells[0])
+    press(field()!, 'Tab')
+    await settled()
+    expect(field()?.closest('tr')).toBe(table().rows[3])
+    type('new')
+    press(field()!, 'Enter')
+    expect(text()).toBe(one.replace('| b |', '| b |\n| new |'))
+  })
 })
 
 it('hands the caret back to the text when a table cannot be drawn', async () => {

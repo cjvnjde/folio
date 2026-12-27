@@ -204,7 +204,8 @@ export function changeSource(source: string, axis: Axis, index: number, change: 
       const line = written.get(cells) ?? ''
       const start = i ? indent : ''
       const framed = line.trimStart().startsWith('|') && !segments(line).open
-      if (cells.join('|') === cellsOf(line).join('|')) {
+      // A new row has no line yet, which is not the same as an empty one.
+      if (written.has(cells) && cells.join('|') === cellsOf(line).join('|')) {
         if (i && cells !== header) return line
         // Without pipes around it, a row of one cell can't be the header.
         if (i || framed || cells === header) return start + line.trimStart()

@@ -63,6 +63,7 @@ describe('the source after a row or column has changed', () => {
     '| A | B |\n| :-- | --- |\n| x | y | hidden |\n| z |',
     'A | B\n--- | ---\nfoo | bar\nx',
     '| A |\n| - |\nfoo\n| b |',
+    'A\n| - |\nfoo\nb',
     '| A | B |\n  | --- | --- |\n  | 1  | 2 |  \n  |3|4|',
   ])('says the same as the table on the screen: %j', (source) => {
     for (const axis of ['row', 'column'] as const)
@@ -71,7 +72,10 @@ describe('the source after a row or column has changed', () => {
           const table = parseTable(source)!
           if (axis === 'column' && index >= table.rules.length) continue
           changeTable(table, axis, index, change)
-          expect(parseTable(changeSource(source, axis, index, change))).toEqual(table)
+          const after = changeSource(source, axis, index, change)
+          expect(parseTable(after)).toEqual(table)
+          // The table ends at an empty line.
+          expect(after).not.toMatch(/^\s*$/m)
         }
   })
 })
