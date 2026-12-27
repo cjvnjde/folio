@@ -91,7 +91,7 @@ With [MCP servers](mcp-servers.md), the assistant can also use your issue tracke
 
 ## See what an answer costs
 
-Open **Worked for …** above an answer. At the end of the list is what each model cost, and what the chat cost so far, with all versions of its messages.
+Open **Worked for …** above an answer. At the end of the list is what each model cost, and what the chat cost so far, with all versions of its messages. An answer that failed or that you stopped is not in this sum, although your provider charges for the work until then.
 
 Folio takes the first price that it finds:
 

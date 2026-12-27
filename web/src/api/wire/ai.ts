@@ -117,7 +117,8 @@ export interface ModelCost {
   exact?: boolean
 }
 /**
- * ChatCost is what a chat cost until an answer, with all versions of its messages.
+ * ChatCost is what a chat cost until an answer, with all versions of its messages. What
+ * ended without an answer is not in it.
  */
 export interface ChatCost {
   cost: number /* float64 */ // in US dollars

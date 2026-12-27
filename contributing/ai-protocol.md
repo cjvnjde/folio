@@ -94,7 +94,7 @@ A provider reads what it has seen before for a tenth of the price or less, but o
 
 Each request asks for its `usage`. [prices.go](../internal/ai/prices.go) makes money of it, with the first of these that is there: `usage.cost` of the provider, the price of the owner in `ModelSettings.prices`, `pricing` in the provider's `/models`, and the list of [models.dev](https://models.dev) by the plain name of the model. So `work/claude-opus-5-6(high)` of a proxy finds the price of `anthropic/claude-opus-5.6`. An alias that only the proxy knows needs a price of the owner. A provider that tells no tokens gets an estimate from the bytes.
 
-`cost` in the last event and in the history has one line for each role and model, and `soFar` the whole chat until then, with all versions. The list is downloaded once a day and kept in `ai_market`. No name of a model leaves the server for it. `AI_PRICE_LIST=off` turns it off.
+`cost` in the last event and in the history has one line for each role and model, and `soFar` the whole chat until then, with all versions. Runs that ended without an answer, tries that broke off and the name of a chat are in neither. The list is downloaded once a day and kept in `ai_market`. No name of a model leaves the server for it. `AI_PRICE_LIST=off` turns it off.
 
 ### What a chat remembers
 

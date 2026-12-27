@@ -98,7 +98,8 @@ type ModelCost struct {
 	Exact bool `json:"exact,omitzero"`
 }
 
-// ChatCost is what a chat cost until an answer, with all versions of its messages.
+// ChatCost is what a chat cost until an answer, with all versions of its messages. What
+// ended without an answer is not in it.
 type ChatCost struct {
 	Cost float64 `json:"cost"` // in US dollars
 	// Exact tells that the provider said all of it, and AtLeast that the price of
