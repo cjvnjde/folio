@@ -1,4 +1,5 @@
-// What the app shows a file as, by its extension.
+// What the app shows a file as, by its extension. The server has the content types of these
+// files: inlineMedia in internal/server/assets.go.
 export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
 export const videoPath = /\.(?:mp4|m4v|webm|ogv|mov)$/i
 export const audioPath = /\.(mp3|m4a|aac|wav|oga|ogg|flac|opus)$/i

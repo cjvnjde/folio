@@ -78,9 +78,14 @@ func uploadFailed(w http.ResponseWriter, err error) {
 	}
 }
 
-// inlineMedia lists what a browser may show in place. Every other
-// attachment is a download, so a stored page or script never runs here.
-var inlineMedia = map[string]string{".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".gif": "image/gif", ".png": "image/png", ".webp": "image/webp", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".ogv": "video/ogg"}
+// inlineMedia lists what a browser may show in place: the pictures, sounds and
+// videos of web/src/vault/fileTypes.ts, except SVG. Every other attachment is a
+// download, so a stored page or script never runs here.
+var inlineMedia = map[string]string{
+	".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".gif": "image/gif", ".png": "image/png", ".webp": "image/webp", ".avif": "image/avif",
+	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac",
+	".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".ogv": "video/ogg",
+}
 
 // asset sends an attachment, or with ?revision what it was in one of its versions.
 func (s *Server) asset(w http.ResponseWriter, r *http.Request) {

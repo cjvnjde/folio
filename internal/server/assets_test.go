@@ -6,6 +6,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +66,33 @@ func TestAttachmentsRunNothing(t *testing.T) {
 		}
 	}
 	a.call("GET", "/api/assets/missing", "", 404)
+}
+
+func TestServesInPlaceWhatTheAppShows(t *testing.T) {
+	const list = "../../web/src/vault/fileTypes.ts"
+	source, err := os.ReadFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patterns := regexp.MustCompile(`(image|video|audio)Path = /\\\.\((?:\?:)?(.+)\)\$/i`).
+		FindAllStringSubmatch(strings.ReplaceAll(string(source), "jpe?g", "jpeg|jpg"), -1)
+	if len(patterns) != 3 {
+		t.Fatalf("%s has %d kinds of media", list, len(patterns))
+	}
+	shown := map[string]bool{}
+	for _, p := range patterns {
+		for ext := range strings.SplitSeq(p[2], "|") {
+			shown["."+ext] = true
+			if typ := inlineMedia["."+ext]; ext != "svg" && !strings.HasPrefix(typ, p[1]+"/") {
+				t.Errorf("the app shows .%s as %s, and the server sends it as %q", ext, p[1], typ)
+			}
+		}
+	}
+	for ext := range inlineMedia {
+		if !shown[ext] {
+			t.Errorf("%s is not in %s", ext, list)
+		}
+	}
 }
 
 func TestOldVersionsAreServedLikeTheNewest(t *testing.T) {
