@@ -61,6 +61,14 @@ it('makes labels of cited pages and notes', async () => {
   )
 })
 
+it('names a note that the assistant calls by its address', async () => {
+  const { host } = await show('Slow [Films/Slow%20ones.md](Films/Slow%20ones.md "Stalker is slow").', sources)
+  const label = host.querySelector('a.source-label')!
+  expect(label.textContent).toBe('Slow ones')
+  act(() => (label as HTMLElement).focus())
+  expect(card()!.textContent).toContain('Films/Slow onesStalker is slow')
+})
+
 it('opens a PDF at the page with the words', async () => {
   const cited =
     'They calm [Paper](https://site.example/a.pdf "it is slow") and [Scan](Films/Scan.pdf#page=9 "so slow").'

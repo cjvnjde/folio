@@ -168,6 +168,24 @@ export class SourceIcon extends WidgetType {
   }
 }
 
+// Stands for the text of a source that is only the address of its note.
+export class SourceName extends WidgetType {
+  constructor(readonly name: string) {
+    super()
+  }
+  override eq(other: SourceName) {
+    return this.name === other.name
+  }
+  toDOM() {
+    const text = document.createElement('span')
+    text.textContent = this.name
+    return text
+  }
+  override ignoreEvent() {
+    return false
+  }
+}
+
 export class OpenLink extends WidgetType {
   constructor(
     readonly target: string,

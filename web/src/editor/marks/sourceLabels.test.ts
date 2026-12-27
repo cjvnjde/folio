@@ -40,13 +40,34 @@ it('shows the text of a link in Markdown', async () => {
 })
 
 it('shows labels in tables', async () => {
-  const { view } = await openNote(`| A |\n| --- |\n| Better ${paper} |\n| [a](https://a.example "Name") |`)
+  const { view } = await openNote(
+    `| A |\n| --- |\n| Better ${paper} |\n| [a](https://a.example "Name") |\n| [b/A%20b.md](b/A%20b.md "${words}") |`,
+  )
   const link = view.dom.querySelector<HTMLAnchorElement>('td a.source-label')!
   expect(link.dataset.quote).toBe(words)
   expect(link.title).toBe('')
   expect(link.href).toBe('https://arxiv.org/abs/1#:~:text=Our%20model%20achieves%2028.4%20BLEU')
-  expect(view.dom.querySelectorAll('.source-label')).toHaveLength(1)
+  const labels = [...view.dom.querySelectorAll('.source-label')]
+  expect(labels.map(({ textContent }) => textContent)).toEqual(['arXiv', 'A b'])
 })
+
+it.each([false, true])(
+  'names a note whose label is only its address, until the caret is there',
+  async (raw) => {
+    const link = '[Trips/Old%20town.md](Trips/Old%20town.md "It is warm there in May")'
+    const { view, do: run, close } = await openEditor(`Warm ${link}.\n\nEnd`, { revealMarkup: raw })
+    const line = () => view.contentDOM.querySelector('.cm-line')!.textContent
+    expect(line()).toBe('Warm Old town.')
+    await run((view) => {
+      view.focus()
+      view.dispatch({ selection: { anchor: 'Warm [Tr'.length } })
+    })
+    expect(line()).toContain('Trips/Old%20town.md')
+    await run((view) => view.dispatch({ selection: { anchor: view.state.doc.length } }))
+    expect(line()).toBe('Warm Old town.')
+    await close()
+  },
+)
 
 it('tells the place and the words while the mouse rests on a label', async () => {
   const { view, close } = await openEditor(

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { dragLink, linkTarget, missing, resolve } from './links'
+import { dragLink, linkTarget, missing, nameFor, resolve } from './links'
 
 it.each([
   ['Plan|the plan', 'Plan'],
@@ -64,4 +64,14 @@ it('writes a blank at the start or end of a name so that it counts', () => {
   const links = files.map((file) => dragLink(file, 'docs/Page.md', files))
   expect(links).toEqual(['![[%20Lake.png]]', '![[docs/ Day.png]]', '[[Notes%20]]'])
   expect(found('Notes%20', true, files)).toEqual(['Notes '])
+})
+
+it('names a note when the text of its link is only the address', () => {
+  const address = '../Films/Slow%20ones.md#Best'
+  for (const text of ['../Films/Slow%20ones.md', 'Films/Slow ones.md', 'Slow%20ones.md', 'Slow ones.md'])
+    expect(nameFor(text, address)).toBe('Slow ones')
+  expect(nameFor('Scan%2C%20old.pdf', 'Scan%2C%20old.pdf#page=9')).toBe('Scan, old.pdf')
+  expect(nameFor('100%.md', '100%.md')).toBe('100%')
+  for (const text of ['Slow ones', 'ones.md', 'Films']) expect(nameFor(text, address)).toBeUndefined()
+  expect(nameFor('https://a.example/b.md', 'https://a.example/b.md')).toBeUndefined()
 })

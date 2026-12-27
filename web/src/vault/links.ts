@@ -1,6 +1,6 @@
 import type { Entry } from '../api'
 import { showsInNote } from './fileTypes'
-import { basename, linkPath, withoutEnding } from './paths'
+import { basename, linkPath, noteName, withoutEnding } from './paths'
 import { oneForm } from '../lib/text'
 
 interface LinkIndex {
@@ -123,4 +123,12 @@ export function decodeFragment(hash: string) {
   } catch {
     return hash
   }
+}
+
+/** The name of the note or file at an address, for a link whose text is only the address. */
+export function nameFor(text: string, address: string) {
+  if (/^[a-z][a-z\d+.-]*:/i.test(address)) return
+  const path = (written: string) => '/' + decodeFragment(written.trim().replace(/#.*$/, ''))
+  const name = noteName(path(address))
+  if (text !== name && path(address).endsWith(path(text))) return name
 }

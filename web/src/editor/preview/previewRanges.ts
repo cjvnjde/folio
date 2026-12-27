@@ -2,7 +2,7 @@ import { countColumn, type EditorState, type Line, type Range } from '@codemirro
 import { Decoration, type DecorationSet, type WidgetType } from '@codemirror/view'
 import type { Tree } from '@lezer/common'
 import { atWords, isQuote } from '../../markdown/quotes'
-import { missing } from '../../vault/links'
+import { missing, nameFor } from '../../vault/links'
 import type { Fence, Hidden } from '../typing/edges'
 import { FRAME_ROOM, shownSections } from '../folding/folds'
 import { galleryAt, isPicture, type Picture } from '../media/gallery'
@@ -12,7 +12,7 @@ import { OpenEquation } from '../equations/equationWidget'
 import type { InlineSpan, Link, OpenView, Taken } from '../text/presentation'
 import type { PreviewSizes } from '../parts/resize'
 import type { EditorProps } from '../types'
-import { OpenLink, SourceIcon } from './inlineWidgets'
+import { OpenLink, SourceIcon, SourceName } from './inlineWidgets'
 import type { OtherNotes } from '../views/views'
 import { inText } from '../render/render'
 import { Rendered } from './widgets'
@@ -277,6 +277,11 @@ export class PreviewRanges {
     if (!editing) {
       if (labelFrom < labelTo)
         this.pair(from, labelFrom, labelTo, to, cites ? new SourceIcon(target) : undefined)
+      // The caret needs the text itself.
+      const name =
+        cites && !this.focused(from, to) && nameFor(this.doc.sliceString(labelFrom, labelTo), target)
+      if (name)
+        this.ranges.push(Decoration.replace({ widget: new SourceName(name) }).range(labelFrom, labelTo))
     } else if (this.live && this.state.selection.main.empty)
       this.widget(to, new OpenLink(target, wiki, quote, open), 1)
   }

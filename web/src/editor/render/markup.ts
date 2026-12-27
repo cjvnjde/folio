@@ -3,7 +3,7 @@ import { htmlImages } from '../../markdown/htmlImages'
 import { atWords, isQuote, plainQuote } from '../../markdown/quotes'
 import { canvasPath, textLook, videoPath } from '../../vault/fileTypes'
 import { isDictated } from '../../vault/dictated'
-import { decodeFragment, missing } from '../../vault/links'
+import { decodeFragment, missing, nameFor } from '../../vault/links'
 import { noteName } from '../../vault/paths'
 import { asset } from '../media/asset'
 import { action, fileButtons, showError, showTools, tooLarge, type ShowTools } from '../parts/blockTools'
@@ -421,6 +421,8 @@ export function place(host: HTMLElement, source: string, ctx: Context, markdown:
       if (isQuote(quote)) {
         el.classList.add('source-label')
         el.append(sourceIcon(address))
+        const name = nameFor(node.textContent, address)
+        if (name) node.textContent = name
       }
     }
     if (tag === 'details' && node.hasAttribute('open')) el.setAttribute('open', '')

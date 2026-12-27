@@ -1,6 +1,7 @@
 import { siteIcon, type Source } from '../api'
 import { icon } from '../editor/parts/icons'
 import { atWords, placeOf, plainQuote } from '../markdown/quotes'
+import { nameFor } from '../vault/links'
 
 // An answer cites a page or a note with a link that has its words in the title. It shows as
 // a small label, and a card tells what is there.
@@ -31,6 +32,8 @@ export function labelSource(link: HTMLAnchorElement) {
   link.dataset.cites = address
   if (web.test(address)) link.href = atWords(address, quote)
   const name = document.createElement('span')
+  const instead = nameFor(link.textContent, address)
+  if (instead) link.textContent = instead
   name.append(...link.childNodes)
   link.append(icon(web.test(address) ? 'globe' : 'note'), name)
 }
