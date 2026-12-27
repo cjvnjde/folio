@@ -14,17 +14,21 @@ const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
-it('says the status in words, without those that pass in a moment', () => {
+it('shows the status, without those that pass in a moment', () => {
   const { host, rerender } = render(shown())
   const words = () => host.querySelector('.fn-state')!.textContent
+  const quiet = host.querySelector('button')!.outerHTML
   expect(words()).toBe('Synced')
   for (const status of ['Saving locally', 'Syncing', 'Synced', 'Saving locally']) {
-    rerender(shown({ status, pending: 1 }))
-    wait(200)
-    expect(words()).toBe('Synced')
+    rerender(shown({ status, pending: status === 'Synced' ? 0 : 1 }))
+    wait(150)
+    expect(host.querySelector('button')!.outerHTML).toBe(quiet)
   }
-  wait(200)
+  wait(250)
   expect(words()).toBe('Saving locally')
+  rerender(shown({ status: 'Syncing', pending: 1 }))
+  wait(400)
+  expect(host.querySelector('.lucide-refresh-cw')).not.toBeNull()
 })
 
 it('counts what waits for the server on the cloud', () => {

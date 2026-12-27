@@ -18,6 +18,7 @@ export function SyncButton({ vault, onError }: { vault: Vault; onError: (message
   }
   // Every pause in typing saves and syncs, which would only flicker.
   const status = useSettled(vault.status, 400)
+  const pending = useSettled(vault.pending > 0, 400)
   // Online edits sync within moments, so only count changes that have to wait.
   const waiting = vault.expired || vault.error || !vault.online ? vault.pending : 0
   const Icon =
@@ -25,15 +26,15 @@ export function SyncButton({ vault, onError }: { vault: Vault; onError: (message
       ? CloudAlert
       : !vault.online
         ? CloudOff
-        : vault.status === 'Syncing' && vault.pending
+        : status === 'Syncing' && pending
           ? RefreshCw
           : Cloud
   return (
     <button
       onClick={() => void sync()}
-      title={vault.error || `${vault.status} · Save and sync now`}
+      title={vault.error || `${status} · Save and sync now`}
       aria-label={`${status} · Save and sync now`}
-      className={vault.pending ? 'icon fn-sync fn-pending' : 'icon fn-sync'}
+      className={pending ? 'icon fn-sync fn-pending' : 'icon fn-sync'}
     >
       <span className="fn-cloud">
         <Icon size={16} />
