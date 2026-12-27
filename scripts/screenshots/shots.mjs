@@ -25,7 +25,8 @@ const listen = (page) =>
 export async function open(page, path, { chat = false, tree = true, source = false } = {}) {
   const [folder, name] = path.split('/')
   await page.js(`
-    const key = Object.keys(localStorage).find((key) => key.endsWith('.preferences'))
+    // The app keeps nothing there until a preference changes.
+    const key = 'folio.' + JSON.parse(localStorage.getItem('folio.trusted')).vaultId + '.preferences'
     localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), chatMinimized: ${!chat}, chatBeside: false, left: true, source: ${source}, outline: false }))
     Object.keys(localStorage).filter((key) => /expanded|tree/i.test(key)).forEach((key) => localStorage.removeItem(key))`)
   await page.load()
