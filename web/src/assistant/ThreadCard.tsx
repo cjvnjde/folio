@@ -18,7 +18,7 @@ import { Failure } from './Failure'
 import { commentImage } from './images'
 import { Activity, doing, Messages } from './Messages'
 import { dictates, unavailable } from './models'
-import { answerId, failure } from './pageState'
+import { answerId, failure, occupied } from './pageState'
 import { threadCaption, threadPreview } from './threadCaption'
 import type { NoteSurface } from './types'
 import { useFollowLog } from './useFollowLog'
@@ -75,6 +75,7 @@ export function ThreadCard({
   const text = page.drafts.inputs[key]?.text ?? ''
   const pending = page.pending?.threadId === key ? page.pending : undefined
   const asks = !pending && !!page.pending?.question
+  const waits = pending ? '' : occupied(page)
   const has = (id?: string) => thread.messages.some((message) => message.id === id)
   // What was sent shows at once, before it is saved.
   const messages = pending && !has(pending.user.id) ? [...thread.messages, pending.user] : thread.messages
@@ -216,7 +217,7 @@ export function ThreadCard({
           />
         )}
         {!pending && (
-          <Failure {...{ failed, error }} goOn={(run) => void book.goOn(id, run)}>
+          <Failure {...{ failed, error, waits }} goOn={(run) => void book.goOn(id, run)}>
             {whole && enabled && last?.author === 'user' && (
               <button onClick={() => book.reuse(id, last, key)}>Reuse message</button>
             )}
@@ -250,15 +251,7 @@ export function ThreadCard({
             readOnly={locked}
             pending={aiPending}
             sendDisabled={!!page.pending}
-            sendLabel={
-              page.pending && !pending
-                ? asks
-                  ? 'Answer the assistant in the chat first'
-                  : 'The assistant still works on this note'
-                : unsaved
-                  ? 'Post comment'
-                  : 'Send reply'
-            }
+            sendLabel={waits || (unsaved ? 'Post comment' : 'Send reply')}
             onSend={() => void book.comment(id, { thread, image: image?.file, commentOnly: !!commentOnly })}
             onChange={(value) => book.input(id, key, value)}
             dictation={book.dictation}

@@ -12,7 +12,7 @@ import { Activity, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { unavailable } from './models'
 import { isNew } from './ownChat'
-import { chatEnd, chatPending, conversation, failure, isUnknown, isUnread } from './pageState'
+import { chatEnd, chatPending, conversation, failure, isUnknown, isUnread, occupied } from './pageState'
 import { Prompt } from './Prompt'
 import { OwnChatHeader } from './OwnChatHeader'
 import type { Surface } from './types'
@@ -262,7 +262,13 @@ export function Composer(props: Props) {
               }}
             />
           )}
-          {!pending && <Failure {...{ failed, error }} goOn={(run) => void book.goOn(doc.id, run)} />}
+          {!pending && (
+            <Failure
+              {...{ failed, error }}
+              waits={occupied(page)}
+              goOn={(run) => void book.goOn(doc.id, run)}
+            />
+          )}
         </div>
       )}
       <Prompt {...props} root={root} focused={focused} writing={writing} resize={resize} onMenu={setMenu} />

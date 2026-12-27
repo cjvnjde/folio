@@ -104,6 +104,20 @@ it('opens an answer that waits as soon as the chat has the focus', async () => {
   expect(unread()).toEqual([])
 })
 
+it('lets work that failed go on only once the note is free', async () => {
+  const { host, input, set } = await waiting()
+  const run = { id: 'r', conversationId: 'c', prompt: 'Why?', at: '', error: 'The provider is busy.' }
+  const user = message('user', 'Shorter')
+  const pending = { user, ai: true, controller: new AbortController(), threadId: 't' }
+  const goOn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Continue')!
+  await act(async () => input.current!.focus())
+  await act(async () => set({ failed: [run], pending }))
+  expect(goOn().disabled).toBe(true)
+  expect(goOn().title).toBe('The assistant still works on this note')
+  await act(async () => set({ pending: undefined }))
+  expect(goOn().disabled).toBe(false)
+})
+
 it('closes when the focus moves to the note', async () => {
   const host = await chat()
   const editor = host.appendChild(document.createElement('textarea'))

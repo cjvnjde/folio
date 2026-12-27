@@ -68,6 +68,15 @@ export interface PageState {
   missed: Record<string, PromptDraft | undefined>
 }
 
+/** Why the assistant can't start with something else on a note. Empty when it can. */
+export const occupied = ({ pending }: PageState) => {
+  if (!pending) return ''
+  // It can wait for the owner for days.
+  return pending.question
+    ? 'Answer the assistant in the chat first'
+    : 'The assistant still works on this note'
+}
+
 /** Whether it can still turn out that there is a chat. */
 export const isUnknown = (page: PageState) => page === emptyPage || !!(page.loading || page.asking)
 

@@ -94,13 +94,19 @@ it('says why a comment has to wait', async () => {
   })
   expect(button('The assistant still works on this note').disabled).toBe(true)
   // It can wait for the owner for days.
+  const failed = [{ id: 'r', threadId: id, prompt: 'Why?', at: '', error: 'The provider is busy.' }]
   const question = { id: 'ask', question: 'Which one?', answer: async () => true }
   await act(async () => {
     const { pending } = book.get(doc.id)
-    book.set(doc.id, { pending: { ...pending!, question } })
+    book.set(doc.id, { pending: { ...pending!, question }, failed })
   })
   expect(button('Answer the assistant in the chat first').disabled).toBe(true)
   expect(host.textContent).toContain('waits for your answer in the chat')
+  // The same for one that failed before.
+  expect(button('Continue')).toMatchObject({
+    disabled: true,
+    title: 'Answer the assistant in the chat first',
+  })
 })
 
 const sent = { id: 'run-user', author: 'user' as const, text: 'Why hello?', at: '2026-01-02T09:00:00Z' }
