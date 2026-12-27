@@ -12,7 +12,11 @@ export interface Field {
 type Stored = Field & { start: number; key: number; from: number; to: number; end: number }
 // Only a key or a comment after the opening line makes it a YAML header.
 // Otherwise the note starts with a rule.
-export const yamlStart = /^[ \t]*(?:#|(?:[\w.-]+|".+?"|'.+?')[ \t]*:)/
+const yamlStart = /^[ \t]*(?:#|(?:[\w.-]+|".+?"|'.+?')[ \t]*:)/
+const opened = /^\uFEFF?---[ \t]*(\r\n|\n|\r)/
+const closed = /^(?:---|\.\.\.)[ \t]*$/m
+/** How many characters a header can have. */
+export const headerLimit = 65536
 const invalid = 'Edit this YAML header in Source mode before changing properties.'
 
 // What an input for numbers can show.
@@ -24,10 +28,10 @@ const isPlain = (value: unknown): value is string | number | boolean | null | un
 // Work with source spans, never serialize the entire mapping. Unknown fields,
 // whitespace, comments and the Markdown body survive unrelated property edits.
 export function properties(text: string) {
-  const opening = /^\uFEFF?---[ \t]*(\r\n|\n|\r)/.exec(text)
+  const opening = opened.exec(text)
   const start = opening?.[0].length ?? (text.startsWith('\uFEFF') ? 1 : 0)
   const newline = opening?.[1] ?? /\r\n?|\n/.exec(text)?.[0] ?? '\n'
-  const close = opening ? /^(?:---|\.\.\.)[ \t]*$/m.exec(text.slice(start, start + 65536)) : null
+  const close = opening ? closed.exec(text.slice(start, start + headerLimit)) : null
   const end = start + (close?.index ?? 0)
   const fields: Stored[] = []
   const keys = new Set<string>()
@@ -198,8 +202,8 @@ export function propertyPatches(text: string, fields: Field[]): Patch[] {
 
 // Where the Markdown starts, after the YAML header and its closing line.
 export function bodyStart(text: string) {
-  const { existing, start, end } = properties(text)
-  const closing =
-    existing && yamlStart.test(text.slice(start, end)) && /^(?:---|\.\.\.)[^\r\n]*/.exec(text.slice(end))
-  return closing ? end + closing[0].length : 0
+  const start = opened.exec(text)?.[0].length ?? 0
+  const header = text.slice(start, start + headerLimit)
+  const close = start && yamlStart.test(header) ? closed.exec(header) : null
+  return close ? start + close.index + close[0].length : 0
 }

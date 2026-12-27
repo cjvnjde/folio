@@ -2,6 +2,7 @@ import { CompletionContext } from '@codemirror/autocomplete'
 import type { Entry } from '../api'
 import type { EditorProps } from './types'
 import { describe, expect, it } from 'vitest'
+import { syntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { currentBlock, formatSelection } from './typing/format'
 import { continueMarkdown } from './typing/enter'
@@ -51,6 +52,19 @@ describe('live Markdown', () => {
       embeds: ['![[photo.jpg|480]]'],
       formulas: [],
     })
+  })
+  it('takes the start of a note for its header only when a line closes it', () => {
+    const start = '---\nTasks: call\n\n' + 'Some more **words**.\n'.repeat(20)
+    const names = (state: EditorState) => {
+      const top = syntaxTree(state).topNode
+      return [top.firstChild!.name, top.lastChild!.name]
+    }
+    const open = EditorState.create({ doc: start + 'End', extensions: markdownSupport })
+    expect(names(open)).toEqual(['HorizontalRule', 'Paragraph'])
+    const closed = open.update({ changes: { from: start.length, insert: '---\n' } }).state
+    expect(names(closed)).toEqual(['Frontmatter', 'Paragraph'])
+    const again = closed.update({ changes: { from: start.length, to: start.length + 4 } }).state
+    expect(names(again)).toEqual(['HorizontalRule', 'Paragraph'])
   })
   it.each(['"', "'"])(
     'keeps multiline srcdoc isolated across blank lines and ends at the closing tag (%s)',

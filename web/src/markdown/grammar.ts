@@ -6,7 +6,7 @@ import { GFM, type Line, type MarkdownConfig, type MarkdownParser } from '@lezer
 import { tags } from '@lezer/highlight'
 import { blankAt } from './blank'
 import { htmlLimit } from './htmlLimit'
-import { yamlStart } from './properties'
+import { bodyStart, headerLimit } from './properties'
 import { tagAt } from './tags'
 
 // CommonMark HTML blocks end at the next blank line. A quoted srcdoc can
@@ -16,6 +16,8 @@ const inputs = new WeakMap<PartialParse, Input>()
 const frameStart = /^ {0,3}(?:(`{1,2})[ \t]*)?<iframe(?=\s|$)/i
 const footnoteStart = /^\[\^[^\s[\]]+\]:/
 const codeDelimiter = /^ {0,3}(`{1,2})[ \t]*$/
+
+const hasHeader = (input: Input) => bodyStart(input.read(0, Math.min(input.length, headerLimit))) > 0
 
 function frameEnd(input: Input, from: number, ticks: string) {
   const limit = Math.min(input.length, from + htmlLimit)
@@ -47,8 +49,12 @@ const underline = { resolve: 'Underline', mark: 'UnderlineMark' }
 // Parse non-CommonMark spans in the Markdown parser so escaped markers,
 // examples in code fences and ordinary incomplete input stay literal.
 const extra: MarkdownConfig = {
-  wrap(inner, input, _, ranges) {
-    if (ranges.length === 1 && ranges[0].from === 0 && ranges[0].to === input.length) inputs.set(inner, input)
+  wrap(inner, input, fragments, ranges) {
+    if (ranges.length !== 1 || ranges[0].from !== 0 || ranges[0].to !== input.length) return inner
+    // The line that closes a header can be far below what it changes.
+    const old = fragments[0]?.tree.topNode.firstChild
+    if (old && (old.name === 'Frontmatter') !== hasHeader(input)) return base.startParse(input, [], ranges)
+    inputs.set(inner, input)
     return inner
   },
   defineNodes: [
@@ -124,7 +130,8 @@ const extra: MarkdownConfig = {
       before: 'HorizontalRule',
       endLeaf: (_, line) => /^\$\$\s*$/.test(line.text),
       parse(cx, line) {
-        const yaml = cx.lineStart === 0 && /^\uFEFF?---\s*$/.test(line.text) && yamlStart.test(cx.peekLine())
+        const input = cx.lineStart === 0 && /^\uFEFF?---\s*$/.test(line.text) && inputs.get(cx)
+        const yaml = input && hasHeader(input)
         if (!yaml && !/^\$\$\s*$/.test(line.text)) return false
         const end = yaml ? /^(?:---|\.\.\.)\s*$/ : /^\$\$\s*$/
         const from = cx.lineStart
