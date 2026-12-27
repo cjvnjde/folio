@@ -55,6 +55,11 @@ export async function loadScenes() {
   }
 }
 
+function forget(id: string) {
+  boards.delete(id)
+  expanded.delete(id)
+}
+
 function keep(id: string, hash: string, scene: Scene) {
   kept.set(id, { hash, scene, drawn: kept.get(id)?.drawn ?? null })
 }
@@ -110,22 +115,21 @@ export async function openCanvas(
       // zoomed in there.
       move: (next) => views.set(id, { ...next, zoom: Math.min(next.zoom, Math.max(1, view.zoom)) }),
       async close(gone) {
-        boards.delete(id)
         try {
           keep(id, await file.close(gone), scene)
           larger.add(id)
         } catch (error) {
+          // It stays open, unless nothing shows it any more.
+          if (gone) forget(id)
           onError?.(errorMessage(error))
           throw error
-        } finally {
-          expanded.delete(id)
         }
+        forget(id)
         await Promise.allSettled(Array.from(windows.get(id) ?? [], (redraw) => redraw()))
       },
     })
   } catch (error) {
-    expanded.delete(id)
-    boards.delete(id)
+    forget(id)
     onError?.(errorMessage(error))
   }
 }
