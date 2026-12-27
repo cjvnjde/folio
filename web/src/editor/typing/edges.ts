@@ -451,7 +451,7 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
   }
   // Without its first item, the rest of a numbered list needs a blank line
   // above it to stay a list.
-  if (deletes || event === 'input.format' || event === 'input.complete')
+  if (deletes || written.test(event))
     tr.changes.iterChangedRanges((from, to, at) => {
       const line = doc.lineAt(to)
       let item: SyntaxNode | null = nodeAt(state, line, 1)
@@ -466,8 +466,7 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
         rest = next.lineAt(tr.changes.mapPos(doc.lineAt(sibling.from).from, 1))
       const number = /^[ \t>]*\d{1,9}[.)](?:[ \t]|$)/
       if (rest.number <= first.number || number.test(first.text) || !number.test(rest.text)) return
-      if (/^[ \t>]*#/.test(first.text) || blank(next.line(rest.number - 1))) return
-      breaks.add(rest.from)
+      if (isText(after(rest), rest)) breaks.add(rest.from)
     })
   if (!breaks.size) return tr
   const gaps = ChangeSet.of(

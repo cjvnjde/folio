@@ -243,6 +243,16 @@ describe('writing next to a block', () => {
     )
   })
 
+  it('keeps a numbered list when something else is written over its first item', () => {
+    expect(replace('up\n\n‸1. one‸\n2. two', 'x')).toBe('up\n\nx‸\n\n2. two')
+    expect(replace('‸1. one\n   more‸\n2. two', 'x')).toBe('x‸\n\n2. two')
+    expect(replace('‸1. one‸\n   more\n2. two', 'x')).toBe('x‸\n   more\n\n2. two')
+    expect(insert('‸1. one‸\n2. two', 'x\ny', 'input.paste')).toBe('x\ny‸\n\n2. two')
+    // The item is still there.
+    expect(insert('‸1. one\n2. two', 'x\n', 'input.paste')).toBe('1. x\n   ‸one\n2. two')
+    expect(replace('1. ‸one‸\n2. two', 'x')).toBe('1. x‸\n2. two')
+  })
+
   it('keeps a numbered list when its first items are deleted below a line of text', () => {
     const remove = (marked: string) => show(type(editor(marked), '', 'delete.selection'))
     expect(remove('up\n‸1. one\n‸2. two\n3. three')).toBe('up\n\n‸2. two\n3. three')
