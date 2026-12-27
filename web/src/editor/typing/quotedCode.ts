@@ -1,6 +1,7 @@
 import { indentUnit } from '@codemirror/language'
 import type { ChangeSpec, EditorState, Line, StateCommand } from '@codemirror/state'
 import { isOwnBlock } from '../../markdown/nodes'
+import { formatting } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 
 // Each line of code in a quote starts with the marks of the quote. Without them, the code
@@ -34,20 +35,21 @@ export const breakCode: StateCommand = ({ state, dispatch }) => {
   return true
 }
 
-/** Backspace at the start of a line takes the marks away with the line break. */
+/** Backspace at the start of a line takes the marks away with the line break, where they are hidden. */
 export const joinCode: StateCommand = ({ state, dispatch }) => {
   const { doc, selection } = state
   const { head, empty } = selection.main
   const line = doc.lineAt(head)
   const code = codeLine(state, line)
-  if (!code || !empty || head !== line.from + code.marks) return false
+  if (!code || !empty || head !== line.from + code.marks || !state.facet(formatting)) return false
   const above = doc.line(line.number - 1)
   let changes = { from: above.to, to: head }
   if (!codeLine(state, above)) {
     // An empty first line goes, and code without any text goes as a whole.
     if (head < line.to) return true
     const { from, to } = code.block
-    changes = doc.lineAt(to).number > line.number + 1 ? { from: head, to: head + line.length + 1 } : { from, to }
+    changes =
+      doc.lineAt(to).number > line.number + 1 ? { from: head, to: head + line.length + 1 } : { from, to }
   }
   // Another rule would only delete the marks.
   dispatch(state.update({ changes, scrollIntoView: true, userEvent: 'delete.backward', filter: false }))
