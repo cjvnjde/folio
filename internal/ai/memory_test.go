@@ -158,6 +158,26 @@ func TestAMemoryCanHaveDetails(t *testing.T) {
 	}
 }
 
+func TestAChangeOfOneMemoryLosesNoOther(t *testing.T) {
+	s, _, mux := fixture(t, nil)
+	for id, text := range map[string]string{"dog": "Has a dog", "cat": "Has a cat"} {
+		call(t, mux, "PUT", "/api/ai/memories/"+id, MemoryText{Text: text}, 200)
+	}
+	w := prepared(t, s, snapshot("q", "one two"))
+	for _, step := range []struct{ args, result string }{
+		{`{"id":"dog","details":"Bo is a beagle."}`, `{"id":"dog"}`},
+		{`{"id":"dog","text":"Has a cat"}`, `"code":"exists"`},
+		{`{"id":"cat","details":" "}`, `{"forgotten":"Has a cat"}`},
+	} {
+		if got := use(t, w, "remember", step.args); !strings.Contains(got, step.result) {
+			t.Errorf("%s: %s", step.args, got)
+		}
+	}
+	if len(w.lines) != 1 || w.lines[0].Text != "Has a dog" || w.lines[0].Details != "Bo is a beagle." {
+		t.Errorf("%+v", w.lines)
+	}
+}
+
 func TestMemoriesFromBeforeDetailsStay(t *testing.T) {
 	s, _, mux := fixture(t, nil)
 	if _, err := s.db.Exec(`ALTER TABLE ai_memories DROP COLUMN details; INSERT INTO ai_memories(id,text,at) VALUES ('tea','Likes tea',0)`); err != nil {

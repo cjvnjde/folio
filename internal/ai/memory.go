@@ -184,7 +184,7 @@ func (w *work) remembering() bool {
 
 var rememberTool = tools.Define(tools.Tool{
 	Name:        "remember",
-	Description: "Save what many later chats need, or the owner asks you to remember. In doubt, nothing. With id, change that line, or without text forget it.",
+	Description: "Save what many later chats need, or the owner asks you to remember. In doubt, nothing. With id, change that line. With only id, forget it.",
 	Activity:    "Remembering…", Needs: []tools.Scope{tools.Write}, Changes: true,
 }, func(c *tools.Call, in struct {
 	Text    string  `json:"text,omitempty" jsonschema:"Short, names what is in details"`
@@ -192,14 +192,18 @@ var rememberTool = tools.Define(tools.Tool{
 	ID      string  `json:"id,omitempty"`
 }) (tools.Fields, error) {
 	r, ok := c.Changes.(recorder)
-	switch text := oneLine(in.Text); {
-	case !ok:
+	if !ok {
 		return nil, problem("unsupported", "The memory can only be changed in a chat.")
-	case text == "":
-		return r.forget(in.ID)
-	default:
-		return r.remember(in.ID, text, in.Details)
 	}
+	text := oneLine(in.Text)
+	if text == "" {
+		at := r.lineAt(in.ID)
+		if at < 0 || in.Details == nil || tidy(*in.Details) == "" {
+			return r.forget(in.ID)
+		}
+		text = r.lines[at].Text
+	}
+	return r.remember(in.ID, text, in.Details)
 })
 
 // readMemory opens the details of a line. A run has it only when there are some.
@@ -232,6 +236,9 @@ func (r recorder) remember(id, text string, details *string) (tools.Fields, erro
 		}
 	}
 	same := slices.IndexFunc(r.lines, func(m Memory) bool { return m.Text == text })
+	if same >= 0 && id != "" && r.lines[same].ID != id {
+		return nil, problem("exists", "The line "+r.lines[same].ID+" says this already. If this one has nothing else to say, forget it.")
+	}
 	if same >= 0 && (details == nil || *details == r.lines[same].Details) {
 		return tools.Fields{"id": r.lines[same].ID, "known": true}, nil
 	}
