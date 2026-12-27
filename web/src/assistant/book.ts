@@ -34,7 +34,7 @@ import {
 import { titleOf } from '../chats/title'
 import { Handover, together } from './handover'
 import { chatOf, pageOf } from './ownChat'
-import { asked, emptyPage, following, talk, type PageState } from './pageState'
+import { asked, emptyPage, following, talk, type PageState, type Pending } from './pageState'
 import type { AskedOwner } from './Question'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { adopt, pendingRun, submit, type Comment, type Prompt } from './submit'
@@ -172,14 +172,22 @@ export class Book {
     }
     if (this.props.preferences.enabled) await this.refresh(id)
   }
-  /** Gets the page's chats from the server, and what answers to comments changed. */
-  async refresh(id: string) {
+  /**
+   * Gets the page's chats from the server, and what answers to comments changed. A message
+   * that was answered, but only there, stays on its way until its chat is here.
+   */
+  async refresh(id: string, answered?: Pending) {
+    await this.getChats(id, answered)
+    if (answered) this.over(id, answered)
+  }
+  private async getChats(id: string, answered?: Pending): Promise<void> {
     if (!this.mounted || !this.props.preferences.enabled) return
     const { vault } = this.props
     const start = this.get(id)
     const own = chatOf(id)
     if (!own && (!id || vault.doc?.id !== id || !vault.doc.revision || vault.restoring)) return
-    if (!vault.online || vault.expired || start.loading || start.pending) return
+    if (!vault.online || vault.expired || start.loading) return
+    if (start.pending?.controller !== answered?.controller) return
     this.history ??= new AbortController()
     const { signal } = this.history
     if (start.asking === undefined) this.set(id, { asking: true })
@@ -189,10 +197,12 @@ export class Book {
         : await Promise.all([getConversations(id, signal), getEdits(id, signal)])
       const conversations = chats ?? []
       const page = this.get(id)
-      if (signal.aborted || page.pending || page.conversations !== start.conversations) return
+      if (signal.aborted || page.conversations !== start.conversations) return
+      if (page.pending?.controller !== answered?.controller) return
       this.set(id, { historyError: '', edits: { ...edits, ...page.edits } })
       for (const { remembered, at } of conversations.flatMap(({ messages }) => messages))
         noteRemembered(remembered, at)
+      if (answered) this.over(id, answered, conversations)
       this.show(id, conversations)
       this.persist('chat', id, conversations)
       await this.resume(id, signal)
@@ -201,6 +211,15 @@ export class Book {
     } finally {
       if (this.get(id).asking) this.set(id, { asking: false })
     }
+  }
+  /**
+   * Ends a message. The owner still has to read what came of it, unless they stopped it.
+   * Chats that have the answer show in the same step.
+   */
+  over(id: string, { conversationId, controller }: Pending, conversations = this.get(id).conversations) {
+    if (this.get(id).pending?.controller !== controller) return
+    if (conversationId) this.unread(id, conversationId, !controller.signal.aborted)
+    this.set(id, { pending: undefined, conversations })
   }
   /** Shows an answer that goes on without this page, or why one failed. */
   private async resume(id: string, signal: AbortSignal) {

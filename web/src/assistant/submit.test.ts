@@ -7,6 +7,7 @@ import {
   getConversations,
   getRuns,
   reportOutcome,
+  type ChatMessage,
   type Conversation,
   type Entry,
   type Passage,
@@ -14,11 +15,12 @@ import {
   type RunInfo,
   type Thread,
 } from '../api'
+import type { Book } from './book'
 import { drawOn } from './images'
 import { openFileNow } from '../editor/parts/fullView'
 import { left } from '../lib/left'
 import { follow, run, RunError } from './run'
-import { chatEnd, waiting, type PageState } from './pageState'
+import { chatEnd, chatPending, conversation, waiting, type PageState } from './pageState'
 import { file, note, workspace } from './testing'
 import { shownChat } from './versions'
 
@@ -52,6 +54,26 @@ beforeEach(() => {
   vi.mocked(claimChanges).mockClear()
   vi.mocked(reportOutcome).mockClear()
 })
+
+/** How often a message showed in the open chat after each change of its page. */
+function timesShown(book: Book, id: string, text: string) {
+  const times = new Set<number>()
+  book.subscribe(() => {
+    const page = book.get(id)
+    const chat = conversation(page)
+    const messages = chat ? shownChat(chat, chatEnd(page)).messages : []
+    const all = [...messages, chatPending(page)?.user]
+    times.add(all.filter((message) => message?.text === text).length)
+  })
+  return times
+}
+const turn = (request: string, question: string, answer: string): ChatMessage[] => {
+  const at = '2026-12-26T10:00:00Z'
+  return [
+    { id: `${request}-user`, author: 'user', text: question, at },
+    { id: `${request}-ai`, author: 'ai', text: answer, at },
+  ]
+}
 
 const chatError = ({ errors, conversationId }: PageState) => errors[conversationId!]
 
@@ -313,17 +335,12 @@ describe('a run that is still going', () => {
   it('stays in the chat when nobody can say what became of its changes', async () => {
     const { book, doc, editor } = workspace()
     await book.open(doc.id)
-    const at = '2026-12-26T10:00:00Z'
-    const turn = (request: string): Conversation => ({
-      id: book.get(doc.id).conversationId!,
-      messages: [
-        { id: `${request}-user`, author: 'user', text: 'Capitalize it', at },
-        { id: `${request}-ai`, author: 'ai', text: 'Done.', at },
-      ],
-    })
     vi.mocked(run).mockResolvedValue(capitalize)
     vi.mocked(getConversations).mockImplementationOnce(async () => [
-      turn(vi.mocked(run).mock.lastCall![0].requestId),
+      {
+        id: book.get(doc.id).conversationId!,
+        messages: turn(vi.mocked(run).mock.lastCall![0].requestId, 'Capitalize it', 'Done.'),
+      },
     ])
     vi.mocked(claimChanges).mockRejectedValueOnce(new ApiError('The history is not available.', 500))
     book.prompt(doc.id, { text: 'Capitalize it' })
@@ -371,9 +388,20 @@ describe('a run that is still going', () => {
     const { book, doc, vault } = workspace()
     await book.open(doc.id)
     book.prompt(doc.id, { text: 'What is this?' })
-    vi.mocked(run).mockResolvedValue(undefined)
+    let times = new Set<number>()
+    vi.mocked(run).mockImplementation(async () => {
+      times = timesShown(book, doc.id, 'What is this?')
+      return undefined
+    })
     vi.mocked(getConversations).mockClear()
+    vi.mocked(getConversations).mockImplementationOnce(async () => [
+      {
+        id: book.get(doc.id).conversationId!,
+        messages: turn(vi.mocked(run).mock.lastCall![0].requestId, 'What is this?', 'A greeting.'),
+      },
+    ])
     await book.send(doc.id)
+    expect(times).toEqual(new Set([1]))
     expect(vault.sync).toHaveBeenCalled()
     expect(getConversations).toHaveBeenCalledOnce()
     expect(book.get(doc.id)).toMatchObject({ pending: undefined, drafts: { prompt: { text: '' } } })
@@ -435,6 +463,35 @@ describe('a run that this page did not start', () => {
     expect(editor.apply).not.toHaveBeenCalled()
     expect(vault.sync).toHaveBeenCalled()
     expect(book.get(doc.id).pending).toBeUndefined()
+  })
+
+  it('keeps its message in the chat until the history has it', async () => {
+    const { book, doc } = workspace()
+    vi.mocked(getRuns).mockResolvedValueOnce([info])
+    let end = () => {}
+    vi.mocked(follow).mockImplementationOnce(() => new Promise((resolve) => (end = () => resolve(undefined))))
+    await book.open(doc.id)
+    const times = timesShown(book, doc.id, info.prompt)
+    let answer = (_: Conversation[]) => {}
+    vi.mocked(getConversations).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    vi.mocked(getConversations).mockClear()
+    end()
+    await vi.waitFor(() => expect(getConversations).toHaveBeenCalled())
+    book.prompt(doc.id, { text: 'And then?' })
+    answer([{ id: 'c', messages: turn('r', info.prompt, 'Done.') }])
+    await vi.waitFor(() => expect(book.get(doc.id).pending).toBeUndefined())
+    expect(times).toEqual(new Set([1]))
+    expect(book.get(doc.id).unread).toEqual(['c'])
+  })
+
+  it('is over also when the history does not come', async () => {
+    const { book, doc } = workspace()
+    vi.mocked(getRuns).mockResolvedValueOnce([info])
+    vi.mocked(follow).mockResolvedValueOnce(undefined)
+    vi.mocked(getConversations).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('Offline.'))
+    await book.open(doc.id)
+    await vi.waitFor(() => expect(book.get(doc.id).historyError).toBe('Offline.'))
+    await vi.waitFor(() => expect(book.get(doc.id).pending).toBeUndefined())
   })
 
   it('shows why it failed, and goes on from there', async () => {

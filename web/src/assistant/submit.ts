@@ -450,19 +450,21 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     // Nothing that was written may get lost.
     if (failed && prompt && !answered && signal.reason !== left)
       book.back(id, { ...prompt, text: pending.user.text })
-    // A chat that was deleted meanwhile must not come back.
-    if (signal.reason !== left) over(book, id, pending)
-    // The answer can be in the history of the server alone, and the chat may have got its name.
-    const unseen = failed && answered && prompt
-    if (behind || ((own || unseen) && signal.reason !== left)) await book.refresh(id)
+    // A chat without a note may have got its name.
+    await end(book, id, pending, behind || (failed && answered), behind || own)
   }
 }
 
-// A message is not on its way any more. The owner still has to read what came of it,
-// unless they stopped it.
-function over(book: Book, id: string, { conversationId, controller }: Pending) {
-  if (conversationId) book.unread(id, conversationId, !controller.signal.aborted)
-  book.set(id, { pending: undefined })
+/**
+ * Ends a message. When only the server has its answer, it stays on its way until the history
+ * is here, or it would be gone until then. A comment has its answer in the note.
+ */
+async function end(book: Book, id: string, pending: Pending, onServer: boolean, refresh: boolean) {
+  // A chat that was deleted meanwhile must not come back.
+  if (pending.controller.signal.reason === left) return
+  const missing = onServer && !!pending.conversationId
+  if (!missing) book.over(id, pending)
+  if (missing || refresh) await book.refresh(id, missing ? pending : undefined)
 }
 
 /** What a page shows of a run that it did not start. */
@@ -497,6 +499,7 @@ export async function adopt(
   book.set(id, { pending, conversationId: book.get(id).conversationId ?? chat, paused: false })
   book.setError(id, discussion, '')
   book.goesOn(id, info)
+  let answered = false
   try {
     const watch = {
       update: reporter(book, id, pending),
@@ -504,6 +507,7 @@ export async function adopt(
     }
     if (await follow(info.id, signal, watch, true)) await savedByServer(info.id, signal)
     await book.props.vault.sync().catch(() => {})
+    answered = true
     return true
   } catch (error) {
     if (error === left) return false
@@ -523,7 +527,6 @@ export async function adopt(
       })
     return false
   } finally {
-    if (signal.reason !== left) over(book, id, pending)
-    if (!signal.aborted) await book.refresh(id)
+    await end(book, id, pending, answered, !signal.aborted)
   }
 }
