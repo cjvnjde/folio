@@ -93,6 +93,26 @@ describe('a link from the selected text', () => {
   })
 })
 
+it.each([
+  ['a [‸b c‸](x.md "T") d', 'a [b c](https://a.org "T") d'],
+  ['a [**‸b‸**](x.md) d', 'a [**b**](https://a.org) d'],
+  ['a [[Alps|‸hut‸]] d', 'a [hut](https://a.org) d'],
+  ['a [[‸Alps‸]] d', 'a [Alps](https://a.org) d'],
+  ['a ‸b‸ d', 'a [b](https://a.org) d'],
+  ['a [‸b‸ c](x.md) d', 'a [https://a.org c](x.md) d'],
+])('changes where %j leads when an address is pasted over it', async (marked, after) => {
+  const [before, selected] = marked.split('‸')
+  const editor = await openEditor(marked.replaceAll('‸', ''), { entries })
+  await editor.do((view) => {
+    view.dispatch({ selection: { anchor: before.length, head: before.length + selected.length } })
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    const getData = (type: string) => (type === 'text/plain' ? 'https://a.org' : '')
+    view.contentDOM.dispatchEvent(Object.assign(event, { clipboardData: { getData, files: [] } }))
+  })
+  expect(editor.saved()).toBe(after)
+  await editor.close()
+})
+
 describe('the field for a link', () => {
   it.each([
     ['the ‸list‸ here', 'pack', 'the [list](Trips/Packing%20list.md) here'],

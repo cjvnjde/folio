@@ -1,6 +1,6 @@
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
-import { StateEffect, StateField, type EditorState } from '@codemirror/state'
+import { StateEffect, StateField, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
 import { createElement } from 'react'
 import { flushSync } from 'react-dom'
@@ -12,7 +12,7 @@ import { settle } from '../render/blockElement'
 import { linkable } from './completions'
 import { LinkField } from './LinkField'
 import { asPreview, canPreview } from './linkOrPreview'
-import { workspace, type Link, type Presentation } from '../text/presentation'
+import { formatting, workspace, type Link, type Presentation } from '../text/presentation'
 import { render, unmount } from '../parts/reactWidget'
 import type { Span } from '../text/textChanges'
 
@@ -98,6 +98,27 @@ function labelled(state: EditorState, { from, to }: Span, links: Link[]) {
 function titleOf(state: EditorState, { to }: Link) {
   const title = syntaxTree(state).resolveInner(to, -1).parent?.getChild('LinkTitle')
   return title ? ' ' + state.sliceDoc(title.from, title.to) : ''
+}
+
+/** What a web address changes when it is pasted over the words of a link: only where the link leads. */
+export function pasteAddress(state: EditorState, pasted: string): TransactionSpec | undefined {
+  if (!/^(?:https?:\/\/|mailto:|www\.)\S+$/i.test(pasted)) return
+  const { from, to } = state.selection.main
+  const marks = (a: number, b: number) => /^[*_~=`]*$/.test(state.sliceDoc(a, b))
+  const link = state
+    .facet(formatting)
+    ?.links.find(
+      (link) => link.from <= from && to <= link.to && marks(link.start, from) && marks(to, link.end),
+    )
+  if (!link || from === to || state.sliceDoc(link.from, link.from + 1) !== '[') return
+  const target = linkAddress(pasted.replace(/^www\./i, 'https://$&'))
+  const words = state.sliceDoc(link.start, link.end)
+  const moved = link.from + 1 - link.start
+  return {
+    changes: { from: link.from, to: link.to, insert: `[${words}](${target}${titleOf(state, link)})` },
+    selection: { anchor: from + moved, head: to + moved },
+    userEvent: 'input.format',
+  }
 }
 
 /** Asks where the selected texts lead, or the one that is a link already. Each gets a link of its own. */

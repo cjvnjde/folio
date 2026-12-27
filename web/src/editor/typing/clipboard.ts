@@ -3,6 +3,7 @@ import { EditorView } from '@codemirror/view'
 import TurndownService from 'turndown'
 import { enclosing, isRaw } from '../../markdown/nodes'
 import { shortcutLetter } from '../../ui/shortcuts'
+import { pasteAddress } from '../marks/linkEditor'
 import { placeMedia } from './input'
 import { treeTo } from '../text/syntax'
 import { serializeTable, setCell } from '../tables/tableModel'
@@ -201,8 +202,14 @@ export function clipboard(props: () => EditorProps) {
           void upload(view, Array.from(data.files), from, to)
           return true
         }
+        if (plainPaste) return false
+        const relinked = pasteAddress(view.state, data.getData('text/plain').trim())
+        if (relinked) {
+          view.dispatch(relinked)
+          return true
+        }
         // Markdown made of a web page would show its marks and backslashes in code.
-        if (plainPaste || takenAsWritten(view.state, from)) return false
+        if (takenAsWritten(view.state, from)) return false
         let insert = data.getData('text/markdown')
         if (!insert) {
           if (!html || html.length > 500_000) return false
