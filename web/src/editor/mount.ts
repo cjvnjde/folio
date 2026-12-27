@@ -28,6 +28,7 @@ import { lineHints } from './preview/hints'
 import { edgeTyping } from './typing/input'
 import { indentItems, keepText, outdentItems } from './typing/listIndent'
 import { deleteAbove, enterAbove } from './typing/listMark'
+import { breakCode, indentCode, joinCode, outdentCode } from './typing/quotedCode'
 import { liveData } from './charts/liveData'
 import { newLines } from './preview/newLine'
 import { noteHover } from './marks/noteHover'
@@ -80,12 +81,15 @@ const firstKeys = (props: () => EditorProps) =>
       { key: 'Enter', run: leaveEquation },
       { key: 'Enter', run: enterPastMark, shift: enterPastMark },
       { key: 'Enter', run: enterAbove },
+      { key: 'Enter', run: breakCode },
       { key: 'Enter', run: continueMarkdown },
       { key: 'Backspace', run: deleteAbove },
+      { key: 'Backspace', run: joinCode },
       { key: 'Backspace', run: deleteMarkup },
       { key: 'Tab', run: acceptCompletion },
       blankKeys(() => props().source),
       { key: 'Tab', run: indentItems, shift: outdentItems },
+      { key: 'Tab', run: indentCode, shift: outdentCode },
       { key: 'Tab', run: keepText },
     ]),
   )

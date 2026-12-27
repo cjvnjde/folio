@@ -103,6 +103,7 @@ const fencedCode: Draw = (page, node) => {
   // Only the delimiters are widgets. Never replace the code or change
   // its geometry as a pointer selection grows through the block.
   page.lines(from, to, 'folio-code-line')
+  for (const mark of node.getChildren('QuoteMark')) quoteMark(page, mark)
   const used = touchesSelection(state, from, to) ? ' is-used' : ''
   page.line(head.from, 'folio-code-head' + used)
   const empty = head.to >= to || tail?.from === head.to + 1
@@ -110,8 +111,8 @@ const fencedCode: Draw = (page, node) => {
   const fence: Fence = {
     from,
     to,
-    // Code in a list item starts below its fence, not at the margin.
-    start: empty ? to : first.from + Math.min(/^[ \t]*/.exec(first.text)![0].length, from - head.from),
+    // Code in a list item or a quote starts below its fence, not at the margin.
+    start: empty ? to : first.from + Math.min(/^[ \t>]*/.exec(first.text)![0].length, from - head.from),
     end: tail ? tail.from - 1 : to,
     empty,
   }
