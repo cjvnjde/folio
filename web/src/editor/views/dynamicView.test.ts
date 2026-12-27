@@ -173,6 +173,19 @@ describe('changing values in a table', () => {
     expect(view.cell('Oslo', 4).querySelector('input')!.checked).toBe(true)
   })
 
+  it.each(['" foo "', '[a, a]', '[a, ""]', "'it''s'", '1e3', '[a, b]'])(
+    'leaves %s as it is when nothing is changed',
+    async (value) => {
+      const text = `---\nstatus: ${value}\n---\n`
+      const view = await open('columns: [note, status]', { 'A.md': text })
+      await view.click(view.cell('A', 1))
+      await view.key('Enter', {}, view.field())
+      expect(view.all('.view-editor')).toEqual([])
+      expect(view.files.get('A.md')).toBe(text)
+      expect(notify).not.toHaveBeenCalled()
+    },
+  )
+
   it('changes the tags of the property and leaves those in the text alone', async () => {
     const view = await open(table)
     expect(view.cell('Oslo', 5).textContent).toBe('city, winter')

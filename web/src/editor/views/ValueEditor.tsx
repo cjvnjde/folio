@@ -49,9 +49,10 @@ export function ValueEditor({
   function save(value = text) {
     // The browser gives no text for a number that is only half there.
     if (field.current?.validity.badInput) return onClose()
-    const added = list ? items([...chosen, ...value.split(',').map((one) => one.trim())].join(', ')) : []
-    const next = list ? [...new Set(added)].join(', ') : value.trim()
-    onClose(next === before ? undefined : { type: typeFor(notes, name, next, row), value: next })
+    const tidy = (value: string) => (list ? [...new Set(items(value))].join(', ') : value.trim())
+    const next = tidy(list ? [...chosen, ...value.split(',').map((one) => one.trim())].join(', ') : value)
+    // The note can have spaces around a text or an item twice. That is no change.
+    onClose(next === tidy(before) ? undefined : { type: typeFor(notes, name, next, row), value: next })
   }
   return (
     <Popover.Root
