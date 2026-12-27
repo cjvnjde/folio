@@ -125,10 +125,6 @@
   .file-table [role='columnheader'] .file-table-options {
     opacity: 1;
   }
-  /* Safari zooms in on a field with smaller text. */
-  .file-table-field {
-    font-size: 16px;
-  }
 }
 /* The tools and the handles belong to the table, and not to the space beside it. */
 .fr-frame:not(.fr-sized):has(> .fr-body > .fr-text .file-table) {

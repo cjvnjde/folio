@@ -2067,9 +2067,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
 }
 @media (max-width: 760px) {
-  .ai-controls textarea,
-  .ai-input .cm-editor .cm-scroller,
-  .ai-compact.is-multiline textarea {
+  .ai-input .cm-editor .cm-scroller {
     font-size: 16px;
   }
   .ai-threads {

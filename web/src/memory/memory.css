@@ -80,10 +80,6 @@
     width: var(--button-touch);
     height: 34px;
   }
-  /* A smaller text makes iOS zoom in. */
-  .memory-field.memory-field > * {
-    font-size: 16px;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .remembered li {

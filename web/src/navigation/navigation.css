@@ -616,10 +616,6 @@
   .fn-search kbd {
     display: none;
   }
-  .fn-query input,
-  .fn-rename input {
-    font-size: 16px;
-  }
 }
 @media (max-height: 540px) {
   .fn-nav > header {

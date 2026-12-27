@@ -1576,23 +1576,15 @@ input[role='switch']:checked::before {
   .outline-panel .note-navigation button {
     padding-block: 10px;
   }
-  /* iPhones zoom in on a field with smaller text. */
-  :root
-    :is(
-      .comments-search,
-      .chat-name,
-      .icon-picker input,
-      .icon-picker textarea,
-      .ai-picker input,
-      .ai-compact textarea,
-      .model-settings input,
-      .folio-editor .folio-link-tools input,
-      .folio-editor .folio-footnote-box textarea,
-      .folio-language-popup input,
-      .view-menu input,
-      .folio-properties input
-    ) {
-    font-size: 16px;
+  /* iPhones zoom in on a field with smaller text, so this wins over the size that a field has of
+     its own. These have larger text, follow the zoom of a diagram or look like the cell they are in. */
+  :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea):not(
+    .page-heading input,
+    .image-slot textarea,
+    .diagram-text,
+    .fr-cell-editor
+  ) {
+    font-size: 16px !important;
   }
 }
 @container page (max-width: 550px) {

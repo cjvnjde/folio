@@ -85,12 +85,6 @@
   vertical-align: middle;
   resize: none;
 }
-@media (pointer: coarse) {
-  .folio-equation .folio-equation-latex {
-    /* Safari zooms into smaller ones. */
-    font-size: 16px;
-  }
-}
 .folio-equation .folio-equation-latex[aria-invalid] {
   color: var(--danger);
   box-shadow: 0 0 0 1.5px var(--danger);

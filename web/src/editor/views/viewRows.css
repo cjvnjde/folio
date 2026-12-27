@@ -345,12 +345,6 @@ section + section .view-group {
     min-height: var(--button-touch);
   }
 }
-@media (pointer: coarse) {
-  /* Safari zooms into smaller ones. */
-  .view-new-name {
-    font-size: 16px;
-  }
-}
 
 /* Cards with a picture. */
 .fr-view .view-cards {
