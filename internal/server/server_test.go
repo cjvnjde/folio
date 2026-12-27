@@ -2,24 +2,34 @@ package server
 
 import (
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
 
-func TestPrivateRoutesNeedASession(t *testing.T) {
+func TestOnlySigningInWorksWithoutASession(t *testing.T) {
 	a := newApp(t)
-	for _, route := range []string{
-		"GET /api/session", "DELETE /api/session",
-		"GET /api/tree", "GET /api/files/id", "GET /api/files/id/threads", "GET /api/files/id/history", "GET /api/files/id/links",
-		"GET /api/search", "GET /api/tags", "GET /api/tags/x",
-		"POST /api/sync", "POST /api/files/id/restore", "DELETE /api/trash", "GET /api/changes", "GET /api/events",
-		"POST /api/assets", "GET /api/assets/id",
-		"GET /api/git/status", "POST /api/git/sync",
-		"GET /api/ai/models", "PUT /api/ai/models", "GET /api/ai/runs/id/events", "GET /api/files/id/chat",
-		"GET /api/unknown",
-	} {
+	routes := []string{"GET /api/unknown"}
+	for _, name := range []string{"routes.go", "../ai/routes.go"} {
+		source, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := regexp.MustCompile(`HandleFunc\("(.+?)"`).FindAllStringSubmatch(string(source), -1)
+		if len(found) == 0 {
+			t.Fatalf("%s has no routes", name)
+		}
+		for _, route := range found {
+			routes = append(routes, route[1])
+		}
+	}
+	for _, route := range routes {
+		if route == "POST /api/session" {
+			continue
+		}
 		method, path, _ := strings.Cut(route, " ")
-		a.call(method, path, `{}`, 401)
+		a.call(method, regexp.MustCompile(`{.+?}`).ReplaceAllString(path, "id"), `{}`, 401)
 	}
 }
 
