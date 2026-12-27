@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { openView } from '../text/presentation'
 import { rebuilt } from './sequencePicture'
-import { holdRenderer, hurry, openDiagram } from './testDiagram'
+import { holdRenderer, hurry, openDiagram } from '../testing/testDiagram'
 
 // jsdom has no layout. This is close enough to what a browser measures.
 Object.assign(SVGElement.prototype, {

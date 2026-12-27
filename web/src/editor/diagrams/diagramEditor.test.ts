@@ -2,7 +2,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { openView } from '../text/presentation'
 import { settled } from '../testing/testNote'
-import { holdRenderer, hurry, openDiagram } from './testDiagram'
+import { holdRenderer, hurry, openDiagram } from '../testing/testDiagram'
 
 vi.stubGlobal(
   'DOMMatrixReadOnly',

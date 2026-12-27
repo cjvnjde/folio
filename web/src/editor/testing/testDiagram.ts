@@ -1,10 +1,10 @@
 // Opens a diagram of a note for tests, on its canvas. Use it with the jsdom environment, and
 // load the editor for its kind first.
 import { onTestFinished, vi } from 'vitest'
-import { editDiagram, type Opening } from './openDiagram'
+import { editDiagram, type Opening } from '../diagrams/openDiagram'
 import { openView } from '../text/presentation'
 import { setView } from '../text/reveal'
-import { openNote, settled } from '../testing/testNote'
+import { openNote, settled } from './testNote'
 
 // jsdom doesn't load images.
 vi.stubGlobal(
