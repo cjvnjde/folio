@@ -62,11 +62,12 @@ it('closes when the window loses the focus', async () => {
   expect(host.querySelector('iframe')).toBeNull()
 })
 
+const message = (author: 'user' | 'ai', text: string) => ({ id: author, author, text, at: '' })
+const messages = [message('user', 'Why?'), message('ai', 'Because.')]
+
 /** A folded chat, whose answer nobody has seen yet. */
 async function waiting() {
   const { doc, options, book } = workspace()
-  const message = (author: 'user' | 'ai', text: string) => ({ id: author, author, text, at: '' })
-  const messages = [message('user', 'Why?'), message('ai', 'Because.')]
   book.set(doc.id, { conversationId: 'c', conversations: [{ id: 'c', messages }], unread: ['c'] })
   const input = createRef<HTMLElement>()
   function Chat() {
@@ -82,7 +83,7 @@ async function waiting() {
   }
   const { host } = await render(<Chat />)
   const dot = () => host.querySelector('[aria-label="New answer"]')
-  return { host, input, dot, unread: () => book.get(doc.id).unread }
+  return { host, input, dot, unread: () => book.get(doc.id).unread, set: book.set.bind(book, doc.id) }
 }
 
 it('shows that an answer waits, and opens it with a click on the title', async () => {
@@ -179,4 +180,21 @@ it('goes back to the prompt when a question is answered again', async () => {
   await press('Try again')
   expect(again).toHaveBeenCalled()
   expect(document.activeElement).toBe(input.current)
+})
+
+it('keeps a sent message as it is when its answer comes, with what is selected in it', async () => {
+  const { host, input, set } = await waiting()
+  const controller = new AbortController()
+  const pending = { ai: true, conversationId: 'c', user: messages[0], controller }
+  await act(async () => {
+    set({ conversations: [], pending })
+    input.current!.focus()
+  })
+  const sent = host.querySelector('.ai-user')!
+  expect(sent.textContent).toContain('Why?')
+  expect(host.querySelector('[aria-label="Edit message"]')).toBeNull()
+  await act(async () => set({ conversations: [{ id: 'c', messages }], pending: undefined }))
+  expect(host.textContent).toContain('Because.')
+  expect(host.querySelector('.ai-user')).toBe(sent)
+  expect(host.querySelector('[aria-label="Edit message"]')).not.toBeNull()
 })

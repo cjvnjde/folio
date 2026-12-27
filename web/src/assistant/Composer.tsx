@@ -240,18 +240,19 @@ export function Composer(props: Props) {
               )}
             </div>
           )}
-          {version && (
-            <Messages chat items={version.messages} latest={!pending} {...{ doc, options, folds, actions }} />
-          )}
+          <Messages
+            chat
+            items={[...(version?.messages ?? []), ...(pending ? [pending.user] : [])]}
+            sent={pending?.user}
+            latest={!pending}
+            {...{ doc, options, folds, actions }}
+          />
           {pending && (
-            <>
-              <Messages chat items={[pending.user]} doc={doc} options={options} />
-              <Activity
-                chat
-                {...{ pending, folds, doc, options }}
-                answered={() => focusWithoutKeyboard(input.current)}
-              />
-            </>
+            <Activity
+              chat
+              {...{ pending, folds, doc, options }}
+              answered={() => focusWithoutKeyboard(input.current)}
+            />
           )}
           {missed && !pending && (
             <NotEdited
