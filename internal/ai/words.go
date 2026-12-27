@@ -15,7 +15,7 @@ import (
 
 const wordsPolicy = `Someone is writing a note, and you suggest how the text goes on at the caret, like the grey words of an editor. You get the title of the note, the text after the caret, and the text before it, which ends at the caret.
 
-Reply with the last word before the caret, exactly as it is there, and then with the next words, up to 12. For "We came home and" reply "and went straight to bed." If the last word is cut off, write all of it: for "It was a beau" reply "beautiful day."
+Reply with the last word before the caret and then with the next words, up to 12. For "We came home and" reply "and went straight to bed." When the last word is cut off, write the whole word in its place, and not both: for "It was a beau" reply "beautiful day." When the text ends with an opening quote or bracket, start with the word that follows it.
 
 - One line in the language and the style of the text. Stop where the sentence ends.
 - Always go on, with the most natural words. The writer ignores what does not fit.
@@ -125,6 +125,10 @@ func wordsAfter(before, after, said string) string {
 	line := before[strings.LastIndexByte(before, '\n')+1:]
 	written := strings.TrimRightFunc(line, unicode.IsSpace)
 	words, repeats := withoutStart(written, said, written != line)
+	if rest, again := withoutStart(written, strings.TrimSpace(words), written != line); again && strings.ContainsFunc(strings.TrimSuffix(strings.TrimSpace(words), rest), unicode.IsSpace) {
+		// It began once more, with several words.
+		words = rest
+	}
 	if written != line {
 		words = strings.TrimLeftFunc(words, unicode.IsSpace)
 	} else if !repeats && !opens(written) {
@@ -133,6 +137,8 @@ func wordsAfter(before, after, said string) string {
 			return ""
 		}
 		words = " " + words
+	} else if repeats && startsWithCutWord(written, words) {
+		return ""
 	}
 	if len(words) > maxWords {
 		words = words[:max(strings.LastIndexFunc(words[:maxWords], func(r rune) bool {
@@ -158,6 +164,15 @@ func withoutStart(line, said string, complete bool) (string, bool) {
 		start = unicode.IsSpace(r) || unspaced(r)
 	}
 	return said, false
+}
+
+// startsWithCutWord tells whether the next word starts with all of the last one, such as
+// "remember" after "remem". It is most likely that word in full, which would be there twice.
+func startsWithCutWord(line, words string) bool {
+	last := line[strings.LastIndexFunc(line, func(r rune) bool { return !unicode.IsLetter(r) })+1:]
+	next := strings.TrimLeftFunc(words, unicode.IsSpace)
+	return utf8.RuneCountInString(last) > 2 && next != words && len(next) > len(last) &&
+		strings.EqualFold(next[:len(last)], last) && goesOn(next[len(last):])
 }
 
 // goesOn tells whether a text starts in the middle of a word.

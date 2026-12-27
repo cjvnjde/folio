@@ -203,7 +203,7 @@ A canvas, a PDF, a table, a text file or a web page can [cover the note](archite
 
 - **When.** The browser asks half a second after the last typed key, and only with the caret at the end of a line with words, outside of code, equations, tables and properties. Each key, a move of the caret and a lost focus cancel the request. After an error it asks nothing for a minute.
 - **What is sent.** The title, up to 2,000 characters before the caret and 500 after it. Never the properties, the instructions or the memory. Folio keeps none of it.
-- **The last word again.** Models are bad at saying whether their words need a space in front, or finish the last word. So the model repeats that word and goes on from it, and `wordsAfter` takes it off again. An answer without it, after a letter, could be either, and is dropped.
+- **The last word again.** Models are bad at saying whether their words need a space in front, or finish the last word. So the model repeats that word and goes on from it, and `wordsAfter` takes it off again. An answer without it, after a letter, could be either, and is dropped. So is one that has a word twice because the last one was cut off, such as "remem remember".
 - **Fast.** The model has 8 seconds, no second try, and the lowest thinking level that it offers. When the provider doesn't say which levels there are, Folio asks for `none`, and without a level after a 400. It doesn't wait for more than one line of the answer.
 
 An invalid request returns 400, no model for it 503 and a provider failure 502. The request shares the active AI slots with chat and images.

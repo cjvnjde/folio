@@ -133,6 +133,12 @@ func TestWordsAfter(t *testing.T) {
 		{"He said (", "", "quietly)", "quietly)"},
 		{"He said “", "", "quietly”", "quietly”"},
 		{"„Komm“", "", "sagte er", " sagte er"},
+		{"It is called “", "", "“called “the City”", "the City”"},
+		{"We had", "", "had had enough", " had enough"},
+		// The whole of a word that is cut off, after its start.
+		{"Please remem", "", "remem remember to call", ""},
+		{"In the morning, we", "", "we went home", " went home"},
+		{"We compared both", "", "both methods", " methods"},
 		{"今天天气", "", "天气很好", "很好"},
 		{"今天天气 ", "", "天气很好", "很好"},
 		{"今天", "", "今天" + strings.Repeat("天气很好", 20), strings.Repeat("天气很好", 13)},
