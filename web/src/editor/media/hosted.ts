@@ -3,7 +3,7 @@ import { linkedFile, videoPath } from '../../vault/fileTypes'
 
 // A video on YouTube or Vimeo. A note shows its picture, and the site's own
 // player loads only once someone plays it. The content security policy in
-// internal/server/http.go lists the addresses used here.
+// internal/server/server.go lists the addresses used here.
 export interface HostedVideo {
   // The page of the site's player, which starts to play at once.
   player: string

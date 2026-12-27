@@ -1,7 +1,7 @@
 // Package ai produces proposals against immutable editor snapshots. Nothing changes
-// in the vault while a run works: saving.go has what happens to its changes after
-// that. A scheduled task may change only the page or folder that its owner agreed
-// to: tasks.go says how.
+// in the vault while a run works, except that a new picture is saved at once.
+// saving.go has what happens to the other changes after that. A scheduled task may
+// change only the page or folder that its owner agreed to: tasks.go says how.
 //
 // service.go has the Service, which all of this belongs to. A request for a run goes
 // through these files in order:
@@ -11,7 +11,8 @@
 //   - work.go checks the request and collects what the model may see and edit:
 //     target.go the text to change, attachments.go the other files, which
 //     sections.go cuts into parts
-//   - memory.go has what the owner wants in every chat, and what is remembered
+//   - memory.go has what the owner wants in every chat, and what is remembered,
+//     and projects.go the project notes of the folders around the note
 //   - earlier.go adds the chat before it, and compacts one that is too long
 //   - generate.go asks the model until it answers, and policy.go instructs it.
 //     talk.go has what the owner adds meanwhile, asking.go asks again after an
@@ -21,7 +22,8 @@
 //   - staged.go is the vault as these tools see it, with the changes so far
 //   - changes.go keeps the changes for the browser, draft.go those of a text
 //   - activity.go lists what the assistant did, and sources.go looks for the
-//     quotes of the answer in what they come from
+//     quotes of the answer in what they come from. proofs.go does it for those that
+//     it writes into notes
 //   - history.go saves the turn
 //   - saving.go makes the changes when no browser takes them
 //   - next.go starts the message that waited, or notices.go tells the owner
@@ -43,7 +45,8 @@
 //
 // provider*.go and completion.go speak the provider's protocol, and prices.go knows
 // what the models cost. wire.go has the JSON that the browser exchanges with the
-// routes below.
+// routes below. errors.go has the errors that the owner reads, and keeps a panic from
+// ending the server, and bell.go tells those who wait that something changed.
 package ai
 
 import "net/http"
@@ -52,8 +55,8 @@ import "net/http"
 // bodies are in wire.go.
 //
 // What a run proposes comes back to the browser, which applies it as ordinary
-// operations of its user. The service itself writes only what no browser took, and
-// for scheduled tasks.
+// operations of its user. The service itself writes only new pictures, what no
+// browser took, and for scheduled tasks.
 func (s *Service) Register(mux *http.ServeMux) {
 	// Settings → AI: models.go
 	mux.HandleFunc("GET /api/ai/models", s.models)
