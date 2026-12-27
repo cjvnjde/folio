@@ -38,7 +38,13 @@ export function period(at: string) {
   return date.toLocaleDateString(undefined, { month: 'long', year: thisYear(date) ? undefined : 'numeric' })
 }
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const timeOfDay = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+/** The time of a day, for a list that has the day above it. */
+export const clock = (at: string) => timeOfDay.format(new Date(at))
+
+const exact = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+/** The date and the time in full, for a tooltip. */
+export const fullDate = (at: string | number) => exact.format(new Date(at))
 
 /** A time as people say it, in the time zone of this device: "tomorrow at 8:00". */
 export function moment(at: string, now = new Date()) {
@@ -53,7 +59,7 @@ export function moment(at: string, now = new Date()) {
       ...(Math.abs(days) < 7 ? { weekday: 'long' } : { month: 'long', day: 'numeric' }),
       year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
     })
-  return `${day} at ${clock.format(date)}`
+  return `${day} at ${timeOfDay.format(date)}`
 }
 
 // A day, maybe with a time. A calendar reads the time as it is written too, in any zone.

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { statusOf, syncGit, type GitStatus } from '../api'
+import { fullDate, moment } from '../vault/dates'
 import './git-settings.css'
 
 const about = {
@@ -10,8 +11,11 @@ const about = {
 
 function Moment({ at }: { at: string }) {
   if (!at) return <span>Never</span>
-  const text = new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  return <time dateTime={at}>{text}</time>
+  return (
+    <time dateTime={at} title={fullDate(at)}>
+      {moment(at)}
+    </time>
+  )
 }
 
 // Notes first. The files with comments and IDs would hide them.

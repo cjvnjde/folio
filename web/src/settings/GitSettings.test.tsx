@@ -64,6 +64,7 @@ afterEach(() => {
 it('says nothing about a remote when there is none', async () => {
   const { host, button } = await open(local)
   expect(host.textContent).toContain('Last record')
+  expect(host.querySelector('time')?.textContent).toMatch(/^today at /)
   expect(host.textContent).not.toMatch(/repository \w+ \w+ ·|sync|push/i)
   vi.mocked(syncGit).mockResolvedValue({ ...local, lastCheckpoint: '2026-01-02T12:00:00Z' })
   await act(async () => button('Record now').click())

@@ -4,6 +4,9 @@
 .git-settings > div {
   padding: 3px 0;
 }
+.git-settings > div > time::first-letter {
+  text-transform: uppercase;
+}
 .git-settings p {
   margin: 8px 0;
 }

@@ -13,7 +13,7 @@ import type { Entry, Revision } from '../api'
 import type { Vault } from '../sync/types'
 import type { EditorProps } from '../editor/types'
 import { errorMessage } from '../lib/errors'
-import { day } from '../vault/dates'
+import { clock, day, fullDate } from '../vault/dates'
 import { textLook } from '../vault/fileTypes'
 import { label } from '../vault/titles'
 import './history.css'
@@ -200,7 +200,6 @@ export function Versions({
   }
   // An entry for several saves says what they changed together.
   function choice(r: Revision, first?: Revision) {
-    const date = new Date(r.at)
     const notes = [r.revision === item.revision && 'Current', sources[r.source], mergeNote(r) && 'Merged']
     const change = changesSince(r, first)
     return (
@@ -211,8 +210,8 @@ export function Versions({
         onClick={() => choose(r)}
       >
         <span className="history-save">
-          <time dateTime={r.at} title={date.toLocaleString()}>
-            {date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+          <time dateTime={r.at} title={fullDate(r.at)}>
+            {clock(r.at)}
           </time>
           <small title={r.actor}>{notes.filter(Boolean).join(' · ')}</small>
           <small>v{r.revision}</small>

@@ -10,6 +10,7 @@ import {
 import { errorMessage } from '../lib/errors'
 import type { Session } from '../session/session'
 import { getPrivate, putPrivate } from '../sync/storage'
+import { fullDate } from '../vault/dates'
 import { lists, reconcile } from './models'
 import { ModelsForm } from './ModelsForm'
 import { SelectedModels } from './SelectedModels'
@@ -128,12 +129,7 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
       <SelectedModels config={config} />
       <div className="muted model-provider">
         {config.endpoint}
-        {cache && (
-          <span title={new Date(cache.fetched).toLocaleString()}>
-            {' '}
-            · {cache.models.length} models in catalog
-          </span>
-        )}
+        {cache && <span title={fullDate(cache.fetched)}> · {cache.models.length} models in catalog</span>}
       </div>
       {error && <small role="alert">{error}</small>}
       {notice && <small role="status">{notice}</small>}

@@ -7,7 +7,7 @@ import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
 import { takeFocus } from '../ui/takeFocus'
-import { day } from '../vault/dates'
+import { day, fullDate } from '../vault/dates'
 import { dirname } from '../vault/paths'
 import { folded } from '../lib/text'
 import { Marked, wordPattern } from './Marked'
@@ -91,7 +91,7 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
                   {dirname(item.path)}
                   {dirname(item.path) && item.deletedAt && ' · '}
                   {item.deletedAt && (
-                    <time dateTime={item.deletedAt} title={new Date(item.deletedAt).toLocaleString()}>
+                    <time dateTime={item.deletedAt} title={fullDate(item.deletedAt)}>
                       {day(item.deletedAt)}
                     </time>
                   )}
