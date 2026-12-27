@@ -8,8 +8,8 @@ import (
 )
 
 // These are the instructions of a run. What holds for every model that has the
-// tools, such as the syntax of notes, belongs in tools.Guide or in the
-// description of a tool, where MCP clients see it too.
+// tools, such as the syntax of notes, belongs in tools.Basics, in a topic of
+// tools.Topics or in the description of a tool, where MCP clients see it too.
 //
 // They are the same for every message of a chat until it loads a topic, and what
 // changes from message to message is in the input. Then a provider can reuse what

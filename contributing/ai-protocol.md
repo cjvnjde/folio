@@ -350,7 +350,7 @@ A chat can stand for itself. Then `document_id` of its turns in `ai_turns` is em
 - **The name** comes from a second, small request with only the first message, which runs beside the answer. When it fails, the chat is called like the start of the message. The names are in `ai_chats`, also those that the owner gives to a chat of a note. A name goes with the last turn of its chat.
 - **The page** is `/chat/{id}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
 
-The owner renames and deletes chats. The assistant has no tool for it, and can't search other chats.
+The owner renames and deletes chats. The assistant has no tool for that. It finds and reads other chats with `search_chats`, in [ai/recall.go](../internal/ai/recall.go).
 
 #### Versions of a message
 

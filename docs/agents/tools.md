@@ -116,11 +116,17 @@ Your [saved prompts](../ai/saved-prompts.md) are MCP prompts, which many clients
 
 ## Errors
 
+Each error has a `code`, and a `message` that says what is wrong. These come up most:
+
 | Code | What to do |
 | --- | --- |
 | `stale_revision` | Read the entry again, and use a new key |
 | `text_mismatch` | The text is not there, or more than once. Quote more of it, or send `from` |
 | `not_found` | The entry doesn't exist, or is outside of the folder of the grant |
+| `exists` | The path is taken. Choose another one |
+| `invalid_destination` | Nothing can be put at this path. The message says why |
+| `folder_not_empty` | Send `recursive: true` if the content should go to the trash too |
+| `mutation_rejected` | Folio did nothing. Often a link in a note outside of the folder of the grant would have to change |
 | `insufficient_scope` | The grant doesn't allow it |
 | `idempotency_conflict` | The key was used for another change. Use a new one |
 | `no_browser` | Open Folio in a browser |

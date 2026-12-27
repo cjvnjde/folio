@@ -24,7 +24,7 @@ The value is a JSON list, with one entry for each server:
 
 | Field | Meaning |
 | --- | --- |
-| `name` | What the assistant and you call it. Up to 24 letters, digits and hyphens |
+| `name` | What the assistant and you call it. Up to 24 letters, digits and hyphens, with a letter first |
 | `url` | The address, with `https://`. Plain `http://` works only for the same machine |
 | `token` | Signs Folio in. Folio sends it as `Authorization: Bearer` |
 | `tokenFile` | The path of a file with the token instead, to [keep it out of the settings](../install/server.md#keep-secrets-out-of-the-settings) |
@@ -100,3 +100,4 @@ The answer still comes. A line at its end says what is wrong with the server:
 | it could not be reached | The address, and whether your server can open it |
 | it did not accept the sign-in | The token, and whether the service wants another `header` |
 | its token file can't be read | The path inside of the container |
+| it offers more tools than fit, so some are missing | Whether the service lets you choose which tools it offers. [80 tools](#limits) fit in one message |
