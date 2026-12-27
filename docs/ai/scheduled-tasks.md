@@ -57,7 +57,7 @@ A run can read all your notes, but it changes **only the note or folder that you
 
 - **If a run fails,** your notes stay as they were. It saves its changes only at the end.
 - **If you write at the same time,** Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).
-- **If you rename the note or folder,** change it in the task too. Otherwise the next run makes a new one with the old name.
+- **If you rename the note or folder,** also by giving the note an emoji as its icon, change it in the task too. Otherwise the next run makes a new one with the old name.
 
 ### Undo a run
 
