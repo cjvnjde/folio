@@ -24,6 +24,7 @@ import type { Span } from '../text/textChanges'
 import type { EditorProps } from '../types'
 import { OtherNotes } from '../views/views'
 import { marginClicks } from './blockCaret'
+import { symbolClicks } from './symbolClicks'
 
 // Live Preview: the note as a page, drawn over its Markdown. previewNodes.ts says
 // how each kind of Markdown looks, and this keeps the drawing up to date.
@@ -351,6 +352,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       return state.field(field).focused === focused ? null : focus.of(focused)
     }),
     marginClicks,
+    symbolClicks,
     keymap.of([
       ...blockMotion((state) => state.field(field)),
       { key: 'Mod-Enter', run: openAtCaret(field, props, open) },

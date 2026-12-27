@@ -6,6 +6,7 @@ import { closeCalloutMenu, openCalloutMenu } from '../marks/CalloutMenu'
 import { calloutStyle } from '../marks/callouts'
 import { sourceIcon } from '../parts/sourceIcon'
 import { Hint } from './hints'
+import { symbolPlace } from './symbolClicks'
 import type { EditorProps } from '../types'
 
 export class Checkbox extends WidgetType {
@@ -58,17 +59,24 @@ export class SymbolWidget extends WidgetType {
   toDOM(view: EditorView) {
     const span = document.createElement('span')
     span.className = `folio-${this.name}`
+    span.dataset.symbol = this.name
     if (this.width) {
       span.classList.add('folio-marker')
       span.style.width = this.width + 'em'
     }
     span.textContent = this.label
-    // The caret shows the Markdown behind the symbol.
+    // The caret is there since the press, except after a tap, which CodeMirror leaves to the browser.
     span.onclick = () => {
-      view.dispatch({ selection: { anchor: view.posAtDOM(span) }, scrollIntoView: true })
+      if (!window.getSelection()?.isCollapsed) return
+      const { main } = view.state.selection
+      const anchor = symbolPlace(view, span)
+      if (!main.empty || main.head !== anchor) view.dispatch({ selection: { anchor }, scrollIntoView: true })
       view.focus()
     }
     return span
+  }
+  override ignoreEvent({ type }: Event) {
+    return type !== 'mousedown'
   }
 }
 
