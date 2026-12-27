@@ -104,6 +104,23 @@ func TestSizesAreChecked(t *testing.T) {
 	}
 }
 
+func TestSizesWaitForOtherWrites(t *testing.T) {
+	a := signedIn(t)
+	other, err := a.store.DB().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Rollback()
+	if _, err := other.Exec(`DELETE FROM folio_sizes`); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(50*time.Millisecond, func() { other.Commit() })
+	a.size(`{"entry":"note","id":"one",`+aPicture+`,"size":{"width":300,"height":0}}`, 200)
+	if got, _ := a.sizesAfter(0); !slices.Equal(got, []string{"note/one 300 @7"}) {
+		t.Errorf("after the other write: %q", got)
+	}
+}
+
 func TestSizesGoWithTheirNote(t *testing.T) {
 	a := signedIn(t)
 	note := a.createNote("Trip.md", "![[a.png]]")

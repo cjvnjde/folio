@@ -92,6 +92,11 @@ func (s *sizes) change(changes []KeptSize) error {
 		return err
 	}
 	defer tx.Rollback()
+	// Write before reading, even if it is nothing: SQLite can't turn a read into a write
+	// once another connection has written in between.
+	if _, err := tx.Exec(`UPDATE folio_sizes SET size=size WHERE FALSE`); err != nil {
+		return err
+	}
 	changed := false
 	for _, one := range changes {
 		var purged bool
