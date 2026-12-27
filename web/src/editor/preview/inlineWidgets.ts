@@ -1,8 +1,9 @@
 import { isolateHistory } from '@codemirror/commands'
 import { WidgetType, type EditorView } from '@codemirror/view'
 import { keys } from '../../ui/shortcuts'
+import { openedAt } from '../parts/atMark'
 import { iconButton, relabel } from '../parts/blockTools'
-import { closeCalloutMenu, openCalloutMenu } from '../marks/CalloutMenu'
+import { openCalloutMenu } from '../marks/CalloutMenu'
 import { calloutStyle } from '../marks/callouts'
 import { sourceIcon } from '../parts/sourceIcon'
 import { Hint } from './hints'
@@ -101,7 +102,7 @@ export class CalloutIcon extends WidgetType {
     return true
   }
   override destroy(button: HTMLElement) {
-    closeCalloutMenu(button)
+    openedAt(button)?.close()
   }
 }
 

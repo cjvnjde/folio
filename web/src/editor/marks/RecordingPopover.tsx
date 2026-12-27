@@ -11,7 +11,7 @@ import { keyboardClosed } from '../../ui/typing'
 import { basename } from '../../vault/paths'
 import { AudioPlayer } from '../../voice/AudioPlayer'
 import { recordedAt, useTranscription } from '../../voice/voiceNotes'
-import { render, unmount } from '../parts/reactWidget'
+import { openAtMark, type AtMark } from '../parts/atMark'
 import type { EditorProps } from '../types'
 
 interface Recording {
@@ -22,9 +22,6 @@ interface Recording {
   transcribes: boolean
   remove: () => void
 }
-
-// The open player. It is only drawn when someone asks for it.
-let shown: { button: HTMLElement; close: () => void; gone: () => void } | undefined
 
 function Sound({ entry, props }: { entry: Entry; props: EditorProps }) {
   const [url, setURL] = useState<string>()
@@ -57,16 +54,8 @@ function Words({ entry, props, asks }: { entry: Entry; props: EditorProps; asks:
   )
 }
 
-function RecordingPopover(
-  props: Recording & {
-    button: HTMLElement
-    open: boolean
-    close: () => void
-    closed: () => void
-    back: () => void
-  },
-) {
-  const { button, open, entry, transcribes, remove, close, closed, back } = props
+function RecordingPopover(props: Recording & AtMark) {
+  const { button, root, finalFocus, entry, transcribes, remove } = props
   const popup = useRef<HTMLDivElement>(null)
   const name = entry && basename(entry.path)
   async function download() {
@@ -78,11 +67,7 @@ function RecordingPopover(
     }
   }
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(open) => open || close()}
-      onOpenChangeComplete={(open) => open || closed()}
-    >
+    <Popover.Root {...root}>
       <Popover.Portal>
         <Popover.Positioner
           className="z-50"
@@ -99,10 +84,7 @@ function RecordingPopover(
               takeFocus(popup.current!.querySelector('button'))
               return false
             }}
-            finalFocus={() => {
-              back()
-              return false
-            }}
+            finalFocus={finalFocus}
           >
             {entry ? <Sound entry={entry} props={props.props} /> : <p>The recording is gone.</p>}
             {entry && props.props.voice && <Words entry={entry} props={props.props} asks={transcribes} />}
@@ -130,47 +112,10 @@ function RecordingPopover(
   )
 }
 
-/** Opens the player of a recording at its microphone. A second press closes it. */
+/** Opens the player of a recording at its microphone. */
 export function openRecording(view: EditorView, button: HTMLElement, recording: Recording) {
-  if (shown?.button === button) return shown.close()
-  shown?.close()
-  const host = document.createElement('span')
   // A phone keeps its keyboard as it was.
   const writing = view.hasFocus || !keyboardClosed()
   const back = () => writing && view.focus()
-  const draw = (open: boolean) =>
-    render(
-      host,
-      <RecordingPopover
-        {...recording}
-        button={button}
-        open={open}
-        close={() => player.close()}
-        closed={() => unmount(host)}
-        back={back}
-      />,
-    )
-  const player = {
-    button,
-    close() {
-      if (shown === player) shown = undefined
-      button.setAttribute('aria-expanded', 'false')
-      draw(false)
-    },
-    // There is nothing left that it could stand at while it fades out.
-    gone() {
-      shown = undefined
-      unmount(host)
-      // The editor is in the middle of the change that removes the microphone.
-      queueMicrotask(back)
-    },
-  }
-  shown = player
-  button.setAttribute('aria-expanded', 'true')
-  draw(true)
-}
-
-/** Closes the player when its microphone goes away. */
-export function closeRecording(button: HTMLElement) {
-  if (shown?.button === button) shown.gone()
+  openAtMark(button, back, (mark) => <RecordingPopover {...recording} {...mark} />)
 }

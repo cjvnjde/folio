@@ -109,6 +109,7 @@ These are the ways that Folio solves something once. Use them instead of a secon
 | Something that happens when a finger holds a button | [useHold.ts](../web/src/ui/useHold.ts). It leaves swipes and taps alone. |
 | Whether a key belongs to an input method, such as the Enter that takes a Japanese word | [inputMethod.ts](../web/src/ui/inputMethod.ts), in every field where Enter or Escape do something. The linter reports a bare `isComposing`, which is wrong in Safari. |
 | The toolbar of a block in the note | [toolbar.ts](../web/src/editor/parts/toolbar.ts). |
+| A menu or a popover at a mark in the text, such as the icon of a callout | `openAtMark` from [atMark.ts](../web/src/editor/parts/atMark.ts). |
 | A part of the app that is large | `lazyPart` for a component and `loadPart` for other code, in [lazyPart.ts](../web/src/lib/lazyPart.ts), so that it loads when it is needed. Both say what to do when it does not download. |
 | Colors, corners, motion | The variables at the top of [style.css](../web/src/style.css), for light and dark. What a script moves takes its timing from [motion.ts](../web/src/ui/motion.ts), which also knows whether the owner wants less motion. |
 | A problem that a library solves well | The library. Look into `package.json` and `go.mod` first. |

@@ -11,12 +11,13 @@ import { Direction, keymap, WidgetType, type Command, type EditorView } from '@c
 import type { Entry } from '../../api'
 import { resolve } from '../../vault/links'
 import type { Transcription } from '../../voice/voiceJobs'
+import { openedAt } from '../parts/atMark'
 import { iconButton } from '../parts/blockTools'
 import { icon } from '../parts/icons'
 import { lineMarkers } from '../text/lists'
 import { formatting } from '../text/presentation'
 import type { PreviewRanges } from '../preview/previewRanges'
-import { closeRecording, openRecording } from './RecordingPopover'
+import { openRecording } from './RecordingPopover'
 import { singleChange, type Filtered } from '../text/transactions'
 import type { EditorProps } from '../types'
 
@@ -251,7 +252,7 @@ class Microphone extends WidgetType {
   }
   override destroy(host: HTMLElement) {
     shown.get(host)?.stop()
-    closeRecording(host.querySelector('button')!)
+    openedAt(host.querySelector('button')!)?.gone()
   }
 }
 
