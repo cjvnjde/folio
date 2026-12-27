@@ -220,6 +220,25 @@ it('keeps the size of what is left of a cropped picture', async () => {
   expect(note.text()).toBe('![[./cat-edited.png|200]]')
 })
 
+it.each([
+  // A part of a picture that was larger than the note is wide, which has 370 pixels here.
+  ['![[cat.png]]', '370px'],
+  ['![[cat.png|360]]', '240px'],
+])('shows what is kept of %s at once as wide as in the note', async (text, width) => {
+  const room = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(370)
+  onTestFinished(() => room.mockRestore())
+  const { key, press, editor, edit, onUpload } = await open(text, { width: 370 })
+  await edit(text)
+  await key('c')
+  await press('Turn')
+  let store = (_: Entry) => {}
+  onUpload.mockReturnValueOnce(new Promise((resolve) => (store = resolve)))
+  await press('Done')
+  expect(document.querySelector<HTMLElement>('.picture-stage')!.style.width).toBe(width)
+  store(entry('cat-edited.png'))
+  await vi.waitUntil(() => !editor(), { timeout: 3000 })
+})
+
 it('points the link at the original again when no edits are left', async () => {
   const edits = { objects: [], layout: { turn: 1, mirror: false } }
   const { press, keep, text, onUpload } = await open(undefined, { edits })

@@ -71,6 +71,8 @@ export class PictureEditor {
   private scale = 1
   /** The middle of the picture as it was then, from the left of the page. */
   private center = 0
+  /** How wide the note will show what is kept, while that is saved. */
+  private kept?: number
   private phase: 'coming' | 'open' | 'saving' | 'closed' = 'coming'
   private keeps = true
   /** Whether the note was closed meanwhile, and which of its links to the picture this was. */
@@ -219,6 +221,9 @@ export class PictureEditor {
       const room = 2 * (isNarrow() ? 16 : 28)
       // Small pictures may grow to twice their size.
       scale = Math.min((page.width - room) / width, (page.height - top - bottom - room) / height, 2)
+    } else if (this.kept) {
+      element.style.padding = ''
+      scale = this.kept / width
     } else {
       element.style.padding = ''
       const block = element.closest<HTMLElement>('.folio-rendered')
@@ -405,6 +410,7 @@ export class PictureEditor {
     if (!keeps || !dirty) return this.destroy()
     element.inert = true
     // What is kept shows from now on, in the note if it has a place there.
+    if (!this.gone) this.kept = this.widthInNote(edits)
     this.set({ mode: 'select', big: big && !fits })
     board.use(this.style)
     if (!this.gone) this.put()
@@ -425,6 +431,7 @@ export class PictureEditor {
     }
     element.inert = false
     this.phase = 'open'
+    this.kept = undefined
     this.set({ message, failed: true })
     view.dispatch({ selection: { anchor: span.to }, effects: setView.of(span) })
     this.showTools()
@@ -479,6 +486,22 @@ export class PictureEditor {
     return markdown.replace(/(\|\s*)(\d+)(\s*\]\])$/, (_, start, width, end) =>
       [start, Math.max(1, Math.round(width * this.growth(edits))), end].join(''),
     )
+  }
+
+  // A size that was chosen keeps its scale. Any other picture has the width in the Markdown or as
+  // many pixels as the file, as far as there is room, so a part of a large one can be larger.
+  private widthInNote(edits: Edits) {
+    const { view, span, picture, scale } = this
+    const part = shownPart(picture.size, edits.layout)
+    const chosen = span && sizesFor.get(view)?.get(span.from, 'embed', span.to)
+    const size = chosen && this.scaledSize(chosen, edits)
+    if (size?.fullWidth) return scale * shownPart(picture.size, picture.edits.layout).width
+    if (size?.width) return size.width
+    if (size?.height) return (size.height * part.width) / part.height
+    const room = this.slot?.closest('.fr-widget')?.clientWidth
+    if (!room) return scale * part.width
+    const written = Number(/\|\s*(\d+)\s*\]\]$/.exec(this.scaledWidth(this.quote, edits))?.[1])
+    return Math.min(written || (edits.layout.width ?? part.width), room)
   }
 
   // Points the link at the new file. One undo brings the old one back.
