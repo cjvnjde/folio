@@ -2,6 +2,7 @@ package vault
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -43,7 +44,16 @@ func (s *Store) originalOf(digest string) (string, error) {
 	if json.Unmarshal(data, &saved) != nil {
 		return "", nil
 	}
-	return saved.Original.ID, nil
+	id := saved.Original.ID
+	if id == "" || s.items[id] != nil {
+		return id, nil
+	}
+	// The device can have uploaded a file that was there already. See reuseUpload.
+	err = s.db.QueryRow(`SELECT canonical FROM vault_upload_aliases WHERE provisional=?`, id).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 // edits reads what the app keeps in a picture, and nothing of the picture itself. A file

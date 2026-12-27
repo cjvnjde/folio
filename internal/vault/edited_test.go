@@ -70,6 +70,26 @@ func TestOriginalsOfEditedPicturesStay(t *testing.T) {
 	}
 }
 
+// The original can have been on the server before, from another device.
+func TestOriginalThatTwoDevicesUploadedStays(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "sea", "assets/sea.png")
+	again := op("sea-of-B", "asset", "B", 7, 0)
+	again.Path, again.Data = "assets/sea.png", []byte("sea")
+	if r := apply(t, s, again); r.ID != "sea" {
+		t.Fatalf("the second upload became %q", r.ID)
+	}
+	edited := op("edited", "asset", "B", 8, 0)
+	edited.Path, edited.Data = "assets/sea-edited.png", editedPNG("sea-of-B")
+	apply(t, s, edited)
+	create(t, s, "page", "Page.md", "![](assets/sea-edited.png)")
+	sweepAt(t, s, time.Now().Add(day))
+	if !live(t, s, dir, "sea") {
+		t.Error("lost the original of an edited picture")
+	}
+}
+
 // An earlier version of Folio moved them to the trash, because no note mentions them.
 func TestOriginalsComeBackWithTheNextCleanup(t *testing.T) {
 	dir := t.TempDir()
