@@ -25,7 +25,7 @@ import { release } from '../lib/release'
 import type { Shortcuts } from '../ui/commands'
 import { Select, SelectSeveral } from '../ui/Select'
 import { useTouch } from '../ui/typing'
-import { useMediaQuery } from '../ui/useMediaQuery'
+import { smallScreen, useMediaQuery } from '../ui/useMediaQuery'
 import { useStableCallback } from '../ui/useStableCallback'
 import { day } from '../vault/dates'
 import { languages, languagesToCheck } from '../spelling/dictionaries'
@@ -353,7 +353,7 @@ export function Settings({
 }) {
   const { configured, model } = session.ai
   // style.css has the same width.
-  const small = useMediaQuery('(max-width: 760px)')
+  const small = useMediaQuery(smallScreen)
   const phone = useTouch() && small
   const state = usePersonal(!demo && configured)
   const [chosen, choose] = useState(start)

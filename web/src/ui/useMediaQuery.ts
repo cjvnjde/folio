@@ -1,5 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
+/** The screen of a phone, where the page is alone. style.css has the same width. */
+export const smallScreen = '(max-width: 760px)'
+
 /** Whether a media query matches, now and after it changes. */
 export function useMediaQuery(query: string) {
   const watch = useCallback(

@@ -17,6 +17,7 @@ import { errorMessage } from '../lib/errors'
 import { anchor, matches, type Quoted, type SourceRange } from '../markdown/passages'
 import { pullsSheet } from '../ui/Sheet'
 import { useTouch, useTouchTyping } from '../ui/typing'
+import { smallScreen } from '../ui/useMediaQuery'
 import { Book } from './book'
 import { Composer } from './Composer'
 import { sameRange } from './context'
@@ -253,7 +254,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (!doc) return
     dismiss(range)
     deactivate()
-    if (commentsHost && window.matchMedia('(max-width: 760px)').matches) options.hideComments()
+    if (commentsHost && window.matchMedia(smallScreen).matches) options.hideComments()
     if (range) {
       if (options.minimized) pendingRange.current = range
       else insertPassage.current?.(range)

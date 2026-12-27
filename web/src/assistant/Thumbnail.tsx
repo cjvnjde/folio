@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
+import { largestPicture } from '../vault/fileTypes'
 
 export function hasThumbnail(file: Entry) {
   return (
-    file.kind === 'asset' && file.size <= 32 * 1024 ** 2 && /\.(png|webp|jpe?g|avif|gif)$/i.test(file.path)
+    file.kind === 'asset' && file.size <= largestPicture && /\.(png|webp|jpe?g|avif|gif)$/i.test(file.path)
   )
 }
 

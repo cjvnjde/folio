@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { excerpt } from '../../markdown/plain'
+import { largestPicture } from '../../vault/fileTypes'
 import type { ShownGroup, ViewParts } from './DynamicView'
 import { firstPicture } from './firstPicture'
 import { svgImage } from '../parts/svgImage'
@@ -104,8 +105,6 @@ function beginning(text: string, name: string) {
   return first === name ? others.join('\n') : words
 }
 
-const largest = 32 * 1024 ** 2
-
 async function addressOf(
   picture: ReturnType<typeof firstPicture>,
   { assetURL }: ViewParts['props'],
@@ -113,7 +112,7 @@ async function addressOf(
 ) {
   if (!picture?.entry) return picture?.address
   const { id, path, size } = picture.entry
-  if (!assetURL || size > largest) return
+  if (!assetURL || size > largestPicture) return
   const url = await assetURL(id)
   signal.throwIfAborted()
   if (!/\.svg$/i.test(path)) return url

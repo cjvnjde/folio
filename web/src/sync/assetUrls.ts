@@ -1,11 +1,9 @@
 import { assetPath } from '../api'
 import { demo } from '../lib/demo'
-import { imagePath } from '../vault/fileTypes'
+import { imagePath, largestPicture } from '../vault/fileTypes'
 import type { Health } from './health'
 import type { LocalCopy } from './localCopy'
 import { sameContent } from './model'
-
-const largest = 32 * 1024 ** 2
 
 /** Addresses under which the page can show attachments, for as long as it is open. */
 export class AssetUrls {
@@ -26,7 +24,7 @@ export class AssetUrls {
     if (!blob) {
       if (!health.reachable) throw new Error('Attachment not downloaded on this device.')
       // A player or a download link can't ask the demo, which has no server.
-      if (!demo && (!imagePath.test(entry.path) || entry.size > largest)) return assetPath(entry.id)
+      if (!demo && (!imagePath.test(entry.path) || entry.size > largestPicture)) return assetPath(entry.id)
       // Even a non-persistent session reuses decoded image URLs in memory.
       // Never put authenticated files in the shared HTTP cache.
       blob = await copy.repo.download(entry, copy.signal)

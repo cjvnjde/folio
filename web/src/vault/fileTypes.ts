@@ -14,6 +14,8 @@ export const htmlPath = /\.html?$/i
 export const pdfPath = /\.pdf$/i
 /** The largest PDF that shows. The server reads as much: see MaxBytes in internal/pdf/pdf.go. */
 export const largestPdf = 64 * 1024 ** 2
+/** The largest picture that shows. */
+export const largestPicture = 32 * 1024 ** 2
 /** A table in a text file. */
 export const tablePath = /\.(?:csv|tsv)$/i
 /** Text and code. The server has the same list: see TextPath in internal/vault/text.go. */

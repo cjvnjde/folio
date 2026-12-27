@@ -9,6 +9,7 @@ import {
   htmlPath,
   imagePath,
   largestPdf,
+  largestPicture,
   pdfPath,
   picturePath,
   videoPath,
@@ -24,7 +25,7 @@ import { picture, type ImageOptions } from './picture'
 import { render, unmount } from '../parts/reactWidget'
 import { resizable } from '../render/resizable'
 import { PreviewSizes } from '../parts/resize'
-import { svgImage } from '../parts/svgImage'
+import { largestSvg, svgImage } from '../parts/svgImage'
 import { transcription } from './transcription'
 import { unload } from './video'
 import '../render/render.css'
@@ -104,7 +105,7 @@ export async function asset(
     if (options) showTools()
     else actions?.append(action('Download', download))
     if (still) {
-      if (image && entry.size > (type === 'svg' ? 768 * 1024 : 32 * 1024 ** 2)) throw tooLarge('image')
+      if (image && entry.size > (type === 'svg' ? largestSvg : largestPicture)) throw tooLarge('image')
       let src = url
       if (type === 'svg') {
         const response = await fetch(url, {

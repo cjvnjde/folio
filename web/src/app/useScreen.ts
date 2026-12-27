@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import type { Session } from '../session/session'
 import { rememberTheme, showTheme } from '../ui/theme'
 import { useTouch } from '../ui/typing'
-import { useMediaQuery } from '../ui/useMediaQuery'
+import { smallScreen, useMediaQuery } from '../ui/useMediaQuery'
 
 export interface Screen {
   // The page is alone: the tree is a drawer and every panel a sheet.
@@ -16,7 +16,7 @@ export interface Screen {
 
 /** What the screen has room for, and its theme. style.css has the same widths. */
 export function useScreen(theme: Session['theme']): Screen {
-  const small = useMediaQuery('(max-width: 760px)')
+  const small = useMediaQuery(smallScreen)
   const narrow = useMediaQuery('(max-width: 1120px)')
   const touch = useTouch()
   const systemDark = useMediaQuery('(prefers-color-scheme: dark)')

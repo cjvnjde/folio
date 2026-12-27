@@ -5,6 +5,7 @@ import { errorMessage } from '../../lib/errors'
 import { whole, withRatio, type Box } from '../../ui/crop'
 import { shortcutLetter } from '../../ui/shortcuts'
 import { leaveText } from '../../ui/takeFocus'
+import { smallScreen } from '../../ui/useMediaQuery'
 import { primeImage } from '../render/compile'
 import { editablePicture, imageTarget } from '../media/imageReference'
 import { resizeBlock, sizesFor } from '../render/layout'
@@ -45,7 +46,7 @@ export interface EditorState extends BoardState {
 const least = { width: 280, height: 130 }
 /** Between the toolbar and what it is for. */
 const GAP = 8
-const isNarrow = () => matchMedia('(max-width: 760px)').matches
+const isNarrow = () => matchMedia(smallScreen).matches
 
 /**
  * A picture that is open for drawing and cropping: its place in the note or over the page, its

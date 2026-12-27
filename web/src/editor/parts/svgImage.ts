@@ -13,9 +13,12 @@ const svgAttrs = (
   'marker-start marker-mid marker-end markerWidth markerHeight refX refY orient offset stop-color stop-opacity gradientUnits gradientTransform'
 ).split(' ')
 
+/** The largest SVG that shows. Each one is checked and cleaned first. */
+export const largestSvg = 768 * 1024
+
 /** An SVG without anything that could run or load something. It is for an image only. */
 export function cleanSvg(source: string) {
-  if (source.length > 768 * 1024) throw new Error('SVG is too large to preview')
+  if (source.length > largestSvg) throw new Error('SVG is too large to preview')
   let elements = 0
   for (let i = 0; i < source.length; i++) {
     if (source[i] === '<' && ++elements > 6000) throw new Error('SVG is too complex to preview')
