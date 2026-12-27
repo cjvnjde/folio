@@ -27,6 +27,19 @@ func TestWriteNoteReplacesTheWholeText(t *testing.T) {
 	call(t, editor, "write_note", changing(1, "zip", fields{"id": file["id"], "text": "text"}), "not_found")
 }
 
+func TestEditOfANoteFromWindows(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	note := call(t, editor, "create_note", changing(0, "new", fields{"path": "Shared/win.md", "text": "# Trip\r\n\r\none\r\ntwo\r\nthree\r\n"}), "")
+	changed := call(t, editor, "patch_note", changing(note["revision"], "patch", fields{"id": note["id"], "edits": []any{
+		fields{"expectedText": "one\ntwo", "replacement": "1\n2"}, fields{"expectedText": "three", "replacement": "3\n4"},
+	}}), "")
+	if doc := call(t, editor, "read", fields{"id": note["id"]}, ""); doc["text"] != "# Trip\r\n\r\n1\r\n2\r\n3\r\n4\r\n" {
+		t.Errorf("%q", doc["text"])
+	}
+	call(t, w.client(t, "operator"), "create_thread", changing(changed["revision"], "thread", fields{"id": note["id"], "quote": "1\n2", "text": "Why?"}), "")
+}
+
 func TestWhyAPathCannotBeUsed(t *testing.T) {
 	w := newWorkspace(t)
 	editor := w.client(t, "editor")

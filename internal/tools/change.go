@@ -201,12 +201,26 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 	return Span{}, problem("text_mismatch", "This text is not there. Read the file again and copy it exactly, with its spaces and line breaks.")
 }
 
-// asWritten is a quote with its accents in the form that they have in the text, if only
-// that differs. Places that look the same but are written differently are none.
+func eolOf(text string) string {
+	if strings.Contains(text, "\r\n") {
+		return "\r\n"
+	}
+	return "\n"
+}
+
+// withBreaksOf gives words of a model the line breaks of a file: it writes \n in all of them.
+func withBreaksOf(file, words string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(words, "\r\n", "\n"), "\n", eolOf(file))
+}
+
+// asWritten is a quote with its line breaks, and its accents in the form, that they have
+// in the text, if only that differs. Places that look the same but are written differently
+// are none.
 func asWritten(text, quote string) string {
 	if strings.Contains(text, quote) {
 		return quote
 	}
+	quote = withBreaksOf(text, quote)
 	form, want := links.Form(text), links.Form(quote)
 	at := strings.Index(form, want)
 	if at < 0 {

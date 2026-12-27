@@ -88,7 +88,7 @@ var patchNote = Define(Tool{
 				}
 				return err
 			}
-			edits = append(edits, Edit{at, e.Replacement})
+			edits = append(edits, Edit{at, withBreaksOf(ch.Before.Text, e.Replacement)})
 		}
 		if err := c.edit(ch, edits...); err != nil {
 			return err
@@ -256,10 +256,7 @@ func codeEnd(text string, at int) int {
 
 // paragraph sets a text apart from what is before and after it.
 func paragraph(note string, at int, text string) string {
-	eol := "\n"
-	if strings.Contains(note, "\r\n") {
-		eol = "\r\n"
-	}
+	eol := eolOf(note)
 	gap := func(text string, has func(string, string) bool) string {
 		if text == "" || has(text, eol+eol) {
 			return ""
