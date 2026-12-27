@@ -682,12 +682,12 @@
   caret-color: transparent;
 }
 .folio-editor .folio-rendered:is(.fr-caret-start, .fr-caret-end),
-.folio-editor .folio-code-caret {
+.folio-editor .folio-box-caret {
   position: relative;
 }
 .folio-editor .folio-rendered:is(.fr-caret-start, .fr-caret-end)::after,
 .folio-editor .folio-rule:is(.folio-rule-start, .folio-rule-end)::after,
-.folio-editor .folio-code-caret::after {
+.folio-editor .folio-box-caret::after {
   content: '';
   position: absolute;
   width: 2px;
@@ -710,7 +710,7 @@
 .folio-editor .folio-rule-end::after {
   left: 100%;
 }
-.folio-editor .folio-code-caret::after {
+.folio-editor .folio-box-caret::after {
   bottom: 7px;
   right: -5px;
 }

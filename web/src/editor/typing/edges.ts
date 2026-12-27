@@ -9,6 +9,7 @@ import {
 } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { leaveGap } from '../folding/folds'
+import { goAfter, isAfter } from './afterBlock'
 import { formatting } from '../text/presentation'
 import { singleChange, type Filtered } from '../text/transactions'
 
@@ -67,6 +68,28 @@ export function pastPrefix(state: EditorState, pos: number) {
   return pos
 }
 
+// Whether a drawn block follows right below this code, with no line for a caret between them.
+function touchesBlock(state: EditorState, fence: Fence) {
+  const { to } = state.doc.lineAt(fence.to)
+  return to < state.doc.length && !!hiddenAt(state, to + 1, 'from')
+}
+
+/**
+ * Where the caret stops on its way out of code when another block touches it: after the
+ * upper one of the two.
+ */
+export function betweenBlocks(state: EditorState, down: boolean) {
+  const { doc, selection } = state
+  const line = doc.lineAt(selection.main.head)
+  if (down ? line.to === doc.length : !line.from) return null
+  const hidden = fenceAt(state, down ? line.to + 1 : line.from - 1)
+  if (hidden?.part !== (down ? 'tail' : 'head')) return null
+  const { fence } = hidden
+  if (down) return touchesBlock(state, fence) ? fence.to : null
+  const above = fence.from - 1
+  return above >= 0 && !fenceAt(state, above) && hiddenAt(state, above, 'to') ? above : null
+}
+
 // A caret on a hidden fence can't be seen. Take it into the code, or out of the
 // block in the direction it was moving. A click has no direction.
 function leaveFence(state: EditorState, pos: number, forward: boolean | null) {
@@ -84,7 +107,7 @@ function leaveFence(state: EditorState, pos: number, forward: boolean | null) {
       return part === 'head' ? fence.start : fence.end
     if (forward === null) return pos
     if (forward) {
-      if (last) return fence.to
+      if (last || touchesBlock(state, fence)) return fence.to
       const below = doc.lineAt(fence.to).to
       pos = leaveGap(state, below + 1, true, below)
       // The code ends a collapsible block with nothing after it.
@@ -180,6 +203,8 @@ function guardDelete(tr: Transaction): Filtered {
   }
   // At the edge of a hidden block, the key deletes that block.
   if (own) return tr
+  // From after a callout, the caret goes back into it first.
+  if (backward && isAfter(state, head)) return { selection: { anchor: head }, userEvent: 'select' }
   const upper = doc.lineAt(from),
     lower = doc.lineAt(to)
   if (from !== upper.to || to !== lower.from || lower.number !== upper.number + 1) return tr
@@ -303,11 +328,14 @@ export const blockEdges = EditorState.transactionFilter.of((tr): Filtered => {
     return tr.isUserEvent('delete.backward') || tr.isUserEvent('delete.forward') ? guardDelete(tr) : tr
   }
   if (tr.selection?.ranges.length !== 1 || !tr.isUserEvent('select')) return tr
+  if (tr.effects.some((effect) => effect.is(goAfter))) return tr
   const { head, goalColumn, empty } = tr.selection.main
   const pointer = tr.isUserEvent('select.pointer')
   let selection: SelectionRange | null = null
   if (empty) {
-    const pos = leaveFence(state, head, pointer ? null : head >= state.selection.main.head)
+    const old = state.selection.main.head
+    const back = !pointer && head === old - 1 && isAfter(state, old) && !hiddenAt(state, old, 'to')
+    const pos = back ? old : leaveFence(state, head, pointer ? null : head >= old)
     if (pos !== head) selection = EditorSelection.cursor(pos, 0, undefined, goalColumn)
   } else if (pointer) selection = withoutBreak(state, tr.selection.main)
   if (!selection) return tr

@@ -17,6 +17,7 @@ import { blankClicks, blankKeys, emptyPageSlot, filling } from './insert/blanks'
 import { buffer, BufferText, changesBetween, exact, Snapshots } from './text/buffer'
 import { spaceComposed } from './marks/calloutEdits'
 import { clearance } from './clearance'
+import { enterAfter } from './typing/afterBlock'
 import { clipboard } from './typing/clipboard'
 import { wikiPicker } from './marks/completions'
 import { enterPastMark } from './marks/dictatedMark'
@@ -90,6 +91,7 @@ const firstKeys = (props: () => EditorProps) =>
         run: enterPastMark(continueMarkdown, insertNewlineAndIndent),
         shift: enterPastMark(insertNewlineAndIndent),
       },
+      { key: 'Enter', run: enterAfter, shift: enterAfter },
       { key: 'Enter', run: enterAbove },
       { key: 'Enter', run: breakCode },
       { key: 'Enter', run: continueMarkdown },

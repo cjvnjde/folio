@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { EditorState, Transaction } from '@codemirror/state'
+import { isAfter } from './afterBlock'
 import { hiddenAt } from './edges'
 import { formatting } from '../text/presentation'
 import { calloutTitleAt } from '../marks/callouts'
@@ -46,11 +47,14 @@ function beside(state: EditorState, pos: number, text: string) {
   const line = state.doc.lineAt(pos)
   const media = mediaLine.test(line.text)
   const space = /^[ \t]*/.exec(line.text)![0].length
-  const after = media ? pos === line.to : !!hiddenAt(state, pos, 'to')
+  const closed = media ? pos === line.to : !!hiddenAt(state, pos, 'to')
+  // Below a callout, the next line would still belong to it.
+  const gap = !closed && isAfter(state, pos) ? state.lineBreak : ''
+  const after = closed || !!gap
   if (!after && !(media ? pos <= line.from + space : hiddenAt(state, pos, 'from'))) return null
   const prefix = media ? mediaPad(state, line.from) : ''
   const change = after
-    ? { from: pos, insert: state.lineBreak + prefix + text }
+    ? { from: pos, insert: gap + state.lineBreak + prefix + text }
     : { from: media ? line.from : pos, insert: prefix + text + state.lineBreak }
   return { after, change, anchor: change.from + (after ? change.insert.length : prefix.length + text.length) }
 }
@@ -109,7 +113,7 @@ export const pastedLines = EditorState.transactionFilter.of((tr) => {
     return tr
   const change = singleChange(tr)
   // The title of a callout is one line.
-  if (!change?.insert.trim() || calloutTitleAt(state, change.from)) return tr
+  if (!change?.insert.trim() || calloutTitleAt(state, change.from) || isAfter(state, change.from)) return tr
   const line = state.doc.lineAt(change.from)
   const before = line.text.slice(0, change.from - line.from)
   const empty = !/\S/.test(state.sliceDoc(change.to, state.doc.lineAt(change.to).to))

@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState } from '@codemirror/state'
 import type { EditorView, KeyBinding } from '@codemirror/view'
-import { fenceAt } from '../typing/edges'
+import { betweenBlocks, fenceAt } from '../typing/edges'
 import { collapsed } from '../folding/folds'
 import { galleryAt, stepPicture } from '../media/gallery'
 import type { Drawn } from './previewRanges'
@@ -51,6 +51,21 @@ export function blockMotion(preview: (state: EditorState) => Preview): KeyBindin
     return target.head === leave ? false : moveCaret(view, target)
   }
 
+  // Let CodeMirror handle wrapped lines until the last visual row.
+  function onLastRow(view: EditorView, down: boolean) {
+    const { main } = view.state.selection
+    const line = view.state.doc.lineAt(main.head)
+    return view.moveToLineBoundary(main, down, true).head === (down ? line.to : line.from)
+  }
+
+  // Leaves code for the place between it and a block that touches it.
+  function stopBetween(view: EditorView, down: boolean) {
+    const stop = betweenBlocks(view.state, down)
+    if (stop === null || !onLastRow(view, down)) return false
+    const { goalColumn } = view.moveVertically(view.state.selection.main, down)
+    return moveCaret(view, EditorSelection.cursor(stop, 0, undefined, goalColumn))
+  }
+
   // Passes over hidden code fences and keeps the column.
   function passFences(view: EditorView, down: boolean) {
     const { state } = view
@@ -82,9 +97,7 @@ export function blockMotion(preview: (state: EditorState) => Preview): KeyBindin
         reveal = !!hidden
       }
     })
-    // Let CodeMirror handle wrapped lines until the last visual row.
-    if (anchor === undefined || view.moveToLineBoundary(selection.main, down, true).head !== boundary)
-      return false
+    if (anchor === undefined || !onLastRow(view, down)) return false
     view.dispatch({
       selection: { anchor },
       effects: reveal ? revealBlock.of(anchor) : undefined,
@@ -106,7 +119,9 @@ export function blockMotion(preview: (state: EditorState) => Preview): KeyBindin
         (one) => one.from === main.from && one.to === main.to,
       )
     if (!main.empty && !picture) return false
-    return leavePicture(view, down) ?? (passFences(view, down) || enter(view, down))
+    return (
+      leavePicture(view, down) ?? (stopBetween(view, down) || enter(view, down) || passFences(view, down))
+    )
   }
 
   return [

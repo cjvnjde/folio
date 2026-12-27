@@ -15,6 +15,7 @@ import { BlankWidget } from '../insert/blanks'
 import { calloutStyle, readCallout, type Callout } from '../marks/callouts'
 import { CodeHeader } from './CodeHeader'
 import { drawMark } from '../marks/dictatedMark'
+import { isAfter } from '../typing/afterBlock'
 import type { Fence } from '../typing/edges'
 import { equationAt } from '../equations/equation'
 import { sectionTags } from '../folding/folds'
@@ -129,8 +130,8 @@ const fencedCode: Draw = (page, node) => {
     page.line(tail.from, 'folio-code-tail')
     return false
   }
-  // Below code that ends the note, the caret has no line of its own.
-  const caret = page.formatted && page.caretAt(tail.to, tail.to) ? ' folio-code-caret' : ''
+  // Below code that ends the note or touches the next block, the caret has no line of its own.
+  const caret = page.formatted && page.caretAt(tail.to, tail.to) ? ' folio-box-caret' : ''
   page.line(tail.from, `folio-code-tail folio-code-${empty ? 'empty' : 'end'}${caret}`)
   page.replace(close.from, tail.to, undefined, false, undefined, { part: 'tail', fence })
   return false
@@ -352,7 +353,8 @@ const quote: Draw = (page, node) => {
   if (callout) {
     page.lines(from, to, `folio-callout callout callout-${calloutStyle(callout.name).kind}`)
     page.lines(from, from, 'folio-callout-head')
-    page.lines(to, to, 'folio-callout-tail')
+    const caret = isAfter(page.state, to) && page.caretAt(to, to) ? ' folio-box-caret' : ''
+    page.lines(to, to, 'folio-callout-tail' + caret)
     page.take(from, to, { start: callout.title.from })
   } else page.lines(from, to, 'folio-quote')
 }

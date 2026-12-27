@@ -1,6 +1,12 @@
+import { syntaxTree } from '@codemirror/language'
+import type { EditorState } from '@codemirror/state'
 import { ViewPlugin } from '@codemirror/view'
 import { keyboardClosed } from '../../ui/typing'
+import { readCallout } from '../marks/callouts'
 import type { BlockElement } from '../render/blockElement'
+import { formatting } from '../text/presentation'
+import { goAfter } from '../typing/afterBlock'
+import { hiddenAt } from '../typing/edges'
 
 // The drawn content that a caret or a click is beside. It can be narrower than
 // the block, such as a small picture, a table or a centered formula.
@@ -32,6 +38,19 @@ export function placeCaret(host: HTMLElement) {
   const inside = host.querySelector('.fr-strip') ? Math.min(Math.max(x, 2), width - 4) : x
   host.style.setProperty('--fr-caret', `${inside}px`)
 }
+
+/** The end of the code block or callout that this line belongs to. */
+export function boxEnd(state: EditorState, pos: number) {
+  if (!state.facet(formatting)) return null
+  let node = syntaxTree(state).resolveInner(pos, 1)
+  while (node.parent && node.parent.name !== 'Document') node = node.parent
+  const box =
+    node.name === 'FencedCode'
+      ? hiddenAt(state, node.to, 'to')
+      : node.name === 'Blockquote' && readCallout(state.doc, node)
+  return box ? node.to : null
+}
+
 // A press in the page margin counts as one at the near edge of its row. The
 // browser drops the focus there, or picks a line above or below a block.
 export const marginClicks = ViewPlugin.define((view) => {
@@ -57,7 +76,15 @@ export const marginClicks = ViewPlugin.define((view) => {
       })
     if (row.matches('.folio-rendered')) return void row.dispatchEvent(copy(x))
     const { left, right } = view.contentDOM.getBoundingClientRect()
+    const end =
+      x < right || event.detail > 1 || event.shiftKey ? null : boxEnd(view.state, view.posAtDOM(row))
     view.contentDOM.dispatchEvent(copy(Math.min(Math.max(x, left + 1), right - 1)))
+    if (end === null) return
+    // Beside code or a callout, the caret goes after it. A drag from here still selects its text.
+    // CodeMirror drops the news of its focus if anything else changes before it is told.
+    queueMicrotask(() =>
+      view.dispatch({ selection: { anchor: end }, effects: goAfter.of(end), userEvent: 'select.pointer' }),
+    )
   }
   scrollDOM.addEventListener('mousedown', press)
   return { destroy: () => scrollDOM.removeEventListener('mousedown', press) }

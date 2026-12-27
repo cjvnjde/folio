@@ -25,6 +25,12 @@ To see the Markdown around the caret in Live Preview, turn on **Settings → Edi
 
 At the start of an item, <kbd>←</kbd> puts the caret in front of its box, bullet or number. <kbd>Backspace</kbd> there removes an empty line above the item, and <kbd>Enter</kbd> adds one.
 
+## Add a line between blocks
+
+Click to the right of a block, and the caret stands after it. <kbd>Enter</kbd> adds a line below, also between two blocks that touch. That works for code, callouts, tables, equations, diagrams, pictures and files.
+
+After a list or a quote, press <kbd>Enter</kbd> twice. Under a collapsible block, click the empty line.
+
 ## Move blocks
 
 Select what you want to move, then drag the selection to its new place. A blue line shows where it lands. That works with text and with everything else on a page: tables, pictures, diagrams, callouts, or several of them at once.

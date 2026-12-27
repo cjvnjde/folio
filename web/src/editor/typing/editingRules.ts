@@ -1,6 +1,7 @@
 import type { Extension } from '@codemirror/state'
 import { calloutTitles } from '../marks/calloutEdits'
 import { dictatedMarks } from '../marks/dictatedMark'
+import { afterBlock } from './afterBlock'
 import { blockEdges, separateBlocks } from './edges'
 import { equations } from '../equations/equation'
 import { typesEarly } from '../equations/equationWidget'
@@ -13,6 +14,8 @@ import { literalTyping } from './literal'
 // What keeps an ordinary edit in Live Preview from breaking the Markdown that it
 // hides. These are transaction filters, and the last one sees an edit first:
 export const editingRules: Extension = [
+  // Not a filter: some of them ask it whether the caret is after a block.
+  afterBlock,
   // Escapes characters that would turn typed text into markup.
   literalTyping,
   // Adds a blank line where Markdown would merge two blocks.
