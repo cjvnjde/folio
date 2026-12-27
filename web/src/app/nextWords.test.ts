@@ -8,7 +8,7 @@ vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 beforeEach(() => void vi.clearAllMocks())
 
 const { signal } = new AbortController()
-const ask = nextWordsFor(() => 'a'.repeat(300))
+const ask = nextWordsFor('one/model', () => 'a'.repeat(300))
 
 it('sends the title with the text, but no endless one', async () => {
   vi.mocked(suggestWords).mockResolvedValueOnce(' two')
@@ -16,10 +16,10 @@ it('sends the title with the text, but no endless one', async () => {
   expect(suggestWords).toHaveBeenCalledWith({ title: 'a'.repeat(200), before: 'one', after: '' }, signal)
 })
 
-it('says once that it does not work, and again only after it did', async () => {
-  const fail = async () => {
+it('says once for a model that it does not work, and again only after it did', async () => {
+  const fail = async (words = ask) => {
     vi.mocked(suggestWords).mockRejectedValueOnce(new ApiError('No credit.', 502))
-    await expect(ask('one', '', signal)).rejects.toThrow('No credit.')
+    await expect(words('one', '', signal)).rejects.toThrow('No credit.')
   }
   await fail()
   await fail()
@@ -28,6 +28,9 @@ it('says once that it does not work, and again only after it did', async () => {
   await ask('one', '', signal)
   await fail()
   expect(notify).toHaveBeenCalledTimes(2)
+  // Another one that was chosen instead.
+  await fail(nextWordsFor('other/model', () => ''))
+  expect(notify).toHaveBeenCalledTimes(3)
 })
 
 it('says nothing without a connection, or when nobody waits any more', async () => {

@@ -125,7 +125,7 @@ export function NotePage({
       imageModel={prefs.ai.enabled ? ai.imageModel : undefined}
       nextWords={
         prefs.ai.enabled && ai.configured && ai.wordsModel
-          ? nextWordsFor(() => title.current?.value ?? '')
+          ? nextWordsFor(ai.wordsModel, () => title.current?.value ?? '')
           : undefined
       }
       onError={notify}
