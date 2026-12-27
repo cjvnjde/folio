@@ -53,6 +53,20 @@ describe('typing in Live Preview', () => {
     ])
   })
 
+  it('keeps typed HTML and comments visible', () => {
+    const lines = ['<name> is here', '<div', '</div>', '<!DOCTYPE html>', '<!-- x -->', 'a %%x%% b', '%%%x%%']
+    expect(lines.map((line) => type(create(''), line).doc.toString())).toEqual([
+      '\\<name> is here',
+      '\\<div',
+      '\\</div>',
+      '\\<!DOCTYPE html>',
+      '\\<!-- x -->',
+      'a \\%\\%x%% b',
+      '\\%\\%%x%%',
+    ])
+    expect(type(create(''), 'a <b> c < d').doc.toString()).toBe('a <b> c < d')
+  })
+
   it('escapes both halves of typed emphasis, code and strikethrough', () => {
     expect(type(create(''), 'a *b* **c** `d` ~~e~~').doc.toString()).toBe(
       'a \\*b\\* \\*\\*c\\*\\* \\`d\\` \\~\\~e\\~\\~',

@@ -32,6 +32,8 @@ const blockMarks = new Set([
 // neither half can pair with another one later.
 const inlineMarks = new Set(['EmphasisMark', 'StrikethroughMark', 'HighlightMark'])
 const spanMarks = new Set([...inlineMarks, 'CodeMark', 'LinkMark'])
+// HTML that would hide what is typed.
+const hiddenText = new Set(['HTMLBlock', 'CommentBlock', 'ProcessingInstructionBlock', 'Comment'])
 const punctuation = /[!-/:-@[-`{-~]/
 
 interface Mark {
@@ -68,7 +70,8 @@ function marks(tree: Tree, doc: Text, from: number, to: number) {
         escape = [name === 'ListMark' && /\d/.test(doc.sliceString(a, a + 1)) ? b - 1 : a]
       else if (inlineMarks.has(name) || name === 'CodeMark' || name === 'TableDelimiter')
         escape = Array.from({ length: b - a }, (_, i) => a + i)
-      else if (name === 'UnderlineMark' || name === 'InlineMath') escape = [a]
+      else if (name === 'NoteComment') escape = [a, a + 1]
+      else if (name === 'UnderlineMark' || name === 'InlineMath' || hiddenText.has(name)) escape = [a]
       // A link that is typed becomes one.
       else if (name === 'LinkMark') escape = []
       else return
@@ -166,14 +169,15 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const line = doc.lineAt(from)
   const before = doc.sliceString(line.from, from)
   const removed = doc.sliceString(from, to)
-  // A letter or a space can only make a mark out of the "*" that it is next to, or start a
-  // list below a paragraph, where a marker without text is none.
-  const besideMark = /[*_~=]$/.test(before) || /^[*_~=]/.test(line.text.slice(to - line.from))
+  // A letter or a space can only make a mark out of the "*" that it is next to, finish the name
+  // of an HTML tag, or start a list below a paragraph, where a marker without text is none.
+  const besideMark =
+    /[*_~=]$|<[!/]?[a-z\d]*$/i.test(before) || /^[*_~=]/.test(line.text.slice(to - line.from))
   const relevant = typing
     ? besideMark ||
       emptyMarker.test(before) ||
       Array.from(insert).some((ch) => markupish.test(ch) && (!/[\s\d]/.test(ch) || prefixOnly.test(before)))
-    : /[^\p{L}\s]/u.test(removed) || /[#>*+\-=_`~|[$<.)\d]/.test(line.text)
+    : /[^\p{L}\s]/u.test(removed) || /[#>*+\-=_`~|[$<%.)\d]/.test(line.text)
   if (!relevant) return changed ? rebuild() : tr
   const changes = changed ? rebuilt() : tr.changes
   const next = changes.apply(doc)
