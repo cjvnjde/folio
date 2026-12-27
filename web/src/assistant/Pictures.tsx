@@ -5,6 +5,7 @@ import { saveAsset } from '../editor/media/asset'
 import { zoom } from '../editor/media/lightbox'
 import { errorMessage } from '../lib/errors'
 import { attachmentLinks } from '../vault/attachments'
+import { useDone } from '../ui/useDone'
 import { basename } from '../vault/paths'
 import type { AssistantProps } from './types'
 import '../editor/parts/blockTools.css'
@@ -20,8 +21,7 @@ function PictureOf({ picture, options, arriving }: Props & { picture: Picture })
   const { assetURL } = vault
   const image = useRef<HTMLImageElement>(null)
   const [url, setURL] = useState<string>()
-  const [added, setAdded] = useState(false)
-  const timer = useRef<number>(undefined)
+  const [added, showAdded] = useDone()
   const entry = vault.entries.find(({ id }) => id === picture.id)
   const { id, hash, deleted } = entry ?? {}
   useEffect(() => {
@@ -35,7 +35,6 @@ function PictureOf({ picture, options, arriving }: Props & { picture: Picture })
       active = false
     }
   }, [id, hash, deleted, assetURL])
-  useEffect(() => () => window.clearTimeout(timer.current), [])
 
   // The chat can be here before the list of files.
   if (deleted || (!entry && !arriving && vault.checked))
@@ -46,9 +45,7 @@ function PictureOf({ picture, options, arriving }: Props & { picture: Picture })
   function add() {
     const link = attachmentLinks(note!.path, [{ file: { name, type: '' }, path: entry!.path }])
     if (!editor.current?.addEmbed(link)) return onError('The picture could not be added to this note.')
-    setAdded(true)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setAdded(false), 1500)
+    showAdded()
   }
   async function download() {
     try {

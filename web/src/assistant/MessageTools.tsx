@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Check, ChevronLeft, ChevronRight, Copy, Pencil, RotateCw } from 'lucide-react'
 import type { ChatMessage } from '../api'
 import { copyText } from '../ui/clipboard'
 import { TextInput } from '../ui/TextInput'
+import { useDone } from '../ui/useDone'
 import { SavePrompt } from './SavePrompt'
 import type { AssistantProps } from './types'
 import type { Versions } from './versions'
@@ -23,19 +24,14 @@ export interface ChatActions {
 }
 
 function CopyButton({ text, onError }: { text: string; onError: (message: string) => void }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<number>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const [copied, showCopied] = useDone()
   const name = copied ? 'Copied' : 'Copy'
   return (
     <button
       aria-label={name}
       title={name}
       onClick={async () => {
-        if (!(await copyText(text, onError))) return
-        setCopied(true)
-        window.clearTimeout(timer.current)
-        timer.current = window.setTimeout(() => setCopied(false), 1500)
+        if (await copyText(text, onError)) showCopied()
       }}
     >
       {copied ? <Check size={15} /> : <Copy size={15} />}
