@@ -278,6 +278,13 @@ func (s *Service) fail(id string, reason error) {
 	}
 }
 
+// leave takes back an attempt that ends with the server and not the other way around.
+func (s *Service) leave(id string) {
+	if _, err := s.db.Exec(`UPDATE ai_runs SET attempts=attempts-1 WHERE request_id=?`, id); err != nil {
+		log.Printf("ai run: %v", err)
+	}
+}
+
 // goOn lets a run that failed go on from its last step.
 func (s *Service) goOn(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")

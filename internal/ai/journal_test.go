@@ -139,12 +139,23 @@ func TestARunThatCannotGoOn(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 
-	// Nor does it end the server again and again.
+	// It goes on however often the server is updated, but does not end it again and again.
 	call(t, fresh, "POST", "/api/ai/runs", snapshot("crashing", "one two"), 200)
-	for range maxAttempts {
+	for range maxAttempts + 1 {
 		<-waiting
 		next, fresh = restarted(t, next, store)
-		if len(waiting) == 0 && len(runs(t, fresh)) == 1 && runs(t, fresh)[0].Error != "" {
+		if list := runs(t, fresh); list[0].Error != "" {
+			t.Fatal(list[0].Error)
+		}
+	}
+	for range maxAttempts {
+		<-waiting
+		next.Close()
+		if _, err := next.db.Exec(`UPDATE ai_runs SET attempts=attempts+1`); err != nil {
+			t.Fatal(err)
+		}
+		next, fresh = restarted(t, next, store)
+		if runs(t, fresh)[0].Error != "" {
 			break
 		}
 	}

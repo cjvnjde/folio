@@ -304,7 +304,7 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 
 A run doesn't need the browser that started it, and it survives a restart of the server. The [messages that wait](#messages-that-wait) for its answer go out without a browser, too. [ai/journal.go](../internal/ai/journal.go) saves the request when the run starts, and each step as soon as it is done: what the model said, and what its calls returned. After a restart, the run goes through the saved steps again without asking the provider or the web, and continues with the next one. Only the step that was interrupted is asked again. A step is saved before its end, too: after each call that costs money or goes to another server. The rows go away in the transaction that saves the turn.
 
-- A run that stopped the server three times fails instead of trying again.
+- A run that stopped the server three times fails instead of trying again. A server that is stopped or updated in the ordinary way doesn't count.
 - When the notes that it changed are different after the restart, it fails. **Continue** starts it again from the beginning.
 - A call to an [MCP server](#other-mcp-servers) that may change something is never repeated when nobody knows whether it went through. The model is told so. A question that was open is asked again, because nothing was sent yet.
 - A picture or canvas that did not work is not tried again. It could work this time, and the steps after it would not fit.

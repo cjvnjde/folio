@@ -204,6 +204,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 		switch context.Cause(ctx) {
 		case errClosing:
 			// It goes on when the server starts again. Whoever follows it finds it then.
+			s.leave(job.ID)
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			delete(s.active, r)
