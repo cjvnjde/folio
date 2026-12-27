@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Activity, ActivityKind, Entry, ServerCall } from '../api'
+import { addressOf } from '../vault/address'
 import { ShowEdits } from './Edits'
 import { Plan } from './Plan'
 
@@ -93,10 +94,7 @@ function Item({ item, entries }: { item: Activity; entries: Entry[] }) {
           </a>
         )}
         {file ? (
-          <a
-            href={`/n/${encodeURIComponent(file.id)}`}
-            data-preview={file.kind === 'note' ? path : undefined}
-          >
+          <a href={addressOf(file.id)} data-preview={file.kind === 'note' ? path : undefined}>
             {path}
           </a>
         ) : (

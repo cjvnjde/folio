@@ -247,7 +247,8 @@ export function WhiteboardTools({
           {group.map(([value, name, key, Icon]) => (
             <Tool
               key={value}
-              name={`${name} (${key})`}
+              name={name}
+              keys={key}
               icon={<Icon />}
               pressed={mode === value}
               act={() => api.setActiveTool({ type: value })}
@@ -264,9 +265,10 @@ export function WhiteboardTools({
         )}
       </ToolGroup>
       <ToolGroup>
-        <Tool name={`Undo (${keys('Mod-z')})`} icon={<Undo2 />} act={() => press(page, 'z', mod)} />
+        <Tool name="Undo" keys={keys('Mod-z')} icon={<Undo2 />} act={() => press(page, 'z', mod)} />
         <Tool
-          name={`Redo (${keys('Mod-Shift-z')})`}
+          name="Redo"
+          keys={keys('Mod-Shift-z')}
           icon={<Redo2 />}
           act={() => press(page, 'z', { ...mod, shiftKey: true })}
         />

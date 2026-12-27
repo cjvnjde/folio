@@ -88,7 +88,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
     if (paper) paper.mark(quotesFrom(page.note.state, id, around))
   }, [paper, page, id, text, around])
 
-  const { titled } = useKeys()
+  const { shown, titled } = useKeys()
   const added = useRef(0)
   function quote(words: PickedQuote) {
     paper!.choose(words)
@@ -210,7 +210,8 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
           <Tool name="Zoom out" icon={<ZoomOut />} act={() => paper?.zoom(1 / 1.2)} />
           <Tool name="Zoom in" icon={<ZoomIn />} act={() => paper?.zoom(1.2)} />
           <Tool
-            name={titled('Find in PDF', 'find')}
+            name="Find in PDF"
+            keys={shown('find')}
             icon={<Search />}
             pressed={query !== undefined}
             act={query === undefined ? find : endSearch}
@@ -223,7 +224,12 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
             <Quote /> Add to note
           </button>
           {asks && (
-            <button type="button" title={titled('Add to chat', 'chat')} onClick={() => ask(picked.what)}>
+            <button
+              type="button"
+              title={titled('Add to chat', 'chat')}
+              aria-label="Add to chat"
+              onClick={() => ask(picked.what)}
+            >
               <MessageCircle /> Chat
             </button>
           )}

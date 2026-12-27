@@ -6,11 +6,14 @@ import './toolbar.css'
 
 export function Tool({
   name,
+  keys,
   icon,
   act,
   ...rest
 }: {
   name: string
+  /** The keys that do the same, as a person reads them. */
+  keys?: string
   icon: ReactNode
   act: () => unknown
   className?: string
@@ -21,7 +24,7 @@ export function Tool({
   return (
     <button
       type="button"
-      title={name}
+      title={keys ? `${name} (${keys})` : name}
       aria-label={name}
       aria-pressed={pressed}
       onClick={() => void act()}

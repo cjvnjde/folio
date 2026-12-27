@@ -39,7 +39,7 @@ export function AudioRow({ name, url, actions }: { name: string; url: string; ac
         </span>
       </AudioPlayer>
       <MenuRoot>
-        <Menu.Trigger ref={more} className="icon" aria-label="Audio actions" title="More">
+        <Menu.Trigger ref={more} className="icon" aria-label="Audio actions" title="Audio actions">
           <Ellipsis />
         </Menu.Trigger>
         {/* A link in place of the player has the caret already. */}

@@ -14,7 +14,7 @@ export function InsertTools({ editor }: { editor: EditorRef }) {
         <Menu.Trigger className="icon" title="Insert block" aria-label="Insert block">
           <PlusSquare />
         </Menu.Trigger>
-        <MenuPopup finalFocus={false}>
+        <MenuPopup label="Insert block" finalFocus={false}>
           {insertBlocks.map(({ action, label, icon }) => (
             <Menu.Item key={action} onClick={() => editor.current?.insertBlock(action)}>
               <BlockIcon name={icon} />

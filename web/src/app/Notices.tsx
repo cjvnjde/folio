@@ -93,7 +93,7 @@ export function MergeNotice({
       >
         Review automatic merge
       </button>
-      <button className="icon" title="Dismiss" onClick={() => setSeen(merge.cursor)}>
+      <button className="icon" title="Dismiss" aria-label="Dismiss" onClick={() => setSeen(merge.cursor)}>
         <X />
       </button>
     </div>

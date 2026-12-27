@@ -46,7 +46,8 @@ export function PictureTools({ editor }: { editor: PictureEditor }) {
   const tool = ({ mode: value, label, key, icon: Icon }: Tool) => (
     <Button
       key={value}
-      name={`${label} (${key})`}
+      name={label}
+      keys={key}
       icon={<Icon />}
       pressed={mode === value}
       act={() => editor.choose(value)}
@@ -73,19 +74,22 @@ export function PictureTools({ editor }: { editor: PictureEditor }) {
         {tool(crop)}
         <hr />
         <Button
-          name={`Undo (${keys('Mod-z')})`}
+          name="Undo"
+          keys={keys('Mod-z')}
           icon={<Undo2 />}
           disabled={!state.canUndo}
           act={() => board.undo()}
         />
         <Button
-          name={`Redo (${keys('Mod-Shift-z')})`}
+          name="Redo"
+          keys={keys('Mod-Shift-z')}
           icon={<Redo2 />}
           disabled={!state.canRedo}
           act={() => board.redo()}
         />
         <Button
-          name="Delete selected (⌫)"
+          name="Delete selected"
+          keys="⌫"
           icon={<Trash2 />}
           disabled={!state.selected}
           act={() => board.remove()}
@@ -105,7 +109,7 @@ export function PictureTools({ editor }: { editor: PictureEditor }) {
           />
         )}
         <Button name="Discard changes" icon={<X />} act={editor.drop} />
-        <Button name="Done (Enter)" className="picture-done" icon={<Check />} act={editor.leave} />
+        <Button name="Done" keys="Enter" className="picture-done" icon={<Check />} act={editor.leave} />
       </div>
       {message && (
         <p className="picture-message" role={failed ? 'alert' : 'status'}>

@@ -38,7 +38,7 @@ export function FullTools({
           <div className="edit-row">
             {children}
             <ToolGroup>
-              <Tool name="Back to the note (Esc)" icon={<Minimize2 />} act={leave} />
+              <Tool name="Back to the note" keys="Esc" icon={<Minimize2 />} act={leave} />
             </ToolGroup>
           </div>
           {shelf}

@@ -41,8 +41,8 @@ interface Steps {
 }
 const History = ({ canUndo, canRedo, back, forward }: Steps) => (
   <>
-    <Tool name={`Undo (${keys('Mod-z')})`} icon={<Undo2 />} disabled={!canUndo} act={back} />
-    <Tool name={`Redo (${keys('Mod-Shift-z')})`} icon={<Redo2 />} disabled={!canRedo} act={forward} />
+    <Tool name="Undo" keys={keys('Mod-z')} icon={<Undo2 />} disabled={!canUndo} act={back} />
+    <Tool name="Redo" keys={keys('Mod-Shift-z')} icon={<Redo2 />} disabled={!canRedo} act={forward} />
   </>
 )
 
@@ -100,7 +100,7 @@ function showWords(view: EditorView, words = '') {
 
 function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
   const { openAsset, dark, vimMode, onSave, onError, onFilePassage, comments } = useNote(page)
-  const { titled } = useKeys()
+  const { shown, titled } = useKeys()
   const area = useRef<HTMLDivElement>(null)
   const [text, setText] = useState<OpenText>()
   const [canUndo, setCanUndo] = useState(false)
@@ -140,7 +140,8 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
             forward={() => text && redo(text.view)}
           />
           <Tool
-            name={titled('Find in file', 'find')}
+            name="Find in file"
+            keys={shown('find')}
             icon={<Search />}
             act={() => text && openSearchPanel(text.view)}
           />
@@ -160,7 +161,12 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
       </div>
       {picked && asks && (
         <SelectionTools page={page} rect={picked.rect}>
-          <button type="button" title={titled('Add to chat', 'chat')} onClick={() => ask(picked.what)}>
+          <button
+            type="button"
+            title={titled('Add to chat', 'chat')}
+            aria-label="Add to chat"
+            onClick={() => ask(picked.what)}
+          >
             <MessageCircle /> Chat
           </button>
         </SelectionTools>

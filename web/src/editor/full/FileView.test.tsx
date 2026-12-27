@@ -7,7 +7,7 @@ import { coverOf } from '../parts/fullView'
 import { workspace, type Workspace } from '../text/presentation'
 import { openFile } from './openFile'
 
-/** Opens a file over a note, and gives a button of its toolbar by the first word of its name. */
+/** Opens a file over a note, and gives a button of its toolbar by its name. */
 async function open(path: string, text: string) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', async () => new Response(text))
@@ -31,7 +31,7 @@ async function open(path: string, text: string) {
   })
   const page = coverOf(note)!
   await vi.waitFor(() => act(async () => expect(page.edit).toBeDefined()))
-  const button = (name: string) => page.element.querySelector<HTMLButtonElement>(`[aria-label^="${name} ("]`)!
+  const button = (name: string) => page.element.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!
   return { page, button, disabled: () => ['Undo', 'Redo'].map((name) => button(name).disabled) }
 }
 
@@ -51,6 +51,8 @@ it.each([
 
 it('does not call a file a note in its search', async () => {
   const { page, button } = await open('settings.toml', 'a = 1\n')
+  // The keys are only in the tooltip.
+  expect(button('Find in file').title).toBe('Find in file (Ctrl+F)')
   await act(async () => button('Find in file').click())
   expect(page.element.querySelector('[role=search]')!.ariaLabel).toBe('Find in file')
 })

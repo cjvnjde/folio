@@ -280,7 +280,7 @@ export function Versions({
       })}
       {!end && item.revision > 0 && (
         <button disabled={busy} onClick={() => load(rows.at(-1)?.revision)}>
-          {busy ? 'Loading…' : error ? 'Retry' : 'Older versions'}
+          {busy ? 'Loading…' : error ? 'Try again' : 'Older versions'}
         </button>
       )}
     </>
