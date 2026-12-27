@@ -83,20 +83,23 @@ export function MemoryField({
 }: {
   line: MemoryLine
   save: (line: MemoryLine) => Promise<unknown>
-  close: () => void
+  /** It can still have the focus, which has to go somewhere then. */
+  close: (focused: boolean) => void
 }) {
   const [value, setValue] = useState(line)
+  const field = useRef<HTMLDivElement>(null)
   const busy = useRef(false)
+  const leave = () => close(!!field.current?.contains(document.activeElement))
   async function done() {
     if (busy.current) return
     // A line without words would be gone. Forgetting it is another button.
     const text = value.text.trim() || line.text
     const details = value.details?.trim() ?? ''
-    if (text === line.text && details === (line.details ?? '')) return close()
+    if (text === line.text && details === (line.details ?? '')) return leave()
     busy.current = true
     try {
       await save({ text, details })
-      close()
+      leave()
     } catch {
       // It stays open with what was written. Whoever saves says what went wrong.
     } finally {
@@ -105,6 +108,7 @@ export function MemoryField({
   }
   return (
     <div
+      ref={field}
       className="memory-field"
       onBlur={({ currentTarget, relatedTarget }) => {
         // It keeps the focus when only the window loses it, such as to copy something elsewhere.
@@ -115,7 +119,7 @@ export function MemoryField({
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
         event.preventDefault()
         event.stopPropagation()
-        close()
+        leave()
       }}
     >
       <MemoryInputs

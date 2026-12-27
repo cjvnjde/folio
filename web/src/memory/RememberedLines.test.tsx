@@ -38,6 +38,7 @@ it('changes and forgets a line in every chat that shows it', async () => {
   }
   await change('Likes coffee', 'Escape')
   expect(putMemory).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(button('Change “Likes tea”'))
 
   vi.mocked(putMemory).mockRejectedValueOnce(new Error('No connection'))
   await change('Likes coffee', 'Enter')

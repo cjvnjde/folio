@@ -210,6 +210,12 @@ it('adds, changes and removes what is remembered', async () => {
   await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   expect(putMemory).toHaveBeenLastCalledWith('tea', { text: 'Likes green tea', details: '' })
   expect(lines()).toEqual(['Has a car', 'Likes green tea', 'Has a dog'])
+  // The keyboard goes on from the line that it changed, but doesn't come back to one that was left.
+  expect(document.activeElement!.textContent).toBe('Likes green tea')
+  await click('Has a dog')
+  await act(async () => $('.memory-add input').focus())
+  expect($('.memory-list .memory-field')).toBeNull()
+  expect(document.activeElement).toBe($('.memory-add input'))
 
   await click('Forget “Has a dog”')
   expect(deleteMemory).toHaveBeenCalledWith('dog')

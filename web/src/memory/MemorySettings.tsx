@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Trash2 } from 'lucide-react'
 import type { Memory, Personal, PersonalChange } from '../api'
 import { telling } from '../lib/errors'
@@ -22,6 +23,7 @@ export function MemorySettings({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
+  const list = useRef<HTMLUListElement>(null)
   const latest = useRef(fresh)
   latest.current = fresh
 
@@ -102,17 +104,25 @@ export function MemorySettings({
       </form>
       {error && <small role="alert">{error}</small>}
       {memories.length > 0 && (
-        <ul className="memory-list" aria-label="What the assistant remembers">
+        <ul ref={list} className="memory-list" aria-label="What the assistant remembers">
           {memories.toReversed().map((line) => (
             <li key={line.id}>
               {editing === line.id ? (
                 <MemoryField
                   line={line}
                   save={(next) => save(line.id, next)}
-                  close={() => setEditing(undefined)}
+                  close={(focused) => {
+                    flushSync(() => setEditing(undefined))
+                    if (focused) list.current?.querySelector<HTMLElement>(`[data-line="${line.id}"]`)?.focus()
+                  }}
                 />
               ) : (
-                <button className="memory-text" dir="auto" onClick={() => setEditing(line.id)}>
+                <button
+                  className="memory-text"
+                  data-line={line.id}
+                  dir="auto"
+                  onClick={() => setEditing(line.id)}
+                >
                   {line.text}
                   {line.details && <small>{line.details}</small>}
                 </button>

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Brain, Pencil, Trash2 } from 'lucide-react'
 import type { Remembered } from '../api'
 import { telling } from '../lib/errors'
@@ -10,6 +11,7 @@ function Saved({ line, onError }: { line: Remembered; onError: (message: string)
   const now = useLine(line)
   const { text, details } = now
   const [editing, setEditing] = useState(false)
+  const change = useRef<HTMLButtonElement>(null)
   if (!text) return null
   return (
     <li>
@@ -18,7 +20,10 @@ function Saved({ line, onError }: { line: Remembered; onError: (message: string)
         <MemoryField
           line={now}
           save={(next) => telling(saveLine(line.id, next), onError)}
-          close={() => setEditing(false)}
+          close={(focused) => {
+            flushSync(() => setEditing(false))
+            if (focused) change.current?.focus()
+          }}
         />
       ) : (
         <>
@@ -26,7 +31,12 @@ function Saved({ line, onError }: { line: Remembered; onError: (message: string)
             Remembered: {text}
             {details && <small>{details}</small>}
           </span>
-          <button aria-label={`Change “${text}”`} title="Change" onClick={() => setEditing(true)}>
+          <button
+            ref={change}
+            aria-label={`Change “${text}”`}
+            title="Change"
+            onClick={() => setEditing(true)}
+          >
             <Pencil size={13} />
           </button>
           <button
