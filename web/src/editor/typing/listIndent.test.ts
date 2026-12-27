@@ -50,6 +50,7 @@ describe('Tab in a list', () => {
 
   it('stays inside a quote', () => {
     expect(run(indentItems, '> - one\n> - two‸')).toBe('> - one\n>   - two')
+    expect(run(indentItems, '> - one\n> - two‸\n>\n> end')).toBe('> - one\n>   - two\n>\n> end')
   })
 
   it('is an ordinary Tab outside lists and in code', () => {

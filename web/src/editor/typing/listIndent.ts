@@ -107,9 +107,9 @@ function move(state: EditorState, items: SyntaxNode[], shift: number, numbers: N
   const last = doc.lineAt(items[items.length - 1].to).number
   for (let n = doc.lineAt(items[0].from).number; n <= last; n++) {
     const line = doc.line(n)
-    if (!/\S/.test(line.text)) continue
     const start = quoted ? /^(?:[ \t]{0,3}>[ \t]?)*/.exec(line.text)![0].length : 0
     const end = start + /^[ \t]*/.exec(line.text.slice(start))![0].length
+    if (end === line.length) continue
     const target = countColumn(line.text, 4, end) + shift
     let kept = end
     while (kept > start && countColumn(line.text, 4, kept) > target) kept--

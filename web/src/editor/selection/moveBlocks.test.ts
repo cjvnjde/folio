@@ -276,6 +276,16 @@ describe('moving with the keys', () => {
     expect(down(note('- a', '- b‸', '', 'End'))).toBe(note('- a', '', 'End', '', '- b‸'))
   })
 
+  it('keeps the items of a quote apart from the text below them', () => {
+    const list = note('> [!NOTE] T', '> - x', '> - y‸', '>', '> b')
+    const moved = note('> [!NOTE] T', '> - y‸', '> - x', '>', '> b')
+    expect(up(list)).toBe(moved)
+    expect(down(moved)).toBe(list)
+    expect(drop(list.replace('- y‸', '- ‸y‸'), '- x', true)).toBe(moved.replace('- y‸', '- ‸y‸'))
+    expect(down(note('> - x', '>   - y‸', '>', '> b'))).toBe(note('> - x', '> - y‸', '>', '> b'))
+    expect(down(note('> > a‸', '>', '> b'))).toBe(note('> b', '>', '> > a‸'))
+  })
+
   // Only "1." goes on as a list there.
   it('keeps a numbered list right below a paragraph', () => {
     expect(up(note('One', '1. a', '2. b‸', '3. c'))).toBe(note('One', '1. b‸', '2. a', '3. c'))

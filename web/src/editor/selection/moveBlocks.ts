@@ -58,7 +58,6 @@ const read = (state: EditorState): Page => ({
 
 const same = (a?: SyntaxNode, b?: SyntaxNode) => a?.from === b?.from && a?.to === b?.to && a?.name === b?.name
 const rowOf = (doc: Text, pos: number) => doc.lineAt(pos).number
-const extent = (doc: Text, { from, to }: Span): Rows => ({ first: rowOf(doc, from), last: rowOf(doc, to) })
 const within = (inner: Rows, outer: Rows) => inner.first >= outer.first && inner.last <= outer.last
 const holds = ({ first, last }: Rows, n: number) => n >= first && n <= last
 
@@ -66,6 +65,16 @@ const holds = ({ first, last }: Rows, n: number) => n >= first && n <= last
 const blank = (doc: Text, n: number) => n < 1 || n > doc.lines || !/[^ \t>]/.test(doc.line(n).text)
 const quotes = (doc: Text, n: number) =>
   n < 1 || n > doc.lines ? 0 : /^[ \t>]*/.exec(doc.line(n).text)![0].replace(/[^>]/g, '').length
+
+// The lines of a block. In a quote, the parser counts the empty line below a list or another
+// quote to that.
+function extent(doc: Text, { from, to, name = '' }: Span & { name?: string }): Rows {
+  const first = rowOf(doc, from)
+  let last = rowOf(doc, to)
+  const inList = /^(?:ListItem|BulletList|OrderedList)$/.test(name)
+  while (last > first && blank(doc, last) && (inList || quotes(doc, last) < quotes(doc, first))) last--
+  return { first, last }
+}
 
 // The nearest line with text in one direction, passing over some rows. It can be beyond
 // the note.
