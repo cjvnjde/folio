@@ -186,8 +186,12 @@ function FileView({ page, entry: opened, place, shown }: Props & { place?: FileP
       return <TableView {...props} />
     case 'file':
       return <TextView {...props} place={place} />
-    default:
+    case 'page':
       return <HtmlView {...props} shown={shown} />
+    // A canvas has a view of its own, and other files don't open.
+    case 'canvas':
+    case undefined:
+      return null
   }
 }
 
