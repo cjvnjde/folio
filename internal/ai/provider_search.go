@@ -85,14 +85,18 @@ func (p *openAI) search(ctx context.Context, model ModelChoice, query string, re
 					} `json:"url_citation"`
 				} `json:"annotations"`
 			} `json:"message"`
+			FinishReason string `json:"finish_reason"`
+			Error        any    `json:"error"`
 		} `json:"choices"`
 		Usage jsontext.Value `json:"usage"`
+		Error any            `json:"error"`
 	}
 	if json.UnmarshalRead(io.LimitReader(res.Body, 4<<20), &answer) != nil {
 		return nil, used{}, errProvider
 	}
-	found := []tools.WebResult{}
+	found, failed := []tools.WebResult{}, answer.Error != nil
 	for _, choice := range answer.Choices {
+		failed = failed || choice.Error != nil || choice.FinishReason == "error"
 		for _, note := range choice.Message.Annotations {
 			// The excerpts of tables have many empty lines.
 			r, ok := tools.NewWebResult(oneLine(note.Page.Title), note.Page.URL, strings.Join(strings.Fields(note.Page.Content), " "), "")
@@ -101,6 +105,10 @@ func (p *openAI) search(ctx context.Context, model ModelChoice, query string, re
 				found = append(found, r)
 			}
 		}
+	}
+	if failed && len(found) == 0 {
+		// Not the same as a web that has nothing about it.
+		return nil, used{}, errProvider
 	}
 	return found, tally(answer.Usage), nil
 }

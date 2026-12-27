@@ -3,6 +3,7 @@ package ai
 import (
 	"encoding/json/v2"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -95,23 +96,33 @@ func TestTheProviderSearches(t *testing.T) {
 }
 
 func TestASearchThatFails(t *testing.T) {
-	tried := 0
-	s, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		var in providerInput
-		_ = json.UnmarshalRead(r.Body, &in)
-		switch last := in.Messages[len(in.Messages)-1]; {
-		case in.Messages[0].Content == searchPolicy:
-			tried++
-			w.WriteHeader(502)
-		case last.Role == "user":
-			sendTool(w, "1", "web_search", `{"query":"films"}`)
-		default:
-			sendChunks(w, last.Content)
+	for _, c := range []struct {
+		status int
+		body   string
+	}{
+		{502, ""},
+		{200, `{"error":{"code":502,"message":"synthetic"}}`},
+		{200, `{"choices":[{"message":{"content":""},"finish_reason":"error","error":{"code":502}}]}`},
+	} {
+		tried := 0
+		s, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+			var in providerInput
+			_ = json.UnmarshalRead(r.Body, &in)
+			switch last := in.Messages[len(in.Messages)-1]; {
+			case in.Messages[0].Content == searchPolicy:
+				tried++
+				w.WriteHeader(c.status)
+				io.WriteString(w, c.body)
+			case last.Role == "user":
+				sendTool(w, "1", "web_search", `{"query":"films"}`)
+			default:
+				sendChunks(w, last.Content)
+			}
+		})
+		routed(s)
+		if _, e := runEvents(t, mux, snapshot("fails", "one two")); e.Error != "" || !strings.Contains(e.Reply, "The search service didn't answer.") || tried != searchTries {
+			t.Errorf("%d %s: tried %d times: %+v", c.status, c.body, tried, e)
 		}
-	})
-	routed(s)
-	if _, e := runEvents(t, mux, snapshot("fails", "one two")); e.Error != "" || !strings.Contains(e.Reply, "The search service didn't answer.") || tried != searchTries {
-		t.Errorf("tried %d times: %+v", tried, e)
 	}
 }
 
