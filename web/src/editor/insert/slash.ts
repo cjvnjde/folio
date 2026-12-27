@@ -23,6 +23,7 @@ import {
 } from '../marks/callouts'
 import { currentBlock, formatSelection, type TextBlock } from '../typing/format'
 import { bareLine } from '../text/newBlock'
+import { quoteMarks } from '../text/lists'
 import { formatting } from '../text/presentation'
 import type { Span } from '../text/textChanges'
 
@@ -37,9 +38,8 @@ interface Command extends Block<Action> {
 const text = new Set<Action>(textBlocks.map((block) => block.action))
 // These go into the line's own text.
 const inline = new Set<Action>(['equation', 'footnote', 'inlineCode'])
-// These ask for something first. What the last three add can also stay in a callout.
+// These ask for something first. What they add stays in the quote or callout around them.
 const asking = new Set<Action>(['image', 'generate', 'linked', 'pictures', 'voice', 'file'])
-const staying = new Set<Action>(['pictures', 'voice', 'file'])
 
 const texts = textBlocks.map((block): Command => ({ ...block, section: 'Text' }))
 const inserts = insertCommands.map((block): Command => ({ ...block, section: 'Insert' }))
@@ -151,8 +151,7 @@ export function slashCommands(
         return
       }
       const asks = asking.has(action)
-      let bare = asks ? bareLine(next) : null
-      if (staying.has(action) && bare && bare.from < next.doc.lineAt(from).from) bare = null
+      const bare = asks && !quoteMarks(next.doc.lineAt(from).text) ? bareLine(next) : null
       const changes = removal.changes.compose(next.changes(bare ?? []))
       view.dispatch({
         changes,

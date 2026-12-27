@@ -112,14 +112,35 @@ describe('the sizes in the menu of a block', () => {
 
 describe('a picture in its place', () => {
   const one = '![a](a.png)'
+  const row = '![a](a.png) ![b](b.png)'
   const drawn = async (text: string) => {
     const { view } = await openNote(text)
     return view.contentDOM.querySelector<HTMLElement>('.folio-rendered, .folio-inline-rendered')
   }
 
-  it('goes on in the line with the text around it', async () => {
+  it('is moved in as far as the spaces in front of it', async () => {
+    for (const pictures of [one, row]) {
+      expect((await drawn(`Up\n${pictures}`))!.style.getPropertyValue('--li-pad')).toBe('')
+      expect((await drawn(`Up\n  ${pictures}`))!.style.getPropertyValue('--li-pad')).toBe('1.5em')
+      expect((await drawn(`Up\n\n   ${pictures}`))!.style.getPropertyValue('--li-pad')).toBe('2.25em')
+      // At least as far as the text of its item.
+      expect((await drawn(`- a\n  ${pictures}`))!.style.getPropertyValue('--li-pad')).toBe('1.5em')
+      expect((await drawn(`- a\n    ${pictures}`))!.style.getPropertyValue('--li-pad')).toBe('3em')
+      expect(await drawn(`Up\n\n    ${pictures}`)).toBeNull()
+    }
+  })
+
+  it('has room for the spaces in front of it in a quote', async () => {
+    const host = (await drawn(`> Up\n>   ${one}`))!
+    const space = host.closest('.cm-line')!.querySelector<HTMLElement>('.folio-indent')!
+    expect([space.textContent, space.style.width]).toEqual(['  ', '1.5em'])
+  })
+
+  it('goes on in the line with the text around it, and a row takes all of the width', async () => {
     for (const text of [`Look ${one} here`, `- [ ] ${one}`, `> ${one}`, `> [!note]\n> ${one}`])
       expect((await drawn(text))!.className).toBe('folio-inline-rendered folio-picture-in-text')
+    for (const text of [`- ${row}`, `> ${row}`])
+      expect((await drawn(text))!.className).toBe('folio-inline-rendered folio-row-in-text')
   })
 })
 

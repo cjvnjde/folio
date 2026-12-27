@@ -1,4 +1,4 @@
-import { Facet } from '@codemirror/state'
+import { Facet, type EditorState } from '@codemirror/state'
 import type { DecorationSet } from '@codemirror/view'
 import type { Span } from './textChanges'
 import type { EditorProps } from '../types'
@@ -68,3 +68,11 @@ export interface Workspace {
 export const workspace = Facet.define<Workspace, Workspace | null>({
   combine: (values) => values[0] ?? null,
 })
+/**
+ * Whether the note shows its Markdown, all of it or around the caret, so that edits go where
+ * they are made. `formatting` also has nothing while an input method composes a word.
+ */
+export function showsMarkup(state: EditorState) {
+  const { source, revealMarkup } = state.facet(workspace)?.props() ?? {}
+  return !!source || !!revealMarkup
+}

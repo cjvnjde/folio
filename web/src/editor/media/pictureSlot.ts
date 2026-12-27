@@ -4,7 +4,8 @@ import { EditorView } from '@codemirror/view'
 import type { NewPicture } from '../../api'
 import { buffer } from '../text/buffer'
 import { mediaPad, placeMedia } from '../typing/input'
-import { insertionPoint, putBlock, roomFor } from '../text/newBlock'
+import { quoteMarks } from '../text/lists'
+import { picturePoint, putBlock, roomFor } from '../text/newBlock'
 import { blockSlot } from '../text/slot'
 
 // The place in the note where a new picture is chosen, linked or generated.
@@ -14,8 +15,11 @@ export const imageSlot = field
 
 // Returns the element to fill, or nothing while an earlier picture is on its way.
 export function showImage(view: EditorView) {
-  const pending = view.state.field(imageSlot)
-  const slot = pending?.widget.busy ? pending : make(insertionPoint(view.state))
+  const { state } = view
+  const pending = state.field(imageSlot)
+  const pos = picturePoint(state)
+  const quoted = !!quoteMarks(state.doc.lineAt(pos).text)
+  const slot = pending?.widget.busy ? pending : make(pos, !quoted)
   view.dispatch({ effects: [place.of(slot), EditorView.scrollIntoView(slot.pos, { y: 'center' })] })
   return slot === pending ? undefined : slot.widget.host
 }
@@ -26,10 +30,10 @@ export function dropImage(view: EditorView, focus = true) {
 }
 
 // What goes into the text for some pictures, or nothing for a block of its own: a
-// picture placed in a list stays inside its item, on its own line.
+// picture placed in a list or a quote stays inside of it, on its own line.
 function placed(state: EditorState, pos: number, links: string) {
   const pad = state.doc.lineAt(pos).length ? mediaPad(state, pos) : ''
-  if (pad && !pad.trim()) return placeMedia(state, pos, pos, links)
+  if (pad) return placeMedia(state, pos, pos, links)
 }
 
 /** Where the text of the file gets the picture of the slot, for the server to put it there. */

@@ -3,7 +3,7 @@ import { syntaxTree } from '@codemirror/language'
 import { countColumn, EditorState, Transaction } from '@codemirror/state'
 import { isAfter } from './afterBlock'
 import { hiddenAt } from './edges'
-import { formatting } from '../text/presentation'
+import { formatting, showsMarkup } from '../text/presentation'
 import { calloutTitleAt } from '../marks/callouts'
 import { galleryAt, leaves } from '../media/gallery'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
@@ -81,7 +81,7 @@ function beside(state: EditorState, pos: number, text: string) {
 
 function typeBeside(view: EditorView, at: number, to: number, text: string) {
   const { state } = view
-  if (at !== to || !text || text.includes('\n')) return false
+  if (at !== to || !text || text.includes('\n') || showsMarkup(state)) return false
   const { main } = state.selection
   // The browser shows the caret beside a hidden block on the next or previous
   // line and types there. Use the caret's actual position instead.

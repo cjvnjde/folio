@@ -14,6 +14,15 @@ it.each([
   ['a paragraph', 'one‸\n\ntwo', `one\n\n${link}\n\n\ntwo`],
   ['an empty line', 'one\n\n‸\n\ntwo', `one\n\n${link}\n\n\ntwo`],
   ['a list', '- one‸ \n- two', `- one\n  ${link}\n- two`],
+  ['a quote', '> one‸\n> two', `> one\n> ${link}\n> two`],
+  ['a callout', '> [!note] Title‸\n> one', `> [!note] Title\n> ${link}\n> one`],
+  ['an empty line of a callout', '> [!note]\n> ‸\n\none', `> [!note]\n> ${link}\n\none`],
+  ['a list in a quote', '> - one‸', `> - one\n>   ${link}`],
+  [
+    'a collapsible block',
+    '<details>\n<summary>More</summary>\n\none‸\n\n</details>',
+    `<details>\n<summary>More</summary>\n\none\n\n${link}\n\n\n</details>`,
+  ],
   ['a file with Windows line breaks', 'one\r\n- two‸\r\n', `one\r\n- two\r\n  ${link}\r\n`],
   ['a paragraph with Windows line breaks', 'one\r\ntwo‸', `one\r\ntwo\r\n\r\n${link}\r\n\r\n`],
 ])('has a place in %s', async (_name, marked, want) => {

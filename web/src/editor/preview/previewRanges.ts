@@ -1,4 +1,4 @@
-import type { EditorState, Range } from '@codemirror/state'
+import { countColumn, type EditorState, type Line, type Range } from '@codemirror/state'
 import { Decoration, type DecorationSet, type WidgetType } from '@codemirror/view'
 import type { Tree } from '@lezer/common'
 import { atWords, isQuote } from '../../markdown/quotes'
@@ -6,7 +6,7 @@ import { missing } from '../../vault/links'
 import type { Fence, Hidden } from '../typing/edges'
 import { FRAME_ROOM, shownSections } from '../folding/folds'
 import { galleryAt, isPicture, type Picture } from '../media/gallery'
-import { lineMarkers, listColumn } from '../text/lists'
+import { COLUMN, lineMarkers, listColumn, quoteMarks } from '../text/lists'
 import { isLocalTarget, openHint } from '../marks/noteHover'
 import { OpenEquation } from '../equations/equationWidget'
 import type { InlineSpan, Link, OpenView, Taken } from '../text/presentation'
@@ -308,14 +308,19 @@ export class PreviewRanges {
     const { main } = this.state.selection
     const explicit = revealed !== null && revealed.from >= from && revealed.from <= to
     if (explicit) this.revealed = { from, to }
-    // Media alone on an indented or lazy list line is a block of that item.
+    // Media alone on an indented or lazy list line is a block of that item. A picture that is
+    // indented further, or outside of a list, is moved in by its spaces.
     const line = doc.lineAt(from)
     const media = kind === 'embed' || kind === 'gallery' || kind === 'html'
     const lead =
       media && line.to === to && from > line.from && /^[ \t]+$/.test(doc.sliceString(line.from, from))
         ? from - line.from
         : 0
-    const indent = media && (lead || line.from === from) ? listColumn(this.tree, doc, from) : 0
+    const pictured = kind === 'html' ? /^<img\b/i.test(source) : media
+    const indent =
+      media && (lead || line.from === from)
+        ? Math.max(listColumn(this.tree, doc, from), pictured ? countColumn(line.text, 4, lead) : 0)
+        : 0
     const selected = this.isSelected(from, to, kind, pictures)
     const opens = kind === 'view' || kind === 'chart' || kind === 'mermaid'
     const open = opens && this.view?.kind === kind && this.view.from >= from && this.view.from <= to
@@ -358,6 +363,7 @@ export class PreviewRanges {
     if (editing) this.widget(to, widget, 2, block)
     else {
       this.replace(from - lead, to, widget, block, undefined, hides)
+      if (!block && pictured) this.moveIn(line, from)
       // A picture that was clicked has a frame, and has to stay in its own colors.
       const framed = selected && media && (kind !== 'embed' || isPicture(target ?? ''))
       const alone = block || (kind !== 'inlineMath' && this.alone(from, to))
@@ -365,6 +371,15 @@ export class PreviewRanges {
     }
     this.covered = to
     return editing
+  }
+
+  // In a quote, the spaces in front of a picture are as wide as they are elsewhere.
+  private moveIn({ from: start, text }: Line, from: number) {
+    const marks = quoteMarks(text).length
+    const space = text.slice(marks, from - start)
+    if (!marks || !space || space.trim()) return
+    const width = (countColumn(text, 4, from - start) - countColumn(text, 4, marks)) * COLUMN
+    this.mark(start + marks, from, 'folio-indent', { style: `width:${width}em` })
   }
 
   // Whether nothing but the marker of a list or a quote is on the lines of a block.

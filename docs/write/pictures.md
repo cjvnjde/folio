@@ -16,7 +16,18 @@ A file can have up to 64 MiB. The [server setting](../reference/settings.md#file
 > [!IMPORTANT]
 > Files that no note mentions go [to the trash](../organize/files-and-search.md#files-that-no-note-mentions) once a day. Keep a link to a file that you want to keep.
 
-## Write beside a picture
+## Put it where you like
+
+A picture that you add gets a line of its own. That is only where it starts: in [**Source**](formatting.md#write-markdown-yourself) you can put it anywhere.
+
+- **Within a line:** write text before or after it. A small picture then sits between the words.
+- **Moved in:** put up to three spaces in front of it, for example to show that it belongs to the paragraph above. Four spaces after an empty line make code in Markdown.
+- **In another block:** list items, quotes, callouts and collapsible blocks can hold pictures and galleries, also those that you add with `/`.
+
+```markdown
+- [ ] Choose a photo for the cover
+  ![Sunrise over the lake](assets/lake.png)
+```
 
 In Live Preview, click beside a picture to write before or after it. Next to a picture in a list, that text becomes part of the item. `/` opens the menu there as well.
 

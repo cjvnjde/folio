@@ -8,17 +8,23 @@ import { revealBlock } from './reveal'
 import { treeTo } from './syntax'
 import type { Span } from './textChanges'
 
-// Where a new block goes: below the line with the caret, or below the code or
-// table that holds the caret, whose source must not be split in two. The rest of
-// a callout would be a plain quote, so it goes below all of that.
-export function insertionPoint(state: EditorState, pos = state.selection.main.to) {
+function below(state: EditorState, pos: number, skips: (node: SyntaxNode) => boolean) {
   const { doc } = state
   let end = pos
   const inner = treeTo(state, doc.length).resolveInner(pos, -1)
-  for (let node: SyntaxNode | null = inner; node; node = node.parent)
-    if (isOwnBlock(node.name) || isCallout(doc, node)) end = node.to
+  for (let node: SyntaxNode | null = inner; node; node = node.parent) if (skips(node)) end = node.to
   return doc.lineAt(end).to
 }
+
+// Where a new block goes: below the line with the caret, or below the code or
+// table that holds the caret, whose source must not be split in two. The rest of
+// a callout would be a plain quote, so it goes below all of that.
+export const insertionPoint = (state: EditorState, pos = state.selection.main.to) =>
+  below(state, pos, (node) => isOwnBlock(node.name) || isCallout(state.doc, node))
+
+/** The same for a picture, which gets the marks of a callout or a quote and stays in it. */
+export const picturePoint = (state: EditorState) =>
+  below(state, state.selection.main.to, (node) => isOwnBlock(node.name))
 
 const markers = /^[ \t]*(?:(?:>|(?:[-+*]|\d+[.)])(?=[ \t])|\[[ xX]?\]|#{1,6}(?!#))[ \t]*)*$/
 

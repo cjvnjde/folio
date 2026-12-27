@@ -124,7 +124,8 @@ describe('slash commands', () => {
   it('keeps the place of a file, a recording or a picture that is still to come', () => {
     expect(pick('- a\n- /attach|', 'Attach files…')).toBe('- a\n|')
     expect(pick('> [!TIP]\n> a\n> /attach|\n> b', 'Attach files…')).toBe('> [!TIP]\n> a\n> |\n> b')
-    expect(pick('> [!TIP]\n> a\n> /link|\n> b', 'Image or video from link')).toBe('> [!TIP]\n> a|\n> b')
+    expect(pick('> [!TIP]\n> a\n> /link|\n> b', 'Image or video from link')).toBe('> [!TIP]\n> a\n> |\n> b')
+    expect(pick('> /link|', 'Image or video from link')).toBe('> |')
   })
 
   it('puts inline equations and code into the line', () => {

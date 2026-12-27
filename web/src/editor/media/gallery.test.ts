@@ -38,6 +38,15 @@ describe('a gallery', () => {
     ])
     expect(found(`- item\n  ${a} ${b}`, 9)).toHaveLength(2)
   })
+  it('can be in a quote, a callout, a list item or a collapsible block, and moved in', () => {
+    for (const marks of ['> ', '- ', '1. ', '- [ ] ', '> - [x] ', '  '])
+      expect(found(marks + `${a} ${b}`, marks.length)).toHaveLength(2)
+    expect(found(`> [!note] Title\n> ${a} ${b}`, 20)).toHaveLength(2)
+    expect(found(`<details>\n<summary>More</summary>\n\n${a} ${b}\n\n</details>`, 40)).toHaveLength(2)
+    // Four spaces make code.
+    expect(found(`    ${a} ${b}`, 4)).toBeUndefined()
+    expect(found(`# ${a} ${b}`, 2)).toBeUndefined()
+  })
   it('mixes images and videos', () => {
     expect(found(`${a} ![clip](assets/clip.mp4) ![[Trip.MOV|300]]`)).toEqual([
       ['a.png', 'a', 0],

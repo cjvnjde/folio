@@ -31,4 +31,15 @@ describe('typing in the open note', () => {
     expect(await typed(`> ‸${image}`, 'x')).toBe(`> x‸\n> ${image}`)
     expect(await typed(`> ${image}‸`, 'x')).toBe(`> ${image}\n> x‸`)
   })
+
+  it('takes every character in Source as it is', async () => {
+    for (const props of [{ source: true }, { revealMarkup: true }])
+      for (const pictures of [image, `${image} ${image}`]) {
+        expect(await typed(`up\n‸${pictures}`, ' ', props)).toBe(`up\n ‸${pictures}`)
+        expect(await typed(`up\n  ‸${pictures}`, 'x', props)).toBe(`up\n  x‸${pictures}`)
+        expect(await typed(`${pictures}‸\ndown`, 'x', props)).toBe(`${pictures}x‸\ndown`)
+        expect(await typed(`- [ ] ‸${pictures}`, 'x', props)).toBe(`- [ ] x‸${pictures}`)
+        expect(await typed(`> [!note]\n> ‸${pictures}`, ' ', props)).toBe(`> [!note]\n>  ‸${pictures}`)
+      }
+  })
 })

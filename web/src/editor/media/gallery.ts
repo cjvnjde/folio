@@ -4,6 +4,7 @@ import type { Tree } from '@lezer/common'
 import { linkUrl } from '../../markdown/nodes'
 import { linkedFile, picturePath } from '../../vault/fileTypes'
 import { linkTarget } from '../../vault/links'
+import { isMarkers } from '../text/lists'
 import { reel } from './reel'
 import type { Span } from '../text/textChanges'
 
@@ -17,8 +18,8 @@ export interface Picture extends Span {
 export const isPicture = (target: string) =>
   /^https?:\/\//i.test(target) || picturePath.test(linkedFile(target))
 
-// The pictures of a line that holds several of them and nothing else. Such a
-// line shows as a gallery that scrolls sideways.
+// The pictures of a line that holds several of them and nothing else but the mark of a
+// list item or a quote. Such a line shows as a gallery that scrolls sideways.
 export function galleryAt(tree: Tree, doc: Doc, pos: number): Picture[] | null {
   const line = doc.lineAt(pos)
   if (line.text.indexOf('![', line.text.indexOf('![') + 1) < 0) return null
@@ -51,7 +52,8 @@ export function galleryAt(tree: Tree, doc: Doc, pos: number): Picture[] | null {
     },
   })
   if (pictures.length < 2 || !pictures.every(({ target }) => isPicture(target))) return null
-  let end = line.from
+  if (!isMarkers(doc.sliceString(line.from, pictures[0].from))) return null
+  let end = pictures[0].from
   for (const { from, to } of [...pictures, { from: line.to, to: line.to }]) {
     if (/\S/.test(doc.sliceString(end, from))) return null
     end = to

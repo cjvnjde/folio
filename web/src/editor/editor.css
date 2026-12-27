@@ -1218,6 +1218,16 @@
     white-space: nowrap;
   }
 }
+/* The slot of a picture. Its margin counts as part of it, or what is below would be drawn too far
+   up. In a quote or a callout it is on a row of its own, so it doesn't cut the box in two. */
+:has(> .image-slot) {
+  display: flow-root;
+}
+.cm-line > :has(> .image-slot) {
+  display: inline-block;
+  width: 100%;
+  vertical-align: top;
+}
 /* An empty frame in the shape of the picture that will take its place. */
 .image-slot {
   position: relative;
