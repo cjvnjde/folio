@@ -258,7 +258,8 @@ input[type='checkbox']:not([role='switch']) {
     background-color var(--quick),
     border-color var(--quick);
 }
-input[type='checkbox']:not([role='switch'])::before {
+/* Only a ticked one has the tick. Unseen ones would slow down a long list. */
+input[type='checkbox']:not([role='switch']):checked::before {
   content: '';
   display: block;
   width: 100%;
@@ -266,7 +267,6 @@ input[type='checkbox']:not([role='switch'])::before {
   background: var(--bg);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.4l3 3 5.8-6.6' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / 100% no-repeat;
-  opacity: 0;
 }
 input[type='checkbox']:not([role='switch']):hover:enabled {
   border-color: color-mix(in srgb, var(--fg) 70%, transparent);
@@ -274,9 +274,6 @@ input[type='checkbox']:not([role='switch']):hover:enabled {
 input[type='checkbox']:not([role='switch']):checked {
   border-color: var(--accent);
   background: var(--accent);
-}
-input[type='checkbox']:not([role='switch']):checked::before {
-  opacity: 1;
 }
 input[type='checkbox']:disabled {
   cursor: default;

@@ -42,8 +42,12 @@
   gap: 3px;
   padding: 3px 0;
 }
-.model-settings .model-actions label:has(:disabled) {
-  opacity: 0.5;
+/* Paler colors, not a paler label: a layer for each of them would slow down scrolling. */
+.model-settings .model-actions label:has(:disabled:not(:checked)) {
+  color: color-mix(in srgb, var(--fg) 50%, transparent);
+}
+.model-settings .model-actions input[type='checkbox']:disabled:not(:checked) {
+  border-color: color-mix(in srgb, var(--fg) 23%, transparent);
 }
 .model-settings .model-actions input[type='checkbox'] {
   width: 15px;
