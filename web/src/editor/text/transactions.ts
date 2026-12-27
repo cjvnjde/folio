@@ -4,11 +4,29 @@ import { Annotation, type Transaction, type TransactionSpec } from '@codemirror/
 // place, the edit with more changes after it, or nothing.
 export type Filtered = Transaction | TransactionSpec | readonly TransactionSpec[]
 
-// The change of a transaction that edits the note in one place only.
-export function singleChange({ changes }: Transaction) {
-  const found: { from: number; to: number; insert: string }[] = []
+interface Edit {
+  from: number
+  to: number
+  insert: string
+}
+function edits({ changes }: Transaction) {
+  const found: Edit[] = []
   changes.iterChanges((from, to, _fromB, _toB, text) => found.push({ from, to, insert: text.toString() }))
+  return found
+}
+
+// The change of a transaction that edits the note in one place only.
+export function singleChange(tr: Transaction) {
+  const found = edits(tr)
   return found.length === 1 ? found[0] : null
+}
+
+// The same, with the blank lines that separateBlocks added elsewhere.
+export function changeWithGaps(tr: Transaction): { change: Edit; gaps: Edit[] } | null {
+  const found = edits(tr)
+  const isGap = ({ from, to, insert }: Edit) => from === to && /^\n+$/.test(insert)
+  const [change, ...others] = found.length === 1 ? found : found.filter((edit) => !isGap(edit))
+  return change && !others.length ? { change, gaps: found.filter((edit) => edit !== change) } : null
 }
 
 // How much of the text that an edit writes is markup that has to stay, before and

@@ -12,7 +12,7 @@ import { formatting } from '../text/presentation'
 import { markdownSupport } from '../../markdown/grammar'
 import { enclosing, isRaw } from '../../markdown/nodes'
 import { wholeTreeTo } from '../text/syntax'
-import { ownMarkup, singleChange } from '../text/transactions'
+import { changeWithGaps, ownMarkup } from '../text/transactions'
 
 // Live Preview formats text with the "/" menu and the toolbar, not with
 // Markdown typed as text. A "#", "- ", "1." or "**" typed there stays a
@@ -126,6 +126,7 @@ function inRaw(tree: Tree, pos: number) {
 
 // Characters that can start or finish Markdown markup. Letters never do.
 const markupish = /[^\p{L}]/u
+const emptyMarker = /^[ \t>]*(?:[-+*]|\d{1,9}[.)])[ \t]+$/
 const prefixOnly = /^[\s>#*+\-=_`~|\d.)[\]]*$/
 
 export const literalTyping = EditorState.transactionFilter.of((tr): Transaction | TransactionSpec => {
@@ -135,8 +136,9 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const typing = event === 'input.type',
     deleting = event === 'delete' || !!event?.startsWith('delete.')
   if ((!typing && !deleting) || state.selection.ranges.length !== 1 || stylePending(state)) return tr
-  const change = singleChange(tr)
-  if (!change) return tr
+  const edit = changeWithGaps(tr)
+  if (!edit) return tr
+  const { change, gaps } = edit
   let { from, to } = change
   const { insert } = change
   const { doc } = state
@@ -164,14 +166,16 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const line = doc.lineAt(from)
   const before = doc.sliceString(line.from, from)
   const removed = doc.sliceString(from, to)
-  // A letter or a space can only make a mark out of the "*" that it is next to.
+  // A letter or a space can only make a mark out of the "*" that it is next to, or start a
+  // list below a paragraph, where a marker without text is none.
   const besideMark = /[*_~=]$/.test(before) || /^[*_~=]/.test(line.text.slice(to - line.from))
   const relevant = typing
     ? besideMark ||
+      emptyMarker.test(before) ||
       Array.from(insert).some((ch) => markupish.test(ch) && (!/[\s\d]/.test(ch) || prefixOnly.test(before)))
     : /[^\p{L}\s]/u.test(removed) || /[#>*+\-=_`~|[$<.)\d]/.test(line.text)
   if (!relevant) return changed ? rebuild() : tr
-  const changes = changed ? ChangeSet.of({ from, to, insert }, doc.length, state.lineBreak) : tr.changes
+  const changes = changed ? rebuilt() : tr.changes
   const next = changes.apply(doc)
   const start = next.lineAt(changes.mapPos(from, -1)).from
   const endLine = next.lineAt(changes.mapPos(to, 1))
@@ -220,8 +224,11 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
         tr.annotation(Transaction.addToHistory) === false ? Transaction.addToHistory.of(false) : [],
     }
   }
+  function rebuilt() {
+    return ChangeSet.of([{ from, to, insert }, ...gaps], doc.length, state.lineBreak)
+  }
   function rebuild(): TransactionSpec {
-    const changes = ChangeSet.of({ from, to, insert }, doc.length, state.lineBreak)
+    const changes = rebuilt()
     return { ...spec(), changes, selection: caret(changes) }
   }
 })

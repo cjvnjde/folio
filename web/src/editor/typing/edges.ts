@@ -306,6 +306,9 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
   if (!tr.docChanged || !state.facet(formatting) || tr.annotation(Transaction.remote)) return tr
   const next = tr.newDoc
   const breaks = new Set<number>()
+  // Typed markers stay literal text, so only another edit can add real ones.
+  const typed = event === 'input.type'
+  const interrupting = (line: Line) => !typed && interrupts.test(line.text)
   // Single characters are left to guardDelete.
   const cut =
     tr.isUserEvent('delete') && !(state.selection.main.empty && /^delete\.(?:back|for)ward$/.test(event))
@@ -330,21 +333,18 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
         let gap = false
         if (a) {
           const joined = absorbs(state, a)
-          const row = event !== 'input.type' && /^[ \t]*\|/.test(lower.text)
+          const row = !typed && /^[ \t]*\|/.test(lower.text)
           if (joined === 'html') gap = true
-          else if (joined === 'table') gap = !row && !interrupts.test(lower.text)
+          else if (joined === 'table') gap = !row && !interrupting(lower)
           else if (joined === 'lazy')
             gap =
               !b &&
               !doc.lineAt(back.mapPos(lower.from, 1)).length &&
               !/^(?:[ \t]|!\[|[-+*][ \t]|\d{1,9}[.)][ \t])/.test(lower.text) &&
-              !interrupts.test(lower.text)
+              !interrupting(lower)
         }
-        if (!gap && (a ? prose(state, a) : !interrupts.test(upper.text) && !weak.test(upper.text)))
-          // Typed markers stay literal text, so only a command adds real ones.
-          gap = b
-            ? fragile(state, b)
-            : event !== 'input.type' && (weak.test(lower.text) || underline.test(lower.text))
+        if (!gap && (a ? prose(state, a) : typed || (!interrupts.test(upper.text) && !weak.test(upper.text))))
+          gap = b ? fragile(state, b) : !typed && (weak.test(lower.text) || underline.test(lower.text))
         if (gap) breaks.add(lower.from)
       }
     })

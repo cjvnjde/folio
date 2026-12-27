@@ -106,4 +106,24 @@ describe('typing in Live Preview', () => {
     expect(state.selection.main.head).toBe(state.doc.length)
     expect(type(create('Plain\n'), 'te').doc.toString()).toBe('Plain\nte')
   })
+
+  it('keeps a typed marker below a paragraph as text', () => {
+    for (const marker of ['*', '+', '-'])
+      expect(type(create('a\n'), marker + ' b').doc.toString()).toBe(`a\n\\${marker} b`)
+    expect(type(create('a\n'), '1. b').doc.toString()).toBe('a\n1\\. b')
+  })
+
+  it('keeps a typed marker apart from the block above and below it', () => {
+    for (const [typed, written] of [
+      ['#tag', '#tag'],
+      ['- a', '\\- a'],
+      ['* a', '\\* a'],
+      ['> a', '\\> a'],
+    ]) {
+      expect(type(create('a\n\n---', 2), typed).doc.toString()).toBe(`a\n${written}\n\n---`)
+      const table = '| a |\n| - |\n| b |\n'
+      expect(type(create(table), typed).doc.toString()).toBe(`${table}\n${written}`)
+      expect(type(create('- a\n'), typed).doc.toString()).toBe(`- a\n\n${written}`)
+    }
+  })
 })
