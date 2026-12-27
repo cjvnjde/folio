@@ -46,6 +46,7 @@ import { propertyDraft } from './properties/PropertyTable'
 import { readingPosition } from './readingPosition'
 import type { RecentEditors } from './recent'
 import { recorderSlot } from './marks/RecorderSlot'
+import { fileRoom } from './selection/mediaDrag'
 import { selectionOrder } from './selection/selectionOrder'
 import { selectionReport } from './selection/selectionReport'
 import { slashCommands, type TemplateCommands } from './insert/slash'
@@ -63,6 +64,8 @@ export interface MountedEditor {
   restored: boolean
   snapshots: Snapshots
   attach(files: File[], point?: { x: number; y: number }): void
+  /** Files that are held over the note, see `fileDrop`. */
+  files: { over(event: DragEvent): boolean; leave(): void; receive(files: File[], event: DragEvent): void }
   destroy(): void
 }
 
@@ -222,15 +225,23 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
   )
   const cm = vim?.getCM(view)
   if (cm) cm.save = () => props().onSave()
+  const room = fileRoom(view, upload)
+  const attach: MountedEditor['attach'] = (files, point) => {
+    if (point) view.dispatch({ selection: { anchor: view.posAtCoords(point, false) } })
+    view.focus()
+    void upload(view, files, view.state.selection.main)
+  }
   return {
     view,
     restored: !!cached,
     snapshots,
-    attach(files, point) {
-      if (point) view.dispatch({ selection: { anchor: view.posAtCoords(point, false) } })
-      view.focus()
-      const { from, to } = view.state.selection.main
-      void upload(view, files, from, to)
+    attach,
+    files: {
+      over: room.over,
+      leave: room.leave,
+      receive(files, event) {
+        if (!room.drop(files, event)) attach(files, { x: event.clientX, y: event.clientY })
+      },
     },
     destroy() {
       events.abort()

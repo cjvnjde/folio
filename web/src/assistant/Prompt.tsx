@@ -281,7 +281,10 @@ export function Prompt({
   }
   const drop = useEffectEvent((files: File[]) => void uploadFiles(files, true))
   // The parent composer attaches its ref after the prompt's layout effects.
-  useEffect(() => fileDrop(root.current!, (files) => drop(files), locked), [root, locked])
+  useEffect(
+    () => fileDrop(root.current!, { receive: (files) => drop(files), disabled: locked }),
+    [root, locked],
+  )
 
   function removeFile(file: Entry) {
     if (picker.picker) flushSync(finish)

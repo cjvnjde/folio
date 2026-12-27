@@ -351,14 +351,14 @@
 .folio-editor .folio-details-end {
   height: 8px;
 }
-/* The text of a section while it is being covered. */
-.folio-editor .cm-content.folio-fold-ghost {
+/* The text of a section while it is being covered, and the place of a picture that is dragged. */
+.folio-editor .cm-content.folio-ghost {
   position: absolute;
   min-height: 0;
   padding-block: 0;
   pointer-events: none;
 }
-.folio-fold-ghost > :is(.folio-details, .folio-code-frame) {
+.folio-ghost > :is(.folio-details, .folio-code-frame) {
   position: absolute;
 }
 @media (max-width: 900px) {
@@ -1603,7 +1603,7 @@
     --box: 18px;
   }
 }
-/* Moving a picture or blocks: the original fades and a line marks where it will go. */
+/* Moving blocks: the original fades and a line marks where it will go. */
 .folio-drop-line {
   position: fixed;
   z-index: 60;
@@ -1611,8 +1611,70 @@
   background: var(--accent);
   pointer-events: none;
 }
-.fr-moving {
-  opacity: 0.45;
+/* A picture that is dragged shows where it would go, as a card on a board does. Its place in
+   the note is empty meanwhile, unless it would stay there. */
+:is(.folio-lifted, .folio-room-copy) .fr-picture {
+  opacity: 0.4;
+  outline: 1px dashed color-mix(in srgb, var(--fg) 60%, transparent);
+}
+/* A file shows its picture only once it is dropped. */
+.folio-room-copy .folio-no-picture.fr-picture {
+  outline-color: var(--fg);
+}
+.fr-widget .folio-no-picture.fr-picture > img {
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+.folio-away {
+  visibility: hidden;
+}
+.folio-room-copy {
+  display: flow-root;
+}
+.folio-ghost > .folio-room-copy {
+  position: absolute;
+  width: 100%;
+}
+.folio-in-room :is(.fr-body, .fr-embed, .fr-media) {
+  overflow: visible !important;
+}
+html.folio-moving-media .cm-content :is(.fr-block-tools, .fr-handles, .fr-arrow) {
+  visibility: hidden;
+}
+.folio-lifted-picture {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.folio-lifted-picture > div {
+  transform-origin: 0 0;
+}
+.folio-lifted-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: var(--corner-s);
+  box-shadow: var(--shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-lifted-picture img {
+    rotate: 2deg;
+    transition:
+      rotate var(--smooth) var(--ease),
+      box-shadow var(--smooth) var(--ease);
+  }
+  .folio-lifted-picture.is-landing img {
+    rotate: 0deg;
+    box-shadow: none;
+  }
+  @starting-style {
+    .folio-lifted-picture img {
+      rotate: 0deg;
+      box-shadow: none;
+    }
+  }
 }
 .folio-veil {
   background: color-mix(in srgb, var(--bg) 55%, transparent);

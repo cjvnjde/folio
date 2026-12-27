@@ -136,6 +136,25 @@ describe('pasted lines', () => {
   })
 })
 
+it('lets files arrive where their place is by then', async () => {
+  let uploaded = (_: string) => {}
+  const onFiles = () => new Promise<string>((resolve) => (uploaded = resolve))
+  const props = { onFiles, onError: vi.fn(), doc: { path: 'Note.md' }, entries: [] } as unknown as EditorProps
+  const { extension, upload } = clipboard(() => props)
+  const view = new EditorView({
+    parent: document.body,
+    state: EditorState.create({ doc: 'One\n\nTwo', extensions: [markdownSupport, extension] }),
+  })
+  onTestFinished(() => view.destroy())
+  const arrive = vi.fn()
+  const done = upload(view, [new File([''], 'a.pdf')], { from: 5, to: 8 }, arrive)
+  view.dispatch({ changes: { from: 0, insert: 'New ' } })
+  uploaded('[a](a.pdf)')
+  await done
+  expect(arrive).toHaveBeenCalledExactlyOnceWith('[a](a.pdf)', { from: 9, to: 12 })
+  expect(view.state.doc.toString()).toBe('New One\n\nTwo')
+})
+
 describe('a clipboard with a file', () => {
   const picture = new File(['png'], 'image.png', { type: 'image/png' })
   function paste(types: Record<string, string>, files: File[], doc = '', caret = 0) {

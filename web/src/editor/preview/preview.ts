@@ -19,6 +19,7 @@ import { drawnHeader, formatting, openEquation, openView, takenBlocks, workspace
 import type { Drawn, Region } from './previewRanges'
 import { PreviewSizes } from '../parts/resize'
 import { redraw, revealBlock, setView } from '../text/reveal'
+import { followMedia } from '../selection/mediaDrag'
 import { selectionDrag } from '../selection/selectionDrag'
 import { selectionTint } from '../selection/selectionTint'
 import type { Span } from '../text/textChanges'
@@ -334,6 +335,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     footnoteBox,
     selectionTint,
     selectionDrag,
+    followMedia,
     codeTools(props),
     ViewPlugin.define(() => ({ destroy: sizes.watch() })),
     followViewport(field),

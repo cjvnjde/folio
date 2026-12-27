@@ -1,6 +1,7 @@
 import { Transaction } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { isStill, timing } from '../../ui/motion'
+import { ghostOf } from '../parts/ghost'
 import { passes, shownSections } from './folds'
 import type { Section } from './sections'
 
@@ -50,7 +51,7 @@ function extent(view: EditorView, { line, head, to, code }: Section): Extent {
 }
 
 // The frame of a collapsible block, and the one with the toolbar of a block of code.
-const framesOf = (view: EditorView) =>
+export const framesOf = (view: EditorView) =>
   view.scrollDOM.querySelectorAll<HTMLElement>(':is(.folio-details, .folio-code-frame)')
 
 // The bar at the end of the long code that starts on this line (see codeTools.ts).
@@ -68,13 +69,7 @@ function codeBar(view: EditorView, line: number) {
 function picture(view: EditorView, { head, end }: Extent) {
   const screen = view.scrollDOM.getBoundingClientRect(),
     content = view.contentDOM.getBoundingClientRect()
-  const ghost = view.contentDOM.cloneNode() as HTMLElement
-  for (const { name } of [...ghost.attributes])
-    if (name !== 'class' && name !== 'style') ghost.removeAttribute(name)
-  ghost.classList.add('folio-fold-ghost')
-  ghost.inert = true
-  ghost.ariaHidden = 'true'
-  ghost.style.width = content.width + 'px'
+  const ghost = ghostOf(view)
   let top = NaN,
     bottom = 0
   for (const child of view.contentDOM.children) {
@@ -249,8 +244,6 @@ class FoldMotion {
     const height = hidden.height - cut
     if (height <= 0) return
     ghost.style.top = top - screen.top + view.scrollDOM.scrollTop + 'px'
-    ghost.style.left =
-      view.contentDOM.getBoundingClientRect().left - screen.left + view.scrollDOM.scrollLeft + 'px'
     view.scrollDOM.append(ghost)
     this.ghost = ghost
     if (Math.abs(scrolled) >= 1) this.running.push(ghost.animate([moved(scrolled), moved(0)], timing))

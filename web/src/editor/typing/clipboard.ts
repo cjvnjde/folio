@@ -3,11 +3,15 @@ import { EditorView } from '@codemirror/view'
 import TurndownService from 'turndown'
 import { enclosing, isRaw } from '../../markdown/nodes'
 import { shortcutLetter } from '../../ui/shortcuts'
+import { imagePath } from '../../vault/fileTypes'
 import { pasteAddress } from '../marks/linkEditor'
+import { imageTarget } from '../media/imageReference'
+import { primeEmbed, primeImage } from '../render/compile'
 import { readGoogleDocs } from './googleDocs'
 import { placeMedia } from './input'
 import { treeTo } from '../text/syntax'
 import { serializeTable, setCell } from '../tables/tableModel'
+import type { Span } from '../text/textChanges'
 import type { EditorProps } from '../types'
 
 const markdown = new TurndownService({
@@ -197,14 +201,36 @@ export function takenAsWritten(state: EditorState, pos: number) {
   return ([-1, 1] as const).every((side) => enclosing(tree.resolveInner(pos, side), isRaw))
 }
 
+// Loads new pictures, so that they show as soon as the note has them.
+async function loadPictures(markdown: string, { doc, entries, assetURL }: EditorProps) {
+  const { signal } = new AbortController()
+  const pictures = markdown.split(/(?<=\)) (?=!\[)/).map(async (source) => {
+    const entry = imageTarget(source, doc.path, entries, imagePath)?.entry
+    if (entry) await primeImage(source, await assetURL(entry.id), signal)
+    else await primeEmbed(source, signal)
+  })
+  // The page shows what is wrong with one.
+  await Promise.allSettled(pictures)
+}
+
 export function clipboard(props: () => EditorProps) {
-  const uploads = new Set<{ from: number; to: number }>()
-  async function upload(view: EditorView, files: File[], from: number, to = from) {
+  const uploads = new Set<Span>()
+  /** Uploads files into a part of the note, or lets `arrive` put them there. */
+  async function upload(
+    view: EditorView,
+    files: File[],
+    { from, to }: Span,
+    arrive?: (markdown: string, span: Span) => void,
+  ) {
     const span = { from, to }
     uploads.add(span)
     try {
       const insert = await props().onFiles(files)
       if (!insert || !view.dom.isConnected) return
+      if (arrive) {
+        await loadPictures(insert, props())
+        return view.dom.isConnected ? arrive(insert, span) : undefined
+      }
       const follow = view.hasFocus && view.state.selection.main.head === span.to
       const placed = placeMedia(view.state, span.from, span.to, insert)
       view.dispatch({
@@ -241,12 +267,12 @@ export function clipboard(props: () => EditorProps) {
       paste(event, view) {
         const data = event.clipboardData
         if (!data) return false
-        const { from, to } = view.state.selection.main
+        const { main } = view.state.selection
         const html = data.getData('text/html')
         // A spreadsheet or a text program copies a picture of what is selected along with
         // its text. Then the text is what was meant.
         if (data.files.length && (!html || wordless(html))) {
-          void upload(view, Array.from(data.files), from, to)
+          void upload(view, Array.from(data.files), main)
           return true
         }
         if (plainPaste) return false
@@ -256,7 +282,7 @@ export function clipboard(props: () => EditorProps) {
           return true
         }
         // Markdown made of a web page would show its marks and backslashes in code.
-        if (takenAsWritten(view.state, from)) return false
+        if (takenAsWritten(view.state, main.from)) return false
         let insert = data.getData('text/markdown')
         if (!insert) {
           if (!html || html.length > LIMIT) return false

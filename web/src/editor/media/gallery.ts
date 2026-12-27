@@ -21,8 +21,15 @@ export const isPicture = (target: string) =>
 // The pictures of a line that holds several of them and nothing else but the mark of a
 // list item or a quote. Such a line shows as a gallery that scrolls sideways.
 export function galleryAt(tree: Tree, doc: Doc, pos: number): Picture[] | null {
+  const { text } = doc.lineAt(pos)
+  if (text.indexOf('![', text.indexOf('![') + 1) < 0) return null
+  const pictures = picturesOn(tree, doc, pos)
+  return pictures && pictures.length > 1 ? pictures : null
+}
+
+/** The pictures of a line that has nothing else, also a single one. */
+export function picturesOn(tree: Tree, doc: Doc, pos: number): Picture[] | null {
   const line = doc.lineAt(pos)
-  if (line.text.indexOf('![', line.text.indexOf('![') + 1) < 0) return null
   const pictures: Picture[] = []
   tree.iterate({
     from: line.from,
@@ -51,7 +58,7 @@ export function galleryAt(tree: Tree, doc: Doc, pos: number): Picture[] | null {
       return false
     },
   })
-  if (pictures.length < 2 || !pictures.every(({ target }) => isPicture(target))) return null
+  if (!pictures.length || !pictures.every(({ target }) => isPicture(target))) return null
   if (!isMarkers(doc.sliceString(line.from, pictures[0].from))) return null
   let end = pictures[0].from
   for (const { from, to } of [...pictures, { from: line.to, to: line.to }]) {

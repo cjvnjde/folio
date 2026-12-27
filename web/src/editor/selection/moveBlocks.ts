@@ -1,5 +1,11 @@
 import { isolateHistory } from '@codemirror/commands'
-import { countColumn, type EditorState, type Text, type TransactionSpec } from '@codemirror/state'
+import {
+  countColumn,
+  type ChangeSpec,
+  type EditorState,
+  type Text,
+  type TransactionSpec,
+} from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { isCallout } from '../../markdown/callouts'
 import { footnoteTexts } from '../../markdown/footnotes'
@@ -24,6 +30,8 @@ export interface Rows {
   first: number
   last: number
 }
+/** The lines of something that isn't in the note yet, or is only a part of a line. */
+export const nowhere: Rows = { first: 0, last: -1 }
 /** A place between two lines. */
 export interface Place {
   /** The line above it, or 0 at the top of the note. */
@@ -116,6 +124,7 @@ const itemOn = (page: Page, n: number) =>
 // Whether the rows are nothing but list items. With other blocks among them they don't join
 // a list, whose next item could become a part of the last block.
 function areItems(page: Page, rows: Rows) {
+  if (rows === nowhere) return false
   for (let n = rows.first; n <= rows.last; n++) {
     if (blank(page.doc, n)) continue
     const item = boxesAt(page, n)
@@ -211,6 +220,8 @@ function together({ doc, tree }: Page): Rows[] {
 const divisible = /^(?:Document|Paragraph|Task|Blockquote|ListItem|BulletList|OrderedList)$/
 
 /** The whole blocks that a part of the note touches. */
+export const rowsAround = (state: EditorState, part: Span) => rowsOf(read(state), part)
+
 function rowsOf(page: Page, { from, to }: Span): Rows | null {
   const { doc, tree, sections } = page
   let first = rowOf(doc, from),
@@ -353,9 +364,16 @@ function stays(page: Page, rows: Rows, { after, box, list }: Place) {
 
 /**
  * The place for rows that are dropped after a line. `over` says whether the pointer is over
- * the line above that place, and not below it. Nothing where the rows already are.
+ * the line above that place, and not below it. Nothing where the rows already are. What is
+ * `bare` never becomes an item of a list, also when it was the text of one.
  */
-export function dropPlace(state: EditorState, rows: Rows, after: number, over: boolean): Place | null {
+export function dropPlace(
+  state: EditorState,
+  rows: Rows,
+  after: number,
+  over: boolean,
+  bare = false,
+): Place | null {
   const page = read(state),
     { doc, tree } = page
   const place = settle()
@@ -393,7 +411,7 @@ export function dropPlace(state: EditorState, rows: Rows, after: number, over: b
       if (box) leave(extent(doc, box.name === 'ListItem' ? box.parent! : box))
       return inBoxes(page, after, [])
     }
-    if (areItems(page, rows)) {
+    if (!bare && areItems(page, rows)) {
       const place = inList(page, rows, after)
       if (place) return place
     }
@@ -508,25 +526,36 @@ function nextFirst({ state, doc }: Page, rows: Rows, item?: SyntaxNode) {
   return [{ from, to: from + digits.length, insert: String(number) }]
 }
 
-/** Moves rows to another place. What is selected of them stays so. */
-export function moveRows(
-  state: EditorState,
-  rows: Rows,
-  place: Place,
-  userEvent: string,
-  selected: { anchor: number; head: number } = state.selection.main,
-): Move {
-  const page = read(state),
-    { doc } = page
+/** What goes to another place, and what goes away from its old one. */
+interface Load {
+  lines: string[]
+  /** The lines that go away, or `nowhere`. */
+  rows: Rows
+  /** A part of a line that goes away instead. */
+  part?: Span
+  /** See `dropPlace`. */
+  bare?: boolean
+}
+
+// The deletion of what goes away. `plain` text can be a part of the paragraph around it.
+function leaving(page: Page, { rows, part }: Load, plain: boolean) {
+  if (rows === nowhere) return part ? [part] : []
+  const item = itemOn(page, rows.first)
+  // What was around it can come together, such as the other items of a list.
+  const first = nextFirst(page, rows, item)
+  const joins = item ? (!!sibling(item, -1) || first[0]?.insert === '1') && areItems(page, rows) : plain
+  return [removal(page, rows, joins), ...first]
+}
+
+// Writes a load at its place. Tells where its first line starts there.
+function putAt(page: Page, load: Load, place: Place) {
+  const { doc } = page
+  const { lines, rows, bare } = load
   const { prefix, box, list } = place
   // An empty last line is only the line break that ends the note. It stays the end.
   const ended = place.after === doc.lines && doc.lines > 1 && !doc.line(doc.lines).length
   const after = ended ? place.after - 1 : place.after
-  const lines = bareLines(page, rows)
   const item = itemOn(page, rows.first)
-  // Right below a paragraph only "1." starts a list, so these can't wait for the other numbers.
-  const count = item?.parent?.name === 'OrderedList' ? firstOf(page, rows, place) : undefined
-  if (count !== undefined) lines[0] = lines[0].replace(/^\d+/, String(count))
   const text = lines.map((line) => (line ? prefix + line : prefix.trimEnd())).join('\n')
   const above = nearest(page, after, -1, rows),
     below = nearest(page, after + 1, 1, rows)
@@ -536,7 +565,7 @@ export function moveRows(
 
   // Which neighbors need none.
   const paragraph = item ? null : paragraphOn(page, rows.first)
-  const plain = !!paragraph && same(paragraph, paragraphOn(page, rows.last) ?? undefined)
+  const plain = bare || (!!paragraph && same(paragraph, paragraphOn(page, rows.last) ?? undefined))
   const media = lines.length === 1 && mediaLine.test(lines[0])
   // Rows stay in one paragraph with their neighbors, or go between two of another one.
   const beforeIt = plain && above >= 1 ? paragraphOn(page, above) : null,
@@ -562,10 +591,7 @@ export function moveRows(
       : between || own(behindIt) || (media && box?.name === 'ListItem' && !!itemOn(page, below)),
   }
 
-  // What is around them can come together, such as the other items of a list.
-  const first = nextFirst(page, rows, item)
-  const joins = plain || (!!item && (!!sibling(item, -1) || first[0]?.insert === '1') && areItems(page, rows))
-  const remove = [removal(page, rows, joins), ...first]
+  const remove = leaving(page, load, plain)
   let changes: { from: number; to?: number; insert?: string }[]
   let start: number
   const empty = foldsIn(page).some(({ title, last }) => above === title && below === last)
@@ -573,7 +599,7 @@ export function moveRows(
     // The first text of a collapsible block takes the place of its empty lines.
     const from = doc.line(above).to
     changes = [...remove, { from, to: doc.line(below).from, insert: `\n\n${text}\n\n` }]
-    start = state.changes(remove).mapPos(from, -1) + 2
+    start = page.state.changes(remove).mapPos(from, -1) + 2
   } else if (above < rows.first && below > rows.last) {
     // Only blank lines are between the two places.
     const from = above >= 1 ? doc.line(above).to : 0,
@@ -588,8 +614,28 @@ export function moveRows(
     const spaced = blank(doc, after + 1) || tight.below ? '' : gap(after + 1)
     const behind = after ? (spaced ? '\n' + spaced.slice(0, -1) : '') : '\n' + spaced
     changes = [...remove, { from: at, insert: before + text + behind }]
-    start = state.changes(remove).mapPos(at, -1) + before.length
+    start = page.state.changes(remove).mapPos(at, -1) + before.length
   }
+  return { changes, start }
+}
+
+/** Moves rows to another place. What is selected of them stays so. */
+export function moveRows(
+  state: EditorState,
+  rows: Rows,
+  place: Place,
+  userEvent: string,
+  selected: { anchor: number; head: number } = state.selection.main,
+): Move {
+  const page = read(state),
+    { doc } = page
+  const { prefix } = place
+  const lines = bareLines(page, rows)
+  // Right below a paragraph only "1." starts a list, so these can't wait for the other numbers.
+  const count =
+    itemOn(page, rows.first)?.parent?.name === 'OrderedList' ? firstOf(page, rows, place) : undefined
+  if (count !== undefined) lines[0] = lines[0].replace(/^\d+/, String(count))
+  const { changes, start } = putAt(page, { lines, rows }, place)
 
   const starts: number[] = []
   let length = 0
@@ -629,6 +675,30 @@ export function moveRows(
 }
 
 /**
+ * Puts text at a place, or right into a line at a position. It is new, or `taken` goes away for
+ * it: whole lines or a part of one. Tells where the text begins afterwards.
+ */
+export function putText(
+  state: EditorState,
+  text: string,
+  to: Place | { at: number; before: string; after: string },
+  taken: Pick<Load, 'rows' | 'part'>,
+) {
+  const page = read(state)
+  let changes: ChangeSpec[], from: number
+  if ('at' in to) {
+    const remove = leaving(page, { lines: [], ...taken }, true)
+    changes = [...remove, { from: to.at, insert: to.before + text + to.after }]
+    from = state.changes(remove).mapPos(to.at, -1) + to.before.length
+  } else {
+    const put = putAt(page, { lines: text.split('\n'), ...taken, bare: true }, to)
+    changes = put.changes
+    from = put.start + to.prefix.length
+  }
+  return { changes, from, numbers: numbers(page, { changes }, taken.rows) }
+}
+
+/**
  * What to delete when rows go away. One of two blank lines goes with them, and one stays
  * where Markdown would join what is around them.
  */
@@ -661,10 +731,11 @@ function removal({ doc, tree }: Page, { first, last }: Rows, joined: boolean) {
 }
 
 // Counts the items of the lists anew that lost or got some.
-function numbers(page: Page, spec: TransactionSpec, rows: Rows, place: Place, start: number) {
+// Without a place, nothing of the rows is an item any more.
+function numbers(page: Page, spec: TransactionSpec, rows: Rows, place?: Place, start = 0) {
   const { state } = page
   const item = itemOn(page, rows.first)
-  if (item?.parent?.name !== 'OrderedList' && place.list?.name !== 'OrderedList') return []
+  if (item?.parent?.name !== 'OrderedList' && place?.list?.name !== 'OrderedList') return []
   const tr = state.update(spec),
     next = tr.state
   const found: { at: number; number: number | undefined }[] = []
@@ -674,9 +745,10 @@ function numbers(page: Page, spec: TransactionSpec, rows: Rows, place: Place, st
     if (list?.name === 'OrderedList' && kept)
       found.push({ at: tr.changes.mapPos(itemMarker(state, kept).from, 1), number: firstNumber(state, list) })
   }
-  add(place.list)
+  add(place?.list)
   add(item?.parent)
-  if (item && place.list?.name !== 'OrderedList') found.push({ at: start + place.prefix.length, number: 1 })
+  if (item && place && place.list?.name !== 'OrderedList')
+    found.push({ at: start + place.prefix.length, number: 1 })
   const tree = treeTo(next, next.doc.length)
   const changes = new Map<number, { from: number; to: number; insert: string }>()
   for (const { at, number } of found) {

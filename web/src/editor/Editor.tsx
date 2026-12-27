@@ -84,7 +84,7 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
   }, [])
   useLayoutEffect(() => {
     const root = host.current!.closest<HTMLElement>('.folio-editor')!
-    return fileDrop(root, (files, { clientX: x, clientY: y }) => mounted.current.attach(files, { x, y }))
+    return fileDrop(root, mounted.current.files)
   }, [])
   // Source mode has margins of its own.
   useLayoutEffect(

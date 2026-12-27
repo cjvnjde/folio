@@ -348,8 +348,7 @@ export class Rendered extends WidgetType {
       if (kind === 'table') ends.push(tableEditor(frame, view, () => span().from, source, comment))
       offerMenu(element, { edit, comment, draw, openTools: openTools && (() => openTools()) })
       if (kind !== 'inlineHtml') clickBeside(element)
-      // A picture on a line of its own or in a gallery can be dragged elsewhere.
-      if (this.block && (kind === 'embed' || kind === 'gallery')) dragPictures(element)
+      if (kind === 'embed' || kind === 'gallery') dragPictures(element)
     }
     ends.push(stop)
     cleanup.set(host, () => ends.forEach((end) => end()))

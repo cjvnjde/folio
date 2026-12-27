@@ -1,14 +1,26 @@
+interface FileDrop {
+  /** Gets the files, before `leave`. */
+  receive: (files: File[], event: DragEvent) => void
+  /**
+   * Shows itself where files would go that are held over it, and tells whether it does.
+   * Otherwise a frame around the surface shows that it takes them.
+   */
+  over?: (event: DragEvent) => boolean
+  /** Runs once the files are gone, dropped or not. */
+  leave?: () => void
+  disabled?: boolean
+}
+
 // A drag from the OS has no in-page dragend. Track dragover on the live
 // surface instead of counting transient children under the pointer.
-export function fileDrop(
-  root: HTMLElement,
-  receive: (files: File[], event: DragEvent) => void,
-  disabled = false,
-) {
+export function fileDrop(root: HTMLElement, { receive, over, leave, disabled = false }: FileDrop) {
   let timer: number | undefined
+  let held = false
   function clear() {
     window.clearTimeout(timer)
     root.classList.remove('is-dropping')
+    if (held) leave?.()
+    held = false
   }
   function accept(event: DragEvent) {
     if (!event.dataTransfer?.types.includes('Files')) return
@@ -16,13 +28,14 @@ export function fileDrop(
     event.preventDefault()
     event.stopPropagation()
     if (event.type === 'drop') {
-      clear()
       if (!disabled && event.dataTransfer.files.length) receive(Array.from(event.dataTransfer.files), event)
+      clear()
       return
     }
     event.dataTransfer.dropEffect = disabled ? 'none' : 'copy'
     if (disabled) return
-    root.classList.add('is-dropping')
+    held = true
+    root.classList.toggle('is-dropping', !over?.(event))
     window.clearTimeout(timer)
     timer = window.setTimeout(clear, 800)
   }
@@ -41,7 +54,7 @@ export function fileDrop(
   window.addEventListener(
     'keydown',
     (event) => {
-      if (event.key !== 'Escape' || !root.classList.contains('is-dropping')) return
+      if (event.key !== 'Escape' || !held) return
       event.preventDefault()
       event.stopPropagation()
       clear()
@@ -50,7 +63,14 @@ export function fileDrop(
   )
   window.addEventListener('blur', clear, { signal: controller.signal })
   window.addEventListener('dragend', clear, options)
-  window.addEventListener('drop', clear, options)
+  // One on the surface itself is received first.
+  window.addEventListener(
+    'drop',
+    ({ target }) => {
+      if (!(target instanceof Node) || !root.contains(target)) clear()
+    },
+    options,
+  )
   document.addEventListener('visibilitychange', clear, options)
   return () => {
     controller.abort()

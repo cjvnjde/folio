@@ -4,17 +4,51 @@ import { COLUMN } from '../text/lists'
 import { dropPlace, foldsAround, type Place, type Rows } from './moveBlocks'
 
 // Carries a picture or the selected blocks through the note with the pointer. A line marks
-// where they would land.
+// where blocks would land. For pictures, room.ts shows that.
 
 // How many pixels the note scrolls in a millisecond while the pointer is near an edge.
 const SPEED = 0.5
+
+/**
+ * Scrolls a note while something is held near its upper or lower edge. `over` gets each place
+ * of the pointer, also while that rests and the note moves below it. It can scroll something
+ * else by a distance, and tells whether it did.
+ */
+export function edgeScroll({ scrollDOM }: EditorView, over: (x: number, y: number, by: number) => unknown) {
+  let frame = 0,
+    last = 0,
+    x = 0,
+    y = 0
+  function step() {
+    const { top, bottom } = scrollDOM.getBoundingClientRect()
+    const now = performance.now()
+    const by = SPEED * Math.min(now - last, 50)
+    last = now
+    const scrolls = over(x, Math.min(Math.max(y, top), bottom), by)
+    const way = y < top + 40 ? -1 : y > bottom - 70 ? 1 : 0
+    if (way) scrollDOM.scrollTop += way * by
+    if (way || scrolls === true) frame = requestAnimationFrame(step)
+  }
+  return {
+    to(clientX: number, clientY: number) {
+      x = clientX
+      y = clientY
+      cancelAnimationFrame(frame)
+      step()
+    },
+    stop: () => cancelAnimationFrame(frame),
+  }
+}
 
 type Box = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
 interface Carry {
   /** Runs when the pointer has moved far enough to mean it. */
   start: () => void
-  /** Gets the pointer and returns the line that marks the place there, or nothing. */
-  over: (x: number, y: number) => Box | null
+  /**
+   * Gets the pointer and returns the line that marks the place there, if there is one, or
+   * whether it scrolled something by the distance that it got.
+   */
+  over: (x: number, y: number, by: number) => Box | boolean | null
   /** Runs once. Without a drop, it was cancelled. */
   end: (drop: boolean) => void
   /** Runs instead of the others after a plain click, before the page learns of it. */
@@ -29,31 +63,18 @@ export function carry(view: EditorView, down: PointerEvent, { start, over, end, 
   line.className = 'folio-drop-line'
   const events = new AbortController()
   const { signal } = events
-  let started = false,
-    frame = 0,
-    scrolled = 0,
-    x = 0,
-    y = 0
-  function place() {
+  let started = false
+  const scroll = edgeScroll(view, (x, y, by) => {
     const { top, bottom } = scrollDOM.getBoundingClientRect()
-    const box = over(x, Math.min(Math.max(y, top), bottom))
-    line.hidden = !box
-    if (box) {
-      const shown = { ...box, top: Math.min(Math.max(box.top, top), bottom) }
-      for (const side of ['left', 'top', 'width', 'height'] as const) line.style[side] = shown[side] + 'px'
-    }
-    // Near an edge the note scrolls, also while the pointer rests there.
-    const way = y < top + 40 ? -1 : y > bottom - 70 ? 1 : 0
-    const now = performance.now()
-    if (way) {
-      scrollDOM.scrollTop += way * SPEED * Math.min(now - scrolled, 50)
-      frame = requestAnimationFrame(place)
-    }
-    scrolled = now
-  }
+    const box = over(x, y, by)
+    line.hidden = !box || box === true
+    if (!box || box === true) return box
+    const shown = { ...box, top: Math.min(Math.max(box.top, top), bottom) }
+    for (const side of ['left', 'top', 'width', 'height'] as const) line.style[side] = shown[side] + 'px'
+  })
   function finish(drop: boolean) {
     events.abort()
-    cancelAnimationFrame(frame)
+    scroll.stop()
     line.remove()
     root.classList.remove('folio-moving-media')
     if (!started) return
@@ -78,9 +99,7 @@ export function carry(view: EditorView, down: PointerEvent, { start, over, end, 
         document.body.append(line)
         start()
       }
-      ;({ clientX: x, clientY: y } = event)
-      cancelAnimationFrame(frame)
-      place()
+      scroll.to(event.clientX, event.clientY)
     },
     { signal },
   )
@@ -122,8 +141,11 @@ export function gapAt(view: EditorView, y: number) {
 // How long the pointer rests on a collapsed section until it opens.
 const REST = 600
 
-/** Finds the place for whole lines that are carried, and opens what is collapsed on the way. */
-export function placer(view: EditorView, rows: () => Rows | null) {
+/**
+ * Finds the place for whole lines that are carried, and opens what is collapsed on the way.
+ * For `bare`, see `dropPlace`.
+ */
+export function placer(view: EditorView, rows: () => Rows | null, bare = false) {
   let resting: number | undefined
   let timer = 0
   const stop = () => {
@@ -149,7 +171,7 @@ export function placer(view: EditorView, rows: () => Rows | null) {
       rest(y)
       const { after, over } = gapAt(view, y)
       const own = rows()
-      return own && dropPlace(view.state, own, after, over)
+      return own && dropPlace(view.state, own, after, over, bare)
     },
   }
 }

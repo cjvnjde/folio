@@ -189,6 +189,11 @@ export function primeTable(source: string, signal: AbortSignal) {
   void compile('table', source, signal, false).catch(() => {})
 }
 
+/** Prepares a picture or another file to be drawn at once, where it has none yet of its own. */
+export async function primeEmbed(source: string, signal: AbortSignal) {
+  await compile('embed', source, signal, false).catch(() => {})
+}
+
 // Keep the original visible until the edited copy can paint. Use the same
 // object URL and compiled Markdown that the replacement widget will read.
 export async function primeImage(source: string, url: string, signal: AbortSignal) {

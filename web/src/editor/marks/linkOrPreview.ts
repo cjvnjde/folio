@@ -7,7 +7,6 @@ import { decodeFragment, resolve } from '../../vault/links'
 import { basename, noteName } from '../../vault/paths'
 import { isVideoLink } from '../media/hosted'
 import { lineMarkers } from '../text/lists'
-import { below } from '../selection/mediaDrag'
 import { workspace, type Link } from '../text/presentation'
 import type { Span } from '../text/textChanges'
 
@@ -57,6 +56,26 @@ export function canPreview(state: EditorState, { from, target, wiki }: Link) {
   const [entry, other] = resolve(target, wiki, doc.path, entries)
   if (!entry || other || entry.id === doc.id) return false
   return entry.kind === 'note' || (entry.kind === 'asset' && hasPreview(entry))
+}
+
+const listItem = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/
+const blank = (state: EditorState, line: number) => !state.doc.line(line).text.trim()
+
+/** What to write right behind line `after`, which isn't the first, to put media below it. */
+function below(state: EditorState, after: number, media: string, next = after + 1) {
+  const { doc } = state
+  const spaced = next <= doc.lines && !blank(state, next) ? '\n' : ''
+  const previous = doc.line(after)
+  const item = listItem.exec(previous.text)
+  let inList = false,
+    header = false
+  for (let node = syntaxTree(state).resolveInner(previous.to, -1); node.parent; node = node.parent) {
+    if (node.name === 'ListItem') inList = true
+    if (node.name === 'Frontmatter') header = true
+  }
+  if (item) return '\n' + ' '.repeat(item[0].length) + media
+  if (inList && previous.text.trim()) return '\n' + /^[ \t]*/.exec(previous.text)![0] + media
+  return (!previous.text.trim() || header ? '\n' : '\n\n') + media + spaced
 }
 
 /** Shows what a link leads to: in its place, or below a text that it is a part of. */

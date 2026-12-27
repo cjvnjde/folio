@@ -1,266 +1,350 @@
-import { syntaxTree } from '@codemirror/language'
-import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
-import { isolateHistory } from '@codemirror/commands'
-import type { EditorView } from '@codemirror/view'
+import { EditorView, type ViewUpdate } from '@codemirror/view'
+import { isStill, timing } from '../../ui/motion'
+import { picturePath } from '../../vault/fileTypes'
+import { isPicture } from '../media/gallery'
 import type { BlockElement } from '../render/blockElement'
-import { carry, gapAt, markPlace, placer } from './carry'
-import { galleryAt, isPicture, leaves } from '../media/gallery'
-import { moveSizes } from '../render/layout'
-import { moveRows } from './moveBlocks'
-import { applyMove } from './selectionDrag'
+import { primeEmbed } from '../render/compile'
+import { moveSizes, sizesFor } from '../render/layout'
+import { showPictureSize } from '../render/resizable'
+import { formatting } from '../text/presentation'
 import type { Span } from '../text/textChanges'
+import { carry, edgeScroll, placer } from './carry'
+import {
+  goalAfter,
+  goalIn,
+  ownRows,
+  putMedia,
+  rowAt,
+  sameGoal,
+  spacing,
+  type Goal,
+  type Media,
+  type MediaMove,
+} from './mediaMoves'
+import { dropPlace, nowhere, type Place, type Rows } from './moveBlocks'
+import { RowBoxes, rowOn, type Row } from './pictureRows'
+import { blockOf, Room, type Load } from './room'
 
-const listItem = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/
-// All there is before the text of a quote or list item.
-const marker = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?$/
-// Blocks whose lines must stay together: media never lands inside them.
-const solid =
-  /^(FencedCode|CodeBlock|FrameBlock|Frontmatter|Table|HTMLBlock|CommentBlock|DisplayMath|FolioBlock)$/
+// Drags pictures over a note, from the note itself or as files from the computer. Both find
+// their place in the same way, and room.ts shows it. mediaMoves.ts has the rules for the text.
 
-// Keep a drop after line `after` outside code, tables, front matter and other
-// multi-line blocks: before the block when it starts there, otherwise after it.
-function outside(state: EditorState, after: number) {
-  if (after < 1 || after >= state.doc.lines) return after
-  const end = state.doc.line(after).to
-  for (let node = syntaxTree(state).resolveInner(end, -1); node.parent; node = node.parent)
-    if (solid.test(node.name) && node.from < end && node.to > end) {
-      const first = state.doc.lineAt(node.from).number
-      // Front matter stays the first thing in the note.
-      if (node.name === 'Frontmatter') return state.doc.lineAt(node.to).number
-      return first - 1 === 0 || after - first < state.doc.lineAt(node.to).number - after
-        ? first - 1
-        : state.doc.lineAt(node.to).number
+/** What the pointer moves at least between two places, so that a hand that shakes changes nothing. */
+const STEADY = 5
+/** How close to the ends of a gallery it scrolls, in pixels. */
+const NEAR = 40
+
+/** What is carried. */
+interface Cargo extends Media {
+  /** Whether it can stand beside a picture. */
+  joins: boolean
+}
+
+interface Found {
+  goal: Goal
+  row?: Row
+  index: number
+}
+
+const carriers = new WeakMap<EditorView, Carrier>()
+
+/** Pictures on their way to a place in a note. */
+class Carrier {
+  private readonly room: Room
+  private readonly boxes: RowBoxes
+  private readonly places: ReturnType<typeof placer>
+  private readonly rows: Rows
+  /** What was found last. It can be where the pictures are already, or no place at all. */
+  private found: Found | null = null
+  private changed = { x: NaN, y: NaN }
+  private pointer = { x: 0, y: 0 }
+  private isOver = false
+  /** Where the pictures go when they are let go now. */
+  goal: Goal | null = null
+
+  constructor(
+    private readonly view: EditorView,
+    private readonly media: Cargo,
+    load: Load,
+    /** Runs when the note changes meanwhile, and there is no place any more. */
+    private readonly lost?: () => void,
+  ) {
+    this.rows = media.source ? ownRows(view.state, media.source) : nowhere
+    this.boxes = new RowBoxes(view)
+    this.places = placer(view, () => this.rows, true)
+    this.room = new Room(view, load)
+    carriers.get(view)?.close()
+    carriers.set(view, this)
+  }
+
+  /** Shows the place at a point. Tells whether a gallery scrolled there by a distance. */
+  over(x: number, y: number, by: number) {
+    const { view } = this
+    this.pointer = { x, y }
+    const found = this.find(x, y)
+    const at = { x, y: y + view.scrollDOM.scrollTop }
+    const moved = Math.hypot(at.x - this.changed.x, at.y - this.changed.y)
+    if (!sameGoal(found?.goal ?? null, this.found?.goal ?? null) && !(moved < STEADY)) {
+      this.changed = at
+      this.found = found
+      this.show()
     }
-  return after
-}
-
-const blank = (state: EditorState, line: number) =>
-  line >= 1 && line <= state.doc.lines && !state.doc.line(line).text.trim()
-
-// The gallery that a picture is part of. Nothing for a gallery as a whole.
-export function galleryAround(state: EditorState, { from, to }: Span) {
-  const pictures = galleryAt(syntaxTree(state), state.doc, from)
-  return pictures && to - from < pictures.at(-1)!.to - pictures[0].from ? pictures : null
-}
-
-// The block at `span` and what to remove with it: its lines, or its place in a
-// gallery.
-function take(state: EditorState, span: Span) {
-  const { from, to } = span
-  const { doc } = state,
-    line = doc.lineAt(from),
-    end = doc.lineAt(to),
-    media = doc.sliceString(from, to)
-  const pictures = galleryAround(state, span)
-  if (pictures) {
-    const index = pictures.findIndex((one) => one.from === from)
-    return { media, line: 0, remove: leaves(pictures, Math.max(0, index)) }
+    return this.scroll(x, by)
   }
-  // Take one blank neighbour along so the old place doesn't keep two.
-  const collapse =
-    (line.number === 1 || blank(state, line.number - 1)) &&
-    blank(state, end.number + 1) &&
-    end.number + 1 < doc.lines
-  const remove =
-    end.number < doc.lines
-      ? { from: line.from, to: (collapse ? doc.line(end.number + 1).to : end.to) + 1 }
-      : { from: Math.max(0, line.from - 1), to: end.to }
-  return { media, line: line.number, remove }
-}
 
-// Tags that only hold a picture. Without it, nothing of them would be left.
-const wrappers = /<\/?(?:a|center|div|figure|p|picture|source|span)\b[^>]*>/gi
-
-// Remove a picture or another block, and what only belonged to it: its lines, its
-// place in a gallery, or the space beside it in text. `block` is the table or the
-// HTML that a picture is part of.
-export function removeBlock(state: EditorState, part: Span, block?: Span): TransactionSpec {
-  const { doc } = state
-  const text = (from: number, to: number) => doc.sliceString(from, to)
-  let { from, to } = part
-  let within = block
-  if (block && !(text(block.from, from) + text(to, block.to)).replace(wrappers, '').trim()) {
-    ;({ from, to } = block)
-    within = undefined
-  }
-  // A link around nothing but the picture.
-  for (let node = syntaxTree(state).resolveInner(from, 1); node.parent; node = node.parent)
-    if (node.name === 'Link' && text(node.from + 1, node.to).startsWith(text(from, to) + ']'))
-      ({ from, to } = node)
-  const before = text(doc.lineAt(from).from, from),
-    after = text(to, doc.lineAt(to).to)
-  const pictures = galleryAround(state, { from, to })
-  let remove = { from, to }
-  if (pictures) {
-    remove = take(state, remove).remove
-    within = { from: pictures[0].from, to: pictures.at(-1)!.to }
-  } else if (/^[ \t]*(?:>[ \t]?)*$/.test(before) && !after.trim()) remove = take(state, remove).remove
-  else if (/(?:^|[ \t])$/.test(before) && /^[ \t]/.test(after)) remove.to++
-  else if (/[ \t]$/.test(before) && !after && !marker.test(before)) remove.from--
-  return {
-    changes: remove,
-    // Nothing can be typed inside a hidden block.
-    selection: { anchor: within ? within.to - (remove.to - remove.from) : remove.from },
-    annotations: isolateHistory.of('full'),
-    userEvent: 'delete.block',
-  }
-}
-
-function drop(state: EditorState, { media, remove }: ReturnType<typeof take>, at: number, insert: string) {
-  if (at > remove.from && at < remove.to) return null
-  const changes = state.changes([remove, { from: at, insert }])
-  const start = changes.mapPos(at, 1) - insert.length + insert.indexOf(media)
-  return {
-    changes,
-    selection: EditorSelection.range(start, start + media.length),
-    annotations: isolateHistory.of('full'),
-    userEvent: 'move.drop',
-    scrollIntoView: true,
-  }
-}
-
-/** An edit that moves a picture or a row. It is selected at its new place. */
-type Move = ReturnType<typeof drop>
-
-/** What to write right behind line `after`, which isn't the first, to put media below it. */
-export function below(state: EditorState, after: number, media: string, next = after + 1) {
-  const { doc } = state
-  const spaced = next <= doc.lines && !blank(state, next) ? '\n' : ''
-  const previous = doc.line(after)
-  const item = listItem.exec(previous.text)
-  let inList = false,
-    header = false
-  for (let node = syntaxTree(state).resolveInner(previous.to, -1); node.parent; node = node.parent) {
-    if (node.name === 'ListItem') inList = true
-    if (node.name === 'Frontmatter') header = true
-  }
-  if (item) return '\n' + ' '.repeat(item[0].length) + media
-  if (inList && previous.text.trim()) return '\n' + /^[ \t]*/.exec(previous.text)![0] + media
-  return (!previous.text.trim() || header ? '\n' : '\n\n') + media + spaced
-}
-
-// Move media to just after line `after` (0 puts it first). It joins a list item
-// it lands in and stands as its own paragraph elsewhere.
-export function moveMedia(state: EditorState, source: Span, after: number): Move {
-  const { doc } = state
-  const taken = take(state, source),
-    { media, line } = taken
-  after = outside(state, after)
-  if (line && (after === line || after === line - 1)) return null
-  const next = after + 1 === line ? line + 1 : after + 1
-  if (after === 0) {
-    const spaced = next <= doc.lines && !blank(state, next) ? '\n' : ''
-    return drop(state, taken, 0, media + '\n' + spaced)
-  }
-  return drop(state, taken, doc.line(after).to, below(state, after, media, next))
-}
-
-// Move a picture right before or after another one, on the same line.
-export function joinPicture(state: EditorState, source: Span, target: Span, before: boolean): Move {
-  const [left, right] = before ? [source, target] : [target, source]
-  // It is already there.
-  if (
-    source.from === target.from ||
-    (left.to <= right.from && !/[^ \t]/.test(state.sliceDoc(left.to, right.from)))
-  )
-    return null
-  const taken = take(state, source)
-  return before
-    ? drop(state, taken, target.from, taken.media + ' ')
-    : drop(state, taken, target.to, ' ' + taken.media)
-}
-
-// The picture under a point, as far as it is in view.
-function pictureAt(view: EditorView, x: number, y: number) {
-  for (const host of view.contentDOM.querySelectorAll<HTMLElement>(':scope > .folio-rendered')) {
-    const bounds = host.getBoundingClientRect()
-    if (y < bounds.top || y >= bounds.bottom) continue
-    const strip = host.querySelector<HTMLElement>('.fr-gallery .fr-strip')
-    if (!strip && !host.querySelector(':scope > .fr-embed > .fr-frame:not(.fr-sized)')) return null
-    for (const picture of host.querySelectorAll('.fr-picture')) {
-      const box = picture.getBoundingClientRect()
-      if (x < box.left - 4 || x >= box.right + 4 || y < box.top || y >= box.bottom) continue
-      const line = view.state.doc.lineAt(view.posAtDOM(host))
-      const start = line.from + /^[ \t]*/.exec(line.text)![0].length
-      const slot = picture.closest<HTMLElement>('[data-image-offset]')
-      const from = start + Number(slot?.dataset.imageOffset ?? 0)
-      const to = slot ? from + Number(slot.dataset.imageLength) : start + line.text.trim().length
-      return { from, to, box, strip, element: slot ?? host }
+  private find(x: number, y: number): Found | null {
+    const { view, rows, boxes, places } = this
+    const { state } = view
+    const { left, right } = view.scrollDOM.getBoundingClientRect()
+    if (x < left || x >= right) return null
+    const { number } = state.doc.lineAt(view.lineBlockAtHeight(y - view.documentTop).from)
+    const row = this.media.joins ? rowOn(view, number) : null
+    const at = row && boxes.at(row, this.room.isChanged(row), x, y)
+    if (row && typeof at === 'number') {
+      places.stop()
+      return { goal: goalIn(row.pictures, at), row, index: at }
     }
+    const place =
+      at === 'above'
+        ? dropPlace(state, rows, number - 1, false, true)
+        : at === 'below'
+          ? dropPlace(state, rows, number, true, true)
+          : places.at(y)
+    return place && { goal: { place: this.higher(place) }, index: 0 }
   }
-  return null
+
+  // Above and below a blank line is the same place.
+  private higher(place: Place): Place {
+    const { state } = this.view
+    const isBlank = (n: number) => n >= 1 && n <= state.doc.lines && !/[^ \t>]/.test(state.doc.line(n).text)
+    const { after } = place
+    if (after < 2 || !isBlank(after) || isBlank(after - 1) || isBlank(after + 1)) return place
+    const other = dropPlace(state, this.rows, after - 1, false, true)
+    return other?.after === after - 1 && other.prefix === place.prefix && other.box?.from === place.box?.from
+      ? other
+      : place
+  }
+
+  private show(moving?: boolean) {
+    const { view, media, found, rows, room } = this
+    const move = found && putMedia(view.state, media, found.goal, 'move.drop')
+    this.goal = move && found.goal
+    if (!found || !move) return room.show(null, moving)
+    const { goal, row, index } = found
+    if ('place' in goal) {
+      const { place } = goal
+      room.show({ place, spacing: spacing(view.state, move, place, rows) }, moving)
+    } else if (row) room.show({ row, index }, moving)
+  }
+
+  // Scrolls a gallery at its ends.
+  private scroll(x: number, by: number) {
+    const strip = this.goal && this.found?.row?.strip
+    if (!strip) return false
+    const { left, right } = strip.getBoundingClientRect()
+    const way = x < left + NEAR ? -1 : x > right - NEAR ? 1 : 0
+    const before = strip.scrollLeft
+    if (way) strip.scrollTo({ left: before + way * by, behavior: 'instant' })
+    return strip.scrollLeft !== before
+  }
+
+  /** The editor drew other lines, or the note changed. */
+  follow({ docChanged, geometryChanged, viewportChanged }: ViewUpdate) {
+    if (docChanged) {
+      this.close()
+      return this.lost?.()
+    }
+    if (!geometryChanged && !viewportChanged) return
+    if (this.room.refresh()) return
+    // The editor drew the row anew, without the room in it.
+    this.found = null
+    this.changed = { x: NaN, y: NaN }
+    this.over(this.pointer.x, this.pointer.y, 0)
+  }
+
+  /** Changes the note, and lets everything slide to where it is then. */
+  land(move: MediaMove, landed?: (pictures: HTMLElement[]) => void) {
+    this.stop()
+    this.room.land(move, landed)
+  }
+
+  /** Takes the room away again, unless that happened already. */
+  close() {
+    if (this.isOver) return
+    this.stop()
+    this.room.close()
+  }
+
+  private stop() {
+    this.isOver = true
+    this.places.stop()
+    if (carriers.get(this.view) === this) carriers.delete(this.view)
+  }
 }
 
-// Where a picture lands beside another one that is under the pointer. Nothing over its own
-// place in a gallery, and undefined where it goes between lines.
-function besidePicture(view: EditorView, x: number, y: number, moving: HTMLElement) {
-  const over = pictureAt(view, x, y)
-  if (!over) return
-  const { box, strip, element } = over
-  const across = (x - box.left) / box.width,
-    down = (y - box.top) / box.height
-  // A gallery takes pictures anywhere but at its top and bottom, a single one at its sides.
-  if (strip ? down <= 0.15 || down >= 0.85 : element === moving || (across >= 0.25 && across <= 0.75)) return
-  return element === moving ? null : { ...over, before: across < 0.5 }
+/** Keeps the room for what is dragged in place while the note scrolls. */
+export const followMedia = EditorView.updateListener.of((update) => carriers.get(update.view)?.follow(update))
+
+const NO_PICTURE = [480, 320]
+const drawing = (width: number, height: number) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`
+
+// The picture of a video, as far as the browser gives it away.
+function frameOf(video: HTMLVideoElement) {
+  const { videoWidth: width, videoHeight: height } = video
+  if (!width) return drawing(...(NO_PICTURE as [number, number]))
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  try {
+    canvas.getContext('2d')!.drawImage(video, 0, 0)
+    return canvas.toDataURL('image/jpeg', 0.8)
+  } catch {
+    return drawing(width, height)
+  }
 }
 
-// Drag a picture by pointer to another place between lines, or beside another
-// picture when it `joins` them. A plain click still selects the picture; a drag
-// of a few pixels starts the move.
+/** A picture that only looks like one of the note, or like one that isn't there yet. */
+function still(picture?: Element | null) {
+  const media = picture?.querySelector<HTMLImageElement | HTMLVideoElement>(':scope > :is(img, video)')
+  const image = new Image()
+  image.alt = ''
+  image.draggable = false
+  // It shows at once, and not when the browser gets to it.
+  image.decoding = 'sync'
+  if (media) {
+    image.style.cssText = media.style.cssText
+    for (const name of ['width', 'height', 'referrerpolicy']) {
+      const value = media.getAttribute(name)
+      if (value !== null) image.setAttribute(name, value)
+    }
+    image.src = media instanceof HTMLVideoElement ? frameOf(media) : media.currentSrc || media.src
+  } else {
+    const [width, height] = NO_PICTURE
+    image.width = width
+    image.height = height
+    image.style.setProperty('--tall', height + 'px')
+    image.style.setProperty('--ratio', String(width / height))
+    image.src = drawing(width, height)
+  }
+  const element = document.createElement('span')
+  element.className = media ? 'fr-picture' : 'fr-picture folio-no-picture'
+  element.append(image)
+  return element
+}
+
+// The picture in the place of a block of its own.
+function alone(view: EditorView, host: HTMLElement, slot: HTMLElement | null, { from, to }: Span) {
+  const picture = (slot ?? host).querySelector('.fr-picture')
+  const widget = !slot && host.querySelector(':scope > .fr-widget')
+  if (widget) {
+    const copy = widget.cloneNode(true) as HTMLElement
+    for (const part of copy.querySelectorAll('.fr-block-tools, .fr-handles')) part.remove()
+    copy.querySelector('.fr-picture')?.replaceWith(still(picture))
+    return copy
+  }
+  const content = still(picture)
+  const copy = blockOf([content])
+  // It has its own size again there.
+  const size = sizesFor.get(view)?.get(from, 'embed', to)
+  const ratio = parseFloat(content.querySelector('img')!.style.getPropertyValue('--ratio')) || 1
+  if (size) showPictureSize(copy.querySelector<HTMLElement>('.fr-frame')!, size, ratio)
+  return copy
+}
+
+/** How large a picture is while it follows the pointer, and how far from that, in pixels. */
+const THUMB = { width: 132, height: 96, away: 14 }
+
+/** Lifts a picture out of the note. It stays beside the pointer, where it hides no place. */
+function lift(picture: HTMLElement, x: number, y: number) {
+  const box = picture.getBoundingClientRect()
+  const small = Math.min(1, THUMB.width / box.width, THUMB.height / box.height)
+  const element = document.createElement('div'),
+    card = document.createElement('div')
+  element.className = 'folio-lifted-picture'
+  card.append(still(picture).firstElementChild!)
+  card.style.width = box.width * small + 'px'
+  card.style.height = box.height * small + 'px'
+  element.append(card)
+  document.body.append(element)
+  const move = (x: number, y: number) => {
+    element.style.translate = `${x + THUMB.away}px ${y + THUMB.away}px`
+  }
+  move(x, y)
+  const placed = ({ left, top, width }: DOMRect) => {
+    const from = element.getBoundingClientRect()
+    return { translate: `${left - from.left}px ${top - from.top}px`, scale: width / (box.width * small) }
+  }
+  if (!isStill()) card.animate({ ...placed(box), offset: 0 }, timing)
+  return {
+    move,
+    /** Lets it fly to where the picture is now. */
+    land(target?: Element | null) {
+      if (!target || isStill()) return element.remove()
+      const rect = target.getBoundingClientRect()
+      element.classList.add('is-landing')
+      const flight = card.animate({ ...placed(rect), offset: 1 }, { ...timing, fill: 'forwards' })
+      flight.finished.then(
+        () => element.remove(),
+        () => element.remove(),
+      )
+    },
+  }
+}
+
+// Drags a picture of the note by pointer. A plain click still selects it.
 function dragMedia(
   view: EditorView,
-  host: HTMLElement,
+  element: () => HTMLElement | null,
   down: PointerEvent,
-  source: () => Span | null,
+  span: () => Span | null,
   joins: boolean,
 ) {
-  let drop: ((from: Span) => void) | null = null
-  // The lines of a picture that isn't in a gallery.
-  const rows = () => {
-    const from = source()
-    if (!from || galleryAround(view.state, from)) return null
-    const { doc } = view.state
-    return { first: doc.lineAt(from.from).number, last: doc.lineAt(from.to).number }
-  }
-  const places = placer(view, rows)
-  const write = (from: Span, spec: Move) => {
-    if (!spec) return
-    const by = spec.selection.from - from.from
-    view.dispatch({ ...spec, effects: moveSizes(view, from, (pos) => pos + by) })
-  }
-  carry(view, down, {
-    start: () => host.classList.add('fr-moving'),
-    over(x, y) {
-      drop = null
-      const beside = joins ? besidePicture(view, x, y, host) : undefined
-      if (beside === null) return null
-      if (beside) {
-        const { box, strip, before } = beside
-        drop = (from) => write(from, joinPicture(view.state, from, beside, before))
-        const shown = strip?.getBoundingClientRect()
-        if (shown && x < shown.left + 40) strip!.scrollLeft -= 14
-        else if (shown && x > shown.right - 40) strip!.scrollLeft += 14
-        const edge = before ? box.left - 4 : box.right + 4
-        const left = Math.min(Math.max(edge, shown?.left ?? -Infinity), shown?.right ?? Infinity) - 1.5
-        return { left, top: box.top, width: 3, height: box.height }
+  let carrier: Carrier | undefined
+  let thumb: ReturnType<typeof lift> | undefined
+  const source = span()!
+  const events = new AbortController()
+  const stop = carry(view, down, {
+    start() {
+      const host = element()
+      const picture = host?.querySelector<HTMLElement>('.fr-picture')
+      if (!host || !picture || !span()) return
+      const slot = host.matches('.fr-strip > .fr-embed') ? host : null
+      const load = {
+        pictures: [still(picture)],
+        block: alone(view, host, slot, source),
+        source: element,
       }
-      const own = rows()
-      if (!own) {
-        const { after } = gapAt(view, y)
-        drop = (from) => write(from, moveMedia(view.state, from, after))
-        return markPlace(view, { after, prefix: '' })
-      }
-      const place = places.at(y)
-      if (!place) return null
-      drop = ({ from, to }) =>
-        applyMove(view, own, moveRows(view.state, own, place, 'move.drop', { anchor: from, head: to }))
-      return markPlace(view, place)
+      thumb = lift(picture, down.clientX, down.clientY)
+      const { state } = view
+      const text = state.sliceDoc(source.from, source.to)
+      carrier = new Carrier(view, { text, source, joins }, load, () => stop())
+      // One that leaves a gallery is drawn on its own soon, and so is the last one there.
+      for (const { from, to } of rowAt(state, source.from) ?? [])
+        void primeEmbed(state.sliceDoc(from, to), events.signal)
+    },
+    over(x, y, by) {
+      thumb?.move(x, y)
+      return carrier?.over(x, y, by) ?? null
     },
     end(dropped) {
-      places.stop()
-      host.classList.remove('fr-moving')
-      const from = source()
-      if (dropped && from) drop?.(from)
+      events.abort()
+      const { state } = view
+      const goal = dropped && carrier?.goal
+      const text = state.sliceDoc(source.from, source.to)
+      const move = goal && putMedia(state, { text, source }, goal, 'move.drop')
+      if (!move) {
+        carrier?.close()
+        thumb?.land(element()?.querySelector('.fr-picture'))
+        return view.focus()
+      }
+      const by = move.to.from - source.from
+      const [edit, ...others] = move.specs
+      const sizes = { effects: moveSizes(view, source, (pos) => pos + by), sequential: true }
+      carrier!.land({ ...move, specs: [edit, sizes, ...others] }, ([picture]) => {
+        thumb?.land(picture)
+        // Until it is there, its place is empty.
+        if (picture && !isStill()) picture.animate({ opacity: [0, 0] }, timing)
+      })
       view.focus()
     },
   })
@@ -271,14 +355,96 @@ export function dragPictures({ host, view, source, target: file, pictures, span 
   host.addEventListener('pointerdown', (event) => {
     const target = event.target as Element
     if (event.button !== 0 || event.pointerType === 'touch' || !target.closest('.fr-picture')) return
+    if (target.closest('button') || view.state.readOnly) return
     const slot = target.closest<HTMLElement>('[data-image-offset]')
     const picture = pictures.find(({ from }) => String(from) === slot?.dataset.imageOffset)
     const place = () => {
       const { from, to } = span()
-      if (view.state.doc.lineAt(from).text.trim() !== source.trim()) return null
+      if (view.state.sliceDoc(from, to) !== source) return null
       return picture ? { from: from + picture.from, to: from + picture.to } : { from, to }
     }
-    if (target.closest('button') || !place()) return
-    dragMedia(view, slot ?? host, event, place, !!picture || isPicture(file ?? ''))
+    const start = place()
+    if (!start) return
+    // The editor draws the picture anew when it comes back into sight.
+    const element = () => {
+      if (host.isConnected) return slot ?? host
+      const { number, from } = view.state.doc.lineAt(start.from)
+      const row = rowOn(view, number)
+      if (!row || !picture) return row?.host ?? null
+      const offset = start.from - from - (row.pictures[0].from - from)
+      return row.host.querySelector<HTMLElement>(`[data-image-offset="${offset}"]`)
+    }
+    dragMedia(view, element, event, place, !!picture || isPicture(file ?? ''))
   })
+}
+
+/** Whether a file shows as a picture or a video in a note. */
+const isPictureFile = ({ name, type }: File) => /^(?:image|video)\//.test(type) || picturePath.test(name)
+
+/** Uploads files and gives their Markdown, with where a span is by then. */
+type Upload = (
+  view: EditorView,
+  files: File[],
+  span: Span,
+  arrive: (text: string, span: Span) => void,
+) => Promise<void>
+
+/** Shows where pictures from the computer go while they are held over the note. */
+export function fileRoom(view: EditorView, upload: Upload) {
+  let carrier: Carrier | undefined
+  const scroll = edgeScroll(view, (x, y, by) => carrier?.over(x, y, by))
+  function leave() {
+    scroll.stop()
+    carrier?.close()
+    carrier = undefined
+  }
+  /** Shows the place at the pointer. Tells whether these files have one. */
+  function over({ dataTransfer, clientX, clientY }: DragEvent) {
+    const { state } = view
+    const items = [...(dataTransfer?.items ?? [])]
+    // Some browsers only tell what the files are once they are dropped.
+    const fits = items.every(({ type }) => !type || /^(?:image|video)\//.test(type))
+    // A picture or a diagram that is edited in full size covers the note.
+    const isCovered = !!view.dom.querySelector(':scope > .is-big')
+    if (!fits || isCovered || state.readOnly || !state.facet(formatting)) return false
+    if (!carrier) {
+      const count = Math.min(Math.max(items.length, 1), 8)
+      const pictures = () => Array.from({ length: count }, () => still())
+      const text = Array(count).fill('![](a.png)').join(' ')
+      const load = { pictures: pictures(), block: blockOf(pictures()), source: () => null }
+      carrier = new Carrier(view, { text, joins: true }, load, leave)
+    }
+    scroll.to(clientX, clientY)
+    return true
+  }
+  return {
+    over,
+    leave,
+    /** Puts files where they are dropped. Tells whether there is a place for them. */
+    drop(files: File[], event: DragEvent) {
+      const landing = files.every(isPictureFile) && over(event) && carrier
+      const goal = landing && landing.goal
+      if (!goal) return false
+      scroll.stop()
+      carrier = undefined
+      const { doc, selection } = view.state
+      const end = 'beside' in goal || !goal.place.after ? 0 : doc.line(goal.place.after).to
+      const anchor = 'beside' in goal ? goal.beside : { from: end, to: end }
+      // The empty frames stay until the pictures are there.
+      const arrive = (text: string, span: Span) => {
+        const { state } = view
+        const now = state.doc === doc ? goal : goalAfter(state, goal, span.from)
+        const move = now && putMedia(state, { text }, now, 'input.upload')
+        if (!move) return
+        const [{ selection: pictures, scrollIntoView: _, ...edit }, ...others] = move.specs
+        // Whoever went on writing meanwhile stays there.
+        const follows = view.hasFocus && state.selection.eq(selection)
+        const specs = [{ ...edit, selection: follows ? pictures : undefined }, ...others]
+        landing.land({ ...move, specs })
+      }
+      view.focus()
+      void upload(view, files, anchor, arrive).finally(() => landing.close())
+      return true
+    },
+  }
 }

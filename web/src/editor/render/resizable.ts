@@ -91,6 +91,19 @@ interface Way {
 
 const HELD = 'fr-held'
 
+function showSize(frame: HTMLElement, width: string, height: number) {
+  frame.classList.toggle('fr-sized', !!width || !!height)
+  frame.classList.toggle('fr-auto-height', !!width && !height)
+  frame.style.width = width
+  frame.style.setProperty('--frame-width', width)
+  frame.style.height = height ? `${height}px` : ''
+}
+const widthOf = (size?: Size) => (size?.fullWidth ? 'var(--ed-full)' : size?.width ? `${size.width}px` : '')
+
+/** Shows a picture that isn't drawn yet, and has this shape, in the size that was chosen for it. */
+export const showPictureSize = (frame: HTMLElement, size: Size, ratio: number) =>
+  showSize(frame, widthOf(size) || `${Math.round(size.height * ratio)}px`, 0)
+
 function whole(
   frame: HTMLElement,
   handles: HTMLElement,
@@ -98,23 +111,16 @@ function whole(
 ): Way {
   const centered = kind === 'asset'
   frame.append(handles)
-  function show(width: string, height: number) {
-    frame.classList.toggle('fr-sized', !!width || !!height)
-    frame.classList.toggle('fr-auto-height', !!width && !height)
-    frame.style.width = width
-    frame.style.setProperty('--frame-width', width)
-    frame.style.height = height ? `${height}px` : ''
-  }
   function apply(size?: Size) {
     const height = heightOf(size, shaped)
     let width = size?.width
     if (shaped && height) {
       // Only a height was asked for. The width follows from that once the picture is there.
-      show('', 0)
+      showSize(frame, '', 0)
       const box = shapeOf(frame)?.getBoundingClientRect()
       if (box?.height) width = Math.min(maximum, Math.round((height * box.width) / box.height))
     }
-    show(size?.fullWidth ? 'var(--ed-full)' : width ? `${width}px` : '', shaped && width ? 0 : height)
+    showSize(frame, widthOf(size && { ...size, width: width ?? 0 }), shaped && width ? 0 : height)
   }
   return {
     edges: Object.keys(edges),
