@@ -468,7 +468,7 @@ async function end(book: Book, id: string, pending: Pending, onServer: boolean, 
 
 /** What a page shows of a run that it did not start. */
 export function pendingRun(info: RunInfo): Pending {
-  const { id, threadId, conversationId, prompt, passages, at, after } = info
+  const { id, threadId, conversationId, prompt, passages, open, at, after } = info
   return {
     ai: true,
     threadId,
@@ -476,6 +476,7 @@ export function pendingRun(info: RunInfo): Pending {
     user: { ...message(id, 'user', prompt), at, passages },
     controller: new AbortController(),
     after: after && `${after}-ai`,
+    open: open?.id,
   }
 }
 

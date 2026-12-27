@@ -453,7 +453,11 @@ describe('a run that this page did not start', () => {
 
   it('shows how far it is, and what the server saved in the end', async () => {
     const { book, doc, editor, vault } = workspace()
-    vi.mocked(getRuns).mockResolvedValueOnce([{ ...info, id: 'x', documentId: 'other' }, info])
+    const open = { id: 'paper', page: 2 }
+    vi.mocked(getRuns).mockResolvedValueOnce([
+      { ...info, id: 'x', documentId: 'other' },
+      { ...info, open },
+    ])
     let end = () => {}
     vi.mocked(follow).mockImplementationOnce(async (_id, _signal, watch) => {
       watch!.update!({ stream: 'So far', progress: '' })
@@ -467,7 +471,7 @@ describe('a run that this page did not start', () => {
     expect(book.get(doc.id).drafts.queue).toEqual([])
     expect(book.get(doc.id)).toMatchObject({
       conversationId: 'c',
-      pending: { stream: 'So far', user: { id: 'r-user', text: 'Capitalize it' } },
+      pending: { stream: 'So far', user: { id: 'r-user', text: 'Capitalize it' }, open: 'paper' },
     })
     const answered = [{ id: 'c', messages: [] }]
     vi.mocked(getConversations).mockResolvedValueOnce(answered)

@@ -268,6 +268,7 @@ type RunInfo struct {
 	ConversationID string    `json:"conversationId,omitempty"`
 	Prompt         string    `json:"prompt"`
 	Passages       []Passage `json:"passages,omitempty"`
+	Open           *OpenFile `json:"open,omitempty"`
 	// NewPicture tells that it only makes a picture for the note.
 	NewPicture bool      `json:"newPicture,omitzero"`
 	After      *string   `json:"after,omitzero"` // as in the RunRequest

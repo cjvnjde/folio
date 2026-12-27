@@ -454,7 +454,7 @@ func (s *Service) unfinished(ctx context.Context) ([]RunInfo, error) {
 		}
 		list = append(list, RunInfo{
 			ID: q.ID, DocumentID: q.DocumentID, ThreadID: q.ThreadID, ConversationID: conversation,
-			Prompt: q.Prompt, Passages: q.Passages, After: q.After, NewPicture: q.NewPicture != nil, Joined: q.Joined, At: time.UnixMilli(started).UTC(), Error: failure,
+			Prompt: q.Prompt, Passages: q.Passages, Open: q.Open, After: q.After, NewPicture: q.NewPicture != nil, Joined: q.Joined, At: time.UnixMilli(started).UTC(), Error: failure,
 		})
 	}
 	return list, rows.Err()

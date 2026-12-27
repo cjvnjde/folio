@@ -341,6 +341,7 @@ export interface RunInfo {
   conversationId?: string
   prompt: string
   passages?: Passage[]
+  open?: OpenFile
   /**
    * NewPicture tells that it only makes a picture for the note.
    */

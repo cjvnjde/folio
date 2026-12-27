@@ -86,9 +86,11 @@ func TestARunGoesOnAfterARestart(t *testing.T) {
 			t.Error("asked again")
 		}
 	})
-	call(t, mux, "POST", "/api/ai/runs", snapshot("long", "one two"), 200)
+	q := snapshot("long", "one two")
+	q.Open = &OpenFile{ID: "extra"}
+	call(t, mux, "POST", "/api/ai/runs", q, 200)
 	<-waiting
-	if list := runs(t, mux); len(list) != 1 || list[0].ID != "long" || list[0].DocumentID != "main" || list[0].ConversationID != "long" || list[0].Prompt != "Explain" || list[0].Error != "" {
+	if list := runs(t, mux); len(list) != 1 || list[0].ID != "long" || list[0].DocumentID != "main" || list[0].ConversationID != "long" || list[0].Prompt != "Explain" || list[0].Open == nil || list[0].Open.ID != "extra" || list[0].Error != "" {
 		t.Fatalf("%+v", list)
 	}
 	// What a run reads can be gone later. It has it already.
