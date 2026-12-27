@@ -3,6 +3,7 @@ import { undo } from '@codemirror/commands'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../../api'
 import { openNote, settled } from '../testing/testNote'
+import { resizeBlock, sizesFor } from '../render/layout'
 import { openView } from '../text/presentation'
 import { renderPicture } from './drawing'
 import { unedited, type Edits } from './drawingFile'
@@ -237,6 +238,20 @@ it.each([
   expect(document.querySelector<HTMLElement>('.picture-stage')!.style.width).toBe(width)
   store(entry('cat-edited.png'))
   await vi.waitUntil(() => !editor(), { timeout: 3000 })
+})
+
+it('keeps the size within its limits when all of a small part comes back', async () => {
+  const edits = {
+    objects: [],
+    layout: { turn: 0, mirror: false, crop: { x: 0, y: 0, width: 20, height: 20 } },
+  }
+  const { view, press, keep, text } = await open(undefined, { edits })
+  const size = { width: 600, height: 600 }
+  view.dispatch({ effects: resizeBlock.of({ from: 8, to: 20, kind: 'embed', size }) })
+  await press('Back to the original')
+  await keep()
+  expect(text()).toBe('Before\n\n![[./cat.png]]\n\nAfter')
+  expect(sizesFor.get(view)!.get(8, 'embed')).toMatchObject({ width: 8192, height: 5461 })
 })
 
 it('points the link at the original again when no edits are left', async () => {

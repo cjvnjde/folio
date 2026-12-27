@@ -13,7 +13,7 @@ import { resizeBlock, sizesFor } from '../render/layout'
 import { leaveView, showEditorTools } from '../render/openView'
 import { appBars, placeAtTop, placeBelow } from '../parts/toolbar'
 import { render, unmount } from '../parts/reactWidget'
-import { follow, type BlockSize } from '../parts/resize'
+import { follow, maximum, type BlockSize } from '../parts/resize'
 import { openView, workspace } from '../text/presentation'
 import { setView } from '../text/reveal'
 import type { Span } from '../text/textChanges'
@@ -532,7 +532,8 @@ export class PictureEditor {
   private scaledSize(size: BlockSize | undefined, edits: Edits): BlockSize | undefined {
     if (!size?.width || size.fullWidth) return size
     const part = shownPart(this.picture.size, edits.layout)
-    const width = Math.max(24, Math.round(size.width * this.growth(edits)))
+    const most = Math.min(maximum, (maximum * part.width) / part.height)
+    const width = Math.round(Math.min(most, Math.max(24, size.width * this.growth(edits))))
     return { ...size, width, height: Math.round((width * part.height) / part.width) }
   }
 
