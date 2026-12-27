@@ -10,6 +10,7 @@ import { liveData } from '../charts/liveData'
 import { editView, keepSettings, takeKeys } from '../render/openView'
 import { Lookups } from '../render/lookups'
 import { dragPictures } from '../selection/mediaDrag'
+import { followTaken } from '../selection/selectionTint'
 import { hasEditor } from '../diagrams/diagramKind'
 import { editPicture } from '../drawing/editPicture'
 import { editEquation, type Point } from '../equations/equationWidget'
@@ -323,7 +324,10 @@ export class Rendered extends WidgetType {
       lookups: (this.lookups = new Lookups()),
     })
     redraws.set(host, redraw)
-    const ends = [this.watchHeight(host, view)]
+    // Until its file is there, a block keeps the height it had, and only the frame grows.
+    const grown = new ResizeObserver(() => followTaken(view))
+    grown.observe(frame)
+    const ends = [this.watchHeight(host, view), () => grown.disconnect()]
     if (kind === 'mermaid') {
       bodies.set(host, body)
       if (isCanvas) opensCanvas(body, openTools!, source, props.dark)

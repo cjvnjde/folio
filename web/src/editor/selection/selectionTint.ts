@@ -4,13 +4,19 @@ import { takenBlocks } from '../text/presentation'
 
 // What a selection looks like. The browser highlights text. A drawn block that the selection
 // takes in gets one tint over all of it instead, as the browser would only highlight the
-// scraps of text in it.
+// scraps of text in it. One that is selected alone has a frame, and stays in its own colors.
 
 interface Tinted {
   box: DOMRect
   /** Pictures have smaller corners than other blocks. */
   picture: boolean
+  /** Whether it has a frame in place of the tint. */
+  framed: boolean
 }
+
+// A file that shows only its name has no frame.
+const isFramed = (host: Element) =>
+  host.classList.contains('fr-selected') && !!host.querySelector('.fr-handles')?.getClientRects().length
 
 // What there is to see of a drawn block. The pictures of a gallery and a table can be wider
 // than their frame, which scrolls then.
@@ -21,13 +27,13 @@ function shape(host: Element): Tinted {
   const grid = frame.querySelector('.fr-grid')
   const outer = frame.getBoundingClientRect()
   const parts = (strip ? pictures : grid ? [grid] : []).map((part) => part.getBoundingClientRect())
-  const picture = !!pictures.length
-  if (!parts.length) return { box: outer, picture }
+  const look = { picture: !!pictures.length, framed: isFramed(host) }
+  if (!parts.length) return { box: outer, ...look }
   const left = Math.max(outer.left, Math.min(...parts.map((part) => part.left))),
     top = Math.max(outer.top, Math.min(...parts.map((part) => part.top))),
     right = Math.min(outer.right, Math.max(...parts.map((part) => part.right))),
     bottom = Math.min(outer.bottom, Math.max(...parts.map((part) => part.bottom)))
-  return { box: new DOMRect(left, top, right - left, bottom - top), picture }
+  return { box: new DOMRect(left, top, right - left, bottom - top), ...look }
 }
 
 /** Where the blocks are on the screen that the selection takes in. */
@@ -46,20 +52,22 @@ export function takenBoxes(view: EditorView): Tinted[] {
       const top = view.documentTop + view.lineBlockAt(from).top,
         bottom = view.documentTop + view.lineBlockAt(to).bottom
       const box = new DOMRect(content.left + inset, top, content.width - 2 * inset, bottom - top)
-      return { box, picture: false }
+      return { box, picture: false, framed: false }
     }
     const host = hosts.get(from) ?? hosts.get(view.state.doc.lineAt(from).from)
     return host ? shape(host) : []
   })
 }
 
-// A gallery or a wide table was scrolled to the side.
-const scrolled = StateEffect.define()
+const moved = StateEffect.define()
+/** Lets the tint follow what is in a block, which can change while the page around it stays. */
+export function followTaken(view: EditorView) {
+  if (view.state.facet(takenBlocks).length) view.dispatch({ effects: moved.of(null) })
+}
+// A gallery or a wide table is scrolled to the side.
 const followScroll = ViewPlugin.define((view) => {
   const { contentDOM } = view
-  const follow = () => {
-    if (view.state.facet(takenBlocks).length) view.dispatch({ effects: scrolled.of(null) })
-  }
+  const follow = () => followTaken(view)
   contentDOM.addEventListener('scroll', follow, { capture: true, passive: true })
   return { destroy: () => contentDOM.removeEventListener('scroll', follow, { capture: true }) }
 })
@@ -72,16 +80,18 @@ const tint = layer({
     viewportChanged ||
     geometryChanged ||
     startState.facet(takenBlocks) !== state.facet(takenBlocks) ||
-    transactions.some((tr) => tr.effects.some((effect) => effect.is(scrolled))),
+    transactions.some((tr) => tr.effects.some((effect) => effect.is(moved))),
   markers(view) {
     const { scrollDOM } = view
     const page = scrollDOM.getBoundingClientRect()
     const x = scrollDOM.scrollLeft - page.left,
       y = scrollDOM.scrollTop - page.top
-    return takenBoxes(view).map(({ box: { left, top, width, height }, picture }) => {
-      const look = picture ? 'folio-tint is-picture' : 'folio-tint'
-      return new RectangleMarker(look, left + x, top + y, width, height)
-    })
+    return takenBoxes(view)
+      .filter(({ framed }) => !framed)
+      .map(({ box: { left, top, width, height }, picture }) => {
+        const look = picture ? 'folio-tint is-picture' : 'folio-tint'
+        return new RectangleMarker(look, left + x, top + y, width, height)
+      })
   },
 })
 
