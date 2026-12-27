@@ -18,9 +18,10 @@ interface Props {
 
 function PictureOf({ picture, options, arriving }: Props & { picture: Picture }) {
   const { vault, editor, own, onError } = options
-  const { assetURL } = vault
+  const { assetURL, online } = vault
   const image = useRef<HTMLImageElement>(null)
   const [url, setURL] = useState<string>()
+  const [error, setError] = useState('')
   const [added, showAdded] = useDone()
   const entry = vault.entries.find(({ id }) => id === picture.id)
   const { id, hash, deleted } = entry ?? {}
@@ -29,12 +30,17 @@ function PictureOf({ picture, options, arriving }: Props & { picture: Picture })
     let active = true
     void assetURL(id).then(
       (url) => active && setURL(url),
-      () => active && setURL(undefined),
+      (reason) => {
+        if (!active) return
+        setURL(undefined)
+        setError(errorMessage(reason))
+      },
     )
     return () => {
       active = false
     }
-  }, [id, hash, deleted, assetURL])
+    // One that is not on this device comes with the connection.
+  }, [id, hash, deleted, assetURL, online])
 
   // The chat can be here before the list of files.
   if (deleted || (!entry && !arriving && vault.checked))
@@ -62,9 +68,13 @@ function PictureOf({ picture, options, arriving }: Props & { picture: Picture })
       role="group"
       aria-label={name || 'Picture'}
     >
-      <button aria-label="Show large" disabled={!url} onClick={() => zoom(image.current!)}>
-        {url && <img ref={image} src={url} alt={name.replace(/\.[^.]+$/, '')} />}
-      </button>
+      {!url && error ? (
+        <p>{error}</p>
+      ) : (
+        <button aria-label="Show large" disabled={!url} onClick={() => zoom(image.current!)}>
+          {url && <img ref={image} src={url} alt={name.replace(/\.[^.]+$/, '')} />}
+        </button>
+      )}
       {url && (
         <div className="fr-block-tools">
           {note && (

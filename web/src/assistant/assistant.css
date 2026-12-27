@@ -908,7 +908,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   width: min(100%, 360px * var(--ratio));
   margin-top: 10px;
 }
-.ai-picture > button {
+.ai-picture > :is(button, p) {
   display: block;
   width: 100%;
   height: auto;
@@ -917,7 +917,18 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   overflow: hidden;
   border-radius: var(--corner-m);
   background: var(--hover);
+}
+.ai-picture > button {
   cursor: zoom-in;
+}
+/* Why it can't be shown now. */
+.ai-picture > p {
+  display: grid;
+  place-content: center;
+  padding: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
 }
 .ai-picture > button:focus-visible {
   outline: 2px solid var(--focus);

@@ -60,6 +60,18 @@ it('offers no note to add it to in a chat without one', async () => {
   expect(button('Download')).toBeDefined()
 })
 
+it('says why a picture is missing, and shows it once there is a connection', async () => {
+  const { chat, options } = studio([fox()])
+  vi.mocked(options.vault.assetURL).mockRejectedValueOnce(new Error('Not on this device.'))
+  options.vault.online = false
+  const { host, update } = await render(chat())
+  expect(host.querySelector('.ai-picture')!.textContent).toBe('Not on this device.')
+  options.vault.online = true
+  await update(chat())
+  expect(host.querySelector('.ai-picture')!.textContent).toBe('')
+  expect(host.querySelector('.ai-picture img')).not.toBeNull()
+})
+
 it('says that a picture was deleted', async () => {
   const { chat } = studio([fox({ deleted: true })])
   const { host } = await render(chat())
