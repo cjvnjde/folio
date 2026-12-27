@@ -461,7 +461,10 @@ export function stepPlace(state: EditorState, rows: Rows, down: boolean): Place 
     const other = next.getChildren('ListItem').at(down ? 0 : -1)!
     return beside(page, other, beyond(extent(doc, other)))
   }
-  return inBoxes(page, beyond(extent(doc, next)), own)
+  const after = beyond(extent(doc, next))
+  // The title of a callout and the text right below it are one paragraph to the parser.
+  const titled = !down && !!box && isCallout(doc, box) && after < rowOf(doc, box.from)
+  return inBoxes(page, titled ? after + 1 : after, own)
 }
 
 // A list with blank lines between its items.

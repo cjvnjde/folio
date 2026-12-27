@@ -267,6 +267,15 @@ describe('moving with the keys', () => {
     expect(up(steps[1])).toBe(steps[0])
   })
 
+  it('stays below the title of a callout', () => {
+    const callout = note('> [!NOTE] T', '> a', '>')
+    expect(up(note(callout, '> b‸'))).toBe(note('> [!NOTE] T', '> b‸', '> a'))
+    expect(up(note(callout, '> - b‸', '> - c'))).toBe(note('> [!NOTE] T', '> - b‸', '>', '> a', '>', '> - c'))
+    expect(up(note(callout, '> | b‸ |', '> | - |'))).toBe(
+      note('> [!NOTE] T', '>', '> | b‸ |', '> | - |', '>', '> a'),
+    )
+  })
+
   it('moves items with what is below them', () => {
     expect(down(note('- a‸', '  - b', '- c'))).toBe(note('- c', '- a‸', '  - b'))
     expect(up(note('- a', '  - b', '- c‸'))).toBe(note('- c‸', '- a', '  - b'))
