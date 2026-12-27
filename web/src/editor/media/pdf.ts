@@ -114,6 +114,12 @@ export async function pdf(
     abortSignal: ended.signal,
   } as ConstructorParameters<typeof PDFViewer>[0])
   ended.signal.addEventListener('abort', () => viewer.setDocument(null), { once: true })
+  // After each change of its size the viewer scrolls to its page. If all pages show, there is
+  // nothing to scroll in here, and it would move the note around it.
+  viewer.scrollPageIntoView = (place) => {
+    if (container.scrollHeight > container.clientHeight)
+      PDFViewer.prototype.scrollPageIntoView.call(viewer, place)
+  }
 
   // The widest page is as wide as the block.
   function fit() {
