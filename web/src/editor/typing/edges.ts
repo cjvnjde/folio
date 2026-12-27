@@ -1,5 +1,12 @@
 import { syntaxTree } from '@codemirror/language'
-import { ChangeSet, EditorSelection, EditorState, Transaction, type Line } from '@codemirror/state'
+import {
+  ChangeSet,
+  EditorSelection,
+  EditorState,
+  Transaction,
+  type Line,
+  type SelectionRange,
+} from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { leaveGap } from '../folding/folds'
 import { formatting } from '../text/presentation'
@@ -269,6 +276,17 @@ function guardReplace(tr: Transaction): Filtered {
   }
 }
 
+// Clicking three times on a line also selects its break and the hidden marker in front of it.
+// Text typed over those would join the next block, or lose its own marker.
+function withoutBreak(state: EditorState, { anchor, head, from, to }: SelectionRange) {
+  const below = state.doc.lineAt(to)
+  if (to !== below.from) return null
+  const end = to - 1
+  const single = state.doc.lineAt(from).to === end
+  const start = single ? Math.min(pastPrefix(state, from), end) : from
+  return anchor < head ? EditorSelection.range(start, end) : EditorSelection.range(end, start)
+}
+
 // Keep the caret out of hidden fences, and keep Backspace and Delete from
 // joining text to a block. The caret moves to that block instead, where the
 // next press deletes it as a whole.
@@ -281,13 +299,17 @@ export const blockEdges = EditorState.transactionFilter.of((tr): Filtered => {
       return replaced.test(tr.annotation(Transaction.userEvent) ?? '') ? guardReplace(tr) : tr
     return tr.isUserEvent('delete.backward') || tr.isUserEvent('delete.forward') ? guardDelete(tr) : tr
   }
-  if (tr.selection?.ranges.length !== 1 || !tr.selection.main.empty || !tr.isUserEvent('select')) return tr
-  const { head, goalColumn } = tr.selection.main
-  const forward = tr.isUserEvent('select.pointer') ? null : head >= state.selection.main.head
-  const pos = leaveFence(state, head, forward)
-  if (pos === head) return tr
+  if (tr.selection?.ranges.length !== 1 || !tr.isUserEvent('select')) return tr
+  const { head, goalColumn, empty } = tr.selection.main
+  const pointer = tr.isUserEvent('select.pointer')
+  let selection: SelectionRange | null = null
+  if (empty) {
+    const pos = leaveFence(state, head, pointer ? null : head >= state.selection.main.head)
+    if (pos !== head) selection = EditorSelection.cursor(pos, 0, undefined, goalColumn)
+  } else if (pointer) selection = withoutBreak(state, tr.selection.main)
+  if (!selection) return tr
   return {
-    selection: EditorSelection.cursor(pos, 0, undefined, goalColumn),
+    selection,
     userEvent: tr.annotation(Transaction.userEvent),
     effects: tr.effects,
     scrollIntoView: tr.scrollIntoView,

@@ -25,6 +25,27 @@ const math = '$$\nx\n$$'
 const image = '![a](a.png)'
 const html = '<div>a</div>'
 
+describe('a click that selects a whole line', () => {
+  const click = (text: string) => {
+    const { main } = editor(text).selection
+    const { anchor, head } = main
+    const plain = editor('‸' + text.replaceAll('‸', ''))
+    return show(apply(plain, { selection: { anchor, head }, userEvent: 'select.pointer' }))
+  }
+
+  it('takes neither its break nor its marker', () => {
+    expect(click('- a\n‸- b\n‸- c')).toBe('- a\n- ‸b‸\n- c')
+    expect(click('> - [ ] a\n‸> - [ ] b\n‸> - [ ] c')).toBe('> - [ ] a\n> - [ ] ‸b‸\n> - [ ] c')
+    expect(click('‸# a\n‸\nb')).toBe('# ‸a‸\n\nb')
+    expect(click('- ‸\n‸- b')).toBe('- ‸\n- b')
+  })
+
+  it('leaves the marker where several lines are selected', () => {
+    expect(click('‸- a\n- b\n‸- c')).toBe('‸- a\n- b‸\n- c')
+    expect(click('- ‸a\n- b‸\n- c')).toBe('- ‸a\n- b‸\n- c')
+  })
+})
+
 describe('a selection that covers part of a hidden block', () => {
   it('leaves the fences around code in place', () => {
     expect(replace('up\n```js‸\n‸let a\n```\ndown', 'x')).toBe('up\n```js\nx‸let a\n```\ndown')
