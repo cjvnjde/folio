@@ -264,7 +264,7 @@ func TestDrawingToolOffersEveryMark(t *testing.T) {
 				Items struct {
 					Properties struct {
 						Kind  struct{ Enum []MarkKind }
-						Color struct{ Enum []MarkColor }
+						Color struct{ Description string }
 						Size  struct{ Enum []MarkSize }
 					}
 				}
@@ -279,7 +279,12 @@ func TestDrawingToolOffersEveryMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	mark := schema.Properties.Marks.Items.Properties
-	if !slices.Equal(mark.Kind.Enum, markKinds) || !slices.Equal(mark.Color.Enum, markColors) || !slices.Equal(mark.Size.Enum, markSizes) {
-		t.Errorf("the model is offered %v, %v, %v", mark.Kind.Enum, mark.Color.Enum, mark.Size.Enum)
+	if !slices.Equal(mark.Kind.Enum, markKinds) || !slices.Equal(mark.Size.Enum, markSizes) {
+		t.Errorf("the model is offered %v, %v", mark.Kind.Enum, mark.Size.Enum)
+	}
+	for _, color := range markColors {
+		if !strings.Contains(mark.Color.Description, string(color)) {
+			t.Errorf("the model is not told about %s", color)
+		}
 	}
 }

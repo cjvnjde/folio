@@ -2,6 +2,7 @@ package ai
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -27,7 +28,7 @@ var drawingSchema = tools.SchemaOf(`{"type":"object","required":["marks"],"addit
  "marks":{"type":"array","maxItems":64,"description":"New marks in drawing order. Empty when only removing.","items":{"type":"object","required":["kind","points"],"additionalProperties":false,"properties":{
   "kind":{"type":"string","enum":["line","arrow","rect","ellipse","pen","highlighter","text"]},
   "points":{"type":"array","minItems":1,"maxItems":256,"description":"line: both ends. arrow: tail, then tip, at least 80 units apart. rect and ellipse: two opposite corners of the bounding box. pen and highlighter: at least two points of a freehand stroke. text: only the top left corner.","items":{"type":"object","required":["x","y"],"additionalProperties":false,"properties":{"x":{"type":"number","description":"0 is the left edge and 1000 the right edge."},"y":{"type":"number","description":"0 is the top edge and 1000 the bottom edge."}}}},
-  "color":{"type":"string","enum":["red","orange","yellow","green","blue","purple","black","white"]},
+  "color":{"type":"string","description":"red, orange, yellow, green, blue, purple, black, white, or any other color as a code such as #1d7874. Default red."},
   "size":{"type":"string","enum":["thin","medium","thick"],"description":"Line width or text size. Default medium."},
   "text":{"type":"string","description":"The label of kind text, or an optional label for an arrow. An arrow label is placed behind its tail automatically, so leave room for it there and do not add a separate text mark. At most 1024 UTF-8 bytes."}}}},
  "remove":{"type":"array","maxItems":200,"description":"IDs of earlier marks to delete or replace.","items":{"type":"integer","minimum":1}}}}`)
@@ -38,7 +39,7 @@ func (r recorder) drawOn(marks Drawing) (tools.Fields, error) {
 		return nil, errMixed
 	}
 	if !marks.fits(r.about.marks) {
-		return nil, problem("invalid_arguments", "These marks can't be drawn. Check the points of each kind, and the IDs in remove.")
+		return nil, problem("invalid_arguments", "These marks can't be drawn. Check the color and the points of each kind, and the IDs in remove.")
 	}
 	at := r.spans[0]
 	quote := d.Text[at.From:at.To]
@@ -51,7 +52,12 @@ var (
 	markKinds  = []MarkKind{MarkKindLine, MarkKindArrow, MarkKindRect, MarkKindEllipse, MarkKindPen, MarkKindHighlighter, MarkKindText}
 	markColors = []MarkColor{MarkColorRed, MarkColorOrange, MarkColorYellow, MarkColorGreen, MarkColorBlue, MarkColorPurple, MarkColorBlack, MarkColorWhite}
 	markSizes  = []MarkSize{MarkSizeThin, MarkSizeMedium, MarkSizeThick}
+	colorCode  = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 )
+
+func (c MarkColor) valid() bool {
+	return c == "" || slices.Contains(markColors, c) || colorCode.MatchString(string(c))
+}
 
 // Labels scale with the longer side of the picture, like in the editor. Give
 // their size on the grid of the points, so the model can place marks around them.
@@ -67,7 +73,7 @@ func validMarks(marks []PlacedMark) bool {
 		return false
 	}
 	for i, m := range marks {
-		if m.ID != i+1 || !slices.Contains(markKinds, m.Kind) || m.Color != "" && !slices.Contains(markColors, m.Color) || len(m.Text) > 1024 {
+		if m.ID != i+1 || !slices.Contains(markKinds, m.Kind) || !m.Color.valid() || len(m.Text) > 1024 {
 			return false
 		}
 	}
@@ -85,7 +91,7 @@ func (d Drawing) fits(existing int) bool {
 		}
 	}
 	for _, m := range d.Marks {
-		if !slices.Contains(markKinds, m.Kind) || m.Color != "" && !slices.Contains(markColors, m.Color) || m.Size != "" && !slices.Contains(markSizes, m.Size) {
+		if !slices.Contains(markKinds, m.Kind) || !m.Color.valid() || m.Size != "" && !slices.Contains(markSizes, m.Size) {
 			return false
 		}
 		count := len(m.Points)

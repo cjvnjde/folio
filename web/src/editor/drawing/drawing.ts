@@ -14,19 +14,10 @@ import {
 } from 'fabric'
 import type { Drawing, Entry, Mark, PlacedMark } from '../../api'
 import type { Box, Point as Position, Size } from '../../ui/crop'
+import { colors, toHex } from './colors'
 import { embed, extract, unedited, type Edits, type Objects } from './drawingFile'
 import { shownPart, tidy, turnedSize, type Layout } from './pictureLayout'
 
-export const colors = [
-  ['#e5383b', 'Red'],
-  ['#f77f00', 'Orange'],
-  ['#ffd60a', 'Yellow'],
-  ['#2a9d4b', 'Green'],
-  ['#2f7fe0', 'Blue'],
-  ['#9b5de5', 'Purple'],
-  ['#111111', 'Black'],
-  ['#ffffff', 'White'],
-]
 export const sizes = [
   ['Thin', 1.5],
   ['Medium', 3],
@@ -43,7 +34,7 @@ export function rgba(hex: string, alpha: number) {
   return `rgba(${r},${g},${b},${alpha})`
 }
 // A contrasting outline keeps text readable on any background.
-function outline(hex: string) {
+export function outline(hex: string) {
   const [r, g, b] = channels(hex)
   return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.85)'
 }
@@ -239,7 +230,8 @@ function keepInside(object: FabricObject, part: Box) {
 function create({ kind, color, size, points, text }: Mark, part: Box): FabricObject[] {
   const places = points.map((point) => onPicture(part, point))
   const [a, b] = places
-  const hex = colors.find(([, name]) => name.toLowerCase() === color)?.[0] ?? colors[0][0]
+  const named = colors.find(([, name]) => name.toLowerCase() === color)?.[0]
+  const hex = named ?? toHex(color ?? '') ?? colors[0][0]
   const width = (sizes.find(([name]) => name.toLowerCase() === size) ?? sizes[1])[1] * unitOf(part)
   switch (kind) {
     case 'line':
@@ -275,6 +267,12 @@ function create({ kind, color, size, points, text }: Mark, part: Box): FabricObj
   }
 }
 
+/** The color of a mark, if it is one that can be chosen. */
+export function colorOf(object: FabricObject) {
+  const color = object instanceof IText ? object.fill : object.stroke
+  return typeof color === 'string' ? toHex(color) : undefined
+}
+
 function kindOf(object: FabricObject): Mark['kind'] {
   if (object instanceof IText) return 'text'
   if (object instanceof Rect) return 'rect'
@@ -293,11 +291,11 @@ export async function describe(objects: Objects, part: Box): Promise<PlacedMark[
   const y = (value: number) => Math.round(((value - part.y) / part.height) * grid)
   return (await util.enlivenObjects<FabricObject>(objects)).map((object, index) => {
     const { left, top, width, height } = object.getBoundingRect()
-    const hex = object instanceof IText ? object.fill : object.stroke
+    const color = colorOf(object) ?? ''
     return {
       id: index + 1,
       kind: kindOf(object),
-      color: colors.find(([value]) => value === hex)?.[1].toLowerCase() ?? '',
+      color: colors.find(([value]) => value === color)?.[1].toLowerCase() ?? color,
       from: { x: x(left), y: y(top) },
       to: { x: x(left + width), y: y(top + height) },
       ...(object instanceof IText && { text: object.text.slice(0, 200) }),

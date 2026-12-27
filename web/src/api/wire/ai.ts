@@ -1030,7 +1030,8 @@ export type MarkKind =
   | typeof MarkKindHighlighter
   | typeof MarkKindText
 /**
- * MarkColor is one of the editor's drawing colors.
+ * MarkColor is one of the editor's drawing colors by its name, or any other as a code
+ * such as #1d7874.
  */
 export const MarkColorRed = 'red'
 export const MarkColorOrange = 'orange'
@@ -1062,7 +1063,7 @@ export type MarkSize = typeof MarkSizeThin | typeof MarkSizeMedium | typeof Mark
  */
 export interface Mark {
   kind: MarkKind
-  color?: MarkColor
+  color?: string
   size?: MarkSize
   points: Point[]
   text?: string
@@ -1081,7 +1082,7 @@ export interface PlacedMark {
   id: number /* int */
   kind: MarkKind
   /**
-   * Color is empty when it is not one of the palette.
+   * Color is empty when it has neither a name nor a code.
    */
   color: string
   from: Point

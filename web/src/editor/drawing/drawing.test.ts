@@ -17,12 +17,13 @@ suite('marks from the assistant', () => {
           { kind: 'ellipse', points: [at(0, 0), at(500, 1000)] },
           { kind: 'pen', points: [at(0, 0), at(250, 500), at(500, 0)] },
           { kind: 'highlighter', color: 'yellow', points: [at(100, 200), at(900, 200)] },
+          { kind: 'line', color: '#1D7874', points: [at(100, 500), at(600, 500)] },
         ],
       },
       image,
     )
     // Saved like marks drawn by hand, so the tools can edit them later.
-    expect(safeObjects(JSON.parse(JSON.stringify(objects)))).toHaveLength(6)
+    expect(safeObjects(JSON.parse(JSON.stringify(objects)))).toHaveLength(7)
     expect(objects[0]).toMatchObject({
       type: 'Path',
       path: [
@@ -37,6 +38,7 @@ suite('marks from the assistant', () => {
     expect(objects[2]).toMatchObject({ type: 'Rect', left: 400, top: 100, width: 400, height: 300 })
     expect(objects[3]).toMatchObject({ type: 'Ellipse', left: 0, top: 0, rx: 500, ry: 250 })
     expect(objects[5]).toMatchObject({ stroke: '#ffd60a', strokeWidth: 48, opacity: 0.4 })
+    expect(objects[6]).toMatchObject({ stroke: '#1d7874' })
     const placed = await describe(objects, image)
     expect(placed.map(({ id, kind }) => [id, kind])).toEqual([
       [1, 'line'],
@@ -45,8 +47,10 @@ suite('marks from the assistant', () => {
       [4, 'ellipse'],
       [5, 'pen'],
       [6, 'highlighter'],
+      [7, 'line'],
     ])
     expect(placed[2].color).toBe('blue')
+    expect(placed[6].color).toBe('#1d7874')
     // The box includes half of the line on each side.
     expect(placed[2].from.x).toBeGreaterThan(190)
     expect(placed[2].from.x).toBeLessThanOrEqual(200)

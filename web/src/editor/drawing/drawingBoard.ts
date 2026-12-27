@@ -4,6 +4,7 @@ import {
   arrow,
   backdrop,
   box,
+  colorOf,
   frame,
   highlighter,
   label,
@@ -19,6 +20,8 @@ import { asIs, mirror, shownPart, tidy, turnedSize, turnRight, type Flip, type L
 export interface BoardState {
   /** How many marks are selected. */
   selected: number
+  /** The color of the selected marks, if they have the same one. */
+  color?: string
   /** Whether anything differs from the original. */
   edited: boolean
   /** Whether anything differs from the picture as it was opened. */
@@ -241,6 +244,12 @@ export class DrawingBoard {
     typing?.exitEditing()
     return !!typing
   }
+  /** Goes on with the text that is being typed, and tells whether there is one. */
+  goOn() {
+    const { typing } = this
+    typing?.hiddenTextarea?.focus({ preventScroll: true })
+    return !!typing
+  }
   /** Ends the typing or the selection, and tells whether there was any. */
   deselect() {
     if (this.endText()) return true
@@ -274,8 +283,21 @@ export class DrawingBoard {
     }
   }
 
-  /** Restyles the selected marks. */
-  restyle(change: { color?: string; width?: number }) {
+  /** The colors of the marks, the newest first. */
+  get colors() {
+    return this.canvas
+      .getObjects()
+      .toReversed()
+      .flatMap((object) => colorOf(object) ?? [])
+  }
+  /** What is on the screen, with everything that was drawn. */
+  readonly painted = () => {
+    this.canvas.renderAll()
+    return this.canvas.getElement()
+  }
+
+  /** Restyles the selected marks. While someone still tries colors, that is no step to undo yet. */
+  restyle(change: { color?: string; width?: number }, trying = false) {
     const objects = this.canvas.getActiveObjects()
     if (!objects.length) return
     for (const object of objects) {
@@ -297,7 +319,7 @@ export class DrawingBoard {
       object.setCoords()
     }
     this.canvas.requestRenderAll()
-    this.record()
+    if (!trying) this.record()
   }
 
   /** Removes the selected marks. */
@@ -327,7 +349,8 @@ export class DrawingBoard {
   private snapshot() {
     return JSON.stringify(this.edits())
   }
-  private record() {
+  /** Makes what changed a step to undo, if anything did. */
+  record() {
     if (this.restoring) return
     const next = this.snapshot()
     if (next === this.stack[this.index]) return
@@ -338,8 +361,11 @@ export class DrawingBoard {
   private report() {
     const { stack, index } = this
     if (this.disposed) return
+    const selected = this.canvas.getActiveObjects()
+    const [color, ...others] = new Set(selected.map(colorOf))
     this.changed({
-      selected: this.canvas.getActiveObjects().length,
+      selected: selected.length,
+      ...(color && !others.length && { color }),
       edited: !isUnedited(this.edits()),
       dirty: stack.length > 0 && stack[index] !== stack[0],
       layout: this.layout,

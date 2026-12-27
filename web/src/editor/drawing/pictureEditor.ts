@@ -17,12 +17,14 @@ import { follow, maximum, type BlockSize } from '../parts/resize'
 import { openView, workspace } from '../text/presentation'
 import { setView } from '../text/reveal'
 import type { Span } from '../text/textChanges'
-import { colors, renderPicture, sizes, unitOf, type Picture } from './drawing'
+import { colors, isOwn, keepColor, lastColors } from './colors'
+import { renderPicture, sizes, unitOf, type Picture } from './drawing'
 import { DrawingBoard, untouched, type BoardState } from './drawingBoard'
 import { isUnedited, type Edits } from './drawingFile'
 import { pens, ratios, shapes, tools, type Mode, type Ratio } from './drawingTools'
 import { shownPart } from './pictureLayout'
 import { CropLayer, PictureTools } from './PictureTools'
+import { Pipette } from './pipette'
 import './pictureEditor.css'
 
 export interface EditorState extends BoardState {
@@ -31,6 +33,11 @@ export interface EditorState extends BoardState {
   pen: Mode
   shape: Mode
   color: string
+  /** The own colors that were used last, and those on the picture. */
+  last: string[]
+  /** Whether a color is being mixed in the toolbar, or taken from the picture. */
+  mixing: boolean
+  picking: boolean
   size: number
   /** Whether it covers the page. */
   big: boolean
@@ -62,6 +69,7 @@ export class PictureEditor {
   private readonly layer = document.createElement('div')
   private readonly listeners = new Set<() => void>()
   private readonly closing = new AbortController()
+  private pipette?: Pipette
   private readonly props
   private state: EditorState
   /** Where the picture is in the note now, and its Markdown. */
@@ -96,6 +104,9 @@ export class PictureEditor {
       pen: 'pen',
       shape: 'line',
       color: colors[0][0],
+      last: [],
+      mixing: false,
+      picking: false,
       size: 1,
       big: false,
       fits: false,
@@ -119,11 +130,17 @@ export class PictureEditor {
     for (const type of ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'])
       element.addEventListener(type, (event) => event.stopPropagation())
     element.addEventListener('contextmenu', (event) => event.preventDefault())
+    // Whoever goes on with the picture has the color.
+    stage.addEventListener('pointerdown', () => this.mix(false), { capture: true })
     this.board = new DrawingBoard(host, element, picture, this.style, (state) => {
+      const { color } = this.state
+      // It brings the color of what is selected, which can then be changed a little.
       this.set(state)
+      if (this.state.color !== color) this.board.use(this.style)
+      this.pipette?.refresh()
       this.fit()
     })
-    this.ready = this.board.ready
+    this.ready = this.board.ready.then(() => this.set({ last: lastColors(this.board.colors) }))
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -202,6 +219,7 @@ export class PictureEditor {
 
   readonly expand = () => {
     this.board.endText()
+    this.mix(false)
     this.set({ big: !this.state.big })
     this.put()
     this.focus()
@@ -216,7 +234,8 @@ export class PictureEditor {
     let scale: number
     if (state.big) {
       const { top: bar, bottom } = appBars(view)
-      const top = bar + 2 + GAP + this.toolsHeight
+      // What the toolbar opens lies over the picture, which stays as it is.
+      const top = bar + 2 + GAP + this.toolsHeight - (this.shelf?.offsetHeight ?? 0)
       element.style.padding = `${top}px 0 ${bottom}px`
       const room = 2 * (isNarrow() ? 16 : 28)
       // Small pictures may grow to twice their size.
@@ -238,8 +257,14 @@ export class PictureEditor {
     stage.style.height = Math.round(height * scale) + 'px'
   }
 
+  private get tools() {
+    return this.view.dom.querySelector<HTMLElement>('.folio-edit-tools.is-picture')
+  }
+  private get shelf() {
+    return this.tools?.querySelector<HTMLElement>('.picture-shelf')
+  }
   private get toolsHeight() {
-    return this.view.dom.querySelector<HTMLElement>('.folio-edit-tools.is-picture')?.offsetHeight ?? 0
+    return this.tools?.offsetHeight ?? 0
   }
   // The part of the page that a picture has in the note, with its toolbar below it.
   private get room() {
@@ -294,11 +319,22 @@ export class PictureEditor {
   }
   private place(dom: HTMLElement) {
     const { view, stage, state } = this
-    if (state.big) return placeAtTop(view, dom)
+    if (state.big) {
+      dom.classList.remove('is-upward')
+      return placeAtTop(view, dom)
+    }
     // It stays where it is while the crop makes the picture narrower.
     const { top, height } = stage.getBoundingClientRect()
     const center = view.dom.getBoundingClientRect().left + this.center
-    return placeBelow(view, dom, new DOMRect(center, top, 0, height))
+    const picture = new DOMRect(center, top, 0, height)
+    // Its rows also stay when a color is mixed. The place for that is above them if there is
+    // no room below.
+    const { offsetWidth, offsetHeight } = dom
+    const shelf = this.shelf?.offsetHeight ?? 0
+    const rows = placeBelow(view, { offsetWidth, offsetHeight: offsetHeight - shelf }, picture)
+    const isUpward = placeBelow(view, dom, picture).bottom < rows.bottom
+    dom.classList.toggle('is-upward', isUpward)
+    return isUpward ? { ...rows, bottom: rows.bottom - shelf } : rows
   }
   readonly focus = () => leaveText(this.element)
 
@@ -311,6 +347,8 @@ export class PictureEditor {
   /** Takes another tool. The crop applies as soon as it isn't the one for that. */
   readonly choose = (mode: Mode) => {
     this.board.endText()
+    this.pick(false)
+    if (mode === 'crop') this.mix(false)
     this.set({
       mode,
       ...(pens.some((tool) => tool.mode === mode) && { pen: mode }),
@@ -327,6 +365,54 @@ export class PictureEditor {
     this.board.use(this.style)
     const { color, size } = change
     this.board.restyle({ color, width: size === undefined ? undefined : this.style.width })
+    if (color && !this.state.mixing) this.remember()
+  }
+  /** Shows a color while the hand still moves. Only the last one is a step to undo. */
+  readonly tryColor = (color: string) => {
+    this.set({ color })
+    this.board.use(this.style)
+    this.board.restyle({ color }, true)
+  }
+  /** Opens the place to mix a color, or closes it. */
+  readonly mix = (mixing = !this.state.mixing) => {
+    if (mixing === this.state.mixing) return
+    // Before the next frame, so that the toolbar doesn't jump.
+    repositionTooltips(this.view)
+    if (mixing) {
+      this.pick(false)
+      return this.set({ mixing })
+    }
+    // What is typed there counts, and the keys go on working.
+    if (this.shelf?.contains(document.activeElement)) this.goOn()
+    this.set({ mixing })
+    this.board.record()
+    this.remember()
+  }
+  /** Takes a color from the picture with the next press on it, or no longer does. */
+  readonly pick = (picking = !this.state.picking) => {
+    if (picking === this.state.picking) return
+    this.pipette?.destroy()
+    this.pipette = undefined
+    this.mix(false)
+    this.set({ picking })
+    if (!picking) return
+    this.board.endText()
+    this.pipette = new Pipette(this.stage, this.view.dom, this.board.painted, (color) => {
+      this.pick(false)
+      this.paint({ color })
+    })
+    this.focus()
+  }
+  // An own color is among the last ones as soon as it is in use.
+  private remember() {
+    const { color, last } = this.state
+    if (!isOwn(color)) return
+    keepColor(color)
+    if (!last.includes(color)) this.set({ last: lastColors([color, ...last]) })
+  }
+  /** Goes on after something was typed in the toolbar. */
+  readonly goOn = () => {
+    if (!this.board.goOn()) this.focus()
   }
 
   /** Width to height of the crop, or nothing if it is free. */
@@ -354,17 +440,22 @@ export class PictureEditor {
   press(event: Pick<KeyboardEvent, keyof KeyboardEvent>) {
     if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
     const { board } = this
+    const { mode, mixing, picking } = this.state
     const mod = event.metaKey || event.ctrlKey
     const key = shortcutLetter(event)
-    const tool = !mod && !event.altKey && tools.find((one) => one.key.toLowerCase() === key)
+    const plain = !mod && !event.altKey
+    const tool = plain && tools.find((one) => one.key.toLowerCase() === key)
     // Space and Enter press the button that has the focus.
     if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) this.leave()
     else if (event.key === 'Escape') {
-      if (!board.deselect()) this.leave()
+      if (picking) this.pick(false)
+      else if (mixing) this.mix(false)
+      else if (!board.deselect()) this.leave()
     } else if (mod && key === 'z') void (event.shiftKey ? board.redo() : board.undo())
     else if (mod && key === 'y') void board.redo()
     else if (event.key === 'Backspace' || event.key === 'Delete') board.remove()
     else if (tool) this.choose(tool.mode)
+    else if (plain && key === 'i' && mode !== 'crop') this.pick()
     else return
     event.preventDefault()
     event.stopPropagation()
@@ -405,6 +496,8 @@ export class PictureEditor {
   private async finish() {
     this.phase = 'saving'
     const { board, element, keeps } = this
+    this.pick(false)
+    this.mix(false)
     const edits = board.finish()
     const { dirty, big, fits } = this.state
     if (!keeps || !dirty) return this.destroy()

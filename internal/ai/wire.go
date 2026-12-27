@@ -753,7 +753,8 @@ const (
 	MarkKindText        MarkKind = "text"
 )
 
-// MarkColor is one of the editor's drawing colors.
+// MarkColor is one of the editor's drawing colors by its name, or any other as a code
+// such as #1d7874.
 type MarkColor string
 
 const (
@@ -780,7 +781,7 @@ const (
 // size that are left out.
 type Mark struct {
 	Kind   MarkKind  `json:"kind"`
-	Color  MarkColor `json:"color,omitzero"`
+	Color  MarkColor `json:"color,omitzero" tstype:"string"`
 	Size   MarkSize  `json:"size,omitzero"`
 	Points []Point   `json:"points"`
 	Text   string    `json:"text,omitzero"`
@@ -796,7 +797,7 @@ type Drawing struct {
 type PlacedMark struct {
 	ID   int      `json:"id"`
 	Kind MarkKind `json:"kind"`
-	// Color is empty when it is not one of the palette.
+	// Color is empty when it has neither a name nor a code.
 	Color MarkColor `json:"color" tstype:"string"`
 	From  Point     `json:"from"`
 	To    Point     `json:"to"`

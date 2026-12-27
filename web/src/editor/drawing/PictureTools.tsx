@@ -17,7 +17,8 @@ import { CropFrame } from '../../ui/CropFrame'
 import { MenuChoice, MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { keys } from '../../ui/shortcuts'
 import { Tool as Button } from '../parts/ToolButtons'
-import { colors, sizes } from './drawing'
+import { Colors, OwnColor } from './ColorTools'
+import { sizes } from './drawing'
 import { crop, pens, ratios, select, shapes, text, tools, type Ratio, type Tool } from './drawingTools'
 import type { PictureEditor } from './pictureEditor'
 
@@ -41,7 +42,7 @@ export function CropLayer({ editor }: { editor: PictureEditor }) {
 /** The toolbar of the open picture: the tools, and below them what the current one can do. */
 export function PictureTools({ editor }: { editor: PictureEditor }) {
   const state = useEditor(editor)
-  const { mode, pen, shape, big, fits, message, failed } = state
+  const { mode, pen, shape, mixing, picking, big, fits, message, failed } = state
   const { board } = editor
   const tool = ({ mode: value, label, key, icon: Icon }: Tool) => (
     <Button
@@ -49,7 +50,7 @@ export function PictureTools({ editor }: { editor: PictureEditor }) {
       name={label}
       keys={key}
       icon={<Icon />}
-      pressed={mode === value}
+      pressed={mode === value && !picking}
       act={() => editor.choose(value)}
     />
   )
@@ -133,21 +134,11 @@ export function PictureTools({ editor }: { editor: PictureEditor }) {
               />
             ))}
             <hr />
-            <div className="picture-colors">
-              {colors.map(([value, name]) => (
-                <Button
-                  key={value}
-                  name={name}
-                  className="picture-color"
-                  icon={<span style={{ background: value }} />}
-                  pressed={state.color === value}
-                  act={() => editor.paint({ color: value })}
-                />
-              ))}
-            </div>
+            <Colors editor={editor} state={state} />
           </>
         )}
       </div>
+      {mixing && <OwnColor editor={editor} state={state} />}
     </div>
   )
 }

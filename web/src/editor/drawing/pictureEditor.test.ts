@@ -44,6 +44,8 @@ Object.defineProperty(HTMLImageElement.prototype, 'src', {
   },
 })
 Element.prototype.scrollBy = () => {}
+// The color field stops listening there. The renderer has a scope of its own in tests.
+Object.assign(self, { removeEventListener() {} })
 let shown = 600
 Element.prototype.getBoundingClientRect = function () {
   if (this.matches('.cm-editor')) return new DOMRect(0, 0, 1000, 900)
@@ -84,10 +86,11 @@ async function open(
     button(label).click()
     await pause()
   }
-  const pointer = (type: string, x: number, y: number) =>
-    (type === 'mousedown' ? document.querySelector('.upper-canvas')! : document).dispatchEvent(
-      new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0 }),
-    )
+  const pointer = (type: string, x: number, y: number) => {
+    const target = type === 'mousedown' ? document.querySelector('.upper-canvas')! : document
+    for (const one of [type.replace('mouse', 'pointer'), type])
+      target.dispatchEvent(new MouseEvent(one, { clientX: x, clientY: y, bubbles: true, button: 0 }))
+  }
   const drag = async ([x, y]: number[], [x2, y2]: number[]) => {
     pointer('mousedown', x, y)
     pointer('mousemove', x2, y2)
@@ -384,4 +387,100 @@ it('says why a picture can not be edited', async () => {
   await edit('![[lost.png]]')
   expect(editor()).toBeNull()
   expect(onError).toHaveBeenCalledWith('Only PNG, JPEG and WebP pictures stored in the vault can be edited.')
+})
+
+const field = () => document.querySelector<HTMLInputElement>('.picture-code')!
+const typeCode = async (code: string) => {
+  field().focus()
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), code)
+  field().dispatchEvent(new Event('input', { bubbles: true }))
+  await pause()
+}
+const lastOnes = () =>
+  [...document.querySelectorAll('[aria-label="Last colors"] button')].map((one) => one.ariaLabel)
+
+it('draws in a color that was typed, and offers it again in the next picture', async () => {
+  onTestFinished(() => localStorage.clear())
+  const { drag, key, press, keep, button } = await open()
+  await key('l')
+  await press('Own color')
+  await typeCode('1D7874')
+  // Whoever draws is done with the colors.
+  await drag([10, 10], [100, 10])
+  expect(field()).toBeNull()
+  expect(button('Own color').ariaPressed).toBe('true')
+  // Three digits count once the field is left, unless with Escape.
+  await press('Own color')
+  await typeCode('#abc')
+  await key('Escape')
+  expect(field().value).toBe('#1d7874')
+  await typeCode('#abc')
+  await drag([10, 50], [100, 50])
+  expect((await keep()).objects).toMatchObject([{ stroke: '#1d7874' }, { stroke: '#aabbcc' }])
+  const next = await open()
+  await next.press('Own color')
+  expect(lastOnes()).toEqual(['#aabbcc', '#1d7874'])
+  await next.key('Escape')
+  expect(next.isOpen()).toBe(true)
+})
+
+it('shows the color of a selected mark, and changes it in one step', async () => {
+  onTestFinished(() => localStorage.clear())
+  const rect = { type: 'Rect', originX: 'left', originY: 'top', width: 100, height: 100, top: 100 }
+  const mark = { ...rect, strokeWidth: 10, fill: '#ef7a45' }
+  const edits = {
+    objects: [
+      { ...mark, left: 100, stroke: '#ef7a45' },
+      { ...mark, left: 300, stroke: '#2f7fe0' },
+    ],
+    layout: { turn: 0, mirror: false },
+  }
+  const { view, drag, key, press, button, keep } = await open(undefined, { edits })
+  await key('v')
+  await drag([350, 150], [350, 150])
+  expect(button('Blue').ariaPressed).toBe('true')
+  await drag([150, 150], [150, 150])
+  expect(button('Own color').ariaPressed).toBe('true')
+  await press('Own color')
+  expect(lastOnes()).toEqual(['#ef7a45'])
+  // The arrows change it a little each time, and that is a step once the key goes up.
+  const hue = document.querySelector<HTMLElement>('[role=slider][aria-label=Hue]')!
+  hue.focus()
+  for (const type of ['keydown', 'keydown', 'keyup'])
+    hue.dispatchEvent(new KeyboardEvent(type, { keyCode: 39, bubbles: true, cancelable: true }))
+  await pause()
+  expect(field().value).not.toBe('#ef7a45')
+  await press('Undo')
+  expect(button('Undo').disabled).toBe(true)
+  await press('Redo')
+  const changed = field().value
+  // Closing it changes nothing else.
+  await key('Escape')
+  expect(view.dom.contains(document.activeElement)).toBe(true)
+  expect((await keep()).objects).toMatchObject([{ stroke: changed }, { stroke: '#2f7fe0' }])
+})
+
+it('takes a color from the picture', async () => {
+  onTestFinished(() => localStorage.clear())
+  const { getImageData } = results
+  onTestFinished(() => void (results.getImageData = getImageData))
+  const { drag, key, press, button, keep, isOpen } = await open()
+  await key('l')
+  await press('Own color')
+  await press('Take a color')
+  expect(field()).toBeNull()
+  // Escape only ends that.
+  await key('Escape')
+  expect(document.querySelector('.picture-pipette, .picture-glass')).toBeNull()
+  expect(isOpen()).toBe(true)
+  await key('i')
+  results.getImageData = { data: [239, 122, 5, 255] }
+  const layer = document.querySelector('.picture-pipette')!
+  for (const type of ['pointerdown', 'pointerup'])
+    layer.dispatchEvent(new MouseEvent(type, { clientX: 50, clientY: 50, bubbles: true }))
+  await pause()
+  expect(document.querySelector('.picture-pipette, .picture-glass')).toBeNull()
+  expect(button('Own color').ariaPressed).toBe('true')
+  await drag([10, 10], [100, 10])
+  expect((await keep()).objects).toMatchObject([{ stroke: '#ef7a05' }])
 })

@@ -26,7 +26,11 @@ export function toolbarFor(opened: Facet<Span | null, Span | null>) {
  * Where a toolbar goes: centered below what is open, or at the bottom of the page while that
  * goes on below it.
  */
-export function placeBelow(view: EditorView, tools: HTMLElement, own: DOMRect) {
+export function placeBelow(
+  view: EditorView,
+  tools: Pick<HTMLElement, 'offsetWidth' | 'offsetHeight'>,
+  own: DOMRect,
+) {
   const page = view.dom.getBoundingClientRect()
   const { offsetWidth: width, offsetHeight: height } = tools
   const lowest = page.bottom - appBars(view).bottom - height - 14

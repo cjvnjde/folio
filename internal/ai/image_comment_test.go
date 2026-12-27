@@ -102,6 +102,7 @@ func TestTheAssistantSeesThePictureOfAComment(t *testing.T) {
 	}
 	for _, change := range []func(*RunRequest){
 		func(q *RunRequest) { q.Picture.Marks = []PlacedMark{{ID: 7, Kind: "line"}} },
+		func(q *RunRequest) { q.Picture.Marks = []PlacedMark{{ID: 1, Kind: "line", Color: "#12345"}} },
 		func(q *RunRequest) { q.Picture.Hash = "" },
 		func(q *RunRequest) { q.ThreadID, q.Selection = "", nil },
 	} {
@@ -176,16 +177,16 @@ func TestARestartKeepsAChangedPicture(t *testing.T) {
 
 func TestDrawingNeedsABrowser(t *testing.T) {
 	s, store, mux := studioFixture(t, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
-		sendTool(w, "1", "draw_on_image", `{"marks":[{"kind":"arrow","color":"blue","size":"thick","points":[{"x":500,"y":500},{"x":-4,"y":1002.5}]}],"remove":[1],"finalReply":"There."}`)
+		sendTool(w, "1", "draw_on_image", `{"marks":[{"kind":"arrow","color":"#1D7874","size":"thick","points":[{"x":500,"y":500},{"x":-4,"y":1002.5}]}],"remove":[1],"finalReply":"There."}`)
 	}, nil)
 	q := onCat(t, store, "Point at the corner")
-	q.Picture.Marks = []PlacedMark{{ID: 1, Kind: "line", Color: "red"}}
+	q.Picture.Marks = []PlacedMark{{ID: 1, Kind: "line", Color: "#ef7a45"}}
 	_, final := runEvents(t, mux, q)
 	if len(final.Edits) != 1 || final.Edits[0].Draw == nil || final.Edits[0].Expected != catLink || final.Edits[0].From != 5 || final.Reply != "There." {
 		t.Fatalf("%+v", final)
 	}
-	if to := final.Edits[0].Draw.Marks[0].Points[1]; to != (Point{0, 1000}) {
-		t.Error("outside of the picture", to)
+	if mark := final.Edits[0].Draw.Marks[0]; mark.Points[1] != (Point{0, 1000}) || mark.Color != "#1D7874" {
+		t.Errorf("outside of the picture or in another color: %+v", mark)
 	}
 	if _, err := s.saveChanges(q.ID); err != nil {
 		t.Fatal(err)
@@ -232,6 +233,7 @@ func TestMarksThatCannotBeDrawn(t *testing.T) {
 		`{"marks":[{"kind":"line","points":[{"x":1,"y":1}]}]}`,
 		`{"marks":[{"kind":"rect","points":[{"x":1,"y":1},{"x":1,"y":1}]}]}`,
 		`{"marks":[{"kind":"pen","color":"url(#x)","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
+		`{"marks":[{"kind":"pen","color":"#12345","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
 		`{"marks":[{"kind":"text","text":" ","points":[{"x":1,"y":1}]}]}`,
 		`{"marks":[{"kind":"line","text":"no","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
 		`{"marks":[{"kind":"line","src":"x","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
