@@ -142,6 +142,20 @@ it('names the messages of a chat like the server, so that a refresh does not reb
 })
 
 describe('the changes of an answer', () => {
+  it('are confirmed while the first message of a chat shows only once', async () => {
+    const { book, doc } = workspace()
+    await book.open(doc.id)
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    let times = new Set<number>()
+    vi.mocked(run).mockImplementation(async () => {
+      times = timesShown(book, doc.id, 'Capitalize it')
+      return capitalize
+    })
+    await book.send(doc.id)
+    expect(reportOutcome).toHaveBeenCalled()
+    expect(times).toEqual(new Set([1]))
+  })
+
   it('stay with it, in a chat and in a comment', async () => {
     const { book, doc, vault } = workspace()
     await book.open(doc.id)

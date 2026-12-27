@@ -315,7 +315,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       after: after === last ? undefined : after,
     },
     controller,
-    after,
+    after: after ?? '',
     joined: prompt?.joined,
     open: prompt?.open?.id,
   }
