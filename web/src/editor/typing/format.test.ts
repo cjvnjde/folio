@@ -64,6 +64,31 @@ describe('a new line in formatted text', () => {
   ])('ends the format and starts it again in the middle of %s', (before, after) => {
     expect(show(enter(editorState(before)))).toBe(after)
   })
+
+  it.each([
+    ['‸**one two**‸', '\n‸'],
+    ['a **‸one‸ two** b', 'a \n‸**two** b'],
+    ['**one ‸two‸ three**', '**one**\n**‸three**'],
+    ['[one ‸two‸ three](u)', '[one](u)\n[‸three](u)'],
+  ])('takes the place of the selection in %s', (before, after) => {
+    expect(show(enter(editorState(before)))).toBe(after)
+  })
+
+  it.each([
+    ['**on‸e**', 'x\n\ny', '**onx**\n\n**y‸e**'],
+    ['**‸one‸ two**', 'x\n\ny\n\nz', '**x**\n\n**y**\n\n**z‸ two**'],
+    ['[on‸e](u)', 'x\n\ny', '[onx](u)\n\n[y‸e](u)'],
+    ['> **on‸e**', 'x\n\ny', '> **onx**\n>\n> **y‸e**'],
+    ['**on‸e**', 'x\n- y\n- z', '**onx**\n- **y**\n- **z‸e**'],
+    ['**on‸e**', 'x\n', '**onx**\n**‸e**'],
+    // With a syntax of its own, only the first line goes into the format.
+    ['**one‸ two**', 'x\n\ny `z`', '**onex**\n\ny `z`‸ **two**'],
+    // The lines of one paragraph can be in one format.
+    ['**on‸e**', 'x\ny', '**onx\ny‸e**'],
+    ['# **on‸e**', 'x\ny', '# **onx**\n**y‸e**'],
+  ])('in what is pasted into %s gives each line its own marks', (before, text, after) => {
+    expect(show(typeAt(editorState(before), text, 'input.paste'))).toBe(after)
+  })
 })
 
 describe('a space at the start of formatted text', () => {

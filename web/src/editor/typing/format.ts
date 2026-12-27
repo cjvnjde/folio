@@ -478,46 +478,121 @@ export function outside(hidden: DecorationSet, pos: number, forward: boolean) {
   }
 }
 
-// The formats around pos, from the inside out.
-function formatsAround(state: EditorState, hidden: DecorationSet, pos: number) {
+// The formats around pos, from the inside out. With atEnd also those that end there.
+function formatsAround(state: EditorState, hidden: DecorationSet, pos: number, atEnd = false) {
   const found = new Map<number, InlineSpan>()
   for (let node: SyntaxNode | null = treeTo(state, pos).resolveInner(pos); node; node = node.parent) {
     const guard = edge(hidden, node.from, true)?.guard
-    if (guard && guard !== 'prefix' && guard.start < pos && pos < guard.end) found.set(guard.from, guard)
+    if (guard && guard !== 'prefix' && guard.start < pos && (pos < guard.end || (atEnd && pos === guard.end)))
+      found.set(guard.from, guard)
   }
   return [...found.values()]
 }
 
-// Enter at the edge of a format starts the new line outside it. In the middle it
+// What comes before the text of a line that is added: the marks of quotes and its own marker.
+function splitLine(line: string) {
+  const quotes = /^[ \t>]*/.exec(line)![0]
+  const at = quotes.length + (blockMark.exec(line.slice(quotes.length))?.[0].length ?? 0)
+  return { prefix: line.slice(0, at), text: line.slice(at) }
+}
+// Text without a syntax of its own, which can get the marks of a format.
+const isPlain = (text: string) => /[\p{L}\p{N}]/u.test(text) && !/[*_~`=$<|[\]\\]/.test(text)
+
+// A line break at the edge of a format starts the new line outside it. In the middle it
 // ends the format and starts it again: the lines can be blocks of their own, and
-// no format goes on from one block to the next.
-function breakLine(tr: Transaction, hidden: DecorationSet): TransactionSpec | null {
-  const { startState: state } = tr,
-    { doc } = state,
+// no format goes on from one block to the next. Pasted text that follows the break is
+// in the format too, if all of it is plain.
+function lineBreak(state: EditorState, hidden: DecorationSet, insert: string) {
+  const { doc } = state,
     { head } = state.selection.main
-  const end = outside(hidden, head, true)
+  const lines = insert.split('\n').slice(1).map(splitLine)
+  const styled = lines.every(({ text }) => !text.trim() || isPlain(text))
+  const last = lines.pop()!
+  const goesOn = styled && !!last.text.trim()
+  const end = goesOn ? head : outside(hidden, head, true)
   const pos = end === head ? outside(hidden, head, false) : end
-  const around = formatsAround(state, hidden, pos)
+  const around = formatsAround(state, hidden, pos, goesOn)
   if (pos === head && !around.length) return null
   // Marks beside a space would no longer be marks.
   let from = pos,
     to = pos
   while (around.length && /[ \t]/.test(doc.sliceString(from - 1, from))) from--
-  while (/[ \t]/.test(doc.sliceString(to, to + 1))) to++
+  while (!goesOn && /[ \t]/.test(doc.sliceString(to, to + 1))) to++
   const close = around.map((span) => doc.sliceString(span.end, span.to)).join('')
-  const open = around.map((span) => doc.sliceString(span.from, span.start)).reverse()
+  const open = around
+    .map((span) => doc.sliceString(span.from, span.start))
+    .reverse()
+    .join('')
+  const between = lines.map(({ prefix, text }) => {
+    const body = text.trimEnd()
+    return prefix + (styled && body ? open + body + close + text.slice(body.length) : text)
+  })
+  // An empty line starts in the format. Text with a syntax of its own goes before it.
+  const [own, after] = goesOn
+    ? [open + last.text, '']
+    : last.text
+      ? [last.text, doc.sliceString(pos, to) + open]
+      : [open, '']
+  const added = close + ['', ...between, last.prefix + own].join('\n')
+  return { change: { from, to, insert: added + after }, anchor: from + added.length }
+}
+
+// Enter in formatted text. A list can change more than the place of the caret, such as the
+// numbers below it.
+function breakLine(tr: Transaction, hidden: DecorationSet): TransactionSpec | null {
+  const { head } = tr.startState.selection.main
   let anchor = -1
   const changes: ChangeSpec[] = []
   tr.changes.iterChanges((a, b, _c, _d, text) => {
     const insert = text.toString()
-    if (anchor < 0 && a <= head && head <= b && insert.startsWith('\n')) {
-      changes.push({ from, to, insert: close + insert + open.join('') })
-      anchor = from + close.length + insert.length + open.join('').length
-    } else changes.push({ from: a, to: b, insert: text })
+    const broken =
+      anchor < 0 && a <= head && head <= b && insert.startsWith('\n')
+        ? lineBreak(tr.startState, hidden, insert)
+        : null
+    if (broken) anchor = broken.anchor
+    changes.push(broken?.change ?? { from: a, to: b, insert: text })
   })
   if (anchor < 0) return null
   const userEvent = tr.annotation(Transaction.userEvent)
   return { changes, selection: { anchor }, effects: tr.effects, userEvent, scrollIntoView: tr.scrollIntoView }
+}
+
+// Whether pasted lines are all text of the paragraph that they are pasted into, where a
+// format can go over several lines.
+function staysParagraph(state: EditorState, pos: number, lines: string[]) {
+  const block = enclosing(treeTo(state, pos).resolveInner(pos), isTextBlock)
+  return (
+    !/Heading/.test(block?.name ?? '') &&
+    lines.map(splitLine).every(({ prefix, text }) => !prefix.trim() && /^[\p{L}\p{N}(["'„“]/u.test(text))
+  )
+}
+
+// Several lines that are pasted into formatted text, or a line break over a part of it. The
+// first line takes the place of the selection, as if it were pasted alone. Then the line breaks.
+function partLines(tr: Transaction, { from, to, insert }: Span & { insert: string }): TransactionSpec | null {
+  const state = tr.startState
+  const event = tr.annotation(Transaction.userEvent)
+  const [first, ...rest] = insert.split('\n')
+  if (!rest.length || (event === 'input.paste' && staysParagraph(state, from, rest))) return null
+  const changes = { from, to, insert: first }
+  const alone = state.update({
+    changes,
+    selection: { anchor: from + first.length },
+    userEvent: first ? event : 'delete.selection',
+    filter: false,
+  })
+  const spec = input(alone)
+  const start = spec === alone ? alone : state.update(spec, { filter: false })
+  const live = start.state.facet(formatting)
+  const broken = live && lineBreak(start.state, live.hidden, insert.slice(first.length))
+  if (!broken) return null
+  return {
+    changes: start.changes.compose(start.state.changes(broken.change)),
+    selection: { anchor: broken.anchor },
+    effects: tr.effects,
+    userEvent: event,
+    scrollIntoView: tr.scrollIntoView,
+  }
 }
 
 // Where the visible text behind the mark of a list item starts, inside the formats that
@@ -632,6 +707,10 @@ function input(tr: Transaction): TransactionSpec {
   }
   const change = singleChange(tr)
   if (!change) return tr
+  if (event === 'input.paste' || (event === 'input' && !sel.empty)) {
+    const parted = partLines(tr, change)
+    if (parted) return parted
+  }
   let { from, to } = change
   const { insert } = change
   const originalFrom = from,
