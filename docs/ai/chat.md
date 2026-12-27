@@ -32,7 +32,7 @@ Select text and choose **Chat**. A reference such as `@selection:1` appears in y
 
 ![A message with two references, and a preview of the second one](../images/passages.webp)
 
-Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). Drop a file into the chat to add it to your vault. Then you can say “Put this picture below the introduction.”
+Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). The **+** left of the field has the same: **From vault** attaches a note or a file, and **From device** adds one to your vault. You can also drop a file into the chat. Then you can say “Put this picture below the introduction.”
 
 To talk about a PDF, a table or a canvas, [open it over the note](files.md).
 
@@ -125,7 +125,7 @@ A long chat makes answers slower and costs more. Start a new one with `/new` whe
 
 ## Place the chat
 
-**Open chat in right panel** and **Open chat over the note** switch between the two places. Folio remembers your choice. **Minimize chat** makes it a small bubble. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
+**Open chat in right panel** and **Open chat over the note** switch between the two places. Folio remembers your choice. **Expand chat** makes the chat over the note larger, and **Shrink chat** makes it small again. **Minimize chat** makes it a small bubble. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
 
 <kbd>Enter</kbd> sends, and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line.
 

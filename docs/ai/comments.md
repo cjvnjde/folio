@@ -23,7 +23,7 @@ With AI on, the assistant answers each comment. Ask something, or tell it what t
 - **Delete:** choose **Delete thread** in the menu with the three dots. The comment and its replies are gone for good.
 - **Share with the chat:** copy the link of a comment and paste it into the [chat](chat.md).
 
-If the text of a comment changes, the highlight moves along. If the text is gone, the comment stays in the list.
+If the text of a comment changes, the highlight moves along. If the text is gone, the comment stays in the list. To put it on another text, open it, choose **Reattach to a passage**, select the text and choose **Reattach here**.
 
 > [!NOTE]
 > Comments are not in the Markdown file. They are stored next to your notes, so they are part of a [Git copy](../maintain/git.md).

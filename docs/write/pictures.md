@@ -19,7 +19,7 @@ A file can have up to 64 MiB. The [server setting](../reference/settings.md#file
 ## Look closer, resize, move
 
 - **Zoom:** double-click a picture.
-- **Resize:** drag the mark at its bottom right corner, or the line that shows near a side. Double-click either to go back. On a phone, tap the picture first.
+- **Resize:** drag the mark at its bottom right corner, or the line that shows near a side. Double-click either to go back. On a phone, tap the picture first. The right-click menu has **Full width** and **Reset size**.
 - **Move:** drag the picture to another place in the text, also into a callout, a list or a collapsible block. [Other blocks](formatting.md#move-blocks) move once you select them.
 - **More:** right-click it to copy, comment, draw or delete.
 
