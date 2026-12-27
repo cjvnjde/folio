@@ -361,7 +361,7 @@ it('puts new files into the folder that is there, whatever form its accents have
   // The same file once more, and another one with its name.
   expect((await upload(file(one + '.png'), one)).id).toBe(first.id)
   expect((await upload(new File(['others'], one + '.png'), one)).path).toBe(`${two}/${one} (2).png`)
-  await expect(create(one, 'folder')).rejects.toThrow('already exists')
+  await expect(create(one, 'folder')).rejects.toThrow('already taken')
   expect(client.snapshot().entries.filter(({ kind }) => kind === 'folder')).toHaveLength(1)
 })
 

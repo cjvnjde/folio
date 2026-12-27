@@ -7,6 +7,7 @@ import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
 import { shortcutLetter } from '../ui/shortcuts'
 import { label, pageTitle, splitTitle } from '../vault/titles'
+import { nameProblems } from '../vault/validation'
 import { errorMessage } from '../lib/errors'
 
 const cleaned = (value: string) => value.trim().replace(/\.md$/i, '').trim()
@@ -68,7 +69,7 @@ export default function PageTitle({
       if (finish && !saving.current) setDraft(null)
       return path === entry.path
     }
-    if (name.includes('/')) return reject('A title cannot contain a slash.')
+    if (name.includes('/')) return reject(nameProblems.slash)
     saving.current = path
     asked.current = name
     try {

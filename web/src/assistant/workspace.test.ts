@@ -94,14 +94,14 @@ it('changes the icon of a note where the changes before left it', async () => {
 
 it('changes nothing when a later operation cannot work', async () => {
   const taken = setup('A.md', 'B.md')
-  await expect(taken.run(move('A.md', 'C.md'), move('B.md', 'C.md'))).rejects.toThrow('already exists')
+  await expect(taken.run(move('A.md', 'C.md'), move('B.md', 'C.md'))).rejects.toThrow('already taken')
   expect(taken.vault.move).not.toHaveBeenCalled()
 
   // The first operation creates the folder the second one asks for.
   const parent = setup()
   await expect(
     parent.run({ kind: 'create_note', path: 'New/A.md', text: '' }, { kind: 'create_folder', path: 'New' }),
-  ).rejects.toThrow('already exists')
+  ).rejects.toThrow('already taken')
   expect(parent.vault.create).not.toHaveBeenCalled()
 })
 
@@ -117,7 +117,7 @@ it('changes canvases, also one that changed since the assistant saw it', async (
   expect(changeCanvas).toHaveBeenCalledWith(vault, entry.id, canvas)
   expect(createCanvas).toHaveBeenCalledWith(vault, 'assets/New.excalidraw', canvas, undefined)
   await expect(test.run({ kind: 'create_canvas', path: 'Plan.excalidraw', canvas })).rejects.toThrow(
-    'already exists',
+    'already taken',
   )
   await expect(
     test.run({ kind: 'edit_canvas', path: 'Gone.excalidraw', entry: file('Gone.excalidraw'), canvas }),
@@ -204,7 +204,7 @@ it('leaves files alone that changed, went away or came back meanwhile', async ()
   const taken = setup('A.md')
   const old = file('A.md', { id: 'old', deleted: true })
   taken.vault.entries.push(old)
-  await expect(taken.run({ kind: 'restore', path: 'A.md', entry: old })).rejects.toThrow('already exists')
+  await expect(taken.run({ kind: 'restore', path: 'A.md', entry: old })).rejects.toThrow('already taken')
 
   // A move only needs the file to be where it was.
   const before = file('A.md', { hash: 'before' })

@@ -37,7 +37,7 @@ it('refuses a name that looks the same as another', () => {
     [two, one],
   ]) {
     const entries = [entry('Trips'), entry(there, 'note')]
-    expect(() => validatePath(entries, path, 'note')).toThrow('already exists')
+    expect(() => validatePath(entries, path, 'note')).toThrow('already taken')
     // Its own name can change its form.
     expect(() => validatePath(entries, path, 'note', there)).not.toThrow()
     expect(() => validatePath([{ ...entry(there, 'note'), deleted: true }], path, 'note')).not.toThrow()

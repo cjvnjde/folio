@@ -92,7 +92,7 @@ it('says so when the title of a page that is gone could not be saved', async () 
   unmount()
   await vi.runAllTimersAsync()
   expect(move).not.toHaveBeenCalled()
-  expect(onError.mock.calls).toEqual([['A title cannot contain a slash.']])
+  expect(onError.mock.calls).toEqual([['Enter a name without slashes.']])
 })
 
 const escape = (host: HTMLElement) =>

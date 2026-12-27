@@ -5,6 +5,7 @@ import { iconFolder, basename, dirname, join } from '../vault/paths'
 import { byName, oneForm } from '../lib/text'
 import type { Entry } from '../api'
 import { deletionTime, newestFirst } from '../vault/dates'
+import { nameProblems } from '../vault/validation'
 
 /** How an entry looks in a list. A project folder has the icon of its project note. */
 export function presentation(entry: Entry, expanded = false, project?: Entry) {
@@ -110,20 +111,18 @@ export function invalidParent(entry: Entry, folder: string) {
   return entry.kind === 'folder' && (folder === entry.path || folder.startsWith(entry.path + '/'))
 }
 
-const taken = 'This name is already taken. Choose a different name.'
-
 export function pathError(tree: Tree, folder: string, name: string, entry?: Entry) {
   if (!name || name === '.' || name === '..' || name.toLowerCase() === '.md' || /[\\/]/.test(name)) {
-    return 'Enter a name without slashes.'
+    return nameProblems.slash
   }
   if (folder && tree.paths.get(folder)?.kind !== 'folder') return 'The destination folder no longer exists.'
-  if (entry && invalidParent(entry, folder)) return 'Cannot move a folder into itself.'
+  if (entry && invalidParent(entry, folder)) return nameProblems.inside
   const form = oneForm(name)
   const other =
     tree.paths.get(join(folder, name)) ??
     // On some servers, a name in another form of its accents would be a second file.
     tree.children.get(folder)?.find(({ id, path }) => id !== entry?.id && oneForm(basename(path)) === form)
-  if (other && other.id !== entry?.id) return taken
+  if (other && other.id !== entry?.id) return nameProblems.taken
 }
 
 /** Why these entries can't move to a folder together. Those that are in it already stay. */
@@ -134,7 +133,7 @@ export function moveError(tree: Tree, folder: string, entries: Entry[]) {
     const name = basename(entry.path)
     const error = pathError(tree, folder, name, entry)
     if (error) return error
-    if (names.has(oneForm(name))) return taken
+    if (names.has(oneForm(name))) return nameProblems.taken
     names.add(oneForm(name))
   }
 }

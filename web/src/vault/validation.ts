@@ -10,6 +10,13 @@ import { basename } from './paths'
 /** The size of the largest note, and of the largest text file that Folio reads. */
 export const largestText = 4 * 1024 ** 2
 
+/** What a field says about a name. Some of them look at it before `validatePath` does. */
+export const nameProblems = {
+  slash: 'Enter a name without slashes.',
+  taken: 'This name is already taken. Choose a different name.',
+  inside: 'Cannot move a folder into itself.',
+}
+
 export const bytes = (text: string) => new Blob([text]).size
 
 export function validateText(text: string) {
@@ -44,10 +51,9 @@ export function validatePath(entries: Entry[], path: string, kind: Entry['kind']
   const form = oneForm(path)
   for (const entry of entries) {
     if (entry.deleted) continue
-    if (entry.id !== id && oneForm(entry.path) === form)
-      throw new Error('A file or folder with this name already exists.')
+    if (entry.id !== id && oneForm(entry.path) === form) throw new Error(nameProblems.taken)
     if (!path.startsWith(entry.path + '/')) continue
-    if (entry.id === id) throw new Error('A folder cannot be moved inside itself.')
+    if (entry.id === id) throw new Error(nameProblems.inside)
     if (entry.kind !== 'folder') throw new Error(`${entry.path} is not a folder.`)
   }
 }
