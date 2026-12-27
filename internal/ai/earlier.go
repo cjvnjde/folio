@@ -221,25 +221,44 @@ func (s *Service) offered(ctx context.Context, model string) (AvailableModel, bo
 	s.mu.Lock()
 	m, known := s.catalog[model]
 	old := time.Since(s.listed) > marketAge && time.Since(s.asked) > time.Hour
-	s.mu.Unlock()
-	if known || !old {
+	if known || !old || s.closed {
+		s.mu.Unlock()
 		return m, known
 	}
-	// The answer also comes without it, and a long one does not wait for it in each step.
-	catalog, err := s.provider.listModels(ctx)
-	if ctx.Err() == nil {
-		s.mu.Lock()
-		s.asked = time.Now()
-		s.mu.Unlock()
+	listed := s.list()
+	s.mu.Unlock()
+	select {
+	case <-listed:
+	case <-ctx.Done():
 	}
-	if err != nil {
-		return AvailableModel{}, false
-	}
-	s.keepCatalog(catalog)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m, known = s.catalog[model]
 	return m, known
+}
+
+// list asks the provider for its models, once for all who wait for that. They can be
+// gone before the list is there, like an owner who writes on after a pause, but the next
+// one needs it too. It is called with mu held.
+func (s *Service) list() <-chan struct{} {
+	if s.listing != nil {
+		return s.listing
+	}
+	done := make(chan struct{})
+	s.listing = done
+	s.aside("models", func(ctx context.Context) {
+		defer func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			// The answer also comes without it, and a long one does not wait for it in each step.
+			s.asked, s.listing = time.Now(), nil
+			close(done)
+		}()
+		if catalog, err := s.provider.listModels(ctx); err == nil {
+			s.keepCatalog(catalog)
+		}
+	})
+	return done
 }
 
 func (s *Service) keepCatalog(list []AvailableModel) {

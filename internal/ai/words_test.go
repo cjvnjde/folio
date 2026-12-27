@@ -1,11 +1,13 @@
 package ai
 
 import (
+	"context"
 	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -159,5 +161,28 @@ func TestWordsWithTheLeastThinking(t *testing.T) {
 		if got := s.leastEffort(t.Context(), model); got != want {
 			t.Errorf("%s: got %q, want %q", model, got, want)
 		}
+	}
+}
+
+// The owner writes on before the list of models is there. It is for the next pause.
+func TestWordsAskForTheListOnce(t *testing.T) {
+	var lists atomic.Int32
+	come := make(chan struct{})
+	s, _, _ := modelFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		lists.Add(1)
+		select {
+		case <-come:
+		case <-r.Context().Done():
+		}
+		io.WriteString(w, `{"data":[{"id":"fast","thinking_levels":["low","minimal"]}]}`)
+	})
+	for range 3 {
+		ctx, stop := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		s.leastEffort(ctx, "fast")
+		stop()
+	}
+	close(come)
+	if got := s.leastEffort(t.Context(), "fast"); got != "minimal" || lists.Load() != 1 {
+		t.Errorf("got %q after %d requests", got, lists.Load())
 	}
 }

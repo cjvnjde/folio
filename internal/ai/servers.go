@@ -119,21 +119,11 @@ func (s *Service) greet() {
 		return
 	}
 	s.greeted = time.Now()
-	ctx, stop := context.WithCancel(context.Background())
-	s.workers.Go(func() {
-		defer survive("MCP servers", func() {})
-		defer stop()
+	s.aside("MCP servers", func(ctx context.Context) {
 		session := mcpclient.Open(ctx, strangers)
 		defer session.Close()
 		s.meet(session)
 	})
-	go func() {
-		select {
-		case <-s.closing:
-			stop()
-		case <-ctx.Done():
-		}
-	}()
 }
 
 // connect opens the servers that the message mentions, and tells the model about

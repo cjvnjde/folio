@@ -64,6 +64,7 @@ type Service struct {
 	catalog map[string]AvailableModel  // the models of the provider, by ID
 	listed  time.Time                  // when it told them
 	asked   time.Time                  // when an answer last asked for them
+	listing chan struct{}              // closes when they are there, while Folio asks for them
 	abouts  map[string]mcpclient.About // what the MCP servers said about themselves
 	greeted time.Time                  // when they were last asked for that
 	runs    map[string]*run
@@ -169,6 +170,24 @@ func (s *Service) Close() {
 	}
 	s.mu.Unlock()
 	s.workers.Wait()
+}
+
+// aside does something that no request has to wait for, until the service closes. It is
+// called with mu held, before that.
+func (s *Service) aside(what string, do func(context.Context)) {
+	ctx, stop := context.WithCancel(context.Background())
+	s.workers.Go(func() {
+		defer survive(what, func() {})
+		defer stop()
+		do(ctx)
+	})
+	go func() {
+		select {
+		case <-s.closing:
+			stop()
+		case <-ctx.Done():
+		}
+	}()
 }
 
 // capacity is called with mu held, before admitting new work to the provider.
