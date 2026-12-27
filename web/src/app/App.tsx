@@ -324,9 +324,18 @@ export default function App({
           />
         </ErrorBoundary>
       )
-    if (vault.loading) return <div className="loading">Opening vault…</div>
+    if (vault.loading)
+      return (
+        <div className="loading" role="status">
+          Opening vault…
+        </div>
+      )
     if (active && item?.kind === 'note' && !item.deleted && !failed)
-      return <div className="loading">Opening file…</div>
+      return (
+        <div className="loading" role="status">
+          Opening file…
+        </div>
+      )
     return (
       <EmptyPage
         vaultName={session.vaultName}

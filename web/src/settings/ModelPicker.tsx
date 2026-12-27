@@ -121,7 +121,7 @@ export function ModelPicker({
               )}
             </Combobox.List>
             {!found.length && open && (
-              <div className="muted model-none">
+              <div className="muted model-none" role="status">
                 {fitting.length
                   ? 'No matching models'
                   : loading

@@ -177,7 +177,7 @@ function TaskStrip({
   const { running } = task
   return (
     <section className="task-strip" aria-label="Schedule">
-      {running ? <LoaderCircle size={17} className="task-running" /> : <Clock size={17} />}
+      {running ? <LoaderCircle size={17} className="spinner" /> : <Clock size={17} />}
       <div className="task-about">
         <p>
           <strong>

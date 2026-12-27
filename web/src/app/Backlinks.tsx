@@ -53,7 +53,7 @@ function IncomingLinks({
       })
     return () => controller.abort()
   }, [id, entries, links])
-  if (!found) return <p>Loading backlinks…</p>
+  if (!found) return <p role="status">Loading backlinks…</p>
   if (typeof found === 'string') return <p role="alert">{found}</p>
   const { hits, partial } = found
   return (

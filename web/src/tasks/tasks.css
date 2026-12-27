@@ -242,16 +242,3 @@
   font-size: 13px;
   color: var(--muted);
 }
-.task-running {
-  animation: task-running 1.4s linear infinite;
-}
-@keyframes task-running {
-  to {
-    rotate: 1turn;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .task-running {
-    animation: none;
-  }
-}

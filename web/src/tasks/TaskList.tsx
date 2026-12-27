@@ -47,7 +47,7 @@ function Row({
   const look = task.on ? !!task.paused : !task.known || !!task.problem
   return (
     <div className="task-row">
-      {task.running ? <LoaderCircle size={17} className="task-running" /> : <Clock size={17} />}
+      {task.running ? <LoaderCircle size={17} className="spinner" /> : <Clock size={17} />}
       <div className="task-about">
         <p>
           <button className="task-name" onClick={() => open(task.id)}>

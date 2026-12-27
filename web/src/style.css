@@ -469,6 +469,17 @@ dialog::backdrop {
 .is-late {
   animation: folio-fade var(--quick) 300ms both;
 }
+/* The circle at something that is under way. */
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: folio-spin 1s linear infinite;
+  }
+}
+@keyframes folio-spin {
+  to {
+    rotate: 1turn;
+  }
+}
 .signin-form {
   display: flex;
   flex-direction: column;

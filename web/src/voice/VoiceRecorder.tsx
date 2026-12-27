@@ -43,7 +43,7 @@ export function VoiceRecorder({ voice }: { voice: VoiceNotes }) {
         </button>
       ) : (
         <span className="voice-message" role={error ? 'alert' : 'status'}>
-          {phase === 'saving' && <LoaderCircle size={14} className="voice-working" />}
+          {phase === 'saving' && <LoaderCircle size={14} className="spinner" />}
           {error ||
             (phase === 'starting'
               ? 'Waiting for the microphone…'

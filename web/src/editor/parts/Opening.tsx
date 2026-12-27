@@ -5,7 +5,9 @@ import { render, unmount } from './reactWidget'
 
 /** In place of a file: what is wrong with it, or that it is on its way, once that takes a while. */
 export const Opening = ({ problem }: { problem?: string }) => (
-  <div className={problem ? 'loading' : 'loading is-late'}>{problem || 'Opening…'}</div>
+  <div className={problem ? 'loading' : 'loading is-late'} role="status">
+    {problem || 'Opening…'}
+  </div>
 )
 
 /** Covers the note at once, and says that the file is opening until something else is drawn there. */

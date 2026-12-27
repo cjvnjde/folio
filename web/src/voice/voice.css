@@ -54,19 +54,6 @@
 .voice-round:disabled {
   opacity: 1;
 }
-.voice-working {
-  animation: voice-turn 0.9s linear infinite;
-}
-@keyframes voice-turn {
-  to {
-    rotate: 1turn;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .voice-working {
-    animation: none;
-  }
-}
 /* The field for a comment is smaller. */
 .ai-compact :is(.voice-mic, .voice-round) {
   width: var(--button-m);

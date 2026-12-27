@@ -323,11 +323,7 @@ export function EmojiPicker({
             title={`Ask AI for emoji that fit “${query.trim()}” (${keys('Mod-Enter')})`}
             onClick={() => void askAI()}
           >
-            {ai && 'busy' in ai ? (
-              <LoaderCircle size={15} className="animate-spin" />
-            ) : (
-              <Sparkles size={15} />
-            )}
+            {ai && 'busy' in ai ? <LoaderCircle size={15} className="spinner" /> : <Sparkles size={15} />}
             <span>
               {ai && 'busy' in ai
                 ? 'Asking AI…'
@@ -346,7 +342,7 @@ export function EmojiPicker({
             title={`Have AI paint an icon of “${busy ? painting.description : description}”`}
             onClick={() => void paintIcon()}
           >
-            {busy ? <LoaderCircle size={15} className="animate-spin" /> : <WandSparkles size={15} />}
+            {busy ? <LoaderCircle size={15} className="spinner" /> : <WandSparkles size={15} />}
             <span>
               {busy
                 ? `Painting “${painting.description}”…`

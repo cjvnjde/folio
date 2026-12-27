@@ -297,7 +297,7 @@ export function Finder({
         {(searching || loading) && (
           // Each letter starts its delay again, so only an answer that is slow shows it.
           <span className="fn-slow" key={text}>
-            <LoaderCircle size={15} className="animate-spin" />
+            <LoaderCircle size={15} className="spinner" />
           </span>
         )}
       </div>

@@ -80,7 +80,7 @@ export function Dictating({
             onClick={() => dictation.stop(field)}
           >
             {working ? (
-              <LoaderCircle size={16} className="voice-working" />
+              <LoaderCircle size={16} className="spinner" />
             ) : (
               <Square fill="currentColor" size={12} />
             )}
