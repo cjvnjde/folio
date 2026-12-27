@@ -17,7 +17,7 @@
 ## Examples in the brief versus the wire format
 
 - Use a numeric `baseRevision` (for example `104`), not the example string `"r104"`. A server change `cursor` is not that revision. Read the [delivery rules](api.md#pulling-without-skipping-changes) before writing a client.
-- The assistant has two contracts. The **provider** returns `regionId`, `expected` and `replacement` in its answer. The **browser** receives validated absolute UTF-16 ranges in the final event. Neither response is a server-side file write. See the [worked protocol](ai-protocol.md#folio-http-protocol).
+- The assistant has two contracts. The **model** calls [tools](tools.md): `patch_note` takes `expectedText`, `replacement` and, for a text that is there more than once, `from`. There is no `regionId`. The **browser** receives validated absolute UTF-16 ranges in the final event. Neither is a write to a file: the browser makes the changes, or the server when no browser [takes them](ai-protocol.md#how-a-change-is-made).
 - Use the checked-in [Compose service](../compose.yaml) rather than copying the shorter sketch. It includes shutdown grace and integration settings. The [loopback override](../compose.local.yaml) is local only.
 
 ## Acceptance checks worth repeating
