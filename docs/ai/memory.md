@@ -46,9 +46,9 @@ Open **Settings → AI → Memory**.
 
 | You want to… | Do this |
 | --- | --- |
-| Change one | Click it. It saves when you click elsewhere or press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>. <kbd>Esc</kbd> leaves it as it was |
+| Change one | Click it. <kbd>Enter</kbd> or a click elsewhere saves it, <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line. <kbd>Esc</kbd> leaves it as it was |
 | Forget one | Click the bin beside it. **Undo** brings it back |
-| Add one yourself | Write into **Add something to remember**. The field for **Details** appears below |
+| Add one yourself | Write into **Add something to remember** and press <kbd>Enter</kbd>. The field for **Details** appears below, and <kbd>Shift</kbd> <kbd>Enter</kbd> goes there |
 | Stop it from learning | Turn off **Remember things from chats** |
 
 With the switch off, nothing new is saved. The assistant still uses the lines in the list. Delete them if it should not.

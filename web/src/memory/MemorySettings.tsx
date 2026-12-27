@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Memory, Personal, PersonalChange } from '../api'
 import { telling } from '../lib/errors'
@@ -21,6 +21,9 @@ export function MemorySettings({
   const [editing, setEditing] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  const latest = useRef(fresh)
+  latest.current = fresh
 
   function run(task: () => Promise<void>) {
     setError('')
@@ -41,8 +44,13 @@ export function MemorySettings({
     if (!text.trim() || busy) return
     setBusy(true)
     await save(crypto.randomUUID(), { text: text.trim(), details }).then(
-      // The next one can be in the field already.
-      () => setFresh((now) => (now === fresh ? { text: '' } : now)),
+      () => {
+        // The next one can be in the field already.
+        if (latest.current !== fresh) return
+        // The details and the button go. The next one starts in the first line.
+        if (form.current?.contains(document.activeElement)) form.current.querySelector('input')!.focus()
+        setFresh({ text: '' })
+      },
       () => {},
     )
     setBusy(false)
@@ -70,6 +78,7 @@ export function MemorySettings({
           : 'The assistant saves nothing new. It still uses what is listed here.'}
       </small>
       <form
+        ref={form}
         className="memory-add"
         onSubmit={(event) => {
           event.preventDefault()
@@ -80,12 +89,13 @@ export function MemorySettings({
           <MemoryInputs
             value={fresh}
             change={setFresh}
+            save={() => void add()}
             label="Add something to remember"
             brief={!fresh.text.trim() && !fresh.details}
           />
         </div>
         {fresh.text.trim() && (
-          <button className="primary" disabled={busy}>
+          <button className="primary" title="Add (Enter)" disabled={busy}>
             Add
           </button>
         )}

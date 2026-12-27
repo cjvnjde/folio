@@ -288,14 +288,44 @@ it('keeps a longer text with a line of memory', async () => {
   const press = (key: string, more: KeyboardEventInit = {}) =>
     act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...more })))
   await type(field, 'Only tasks.')
-  await press('Enter')
+  await press('Enter', { shiftKey: true })
   expect(putMemory).toHaveBeenCalledOnce()
   // Going to the other part of the field doesn't leave it.
   await act(async () => $('.memory-list .memory-field input').focus())
   expect(putMemory).toHaveBeenCalledOnce()
-  await press('Enter', { metaKey: true })
+  await press('Enter')
   expect(putMemory).toHaveBeenLastCalledWith(expect.any(String), { ...line, details: 'Only tasks.' })
 
   await click('Forget “How I write minutes”')
   expect(lines()).toEqual(['Likes tea', 'Has a dog'])
+})
+
+it('saves a memory with Enter, and starts a new line with Shift and Enter', async () => {
+  await open()
+  await click('AI')
+  await act(async () => $('.settings-more').click())
+  const press = async (key: string, more: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })
+    await act(async () => document.activeElement!.dispatchEvent(event))
+    return event
+  }
+  const first = $<HTMLInputElement>('.memory-add input')
+  first.focus()
+  await type(first, 'How I write minutes')
+  // The next line is the one with the details.
+  await press('Enter', { shiftKey: true })
+  const details = $<HTMLTextAreaElement>('.memory-add textarea')
+  expect(document.activeElement).toBe(details)
+  expect(putMemory).not.toHaveBeenCalled()
+  await type(details, 'Decisions first.')
+  expect((await press('Enter', { shiftKey: true })).defaultPrevented).toBe(false)
+  expect(putMemory).not.toHaveBeenCalled()
+  await press('Enter')
+  expect(putMemory).toHaveBeenLastCalledWith(expect.any(String), {
+    text: 'How I write minutes',
+    details: 'Decisions first.',
+  })
+  expect(first.value).toBe('')
+  // The next one can be written right away.
+  expect(document.activeElement).toBe(first)
 })

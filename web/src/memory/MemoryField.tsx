@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
+import { useTouch } from '../ui/typing'
 
 /** The most characters of a line and of its details. The server refuses more. */
 const limits = { text: 300, details: 4000 }
@@ -10,21 +11,41 @@ export interface MemoryLine {
   details?: string
 }
 
-/** A line of memory and its details, as one field. */
+/**
+ * A line of memory and its details, as one field. Enter saves, like in a chat, and with Shift it
+ * starts a new line. After the first line that is where the details are.
+ */
 export function MemoryInputs({
   value: { text, details = '' },
   change,
+  save,
   label,
   autoFocus,
   brief,
 }: {
   value: MemoryLine
   change: (value: MemoryLine) => void
+  save: () => void
   label: string
   autoFocus?: boolean
   /** Leaves the details out, as long as there is no line. */
   brief?: boolean
 }) {
+  const more = useRef<HTMLTextAreaElement>(null)
+  // A touch keyboard has no Shift+Enter. Its Enter starts a line in the details.
+  const touch = useTouch()
+  function enter(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+    const first = event.currentTarget instanceof HTMLInputElement
+    if (event.shiftKey) {
+      if (!first) return
+      event.preventDefault()
+      more.current?.focus()
+    } else if (first || !touch || event.metaKey || event.ctrlKey) {
+      event.preventDefault()
+      save()
+    }
+  }
   return (
     <>
       <input
@@ -35,9 +56,11 @@ export function MemoryInputs({
         maxLength={limits.text}
         value={text}
         onChange={(event) => change({ text: event.target.value, details })}
+        onKeyDown={enter}
       />
       {!brief && (
         <textarea
+          ref={more}
           dir="auto"
           rows={2}
           aria-label="Details"
@@ -45,6 +68,7 @@ export function MemoryInputs({
           maxLength={limits.details}
           value={details}
           onChange={(event) => change({ text, details: event.target.value })}
+          onKeyDown={enter}
         />
       )}
     </>
@@ -88,17 +112,19 @@ export function MemoryField({
         if (!inside) void done()
       }}
       onKeyDown={(event) => {
-        const { key, nativeEvent, target } = event
-        const saves =
-          key === 'Enter' && (target instanceof HTMLInputElement || event.metaKey || event.ctrlKey)
-        if (nativeEvent.isComposing || (!saves && key !== 'Escape')) return
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
         event.preventDefault()
         event.stopPropagation()
-        if (saves) void done()
-        else close()
+        close()
       }}
     >
-      <MemoryInputs value={value} change={setValue} label="Change what is remembered" autoFocus />
+      <MemoryInputs
+        value={value}
+        change={setValue}
+        save={() => void done()}
+        label="Change what is remembered"
+        autoFocus
+      />
     </div>
   )
 }
