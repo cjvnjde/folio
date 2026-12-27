@@ -180,6 +180,9 @@ func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	defer s.workers.Done()
 	defer r.cancel(nil)
+	if job.DocumentID != "" {
+		s.workers.Go(func() { s.stopWithout(ctx, r, job.DocumentID) })
+	}
 	answered := make(chan bool, 1)
 	if s.untitled(job) {
 		s.workers.Add(1)
@@ -235,6 +238,24 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	}
 	if context.Cause(ctx) != errStopped {
 		s.tell(context.Background(), r, number, s.answerNotice(job, final))
+	}
+}
+
+// stopWithout stops a run when its note is deleted for good. Nobody could see it any more,
+// answer its questions or stop it.
+func (s *Service) stopWithout(ctx context.Context, r *run, note string) {
+	changes, end := s.changed()
+	defer end()
+	for {
+		if _, ok := s.docs.Lookup(note); !ok {
+			r.cancel(errStopped)
+			return
+		}
+		select {
+		case <-changes:
+		case <-ctx.Done():
+			return
+		}
 	}
 }
 

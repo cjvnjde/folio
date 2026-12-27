@@ -169,6 +169,26 @@ func TestAStoppedRunLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestARunStopsWithoutItsNote(t *testing.T) {
+	s, store, mux := fixture(t, script(colorQuestion))
+	call(t, mux, "POST", "/api/ai/runs", snapshot("open", "one two"), 200)
+	asked(t, s, "open")
+	if err := trash(store, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if list := runs(t, mux); len(list) != 1 {
+		t.Error("a note in the trash can come back")
+	}
+	if err := store.ClearTrash(); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "it goes on", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.active) == 0
+	})
+}
+
 // A run that failed keeps its request, which has the whole note, and its steps. None of
 // that outlives the note, or the week that the owner has to let it go on.
 func TestWhatAFailedRunKeepsGoesAway(t *testing.T) {

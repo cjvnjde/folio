@@ -21,6 +21,7 @@ const maxActive = 16
 
 type Service struct {
 	docs     tools.Files
+	changed  func() (<-chan struct{}, func()) // vault.Store.Subscribe
 	web      *tools.WebAccess
 	pdfs     *pdf.Reader
 	db       *sql.DB
@@ -99,7 +100,7 @@ type Settings struct {
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
-		docs: store, web: webOf(cfg, p), pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
+		docs: store, changed: store.Subscribe, web: webOf(cfg, p), pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
 		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
