@@ -95,16 +95,39 @@ it('says so when the title of a page that is gone could not be saved', async () 
   expect(onError.mock.calls).toEqual([['A title cannot contain a slash.']])
 })
 
-it('forgets the draft after Escape', async () => {
-  const { host, unmount } = render(page(note('a', 'Old.md')))
-  type(field(host), 'New')
+const escape = (host: HTMLElement) =>
   act(
-    () =>
+    async () =>
       void field(host).dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
       ),
   )
+
+it('forgets the draft after Escape', async () => {
+  const { host, unmount } = render(page(note('a', 'Old.md')))
+  type(field(host), 'New')
+  await escape(host)
   expect(field(host).value).toBe('Old')
   unmount()
   expect(move).not.toHaveBeenCalled()
+})
+
+it('goes back to the title from before with Escape, also after a pause', async () => {
+  const { host, rerender, unmount } = render(page(note('a', 'Old.md')))
+  act(() => field(host).focus())
+  type(field(host), 'New')
+  await act(() => vi.advanceTimersByTimeAsync(750))
+  rerender(page(note('a', 'New.md')))
+  await escape(host)
+  rerender(page(note('a', 'Old.md')))
+  // The same while the new name is still on its way.
+  let arrived = () => {}
+  move.mockReturnValueOnce(new Promise<void>((resolve) => (arrived = resolve)))
+  type(field(host), 'Newer')
+  await act(() => vi.advanceTimersByTimeAsync(750))
+  await escape(host)
+  expect(field(host).value).toBe('Old')
+  await act(async () => arrived())
+  unmount()
+  expect(move.mock.calls.map(([, path]) => path)).toEqual(['New.md', 'Old.md', 'Newer.md', 'Old.md'])
 })

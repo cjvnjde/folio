@@ -50,6 +50,8 @@ export default function PageTitle({
   // The name that was asked for last, and the title before the current one.
   const asked = useRef('')
   const before = useRef(title)
+  // Escape goes back to the title from before the typing, also when a pause has saved another one.
+  const start = useRef(title)
   const cancel = useRef(false)
   const left = useRef(false)
   const untitled = useRef(!pageTitle(title))
@@ -62,7 +64,7 @@ export default function PageTitle({
       else if (finish) onError(message)
       return false
     }
-    if (path === entry.path || path === saving.current) {
+    if (path === (saving.current || entry.path)) {
       if (finish && !saving.current) setDraft(null)
       return path === entry.path
     }
@@ -84,8 +86,9 @@ export default function PageTitle({
   useLayoutEffect(() => {
     const old = before.current
     before.current = title
-    if (title !== old && title !== asked.current)
-      setDraft((draft) => (draft !== null && cleaned(draft) === old ? null : draft))
+    if (title === old || title === asked.current) return
+    start.current = title
+    setDraft((draft) => (draft !== null && cleaned(draft) === old ? null : draft))
   }, [title])
   const saveDraft = useEffectEvent((finish: boolean) => {
     if (draft !== null) void save(draft, icon, finish)
@@ -166,6 +169,7 @@ export default function PageTitle({
           setFailure(undefined)
           setDraft(e.target.value)
         }}
+        onFocus={() => (start.current = title)}
         onBlur={() => {
           if (cancel.current) cancel.current = false
           else if (draft !== null) {
@@ -181,7 +185,8 @@ export default function PageTitle({
           if (e.nativeEvent.isComposing) return
           if (e.key === 'Escape') {
             cancel.current = true
-            setDraft(null)
+            setDraft(start.current)
+            void save(start.current, icon, true)
           } else if (e.key !== 'Enter' && !(shortcutLetter(e) === 's' && (e.ctrlKey || e.metaKey))) return
           e.preventDefault()
           // Enter at the end of the title starts a new first line, like a
