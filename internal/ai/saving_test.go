@@ -252,13 +252,18 @@ func TestLinksOfANoteThatMoved(t *testing.T) {
 	}
 }
 
-// brokenVault can't write.
+// brokenVault can't write when apply fails.
 type brokenVault struct {
 	keeper
 	apply func() error
 }
 
-func (b brokenVault) Apply(vault.Operation) (vault.Receipt, error) { return vault.Receipt{}, b.apply() }
+func (b brokenVault) Apply(op vault.Operation) (vault.Receipt, error) {
+	if err := b.apply(); err != nil {
+		return vault.Receipt{}, err
+	}
+	return b.keeper.Apply(op)
+}
 
 func TestChangesWaitUntilTheyCanBeWritten(t *testing.T) {
 	s, store, mux := fixture(t, script(`patch_note {"id":"Other.md","edits":[{"expectedText":"not","replacement":"never"}]}`))
@@ -272,6 +277,46 @@ func TestChangesWaitUntilTheyCanBeWritten(t *testing.T) {
 	restarted(t, s, store)
 	if got := read(t, store, "Other.md").Text; got != "never attached" || outcomes(t, s, "full") != OutcomeApplied {
 		t.Errorf("%s: %q", outcomes(t, s, "full"), got)
+	}
+}
+
+func TestNobodyMakesChangesThatTheServerHasBegunToSave(t *testing.T) {
+	for name, one := range map[string]struct {
+		end     func(t *testing.T, s *Service, store *vault.Store, mux http.Handler) *Service
+		outcome Outcome
+		second  string
+	}{
+		"goes on after a restart": {func(t *testing.T, s *Service, store *vault.Store, _ http.Handler) *Service {
+			next, _ := restarted(t, s, store)
+			return next
+		}, OutcomeApplied, "b"},
+		"stopped": {func(t *testing.T, s *Service, _ *vault.Store, mux http.Handler) *Service {
+			call(t, mux, "DELETE", "/api/ai/runs/half", nil, 204)
+			return s
+		}, OutcomePartial, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, store, mux := fixture(t, script(`create_note {"path":"A.md","text":"a"}`, `create_note {"path":"B.md","text":"b"}`))
+			full := false
+			s.vault = brokenVault{s.vault, func() error {
+				if full {
+					return errors.New("no space left on device")
+				}
+				full = true
+				return nil
+			}}
+			runEvents(t, mux, snapshot("half", "one two"))
+			call(t, mux, "POST", "/api/ai/runs/half/changes", ChangesClaim{}, 200)
+			var late ChangesSaved
+			decode(t, call(t, mux, "POST", "/api/ai/runs/half/changes", ChangesClaim{By: "phone"}, 200), &late)
+			if late.Taken || late.Outcome != outcomePending || !strings.Contains(late.Error, "B.md could not be saved") {
+				t.Errorf("a browser would make A.md again: %+v", late)
+			}
+			s = one.end(t, s, store, mux)
+			if got := outcomes(t, s, "half"); got != one.outcome || read(t, store, "A.md").Text != "a" || read(t, store, "B.md").Text != one.second {
+				t.Errorf("%s: %q", got, read(t, store, "B.md").Text)
+			}
+		})
 	}
 }
 

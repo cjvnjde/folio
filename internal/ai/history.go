@@ -150,7 +150,7 @@ func (s *Service) report(ctx context.Context, id string, outcome Outcome) (int64
 		args []any
 	}{
 		{`UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN (?,?)`, []any{outcome, id, outcomePending, outcome}},
-		{`DELETE FROM ai_unsaved WHERE request_id=? AND taken<>''`, []any{id}},
+		{`DELETE FROM ai_unsaved WHERE request_id=? AND taken NOT IN ('',?)`, []any{id, byServer}},
 	} {
 		res, err := tx.ExecContext(ctx, query.text, query.args...)
 		if err != nil {

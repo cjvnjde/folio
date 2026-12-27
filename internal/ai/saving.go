@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS ai_unsaved (
  taken TEXT NOT NULL DEFAULT ''
 );`
 
+// byServer stands in place of the name of a browser once the server has begun to save the
+// changes. It can stop halfway, and then only the server knows which are made.
+const byServer = "server"
+
 // change is one thing to save. What only the server can know, such as the
 // current revision, is added when its turn comes.
 type change struct {
@@ -215,7 +219,7 @@ func (s *Service) close(r *run) {
 func (s *Service) saveLeft() error {
 	// A browser took these and never said what became of them. It can have saved
 	// them, so they must not be saved twice.
-	if _, err := s.db.Exec(`DELETE FROM ai_unsaved WHERE taken<>''`); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM ai_unsaved WHERE taken NOT IN ('',?)`, byServer); err != nil {
 		return err
 	}
 	rows, err := s.db.Query(`SELECT request_id FROM ai_unsaved`)
@@ -309,14 +313,19 @@ func (s *Service) take(ctx context.Context, id, by string) (ChangesSaved, error)
 func (s *Service) drop(ctx context.Context, id string) error {
 	s.keeping.Lock()
 	defer s.keeping.Unlock()
-	res, err := s.db.ExecContext(ctx, `DELETE FROM ai_unsaved WHERE request_id=? AND taken=''`, id)
+	var taken string
+	err := s.db.QueryRowContext(ctx, `DELETE FROM ai_unsaved WHERE request_id=? AND taken IN ('',?) RETURNING taken`, id, byServer).Scan(&taken)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return err
+	outcome := OutcomeSkipped
+	if taken == byServer {
+		outcome = OutcomePartial
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome=?`, OutcomeSkipped, id, outcomePending)
+	_, err = s.db.ExecContext(ctx, `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome=?`, outcome, id, outcomePending)
 	return err
 }
 
@@ -346,7 +355,7 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 	defer s.keeping.Unlock()
 	var data, taken string
 	err = s.db.QueryRow(`SELECT changes,taken FROM ai_unsaved WHERE request_id=?`, id).Scan(&data, &taken)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && taken != "" {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && taken != "" && taken != byServer {
 		return s.savedOf(id)
 	}
 	if err != nil {
@@ -354,6 +363,9 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 	}
 	var u unsaved
 	if err := json.Unmarshal([]byte(data), &u); err != nil {
+		return saved, err
+	}
+	if _, err := s.db.Exec(`UPDATE ai_unsaved SET taken=? WHERE request_id=?`, byServer, id); err != nil {
 		return saved, err
 	}
 	var failure error
