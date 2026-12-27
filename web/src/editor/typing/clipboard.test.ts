@@ -115,6 +115,18 @@ describe('a pasted table', () => {
   })
 })
 
+describe('pasted styles', () => {
+  it('become one when they are the same and side by side', () => {
+    expect(asMarkdown('<p><b>a</b><strong>b</strong> <b>c</b></p>')).toBe('**ab** **c**')
+    expect(asMarkdown('<p><b>a<i>b</i></b><b><i>c</i></b></p>')).toBe('**a*bc***')
+  })
+  it('end before punctuation that a word touches', () => {
+    expect(asMarkdown('<p><b>Note:</b>text</p>')).toBe('**Note**:text')
+    expect(asMarkdown('<p>a<b><i>(b)</i></b><span>c</span></p>')).toBe('a(***b***)c')
+    expect(asMarkdown('<p><b>Note:</b> text <i>a!</i><br>b</p>')).toBe('**Note:** text *a!*  \nb')
+  })
+})
+
 describe('pasted lines', () => {
   const pasted = (marked: string, text: string) => show(type(editorState(marked), text, 'input.paste'))
 

@@ -133,6 +133,47 @@ function nestList(list: Element) {
   if (!around.childElementCount) around.remove()
 }
 
+/** The character right before or after an element in its line, or nothing. */
+function charBeside(el: Element, side: 'before' | 'after') {
+  const ends = `${blocks},br`
+  for (
+    let node: Element | null = el;
+    node && (node === el || !node.matches(ends));
+    node = node.parentElement
+  ) {
+    let next: Node | null = node
+    while ((next = side === 'after' ? next.nextSibling : next.previousSibling)) {
+      if (next instanceof Element && next.matches(ends)) return ''
+      const text = next.textContent ?? ''
+      if (text) return Array.from(text).at(side === 'after' ? 0 : -1)!
+    }
+  }
+  return ''
+}
+
+/** Changes styles that Markdown could not read, as in "**a****b**" and "**Note:**text". */
+function readableStyles(root: DocumentFragment) {
+  // Neighbors with the same style become one.
+  for (const style of ['b,strong', 'i,em', 'del,s', 'mark'])
+    for (const el of root.querySelectorAll(style))
+      while (el.nextSibling instanceof Element && el.nextSibling.matches(style)) {
+        el.append(...el.nextSibling.childNodes)
+        el.nextSibling.remove()
+      }
+  // Punctuation at an edge goes outside when a word touches it.
+  for (const el of root.querySelectorAll('b,strong,i,em,del,s'))
+    for (const side of ['before', 'after'] as const) {
+      if (!/[\p{L}\p{N}]/u.test(charBeside(el, side))) continue
+      let node: Node | null = el
+      while (node instanceof Element && !node.matches('a,code'))
+        node = side === 'after' ? node.lastChild : node.firstChild
+      if (!(node instanceof Text)) continue
+      const [marks] = (side === 'after' ? /[\p{P}\p{S}]*$/u : /^[\p{P}\p{S}]*/u).exec(node.data)!
+      node.deleteData(side === 'after' ? node.length - marks.length : 0, marks.length)
+      el[side](marks)
+    }
+}
+
 /** Google leads links in documents and mails over an address of its own. */
 function directAddress(address: string) {
   if (!/^https?:\/\/(?:www\.)?google\.[a-z.]+\/url\?/i.test(address)) return address
@@ -161,6 +202,7 @@ export function asMarkdown(html: string) {
   // Google Docs puts everything it copies in a <b> that isn't bold.
   for (const el of root.querySelectorAll<HTMLElement>('b,strong'))
     if (/^(?:normal|400)$/.test(el.style.fontWeight)) el.replaceWith(...el.childNodes)
+  readableStyles(root)
   for (const el of root.querySelectorAll('sup,sub'))
     if (el.querySelector('a,img')) el.replaceWith(...el.childNodes)
   root.querySelectorAll('ul,ol').forEach(nestList)
