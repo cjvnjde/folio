@@ -4,18 +4,20 @@
 
 ## Where it is in the code
 
-The browser's part is in [web/src/sync](../web/src/sync/), and the rest of the app only knows the `Vault` of `types.ts`. A change goes through these files from top to bottom:
+The browser's part is in [web/src/sync](../web/src/sync/), and the rest of the app only knows the `Vault` of `types.ts`, which it gets from `useVault.ts`. A change goes through these files from top to bottom:
 
 | File | What it does |
 | --- | --- |
 | `client.ts` | Ties all parts together, runs one pass of the exchange and holds what the page shows. Start reading here. |
 | `openNote.ts`, `openAsset.ts`, `changes.ts` | Where changes come from: the note on the page, the open canvas or text file, and everything else, such as a move or an upload. |
 | `localCopy.ts` | The vault as this page has it, and one order for all local work. Every change goes through its `append`. |
+| `noteReader.ts`, `assetUrls.ts` | A note or an attachment to show: from this device, or from the server when it is not here. `copyAsset.ts` makes a copy of an attachment. |
 | `storage.ts` | Reads and writes IndexedDB: the outbox, the catalog, cached notes and bytes. It decides whether a change takes the place of an unsent one. `device.ts` removes what an earlier sign-in left. |
 | `model.ts` | Rules without storage or requests: how waiting changes look on top of what the server had, and where comments go when the text changes. |
 | `scheduler.ts`, `inTurn.ts` | When a pass runs and when it is tried again, and that only one tab at a time does it. |
 | `exchange.ts`, `push.ts` | One pass: compare with the server, and send the outbox with what happens after a rejection. |
-| `offlineCopy.ts` | Downloads what is missing on a trusted device, beside the passes. |
+| `offlineCopy.ts` | Downloads what is missing on a trusted device, beside the passes. `fetchNotes.ts` gets many notes with each request, also for a pass. |
+| `saveExport.ts` | Saves what the server doesn't have to a file, for **Export pending work**. |
 | `health.ts` | What went wrong, and the one line about it in the sidebar. |
 | `queries.ts`, `localIndex.ts`, `wordSearch.ts` | Search, tags and backlinks, from the server and from the notes on this device. The `*.cases.json` files are tests that the Go server has to pass too. |
 | `testing.ts` | A server in memory for the tests of this folder. |
@@ -53,7 +55,7 @@ To remove local vault data, finish work in every tab and sign out from the sideb
 | Server event | An event schedules a comparison after about 120 ms. So does a broken stream, unless a retry is already planned. The browser connects again by itself. When the server refused the connection, the next successful exchange opens a new stream. Events are hints, not receipts. The stream sends an initial event and 20-second keepalive comments. |
 | Failure | Each request may take 120 seconds, plus the time its bytes need at 32 KiB per second. The exchange as a whole has no limit. While active and browser-reported online, retries back off from 1 second, doubling to a 60-second base with ±25% jitter. Authentication or local storage errors need attention instead. |
 
-One exchange runs at a time per client; another request during it asks for a further pass. Local saves do not wait for network I/O. On a trusted device, missing files download beside the exchanges in one tab at a time, so a large file does not hold up an edit. The status stays **Syncing** until they are here. When the server can't give one of them, the others still come, and a failed download retries with the same growing delays. Where available, Web Locks coordinate uploaders and BroadcastChannel tells trusted tabs to reload shared state. Correctness also relies on operation IDs and transactional cursor checks, not just a tab lock.
+One exchange runs at a time per client; another request during it asks for a further pass. Local saves do not wait for network I/O. On a trusted device, missing files download beside the exchanges in one tab at a time, so a large file does not hold up an edit. The status in that tab stays **Syncing** until they are here. When the server can't give one of them, the others still come, and a failed download retries with the same growing delays. Where available, Web Locks coordinate uploaders and BroadcastChannel tells trusted tabs to reload shared state. Correctness also relies on operation IDs and transactional cursor checks, not just a tab lock.
 
 A tab in the background can keep such a lock without ever finishing: the browser freezes it, or lets its scripts run but holds back IndexedDB, as Safari on iOS does after some seconds. So a tab first reads from IndexedDB and then asks for the lock. While it waits, it asks the tab at work every 5 seconds for a sign of life, which that one gives only after another read. After 5 seconds of silence the waiting tab takes the lock ([inTurn.ts](../web/src/sync/inTurn.ts)). A long upload keeps its turn as long as its tab answers.
 
