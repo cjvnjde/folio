@@ -2,6 +2,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { countColumn, type EditorState, type Text, type TransactionSpec } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { isCallout } from '../../markdown/callouts'
+import { footnoteTexts } from '../../markdown/footnotes'
 import { mediaLine } from '../../markdown/grammar'
 import { enclosing } from '../../markdown/nodes'
 import { interrupts } from '../typing/edges'
@@ -193,9 +194,11 @@ const foldsIn = ({ doc, sections }: Page): Fold[] =>
 export const foldsAround = (state: EditorState, after: number) =>
   foldsIn(read(state)).filter(({ open, title, tail }) => open && after >= title && after < tail).length
 
-// The table that a comment above it names, with that comment.
-function namedTables({ doc, tree }: Page): Rows[] {
-  const found: Rows[] = []
+// What belongs together without being one block: a table with the comment above it that names
+// it, and the text of a footnote with its indented lines.
+function together({ doc, tree }: Page): Rows[] {
+  const texts = footnoteTexts(tree, doc).map((text) => extent(doc, text))
+  const found = texts.filter(({ first, last }) => last > first)
   for (const node of tree.topNode.getChildren('Table'))
     if (namedTable(doc, node)) found.push(extent(doc, { from: node.prevSibling!.from, to: node.to }))
   return found
@@ -220,7 +223,7 @@ function rowsOf(page: Page, { from, to }: Span): Rows | null {
     last = Math.max(last, part.last)
   }
   const folds = foldsIn(page),
-    named = namedTables(page)
+    joined = together(page)
   for (let before = ''; before !== `${first} ${last}`;) {
     before = `${first} ${last}`
     for (const pos of [doc.line(first).from, doc.line(last).to])
@@ -238,7 +241,7 @@ function rowsOf(page: Page, { from, to }: Span): Rows | null {
     }
     for (const fold of folds)
       if (first <= fold.last && last >= fold.first && !(first > fold.title && last < fold.tail)) grow(fold)
-    for (const table of named) if (first <= table.last && last >= table.first) grow(table)
+    for (const rows of joined) if (first <= rows.last && last >= rows.first) grow(rows)
     // So does what is hidden below a collapsed heading.
     for (const { section, open } of sections)
       if (!open && !section.details && holds({ first, last }, rowOf(doc, section.line)))
@@ -369,7 +372,7 @@ export function dropPlace(state: EditorState, rows: Rows, after: number, over: b
     if (after >= 1)
       for (let node: SyntaxNode | null = tree.resolve(doc.line(after).to, 0); node; node = node.parent)
         if (!divisible.test(node.name) && !sectionTags(state).has(node.from)) leave(extent(doc, node))
-    namedTables(page).forEach(leave)
+    together(page).forEach(leave)
     for (const { open, first, title, end, tail, last } of foldsIn(page)) {
       if (after >= first && after < title) after = first - 1
       else if (after >= title && after < last && !open) after = last
@@ -444,8 +447,8 @@ export function stepPlace(state: EditorState, rows: Rows, down: boolean): Place 
       const hidden = extent(doc, { from: section.line, to: section.to })
       if (!open && !section.details && holds(hidden, n)) return inBoxes(page, beyond(hidden), [])
     }
-    const table = namedTables(page).find((table) => holds(table, n))
-    if (table) return inBoxes(page, beyond(table), [])
+    const joined = together(page).find((rows) => holds(rows, n))
+    if (joined) return inBoxes(page, beyond(joined), [])
   }
 
   // The rows of one paragraph change places one by one.

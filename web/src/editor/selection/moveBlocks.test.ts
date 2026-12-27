@@ -63,6 +63,14 @@ describe('what a selection moves', () => {
     expect(rows(closed.replace('Title', 'Ti‸tle'))).toBe(closed)
   })
 
+  it('takes all lines of a footnote, and never cuts one in two', () => {
+    const footnote = note('[^1]: One', '', '    more')
+    expect(rows(note('[^1]: One‸', '', '    more', '', 'end'))).toBe(footnote)
+    expect(rows(note('[^1]: One', '', '    mo‸re', '', 'end'))).toBe(footnote)
+    expect(rows(note('[^1]: One‸', '[^2]: Two'))).toBe('[^1]: One')
+    expect(up(note(footnote, '', 'end‸'))).toBe(note('end‸', '', footnote))
+  })
+
   it('leaves the properties at the top', () => {
     expect(rows(note('‸---', 'a: 1', '---', '', 'One‸'))).toBe('One')
   })
