@@ -62,9 +62,29 @@ The Go packages depend on each other in one direction: `offset`, then `links` an
 | Another kind of change to a file | An `OpKind` in [types.go](../internal/vault/types.go) and its case in [mutation.go](../internal/vault/mutation.go), then a method in [changes.ts](../web/src/sync/changes.ts) and how it shows before the server has it in [model.ts](../web/src/sync/model.ts). |
 | A tool for the assistant or for agents | It is always for both: a definition in the file of its topic in [internal/tools](../internal/tools/) and its name in [tools.go](../internal/tools/tools.go). [Tools for AI](tools.md#add-or-change-a-tool) has the steps and the few exceptions. |
 | A block in the "/" menu | [blocks.ts](../web/src/editor/insert/blocks.ts), then its Markdown in [insert.ts](../web/src/editor/insert/insert.ts). |
-| A keyboard shortcut | [useShortcuts.ts](../web/src/app/useShortcuts.ts) for the app, [mount.ts](../web/src/editor/mount.ts) for the text. Show it with `keys()` of [shortcuts.ts](../web/src/ui/shortcuts.ts). |
+| Another kind of block that is drawn | [render.ts](../web/src/editor/render/render.ts) draws it and [widgets.ts](../web/src/editor/preview/widgets.ts) puts it in the note. An [answer](#an-answer-of-the-assistant) and a [PDF](#a-note-as-a-pdf) need a case of their own: [drawAnswer.ts](../web/src/assistant/drawAnswer.ts) and [draw.ts](../web/src/pdf/draw.ts). A block with settings in YAML also has a name in `special` of [source.ts](../web/src/editor/render/source.ts). |
+| Another layout of a dynamic view | Its name in `layouts` of [viewSettings.ts](../web/src/editor/views/viewSettings.ts), its file, a case in [DynamicView.tsx](../web/src/editor/views/DynamicView.tsx) and a button in [ViewTools.tsx](../web/src/editor/views/ViewTools.tsx). For a PDF, its parts in [prepare.ts](../web/src/pdf/prepare.ts) and [pages.ts](../web/src/pdf/pages.ts). For the assistant, the topic [views](../internal/tools/guide/views.md) and its description in [guide.go](../internal/tools/guide.go). |
+| Another type of callout | [callouts.ts](../web/src/editor/marks/callouts.ts). A new look also needs its color, `.callout-…` in [style.css](../web/src/style.css), and an icon in [icons.ts](../web/src/editor/parts/icons.ts). |
+| Another type of property | `PropertyType`, how it is read and `encodeValue` in [properties.ts](../web/src/markdown/properties.ts), then `fits` in [propertyRows.ts](../web/src/editor/properties/propertyRows.ts) and its field in [PropertyTable.tsx](../web/src/editor/properties/PropertyTable.tsx). For dynamic views, its field in [ValueEditor.tsx](../web/src/editor/views/ValueEditor.tsx), its look in [RowParts.tsx](../web/src/editor/views/RowParts.tsx) and [ViewTable.tsx](../web/src/editor/views/ViewTable.tsx), and its filter in [views.ts](../web/src/editor/views/views.ts) and [viewActions.ts](../web/src/editor/views/viewActions.ts). |
+| Another kind of file | See the [list below](#another-kind-of-file). |
+| A keyboard shortcut | [useShortcuts.ts](../web/src/app/useShortcuts.ts) for the app, `shortcuts` in [format.ts](../web/src/editor/typing/format.ts) for a format of the text, [mount.ts](../web/src/editor/mount.ts) for the rest of the text. A key of one topic is in its folder, such as those for folding in [folds.ts](../web/src/editor/folding/folds.ts). Show it with `keys()` of [shortcuts.ts](../web/src/ui/shortcuts.ts). |
 
 Then update the [user docs](user-docs.md#when-folio-changes-the-docs-change-with-it) and their pictures, in the same commit.
+
+### Another kind of file
+
+[fileTypes.ts](../web/src/vault/fileTypes.ts) says what a file is by its name, whether a note shows it when it is added (`showsInNote`) and whether it can (`hasPreview`). Text and code are also in [text.go](../internal/vault/text.go). The rest only if the file needs it:
+
+| What | Where |
+| --- | --- |
+| Its preview in a note | [markup.ts](../web/src/editor/render/markup.ts) and [asset.ts](../web/src/editor/media/asset.ts) |
+| Its own page | [Attachment.tsx](../web/src/app/Attachment.tsx) |
+| Its view [over the note](#a-file-over-its-note) | `fullKind` in [openFile.ts](../web/src/editor/full/openFile.ts) and a view in [FileView.tsx](../web/src/editor/full/FileView.tsx), which sets `edit` if the assistant can change the file |
+| Its earlier versions | [fileVersion.ts](../web/src/editor/files/fileVersion.ts) |
+| A PDF of the note | [draw.ts](../web/src/pdf/draw.ts) |
+| What the browser may show in place, and as which type | `inlineMedia` in [assets.go](../internal/server/assets.go) |
+| What the assistant can read | `readable` in [context.ts](../web/src/assistant/context.ts), [ai/attachments.go](../internal/ai/attachments.go) and [tools/asset.go](../internal/tools/asset.go) |
+| A file that mentions other files | `isMarkup` in [unused.go](../internal/vault/unused.go). Without it, those files go to the trash |
 
 ## Patterns
 
@@ -188,7 +208,7 @@ Every file that can be read or changed at full size opens the same way: a canvas
 - **Who opens it:** [openFile.ts](../web/src/editor/full/openFile.ts), from the button in the note, from a link in the note or its chat, and from a quoted passage. `fullKind` says which files can be opened. [FileView.tsx](../web/src/editor/full/FileView.tsx) has the view of each, and loads with the first one.
 - **The assistant** never knows the views. `openFileNow` gives the file and what is selected for a message, and `editOpenFile` is the way to change it. What goes to the server is in the [AI protocol](ai-protocol.md#an-open-file).
 
-**For a new kind of file**, add a case to `fullKind` and a view to `FileView.tsx`, and set `edit` if the assistant can change it.
+A new kind of file needs a case in `fullKind` and a view in `FileView.tsx`, and [some more](#another-kind-of-file).
 
 The reader for PDFs is PDF.js without its interface: [paper.ts](../web/src/editor/full/paper.ts) has the pages, the zoom, the search and the marks, and [PdfView.tsx](../web/src/editor/full/PdfView.tsx) what is around them. Highlights are not kept anywhere of their own. They are the quotes in the note that end with a link to a page of the PDF: [paperQuotes.ts](../web/src/editor/full/paperQuotes.ts) reads and writes them, and [paperWords.ts](../web/src/editor/full/paperWords.ts) finds their words on the page, across lines, hyphens and ligatures.
 

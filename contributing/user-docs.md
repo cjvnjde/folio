@@ -19,6 +19,7 @@ A change that an owner can see is ready when its page is right again. Do it in t
 | You changed… | Update |
 | --- | --- |
 | A setting of the server | [reference/settings.md](../docs/reference/settings.md), and [start/choose-your-setup.md](../docs/start/choose-your-setup.md) if it turns something on |
+| A choice in **Settings** | The [last table](../docs/reference/settings.md#settings-in-the-app) of the same page, which also says on which devices it counts |
 | `compose.yaml`, the `Dockerfile` or an admin command | [install/](../docs/install/docker.md) and [maintain/](../docs/maintain/back-up.md) |
 | A block, Markdown syntax or a tool of the editor | Its page in [write/](../docs/write/formatting.md) |
 | Files, search, history or a shortcut | [organize/](../docs/organize/files-and-search.md) |
