@@ -93,6 +93,9 @@ describe('symbols that are typed in Live Preview', () => {
     for (const text of ['$5 and $10', '$5-$10', '$5k–$10k', 'snake_case', 'git --help', '# ', 'a # b - c'])
       expect(show(write(editorState('a ‸'), text)).replaceAll('\\', '')).toBe(`a ${text}‸`)
     expect(typed('5*3*2')).toBe('5\\*3\\*2‸')
+    // Before the digits, this could be an equation too.
+    expect(typed('$5, or US$')).toBe('\\$5, or US$‸')
+    expect(typed('$5 n$')).toBe('$5 n$‸')
     expect(typed('** a **').replaceAll('\\', '')).toBe('** a **‸')
     expect(typed('2024. a')).toBe('2024\\. a‸')
     expect(typed('**a!**b', '‸').replaceAll('\\', '')).toBe('**a!**b‸')

@@ -90,8 +90,8 @@ const signs: Record<string, string> = {
 const opens = /^$|[\s([{"'“‘„«—–/>\uFFFC-]/
 // The same behind the last one, when the first one is typed after it.
 const closes = /^$|[\s.,;:!?)\]}"'”’»—–/\uFFFC-]/
-// The first of two amounts of money, as in $5-$10.
-const amount = /^\d.*[^\p{L}\d)\]}|!']$/u
+// The first of two amounts of money, as in $5-$10 or $5, or US$10.
+const amount = /^\d.*(?:[^\p{L}\d)\]}|!']| \p{Lu}{1,3})$/u
 
 // Whether these characters end in code whose last backtick is still missing. Nothing changes there.
 const inCode = (chars: Seen[]) =>
