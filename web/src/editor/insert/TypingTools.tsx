@@ -35,12 +35,21 @@ export function TypingTools({
 }) {
   const shown = typing || !!passage
   const [current, setCurrent] = useState<Format | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     const field = editor.current
     if (!shown || !field) return
-    const read = () => setCurrent(field.blockType())
+    const read = () => {
+      setCurrent(field.blockType())
+      setUnavailable(!field.inText())
+    }
     read()
-    return field.watchReading(read)
+    const stop = field.watchReading(read)
+    document.addEventListener('focusin', read)
+    return () => {
+      stop()
+      document.removeEventListener('focusin', read)
+    }
   }, [shown, editor])
   const row = passage ? 'passage' : 'page'
   const texts = textBlocks.map(({ action, label, icon }): Tool => ({
@@ -48,12 +57,14 @@ export function TypingTools({
     label,
     icon: <BlockIcon name={icon} />,
     pressed: action === current,
+    unavailable,
     use: () => editor.current?.format(action),
   }))
   const inserts = insertBlocks.map(({ action, label, icon }): Tool => ({
     id: action,
     label,
     icon: <BlockIcon name={icon} />,
+    unavailable,
     use: () => editor.current?.insertBlock(action),
   }))
   // Several cells have none.

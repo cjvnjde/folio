@@ -67,6 +67,9 @@ export interface EditorHandle {
   insert(text: string): void
   // Adds a link to a file on a line of its own below what is being read, and shows it there.
   addEmbed(link: string): boolean
+  // Whether the text is being written, and not a field in the note such as a cell or a property.
+  // Text types and new blocks have no place there, and do nothing.
+  inText(): boolean
   insertBlock(kind: BlockKind): void
   format(kind: Format): void
   // The text type the selected lines share, or null when they differ.

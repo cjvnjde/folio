@@ -132,6 +132,7 @@ function selectedLines(state: EditorState, quotes = false) {
 }
 
 export type TextBlock = keyof typeof blocks
+export const isBlockType = (kind: Format): kind is TextBlock => kind in blocks
 const kinds = Object.entries(blocks) as [TextBlock, string][]
 
 // The block type the selected lines share, or null when they differ or use
@@ -412,9 +413,7 @@ function textFormat(state: EditorState, kind: keyof typeof spans, { from, to }: 
 
 export function formatSelection(state: EditorState, kind: Format): TransactionSpec {
   return {
-    ...(kind in blocks
-      ? blockFormat(state, kind as keyof typeof blocks)
-      : inlineFormat(state, kind as keyof typeof spans)),
+    ...(isBlockType(kind) ? blockFormat(state, kind) : inlineFormat(state, kind)),
     annotations: isolateHistory.of('full'),
     userEvent: 'input.format',
     scrollIntoView: true,

@@ -9,7 +9,7 @@ import { fillTitle, focusBlank } from './insert/blanks'
 import { buffer, exact, selection } from './text/buffer'
 import { newFirstLine } from './firstLine'
 import { foldMotion, FOLD_MOTION } from './folding/foldMotion'
-import { activeFormats, currentBlock, formatSelection } from './typing/format'
+import { activeFormats, currentBlock, formatSelection, isBlockType } from './typing/format'
 import type { Patch } from '../markdown/passages'
 import type { MountedEditor } from './mount'
 import { coverOf } from './parts/fullView'
@@ -39,6 +39,11 @@ export function editorHandle(
     })
     return change
   }
+  // The caret of the text can be anywhere while a cell, a property or the title is written.
+  const inText = () => {
+    const field = document.activeElement
+    return field === view.contentDOM || !view.dom.closest('.folio-editor')?.contains(field)
+  }
   return {
     focus: () => (coverOf(view) ?? view).focus(),
     openFirstLine() {
@@ -56,13 +61,15 @@ export function editorHandle(
       if (cover) cover.find?.()
       else openSearchPanel(view)
     },
-    blockType: () => currentBlock(view.state),
+    inText,
+    blockType: () => (inText() ? currentBlock(view.state) : null),
     formats() {
       const cells = selectedCells(view)
       if (!cells) return activeFormats(view.state)
       return cells.single ? activeFormats(view.state.update({ selection: cells.selection }).state) : []
     },
     format(kind) {
+      if (isBlockType(kind) && !inText()) return
       const cells = selectedCells(view)
       if (cells) {
         if (!cells.single) return
@@ -160,6 +167,8 @@ export function editorHandle(
       view.dispatch({ effects: EditorView.scrollIntoView(end, { y: 'center' }) })
       return true
     },
-    insertBlock: (kind) => insertBlock(view, kind),
+    insertBlock(kind) {
+      if (inText()) insertBlock(view, kind)
+    },
   }
 }

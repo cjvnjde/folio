@@ -17,9 +17,11 @@ import {
   setSearchQuery,
 } from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
+import { act } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { findQuery } from './parts/FindPanel'
 import { openEditor } from './testing/testMount'
+import { settled } from './testing/testNote'
 
 const type = (text: string) => (view: EditorView) =>
   view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input.type' })
@@ -236,6 +238,31 @@ describe('what the app asks of the editor', () => {
     expect(editor.handle.formats()).toEqual(['bold'])
     await editor.do(() => editor.handle.format('h2'))
     expect(editor.handle.blockType()).toBe('h2')
+    await editor.close()
+  })
+
+  it('leaves the text alone while a field of the note is written', async () => {
+    localStorage.setItem('folio.properties.open', '1')
+    const text = '---\ntitle: x\n---\n\nIntro\n\n| a |\n| - |\n| b |\n'
+    const editor = await openEditor(text)
+    await editor.do((view) => view.dispatch({ selection: { anchor: text.indexOf('Intro') } }))
+    await act(settled)
+    const property = () => editor.host.querySelector<HTMLElement>('[data-part="value"]')!.focus()
+    const cell = () => editor.host.querySelector<HTMLElement>('.fr-grid td')!.click()
+    for (const enter of [property, cell]) {
+      await editor.do(enter)
+      expect(editor.handle.inText()).toBe(false)
+      await editor.do(() => {
+        editor.handle.format('h1')
+        editor.handle.insertBlock('divider')
+      })
+      expect(editor.saved()).toBe(text)
+    }
+    await editor.do((view) => {
+      view.focus()
+      editor.handle.format('h1')
+    })
+    expect(editor.saved()).toContain('# Intro')
     await editor.close()
   })
 })

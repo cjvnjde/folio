@@ -15,7 +15,7 @@ Press and hold a file or folder for its menu. To move it, drag it by its icon.
 
 ## Write
 
-While the keyboard is open, a row above it has headings, lists, pictures and all other blocks. Swipe it sideways for more. Its first button opens the chat.
+While the keyboard is open, a row above it has headings, lists, pictures and all other blocks. Swipe it sideways for more. They are off while you write a title, a property or a cell of a table. The first button of the row opens the chat.
 
 Press and hold a button in the row to **pin** it to the right end, where it stays while you swipe. Hold it again to put it back. Three buttons fit there, and one more takes the place of the oldest. The microphone is a good one to pin.
 

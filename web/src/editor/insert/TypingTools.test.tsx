@@ -14,8 +14,14 @@ beforeEach(() => {
 afterEach(() => void vi.useRealTimers())
 
 const insertBlock = vi.fn()
+const inText = vi.fn(() => true)
 const editor = {
-  current: { blockType: () => 'text', watchReading: () => () => {}, insertBlock } as unknown as EditorHandle,
+  current: {
+    blockType: () => 'text',
+    inText,
+    watchReading: () => () => {},
+    insertBlock,
+  } as unknown as EditorHandle,
 }
 
 function show(passage?: { formats: []; cancel: () => void }) {
@@ -102,4 +108,18 @@ it('has other pins for selected text', () => {
   hold('Link')
   expect(show(passage).pinned()).toEqual(['Link'])
   expect(show().pinned()).toEqual(['Voice note'])
+})
+
+it('offers no blocks while a field of the note is written', () => {
+  const { touch } = show()
+  const table = () => document.querySelector('button[aria-label="Table"]')!
+  inText.mockReturnValue(false)
+  act(() => void document.dispatchEvent(new FocusEvent('focusin')))
+  expect(table().ariaDisabled).toBe('true')
+  touch('click', 'Table')
+  expect(insertBlock).not.toHaveBeenCalled()
+  inText.mockReturnValue(true)
+  act(() => void document.dispatchEvent(new FocusEvent('focusin')))
+  touch('click', 'Table')
+  expect(insertBlock).toHaveBeenCalledOnce()
 })

@@ -820,6 +820,9 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
   color: var(--accent);
   background: var(--tint);
 }
+.typing-tools button[aria-disabled='true'] {
+  opacity: 0.5;
+}
 .typing-tools button [role='status'] {
   position: absolute;
   right: 7px;

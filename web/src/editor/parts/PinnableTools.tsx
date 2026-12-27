@@ -10,6 +10,8 @@ export interface Tool {
   title?: string
   icon: ReactNode
   pressed?: boolean
+  /** It stays a button, because a tap on a disabled one would take the focus from the text. */
+  unavailable?: boolean
   use: () => void
 }
 
@@ -38,7 +40,7 @@ export function PinnableTools({ groups, storageKey }: { groups: Tool[][]; storag
   })
   const tools = groups.flat()
   const pinned = pins.flatMap((pin) => tools.find(({ id }) => id === pin) ?? [])
-  const button = ({ id, label, title = label, icon, pressed, use }: Tool) => (
+  const button = ({ id, label, title = label, icon, pressed, unavailable, use }: Tool) => (
     <button
       key={id}
       className="icon"
@@ -46,7 +48,8 @@ export function PinnableTools({ groups, storageKey }: { groups: Tool[][]; storag
       aria-label={label}
       title={title}
       aria-pressed={pressed}
-      onClick={use}
+      aria-disabled={unavailable}
+      onClick={unavailable ? undefined : use}
     >
       {icon}
     </button>
