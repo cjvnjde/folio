@@ -45,6 +45,7 @@ Start `./scripts/dev.sh` there as usual and open the address that it prints, suc
 | Address | A name of its own. Browsers share cookies between ports but not between names, so signing in to one copy doesn't sign you out of another |
 | Notes | A copy of `./data` in the main checkout, with the same password. Changes in one don't reach the other |
 | Settings | From the `.env` of the main checkout, unless the worktree has one |
+| Git | `GIT_MODE=local` in `.env.worktree`, so that test notes never get into your repository |
 | `.claude/launch.json` | If the main checkout has one: the same servers on the ports of the worktree. It is written again each time |
 
 Delete `data/` in the worktree for a fresh copy, or `.env.worktree` for other ports. Removing the worktree removes both.

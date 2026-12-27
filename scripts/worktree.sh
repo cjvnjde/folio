@@ -37,6 +37,8 @@ if [[ ! -f .env.worktree ]]; then
 		WEB_PORT=$((5173 + shift))
 		LISTEN_ADDR=127.0.0.1:$((8080 + shift))
 		APP_ORIGIN=http://${name:-worktree}.localhost:$((5173 + shift))
+		# The repository in .env is for the notes of the main checkout.
+		GIT_MODE=local
 	END
 fi
 # shellcheck disable=SC1091
@@ -54,9 +56,11 @@ if [[ -f "$main/data/state/app.sqlite" && ! -e data/state/app.sqlite ]]; then
 			rm -f data/state/copy.sqlite*
 			sqlite3 "$main/data/state/app.sqlite" ".backup data/state/copy.sqlite"
 			# Without a write-ahead log the copy is one file, safe to rename. With
-			# another ID no browser takes it for a vault that it knows.
+			# another ID no browser takes it for a vault that it knows. The approval to
+			# push to a repository and the devices that get notifications stay behind.
 			sqlite3 data/state/copy.sqlite "PRAGMA journal_mode = DELETE" \
-				"UPDATE folio_owner SET vault = lower(hex(randomblob(32)))" >/dev/null
+				"UPDATE folio_owner SET vault = lower(hex(randomblob(32)))" \
+				"DROP TABLE IF EXISTS git_remote" "DROP TABLE IF EXISTS folio_push_devices" >/dev/null
 			cp -Rf "$main/data/vault" "$main/data/recovery" data/
 			mv data/state/copy.sqlite data/state/app.sqlite
 			rm -f data/state/copy.sqlite-*
