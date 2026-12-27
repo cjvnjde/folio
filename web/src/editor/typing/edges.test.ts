@@ -254,7 +254,9 @@ describe('writing next to a block', () => {
     expect(replace('‸1. one\n   more‸\n2. two', 'x')).toBe('x‸\n\n2. two')
     expect(replace('‸1. one‸\n   more\n2. two', 'x')).toBe('x‸\n   more\n\n2. two')
     expect(insert('‸1. one‸\n2. two', 'x\ny', 'input.paste')).toBe('x\ny‸\n\n2. two')
-    // The item is still there.
+    expect(insert('‸1. one‸\n2. two', '- x', 'input.paste')).toBe('- x‸\n\n2. two')
+    // The item is still there, or another one is.
+    expect(insert('‸1. one‸\n2. two', 'x\n1. y', 'input.paste')).toBe('x\n1. y‸\n2. two')
     expect(insert('‸1. one\n2. two', 'x\n', 'input.paste')).toBe('1. x\n   ‸one\n2. two')
     expect(replace('1. ‸one‸\n2. two', 'x')).toBe('1. x‸\n2. two')
   })
@@ -264,6 +266,7 @@ describe('writing next to a block', () => {
     expect(remove('up\n‸1. one\n‸2. two\n3. three')).toBe('up\n\n‸2. two\n3. three')
     expect(remove('up\n‸1. one\n2. two\n‸3. three')).toBe('up\n\n‸3. three')
     expect(remove('u‸p\n1. one\n2. ‸two\n3. three')).toBe('u‸two\n\n3. three')
+    expect(remove('‸1. ‸one\n   - more\n2. two')).toBe('‸one\n   - more\n\n2. two')
     // What is left of the list still holds the rest.
     expect(remove('up\n1. one\n   m‸ore\n2. ‸two\n3. three')).toBe('up\n1. one\n   m‸two\n3. three')
     expect(remove('up\n1. one\n‸2. two\n‸3. three')).toBe('up\n1. one\n‸3. three')

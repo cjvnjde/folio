@@ -479,7 +479,11 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
         rest = next.lineAt(tr.changes.mapPos(doc.lineAt(sibling.from).from, 1))
       const number = /^[ \t>]*\d{1,9}[.)](?:[ \t]|$)/
       if (rest.number <= first.number || number.test(first.text) || !number.test(rest.text)) return
-      if (isText(after(rest), rest)) breaks.add(rest.from)
+      const above = next.line(rest.number - 1)
+      if (blank(above) || /^[ \t>]*#/.test(above.text)) return
+      // Below another list, only some programs take it for an item.
+      const now = after(rest)?.resolveInner(startOf(rest), 1) ?? null
+      if (!enclosing(now, (name) => name === 'ListItem')?.prevSibling) breaks.add(rest.from)
     })
   if (!breaks.size) return tr
   const gaps = ChangeSet.of(
