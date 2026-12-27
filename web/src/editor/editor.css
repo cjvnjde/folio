@@ -161,8 +161,10 @@
   border: 1.5px solid currentColor;
   border-radius: 4px 4px 4px 0;
 }
-.folio-thread-marker:hover {
-  background: var(--tint);
+@media (hover: hover) {
+  .folio-thread-marker:hover {
+    background: var(--tint);
+  }
 }
 .folio-editor .folio-passage {
   background-color: color-mix(in srgb, var(--focus) 32%, transparent);
@@ -184,9 +186,13 @@
   cursor: pointer;
   user-select: text;
 }
-.folio-editor .folio-thread:hover,
 .folio-editor .folio-thread .folio-thread {
   background: color-mix(in srgb, #f8b42e 40%, transparent);
+}
+@media (hover: hover) {
+  .folio-editor .folio-thread:hover {
+    background: color-mix(in srgb, #f8b42e 40%, transparent);
+  }
 }
 .folio-editor .cm-editor .cm-cursor {
   border-left-color: var(--fg);
@@ -772,8 +778,10 @@
   text-decoration: underline dashed color-mix(in srgb, var(--muted) 60%, transparent);
   text-underline-offset: 0.17em;
 }
-.folio-editor .folio-link:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .folio-editor .folio-link:hover {
+    text-decoration-color: currentColor;
+  }
 }
 /* A link to a source. It says where the text comes from, and must not catch the eye before it. */
 :is(.folio-editor, .fr-widget, .ai-markdown) .source-label {
@@ -809,8 +817,10 @@
 :is(.is-live, .fr-widget, .ai-markdown) .folio-tag {
   cursor: pointer;
 }
-:is(.is-live, .fr-widget, .ai-markdown) .folio-tag:hover {
-  background: color-mix(in srgb, var(--accent) 24%, var(--tint));
+@media (hover: hover) {
+  :is(.is-live, .fr-widget, .ai-markdown) .folio-tag:hover {
+    background: color-mix(in srgb, var(--accent) 24%, var(--tint));
+  }
 }
 :is(.fr-widget, .ai-markdown) button.folio-tag {
   display: inline;
@@ -827,8 +837,10 @@
   border-radius: var(--corner-s);
   margin-left: 5px;
 }
-.folio-editor .folio-open-link:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .folio-editor .folio-open-link:hover {
+    background: var(--hover);
+  }
 }
 .folio-rendered {
   /* Keep preview margins inside the height CodeMirror measures for pointer and arrow navigation. */
@@ -1125,9 +1137,15 @@
     pointer-events: none;
   }
 }
-.folio-code-tools .folio-code-language:is(:hover, [data-popup-open]) {
+.folio-code-tools .folio-code-language[data-popup-open] {
   color: var(--fg);
   background: var(--hover);
+}
+@media (hover: hover) {
+  .folio-code-tools .folio-code-language:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
 }
 .folio-language-layer {
   z-index: 100;

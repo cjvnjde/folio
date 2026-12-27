@@ -415,8 +415,13 @@
   border-radius: 50%;
   flex-shrink: 0;
 }
-.ai-send:hover:not(:disabled) {
+.ai-send:active:not(:disabled) {
   background: color-mix(in srgb, var(--focus) 88%, black);
+}
+@media (hover: hover) {
+  .ai-send:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--focus) 88%, black);
+  }
 }
 .ai-send:disabled {
   background: var(--focus);
@@ -617,8 +622,10 @@
   text-decoration: none;
   padding-block: 0;
 }
-.ai-composer :is(.ai-passage, .ai-mention):hover {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+@media (hover: hover) {
+  .ai-composer :is(.ai-passage, .ai-mention):hover {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
 }
 .ai-log .ai-user :is(.ai-passage, .ai-mention, .ai-server) {
   color: inherit;
@@ -890,8 +897,10 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   border-radius: var(--corner-l);
   overflow: hidden;
 }
-.ai-sent-images button:hover {
-  outline: 2px solid var(--accent);
+@media (hover: hover) {
+  .ai-sent-images button:hover {
+    outline: 2px solid var(--accent);
+  }
 }
 /* Pictures that the assistant made, below its answer. */
 .ai-picture {
@@ -1203,8 +1212,10 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-did li a {
   color: var(--fg);
 }
-.ai-did li a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .ai-did li a:hover {
+    text-decoration: underline;
+  }
 }
 .ai-did strong {
   color: var(--fg);
@@ -1612,8 +1623,10 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-markdown a {
   text-decoration: none;
 }
-.ai-markdown a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .ai-markdown a:hover {
+    text-decoration: underline;
+  }
 }
 /* As in a note: a link to one that isn't there. */
 .ai-markdown a:not([href]) {

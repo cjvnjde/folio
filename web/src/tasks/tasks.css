@@ -41,9 +41,11 @@
 .task-about a {
   display: inline-block;
 }
-.task-about a:hover,
-.task-name:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .task-about a:hover,
+  .task-name:hover {
+    text-decoration-color: currentColor;
+  }
 }
 .task-name {
   display: inline;

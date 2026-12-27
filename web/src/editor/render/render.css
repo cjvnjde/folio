@@ -191,8 +191,10 @@
   color: var(--accent);
   text-underline-offset: 0.16em;
 }
-.fr-widget :is(a, .fr-link):hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .fr-widget :is(a, .fr-link):hover {
+    text-decoration: underline;
+  }
 }
 .fr-widget :is(button, a, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);

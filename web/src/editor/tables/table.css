@@ -185,10 +185,17 @@
 .fr-grid:is(:hover, :focus-within, [data-selection]) .fr-table-grip {
   opacity: 1;
 }
-.fr-grid .fr-table-grip:is(:hover, [aria-expanded='true']) {
+.fr-grid .fr-table-grip[aria-expanded='true'] {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--tint);
+}
+@media (hover: hover) {
+  .fr-grid .fr-table-grip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--tint);
+  }
 }
 .fr-grid .fr-column-resize {
   position: absolute;

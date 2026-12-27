@@ -268,8 +268,10 @@ input[type='checkbox']:not([role='switch']):checked::before {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.4l3 3 5.8-6.6' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / 100% no-repeat;
 }
-input[type='checkbox']:not([role='switch']):hover:enabled {
-  border-color: color-mix(in srgb, var(--fg) 70%, transparent);
+@media (hover: hover) {
+  input[type='checkbox']:not([role='switch']):hover:enabled {
+    border-color: color-mix(in srgb, var(--fg) 70%, transparent);
+  }
 }
 input[type='checkbox']:not([role='switch']):checked {
   border-color: var(--accent);
@@ -339,8 +341,13 @@ input[type='checkbox']:disabled {
 button:has(~ .primary) {
   min-height: var(--button-l);
 }
-.primary:hover {
+.primary:active {
   background: color-mix(in srgb, var(--accent) 90%, var(--fg));
+}
+@media (hover: hover) {
+  .primary:hover {
+    background: color-mix(in srgb, var(--accent) 90%, var(--fg));
+  }
 }
 .secondary {
   border: 1px solid var(--line);
