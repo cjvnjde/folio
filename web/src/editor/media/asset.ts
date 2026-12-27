@@ -14,6 +14,7 @@ import {
   videoPath,
 } from '../../vault/fileTypes'
 import { basename } from '../../vault/paths'
+import { unplayable } from '../../voice/AudioPlayer'
 import type { VoiceNotes } from '../../voice/voiceNotes'
 import { AudioRow } from './AudioRow'
 import { action, fileButtons, showError, type ShowTools } from '../parts/blockTools'
@@ -151,7 +152,7 @@ export async function asset(
       player.controls = true
       player.preload = 'metadata'
       player.setAttribute('aria-label', name)
-      player.onerror = () => showError(content, 'Media unavailable or unsupported by this browser')
+      player.onerror = () => showError(content, unplayable)
       signal.addEventListener('abort', () => unload(player), { once: true })
       player.src = url
       content.replaceChildren(player)

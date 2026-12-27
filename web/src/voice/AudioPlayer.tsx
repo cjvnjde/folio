@@ -3,13 +3,18 @@ import { Pause, Play } from 'lucide-react'
 import { clock } from './clock'
 import './voice.css'
 
+/** For a sound or film that is not here. The browser doesn't tell why. */
+export const unplayable = 'Media unavailable or unsupported by this browser'
+
 /** Plays a sound of the vault: a button, the place in it and its length, on one line. */
 export function AudioPlayer({ url, children }: { url?: string; children?: ReactNode }) {
   const audio = useRef<HTMLAudioElement>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [length, setLength] = useState(0)
-  const [broken, setBroken] = useState(false)
+  // The address that gave no sound.
+  const [failed, setFailed] = useState<string>()
+  const broken = !!url && failed === url
   useEffect(() => {
     const player = audio.current!
     if (!url) return
@@ -26,19 +31,24 @@ export function AudioPlayer({ url, children }: { url?: string; children?: ReactN
   }, [url])
   const toggle = () => {
     const player = audio.current!
+    if (broken) {
+      setFailed(undefined)
+      // Without it the browser doesn't ask for the sound again.
+      player.load()
+    }
     if (player.paused) player.play().catch(() => undefined)
     else player.pause()
   }
   const label = playing ? 'Pause' : 'Play'
   return (
     <span className="audio-player">
-      <button className="audio-play" title={label} aria-label={label} disabled={broken} onClick={toggle}>
+      <button className="audio-play" title={label} aria-label={label} onClick={toggle}>
         {playing ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
       </button>
       {children}
       {broken ? (
         <span className="audio-broken" role="alert">
-          This browser can’t play it.
+          {unplayable}
         </span>
       ) : (
         <>
@@ -70,7 +80,10 @@ export function AudioPlayer({ url, children }: { url?: string; children?: ReactN
           setLength(Number.isFinite(duration) ? duration : 0)
         }
         onEnded={() => setTime(0)}
-        onError={() => setBroken(true)}
+        onError={() => {
+          setFailed(url)
+          setPlaying(false)
+        }}
       />
     </span>
   )
