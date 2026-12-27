@@ -15,6 +15,7 @@ import { isNew } from './ownChat'
 import { chatEnd, chatPending, conversation, failure, isUnknown, isUnread, occupied } from './pageState'
 import { Prompt } from './Prompt'
 import { OwnChatHeader } from './OwnChatHeader'
+import { staysOpen } from './staysOpen'
 import type { Surface } from './types'
 import { useFollowLog } from './useFollowLog'
 import { useReferencePreview } from './useReferencePreview'
@@ -85,14 +86,8 @@ export function Composer(props: Props) {
   useFollowLog(log, shown, pending, version, options.tasks.list)
   const keepPlace = useVersionPlace(log, version)
 
-  // A dialog is above the whole page, and what was open is there again after it.
-  function internal(target: EventTarget | null) {
-    return (
-      target instanceof Element &&
-      (root.current?.contains(target) ||
-        target.closest('.ai-passage-preview, .source-card, .ai-menu-anchor, dialog, .chat-panel > .resize'))
-    )
-  }
+  const internal = (target: EventTarget | null) =>
+    target instanceof Element && (root.current?.contains(target) || staysOpen(target))
   // Whoever comes to the chat while something new waits in it wants to read it.
   function enter() {
     setFocus(true)

@@ -27,6 +27,7 @@ import { chatPending, isUnread } from './pageState'
 import { PassageToolbar } from './PassageToolbar'
 import { Threads } from './Threads'
 import { OwnChatView } from './OwnChatView'
+import { staysOpen } from './staysOpen'
 import type { AssistantHandle, AssistantProps } from './types'
 import { useSettledSelection } from './useSettledSelection'
 import './assistant.css'
@@ -176,7 +177,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     const { target } = event
     // Another comment would move while it is pressed, and the click would miss it. It takes
     // the place of this one once it is clicked.
-    if (target instanceof Element && !target.closest('.ai-card, .ai-menu-anchor, dialog')) deactivate()
+    if (target instanceof Element && !target.closest('.ai-card') && !staysOpen(target)) deactivate()
   })
   useEffect(() => {
     if (!active) return

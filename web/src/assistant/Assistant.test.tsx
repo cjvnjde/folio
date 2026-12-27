@@ -103,6 +103,21 @@ it('drops an empty comment when something else is clicked, but not one with text
   expect(cards()).toBe(1)
 })
 
+it('keeps an empty comment while a panel is resized or a source in it is read', async () => {
+  const { comments, handle } = await assistant()
+  // The edge of its own panel or of the sidebar.
+  const edge = document.body.appendChild(document.createElement('div'))
+  edge.className = 'resize'
+  onTestFinished(() => edge.remove())
+  const source = document.body.appendChild(document.createElement('aside'))
+  source.className = 'source-card'
+  onTestFinished(() => source.remove())
+  await act(async () => handle.current!.comment(hello))
+  for (const target of [edge, source])
+    await act(async () => void target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
+  expect(comments.querySelectorAll('.ai-card')).toHaveLength(1)
+})
+
 it('drops an empty comment also when there was no microphone for it', async () => {
   const { comments, handle, host } = await assistant({ voiceModel: 'voice' })
   microphone.refusal = new Error('No microphone.')
