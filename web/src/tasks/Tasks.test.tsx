@@ -251,13 +251,38 @@ it('links the pages that the last run wrote, but not the page of the task again'
 
 it('shows below an answer the tasks that it wrote', async () => {
   const tasks = tasksOf(task(), task({ id: 'other', path: 'Prompts/Other.md' }))
-  const { host, press } = await show(<TaskCards {...{ tasks, vault }} paths={['Prompts/Open tasks.md']} />)
+  const { host, press } = await show(
+    <TaskCards {...{ tasks, vault }} paths={['Prompts/Open tasks.md']} open={vi.fn()} />,
+  )
   expect(host.querySelectorAll('.task-card')).toHaveLength(1)
   await press('Turn on')
   expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [])
 
   const on = await show(
-    <TaskCards {...{ vault }} tasks={tasksOf(task({ on: true }))} paths={['Prompts/Open tasks.md']} />,
+    <TaskCards
+      {...{ vault }}
+      tasks={tasksOf(task({ on: true }))}
+      paths={['Prompts/Open tasks.md']}
+      open={vi.fn()}
+    />,
   )
   expect(on.button('Turn on')).toBeUndefined()
+})
+
+it('says below an answer why a task is paused, and shows the prompt before it goes on', async () => {
+  const open = vi.fn()
+  const card = async (fields: Partial<Task>) => {
+    const tasks = tasksOf(task({ on: true, ...fields }))
+    return show(<TaskCards {...{ tasks, vault, open }} paths={['Prompts/Open tasks.md']} />)
+  }
+  const changed = await card({ paused: 'changed' })
+  expect(changed.host.textContent).toContain('something other than you changed this task')
+  expect(changed.button('Turn on')).toBeUndefined()
+  await changed.press('Review')
+  expect(open).toHaveBeenCalledWith('Prompts/Open tasks.md')
+
+  const failed = await card({ paused: 'failed', last: { at: '', text: 'No credit.', failed: true } })
+  expect(failed.host.querySelector('.task-warning')!.textContent).toBe(
+    'Paused after it failed several times. No credit.',
+  )
 })

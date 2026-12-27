@@ -4,6 +4,7 @@ import type { AnswerEdits, ChatMessage, Passage } from '../api'
 import { zoom } from '../editor/media/lightbox'
 import { RememberedLines } from '../memory/RememberedLines'
 import { TaskCards } from '../tasks/TaskCards'
+import { relative } from '../vault/paths'
 import { Answer, type Setting } from './Answer'
 import { contextFiles, showPassage, type ContextFiles } from './context'
 import { Cost } from './Cost'
@@ -142,7 +143,14 @@ export function Messages({
             <Answered activity={activity} />
             <Answer {...{ text, doc, options }} sources={message.sources} />
             {chat && <Pictures {...{ activity, options }} />}
-            {!!tasks?.length && <TaskCards paths={tasks} tasks={options.tasks} vault={options.vault} />}
+            {!!tasks?.length && (
+              <TaskCards
+                paths={tasks}
+                tasks={options.tasks}
+                vault={options.vault}
+                open={(path) => options.onLink(relative(doc.path, path), false, doc.path)}
+              />
+            )}
             {!!message.remembered?.length && (
               <RememberedLines lines={message.remembered} onError={options.onError} />
             )}

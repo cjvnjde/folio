@@ -9,14 +9,25 @@ import { concern, status } from './words'
 import './tasks.css'
 
 /** Below an answer: the scheduled tasks that it wrote, for the owner to turn on. */
-export function TaskCards({ paths, tasks, vault }: { paths: string[]; tasks: Tasks; vault: Vault }) {
+export function TaskCards({
+  paths,
+  tasks,
+  vault,
+  open,
+}: {
+  paths: string[]
+  tasks: Tasks
+  vault: Vault
+  /** Opens the prompt at a path. */
+  open: (path: string) => void
+}) {
   const { start, busy, dialog } = useTurnOn(tasks)
   return (
     <>
       {tasks.list
         .filter(({ path }) => paths.includes(path))
         .map((task) => {
-          const waits = !task.on || !!task.paused
+          const matter = concern(task)
           return (
             <div key={task.id} className="task-card" role="group" aria-label="Scheduled task">
               <Clock size={16} />
@@ -28,20 +39,27 @@ export function TaskCards({ paths, tasks, vault }: { paths: string[]; tasks: Tas
                   <When task={task} zone={tasks.zone} />
                   <Reach task={task} vault={vault} />
                 </p>
-                {task.problem ? (
-                  <p className="task-warning">{concern(task)}</p>
+                {matter ? (
+                  <p className="task-warning">{matter}</p>
                 ) : (
-                  !waits && (
+                  task.on && (
                     <p className="task-status" role="status">
                       {status(task)}
                     </p>
                   )
                 )}
               </div>
-              {waits && (
+              {!task.on ? (
                 <button className="primary" disabled={busy || !!task.problem} onClick={() => start(task)}>
                   Turn on
                 </button>
+              ) : (
+                // The owner has to see what changed before the task goes on.
+                !!task.paused && (
+                  <button className="secondary" onClick={() => open(task.path)}>
+                    Review
+                  </button>
+                )
               )}
             </div>
           )
