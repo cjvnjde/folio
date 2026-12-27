@@ -400,6 +400,21 @@ it('sends an edit while a large file still downloads', async () => {
   await status(client, 'Synced')
 })
 
+it('asks for a missing file at once when the owner syncs', async () => {
+  const server = new FakeServer(session('missing-file'))
+  server.attach('photo.png')
+  server.intercept = (path) =>
+    path === '/api/assets/photo.png' ? Response.json({ error: 'Unreadable' }, { status: 500 }) : undefined
+  // By itself, the device waits 1.25 seconds.
+  vi.spyOn(Math, 'random').mockReturnValue(1)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const client = open(server.session)
+  await status(client, 'Sync failed')
+  server.intercept = () => undefined
+  await client.snapshot().sync()
+  await vi.waitFor(() => expect(client.snapshot().status).toBe('Synced'), { interval: 5, timeout: 500 })
+})
+
 it('shows how far an interrupted sync got', async () => {
   const server = new FakeServer(session('interrupted'))
   const client = open(server.session)

@@ -269,6 +269,7 @@ export class Client {
   // Only when somebody asks for it. A pass by itself leaves out what was just drawn, or
   // the answer to each upload would start the next one.
   private sync = async () => {
+    this.offline.hurry()
     await this.asset.flush()
     await this.scheduler.sync()
   }

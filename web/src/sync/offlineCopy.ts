@@ -60,11 +60,16 @@ export class OfflineCopy {
     void this.run(catalog, this.running.signal)
   }
 
+  /** The next update tries again what failed, and doesn't wait for its time. */
+  hurry() {
+    clearTimeout(this.retry)
+    this.retry = undefined
+  }
+
   stop() {
     this.running?.abort()
     this.running = undefined
-    clearTimeout(this.retry)
-    this.retry = undefined
+    this.hurry()
   }
 
   // Once the vault is complete, the exchange itself brings what is new in notes.
