@@ -14,6 +14,8 @@ export const join = (parent: string, name: string) => (parent ? `${parent}/${nam
 // the folder used for ordinary attachments beside each note.
 export const iconFolder = 'assets/page-icons'
 export const iconPath = (id: string) => `${iconFolder}/${id}.png`
+/** The pictures that the owner keeps for icons, named by what they show. */
+export const ownIconFolder = `${iconFolder}/own`
 
 export function attachmentFolder(assets: string, path: string) {
   return assets || path.slice(0, path.lastIndexOf('/') + 1) + 'assets'

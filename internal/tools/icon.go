@@ -95,6 +95,12 @@ func drawIcon(f io.ReaderAt, cut bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// One of the owner's icons stays the same file, so that Folio knows it as that one.
+	if same := io.NewSectionReader(f, 0, 1<<20); !cut && orientation <= 1 && max(size.X, size.Y) <= iconSize {
+		if _, format, err := image.DecodeConfig(same); err == nil && format == "png" {
+			return io.ReadAll(io.NewSectionReader(f, 0, same.Size()))
+		}
+	}
 	icon := upright(img, orientation, size, iconSize, image.Transparent, draw.CatmullRom)
 	if cut {
 		large := image.NewNRGBA(image.Rectangle{})

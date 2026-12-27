@@ -54,6 +54,10 @@ func TestIconsAreSmall(t *testing.T) {
 	if img = icon(t, painted(t, image.Pt(20, 20), image.Rect(5, 5, 15, 15), image.White), false); img.Bounds().Size() != image.Pt(20, 20) {
 		t.Error("a small picture got larger:", img.Bounds())
 	}
+	own := painted(t, image.Pt(192, 192), image.Rect(5, 5, 15, 15), image.Transparent)
+	if same, err := drawIcon(bytes.NewReader(own), false); err != nil || !bytes.Equal(same, own) {
+		t.Error("an icon of the owner became another file:", err)
+	}
 	if _, err := drawIcon(bytes.NewReader([]byte("<svg/>")), false); err == nil {
 		t.Error("made an icon of something else")
 	}

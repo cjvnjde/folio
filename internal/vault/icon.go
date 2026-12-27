@@ -12,6 +12,10 @@ import (
 
 const iconFolder = "assets/page-icons/"
 
+// The pictures that the owner keeps for icons. No note mentions them, and each note
+// that gets one has a copy.
+const ownIcons = iconFolder + "own/"
+
 // IconPath is where the picture is that a note has as its icon. It follows the ID,
 // so it stays when the note gets another name or folder.
 func IconPath(note string) string { return iconFolder + note + ".png" }
@@ -20,11 +24,13 @@ func IconPath(note string) string { return iconFolder + note + ".png" }
 func iconPage(p string) string {
 	name, icon := strings.CutPrefix(p, iconFolder)
 	page, png := strings.CutSuffix(name, ".png")
-	if !icon || !png {
+	if !icon || !png || isOwnIcon(p) {
 		return ""
 	}
 	return page
 }
+
+func isOwnIcon(p string) bool { return strings.HasPrefix(p, ownIcons) }
 
 // Go has no class for emoji. These are the characters of \p{Extended_Pictographic} in
 // Unicode 17, which titles.ts uses. A sign such as ● or ✓ is none of them, and belongs to

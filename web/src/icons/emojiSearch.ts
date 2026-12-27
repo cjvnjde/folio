@@ -1,11 +1,6 @@
 import Fuse from 'fuse.js'
 import { getEmojis, type Emoji, type Group } from 'unicode-emoji'
-
-export const normalize = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
+import { normalize } from './normalize'
 
 export interface Choice {
   item: Emoji

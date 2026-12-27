@@ -7,17 +7,25 @@ import {
   Flag,
   Hand,
   Hash,
+  Image as Picture,
   Lightbulb,
   LoaderCircle,
+  Pencil,
   Smile,
   Sparkles,
   Trophy,
+  WandSparkles,
 } from 'lucide-react'
-import { suggestEmoji } from '../api'
+import { suggestEmoji, type Entry } from '../api'
 import { choices, findEmoji, searchEmoji, type Choice } from './emojiSearch'
 import { keys } from '../ui/shortcuts'
 import { keyboardClosed } from '../ui/typing'
+import { useHold } from '../ui/useHold'
 import { errorMessage } from '../lib/errors'
+import type { Painting } from './IconPicker'
+import { searchOwnIcons, type OwnIcon } from './ownIcons'
+import { IconImage, type PictureSource } from './pageIcons'
+import { step } from './steps'
 
 const groups = {
   'smileys-emotion': [Smile, 'Smileys and emotion'],
@@ -37,6 +45,10 @@ const keepFocus = (event: MouseEvent) => event.preventDefault()
 const columns = 8
 const batch = columns * 12
 const none: Choice[] = []
+// More of them would push the emoji away.
+const firstOwn = columns * 3
+const own = 'own'
+type Category = Group | typeof own
 
 // Emoji the chat model suggested for a query, kept only when known.
 type Suggestions =
@@ -44,32 +56,57 @@ type Suggestions =
 
 export function EmojiPicker({
   icon,
+  image,
+  own: icons,
+  vault,
   select,
+  edit,
   suggest = false,
+  paint,
+  painting,
 }: {
   icon: string
-  select: (emoji: string) => void
+  image?: Entry
+  /** The pictures that the owner has for icons. */
+  own: OwnIcon[]
+  vault: PictureSource
+  select: (icon: string | Entry) => void
+  edit: (icon: OwnIcon) => void
   // The chat model can suggest emoji for a description.
   suggest?: boolean
+  /** Has the image model paint an icon, which then is one of the owner's. */
+  paint?: (description: string) => Promise<void>
+  painting?: Painting
 }) {
   const id = useId()
   const searchInput = useRef<HTMLInputElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
-  const [group, setGroup] = useState<Group>()
+  const [category, setCategory] = useState<Category>()
   const [limit, setLimit] = useState(batch)
   const [cursor, setCursor] = useState(0)
   const [ai, setAI] = useState<Suggestions>()
   const asking = useRef<AbortController>(null)
   useEffect(() => () => asking.current?.abort(), [])
+  // The last of the owner's icons can be deleted while only they show.
+  const group = category === own && !icons.length ? undefined : category
+  const shownOwn = useMemo(() => {
+    if (group) return group === own ? icons : []
+    return query.trim() ? searchOwnIcons(query, icons) : icons.slice(0, firstOwn)
+  }, [group, query, icons])
   const suggested = ai && 'list' in ai && ai.query === query.trim() && !group ? ai.list : none
   const results = useMemo(() => {
+    if (group === own) return none
     if (group) return choices.filter((choice) => choice.group === group)
     const found = searchEmoji(query)
     if (!suggested.length) return found
     const shown = new Set(suggested)
     return [...suggested, ...found.filter((choice) => !shown.has(choice))]
   }, [group, query, suggested])
+  const count = shownOwn.length + results.length
+  const busy = painting && !painting.error
+  // What the line below the icons would paint. It also shows what became of the last one.
+  const description = group ? '' : query.trim() || (painting?.description ?? '')
 
   async function askAI() {
     const text = query.trim()
@@ -83,7 +120,8 @@ export function EmojiPicker({
       setAI(
         list.length ? { query: text, list } : { query: text, error: 'No emoji suggested. Try other words.' },
       )
-      setCursor(0)
+      // Past the owner's icons, where the first suggestion is.
+      setCursor(searchOwnIcons(text, icons).length)
       grid.current?.scrollTo({ top: 0 })
     } catch (error) {
       if (!controller.signal.aborted) setAI({ query: text, error: errorMessage(error) })
@@ -92,27 +130,76 @@ export function EmojiPicker({
     }
   }
 
-  function filter(value: string, category?: Group) {
+  async function paintIcon() {
+    if (!paint || !description || busy) return
+    grid.current?.scrollTo({ top: 0 })
+    await paint(description)
+    setCursor(0)
+  }
+  // On a touchscreen nothing hovers, so an icon is held for its pencil.
+  const hold = useHold((target) => {
+    const index = target.closest<HTMLElement>('[data-own]')?.dataset.own
+    if (index) edit(shownOwn[+index])
+  })
+
+  function choose(index: number) {
+    if (index < shownOwn.length) select(shownOwn[index].entry)
+    else select(results[index - shownOwn.length].item.emoji)
+  }
+
+  function filter(value: string, category?: Category) {
     setQuery(value)
-    setGroup(category)
+    setCategory(category)
     setLimit(batch)
     setCursor(0)
     grid.current!.scrollTop = 0
   }
+
+  function show(category: Category) {
+    filter('', category === group ? undefined : category)
+    if (!keyboardClosed()) searchInput.current?.focus()
+  }
+
+  const ownIcon = (one: OwnIcon, index: number) => (
+    <span key={one.entry.hash || one.entry.id} className="own-icon" data-own={index}>
+      <button
+        id={`${id}-${index}`}
+        role="option"
+        tabIndex={-1}
+        aria-selected={!!image && (one.entry.id === image.id || one.entry.hash === image.hash)}
+        aria-label={one.name}
+        title={one.name}
+        data-current={cursor === index || undefined}
+        onClick={() => select(one.entry)}
+      >
+        <IconImage asset={one.entry} vault={vault} />
+      </button>
+      <button
+        className="own-edit"
+        tabIndex={cursor === index ? 0 : -1}
+        aria-label={`Edit ${one.name}`}
+        title="Edit icon"
+        onClick={() => edit(one)}
+      >
+        <Pencil size={11} />
+      </button>
+    </span>
+  )
 
   return (
     <>
       <input
         ref={searchInput}
         autoFocus={!keyboardClosed()}
-        aria-label="Search emoji"
+        aria-label="Search icons"
         role="combobox"
         autoComplete="off"
         spellCheck={false}
-        aria-expanded={results.length > 0}
+        maxLength={200}
+        aria-expanded={count > 0}
         aria-controls={id}
-        aria-activedescendant={results.length ? `${id}-${cursor}` : undefined}
-        placeholder="Search emoji…"
+        aria-activedescendant={count ? `${id}-${cursor}` : undefined}
+        placeholder="Search icons…"
         value={query}
         onChange={(event) => filter(event.target.value)}
         onKeyDown={(event) => {
@@ -122,27 +209,40 @@ export function EmojiPicker({
             void askAI()
             return
           }
-          if (!results.length) return
+          if (!count) return
           if (event.key === 'Enter') {
             event.preventDefault()
-            select(results[cursor].item.emoji)
+            choose(cursor)
             return
           }
           const { selectionStart, selectionEnd } = event.currentTarget
-          let step: number
-          if (event.key === 'ArrowDown') step = columns
-          else if (event.key === 'ArrowUp') step = -columns
-          else if (event.key === 'ArrowLeft' && selectionEnd === 0) step = -1
-          else if (event.key === 'ArrowRight' && selectionStart === query.length) step = 1
-          else return
+          if (
+            event.key !== 'ArrowDown' &&
+            event.key !== 'ArrowUp' &&
+            !(event.key === 'ArrowLeft' && selectionEnd === 0) &&
+            !(event.key === 'ArrowRight' && selectionStart === query.length)
+          )
+            return
           event.preventDefault()
-          const next = Math.max(0, Math.min(cursor + step, results.length - 1))
+          const next = step(cursor, event.key, [shownOwn.length, results.length], columns)
           setCursor(next)
-          if (next >= limit) setLimit(limit + batch)
-          requestAnimationFrame(() => grid.current?.children[next]?.scrollIntoView({ block: 'nearest' }))
+          if (next - shownOwn.length >= limit) setLimit(limit + batch)
+          requestAnimationFrame(() =>
+            grid.current?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' }),
+          )
         }}
       />
-      <div className="emoji-groups" role="group" aria-label="Emoji categories" onMouseDown={keepFocus}>
+      <div className="emoji-groups" role="group" aria-label="Icon categories" onMouseDown={keepFocus}>
+        {icons.length > 0 && (
+          <button
+            title="Your icons"
+            aria-label="Your icons"
+            aria-pressed={group === own}
+            onClick={() => show(own)}
+          >
+            <Picture size={16} />
+          </button>
+        )}
         {(Object.keys(groups) as Group[]).map((category) => {
           const [Glyph, label] = groups[category]
           return (
@@ -151,10 +251,7 @@ export function EmojiPicker({
               title={label}
               aria-label={label}
               aria-pressed={category === group}
-              onClick={() => {
-                filter('', category === group ? undefined : category)
-                if (!keyboardClosed()) searchInput.current?.focus()
-              }}
+              onClick={() => show(category)}
             >
               <Glyph size={16} />
             </button>
@@ -167,31 +264,51 @@ export function EmojiPicker({
           className="emoji-choices"
           id={id}
           role="listbox"
-          aria-label="Emoji"
+          aria-label="Icons"
           onScroll={({ currentTarget: el }) => {
             if (limit < results.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 160)
               setLimit(limit + batch)
           }}
         >
-          {results.slice(0, limit).map(({ item }, index) => (
-            <button
-              key={item.emoji}
-              id={`${id}-${index}`}
-              role="option"
-              tabIndex={-1}
-              aria-selected={icon === item.emoji}
-              aria-label={item.description}
-              title={index < suggested.length ? `${item.description} · suggested by AI` : item.description}
-              data-current={cursor === index || undefined}
-              data-suggested={index < suggested.length || undefined}
-              onClick={() => select(item.emoji)}
-            >
-              {item.emoji}
-            </button>
-          ))}
-          {!results.length && (
+          {(shownOwn.length > 0 || (busy && !group)) && (
+            <div className="own-icons" role="group" aria-label="Your icons" {...hold}>
+              {!group && (
+                <h3>
+                  Yours
+                  {shownOwn.length < icons.length && !query.trim() && (
+                    <button onMouseDown={keepFocus} onClick={() => show(own)}>
+                      All {icons.length}
+                    </button>
+                  )}
+                </h3>
+              )}
+              {busy && !group && <span className="own-icon painting" />}
+              {shownOwn.map(ownIcon)}
+            </div>
+          )}
+          {!group && results.length > 0 && (shownOwn.length > 0 || busy) && <h3>Emoji</h3>}
+          {results.slice(0, limit).map(({ item }, place) => {
+            const index = shownOwn.length + place
+            return (
+              <button
+                key={item.emoji}
+                id={`${id}-${index}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={!image && icon === item.emoji}
+                aria-label={item.description}
+                title={place < suggested.length ? `${item.description} · suggested by AI` : item.description}
+                data-current={cursor === index || undefined}
+                data-suggested={place < suggested.length || undefined}
+                onClick={() => select(item.emoji)}
+              >
+                {item.emoji}
+              </button>
+            )
+          })}
+          {!count && !busy && (
             <p className="muted" role="status">
-              No matching emoji
+              No matching icons
             </p>
           )}
         </div>
@@ -207,13 +324,32 @@ export function EmojiPicker({
             ) : (
               <Sparkles size={15} />
             )}
-            {ai && 'busy' in ai
-              ? 'Asking AI…'
-              : suggested.length
-                ? `AI suggestions are shown first`
-                : ai && 'error' in ai && ai.query === query.trim()
-                  ? ai.error
-                  : `Suggest emoji for “${query.trim()}”`}
+            <span>
+              {ai && 'busy' in ai
+                ? 'Asking AI…'
+                : suggested.length
+                  ? `AI suggestions are shown first`
+                  : ai && 'error' in ai && ai.query === query.trim()
+                    ? ai.error
+                    : `Suggest emoji for “${query.trim()}”`}
+            </span>
+          </button>
+        )}
+        {paint && description && (
+          <button
+            className="emoji-ask"
+            disabled={!!busy}
+            title={`Have AI paint an icon of “${busy ? painting.description : description}”`}
+            onClick={() => void paintIcon()}
+          >
+            {busy ? <LoaderCircle size={15} className="animate-spin" /> : <WandSparkles size={15} />}
+            <span>
+              {busy
+                ? `Painting “${painting.description}”…`
+                : painting?.error && painting.description === description
+                  ? painting.error
+                  : `Paint “${description}”`}
+            </span>
           </button>
         )}
       </div>

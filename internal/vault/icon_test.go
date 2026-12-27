@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 )
 
 // titles.test.ts has the same names.
@@ -48,6 +49,22 @@ func shown(s *Store) []string {
 	}
 	slices.Sort(paths)
 	return paths
+}
+
+// Nothing mentions them, and no note may have them.
+func TestTheOwnersIconsStay(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	own := upload(t, s, "own", "assets/page-icons/own/A paper plane.png")
+	former := upload(t, s, "former", "assets/page-icons/gone.png")
+	sweepAt(t, s, time.Now().Add(2*day))
+	if inTrash(t, s, own.ID) || !inTrash(t, s, former.ID) {
+		t.Fatal("the cleanup took the wrong one")
+	}
+	apply(t, s, op(own.ID, "trash", "A", 8, own.Revision))
+	sweepAt(t, s, time.Now().Add(40*day))
+	if _, ok := s.Lookup(own.ID); ok {
+		t.Fatal("a deleted icon is still there")
+	}
 }
 
 func TestIconAndNameChangeTogether(t *testing.T) {

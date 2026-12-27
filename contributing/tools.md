@@ -25,6 +25,8 @@ A run never writes while it works, so that it leaves nothing half done and its e
 
 **The icon of a note is an emoji or a picture.** An emoji is the start of the file name, as in `🏖️ Porto.md`. A picture is a file at `assets/page-icons/{note ID}.png`, and it wins when a note has both. So `set_icon` can change two files. It does that as one `move` of the note with `Icon` in its [adapter fields](../internal/vault/adapter.go), so that either both change or none.
 
+**The owner's icons are pictures that any note can get.** They are at `assets/page-icons/own/`, named by what they show. The app puts there what the owner uploads, has painted or cuts out, and gives the note a copy. So a note keeps its icon when the owner deletes the picture there, and the cleanup never takes one of these away, although nothing mentions them. The picker shows them together with the pictures that notes have, each once by its hash ([ownIcons.ts](../web/src/icons/ownIcons.ts)). When a note gets another icon in the browser and nothing else has the one before, that one moves there too.
+
 The server makes the picture small, and a PNG, in [tools/icon.go](../internal/tools/icon.go). The assistant sends it to the browser with the action `icon`. The picture belongs to the note, so an agent with the grant for a folder can change the icons of its notes, but can't open or change the folder of the pictures.
 
 ## Paths and quotes

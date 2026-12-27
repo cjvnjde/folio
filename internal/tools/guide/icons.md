@@ -2,6 +2,7 @@ A note can have an icon, which stands above its title, beside it in the list of 
 
 - emoji: one emoji that fits what the note is about. Choose it yourself, unless the owner names one. It is the start of the file name (Trips/🏖️ Porto.md), so the path of the note changes with it. Links to the note keep working, and Folio shows the emoji apart from the title.
 - image: a picture that is in the vault already, by its ID or path. The note gets a small copy, and the picture itself stays where it is. A photo or a logo is fine as it is.
+  The owner's own icons are the pictures in assets/page-icons/own, named by what they show. list with that folder shows them. When the owner asks for one of them, take it from there.
 - remove: the note has no icon after that.
 
 A new icon takes the place of the one before, so don't remove that first.

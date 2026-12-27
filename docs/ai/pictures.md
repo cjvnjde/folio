@@ -22,7 +22,7 @@ Turn both on in [**Settings → AI**](set-up.md#3-choose-models).
 
 **In a note**, type `/generate`, describe the picture, choose its shape and press <kbd>Enter</kbd>. Only your words go to the image model. You can close the app while it works.
 
-**Generate icon**, under **Add icon**, makes an icon for a note in the same way.
+For [an icon](../write/first-note.md#give-the-note-an-icon), choose **Add icon** above the title, type what it should show, and choose **Paint**.
 
 A generated picture is an ordinary file in your vault. One that neither a chat nor a note has anymore goes [to the trash](../organize/files-and-search.md#files-that-no-note-mentions).
 

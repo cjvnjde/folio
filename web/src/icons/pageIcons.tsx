@@ -2,55 +2,77 @@ import { useEffect, useState } from 'react'
 import { ImageOff } from 'lucide-react'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
-import { iconFolder, iconPath } from '../vault/paths'
+import { availableName, iconFolder, iconPath, ownIconFolder } from '../vault/paths'
+import { label, splitTitle } from '../vault/titles'
+import { whole, type Box } from '../ui/crop'
+import { iconName, keptElsewhere } from './ownIcons'
+
+const iconSize = 192
 
 // Let the browser decode its supported image formats, including SVG in image
 // mode. Store only a small raster so icons never run code or load resources.
-export async function iconFile(file: File, id: string, uploadLimit: number) {
+export async function openPicture(file: File, uploadLimit: number) {
   if (file.size > uploadLimit) throw new Error('File exceeds the upload limit.')
   const image = new Image()
   const source = !file.type && /\.svg$/i.test(file.name) ? file.slice(0, file.size, 'image/svg+xml') : file
   image.src = URL.createObjectURL(source)
   try {
-    try {
-      await image.decode()
-    } catch {
-      throw new Error('Choose an image this browser can display.')
-    }
-    const scale = Math.min(1, 192 / Math.max(image.naturalWidth, image.naturalHeight))
-    const canvas = new OffscreenCanvas(
-      Math.max(1, Math.round(image.naturalWidth * scale)),
-      Math.max(1, Math.round(image.naturalHeight * scale)),
-    )
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('Could not prepare the icon.')
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    const png = await canvas.convertToBlob({ type: 'image/png' })
-    return new File([png], `${id}.png`, { type: 'image/png' })
+    await image.decode()
+    return image
+  } catch {
+    throw new Error('Choose an image this browser can display.')
   } finally {
     URL.revokeObjectURL(image.src)
   }
 }
 
+/** A picture, or a part of it, as a small PNG. */
+export async function iconFile(picture: HTMLImageElement | HTMLCanvasElement, name: string, part?: Box) {
+  const { x, y, width, height } =
+    part ??
+    whole(
+      picture instanceof HTMLImageElement
+        ? { width: picture.naturalWidth, height: picture.naturalHeight }
+        : picture,
+    )
+  const scale = Math.min(1, iconSize / Math.max(width, height))
+  const canvas = new OffscreenCanvas(
+    Math.max(1, Math.round(width * scale)),
+    Math.max(1, Math.round(height * scale)),
+  )
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Could not prepare the icon.')
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(picture, x, y, width, height, 0, 0, canvas.width, canvas.height)
+  return new File([await canvas.convertToBlob({ type: 'image/png' })], `${name}.png`, { type: 'image/png' })
+}
+
 /**
  * Gives a note a picture that was uploaded to the folder of icons, in place of the one that
- * it has. Without a picture, the note only loses that one.
+ * it has. Without a picture, the note only loses that one, which the owner can still choose.
  */
 export async function placeIcon(
-  { at, trash, move }: Pick<Vault, 'at' | 'trash' | 'move'>,
+  { at, trash, move, entries }: Pick<Vault, 'at' | 'trash' | 'move' | 'entries'>,
   note: string,
   picture?: Entry,
 ) {
   const path = iconPath(note)
   const before = at(path)
   // The same picture again is the same file.
-  if (before && before.id !== picture?.id) await trash(before.id)
+  if (before && before.id !== picture?.id) {
+    const page = entries.find((entry) => entry.id === note)
+    if (!page || keptElsewhere(entries, before)) await trash(before.id)
+    else {
+      const name = iconName(splitTitle(label(page)).title)
+      await move(before.id, availableName(entries, ownIconFolder, `${name}.png`))
+    }
+  }
   if (picture && picture.path !== path) await move(picture.id, path)
 }
 
 /** Does it with the picture that the assistant chose, a PNG in Base64. */
 export async function changeIcon(
-  vault: Pick<Vault, 'at' | 'trash' | 'move' | 'upload'>,
+  vault: Pick<Vault, 'at' | 'trash' | 'move' | 'upload' | 'entries'>,
   note: string,
   png?: string,
 ) {

@@ -123,7 +123,7 @@ A folder of `web/src` may import only from the folders above it in this table. A
 | [vault](../web/src/vault/) | Rules about files: paths, addresses, titles, link lookup, name checks, templates, saved prompts, project notes. No requests and no storage. |
 | [session](../web/src/session/) | Who is signed in on this device, and the sign-in form. |
 | [sync](../web/src/sync/) | The device's copy of the vault: outbox, cache, exchange with the server, local search. `client.ts` ties the parts together. The rest of the app sees only the `Vault` of `types.ts`, and every change to a file goes through its actions. The exception is what a feature keeps about itself on the device, like a chat or a recording that is not a file yet: `getPrivate`, `putPrivate`, `listPrivate` and `dropPrivate` of `storage.ts`. |
-| [icons](../web/src/icons/) | Page icons, the emoji picker and generated icons. |
+| [icons](../web/src/icons/) | Page icons: the picker with emoji and the owner's icons, painting one, and cutting it out. |
 | [voice](../web/src/voice/) | Voice notes and dictation: recording, keeping what broke off, the queue of transcripts and where they go in a note, and speech for the fields of the assistant. See [how it works](ai-protocol.md#transcribe-a-recording). |
 | [spelling](../web/src/spelling/) | The spell check, without an editor: the languages, the worker with the dictionaries, the dictionaries that the owner uploaded, and the owner's own words. |
 | [editor](../web/src/editor/) | An open note, made with CodeMirror. It has a [folder for each topic](#inside-the-editor). |

@@ -54,7 +54,7 @@ func (s *Store) canCheckReferences() bool {
 
 func (c *referenceCheck) addNames() error {
 	for id := range c.unused {
-		if p := c.items[id].Path; len(c.index.inbound[id]) > 0 || c.isPageIcon(p) {
+		if p := c.items[id].Path; len(c.index.inbound[id]) > 0 || c.isPageIcon(p) || isOwnIcon(p) {
 			delete(c.unused, id)
 		} else {
 			c.mentions.Add(id, p)

@@ -205,7 +205,7 @@ A canvas, a PDF, a table, a text file or a web page can [cover the note](archite
 {"prompt":"A watercolor lighthouse at sunrise","model":"gpt-image-2.5-flare"}
 ```
 
-The prompt must be nonblank and free of NUL characters. Omit `model` or send an empty string to use the workspace default. An unknown model or field returns 400 before contacting the provider. The provider receives only the prompt and image model. The app uses this for page icons.
+The prompt must be nonblank and free of NUL characters. Omit `model` or send an empty string to use the workspace default. An unknown model or field returns 400 before contacting the provider. The provider receives only the prompt and image model. The app uses this for page icons, which it keeps among [the owner's icons](tools.md#icons).
 
 `GET /models` of OpenRouter leaves out the models that only make pictures. Folio also reads `/images/models`, and offers only these as image models. A provider without that list gives no hint, so the owner may choose any of its models.
 
@@ -326,7 +326,7 @@ When a run ends, or waits for the owner, a notification goes to the devices that
 
 `notifications.js` is part of the service worker, which only the built app has. To try it, use the built app in the Android emulator: the push service of Google works there without an account. That of Apple doesn't work in the simulator.
 
-**Some things still need an open page:** drawing on a canvas or on a picture, the question before an MCP tool may change something, the size of a block, and **Generate icon**, where the owner looks at the picture before it is used. An icon that the assistant sets doesn't need one.
+**Some things still need an open page:** drawing on a canvas or on a picture, the question before an MCP tool may change something, the size of a block, and **Paint** in the search for icons, where the owner looks at the picture before a note gets it. An icon that the assistant sets doesn't need one.
 
 ### Page chat
 

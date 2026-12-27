@@ -1,7 +1,7 @@
 import { FileText, Folder, FolderDot, FolderOpen } from 'lucide-react'
 import { splitTitle, label } from '../vault/titles'
 import { isProject } from '../vault/projects'
-import { iconFolder, basename, dirname, join } from '../vault/paths'
+import { iconFolder, basename, dirname, join, ownIconFolder } from '../vault/paths'
 import { byName, oneForm } from '../lib/text'
 import type { Entry } from '../api'
 import { deletionTime, newestFirst } from '../vault/dates'
@@ -35,7 +35,8 @@ function storageFolders(entries: Entry[], assets: string) {
   for (const entry of entries) {
     const storage = entry.deleted ? deleted : live
     // Keep the reserved branch out of the tree even after its last icon is removed.
-    if (entry.kind === 'folder' && entry.path === iconFolder) {
+    if (entry.kind === 'folder' && (entry.path === iconFolder || entry.path === ownIconFolder)) {
+      storage.add(entry.path)
       storage.add(iconFolder)
       storage.add(dirname(iconFolder))
       continue

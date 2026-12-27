@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
-import { iconFolder, iconPath, join } from '../vault/paths'
+import { iconFolder, iconPath, join, ownIconFolder } from '../vault/paths'
 import { changeIcon, iconPicture, placeIcon } from './pageIcons'
 
 const asset = (id: string, path: string): Entry => ({
@@ -19,6 +19,9 @@ function setup(...entries: Entry[]) {
   const at = (path: string) => [...files.values()].find((entry) => entry.path === path)
   const vault = {
     at,
+    get entries() {
+      return [...files.values()]
+    },
     trash: vi.fn(async (id: string) => void files.delete(id)),
     move: vi.fn(async (id: string, path: string) => {
       expect(at(path)).toBeUndefined()
@@ -34,10 +37,14 @@ function setup(...entries: Entry[]) {
   return { vault, files }
 }
 
-it('puts a picture in the place of the one before', async () => {
-  const { vault, files } = setup(asset('old', iconPath('n')))
+it('puts a picture in the place of the one before, which stays one of the owner', async () => {
+  const old = { ...asset('old', iconPath('n')), hash: 'a' }
+  const { vault } = setup(note, old)
   await changeIcon(vault, 'n', btoa('\x89PNG'))
-  expect([...files.values()]).toEqual([asset('upload', iconPath('n'))])
+  expect(vault.entries.slice(1)).toEqual([
+    { ...old, path: join(ownIconFolder, 'Porto.png') },
+    asset('upload', iconPath('n')),
+  ])
   const [file, folder] = vault.upload.mock.calls[0]
   expect([file.name, file.type, file.size, folder]).toEqual(['n.png', 'image/png', 4, iconFolder])
 })
@@ -50,11 +57,17 @@ it('moves nothing when a note has no picture yet, or gets the same one', async (
   expect(vault.trash).not.toHaveBeenCalled()
 })
 
-it('takes the picture away', async () => {
-  const { vault, files } = setup(asset('old', iconPath('n')), asset('other', iconPath('o')))
+it('takes the picture away, and keeps it once', async () => {
+  const same = { hash: 'a' }
+  const { vault, files } = setup(
+    note,
+    { ...asset('old', iconPath('n')), ...same },
+    { ...asset('other', iconPath('o')), ...same },
+  )
   await changeIcon(vault, 'n')
   await changeIcon(vault, 'n')
-  expect([...files.keys()]).toEqual(['other'])
+  // Another file has the same picture.
+  expect([...files.keys()]).toEqual(['n', 'other'])
   expect(vault.trash).toHaveBeenCalledOnce()
 })
 

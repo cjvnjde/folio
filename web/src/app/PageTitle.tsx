@@ -2,8 +2,9 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, 
 import { flushSync } from 'react-dom'
 import { Clock, ListPlus } from 'lucide-react'
 import { IconPicker, type IconAI } from '../icons/IconPicker'
-import { IconImage, iconFile, iconPicture, placeIcon } from '../icons/pageIcons'
-import { dirname, iconFolder, join } from '../vault/paths'
+import { iconPicture, placeIcon } from '../icons/pageIcons'
+import { copyAsset } from '../sync/copyAsset'
+import { dirname, iconPath, join } from '../vault/paths'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
 import { commandsFor } from '../ui/commands'
@@ -40,7 +41,7 @@ export default function PageTitle({
   schedule?: () => void
   onError: (message: string) => void
   // AI suggestions and generated icons, when available.
-  ai?: Omit<IconAI, 'subject'>
+  ai?: IconAI
 }) {
   const folder = dirname(entry.path)
   const { title, icon } = splitTitle(label(entry))
@@ -112,7 +113,7 @@ export default function PageTitle({
     [],
   )
 
-  async function changeIcon(next: string | File) {
+  async function changeIcon(next: string | Entry) {
     setBusy(true)
     try {
       if (typeof next === 'string') {
@@ -120,10 +121,9 @@ export default function PageTitle({
         return
       }
 
-      // Upload first: a failed decode or upload must leave the old icon intact.
-      // Identical uploads reuse the asset; replacements get a temporary suffix.
-      const file = await iconFile(next, entry.id, uploadLimit)
-      const replacement = await vault.upload(file, iconFolder)
+      // Copy first: a failed upload must leave the old icon intact. An identical
+      // picture is the one that is there; others get a temporary suffix.
+      const replacement = await copyAsset(vault, next, iconPath(entry.id))
       if (icon && !(await save(draft ?? title, '', true))) {
         if (replacement.id !== image?.id) await vault.trash(replacement.id)
         return
@@ -139,12 +139,22 @@ export default function PageTitle({
     }
   }
 
+  const picker = (
+    <IconPicker
+      icon={icon}
+      image={image}
+      busy={busy}
+      select={changeIcon}
+      vault={vault}
+      uploadLimit={uploadLimit}
+      onError={onError}
+      ai={ai}
+    />
+  )
   return (
     <div className="page-heading" ref={heading}>
       <div className="page-heading-actions">
-        {!icon && !image && (
-          <IconPicker icon="" busy={busy} select={changeIcon} ai={ai && { ...ai, subject: title }} />
-        )}
+        {!icon && !image && picker}
         <button type="button" className="add-icon add-properties" onClick={addProperties}>
           <ListPlus size={15} /> Add properties
         </button>
@@ -154,15 +164,7 @@ export default function PageTitle({
           </button>
         )}
       </div>
-      {(icon || image) && (
-        <IconPicker
-          icon={icon}
-          image={image && <IconImage key={image.id} asset={image} vault={vault} />}
-          busy={busy}
-          select={changeIcon}
-          ai={ai && { ...ai, subject: title }}
-        />
-      )}
+      {(icon || image) && picker}
       <input
         ref={inputRef}
         readOnly={busy}
