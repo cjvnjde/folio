@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"strings"
 	"testing"
 
 	"folio/internal/vault"
@@ -78,6 +79,14 @@ func TestFoldersWithEitherFormOfAnAccent(t *testing.T) {
 	c := &Call{Files: aTree{paths: []string{"Trips", "Trips/" + two, "Trips/" + two + "/A.md"}}}
 	if got, err := c.folder("Trips/" + one); err != nil || got != "Trips/"+two {
 		t.Error("to look in", got, err)
+	}
+	for name, want := range map[string]string{"": "", "/": "", "/Trips/": "Trips", "trips": "", "Trips/" + two + "/A.md": "", "../Trips": ""} {
+		if got, err := c.folder(name); got != want || (err == nil) != (want != "" || strings.Trim(name, "/") == "") {
+			t.Errorf("%q is %q: %v", name, got, err)
+		}
+	}
+	if got, err := c.below("Gone"); err != nil || got != "Gone" {
+		t.Error("a folder in the trash", got, err)
 	}
 	for to, want := range map[string]string{
 		"Trips/" + one + "/B.md":     "Trips/" + two + "/B.md",

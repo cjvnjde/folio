@@ -273,10 +273,21 @@ func (c *Call) text(ref string) (vault.Document, error) {
 	return vault.Document{Entry: e, Text: string(data)}, nil
 }
 
-// folder is the one that a call wants to look in, by default all that the
-// caller may see.
+// folder is the one to look in. Without a name, it is all that the caller can see.
 func (c *Call) folder(name string) (string, error) {
-	if name == "" {
+	name, err := c.below(name)
+	if err != nil || name == c.Folder {
+		return name, err
+	}
+	if e, ok := At(c.Files, name); !ok || e.Kind != vault.KindFolder {
+		return "", problem("not_found", "There is no folder "+name+". Find its path with list.")
+	}
+	return name, nil
+}
+
+// below is the path of a folder that can be gone, as for what is in the trash.
+func (c *Call) below(name string) (string, error) {
+	if name = strings.Trim(name, "/"); name == "" {
 		return c.Folder, nil
 	}
 	if e, ok := At(c.Files, name); ok {

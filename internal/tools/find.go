@@ -390,7 +390,7 @@ var listTrash = Define(Tool{
 	Description: "List deleted files and folders that restore can bring back.",
 	Activity:    "Looking at the trash…", Did: "Looked at the trash", Needs: []Scope{Read},
 }, func(c *Call, in listArgs) (Fields, error) {
-	folder, err := c.folder(in.Folder)
+	folder, err := c.below(in.Folder)
 	if err != nil {
 		return nil, err
 	}
