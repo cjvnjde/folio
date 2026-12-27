@@ -348,7 +348,7 @@ export function Prompt({
       }
       case 'commands': {
         const commands = commandChoices(
-          { ai, use, room, idle: !pending, files: index.files.size > ids.size },
+          { ai, use, room, files: index.files.size > ids.size },
           {
             open: picker.open,
             upload() {
