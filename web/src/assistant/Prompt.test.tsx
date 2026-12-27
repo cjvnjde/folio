@@ -398,3 +398,18 @@ it('names an uploaded file also after a message came back into the field meanwhi
   expect(draft().text).toBe('What is it? @cat.png ')
   expect(field()).toContain('What is it? @cat.png')
 })
+
+it('attaches the other files when one fails, and says which one', async () => {
+  const { host, options, draft } = await prompt()
+  const upload = vi.fn(async (picture: File) => {
+    if (picture.name === 'bad.png') throw new Error('This file is damaged.')
+    return file(picture.name, { kind: 'asset' })
+  })
+  Object.assign(options.vault, { upload })
+  const chooser = host.querySelector<HTMLInputElement>('[type=file][multiple]')!
+  const files = ['cat.png', 'bad.png', 'dog.png'].map((name) => new File(['x'], name))
+  Object.defineProperty(chooser, 'files', { value: files })
+  await act(async () => void chooser.dispatchEvent(new Event('change', { bubbles: true })))
+  expect(draft().text).toBe('@cat.png @dog.png ')
+  expect(options.onError).toHaveBeenCalledExactlyOnceWith('Could not attach bad.png. This file is damaged.')
+})

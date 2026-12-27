@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors'
 import { picturePath, showsInNote } from './fileTypes'
 import { relative } from './paths'
 
@@ -5,6 +6,31 @@ import { relative } from './paths'
 export interface Attached {
   file: { name: string; type: string }
   path: string
+}
+
+/**
+ * Uploads files one after the other. One bad file doesn't hold back the others, and `tell` gets
+ * its name. This only fails when no file at all could be uploaded.
+ */
+export async function uploadEach(
+  files: File[],
+  upload: (file: File) => Promise<{ path: string }>,
+  tell: (message: string) => void,
+) {
+  const attached: Attached[] = []
+  const failed: string[] = []
+  let error: unknown
+  for (const file of files) {
+    try {
+      attached.push({ file, path: (await upload(file)).path })
+    } catch (reason) {
+      failed.push(file.name)
+      error = reason
+    }
+  }
+  if (error && !attached.length) throw error
+  if (error) tell(`Could not attach ${failed.join(', ')}. ${errorMessage(error)}`)
+  return attached
 }
 
 /** The Markdown that shows new attachments in the note with this path. */

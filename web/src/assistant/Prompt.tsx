@@ -24,6 +24,7 @@ import type { Quoted, SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
 import { Send } from '../ui/Send'
 import { useStableCallback } from '../ui/useStableCallback'
+import { uploadEach } from '../vault/attachments'
 import { attachmentFolder, noteName } from '../vault/paths'
 import { promptText } from '../vault/prompts'
 import { pageTitle, splitTitle } from '../vault/titles'
@@ -265,10 +266,11 @@ export function Prompt({
       : (searching ?? view.current!.state.selection.main)
     finish()
     setUploading(true)
-    const paths: string[] = []
+    let paths: string[] = []
     try {
       const folder = attachmentFolder(session.assets, doc.path)
-      for (const file of files) paths.push((await vault.upload(file, folder)).path)
+      const attached = await uploadEach(files, (file) => vault.upload(file, folder), onError)
+      paths = attached.map(({ path }) => path)
     } catch (error) {
       onError(errorMessage(error))
     } finally {
