@@ -259,8 +259,11 @@ func (s *Service) snapshotOf(q RunRequest) (vault.Document, error) {
 	if q.Hash != hashOf(q.Text) {
 		return vault.Document{}, errSnapshot
 	}
+	if e, _ := s.docs.Lookup(q.DocumentID); e.Kind == vault.KindNote && e.Deleted {
+		return vault.Document{}, errTrashed
+	}
 	doc, err := s.docs.Read(q.DocumentID)
-	if err != nil || doc.Kind != vault.KindNote || doc.Deleted {
+	if err != nil || doc.Kind != vault.KindNote {
 		return vault.Document{}, errRequest
 	}
 	if q.BaseRevision < 1 || q.BaseRevision > doc.Revision {

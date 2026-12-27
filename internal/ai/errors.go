@@ -24,6 +24,7 @@ var (
 	errRequest  = requestError{400, "Invalid AI request, document, or scope."}
 	errContext  = requestError{400, "Choose up to six distinct live files. This attachment may be unavailable or too large to read."}
 	errSnapshot = requestError{409, "The editor snapshot or selection no longer matches. Sync and send again."}
+	errTrashed  = requestError{409, "The note is in the trash."}
 	errReused   = requestError{409, "Request ID already in use."}
 	errLate     = requestError{409, "The answer is already there."}
 	errAfter    = requestError{409, "The message before this one is gone. Open the chat again."}

@@ -172,7 +172,7 @@ func TestTheOwnerHearsOfARunThatCannotGoOnAfterARestart(t *testing.T) {
 	}{
 		"the note is gone": {func(t *testing.T, _ *Service, store *vault.Store) {
 			changedByOwner(t, store, vault.Operation{Kind: "trash", EntityID: "main"})
-		}, ""},
+		}, errTrashed.Error()},
 		"it stopped the server": {func(t *testing.T, s *Service, _ *vault.Store) {
 			if _, err := s.db.Exec(`UPDATE ai_runs SET attempts=?`, maxAttempts); err != nil {
 				t.Fatal(err)
@@ -185,7 +185,7 @@ func TestTheOwnerHearsOfARunThatCannotGoOnAfterARestart(t *testing.T) {
 			eventually(t, "it did not begin", func() bool { return len(asked()) == 1 })
 			s.Close()
 			one.before(t, s, store)
-			if n := heard(t, noticedAfterRestart(t, s, store)); n.Title != "Main" || n.Path != "/n/main#chat-chat" || n.Text == "" || !strings.Contains(n.Text, one.text) {
+			if n := heard(t, noticedAfterRestart(t, s, store)); n.Title != "Main" || n.Path != "/n/main#chat-chat" || n.Text != one.text {
 				t.Errorf("%+v", n)
 			}
 		})
