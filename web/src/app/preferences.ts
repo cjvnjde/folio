@@ -55,3 +55,25 @@ export function parsePreferences(stored: unknown, aiConfigured: boolean): Prefer
     ai: { enabled: !demo && ai?.enabled !== false },
   }
 }
+
+/** What the settings dialog changes. It is the same in all tabs, unlike the panels. */
+const settingsOf = (prefs: Preferences): SettingsValues => ({
+  theme: prefs.theme,
+  fontSize: prefs.fontSize,
+  contentWidth: prefs.contentWidth,
+  revealMarkup: prefs.revealMarkup,
+  invisibles: prefs.invisibles,
+  spelling: prefs.spelling,
+  spellingLanguages: prefs.spellingLanguages,
+  ai: prefs.ai,
+})
+
+/** The preferences after a change. Without AI, its panels close. */
+export function change(prefs: Preferences, changes: Partial<Preferences>): Preferences {
+  const next = { ...prefs, ...changes }
+  const noPanel = !next.ai.enabled && (next.side === 'Chat' || next.side === 'Comments')
+  return noPanel ? { ...next, side: null } : next
+}
+
+/** The preferences of this tab with the settings that another one stored. */
+export const withSettings = (prefs: Preferences, stored: Preferences) => change(prefs, settingsOf(stored))

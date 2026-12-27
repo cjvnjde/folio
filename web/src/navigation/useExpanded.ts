@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Entry } from '../api'
 import { readStoredJSON, store } from '../lib/storage'
 import { useStableCallback } from '../ui/useStableCallback'
@@ -10,10 +10,20 @@ function readExpanded(key: string) {
   return new Set<string>(Array.isArray(stored) ? stored : [])
 }
 
-/** The open folders by ID. This browser keeps them under the key. */
+/** The open folders of this tab by ID. This browser keeps them under the key. */
 export function useExpanded(storageKey: string, tree: Tree) {
   const [expanded, setExpanded] = useState(() => readExpanded(storageKey))
-  useEffect(() => void store(storageKey, JSON.stringify([...expanded])), [storageKey, expanded])
+  const saved = useRef(expanded)
+  useEffect(() => {
+    const before = saved.current
+    if (before === expanded) return
+    saved.current = expanded
+    // Other tabs write under the same key, so this only adds and removes what changed here.
+    const kept = readExpanded(storageKey)
+    for (const id of before) if (!expanded.has(id)) kept.delete(id)
+    for (const id of expanded) if (!before.has(id)) kept.add(id)
+    store(storageKey, JSON.stringify([...kept]))
+  }, [storageKey, expanded])
   // Opens a folder and the ones it is in.
   const expand = useStableCallback((path: string) =>
     setExpanded((previous) => {

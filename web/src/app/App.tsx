@@ -16,7 +16,6 @@ import Navigation from '../navigation/Navigation'
 import type { NavigationHandle } from '../navigation/types'
 import { sidebarKey, useRecent } from '../navigation/useRecent'
 import type { Session } from '../session/session'
-import type { SettingsValues } from '../settings/Settings'
 import { useGitStatus } from '../settings/useGitStatus'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
@@ -196,10 +195,6 @@ export default function App({
   function editTitle() {
     title.current?.focus()
     title.current?.select()
-  }
-  function changeSettings(change: Partial<SettingsValues>) {
-    const ends = change.ai?.enabled === false && (prefs.side === 'Chat' || prefs.side === 'Comments')
-    update(ends ? { ...change, side: null } : change)
   }
   // The assistant draws into the side panel and over the note, so its message goes to the
   // panel that is open. A notice tells of it while none is.
@@ -537,7 +532,7 @@ export default function App({
       <Dialogs
         dialog={dialog}
         close={closeDialog}
-        settings={{ session, values: prefs, update: changeSettings, dictionaries, git, deployed }}
+        settings={{ session, values: prefs, update, dictionaries, git, deployed }}
         vault={vault}
         tasks={tasks}
         item={item}
