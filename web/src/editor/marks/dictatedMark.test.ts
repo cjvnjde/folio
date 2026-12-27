@@ -51,9 +51,11 @@ describe('the caret beside the microphone at the end of a line', () => {
         },
         dispatch: (spec: Parameters<EditorState['update']>[0]) => (state = state.update(spec).state),
       } as unknown as EditorView
-      enterPastMark(view)
-      continueMarkdown({ state, dispatch: (tr) => (state = tr.state) })
-      return seen(state)
+      if (!enterPastMark(continueMarkdown)(view)) continueMarkdown(view)
+      const after = seen(state)
+      undo(view)
+      expect(seen(state)).toBe(marked)
+      return after
     }
     expect(enter('- Hello‸ 🎤')).toBe('- Hello 🎤\n- ‸')
     expect(enter('> Hello‸ 🎤')).toBe('> Hello 🎤\n> ‸')

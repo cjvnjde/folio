@@ -1,5 +1,11 @@
 import { acceptCompletion } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  insertNewlineAndIndent,
+} from '@codemirror/commands'
 import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { search, searchKeymap } from '@codemirror/search'
@@ -79,7 +85,11 @@ const firstKeys = (props: () => EditorProps) =>
     keymap.of([
       { key: 'Enter', run: acceptCompletion },
       { key: 'Enter', run: leaveEquation },
-      { key: 'Enter', run: enterPastMark, shift: enterPastMark },
+      {
+        key: 'Enter',
+        run: enterPastMark(continueMarkdown, insertNewlineAndIndent),
+        shift: enterPastMark(insertNewlineAndIndent),
+      },
       { key: 'Enter', run: enterAbove },
       { key: 'Enter', run: breakCode },
       { key: 'Enter', run: continueMarkdown },

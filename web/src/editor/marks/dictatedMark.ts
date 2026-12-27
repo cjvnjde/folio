@@ -4,9 +4,10 @@ import {
   EditorState,
   findClusterBreak,
   Transaction,
+  type StateCommand,
   type TransactionSpec,
 } from '@codemirror/state'
-import { Direction, keymap, WidgetType, type EditorView } from '@codemirror/view'
+import { Direction, keymap, WidgetType, type Command, type EditorView } from '@codemirror/view'
 import type { Entry } from '../../api'
 import { resolve } from '../../vault/links'
 import type { Transcription } from '../../voice/voiceJobs'
@@ -152,14 +153,22 @@ function step(view: EditorView, right: boolean, word: boolean) {
   return true
 }
 
-/** Lets Enter start a line behind the microphone and not in front of it. */
-export function enterPastMark(view: EditorView) {
-  const { state } = view
-  const { head, empty } = state.selection.main
-  const mark = markAround(state, head)
-  if (empty && mark?.ends && head < mark.to) view.dispatch({ selection: { anchor: mark.to } })
-  return false
-}
+/**
+ * Enter starts a line behind the microphone and not in front of it. The commands work as if
+ * the caret was there. Moving it first would leave it there after an undo.
+ */
+export const enterPastMark =
+  (...commands: StateCommand[]): Command =>
+  (view) => {
+    const { state } = view
+    const { head, empty } = state.selection.main
+    const mark = markAround(state, head)
+    if (!empty || !mark?.ends || head >= mark.to) return false
+    const behind = state.update({ selection: { anchor: mark.to } }).state
+    const dispatch = ({ changes, selection }: Transaction) =>
+      view.dispatch({ changes, selection, scrollIntoView: true, userEvent: 'input', filter: false })
+    return commands.some((command) => command({ state: behind, dispatch }))
+  }
 
 export const dictatedMarks = [
   EditorState.transactionFilter.of(keepMark),
