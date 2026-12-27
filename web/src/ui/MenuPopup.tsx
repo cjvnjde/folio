@@ -1,10 +1,21 @@
 import { Menu } from '@base-ui/react/menu'
+import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { BackCloses } from './BackCloses'
 
 /** A menu that opens from a button. Unlike the one of Base UI, it leaves the page as it is:
     that can still be scrolled, and a click there does what it always does. */
 export const MenuRoot = (props: Omit<Menu.Root.Props, 'modal'>) => <Menu.Root modal={false} {...props} />
+
+/** One of the choices in a `Menu.RadioGroup`. It closes the menu, and the current one has a mark. */
+export const MenuChoice = ({ children, ...item }: Menu.RadioItem.Props) => (
+  <Menu.RadioItem closeOnClick {...item}>
+    {children}
+    <Menu.RadioItemIndicator>
+      <Check />
+    </Menu.RadioItemIndicator>
+  </Menu.RadioItem>
+)
 
 // The list of a menu.
 export function MenuPopup({

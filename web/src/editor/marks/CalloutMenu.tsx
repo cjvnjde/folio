@@ -1,7 +1,6 @@
 import { Menu } from '@base-ui/react/menu'
 import type { EditorView } from '@codemirror/view'
-import { Check } from 'lucide-react'
-import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
+import { MenuChoice, MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { BlockIcon } from '../parts/BlockIcon'
 import { calloutAt, calloutStyle, calloutTypes, setCalloutType, type CalloutType } from './callouts'
 import { render, unmount } from '../parts/reactWidget'
@@ -39,19 +38,15 @@ function TypeMenu(props: {
           {calloutTypes.map(({ type, label }) => {
             const { kind, icon } = calloutStyle(type)
             return (
-              <Menu.RadioItem
+              <MenuChoice
                 key={type}
                 value={type}
-                closeOnClick
                 className={`callout callout-${kind}`}
                 onClick={() => pick(type)}
               >
                 <BlockIcon name={icon} />
                 {label}
-                <Menu.RadioItemIndicator>
-                  <Check size={15} />
-                </Menu.RadioItemIndicator>
-              </Menu.RadioItem>
+              </MenuChoice>
             )
           })}
         </Menu.RadioGroup>

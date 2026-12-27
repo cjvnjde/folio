@@ -1,14 +1,6 @@
 import { Menu } from '@base-ui/react/menu'
-import {
-  ArrowDownAZ,
-  Check,
-  ChevronsDownUp,
-  ClockArrowDown,
-  Crosshair,
-  Ellipsis,
-  FolderPlus,
-} from 'lucide-react'
-import { MenuPopup, MenuRoot } from '../ui/MenuPopup'
+import { ArrowDownAZ, ChevronsDownUp, ClockArrowDown, Crosshair, Ellipsis, FolderPlus } from 'lucide-react'
+import { MenuChoice, MenuPopup, MenuRoot } from '../ui/MenuPopup'
 import type { Sort } from './tree'
 
 const sorts = [
@@ -48,12 +40,9 @@ export function TreeMenu({
         <Menu.Separator />
         <Menu.RadioGroup value={sort} onValueChange={onSort}>
           {sorts.map(({ value, label, Icon }) => (
-            <Menu.RadioItem key={value} value={value} closeOnClick>
+            <MenuChoice key={value} value={value}>
               <Icon size={16} /> {label}
-              <Menu.RadioItemIndicator>
-                <Check />
-              </Menu.RadioItemIndicator>
-            </Menu.RadioItem>
+            </MenuChoice>
           ))}
         </Menu.RadioGroup>
         <Menu.Separator />

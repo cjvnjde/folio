@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Menu } from '@base-ui/react/menu'
 import { DndContext, DragOverlay, useDraggable, useDroppable } from '@dnd-kit/core'
-import { Check, Ellipsis } from 'lucide-react'
-import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
+import { Ellipsis } from 'lucide-react'
+import { MenuChoice, MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import type { ShownGroup, ViewParts } from './DynamicView'
 import { rowName } from './viewActions'
 import { NewNote } from './NewNote'
@@ -233,12 +233,9 @@ function Card({
               <Menu.RadioGroup value={from} onValueChange={(to: string) => move(row, from, to)}>
                 <Menu.GroupLabel className="view-menu-label">Move to</Menu.GroupLabel>
                 {choices.map(({ value, label }) => (
-                  <Menu.RadioItem key={value} value={value} closeOnClick>
+                  <MenuChoice key={value} value={value}>
                     {label}
-                    <Menu.RadioItemIndicator>
-                      <Check />
-                    </Menu.RadioItemIndicator>
-                  </Menu.RadioItem>
+                  </MenuChoice>
                 ))}
               </Menu.RadioGroup>
             </MenuPopup>

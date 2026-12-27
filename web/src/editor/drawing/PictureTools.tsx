@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { CropFrame } from '../../ui/CropFrame'
-import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
+import { MenuChoice, MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { keys } from '../../ui/shortcuts'
 import { Tool as Button } from '../parts/ToolButtons'
 import { colors, sizes } from './drawing'
@@ -181,12 +181,9 @@ function CropOptions({ editor }: { editor: PictureEditor }) {
         >
           <Menu.RadioGroup value={ratio} onValueChange={(next: Ratio) => editor.setRatio(next)}>
             {(Object.keys(ratios) as Ratio[]).map((name) => (
-              <Menu.RadioItem key={name} value={name} closeOnClick>
+              <MenuChoice key={name} value={name}>
                 <span>{name}</span>
-                <Menu.RadioItemIndicator>
-                  <Check size={15} />
-                </Menu.RadioItemIndicator>
-              </Menu.RadioItem>
+              </MenuChoice>
             ))}
           </Menu.RadioGroup>
         </MenuPopup>

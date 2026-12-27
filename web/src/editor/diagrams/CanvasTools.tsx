@@ -1,7 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
-import { Check, ChevronDown, CodeXml, Maximize2, Minimize2 } from 'lucide-react'
+import { ChevronDown, CodeXml, Maximize2, Minimize2 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
+import { MenuChoice, MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { Tool } from '../parts/ToolButtons'
 import type { CanvasEditor, CanvasState } from './canvasEditor'
 import type { Choice } from './diagramShapes'
@@ -148,12 +148,9 @@ export function ChoiceMenu<Value extends string, State extends CanvasState>({
         <Menu.RadioGroup value={chosen ?? null}>
           {choices.map(({ value, name, face }) => (
             // The current one can be picked again, such as to arrange everything once more.
-            <Menu.RadioItem key={value} value={value} closeOnClick onClick={() => void pick(value)}>
+            <MenuChoice key={value} value={value} onClick={() => void pick(value)}>
               {face} <span>{name}</span>
-              <Menu.RadioItemIndicator>
-                <Check size={15} />
-              </Menu.RadioItemIndicator>
-            </Menu.RadioItem>
+            </MenuChoice>
           ))}
         </Menu.RadioGroup>
       </MenuPopup>

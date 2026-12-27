@@ -1,9 +1,10 @@
 import { Menu } from '@base-ui/react/menu'
 import { useState } from 'react'
-import { Check, ChevronDown, Type } from 'lucide-react'
+import { ChevronDown, Type } from 'lucide-react'
 import { BlockIcon } from '../parts/BlockIcon'
 import { textBlocks } from './blocks'
 import type { EditorHandle } from '../types'
+import { MenuChoice } from '../../ui/MenuPopup'
 import { Popup } from '../../ui/Popup'
 
 export function TextMenu({
@@ -44,18 +45,14 @@ export function TextMenu({
     >
       <Menu.RadioGroup value={current ?? null}>
         {textBlocks.map(({ action, label, icon }) => (
-          <Menu.RadioItem
+          <MenuChoice
             key={action}
             value={action}
-            closeOnClick
             // Picking the current type keeps it rather than toggling it off.
             onClick={() => action !== current && editor.current?.format(action)}
           >
             <BlockIcon name={icon} size={16} /> <span>{label}</span>
-            <Menu.RadioItemIndicator className="ai-menu-check">
-              <Check size={15} />
-            </Menu.RadioItemIndicator>
-          </Menu.RadioItem>
+          </MenuChoice>
         ))}
       </Menu.RadioGroup>
     </Popup>

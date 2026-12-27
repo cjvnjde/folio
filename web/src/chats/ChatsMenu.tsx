@@ -1,7 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
-import { Check, FileText, ListFilter, MessageCircle, MessagesSquare } from 'lucide-react'
+import { FileText, ListFilter, MessageCircle, MessagesSquare } from 'lucide-react'
 import type { ChatKind } from '../api'
-import { MenuPopup, MenuRoot } from '../ui/MenuPopup'
+import { MenuChoice, MenuPopup, MenuRoot } from '../ui/MenuPopup'
 
 const kinds = [
   { value: 'all', label: 'All chats', Icon: MessagesSquare },
@@ -24,12 +24,9 @@ export function ChatsMenu({ kind, onKind }: { kind: ChatKind; onKind: (kind: Cha
       <MenuPopup label="Filter chats" align="end">
         <Menu.RadioGroup value={kind} onValueChange={onKind}>
           {kinds.map(({ value, label, Icon }) => (
-            <Menu.RadioItem key={value} value={value} closeOnClick>
+            <MenuChoice key={value} value={value}>
               <Icon size={16} /> {label}
-              <Menu.RadioItemIndicator>
-                <Check />
-              </Menu.RadioItemIndicator>
-            </Menu.RadioItem>
+            </MenuChoice>
           ))}
         </Menu.RadioGroup>
       </MenuPopup>

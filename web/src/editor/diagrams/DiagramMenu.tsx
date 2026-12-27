@@ -1,5 +1,6 @@
 import { ContextMenu } from '@base-ui/react/context-menu'
-import { ArrowRight, Check, Group, Network, PenLine, Plus, Trash2, Ungroup } from 'lucide-react'
+import { ArrowRight, Group, Network, PenLine, Plus, Trash2, Ungroup } from 'lucide-react'
+import { MenuChoice } from '../../ui/MenuPopup'
 import { ChoiceItems, Submenu, ViewItems } from './CanvasMenu'
 import type { DiagramEditor } from './diagramEditor'
 import {
@@ -107,12 +108,9 @@ export function DiagramMenu({ editor, at }: { editor: DiagramEditor; at: Point }
               onValueChange={(group: string) => void editor.regroup(box.id, group)}
             >
               {['', ...flow!.groups.keys()].map((id) => (
-                <ContextMenu.RadioItem key={id} value={id} closeOnClick>
+                <MenuChoice key={id} value={id}>
                   <span className="diagram-name">{id ? flow!.nameOf(id) : 'No group'}</span>
-                  <ContextMenu.RadioItemIndicator>
-                    <Check size={15} />
-                  </ContextMenu.RadioItemIndicator>
-                </ContextMenu.RadioItem>
+                </MenuChoice>
               ))}
             </ContextMenu.RadioGroup>
           </Submenu>
