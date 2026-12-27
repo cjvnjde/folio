@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Menu } from '@base-ui/react/menu'
 import {
   Check,
@@ -212,8 +213,8 @@ function Width({ editor }: { editor: PictureEditor }) {
           if (event.key !== 'Enter' && event.key !== 'Escape') return
           event.preventDefault()
           event.stopPropagation()
-          if (event.key === 'Escape') setTyped(undefined)
-          else keep()
+          // Leaving the field keeps what is typed.
+          if (event.key === 'Escape') flushSync(() => setTyped(undefined))
           editor.focus()
         }}
       />

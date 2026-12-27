@@ -389,13 +389,33 @@ it('says why a picture can not be edited', async () => {
   expect(onError).toHaveBeenCalledWith('Only PNG, JPEG and WebP pictures stored in the vault can be edited.')
 })
 
-const field = () => document.querySelector<HTMLInputElement>('.picture-code')!
-const typeCode = async (code: string) => {
-  field().focus()
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), code)
-  field().dispatchEvent(new Event('input', { bubbles: true }))
+const typeIn = async (field: HTMLInputElement, text: string) => {
+  field.focus()
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text)
+  field.dispatchEvent(new Event('input', { bubbles: true }))
   await pause()
 }
+
+it('saves the picture in the width that was typed, unless with Escape', async () => {
+  const { key, press, keep } = await open()
+  await key('c')
+  const field = document.querySelector<HTMLInputElement>('.picture-width input')!
+  await typeIn(field, '300')
+  await key('Escape')
+  expect(field.value).toBe('600')
+  await typeIn(field, '200')
+  await key('Enter')
+  await typeIn(field, '100')
+  await key('Enter')
+  expect(field.value).toBe('100')
+  // Each is one step.
+  await press('Undo')
+  expect(field.value).toBe('200')
+  expect((await keep()).layout.width).toBe(200)
+})
+
+const field = () => document.querySelector<HTMLInputElement>('.picture-code')!
+const typeCode = (code: string) => typeIn(field(), code)
 const lastOnes = () =>
   [...document.querySelectorAll('[aria-label="Last colors"] button')].map((one) => one.ariaLabel)
 

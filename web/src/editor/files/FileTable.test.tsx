@@ -140,6 +140,7 @@ it('changes the name of a column', async () => {
   await type('Drink')
   await press('Tab')
   expect(field()!.value).toBe('Price')
+  await type('Cost')
   await press('Escape')
   expect(text()).toBe('Drink,Price\nCoffee,3\nTea,2\n')
   expect(document.activeElement).toBe(cell(0, 1))
