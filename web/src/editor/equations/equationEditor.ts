@@ -13,6 +13,7 @@ import type { EquationDescription, Point } from './equationWidget'
 import { formula } from './formula'
 import { openEquation } from '../text/presentation'
 import { render, unmount } from '../parts/reactWidget'
+import { appBars } from '../parts/toolbar'
 
 // MathLive would load its own copy of the fonts that KaTeX has, and play a sound
 // for every key.
@@ -422,9 +423,9 @@ export class EquationEditor {
       all = host.getBoundingClientRect(),
       own = (this.field ?? this.box)!.getBoundingClientRect()
     // It goes to the side with more room when it doesn't fit below.
-    const bars = view.state.facet(EditorView.scrollMargins).map((margins) => margins(view))
-    const below = page.bottom - Math.max(0, ...bars.map((bar) => bar?.bottom ?? 0)) - own.bottom,
-      above = own.top - page.top - Math.max(0, ...bars.map((bar) => bar?.top ?? 0))
+    const bars = appBars(view)
+    const below = page.bottom - bars.bottom - own.bottom,
+      above = own.top - page.top - bars.top
     tools.style.maxHeight = Math.max(below, above) - 8 + 'px'
     const width = tools.offsetWidth
     const start = kind === 'math' ? (all.left + all.right - width) / 2 : own.left

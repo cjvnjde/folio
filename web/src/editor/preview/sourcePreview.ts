@@ -1,9 +1,10 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
-import { EditorView, ViewPlugin } from '@codemirror/view'
+import { ViewPlugin, type EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
 import { equationAt } from '../equations/equation'
 import { liveData, tableInput } from '../charts/liveData'
+import { appBars } from '../parts/toolbar'
 import { blockNames } from '../text/presentation'
 import { renderBlock, type Block } from '../render/render'
 import { linkUrl } from '../../markdown/nodes'
@@ -131,9 +132,9 @@ function showPreview(
   card.append(host)
 
   const page = view.dom.getBoundingClientRect()
-  const margins = view.state.facet(EditorView.scrollMargins).map((one) => one(view))
-  const top = page.top + Math.max(0, ...margins.map((one) => one?.top ?? 0)),
-    bottom = page.bottom - Math.max(0, ...margins.map((one) => one?.bottom ?? 0))
+  const bars = appBars(view)
+  const top = page.top + bars.top,
+    bottom = page.bottom - bars.bottom
   // It goes below or above the line under the mouse, and is small enough to fit there.
   const above = line.top - top - GAP,
     below = bottom - line.bottom - 2 * GAP

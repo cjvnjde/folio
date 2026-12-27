@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import { EditorView } from '@codemirror/view'
+import type { EditorView } from '@codemirror/view'
 import type { OpenFile } from '../../api'
 import { keyboardClosed } from '../../ui/typing'
+import { appBars } from './toolbar'
 import './fullView.css'
 
 // A file of a note that covers its page: a canvas, a PDF, a table. All of them open, close and
@@ -70,8 +71,7 @@ export class FullView {
     element.role = 'group'
     element.ariaLabel = label
     element.tabIndex = -1
-    const bars = note.state.facet(EditorView.scrollMargins).map((margins) => margins(note)?.top ?? 0)
-    element.style.setProperty('--bar', Math.max(0, ...bars) + 'px')
+    element.style.setProperty('--bar', appBars(note).top + 'px')
     // What is open can have an editor of its own, which must not look like the note.
     const page = note.dom.closest('.folio-editor') ?? note.dom
     page.after(element)
