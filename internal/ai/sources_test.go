@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,6 +34,7 @@ func sendMany(w http.ResponseWriter, name string, args ...string) {
 }
 
 func TestTheProviderSearches(t *testing.T) {
+	var mu sync.Mutex // Both searches come at once.
 	var asked []map[string]any
 	broken := 0
 	s, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +53,8 @@ func TestTheProviderSearches(t *testing.T) {
 			sendChunks(w, last["content"].(string))
 			return
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		if asked = append(asked, in); in["tool_choice"] != nil && broken == 0 {
 			broken++
 			w.WriteHeader(400) // This model can't be told to use a tool.
