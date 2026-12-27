@@ -13,8 +13,8 @@ export function unavailable({ preferences, session, vault }: AssistantProps) {
 }
 
 /** Whether the fields of the assistant can be filled by talking. */
-export const dictates = ({ session: { ai } }: AssistantProps) =>
-  ai.configured && !!ai.voiceModel && recordingType() !== undefined
+export const dictates = ({ preferences, session: { ai } }: AssistantProps) =>
+  preferences.enabled && ai.configured && !!ai.voiceModel && recordingType() !== undefined
 
 /**
  * What a prompt chose that differs from the workspace's defaults. Stored

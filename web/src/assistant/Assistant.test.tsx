@@ -2,6 +2,7 @@
 import { EditorView } from '@codemirror/view'
 import { act, createRef, useState } from 'react'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import type { Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import { render } from '../ui/testingDom'
 import { microphone } from '../voice/testing'
@@ -127,6 +128,22 @@ it('drops an empty comment also when another note opens without a click', async 
   await show(null, undefined, other)
   await show(null)
   expect(comments.querySelectorAll('.ai-card')).toHaveLength(1)
+})
+
+it('shows no comments beside the text while AI is off', async () => {
+  const { host, show } = await assistant({ voiceModel: 'voice' })
+  const threads = [{ id: 't', ...hello, status: 'open', messages: [] }] as unknown as Thread[]
+  const wide = new DOMRect(0, 0, 1200, 800)
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(wide)
+  onTestFinished(() => void vi.restoreAllMocks())
+  const opened = { ...workspace().vault, doc: note('hello again', { id: 'other', threads }) }
+  const vault = opened as unknown as AssistantProps['vault']
+  await show(null, undefined, { vault, commentsHost: null })
+  expect(host.querySelectorAll('.ai-card')).toHaveLength(1)
+  expect(host.querySelector('[aria-label="Dictate"]')).not.toBeNull()
+  await show(null, undefined, { vault, commentsHost: null, preferences: { enabled: false } })
+  expect(host.querySelector('.ai-card')).toBeNull()
+  expect(host.querySelector('[aria-label="Dictate"]')).toBeNull()
 })
 
 it('tells about an unsent comment once it is no longer beside the note', async () => {

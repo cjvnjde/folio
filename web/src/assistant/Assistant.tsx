@@ -64,7 +64,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const available = !!doc?.revision && !vault.restoring && vault.online && !vault.expired
   const { settled, dismissed, dismiss } = useSettledSelection(id, doc?.text, selection)
   const room = !!bounds && bounds.width >= 780 && !commentsHost && !chatHost
-  const floating = room && (!!active || !!doc?.threads.some((t) => t.status === 'open'))
+  // Comments are AI threads; they're off with AI.
+  const floating = enabled && room && (!!active || !!doc?.threads.some((t) => t.status === 'open'))
   const wasFloating = useRef(false)
 
   useLayoutEffect(() => {
@@ -265,7 +266,6 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     compose,
     comment,
     commentMedia(range, create) {
-      // Comments are AI threads; they're off with AI.
       if (!enabled) return
       if (create) return comment(range)
       if (!doc || !matches(doc.text, range)) return
