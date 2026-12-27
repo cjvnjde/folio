@@ -89,7 +89,7 @@ export function describeChange(row: Revision, before?: Revision): Change[] {
   if (row.revision === 1) return [{ text: 'Created' }]
   if (!before) return []
   if (row.deleted !== before.deleted)
-    return [{ text: row.deleted ? 'Moved to Trash' : 'Restored from Trash' }]
+    return [{ text: row.deleted ? 'Moved to trash' : 'Restored from trash' }]
   const old = versionText(before),
     text = versionText(row)
   if (old === undefined || text === undefined)

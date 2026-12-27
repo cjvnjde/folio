@@ -6,7 +6,7 @@ type AnyComponent = Awaited<ReturnType<Parameters<typeof lazy>[0]>>['default']
 /** The code for a part of the app did not download. */
 export class LoadError extends Error {
   constructor(cause: unknown) {
-    super('Couldn’t load this part of Folio. Check your connection and reload.', { cause })
+    super('Could not load this part of Folio. Check your connection and reload.', { cause })
     this.name = 'LoadError'
   }
 }

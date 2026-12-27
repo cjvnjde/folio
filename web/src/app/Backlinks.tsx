@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link2 } from 'lucide-react'
+import { errorMessage } from '../lib/errors'
 import { snippet } from '../markdown/plain'
 import type { Vault } from '../sync/types'
 import { PanelHeader } from '../ui/PanelHeader'
@@ -48,7 +49,7 @@ function IncomingLinks({
         if (!signal.aborted) setFound(refs)
       })
       .catch((error) => {
-        if (!signal.aborted) setFound(error.message || 'Couldn’t load backlinks.')
+        if (!signal.aborted) setFound(errorMessage(error))
       })
     return () => controller.abort()
   }, [id, entries, links])

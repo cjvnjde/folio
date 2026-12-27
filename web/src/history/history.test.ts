@@ -88,7 +88,7 @@ describe('changes of a version', () => {
     ['only spacing', { text: '# Lake\n\n\nBring a **boat**.\n' }, 'Spacing'],
     ['a new name', { path: 'Trips/Sea.md' }, 'Renamed from Lake'],
     ['another folder', { path: 'Lake.md' }, 'Moved from Trips'],
-    ['a deletion', { deleted: true }, 'Moved to Trash'],
+    ['a deletion', { deleted: true }, 'Moved to trash'],
     ['an old version', { branchFrom: 2 }, 'Restored v2'],
   ])('describes %s', (_, row, text) => {
     expect(describeEdit(row)).toBe(text)
