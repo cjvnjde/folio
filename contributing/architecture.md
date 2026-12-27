@@ -31,7 +31,7 @@ flowchart LR
   Git <--> Remote[Optional private remote]
 ```
 
-The arrows to AI and the browser API share the same origin and session checks. A run of the AI only reads the vault, goes on without a browser and also [after a restart](ai-protocol.md#a-run-goes-on-by-itself). What it changed is saved when it is over. The assistant and MCP agents use [the same tools](tools.md), and only what happens to a change differs. The assistant can look up live files across the vault. A browser that shows the note validates the edits, stages background notes in CodeMirror states and sends file changes through the normal outbox. Without one, the server [saves the changes itself](ai-protocol.md#how-a-change-is-made). The outcome controls the reply shown in private history. MCP writes and two-way Git imports, by contrast, call the server's mutation service directly.
+The arrows to AI and the browser API share the same origin and session checks. A run of the AI only reads the vault, goes on without a browser and also [after a restart](ai-protocol.md#a-run-goes-on-by-itself). What it changed is saved when it is over, except for a new picture, which is saved at once. The assistant and MCP agents use [the same tools](tools.md), and only what happens to a change differs. The assistant can look up live files across the vault. A browser that shows the note validates the edits, stages background notes in CodeMirror states and sends file changes through the normal outbox. Without one, the server [saves the changes itself](ai-protocol.md#how-a-change-is-made). The outcome controls the reply shown in private history. MCP writes and two-way Git imports, by contrast, call the server's mutation service directly.
 
 ## Where to make a change
 
@@ -48,7 +48,9 @@ The arrows to AI and the browser API share the same origin and session checks. A
 | Web app | [web/src](../web/src/) | See [web app folders](#web-app-folders). |
 | Packaging | [web/vite.config.ts](../web/vite.config.ts), [web/pack.ts](../web/pack.ts), [web/embed.go](../web/embed.go), [Dockerfile](../Dockerfile) | Versioned static shell and offline dependencies, production embedding, non-root image. The build keeps text files only as Brotli and gzip, and [files.go](../internal/server/files.go) sends the one that the browser reads. |
 
-The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `pdf`, which depends on none of them, and `tools`, which also has the pages of [docs](../docs/pages.go), then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `Files` interface of `tools`, which has no way to change anything. Only `task_changes.go` there can, for scheduled tasks. `mcpclient` and `schedule` depend on none of them, and only `ai` uses them.
+The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `pdf`, which depends on none of them, and `tools`, which also has the pages of [docs](../docs/pages.go), then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `mcpclient` depends only on `offset`, and `schedule` and `wire`, which reads requests and writes answers, on nothing. `ai` uses all three, and `server` uses `wire` too.
+
+`ai` sees the vault through the `Files` interface of `tools`, which has no way to change anything. Only two files there write to the vault: `saving.go`, for new pictures and for changes that no browser took, and `task_changes.go`, for scheduled tasks.
 
 ### Adding something
 
