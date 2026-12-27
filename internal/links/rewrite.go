@@ -9,15 +9,43 @@ import (
 	"strings"
 )
 
+// Change is a link of a text that has to be another one: Text goes to the place of the
+// bytes From to To.
+type Change struct {
+	From, To int
+	Text     string
+}
+
 // Rewrite changes the links of a text after files moved. Before and after are
 // the paths then and now. The text itself can have moved too.
 func (before *Index) Rewrite(text, oldSource, newSource string, after *Index) string {
+	return Apply(text, before.Changes(text, oldSource, newSource, after))
+}
+
+// Apply makes the changes that Changes found in a text.
+func Apply(text string, changes []Change) string {
+	if len(changes) == 0 {
+		return text
+	}
+	var out strings.Builder
+	out.Grow(len(text))
+	last := 0
+	for _, c := range changes {
+		out.WriteString(text[last:c.From])
+		out.WriteString(c.Text)
+		last = c.To
+	}
+	out.WriteString(text[last:])
+	return out.String()
+}
+
+// Changes lists what Rewrite changes, in the order of the text.
+func (before *Index) Changes(text, oldSource, newSource string, after *Index) []Change {
 	links := read(text).sites()
 	// Edits are ordered by destination, not use. This also groups all uses
 	// of the same reference definition into a single replacement.
 	slices.SortFunc(links, func(a, b site) int { return a.start - b.start })
-	var out strings.Builder
-	last := 0
+	var out []Change
 	for i, s := range links {
 		if s.start == s.end || i > 0 && links[i-1].start == s.start {
 			continue
@@ -39,22 +67,15 @@ func (before *Index) Rewrite(text, oldSource, newSource string, after *Index) st
 		if kept := keep(old, name); after.resolve(newSource, kept, s.wiki) == id {
 			name = kept
 		}
-		if last == 0 {
-			out.Grow(len(text))
-		}
-		out.WriteString(text[last:s.start])
 		value := s.encode(text[s.start:s.end], old, name)
 		if s.property {
 			value = strings.NewReplacer("'", "%27", "\"", "%22").Replace(value)
 		}
-		out.WriteString(value)
-		last = s.end
+		if value != text[s.start:s.end] {
+			out = append(out, Change{s.start, s.end, value})
+		}
 	}
-	if last == 0 {
-		return text
-	}
-	out.WriteString(text[last:])
-	return out.String()
+	return out
 }
 
 // Keep the original spelling style where it still selects this exact ID.

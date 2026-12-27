@@ -58,11 +58,11 @@ func (w *work) rewriteMoves(external bool) error {
 		if external && w.s.unread[h.Path] {
 			continue
 		}
-		text := w.s.index.links.Rewrite(h.Text, w.s.items[id].Path, h.Path, after)
-		if external && !validNote(text) {
+		changes := w.s.index.links.Changes(h.Text, w.s.items[id].Path, h.Path, after)
+		if external && !validNote(links.Apply(h.Text, changes)) {
 			continue
 		}
-		if text != h.Text {
+		if len(changes) > 0 {
 			if external {
 				if err := w.s.checkWrite(h.Path); errors.Is(err, ErrRejected) {
 					continue
@@ -73,12 +73,22 @@ func (w *work) rewriteMoves(external bool) error {
 			if old := w.s.items[id]; h.Text == old.Text {
 				w.corrected[id] = true
 			}
-			h = w.touch(id)
-			if err := w.combine(h, h.Text, text); err != nil {
+			if err := w.relink(w.touch(id), changes); err != nil {
 				return err
 			}
 		}
 	}
+	return nil
+}
+
+// relink corrects links of a note. Their words change in the passages of the threads
+// too, which would lose them otherwise.
+func (w *work) relink(h *item, changes []links.Change) error {
+	before, threads := h.Text, h.Threads
+	if err := w.combine(h, before, links.Apply(before, changes)); err != nil {
+		return err
+	}
+	h.Threads = followLinks(threads, before, h.Text, changes, h.Revision)
 	return nil
 }
 
@@ -126,13 +136,12 @@ func (w *work) relinkRestored() error {
 		if then == nil || !maps.Equal(before, known) {
 			known, then = before, links.NewIndex(before)
 		}
-		text := then.Rewrite(old.Text, old.Path, w.heads[id].Path, after)
-		if text == old.Text {
+		changes := then.Changes(old.Text, old.Path, w.heads[id].Path, after)
+		if len(changes) == 0 {
 			continue
 		}
 		w.corrected[id] = true
-		h := w.touch(id)
-		if err := w.combine(h, h.Text, text); err != nil {
+		if err := w.relink(w.touch(id), changes); err != nil {
 			return err
 		}
 	}
@@ -145,30 +154,55 @@ func (w *work) repairOffline(h *item, base, incoming string) (string, string, er
 	if !strings.ContainsAny(incoming, "[!<") && !strings.ContainsAny(base, "[!<") {
 		return base, incoming, nil
 	}
-	source := w.b.SubmittedPath
+	old, source, err := w.offlineIndex(h)
+	if err != nil || old == nil {
+		return base, incoming, err
+	}
+	repair := func(text string) string { return old.Rewrite(text, source, h.Path, w.s.index.links) }
+	return repair(base), repair(incoming), nil
+}
+
+// repairPassage is repairOffline for the passage of a thread. It returns the text that
+// the passage is in then.
+func (w *work) repairPassage(h *item, t *Thread, base string) (string, error) {
+	if !strings.ContainsAny(t.Quote, "[!<") {
+		return base, nil
+	}
+	old, source, err := w.offlineIndex(h)
+	if err != nil || old == nil {
+		return base, err
+	}
+	changes := old.Changes(base, source, h.Path, w.s.index.links)
+	text := links.Apply(base, changes)
+	followLink(t, base, text, changes, h.Revision)
+	return text, nil
+}
+
+// offlineIndex has the files as the client knew them, and source is where the note was
+// for it. It is nil when nothing has moved since.
+func (w *work) offlineIndex(h *item) (old *links.Index, source string, err error) {
+	source = w.b.SubmittedPath
 	if source == "" {
 		source = h.Path
 	}
 	before, err := w.offlinePaths()
 	if err != nil {
-		return "", "", err
+		return nil, "", err
 	}
 	if err = w.dropReused(before); err != nil {
-		return "", "", err
+		return nil, "", err
 	}
 	before[h.ID] = source
 	if err = w.addUploads(before); err != nil {
-		return "", "", err
+		return nil, "", err
 	}
 	if maps.Equal(before, w.s.index.paths) {
-		return base, incoming, nil
+		return nil, "", nil
 	}
 	if !ValidPath(source) {
-		return "", "", reject("invalid source path")
+		return nil, "", reject("invalid source path")
 	}
-	old := links.NewIndex(before)
-	repair := func(text string) string { return old.Rewrite(text, source, h.Path, w.s.index.links) }
-	return repair(base), repair(incoming), nil
+	return links.NewIndex(before), source, nil
 }
 
 // offlinePaths reconstructs what an offline editor could resolve, without

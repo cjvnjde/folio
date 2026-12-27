@@ -30,7 +30,8 @@ func (w *work) textBase() (string, error) {
 	return string(b), err
 }
 
-// combine merges an edit into a note and keeps what lost in the history.
+// combine merges an edit into a note and keeps what lost in the history. The threads
+// stay with their passages.
 func (w *work) combine(h *item, base, incoming string) error {
 	var state merge.State
 	if len(h.State) > 0 {
@@ -60,6 +61,9 @@ func (w *work) combine(h *item, base, incoming string) error {
 		}
 	}
 	h.Text = text
+	if text != old {
+		mapThreads(h, old)
+	}
 	return nil
 }
 

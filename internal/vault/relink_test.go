@@ -2,8 +2,14 @@ package vault
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"folio/internal/merge"
+	"folio/internal/offset"
 )
 
 func TestPicturesInHTMLFollowMoves(t *testing.T) {
@@ -229,4 +235,79 @@ func TestLinksOutsideOfTheFolderOfAChange(t *testing.T) {
 	if doc, err := s.Read("index"); err != nil || doc.Text != "[[Daily/Monday]]" {
 		t.Fatalf("%q %v", doc.Text, err)
 	}
+}
+
+// Folio itself changes the words of these passages, so their comments stay there.
+func TestCommentsFollowTheLinksInTheirPassage(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "photo", "assets/photo.png")
+	create(t, s, "plan", "Plan.md", "plan")
+	const text = "🌍\r\n\r\n![](assets/photo.png)\r\n\r\nSee [[Plan]] and [[Plan]] first. Then go.\r\n"
+	base := create(t, s, "trip", "Trip.md", text)
+	comment := func(id, device string, hour int, revision int64, text, quote string) {
+		t.Helper()
+		before, _, found := strings.Cut(text, quote)
+		if !found {
+			t.Fatalf("no %q in %q", quote, text)
+		}
+		from := offset.UTF16(before)
+		o := op("trip", "thread", device, hour, revision)
+		o.OpID += id
+		o.Thread = &Thread{ID: id, From: from, To: from + offset.UTF16(quote), Quote: quote, Visible: quote, Status: "open", Messages: []Message{{ID: id, Author: "owner", Text: "Why?"}}}
+		apply(t, s, o)
+	}
+	expect := func(step string, want map[string]string) {
+		t.Helper()
+		doc, err := s.Read("trip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Threads) != len(want) {
+			t.Fatalf("%s: got %d threads", step, len(doc.Threads))
+		}
+		for _, th := range doc.Threads {
+			quote, err := merge.Slice(doc.Text, th.From, th.To)
+			if err != nil || th.Status != "open" || th.Quote != quote || th.Quote != want[th.ID] || th.Visible != quote {
+				t.Errorf("%s: %s is %s at %q (%v): %+v", step, th.ID, th.Status, quote, err, th)
+			}
+		}
+	}
+	move := func(id, path string, hour int) {
+		t.Helper()
+		e, _ := s.Lookup(id)
+		o := op(id, "move", "A", hour, e.Revision)
+		o.Path = path
+		apply(t, s, o)
+	}
+	comment("picture", "A", 8, 1, text, "![](assets/photo.png)")
+	comment("links", "A", 9, 2, text, "See [[Plan]] and [[Plan]]")
+	comment("words", "A", 10, 3, text, "Then go")
+
+	move("photo", "assets/A lake.png", 11)
+	move("plan", "Next.md", 12)
+	want := map[string]string{"picture": "![](assets/A%20lake.png)", "links": "See [[Next]] and [[Next]]", "words": "Then go"}
+	expect("the files got other names", want)
+
+	move("trip", "Travel/Trip.md", 13)
+	want["picture"] = "![](../assets/A%20lake.png)"
+	expect("the note moved", want)
+
+	comment("offline", "B", 14, base.Revision, text, "![](assets/photo.png)")
+	want["offline"] = want["picture"]
+	expect("a comment from before the moves", want)
+
+	// Another program edits the note and renames the file.
+	doc, _ := s.Read("trip")
+	if err := os.WriteFile(filepath.Join(dir, "vault/Travel/Trip.md"), []byte("New\r\n"+doc.Text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "vault/Next.md"), filepath.Join(dir, "vault/Last.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.reconcile(false); err != nil {
+		t.Fatal(err)
+	}
+	want["links"] = "See [[Last]] and [[Last]]"
+	expect("changes outside Folio", want)
 }

@@ -128,9 +128,6 @@ func (w *work) record(id string) error {
 			return err
 		}
 		h.Size = int64(len(h.Text))
-		if old != nil {
-			mapThreads(h, old.Text)
-		}
 	}
 	// An edit that arrives late can be older than what is here.
 	if old != nil && old.Hash != h.Hash && !w.corrected[id] && w.stamp.At.After(old.EditedAt) {

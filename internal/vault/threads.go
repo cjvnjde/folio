@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 
+	"folio/internal/links"
 	"folio/internal/merge"
+	"folio/internal/offset"
 )
 
 type threadClock struct {
@@ -51,6 +53,50 @@ func FollowThreads(threads []Thread, before, after string, revision int64) []Thr
 	}
 	sortThreads(threads)
 	return threads
+}
+
+// followLinks is FollowThreads for a text in which only links were corrected.
+func followLinks(threads []Thread, before, after string, changes []links.Change, revision int64) []Thread {
+	threads = slices.Clone(threads)
+	for i := range threads {
+		followLink(&threads[i], before, after, changes, revision)
+	}
+	sortThreads(threads)
+	return threads
+}
+
+// followLink keeps a thread on its passage also when a link in it was corrected. The
+// quote has the new link then.
+func followLink(t *Thread, before, after string, changes []links.Change, revision int64) {
+	quote, err := merge.Slice(before, t.From, t.To)
+	if err != nil || quote != t.Quote || t.Status == ThreadStatusDetached {
+		mapAnchor(t, before, after, revision)
+		return
+	}
+	from, _ := offset.Bytes(before, t.From)
+	to := from + len(quote)
+	start, end := from, to
+	for _, c := range changes {
+		grown := len(c.Text) - (c.To - c.From)
+		switch {
+		case c.From >= to:
+		case c.To <= from:
+			start += grown
+			end += grown
+		case c.From >= from && c.To <= to:
+			end += grown
+		default: // the passage has only a part of the link
+			mapAnchor(t, before, after, revision)
+			return
+		}
+	}
+	t.Quote = after[start:end]
+	if t.Visible == quote {
+		t.Visible = t.Quote
+	}
+	t.From = offset.UTF16(after[:start])
+	t.To = t.From + offset.UTF16(t.Quote)
+	t.BaseRevision = revision
 }
 
 // discussion is a change of one thread. In is what the client sent, origin and
@@ -139,6 +185,10 @@ func (d *discussion) anchor() error {
 	t.From, t.To = in.From, in.To
 	t.Quote, t.Visible, t.Prefix, t.Suffix = in.Quote, in.Visible, in.Prefix, in.Suffix
 	t.Status = in.Status
+	base, err := d.repairPassage(d.h, t, base)
+	if err != nil {
+		return err
+	}
 	mapAnchor(t, base, d.h.Text, d.h.Revision)
 	d.clock.Anchor = d.stamp
 	return nil
