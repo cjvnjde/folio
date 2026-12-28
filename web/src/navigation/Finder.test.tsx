@@ -8,20 +8,31 @@ import { Finder } from './Finder'
 import { organize } from './tree'
 
 // jsdom has no modal dialogs.
-vi.mock('../ui/Modal', () => ({ Modal: ({ children }: { children: ReactNode }) => children }))
+vi.mock('../ui/Modal', () => ({
+  Modal: ({ children, waits }: { children: ReactNode; waits?: boolean }) => (
+    <div data-waits={waits || undefined}>{children}</div>
+  ),
+}))
 
 vi.mock('../api', async (original) => ({ ...(await original<object>()), getChats: vi.fn() }))
 
 const note = (path: string): Entry => ({ id: path, path, kind: 'note', revision: 1, size: 1, hash: '' })
+type Found = Awaited<ReturnType<Vault['tagged']>>
 const search = vi.fn<(query: string) => Hit[]>(() => [])
 
-function open(paths: string[], recent = paths, onChat?: (chat: ChatInfo) => void) {
+function open(
+  paths: string[],
+  recent = paths,
+  onChat?: (chat: ChatInfo) => void,
+  { tag, tagged }: { tag?: string; tagged?: Vault['tagged'] } = {},
+) {
   const entries = paths.map(note)
   const vault = {
     entries,
     online: true,
     search: async (query: string) => ({ hits: search(query), partial: false }),
     tags: () => Promise.reject(new Error('The disk is broken')),
+    tagged,
   }
   const actions = { close: vi.fn(), onOpen: vi.fn(), onFolder: vi.fn(), onCreate: vi.fn() }
   render(
@@ -29,6 +40,7 @@ function open(paths: string[], recent = paths, onChat?: (chat: ChatInfo) => void
       tree={organize(entries, '')}
       vault={vault as unknown as Vault}
       recent={recent.map(note)}
+      tag={tag}
       {...actions}
       onChat={onChat}
     />,
@@ -61,6 +73,19 @@ it('starts with recent notes', async () => {
   expect(finder.results()).toEqual(['C', 'A'])
   finder.press('Enter')
   expect(finder.onOpen).toHaveBeenCalledWith('C.md')
+})
+
+it('waits with a tag for its notes, and shows no other ones meanwhile', async () => {
+  let answer = (_: Found) => {}
+  const tagged = () => new Promise<Found>((resolve) => (answer = resolve))
+  const finder = open(['A.md', 'B.md', 'C.md'], undefined, undefined, { tag: 'trip', tagged })
+  const waits = () => !!document.querySelector('[data-waits]')
+  expect([finder.results(), waits()]).toEqual([[], true])
+  expect(document.body.textContent).not.toContain('No matches')
+  await act(async () =>
+    answer({ hits: [{ id: 'B.md', path: 'B.md', from: 0, excerpt: 'A #trip' }], partial: false }),
+  )
+  expect([finder.results(), waits()]).toEqual([['B'], false])
 })
 
 it('has one row for Enter, which the mouse moves as well', async () => {

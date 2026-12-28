@@ -44,6 +44,42 @@ it('shows a closed dialog until it has faded, without blocking the page', async 
   await vi.waitUntil(() => !dialog())
 })
 
+const waiting = (text: string, waits: boolean) => (
+  <Modal title="Search" close={() => {}} waits={waits}>
+    <input data-focus />
+    {text}
+  </Modal>
+)
+const isHidden = () => dialog()!.classList.contains('is-waiting')
+
+it('appears with what it waits for', async () => {
+  const { rerender, unmount } = render(waiting('', true))
+  // What is typed meanwhile already goes into it.
+  expect([isHidden(), document.activeElement?.tagName]).toEqual([true, 'INPUT'])
+  rerender(waiting('Two notes', false))
+  expect(isHidden()).toBe(false)
+  // It never goes away again to wait for something else.
+  rerender(waiting('', true))
+  expect(isHidden()).toBe(false)
+  unmount()
+  await Promise.resolve()
+  faded()
+  await vi.waitUntil(() => !dialog())
+})
+
+it('appears without it when that takes long', async () => {
+  vi.useFakeTimers()
+  const { unmount } = render(waiting('', true))
+  expect(isHidden()).toBe(true)
+  act(() => void vi.advanceTimersByTime(1000))
+  vi.useRealTimers()
+  expect(isHidden()).toBe(false)
+  unmount()
+  await Promise.resolve()
+  faded()
+  await vi.waitUntil(() => !dialog())
+})
+
 it('stays open when a file selector in it closes without a file', async () => {
   const close = vi.fn()
   const { unmount } = render(

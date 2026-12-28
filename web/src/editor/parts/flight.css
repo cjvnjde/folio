@@ -1,0 +1,9 @@
+/* The picture of what covered the page, on its way back into the note (see flight.ts). */
+.is-still.is-still,
+.is-still.is-still :not(.react-flow__background) {
+  animation: none;
+  transition: none;
+}
+.is-still.is-still .diagram-stage {
+  overflow: hidden;
+}

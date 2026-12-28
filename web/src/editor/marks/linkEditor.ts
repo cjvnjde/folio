@@ -3,7 +3,6 @@ import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
 import { createElement } from 'react'
-import { flushSync } from 'react-dom'
 import { atWords } from '../../markdown/quotes'
 import { matchFiles } from '../../vault/fileSearch'
 import { resolve, wikiTarget } from '../../vault/links'
@@ -13,7 +12,7 @@ import { linkable } from './completions'
 import { LinkField } from './LinkField'
 import { asPreview, canPreview } from './linkOrPreview'
 import { formatting, workspace, type Link, type Presentation } from '../text/presentation'
-import { render, unmount } from '../parts/reactWidget'
+import { renderNow, unmount } from '../parts/reactWidget'
 import type { Span } from '../text/textChanges'
 import './linkTools.css'
 
@@ -190,7 +189,7 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
         onClose: () => finish(),
       })
       // Right away: a phone opens its keyboard only for a focus that follows the tap.
-      flushSync(() => render(dom, field))
+      renderNow(dom, field)
       dom.addEventListener('focusout', () =>
         queueMicrotask(() => {
           if (dom.isConnected && !dom.contains(document.activeElement))

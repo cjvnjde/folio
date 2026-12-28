@@ -2,6 +2,7 @@ import { blockTools, iconButton, relabel, showError } from '../parts/blockTools'
 import type { Context } from '../render/markup'
 import { pointerDrag } from '../parts/pointerDrag'
 import { svgImage } from '../parts/svgImage'
+import { isStill, timing } from '../../ui/motion'
 
 /** Where the drawing itself is on the page, in an image that can be larger. */
 export function drawingIn(image: HTMLImageElement) {
@@ -63,6 +64,7 @@ export async function diagram(
     if (dragged) event.stopPropagation()
   }
   function grow() {
+    const before = drawingIn(image)
     // A small diagram grows to the width of the page.
     const filled = viewport.classList.contains('fr-filled')
     if (
@@ -70,7 +72,11 @@ export async function diagram(
       (!host.closest('.fr-sized') && viewport.offsetWidth < host.closest('.fr-widget')!.clientWidth - 1)
     ) {
       viewport.classList.toggle('fr-filled')
-      return label(!filled)
+      label(!filled)
+      // What is below moves along with its height.
+      if (before && !isStill())
+        image.animate({ width: [before.width + 'px', image.offsetWidth + 'px'] }, timing)
+      return
     }
     const height = viewport.offsetHeight
     const expanded = viewport.classList.toggle('fr-expanded')
@@ -78,6 +84,14 @@ export async function diagram(
     x = y = 0
     image.style.transform = expanded ? 'translateX(-25%)' : ''
     label(expanded)
+    // Its place keeps its size, so only the drawing in there gets larger.
+    const after = before && !isStill() && drawingIn(image)
+    if (!after) return
+    const middle = ({ left, top, width, height }: DOMRect) => [left + width / 2, top + height / 2]
+    const [x0, y0] = middle(before)
+    const [x1, y1] = middle(after)
+    const moved = `translate(${x0 - x1}px, ${y0 - y1}px) ${image.style.transform}`
+    image.animate({ transform: `${moved} scale(${before.width / after.width})`, offset: 0 }, timing)
   }
   function label(expanded: boolean) {
     if (expanded) relabel(toggle, 'Fit diagram', 'minimize')

@@ -79,7 +79,7 @@ function AllowTools({
   }, [task.id, tries])
   if (!offer && !error)
     return (
-      <Modal title="Turn on" close={close}>
+      <Modal title="Turn on" close={close} waits>
         <p role="status">Asking {task.servers?.join(', ')} what it can do…</p>
       </Modal>
     )

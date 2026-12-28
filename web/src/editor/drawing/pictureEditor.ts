@@ -13,8 +13,9 @@ import { primePicture } from '../media/picture'
 import { resizeBlock, sizesFor } from '../render/layout'
 import { leaveView, showEditorTools } from '../render/openView'
 import { pointerDrag } from '../parts/pointerDrag'
-import { appBars, placeAtTop, placeBelow } from '../parts/toolbar'
-import { render, unmount } from '../parts/reactWidget'
+import { appBars, atTop, glideTools, placeAtTop, placeBelow } from '../parts/toolbar'
+import { comeFrom, leaving } from '../parts/flight'
+import { render, renderNow, unmount } from '../parts/reactWidget'
 import { follow, maximum, type BlockSize } from '../parts/resize'
 import { openView, workspace } from '../text/presentation'
 import { setView } from '../text/reveal'
@@ -110,6 +111,8 @@ export class PictureEditor {
   private frame: Frame = { part: whole({ width: 1, height: 1 }), scale: 1, room: { width: 1, height: 1 } }
   /** Whether the frame is one over the page. */
   private wide = false
+  /** The height that the toolbar takes from the page. */
+  private toolsRoom = 0
   /** Where it glides to, and the frame of the animation. */
   private goal?: View
   private gliding = 0
@@ -210,9 +213,23 @@ export class PictureEditor {
     return null
   }
 
+  /** The picture as the note shows it, also one of a gallery. */
+  private get shown() {
+    const { view, span, slot } = this
+    if (!span) return null
+    const inside = '.fr-picture > img'
+    if (slot) return slot.querySelector<HTMLImageElement>(inside)
+    for (const one of view.contentDOM.querySelectorAll<HTMLElement>('[data-image-offset]')) {
+      const host = one.closest('.folio-rendered')
+      if (host && view.posAtDOM(host) + Number(one.dataset.imageOffset) === span.from)
+        return one.querySelector<HTMLImageElement>(inside)
+    }
+    return null
+  }
+
   /** Shows the editor. The note already has the picture open, which is at this place. */
   open({ from, to }: Span) {
-    const { view, layer, picture } = this
+    const { view, element, stage, layer, picture } = this
     this.span = { from, to }
     this.quote = view.state.sliceDoc(from, to)
     this.phase = 'open'
@@ -232,7 +249,14 @@ export class PictureEditor {
       image.height >= least.height &&
       image.height <= page.height * 0.86
     this.set({ fits, big: !fits })
+    // The picture gets the room that the toolbar leaves, so that is there first.
+    this.showTools()
     this.put()
+    if (!fits) {
+      const { shown } = this
+      comeFrom(element, stage, shown?.getBoundingClientRect(), stage.getBoundingClientRect())
+      if (shown && !isStill()) shown.animate({ opacity: [0, 0] }, timing)
+    }
     const resized = new ResizeObserver(() => {
       this.fit()
       repositionTooltips(view)
@@ -246,7 +270,6 @@ export class PictureEditor {
     const letGo = () => this.state.holding && this.set({ holding: false })
     window.addEventListener('keyup', (event) => event.key === ' ' && letGo(), { signal })
     window.addEventListener('blur', letGo, { signal })
-    this.showTools()
     this.board.use(this.style)
     this.focus()
   }
@@ -264,11 +287,30 @@ export class PictureEditor {
   }
 
   readonly expand = () => {
+    const { element, stage, state } = this
     this.board.endText()
     this.mix(false)
-    this.set({ big: !this.state.big })
+    const from = stage.getBoundingClientRect()
+    const leave = state.big ? this.leavePage() : undefined
+    this.set({ big: !state.big })
     this.put()
+    if (leave) leave(stage)
+    else comeFrom(element, stage, from, stage.getBoundingClientRect())
+    glideTools(this.view)
     this.focus()
+  }
+
+  /**
+   * Takes a picture of the editor over the page, before that closes or goes back into the note.
+   * The result lets it go to its place there.
+   */
+  private leavePage() {
+    const { element, stage, state } = this
+    const from = stage.getBoundingClientRect()
+    const leave = leaving(element, stage)
+    // The note shows neither a detail of the picture nor what the crop leaves out.
+    const isSame = state.zoom === 1 && state.mode !== 'crop'
+    return (place: Element | null) => leave(from, isSame ? place?.getBoundingClientRect() : undefined, place)
   }
 
   /** Gives the picture the size that there is room for. */
@@ -282,8 +324,10 @@ export class PictureEditor {
     let room: Size | undefined
     if (state.big) {
       const { top: bar, bottom } = appBars(view)
-      // What the toolbar opens lies over the picture, which stays as it is.
-      const top = bar + 2 + GAP + this.toolsHeight - (this.shelf?.offsetHeight ?? 0)
+      // What the toolbar opens lies over the picture, which stays as it is. So it does while it is
+      // saved, when the toolbar is gone.
+      if (this.tools) this.toolsRoom = this.toolsHeight - (this.shelf?.offsetHeight ?? 0)
+      const top = atTop(bar) + GAP + this.toolsRoom
       element.style.padding = `${top}px 0 ${bottom}px`
       const edge = 2 * (isNarrow() ? 16 : 28)
       // A part of it can have the page up to the sides.
@@ -351,7 +395,7 @@ export class PictureEditor {
         create: () => {
           const dom = document.createElement('div')
           dom.className = 'folio-edit-tools is-picture'
-          render(dom, createElement(PictureTools, { editor: this }))
+          renderNow(dom, createElement(PictureTools, { editor: this }))
           // The picture gets the room that the toolbar leaves.
           let seen = false
           const resized = new ResizeObserver(() => {
@@ -672,19 +716,23 @@ export class PictureEditor {
 
   private async finish() {
     this.phase = 'saving'
-    const { board, element, keeps } = this
+    const { board, element, stage, keeps } = this
     this.pick(false)
     this.mix(false)
     const edits = board.finish()
-    const { dirty, big, fits } = this.state
+    const { dirty, big, fits, mode } = this.state
     if (!keeps || !dirty) return this.destroy()
     element.inert = true
+    // A picture that needs the page stays there until it is saved.
+    const stays = big && !fits
+    const leave = big && fits && !this.gone ? this.leavePage() : undefined
     // What is kept shows from now on, in the note if it has a place there.
     if (!this.gone) this.kept = this.widthInNote(edits)
-    this.stopZoom()
-    this.set({ mode: 'select', big: big && !fits })
+    if (!stays || mode === 'crop') this.stopZoom()
+    this.set({ mode: 'select', big: stays })
     board.use(this.style)
     if (!this.gone) this.put()
+    leave?.(stage)
     try {
       await this.save(edits)
       this.destroy()
@@ -791,11 +839,10 @@ export class PictureEditor {
     })
     this.span = { from, to: from + next.length }
     // The editor stays until the note shows the new picture.
-    if (this.state.big) return
     this.put()
     for (let waited = 0; waited < 1500; waited += 20) {
-      const image = this.slot?.querySelector<HTMLImageElement>('.fr-picture > img:not(.fr-loading)')
-      if (image?.complete) return image.decode().catch(() => {})
+      const image = this.shown
+      if (image?.complete && !image.matches('.fr-loading')) return image.decode().catch(() => {})
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
   }
@@ -811,12 +858,14 @@ export class PictureEditor {
   destroy() {
     const { element, layer, picture } = this
     if (this.phase === 'closed') return
+    const leave = this.state.big && !this.gone ? this.leavePage() : undefined
     this.phase = 'closed'
     this.stopZoom()
     this.closing.abort()
     this.closed(this)
     this.board.destroy()
     element.remove()
+    leave?.(this.shown)
     unmount(layer)
     URL.revokeObjectURL(picture.url)
   }

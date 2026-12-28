@@ -84,7 +84,7 @@
   outline: none;
 }
 
-/* Over the whole page */
+/* Over the whole page. How it comes and goes is in flight.ts. */
 .folio-diagram.is-big {
   position: absolute;
   /* The bars of the app stay in view. */
@@ -97,6 +97,15 @@
   transition: none;
   border-radius: 0;
   outline: none;
+}
+/* The dots come and go with the page, and not with the diagram. */
+@media (prefers-reduced-motion: no-preference) {
+  .is-big .react-flow__background {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+  .is-still .react-flow__background {
+    animation: folio-fade-out var(--quick) var(--ease) forwards;
+  }
 }
 .is-big .react-flow__pane {
   cursor: grab;

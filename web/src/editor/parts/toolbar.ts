@@ -1,5 +1,6 @@
 import { StateEffect, StateField, type Facet } from '@codemirror/state'
-import { EditorView, showTooltip, type Tooltip } from '@codemirror/view'
+import { EditorView, repositionTooltips, showTooltip, type Tooltip } from '@codemirror/view'
+import { isStill, timing } from '../../ui/motion'
 import type { Span } from '../text/textChanges'
 import './toolbar.css'
 
@@ -53,10 +54,32 @@ export function appBars(view: EditorView) {
   }
 }
 
+/** Lets the toolbar glide when it goes to the other place, below what is open or at the top. */
+export function glideTools(view: EditorView) {
+  const tools = view.dom.querySelector('.folio-edit-tools')
+  if (!tools || isStill()) return
+  const before = tools.getBoundingClientRect()
+  repositionTooltips(view)
+  // CodeMirror has placed it by the time of this.
+  view.requestMeasure({
+    read: () => {},
+    write: () => {
+      const { left, top, width } = tools.getBoundingClientRect()
+      const [x, y] = [before.left + (before.width - width) / 2 - left, before.top - top]
+      if (x || y) tools.animate({ transform: `translate(${x}px, ${y}px)`, offset: 0 }, timing)
+    },
+  })
+}
+
+/** The space between a toolbar and what it is for. */
+export const TOOLS_GAP = 6
+/** What a toolbar at the top of the page is below, for a bar of the app of this height. */
+export const atTop = (bar: number) => bar + 2
+
 /** Where a toolbar goes when what is open covers the page: at the top, below the bar of the app. */
 export function placeAtTop(view: EditorView, { offsetWidth: width }: HTMLElement) {
   const page = view.dom.getBoundingClientRect()
-  const top = page.top + appBars(view).top
+  const { top } = appBars(view)
   const left = Math.max(page.left + 8, (page.left + page.right - width) / 2)
-  return { top, bottom: top + 2, left, right: left + width }
+  return { top: page.top + top, bottom: page.top + atTop(top), left, right: left + width }
 }

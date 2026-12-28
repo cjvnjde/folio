@@ -30,11 +30,19 @@ let part: typeof import('./equationEditor') | undefined
 const load = async () => (part ??= await loadPart(import('./equationEditor')))
 
 // Set while an equation of the note is opened, and not while a new one is put in.
-let opening: { point?: Point } | undefined
+let opening: { point?: Point; shown?: Node } | undefined
+
+/** The formula that the note shows at a place. */
+function shownAt(view: EditorView, from: number) {
+  for (const body of view.contentDOM.querySelectorAll('.fr-widget:is(.fr-math, .fr-inlineMath) .fr-body')) {
+    const host = body.closest('.folio-rendered, .folio-inline-rendered')
+    if (host && view.posAtDOM(host) === from) return body.firstElementChild?.cloneNode(true)
+  }
+}
 
 /** Opens an equation of the note, with the caret at the clicked point. */
 export function editEquation(view: EditorView, { from, to }: Span, point?: Point) {
-  opening = { point }
+  opening = { point, shown: part ? undefined : shownAt(view, from) }
   // Undo in the note brings the caret back to where it is now: beside the equation.
   view.dispatch({ selection: { anchor: to }, effects: revealBlock.of(from + 1) })
   opening = undefined
@@ -114,6 +122,7 @@ export class OpenEquation extends WidgetType {
       if (!part) {
         // The formula stays on the page until the field takes its place.
         const picture = document.createElement('span')
+        if (from?.shown) picture.append(from.shown)
         host.append(picture)
         void compile(kind, one.source, signal, props.dark)
           .then((html) => formula(picture, html, signal))

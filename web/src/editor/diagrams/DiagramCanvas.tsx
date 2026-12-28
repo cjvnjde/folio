@@ -128,7 +128,7 @@ function Stage({ editor }: { editor: DiagramEditor }) {
 
   // After a change everything is in view, with as little movement as possible.
   const settled = useRef({ picture, fits, big, ready: false })
-  const settle = useEffectEvent(() => {
+  const settle = useEffectEvent((atOnce = false) => {
     if (!editor.isDrawn) return
     // Until it is dropped, a box only gets more room below.
     if (moving) {
@@ -144,7 +144,7 @@ function Stage({ editor }: { editor: DiagramEditor }) {
       room = stage.current!.clientWidth
     const move = (next: typeof view) => {
       if (next.x === view.x && next.y === view.y && next.zoom === view.zoom) return
-      void rf.setViewport(next, { duration: isStill() ? 0 : timing.duration })
+      void rf.setViewport(next, { duration: atOnce || isStill() ? 0 : timing.duration })
     }
     if (big) {
       if (last.big && fits === last.fits) return
@@ -179,9 +179,14 @@ function Stage({ editor }: { editor: DiagramEditor }) {
     setHeight(Math.max(height, (frame.y + frame.height) * view.zoom + next.y + EDGE))
     move(next)
   })
+  useLayoutEffect(() => {
+    if (settled.current.big === big) return
+    settle(true)
+    editor.fly?.()
+  }, [editor, big])
   useEffect(() => {
     // The canvas has its new size by then.
-    const frame = requestAnimationFrame(() => requestAnimationFrame(settle))
+    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => settle())))
     return () => cancelAnimationFrame(frame)
   }, [picture, moving, big, fits, editor.isDrawn])
 
@@ -266,6 +271,13 @@ function Stage({ editor }: { editor: DiagramEditor }) {
           maxZoom={2.5}
           onInit={() => {
             editor.pointAt = rf.screenToFlowPosition
+            editor.shown = () => {
+              const { left, top } = stage.current!.getBoundingClientRect()
+              const { x, y, zoom } = rf.getViewport()
+              const { frame } = editor.getState().picture!
+              const size = [frame.width * zoom, frame.height * zoom] as const
+              return new DOMRect(left + x + frame.x * zoom, top + y + frame.y * zoom, ...size)
+            }
             opened.current = performance.now()
             requestAnimationFrame(() => void editor.ready())
           }}

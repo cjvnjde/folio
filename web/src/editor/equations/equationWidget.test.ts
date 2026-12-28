@@ -38,6 +38,16 @@ const typed = (text: string) =>
 beforeEach(() => vi.clearAllMocks())
 afterEach(() => view.destroy())
 
+// The first test, because the field is only loaded once.
+it('keeps the formula on the page until the field is there', async () => {
+  open('So $x$ holds‸')
+  const body = view.contentDOM.querySelector('.fr-inlineMath .fr-body')!
+  body.innerHTML = '<span class="katex">𝑥</span>'
+  editEquation(view, { from: 3, to: 6 })
+  expect(view.contentDOM.querySelector('.folio-equation')!.textContent).toBe('𝑥')
+  await settled()
+})
+
 it('opens an equation in its place, at the clicked point', async () => {
   open('So $x$ holds‸')
   editEquation(view, { from: 3, to: 6 }, { x: 5, y: 7 })

@@ -105,6 +105,7 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
   readonly stage = new SequenceStage((frame) => this.sizeFor(frame.width) ?? this.zoomFor(frame))
   private drag: SequenceDrag | undefined
   private pressed: Pressed | undefined
+  override shown = () => this.stage.svg.getBoundingClientRect()
 
   constructor(view: EditorView, slot: Slot, opening: Opening) {
     super(view, slot, opening, { seq: null, picture: null, picked: null, more: none })

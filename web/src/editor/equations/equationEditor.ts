@@ -13,7 +13,7 @@ import { EquationTools } from './EquationTools'
 import type { EquationDescription, Point } from './equationWidget'
 import { formula } from './formula'
 import { openEquation } from '../text/presentation'
-import { render, unmount } from '../parts/reactWidget'
+import { renderNow, unmount } from '../parts/reactWidget'
 import { appBars } from '../parts/toolbar'
 
 // MathLive would load its own copy of the fonts that KaTeX has, and play a sound
@@ -80,7 +80,7 @@ export class EquationEditor {
         create: () => {
           const dom = document.createElement('div')
           dom.className = 'folio-edit-tools'
-          render(dom, createElement(EquationTools, { editor: this }))
+          renderNow(dom, createElement(EquationTools, { editor: this }))
           return {
             dom,
             offset: { x: 0, y: 6 },

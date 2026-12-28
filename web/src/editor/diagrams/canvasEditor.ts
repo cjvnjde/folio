@@ -9,8 +9,9 @@ import { EDGE, type Point, type Rect } from './flowPicture'
 import type { Opening, Slot } from './openDiagram'
 import { blockAt, leaveView, revert, showEditorTools, toggleMarkdown } from '../render/openView'
 import { openView } from '../text/presentation'
-import { render, unmount } from '../parts/reactWidget'
-import { appBars, placeAtTop, placeBelow } from '../parts/toolbar'
+import { comeFrom, leaving } from '../parts/flight'
+import { render, renderNow, unmount } from '../parts/reactWidget'
+import { appBars, atTop, glideTools, placeAtTop, placeBelow, TOOLS_GAP } from '../parts/toolbar'
 import { TypedAhead } from './typedAhead'
 import './diagram.css'
 
@@ -48,6 +49,10 @@ export abstract class CanvasEditor<State extends CanvasState> {
   start = { x: EDGE, y: EDGE, zoom: 1, height: 0, left: EDGE, top: EDGE }
   /** Ends typing in the text field that is open, and keeps its text. */
   finish: (() => void) | undefined
+  /** Where the canvas shows the diagram on the screen. */
+  shown: () => DOMRect | undefined = () => undefined
+  /** Moves the diagram from its last place, once the canvas shows it in the new one. */
+  fly: (() => void) | undefined
   protected state: State
   protected readonly closing = new AbortController()
   protected source: string
@@ -232,7 +237,8 @@ export abstract class CanvasEditor<State extends CanvasState> {
   freeze() {
     this.element.inert = true
     this.element.classList.add('is-leaving')
-    if (this.state.big) this.expand(false)
+    // Its picture comes into the same place meanwhile.
+    if (this.state.big) this.expand(false, this.slot.body)
     this.closing.abort()
     this.forget()
   }
@@ -254,10 +260,22 @@ export abstract class CanvasEditor<State extends CanvasState> {
     toggleMarkdown(this.view)
   }
 
-  /** Covers the page with the canvas, or puts it back into the note. */
-  readonly expand = (big = !this.state.big) => {
+  /**
+   * Covers the page with the canvas, or puts it back into the note. The place that it gets there
+   * is empty until the diagram arrives.
+   */
+  readonly expand = (big = !this.state.big, place?: Element) => {
     const { element, view, slot } = this
     this.finish?.()
+    const part = element.querySelector<HTMLElement>('.react-flow, .sequence-sheet')!
+    const from = this.shown()
+    const leave = big ? undefined : leaving(element, part)
+    this.fly = () => {
+      this.fly = undefined
+      const to = this.shown()
+      if (leave) leave(from, to, place ?? part.querySelector('.react-flow__viewport') ?? part)
+      else if (to) comeFrom(element, part, from, to)
+    }
     if (big) {
       const room = document.createElement('div')
       room.style.height = element.offsetHeight - 2 * EDGE + 'px'
@@ -266,7 +284,7 @@ export abstract class CanvasEditor<State extends CanvasState> {
     } else this.put()
     element.classList.toggle('is-big', big)
     this.set({ big } as Partial<State>)
-    repositionTooltips(view)
+    glideTools(view)
     this.focus()
   }
 
@@ -279,10 +297,10 @@ export abstract class CanvasEditor<State extends CanvasState> {
         create: () => {
           const dom = document.createElement('div')
           dom.className = 'folio-edit-tools is-diagram'
-          render(dom, this.tools())
+          renderNow(dom, this.tools())
           return {
             dom,
-            offset: { x: 0, y: 6 },
+            offset: { x: 0, y: TOOLS_GAP },
             // CodeMirror wouldn't make it small again after a shelf closes.
             resize: false,
             getCoords: () => this.place(dom),
@@ -293,12 +311,16 @@ export abstract class CanvasEditor<State extends CanvasState> {
     })
   }
 
-  /** How much of the page is under the bars of the app and the toolbar of the canvas. */
+  /**
+   * How much of the page is under the bars of the app and the toolbar of a canvas that covers it.
+   * The toolbar can still be on its way there.
+   */
   bars() {
     const { view } = this
-    const page = view.dom.getBoundingClientRect(),
-      tools = view.dom.querySelector('.folio-edit-tools .edit-row')?.getBoundingClientRect()
-    return { top: (tools?.bottom ?? page.top) - page.top, bottom: appBars(view).bottom }
+    const { top, bottom } = appBars(view)
+    const row = view.dom.querySelector<HTMLElement>('.folio-edit-tools .edit-row')
+    if (!row) return { top, bottom }
+    return { top: atTop(top) + TOOLS_GAP + row.offsetTop + row.offsetHeight, bottom }
   }
 
   /** Where the note starts to be in view, below the bar of the app. */
@@ -308,9 +330,11 @@ export abstract class CanvasEditor<State extends CanvasState> {
   }
   // Over a canvas that covers the page, the toolbar is at the top.
   private place(tools: HTMLElement) {
-    const { view, state, slot } = this
-    if (state.big) return placeAtTop(view, tools)
-    return placeBelow(view, tools, (this.isDrawn ? this.element : slot.body).getBoundingClientRect())
+    const { view, state, slot, element } = this
+    // The canvas has its place and its size before it is drawn.
+    const isThere = !!element.parentElement
+    if (state.big || (isThere && !this.isDrawn && this.opening.big)) return placeAtTop(view, tools)
+    return placeBelow(view, tools, (isThere ? element : slot.body).getBoundingClientRect())
   }
 
   /* Changes. They are made one after the other. */

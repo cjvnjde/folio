@@ -148,7 +148,8 @@ export function Finder({
   const searching = !!query && found?.query !== query
   // The list stays as it is until there is something else to show.
   const loading = listing ? !tags : (!!tag && !tagged) || (searching && !matches.length && !creatable)
-  const last = useRef(matches)
+  // With a tag, the recent notes were never there.
+  const last = useRef(initial ? [] : matches)
   const results = loading ? last.current : creatable ? [{ create: query }] : matches
   useLayoutEffect(() => void (last.current = results))
   const current = Math.min(cursor.at, results.length - 1)
@@ -265,7 +266,7 @@ export function Finder({
   const error = (listing && tags?.error) || found?.error || (tag && tagged?.error)
   const places = onChat ? 'notes and chats' : 'notes'
   return (
-    <Modal title="Search" close={close} size="list">
+    <Modal title="Search" close={close} size="list" waits={!!initial && !tagged}>
       <div className="field fn-query">
         <Search size={17} />
         {tag && (

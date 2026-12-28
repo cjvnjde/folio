@@ -1502,6 +1502,11 @@ input[role='switch']:checked::before {
   /* It has the focus after a click between its controls, and does nothing with it. */
   outline: none;
 }
+/* What it shows is on its way. It has the focus already, and its animation starts after this. */
+.folio-dialog.is-waiting {
+  opacity: 0;
+  animation: none;
+}
 .folio-dialog.large {
   width: 900px;
 }

@@ -2,6 +2,7 @@ import { closeOnBackdrop } from '../../ui/backdrop'
 import { fadeOut, openDialog } from '../../ui/dialogs'
 import { keyboardClosed } from '../../ui/typing'
 import { iconButton } from '../parts/blockTools'
+import { travel } from '../parts/flight'
 import { arrows, showPicture } from './reel'
 import { firstFrame, isVideo, player, playSign, SitePlayer, stillLabel, unload, type Still } from './video'
 
@@ -40,7 +41,11 @@ export function zoom(still: Still) {
       toggle.type = 'button'
       toggle.className = 'fr-zoomed'
       toggle.setAttribute('aria-label', 'Magnify image')
-      toggle.onclick = () => magnify(toggle, !toggle.classList.contains('fr-magnified'))
+      toggle.onclick = () => {
+        const before = picture.getBoundingClientRect()
+        magnify(toggle, !toggle.classList.contains('fr-magnified'))
+        travel(picture, before, picture.getBoundingClientRect(), slide)
+      }
       magnify(toggle, false)
       toggle.append(picture)
       slide.append(toggle)

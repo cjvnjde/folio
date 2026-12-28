@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 
 const roots = new WeakMap<HTMLElement, Root>()
@@ -12,6 +13,10 @@ export function render(element: HTMLElement, content: ReactNode) {
   }
   root.render(content)
 }
+
+/** Draws it at once, for what is measured or placed right after that. */
+export const renderNow = (element: HTMLElement, content: ReactNode) =>
+  flushSync(() => render(element, content))
 
 export function unmount(element: HTMLElement) {
   const root = roots.get(element)

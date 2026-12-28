@@ -19,19 +19,17 @@ export function SequenceCanvas({ editor }: { editor: SequenceEditor }) {
     return () => observer.disconnect()
   }, [editor, stage])
   useLayoutEffect(() => {
+    // It can cover the page as soon as it is there, and this runs again for that.
+    if (editor.getState().big !== big) return
+    if (big) {
+      const { top, bottom } = editor.bars()
+      const page = sheet.current!.parentElement!
+      page.style.setProperty('--above', top + 'px')
+      page.style.setProperty('--below', bottom + 'px')
+    }
     stage.resize()
-    // The toolbar has its place over the page by then.
-    const frame = requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (!big) return
-        const { top, bottom } = editor.bars()
-        const page = sheet.current!.parentElement!
-        page.style.setProperty('--above', top + 'px')
-        page.style.setProperty('--below', bottom + 'px')
-        stage.reveal()
-      }),
-    )
-    return () => cancelAnimationFrame(frame)
+    if (big) stage.reveal()
+    editor.fly?.()
   }, [editor, stage, big])
   return (
     <div
