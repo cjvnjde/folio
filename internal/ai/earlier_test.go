@@ -514,12 +514,12 @@ func TestATranscriptKeepsWhatStaysTrue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, gone := range []string{"one two", "dark", "signed", "secret", "base64"} {
+	for _, gone := range []string{"one two", "dark", "signed", "secret"} {
 		if strings.Contains(string(data), gone) {
 			t.Errorf("kept %q in %s", gone, data)
 		}
 	}
-	for _, kept := range []string{"Explain", "not attached", "cat.png"} {
+	for _, kept := range []string{"Explain", "not attached", "cat.png:", dataURL("image/png", samplePNG)} {
 		if !strings.Contains(string(data), kept) {
 			t.Errorf("lost %q in %s", kept, data)
 		}

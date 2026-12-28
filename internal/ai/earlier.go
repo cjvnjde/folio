@@ -69,7 +69,7 @@ func shorten(text string, size int) string {
 func (w *work) transcript() ([]message, error) {
 	in := w.in
 	in.Memory, in.Projects = nil, nil
-	in.Theme, in.Before, in.After, in.Whole, in.Canvases, in.Images, in.Servers, in.Omissions = "", "", "", "", nil, nil, nil, nil
+	in.Theme, in.Before, in.After, in.Whole, in.Canvases, in.Servers, in.Omissions = "", "", "", "", nil, nil, nil
 	if !in.Selection || in.Editable != nil && in.Editable.Text == nil {
 		in.Editable = nil
 	}
@@ -77,7 +77,7 @@ func (w *work) transcript() ([]message, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := append(slices.Clone(w.attempt.transcript), message{Role: "user", Content: string(text)})
+	out := append(slices.Clone(w.attempt.transcript), w.owned(string(text)))
 	for _, m := range w.toolHistory {
 		if m.piece {
 			continue
@@ -86,9 +86,7 @@ func (w *work) transcript() ([]message, error) {
 		for i := range kept.ToolCalls {
 			kept.ToolCalls[i].Extra = nil
 		}
-		if m.view != nil {
-			kept.Content = m.view.seen()
-		} else if m.later != "" {
+		if m.later != "" {
 			kept.Content = m.later
 		}
 		out = append(out, kept)
@@ -134,17 +132,12 @@ func (w *work) asSent(transcript []message) (sent, error) {
 	if err != nil {
 		return out, err
 	}
-	first := message{Role: "user", Content: string(text)}
+	first := w.owned(string(text))
 	// The instructions of the next message don't have a topic that came during this one.
-	if len(w.attempt.messages) == 0 && len(w.topics) == len(w.known) && tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...) {
+	if len(w.attempt.messages) == 0 && len(w.topics) == len(w.known) && tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...)+tokens(message{Content: w.media}) {
 		return out, nil
 	}
 	out.Messages = append(append(slices.Clone(w.attempt.messages), first), w.toolHistory...)
-	for i, m := range out.Messages {
-		if m.view != nil {
-			out.Messages[i].Content = m.view.seen()
-		}
-	}
 	return out, nil
 }
 
@@ -325,6 +318,7 @@ func (s *Service) shrink(ctx context.Context, w *work, query completionRequest, 
 		return err
 	}
 	w.earlier = rest
+	w.withoutRepeats()
 	// What the model loaded in those messages is gone from them.
 	w.known = w.topics
 	if w.send != nil {
@@ -357,7 +351,8 @@ func (s *Service) compact(ctx context.Context, w *work, query completionRequest,
 		at--
 	}
 	summary, err := s.sumUp(ctx, w, query, turns[:at])
-	if err == errTooLong || err == errIncomplete || refused(err, http.StatusBadRequest) || refused(err, http.StatusRequestEntityTooLarge) {
+	if err == errTooLong || err == errIncomplete || refused(err, http.StatusBadRequest) || refused(err, http.StatusRequestEntityTooLarge) ||
+		turnedDown(err) && len(w.seen()) > 0 { // The model can't see, and the parts have no pictures.
 		summary, err = s.sumUpParts(ctx, w, turns[:at], limit)
 	}
 	if err != nil {
@@ -508,6 +503,7 @@ func brief(t turn, size int) []message {
 	for i := range messages {
 		m := &messages[i]
 		m.reasoning = reasoning{}
+		m.unsee(inBrief)
 		if text, ok := m.Content.(string); ok && m.Role == "tool" {
 			m.Content = shorten(text, size)
 		}

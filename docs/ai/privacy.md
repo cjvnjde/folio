@@ -9,7 +9,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 | You… | The provider gets |
 | --- | --- |
-| Ask in the chat | Your message, the open note, all earlier messages of this chat or a [summary](chat.md#long-chats) of them, and what the assistant looks up or looked up before in other notes |
+| Ask in the chat | Your message, the open note, all earlier messages of this chat with their pictures or a [summary](chat.md#long-chats) of them, and what the assistant looks up or looked up before in other notes |
 | Write in a chat or a comment, or run a scheduled task | Also your [instructions and what Folio remembers about you](memory.md) |
 | Do that in a [project](projects.md) | Also the project notes of all folders around the note |
 | Start a [chat without a note](chat.md#chat-without-a-note) | Your message, once more by itself, to find a name for the chat. The assistant reads notes when it needs them |
@@ -55,5 +55,7 @@ There is no setting for single notes. You can:
 - Keep your voice on your server: remove the model below **Voice** in **Settings → AI**. You can still record into a note, without the text.
 - Send nothing while you write: leave **Suggested words** in **Settings → AI** without a model.
 - Give an outside [agent](../agents/connect.md#permissions) only one folder.
+
+A chat keeps its own copy of the pictures that the assistant saw. When you delete a picture for good, delete the chat too.
 
 How long a provider keeps your data is up to its terms. Read them before you send something private.

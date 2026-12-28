@@ -3,6 +3,7 @@ package ai
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"folio/internal/links"
@@ -28,56 +29,53 @@ func (w *work) listCanvases() {
 }
 
 // A view is a picture in the conversation, which a tool returned.
-type view struct {
-	path string
-	size int
+type view struct{ path string }
+
+// views are the pictures that the tools showed in this run, the oldest first.
+func (w *work) views() (list []*message) {
+	for i := range w.toolHistory {
+		if w.toolHistory[i].view != nil {
+			list = append(list, &w.toolHistory[i])
+		}
+	}
+	return list
 }
 
 // show puts what the tools returned after their results. Of a canvas or picture
 // only the newest view stays.
 func (w *work) show(media []tools.Media) {
 	for _, m := range media {
-		w.hide(m.Path, "(There is a newer picture below.)")
-		w.mediaBytes += len(m.Data)
+		for _, old := range w.views() {
+			if old.view.path == m.Path {
+				old.unsee("There is a newer picture below.")
+			}
+		}
 		w.toolHistory = append(w.toolHistory, message{
-			Role: "user", view: &view{m.Path, len(m.Data)}, Content: []contentPart{textPart(m.Path + ":"), imagePart(m.Type, m.Data)},
+			Role: "user", view: &view{m.Path}, Content: []contentPart{textPart(m.Path + ":"), imagePart(m.Type, m.Data)},
 		})
 	}
 }
 
-// hide replaces the view of a file by a remark, or all views without a name.
-func (w *work) hide(name, remark string) (hidden bool) {
-	for i, m := range w.toolHistory {
-		if m.view == nil || name != "" && m.view.path != name {
-			continue
-		}
-		w.hideAt(i, remark)
-		hidden = true
-	}
-	return hidden
-}
+// refusedPictures tells whether to ask again without the pictures of the tools and of
+// earlier messages. Not every model can see, and not every provider says which.
+func (w *work) refusedPictures(err error) bool { return turnedDown(err) && w.unsee() }
 
-func (w *work) hideAt(i int, remark string) {
-	view := w.toolHistory[i].view
-	w.mediaBytes -= view.size
-	w.toolHistory[i] = message{Role: "user", Content: view.path + ": " + remark}
-}
-
-// refusedPictures tells whether to ask again without the pictures of the tools.
-// Not every model can see, and providers don't say which.
-func (w *work) refusedPictures(err error) bool {
+// turnedDown tells whether a provider didn't like something in the request itself.
+func turnedDown(err error) bool {
 	status, ok := errors.AsType[statusError](err)
-	if !ok || status.code < 400 || status.code >= 500 || status.code == http.StatusUnauthorized || status.code == http.StatusPaymentRequired || passes(err) {
-		return false
-	}
-	return w.unsee("you can't see pictures.")
+	return ok && status.code >= 400 && status.code < 500 && status.code != http.StatusUnauthorized && status.code != http.StatusPaymentRequired && !passes(err)
 }
 
-// unsee takes away the pictures of the tools and shows no more of them.
-func (w *work) unsee(reason string) bool {
-	if !w.hide("", "(Not shown, because "+reason+")") {
-		return false
+// unsee is for a model that can't see: it takes away all pictures but those that the owner
+// sends now, and shows no more of them. The chat keeps them for another model.
+func (w *work) unsee() bool {
+	w.attempt.messages = slices.Clone(w.attempt.messages) // They can be its transcript too.
+	list := slices.Concat(w.seen(), w.views())
+	for _, m := range list {
+		m.unsee("Not shown, because " + cannotSee)
 	}
-	w.unseen = reason
-	return true
+	if len(list) > 0 {
+		w.unseen = cannotSee
+	}
+	return len(list) > 0
 }

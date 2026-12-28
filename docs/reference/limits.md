@@ -28,6 +28,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | What | Limit |
 | --- | --- |
 | A picture that the chat reads as it is | 2 MiB. Larger ones are scaled down |
+| Pictures that the chat has in view | 20 MiB in one chat. Then it forgets the oldest ones, and can look at them again |
 | Pictures that the chat makes for one message | 4 |
 | A text file that the chat reads | As long as a file may be. It reads a long one in parts, and changes files of up to 4 MiB |
 | Files that you mention in one message | 6 |

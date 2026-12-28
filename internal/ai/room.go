@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"strings"
 )
@@ -110,6 +111,11 @@ func (w *work) clear(much, steps int) bool {
 			free -= len(text)
 			m.Content, cleared = `{"cleared":"`+clearedNote+`"}`, true
 		}
+		// What the owner sent along stays.
+		if text := m.text(); len(m.pictures()) > 0 && !jsontext.Value(text).IsValid() {
+			free -= tokens(*m) * tokenBytes
+			cleared = m.unsee(toMakeRoom)
+		}
 		for j := range m.ToolCalls {
 			// The text of a long note that was written.
 			call := &m.ToolCalls[j].Function
@@ -120,19 +126,6 @@ func (w *work) clear(much, steps int) bool {
 		}
 	}
 	return cleared
-}
-
-// fewerPictures hides the oldest pictures that tools showed, when they get too much for one
-// request.
-func (w *work) fewerPictures() {
-	for i, m := range w.toolHistory {
-		if w.mediaBytes <= shownBytes {
-			return
-		}
-		if m.view != nil {
-			w.hideAt(i, "(Not shown any more, to make room. Look at it again if you need it.)")
-		}
-	}
 }
 
 // circle notices when a run repeats itself.

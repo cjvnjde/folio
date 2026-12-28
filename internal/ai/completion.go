@@ -74,11 +74,6 @@ type message struct {
 	piece bool   // of an answer that was cut off, which the reply has as a whole
 }
 
-// seen is what stands for a picture in the messages that follow.
-func (v *view) seen() string {
-	return v.path + ": (You saw this before. Look at it again when you need it.)"
-}
-
 // A contentPart is one of several things in a message.
 type contentPart struct {
 	Type     string        `json:"type"`

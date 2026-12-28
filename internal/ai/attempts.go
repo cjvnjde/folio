@@ -66,6 +66,11 @@ func (s *Service) attemptBefore(ctx context.Context, w *work) (a attempt, err er
 	if err != nil || json.Unmarshal([]byte(transcript), &a.transcript) != nil || json.Unmarshal([]byte(topics), &a.topics) != nil || json.Unmarshal([]byte(raw), &a.sent) != nil {
 		return attempt{}, errHistory
 	}
+	for _, messages := range [][]message{a.transcript, a.sent.Messages} {
+		if s.showAgain(ctx, messages) != nil {
+			return attempt{}, errHistory
+		}
+	}
 	a.finished = time.UnixMilli(finished)
 	return a, nil
 }
@@ -88,21 +93,38 @@ func (s *Service) keepAttempt(w *work, why string) {
 		return
 	}
 	was, err := w.asSent(messages)
+	pictures := album{}
+	was.Messages = pictures.take(was.Messages)
 	var data [3][]byte
-	for i, part := range []any{messages, w.topics, was} {
+	for i, part := range []any{pictures.take(messages), w.topics, was} {
 		if err == nil {
 			data[i], err = json.Marshal(part)
 		}
 	}
 	if err == nil {
-		// Its note can have been deleted for good meanwhile, which is why it stopped.
-		_, err = s.db.Exec(`INSERT OR REPLACE INTO ai_attempts(request_id,document_id,conversation_id,parent,stopped,transcript,topics,sent,finished)
- SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE NOT EXISTS(SELECT 1 FROM vault_purged WHERE id=?2)`,
-			w.ID, w.DocumentID, w.ConversationID, w.parent, why == "", string(data[0]), string(data[1]), string(data[2]), time.Now().UnixMilli())
+		err = s.saveAttempt(w, why == "", data, pictures)
 	}
 	if err != nil {
 		log.Printf("ai run: %v", err)
 	}
+}
+
+func (s *Service) saveAttempt(w *work, stopped bool, data [3][]byte, pictures album) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Its note can have been deleted for good meanwhile, which is why it stopped.
+	if _, err := tx.Exec(`INSERT OR REPLACE INTO ai_attempts(request_id,document_id,conversation_id,parent,stopped,transcript,topics,sent,finished)
+ SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE NOT EXISTS(SELECT 1 FROM vault_purged WHERE id=?2)`,
+		w.ID, w.DocumentID, w.ConversationID, w.parent, stopped, string(data[0]), string(data[1]), string(data[2]), time.Now().UnixMilli()); err != nil {
+		return err
+	}
+	if err := pictures.save(tx, w.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // withResults gives each call a result. A provider refuses a request where one is missing.

@@ -210,7 +210,8 @@ func TestTheOldestPicturesMakeRoom(t *testing.T) {
 			sendTool(w, fmt.Sprint(calls), "read_asset", fmt.Sprintf(`{"id":"%d.png"}`, calls))
 			return
 		}
-		if seen != 10 || bytes.Count(data, []byte("Not shown any more")) != 1 {
+		// More than needed, so that the next time is a while away.
+		if seen != 7 || bytes.Count(data, []byte("Not shown any more")) != 4 {
 			t.Errorf("has %d pictures", seen)
 		}
 		sendChunks(w, "Done.")

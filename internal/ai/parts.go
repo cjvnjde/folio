@@ -196,7 +196,6 @@ func (w *work) showDetails(entry vault.Entry, mime string, data []byte, parts []
 func (w *work) addPicture(name, mime string, data []byte) {
 	w.media = append(w.media, imagePart(mime, data))
 	w.in.Images = append(w.in.Images, name)
-	w.mediaBytes += len(data)
 }
 
 // includePages adds the text of a PDF, or only the pages around its parts.
@@ -255,24 +254,55 @@ func (w *work) includeAround(name, text string, parts []Passage, room int) int {
 // Text below this goes along again, although the chat has it already.
 const repeatedBytes = 1 << 10
 
+const isRepeated = " is in an earlier message of this chat, and did not change."
+
+// alongside are files that go along with a message: texts, and pictures with their names.
+type alongside struct {
+	texts    []fragment
+	names    []string
+	pictures []contentPart
+}
+
 // withoutRepeats leaves out what an earlier message of the chat has. So a long PDF goes to
-// the provider once, and not with each question about it.
+// the provider once, and not with each question about it. It is called again when earlier
+// messages lost something.
 func (w *work) withoutRepeats() {
-	w.in.ReadOnly = slices.DeleteFunc(w.in.ReadOnly, func(f fragment) bool {
-		text, err := json.Marshal(f)
-		if err != nil || len(text) < repeatedBytes {
-			return false
-		}
-		has := func(m message) bool {
-			said, ok := m.Content.(string)
-			return ok && m.Role == "user" && strings.Contains(said, string(text))
-		}
-		known := slices.ContainsFunc(w.attempt.messages, has) || slices.ContainsFunc(w.earlier, func(t turn) bool {
-			return t.summary == "" && slices.ContainsFunc(t.transcript, has)
-		})
-		if note := "The text of " + f.File + " is in an earlier message of this chat, and did not change."; known && !slices.Contains(w.in.Omissions, note) {
+	if w.along == nil {
+		w.along = &alongside{w.in.ReadOnly, w.in.Images, w.media}
+	}
+	w.in.ReadOnly, w.in.Images, w.media, w.in.Repeated = nil, nil, nil, nil
+	w.in.Omissions = slices.DeleteFunc(slices.Clone(w.in.Omissions), func(note string) bool { return strings.HasSuffix(note, isRepeated) })
+	for _, f := range w.along.texts {
+		if !w.hasText(f) {
+			w.in.ReadOnly = append(w.in.ReadOnly, f)
+		} else if note := "The text of " + f.File + isRepeated; !slices.Contains(w.in.Omissions, note) {
 			w.in.Omissions = append(w.in.Omissions, note)
 		}
-		return known
+	}
+	shown := map[string]bool{}
+	for _, m := range w.seen() {
+		for _, url := range m.pictures() {
+			shown[url] = true
+		}
+	}
+	for i, picture := range w.along.pictures {
+		// A detail has a new name each time, which the message needs.
+		if name := w.along.names[i]; shown[picture.ImageURL.URL] && !strings.HasPrefix(name, "@") {
+			w.in.Repeated = append(w.in.Repeated, name)
+		} else {
+			w.in.Images, w.media = append(w.in.Images, name), append(w.media, picture)
+		}
+	}
+}
+
+// hasText tells whether an earlier message has a text that is worth leaving out.
+func (w *work) hasText(f fragment) bool {
+	text, err := json.Marshal(f)
+	if err != nil || len(text) < repeatedBytes {
+		return false
+	}
+	has := func(m message) bool { return m.Role == "user" && strings.Contains(m.text(), string(text)) }
+	return slices.ContainsFunc(w.attempt.messages, has) || slices.ContainsFunc(w.earlier, func(t turn) bool {
+		return t.summary == "" && slices.ContainsFunc(t.transcript, has)
 	})
 }

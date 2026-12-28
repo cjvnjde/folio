@@ -83,11 +83,8 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		if err := w.hear(); err != nil {
 			return "", err
 		}
-		prompt, err := w.prompt()
-		if err != nil {
-			return "", err
-		}
 		// A topic of the guide can bring tools along.
+		var err error
 		if query.Tools, err = w.toolSpecs(); err != nil {
 			return "", err
 		}
@@ -95,16 +92,25 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		if query.Choice = ""; w.callsLeft <= 1 && len(query.Tools) > 0 {
 			query.Choice = "none"
 		}
-		query.Messages = w.conversation(prompt)
+		if query.Messages, err = w.conversation(); err != nil {
+			return "", err
+		}
 		if first {
 			if err := s.fit(ctx, w, query); err != nil {
 				return "", err
 			}
-			query.Messages = w.conversation(prompt)
 		}
-		w.fewerPictures()
-		s.makeRoom(ctx, w, query)
-		query.Messages = w.conversation(prompt)
+		if err := s.fewerPictures(ctx, w); err != nil {
+			return "", err
+		}
+		if query.Messages, err = w.conversation(); err != nil {
+			return "", err
+		}
+		if s.makeRoom(ctx, w, query) {
+			if query.Messages, err = w.conversation(); err != nil {
+				return "", err
+			}
+		}
 		answer, before := w.journal.next()
 		if !before {
 			answer, err = s.askFor(ctx, w, query, stream)
@@ -179,8 +185,12 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 }
 
 // conversation is all that the model gets with the next call.
-func (w *work) conversation(prompt message) []message {
-	return append(append(append(w.before(w.earlier), w.attempt.messages...), prompt), w.toolHistory...)
+func (w *work) conversation() ([]message, error) {
+	prompt, err := w.prompt()
+	if err != nil {
+		return nil, err
+	}
+	return append(append(append(w.before(w.earlier), w.attempt.messages...), prompt), w.toolHistory...), nil
 }
 
 // before is what comes before a message that follows these turns.
@@ -198,8 +208,13 @@ func (w *work) prompt() (message, error) {
 	if err != nil {
 		return message{}, errProvider
 	}
+	return w.owned(string(text)), nil
+}
+
+// owned is a message of the owner, with the pictures that go along.
+func (w *work) owned(text string) message {
 	if len(w.media) == 0 {
-		return message{Role: "user", Content: string(text)}, nil
+		return message{Role: "user", Content: text}
 	}
-	return message{Role: "user", Content: append([]contentPart{textPart(string(text))}, w.media...)}, nil
+	return message{Role: "user", Content: append([]contentPart{textPart(text)}, w.media...)}
 }

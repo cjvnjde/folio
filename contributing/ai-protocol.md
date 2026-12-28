@@ -53,7 +53,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | Discussion | Page chat: [the whole conversation](#what-a-chat-remembers), or its summary and everything after it. Inline runs: the open thread, up to 256 KiB, excluding a matching final user prompt already passed as the instruction. |
 | Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images count in the divisor. Notes and supported text attachments are excerpted if necessary. |
 | File metadata | Any live note or attachment. Uploads follow the vault limit (`UPLOAD_LIMIT_MIB`, default 64 MiB). Markdown uploads follow the 4 MiB note limit. |
-| File contents | NUL-free UTF-8 text, data, SVG source, common source files, PNG, JPEG, GIF or WebP, and PDFs up to 64 MiB, which go along [as text](#pdfs). A text in `contextIds` can have 2 MiB. All others are read in parts and can be longer. Pictures need a model that can see. All that goes along with one request can be 20 MiB. Then the oldest ones make room. |
+| File contents | NUL-free UTF-8 text, data, SVG source, common source files, PNG, JPEG, GIF or WebP, and PDFs up to 64 MiB, which go along [as text](#pdfs). A text in `contextIds` can have 2 MiB. All others are read in parts and can be longer. Pictures need a model that can see. All that go along with one request can be 20 MiB, with [those of earlier messages](#what-a-chat-remembers). Then the oldest ones make room. |
 | Larger pictures | For PNG, JPEG, GIF and WebP over 2 MiB, Folio can send a JPEG preview of the first frame, up to 1,600 pixels on its longest side and turned upright. The original stays in the vault. Decoding is limited to 64 MiB of input, 32 megapixels and 32,768 pixels per side. |
 
 ### Long notes
@@ -89,10 +89,10 @@ A provider reads what it has seen before for a tenth of the price or less, but o
 
 - Every request is written with its fields in the same order.
 - The instructions and the list of tools stay the same in a chat. What changes, such as the time, is in the message.
-- For an hour, a chat goes on **as it was sent**, with old pages, results and thinking. `ai_turns.sent` has that. After that, or with another model, the [transcripts](#what-a-chat-remembers) take over for good: they are shorter.
+- For an hour, a chat goes on **as it was sent**, with old pages, results, pictures and thinking. `ai_turns.sent` has that. After that, or with another model, the [transcripts](#what-a-chat-remembers) take over for good: they are shorter.
 - OpenRouter gets `session_id`, so that a chat stays with one provider, and for Claude `cache_control`.
 
-`TestTheNextMessageStartsLikeTheLast` and `TestASummaryIsTheNextMessageOfTheChat` watch over it.
+`TestTheNextMessageStartsLikeTheLast`, `TestPicturesStayInTheChat` and `TestASummaryIsTheNextMessageOfTheChat` watch over it.
 
 #### What an answer cost
 
@@ -109,11 +109,17 @@ Folio saves this transcript with each turn. It is what a later message gets, onc
 | Left out | Why |
 | --- | --- |
 | The text of the page, unless it was a selection or passages | Only the latest message has it, as it is now. Old copies would contradict it. |
-| Pictures | A remark says that they were there. The model can look again. |
 | The model's thinking, and what its provider signed | Another model can't use it. |
 | The text of a [topic](tools.md#the-guide) | The instructions have it from the next message on. |
 
 Turns from before Folio kept transcripts go along with their message and answer.
+
+**Pictures stay in the chat** as the model saw them: those that the owner sent along, pages and details of a PDF, and what a tool showed. [seen.go](../internal/ai/seen.go) keeps a copy of each in `ai_pictures`, once for all messages that have it, and a transcript names it by its hash. So it goes along at the same place and with the same bytes, also when the file has changed or is gone. `ai_seen` tells which turn or attempt has which picture. Triggers delete what no message has any more, when a chat, a note or an old attempt is deleted.
+
+- A picture or a long text that an earlier message has is not sent again. The message names it in `imagesInEarlierMessages` or `omissions` instead. When that earlier message goes into a summary or loses its pictures, it goes along again.
+- All pictures of a request can be 20 MiB. Beyond that, the oldest ones become a remark for good until 15 MiB are left, a whole message at a time. The model can look at them again. It is rare on purpose, for [the cache](#the-cache-of-the-provider).
+- When a model turns down a request with pictures, Folio asks it again with remarks in their place, also for those of earlier messages. The chat keeps them for the next model. Those of the latest message stay, so the owner gets the error.
+- A summary stands for the pictures too. It is made while the model still sees them, unless the chat [is too long](#compaction) for that.
 
 **An answer that failed or was stopped** is not in the chat on the screen, but the next message goes on from it: the model gets the message, the calls with their results and the text until then, with a remark about how it ended and that its changes were not saved. The first line under **Worked for …** tells the owner so. [attempts.go](../internal/ai/attempts.go) keeps this in `ai_attempts`, like a turn, until the next answer at the same place in the chat. That turn has it in its transcript from then on. Without another answer, it goes after seven days, or with the chat or the note. Comments and scheduled tasks have none.
 
@@ -162,7 +168,7 @@ When a chat gets too long, a summary takes the place of older messages, for the 
 
 **The summary is asked for as the next message of the chat**, with the same instructions, tools and thinking level (`sumUp` in [earlier.go](../internal/ai/earlier.go)). So the request starts like the ones before it and is mostly read from the cache, and the model sees everything that it saw then, also whole results and its own thinking. When it calls a tool instead, Folio asks once more with `tool_choice: "none"`, which can lose the cache at some providers.
 
-This can't work after a change to a model that reads less than the chat has. Then `sumUpParts` makes the summary part by part in requests of their own, from the messages and the first 2 KiB of each call and result, without the thinking.
+This can't work after a change to a model that reads less than the chat has, or that can't see the pictures in it. Then `sumUpParts` makes the summary part by part in requests of their own, from the messages and the first 2 KiB of each call and result, without the thinking.
 
 A summary starts from the one before, so nothing gets lost on the way. It is stored with the last turn that it stands for, and that turn's message and answer also go along, up to 8 KiB each. When it fails, the message fails too, and nothing is changed.
 

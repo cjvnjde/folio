@@ -24,12 +24,11 @@ func (w *work) fromMemory(text string) []string {
 	if len(named) == 0 {
 		return nil
 	}
-	prompt, err := w.prompt()
+	all, err := w.conversation()
 	if err != nil {
 		return nil
 	}
 	known := slices.Clone(w.papers)
-	all := w.conversation(prompt)
 	for i, m := range all {
 		if m.Role == "assistant" && i >= len(all)-len(w.toolHistory) {
 			continue // It wrote this itself, just now.

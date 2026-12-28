@@ -35,6 +35,7 @@ type input struct {
 	History      []Remark      `json:"discussion,omitempty"`
 	ReadOnly     []fragment    `json:"readOnly,omitempty"`
 	Images       []string      `json:"imageNames,omitempty"`
+	Repeated     []string      `json:"imagesInEarlierMessages,omitempty"`
 	Selection    bool          `json:"selection,omitzero"`
 	Before       string        `json:"readOnlyBefore,omitempty"`
 	After        string        `json:"readOnlyAfter,omitempty"`
@@ -75,6 +76,7 @@ type work struct {
 	owner Personal // what they want in every chat
 	in    input
 	media []contentPart // pictures, in the order of their names in the input
+	along *alongside    // the files that go along, before withoutRepeats
 	scope string        // the text to change: the selection or the whole page
 	// The one place that a scheduled task can change. Without it, a run belongs
 	// to a message or comment of the owner.
@@ -104,7 +106,6 @@ type work struct {
 	papers      []string   // that the results of tools name
 
 	callsLeft      int // of the provider
-	mediaBytes     int // of the pictures in the conversation
 	writtenBytes   int
 	reasoningBytes int
 	circle

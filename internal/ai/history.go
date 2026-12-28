@@ -221,7 +221,8 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		transcript, err := json.Marshal(messages)
+		pictures := album{}
+		transcript, err := json.Marshal(pictures.take(messages))
 		if err != nil {
 			return errHistory
 		}
@@ -229,6 +230,7 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
+		kept.Messages = pictures.take(kept.Messages)
 		sent, err := json.Marshal(kept)
 		if err != nil {
 			return errHistory
@@ -278,6 +280,9 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		}
 		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,remembered,parent,cost,sources,sent,joined) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(remembered), w.parent, string(cost), string(sources), string(sent), string(joined)); err != nil {
+			return errHistory
+		}
+		if err := pictures.save(tx, q.ID); err != nil {
 			return errHistory
 		}
 	}
@@ -365,6 +370,13 @@ func (s *Service) prior(ctx context.Context, last, model string, lately bool) ([
 				turns[i].transcript = was.Messages
 			}
 		}
+	}
+	for _, t := range turns {
+		if t.summary == "" && s.showAgain(ctx, t.transcript) != nil {
+			return nil, nil, sent{}, errHistory
+		}
+	}
+	if warm {
 		return turns, topics, asSent[len(asSent)-1], nil
 	}
 	// From now on it is the transcripts that the provider has.
