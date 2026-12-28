@@ -6,7 +6,7 @@ import { escape } from '../../markdown/noteSyntax'
 import type { ChartTable } from '../charts/chartData'
 import { readChart } from '../charts/chartSettings'
 import { chartTable, tableOfChart, tableValues } from '../charts/liveData'
-import { applyChanges, type Change } from '../text/textChanges'
+import { applyChanges, type Change, type Span } from '../text/textChanges'
 
 // Where a note or an answer shows without the editor, its Markdown is changed first: what the
 // editor reads from the whole note, such as the table of a chart, goes into the blocks.
@@ -18,6 +18,12 @@ export const special = { view: 'drawn-view', chart: 'drawn-chart', page: 'drawn-
 export interface DrawnBlock {
   source: string
   table?: ChartTable
+}
+
+/** The block that a fence stands for, or nothing when it is ordinary code. */
+export function readBlock(info: string, code: string) {
+  const kind = Object.entries(special).find(([, name]) => name === info)?.[0]
+  if (kind) return { kind: kind as keyof typeof special, ...(JSON.parse(code) as DrawnBlock) }
 }
 
 const parse = (text: string) => markdownSupport.language.parser.parse(text)
@@ -46,25 +52,23 @@ const fence = (name: string, block: DrawnBlock) => `~~~${name}\n${JSON.stringify
 export type WritePage = (source: string, isFrame: boolean) => string
 const drawnPage: WritePage = (source, isFrame) => fence(isFrame ? special.frame : special.page, { source })
 
-/**
- * Takes the comments out, and marks what the editor draws at the top level of a note. `page`
- * writes what stands for interactive HTML.
- */
-export function withBlocks(text: string, page = drawnPage) {
-  if (!/%%|<!--|<iframe|folio-|html-embed/i.test(text)) return text
-  const doc = Text.of(text.split('\n'))
-  const tree = parse(text)
+const isMarked = (text: string) => /%%|<!--|<iframe|folio-|html-embed/i.test(text)
+
+function blockChanges(doc: Text, tree: Tree, part: Span, page: WritePage) {
   const changes: Change[] = []
   tree.iterate({
+    ...part,
     enter({ name: type, from, to, node }) {
-      const write = (insert: string) => changes.push({ from, to, insert })
+      const write = (insert: string) => {
+        if (from >= part.from && to <= part.to) changes.push({ from, to, insert })
+      }
       if (/^(?:NoteComment|Comment|CommentBlock)$/.test(type)) write('')
-      else if (type === 'FrameBlock') write(page(text.slice(from, to), true))
+      else if (type === 'FrameBlock') write(page(doc.sliceString(from, to), true))
       else if (type === 'FencedCode') {
         const info = node.getChild('CodeInfo')
         const code = node.parent?.name === 'Document' && info && fenced(doc, node)
         if (!info || typeof code !== 'string') return false
-        const kind = text.slice(info.from, info.to).trim()
+        const kind = doc.sliceString(info.from, info.to).trim()
         if (/^html-embed\b/i.test(kind)) write(page(code, false))
         else if (kind === 'folio-view') write(fence(special.view, { source: code }))
         else if (kind === 'folio-chart') write(fence(special.chart, chart(doc, tree, from, code)))
@@ -72,7 +76,38 @@ export function withBlocks(text: string, page = drawnPage) {
       return false
     },
   })
-  return applyChanges(text, changes)
+  return changes
+}
+
+/**
+ * Takes the comments out, and marks what the editor draws at the top level of a note. `page`
+ * writes what stands for interactive HTML.
+ */
+export function withBlocks(text: string, page = drawnPage) {
+  if (!isMarked(text)) return text
+  const doc = Text.of(text.split('\n'))
+  return applyChanges(text, blockChanges(doc, parse(text), { from: 0, to: text.length }, page))
+}
+
+/**
+ * The Markdown of a part of a note, with all that it needs from the rest: the tables of its charts,
+ * and the addresses of its links.
+ */
+export function partOf(doc: Text, tree: Tree, part: Span) {
+  const { from: start, to: end } = part
+  const text = doc.sliceString(start, end)
+  const changes = isMarked(text)
+    ? blockChanges(doc, tree, part, drawnPage).map(({ from, to, insert }) => ({
+        from: from - start,
+        to: to - start,
+        insert,
+      }))
+    : []
+  const addresses = tree.topNode
+    .getChildren('LinkReference')
+    .filter(({ from, to }) => to <= start || from >= end)
+    .map(({ from, to }) => doc.sliceString(from, to))
+  return [withFootnotes(applyChanges(text, changes)), ...addresses].join('\n\n')
 }
 
 /** Makes small numbers of the markers of footnotes. What they lead to goes to the end. */

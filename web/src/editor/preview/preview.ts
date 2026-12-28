@@ -10,6 +10,7 @@ import { openPictures } from '../drawing/editPicture'
 import { openMark } from '../marks/dictatedMark'
 import { editEquation } from '../equations/equationWidget'
 import { foldMotion } from '../folding/foldMotion'
+import { sectionPreview } from '../folding/sectionPreview'
 import { collapsed, folding, parsed, shownSections } from '../folding/folds'
 import { editFootnote, footnoteBox, markerAt } from '../marks/footnoteBox'
 import { Hint } from './hints'
@@ -346,6 +347,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     workspace.of({ props, others }),
     folding(props),
     foldMotion,
+    sectionPreview(props, others),
     field,
     layouts(sizes),
     closeSource(field),

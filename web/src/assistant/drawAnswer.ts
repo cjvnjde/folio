@@ -1,12 +1,10 @@
 import type { Passage } from '../api'
 import { colored, coloredBlock } from '../editor/files/codeText'
-import { htmlPreview, iframePreview } from '../editor/media/htmlPreview'
 import { blockTools, copyButton, showTools } from '../editor/parts/blockTools'
-import { renderChart } from '../editor/charts/drawChart'
 import { Lookups } from '../editor/render/lookups'
 import { place, type Context, type Slot } from '../editor/render/markup'
-import { special, type DrawnBlock } from '../editor/render/source'
-import { renderView } from '../editor/views/drawView'
+import { blockClasses, drawBlock } from '../editor/render/renderPart'
+import { readBlock } from '../editor/render/source'
 import { OtherNotes } from '../editor/views/views'
 import { answerHTML, making } from './answerMarkdown'
 import { growTo } from './growTo'
@@ -64,14 +62,6 @@ function box(className: string, content: HTMLElement) {
   root.append(content)
   return root
 }
-
-/** The block of a view, a chart or a page, from the code that stands for it. */
-function readBlock(info: string, code: string) {
-  const kind = Object.entries(special).find(([, name]) => name === info)?.[0]
-  if (kind) return { kind: kind as keyof typeof special, ...(JSON.parse(code) as DrawnBlock) }
-}
-
-const classes = { view: 'fr-view', chart: 'fr-chart', page: 'fr-interactive', frame: 'fr-srcdoc' }
 
 /**
  * An answer on the page, with all that a note can show, but nothing to edit. While more of it
@@ -214,7 +204,7 @@ export class DrawnAnswer {
           part.source = block.source
           part.isView = block.kind === 'view'
           element.className = 'fr-body'
-          part.root = box(classes[block.kind], element)
+          part.root = box(blockClasses[block.kind], element)
         } else this.code(part, info)
       } else if (kind === 'inlineMath') element.className = 'fr-widget fr-inlineMath'
       else if (kind === 'embed') {
@@ -260,17 +250,10 @@ export class DrawnAnswer {
   }
 
   private async block(host: HTMLElement, info: string, code: string, signal: AbortSignal) {
-    const { kind, source, table } = readBlock(info, code)!
-    if (kind === 'chart') return renderChart(host, source, signal, (_, changed) => changed(table ?? null))
-    if (kind === 'view') {
-      // A view leaves out the note that it is in, and this one is in none.
-      const { doc, entries, read, assetURL, onLink, onError } = this.around
-      const props = { doc: { ...doc, id: '' }, entries, read, assetURL, onLink, onError }
-      return renderView(host, source, props, signal, this.others)
-    }
-    const page = kind === 'frame' ? iframePreview(source) : htmlPreview(source)
-    if (!page) throw new Error('Cannot show this page')
-    host.replaceChildren(page)
+    // A view leaves out the note that it is in, and this one is in none.
+    const { doc, entries, read, assetURL, onLink, onError } = this.around
+    const props = { doc: { ...doc, id: '' }, entries, read, assetURL, onLink, onError }
+    return drawBlock(host, readBlock(info, code)!, props, signal, this.others)
   }
 
   private async draw(part: Part) {

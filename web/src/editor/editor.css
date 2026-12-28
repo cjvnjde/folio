@@ -1763,14 +1763,14 @@ html.folio-moving-media * {
 .folio-rule:has(~ .folio-line-end) {
   width: calc(100% - 1ch);
 }
-/* Source mode shows a rendered preview while the mouse rests on media or a diagram. */
-.folio-source-preview {
+/* What a collapsed section has, and in Source mode a drawn block, while the mouse rests on it. */
+.folio-hover-card {
   position: absolute;
   z-index: 40;
   box-sizing: border-box;
   width: max-content;
   max-width: min(520px, 100% - 16px);
-  /* As much as there is above or below the mouse (see sourcePreview.ts). */
+  /* As much as there is above or below the line (see hoverCard.ts). */
   max-height: var(--room);
   overflow: hidden;
   padding: 8px;
@@ -1781,11 +1781,68 @@ html.folio-moving-media * {
   /* The mouse is never over it, so that it doesn't stay in the way. */
   pointer-events: none;
 }
-.folio-source-preview:not(.is-ready) {
+.folio-hover-card:not(.is-ready) {
   visibility: hidden;
 }
-.folio-source-preview .fr-block-tools {
+@media (prefers-reduced-motion: no-preference) {
+  .folio-hover-card.is-ready {
+    animation: folio-card-in var(--quick) var(--ease);
+  }
+  .folio-hover-card.is-above {
+    --from: 4px;
+  }
+}
+@keyframes folio-card-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--from, -4px);
+  }
+}
+.folio-hover-card .fr-block-tools {
   display: none;
+}
+/* The text starts where the title does (see sectionPreview.ts). */
+.folio-section-preview {
+  width: min(520px, 100% - 16px);
+  padding: 13px 15px;
+  font-size: 14px;
+}
+.folio-section-preview > .fr-widget {
+  max-height: calc(var(--room) - 28px);
+  margin: 0;
+  overflow: hidden;
+}
+.folio-section-preview.is-cut > .fr-widget {
+  mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+}
+.folio-section-preview > .fr-widget > :first-child {
+  margin-block-start: 0;
+}
+.folio-section-preview > .fr-widget > :last-child {
+  margin-block-end: 0;
+}
+/* What the small numbers of footnotes lead to. */
+.folio-section-preview footer {
+  margin-block-start: 0.8em;
+  padding-top: 0.6em;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.92em;
+}
+.folio-section-preview footer dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3em 0.7em;
+  margin: 0;
+}
+.folio-section-preview footer :is(dd, dd > p) {
+  margin: 0;
+}
+.folio-section-preview :is(img, video) {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 210px;
 }
 .folio-source-preview .folio-rendered {
   margin: 0;
@@ -1805,7 +1862,7 @@ html.folio-moving-media * {
 .folio-source-preview .fr-mermaid .fr-diagram img {
   width: min(var(--width), 502px, 100vw - 34px, var(--ratio) * var(--most));
 }
-.folio-source-preview :is(.fr-hover-interactive, .fr-hover-view) {
+.folio-source-preview :is(.fr-hover-interactive, .fr-hover-view, .fr-hover-chart) {
   width: min(500px, 78vw);
 }
 

@@ -13,6 +13,11 @@ export function isLocalTarget(target: string) {
   return !!target && !/^(?:#|[a-z]+:|\/\/)/i.test(target)
 }
 
+const links = '[data-folio-link],[data-note-target],[data-quote]'
+const footnotes = '[data-footnote]'
+/** What this shows a card for. */
+export const hasPreview = `${links},${footnotes}`
+
 /** Shows what is in a linked note, or in a footnote, while the mouse rests on it. */
 export function noteHover(
   host: HTMLElement,
@@ -26,14 +31,14 @@ export function noteHover(
   whileResting(host, (at, shown) => void show(at.target, shown), signal)
 
   async function show(target: Element, shown: AbortSignal) {
-    const number = target.closest<HTMLElement>('[data-footnote]')
+    const number = target.closest<HTMLElement>(footnotes)
     const said = number && plainText(footnote(number.dataset.footnote!))
     if (said) {
       const text = document.createElement('span')
       text.textContent = said
       return open(number, text, shown)
     }
-    const link = target.closest<HTMLElement>('[data-folio-link],[data-note-target],[data-quote]')
+    const link = target.closest<HTMLElement>(links)
     if (!link) return
     if (link.dataset.quote) return cite(link, link.dataset.quote, shown)
     const { doc, entries, read } = props()

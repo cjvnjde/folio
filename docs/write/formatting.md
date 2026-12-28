@@ -84,6 +84,8 @@ Hover over a heading and click the arrow beside it to hide everything below it.
 
 For text that should be out of the way, type `/collapsible`. It has a title and can hold anything: lists, tables, pictures or code.
 
+Rest the mouse on the title of something collapsed for a quick look at what is inside. The preview closes as soon as the mouse moves.
+
 What you open or close is the same on all your devices, and changes nothing in the file. You can also ask [the assistant](../ai/chat.md): “Collapse everything but the budget”.
 
 ## Code

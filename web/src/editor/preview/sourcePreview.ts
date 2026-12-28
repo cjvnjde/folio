@@ -5,7 +5,7 @@ import type { EditorProps } from '../types'
 import { equationAt } from '../equations/equation'
 import { liveData, tableInput } from '../charts/liveData'
 import { readEmbedded, type Embedded } from '../media/gallery'
-import { appBars } from '../parts/toolbar'
+import { hoverCard } from '../parts/hoverCard'
 import { blockNames } from '../text/presentation'
 import { renderBlock, type Block } from '../render/render'
 import { linkUrl } from '../../markdown/nodes'
@@ -79,8 +79,6 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
   return null
 }
 
-// How far the preview is from the line under the mouse, and from the edges of the page.
-const GAP = 8
 const MOST_HEIGHT = 420
 
 /**
@@ -117,30 +115,11 @@ function showPreview(
   { x, line }: { x: number; line: { top: number; bottom: number } },
   shown: AbortSignal,
 ) {
-  const card = document.createElement('div')
-  card.className = 'folio-source-preview'
-  card.role = 'tooltip'
+  const beside = { left: x - 24, top: line.top, bottom: line.bottom }
+  const { card, show } = hoverCard(view, 'folio-source-preview', beside, MOST_HEIGHT, shown)
   const host = document.createElement('div')
   host.className = `folio-rendered fr-hover-${found.kind}`
   card.append(host)
-
-  const page = view.dom.getBoundingClientRect()
-  const bars = appBars(view)
-  const top = page.top + bars.top,
-    bottom = page.bottom - bars.bottom
-  // It goes below or above the line under the mouse, and is small enough to fit there.
-  const above = line.top - top - GAP,
-    below = bottom - line.bottom - 2 * GAP
-  card.style.setProperty('--room', `${Math.min(MOST_HEIGHT, Math.max(above, below))}px`)
-  const place = () => {
-    const { offsetWidth: width, offsetHeight: height } = card
-    const under = height <= below || (height > above && below > above)
-    const left = Math.max(page.left + GAP, Math.min(x - 24, page.right - width - GAP))
-    card.style.left = `${left - page.left}px`
-    card.style.top = `${(under ? line.bottom + GAP : line.top - GAP - height) - page.top}px`
-  }
-  const observer = new ResizeObserver(place)
-  view.dom.append(card)
   const { stop } = renderBlock(host, {
     kind: found.kind,
     source: found.source,
@@ -152,19 +131,7 @@ function showPreview(
       view.plugin(liveData)?.connect(signal, found.kind === 'interactive' ? found.target : undefined),
     follow: (table, changed, signal) =>
       view.plugin(liveData)?.follow(() => ({ from: found.from, table: table() }), changed, signal),
-    onShown: () => {
-      place()
-      card.classList.add('is-ready')
-      observer.observe(card)
-    },
+    onShown: show,
   })
-  shown.addEventListener(
-    'abort',
-    () => {
-      observer.disconnect()
-      stop()
-      card.remove()
-    },
-    { once: true },
-  )
+  shown.addEventListener('abort', stop, { once: true })
 }
