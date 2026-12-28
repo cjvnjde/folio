@@ -204,7 +204,7 @@ func (s *Service) help(ctx context.Context, w *work, role ModelRole, t task, cal
 	}
 	h := &work{
 		RunRequest: RunRequest{ID: "helper-" + rand.Text(), Prompt: t.Text, Model: model.Model, ReasoningEffort: model.Effort, DocumentID: w.DocumentID},
-		web:        w.web, pdfs: w.pdfs, now: w.now, callsLeft: calls,
+		web:        w.web, pdfs: w.pdfs, now: w.now, callsLeft: calls, patient: w.patient,
 		in:      input{Instruction: t.Text, Now: w.in.Now},
 		changes: changes{staged: w.staged, shown: map[string]bool{}, canvases: map[string]*canvas{}},
 		crew:    crew{advanced: w.advanced, cheap: w.cheap, role: role, desk: w.desk, find: w.find},

@@ -20,6 +20,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"io"
 	"slices"
 	"time"
 
@@ -204,6 +205,9 @@ func plain(s *jsonschema.Schema) {
 }
 
 func invalid(err error) error {
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return problem("invalid_arguments", "Nothing was done: the arguments end in the middle. This happens when they are longer than what you can write at once. Make the call again with less text, for example a long note in several steps.")
+	}
 	return problem("invalid_arguments", "Invalid arguments. "+err.Error())
 }
 

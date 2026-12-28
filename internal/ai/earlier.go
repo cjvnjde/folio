@@ -77,14 +77,17 @@ func (w *work) transcript() ([]message, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []message{{Role: "user", Content: string(text)}}
+	out := append(slices.Clone(w.attempt.transcript), message{Role: "user", Content: string(text)})
 	for _, m := range w.toolHistory {
+		if m.piece {
+			continue
+		}
 		kept := message{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, ToolCalls: slices.Clone(m.ToolCalls)}
 		for i := range kept.ToolCalls {
 			kept.ToolCalls[i].Extra = nil
 		}
 		if m.view != nil {
-			kept.Content = m.view.path + ": (You saw this before. Look at it again when you need it.)"
+			kept.Content = m.view.seen()
 		} else if m.later != "" {
 			kept.Content = m.later
 		}
@@ -133,13 +136,13 @@ func (w *work) asSent(transcript []message) (sent, error) {
 	}
 	first := message{Role: "user", Content: string(text)}
 	// The instructions of the next message don't have a topic that came during this one.
-	if len(w.topics) == len(w.known) && tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...) {
+	if len(w.attempt.messages) == 0 && len(w.topics) == len(w.known) && tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...) {
 		return out, nil
 	}
-	out.Messages = append([]message{first}, w.toolHistory...)
+	out.Messages = append(append(slices.Clone(w.attempt.messages), first), w.toolHistory...)
 	for i, m := range out.Messages {
 		if m.view != nil {
-			out.Messages[i].Content = transcript[i].Content
+			out.Messages[i].Content = m.view.seen()
 		}
 	}
 	return out, nil
@@ -147,9 +150,17 @@ func (w *work) asSent(transcript []message) (sent, error) {
 
 // continueChat gives a run the chat before its message.
 func (s *Service) continueChat(ctx context.Context, w *work) (err error) {
-	var last sent
-	if w.earlier, w.topics, last, err = s.prior(ctx, w.parent, w.Model); err != nil || last.Model == "" {
+	a, err := s.attemptBefore(ctx, w)
+	if err != nil {
 		return err
+	}
+	var last sent
+	lately := a.warm(w.Model, s.warm)
+	if w.earlier, w.topics, last, err = s.prior(ctx, w.parent, w.Model, lately); err != nil {
+		return err
+	}
+	if last = w.takeUp(a, last, lately && (len(w.earlier) == 0 || last.Model != "")); last.Model == "" {
+		return nil
 	}
 	w.known, w.warm, w.scale = last.Known, true, last.Scale
 	for _, name := range last.Open {
@@ -406,7 +417,8 @@ func (s *Service) sumUp(ctx context.Context, w *work, query completionRequest, t
 // summary asks for one and notes what it took. It is empty when the model did something
 // else.
 func (s *Service) summary(ctx context.Context, w *work, query completionRequest) (string, error) {
-	answer, err := s.complete(ctx, query, nil, nil)
+	query.parts = false
+	answer, err := s.askFor(ctx, w, query, nil)
 	if err != nil {
 		return "", err
 	}
@@ -442,7 +454,7 @@ func (s *Service) sumUpParts(ctx context.Context, w *work, turns []turn, limit i
 			return "", err
 		}
 		grown, err := s.summary(ctx, w, completionRequest{
-			Model: w.Model, ReasoningEffort: quickEffort(s.Config(), w.Model, "low", "minimal", "none"),
+			Model: w.Model, ReasoningEffort: quickEffort(s.Config(), w.Model, "low", "minimal", "none"), patient: w.patient,
 			Messages: []message{{Role: "system", Content: compactPolicy}, {Role: "user", Content: content}},
 		})
 		switch {

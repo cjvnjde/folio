@@ -36,8 +36,11 @@ type openAI struct {
 	// How long an answer may stay silent. A model can think for minutes, and not
 	// every provider says so meanwhile.
 	silence time.Duration
-	router  bool        // the provider is OpenRouter, which has fields of its own
-	uncount atomic.Bool // it turned down to be asked for the number of tokens
+	// How long it may do nothing but say that it still works. OpenRouter does that for as
+	// long as the connection is open, also when nobody works on the answer any more.
+	wordless time.Duration
+	router   bool        // the provider is OpenRouter, which has fields of its own
+	uncount  atomic.Bool // it turned down to be asked for the number of tokens
 }
 
 func newProvider(cfg Settings) *openAI {
@@ -45,6 +48,7 @@ func newProvider(cfg Settings) *openAI {
 		key:       strings.TrimSpace(cfg.Key),
 		maxOutput: cfg.MaxOutput,
 		silence:   15 * time.Minute,
+		wordless:  time.Hour,
 		// Each request is bounded by its context. A timeout here would also cut
 		// off an answer that is still streaming.
 		client: &http.Client{

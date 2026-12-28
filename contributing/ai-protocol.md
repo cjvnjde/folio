@@ -68,7 +68,9 @@ A run can take hours and read more than the model can hold. It has no limit of t
 
 | When | What Folio does |
 | --- | --- |
-| The provider has a problem that can pass: a 408, 429 or 5xx, also as the `code` of an `error` in a stream, a cut stream, 15 minutes of silence | It asks again, up to 14 times in about ten minutes, or when `Retry-After` says so. What arrived of the answer goes away. Three times silence or half an answer is enough. |
+| The provider has a problem that can pass: a 408, 429 or 5xx, also as the `code` of an `error` in a stream, a cut stream, 15 minutes of silence, or an hour with nothing but keepalive comments | It asks again, up to 14 times in about ten minutes, or when `Retry-After` says so. What arrived of the answer goes away. Three times silence or half an answer is enough. |
+| … and the last try got no answer at all | It goes on asking every five minutes, for a day. The progress says since when there is no answer, and when the next try is. A scheduled task fails instead, because it has a [time limit and tries of its own](#scheduled-tasks). |
+| The answer reaches the most that the model writes at once (`finish_reason: "length"`) | The model goes on where it stopped, and Folio puts up to 10 parts together: [cut.go](../internal/ai/cut.go). It takes back the last word, because nobody knows whether that was whole or what came after it, so the text streams one word behind. Of calls that were cut off, none is made, and the model makes them again with less text in each. Three times in a row without any text is an error. |
 | A request is over [the limit of the model](#compaction) | The oldest results of tools over 1 KiB get a short remark in their place, down to a third. The two latest steps stay. The model is told in advance to write down what it needs. |
 | The provider says that a request is too long | The same, and then [compaction](#compaction) |
 | The model makes the same call with the same result, for the third time | It gets `repeated` instead of the result |
@@ -79,7 +81,7 @@ It has to answer means: the results of the next calls say `lastStep`, that it ca
 
 Clearing is rare and takes much at once on purpose. Everything after the first change is read anew by the provider, and not from its cache. When the chat before the message takes most of the room, Folio [summarizes](#compaction) it first: results would be cleared every few steps otherwise.
 
-**A run that failed keeps its steps** until seven days after it began. `POST /api/ai/runs/{id}/continue` lets it go on after the last one. The next message in the same chat or thread gives it up. It also goes with a note that is deleted for good, because its request has the text of the note. A run that still works on such a note stops.
+**A run that failed keeps its steps** until seven days after it began. `POST /api/ai/runs/{id}/continue` lets it go on after the last one. The next message in the same chat or thread gives it up, but [knows what it did](#what-a-chat-remembers). It also goes with a note that is deleted for good, because its request has the text of the note. A run that still works on such a note stops.
 
 #### The cache of the provider
 
@@ -111,7 +113,9 @@ Folio saves this transcript with each turn. It is what a later message gets, onc
 | The model's thinking, and what its provider signed | Another model can't use it. |
 | The text of a [topic](tools.md#the-guide) | The instructions have it from the next message on. |
 
-A message that failed or was stopped is not in the chat, on the screen or here. Turns from before Folio kept transcripts go along with their message and answer.
+Turns from before Folio kept transcripts go along with their message and answer.
+
+**An answer that failed or was stopped** is not in the chat on the screen, but the next message goes on from it: the model gets the message, the calls with their results and the text until then, with a remark about how it ended and that its changes were not saved. The first line under **Worked for …** tells the owner so. [attempts.go](../internal/ai/attempts.go) keeps this in `ai_attempts`, like a turn, until the next answer at the same place in the chat. That turn has it in its transcript from then on. Without another answer, it goes after seven days, or with the chat or the note. Comments and scheduled tasks have none.
 
 ### Instructions and memory
 

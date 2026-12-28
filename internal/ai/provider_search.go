@@ -136,7 +136,7 @@ func (s *Service) search(ctx context.Context, w *work, in tools.WebSearch) ([]to
 			return page{}, errSearch
 		}
 		return page{results, u}, err
-	}, nil)
+	}, nil, nil)
 	cost.Used = out.used
 	skip := min((in.Page-1)*tools.ResultsPerPage, len(out.results))
 	return out.results[skip:min(skip+tools.ResultsPerPage, len(out.results))], cost, err

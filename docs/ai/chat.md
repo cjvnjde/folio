@@ -88,7 +88,7 @@ You don't have to wait for an answer. What you send meanwhile waits above the fi
 | **Edit** | Takes the message back into the field |
 | **Remove** | Drops the message |
 
-**Stop** ends the work and brings your last message back into the field. Waiting messages stay until you send something. They also stay when the answer failed, or when a passage that they quote is no longer in the note.
+**Stop** ends the work and brings your last message back into the field. The assistant remembers what it found until then, so you can change your message and send it again. Its changes are not made. Waiting messages stay until you send something. They also stay when the answer failed, or when a passage that they quote is no longer in the note.
 
 The assistant works in one chat of a note at a time. A message in another chat of the same note waits until the first answer is done.
 
@@ -98,7 +98,9 @@ Your server does the work, not your browser. You can open another note, close Fo
 
 Only drawing on a [canvas](../write/canvases.md) or a picture, a new size for something in the note, and [questions before a change](mcp-servers.md#be-asked-first), need the open note.
 
-When the provider has a problem, Folio tries again by itself. If that doesn't help, you see the error and the button **Continue**, which goes on from the last step. It stays for 7 days, or until you send another message.
+When the provider has a problem, Folio tries again by itself. If the provider is gone for longer, Folio asks every few minutes for up to a day, and you see when the next try is.
+
+If that doesn't help, or the problem is another one, you see the error and the button **Continue**, which goes on from the last step. It stays for 7 days, or until you send another message. That message still knows what was found before the error.
 
 ### Get a notification
 

@@ -263,11 +263,12 @@ func (w *work) withoutRepeats() {
 		if err != nil || len(text) < repeatedBytes {
 			return false
 		}
-		known := slices.ContainsFunc(w.earlier, func(t turn) bool {
-			return t.summary == "" && slices.ContainsFunc(t.transcript, func(m message) bool {
-				said, ok := m.Content.(string)
-				return ok && m.Role == "user" && strings.Contains(said, string(text))
-			})
+		has := func(m message) bool {
+			said, ok := m.Content.(string)
+			return ok && m.Role == "user" && strings.Contains(said, string(text))
+		}
+		known := slices.ContainsFunc(w.attempt.messages, has) || slices.ContainsFunc(w.earlier, func(t turn) bool {
+			return t.summary == "" && slices.ContainsFunc(t.transcript, has)
 		})
 		if note := "The text of " + f.File + " is in an earlier message of this chat, and did not change."; known && !slices.Contains(w.in.Omissions, note) {
 			w.in.Omissions = append(w.in.Omissions, note)

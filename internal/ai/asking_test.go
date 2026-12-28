@@ -61,9 +61,75 @@ func TestWhatDoesNotPass(t *testing.T) {
 			t.Errorf("%s in the answer: %d calls, %+v", code, calls, e)
 		}
 	}
-	calls, status = 0, 500
-	if _, e := runEvents(t, mux, snapshot("always", "one two")); e.Error == "" || calls != maxTries {
+}
+
+// Nobody may be there to click Continue when the provider is back.
+func TestARunWaitsOutAnOutage(t *testing.T) {
+	calls, back, begins := 0, maxTries+5, false
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if calls++; calls > back {
+			sendChunks(w, "Here again.")
+			return
+		}
+		if begins {
+			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\n")
+			return
+		}
+		w.WriteHeader(500)
+	})
+	s.pause = 10 * time.Microsecond
+	q := snapshot("back", "one two")
+	q.Now = "2026-12-28T12:00:00+05:30"
+	if _, e := runEvents(t, mux, q); e.Reply != "Here again." || calls != back+1 {
 		t.Errorf("%d calls: %+v", calls, e)
+	}
+	text := string(call(t, mux, "GET", "/api/ai/runs/back/events", nil, 200))
+	there := time.Now().In(time.FixedZone("", 5*3600+1800)).Format("15:")
+	if !strings.Contains(text, "No answer from the AI provider since "+there) || !strings.Contains(text, " (HTTP 500). Next try at ") {
+		t.Errorf("the owner doesn't know why it waits: %s", text)
+	}
+	// It ends after a day, which is short here.
+	calls, back = 0, 1<<30
+	if _, e := runEvents(t, mux, snapshot("gone", "one two")); !strings.Contains(e.Error, "HTTP 500") || calls <= maxTries {
+		t.Errorf("%d calls: %+v", calls, e)
+	}
+	// What was written is paid for, also when it never comes to an end.
+	calls, begins = 0, true
+	if _, e := runEvents(t, mux, snapshot("breaks", "one two")); e.Error != errCut.Error() || calls != maxTries {
+		t.Errorf("%d calls: %+v", calls, e)
+	}
+}
+
+// Comments in the stream only keep the connection open.
+func TestAProviderThatOnlySaysThatItWorks(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "text/event-stream")
+		for i := 0; ; i++ {
+			fmt.Fprint(w, ": PROCESSING\n\n")
+			if r.URL.RawQuery == "" && calls == 1 && i%5 == 0 && i < 60 {
+				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Hm. \"}}]}\n\n")
+			}
+			w.(http.Flusher).Flush()
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}))
+	defer server.Close()
+	p := newProvider(settingsFor(server.URL))
+	p.silence, p.wordless = time.Minute, 150*time.Millisecond
+	began := time.Now()
+	out, err := p.complete(t.Context(), completionRequest{Model: "synthetic-model"}, nil)
+	// It goes on as long as it thinks, which is twice as long here.
+	if took := time.Since(began); err != errTimeout || !out.begun || took < 300*time.Millisecond {
+		t.Errorf("%v after %v, begun: %v", err, took, out.begun)
+	}
+	if out, err = p.complete(t.Context(), completionRequest{Model: "synthetic-model"}, nil); err != errTimeout || out.begun {
+		t.Errorf("%v, begun: %v", err, out.begun)
 	}
 }
 

@@ -94,7 +94,11 @@ type work struct {
 	added       []Addition // to the message, before the server started again
 	resumed     bool       // it was admitted before the server started again
 	leaves      bool       // changes that have to be saved
+	patient     bool       // it waits for a provider that is gone for hours
+	attempt     attempt    // at the same place in the chat, without an answer
 	toolHistory []message  // calls and results so far
+	so          pieces     // of the answer that the model writes now
+	said        []byte     // of its last part, until that is whole
 	activity    []Activity // the same for the owner
 	unseen      string     // why the tools show no more pictures, if they don't
 	papers      []string   // that the results of tools name

@@ -24,6 +24,7 @@ func TestModelCanCorrectItsMistakes(t *testing.T) {
 		{"read_asset", `{"id":"Backup.zip"}`, "format is not supported"},
 		{"list_threads", `{"id":"Main.md","threadId":"missing"}`, "no such discussion"},
 		{"list_tags", `[]`, "Invalid arguments"},
+		{"create_note", `{"path":"New.md","text":"It was so lo`, "again with less text"},
 		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"line","replacement":"x"}]}`, "more than once"},
 		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"line","replacement":"x"}],"finalReply":1}`, "Invalid arguments"},
 		{"apply_edits", `{}`, "no such tool"},

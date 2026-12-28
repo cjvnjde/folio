@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -19,27 +20,103 @@ const (
 	maxTries = 14
 	// The longest pause, in first ones.
 	longPause = 30
+	// Then the provider is not just busy. Work of an owner who closed the app goes on
+	// waiting: about five minutes between two tries, for a day.
+	outagePause = 150
+	outageLasts = 24 * 60 * 30
 	// An answer that is broken, or never comes, does the same again more often than not.
 	brokenTries = 3
 )
 
+// trouble is a problem of the provider that can pass.
+type trouble struct {
+	err   error
+	since time.Time
+	// Next is when Folio asks again.
+	next time.Time
+	// The provider had this problem for longer than usual.
+	outage bool
+}
+
+// askFor is complete for a run, which tells the owner of problems.
+func (s *Service) askFor(ctx context.Context, w *work, q completionRequest, stream func(string)) (completion, error) {
+	w.said = nil
+	shown := 0
+	show := func(end int) {
+		if end <= shown {
+			return
+		}
+		if w.so.gone && w.so.text != "" {
+			stream(w.so.text)
+		}
+		w.so.gone = false
+		stream(string(w.said[shown:end]))
+		shown = end
+	}
+	heard := stream
+	if stream != nil {
+		heard = func(delta string) {
+			w.said = append(w.said, delta...)
+			if shown == 0 {
+				if !w.so.begun(string(w.said)) {
+					return
+				}
+				w.said = []byte(w.so.next(string(w.said)))
+			}
+			// The last word goes away when the answer is cut off after it.
+			show(len(w.said) - openWord(string(w.said[max(0, len(w.said)-1024):])))
+		}
+	}
+	out, err := s.complete(ctx, q, heard, func(t trouble) {
+		w.said, shown, w.so.gone = nil, 0, true
+		if !t.outage {
+			w.report("The AI provider has a problem. Trying again…")
+			return
+		}
+		var code string
+		if status, ok := errors.AsType[statusError](t.err); ok {
+			code = fmt.Sprintf(" (HTTP %d)", status.code)
+		}
+		clock := func(at time.Time) string { return at.In(w.now.Location()).Format("15:04") }
+		w.report("No answer from the AI provider since " + clock(t.since) + code + ". Next try at " + clock(t.next) + "…")
+	})
+	if err == nil {
+		if stream != nil && out.Cut != cutText {
+			if shown == 0 {
+				w.said = []byte(w.so.next(string(w.said)))
+			}
+			show(len(w.said))
+		}
+		w.said = nil
+	}
+	return out, err
+}
+
 // complete asks the provider, and asks again while it has a problem that can pass.
 // It calls again before that, so that the text of a broken answer can go away.
-func (s *Service) complete(ctx context.Context, q completionRequest, stream func(string), again func()) (completion, error) {
+func (s *Service) complete(ctx context.Context, q completionRequest, stream func(string), again func(trouble)) (completion, error) {
+	begun := false
 	return retry(ctx, s.pause, func() (completion, error) {
 		out, err := s.provider.complete(ctx, q, stream)
-		if err == nil && out.Used == (used{}) {
+		if begun = out.begun; err == nil && out.Used == (used{}) {
 			out.Used = guess(q, out)
 		}
+		if err == nil && out.Cut != "" && !q.parts {
+			err = errIncomplete
+		}
 		return out, err
+	}, func() bool {
+		// An answer that breaks off again and again costs something each time.
+		return q.patient && !begun
 	}, again)
 }
 
-// retry repeats a request to the provider while passes says that it can help.
-func retry[T any](ctx context.Context, pause time.Duration, ask func() (T, error), again func()) (T, error) {
+// retry repeats a request to the provider while passes says that it can help. It goes on
+// with that through an outage if patient says so.
+func retry[T any](ctx context.Context, pause time.Duration, ask func() (T, error), patient func() bool, again func(trouble)) (T, error) {
 	pauses := backoff.NewExponentialBackOff()
 	pauses.InitialInterval, pauses.Multiplier, pauses.MaxInterval = pause, 2, longPause*pause
-	broken := 0
+	broken, tries, began := 0, 0, time.Now()
 	var last error
 	out, err := backoff.Retry(ctx, func() (T, error) {
 		var out T
@@ -53,13 +130,19 @@ func retry[T any](ctx context.Context, pause time.Duration, ask func() (T, error
 		if ctx.Err() != nil || !passes(last) || broken == brokenTries {
 			return out, backoff.Permanent(last)
 		}
+		if tries++; tries >= maxTries {
+			if patient == nil || !patient() || time.Since(began) > outageLasts*pause {
+				return out, backoff.Permanent(last)
+			}
+			pauses.MaxInterval = outagePause * pause
+		}
 		if status, ok := errors.AsType[statusError](last); ok && status.wait > 0 {
 			return out, &backoff.RetryAfterError{Duration: status.wait}
 		}
 		return out, last
-	}, backoff.WithBackOff(pauses), backoff.WithMaxTries(maxTries), backoff.WithMaxElapsedTime(0), backoff.WithNotify(func(error, time.Duration) {
+	}, backoff.WithBackOff(pauses), backoff.WithMaxTries(0), backoff.WithMaxElapsedTime(0), backoff.WithNotify(func(_ error, wait time.Duration) {
 		if again != nil {
-			again()
+			again(trouble{last, began, time.Now().Add(wait), tries >= maxTries})
 		}
 	}))
 	if err != nil && last != nil && ctx.Err() == nil {

@@ -175,7 +175,7 @@ func TestCompactingAChat(t *testing.T) {
 	}
 	compact := func(want Compacted) {
 		t.Helper()
-		turns, _, _, err := s.prior(t.Context(), last(), "synthetic-model")
+		turns, _, _, err := s.prior(t.Context(), last(), "synthetic-model", false)
 		if err != nil || !compactable(turns) {
 			t.Fatal(turns, err)
 		}
@@ -183,7 +183,7 @@ func TestCompactingAChat(t *testing.T) {
 		if turns, err = s.compact(t.Context(), w, completionRequest{Model: w.Model}, room(usualWindow), 0); err != nil || len(turns) != 1 || *turns[0].compacted() != want {
 			t.Fatal(turns, err)
 		}
-		if turns, _, _, err = s.prior(t.Context(), last(), "synthetic-model"); err != nil || compactable(turns) {
+		if turns, _, _, err = s.prior(t.Context(), last(), "synthetic-model", false); err != nil || compactable(turns) {
 			t.Fatal("nothing is left to summarize", turns, err)
 		}
 	}

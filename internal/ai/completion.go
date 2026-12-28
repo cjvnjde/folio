@@ -34,6 +34,9 @@ type completionRequest struct {
 	Session string `json:"session_id,omitempty"`
 
 	chat string // that this belongs to
+	// The one who asks can go on after a part of an answer, and can wait for a provider
+	// that is gone for hours.
+	parts, patient bool
 }
 
 type countTokens struct {
@@ -68,6 +71,12 @@ type message struct {
 	view  *view  // what this message shows
 	later string // what stands here in the messages that follow, if it is something else
 	dear  bool   // it cost much to get this result
+	piece bool   // of an answer that was cut off, which the reply has as a whole
+}
+
+// seen is what stands for a picture in the messages that follow.
+func (v *view) seen() string {
+	return v.path + ": (You saw this before. Look at it again when you need it.)"
 }
 
 // A contentPart is one of several things in a message.
@@ -108,7 +117,19 @@ type completion struct {
 	ToolCalls []toolCall `json:"tool_calls"`
 	reasoning
 	Used used `json:"used,omitzero"`
+	// Cut is where the model reached the most that it can write at once.
+	Cut cut `json:"cut,omitempty"`
+	// Something of the answer came. This also holds when there is an error.
+	begun bool
 }
+
+type cut string
+
+const (
+	cutText    cut = "text"
+	cutCall    cut = "call"
+	cutThought cut = "thought"
+)
 
 func (c completion) empty() bool {
 	return c.Content == "" && len(c.ToolCalls) == 0 && c.reasoning.size() == 0
@@ -194,6 +215,8 @@ func (p *openAI) complete(ctx context.Context, in completionRequest, stream func
 	defer stop(nil)
 	silent := time.AfterFunc(p.silence, func() { stop(errTimeout) })
 	defer silent.Stop()
+	wordless := time.AfterFunc(p.wordless, func() { stop(errTimeout) })
+	defer wordless.Stop()
 	res, err := p.post(ctx, "/chat/completions", "text/event-stream", in)
 	if err == errUncounted {
 		p.uncount.Store(true)
@@ -209,9 +232,14 @@ func (p *openAI) complete(ctx context.Context, in completionRequest, stream func
 			return n, err
 		})
 		// What comes after the answer is worth only a moment.
+		var begun bool
 		out, err = p.readCompletion(heard, res.Header.Get("Content-Type"), stream, func() {
+			begun = true
+			wordless.Reset(p.wordless)
+		}, func() {
 			time.AfterFunc(countingTime, func() { stop(nil) })
 		})
+		out.begun = begun
 	}
 	if err != nil && context.Cause(ctx) == errTimeout {
 		err = errTimeout
@@ -227,14 +255,14 @@ type readerFunc func([]byte) (int, error)
 
 func (f readerFunc) Read(b []byte) (int, error) { return f(b) }
 
-// readCompletion reads an answer. It calls finished when the answer is whole, and only
-// the number of tokens can follow.
-func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(string), finished func()) (completion, error) {
+// readCompletion reads an answer. It calls said when something of it came, and finished
+// when it is whole, and only the number of tokens can follow.
+func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(string), said, finished func()) (completion, error) {
 	// Bound transport overhead independently of generated text (reasoning
 	// tokens, usage, logprobs).
 	body := io.LimitReader(r, 32<<20)
 	line := p.maxOutput*6 + 128<<10
-	out := assembly{remaining: p.maxOutput, stream: stream}
+	out := assembly{remaining: p.maxOutput, stream: stream, said: said}
 	if strings.HasPrefix(contentType, "application/json") {
 		// Some compatible servers ignore stream:true.
 		data, err := io.ReadAll(io.LimitReader(body, int64(line)))
@@ -279,7 +307,9 @@ func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(str
 type assembly struct {
 	remaining int // bytes left of the output budget
 	stream    func(string)
+	said      func()
 	finished  bool
+	cut       bool
 	text      strings.Builder
 	reasoning reasoning
 	calls     []*pendingCall
@@ -317,6 +347,9 @@ func (a *assembly) add(data []byte) error {
 		// text here at the end of a stream.
 		delta = choice.Message
 	}
+	if !delta.empty() {
+		a.said()
+	}
 	a.reasoning.add(delta.reasoning)
 	for i, part := range delta.ToolCalls {
 		if part.Index != nil {
@@ -344,6 +377,8 @@ func (a *assembly) add(data []byte) error {
 			return errIncomplete
 		}
 		a.finished = true
+	case "length":
+		a.finished, a.cut = true, true
 	case "error":
 		return errProvider
 	default:
@@ -406,6 +441,18 @@ func (a *assembly) addCall(index int, part toolCall) error {
 // not say so.
 func (a *assembly) completion() (completion, error) {
 	out := completion{Content: a.text.String(), reasoning: a.reasoning, Used: a.used}
+	if a.finished && a.cut {
+		// Only the last call has no end, but the model can have meant them together.
+		switch {
+		case len(a.calls) > 0:
+			out.Cut = cutCall
+		case strings.TrimSpace(out.Content) != "":
+			out.Cut = cutText
+		default:
+			out.Cut = cutThought
+		}
+		return out, nil
+	}
 	if !a.finished || len(a.calls) == 0 && strings.TrimSpace(out.Content) == "" {
 		return completion{}, errIncomplete
 	}

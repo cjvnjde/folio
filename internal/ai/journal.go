@@ -213,7 +213,7 @@ func (j *journal) looked(r tools.CanvasResult) {
 // journalOf saves the steps of a run from here on.
 func (s *Service) journalOf(id string, before []logged) *journal {
 	var spent []spending
-	if last := len(before) - 1; last >= 0 && before[last].Answer.Content == "" && len(before[last].Answer.ToolCalls) == 0 {
+	if last := len(before) - 1; last >= 0 && before[last].Answer.Content == "" && before[last].Answer.Cut == "" && len(before[last].Answer.ToolCalls) == 0 {
 		before, spent = before[:last], before[last].Spent
 	}
 	return &journal{before: before, spent: spent, save: func(number int, step logged) error {
@@ -252,8 +252,10 @@ func (s *Service) remember(q RunRequest, body []byte) (time.Time, error) {
 
 // forgetOld removes the runs that failed long ago, and the steps that belong to no run.
 func (s *Service) forgetOld() error {
+	before := time.Now().Add(-keptFailures).UnixMilli()
 	_, err := s.db.Exec(`DELETE FROM ai_runs WHERE error<>'' AND started<?;
- DELETE FROM ai_steps WHERE request_id NOT IN (SELECT request_id FROM ai_runs)`, time.Now().Add(-keptFailures).UnixMilli())
+ DELETE FROM ai_attempts WHERE finished<?;
+ DELETE FROM ai_steps WHERE request_id NOT IN (SELECT request_id FROM ai_runs)`, before, before)
 	return err
 }
 

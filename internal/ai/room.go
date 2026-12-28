@@ -87,13 +87,21 @@ func (w *work) clear(much, steps int) bool {
 	}
 	free := int(float64(much)/scale) * tokenBytes
 	cleared := false
+	var old []*message
+	for i := range w.attempt.messages {
+		old = append(old, &w.attempt.messages[i])
+	}
+	for i := range last {
+		old = append(old, &w.toolHistory[i])
+	}
+	last = len(old)
 	// What helpers brought costs much to get again, so it goes only when there is
 	// nothing else.
 	for i := range 2 * last {
 		if free <= 0 || i == last && cleared {
 			break
 		}
-		m := &w.toolHistory[i%last]
+		m := old[i%last]
 		if m.dear && i < last {
 			continue
 		}

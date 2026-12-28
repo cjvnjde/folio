@@ -30,6 +30,13 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	w.desk = new(sync.Mutex)
 	w.connect(ctx)
 	defer func() { w.session.Close() }() // It can open later.
+	if len(w.attempt.messages) > 0 {
+		one := Activity{Kind: ActivityKindRead, Text: "Took up the answer that failed"}
+		if w.attempt.stopped {
+			one.Text = "Took up the answer that was stopped"
+		}
+		w.tell(one)
+	}
 	notice := strings.Join(w.in.Omissions, " ")
 	if notice != "" {
 		w.report(notice)
@@ -66,7 +73,7 @@ func (w *work) report(activity string) {
 // converse asks the model and runs the tools it calls, until it answers. The
 // answer can come along with its last change.
 func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (string, error) {
-	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort, chat: cmp.Or(w.ConversationID, w.ThreadID, w.ID)}
+	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort, chat: cmp.Or(w.ConversationID, w.ThreadID, w.ID), parts: true, patient: w.patient}
 	// More than one when the owner added to the message after an answer.
 	var answers []string
 	for first := true; ; first = false {
@@ -100,7 +107,7 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		query.Messages = w.conversation(prompt)
 		answer, before := w.journal.next()
 		if !before {
-			answer, err = s.complete(ctx, query, stream, func() { w.report("The AI provider has a problem. Trying again…") })
+			answer, err = s.askFor(ctx, w, query, stream)
 		}
 		if errors.Is(err, errTooLong) {
 			// The provider knows best how much fits.
@@ -124,16 +131,37 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		}
 		w.measure(query, answer.Used)
 		w.spend(w.spends(), w.Model, answer.Used)
+		if answer.Cut == "" {
+			w.so.count = 0
+		} else if more, err := w.goesOnAfter(answer); err != nil {
+			return "", err
+		} else if more {
+			if !before {
+				if err := w.journal.answered(answer); err != nil {
+					return "", err
+				}
+			} else {
+				w.so.gone = true // Folio started again, and so does what the browser shows.
+			}
+			continue
+		}
 		reply := answer.Content
 		if len(answer.ToolCalls) > 0 {
+			// The owner has read what came before the calls. It is no half sentence any more.
+			if w.so.text != "" {
+				w.so.text, w.so.gone = strings.TrimRight(w.so.text, " \n")+between, true
+			}
 			if reply, err = w.addResults(ctx, answer); err != nil {
 				return "", err
 			}
 		}
 		if reply != "" || len(answer.ToolCalls) == 0 {
+			reply = w.so.all(reply)
 			answers = append(answers, reply)
 			if w.finished() {
-				return strings.Join(answers, between), nil
+				whole := strings.Join(answers, between)
+				w.said = []byte(whole) // It can still be stopped.
+				return whole, nil
 			}
 			if err := w.goOn(answer, reply); err != nil {
 				return "", err
@@ -152,7 +180,7 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 
 // conversation is all that the model gets with the next call.
 func (w *work) conversation(prompt message) []message {
-	return append(append(w.before(w.earlier), prompt), w.toolHistory...)
+	return append(append(append(w.before(w.earlier), w.attempt.messages...), prompt), w.toolHistory...)
 }
 
 // before is what comes before a message that follows these turns.

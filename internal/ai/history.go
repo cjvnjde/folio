@@ -241,6 +241,10 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
+		// The turn has in it what was tried before.
+		if _, err = tx.Exec(`DELETE FROM ai_attempts WHERE conversation_id=? AND document_id=? AND parent=?`, q.ConversationID, q.DocumentID, w.parent); err != nil {
+			return errHistory
+		}
 		// Nobody needs those of other chats any more after a while.
 		if _, err = tx.Exec(`UPDATE ai_turns SET sent='' WHERE sent<>'' AND conversation_id NOT IN (SELECT conversation_id FROM ai_turns WHERE finished>?)`, time.Now().Add(-s.warm).UnixMilli()); err != nil {
 			return errHistory
@@ -315,8 +319,8 @@ func (s *Service) parentOf(q RunRequest) (string, error) {
 // topics of the guide that it has loaded. last is the turn that the message follows.
 // The first turn can have a summary, which stands for all before. If the provider of
 // the model can still have the chat in its cache, the turns are as they were sent, and
-// it also returns how the last one was.
-func (s *Service) prior(ctx context.Context, last, model string) ([]turn, []string, sent, error) {
+// it also returns how the last one was. Lately tells that it got the chat again after that.
+func (s *Service) prior(ctx context.Context, last, model string, lately bool) ([]turn, []string, sent, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH RECURSIVE path(seq,parent,summary) AS (
  SELECT seq,parent,summary FROM ai_turns WHERE request_id=? AND request_id<>''
  UNION ALL
@@ -348,7 +352,7 @@ func (s *Service) prior(ctx context.Context, last, model string) ([]turn, []stri
 		if raw != "" && json.Unmarshal([]byte(raw), &was) != nil {
 			return nil, nil, sent{}, errHistory
 		}
-		warm = was.Model == model && time.Since(time.UnixMilli(finished)) < s.warm
+		warm = was.Model == model && (lately || time.Since(time.UnixMilli(finished)) < s.warm)
 		turns, asSent = append(turns, t), append(asSent, was)
 	}
 	if rows.Err() != nil {

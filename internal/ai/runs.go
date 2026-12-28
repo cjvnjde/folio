@@ -214,8 +214,10 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 			r.notify()
 			return
 		case errStopped:
+			s.keepAttempt(job, "")
 			s.forget(job.ID)
 		default:
+			s.keepAttempt(job, final.Error)
 			// The text can say more than the error.
 			s.fail(job.ID, failure{final.Error, reason})
 		}
@@ -302,6 +304,7 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 		return s.consult(ctx, r, job, q)
 	}
 	job.studio = s.studio()
+	job.patient = true
 	send := func(e RunEvent) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
