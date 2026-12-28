@@ -11,7 +11,7 @@ Only the place where a change happens. A tool describes a change as an operation
 | | Assistant | MCP |
 | --- | --- | --- |
 | Code | [ai/changes.go](../internal/ai/changes.go) | [bridge/change.go](../internal/bridge/change.go) |
-| A change | Is kept until the run is over. Then [the browser or the server](ai-protocol.md#how-a-change-is-made) makes it. | Is saved in the vault at once. |
+| A change | Is kept until the run is over. Then [the browser or the server](ai-protocol.md#how-a-change-is-made) makes it. Only what `download` brings is [saved at once](ai-protocol.md#files-from-the-web). | Is saved in the vault at once. |
 | The open note | Its text in the editor, including what is not saved yet. | Its saved text. |
 | Undo | In the editor when the note was open, or in the version history. | In the version history. |
 | Later calls | See the vault with the changes of the run so far: [ai/staged.go](../internal/ai/staged.go). | See the vault. |
@@ -19,7 +19,7 @@ Only the place where a change happens. A tool describes a change as an operation
 | What may be changed | A selection limits the changes of the open note. | The scopes and the folder of the grant. |
 | Canvases | The page that started the run draws them. | Any browser that has Folio open draws them. |
 
-A run never writes while it works, so that it leaves nothing half done and its edits meet the text in the editor. A [scheduled task](ai-protocol.md#scheduled-tasks) works the same way, but `limited` in [ai/task_changes.go](../internal/ai/task_changes.go) allows it much less.
+A run changes nothing while it works, so that it leaves nothing half done and its edits meet the text in the editor. It only adds new files. A [scheduled task](ai-protocol.md#scheduled-tasks) works the same way, but `limited` in [ai/task_changes.go](../internal/ai/task_changes.go) allows it much less.
 
 ## Icons
 
@@ -57,7 +57,7 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | Assistant, in the chat | `remember` | The [memory](ai-protocol.md#instructions-and-memory) is about the owner and not in the vault. Other agents have a memory of their own, and must not read this one. |
 | Assistant | `read_memory` | The same. It is there when a line of the memory has details. |
 | Assistant, in chats and scheduled tasks | `open_server` | It brings the tools of an [MCP server](ai-protocol.md#other-mcp-servers) that the owner set up. An agent connects to servers itself. |
-| Assistant, in the chat | `save_file` | It keeps a picture or sound that a tool of [such a server](ai-protocol.md#other-mcp-servers) returned or named. An agent gets the files of its servers itself and adds them with `upload_asset`. |
+| Assistant, in the chat | `save_file` | It keeps a picture that a tool of [such a server](ai-protocol.md#other-mcp-servers) returned. For one that it only named, there is `download`. An agent gets the files of its servers itself and adds them with `upload_asset`. |
 | Assistant, in the chat | `make_picture` | It uses the owner's [image model](ai-protocol.md#pictures-in-a-chat), and each picture costs money. The chat shows it below the answer. An agent makes pictures itself and adds them with `upload_asset`. |
 | Assistant, in a comment on a picture | `edit_image`, `draw_on_image` | They change [the picture that the comment is about](ai-protocol.md#image-comments). The first one uses the owner's image model, and only the browser can draw. An agent changes a picture itself and adds the copy with `upload_asset`. |
 | Assistant, in the chat | `search_chats` | It finds and reads [earlier chats](ai-protocol.md#chats-without-a-note), and what was said before [a summary](ai-protocol.md#compaction). An agent gets to see the notes, and not what the owner said to the assistant. |
@@ -70,7 +70,7 @@ The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) are not on th
 
 **Transcribing a recording is not a tool**, for either side. The words are in the note as Markdown, so every AI reads them like other text. The browser cuts long recordings and knows where the text goes, and each minute costs money, so the owner starts it.
 
-A few limits differ too. The assistant gets shorter results, because it sends all of them again with each step. In a reply to a comment it has only the tools that can change the passage or a canvas in it. A scheduled task has the tools that read, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment, draw or change attachments. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured. The assistant also has it with OpenRouter. An agent doesn't get that search, because each one costs the owner money, and agents have a search of their own. `search_papers` costs nothing, so both sides have it, unless the owner turned searching off.
+A few limits differ too. The assistant gets shorter results, because it sends all of them again with each step. In a reply to a comment it has only the tools that can change the passage or a canvas in it. A scheduled task has the tools that read, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment, draw, download or change attachments. Helpers can't download either. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured. The assistant also has it with OpenRouter. An agent doesn't get that search, because each one costs the owner money, and agents have a search of their own. `search_papers` costs nothing, so both sides have it, unless the owner turned searching off.
 
 ## The guide
 

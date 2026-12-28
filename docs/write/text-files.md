@@ -48,7 +48,7 @@ Folio changes only what you edit. The separator, the quotes and all other rows s
 
 ## Text and code
 
-Plain text, JSON, YAML, TOML, XML, CSS, SQL, scripts and the files of most programming languages show with colors. In a note you can read and copy them. To change one, choose **Expand file** and type. It is saved by itself.
+Plain text, subtitles (`.srt` and `.vtt`), JSON, YAML, TOML, XML, CSS, SQL, scripts and the files of most programming languages open in Folio, most of them with colors. In a note you can read and copy them. To change one, choose **Expand file** and type. It is saved by itself.
 
 A note shows the first 1,000 lines of a long file, or fewer if they are very long.
 

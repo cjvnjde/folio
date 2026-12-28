@@ -4,12 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"path"
-	"regexp"
 	"strings"
 
-	"folio/internal/links"
-	"folio/internal/offset"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -47,12 +43,11 @@ type pictureArgs struct {
 // studio is what a run needs to make pictures. Without an image model, paint is nil.
 type studio struct {
 	paint   func(ctx context.Context, prompt string, source *picture) (picture, error)
-	hang    func(name string, data []byte) (vault.Entry, error) // saves one
+	hang    func(name string, data []byte) (vault.Entry, error) // saves one, or another file
 	given   func(id string) ([]byte, bool)                      // finds one that a server sent
-	fetch   func(ctx context.Context, address string) (data []byte, extension string, err error)
-	painted int        // calls so far
-	brush   string     // the image model
-	paid    []spending // by the current call
+	painted int                                                 // calls so far
+	brush   string                                              // the image model
+	paid    []spending                                          // by the current call
 	// The ID of the picture that the current call made before the server started again.
 	painting string
 }
@@ -60,9 +55,9 @@ type studio struct {
 func (s *Service) studio() studio {
 	model := s.Config().ImageModel
 	if model == "" {
-		return studio{hang: s.addPicture}
+		return studio{hang: s.addFile}
 	}
-	return studio{brush: model, hang: s.addPicture, paint: func(ctx context.Context, prompt string, source *picture) (picture, error) {
+	return studio{brush: model, hang: s.addFile, paint: func(ctx context.Context, prompt string, source *picture) (picture, error) {
 		ctx, cancel := context.WithTimeoutCause(ctx, s.requestTimeout, errTimeout)
 		defer cancel()
 		p, err := s.provider.generateImage(ctx, model, prompt, source)
@@ -117,7 +112,7 @@ func (r recorder) paintNew(c *tools.Call, prompt, name string, source *picture) 
 		return picture{}, vault.Entry{}, problem("failed", noPicture+err.Error())
 	}
 	r.paid = append(r.paid, spending{ModelRolePicture, r.brush, made.used})
-	e, err := r.hang(r.unusedName(c, name, made.extension()), made.data)
+	e, err := r.hang(c.Unused(name, made.extension()), made.data)
 	if err != nil {
 		return picture{}, vault.Entry{}, err
 	}
@@ -152,38 +147,4 @@ func (s *staged) picture(id string) (picture, error) {
 		}
 	}
 	return picture{}, unfit
-}
-
-// What can't be in the name of a file, or would need an escape in Markdown.
-var notInName = regexp.MustCompile(`[^\p{L}\p{N}\p{M} ,'’-]+`)
-
-// unusedName is a path for a new picture: where the app keeps the attachments of the
-// open note, and in a chat without one those of the root.
-func (r recorder) unusedName(c *tools.Call, title, extension string) string {
-	name := oneLine(notInName.ReplaceAllString(title, " "))
-	if len(name) > 80 {
-		name = offset.Left(name, 80)
-	}
-	if name = strings.Trim(name, " ,'’-"); name == "" {
-		name = "Picture"
-	}
-	folder := c.Attachments
-	if folder == "" {
-		if note, ok := r.Lookup(c.Note); ok {
-			folder = path.Dir(note.Path)
-		}
-		folder = path.Join(folder, "assets")
-	}
-	taken := map[string]bool{}
-	tree, _ := r.Tree()
-	for _, e := range tree {
-		if !e.Deleted {
-			taken[links.Fold(e.Path)] = true
-		}
-	}
-	full := path.Join(folder, name+"."+extension)
-	for n := 2; taken[links.Fold(full)]; n++ {
-		full = path.Join(folder, fmt.Sprintf("%s (%d).%s", name, n, extension))
-	}
-	return full
 }

@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"folio/internal/mcpclient"
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -217,7 +220,33 @@ func TestAPictureForAModelThatCannotSee(t *testing.T) {
 	}
 }
 
-// Many servers give only the address of a sound or picture.
+// theWeb has the same for everybody: a text for each address, and nothing else.
+type theWeb struct {
+	texts  map[string]string
+	loaded []string
+}
+
+func (f *theWeb) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.loaded = append(f.loaded, r.URL.String())
+	res := httptest.NewRecorder()
+	if text, ok := f.texts[r.URL.String()]; ok {
+		io.WriteString(res, text)
+	} else {
+		res.WriteHeader(http.StatusNotFound)
+	}
+	out := res.Result()
+	out.Request = r
+	return out, nil
+}
+
+func onTheWeb(s *Service, texts map[string]string) *theWeb {
+	web := &theWeb{texts: texts}
+	s.web.Through(web)
+	return web
+}
+
+// Many servers give only the address of a sound or picture. A saved prompt from before
+// there was download can say that save_file takes it.
 func TestSavingAFileFromAnAddress(t *testing.T) {
 	const address = "https://words.example/uk/arch.mp3"
 	step := 0
@@ -238,12 +267,7 @@ func TestSavingAFileFromAnAddress(t *testing.T) {
 		}
 	})
 	withDictionary(t, s, nil)
-	s.fetch = func(_ context.Context, from string) ([]byte, string, error) {
-		if from != address {
-			return nil, "", problem("source_unavailable", "The site answered with 404.")
-		}
-		return []byte("ID3 a sound"), "mp3", nil
-	}
+	onTheWeb(s, map[string]string{address: "ID3 a sound"})
 	q := snapshot("run", "one two")
 	q.Servers = []string{"Words"}
 	_, final := runEvents(t, mux, q)
@@ -292,5 +316,103 @@ func TestTooManyPicturesFromServers(t *testing.T) {
 	}
 	if !slices.Equal(left, []string{"c", "a", "d"}) {
 		t.Error(left)
+	}
+}
+
+func TestDownloadingSubtitles(t *testing.T) {
+	const address, film = "https://films.example/alien.srt", "1\n00:00:01,000 --> 00:00:03,000\nI had to pull some strings\n"
+	step := 0
+	s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		switch step++; step {
+		case 1:
+			if in.offers("save_file") {
+				t.Error("no server can send one")
+			}
+			sendCalls(w, []toolCall{
+				toolCallOf("1", "download", `{"url":"`+address+`","path":"Films/Alien.srt"}`),
+				toolCallOf("2", "grep", `{"pattern":"pull\\w* .*strings","path":"Films/Alien.srt"}`),
+				toolCallOf("3", "download", `{"url":"https://films.example/gone.srt"}`),
+				toolCallOf("4", "download", `{"url":"`+address+`","path":"Films/Alien.srt"}`),
+			})
+		default:
+			got := in.results()
+			if !strings.Contains(got[0], `"path":"Films/Alien.srt"`) || !strings.Contains(got[1], `3:I had to pull some strings`) || !strings.Contains(got[2], "answered with 404") || !strings.Contains(got[3], `"code":"exists"`) {
+				t.Error(got)
+			}
+			sendChunks(w, "Somebody used their influence.")
+		}
+	})
+	onTheWeb(s, map[string]string{address: film})
+	_, final := runEvents(t, mux, snapshot("run", "one two"))
+	if final.Error != "" || len(final.Actions) != 0 {
+		t.Fatalf("%+v", final)
+	}
+	if list := files(store); !slices.Equal(list, []string{"Films/Alien.srt"}) || string(contentOf(t, store, list[0])) != film {
+		t.Error("saved", list)
+	}
+	saved, _ := tools.At(store, "Films/Alien.srt")
+	want := []Activity{
+		{Kind: ActivityKindWrite, Text: "Downloaded", Path: "Films/Alien.srt", Saved: saved.ID},
+		{Kind: ActivityKindSearch, Text: "Searched for", Query: `pull\w* .*strings`, Path: "Films/Alien.srt", Note: "1 result"},
+		{Kind: ActivityKindWrite, Text: "Downloaded", URL: "https://films.example/gone.srt", Note: "Failed"},
+		{Kind: ActivityKindWrite, Text: "Downloaded", URL: address, Note: "Failed"},
+	}
+	if !reflect.DeepEqual(final.Activity, want) {
+		t.Errorf("%+v", final.Activity)
+	}
+}
+
+func TestARestartDownloadsNothingTwice(t *testing.T) {
+	const address = "https://films.example/alien.txt"
+	var asked atomic.Int32
+	waiting := make(chan struct{})
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch asked.Add(1) {
+		case 1:
+			sendTool(w, "1", "download", `{"url":"`+address+`"}`)
+		case 2:
+			close(waiting)
+			<-r.Context().Done()
+		case 3:
+			sendTool(w, "2", "grep", `{"pattern":"strings","path":"assets/alien.txt"}`)
+		default:
+			if got := in.results(); !strings.Contains(got[1], "1:Pull some strings") {
+				t.Error(got)
+			}
+			sendChunks(w, "Found.")
+		}
+	})
+	web := onTheWeb(s, map[string]string{address: "Pull some strings"})
+	call(t, mux, "POST", "/api/ai/runs", snapshot("run", "one two"), 200)
+	<-waiting
+	_, fresh := restarted(t, s, store)
+	if final := followed(t, fresh, "run"); final.Reply != "Found." || len(web.loaded) != 1 || !slices.Equal(files(store), []string{"assets/alien.txt"}) {
+		t.Errorf("%v, %+v", web.loaded, final)
+	}
+}
+
+// Pages are kept for the chat that opened them, and another chat gets them anew.
+func TestAChatOpensAPageOnce(t *testing.T) {
+	const address = "https://films.example/idioms"
+	step := 0
+	s, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		switch step++; step {
+		case 1, 5:
+			sendTool(w, "open", "open_url", `{"url":"`+address+`"}`)
+		case 3:
+			sendTool(w, "look", "grep", `{"pattern":"strings","path":"`+address+`"}`)
+		default:
+			sendChunks(w, "Done.")
+		}
+	})
+	web := onTheWeb(s, map[string]string{address: "Pull some strings"})
+	for i, want := range []int{1, 1, 2} {
+		q := snapshot("run"+strconv.Itoa(i), "one two")
+		if q.ConversationID = "chat"; i == 2 {
+			q.ConversationID = "other"
+		}
+		if _, final := runEvents(t, mux, q); final.Error != "" || len(web.loaded) != want {
+			t.Errorf("%d: %v, %+v", i, web.loaded, final)
+		}
 	}
 }

@@ -145,27 +145,34 @@ func TestQuotesWithEitherFormOfAnAccent(t *testing.T) {
 func TestLinesWithEitherFormOfAnAccent(t *testing.T) {
 	const line = "Fu\u0308nf U\u0308bungen"
 	for _, tc := range []struct {
-		query string
-		regex bool
-		want  int
+		pattern, flags, want string
 	}{
-		{one, false, len("Fu\u0308nf ")},
-		{two, false, len("Fu\u0308nf ")},
-		{"Ubungen", false, -1},
-		{"[ÄÖÜ]b", true, len("Fu\u0308nf ")},
-		{"(?i)^fünf", true, 0},
-		{"[\u2126-\u212B]", true, -1}, // no range any more in the other form
+		{one, "-F", two},
+		{two, "-F", two},
+		{"Ubungen", "", ""},
+		{"[ÄÖÜ]b", "", "U\u0308b"},
+		{"^fünf", "-i", "Fu\u0308nf"},
+		{"[\u2126-\u212B]", "", ""}, // no range any more in the other form
 	} {
-		find, err := finder(tc.query, tc.regex)
+		flags, err := flagsOf(tc.flags)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := find(line); got != tc.want {
-			t.Errorf("%q is at %d", tc.query, got)
+		re, err := flags.compile(tc.pattern)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if _, err := finder("(", true); err == nil {
-		t.Error("took a broken pattern")
+		hits, err := (&grepper{flags: flags, re: re, ctx: t.Context()}).each(linesOf(line, true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if len(hits) > 0 {
+			got = line[hits[0].matches[0].From:hits[0].matches[0].To]
+		}
+		if got != tc.want {
+			t.Errorf("%q finds %q", tc.pattern, got)
+		}
 	}
 }
 

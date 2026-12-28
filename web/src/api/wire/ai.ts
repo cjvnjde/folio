@@ -659,6 +659,11 @@ export interface Activity {
    */
   picture?: Picture
   /**
+   * Saved is the ID of a file that came from the web or a server. The cleanup keeps it
+   * as long as the chat is there, also when no answer names it.
+   */
+  saved?: string
+  /**
    * Did is what a helper did. Query is the title of its task.
    */
   did?: Activity[]

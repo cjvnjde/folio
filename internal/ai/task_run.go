@@ -343,7 +343,7 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 		return nil, err
 	}
 	w := &work{
-		RunRequest: q, web: s.web, pdfs: s.pdfs, now: now, attachments: s.attachments, callsLeft: s.maxCalls, crew: s.crew(), target: &p.target,
+		RunRequest: q, web: s.web, pdfs: s.pdfs, now: now, since: time.Now(), attachments: s.attachments, callsLeft: s.maxCalls, crew: s.crew(), target: &p.target,
 		in: input{
 			Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339),
 			Target: &place{Path: p.target.path, Kind: "folder", New: p.target.entry.ID == ""},

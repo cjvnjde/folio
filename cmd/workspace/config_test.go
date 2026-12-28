@@ -27,7 +27,7 @@ func TestDefaultConfig(t *testing.T) {
 	want := config{
 		listen: "127.0.0.1:8080",
 		data:   "data",
-		ai:     ai.Settings{MaxCalls: 1000, MaxOutput: 1 << 20, PriceList: "https://models.dev/api.json"},
+		ai:     ai.Settings{MaxCalls: 1000, MaxOutput: 1 << 20, PriceList: "https://models.dev/api.json", UploadLimit: 64 << 20},
 		server: server.Config{Origin: "http://127.0.0.1:8080", VaultName: "Folio", Theme: "system", UploadLimit: 64 << 20},
 		mcp:    bridge.Config{Socket: filepath.Join("data", "state", "mcp.sock"), Origin: "http://127.0.0.1:8080", UploadLimit: 64 << 20},
 	}
@@ -65,7 +65,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		},
 		ai: ai.Settings{
 			BaseURL: "https://ai.example/v1", Key: "key", KeyFile: "/run/secrets/ai", MaxCalls: 128, MaxOutput: 1,
-			Web: tools.WebConfig{SearchURL: "https://search.example/search", SearchKey: "search", PapersKey: "papers"}, Attachments: "Files/Media",
+			Web: tools.WebConfig{SearchURL: "https://search.example/search", SearchKey: "search", PapersKey: "papers"}, Attachments: "Files/Media", UploadLimit: 512 << 20,
 			Servers: []mcpclient.Server{{Name: "tracker", URL: "https://tracker.example/mcp", TokenFile: "/run/secrets/tracker"}},
 		},
 		git: backup.Config{

@@ -6,6 +6,8 @@ it.each([
   ['Trails.TSV', 'table'],
   ['notes.txt', 'text'],
   ['config.yaml', 'text'],
+  ['Films/Alien.SRT', 'text'],
+  ['talk.vtt', 'text'],
   ['src/main.rs', 'text'],
   ['build/Dockerfile', 'text'],
   ['Makefile', 'text'],

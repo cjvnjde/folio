@@ -204,7 +204,7 @@ func (s *Service) help(ctx context.Context, w *work, role ModelRole, t task, cal
 	}
 	h := &work{
 		RunRequest: RunRequest{ID: "helper-" + rand.Text(), Prompt: t.Text, Model: model.Model, ReasoningEffort: model.Effort, DocumentID: w.DocumentID},
-		web:        w.web, pdfs: w.pdfs, now: w.now, callsLeft: calls, patient: w.patient,
+		web:        w.web, pdfs: w.pdfs, now: w.now, since: w.since, callsLeft: calls, patient: w.patient,
 		in:      input{Instruction: t.Text, Now: w.in.Now},
 		changes: changes{staged: w.staged, shown: map[string]bool{}, canvases: map[string]*canvas{}},
 		crew:    crew{advanced: w.advanced, cheap: w.cheap, role: role, desk: w.desk, find: w.find},
@@ -267,7 +267,7 @@ func (w *work) ahead(ctx context.Context, calls []toolCall) {
 		if _, known := w.journal.known(i); known {
 			continue
 		}
-		if t, ok := w.tool(call.Function.Name); ok && !t.Changes && slices.Equal(t.Needs, []tools.Scope{tools.Web}) {
+		if t, ok := w.tool(call.Function.Name); ok && !t.Changes && awayFrom(t, []byte(call.Function.Arguments)) {
 			some = append(some, i)
 		}
 	}

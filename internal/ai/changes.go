@@ -107,6 +107,9 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		}
 		return out, nil
 	}
+	if ch.Fetched {
+		return r.saveFetched(ch)
+	}
 	switch ch.Kind {
 	case vault.OpKindCreate:
 		action := VaultAction{Kind: ChangeKindCreateNote, Path: ch.Path}
@@ -157,6 +160,23 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		return out, r.discuss(e, ch)
 	}
 	return nil, problem("unsupported", "This change is not possible here.")
+}
+
+// saveFetched saves a file of the web at once, and for the same reasons as makePicture.
+func (r recorder) saveFetched(ch *tools.Change) (tools.Fields, error) {
+	if r.hang == nil {
+		return nil, problem("unsupported", "Files can only be saved in a chat.")
+	}
+	data := ch.Data
+	if ch.Kind == vault.OpKindCreate {
+		data = []byte(ch.Text)
+	}
+	e, err := r.hang(ch.Path, data)
+	if err != nil {
+		return nil, err
+	}
+	r.put(e)
+	return tools.Fields{"id": e.ID, "path": e.Path}, nil
 }
 
 func (c *changes) create(ch *tools.Change, kind vault.Kind, action VaultAction) {

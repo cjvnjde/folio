@@ -119,6 +119,7 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 	var args struct {
 		Chat   string `json:"chat"`
 		Query  string `json:"query"`
+		Regex  string `json:"pattern"`
 		Citing string `json:"citing"`
 		Tag    string `json:"tag"`
 		URL    string `json:"url"`
@@ -140,6 +141,9 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		Hits    []any  `json:"hits"`
 		Matches []any  `json:"matches"`
 		Chats   []any  `json:"chats"`
+		Files   []struct {
+			Matches []any `json:"matches"`
+		} `json:"files"`
 	}
 	_ = json.Unmarshal([]byte(r.Content), &found)
 
@@ -154,7 +158,7 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		}
 		return one, !r.Failed
 	}
-	one := Activity{Kind: ActivityKindRead, Text: t.Did, Query: args.Query}
+	one := Activity{Kind: ActivityKindRead, Text: t.Did, Query: cmp.Or(args.Query, args.Regex)}
 	if one.Query == "" && args.Tag != "" {
 		one.Query = "#" + args.Tag
 	}
@@ -166,11 +170,17 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		}
 	}
 	web := slices.Contains(t.Needs, tools.Web)
+	if tools.OnTheWeb(args.Path) {
+		args.URL, args.Path = args.Path, ""
+	}
 	switch {
 	case t.Name == makePicture.Name:
 		one.Kind, one.Picture = ActivityKindPicture, &found.Picture
 	case t.Changes || t.Name == saveFile.Name:
 		one.Kind = ActivityKindWrite
+		if t.Name == saveFile.Name || t.Name == downloads {
+			one.Saved = found.ID
+		}
 	case one.Query != "":
 		one.Kind = ActivityKindSearch
 	case web:
@@ -185,15 +195,23 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		one.Note = "Failed"
 	}
 	switch {
+	case t.Name == downloads && !r.Failed:
+		web = false // The file is what counts now.
 	case web && args.URL != "":
 		if one.URL, one.Note = args.URL, cmp.Or(one.Note, found.Title); found.URL != "" {
 			one.URL = found.URL
 		}
 	case one.Query != "" && !r.Failed:
 		n := len(found.Results) + len(found.Hits) + len(found.Matches) + len(found.Chats)
+		for _, file := range found.Files {
+			n += max(1, len(file.Matches))
+		}
 		if one.Note = fmt.Sprintf("%d results", n); n == 1 {
 			one.Note = "1 result"
 		}
+	}
+	if t.Name == "grep" {
+		one.URL = args.URL
 	}
 	if !web && t.Name != "help" {
 		var id string

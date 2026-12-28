@@ -54,7 +54,7 @@ A folder can hold files that Folio doesn't show, such as hidden ones that anothe
 
 ### Files that no note mentions
 
-Once a day, Folio moves pictures and other files there that no note mentions. A comment, a chat and a note in the trash count as mentions too, and so does a picture that you made from another one: the original stays.
+Once a day, Folio moves pictures and other files there that no note mentions. A comment, a chat and a note in the trash count as mentions too, and so does a picture that you made from another one: the original stays. What the assistant [saved from the web](../ai/research.md#save-files-and-pages) stays as long as the chat is there.
 
 A web page, a canvas and any [text or code file](../write/text-files.md) keep the files that they name, as long as they stay themselves. So link the main file of a paper in a note, and its chapters and figures stay too. In LaTeX the name can be without its ending, as in `\includegraphics{plot}`.
 

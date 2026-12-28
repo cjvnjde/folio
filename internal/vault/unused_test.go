@@ -313,10 +313,12 @@ func TestLargeFileIsSearchedForUnusedFilesInParts(t *testing.T) {
 }
 
 // The assistant shows a picture that it made below its answer, without its name in the text.
-func TestPicturesOfAChatAreInUse(t *testing.T) {
+// The same is true for what it downloaded.
+func TestFilesOfAChatAreInUse(t *testing.T) {
 	dir := t.TempDir()
 	s := testStore(t, dir)
 	made, other := upload(t, s, "made", "assets/made.png"), upload(t, s, "other", "assets/other.png")
+	saved := upload(t, s, "saved", "assets/film.srt")
 	working, unsaved := upload(t, s, "working", "assets/Working.png"), upload(t, s, "unsaved", "assets/Not saved.png")
 	if _, err := s.DB().Exec(`CREATE TABLE ai_turns(document_id TEXT, prompt TEXT, reply TEXT, activity TEXT NOT NULL DEFAULT '[]', passages TEXT NOT NULL DEFAULT '[]');
 		CREATE TABLE ai_steps(step TEXT); CREATE TABLE ai_unsaved(changes TEXT);
@@ -326,7 +328,7 @@ func TestPicturesOfAChatAreInUse(t *testing.T) {
 		INSERT INTO ai_added VALUES('Look at added.png, too.');
 		INSERT INTO ai_steps VALUES('{"calls":[{"content":"{\"id\":\"working\",\"path\":\"assets/Working.png\"}"}]}');
 		INSERT INTO ai_unsaved VALUES('{"changes":[{"op":{"text":"![A lake](<assets/Not saved.png>)\n"}}]}');
-		INSERT INTO ai_turns VALUES('','A fox','Here.','[{"kind":"read","path":"assets/other.png"},{"kind":"picture","path":"assets/made.png","picture":{"id":"made","width":4,"height":4}}]','null'),('','@selection:1','Hello','[]','[{"id":1,"quote":"Hi","file":"quoted","page":2},{"id":2,"quote":"Hi"}]')`); err != nil {
+		INSERT INTO ai_turns VALUES('','A fox','Here.','[{"kind":"read","path":"assets/other.png"},{"kind":"picture","path":"assets/made.png","picture":{"id":"made","width":4,"height":4}},{"kind":"write","path":"assets/film.srt","saved":"saved"}]','null'),('','@selection:1','Hello','[]','[{"id":1,"quote":"Hi","file":"quoted","page":2},{"id":2,"quote":"Hi"}]')`); err != nil {
 		t.Fatal(err)
 	}
 	files := []string{"asked", "waits", "added", "running", "next", "quoted"}
@@ -339,7 +341,7 @@ func TestPicturesOfAChatAreInUse(t *testing.T) {
 			t.Errorf("took %s.png away, which a question is about", id)
 		}
 	}
-	if !live(t, s, dir, made.ID) || !inTrash(t, s, other.ID) {
+	if !live(t, s, dir, made.ID) || !live(t, s, dir, saved.ID) || !inTrash(t, s, other.ID) {
 		t.Fatal("took the picture away, or kept a file that was only read")
 	}
 	if !live(t, s, dir, working.ID) || !live(t, s, dir, unsaved.ID) {
@@ -349,8 +351,8 @@ func TestPicturesOfAChatAreInUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	sweepAt(t, s, time.Now().Add(2*day))
-	if !inTrash(t, s, made.ID) {
-		t.Fatal("kept the picture of a chat that is gone")
+	if !inTrash(t, s, made.ID) || !inTrash(t, s, saved.ID) {
+		t.Fatal("kept the files of a chat that is gone")
 	}
 }
 

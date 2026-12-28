@@ -22,6 +22,8 @@ type source struct {
 	copies  []string // other addresses of the same paper
 	starts  []int    // of the pages of a PDF, in the text
 	body    []byte   // of a picture or a PDF, while it is open
+	read    time.Time
+	html    bool // it is a web page, and not a file
 }
 
 // shelf keeps the pages that were read last. The parts of a long page fit together
@@ -76,6 +78,16 @@ func (s *shelf) put(address string, change func(*source)) {
 		s.size -= len(oldest.text) + len(oldest.found)
 		delete(s.pages, s.order[0])
 	}
+}
+
+// page is a page with its text. A copy from after some time is new enough, and kept tells
+// that it is one.
+func (a *WebAccess) page(ctx context.Context, address string, since time.Time) (page source, kept bool, err error) {
+	if page, _ = a.shelf.get(address); page.text != "" && !since.IsZero() && page.read.After(since) {
+		return page, true, nil
+	}
+	page, err = a.fetch(ctx, address)
+	return page, false, err
 }
 
 // Quoted looks for a quote on a page, which it reads if nobody did lately. An error

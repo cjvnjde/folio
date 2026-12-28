@@ -2,22 +2,19 @@ package ai
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"net/http"
 	"slices"
 	"strings"
 
 	"folio/internal/mcpclient"
 	"folio/internal/tools"
-	"folio/internal/vault"
 )
 
-// Pictures and sounds of MCP servers. The model sees the pictures, and they stay in the chat
+// Pictures of MCP servers. The model sees the pictures, and they stay in the chat
 // like every other picture. One becomes a file only when the model saves it: a search can
 // bring many, and most of them belong into no note. Many servers give only an address, and
-// always for a sound. Folio gets that file itself.
+// always for a sound. The model gets such a file with download.
 
 // received is a picture as a server sent it.
 type received struct {
@@ -99,11 +96,11 @@ func (w *work) sent(id string) ([]byte, bool) {
 // saveFile makes a file of one, at once and for the same reasons as makePicture.
 var saveFile = tools.Define(tools.Tool{
 	Name: "save_file",
-	Description: "Save a picture or a sound that a tool of a server returned, or gave the address of, as a new file, if it belongs into a note or the owner wants to have it. " +
-		"The owner sees it only when you show it: in a note with attach_file and embed, which gives a sound a player, or with its path in the text that you write.",
+	Description: "Save a picture that a tool of a server returned as a new file, if it belongs into a note or the owner wants to have it. When the server gave an address, use download. " +
+		"The owner sees it only when you show it: in a note with attach_file and embed, or with its path in the text that you write.",
 	Activity: "Saving a file…", Did: "Saved", Needs: []tools.Scope{tools.Write},
 }, func(c *tools.Call, in struct {
-	From string `json:"from" jsonschema:"A picture from pictures of the result, or the whole address of a picture or sound"`
+	From string `json:"from" jsonschema:"A picture from pictures of the result"`
 	Name string `json:"name" jsonschema:"A few words for the file name"`
 }) (tools.Fields, error) {
 	r, ok := c.Changes.(recorder)
@@ -114,39 +111,21 @@ var saveFile = tools.Define(tools.Tool{
 })
 
 func (r recorder) saveFile(c *tools.Call, from, name string) (tools.Fields, error) {
-	var data []byte
-	var extension string
-	if strings.Contains(from, "://") {
-		var err error
-		if data, extension, err = r.fetch(c.Context, from); err != nil {
-			return nil, err
-		}
-	} else {
-		var ok bool
-		if data, ok = r.given(strings.TrimSpace(strings.TrimPrefix(from, "Picture "))); !ok {
-			return nil, problem("not_found", "There is no such picture any more. The IDs are in pictures of a result. Call the tool of the server again to get it.")
-		}
-		extension = strings.TrimPrefix(http.DetectContentType(data), "image/")
+	if tools.OnTheWeb(from) {
+		// Before there was download, this took addresses. Saved prompts can still say so.
+		return c.Download(from, "", name)
 	}
-	e, ok := r.sameFile(data)
+	data, ok := r.given(strings.TrimSpace(strings.TrimPrefix(from, "Picture ")))
+	if !ok {
+		return nil, problem("not_found", "There is no such picture any more. The IDs are in pictures of a result. Call the tool of the server again to get it.")
+	}
+	e, ok := c.SameFile(data)
 	if !ok {
 		var err error
-		if e, err = r.hang(r.unusedName(c, name, extension), data); err != nil {
+		if e, err = r.hang(c.Unused(name, strings.TrimPrefix(http.DetectContentType(data), "image/")), data); err != nil {
 			return nil, err
 		}
 		r.put(e)
 	}
 	return tools.Fields{"id": e.ID, "path": e.Path}, nil
-}
-
-// sameFile is an attachment with this content, so that nothing is there twice.
-func (r recorder) sameFile(data []byte) (vault.Entry, bool) {
-	sum := sha256.Sum256(data)
-	hash := hex.EncodeToString(sum[:])
-	tree, _ := r.Tree()
-	at := slices.IndexFunc(tree, func(e vault.Entry) bool { return e.Kind == vault.KindAsset && !e.Deleted && e.Hash == hash })
-	if at < 0 {
-		return vault.Entry{}, false
-	}
-	return tree[at], true
 }

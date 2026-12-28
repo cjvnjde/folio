@@ -138,10 +138,11 @@ func (c *referenceCheck) scanChats() error {
 	return c.scanShown()
 }
 
-// scanShown keeps the files that a chat shows without naming them: the pictures that
-// the assistant made, below its answer, and those with the passages of a question.
+// scanShown keeps the files that a chat has without naming them: the pictures that the
+// assistant made, below its answer, what it downloaded, and those with the passages of a
+// question.
 func (c *referenceCheck) scanShown() error {
-	rows, err := c.db.Query(`SELECT document_id,made.value->>'$.picture.id' file FROM ai_turns,json_each(activity) made WHERE file<>''
+	rows, err := c.db.Query(`SELECT document_id,COALESCE(made.value->>'$.picture.id',made.value->>'$.saved') file FROM ai_turns,json_each(activity) made WHERE file<>''
 		UNION ALL SELECT document_id,passage.value->>'$.file' file FROM ai_turns,json_each(passages) passage WHERE file<>''
 		UNION ALL SELECT '',passage.value->>'$.file' file FROM ai_runs,json_each(request,'$.passages') passage WHERE file<>''
 		UNION ALL SELECT '',passage.value->>'$.file' file FROM ai_next,json_each(request,'$.passages') passage WHERE file<>''`)

@@ -604,16 +604,20 @@ func (s *Service) saveFolds(c change) error {
 	return nil
 }
 
-// addPicture saves a picture as a new attachment. When that worked but the server
-// stopped right after it, the run makes another one, and the cleanup takes this.
-func (s *Service) addPicture(name string, data []byte) (vault.Entry, error) {
+// addFile saves a picture or what came from the web as a new file. When that worked but
+// the server stopped right after it, the run makes another one, and the cleanup takes this.
+func (s *Service) addFile(name string, data []byte) (vault.Entry, error) {
 	var random [16]byte
 	rand.Read(random[:])
 	now, id := time.Now().UTC(), hex.EncodeToString(random[:])
-	done, err := s.vault.Apply(vault.Operation{
+	op := vault.Operation{
 		Kind: vault.OpKindAsset, EntityID: id, Path: name, Data: data, OpID: "picture-" + id,
 		DeviceID: "assistant", DeviceSequence: now.UnixMicro(), EditedAt: now, Source: vault.SourceAssistant,
-	})
+	}
+	if vault.FileKind(name) == vault.KindNote {
+		op.Kind, op.FileKind, op.Data, op.Text = vault.OpKindCreate, vault.KindNote, nil, string(data)
+	}
+	done, err := s.vault.Apply(op)
 	return done.Entry, err
 }
 

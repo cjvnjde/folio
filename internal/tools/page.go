@@ -260,6 +260,16 @@ func pageHead(doc *html.Node, at *url.URL) (page webPage, description string, fr
 // What is around the text of a page, or has none.
 var aroundText = []string{"nav", "footer", "aside", "dialog", "script", "style", "template", "noscript", "svg", "iframe", "select", "textarea", "input"}
 
+// The same as a class: menus and buttons of wikis, and what is not for paper either.
+var aroundClasses = []string{"noprint", "no-print", "mw-portlet", "mw-editsection"}
+
+func isAround(n *html.Node) bool {
+	if slices.Contains(aroundText, n.Data) || attribute(n, "role") == "navigation" {
+		return true
+	}
+	return slices.ContainsFunc(strings.Fields(attribute(n, "class")), func(class string) bool { return slices.Contains(aroundClasses, class) })
+}
+
 var headings = []string{"h1", "h2", "h3", "h4", "h5", "h6"}
 
 // tidyPage leaves the text, its links and its pictures.
@@ -270,7 +280,7 @@ func tidyPage(doc *html.Node) {
 			continue
 		}
 		switch {
-		case slices.Contains(aroundText, n.Data), hasAttribute(n, "hidden"), attribute(n, "aria-hidden") == "true":
+		case isAround(n), hasAttribute(n, "hidden"), attribute(n, "aria-hidden") == "true":
 			remove = append(remove, n)
 		case n.Data == "math":
 			replaceBy(n, formulaOf(n))

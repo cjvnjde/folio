@@ -93,7 +93,7 @@ func (a *WebAccess) fetchPubMed(ctx context.Context, entry pubMedEntry) (source,
 	if entry.db == "pubmed" {
 		read = readAbstract
 	}
-	out := source{url: entry.page}
+	out := source{url: entry.page, html: true}
 	if out.webPage, err = read(body); err != nil {
 		return source{}, err
 	}

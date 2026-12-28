@@ -79,7 +79,7 @@ var lastWord = regexp.MustCompile(`\s+\S*$`)
 // firstWords names a picture after how its description starts. The name is also what
 // the note says about the picture.
 func firstWords(prompt string) string {
-	name := []rune(oneLine(notInName.ReplaceAllString(prompt, " ")))
+	name := []rune(tools.NameOf(prompt))
 	if len(name) <= 60 {
 		return string(name)
 	}

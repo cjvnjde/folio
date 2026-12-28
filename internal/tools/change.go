@@ -45,6 +45,9 @@ type Change struct {
 	// Folds are sections to collapse or open. That changes nothing in the file, so there is
 	// no operation with it.
 	Folds []vault.Fold
+	// Fetched tells that a new file is from the web, which can have another one tomorrow.
+	// So nobody may count on getting it again.
+	Fetched bool
 }
 
 // Span is a part of a text in bytes.

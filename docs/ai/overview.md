@@ -29,6 +29,7 @@ In the text of a note, a small model can also [suggest the next words](../write/
 | Search your notes | “What did I write about the cabin last winter?” |
 | Organize | “Move the meeting notes to Archive, and tag them.” |
 | [Research](research.md) | “Compare the most cited papers on sleep and memory in a table.” |
+| [Save from the web](research.md#save-files-and-pages) | “Download the English subtitles of this film.” |
 | [Check](research.md#check-the-sources) | “Check every claim in this note against its sources.” |
 | [Read a PDF](files.md) | “Explain this figure.” |
 | [Point to something](chat.md#point-to-something) | “Does this passage fit this picture?” |

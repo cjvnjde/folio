@@ -480,6 +480,9 @@ type Activity struct {
 	Server *ServerCall `json:"server,omitempty"`
 	// Picture is the one that was made. It shows below the answer.
 	Picture *Picture `json:"picture,omitempty"`
+	// Saved is the ID of a file that came from the web or a server. The cleanup keeps it
+	// as long as the chat is there, also when no answer names it.
+	Saved string `json:"saved,omitempty"`
 	// Did is what a helper did. Query is the title of its task.
 	Did []Activity `json:"did,omitempty"`
 	// Steps are those of the plan. A newer plan takes its place.

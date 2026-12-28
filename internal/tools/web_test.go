@@ -139,6 +139,9 @@ func TestPageIsItsMainPart(t *testing.T) {
 	for _, tc := range []struct{ body, want, not string }{
 		{around + `<main><p>` + long + `</main>`, "A sentence", "other sites"},
 		{around + `<div role="main"><p>` + long + `</div>`, "A sentence", "other sites"},
+		// The menus of a wiki have only classes.
+		{`<main><div class="vector-dropdown mw-portlet"><a href="/de">Deutsch</a></div><h2>History</h2><span class="mw-editsection">[edit]</span><p>` + long + `</main>`, "## History\n\nA sentence", "Deutsch"},
+		{`<main><div role="navigation">Deutsch</div><p>` + long + `</main>`, "A sentence", "Deutsch"},
 		// A frame for a script, with the text beside it.
 		{`<main>Loading</main><div>` + long + `</div>`, "A sentence", "\x00"},
 		{`<head><meta name="description" content="What it is about"></head><div id="app"></div>`, "What it is about", "\x00"},

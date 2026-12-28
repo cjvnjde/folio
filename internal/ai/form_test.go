@@ -35,7 +35,7 @@ func TestToolsWithEitherFormOfAnAccent(t *testing.T) {
 			{"list", `{"folder":"` + typed + `"}`, stored + " 1.md"},
 			{"search", `{"query":"montag","folder":"` + typed + `"}`, stored + " 1.md"},
 			{"search", `{"query":"` + typed + ` montag"}`, "die " + stored + " am Montag"},
-			{"search_note", `{` + note + `,"query":"` + typed + `"}`, "die " + stored},
+			{"grep", `{"path":"` + typed + "/" + typed + ` 1.md","pattern":"` + typed + `"}`, "die " + stored},
 			{"create_note", `{"path":"` + typed + `/New.md","text":"new"}`, `{"path":"` + stored + `/New.md"}`},
 			{"move_entry", `{"id":"Other.md","path":"` + typed + `/Other.md"}`, `{"path":"` + stored + `/Other.md"}`},
 			// Nothing new may look the same as what is there.
@@ -94,7 +94,7 @@ func TestANewPictureBesideOneInAnotherForm(t *testing.T) {
 	s, store, _ := fixture(t, nil)
 	practice(t, store, "assets/U\u0308bung.md", "")
 	w := prepared(t, s, snapshot("picture", "one two"))
-	if got := (recorder{changes: &w.changes}).unusedName(&tools.Call{}, "\u00dcbung", "md"); got != "assets/\u00dcbung (2).md" {
+	if got := (&tools.Call{Files: w.staged}).Unused("\u00dcbung", "md"); got != "assets/\u00dcbung (2).md" {
 		t.Error(got)
 	}
 }

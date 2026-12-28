@@ -117,7 +117,19 @@ func (q RunRequest) inChat() bool { return q.ThreadID == "" && q.NewPicture == n
 
 // ends tells whether a tool can take the last answer along. After a drawing the
 // model has to look at it first.
-func ends(t tools.Tool) bool { return t.Changes && t.Name != "edit_canvas" }
+func ends(t tools.Tool) bool { return t.Changes && t.Name != "edit_canvas" && t.Name != downloads }
+
+// downloads is the tool that saves a file of the web. That is done at once, and the model
+// learns only from the result where the file is.
+const downloads = "download"
+
+// awayFrom tells whether a call works without the vault, on the web alone.
+func awayFrom(t tools.Tool, args []byte) bool {
+	var in struct {
+		Path string `json:"path"`
+	}
+	return slices.Contains(t.Needs, tools.Web) || t.Name == "grep" && json.Unmarshal(args, &in) == nil && tools.OnTheWeb(in.Path)
+}
 
 func (w *work) toolSpecs() ([]toolSpec, error) {
 	var list []toolSpec
@@ -183,7 +195,7 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	w.report(doing(t, call))
 	c, paid := w.callFor(ctx)
 	standUp := func() {}
-	if !slices.Contains(t.Needs, tools.Web) {
+	if !awayFrom(t, args) {
 		standUp = w.sitDown()
 	}
 	fields, err := func() (tools.Fields, error) {
@@ -219,8 +231,8 @@ func (w *work) callFor(ctx context.Context) (*tools.Call, *[]spending) {
 	paid := new([]spending)
 	c := &tools.Call{
 		Context: ctx, Files: w.staged, Web: w.web, PDFs: w.pdfs,
-		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Brief: true},
-		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
+		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, File: w.uploadLimit, Brief: true},
+		Now:    w.now, Since: w.since, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
 		Loaded: append([]string{""}, w.topics...),
 	}
 	c.Search = func(ctx context.Context, in tools.WebSearch) ([]tools.WebResult, error) {
@@ -300,7 +312,7 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		if r.Reply != "" {
 			reply = r.Reply
 		}
-		saves := slices.Contains([]string{makePicture.Name, editImage.Name, saveFile.Name}, call.Function.Name)
+		saves := slices.Contains([]string{makePicture.Name, editImage.Name, saveFile.Name, downloads}, call.Function.Name)
 		if !ok && (r.Server != nil || len(r.Spent) > 0 || saves || call.Function.Name == askOwner.Name) {
 			// What another server did must not be done twice, nor paid for twice, a file must
 			// not be saved twice, and the owner must not be asked twice.
@@ -400,7 +412,7 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 		// These depend on more than the vault. They could work this time.
 		return r, nil
 	}
-	if t.Changes || t.Name == "guide" {
+	if t.Changes && t.Name != downloads || t.Name == "guide" {
 		if w.journal != nil {
 			w.journal.earlier = r.Canvases
 		}

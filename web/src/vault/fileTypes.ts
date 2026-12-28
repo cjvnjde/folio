@@ -22,6 +22,7 @@ export const tablePath = /\.(?:csv|tsv)$/i
 export const textPath = new RegExp(
   '(?:\\.(?:' +
     'txt|log|rst|tex|json|jsonc|jsonl|yaml|yml|toml|xml|ini|cfg|conf|mdx|css|scss|sass|less|js|jsx|mjs|cjs|' +
+    'srt|vtt|ass|ssa|' +
     'ts|tsx|mts|cts|vue|svelte|py|pyi|rb|php|go|mod|sum|rs|c|h|cc|hh|cpp|hpp|cxx|hxx|cs|java|kt|kts|swift|' +
     'm|mm|scala|sh|bash|zsh|fish|ps1|sql|lua|r|dart|ex|exs|erl|hrl|hs|clj|pl|pm|jl|groovy|zig|proto|' +
     'graphql|gql|diff|patch' +

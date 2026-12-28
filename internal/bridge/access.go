@@ -55,11 +55,18 @@ const (
 	assetPart    = 512 << 10
 )
 
+// How long an agent gets the same copy of a web page. Nobody knows when its chat began.
+const recently = 15 * time.Minute
+
 // call is what the shared tools get. Whoever makes it adds the Changes.
 func (a access) call(cfg Config, web *tools.WebAccess) *tools.Call {
+	if !slices.Contains(a.info.Scopes, scopeWeb) {
+		web = nil // grep works without it, but not on a page.
+	}
+	now := time.Now()
 	return &tools.Call{
 		Context: a.ctx, Files: a.files(), Folder: a.folder, Web: web, PDFs: cfg.Web.PDFs,
-		Limits: tools.Limits{Picture: pictureLimit, Raw: assetPart},
-		Now:    time.Now(), Author: "mcp", Attachments: cfg.Attachments,
+		Limits: tools.Limits{Picture: pictureLimit, Raw: assetPart, File: cfg.UploadLimit},
+		Now:    now, Since: now.Add(-recently), Author: "mcp", Attachments: cfg.Attachments,
 	}
 }

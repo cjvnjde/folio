@@ -31,6 +31,8 @@ type Service struct {
 	modelKey [32]byte
 	// The folder for new attachments, or empty for one beside each note.
 	attachments string
+	// The size of the largest file that may be saved, in bytes.
+	uploadLimit int64
 	// How long a picture, a dictation, emoji or the name of a chat may take. A run
 	// streams its answer and has no limit.
 	requestTimeout time.Duration
@@ -40,10 +42,8 @@ type Service struct {
 	// How long the owner may take to allow a call to an MCP server.
 	ownerTimeout time.Duration
 	servers      []mcpclient.Server
-	// Gets a picture or sound of the web: tools.WebAccess.File.
-	fetch  func(ctx context.Context, address string) (data []byte, extension string, err error)
-	tasks  taskBook
-	talked bell.Bell // when the list of chats changed
+	tasks        taskBook
+	talked       bell.Bell // when the list of chats changed
 	// Only saving.go may use it. The rest of the package reads the vault.
 	vault keeper
 	// How long the browsers that follow a run may take to take its changes.
@@ -106,6 +106,8 @@ type Settings struct {
 	Web tools.WebConfig
 	// The folder for new attachments, or empty for one beside each note.
 	Attachments string
+	// UploadLimit is the size of the largest file that may be saved, in bytes.
+	UploadLimit int64
 	// Servers are the MCP servers that the assistant can use.
 	Servers []mcpclient.Server
 }
@@ -113,11 +115,10 @@ type Settings struct {
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
-		docs: store, changed: store.Subscribe, web: webOf(cfg, p), pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
+		docs: store, changed: store.Subscribe, web: webOf(cfg, p), pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
 		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
-	s.fetch = s.web.File
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}

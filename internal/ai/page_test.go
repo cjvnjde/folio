@@ -21,12 +21,17 @@ func TestHalfMillionLineSnapshot(t *testing.T) {
 		result := in.Messages[len(in.Messages)-1].Content
 		switch calls++; calls {
 		case 1:
-			sendTool(w, "find", "search_note", `{"id":"/n/main","query":"tag.7"}`)
+			sendTool(w, "find", "grep", `{"path":"/n/main","pattern":"tag.7","flags":"-F"}`)
 		case 2:
 			var found struct {
-				Matches []struct{ Line, From int }
+				Files []struct {
+					Matches []struct {
+						From int
+						Text string
+					}
+				}
 			}
-			if json.Unmarshal([]byte(result), &found, json.MatchCaseInsensitiveNames(true)) != nil || len(found.Matches) != 2 || found.Matches[0].From != 3 || found.Matches[1].Line != 500000 || found.Matches[1].From != tail {
+			if json.Unmarshal([]byte(result), &found, json.MatchCaseInsensitiveNames(true)) != nil || len(found.Files) != 1 || len(found.Files[0].Matches) != 2 || found.Files[0].Matches[0].From != 3 || found.Files[0].Matches[1].Text != "500000:tag.7" || found.Files[0].Matches[1].From != tail {
 				t.Errorf("literal matching lost the distant duplicate or treated the dot as a regex: %.300s", result)
 			}
 			sendTool(w, "tail", "read", `{"id":"/n/main","from":3500000}`)

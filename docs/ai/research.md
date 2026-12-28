@@ -13,6 +13,19 @@ For research that belongs to no note, use a [chat of its own](chat.md#chat-witho
 
 Give the assistant a link, or let it search once [web search is set up](set-up.md#add-web-search). It opens pages, pictures and PDFs, and follows links. It can't read pages that need a sign-in, or that show their text only with JavaScript.
 
+## Save files and pages
+
+Ask for it, and the assistant saves a file from the web in your vault: a picture, a sound, a PDF, or a text file such as subtitles or a table.
+
+- “Download the English subtitles of this film, and show me every place where somebody ‘pulls strings’.”
+- “Save this article as a note.”
+
+The answer links to it. Files go to your other attachments, and a web page becomes a note with its text and its address. To have it elsewhere, say where.
+
+The assistant can search a file as often as it needs. Only the lines that it finds go to your AI provider, not the whole file. This works in notes, text files, PDFs and web pages, and a page that it opened stays at hand for the rest of the chat. For a page that changes often, say “Load it again”.
+
+It can't save videos, programs and archives such as ZIP files, or what needs a sign-in.
+
 ## Work with papers
 
 - “Find the most cited papers on sleep and memory since 2020, and compare their methods in a table.”

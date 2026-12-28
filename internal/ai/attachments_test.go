@@ -135,7 +135,8 @@ func TestReadAFileOnDemand(t *testing.T) {
 	w := prepared(t, s, q)
 	for _, step := range []struct{ tool, args, want string }{
 		{"read", `{"id":"Other.md"}`, "link_only"},
-		{"search_note", `{"id":"Other.md","query":"a"}`, "link_only"},
+		{"grep", `{"path":"Other.md","pattern":"a"}`, "link_only"},
+		{"grep", `{"pattern":"other"}`, `"files":[]`},
 		{"write_note", `{"id":"Other.md","text":""}`, "link_only"},
 		{"read", `{"id":"../Extra.md"}`, "not_found"},
 	} {

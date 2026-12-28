@@ -3,7 +3,6 @@ package tools
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -64,7 +63,7 @@ type searchArgs struct {
 
 var search = Define(Tool{
 	Name:        "search",
-	Description: "Find the notes, files and folders with all words of the query in their text or path, in any order. Those with the exact phrase come first, those with small typos last. Fewer words find more. Set tag to keep only notes with that tag or one nested in it, also without a query. Search inside one note with search_note.",
+	Description: "Find the notes, files and folders with all words of the query in their text or path, in any order. Those with the exact phrase come first, those with small typos last. Fewer words find more. Set tag to keep only notes with that tag or one nested in it, also without a query. For a pattern, or inside a file, use grep.",
 	Activity:    "Searching notes…", Did: "Searched for", Needs: []Scope{Read},
 }, func(c *Call, in searchArgs) (Fields, error) {
 	folder, err := c.folder(in.Folder)
@@ -103,103 +102,6 @@ func (c *Call) hits(found []vault.Hit, offset int) (Fields, error) {
 	}
 	return page("hits", hits, offset, size)
 }
-
-type searchNoteArgs struct {
-	refArgs
-	Query string `json:"query" jsonschema:"Text to find, at most 256 bytes. Case matters"`
-	Regex bool   `json:"regex,omitempty" jsonschema:"The query is an RE2 pattern for single lines. (?i) ignores case"`
-	From  int    `json:"from,omitempty" jsonschema:"Start in the line at this offset, such as nextFrom"`
-	Limit int    `json:"limit,omitempty" jsonschema:"Number of matches, 1 to 50, by default 20"`
-}
-
-// finder tells where a line has a text or pattern, or gives a negative number. Accents
-// in another form count too, if the line doesn't have it as it is written.
-func finder(query string, regex bool) (func(line string) int, error) {
-	in := func(query string) (func(string) int, error) {
-		if !regex {
-			return func(line string) int { return strings.Index(line, query) }, nil
-		}
-		re, err := regexp.Compile(query)
-		return func(line string) int {
-			if at := re.FindStringIndex(line); at != nil {
-				return at[0]
-			}
-			return -1
-		}, err
-	}
-	exact, err := in(query)
-	if err != nil {
-		return nil, err
-	}
-	alike, err := in(links.Form(query))
-	if err != nil {
-		return exact, nil // a range of characters can end before it starts then
-	}
-	return func(line string) int {
-		if at := exact(line); at >= 0 {
-			return at
-		}
-		at := alike(links.Form(line))
-		if at >= 0 {
-			at, _ = links.Written(line, at, at)
-		}
-		return at
-	}, nil
-}
-
-type lineMatch struct {
-	Line    int    `json:"line"`
-	From    int    `json:"from"`
-	Snippet string `json:"snippet"`
-}
-
-var searchNote = Define(Tool{
-	Name:        "search_note",
-	Description: "Find lines in one note. Returns the line number, the offset from of the first match in the line and the text around it. Use it to find your way in a long note, then read from there.",
-	Activity:    "Searching a note…", Did: "Searched for", Needs: []Scope{Read},
-}, func(c *Call, in searchNoteArgs) (Fields, error) {
-	if in.Limit == 0 {
-		in.Limit = 20
-	}
-	if in.Query == "" || len(in.Query) > 256 || in.Limit < 1 || in.Limit > 50 {
-		return nil, problem("invalid_query", "Use a query of 1 to 256 bytes and a limit of 1 to 50.")
-	}
-	find, err := finder(in.Query, in.Regex)
-	if err != nil {
-		return nil, problem("invalid_query", "Use RE2 syntax, which has no lookaround or backreferences. "+err.Error())
-	}
-	doc, err := c.note(in.ID)
-	if err != nil {
-		return nil, err
-	}
-	matches := []lineMatch{}
-	out := Fields{}
-	line, start := 0, 0
-	for raw := range strings.Lines(doc.Text) {
-		line++
-		from := start
-		start += offset.UTF16(raw)
-		if start <= in.From {
-			continue
-		}
-		body, ended := strings.CutSuffix(raw, "\n")
-		if ended {
-			body = strings.TrimSuffix(body, "\r")
-		}
-		at := find(body)
-		if at < 0 {
-			continue
-		}
-		if len(matches) == in.Limit {
-			out["nextFrom"] = from
-			break
-		}
-		snippet := at - len(offset.Right(body[:at], 96))
-		matches = append(matches, lineMatch{line, from + offset.UTF16(body[:at]), offset.Left(body[snippet:], 352)})
-	}
-	out["matches"] = matches
-	return out, nil
-})
 
 var listTags = Define(Tool{
 	Name:        "list_tags",

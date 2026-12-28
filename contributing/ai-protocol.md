@@ -4,7 +4,7 @@ How the browser, the server and the model provider work together. What the assis
 
 **One chat, one send action.** This is intentional: there is no mode switch and no approval queue. A comment is an instruction for the assistant too.
 
-**A run only reads.** It can't run commands, or change a file of the vault while it works. Only a picture that it makes, or a picture or sound that it keeps from an MCP server, is saved at once, as a new file. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) of the owner. Its changes are made [when it is over](#how-a-change-is-made): by the browser, or by the server when no browser shows the note. The [tools](tools.md) are the same as those of agents over MCP.
+**A run only reads.** It can't run commands, or change a file of the vault while it works. Only a picture that it makes, and a file that it [downloads](#files-from-the-web) or keeps from an MCP server, is saved at once, as a new file. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) of the owner. Its changes are made [when it is over](#how-a-change-is-made): by the browser, or by the server when no browser shows the note. The [tools](tools.md) are the same as those of agents over MCP.
 
 ## How a change is made
 
@@ -72,7 +72,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 
 Folio sends the entire page or selection when it fits in 24 KiB. For larger scopes, the model receives line and byte counts and can search and read the submitted snapshot. Name a heading, quote distinctive text or select a smaller passage to help it find the right section.
 
-The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`.
+The model finds its way with [`grep`](#search) and `outline`, and gets up to 8 KiB of text from each `read`.
 
 ### Long work
 
@@ -309,7 +309,7 @@ Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, n
 
 The chat model makes pictures with its tool `make_picture`: `{prompt, name, source?}`, where `source` is the ID or path of a picture to change. The image model gets the prompt and that picture, and nothing else of the chat. A source that is larger than the limits below, or a GIF or WebP, goes as a smaller JPEG. The tool is only there in a chat and with an image model, at most four times for each message.
 
-**The picture is saved at once**, as a new file in the attachment folder of the open note, or in `assets` at the root in a chat without one. It replaces nothing, the owner sees it while the assistant goes on, and a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't pay for it twice. Apart from [files of MCP servers](#other-mcp-servers), a run saves nothing else before its end.
+**The picture is saved at once**, as a new file in the attachment folder of the open note, or in `assets` at the root in a chat without one. It replaces nothing, the owner sees it while the assistant goes on, and a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't pay for it twice. Apart from [files from the web](#files-from-the-web) and [of MCP servers](#other-mcp-servers), a run saves nothing else before its end.
 
 The answer lists it in its `activity` with the kind `picture` and `picture: {id, width, height}`. From that, the chat shows it below the answer. The [daily cleanup](sync.md#trash-and-daily-cleanup) keeps it as long as the chat is there.
 
@@ -527,9 +527,29 @@ The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `e
 
 `open_url` returns the final URL and up to 16 KiB of text at a time, from the first 4 MiB of the response, with `nextOffset` to read on. [page.go](../internal/tools/page.go) takes the `main` part of an HTML page, drops menus and what else is around the text, and turns the rest into Markdown with [html-to-markdown](https://github.com/JohannesKaufmann/html-to-markdown). Links and pictures keep their full addresses, so the model can follow a link or put a picture into a note. Pictures reach the model like those of `read_asset`.
 
-Nothing is written while the run works, apart from [new pictures](#pictures-in-a-chat) and [files of MCP servers](#other-mcp-servers). The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
+Nothing is written while the run works, apart from [new pictures](#pictures-in-a-chat), [files from the web](#files-from-the-web) and [those of MCP servers](#other-mcp-servers). The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
 A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself in the same run. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
+
+### Search
+
+`grep` in [grep.go](../internal/tools/grep.go) takes a pattern and the flags of ripgrep, because models know them well. It is no command: nothing runs outside of Folio. [shlex](https://github.com/google/shlex) and [pflag](https://github.com/spf13/pflag) read the flags, [doublestar](https://github.com/bmatcuk/doublestar) the globs, and [regexp2](https://github.com/dlclark/regexp2) is the engine for every pattern. It knows lookaround, but it can take forever for a bad pattern, so one match has 2 seconds and a call 20. Then the answer is `too_slow`, or `incomplete` with what was found.
+
+Only the lines that match go to the provider, up to 50 matches at a time. A paragraph is one line and can be long, so of a long line only the words around each match come. Lines are compared in [the NFC form](sync.md#names-and-texts-in-another-unicode-form). Files over 32 MiB are left out.
+
+### Copies of web pages
+
+A page that was opened is kept in memory, 32 MiB for all of Folio, the oldest go first. A chat gets the copies made since it began, for at most 24 hours, and a scheduled task those since its start. `Since` of a `Call` says that. So `open_url`, `grep` and `download` load an address once, also hours later in the same chat, and another chat gets the page as it is then. For agents over MCP, a copy is good for 15 minutes. `fresh` loads the page again. After a restart of the server, all copies are gone and pages load again.
+
+### Files from the web
+
+`download` in [download.go](../internal/tools/download.go) saves what is at an address as a new file, with the limits of [web access](security.md), up to 64 MiB or `UPLOAD_LIMIT_MIB` if that is less. The content decides what it is, not the type that the site names, because many send subtitles as `application/octet-stream`:
+
+- **Pictures, sounds and PDFs** stay as they are. A wrong ending is corrected.
+- **Text** is saved in UTF-8. Old files don't say what they are written in, so [chardet](https://github.com/gogs/chardet) guesses. HTML and SVG can have scripts and are not saved as such.
+- **A web page** becomes a note with the text that `open_url` returns, and with `source`, `published` and `saved` as properties. When the address or `path` has the ending of a file but a page comes, the model hears that it is a page.
+
+Archives, programs and videos are refused. A file with the same content is used again, unless the model gave a `path`. The file is there at once, so the model can search it with `grep` in the same run. The journal has the result, so a run that goes on after a restart loads nothing twice. The `activity` of the answer has the ID of the file in `saved`, and the [daily cleanup](sync.md#trash-and-daily-cleanup) keeps it as long as the chat is there. Only a chat can download: no comment, scheduled task or helper.
 
 ### PDFs
 
@@ -630,7 +650,7 @@ The owner sets up servers with [`MCP_SERVERS`](../docs/ai/mcp-servers.md), and t
 - **Asking.** Without `askFirst` in [the owner's settings](#instructions-and-memory), which is the default, calls run at once. With it, `Tool.Asks` in [session.go](../internal/mcpclient/session.go) has the rule, and its reasons are in the [security model](security.md#untrusted-documents-and-integrations). The run sends `{"ask":{"id":"…","server":"…","tool":"…","arguments":"…"}}` and waits up to five minutes for `PUT /api/ai/runs/{id}/calls/{call}` with `{"allow":true}` or `{"allow":false}`. The answer returns 404 when nothing waits for it. After a question without an answer, the rest of the run asks nothing more and declines.
 - **Results** are cut to 16 KiB each. They go into the transcript of the chat like other results.
 - **Pictures** in a result, up to 8 with 8 MiB together, are [shown to the model](#what-a-chat-remembers) and stay in the chat. `resultOf` in [session.go](../internal/mcpclient/session.go) looks at the bytes, not at the type that the server names, and gives each an ID from its content. The ID stands in the text where the picture was, and in `pictures: [{picture, width, height}]`. They are no files, because one search can bring many that nobody wants. A run holds the newest 64 MiB as they came. For an ID from an earlier message, it takes the copy that the model saw. The journal has them, so a run that goes on after a restart doesn't ask the server again.
-- **Files:** `save_file` in [received.go](../internal/ai/received.go) makes a file of such a picture, or of a picture or sound at a public address, which many servers give instead. `{from, name}` returns its `id` and `path`, and `attach_file` or the text of a note can show it. A file with the same content is used again. `File` in [webfile.go](../internal/tools/webfile.go) gets one from the web with the limits of [web access](security.md), up to 8 MiB, and only if its content is a picture or sound. Sounds inside a result are not taken. A scheduled task can't save files.
+- **Files:** `save_file` in [received.go](../internal/ai/received.go) makes a file of such a picture. Many servers give the address of a picture or sound instead, which is for [`download`](#files-from-the-web). `{from, name}` returns its `id` and `path`, and `attach_file` or the text of a note can show it. A file with the same content is used again. Sounds inside a result are not taken. A scheduled task can't save files.
 - **What was used** is in the `activity` of the answer, as `server`: `{server, tool, arguments, status}`, where `status` is `done`, `failed`, `declined`, or `unknown` when the server may have done something but didn't answer. A run that fails after a call names it in its error.
 - **A call that a server turns down** with a JSON-RPC error for a request that it did not carry out (`-32700`, `-32600`, `-32601` or `-32602`, for example because an argument is missing) is `failed`, like a result with `isError`. The model gets the server's message and can correct the call. After a time-out, a lost connection or any other error it is `unknown`, and the model is told not to repeat a call that changes something.
 

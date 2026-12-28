@@ -87,7 +87,7 @@ function Item({ item, entries }: { item: Activity; entries: Entry[] }) {
     <li>
       <Icon size={14} />
       <span>
-        {text} {query && `“${query}”`} {query && path && 'in '}
+        {text} {query && `“${query}”`} {query && (path || url) && 'in '}
         {url && (
           <a href={url} title={url} target="_blank" rel="noreferrer">
             {siteOf(url)}

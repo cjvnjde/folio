@@ -9,6 +9,7 @@ description: The largest notes, files, pictures and diagrams that Folio can hand
 | --- | --- |
 | A note | 4 MiB of text |
 | A file | 64 MiB. [`UPLOAD_LIMIT_MIB`](settings.md#files) allows up to 512 MiB |
+| A file that the assistant [saves from the web](../ai/research.md#save-files-and-pages) | 64 MiB, or `UPLOAD_LIMIT_MIB` if that is less |
 | A [voice note](../write/voice-notes.md) | About 2 hours, or as much as fits in a file. Then it stops and is saved |
 | A picture that shows in the note | 32 MiB as PNG, JPEG, GIF, WebP or AVIF, and 768 KiB as SVG |
 | A PDF that shows in the note | 64 MiB |

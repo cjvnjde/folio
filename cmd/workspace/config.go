@@ -94,6 +94,7 @@ func loadConfig(env environment) (config, error) {
 	// Agents get the same tools as the assistant, set up in the same way.
 	cfg.ai.Attachments, cfg.mcp.Attachments = cfg.server.Assets, cfg.server.Assets
 	cfg.mcp.Web = cfg.ai.Web
+	cfg.ai.UploadLimit = cfg.server.UploadLimit
 	return cfg, nil
 }
 

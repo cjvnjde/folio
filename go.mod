@@ -5,15 +5,20 @@ go 1.27.5
 require (
 	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3
 	github.com/SherClockHolmes/webpush-go v1.4.0
+	github.com/bmatcuk/doublestar/v4 v4.10.9
 	github.com/cenkalti/backoff/v5 v5.0.3
 	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/dlclark/regexp2/v2 v2.18.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-jose/go-jose/v4 v4.1.9
+	github.com/gogs/chardet v0.0.0-20211120154057-b7413eaefb8f
 	github.com/google/jsonschema-go v0.4.4
+	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
 	github.com/klippa-app/go-pdfium v1.22.0
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/sergi/go-diff v1.4.5
+	github.com/spf13/pflag v1.1.0
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/yuin/goldmark/v2 v2.2.0
 	go.yaml.in/yaml/v4 v4.0.0

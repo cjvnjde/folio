@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"strings"
 	"time"
@@ -69,7 +70,9 @@ type work struct {
 	pdfs        *pdf.Reader
 	lookBack    func(ctx context.Context, query, chat string, from int) (tools.Fields, error)
 	now         time.Time      // on the owner's clock
+	since       time.Time      // copies of web pages from then on are new enough
 	attachments string         // folder for new ones
+	uploadLimit int64          // of a file, in bytes
 	send        func(RunEvent) // events of the run, once it started
 	answered    bool           // the whole answer was sent
 
@@ -138,7 +141,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		}
 	}
 	w := &work{
-		RunRequest: q, web: s.web, pdfs: s.pdfs, now: now, attachments: s.attachments, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
+		RunRequest: q, web: s.web, pdfs: s.pdfs, now: now, since: time.Now(), attachments: s.attachments, uploadLimit: s.uploadLimit, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
 		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
 		changes: changes{
 			staged: stage(s.docs), run: q.ID, page: q.DocumentID, comment: q.ThreadID != "",
@@ -189,8 +192,30 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		if w.parent, err = s.parentOf(q); err != nil {
 			return nil, err
 		}
+		if w.since, err = s.begun(q.ConversationID, w.since); err != nil {
+			return nil, err
+		}
 	}
 	return w, nil
+}
+
+// A page of the web can change, so a chat of many days gets it again after this time.
+const keptPages = 24 * time.Hour
+
+// begun is when a chat began. The pages that it opened since then are still as it knows
+// them, and don't have to be loaded again for each message.
+func (s *Service) begun(chat string, now time.Time) (time.Time, error) {
+	var first sql.NullInt64
+	if err := s.db.QueryRow(`SELECT MIN(started) FROM ai_turns WHERE conversation_id=?`, chat).Scan(&first); err != nil {
+		return now, errHistory
+	}
+	if !first.Valid {
+		return now, nil
+	}
+	if at := time.UnixMilli(first.Int64); at.After(now.Add(-keptPages)) {
+		return at, nil
+	}
+	return now.Add(-keptPages), nil
 }
 
 // onPage tells whether the run is about a page that it can change. A chat of its

@@ -34,8 +34,8 @@ import (
 var Shared = []Tool{
 	// How to work with Folio: guide.go for the model, and help.go for the owner
 	guide, help,
-	// Looking around: find.go
-	list, search, searchNote, listTags, lookup, read, outline, backlinks, outboundLinks, history, listTrash,
+	// Looking around: find.go, and grep.go inside of files
+	list, search, grep, listTags, lookup, read, outline, backlinks, outboundLinks, history, listTrash,
 	// Templates: templates.go
 	listTemplates, fillTemplate,
 	// Changing files: edit.go, and icon.go for icons
@@ -46,8 +46,8 @@ var Shared = []Tool{
 	readAsset, readCanvas, editCanvas,
 	// Discussions: threads.go
 	listThreads, createThread, reply, resolve, reopen, reanchorThread, deleteThread,
-	// The public web: web.go and papers.go
-	webSearch, searchPapers, openURL,
+	// The public web: web.go, papers.go and download.go
+	webSearch, searchPapers, openURL, download,
 }
 
 // For are the shared tools that work with this access to the web.
@@ -104,6 +104,9 @@ type Call struct {
 	Now time.Time
 	// Folder is the only one that the caller may use, or empty for all.
 	Folder string
+	// Since is from when on pages of the web are new enough: a copy that was read after it
+	// is used again. Zero means that each page is loaded.
+	Since time.Time
 	// Attachments is the folder for new ones, or empty for one beside each note.
 	Attachments string
 	// Author signs the caller's comments.
@@ -128,6 +131,8 @@ type Limits struct {
 	// Raw is how many bytes of a file the caller gets in Base64. Zero means none:
 	// a model can't read them, but a program that calls the tools can.
 	Raw int64
+	// File is the size in bytes of the largest that may be saved.
+	File int64
 	// Brief names files by path alone, for a caller that needs no revisions.
 	Brief bool
 }

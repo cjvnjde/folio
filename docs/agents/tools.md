@@ -8,7 +8,7 @@ These are the tools that a [connected agent](connect.md) has. You don't have to 
 ## Basics
 
 - **`id`** can be the ID of an entry, its path from the top of the vault, or a copied Folio link.
-- **Positions** such as `from` and `nextFrom` count UTF-16 units of the Markdown, from zero.
+- **Positions** in notes, such as `from` and `nextFrom`, count UTF-16 units of the Markdown, from zero. In files and web pages, `offset` is for the next part, and you only pass it on.
 - **Long lists** come in parts of up to 100. Send `nextOffset` back as `offset` for more.
 - A `?` marks a field that you can leave out.
 
@@ -30,7 +30,7 @@ These need `read`. `guide` and `help` work with every grant.
 | `list` | `folder?, offset?` | Folders, notes and files |
 | `lookup` | `path` | One entry with its ID and revision |
 | `search` | `query?, tag?, folder?, offset?` | Notes, files and folders with all the words in their text or path, in any order, or the notes with the tag |
-| `search_note` | `id, query, regex?, from?, limit?` | Places in one note |
+| `grep` | `pattern, path?, flags?, offset?` | Lines that match a regular expression, in one file, a folder, everything or a web page. See [Search with grep](#search-with-grep) |
 | `list_tags` | `folder?, offset?` | Tags and how many notes have each |
 | `list_templates` | `offset?` | [Templates](../write/templates.md) with their blanks |
 | `fill_template` | `path, template?, now?` | The text for a new note at `path`. Pass it to `create_note` |
@@ -48,13 +48,27 @@ With the scope `web`:
 
 | Tool | Fields | Returns |
 | --- | --- | --- |
-| `open_url` | `url`, `offset?`, `page?`, `find?`, `show?` | A public page as Markdown, with its title, date, main `picture`, links and pictures. A long page comes in parts: pass `nextOffset` as `offset` to read on. A picture is shown to the agent, and a [PDF](#pdfs) comes as text |
+| `open_url` | `url`, `offset?`, `fresh?`, `page?`, `find?`, `show?` | A public page as Markdown, with its title, date, main `picture`, links and pictures. A long page comes in parts: pass `nextOffset` as `offset` to read on. A page that was opened in the last 15 minutes comes from a copy, and `read` says from when. `fresh` loads it again. A picture is shown to the agent, and a [PDF](#pdfs) comes as text |
 | `search_papers` | `query?`, `citing?`, `citedBy?`, `sinceYear?`, `page?` | Up to ten scientific papers a page, with abstract, number of citations and up to four `free` copies. `citing` finds the papers that cite one, `citedBy` those that it cites. Name it by its URL, DOI or arXiv number. Not there with `AI_SEARCH_URL=off` |
 | `web_search` | `query`, `since?`, `page?` | Up to ten results a page. `since` is `day`, `week`, `month` or `year`. Only with [Brave or SearXNG](../ai/set-up.md#add-web-search) |
 
 ### PDFs
 
 `read_asset` and `open_url` return a PDF as text, with `[Page 3]` before each page, its number of `pages`, and `nextOffset` if there is more. `page` starts at a page. `find` returns the places that have some words, with their pages, and `nextPage` if there are more. `show`, such as `[3, 4]`, returns up to four pages as pictures instead: for figures, tables, formulas and scans. `raw` of `read_asset` returns the bytes in Base64.
+
+### Search with grep
+
+`grep` works like [ripgrep](https://github.com/BurntSushi/ripgrep), so an agent can write what it would write on a command line:
+
+```json
+{"pattern": "pull(ed|ing)? .*strings", "path": "Films", "flags": "-i -C 2 -g '*.srt'"}
+```
+
+- **`path`** is a file, a folder or a web address, and without it the whole workspace. A web address needs the scope `web`.
+- **`pattern`** is a regular expression with Unicode letters, lookaround and backreferences. `ü` also finds a `u` with a separate mark.
+- **`flags`** can be `-i`, `-S`, `-w`, `-x`, `-F`, `-v`, `-U`, `--multiline-dotall`, `-o`, `-l`, `-c`, `--count-matches`, `-m`, `-A`, `-B`, `-C`, `-g` and `-t`. They mean the same as in ripgrep.
+
+It searches notes, text files and the text of PDFs. In a folder, PDFs take time, so they need a glob such as `-g '*.pdf'`, and `pdfsNotSearched` says how many were left out. In the answer, `905:` stands before a line that matches, and `904-` before one around it. Each match has its place for the tool that reads on from there: `from` for `read`, `offset` for `read_asset` and `open_url`, or `page` for a PDF, where a page counts as one line.
 
 ## Change notes and files
 
@@ -71,6 +85,7 @@ These need `write`. Missing folders are created.
 | `fold_sections` | `id, state, sections?, level?, from?` | Collapses or opens headings and [collapsible blocks](../write/formatting.md#collapsible-text), on all devices. `state` is `collapsed` or `open`. `sections` has their titles, and without it all of them change. `level` takes only headings of one level, and `from` is for a title that is there more than once. The text and its revision stay the same. Needs `read` too |
 | `duplicate_file` | `sourceId, path, sourceRevision?` | Copies a note or file. Needs `read` too |
 | `upload_asset` | `path, dataBase64, id?, totalBytes?, sha256?, offset?` | Adds a file, or replaces the one with this `id`, which keeps its path. A `.md` file becomes a note |
+| `download` | `url, path?` | Saves a picture, a sound, a PDF or a text file from the public web, such as subtitles. A web page becomes a note with its text and its address. `path` can be a folder with `/` at the end. Without it, a file goes to the attachments and a page to the top of the vault. Needs `web` too |
 | `import_asset` | `source, path` | Adds a file from [the import folder](connect.md#let-it-import-files). Only on the same machine |
 | `attach_file` | `id, fileId, after?, top?, embed?` | Links a file in a note |
 | `edit_canvas` | `id`, or `name` and `note`; `add?, change?, remove?` | Draws. See [Canvases](#canvases). Needs `read` too |
