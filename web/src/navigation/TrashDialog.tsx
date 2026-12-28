@@ -59,7 +59,7 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
     <Modal title="Trash" close={close} size="list">
       {/* All of a short list is in sight. */}
       {(tree.trash.length > 10 || query) && (
-        <div className="fn-query">
+        <div className="field fn-query">
           <Search size={17} />
           <input
             aria-label="Find in the trash"
