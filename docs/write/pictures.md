@@ -37,7 +37,7 @@ In Live Preview, click beside a picture to write before or after it. Next to a p
 
 - **Zoom:** double-click a picture.
 - **Resize:** drag the mark at its bottom right corner, or the line that shows near a side. Double-click either to go back. On a phone, tap the picture first. The right-click menu has **Full width** and **Reset size**.
-- **Move:** drag the picture to another place in the text, also into a callout, a list or a collapsible block. A pale copy shows where it lands, and the rest moves aside. <kbd>Escape</kbd> cancels. [Other blocks](formatting.md#move-blocks) move once you select them.
+- **Move:** with a mouse, drag the picture to another place in the text, also into a callout, a list or a collapsible block. A pale copy shows where it lands, and the rest moves aside. <kbd>Escape</kbd> cancels. [Other blocks](formatting.md#move-blocks) move once you select them.
 - **Ask about it:** rest the mouse on it and choose **Add to chat**, or [frame a part of it](../ai/chat.md#point-to-something).
 - **More:** right-click it to copy, comment, edit or delete.
 
@@ -61,8 +61,8 @@ Choose the pen on a PNG, JPEG or WebP picture. It opens where it is, with a tool
 
 ![A picture open in the note, with an arrow and a circle around a canoe, and the toolbar below it](../images/draw-on-image.webp)
 
-- **Draw:** add lines, arrows, boxes, text or strokes of a pen or a highlighter. **Select** moves and changes them later.
-- **Colors:** the last circle is for any other color. Mix it, type its code, or choose the pipette (<kbd>I</kbd>) and press a place in the picture. The last six stay there on this device, together with those that are already on the picture.
+- **Draw:** add lines, arrows, boxes, text or strokes of a pen or a highlighter. With **Select and move** you can change them later.
+- **Colors:** the last circle is for any other color. Mix it, type its code, or choose the pipette (<kbd>I</kbd>) and press a place in the picture. Up to six colors stay there: first those that are already on the picture, then the last ones that you used on this device.
 - **Zoom:** choose **Zoom and move** (<kbd>Z</kbd>) to draw on a small part. A click makes it larger, and dragging moves the picture. The part stays while you use the other tools, and the saved picture is not affected.
 - **Crop and turn:** drag the frame, choose a shape such as **1 : 1**, turn or mirror the picture, or type how many pixels wide it should be.
 - **More room:** choose **Expand picture**. A small picture, one in a gallery, and any on a phone opens large at once.

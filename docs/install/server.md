@@ -37,6 +37,7 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp"
     volumes:
       - caddy_data:/data
 volumes:
@@ -112,7 +113,7 @@ Never run two Folio servers on the same data. The second one stops with a messag
 
 ## Keep secrets out of the settings
 
-Anyone who can look into the container can read its settings. You can store a secret in a file instead, and give Folio the path of that file. Such a setting ends in `_FILE`, and wins over the one without it:
+Anyone who can look into the container can read its settings. You can store a secret in a file instead, and give Folio the path of that file. Such a setting ends in `_FILE`, and wins over the one without it. Save this as `compose.secrets.yaml`, and add the name to `COMPOSE_FILE`:
 
 ```yaml
 services:

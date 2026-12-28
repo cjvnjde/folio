@@ -40,6 +40,6 @@ AI_API_KEY=sk-...
 
 After a change, start the server again with `docker compose up -d`. `docker compose restart` is not enough, because it keeps the old settings.
 
-The theme, the text size, the page width and the AI models are not in this file. You choose them in the app, under **Settings**.
+The text size, the page width and the AI models are not in this file. You choose them in the app, under **Settings**. The theme is there too: `THEME` in this file is only what a new browser starts with.
 
 [All settings](../reference/settings.md) lists every variable with its default.

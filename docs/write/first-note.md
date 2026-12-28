@@ -5,7 +5,7 @@ description: Create, write and find your first note in Folio, and learn how the 
 
 ![A note next to the folder tree, with the search and the switch between Files and Chats at the top left](../images/workspace.webp)
 
-On the left are your files, with **Search** above them. If you use an AI, **Chats** shows your [chats](../ai/chat.md#find-a-chat-again) in their place. The note is in the middle. The menu next to its name has everything else that you can do with it.
+On the left are your files, with **Search** above them. If you use an AI, **Chats** shows your [chats](../ai/chat.md#find-a-chat-again) in their place. The note is in the middle. The menu next to its name has its versions, backlinks and exports. To rename, copy or delete it, right-click it in the list.
 
 ## Write a note
 

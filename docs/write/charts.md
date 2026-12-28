@@ -22,10 +22,10 @@ Click the chart to open its toolbar. <kbd>Escape</kbd> closes it, and <kbd>Ctrl/
 | **Columns**, **Bars**, **Line**, **Area**, **Donut** | The type of the chart |
 | **Labels** | The column with the names, such as the months |
 | **Values** | The columns with the numbers. A donut shows one |
-| **Stacked** | Puts the values on top of each other, to compare the sums |
+| **Stacked** | Puts the values on top of each other, to compare the sums. Only for columns, bars and areas with several values |
 | **Show source** | Shows the settings as text |
 
-Hover over the chart for the exact numbers. With the keyboard, go to the chart with <kbd>Tab</kbd> and from one point to the next with the arrow keys.
+Hover over the chart for the exact numbers. With the keyboard, press <kbd>Escape</kbd> and then <kbd>Tab</kbd> to leave the text, go on to the chart with <kbd>Tab</kbd>, and from one point to the next with the arrow keys.
 
 Drag the mark at the bottom right corner to change the size.
 
@@ -43,7 +43,7 @@ Dates, times and ranges such as `3–5` are not numbers, but good labels.
 
 ## Write a chart yourself
 
-A chart is a few lines in the note. Only `type` has to be there:
+A chart is a few lines in the note. One setting is enough, such as `type`:
 
 ````markdown
 | Month | Food | Travel |
@@ -60,7 +60,7 @@ stacked: true
 
 | Setting | Values |
 | --- | --- |
-| `type` | `column`, `bar`, `line`, `area` or `donut` |
+| `type` | `column`, `bar`, `line`, `area` or `donut`. `column` if you leave it out |
 | `labels` | A column. The first one if you leave it out |
 | `values` | Up to 8 columns. The first one with numbers if you leave it out |
 | `combine` | `sum`, `average` or `count` for rows with the same label. `sum` if you leave it out |
@@ -69,4 +69,4 @@ stacked: true
 
 To keep a chart with its table when you move them, give the table a name: put `<!-- folio:table costs -->` on the line right above it, and write `table: costs`.
 
-A chart shows the first 500 labels, and a donut puts all but the largest seven into **Other**. For another kind of chart, ask the [assistant](../ai/chat.md) or write [interactive HTML](interactive-html.md).
+A chart shows the first 500 labels, and a donut with more than eight slices puts all but the largest seven into **Other**. For another kind of chart, ask the [assistant](../ai/chat.md) or write [interactive HTML](interactive-html.md).

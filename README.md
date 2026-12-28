@@ -10,7 +10,7 @@
 
 ## What it does
 
-- **Write on a finished page.** Tables, [flowcharts and sequence diagrams](docs/write/diagrams.md), [canvases](docs/write/canvases.md), equations, galleries and [charts](docs/write/charts.md), all in the note. [Dictate](docs/write/voice-notes.md) instead of typing. One key shows the Markdown.
+- **Write on a finished page.** Tables, [flowcharts and sequence diagrams](docs/write/diagrams.md), [canvases](docs/write/canvases.md), equations, galleries and [charts](docs/write/charts.md), all in the note. [Dictate](docs/write/voice-notes.md) instead of typing. One shortcut shows the Markdown.
 - **Keep your files.** A folder in Folio is a folder on your disk. Notes from [Obsidian](docs/install/import.md) work too.
 - **Take it with you.** [Install it from the browser](docs/devices/install-as-an-app.md), write [without a connection](docs/devices/offline.md), and let Folio combine the changes of all your devices.
 - **Find things again.** Links, backlinks, tags, search, [your notes as a table, a board or a calendar](docs/write/properties-and-views.md), and [every earlier version](docs/organize/version-history.md).

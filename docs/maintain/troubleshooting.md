@@ -21,7 +21,7 @@ docker compose logs --tail 50 workspace
 | The password is refused | After several tries, wait a minute. Then [change the password](security.md#change-the-password). A new hash in `.env` doesn't do that |
 | `another Folio process uses …` | Two servers use the same data. Stop one of them |
 | `a newer version of Folio has used this data` | Folio went back to an older version. [Update it](../install/update.md) again, or go back [together with a backup](../install/update.md#go-back) |
-| It stops after you set up agents | Check the `MCP_` settings. Remove them to start without agents |
+| It stops after a change in `.env` | The last line of the log names the setting that is wrong. Correct it, or remove it |
 | A new setting has no effect | Use `docker compose up -d`. `restart` keeps the old settings |
 
 ## Notes are missing
@@ -29,7 +29,7 @@ docker compose logs --tail 50 workspace
 | Problem | What to do |
 | --- | --- |
 | Folio is empty after an update | It uses another volume. `docker volume ls` shows all. [This is why](../install/docker.md#where-are-my-notes) |
-| A file that I copied to the server doesn't show up | Wait a minute. Then check that it is UTF-8, smaller than 4 MiB, and that its name has no colon or leading dot |
+| A file that I copied to the server doesn't show up | Wait a minute. Then check its name: it can't have a colon or a backslash, or start with a dot. A note also has to be UTF-8, and at most 4 MiB |
 | A picture is gone | Look in the trash: [files that no note mentions](../organize/files-and-search.md#files-that-no-note-mentions) go there once a day. After 30 days, look in a [backup](back-up.md) |
 | A note is gone | Look in the trash, then in a [backup](back-up.md) |
 

@@ -9,7 +9,8 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 | You… | The provider gets |
 | --- | --- |
-| Ask in the chat | Your message, the open note, all earlier messages of this chat with their pictures or a [summary](chat.md#long-chats) of them, and what the assistant looks up or looked up before in other notes |
+| Ask in the chat | Your message, the open note with its path, all earlier messages of this chat with their pictures or a [summary](chat.md#long-chats) of them, and what the assistant looks up or looked up before in other notes and in your other chats. Of a note over about 24 KB, only a part or its size goes along at first. The date, the time and whether you use light or dark mode go along too |
+| Name a note or a file with `@` | Its name and size. The assistant reads it when it needs it |
 | Write in a chat or a comment, or run a scheduled task | Also your [instructions and what Folio remembers about you](memory.md) |
 | Do that in a [project](projects.md) | Also the project notes of all folders around the note |
 | Start a [chat without a note](chat.md#chat-without-a-note) | Your message, once more by itself, to find a name for the chat. The assistant reads notes when it needs them |
@@ -17,7 +18,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Point to something in a file | The words, or the detail and the whole page or picture. Also the text of the file: all of it up to about 100 KB, or only what is around the place |
 | Write while a [file is open](files.md) over the note | Also the name of the file, the page of a PDF, and what is selected in it. The assistant reads the file when it needs it |
 | Comment on text | The passage, the text around it and this conversation. The assistant can look up more |
-| Comment on a picture | The picture and this conversation, not the note |
+| Comment on a picture | The picture, the note around it and this conversation. The assistant can look up more. If it changes the picture, the image model gets it too |
 | Dictate into a note, the chat or a comment, or choose **Transcribe** | Only the sound. Not the note, and not the name of the file |
 | Turn on a scheduled task | At each run: the prompt, the note that it writes to, and what the assistant looks up in other notes |
 | Turn on [suggested words](../write/suggested-words.md) | Each time you pause: the title of the note and up to about 2,500 characters around the caret, without the properties |
@@ -26,16 +27,16 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Ask for an emoji | Only the words that you typed |
 
 > [!IMPORTANT]
-> The assistant can search and read **your whole vault** to answer. A mention or a selection helps it, but is no lock. Use a provider that you would trust with all your notes.
+> The assistant can search and read **your whole vault** to answer, and in the chat also your other chats. A mention or a selection helps it, but is no lock. Use a provider that you would trust with all your notes.
 
 ## Other places
 
 - **Web search:** the search words go to your SearXNG server, to Brave, or to OpenRouter and [Parallel](https://parallel.ai), the search service behind it.
 - **Papers:** the words of a search for papers go to [OpenAlex](https://openalex.org), or to [Crossref](https://www.crossref.org) when that can't answer. They see the address of your server, but not that it is Folio.
 - **Web pages:** your server opens them, not your browser. The page sees the address of your server, and none of your sign-ins. Folio also opens a page to check a [source](research.md#check-the-sources) that an answer names, and gets the icon of its site.
-- **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added: when the assistant uses one, it gets what the model writes into a call, and that can be text from your notes. The provider gets the answers, and with each chat message the names of your servers and what they are for.
+- **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added: when the assistant uses one, it gets what the model writes into a call, and that can be text from your notes. The provider gets the answers. With each chat message and each run of a task, it also gets the names of your servers and their tools, and what they are for.
 - **Notifications**, if you [turn them on](chat.md#get-a-notification): they reach your device through the service of its browser, from Apple, Google, Microsoft or Mozilla. It can't read them, because your server encrypts them for your device. It sees when one comes, and the address of your server.
-- **Prices of models:** your server downloads a public list from models.dev once a day, unless you [turn that off](set-up.md#see-what-an-answer-costs). It sends nothing about you or your models.
+- **Prices of models:** your server downloads a public list from models.dev at most once a day, unless you [turn that off](set-up.md#see-what-an-answer-costs). It sends nothing about you or your models.
 
 ## What it can't do
 
@@ -49,7 +50,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 There is no setting for single notes. You can:
 
-- Turn AI off on a device in **Settings → AI**.
+- Turn AI off on a device in **Settings → AI**. Your scheduled tasks still run on the server, so [turn them off](scheduled-tasks.md#see-how-it-goes) too.
 - Not set up a provider, and use only [comments and notes](../write/first-note.md) without answers.
 - Run a [model of your own](set-up.md#1-get-a-key), so that nothing leaves your machines.
 - Keep your voice on your server: remove the model below **Voice** in **Settings → AI**. You can still record into a note, without the text.

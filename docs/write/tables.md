@@ -9,9 +9,10 @@ Type `/table` for a new table. Click a cell and write. Or copy cells from a spre
 
 | Key | Action |
 | --- | --- |
-| <kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd> | Save and go to the next or previous cell |
-| Arrow keys | Go from cell to cell |
+| <kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd> | Save and go to the next or previous cell. <kbd>Tab</kbd> in the last cell adds a row |
+| <kbd>Enter</kbd> | Save and go to the cell below |
 | <kbd>Escape</kbd> | Cancel the change of this cell |
+| Arrow keys | Go from cell to cell, after <kbd>Enter</kbd> or <kbd>Escape</kbd> |
 
 - **Rows and columns:** open the small menu at the edge of a row or column to add, move or delete it.
 - **Width:** drag the border of a column, or choose **Fit column to contents**. Wide tables use the space beside the text.

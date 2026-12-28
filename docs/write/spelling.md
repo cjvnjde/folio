@@ -30,4 +30,4 @@ In languages that build long words, such as German, suggestions can take a few s
 
 Take everything out of **Languages to check**. Your browser then checks with the languages of its own settings. Hold <kbd>Shift</kbd> and right-click a word for its suggestions.
 
-Folio starts like this if your browser is set to a language that Folio doesn't have, such as French.
+Folio starts like this if your browser is set to a language with the same letters that Folio doesn't have, such as French. With a language in other letters, such as Ukrainian, it checks only the English words.

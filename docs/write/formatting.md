@@ -24,9 +24,9 @@ In Live Preview, [Markdown](#markdown-that-folio-knows) becomes formatting as so
 - **For a line across the note**, with the third dash: `---`.
 - **For arrows and signs**, with a space before and after: `->` `<-` `=>` `<=` `>=` `!=` `~=` `+-` become → ← ⇒ ≤ ≥ ≠ ≈ ±.
 
-**To keep the characters**, press <kbd>Backspace</kbd> right after they change, or undo. They come back and stay as they are. You can also type a backslash in front of them, such as `` \` ``. Either way, the file has a backslash there, as is usual in Markdown, and Live Preview hides it. To format the text after all, delete one of the marks and type it again.
+**To keep the characters**, press <kbd>Backspace</kbd> right after they change, or undo. They come back and stay as they are. You can also type a backslash in front of them, such as `` \` ``. For Markdown marks, the file then has a backslash there, as usual, and Live Preview hides it. To format the text after all, delete one of the marks and type it again.
 
-Switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd> to write the Markdown of the file itself. Nothing changes there while you type. `/` is an ordinary character, so the plus at the top has the blocks of the slash menu.
+Switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd> to write the Markdown of the file itself. Nothing changes there while you type. `/` is an ordinary character there. Use the two buttons at the top instead: one has headings and lists, the plus has the other blocks.
 
 To see the Markdown around the caret in Live Preview, turn on **Settings → Editor → Reveal Markdown on focus**.
 
@@ -50,7 +50,7 @@ Select what you want to move, then drag the selection to its new place. A blue l
 - **Without the mouse:** <kbd>Alt</kbd> <kbd>↑</kbd> and <kbd>Alt</kbd> <kbd>↓</kbd> (<kbd>⌥</kbd> on a Mac) move what is selected, or the paragraph with the caret.
 - **Changed your mind:** <kbd>Escape</kbd> cancels while you drag, and <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> puts it back.
 
-Diagrams, charts, dynamic views, HTML and equations of several lines can go into a collapsible block, but not into a callout or a list. Folio would only show their code there.
+Diagrams, charts, dynamic views, HTML, equations of several lines and other collapsible blocks can go into a collapsible block, but not into a callout or a list. Folio would only show their code there.
 
 ## Callouts
 
@@ -108,8 +108,8 @@ Several lines that you paste into a list item, a quote or a callout stay in it.
 | `> quote`, `---` | A quote, a line |
 | `` `code` `` | `code` |
 | `$n^2$` | An [equation](equations.md) in a sentence |
-| `$$…$$`, only in Source | An equation of its own |
-| `[^1]` and `[^1]: Text`, only in Source | A footnote |
+| `$$`, the formula and `$$`, each on its own line | An equation of its own |
+| `[^1]` and `[^1]: Text` | A footnote |
 | `%%hidden%%`, only in Source | A remark that shows as dots |
 
 In Source, simple HTML such as `<kbd>`, `<mark>`, `<sub>` and `<details>` works too. In a sentence, `H<sub>2</sub>O` stays in its line: double-click the small number, or tap it on a phone, to edit its HTML. Put a backslash before a character that should stay as it is.

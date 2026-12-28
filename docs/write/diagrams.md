@@ -22,7 +22,7 @@ Type `/flowchart` for a new one.
 | Tidy up | **Arrange**. Its menu has the direction |
 | Get more room | The expand button gives the diagram the whole page |
 
-<kbd>Escape</kbd> or a click beside the diagram closes it. On a touchscreen, tap a box before you drag it.
+A click beside the diagram closes it. So does <kbd>Escape</kbd>, which first lets go of what is selected. On a touchscreen, tap a box before you drag it.
 
 ## Sequence diagrams
 
@@ -37,7 +37,7 @@ A sequence diagram shows who says what to whom, from top to bottom. Type `/seque
 | Add someone | Use the toolbar, or double-click an empty place |
 | Change the order | Drag a message up or down, or a name to the side |
 | Change who sends or gets a message | Drag the circles at its ends |
-| Put messages in a loop or a choice | <kbd>Shift</kbd>-click them and choose the loop button |
+| Put messages in a loop or a choice | <kbd>Shift</kbd>-click them and choose **Loop**, or **Either or** in the menu beside it |
 
 ## Other diagrams
 

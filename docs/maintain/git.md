@@ -31,11 +31,11 @@ GIT_TOKEN=github_pat_...
 
 ### Allow the first push
 
-A dot next to **Settings**, at the bottom of the sidebar, shows that Git needs you. Open **Settings** and look at **Git**: it shows the repository and every file that would be sent, also those that you deleted since. If all of that is right, click **Allow the first push**.
+A dot next to **Settings**, at the bottom of the sidebar, tells you that something waits there. Open **Settings** and look at **Git**: it shows the repository and every file that would be sent, also those that you deleted since. If all of that is right, click **Allow the first push**.
 
 ![The Git settings with the repository, the files of the first push and a button to allow it](../images/git-first-push.webp)
 
-After that, it goes by itself. An [agent](../agents/connect.md#permissions) with the scope `git` can also allow it for you.
+After that, it goes by itself. If you change `GIT_URL`, `GIT_BRANCH` or `GIT_PIN`, Folio asks again. An [agent](../agents/connect.md#permissions) with the scope `git` can also allow it for you.
 
 ## See how it goes
 
@@ -82,10 +82,10 @@ Don't run Git commands in the data folder of the server.
 
 | Setting | Meaning |
 | --- | --- |
-| `GIT_IDLE` | How long to wait after the last change. `2m` by default |
+| `GIT_IDLE` | How long to wait after the last change, such as `30s` or `1h`. `2m` by default |
 | `GIT_INTERVAL` | The longest time between two records, and how often to look for changes there. `15m` by default |
-| `GIT_TOKEN_FILE` | The path of a file with the token, [instead of the token](../install/server.md#keep-secrets-out-of-the-settings) |
-| `GIT_CA_FILE` | The path of a certificate, for a host with a private one |
+| `GIT_TOKEN_FILE` | The full path of a file with the token, [instead of the token](../install/server.md#keep-secrets-out-of-the-settings) |
+| `GIT_CA_FILE` | The full path of a certificate, for a host with a private one |
 | `GIT_PIN` | Accepts only this key of the host, as `sha256//…`. Leave it out for GitHub, which changes its keys |
 
 ## If it stops

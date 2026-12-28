@@ -28,7 +28,7 @@ tags: [trip]
 - [ ] {{Something to reserve}}
 ```
 
-Words in double braces are **blanks**. The first one is selected when you use the template: type over it, and press <kbd>Tab</kbd> for the next. A blank that you skip stays there for later.
+Words in double braces are **blanks**. The first one is selected when you use the template: type over it, and press <kbd>Tab</kbd> for the next. A blank that you skip stays there for later. In a property, a blank leaves the value empty.
 
 | Write | You get |
 | --- | --- |

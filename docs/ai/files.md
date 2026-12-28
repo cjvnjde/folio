@@ -9,7 +9,7 @@ Open a file of a note as large as the page, with the chat beside it. The assista
 
 ## Open a file
 
-Rest the mouse on the file in the note, or tap it, and choose **Expand PDF**. For other files, the button is **Expand canvas**, **Expand file** or **Expand page**. You can also double-click a PDF or a canvas, or follow a link to a file.
+Rest the mouse on the file in the note, or tap it, and choose **Expand PDF**. For other files, the button is **Expand table**, **Expand canvas**, **Expand file** or **Expand page**. You can also double-click a PDF or a canvas, or follow a link to a file.
 
 | File | What you can do in it |
 | --- | --- |

@@ -11,7 +11,7 @@ You don't have to write them yourself. Ask the [assistant](../ai/chat.md): “Ad
 
 ## In the note
 
-Copy this into a note, in **Source**. Then switch to Live Preview and move the slider.
+`/html` adds a small piece to start from. Or copy this into a note, in **Source**, then switch to Live Preview and move the slider.
 
 ````markdown
 ```html-embed
@@ -96,11 +96,11 @@ Pieces in the same note can send each other values. Here a filter controls a lis
 
 | Function | What it does |
 | --- | --- |
-| `folio.watchTable(callback)` | Calls you with the table as `{ headers, rows }`, now and after each change. All cells are text. You get `null` if there is no such table |
+| `folio.watchTable(callback)` | Calls you with the table as `{ headers, rows }`, now and after each change. All cells are text. You get `null` if there is no such table, or if it is too large |
 | `folio.watchTable(name, callback)` | The same for a table with a name |
 | `folio.publish(name, value)` | Sends a value to the other pieces in this note |
 | `folio.subscribe(name, callback)` | Calls you with the last value, and with each new one |
 
 `watchTable` and `subscribe` return a function that stops them. Names start with a letter and have letters, digits, `-` and `_`, up to 64 characters. Values are gone when you close the note, and never change the file.
 
-A table can have up to 16,000 cells, and a value up to 16,384 characters. The functions are not there in the chat, or in an HTML file that you open on its own.
+A table can have up to 16,000 cells and 64,000 characters, and a value up to 16,384 characters. The functions are not there in the chat, or in an HTML file that you open on its own.

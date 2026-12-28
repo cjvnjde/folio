@@ -33,7 +33,7 @@ Nobody answers questions during a run, so the prompt has to say everything. Say 
 `{{date}}` and `{{time}}` work in the text. Other [blanks](saved-prompts.md#write-one) don't.
 
 > [!TIP]
-> Try it with **Run now**. If you don't like the result, [undo it](#undo-a-run), change the prompt and run it again.
+> Turn it on and try it with **Run now**. If you don't like the result, [undo it](#undo-a-run), change the prompt and run it again.
 
 ## See how it goes
 
@@ -55,7 +55,7 @@ To delete a task, move its note to the trash. If you restore it, turn it on agai
 
 A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or change your saved prompts and [project notes](projects.md). Folio itself makes sure of that.
 
-- **If a run fails,** your notes stay as they were. It saves its changes only at the end.
+- **If a run fails,** your notes stay as they were, because it saves its changes only at the end. If something goes wrong just then, some can be there already, and the task says so.
 - **If you write at the same time,** Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).
 - **If you rename the note or folder,** also by giving the note an emoji as its icon, change it in the task too. Otherwise the next run makes a new one with the old name.
 
@@ -112,7 +112,7 @@ These are the forms of a schedule:
 - `every day at 8:00`, `every weekday at 8:00 and 17:30`
 - `every Monday and Thursday at 9:00`
 - `every month on the 1st at 7:30`, `every month on the last day at 18:00`
-- `every hour`, `every 2 hours`, `every 30 minutes`
+- `every hour`, `every 2 hours`, `every 30 minutes`. The steps are 15, 20 or 30 minutes, or 1, 2, 3, 4, 6, 8 or 12 hours
 
 A schedule for one date only doesn't work, and neither do lines of cron.
 

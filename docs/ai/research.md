@@ -43,6 +43,8 @@ Folio looks for these words in the source itself, so you don't have to trust the
 | “These words are not there” | The model quoted wrongly, or the page has changed. The label has a dashed red line |
 | “Folio could not read the page” | The site refuses, wants you to sign in, or the page is a scan |
 
+Folio checks this only in chats and in notes. The labels in a [comment](comments.md) show the words too, but nobody has looked for them.
+
 > [!IMPORTANT]
 > Folio checks that the words are there. Whether they support the claim is still for you to judge.
 

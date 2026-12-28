@@ -13,7 +13,7 @@ Any service with an **OpenAI-compatible** API works, if its model can use tools 
 | --- | --- |
 | [OpenRouter](https://openrouter.ai), many models with one key | `https://openrouter.ai/api/v1` |
 | [OpenAI](https://platform.openai.com) | `https://api.openai.com/v1` |
-| Your own server, such as Ollama, vLLM or LiteLLM | Its address with HTTPS, usually ending in `/v1` |
+| Your own server, such as Ollama, vLLM or LiteLLM | Its address, usually ending in `/v1` |
 
 ## 2. Add it to Folio
 
@@ -31,7 +31,7 @@ docker compose up -d
 The address ends before `/chat/completions`. The key stays on your server, and browsers never see it. To keep it out of the settings, [put it into a file](../install/server.md#keep-secrets-out-of-the-settings) and set `AI_API_KEY_FILE`.
 
 > [!NOTE]
-> Plain `http://` is allowed only for the same machine, such as `http://127.0.0.1:11434/v1`. Inside a Docker container, that address is the container itself. A model on the host therefore needs an address with HTTPS, or Folio [without Docker](../install/without-docker.md).
+> An address with plain `http://` works too, but then your key and your notes travel without encryption. Use it only on the same machine or in a network that you trust. Inside a Docker container, `127.0.0.1` is the container itself, not the machine that it runs on.
 
 ## 3. Choose models
 
@@ -106,7 +106,7 @@ Folio takes the first price that it finds:
 
 A price from a list shows as “about”. When Folio doesn't know the price of something, the sum says “at least”. With a subscription, it is what the same work would cost with a key.
 
-Your server downloads the public list once a day and sends nothing about you or your models. `AI_PRICE_LIST=off` turns that off.
+Your server downloads the public list at most once a day and sends nothing about you or your models. `AI_PRICE_LIST=off` turns that off.
 
 ## Limit how long the assistant works
 
@@ -124,7 +124,7 @@ They count for each run of a [scheduled task](scheduled-tasks.md) too. A number 
 
 ## Turn it off
 
-- **On one device:** **Settings → AI → Enable AI features**. This hides comments too.
+- **On one device:** **Settings → AI → Enable AI features**. This hides comments too. [Scheduled tasks](scheduled-tasks.md#see-how-it-goes) still run on the server until you turn them off.
 - **Everywhere:** remove `AI_BASE_URL` and start Folio again.
 
 ## If it doesn't work

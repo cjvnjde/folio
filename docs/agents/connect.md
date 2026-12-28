@@ -3,7 +3,7 @@ title: Connect an agent
 description: Let Claude Code and other AI agents read and edit your Folio notes over MCP, with a token or OAuth, and limit what they may do.
 ---
 
-Folio has a server for the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). An agent such as Claude Code can search your notes, write new ones, answer comments and draw on canvases. It has the same tools as the [assistant in the app](../ai/chat.md).
+Folio has a server for the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). An agent such as Claude Code can search your notes, write new ones, answer comments and draw on canvases. It has most tools of the [assistant in the app](../ai/chat.md), but can't make pictures, use other MCP servers, or see your chats and what Folio remembers about you.
 
 You don't need an AI provider in Folio for this. The agent brings its own model.
 
@@ -72,8 +72,8 @@ Each agent gets a **grant**: a list of what it may do.
 | --- | --- |
 | `read` | Read and search notes and files, with their versions |
 | `write` | Create, change, move and delete notes and files. Deleted ones go to the trash |
-| `comment` | Write, resolve and delete comments |
-| `web` | Open web pages through your server, and search if [that is set up](../ai/set-up.md#add-web-search) |
+| `comment` | Write, resolve and delete comments. A deleted comment is gone for good |
+| `web` | Open web pages and search for papers through your server, and search the web if you [set up Brave or SearXNG](../ai/set-up.md#add-web-search) |
 | `purge` | Empty the trash for good |
 | `git` | Start a [Git sync](../maintain/git.md) |
 
@@ -134,11 +134,11 @@ For Folio in Docker, let the container run it. `docker compose ps` shows the nam
 }
 ```
 
-The agent has to run as the user that Folio runs as, or be allowed to use Docker. The socket is at `state/mcp.sock` in the data folder. Set `MCP_SOCKET` on both sides for another place.
+The agent has to run as the user that Folio runs as, or be allowed to use Docker. The socket is at `state/mcp.sock` in the data folder. Set `MCP_SOCKET` on both sides for another place. With Docker, add it to `compose.yaml` first.
 
 ### Let it import files
 
-Set `MCP_UPLOAD_DIR` for `mcp-stdio` to a folder. The agent can then put files from there into your vault, without sending them through the model. Use a folder only for this, never your home folder.
+Set `MCP_UPLOAD_DIR` for `mcp-stdio` to a folder. The agent can then put files from there into your vault, without sending them through the model. Use a folder only for this, never your home folder. With Docker, it is a folder inside the container, and `docker exec` needs one more `-e` for the setting.
 
 ## Connect with OAuth
 
@@ -155,7 +155,7 @@ MCP_CLIENT_SECRET=...
 
 Your provider has to:
 
-- Have a discovery document with an HTTPS **introspection endpoint** (RFC 7662) that accepts the client ID and secret as Basic authentication.
+- Have a discovery document with an HTTPS **introspection endpoint** (RFC 7662) that accepts the client ID and secret as Basic authentication. Its answer needs `active`, `iss`, `sub`, `aud`, `exp`, `scope` and the `token_type` `Bearer`.
 - Issue access tokens for the audience `https://notes.example.org/mcp`, with your address.
 - Offer the scopes from the [table above](#permissions). An agent gets what both its token and its grant allow.
 

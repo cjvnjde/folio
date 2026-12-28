@@ -10,7 +10,8 @@ A canvas is a drawing without edges. Put boxes, arrows, text, pen strokes and pi
 - **Draw:** choose a tool at the top. The tooltips show their keys.
 - **Move around:** hold <kbd>Space</kbd> and drag, or use the hand.
 - **Zoom:** pinch, or hold <kbd>Ctrl/⌘</kbd> and turn the wheel.
-- **Close:** press <kbd>Escape</kbd>. Changes save by themselves.
+- **Add a picture:** copy it and paste it, or drop the file on the open canvas.
+- **Close:** choose **Back to the note**, or press <kbd>Escape</kbd>. If something is selected, press it twice. Changes save by themselves.
 
 ## In the note
 

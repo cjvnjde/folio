@@ -70,4 +70,4 @@ For other devices, put [a proxy with HTTPS](server.md#with-nginx-on-the-server) 
 | `workspace healthcheck` | Ends without an error if the server is up |
 | `workspace mcp-stdio` | Connects [an agent on the same machine](../agents/connect.md#connect-on-the-same-machine) |
 
-Give `reset-password`, `healthcheck` and `mcp-stdio` the same `DATA_DIR` and `LISTEN_ADDR` as the server.
+Give `reset-password`, `healthcheck` and `mcp-stdio` the same `DATA_DIR` and `LISTEN_ADDR` as the server, and `mcp-stdio` also the same `MCP_SOCKET`, if you set one.

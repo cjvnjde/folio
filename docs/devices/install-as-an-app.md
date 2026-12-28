@@ -38,4 +38,4 @@ Leave **Keep me signed in** checked, and wait for **Synced** once. Then all your
 
 ## Updates
 
-The app updates itself when your server has a new version. **Settings → About** shows if one is waiting.
+The app gets a new version from your server by itself, and uses it after a reload. When one is ready, choose **Reload Folio** in **Settings → About**.

@@ -10,7 +10,7 @@ A full backup is a copy of the **whole data volume**: your notes, files, comment
 | Notes, files and comments | ✓ | ✓ |
 | Files that look like [keys, databases or logs](git.md#what-is-left-out) | ✓ | – |
 | Versions between two syncs | ✓ | – |
-| Chats, sign-ins and AI models | ✓ | – |
+| Chats, instructions, memory, your dictionaries, sign-ins, AI models and the sizes of pictures | ✓ | – |
 | Runs by itself | – | ✓ |
 | Restores all of Folio | ✓ | – |
 

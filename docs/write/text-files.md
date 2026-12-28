@@ -14,7 +14,7 @@ Rest the mouse on it, or tap it, to see its buttons:
 | Button | What it does |
 | --- | --- |
 | **Show as link** | Shows [a link](#preview-or-link) instead |
-| **Expand file** | Opens the file over the note, with room for all of it, and [the chat for questions and changes](../ai/files.md) |
+| **Expand table** or **Expand file** | Opens the file over the note, with room for all of it, and [the chat for questions and changes](../ai/files.md) |
 | **Download** | Saves a copy |
 
 ## Preview or link
@@ -50,7 +50,7 @@ Folio changes only what you edit. The separator, the quotes and all other rows s
 
 Plain text, JSON, YAML, TOML, XML, CSS, SQL, scripts and the files of most programming languages show with colors. In a note you can read and copy them. To change one, choose **Expand file** and type. It is saved by itself.
 
-A note shows the first 1,000 lines of a long file.
+A note shows the first 1,000 lines of a long file, or fewer if they are very long.
 
 To write a few lines of code in the note itself, use a [code block](formatting.md#code) instead.
 
@@ -62,6 +62,6 @@ You can change the same file on two devices, also offline. Folio puts both chang
 
 Ask the [assistant](../ai/chat.md) “Add a column with the walking time to trails.csv”, or “Set the port in config.yaml to 8080”. [With the file open](../ai/files.md), you can point to a cell or a line and say “Change this to 57”. [Connected agents](../agents/tools.md#change-notes-and-files) can do the same.
 
-## What shows as a link
+## What has no preview
 
-A file over 4 MiB has no preview. Neither has a file with another kind of text than UTF-8, which some older programs write. You can still download both.
+A file over 4 MiB shows only its name and size. A file with another kind of text than UTF-8, which some older programs write, shows a message instead. You can still download both.

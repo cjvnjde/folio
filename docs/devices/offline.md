@@ -16,7 +16,7 @@ Folio works without a connection, in the browser and as an app. Your changes go 
 | Works | Needs a connection |
 | --- | --- |
 | Read, write, create, move and delete notes | Version history |
-| Search, links, tags and views | AI chat and answers to comments |
+| Search in notes, links, tags and views | All chats, also earlier ones, and answers to comments |
 | Pictures and files, also new ones | Pictures and videos from the web |
 | Recording [voice notes](../write/voice-notes.md) | Turning them into text. It follows by itself later |
 | Diagrams, canvases, equations, [CSV, text and code files](../write/text-files.md) | Clearing the trash, ZIP downloads |
@@ -52,6 +52,7 @@ The copy on a device is **not encrypted**. On your own devices, use a screen loc
 
 - **Sign in to sync:** sign in with the same browser. Your waiting changes are still there.
 - **Sync failed** or **Storage full:** choose **Export pending work** first. It downloads everything that was not sent. Then free some space or check the server, and click the cloud to try again. If there is no such button, all your changes are safe, and only the copy for offline use is not complete.
+- **Not saved:** the browser could not store your last change. Keep the tab open, and choose **Export pending work**.
 - **Needs recovery:** the server refused a change, for example because the note was deleted for good on another device. Choose **Save as new note** to keep your text.
 
 More help is in [Troubleshooting](../maintain/troubleshooting.md).

@@ -14,7 +14,7 @@ This writes an ordinary Markdown link, such as `[Trail notes](Trail%20notes.md)`
 To make a link of words that are already there, select them and press **Link** in the toolbar. Type a part of a name there, or paste a web address, and press <kbd>Enter</kbd>. A web address that you paste over selected words does the same, and over the words of a link it changes where the link leads.
 
 - **Preview:** rest the mouse on a link to see what is in the note.
-- **Follow:** <kbd>Ctrl/⌘</kbd>-click it, or put the caret in it and press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>.
+- **Follow:** <kbd>Ctrl/⌘</kbd>-click it, or put the caret in it and press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>. On a phone, tap it and choose **Open**.
 - **Create:** follow a link to a note that doesn't exist yet, and Folio offers to create it. Such a link is gray.
 
 ![A small preview of a note over its link](../images/link-preview.webp)
@@ -69,4 +69,4 @@ A tag can have letters, numbers, emoji, `_` and `-`, but not only digits. Capita
 
 ## Copy a link for later
 
-**Copy link** in the menu of a file gives you an address such as `/n/launch-plan-k3f9x2`. It keeps working after you rename or move the note. It is for you only: whoever opens it has to sign in.
+Right-click a note in the list and choose **Copy link** for an address such as `/n/launch-plan-k3f9x2`. It keeps working after you rename or move the note. It is for you only: whoever opens it has to sign in.

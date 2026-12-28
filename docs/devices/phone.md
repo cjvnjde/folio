@@ -27,12 +27,12 @@ Press and hold a picture, a diagram or an equation for its menu.
 
 Comments, chat, contents and versions come up from the bottom:
 
-- To fill the screen, pull the line at the top up, or swipe on when you are at the end already.
-- To make the panel smaller, pull the line at the top down. Do it once more to close it.
+- To fill the screen, pull the top of the panel up, or swipe on when you are at the end already.
+- To make the panel smaller, pull its top down. Do it once more to close it.
 
 In between, a swipe only scrolls.
 
-A narrow window on a computer has the same panels. Drag the line at the top with the mouse.
+A narrow window on a computer has the same panels. Drag the top of the panel with the mouse, beside its buttons.
 
 While you write to the chat, only its field is above the keyboard, so you still see the note. The conversation comes up when you send, or with **Open chat**.
 
@@ -41,6 +41,6 @@ While you write to the chat, only its field is above the keyboard, so you still 
 ## Tips
 
 - On Android, the back button closes a menu or panel before it leaves the note.
-- [Dictate](../write/voice-notes.md#on-a-phone) into a note with `/voice`, or into the chat with the microphone next to **Send**. Keep the phone unlocked until you stop.
+- [Dictate](../write/voice-notes.md#on-a-phone) into a note with `/voice`, or into the chat with the microphone next to the send button. Keep the phone unlocked until you stop.
 - Photos from your phone work with `/image`. Choose several at once for a [gallery](../write/pictures.md#galleries).
 - [Install Folio as an app](install-as-an-app.md) for more room and to work offline.

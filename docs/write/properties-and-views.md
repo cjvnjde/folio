@@ -5,7 +5,7 @@ description: Add properties such as a status or a date to your notes in Folio, a
 
 ## Properties
 
-Properties are facts about a note: a status, a date, a budget. Hover over the title and choose **Add properties**.
+Properties are facts about a note: a status, a date, a budget. Hover over the title and choose **Add properties**. If a note has some, click **Properties** below the title to open them.
 
 ![The properties of a note about a hike: status, date, budget and tags](../images/properties.webp)
 
@@ -54,7 +54,7 @@ The change goes into the other note at once, also offline, and is in its [versio
 A board has a column for each value of a property, which is `status` until you choose another one in **Group**. Notes without the property are in a column of their own at the end.
 
 - **Move a card:** drag it to another column, and the property in its note changes. On a phone, hold the card first. Or press its `···` button and choose where it moves.
-- **Add a note:** **New note** below a column creates one with that value, in the folder of the view. It also gets what the filters ask for, so that it stays in the view.
+- **Add a note:** **New note** below a column creates one with that value, in the folder of the view, or beside this note if the view shows all folders. It also gets what the filters ask for, so that it stays in the view.
 - **Change the columns:** in **Group**, drag them into order, hide some, or add one that has no notes yet.
 - **Resize:** a long board scrolls. The mark at its corner makes it higher or lower as well as wider, and the line at the bottom changes only its height.
 
@@ -70,7 +70,7 @@ Cards show the first picture of each note, its name and the chosen properties. A
 
 ![A calendar with the trips of July](../images/calendar.webp)
 
-A calendar shows a month with each note on the day of a property. That is `date` until you choose another one in **Date**. **Edited** shows what you worked on each day. The arrows go to the months before and after, and **Today** comes back. To go further, click the name of the month and choose another one. A click on the year there shows other years. A dot marks the months and years that have notes.
+A calendar shows a month with each note on the day of a property. That is `date`, or another property with dates if no note has that one, until you choose one in **Date**. **Edited** shows what you worked on each day. The arrows go to the months before and after, and **Today** comes back. To go further, click the name of the month and choose another one. A click on the year there shows other years. A dot marks the months and years that have notes.
 
 Drag a note to another day to change the date in the note. Click a day for the list of its notes. There you can also change a date without dragging, and create a note for that day.
 
@@ -112,7 +112,7 @@ sort: when
 | `filters` | A value for each property |
 | `sort` | A column. A minus before it turns the order around |
 | `limit` | 1 to 500 rows. 100 if you leave it out |
-| `date` | The property with the day of a note in a calendar. `date` if you leave it out |
+| `date` | The property with the day of a note in a calendar. If you leave it out, `date`, or another one with dates if no note has that |
 | `group` | A property. The rows are in groups by its values, and a board has a column for each. A board without it uses `status`, or `done` for tasks |
 | `order` | The groups that come first, such as `[planned, booked]`. `""` stands for the notes without a value. A column in this list also shows when it is empty |
 | `hidden` | The groups that don't show |

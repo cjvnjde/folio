@@ -19,17 +19,20 @@ Edits that are less than ten minutes apart are in one group. Open **earlier save
 
 ## Pictures, tables and other files
 
-Files have versions too. Open the file and choose **Version history** in the same menu. Each version shows what was in the file at that time: a picture, a [canvas](../write/canvases.md), a [table or code](../write/text-files.md), a PDF, a sound or a video. **Download** saves that version, and **Restore** goes back to it.
+Files have versions too:
 
-If the file is text, you can also **Compare** a version with the current one.
+| File | How to go back |
+| --- | --- |
+| A picture, a sound or a video | [Show it as a link](../write/text-files.md#preview-or-link), put the caret in the link and press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>. The file then has a page of its own, with **Version history** in the menu next to its name. **Download** saves a version, and **Restore** goes back to it |
+| A [canvas](../write/canvases.md), a [table, text or code](../write/text-files.md), or a PDF | Ask the [assistant](../ai/chat.md): “Which versions does trails.csv have?”, then “Go back to the one from yesterday” |
 
 ## When two devices changed the same words
 
-Folio combines changes from several devices by itself. If both changed the same words, the later change wins. **Review automatic merge** in the history shows the other one, so that you can bring it back.
+Folio combines changes from several devices by itself. If both changed the same words, the later change wins. A notice above the note then has **Review automatic merge**, which opens the history. Choose the merged version and check **Review automatic merge · alternative** to see the other text. **Restore** brings it back.
 
 ## How long are versions kept?
 
-As long as the note is there. They are deleted together with it, 30 days after you move it to the trash.
+As long as the note is there. They are deleted together with it, 30 days after you move it to the trash, or when you choose **Clear trash**.
 
 > [!NOTE]
 > The history is on the server, so you need a connection to see it. It is part of a [full backup](../maintain/back-up.md), but not of a copy in Git.

@@ -14,7 +14,7 @@ These are the tools that a [connected agent](connect.md) has. You don't have to 
 
 ### Changes
 
-Each tool that changes something also needs:
+Each tool that changes notes, files or comments also needs:
 
 - `expectedRevision`: the revision of the entry that the agent last saw, or `0` for a new one. If the entry changed since, the answer is `stale_revision`. Read it again and use a new key.
 - `idempotencyKey`: any unique text. If an answer gets lost, the same call with the same key is safe.
@@ -49,7 +49,7 @@ With the scope `web`:
 | Tool | Fields | Returns |
 | --- | --- | --- |
 | `open_url` | `url`, `offset?`, `page?`, `find?`, `show?` | A public page as Markdown, with its title, date, main `picture`, links and pictures. A long page comes in parts: pass `nextOffset` as `offset` to read on. A picture is shown to the agent, and a [PDF](#pdfs) comes as text |
-| `search_papers` | `query?`, `citing?`, `citedBy?`, `sinceYear?`, `page?` | Up to ten scientific papers a page, with abstract, number of citations and up to four `free` copies. `citing` finds the papers that cite one, `citedBy` those that it cites. Name it by its URL, DOI or arXiv number |
+| `search_papers` | `query?`, `citing?`, `citedBy?`, `sinceYear?`, `page?` | Up to ten scientific papers a page, with abstract, number of citations and up to four `free` copies. `citing` finds the papers that cite one, `citedBy` those that it cites. Name it by its URL, DOI or arXiv number. Not there with `AI_SEARCH_URL=off` |
 | `web_search` | `query`, `since?`, `page?` | Up to ten results a page. `since` is `day`, `week`, `month` or `year`. Only with [Brave or SearXNG](../ai/set-up.md#add-web-search) |
 
 ### PDFs
@@ -69,7 +69,7 @@ These need `write`. Missing folders are created.
 | `move_entry` | `id, path` | Moves or renames, and corrects links |
 | `set_icon` | `id`, and `emoji`, `image` with `cutOut?`, or `remove` | Changes [the icon of a note](../write/first-note.md#give-the-note-an-icon). An emoji becomes the start of the file name. `image` is the `id` or path of a picture in the workspace, and `cutOut` makes its plain background transparent. Needs `read` too |
 | `duplicate_file` | `sourceId, path, sourceRevision?` | Copies a note or file. Needs `read` too |
-| `upload_asset` | `path, dataBase64, id?, totalBytes?, sha256?, offset?` | Adds a file, or replaces the one with this `id` |
+| `upload_asset` | `path, dataBase64, id?, totalBytes?, sha256?, offset?` | Adds a file, or replaces the one with this `id`, which keeps its path. A `.md` file becomes a note |
 | `import_asset` | `source, path` | Adds a file from [the import folder](connect.md#let-it-import-files). Only on the same machine |
 | `attach_file` | `id, fileId, after?, top?, embed?` | Links a file in a note |
 | `edit_canvas` | `id`, or `name` and `note`; `add?, change?, remove?` | Draws. See [Canvases](#canvases). Needs `read` too |
@@ -96,7 +96,7 @@ These need a grant without a folder.
 | --- | --- | --- |
 | `clear_trash` | `read` and `purge` | Deletes the trash for good. Needs `confirm: true` and the `cursor` of `list_trash` as `expectedCursor` |
 | `git_status` | `git` | Says how the Git copy is doing, and what it leaves out |
-| `git_sync` | `git` | Syncs now. The first push needs `confirm: true` |
+| `git_sync` | `git` | Syncs now. The first push needs `confirm: true`, after a call without it has shown what would go. So does the first one to another address or branch |
 
 ## Canvases
 

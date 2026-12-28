@@ -37,7 +37,7 @@ Select words and choose **Chat**, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd>. A l
 | Words | Select them, then choose **Chat** |
 | Cells of a table | Select them, then choose **Chat** |
 | A picture | Rest the mouse on it, or tap it, and choose **Add to chat** |
-| A detail of a picture | Choose **Frame a part for the chat** in the same place, and drag a frame around it |
+| A detail of a PNG, JPEG or WebP picture | Choose **Frame a part for the chat** in the same place, and drag a frame around it |
 | Something in a PDF, a CSV table, a canvas or a text file | [Open the file](files.md#point-to-something-in-it) first |
 
 The same numbers are on the page while the chat is there, round for a quote and square for an image. Point at a label or a preview, and its place on the page lights up. Click it to go there. Rest the mouse on a preview to see all of it, and scroll in it if it is long. A label shows the same when its place is not on the screen. The assistant uses these labels in its answers as well.
@@ -48,7 +48,7 @@ The same numbers are on the page while the chat is there, round for a quote and 
 
 ## Point to a note or a file
 
-Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). The **+** left of the field has the same: **From vault** attaches a note or a file, and **From device** adds one to your vault. You can also drop a file into the chat. Then you can say “Put this picture below the introduction.”
+Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). The **+** left of the field has files too: **From vault** attaches a note or a file, and **From device** adds one to your vault. You can also drop a file into the chat. Then you can say “Put this picture below the introduction.”
 
 To talk about a PDF, a table or a canvas, [open it over the note](files.md).
 
@@ -84,13 +84,13 @@ You don't have to wait for an answer. What you send meanwhile waits above the fi
 
 | Icon | What it does |
 | --- | --- |
-| **Send now** | Gives the message to the assistant right away. It reads it at its next step |
+| **Send now** | Gives the message to the assistant right away. It reads it at its next step. Some messages have to wait, for example one that points to a passage. Rest the mouse on the icon to see why |
 | **Edit** | Takes the message back into the field |
 | **Remove** | Drops the message |
 
-**Stop** ends the work and brings your last message back into the field. The assistant remembers what it found until then, so you can change your message and send it again. Its changes are not made. Waiting messages stay until you send something. They also stay when the answer failed, or when a passage that they quote is no longer in the note.
+**Stop** shows while the field is empty. It ends the work and brings your last message back into the field. The assistant remembers what it found until then, so you can change your message and send it again. Its changes are not made. Waiting messages stay until you send something. They also stay when the answer failed, or when a passage that they quote is no longer in the note.
 
-The assistant works in one chat of a note at a time. A message in another chat of the same note waits until the first answer is done.
+The assistant does one thing at a time in a note. A message in another chat of the same note waits until the first answer is done, and so does one that you send while it answers a comment.
 
 ## Close Folio while it works
 
@@ -125,7 +125,7 @@ Nothing gets lost. The arrows beside “2 of 2” switch between the versions, e
 
 ## Models and commands
 
-The model and its thinking level stand above the field. Click one to change it for your next messages in this chat. The list has the models that you [turned on](set-up.md#3-choose-models).
+The model and its thinking level stand above the field. Click one to change it for your next messages. Beside a note, the choice counts for all chats of this note. [Comments](comments.md) always use the default model. The list has the models that you [turned on](set-up.md#3-choose-models).
 
 Type `/` for commands and your [saved prompts](saved-prompts.md):
 

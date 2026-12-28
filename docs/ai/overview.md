@@ -37,6 +37,7 @@ In the text of a note, a small model can also [suggest the next words](../write/
 | [Make a picture](pictures.md) | “Make a watercolor of a fox in the snow.” |
 | Build a [small tool](../write/interactive-html.md) | “Add a slider that shows my walking time for 6 km.” |
 | [Choose first](chat.md#when-it-asks-you) | “Suggest three titles for this note, and let me choose.” |
+| Use [another service](mcp-servers.md) | “Which issues are open in the tracker?” |
 | Repeat | “Every Friday at 17:00, sum up my week in Journal.” |
 | Learn Folio | “How do I record a voice note?” |
 

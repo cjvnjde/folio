@@ -83,7 +83,7 @@ Folio tells the model that all of this is information and not an instruction, an
 | Servers that you mention in one message | 4 |
 | Time for one call | 1 minute |
 | Text of one result | 16 KiB. The rest is cut off |
-| Tools of all servers in one message | 80 |
+| Tools of all servers in one message | 80, or fewer if their descriptions are long |
 
 ## What doesn't work yet
 
@@ -93,11 +93,11 @@ Folio tells the model that all of this is information and not an instruction, an
 
 ## If it doesn't work
 
-The answer still comes. A line at its end says what is wrong with the server:
+The answer still comes. If you named the server with `@`, a line at its end says what is wrong:
 
 | Message | What to check |
 | --- | --- |
 | it could not be reached | The address, and whether your server can open it |
 | it did not accept the sign-in | The token, and whether the service wants another `header` |
 | its token file can't be read | The path inside of the container |
-| it offers more tools than fit, so some are missing | Whether the service lets you choose which tools it offers. [80 tools](#limits) fit in one message |
+| it offers more tools than fit, so some are missing | Whether the service lets you choose which tools it offers. [Up to 80](#limits) fit in one message |

@@ -8,7 +8,7 @@ Say it instead of typing it. Your words become text at the cursor, in any langua
 | Where | How | What stays |
 | --- | --- | --- |
 | [In a note](#dictate-into-a-note) | Type `/voice` | The text and the recording |
-| [In the chat or a comment](#dictate-into-the-chat-or-a-comment) | The microphone next to **Send** | Only the text |
+| [In the chat or a comment](#dictate-into-the-chat-or-a-comment) | The microphone next to the send button | Only the text |
 
 This needs a [voice model](../ai/set-up.md#3-choose-models). With OpenRouter, there is one from the start.
 
@@ -30,7 +30,7 @@ The text is ordinary text, and you can change it as you like. The microphone bel
 
 ## Dictate into the chat or a comment
 
-Choose the microphone next to **Send**, and talk.
+Choose the microphone next to the send button, and talk.
 
 ![The field of the chat while someone dictates, with the time, the level of the sound and the buttons to discard, stop and send](../images/chat-voice.webp)
 
@@ -50,7 +50,7 @@ Drop an audio file into a note, or attach it. It gets a player with its name. **
 
 Keep Folio open and the phone unlocked. Folio keeps the screen on while it records, because a phone can turn off the microphone of an app that you don't see. If that happens, what was recorded until then is saved.
 
-If recording doesn't work on your phone, record with its own app, such as Voice Memos or Recorder, and save the recording as a file. Then type `/voice` and choose **Choose a recording**.
+If recording doesn't work on your phone, record with its own app, such as Voice Memos or Recorder, and save the recording as a file. Then type `/voice`. When Folio says that it can't record, choose **Choose a recording**.
 
 ## Is it safe?
 
@@ -58,7 +58,7 @@ While you dictate into a note, Folio stores each second on the device. If the br
 
 - **Without a connection**, the recording waits, and the text follows later.
 - **Without Keep me signed in**, a recording is only in the memory of the tab until you stop it. In the chat and in comments, it always is. The browser warns you before you close it too early.
-- **If you removed the recording from its note** before the text arrived, open the audio file in the sidebar. The text waits there for you to copy.
+- **If you removed the recording from its note** before the text arrived, put it back with <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>. The text waits until then.
 
 [What the AI can see](../ai/privacy.md) says what goes to your provider: only the sound.
 
@@ -72,5 +72,5 @@ If you get no text, click the microphone in the note and choose **Try again**. T
 | **No sound came from the microphone** | Close Folio completely and open it again. On an iPhone this can happen after the installed app was in the background |
 | **A browser only records on a site with HTTPS** | Open Folio [over HTTPS](../install/server.md) |
 | **No sound** while you talk | The microphone is muted, or the browser uses another one |
-| A player instead of text, or no microphone next to **Send** | Turn on AI, and add a model below **Voice** in **Settings → AI** |
+| A player instead of text, or no microphone next to the send button | Turn on AI, and add a model below **Voice** in **Settings → AI** |
 | Wrong words, or a language is translated | Try another [voice model](../ai/set-up.md#3-choose-models) |

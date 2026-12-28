@@ -1,9 +1,9 @@
 ---
 title: Keyboard shortcuts
-description: All keyboard shortcuts of Folio for writing, searching, tables, diagrams, the file tree and the chats, how to change them, and how to turn on Vim keys.
+description: All keyboard shortcuts of Folio for writing, searching, diagrams, the file tree and the chats, how to change them, and how to turn on Vim keys.
 ---
 
-**Mod** is <kbd>⌘</kbd> on a Mac and <kbd>Ctrl</kbd> on other computers. The tables show the keys that Folio starts with.
+**Mod** is <kbd>⌘</kbd> on a Mac and <kbd>Ctrl</kbd> on other computers. The tables show the keys that Folio starts with. Those for [tables](../write/tables.md), for [drawing on a picture](../write/pictures.md#crop-and-draw-on-a-picture) and for a [canvas](../write/canvases.md) are on their own pages.
 
 ## Change the keys
 
@@ -78,6 +78,7 @@ These work in a [PDF, a table, a text file or a canvas](../ai/files.md) that is 
 | --- | --- |
 | Mod+F | Find in a PDF or a text file |
 | Mod+Z | Undo a change, or the last quote from a PDF |
+| Mod+Shift+Z | Redo a change |
 | Escape | Go back to the note |
 
 ## In a diagram
@@ -91,7 +92,7 @@ These work in a [PDF, a table, a text file or a canvas](../ai/files.md) that is 
 | Mod+Enter | Add the next box or message |
 | Delete | Delete it |
 | Mod+Z, Mod+Shift+Z | Undo, redo |
-| Escape | Close the diagram |
+| Escape | Select nothing, then close the diagram |
 
 ## In the file tree
 
@@ -122,4 +123,4 @@ F2, Delete and Backspace also work in the menu behind the title of a note's chat
 
 ## Vim keys
 
-Set [`VIM_MODE=true`](../reference/settings.md#look-and-editing) on the server and restart it. Notes then open in Normal mode. `:w` saves and syncs. Titles and the chat work as usual.
+Set [`VIM_MODE=true`](../reference/settings.md#look-and-editing) on the server and restart it. Notes, text files and code files then open in Normal mode. `:w` saves and syncs. Titles and the chat work as usual.

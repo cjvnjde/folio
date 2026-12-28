@@ -48,4 +48,4 @@ The volume also has the database with your version history and chats. A [full ba
 
 ## Every setting in one file
 
-[.env.example](../../.env.example) lists all settings that you can put into `.env`. [All settings](../reference/settings.md) explains them.
+[.env.example](../../.env.example) lists the settings of Folio for `.env`. [All settings](../reference/settings.md) explains them.

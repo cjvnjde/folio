@@ -10,7 +10,7 @@ Open the menu next to the name of the note, at the top:
 | **Copy as Markdown** | The text, ready to paste |
 | **Download Markdown** | The text as a file |
 | **Export as PDF** | The note as it looks, for someone who has no Folio, or to print |
-| **Download ZIP** | The note with its pictures and files, and the notes that it links to |
+| **Download ZIP** | The note and the notes that it links to, with all their pictures and files. This needs a connection |
 
 For all notes at once, [copy the folder from the server](../install/docker.md#where-are-my-notes).
 
