@@ -182,7 +182,7 @@ Use the authenticated [Folio API](api.md), not the provider key. Send the sessio
 
 ### Block sizes
 
-For visual changes the provider calls `resize_block` with an excerpt that is in the block and its [new sizes](api.md), for example `{"expectedText":"| City | Month |","equalColumns":true,"heightScale":1.25}`. One request changes either sizes or the Markdown of the page. The browser checks the snapshot and selection, resolves the blocks and applies the sizes in one undo step. [They sync](sync.md#sizes-of-blocks), but don't change the Markdown.
+For visual changes the provider calls `resize_block` with an excerpt that is in the block and its [new sizes](api.md), for example `{"expectedText":"| City | Month |","equalColumns":true,"heightScale":1.25}`. An answer can change sizes and the text together, in any order, also for a block that it just wrote. The server keeps the place of each size up to date while the text changes, so in the last event it is a place in the text with all edits. When a later edit removes the block, the size goes too, and the model hears about it. The browser checks the snapshot and selection, resolves the blocks and applies the text and the sizes in one undo step. It finds a block again when the owner typed elsewhere meanwhile, unless there are two of the same. If a size doesn't fit, everything else is still done, and the owner is told. [Sizes sync](sync.md#sizes-of-blocks), but don't change the Markdown. When the server saves the changes, it saves the text without the sizes and says so.
 
 ### Image comments
 
@@ -193,7 +193,7 @@ Only here, the model has two more tools. [ai/image_comment.go](../internal/ai/im
 - `draw_on_image` puts up to 64 lines, arrows, rectangles, ellipses, pen or highlighter strokes and text labels over the picture. Points use a grid from 0 to 1000 on each axis of what the picture shows, so without the parts that are cropped away. Sizes are named, and so are the eight colors of the toolbar; any other color is a code such as `#1d7874`. `remove` lists the IDs of earlier marks to delete or replace. The answer has them as an edit with `draw`. The browser draws them and saves a copy like **Edit image** does, so you can change each one by hand. When no marks remain and the picture is neither cropped nor turned, it points the link back at the original. This needs the open note, and no image model.
 - `edit_image` repaints the picture. The server sends the instruction and the picture to the default image model, saves the result as a new attachment, and changes the link in the note like any other edit. After a restart it does not paint a second time. It counts toward the pictures that a run may make.
 
-Either way, the original stays in the vault, and the reply links both files. If the link is no longer there, Folio skips the change. Turn off AI on this device to save comments without sending images to a provider.
+Either can go together with a [new size](#block-sizes), but not with the other: the browser draws on the picture that the comment is about, and not on a copy that nobody has seen yet. Either way, the original stays in the vault, and the reply links both files. If the link is no longer there, Folio skips the change. Turn off AI on this device to save comments without sending images to a provider.
 
 ### Canvases
 

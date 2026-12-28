@@ -82,8 +82,8 @@ type editImageArgs struct {
 }
 
 func (r recorder) editImage(c *tools.Call, in editImageArgs) (tools.Fields, error) {
-	if len(r.sizes) > 0 || r.drawing != nil {
-		return nil, errMixed
+	if r.drawing != nil {
+		return nil, errRepainted
 	}
 	if err := r.mayPaint(in.Prompt); err != nil {
 		return nil, err

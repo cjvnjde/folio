@@ -28,7 +28,7 @@ import { copyImage, copyText } from '../ui/clipboard'
 import { keys } from '../ui/shortcuts'
 import { keyboardClosed, shareTouch, touchMenu } from '../ui/typing'
 import { applyLayout } from './render/applyLayout'
-import { buffer, selection } from './text/buffer'
+import { selection } from './text/buffer'
 import { takeKeys } from './render/openView'
 import { openEquation, openView } from './text/presentation'
 import { checkedWord } from './marks/spelling'
@@ -95,9 +95,7 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
   const { comments, onError } = props
   const isEquation = block.kind === 'math' || block.kind === 'inlineMath'
   function resize(layout: BlockLayout) {
-    const base = view().state.field(buffer).text
-    if (!applyLayout(view(), props, base, [{ ...block.block, layout }]))
-      onError('Select a single block to resize.')
+    if (!applyLayout(view(), props, [{ ...block.block, layout }])) onError('Select a single block to resize.')
   }
   return (
     <>

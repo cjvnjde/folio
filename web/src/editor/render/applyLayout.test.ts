@@ -33,8 +33,12 @@ async function open(source: string, quote = source) {
     view,
     sizes,
     block,
-    ask: (layout: BlockLayout) =>
-      applyLayout(view, props, text, [{ from, to: from + quote.length, quote, layout }]),
+    ask: (...layouts: BlockLayout[]) =>
+      applyLayout(
+        view,
+        props,
+        layouts.map((layout) => ({ from, to: from + quote.length, quote, layout })),
+      ),
     size: (kind: string) => {
       const { width, height, fullWidth } = sizes.get(at, kind, at + source.length) ?? {}
       return width === undefined ? undefined : { width, height, ...(fullWidth && { fullWidth }) }
@@ -120,6 +124,30 @@ describe('a size that the assistant asks for', () => {
     expect(size('embed')).toEqual({ width: 600, height: 0 })
     expect(ask({ height: 300 })).toBe(true)
     expect(size('embed')).toEqual({ width: 600, height: 300 })
+  })
+
+  it('is found again after the owner typed above, but not when there are two of them', async () => {
+    const { ask, size, view } = await open('![[a.png]]')
+    view.dispatch({ changes: { from: 0, insert: '😀 New line\n\n' } })
+    expect(ask({ width: 500 })).toBe(true)
+    undo(view)
+    undo(view)
+    expect(ask({ width: 500 })).toBe(true)
+    expect(size('embed')).toEqual({ width: 500, height: 0 })
+    view.dispatch({ changes: { from: 0, insert: '![[a.png]]\n\n' } })
+    expect(ask({ width: 300 })).toBe(false)
+  })
+
+  it('can come in two steps, and the later one counts for its side', async () => {
+    const { ask, size, view } = await open('![[Plan.excalidraw]]')
+    expect(ask({ width: 500 }, { height: 400 })).toBe(true)
+    expect(size('embed')).toEqual({ width: 500, height: 400 })
+    expect(ask({ width: 300, height: 350 }, { width: 600 })).toBe(true)
+    expect(size('embed')).toEqual({ width: 600, height: 350 })
+    undo(view)
+    expect(size('embed')).toEqual({ width: 500, height: 400 })
+    expect(ask({ width: 300 }, { reset: true })).toBe(true)
+    expect(size('embed')).toBeUndefined()
   })
 
   it('can be both sides of what has no shape of its own', async () => {

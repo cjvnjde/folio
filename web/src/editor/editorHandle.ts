@@ -4,7 +4,8 @@ import { EditorView } from '@codemirror/view'
 import { anchorOffset } from '../markdown/headings'
 import { dragLink } from '../vault/links'
 import { keepsBlanks } from '../vault/noteFolders'
-import { applyLayout } from './render/applyLayout'
+import { applyLayout, resized } from './render/applyLayout'
+import { resizeBlock } from './render/layout'
 import { fillTitle, focusBlank } from './insert/blanks'
 import { buffer, exact, selection } from './text/buffer'
 import { newFirstLine } from './firstLine'
@@ -20,7 +21,7 @@ import { fullKind, openFile } from './full/openFile'
 import { readingOffset, showPlace, watchReading } from './readingPosition'
 import { selectedCells } from './tables/tableSelection'
 import { markPassages } from './marks/threads'
-import type { BlockKind, EditorHandle, EditorProps } from './types'
+import type { BlockKind, EditorHandle, EditorProps, LayoutEdit } from './types'
 import { addEmbed, placeIn } from '../voice/placing'
 
 // What the rest of the app can ask of an open editor. types.ts describes it.
@@ -29,15 +30,18 @@ export function editorHandle(
   props: () => EditorProps,
   insertBlock: (view: EditorView, kind: BlockKind) => void,
 ): EditorHandle {
-  function change(base: string, patches: Patch[], userEvent: string) {
+  function change(base: string, patches: Patch[], userEvent: string, sizes: LayoutEdit[] = []) {
     const change = snapshots.prepare(base, patches, view.state.field(buffer))
     if (!change) return
-    view.dispatch({
+    const edit = {
       changes: change.edits,
       effects: exact.of(change.source),
       annotations: isolateHistory.of('full'),
       userEvent,
-    })
+    }
+    const blocks = sizes.length ? resized(view, props(), sizes, view.state.update(edit)) : []
+    if (!blocks) throw new Error('The new size does not fit this block.')
+    view.dispatch({ ...edit, effects: [edit.effects, ...blocks.map((block) => resizeBlock.of(block))] })
     return change
   }
   // The caret of the text can be anywhere while a cell, a property or the title is written.
@@ -87,9 +91,9 @@ export function editorHandle(
     // Nobody sees what is selected below a file.
     getSelection: () => (coverOf(view) ? null : (selectedCells(view)?.range ?? selection(view.state))),
     quoteFile: () => !!coverOf(view)?.quote?.(),
-    applyLayout: (base, edits) => applyLayout(view, props(), base, edits),
-    apply(base, patches, mapped) {
-      const changed = change(base, patches, mapped ? 'input.ai.thread' : 'input.ai')
+    applyLayout: (edits) => applyLayout(view, props(), edits),
+    apply(base, patches, sizes, mapped) {
+      const changed = change(base, patches, mapped ? 'input.ai.thread' : 'input.ai', sizes)
       if (changed) mapped?.(changed.mapped)
       return !!changed
     },

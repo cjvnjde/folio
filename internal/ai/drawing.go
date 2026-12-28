@@ -14,7 +14,7 @@ import (
 // That is why it only works while the note is open.
 var drawOnImage = tools.DefineWith(tools.Tool{
 	Name:        "draw_on_image",
-	Description: "Draw simple marks on top of this picture, or replace marks drawn earlier. The picture underneath stays unchanged and every mark stays editable. Can't be combined with other changes.",
+	Description: "Draw simple marks on top of this picture, or replace marks drawn earlier. The picture underneath stays unchanged and every mark stays editable. Can't be combined with edit_image.",
 	Activity:    "Drawing…", Did: "Drew on", Needs: []tools.Scope{tools.Write}, Changes: true,
 }, drawingSchema, func(c *tools.Call, in Drawing) (tools.Fields, error) {
 	r, ok := c.Changes.(recorder)
@@ -33,10 +33,18 @@ var drawingSchema = tools.SchemaOf(`{"type":"object","required":["marks"],"addit
   "text":{"type":"string","description":"The label of kind text, or an optional label for an arrow. An arrow label is placed behind its tail automatically, so leave room for it there and do not add a separate text mark. At most 1024 UTF-8 bytes."}}}},
  "remove":{"type":"array","maxItems":200,"description":"IDs of earlier marks to delete or replace.","items":{"type":"integer","minimum":1}}}}`)
 
+// The browser draws on the picture that the owner commented on. A copy from the image
+// model is another one, which nobody has seen yet.
+var errRepainted = problem("mixed_changes", "Marks and a change by the image model can't go into one answer. Finish with one, and offer the other.")
+
 func (r recorder) drawOn(marks Drawing) (tools.Fields, error) {
 	d := r.drafts[r.page]
-	if len(d.edits) > 0 || len(r.sizes) > 0 || r.drawing != nil {
-		return nil, errMixed
+	if len(d.edits) > 0 {
+		return nil, errRepainted
+	}
+	if r.drawing != nil {
+		before := r.drawing.Draw
+		marks = Drawing{Marks: slices.Concat(before.Marks, marks.Marks), Remove: slices.Concat(before.Remove, marks.Remove)}
 	}
 	if !marks.fits(r.about.marks) {
 		return nil, problem("invalid_arguments", "These marks can't be drawn. Check the color and the points of each kind, and the IDs in remove.")

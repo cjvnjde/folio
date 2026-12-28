@@ -15,12 +15,13 @@ import {
 } from '../api'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
-import { findAgain, isThere, scope, type SourceRange } from '../markdown/passages'
+import { findAgain, isThere, scope } from '../markdown/passages'
+import type { LayoutEdit } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { abortable } from './abortable'
 import type { Book } from './book'
 import { lookAtCanvas } from './canvas'
-import { applyChange, resizeBlocks, validate } from './changes'
+import { applyChange, edited, follow as followEdits, resizeBlocks, validate, validateSizes } from './changes'
 import { noteRemembered } from '../memory/lines'
 import { contextFiles, sharedBy } from './context'
 import { isBlank, type PromptDraft, type Waiting } from './drafts'
@@ -195,15 +196,14 @@ function shows({ vault }: AssistantProps, doc: Document, image: Entry) {
   )
 }
 
-// A passage with the changes that an answer has for it.
-const edited = (text: string, edits: ProposedEdit[], { from, to }: SourceRange) =>
-  edits.reduceRight(
-    (passage, edit) => passage.slice(0, edit.from - from) + edit.replacement + passage.slice(edit.to - from),
-    text.slice(from, to),
-  )
+// A new size for a picture that then also gets a drawing. The server doesn't know the new link.
+function afterDrawing(text: string, size: ProposedEdit, drawn: ProposedEdit): ProposedEdit {
+  const quote = edited(text, [drawn], size)
+  return { ...size, ...followEdits(size, [drawn]), expected: quote, replacement: quote }
+}
 
 // Changes the open note, then the other files. Those stay as they are when the
-// note cannot be changed.
+// note cannot be changed. A size that doesn't fit keeps nothing else from being done.
 async function applyAnswer(
   book: Book,
   request: Request,
@@ -212,39 +212,50 @@ async function applyAnswer(
   const { doc, text, passages, thread, image, signal } = request
   const quoted = passages?.filter(({ file }) => !file)
   const limits = thread ? [thread] : quoted?.length ? quoted : undefined
+  let sizes = edits.filter(({ layout }) => layout)
+  edits = edits.filter(({ layout }) => !layout)
   let applied = false
   let links: string | undefined
+  let unsized: unknown
   try {
-    if (image) {
-      const [first] = edits
-      if (first?.draw) {
-        const drawn = await drawOn(book.props, doc.path, image, first, signal)
+    if (image && edits.length) {
+      if (edits[0].draw) {
+        const drawn = await drawOn(book.props, doc.path, image, edits[0], signal)
         edits = [drawn.edit]
         links = drawn.links
+        sizes = sizes.map((size) => afterDrawing(text, size, drawn.edit))
       }
-      if (edits.length && !first.layout) {
-        // The copy that the server made is not here yet.
-        await abortable(book.props.vault.sync(), signal)
-        await warmUp(book.props, doc.path, edited(text, edits, thread!))
-      }
+      // The copy that the server made is not here yet.
+      await abortable(book.props.vault.sync(), signal)
+      await warmUp(book.props, doc.path, edited(text, edits, thread))
     }
     const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
     const props = request.current()
     if (!props) throw new Error('The original note is no longer open.')
-    if (edits.some((edit) => edit.layout)) {
-      resizeBlocks(props, text, edits, limits, thread)
-      applied = true
-    } else if (edits.length) {
-      const patches = validate(text, edits, limits)
-      if (!patches.length) throw new Error('Empty edit.')
-      applied = (!image || shows(props, doc, image)) && applyChange(props, doc.id, text, patches, thread)
+    const patches = validate(text, edits, limits)
+    if (edits.length && !patches.length) throw new Error('Empty edit.')
+    const blocks = validateSizes(text, patches, sizes, limits)
+    if (patches.length) {
+      const change = (blocks?: LayoutEdit[]) =>
+        (!image || shows(props, doc, image)) && applyChange(props, doc.id, text, patches, thread, blocks)
+      try {
+        applied = change(blocks)
+      } catch (error) {
+        if (!blocks.length) throw error
+        unsized = error
+        applied = change()
+      }
       if (!applied) return { outcome: 'skipped', missed: true }
+    } else if (blocks.length) {
+      resizeBlocks(props, blocks, thread)
+      applied = true
     }
     for (const step of steps) {
       signal.throwIfAborted()
       await step()
       applied = true
     }
+    if (unsized) throw unsized
     return { outcome: applied ? 'applied' : 'skipped', links }
   } catch (error) {
     return {

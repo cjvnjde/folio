@@ -82,7 +82,7 @@ it('changes a note that was opened meanwhile in its editor, so that it can be un
   book.prompt(key, { text: 'Capitalize it' })
   await book.send(key)
   const patch: Patch = { from: 0, to: 5, quote: 'hello', replacement: 'Hello' }
-  expect(editor.apply).toHaveBeenCalledWith('hello world', [patch])
+  expect(editor.apply).toHaveBeenCalledWith('hello world', [patch], [])
   expect(editOther).not.toHaveBeenCalled()
   expect(book.get(key).errors.c).toBe('')
 })

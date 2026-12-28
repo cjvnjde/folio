@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { Document, Entry, Thread } from '../api'
+import type { LayoutEdit } from '../editor/types'
 import type { Patch } from '../markdown/passages'
 import { Book } from './book'
 import type { AssistantProps } from './types'
@@ -44,7 +45,10 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
   const editor = {
     getText: () => vault.doc.text,
     getSelection: () => null,
-    apply: vi.fn((_base: string, _patches: Patch[], _applied?: (patches: Patch[]) => void) => true),
+    apply: vi.fn(
+      (_base: string, _patches: Patch[], _sizes?: LayoutEdit[], _applied?: (patches: Patch[]) => void) =>
+        true,
+    ),
     applyLayout: vi.fn(() => true),
     formats: () => [],
     coordsAt: () => null,

@@ -20,6 +20,7 @@ import type { EditorView } from '@codemirror/view'
 import { act } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { findQuery } from './parts/FindPanel'
+import { sizesFor } from './render/layout'
 import { openEditor } from './testing/testMount'
 import { settled } from './testing/testNote'
 
@@ -195,6 +196,56 @@ describe('what the app asks of the editor', () => {
     expect(editor.saved()).toMatch(/one\r\n\r\nthree\r\n$/)
     await editor.do(undo)
     expect(editor.saved()).toMatch(/one\r\n\r\ntwo\r\n$/)
+    await editor.close()
+  })
+
+  it('gives blocks another size in the same step as an edit of the assistant', async () => {
+    const text = 'One\r\n\r\n![[a.png]]\r\n\r\nEnd'
+    const entries = ['a.png', 'b.png'].map((path) => ({
+      id: path,
+      path,
+      kind: 'asset',
+      hash: path,
+      revision: 1,
+    }))
+    const editor = await openEditor(text, { entries, assetURL: async () => 'data:,' } as never)
+    const sizes = sizesFor.get(editor.view)!
+    const widthOf = (name: string) => {
+      const at = editor.view.state.doc.toString().indexOf(`![[${name}]]`)
+      return at < 0 ? undefined : sizes.get(at, 'embed', at + 10)?.width
+    }
+    const size = (after: string, name: string, width: number) => {
+      const quote = `![[${name}]]`
+      const from = after.indexOf(quote)
+      return { from, to: from + quote.length, quote, layout: { width } }
+    }
+    const patches = [
+      { from: 0, to: 3, quote: 'One', replacement: 'Twenty\r\n\r\none' },
+      { from: text.length - 3, to: text.length, quote: 'End', replacement: '![[b.png]]' },
+    ]
+    const after = 'Twenty\r\n\r\none\r\n\r\n![[a.png]]\r\n\r\n![[b.png]]'
+    const wanted = [size(after, 'a.png', 300), size(after, 'b.png', 200)]
+    editor.handle.getText()
+    // The owner went on typing while the assistant worked.
+    await editor.do((view) =>
+      view.dispatch({ changes: { from: 3, insert: '\n\nTyped' }, userEvent: 'input.type' }),
+    )
+    await editor.do(() => expect(editor.handle.apply(text, patches, wanted)).toBe(true))
+    expect(editor.handle.getText()).toBe(after.replace('one', 'one\r\n\r\nTyped'))
+    expect([widthOf('a.png'), widthOf('b.png')]).toEqual([300, 200])
+    await editor.do(undo)
+    expect(editor.handle.getText()).toBe(text.replace('One', 'One\r\n\r\nTyped'))
+    expect(widthOf('a.png')).toBeUndefined()
+    await editor.do(redo)
+    expect([widthOf('a.png'), widthOf('b.png')]).toEqual([300, 200])
+    // Nothing changes when one of the sizes is for no block.
+    await editor.do(undo)
+    const before = editor.handle.getText()
+    const typed = before.indexOf('Typed')
+    const patch = { from: typed, to: typed + 5, quote: 'Typed', replacement: 'Written' }
+    const wrong = { from: typed, to: typed + 7, quote: 'Written', layout: { width: 300 } }
+    expect(() => editor.handle.apply(before, [patch], [wrong])).toThrow('does not fit')
+    expect(editor.handle.getText()).toBe(before)
     await editor.close()
   })
 

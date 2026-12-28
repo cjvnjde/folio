@@ -1,7 +1,9 @@
 import { syntaxTree } from '@codemirror/language'
+import type { Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { BlockLayout } from '../../api'
 import { markdownSupport } from '../../markdown/grammar'
+import { findAgain, matches } from '../../markdown/passages'
 import { linkedFile, tablePath } from '../../vault/fileTypes'
 import { buffer } from '../text/buffer'
 import { decorate } from '../preview/decorate'
@@ -15,12 +17,14 @@ import { readSettings } from '../views/viewSettings'
 import { OtherNotes } from '../views/views'
 import { Rendered } from '../preview/widgets'
 
-const savedFor = (sizes: PreviewSizes, { from, kind, length }: Rendered) =>
-  sizes.get(from, kind, from + length)
-
 // The size of a block that is not on screen, as far as it is known.
-function expectedSize(view: EditorView, sizes: PreviewSizes, block: Rendered, table?: TableModel) {
-  const saved = savedFor(sizes, block)
+function expectedSize(
+  view: EditorView,
+  sizes: PreviewSizes,
+  block: Rendered,
+  saved?: SavedSize,
+  table?: TableModel,
+) {
   const guess = table ? table.rows.length * 40 : guessHeight(block)
   return {
     width: saved?.width || view.contentDOM.clientWidth,
@@ -59,12 +63,13 @@ function rowHeight(
   view: EditorView,
   sizes: PreviewSizes,
   block: Rendered,
+  saved: SavedSize | undefined,
   host: HTMLElement | undefined,
   { widthScale, ...layout }: BlockLayout,
 ) {
   const frame = host?.querySelector<HTMLElement>('.fr-frame')
   const heights = frame && rowHeights(frame)
-  const measured = { width: 0, height: heights?.shown ?? expectedSize(view, sizes, block).height }
+  const measured = { width: 0, height: heights?.shown ?? expectedSize(view, sizes, block, saved).height }
   const size = dimensions({ heightScale: widthScale, ...layout }, measured)
   return heights ? heights.sized(size.height) : size
 }
@@ -74,6 +79,7 @@ function newSize(
   view: EditorView,
   sizes: PreviewSizes,
   block: Rendered,
+  saved: SavedSize | undefined,
   host: HTMLElement | undefined,
   layout: BlockLayout,
   table?: TableModel,
@@ -81,12 +87,12 @@ function newSize(
   if (layout.reset) return
   const { from, kind } = block
   const place = { from, to: from + block.length, kind }
-  if (kind === 'gallery') return { ...place, ...rowHeight(view, sizes, block, host, layout) }
+  if (kind === 'gallery') return { ...place, ...rowHeight(view, sizes, block, saved, host, layout) }
   const shaped = hasShape(block)
   const frame = host?.querySelector<HTMLElement>(table ? '.fr-grid' : '.fr-frame')
   const box = (shaped && frame && shapeOf(frame)) || frame
   const board = kind === 'view' && frame ? boardHeights(frame) : undefined
-  const { width, height } = box?.getBoundingClientRect() ?? expectedSize(view, sizes, block, table)
+  const { width, height } = box?.getBoundingClientRect() ?? expectedSize(view, sizes, block, saved, table)
   const measured = { width, height: board?.shown ?? height }
   const fullWidth = Math.round(
     parseFloat(getComputedStyle(view.scrollDOM).getPropertyValue('--ed-full')) || measured.width,
@@ -94,7 +100,7 @@ function newSize(
   const request = layout.fullWidth ? { ...layout, width: fullWidth } : layout
   const size: SavedSize = {
     ...place,
-    ...dimensions(request, measured, savedFor(sizes, block), table?.rules.length),
+    ...dimensions(request, measured, saved, table?.rules.length),
   }
   if (table) return size
   if (kind === 'view') {
@@ -115,15 +121,34 @@ function newSize(
   return size
 }
 
-// Resolve the provider's exact excerpt with the same parser and block
-// boundaries used by Live Preview, including blocks outside the viewport.
-export function applyLayout(view: EditorView, props: EditorProps, base: string, edits: LayoutEdit[]) {
-  const { state } = view
+// What is asked for one block in two steps. The later one counts for each side.
+function together(first: BlockLayout | undefined, then: BlockLayout): BlockLayout {
+  if (!first || first.reset || then.reset) return then
+  const { fullWidth, width, widthScale, height, heightScale, equalColumns, columnWidths } = first
+  return {
+    ...(!then.fullWidth && !then.width && !then.widthScale && { fullWidth, width, widthScale }),
+    ...(!then.height && !then.heightScale && { height, heightScale }),
+    ...(!then.equalColumns && !then.columnWidths && { equalColumns, columnWidths }),
+    ...then,
+  }
+}
+
+/**
+ * The blocks with these passages and their new sizes, or nothing when one of them can't have it.
+ * With an edit that is not made yet, the passages are those of the text after it.
+ */
+export function resized(view: EditorView, props: EditorProps, edits: LayoutEdit[], edit?: Transaction) {
+  // Resolve the provider's exact excerpt with the same parser and block
+  // boundaries used by Live Preview, including blocks outside the viewport.
+  const { state } = edit ?? view
   const source = state.field(buffer),
     sizes = sizesFor.get(view)
-  if (!sizes || base !== source.text || !edits.length || edits.length > 128) return false
-  const seen = new Set<number>()
-  const updates = []
+  if (!sizes || !edits.length || edits.length > 128) return
+  // The sizes and the page are still those from before the edit.
+  const undone = edit?.changes.invertedDesc
+  const before = (pos: number, side: number) => undone?.mapPos(pos, side) ?? pos
+  const now = (pos: number) => edit?.changes.mapPos(pos, 1) ?? pos
+  const found = new Map<number, { block: Rendered; layout: BlockLayout }>()
   let tree = syntaxTree(state)
   const host = {
     props: { ...props, source: false, revealMarkup: false },
@@ -135,35 +160,44 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
   const drawn = new Map(
     Array.from(
       view.contentDOM.querySelectorAll<HTMLElement>('.folio-rendered, .folio-inline-rendered'),
-      (element) => [view.posAtDOM(element), element],
+      (element) => [now(view.posAtDOM(element)), element],
     ),
   )
-  for (const { from, to, quote, layout } of edits) {
-    if (!quote || base.slice(from, to) !== quote) return false
+  for (const { layout, ...passage } of edits) {
+    // The owner can have typed since the assistant read the text.
+    const here = findAgain(source.text, passage)
+    if (!here.quote || !matches(source.text, here)) return
+    const { from, to } = here
     const start = source.cm(from),
       end = source.cm(to)
     if (tree.length < end) tree = markdownSupport.language.parser.parse(state.doc.toString())
     // From the start of the line, so that a row of pictures is there with all of them.
     const { from: line } = state.doc.lineAt(start)
     const region = { from: line, to: end, focused: false, ime: false, revealed: null, view: null }
-    const matches: Rendered[] = []
+    const blocks: Rendered[] = []
     decorate(state, region, host, tree).ranges.between(start, end, (a, b, { spec }) => {
-      if (spec.widget instanceof Rendered && a <= start && b >= end) matches.push(spec.widget)
+      if (spec.widget instanceof Rendered && a <= start && b >= end) blocks.push(spec.widget)
     })
-    const [block] = matches
-    if (matches.length !== 1 || seen.has(block.from)) return false
-    seen.add(block.from)
-    const { kind } = block
-    const table = kind === 'table' ? parseTable(block.source) : undefined
-    const element = drawn.get(block.from)
-    if ((kind === 'table' && !table) || !fits(block, element, layout)) return false
-    updates.push({
-      from: block.from,
-      to: block.from + block.length,
-      kind,
-      size: newSize(view, sizes, block, element, layout, table),
-    })
+    const [block] = blocks
+    if (blocks.length !== 1) return
+    found.set(block.from, { block, layout: together(found.get(block.from)?.layout, layout) })
   }
-  commitLayout(view, updates)
-  return true
+  const updates = []
+  for (const { block, layout } of found.values()) {
+    const { kind, from } = block
+    const to = from + block.length
+    const table = kind === 'table' ? parseTable(block.source) : undefined
+    const element = drawn.get(from)
+    if ((kind === 'table' && !table) || !fits(block, element, layout)) return
+    const saved = sizes.get(before(from, -1), kind, before(to, 1))
+    updates.push({ from, to, kind, size: newSize(view, sizes, block, saved, element, layout, table) })
+  }
+  return updates
+}
+
+/** Resizes the blocks with these passages as one step to undo. Tells whether all of them can have it. */
+export function applyLayout(view: EditorView, props: EditorProps, edits: LayoutEdit[]) {
+  const blocks = resized(view, props, edits)
+  if (blocks) commitLayout(view, blocks)
+  return !!blocks
 }

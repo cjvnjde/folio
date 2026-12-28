@@ -14,7 +14,7 @@ import (
 // how large they show, so no MCP client can change one.
 var resizeBlock = tools.DefineWith(tools.Tool{
 	Name:        "resize_block",
-	Description: "Change how large a picture, table, diagram, view, embed, HTML preview or formula of the open page is shown. The Markdown stays the same. For the full page width use fullWidth alone. For a picture or diagram set only one side. A row of pictures takes only a height, a view only a width, a board both. Use pixels, or widthScale and heightScale, where 1.25 is 25% larger. Tables also take equalColumns or columnWidths. For the usual size use reset alone. Can't be combined with changes to the text.",
+	Description: "Change how large a picture, table, diagram, view, embed, HTML preview or formula of the open page is shown. The Markdown stays the same. For the full page width use fullWidth alone. For a picture or diagram set only one side. A row of pictures takes only a height, a view only a width, a board both. Use pixels, or widthScale and heightScale, where 1.25 is 25% larger. Tables also take equalColumns or columnWidths. For the usual size use reset alone. Quote the text with your edits in it.",
 	Activity:    "Changing a size…", Did: "Changed a size in", Needs: []tools.Scope{tools.Write}, Changes: true,
 }, resizeSchema(), func(c *tools.Call, in resizeArgs) (tools.Fields, error) {
 	r, ok := c.Changes.(recorder)
@@ -44,13 +44,15 @@ func resizeSchema() *jsonschema.Schema {
 	return &s
 }
 
-var errMixed = problem("mixed_changes", "The text of a page, the sizes on it and the marks on a picture can't change in one answer. Finish with one, and offer the other.")
+// newSize is one that a block of the page gets.
+type newSize struct {
+	tools.Span // of the text that names the block, in the text as it is now
+	quote      string
+	layout     BlockLayout
+}
 
 func (r recorder) resize(c *tools.Call, in resizeArgs) (tools.Fields, error) {
 	d := r.drafts[r.page]
-	if len(d.edits) > 0 || r.drawing != nil {
-		return nil, errMixed
-	}
 	if !in.BlockLayout.valid() {
 		return nil, problem("invalid_arguments", "These sizes don't go together. Set one side, fullWidth, columns, or reset alone.")
 	}
@@ -61,11 +63,47 @@ func (r recorder) resize(c *tools.Call, in resizeArgs) (tools.Fields, error) {
 	if err != nil {
 		return nil, err
 	}
-	from, block := offset.UTF16(d.Text[:at.From]), d.Text[at.From:at.To]
-	r.sizes = append(r.sizes, ProposedEdit{
-		Layout: &in.BlockLayout, From: from, To: from + offset.UTF16(block), Expected: block, Replacement: block,
-	})
+	r.sizes = append(r.sizes, newSize{at, d.Text[at.From:at.To], in.BlockLayout})
 	return tools.Fields{"path": d.Path}, nil
+}
+
+// follow keeps a new size on its block after edits of the text before, which led to
+// the text now. It tells whether the block is still there.
+func (s *newSize) follow(edits []tools.Edit, now string) bool {
+	from, to := s.From, s.To
+	above, inside := 0, 0
+	within := true
+	for _, e := range edits {
+		grown := len(e.Text) - (e.To - e.From)
+		switch {
+		case e.To <= s.From:
+			above += grown
+		case e.From < s.To:
+			inside += grown
+			within = within && s.From <= e.From && e.To <= s.To
+			from, to = min(from, e.From), max(to, e.To)
+		}
+	}
+	from, to = from+above, to+above+inside
+	part := now[from:to]
+	if at := strings.Index(part, s.quote); at >= 0 && at == strings.LastIndex(part, s.quote) {
+		s.Span = tools.Span{From: from + at, To: from + at + len(s.quote)}
+		return true
+	}
+	s.Span, s.quote = tools.Span{From: from, To: to}, part
+	return within && strings.TrimSpace(part) != ""
+}
+
+// resized are the new sizes as the browser counts, in the text with all edits.
+func (c *changes) resized() []ProposedEdit {
+	var out []ProposedEdit
+	for _, s := range c.sizes {
+		from := offset.UTF16(c.drafts[c.page].Text[:s.From])
+		out = append(out, ProposedEdit{
+			Layout: &s.layout, From: from, To: from + offset.UTF16(s.quote), Expected: s.quote, Replacement: s.quote,
+		})
+	}
+	return out
 }
 
 const layoutProperties = `"fullWidth":{"type":"boolean","description":"As wide as the page."},

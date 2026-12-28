@@ -220,6 +220,63 @@ describe('the changes of an answer', () => {
     expect(editor.applyLayout).toHaveBeenCalledOnce()
     expect(book.get(doc.id).edits).toEqual({})
   })
+
+  it('go together with a size, whose place is in the new text', async () => {
+    const { book, doc, editor, vault } = workspace()
+    await book.open(doc.id)
+    const { edits } = capitalize
+    const longer = { ...edits[0], replacement: 'Hello there' }
+    const size = { from: 12, to: 17, expected: 'world', replacement: 'world', layout: { width: 300 } }
+    const wanted = { from: 12, to: 17, quote: 'world', layout: { width: 300 } }
+    vi.mocked(run).mockResolvedValue({ ...capitalize, edits: [longer, size] })
+    const ask = async (passages?: Passage[]) => {
+      book.prompt(doc.id, { text: 'Change both', passages })
+      await book.send(doc.id)
+    }
+    await ask()
+    expect(editor.apply).toHaveBeenCalledOnce()
+    expect(editor.apply.mock.lastCall![1]).toMatchObject([{ from: 0, to: 5, replacement: 'Hello there' }])
+    expect(editor.apply.mock.lastCall![2]).toEqual([wanted])
+    expect(editor.applyLayout).not.toHaveBeenCalled()
+    expect(vi.mocked(reportOutcome).mock.lastCall![1]).toBe('applied')
+
+    // Nothing changes outside of the passages that were sent, wherever the edits move them.
+    await ask([{ id: 1, from: 0, to: 11, quote: 'hello world' }])
+    expect(editor.apply).toHaveBeenCalledTimes(2)
+    await ask([{ id: 1, from: 0, to: 5, quote: 'hello' }])
+    expect(editor.apply).toHaveBeenCalledTimes(2)
+    expect(chatError(book.get(doc.id))).toContain('does not match')
+
+    // The words above a comment changed while the assistant worked.
+    const id = book.newThread(doc, { from: 0, to: 11, quote: 'hello world' })
+    book.input(doc.id, id, 'Change both')
+    vi.mocked(run).mockImplementationOnce(async () => {
+      const threads = vault.doc.threads.map((t) => ({ ...t, from: 4, to: 15 }))
+      vault.doc = { ...vault.doc, text: 'Oh, hello world', threads }
+      return { ...capitalize, edits: [longer, size] }
+    })
+    await book.comment(doc.id, { thread: book.get(doc.id).drafts.comments[0] })
+    expect(editor.apply.mock.lastCall![1]).toMatchObject([{ from: 4, to: 9 }])
+    expect(editor.apply.mock.lastCall![2]).toEqual([{ ...wanted, from: 16, to: 21 }])
+  })
+
+  it('are there without a size that does not fit, and the owner hears about it', async () => {
+    const { book, doc, editor } = workspace()
+    await book.open(doc.id)
+    const size = { from: 6, to: 11, expected: 'world', replacement: 'world', layout: { width: 300 } }
+    vi.mocked(run).mockResolvedValue({ ...capitalize, edits: [...capitalize.edits, size] })
+    editor.apply.mockImplementationOnce(() => {
+      throw new Error('The new size does not fit this block.')
+    })
+    book.prompt(doc.id, { text: 'Change both' })
+    await book.send(doc.id)
+    expect(editor.apply.mock.calls.map(([, patches, sizes]) => [patches.length, sizes!.length])).toEqual([
+      [1, 1],
+      [1, 0],
+    ])
+    expect(chatError(book.get(doc.id))).toBe('The new size does not fit this block.')
+    expect(vi.mocked(reportOutcome).mock.lastCall![1]).toBe('partial')
+  })
 })
 
 it('keeps the summary of a chat that got too long while it was answered', async () => {
@@ -267,7 +324,7 @@ it('adds the reply to the thread as the edit left it, not as last rendered', asy
     live = { ...live, threads: [next] }
   })
   editor.getText = () => live.text
-  editor.apply.mockImplementation((_base, patches, mapped) => {
+  editor.apply.mockImplementation((_base, patches, _sizes, mapped) => {
     const [{ from, to, replacement }] = patches
     const text = live.text.slice(0, from) + replacement + live.text.slice(to)
     live = { ...live, text, threads: [{ ...live.threads[0], status: 'detached' }] }
@@ -278,7 +335,14 @@ it('adds the reply to the thread as the edit left it, not as last rendered', asy
   vi.mocked(run).mockImplementationOnce(async () => {
     // The posted comment renders while the assistant works, its edit does not.
     vault.doc = live
-    return { reply: 'Done.', edits: [{ from: 0, to: 12, expected: quote, replacement: quote, draw }] }
+    const whole = { from: 0, to: 12, expected: quote, replacement: quote }
+    return {
+      reply: 'Done.',
+      edits: [
+        { ...whole, draw },
+        { ...whole, layout: { width: 300 } },
+      ],
+    }
   })
   vi.mocked(drawOn).mockResolvedValueOnce({
     edit: { from: 3, to: 10, expected: 'cat.png', replacement: 'cat-drawing.png' },
@@ -288,6 +352,9 @@ it('adds the reply to the thread as the edit left it, not as last rendered', asy
   await book.comment(live.id, { thread, image })
   expect(book.get('page').errors.a).toBe('')
   expect(live.text).toBe('![[cat-drawing.png]]')
+  expect(editor.apply.mock.lastCall![2]).toEqual([
+    { from: 0, to: 20, quote: '![[cat-drawing.png]]', layout: { width: 300 } },
+  ])
   expect(live.threads[0]).toMatchObject({ quote: '![[cat-drawing.png]]', status: 'open' })
   expect(live.threads[0].messages.map((m) => m.text)).toEqual([
     'Underline the title',

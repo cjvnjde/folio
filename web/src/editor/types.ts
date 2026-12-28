@@ -53,7 +53,8 @@ export interface LayoutEdit extends SourceRange {
 }
 // What the rest of the app can ask of the editor.
 export interface EditorHandle {
-  applyLayout(base: string, edits: LayoutEdit[]): boolean
+  /** Resizes blocks. A passage is found again when the text around it changed. */
+  applyLayout(edits: LayoutEdit[]): boolean
   focus(): void
   // Start a new empty first line and put the caret on it.
   openFirstLine(): void
@@ -88,8 +89,10 @@ export interface EditorHandle {
   getText(): string
   getSelection(): SourceRange | null
   highlightPassages(ranges: SourceRange[]): void
-  // validate exact targets and remap if safe; single undo group, return false if stale
-  apply(base: string, patches: Patch[], mapped?: (patches: Patch[]) => void): boolean
+  // validate exact targets and remap if safe; single undo group, return false if stale.
+  // Blocks can get another size in the same step. Their passages are those of the text after
+  // the patches. Throws and changes nothing if one of them can't have its size.
+  apply(base: string, patches: Patch[], sizes?: LayoutEdit[], mapped?: (patches: Patch[]) => void): boolean
   // The same for a change that the owner made elsewhere in the app, such as in a dialog.
   revise(base: string, patches: Patch[]): boolean
   /** Asks the assistant about the words that are selected in the file over the note, if there are some. */

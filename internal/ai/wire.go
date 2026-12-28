@@ -532,8 +532,9 @@ type ServerCall struct {
 
 // ProposedEdit replaces a range of the note the run was started with. The
 // browser applies it only while Expected is still there. With a Layout the text
-// stays, and the block around it gets another size. With Draw the browser draws on
-// the picture there, and links the result. An answer has edits of one sort only.
+// stays, and the block around it gets another size: its range is then one in the text
+// with all other edits of the answer. With Draw the browser draws on the picture there,
+// and links the result.
 type ProposedEdit struct {
 	Layout      *BlockLayout `json:"layout,omitempty"`
 	Draw        *Drawing     `json:"draw,omitempty"`

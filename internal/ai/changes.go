@@ -34,7 +34,7 @@ type changes struct {
 	icons    map[string]vault.Icon // by the ID of the note
 	canvases map[string]*canvas    // by ID
 	drawn    []string              // IDs of those that were there before and changed
-	sizes    []ProposedEdit        // of blocks on the page
+	sizes    []newSize             // of blocks on the page
 	about    *subject              // of a comment on a picture
 	drawing  *ProposedEdit         // on that picture
 	ask      func(context.Context, tools.CanvasCall) (tools.CanvasResult, error)
@@ -118,7 +118,14 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		if len(ch.Edits) == 0 {
 			out["unchanged"] = true
 		}
-		return out, r.edit(e.ID, ch.Edits)
+		sizes := len(r.sizes)
+		if err := r.edit(e.ID, ch.Edits); err != nil {
+			return nil, err
+		}
+		if len(r.sizes) < sizes {
+			out["sizeDropped"] = "A block that you gave another size is gone from the text. What took its place has its usual size."
+		}
+		return out, nil
 	case vault.OpKindMove:
 		out["path"] = ch.Path
 		r.move(e, ch.Path)
@@ -145,9 +152,6 @@ func (c *changes) create(ch *tools.Change, kind vault.Kind, action VaultAction) 
 }
 
 func (r recorder) edit(id string, edits []tools.Edit) error {
-	if id == r.page && len(edits) > 0 && (len(r.sizes) > 0 || r.drawing != nil) {
-		return errMixed
-	}
 	for _, e := range edits {
 		if spans := r.Editable(id); spans != nil && !slices.ContainsFunc(spans, func(s tools.Span) bool { return s.From <= e.From && e.To <= s.To }) {
 			return problem("out_of_scope", "Change only the text that the owner selected.")
@@ -158,6 +162,15 @@ func (r recorder) edit(id string, edits []tools.Edit) error {
 		return err
 	}
 	d.apply(edits)
+	if id == r.page {
+		sizes := r.sizes
+		r.sizes = nil
+		for _, s := range sizes {
+			if s.follow(edits, d.Text) {
+				r.sizes = append(r.sizes, s)
+			}
+		}
+	}
 	return nil
 }
 
@@ -403,19 +416,20 @@ func (r recorder) Draw(ch *tools.Change, edit tools.CanvasEdit) (tools.CanvasRes
 // proposal is everything for the browser to do.
 func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 	edits, steps := c.todo()
+	if c.drawing != nil {
+		edits = append(edits, *c.drawing)
+	}
 	for _, s := range steps {
 		actions = append(actions, s.VaultAction)
 	}
-	return edits, actions
+	return append(edits, c.resized()...), actions
 }
 
-// todo is all that the run changed, in the order in which it has to be done. The
-// text of a note has to change before its file does. A copy of a canvas or text
-// file is made before the original changes.
+// todo is all that the run changed and that the server can save, in the order in which
+// it has to be done, with the edits of the page apart. The text of a note has to change
+// before its file does. A copy of a canvas or text file is made before the original
+// changes.
 func (c *changes) todo() (edits []ProposedEdit, actions []step) {
-	if edits = c.sizes; c.drawing != nil {
-		edits = []ProposedEdit{*c.drawing}
-	}
 	ids := make([]string, 0, len(c.drafts))
 	for id := range c.drafts {
 		ids = append(ids, id)

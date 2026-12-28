@@ -1,10 +1,13 @@
 package ai
 
 import (
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"folio/internal/vault"
 )
@@ -231,14 +234,77 @@ func TestLayoutEdits(t *testing.T) {
 			t.Errorf("accepted %s: %s", args, got)
 		}
 	}
-	w := prepared(t, s, snapshot("mixed", text))
-	use(t, w, "resize_block", `{"expectedText":"Price","reset":true}`)
-	if got := use(t, w, "patch_note", `{"id":"Main.md","edits":[{"expectedText":"Price","replacement":"Cost"}]}`); !strings.Contains(got, "mixed_changes") {
-		t.Error(got)
+}
+
+// The range of a size is one in the text with all edits, whichever came first.
+func TestSizesFollowTheText(t *testing.T) {
+	s, _, _ := fixture(t, nil)
+	const text = "😃 Fox\r\n\r\n![[fox.png]]\r\n\r\nEnd"
+	const size = `resize_block {"expectedText":"![[fox.png]]","width":300}`
+	patch := func(old, replacement string) string {
+		return fmt.Sprintf(`patch_note {"id":"Main.md","edits":[{"expectedText":%q,"replacement":%q}]}`, old, replacement)
 	}
-	w = prepared(t, s, snapshot("mixed", text))
-	use(t, w, "patch_note", `{"id":"Main.md","edits":[{"expectedText":"Price","replacement":"Cost"}]}`)
-	if got := use(t, w, "resize_block", `{"expectedText":"Cost","reset":true}`); !strings.Contains(got, "mixed_changes") {
-		t.Error(got)
+	for name, test := range map[string]struct {
+		calls []string
+		block string // that gets the size, or none
+	}{
+		"text first":                  {[]string{patch("Fox", "A red 🦊"), size}, "![[fox.png]]"},
+		"size first":                  {[]string{size, patch("Fox", "A red 🦊")}, "![[fox.png]]"},
+		"below":                       {[]string{size, patch("End", "The end")}, "![[fox.png]]"},
+		"right above":                 {[]string{size, patch("![[", "New\n\n![[")}, "![[fox.png]]"},
+		"another picture":             {[]string{size, patch("fox.png", "wolf.png")}, "![[wolf.png]]"},
+		"a new picture":               {[]string{patch("End", "![[owl.png]]"), `resize_block {"expectedText":"![[owl.png]]","width":300}`}, "![[owl.png]]"},
+		"in a paragraph that changed": {[]string{size, patch("Fox\r\n\r\n![[fox.png]]\r\n\r\nEnd", "Ox\r\n\r\nNew\r\n\r\n![[fox.png]]")}, "![[fox.png]]"},
+		"gone":                        {[]string{size, patch("![[fox.png]]", "")}, ""},
+		"gone with others":            {[]string{size, patch("Fox\r\n\r\n![[fox.png]]", "Ox")}, ""},
+	} {
+		w := prepared(t, s, snapshot("both", text))
+		var got string
+		for _, call := range test.calls {
+			tool, args, _ := strings.Cut(call, " ")
+			if got = use(t, w, tool, args); strings.Contains(got, `"error"`) {
+				t.Fatal(name, got)
+			}
+		}
+		if dropped := strings.Contains(got, "sizeDropped"); dropped != (test.block == "") {
+			t.Error(name, got)
+		}
+		edits, _ := w.proposal()
+		sized := slices.DeleteFunc(slices.Clone(edits), func(e ProposedEdit) bool { return e.Layout == nil })
+		if len(edits) == len(sized) {
+			t.Error(name, "lost the text", edits)
+		}
+		if test.block == "" {
+			if len(sized) != 0 {
+				t.Errorf("%s: %+v", name, sized)
+			}
+			continue
+		}
+		now := utf16.Encode([]rune(w.drafts["main"].Text))
+		if len(sized) != 1 || sized[0].Expected != test.block || sized[0].Layout.Width != 300 || string(utf16.Decode(now[sized[0].From:sized[0].To])) != test.block {
+			t.Errorf("%s: %+v", name, sized)
+		}
+	}
+}
+
+// Without an open page the text is saved all the same.
+func TestSizesDoNotKeepTheTextFromBeingSaved(t *testing.T) {
+	step := 0
+	s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		if step++; step == 1 {
+			sendTool(w, "edit", "patch_note", `{"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}]}`)
+			return
+		}
+		sendTool(w, "size", "resize_block", `{"expectedText":"three","width":300,"finalReply":"Done"}`)
+	})
+	if _, final := runEvents(t, mux, snapshot("both", "one two")); len(final.Edits) != 2 || final.Edits[0].Replacement != "three" || final.Edits[1].Layout == nil {
+		t.Fatalf("%+v", final)
+	}
+	saved, err := s.saveChanges("both")
+	if err != nil || saved.Outcome != OutcomePartial || !strings.Contains(saved.Error, "while its note is open") {
+		t.Errorf("%+v %v", saved, err)
+	}
+	if text := read(t, store, "Main.md").Text; text != "one three" {
+		t.Error(text)
 	}
 }

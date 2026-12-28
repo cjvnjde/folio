@@ -197,14 +197,12 @@ func TestDrawingNeedsABrowser(t *testing.T) {
 	}
 }
 
-func TestAPictureHasOneSortOfChange(t *testing.T) {
+func TestChangesOfAPictureTogether(t *testing.T) {
 	s, store, _ := studioFixture(t, nil, func(string, []byte) []byte { return pngOf(t, 9, 6) })
 	const draw, edit = `{"marks":[{"kind":"line","points":[{"x":1,"y":1},{"x":9,"y":9}]}]}`, `{"prompt":"Add a hat"}`
-	resize := fmt.Sprintf(`{"expectedText":%q,"height":450}`, catLink)
 	q := onCat(t, store, "Change it")
 	for _, calls := range [][3]string{
-		{"draw_on_image", draw, "edit_image " + edit}, {"draw_on_image", draw, "resize_block " + resize}, {"draw_on_image", draw, "draw_on_image " + draw},
-		{"edit_image", edit, "draw_on_image " + draw}, {"edit_image", edit, "resize_block " + resize}, {"resize_block", resize, "edit_image " + edit}, {"resize_block", resize, "draw_on_image " + draw},
+		{"draw_on_image", draw, "edit_image " + edit}, {"edit_image", edit, "draw_on_image " + draw},
 	} {
 		w := prepared(t, s, q)
 		w.studio = s.studio()
@@ -217,6 +215,37 @@ func TestAPictureHasOneSortOfChange(t *testing.T) {
 		}
 		if edits, _ := w.proposal(); len(edits) != 1 {
 			t.Errorf("%v %+v", calls, edits)
+		}
+	}
+	// A new size goes with both, in any order, and marks can come in several calls.
+	for _, calls := range [][]string{
+		{"draw_on_image", "resize_block"}, {"resize_block", "draw_on_image", "draw_on_image"},
+		{"edit_image", "resize_block"}, {"resize_block", "edit_image"},
+	} {
+		w := prepared(t, s, q)
+		w.studio = s.studio()
+		link := func() string {
+			return strings.TrimSuffix(strings.TrimPrefix(w.drafts["main"].Text, "zero "), " end")
+		}
+		marks := 0
+		for _, name := range calls {
+			args := map[string]string{
+				"draw_on_image": draw, "edit_image": edit, "resize_block": fmt.Sprintf(`{"expectedText":%q,"height":450}`, link()),
+			}[name]
+			if got := use(t, w, name, args); strings.Contains(got, `"error"`) {
+				t.Fatal(calls, got)
+			}
+			if name == "draw_on_image" {
+				marks++
+			}
+		}
+		block := link()
+		edits, _ := w.proposal()
+		if len(edits) != 2 || edits[1].Layout == nil || edits[1].Expected != block || edits[1].From != 5 {
+			t.Fatalf("%v %+v", calls, edits)
+		}
+		if first := edits[0]; marks > 0 && (first.Draw == nil || len(first.Draw.Marks) != marks) || marks == 0 && first.Expected == first.Replacement {
+			t.Errorf("%v %+v", calls, first)
 		}
 	}
 }
