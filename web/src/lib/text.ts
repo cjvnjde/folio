@@ -27,6 +27,13 @@ export function fileSize(bytes: number) {
 /** The start of a text, never with half of an emoji at its end. */
 export const startOf = (text: string, length: number) => text.slice(0, length).replace(/[\ud800-\udbff]$/, '')
 
+/** A short key for a text. Two texts can have the same one, only that this is very rare. */
+export function hash(text: string) {
+  let value = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i), 0x01000193)
+  return (value >>> 0).toString(36)
+}
+
 /** A text as a pattern that finds exactly this text. */
 export const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
 

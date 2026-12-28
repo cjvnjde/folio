@@ -146,7 +146,7 @@ export function zoom(still: Still) {
       button.type = 'button'
       button.setAttribute('aria-label', stillLabel(one) || `Picture ${i + 1}`)
       button.onclick = () => show(i)
-      if (one instanceof HTMLVideoElement) button.append(firstFrame(one.src, ''), playSign())
+      if (one instanceof HTMLVideoElement) button.append(firstFrame('', one.src), playSign())
       else {
         const small = copy(one)
         small.alt = ''

@@ -225,7 +225,7 @@ async function applyAnswer(
       if (edits.length && !first.layout) {
         // The copy that the server made is not here yet.
         await abortable(book.props.vault.sync(), signal)
-        await warmUp(book.props, doc.path, edited(text, edits, thread!), signal)
+        await warmUp(book.props, doc.path, edited(text, edits, thread!))
       }
     }
     const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []

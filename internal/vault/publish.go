@@ -135,6 +135,10 @@ func (w *work) record(id string) error {
 		}
 		h.Size = int64(len(h.Text))
 	}
+	if old == nil || old.Hash != h.Hash {
+		h.Width, h.Height = 0, 0
+	}
+	w.s.measure(h)
 	// An edit that arrives late can be older than what is here.
 	if old != nil && old.Hash != h.Hash && !w.corrected[id] && w.stamp.At.After(old.EditedAt) {
 		h.EditedAt = w.stamp.At

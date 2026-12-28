@@ -1,19 +1,22 @@
 import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type Text as Doc } from '@codemirror/state'
-import type { Tree } from '@lezer/common'
+import type { SyntaxNode, Tree } from '@lezer/common'
 import { linkUrl } from '../../markdown/nodes'
+import { linkAddress } from '../../markdown/references'
 import { linkedFile, picturePath } from '../../vault/fileTypes'
 import { linkTarget } from '../../vault/links'
 import { isMarkers } from '../text/lists'
 import { reel } from './reel'
 import type { Span } from '../text/textChanges'
 
-export interface Picture extends Span {
+/** What the Markdown of a picture, or of another file that shows in the note, says. */
+export interface Embedded {
   target: string
   wiki: boolean
   alt: string
   width: number
 }
+export interface Picture extends Span, Embedded {}
 
 export const isPicture = (target: string) =>
   /^https?:\/\//i.test(target) || picturePath.test(linkedFile(target))
@@ -27,6 +30,26 @@ export function galleryAt(tree: Tree, doc: Doc, pos: number): Picture[] | null {
   return pictures && pictures.length > 1 ? pictures : null
 }
 
+/** Reads an `Image` or a `WikiEmbed` of the syntax tree. */
+export function readEmbedded(tree: Tree, doc: Doc, node: SyntaxNode): Embedded {
+  const { name, from, to } = node
+  if (name === 'WikiEmbed') {
+    const written = doc.sliceString(from + 3, to - 2),
+      target = linkTarget(written, true).trim()
+    const [, alias = ''] = written.split('|')
+    const width = Number(/^(\d{1,4})(?:x\d{1,4})?$/.exec(alias)?.[1] ?? 0)
+    return { target, wiki: true, alt: width ? '' : alias, width }
+  }
+  const marks = node.getChildren('LinkMark')
+  const plain = (a: number, b: number) => doc.sliceString(a, b).replace(/\\([!-/:-@[-`{-~])/g, '$1')
+  return {
+    target: linkTarget(linkAddress(tree, doc, node) ?? '', false),
+    wiki: false,
+    alt: marks.length > 1 ? plain(marks[0].to, marks[1].from) : '',
+    width: 0,
+  }
+}
+
 /** The pictures of a line that has nothing else, also a single one. */
 export function picturesOn(tree: Tree, doc: Doc, pos: number): Picture[] | null {
   const line = doc.lineAt(pos)
@@ -36,25 +59,9 @@ export function picturesOn(tree: Tree, doc: Doc, pos: number): Picture[] | null 
     to: line.to,
     enter({ name, from, to, node }) {
       if (name !== 'Image' && name !== 'WikiEmbed') return
-      if (name === 'WikiEmbed') {
-        const written = doc.sliceString(from + 3, to - 2),
-          target = linkTarget(written, true).trim()
-        const [, alias = ''] = written.split('|')
-        const width = Number(/^(\d{1,4})(?:x\d{1,4})?$/.exec(alias)?.[1] ?? 0)
-        pictures.push({ from, to, target, wiki: true, alt: width ? '' : alias, width })
-        return false
-      }
-      const url = linkUrl(node),
-        marks = node.getChildren('LinkMark')
-      const plain = (a: number, b: number) => doc.sliceString(a, b).replace(/\\([!-/:-@[-`{-~])/g, '$1')
-      pictures.push({
-        from,
-        to,
-        target: url ? linkTarget(doc.sliceString(url.from, url.to), false) : '',
-        wiki: false,
-        alt: marks.length > 1 ? plain(marks[0].to, marks[1].from) : '',
-        width: 0,
-      })
+      // One that names its address elsewhere stands for itself.
+      const named = name === 'Image' && !linkUrl(node)
+      pictures.push({ from, to, ...readEmbedded(tree, doc, node), ...(named && { target: '' }) })
       return false
     },
   })

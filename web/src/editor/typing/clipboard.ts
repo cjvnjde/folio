@@ -6,7 +6,7 @@ import { shortcutLetter } from '../../ui/shortcuts'
 import { imagePath } from '../../vault/fileTypes'
 import { pasteAddress } from '../marks/linkEditor'
 import { imageTarget } from '../media/imageReference'
-import { primeEmbed, primeImage } from '../render/compile'
+import { primePicture } from '../media/picture'
 import { readGoogleDocs } from './googleDocs'
 import { placeMedia } from './input'
 import { editLeft } from '../text/leftNote'
@@ -246,11 +246,9 @@ export function takenAsWritten(state: EditorState, pos: number) {
 
 // Loads new pictures, so that they show as soon as the note has them.
 async function loadPictures(markdown: string, { doc, entries, assetURL }: EditorProps) {
-  const { signal } = new AbortController()
   const pictures = markdown.split(/(?<=\)) (?=!\[)/).map(async (source) => {
     const entry = imageTarget(source, doc.path, entries, imagePath)?.entry
-    if (entry) await primeImage(source, await assetURL(entry.id), signal)
-    else await primeEmbed(source, signal)
+    if (entry) await primePicture(await assetURL(entry.id))
   })
   // The page shows what is wrong with one.
   await Promise.allSettled(pictures)

@@ -14,6 +14,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"folio/internal/pdf"
+	"folio/internal/picture"
 )
 
 // Pictures that a model can look at. SVG is text.
@@ -35,7 +36,7 @@ func decode(f io.ReaderAt) (img image.Image, orientation int, size image.Point, 
 	if img, _, err = image.Decode(source()); err != nil {
 		return nil, 0, image.Point{}, errPreview
 	}
-	return img, Orientation(source()), image.Pt(cfg.Width, cfg.Height), nil
+	return img, picture.Orientation(source()), image.Pt(cfg.Width, cfg.Height), nil
 }
 
 // Preview is a smaller copy of a picture, turned upright. A photo can be much

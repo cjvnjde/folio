@@ -24,6 +24,12 @@ export interface Entry {
   hash: string
   size: number /* int64 */
   /**
+   * Width and Height are how large a picture is shown, in pixels. They are missing for
+   * other files, and for a picture that Folio can't measure, such as an SVG.
+   */
+  width?: number /* int */
+  height?: number /* int */
+  /**
    * EditedAt is when somebody last changed the content. Moves, comments and
    * links that Folio corrected don't count. A folder has the time it was made.
    * It is missing in what a browser stored before Folio kept it.

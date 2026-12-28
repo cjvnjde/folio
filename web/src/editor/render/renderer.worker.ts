@@ -8,7 +8,7 @@ import { withoutBar, type Change, type ParsedSequence } from '../diagrams/sequen
 import type { Sides } from '../diagrams/sides'
 
 export interface Job {
-  kind: 'mermaid' | 'math' | 'inlineMath' | 'table' | 'embed' | 'note'
+  kind: 'mermaid' | 'math' | 'inlineMath' | 'table' | 'note'
   source: string
   dark: boolean
   fragment: string
@@ -116,6 +116,15 @@ const mermaid = () =>
     },
   ))
 
+const katex = () => import('katex')
+
+// Loads the heavy part that a job needs. A table should never load the diagram engine or the
+// TeX engine.
+async function prepare({ kind }: Job | FlowJob | SequenceJob | PrintJob) {
+  if (kind === 'mermaid' || kind === 'flowchart' || kind === 'sequence') await mermaid()
+  else if (kind === 'math' || kind === 'inlineMath') await katex()
+}
+
 async function diagram(source: string, dark: boolean) {
   const { render } = await mermaid()
   const { svg } = await render('folio', source, {
@@ -198,11 +207,9 @@ function print({ source, fragment }: PrintJob) {
 }
 
 async function render({ kind, source, dark, fragment }: Job) {
-  // Choose the heavyweight renderer at runtime; an image or table should
-  // never load either the diagram engine or the TeX engine.
   if (kind === 'mermaid') return diagram(source, dark)
   if (kind === 'math' || kind === 'inlineMath') {
-    const { renderToString } = await import('katex')
+    const { renderToString } = await katex()
     return renderToString(source, {
       displayMode: kind === 'math',
       trust: false,
@@ -212,7 +219,6 @@ async function render({ kind, source, dark, fragment }: Job) {
       maxSize: 20,
     })
   }
-  if (kind === 'embed') return parser.parseInline(source, { async: false })
   // The rows of a table in a quote or a list still have its marks and spaces.
   if (kind === 'table') source = source.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*/gm, '')
   return parser.parser(section(lex(parser, source), fragment))
@@ -234,6 +240,9 @@ const result = (data: Job | FlowJob | SequenceJob) =>
 self.onmessage = async ({ data }: MessageEvent<Job | FlowJob | SequenceJob | PrintJob>) => {
   const forEditor = data.kind === 'flowchart' || data.kind === 'sequence'
   try {
+    await prepare(data)
+    // From here on it is the source that takes the time, and no longer the network.
+    self.postMessage({ started: true })
     if (data.kind === 'print') return self.postMessage({ result: print(data) })
     const output = await result(data)
     if ((typeof output === 'string' ? output : output.svg).length > maxOutput)

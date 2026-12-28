@@ -25,15 +25,31 @@ export async function identify(session: Session, signal: AbortSignal) {
 }
 
 function metadata(receipt: Receipt): Entry {
-  const { id, kind, path, hash, revision, size, editedAt, deleted, trashGroup, deletedAt } = receipt
-  return { id, kind, path, hash, revision, size, editedAt, deleted, trashGroup, deletedAt }
+  const { id, kind, path, hash, revision, size, width, height, editedAt } = receipt
+  const { deleted, trashGroup, deletedAt } = receipt
+  return { id, kind, path, hash, revision, size, width, height, editedAt, deleted, trashGroup, deletedAt }
+}
+
+const sized = /\.(?:png|jpe?g|gif|webp)$/i
+// The server can't measure a damaged picture. That is something else than one that is here
+// since before Folio had the sizes, so it is 0 wide.
+const isUnmeasured = ({ path, width }: Entry) => width === undefined && sized.test(path)
+function measured(entries: Entry[]) {
+  for (const entry of entries) if (isUnmeasured(entry)) entry.width = 0
+  return entries
 }
 
 // The POST cursor can skip unrelated operations. Only a complete change feed
 // or an authoritative tree snapshot is allowed to advance the local cursor.
 export async function compare(snapshot: Snapshot, signal: AbortSignal): Promise<Tree> {
-  // An older version of Folio stored no dates here. The feed only has those of later changes.
-  if (snapshot.cursor < 0 || snapshot.entries.some((entry) => !entry.editedAt)) return getTree(signal)
+  const whole = async () => {
+    const { cursor, entries } = await getTree(signal)
+    return { cursor, entries: measured(entries) }
+  }
+  // An older version of Folio stored no dates here, or no sizes of pictures. The feed only has
+  // those of later changes.
+  const { entries: known } = snapshot
+  if (snapshot.cursor < 0 || known.some((entry) => !entry.editedAt || isUnmeasured(entry))) return whole()
   let cursor = snapshot.cursor
   let entries: Map<string, Entry> | undefined
   for (;;) {
@@ -42,12 +58,12 @@ export async function compare(snapshot: Snapshot, signal: AbortSignal): Promise<
       page = await getChanges(cursor, signal)
     } catch (error) {
       if (statusOf(error) !== 410) throw error
-      return getTree(signal)
+      return whole()
     }
     if (!page.receipts.length) break
-    if (page.cursor <= cursor || page.receipts[0].cursor !== cursor + 1) return getTree(signal)
+    if (page.cursor <= cursor || page.receipts[0].cursor !== cursor + 1) return whole()
     entries ??= new Map(snapshot.entries.map((e) => [e.id, e]))
-    for (const receipt of page.receipts) entries.set(receipt.id, metadata(receipt))
+    for (const one of measured(page.receipts.map(metadata))) entries.set(one.id, one)
     cursor = page.cursor
   }
   return { cursor, entries: entries ? [...entries.values()] : snapshot.entries }

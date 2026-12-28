@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Entry, Operation, Thread } from '../api'
 import { keepSame, mapThreads, project, rebaseDraft, refresh, sameContent, type View } from './model'
+import type { Queued } from './storage'
 import { base, edit, entry } from './testing'
 
 it('maps typing over disjoint accepted changes but leaves overlapping edits for server arbitration', () => {
@@ -103,6 +104,22 @@ it('never goes back to an older version of a note that is already loaded', () =>
   expect(refresh(view, now, { ...base, text: 'one' }, [])).toEqual({ ...view, path: 'Moved.md' })
   expect(refresh(view, now, { ...base, revision: 4, text: 'four' }, []).text).toBe('four')
   expect(refresh(view, now, undefined, [{ ...edit, text: 'typed', deviceSequence: 1 }]).text).toBe('typed')
+})
+
+it('does not know how large a picture is that it has not sent yet', () => {
+  const picture: Entry = { ...entry, kind: 'asset', path: 'a.png', width: 30, height: 20 }
+  const change = (file?: Queued['file']): Queued => ({
+    ...edit,
+    deviceSequence: 1,
+    kind: 'asset',
+    text: undefined,
+    file,
+  })
+  const show = (pending: Queued) => project({ entries: [picture], pending: [pending] })[0]
+  const file = { hash: 'other', size: 5 }
+  expect(show(change(file))).toMatchObject({ hash: 'other', size: 5, width: undefined, height: undefined })
+  const moved: Queued = { ...change(), kind: 'move', path: 'b.png' }
+  expect(show(moved)).toMatchObject({ path: 'b.png', hash: entry.hash, width: 30, height: 20 })
 })
 
 it('dates what is not sent yet by the clock of the server', () => {

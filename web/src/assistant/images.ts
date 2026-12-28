@@ -1,13 +1,13 @@
 import { extract, isUnedited } from '../editor/drawing/drawingFile'
 import { shownPart } from '../editor/drawing/pictureLayout'
 import type { Picture } from '../editor/drawing/drawing'
-import { primeImage } from '../editor/render/compile'
 import { loadPart } from '../lib/lazyPart'
 import { relative, attachmentFolder } from '../vault/paths'
 import type { Drawing, Entry, ProposedEdit } from '../api'
 import type { Vault } from '../sync/types'
 import type { AssistantProps } from './types'
 import { imageTarget, isImageReference } from '../editor/media/imageReference'
+import { primePicture } from '../editor/media/picture'
 
 // What the server accepts.
 const sizeLimit = 16 * 1024 ** 2
@@ -89,11 +89,11 @@ export async function drawOn(
 }
 
 /** Loads the picture that a changed passage shows, so that it takes the place of the old one at once. */
-export async function warmUp({ vault }: AssistantProps, path: string, quote: string, signal: AbortSignal) {
+export async function warmUp({ vault }: AssistantProps, path: string, quote: string) {
   const copy = imageTarget(quote, path, vault.entries)?.entry
   if (!copy) return
   try {
-    await primeImage(quote.replace(/\r\n?/g, '\n'), await vault.assetURL(copy.id), signal)
+    await primePicture(await vault.assetURL(copy.id))
   } catch {
     // The page shows what is wrong with it.
   }

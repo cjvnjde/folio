@@ -3,7 +3,6 @@ import { isStill, timing } from '../../ui/motion'
 import { picturePath } from '../../vault/fileTypes'
 import { isPicture } from '../media/gallery'
 import type { BlockElement } from '../render/blockElement'
-import { primeEmbed } from '../render/compile'
 import { moveSizes, sizesFor } from '../render/layout'
 import { showPictureSize } from '../render/resizable'
 import { formatting } from '../text/presentation'
@@ -14,7 +13,6 @@ import {
   goalIn,
   ownRows,
   putMedia,
-  rowAt,
   sameGoal,
   spacing,
   type Goal,
@@ -302,7 +300,6 @@ function dragMedia(
   let carrier: Carrier | undefined
   let thumb: ReturnType<typeof lift> | undefined
   const source = span()!
-  const events = new AbortController()
   const stop = carry(view, down, {
     start() {
       const host = element()
@@ -318,16 +315,12 @@ function dragMedia(
       const { state } = view
       const text = state.sliceDoc(source.from, source.to)
       carrier = new Carrier(view, { text, source, joins }, load, () => stop())
-      // One that leaves a gallery is drawn on its own soon, and so is the last one there.
-      for (const { from, to } of rowAt(state, source.from) ?? [])
-        void primeEmbed(state.sliceDoc(from, to), events.signal)
     },
     over(x, y, by) {
       thumb?.move(x, y)
       return carrier?.over(x, y, by) ?? null
     },
     end(dropped) {
-      events.abort()
       const { state } = view
       const goal = dropped && carrier?.goal
       const text = state.sliceDoc(source.from, source.to)

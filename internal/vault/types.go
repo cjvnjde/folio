@@ -25,6 +25,10 @@ type Entry struct {
 	Revision int64  `json:"revision"`
 	Hash     string `json:"hash"`
 	Size     int64  `json:"size"`
+	// Width and Height are how large a picture is shown, in pixels. They are missing for
+	// other files, and for a picture that Folio can't measure, such as an SVG.
+	Width  int `json:"width,omitzero"`
+	Height int `json:"height,omitzero"`
 	// EditedAt is when somebody last changed the content. Moves, comments and
 	// links that Folio corrected don't count. A folder has the time it was made.
 	// It is missing in what a browser stored before Folio kept it.

@@ -5,6 +5,7 @@ import { markdownSupport } from '../../markdown/grammar'
 import { linkedFile, tablePath } from '../../vault/fileTypes'
 import { buffer } from '../text/buffer'
 import { decorate } from '../preview/decorate'
+import { guessHeight } from './guessHeight'
 import { commitLayout, dimensions, sizesFor } from './layout'
 import { boardHeights, hasShape, heightOf, narrowestView, resizes, rowHeights, shapeOf } from './resizable'
 import { maximum, type PreviewSizes, type SavedSize } from '../parts/resize'
@@ -20,11 +21,7 @@ const savedFor = (sizes: PreviewSizes, { from, kind, length }: Rendered) =>
 // The size of a block that is not on screen, as far as it is known.
 function expectedSize(view: EditorView, sizes: PreviewSizes, block: Rendered, table?: TableModel) {
   const saved = savedFor(sizes, block)
-  const guess = table
-    ? table.rows.length * 40
-    : block.kind === 'mermaid'
-      ? Math.min(window.innerHeight * 0.6, 432)
-      : 0
+  const guess = table ? table.rows.length * 40 : guessHeight(block)
   return {
     width: saved?.width || view.contentDOM.clientWidth,
     height: heightOf(saved, hasShape(block)) || sizes.measure(block.source) || guess,

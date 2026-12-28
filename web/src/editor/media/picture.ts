@@ -1,19 +1,26 @@
 import type { Frame } from '../../api'
+import { drawnSize, keepDrawn } from '../../sync/drawnSizes'
 import { action, blockTools, iconButton, showError } from '../parts/blockTools'
 import { framePicture } from './framePicture'
 import { poster, type HostedVideo } from './hosted'
 import { zoom } from './lightbox'
-import { firstFrame, playButton, stillSize, unload } from './video'
+import { firstFrame, frameOf, playButton, stillSize, unload } from './video'
 
-// Natural picture sizes by asset hash or URL, or by ID while an upload has no
-// hash yet. A picture reserves its final shape before it decodes, so the page
-// doesn't shift when it arrives.
-const natural = new Map<string, [number, number]>()
-export function rememberPicture(key: string, width: number, height: number) {
-  if (!key || !(width > 0) || !(height > 0)) return
-  natural.delete(key)
-  natural.set(key, [width, height])
-  if (natural.size > 2000) natural.delete(natural.keys().next().value!)
+// The size of a picture by the hash of its file or its address, or by its ID while an upload
+// has no hash yet. A picture has its final shape before it is there, so the page doesn't
+// shift when it arrives.
+type Shape = [width: number, height: number]
+export const rememberPicture = (key: string, ...size: Shape) => {
+  if (key) keepDrawn(key, ...size)
+}
+// What most pictures are close to, for one that nobody has seen here yet.
+const guess: Shape = [480, 320]
+
+/** Loads a picture that is about to take the place of another one, so that it is there at once. */
+export async function primePicture(url: string) {
+  const image = new Image()
+  image.src = url
+  await image.decode()
 }
 
 export interface ImageOptions {
@@ -24,8 +31,10 @@ export interface ImageOptions {
   hosted?: HostedVideo
   /** The ID of its file in the vault. */
   file?: string
-  // Identifies the picture's bytes for the natural size cache.
+  /** Says which picture it is, to remember its size. */
   key?: string
+  /** Its size, if the vault knows that. */
+  size?: Shape
   open?: () => void
   edit?: () => void
   allowHtml?: boolean
@@ -43,25 +52,34 @@ export interface ImageOptions {
   remove?: () => void
 }
 
-// Holds the place of a video's picture until its address is known. Without a
-// source, an image would show as a broken one.
-const empty = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"/>')}`
+// Holds the place of a picture until its address is known. Without a source, an image would
+// show as a broken one.
+const blank = ([width, height]: Shape) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`
 
-export function picture(host: HTMLElement, url: string, options: ImageOptions, signal: AbortSignal) {
+/** Shows a picture. Its place is there at once, also while its address is still on the way. */
+export function picture(
+  host: HTMLElement,
+  url: string | Promise<string>,
+  options: ImageOptions,
+  signal: AbortSignal,
+) {
   const { hosted } = options
   const video = options.video || !!hosted
-  const image = options.video ? firstFrame(url, options.alt) : new Image()
+  const image = options.video ? firstFrame(options.alt) : new Image()
   image.className = 'fr-loading'
-  const key = options.key ?? url
+  const key = options.key ?? (typeof url === 'string' ? url : '')
+  const known = options.size ?? (drawnSize(key) as Shape | undefined) ?? (hosted && [1280, 720])
   const loaded = () => {
     image.classList.remove('fr-loading')
-    const [width, height] = stillSize(image)
-    rememberPicture(key, width, height)
-    if (width) shape(width, height)
+    const size = stillSize(image)
+    rememberPicture(key, ...size)
+    if (size[0]) shape(size)
+    else if (!known) for (const side of ['width', 'height']) image.removeAttribute(side)
   }
-  const load = (src?: string) => {
+  const load = (src: string) => {
     image.addEventListener(options.video ? 'loadedmetadata' : 'load', loaded, { once: true, signal })
-    if (src) image.src = src
+    image.src = options.video ? frameOf(src) : src
   }
   image.draggable = false
   if (image instanceof HTMLImageElement) {
@@ -76,21 +94,15 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
       image.style.objectFit = 'cover'
     }
   }
-  const known = natural.get(key) ?? (hosted && [1280, 720])
-  // A gallery gives its pictures one height, but doesn't blow small ones up or
-  // let wide ones leave the page.
-  const shape = (width: number, height: number) => {
+  const shape = ([width, height]: Shape) => {
+    // A gallery gives its pictures one height, but doesn't blow small ones up or let wide
+    // ones leave the page.
     image.style.setProperty('--tall', ((options.width || width) * height) / width + 'px')
     image.style.setProperty('--ratio', String(width / height))
+    image.width = options.width || width
+    image.height = Math.round((image.width * height) / width)
   }
-  if (known) shape(...known)
-  if (options.width) {
-    image.width = options.width
-    if (known) image.height = Math.round((options.width * known[1]) / known[0])
-  } else if (known) {
-    image.width = known[0]
-    image.height = known[1]
-  }
+  shape(known ?? guess)
   image.onerror = () => {
     if (!video) return showError(host, `Image unavailable: ${options.alt}`)
     // The file may well be fine, but not for this browser.
@@ -141,16 +153,17 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     picture.append(image)
   } else picture.append(controls, image)
   if (video) picture.append(playButton(() => zoom(image)))
-  if (hosted) {
-    image.src = empty
-    poster(hosted).then(
-      (src) => {
-        if (!signal.aborted) load(src)
-      },
-      () => {
-        if (!signal.aborted) image.dispatchEvent(new Event('error'))
-      },
-    )
-  } else load(options.video ? undefined : url)
   host.replaceChildren(picture)
+  if (typeof url === 'string' && !hosted) return load(url)
+  if (image instanceof HTMLImageElement) image.src = blank(known ?? guess)
+  Promise.resolve(hosted ? poster(hosted) : url).then(
+    (src) => {
+      if (!signal.aborted) load(src)
+    },
+    (error) => {
+      if (signal.aborted) return
+      if (hosted) image.dispatchEvent(new Event('error'))
+      else showError(host, error)
+    },
+  )
 }

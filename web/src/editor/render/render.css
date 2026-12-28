@@ -134,16 +134,6 @@
   margin: 0;
   transform: translate(-50%, -50%) scale(var(--fr-scale, 1));
 }
-.fr-widget .fr-body:empty::before,
-.fr-widget .fr-media:empty::before {
-  content: '';
-  display: inline-block;
-  vertical-align: middle;
-  background: var(--hover);
-  width: 4em;
-  height: 0.5em;
-  border-radius: var(--corner-s);
-}
 .fr-widget .fr-actions {
   display: flex;
   align-items: center;
@@ -252,28 +242,15 @@
 .fr-widget button {
   user-select: none;
 }
-/* The place of a block until all of it is there, as high as it was the last time. */
+/* The place of a block until all of it is there, as high as it was the last time. What one
+   sees there meanwhile is in waiting.css. */
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body:empty),
-.folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-wait),
 .folio-rendered:has(> .fr-widget > .fr-frame :is(.fr-projection, .fr-projection .fr-embed):empty),
 .folio-rendered:has(> .fr-widget > .fr-frame .fr-html-preview:not([style])),
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child > .fr-media:empty),
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child .fr-loading),
 .folio-rendered:has(> .fr-gallery .fr-loading, > .fr-gallery .fr-media:empty) {
   min-height: var(--preview-height, 0px);
-}
-/* Most of the time it is there too shortly to be read, and would only flash. */
-.fr-wait {
-  animation: fr-wait 0s 400ms both;
-}
-@keyframes fr-wait {
-  from {
-    visibility: hidden;
-  }
-}
-.fr-mermaid > .fr-frame:not(.fr-sized) > .fr-body:empty {
-  height: var(--diagram-height, min(60dvh, 432px));
-  overflow: clip;
 }
 .fr-widget .fr-diagram {
   max-height: 70dvh;
@@ -293,7 +270,7 @@
 .fr-widget.fr-mermaid > .fr-sized {
   max-width: 100%;
 }
-.fr-widget.fr-mermaid > .fr-frame > .fr-body {
+.fr-widget.fr-mermaid > .fr-frame > .fr-body:not(:empty) {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
@@ -338,10 +315,6 @@
   display: block;
   max-width: 100%;
   border-radius: var(--corner-s);
-}
-/* The place of a video on another site while its picture is on the way. */
-.fr-widget .fr-picture > .fr-loading[data-player] {
-  background: color-mix(in srgb, var(--muted) 12%, transparent);
 }
 /* A gallery: pictures of one height on a line that scrolls sideways, with an
    arrow at each side that has more to show. */

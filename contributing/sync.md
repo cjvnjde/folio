@@ -17,6 +17,7 @@ The browser's part is in [web/src/sync](../web/src/sync/), and the rest of the a
 | `scheduler.ts`, `inTurn.ts` | When a pass runs and when it is tried again, and that only one tab at a time does it. |
 | `exchange.ts`, `push.ts` | One pass: compare with the server, and send the outbox with what happens after a rejection. |
 | `offlineCopy.ts` | Downloads what is missing on a trusted device, beside the passes. `fetchNotes.ts` gets many notes with each request, also for a pass. |
+| `drawnSizes.ts` | How large blocks and pictures were when this device drew them, so that they [keep their place](architecture.md#inside-the-editor) while they load. It never leaves the device. |
 | `blockSizes.ts`, `exchangeSizes.ts` | The [sizes of blocks](#sizes-of-blocks) on this device, and their exchange with the server at the end of a pass. |
 | `saveExport.ts` | Saves what the server doesn't have to a file, for **Export pending work**. |
 | `health.ts` | What went wrong, and the one line about it in the sidebar. |
@@ -37,7 +38,7 @@ You can create, edit, rename, move, trash and restore items, comment on cached t
 
 ### What survives a reload
 
-A trusted browser remembers session metadata in local storage. IndexedDB, scoped to the origin, owner and vault, holds the catalog, change cursor, clock offset, downloaded documents and threads, pins, blobs, private data and ordered outbox. A queued edit **is** its draft. A single strict-durability transaction allocates its sequence and saves the operation and any associated upload bytes. The UI overlays pending operations on the last compared server tree.
+A trusted browser remembers session metadata in local storage. IndexedDB, scoped to the origin, owner and vault, holds the catalog, change cursor, clock offset, downloaded documents and threads, pins, blobs, private data and ordered outbox. A queued edit **is** its draft. A single strict-durability transaction allocates its sequence and saves the operation and any associated upload bytes. The UI overlays pending operations on the last compared server tree. Local storage also has the heights of drawn blocks, under a short hash of each and without its text.
 
 This is **not encrypted storage**. Anyone with the profile may read it. Eviction, clearing site data or closing before a local write completes can lose unsent work. The service worker does not upload drafts after all tabs close. A server backup cannot include changes that exist only in a browser.
 

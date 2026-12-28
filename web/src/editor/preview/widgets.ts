@@ -4,7 +4,7 @@ import { clickBeside, placeCaret } from './blockCaret'
 import { settle, type BlockElement } from '../render/blockElement'
 import { deleteBlock, offerMenu, showLink } from '../render/blockMenu'
 import { passage } from '../text/buffer'
-import { isPicture, type Picture } from '../media/gallery'
+import { isPicture, type Embedded, type Picture } from '../media/gallery'
 import { commitLayout, widthStops } from '../render/layout'
 import { liveData } from '../charts/liveData'
 import { editView, keepSettings, takeKeys } from '../render/openView'
@@ -26,7 +26,9 @@ import {
 } from '../diagrams/openDiagram'
 import { showPicture } from '../media/reel'
 import { renderBlock, type Block } from '../render/render'
+import { guessHeight } from '../render/guessHeight'
 import { hasShape, heightOf, resizable } from '../render/resizable'
+import { GROWN, isGrowing } from '../render/waiting'
 import type { PreviewSizes } from '../parts/resize'
 import { revealBlock } from '../text/reveal'
 import { tableEditor } from '../tables/table'
@@ -89,6 +91,8 @@ interface Description {
   inset: number
   /** The pictures of a gallery, by their place in its source. */
   pictures: Picture[]
+  /** The file that an embed shows. */
+  shows?: Embedded
 }
 
 /** A block of the note as it looks, in place of its Markdown. */
@@ -110,6 +114,7 @@ export class Rendered extends WidgetType {
   readonly caret: 'start' | 'end' | null
   readonly inset: number
   readonly pictures: Picture[]
+  readonly shows?: Embedded
   // Set by the widget that is drawn, and shared with every later one like it.
   private lookups?: Lookups
 
@@ -132,13 +137,18 @@ export class Rendered extends WidgetType {
     this.caret = description.caret
     this.inset = description.inset
     this.pictures = description.pictures
+    this.shows = description.shows
+  }
+  // How high it was the last time, or about how high such a block is.
+  private get usualHeight() {
+    return this.sizes.measure(this.source) || guessHeight(this)
   }
   override get estimatedHeight() {
-    const { block, kind, source, from, length, sizes } = this
+    const { block, kind, from, length, sizes } = this
     if (!block) return -1
     // What a row of pictures or a board has is not the height of the whole block.
     const saved = kind === 'gallery' || kind === 'view' ? undefined : sizes.get(from, kind, from + length)
-    return heightOf(saved, hasShape(this)) || sizes.measure(source) || (kind === 'mermaid' ? 432 : -1)
+    return heightOf(saved, hasShape(this)) || this.usualHeight || -1
   }
   override eq(other: Rendered) {
     return (
@@ -321,6 +331,7 @@ export class Rendered extends WidgetType {
           placeCaret(host)
         },
       },
+      shows: this.shows,
       lookups: (this.lookups = new Lookups()),
     })
     redraws.set(host, redraw)
@@ -376,10 +387,13 @@ export class Rendered extends WidgetType {
       host.style.setProperty('--inset', inset + 'px')
     }
     // CodeMirror measures recycled widgets before the renderer's first
-    // microtask. Reserve the previous height until the actual media arrives.
-    const height = block && this.sizes.measure(this.source)
+    // microtask. Reserve the previous height until the actual media arrives. A picture has
+    // its own size from the start.
+    const isDiagram = kind === 'mermaid'
+    const height = block && (isDiagram || !hasShape(this)) && this.usualHeight
+    // The height of a diagram is without the space above and below it.
     if (height)
-      host.style.setProperty(kind === 'mermaid' ? '--diagram-height' : '--preview-height', height + 'px')
+      host.style.setProperty('--preview-height', isDiagram ? `calc(${height}px + 0.9em)` : `${height}px`)
     this.markSelection(host)
     return host
   }
@@ -393,7 +407,9 @@ export class Rendered extends WidgetType {
     const observer = new ResizeObserver(([{ contentRect }]) => {
       const { source } = shown.get(host)!
       const sized = host.querySelector('.fr-sized:not(.fr-auto-height)')
-      if (block && !sized && contentRect.height > 40 && source.length < 32000) {
+      // A place that is only kept free, or on its way to its height, says nothing.
+      const passing = parseFloat(getComputedStyle(host).minHeight) > 0 || isGrowing(host.firstElementChild!)
+      if (block && !sized && !passing && contentRect.height && source.length < 32000) {
         // An embedded note can have diagrams too.
         const diagram = kind === 'mermaid' && host.querySelector<HTMLElement>('.fr-diagram')
         if (diagram !== null) sizes.measure(source, diagram ? diagram.offsetHeight : contentRect.height)
@@ -402,6 +418,11 @@ export class Rendered extends WidgetType {
       view.requestMeasure()
     })
     observer.observe(host)
+    host.addEventListener(GROWN, () => {
+      // Starting again reports the height that it has now.
+      observer.unobserve(host)
+      observer.observe(host)
+    })
     return () => observer.disconnect()
   }
   // Shows the Markdown of the block at `from`, or the block instead of its Markdown.

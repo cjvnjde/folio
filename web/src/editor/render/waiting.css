@@ -1,0 +1,115 @@
+/* The place of something that is still on its way: a gray area with a light that moves over it.
+   Most of the time it is there too shortly to be seen, and would only flash. waiting.ts has the
+   same list, and says what happens once it is there. */
+.fr-widget {
+  --wait-color: color-mix(in srgb, var(--muted) 14%, transparent);
+  --wait-delay: 300ms;
+  --wait-fade: var(--quick);
+}
+/* How high such a place is. What is in it has a height of its own. */
+@property --wait-height {
+  syntax: '*';
+  inherits: false;
+}
+/* One that follows another in the same block goes on where that was. */
+.fr-widget.fr-late {
+  --wait-delay: 0s;
+  --wait-fade: 0s;
+}
+.fr-widget
+  :is(
+    :is(.fr-body, .fr-media:not(.fr-file), .fr-projection, .fr-embed, .fr-inline):empty,
+    :is(.fr-body, .fr-media):has(> .fr-html-preview:not([style])),
+    .fr-picture:has(> .fr-loading),
+    .fr-whiteboard:empty:not(.is-empty)
+  ) {
+  position: relative;
+  /* What is there already shows in front of it, such as the upper half of a picture. */
+  isolation: isolate;
+  overflow: clip;
+  border-radius: var(--corner-s);
+
+  /* The others have their size already. */
+  &:is(.fr-body, .fr-media, .fr-projection, .fr-embed) {
+    min-height: var(--wait-height, 2.6rem);
+  }
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+  }
+  &::before {
+    /* A canvas hides its dots, which are here later. */
+    opacity: 1;
+    background: var(--wait-color);
+    animation: fr-wait var(--wait-fade) var(--ease) var(--wait-delay) both;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &::after {
+      background: linear-gradient(
+        100deg,
+        transparent 25%,
+        light-dark(#ffffffb8, #ffffff1c) 50%,
+        transparent 75%
+      );
+      animation: fr-light 1.7s linear var(--wait-delay) infinite both;
+    }
+  }
+}
+@keyframes fr-wait {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fr-light {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+/* The page of an HTML preview is in front of its place, and has a background. */
+.fr-widget :is(.fr-body, .fr-media) > .fr-html-preview:not([style]) {
+  opacity: 0;
+}
+.fr-widget .fr-whiteboard:empty:not(.is-empty) {
+  border-radius: var(--corner-l);
+}
+/* A row of pictures shows the room of each already. */
+.fr-widget .fr-strip .fr-picture {
+  --wait-color: transparent;
+}
+/* A block of the note is as high as it was the last time, or as such a block usually is. Around
+   it is the space above and below it, and for a web page also the room of its handles and, on
+   a phone, of its tools. */
+.folio-rendered > .fr-widget > .fr-frame:is(:not(.fr-sized), .fr-auto-height) > .fr-body {
+  &,
+  > :only-child > :is(.fr-media, .fr-projection) {
+    --wait-height: calc(var(--preview-height, 2.6rem) - 1em - var(--wait-around, 0px));
+  }
+}
+.fr-frame:has(.fr-html-preview) {
+  --wait-around: 16px;
+}
+@media (hover: none), (max-width: 760px) {
+  .fr-frame:has(.fr-html-preview) {
+    --wait-around: 64px;
+  }
+}
+/* A file on its own page has room. */
+.fr-asset .fr-media {
+  --wait-height: 50dvh;
+}
+/* In the text there is only room for a short bar. */
+.fr-widget .fr-inline:empty,
+.fr-inlineMath .fr-body:empty {
+  --wait-height: 0;
+  display: inline-block;
+  vertical-align: middle;
+  width: 3em;
+  height: 0.6em;
+}

@@ -4,7 +4,7 @@ import { compile, compiled, limits } from './compile'
 import { diagram } from '../diagrams/diagram'
 import { renderChart, type FollowTable } from '../charts/drawChart'
 import { renderView } from '../views/drawView'
-import type { Picture } from '../media/gallery'
+import type { Embedded, Picture } from '../media/gallery'
 import { htmlPreview, iframePreview } from '../media/htmlPreview'
 import { Lookups } from './lookups'
 import type { Point } from '../equations/equationWidget'
@@ -14,6 +14,7 @@ import type { Span } from '../text/textChanges'
 import type { EditorProps } from '../types'
 import type { KeepSettings } from '../views/viewSettings'
 import type { OtherNotes } from '../views/views'
+import { arriveSoftly } from './waiting'
 import './render.css'
 
 export type Block = Exclude<keyof typeof limits, 'note'>
@@ -24,31 +25,34 @@ interface Gallery {
   scrolled: (left: number) => void
 }
 
-// Pictures side by side. The syntax tree already knows them, so an edit can
-// draw them again at once.
+// Shows a file in a place of its own. The syntax tree already knows what its Markdown says, so
+// it is there at once, or at least the room for it.
+function slotFor(one: Embedded, parent: HTMLElement, within: (slot: HTMLElement) => Context) {
+  // Elements of an inert document don't load anything themselves.
+  const node = document.createElement('template').content.ownerDocument.createElement('img')
+  for (const [key, value] of Object.entries({
+    src: one.target,
+    alt: one.alt,
+    width: String(one.width || ''),
+  }))
+    node.setAttribute(key, value)
+  if (one.wiki) node.setAttribute('data-wiki', '')
+  const slot = document.createElement('span')
+  slot.className = 'fr-embed'
+  parent.append(slot)
+  const ctx = within(slot)
+  void embed(slot, node, ctx).catch((err) => {
+    if (!ctx.signal.aborted) showError(slot, err)
+  })
+  return slot
+}
+
+// Pictures side by side.
 function gallery(host: HTMLElement, { pictures, left, scrolled }: Gallery, ctx: Context) {
   const { signal } = ctx
   const strip = document.createElement('span')
   strip.className = 'fr-strip'
-  // Elements of an inert document don't load anything themselves.
-  const inert = document.createElement('template').content.ownerDocument
-  const slots = pictures.map((one) => {
-    const node = inert.createElement('img')
-    for (const [key, value] of Object.entries({
-      src: one.target,
-      alt: one.alt,
-      width: String(one.width || ''),
-    }))
-      node.setAttribute(key, value)
-    if (one.wiki) node.setAttribute('data-wiki', '')
-    const slot = document.createElement('span')
-    slot.className = 'fr-embed'
-    strip.append(slot)
-    void embed(slot, node, ctx.htmlImage!(slot, one)).catch((err) => {
-      if (!signal.aborted) showError(slot, err)
-    })
-    return slot
-  })
+  const slots = pictures.map((one) => slotFor(one, strip, (slot) => ctx.htmlImage!(slot, one)))
   host.replaceChildren(reel(strip))
   // The pictures make room as they arrive. Until then, keep the old place.
   const settle = new ResizeObserver(() => {
@@ -126,7 +130,7 @@ export const subjects: Record<Block, string> = {
 
 async function draw(
   body: HTMLElement,
-  kind: Exclude<Block, 'gallery'>,
+  kind: Exclude<Block, 'gallery' | 'embed'>,
   source: string,
   cached: string | undefined,
   ctx: Context,
@@ -148,7 +152,6 @@ async function draw(
     case 'inlineHtml':
       return markup(body, source, ctx, false)
     case 'table':
-    case 'embed':
       return markup(body, cached ?? (await compile(kind, source, signal, props.dark)), ctx, true)
     default:
       if (cached !== undefined && kind === 'mermaid') await diagram(body, cached, ctx)
@@ -276,6 +279,8 @@ interface BlockOptions {
   follow?: FollowTable
   /** What a gallery shows. */
   strip?: Gallery
+  /** The file that an embed shows. */
+  shows?: Embedded
   /** Takes down which files of the vault the block uses. */
   lookups?: Lookups
   /** What dynamic views know of the other notes. */
@@ -301,6 +306,7 @@ export function renderBlock(
     connect,
     follow,
     strip,
+    shows,
     lookups = new Lookups(),
     others,
     keep,
@@ -385,6 +391,7 @@ export function renderBlock(
   if (!editing && !isFormula && kind !== 'table' && !isOpen)
     opensSource(body, kind, edit, props.revealMarkup && !openTools)
   host.replaceChildren(root)
+  arriveSoftly(root, signal)
 
   let near = false
   async function show(cached?: string) {
@@ -395,7 +402,10 @@ export function renderBlock(
     try {
       if (source.length > limits[kind]) throw new Error('Source is too large to preview')
       if (kind === 'gallery') gallery(body, strip!, ctx)
-      else await draw(body, kind, source, cached, ctx, others, keep, follow)
+      else if (kind === 'embed') {
+        body.replaceChildren()
+        slotFor(shows!, body, () => ctx)
+      } else await draw(body, kind, source, cached, ctx, others, keep, follow)
     } catch (err) {
       if (!signal.aborted) showError(body, err)
     }
@@ -407,6 +417,7 @@ export function renderBlock(
   const ready =
     cached !== undefined ||
     kind === 'gallery' ||
+    kind === 'embed' ||
     kind === 'inlineHtml' ||
     (kind === 'html' && /^\s*<img\b/i.test(source) && !/https?:/i.test(source))
   // Let tableEditor attach its observer before the first DOM changes.

@@ -47,6 +47,7 @@ TypeScript notation below describes JSON. `& Entry` means fields at the same lev
 type Entry = {
   id: string; path: string; kind: 'note' | 'folder' | 'asset'
   revision: number; hash: string; size: number; editedAt?: string
+  width?: number; height?: number
   deleted?: boolean; trashGroup?: string; deletedAt?: string
 }
 type Document = Entry & { text: string; threads: Thread[] }
@@ -65,7 +66,7 @@ type Receipt = Entry & { opId: string; cursor: number; merge?: string; text?: st
 type Page = { receipts: Receipt[]; cursor: number }
 ```
 
-`id` stays stable across moves. `revision` belongs to one item; `cursor` orders changes across the vault. For files, `hash` is lowercase hexadecimal SHA-256 of the exact bytes and `size` is bytes. Neither tells you whether threads or the path changed. `editedAt` is when the content last changed, by the corrected clock of the device that changed it. Moves, comments and links that the server corrected after a move leave it alone, and an edit that arrives late never sets it back. A file that appears on the disk has the time of the file, and a folder the time when it was made. Treat missing `deleted` as false. `deletedAt` is when a deleted entry went to the trash. A deleted entry can have an opaque `trashGroup` shared by entries removed in the same operation. When previewing a folder restore, include only deleted descendants in the same group. Earlier tombstones can lack a group, so wait for the server to identify their restored descendants. Empty note text can be omitted from receipts and revisions; `Document.text` is always present. Neither receipts nor revisions contain thread snapshots.
+`id` stays stable across moves. `revision` belongs to one item; `cursor` orders changes across the vault. For files, `hash` is lowercase hexadecimal SHA-256 of the exact bytes and `size` is bytes. Neither tells you whether threads or the path changed. `editedAt` is when the content last changed, by the corrected clock of the device that changed it. Moves, comments and links that the server corrected after a move leave it alone, and an edit that arrives late never sets it back. A file that appears on the disk has the time of the file, and a folder the time when it was made. `width` and `height` are the pixels of a PNG, JPEG, GIF or WebP file, the way its orientation shows it. They are missing for every other file, and for a picture that can't be read. Treat missing `deleted` as false. `deletedAt` is when a deleted entry went to the trash. A deleted entry can have an opaque `trashGroup` shared by entries removed in the same operation. When previewing a folder restore, include only deleted descendants in the same group. Earlier tombstones can lack a group, so wait for the server to identify their restored descendants. Empty note text can be omitted from receipts and revisions; `Document.text` is always present. Neither receipts nor revisions contain thread snapshots.
 
 | GET path | Response and behavior |
 |---|---|

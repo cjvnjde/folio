@@ -152,7 +152,8 @@ it.each([true, false])(
     const s = session(`purge-${trusted}`, trusted)
     const repo = new Repository()
     await repo.start(s)
-    const asset: Entry = { ...entry, id: 'img', kind: 'asset', path: 'assets/photo.png' }
+    const photo = { path: 'assets/photo.png', width: 30, height: 20 }
+    const asset: Entry = { ...entry, ...photo, id: 'img', kind: 'asset' }
     const trashed = { ...entry, deleted: true }
     await repo.accept(-1, { ...head, entries: [trashed, asset] }, [base], [])
     await repo.pin(asset, new Blob(['photo']))
@@ -284,6 +285,26 @@ it('fetches the dates that an older version did not store here', async () => {
   server.requests.length = 0
   await exchange(repo, await repo.snapshot(), 0, signal)
   expect(server.requests).toEqual(['/api/changes?after=2'])
+})
+
+it('fetches the sizes of pictures that an older version did not store here, once', async () => {
+  const server = new FakeServer(session('unmeasured'), { 'A.md': 'one' })
+  server.attach('a.png')
+  server.attach('damaged.png')
+  Object.assign(server.files.get('a.png')!, { width: 30, height: 20 })
+  const repo = new Repository()
+  await repo.start(server.session)
+  const older = [...server.files.values()].map((file) => ({ ...file, width: undefined, height: undefined }))
+  await repo.accept(-1, { ...head, cursor: 3, entries: older }, [], [])
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  const width = async (id: string) => (await repo.snapshot()).entries.find((e) => e.id === id)!.width
+  expect([await width('a.png'), await width('damaged.png')]).toEqual([30, 0])
+
+  // The changes have those of later ones.
+  server.attach('a.png', 'other')
+  server.requests.length = 0
+  for (let i = 0; i < 2; i++) await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(server.requests).not.toContain('/api/tree')
 })
 
 it('leaves out an edit that a later one replaced during the exchange, and keeps the order of the rest', async () => {

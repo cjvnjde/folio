@@ -33,11 +33,11 @@ export function project({ entries, pending }: Pick<Snapshot, 'entries' | 'pendin
       const deletedAt = deleted ? madeAt(op) : undefined
       const rewritten = op.text !== undefined || op.file || op.restoreRevision
       const editedAt = rewritten && editTime(entry) < Date.parse(madeAt(op)) ? madeAt(op) : entry.editedAt
-      const { hash, size } = op.file ?? {
-        hash: entry.hash,
-        size: op.text === undefined ? entry.size : bytes(op.text),
-      }
-      tree.set(id, { ...entry, path, deleted, trashGroup, deletedAt, hash, size, editedAt })
+      // The server measures a new picture. Until then, it is as large as what this device draws.
+      const content = op.file
+        ? { hash: op.file.hash, size: op.file.size, width: undefined, height: undefined }
+        : op.text !== undefined && { size: bytes(op.text) }
+      tree.set(id, { ...entry, path, deleted, trashGroup, deletedAt, editedAt, ...content })
       if (entry.kind !== 'folder') continue
       for (const child of tree.values()) {
         if (!child.path.startsWith(entry.path + '/')) continue

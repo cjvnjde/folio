@@ -31,16 +31,18 @@ export function playSign() {
   return sign
 }
 
-export function firstFrame(url: string, label: string) {
+/** Shows the first frame of a video. Its address can come later, see `frameOf`. */
+export function firstFrame(label: string, url?: string) {
   const video = document.createElement('video')
   video.muted = true
   video.playsInline = true
   video.preload = 'metadata'
   video.setAttribute('aria-label', label)
-  // Safari on iOS paints no frame before it is sent to one.
-  video.src = url.split('#', 1)[0] + '#t=0.001'
+  if (url) video.src = frameOf(url)
   return video
 }
+// Safari on iOS paints no frame before it is sent to one.
+export const frameOf = (url: string) => url.split('#', 1)[0] + '#t=0.001'
 
 // A player has its final size from the start.
 function fit(player: HTMLElement, [width, height]: [number, number]) {

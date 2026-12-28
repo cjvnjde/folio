@@ -174,6 +174,11 @@ it('remembers the height of an embedded note, not of a diagram in it', async () 
   diagram.className = 'fr-diagram'
   Object.defineProperty(diagram, 'offsetHeight', { value: 114 })
   block.querySelector('.fr-body')!.append(diagram)
+  // Until it is there, its place only has the height of the last time, or a guess.
+  block.style.minHeight = '240px'
+  observers.get(block)!([{ contentRect: { height: 240 } }])
+  expect(sizesFor.get(view)!.measure('![[Trail notes]]')).toBeUndefined()
+  block.style.minHeight = '0px'
   observers.get(block)!([{ contentRect: { height: 466 } }])
   expect(sizesFor.get(view)!.measure('![[Trail notes]]')).toBe(466)
 })
@@ -255,6 +260,15 @@ describe('a block that shows files of the vault', () => {
     expect(await keeps({ entries: [...notes, file('New.md')], onTag })).toBe(true)
     block().querySelector<HTMLElement>('.folio-tag')!.click()
     expect(onTag.mock.calls).toEqual([['tag']])
+  })
+
+  it('does not look as if an empty note were still on its way', async () => {
+    const empty = file('Empty.md')
+    const { view } = await openNote('![[Empty]]', {
+      entries: [empty],
+      read: async () => ({ ...empty, text: '', threads: [] }),
+    })
+    expect(view.contentDOM.querySelector('.fr-projection')!.matches(':empty')).toBe(false)
   })
 
   it('shows a picture once it is in the vault', async () => {

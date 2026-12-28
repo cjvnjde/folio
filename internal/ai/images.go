@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"folio/internal/tools"
+	picturefile "folio/internal/picture"
 	"folio/internal/wire"
 )
 
@@ -32,10 +32,7 @@ func parsePicture(data []byte) (picture, bool) {
 	if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
 		return picture{}, false
 	}
-	size := image.Pt(cfg.Width, cfg.Height)
-	if tools.Orientation(bytes.NewReader(data)) >= 5 {
-		size.X, size.Y = size.Y, size.X
-	}
+	size := picturefile.Size(bytes.NewReader(data))
 	return picture{data: data, mediaType: "image/" + format, size: size}, true
 }
 

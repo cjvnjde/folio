@@ -19,6 +19,7 @@ import { isAfter } from '../typing/afterBlock'
 import type { Fence } from '../typing/edges'
 import { equationAt } from '../equations/equation'
 import { longCodeAt, sectionTags } from '../folding/folds'
+import { readEmbedded } from '../media/gallery'
 import { COLUMN } from '../text/lists'
 import { namedTable, tableInput } from '../charts/liveData'
 import { readFence } from '../text/codeFence'
@@ -191,8 +192,7 @@ const math: Draw = (page, node) => {
 }
 
 const wikiEmbed: Draw = (page, node) => {
-  const source = page.text(node)
-  page.embed(node.from, node.to, source, linkTarget(source.slice(3, -2), true).trim(), true)
+  page.embed(node.from, node.to, page.text(node), readEmbedded(page.tree, page.doc, node))
   return false
 }
 
@@ -246,7 +246,8 @@ const link: Draw = (page, node) => {
   if (!target) return name === 'Image' ? false : undefined
   const path = linkTarget(target, false)
   if (name === 'Image') {
-    page.embed(from, to, url ? page.text(node) : `![${label}](${target})`, path, false)
+    const source = url ? page.text(node) : `![${label}](${target})`
+    page.embed(from, to, source, readEmbedded(page.tree, page.doc, node))
     return false
   }
   if (url && isDictated(label, path) && !page.active(from, to)) {

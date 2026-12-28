@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"folio/internal/merge"
+	"folio/internal/picture"
 	"github.com/fsnotify/fsnotify"
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -313,9 +314,26 @@ func (s *Store) load() error {
 	return s.finish()
 }
 
-// hydrate adds the text of a note to its head.
+// measure finds out how large a picture is, unless its head says so already. A file that
+// can't be read keeps its place in the vault, only without a size.
+func (s *Store) measure(h *item) {
+	if h.Kind != KindAsset || h.Width > 0 || !picture.Sized(h.Path) {
+		return
+	}
+	file, err := s.blobs.Open(h.Hash)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	size := picture.Size(file)
+	h.Width, h.Height = size.X, size.Y
+}
+
+// hydrate adds the text of a note to its head, and the size of a picture that is older than
+// the sizes.
 func (s *Store) hydrate(h *item) error {
 	if h.Kind != KindNote {
+		s.measure(h)
 		return nil
 	}
 	text, err := s.noteText(h.Hash)

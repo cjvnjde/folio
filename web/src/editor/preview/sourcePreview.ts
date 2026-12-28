@@ -4,13 +4,13 @@ import { ViewPlugin, type EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
 import { equationAt } from '../equations/equation'
 import { liveData, tableInput } from '../charts/liveData'
+import { readEmbedded, type Embedded } from '../media/gallery'
 import { appBars } from '../parts/toolbar'
 import { blockNames } from '../text/presentation'
 import { renderBlock, type Block } from '../render/render'
 import { linkUrl } from '../../markdown/nodes'
 import { linkAddress } from '../../markdown/references'
 import { whileResting } from '../../ui/rest'
-import { linkTarget } from '../../vault/links'
 import { OtherNotes } from '../views/views'
 
 export interface SourcePreview {
@@ -20,6 +20,7 @@ export interface SourcePreview {
   source: string
   // The picture path, or the table an HTML chart reads.
   target?: string
+  shows?: Embedded
 }
 
 // What Live Preview would render for the Markdown at this position: a
@@ -33,19 +34,15 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
         const marks = node.getChildren('LinkMark')
         if (marks.length < 2) return null
         const label = text(marks[0].to, marks[1].from)
-        const target = linkAddress(syntaxTree(state), state.doc, node)
-        if (!target) return null
-        return {
-          from,
-          to,
-          kind: 'embed',
-          source: linkUrl(node) ? text(from, to) : `![${label}](${target})`,
-          target: linkTarget(target, false),
-        }
+        const address = linkAddress(syntaxTree(state), state.doc, node)
+        if (!address) return null
+        const source = linkUrl(node) ? text(from, to) : `![${label}](${address})`
+        const shows = readEmbedded(syntaxTree(state), state.doc, node)
+        return { from, to, kind: 'embed', source, target: shows.target, shows }
       }
       case 'WikiEmbed': {
-        const source = text(from, to)
-        return { from, to, kind: 'embed', source, target: linkTarget(source.slice(3, -2), true).trim() }
+        const shows = readEmbedded(syntaxTree(state), state.doc, node)
+        return { from, to, kind: 'embed', source: text(from, to), target: shows.target, shows }
       }
       case 'HTMLTag':
       case 'HTMLBlock': {
@@ -147,6 +144,7 @@ function showPreview(
   const { stop } = renderBlock(host, {
     kind: found.kind,
     source: found.source,
+    shows: found.shows,
     props,
     others,
     interact: () => {},

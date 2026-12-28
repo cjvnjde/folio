@@ -22,70 +22,81 @@ export const limits = {
 }
 /** How long the worker may take for one block, in milliseconds. */
 export const patience = 5000
+/** How long it may take to load what it draws the block with. Mermaid is large. */
+const loading = 60_000
 
 const cache = new Map<string, string>()
 let cacheSize = 0
 let expiry: number | undefined
-let worker: Worker | undefined
-let idle: number | undefined
-let queue = Promise.resolve()
 
-// Only one untrusted parser runs at a time. A stuck parser can be terminated
-// without interrupting the editor, the next job or another visible preview.
-function run<Result>(job: Job | FlowJob | SequenceJob | PrintJob, time = patience) {
-  return new Promise<Result>((resolve, reject) => {
-    const active = (worker ??= new Worker(new URL('./renderer.worker.ts', import.meta.url), {
-      type: 'module',
-    }))
-    const timer = window.setTimeout(() => stop('Preview took too long'), time)
-    function stop(message: string) {
-      clearTimeout(timer)
-      active.terminate()
-      worker = undefined
-      reject(new Error(message))
-    }
-    active.onerror = (event) => {
-      event.preventDefault()
-      stop('Could not start the preview renderer')
-    }
-    active.onmessage = ({ data }) => {
-      clearTimeout(timer)
-      if (data.error !== undefined) reject(new Error(data.error))
-      else resolve(data.result)
-    }
-    active.postMessage(job)
-  })
-}
+type AnyJob = Job | FlowJob | SequenceJob | PrintJob
 
-// Runs a job after all others.
-async function enqueue<Result>(signal: AbortSignal, job: () => Promise<Result>) {
-  const pending = queue.then(async () => {
+// Jobs that wait for each other. Only one untrusted parser runs at a time in here. A stuck one
+// can be terminated without interrupting the editor, the next job or another visible preview.
+class Line {
+  private worker?: Worker
+  private idle?: number
+  private queue = Promise.resolve()
+
+  run<Result>(job: AnyJob, time = patience) {
+    return new Promise<Result>((resolve, reject) => {
+      const active = (this.worker ??= new Worker(new URL('./renderer.worker.ts', import.meta.url), {
+        type: 'module',
+      }))
+      const stop = (message: string) => {
+        clearTimeout(timer)
+        active.terminate()
+        this.worker = undefined
+        reject(new Error(message))
+      }
+      const tooLong = () => stop('Preview took too long')
+      let timer = window.setTimeout(tooLong, loading)
+      active.onerror = (event) => {
+        event.preventDefault()
+        stop('Could not start the preview renderer')
+      }
+      active.onmessage = ({ data }) => {
+        clearTimeout(timer)
+        if (data.started) timer = window.setTimeout(tooLong, time)
+        else if (data.error !== undefined) reject(new Error(data.error))
+        else resolve(data.result)
+      }
+      active.postMessage(job)
+    })
+  }
+
+  /** Does something after all that is in line already. */
+  async enter<Result>(signal: AbortSignal, act: () => Promise<Result>) {
+    const pending = this.queue.then(async () => {
+      signal.throwIfAborted()
+      clearTimeout(this.idle)
+      try {
+        return await act()
+      } finally {
+        this.idle = window.setTimeout(() => {
+          this.worker?.terminate()
+          this.worker = undefined
+        }, 120_000)
+      }
+    })
+    // Keep subsequent previews running even if this one rejected.
+    this.queue = pending.then(
+      () => undefined,
+      () => undefined,
+    )
+    const result = await pending
     signal.throwIfAborted()
-    clearTimeout(idle)
-    try {
-      return await job()
-    } finally {
-      idle = window.setTimeout(() => {
-        worker?.terminate()
-        worker = undefined
-      }, 120_000)
-    }
-  })
-  // Keep subsequent previews running even if this one rejected.
-  queue = pending.then(
-    () => undefined,
-    () => undefined,
-  )
-  const result = await pending
-  signal.throwIfAborted()
-  return result
+    return result
+  }
 }
+// A diagram takes long, above all the first one. The text of the note doesn't wait for it.
+const texts = new Line(),
+  diagrams = new Line()
 
 // Standalone previews can be restored before the first paint. Only embedded
 // documents need a digest and fragment. Count keys against the cache budget.
 function previewKey(kind: keyof typeof limits, source: string, dark: boolean) {
-  if (kind === 'embed' || kind === 'table' || kind === 'math' || kind === 'inlineMath')
-    return `${kind}:${source}`
+  if (kind === 'table' || kind === 'math' || kind === 'inlineMath') return `${kind}:${source}`
   if (kind === 'mermaid') return `mermaid:${dark}:${source}`
 }
 
@@ -144,10 +155,11 @@ export async function compile(
   signal.throwIfAborted()
   const hit = lookup(key)
   if (hit !== undefined) return hit
-  return enqueue(signal, async () => {
+  const line = kind === 'mermaid' ? diagrams : texts
+  return line.enter(signal, async () => {
     const cached = lookup(key)
     if (cached !== undefined) return cached
-    const output = await run<string>({ kind, source, dark, fragment })
+    const output = await line.run<string>({ kind, source, dark, fragment })
     keep(key, output)
     return output
   })
@@ -158,7 +170,7 @@ export async function compile(
  * Someone waits for that, so it can take longer than a preview.
  */
 export const compilePrint = (source: string, signal: AbortSignal, fragment = '') =>
-  enqueue(signal, () => run<string[]>({ kind: 'print', source, fragment }, 60_000))
+  texts.enter(signal, () => texts.run<string[]>({ kind: 'print', source, fragment }, 60_000))
 
 /**
  * Draws a flowchart that is open for editing, and tells what is in it. Its arrows can be
@@ -166,7 +178,7 @@ export const compilePrint = (source: string, signal: AbortSignal, fragment = '')
  */
 export async function drawFlowchart(source: string, dark: boolean, sides: Sides, signal: AbortSignal) {
   if (source.length > limits.mermaid) throw new Error('Source is too large to preview')
-  return enqueue(signal, () => run<FlowResult>({ kind: 'flowchart', source, dark, sides }))
+  return diagrams.enter(signal, () => diagrams.run<FlowResult>({ kind: 'flowchart', source, dark, sides }))
 }
 
 /**
@@ -175,7 +187,7 @@ export async function drawFlowchart(source: string, dark: boolean, sides: Sides,
  */
 export async function drawSequence(source: Change, dark: boolean, signal: AbortSignal, mends = false) {
   if (source.text.length > limits.mermaid) throw new Error('Source is too large to preview')
-  return enqueue(signal, () => run<SequenceResult>({ kind: 'sequence', source, dark, mends }))
+  return diagrams.enter(signal, () => diagrams.run<SequenceResult>({ kind: 'sequence', source, dark, mends }))
 }
 
 /** Keeps the picture of an edited diagram for when it closes. */
@@ -187,17 +199,4 @@ export function keepDiagram(source: string, dark: boolean, svg: string) {
 // preview as a normal render for the next visit without replacing the input.
 export function primeTable(source: string, signal: AbortSignal) {
   void compile('table', source, signal, false).catch(() => {})
-}
-
-/** Prepares a picture or another file to be drawn at once, where it has none yet of its own. */
-export async function primeEmbed(source: string, signal: AbortSignal) {
-  await compile('embed', source, signal, false).catch(() => {})
-}
-
-// Keep the original visible until the edited copy can paint. Use the same
-// object URL and compiled Markdown that the replacement widget will read.
-export async function primeImage(source: string, url: string, signal: AbortSignal) {
-  const image = new Image()
-  image.src = url
-  await Promise.all([image.decode(), source.startsWith('![') && compile('embed', source, signal, false)])
 }

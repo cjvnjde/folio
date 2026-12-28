@@ -55,12 +55,8 @@ async function draw(host: HTMLElement, drawing: Drawing, others: OtherNotes, sig
   const turn = (drawing.turn = Symbol('turn'))
   const { box, source, props, actions, keep, slideFrom } = drawing
   const settings = readSettings(source)
-  if (box.parentNode !== host) {
-    const wait = document.createElement('span')
-    wait.className = 'fr-wait'
-    wait.textContent = 'Reading notes…'
-    host.replaceChildren(wait)
-  }
+  // What was wrong before goes away while the notes are read.
+  if (box.parentNode !== host) host.replaceChildren()
   const { columns, filters, sort, group, layout } = settings
   const tags = [...columns, ...filters.keys(), sort.replace(/^-/, ''), group].includes('tags')
   const { notes, missing } = await others.read(props, { ...settings, tags }, signal)

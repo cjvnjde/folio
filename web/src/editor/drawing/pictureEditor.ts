@@ -8,8 +8,8 @@ import { isStill, timing } from '../../ui/motion'
 import { shortcutLetter } from '../../ui/shortcuts'
 import { leaveText } from '../../ui/takeFocus'
 import { smallScreen } from '../../ui/useMediaQuery'
-import { primeImage } from '../render/compile'
 import { editablePicture, imageTarget } from '../media/imageReference'
+import { primePicture } from '../media/picture'
 import { resizeBlock, sizesFor } from '../render/layout'
 import { leaveView, showEditorTools } from '../render/openView'
 import { pointerDrag } from '../parts/pointerDrag'
@@ -714,7 +714,7 @@ export class PictureEditor {
     const saved = await this.store(edits)
     if (!this.gone) {
       const url = await assetURL(saved.id)
-      await primeImage(this.linkTo(saved, edits), url, this.closing.signal).catch(() => {})
+      await primePicture(url).catch(() => {})
       if (!this.gone) return this.relink(saved, edits)
     }
     const { quote, before } = this

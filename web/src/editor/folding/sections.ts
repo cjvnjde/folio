@@ -1,5 +1,6 @@
 import type { Text } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
+import { hash } from '../../lib/text'
 import { readFence } from '../text/codeFence'
 
 // A part of a note that can be collapsed: a heading with the text below it, long
@@ -137,12 +138,6 @@ function longCode(doc: Text, block: SyntaxNode) {
     return false
   })
   return found
-}
-
-function hash(text: string) {
-  let value = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i), 0x01000193)
-  return (value >>> 0).toString(36)
 }
 
 export function readSections(tree: Tree, doc: Text): Sections {

@@ -6,6 +6,7 @@ import { validatePath } from '../vault/validation'
 import { AssetUrls } from './assetUrls'
 import { clearSizes, openSizes, sizesWait, whenChosen } from './blockSizes'
 import { Changes } from './changes'
+import { clearDrawn, openDrawn } from './drawnSizes'
 import { compare, exchange, identify } from './exchange'
 import { exchangeSizes } from './exchangeSizes'
 import { Health, statusLabel } from './health'
@@ -185,6 +186,7 @@ export class Client {
     const { signal } = this.copy
     const { scheduler, health } = this
     openSizes(this.copy.session.trusted)
+    openDrawn(this.copy.session.trusted)
     this.stopSizes = whenChosen(() => scheduler.plan())
     window.addEventListener('online', scheduler.attempt, { signal })
     window.addEventListener('focus', scheduler.attempt, { signal })
@@ -432,6 +434,7 @@ export class Client {
       this.offline.stop()
       await copy.repo.clear()
       clearSizes()
+      clearDrawn()
       copy.forgotten = true
     })
     copy.announce('forget')

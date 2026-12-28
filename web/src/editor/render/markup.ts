@@ -454,6 +454,8 @@ export function place(host: HTMLElement, source: string, ctx: Context, markdown:
   }
   for (const node of template.content.childNodes) copy(result, node, 0)
   result.querySelectorAll<HTMLInputElement>('.folio-task').forEach(completed)
+  // An empty note is there too. Without anything in its place, it would look like one on its way.
+  if (!result.firstChild) result.append(document.createElement('wbr'))
   host.replaceChildren(result)
   if (markdown) showGalleries(host)
   return slots

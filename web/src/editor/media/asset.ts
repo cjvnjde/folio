@@ -28,6 +28,7 @@ import { render, unmount } from '../parts/reactWidget'
 import { resizable } from '../render/resizable'
 import { PreviewSizes } from '../parts/resize'
 import { largestSvg, svgImage } from '../parts/svgImage'
+import { arriveSoftly } from '../render/waiting'
 import { transcription } from './transcription'
 import { unload } from './video'
 import '../render/render.css'
@@ -102,22 +103,27 @@ export async function asset(
     )
   }
   showTools()
-  try {
+  async function load() {
     const url = await assetURL(entry.id)
     signal.throwIfAborted()
     download = () => saveAsset(name, url)
     if (options) showTools()
     else actions?.append(action('Download', download))
+    return url
+  }
+  async function loadStill() {
+    const url = await load()
+    if (image && entry.size > (type === 'svg' ? largestSvg : largestPicture)) throw tooLarge('image')
+    if (type !== 'svg') return url
+    const response = await fetch(url, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    })
+    if (!response.ok) throw unavailable('image')
+    return svgImage(await response.text(), signal)
+  }
+  try {
     if (still) {
-      if (image && entry.size > (type === 'svg' ? largestSvg : largestPicture)) throw tooLarge('image')
-      let src = url
-      if (type === 'svg') {
-        const response = await fetch(url, {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-        })
-        if (!response.ok) throw unavailable('image')
-        src = svgImage(await response.text(), signal)
-      }
+      const src = loadStill()
       picture(
         content,
         src,
@@ -127,6 +133,7 @@ export async function asset(
           video,
           file: entry.id,
           key: entry.hash || entry.id,
+          size: entry.width && entry.height ? [entry.width, entry.height] : undefined,
           open: options?.open,
           edit: options?.edit,
           comment: options?.comment,
@@ -136,7 +143,12 @@ export async function asset(
         },
         signal,
       )
-    } else if (html) {
+      // The picture says itself what is wrong with it.
+      await src.catch(() => {})
+      return
+    }
+    const url = await load()
+    if (html) {
       if (entry.size > htmlLimit) throw tooLarge('page')
       const response = await fetch(url, {
         signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
@@ -150,7 +162,8 @@ export async function asset(
     } else if (audio) {
       const { open, comment, asLink, remove } = options ?? {}
       const words = voice?.note && { notes: voice.notes, note: voice.note, asset: entry.id }
-      const actions = { download, open, comment, asLink, remove, voice: words || undefined }
+      const save = () => saveAsset(name, url)
+      const actions = { download: save, open, comment, asLink, remove, voice: words || undefined }
       signal.addEventListener('abort', () => unmount(content), { once: true })
       render(content, createElement(AudioRow, { name, url, actions }))
       if (voice) transcription(content, entry, voice.notes, signal, voice.note)
@@ -194,6 +207,7 @@ export function previewAsset(
 ) {
   const controller = new AbortController()
   host.classList.add('fr-widget', 'fr-asset')
+  arriveSoftly(host, controller.signal)
   const frame = document.createElement('span')
   frame.className = 'fr-frame'
   const body = document.createElement('span')

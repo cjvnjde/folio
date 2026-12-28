@@ -1,6 +1,7 @@
 import type { ChangeDesc } from '@codemirror/state'
 import type { BlockSize } from '../../api'
 import { isGone, keepSizes, readSizes, watchSizes, type Kept } from '../../sync/blockSizes'
+import { drawnSize, keepDrawn } from '../../sync/drawnSizes'
 import { blockMarks } from './blockMarks'
 import { Places } from '../text/places'
 import type { Span } from '../text/textChanges'
@@ -38,10 +39,6 @@ export function mapSizes<T extends SavedSize>(sizes: T[], changes: ChangeDesc) {
   return next.length === sizes.length && next.every((size, i) => size === sizes[i]) ? sizes : next
 }
 
-// How high blocks were when they were last drawn, by note and source. A note that opens
-// again keeps their places free, so its text doesn't shift when they are there.
-const measured = new Map<string, number>()
-
 export const maximum = 8192
 /** The text of a note, as a string or as the editor has it. */
 type Doc = Pick<string, 'length' | 'toString'>
@@ -65,13 +62,10 @@ export class PreviewSizes {
 
   /** The height of a block with this source when it was last drawn, or takes it down. */
   measure(source: string, height?: number) {
+    // The same block can show something else in another note.
     const key = `${this.id}\n${source}`
-    if (height && height > 0) {
-      measured.delete(key)
-      measured.set(key, height)
-      if (measured.size > 500) measured.delete(measured.keys().next().value!)
-    }
-    return measured.get(key)
+    if (height) keepDrawn(key, height)
+    return drawnSize(key)?.[0]
   }
   listen(listener: () => void) {
     this.listeners.add(listener)

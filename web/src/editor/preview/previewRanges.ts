@@ -5,7 +5,7 @@ import { atWords, isQuote } from '../../markdown/quotes'
 import { missing, nameFor } from '../../vault/links'
 import type { Fence, Hidden } from '../typing/edges'
 import { FRAME_ROOM, shownSections } from '../folding/folds'
-import { galleryAt, isPicture, type Picture } from '../media/gallery'
+import { galleryAt, isPicture, type Embedded, type Picture } from '../media/gallery'
 import { COLUMN, lineMarkers, listColumn, quoteMarks } from '../text/lists'
 import { isLocalTarget, openHint } from '../marks/noteHover'
 import { OpenEquation } from '../equations/equationWidget'
@@ -287,7 +287,8 @@ export class PreviewRanges {
   }
 
   // A picture, or all pictures beside it as one gallery.
-  embed(from: number, to: number, source: string, target: string, wiki: boolean) {
+  embed(from: number, to: number, source: string, shows: Embedded) {
+    const { target, wiki } = shows
     const pictures = this.live && galleryAt(this.tree, this.doc, from)
     if (pictures) {
       const end = pictures.at(-1)!.to
@@ -295,7 +296,7 @@ export class PreviewRanges {
         for (const one of pictures) this.link(one.from, one.to, one.from, one.to, one.target, one.wiki)
       return
     }
-    if (!this.live || this.render(from, to, 'embed', source, target))
+    if (!this.live || this.render(from, to, 'embed', source, target, [], shows))
       this.link(from, to, from, to, target, wiki)
   }
 
@@ -309,6 +310,7 @@ export class PreviewRanges {
     source: string,
     target?: string,
     pictures: Picture[] = [],
+    shows?: Embedded,
   ) {
     const { doc, revealed } = this
     const { main } = this.state.selection
@@ -363,6 +365,7 @@ export class PreviewRanges {
       caret,
       inset,
       pictures: pictures.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
+      shows,
     })
     // Keep the same preview alongside the actual editable Markdown, after
     // any inline controls (such as the Open link button).
