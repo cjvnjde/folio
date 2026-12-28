@@ -305,7 +305,7 @@ export class Rendered extends WidgetType {
           }
         : undefined,
       others: this.others,
-      keep: (settings) => keepSettings(view, span(), settings),
+      keep: (settings, chosen) => keepSettings(view, span(), settings, chosen),
       interact: (action, part) => {
         const { from, to } = span()
         const anchor = part ? from + part.from : from,

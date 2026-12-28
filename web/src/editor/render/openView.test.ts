@@ -6,7 +6,7 @@ import { act } from 'react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../../api'
 import { insertBlock } from '../insert/insert'
-import { blockAt, editView } from './openView'
+import { blockAt, editView, keepSettings } from './openView'
 import { openView } from '../text/presentation'
 import { setView } from '../text/reveal'
 import { openNote, settled } from '../testing/testNote'
@@ -325,6 +325,19 @@ describe('the menus', () => {
     expect(note.text()).toBe(kept)
     undo(note.view)
     expect(note.text()).toBe(kept)
+  })
+
+  it('write down what somebody chose in the view itself, as a step to undo', async () => {
+    const note = await openWith(block('layout: board'))
+    const keep = (order: string[]) =>
+      note.do(() => keepSettings(note.view, { from: 0, to: note.view.state.doc.length }, { order }, true))
+    await keep(['Done', 'Active'])
+    expect(note.all('.view-column').map((one) => one.ariaLabel)).toEqual(['Done', 'Active'])
+    expect(note.text()).toBe(block('layout: board\norder: [Done, Active]'))
+    expect(document.activeElement).toBe(note.view.contentDOM)
+    await note.do(() => undo(note.view))
+    expect(note.text()).toBe(block('layout: board'))
+    expect(note.all('.view-column').map((one) => one.ariaLabel)).toEqual(['Active', 'Done'])
   })
 
   it('make a calendar, with a date that the notes have', async () => {

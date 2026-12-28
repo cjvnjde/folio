@@ -160,11 +160,19 @@ section + section .view-group {
 .view-column[data-over] {
   background: var(--tint);
 }
+.view-column[data-dragging] {
+  outline: 1px dashed color-mix(in srgb, var(--fg) 60%, transparent);
+  outline-offset: -1px;
+}
+/* The board would follow a column that it has snapped to. */
+.view-board:has(> [data-dragging]) {
+  scroll-snap-type: none;
+}
 /* Cards that come in are cut off until the board has grown for them. */
 .view-board[data-dragging] > .view-column {
   overflow: clip;
 }
-.fr-view .view-column > h3 {
+:is(.fr-view, .view-dragged) .view-column > h3 {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -177,6 +185,12 @@ section + section .view-group {
   font-size: inherit;
   font-weight: 600;
   line-height: inherit;
+}
+.view-column > h3[data-movable] {
+  cursor: grab;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
 .view-column > h3 > :first-child {
   min-width: 0;
@@ -192,7 +206,7 @@ section + section .view-group {
   color: var(--muted);
   font-weight: 400;
 }
-.fr-view .view-column > ul {
+:is(.fr-view, .view-dragged) .view-column > ul {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -224,7 +238,7 @@ section + section .view-group {
   text-align: start;
 }
 /* What is dragged is already seen in the place where it would go. */
-:is(.view-card, .view-chip)[data-dragging] {
+:is(.view-card, .view-chip, .view-column)[data-dragging] {
   opacity: 0.4;
 }
 .view-card[data-dragging] {
@@ -289,13 +303,23 @@ section + section .view-group {
     14px/1.45 system-ui,
     sans-serif;
 }
-.view-dragged :is(.view-card, .view-chip) {
-  box-shadow: var(--shadow);
+.view-dragged :is(.view-card, .view-chip, .view-column, h3) {
   cursor: grabbing;
+}
+/* A column can be higher than the board, which shows only a part of it. */
+.view-dragged > :has(> .view-column) {
+  height: 100%;
+}
+.view-dragged .view-column {
+  height: 100%;
+  overflow: hidden;
+}
+.view-dragged > * > :is(.view-card, .view-chip, .view-column) {
+  box-shadow: var(--shadow);
 }
 @media (prefers-reduced-motion: no-preference) {
   /* It is lifted, and laid down again where it goes. */
-  .view-dragged :is(.view-card, .view-chip) {
+  .view-dragged > * > :is(.view-card, .view-chip, .view-column) {
     rotate: 2deg;
     scale: 1.03;
     transition:
@@ -303,13 +327,18 @@ section + section .view-group {
       scale var(--smooth) var(--ease),
       box-shadow var(--smooth) var(--ease);
   }
-  .view-dragged.is-landing :is(.view-card, .view-chip) {
+  /* The far end of something this large would swing too much. */
+  .view-dragged > * > .view-column {
+    rotate: 1deg;
+    scale: 1.01;
+  }
+  .view-dragged.is-landing > * > :is(.view-card, .view-chip, .view-column) {
     rotate: 0deg;
     scale: 1;
     box-shadow: none;
   }
   @starting-style {
-    .view-dragged :is(.view-card, .view-chip) {
+    .view-dragged > * > :is(.view-card, .view-chip, .view-column) {
       rotate: 0deg;
       scale: 1;
       box-shadow: none;

@@ -30,8 +30,11 @@ export interface ViewSettings {
   hidden: string[]
 }
 
-/** Writes settings into the note of a view, so that it stays as it is shown. */
-export type KeepSettings = (settings: Partial<ViewSettings>) => void
+/**
+ * Writes settings into the note of a view, so that it stays as it is shown. What somebody has
+ * `chosen` is a step to undo, and throws if this YAML can only be changed by hand.
+ */
+export type KeepSettings = (settings: Partial<ViewSettings>, chosen?: boolean) => void
 
 export const MOST_COLUMNS = 20
 export const MOST_ROWS = 500
@@ -110,10 +113,13 @@ export function readSettings(text: string): ViewSettings {
  * The order to write down so that the groups stay as they are shown. Those behind `last` follow
  * by name anyway, unless all of them are few.
  */
-export const orderOf = (values: string[], last: number, { order, hidden }: ViewSettings) => [
-  ...(values.length <= 20 ? values : values.slice(0, Math.max(last + 1, order.length))),
-  ...order.filter((value) => hidden.includes(value)),
-]
+export function orderOf(values: string[], last: number, { order, hidden }: ViewSettings) {
+  // One that was not in the order yet makes it longer.
+  const first = values.length <= 20 ? [...values] : values.slice(0, Math.max(last, order.length) + 1)
+  // The rows without a value come last anyway. Written down, their group would stay without any.
+  if (first.at(-1) === '' && !order.includes('')) first.pop()
+  return [...first, ...order.filter((value) => hidden.includes(value))]
+}
 
 /** The property that has the days of a calendar. */
 export const dateOf = ({ date }: Pick<ViewSettings, 'date'>) => date || 'date'

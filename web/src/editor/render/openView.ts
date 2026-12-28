@@ -130,13 +130,15 @@ function changeYaml(view: EditorView, span: Span | null, change: (yaml: string) 
   })
 }
 
-/** Writes down what a view shows, so that it stays that way. */
-export function keepSettings(view: EditorView, span: Span, wanted: Partial<ViewSettings>) {
+/** Writes down what a view shows, so that it stays that way. See `KeepSettings`. */
+export function keepSettings(view: EditorView, span: Span, wanted: Partial<ViewSettings>, chosen = false) {
   try {
-    changeYaml(view, span, (yaml) => changeSettings(yaml, wanted), false)
-  } catch {
-    // This YAML can only be changed by hand. The view works without it.
+    changeYaml(view, span, (yaml) => changeSettings(yaml, wanted), chosen)
+  } catch (error) {
+    // This YAML can only be changed by hand. The view works without what nobody asked for.
+    if (chosen) throw error
   }
+  if (chosen) takeKeys(view)
 }
 
 /**

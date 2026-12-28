@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { changeSettings, openSettings, otherSource, readSettings, type ViewSettings } from './viewSettings'
+import {
+  changeSettings,
+  openSettings,
+  orderOf,
+  otherSource,
+  readSettings,
+  type ViewSettings,
+} from './viewSettings'
 import { applyChanges } from '../text/textChanges'
 
 const change = (text: string, wanted: Partial<ViewSettings>) =>
@@ -232,6 +239,40 @@ describe('changing the settings of a view', () => {
     expect(() => changeSettings('sort: due\n...\n', { limit: 5 })).toThrow(message)
     // The view itself says what is wrong with this.
     expect(openSettings('sort: [due]')).toEqual({ settings: null, message: '' })
+  })
+})
+
+describe('the order of groups to write down', () => {
+  const settings = (order: string[], hidden: string[] = []) => ({
+    ...readSettings('layout: board'),
+    order,
+    hidden,
+  })
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+
+  it('has all of them, and those that are hidden', () => {
+    expect(orderOf(['B', 'A'], 0, settings(['X', 'A'], ['X']))).toEqual(['B', 'A', 'X'])
+  })
+
+  it('leaves out the one without a value while that is last anyway', () => {
+    expect(orderOf(['B', 'A', ''], 0, settings([]))).toEqual(['B', 'A'])
+    expect(orderOf(['', 'B', 'A'], 0, settings([]))).toEqual(['', 'B', 'A'])
+    // Somebody has put it there.
+    expect(orderOf(['B', 'A', ''], 0, settings(['A', 'B', '']))).toEqual(['B', 'A', ''])
+  })
+
+  it('has only the first of many, as the others follow by name', () => {
+    const others = letters.filter((one) => one !== 'K')
+    expect(orderOf(['K', ...others], 0, settings([]))).toEqual(['K'])
+    expect(orderOf([...others.slice(0, 3), 'K', ...others.slice(3)], 3, settings([]))).toEqual([
+      'A',
+      'B',
+      'C',
+      'K',
+    ])
+    // Z was put there before, so it does not follow by name.
+    const left = letters.filter((one) => !'KZ'.includes(one))
+    expect(orderOf(['K', 'Z', ...left], 0, settings(['Z']))).toEqual(['K', 'Z'])
   })
 })
 

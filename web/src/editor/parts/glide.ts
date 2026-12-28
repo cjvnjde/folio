@@ -51,15 +51,19 @@ const inAreas = (grid: HTMLElement) =>
   })
 
 /**
- * Lets a grid of columns or days make room for what is dragged over it. Call this before the
- * place of that changes, and what it returns once the grid is drawn anew.
+ * Lets a grid of columns or days make room for what is dragged over it, which can be one of the
+ * columns. Call this before the place of that changes, and what it returns once the grid is
+ * drawn anew.
  */
 export function makeRoom(grid: HTMLElement) {
+  const areas = [...grid.children] as HTMLElement[]
+  const column = areas.find(({ dataset }) => 'dragging' in dataset)
+  const lefts = new Map(column && areas.map((area) => [area, area.getBoundingClientRect().left]))
   const before = new Map(inAreas(grid).map(({ item, top }) => [item, top]))
   const { gridTemplateRows: rows } = getComputedStyle(grid)
   return (dragging: boolean) => {
     const items = [...before.keys()].filter((item) => item.isConnected)
-    for (const element of [grid, ...items]) stop(element)
+    for (const element of [grid, ...areas, ...items]) stop(element)
     // While something is dragged, the grid only grows. What is under the pointer could leave it
     // otherwise, and come back at once, without an end.
     if (!dragging) grid.style.gridTemplateRows = ''
@@ -67,6 +71,13 @@ export function makeRoom(grid: HTMLElement) {
     if (dragging) grid.style.gridTemplateRows = now.replace(/[\d.]+px/g, 'minmax($&, auto)')
     if (isStill()) return
     if (now !== rows) grid.animate({ gridTemplateRows: [rows, now] }, { ...timing, id: SLIDE })
+    for (const [area, old] of lefts) {
+      const by = old - area.getBoundingClientRect().left
+      if (Math.abs(by) < 1) continue
+      // The others slide. What is dragged is with the pointer, and only shows where it would go.
+      if (area !== column) area.animate({ translate: [`${by}px 0`, '0 0'] }, { ...timing, id: SLIDE })
+      else if (dragging) area.animate({ opacity: 0, offset: 0 }, { ...timing, id: SLIDE })
+    }
     for (const { item, top } of inAreas(grid)) {
       const old = before.get(item)
       if (old === undefined) {

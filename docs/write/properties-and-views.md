@@ -55,7 +55,8 @@ A board has a column for each value of a property, which is `status` until you c
 
 - **Move a card:** drag it to another column, and the property in its note changes. On a phone, hold the card first. Or press its `···` button and choose where it moves.
 - **Add a note:** **New note** below a column creates one with that value, in the folder of the view, or beside this note if the view shows all folders. It also gets what the filters ask for, so that it stays in the view.
-- **Change the columns:** in **Group**, drag them into order, hide some, or add one that has no notes yet.
+- **Move a column:** drag it by its name. On a phone, hold the name first. <kbd>Escape</kbd> cancels, and <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> puts it back.
+- **Change the columns:** in **Group**, hide some, or add one that has no notes yet. You can also move them there, with the arrow keys too.
 - **Resize:** a long board scrolls. The mark at its corner makes it higher or lower as well as wider, and the line at the bottom changes only its height.
 
 A board of tasks has the columns **Open** and **Done**.

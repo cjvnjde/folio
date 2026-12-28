@@ -453,6 +453,29 @@ describe('a board', () => {
       return [column.ariaLabel, ...cards].join(': ')
     })
   const header = (priority: string) => `---\npriority: ${priority}\n---\n`
+  /** Gives the columns their places, side by side, and returns a mouse to drag with. */
+  function layOut(view: View) {
+    const placeOf = (element: Element) =>
+      200 * Math.max(view.all('.view-column').indexOf(element.closest<HTMLElement>('.view-column')!), 0)
+    const places = [
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.matches('.view-board')) return new DOMRect(0, 0, 800, 400)
+        const height = this.matches('.view-card, .view-card *') ? 50 : 400
+        // There is some space between two columns.
+        return new DOMRect(placeOf(this), 0, 192, height)
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+        return placeOf(this)
+      }),
+    ]
+    onTestFinished(() => places.forEach((place) => place.mockRestore()))
+    return (type: string, clientX: number, target: EventTarget = document, clientY = 20) =>
+      view.run(() =>
+        target.dispatchEvent(
+          new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button: 0, buttons: 1 }),
+        ),
+      )
+  }
   async function moveTo(view: View, name: string, to: string, from = '') {
     const column = from ? `[aria-label="${from}"] ` : ''
     await view.click(view.host.querySelector<HTMLElement>(`${column}[aria-label="Move “${name}”"]`)!)
@@ -637,26 +660,7 @@ describe('a board', () => {
 
   it('moves a card that is dragged, and shows where it can go', async () => {
     const view = await open('layout: board\nhidden: [Later]')
-    const places = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      if (this.matches('.view-board')) return new DOMRect(0, 0, 800, 400)
-      const column = view.all('.view-column').indexOf(this.closest<HTMLElement>('.view-column')!)
-      return new DOMRect(
-        Math.max(column, 0) * 200,
-        0,
-        // There is some space between two columns.
-        192,
-        this.matches('.view-card, .view-card *') ? 50 : 400,
-      )
-    })
-    onTestFinished(() => places.mockRestore())
-    const mouse = (type: string, clientX: number, target: EventTarget = document, clientY = 20) =>
-      view.run(() =>
-        target.dispatchEvent(
-          new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button: 0, buttons: 1 }),
-        ),
-      )
+    const mouse = layOut(view)
     const ghost = () =>
       view.all('.view-card[data-dragging]').map((card) => card.closest('.view-column')!.ariaLabel)
     // Without a note that has none, there is no column for it before a card is dragged.
@@ -697,6 +701,87 @@ describe('a board', () => {
     await view.key('z', { metaKey: true })
     expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'])
     expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome'])
+  })
+
+  describe('with a column that is dragged by its name', () => {
+    const name = (view: View, column: string) =>
+      view.host.querySelector<HTMLElement>(`[aria-label="${column}"] > h3`)!
+    const inBoard = (view: View) => columns(view).slice(0, 3)
+    const ghost = (view: View) => view.all('.view-column[data-dragging]').map((one) => one.ariaLabel)
+
+    it('shows it where it would go, and writes the order down', async () => {
+      const view = await open(board)
+      const mouse = layOut(view)
+      await mouse('mousedown', 20, name(view, 'Booked'))
+      await mouse('mousemove', 40)
+      expect(ghost(view)).toEqual(['Booked'])
+      expect(inBoard(view)).toEqual(['Booked: Oslo', 'Idea: Paris', 'No status: Rome'])
+      // All of it is lifted, with its cards.
+      expect(view.all('.view-dragged .view-column').map((one) => one.textContent)).toEqual([
+        'Booked1Oslobudget 900city, winter New note',
+      ])
+      await mouse('mousemove', 260)
+      expect(inBoard(view)).toEqual(['Idea: Paris', 'Booked: Oslo', 'No status: Rome'])
+      // It stays there while the pointer does, and also when that slips off the board.
+      await mouse('mousemove', 262, document, -90)
+      expect(inBoard(view)).toEqual(['Idea: Paris', 'Booked: Oslo', 'No status: Rome'])
+      expect(view.keep).not.toHaveBeenCalled()
+      await mouse('mouseup', 262, document, -90)
+      // Nobody asked for a column without a status that stays when it is empty.
+      expect(view.keep.mock.calls).toEqual([[{ order: ['Idea', 'Booked'] }, true]])
+      expect([ghost(view), inBoard(view)]).toEqual([[], ['Idea: Paris', 'Booked: Oslo', 'No status: Rome']])
+      expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'])
+    })
+
+    it('can put it last, behind the one without a value', async () => {
+      const view = await open(board)
+      const mouse = layOut(view)
+      await mouse('mousedown', 20, name(view, 'Booked'))
+      for (const x of [40, 260, 900]) await mouse('mousemove', x)
+      await mouse('mouseup', 900)
+      expect(view.keep.mock.calls).toEqual([[{ order: ['Idea', '', 'Booked'] }, true]])
+      expect(inBoard(view)).toEqual(['Idea: Paris', 'No status: Rome', 'Booked: Oslo'])
+    })
+
+    it('puts it back with Escape, or when it is dropped where it was', async () => {
+      const view = await open(board)
+      const mouse = layOut(view)
+      const before = columns(view)
+      await mouse('mousedown', 20, name(view, 'Booked'))
+      for (const x of [40, 260]) await mouse('mousemove', x)
+      await view.run(() =>
+        document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true })),
+      )
+      expect([ghost(view), inBoard(view)]).toEqual([[], before])
+      await mouse('mouseup', 260)
+      await afterDrop()
+      await mouse('mousedown', 20, name(view, 'Booked'))
+      for (const x of [40, 260, 60]) await mouse('mousemove', x)
+      await mouse('mouseup', 60)
+      expect([ghost(view), inBoard(view)]).toEqual([[], before])
+      expect(view.keep).not.toHaveBeenCalled()
+    })
+
+    it('puts it back and says why if the order can not be written', async () => {
+      const view = await open(board)
+      const mouse = layOut(view)
+      view.keep.mockImplementationOnce(() => {
+        throw new Error('Change this by hand.')
+      })
+      await mouse('mousedown', 20, name(view, 'Booked'))
+      for (const x of [40, 260]) await mouse('mousemove', x)
+      await mouse('mouseup', 260)
+      expect(view.onError).toHaveBeenCalledWith('Change this by hand.')
+      expect(inBoard(view)).toEqual(['Booked: Oslo', 'Idea: Paris', 'No status: Rome'])
+    })
+
+    it('leaves the only one alone', async () => {
+      const view = await open(board + '\ngroup: folder')
+      const mouse = layOut(view)
+      await mouse('mousedown', 20, name(view, 'Trips'))
+      await mouse('mousemove', 40)
+      expect(ghost(view)).toEqual([])
+    })
   })
 })
 
