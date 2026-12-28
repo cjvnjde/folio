@@ -94,6 +94,8 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     onUnsent: vi.fn(),
     onNoteChat: vi.fn(),
     onNews: vi.fn(),
+    workHost: null,
+    goToChat: vi.fn(),
     onLink: vi.fn(),
     onTag: vi.fn(),
     onCreated: vi.fn(),

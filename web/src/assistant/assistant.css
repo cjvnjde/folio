@@ -57,14 +57,21 @@
     background: color-mix(in srgb, var(--surface) 90%, var(--fg));
   }
 }
-.ai-bubble span {
-  position: absolute;
-  right: 0;
-  top: 0;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--muted);
+/* It grows to the left, and the icon stays where it is. */
+.ai-bubble.is-working {
+  justify-content: flex-end;
+  gap: 8px;
+  width: auto;
+  max-width: calc(100% - 32px);
+  padding: 0 calc((var(--button-l) - 20px) / 2) 0 15px;
+  overflow: hidden;
+  border-radius: var(--corner-full);
+  color: var(--muted);
+  font-size: 13px;
+}
+.ai-bubble svg {
+  flex: none;
+  color: var(--fg);
 }
 /* An answer that nobody has read yet. */
 .ai-unread {
@@ -76,8 +83,12 @@
   background: var(--focus);
 }
 .ai-bubble .ai-unread {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 9px;
+  height: 9px;
   margin: 0;
-  background: var(--focus);
 }
 .ai-composer:not(.is-docked),
 .typing-tools {
@@ -210,6 +221,156 @@
     color: var(--fg);
     background: var(--hover);
   }
+}
+/* What the assistant does while its conversation is folded. */
+.ai-doing {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-step {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ai-work-line svg {
+  flex: none;
+}
+.ai-work-line[aria-expanded='true'] svg {
+  rotate: 90deg;
+}
+.ai-header > .ai-step {
+  padding-right: 9px;
+}
+/* How far it is gives way to the model and the buttons once somebody comes to the chat. */
+.ai-composer:is(:hover, .is-focused) .ai-header > .ai-step,
+.ai-composer:not(:hover, .is-focused) .ai-header.is-working > :not(.ai-work-line, .ai-step) {
+  display: none;
+}
+.ai-work {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template: 1fr / minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.ai-work-list {
+  min-height: 0;
+  max-height: 196px;
+  /* It starts where the words above it do. */
+  padding-inline: 20px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+/* A padding would stay while the list folds. */
+.ai-work-list::after {
+  content: '';
+  display: block;
+  height: 12px;
+}
+.ai-work-list ul {
+  margin: 0;
+}
+/* What goes on in the other chats, in the bar above the page. */
+.work-bar {
+  display: contents;
+}
+.ai-elsewhere {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  height: var(--group-size);
+  margin-left: auto;
+  padding: 0 13px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-full);
+  background: var(--surface);
+  box-shadow: 0 1px 4px #00000008;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ai-elsewhere .ai-unread {
+  margin: 0;
+}
+.ai-elsewhere > [role='status'] {
+  flex: none;
+}
+.ai-elsewhere small,
+.ai-work-chat > * {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .ai-elsewhere:hover {
+    background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+  }
+}
+/* The label is at the right already, and the tools follow it. */
+.work-bar:not(:empty) ~ .page-tools,
+.work-bar:not(:empty) ~ .full-bar .full-tools {
+  margin-left: 0;
+}
+@container bar (max-width: 700px) {
+  .ai-elsewhere small {
+    display: none;
+  }
+  /* The title of the page gives way first. */
+  .ai-elsewhere {
+    flex: none;
+    max-width: 58%;
+  }
+  .ai-elsewhere > [role='status'] {
+    flex: 0 1 auto;
+  }
+}
+/* A narrow bar with tools has no room to spare, so it hangs below. */
+@container page (max-width: 550px) {
+  .work-bar:has(~ :is(.insert-tools, .page-tools, .full-bar:not(:empty))) > .ai-elsewhere {
+    position: absolute;
+    top: calc(100% + 2px);
+    right: 10px;
+    height: var(--tool-size);
+  }
+}
+.menu.ai-work-card {
+  width: min(340px, calc(100vw - 16px));
+  max-height: min(60dvh, var(--available-height));
+}
+.ai-work-card > section + section {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.menu .ai-work-chat {
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.menu .ai-work-chat > span {
+  max-width: none;
+  font-size: 14px;
+}
+.menu .ai-work-chat > small {
+  flex: none;
+  max-width: 45%;
+}
+.ai-work-card .ai-work-list {
+  max-height: min(320px, 45dvh);
+  padding: 2px 9px 0;
+}
+.ai-work-card .ai-work-list::after {
+  height: 6px;
 }
 .ai-log,
 .ai-thread-log,
@@ -901,6 +1062,27 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
 .typing-tools .ai-divider {
   flex-shrink: 0;
 }
+/* What the assistant does has a line of its own above the tools, which stay at the bottom. */
+.typing-tools:has(> .typing-work) {
+  flex-wrap: wrap;
+  align-content: flex-end;
+  height: 88px;
+}
+.typing-tools > .typing-work ~ * {
+  margin-block: calc((52px - var(--button-touch)) / 2);
+}
+.typing-tools > .typing-work {
+  flex: 0 0 calc(100% + 6px);
+  justify-content: space-between;
+  gap: 12px;
+  height: 34px;
+  margin-left: -6px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--ai-edge);
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
 .typing-tools svg {
   width: 17px;
   height: 17px;
@@ -927,7 +1109,7 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
 .typing-tools button[aria-disabled='true'] {
   opacity: 0.5;
 }
-.typing-tools button [role='status'] {
+.typing-tools .icon > [role='status'] {
   position: absolute;
   right: 7px;
   top: 7px;
@@ -966,6 +1148,9 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .document-area:has(> .ai-layer.is-typing) {
   /* The chat bar sets its own height here. */
   --bottom-space: calc(88px + var(--keyboard, 0px)) !important;
+}
+.document-area:has(> .ai-layer.is-typing .typing-work) {
+  --bottom-space: calc(122px + var(--keyboard, 0px)) !important;
 }
 .ai-message,
 .ai-activity,
@@ -1350,13 +1535,22 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   color: var(--fg);
 }
 /* The steps of long work. */
-.ai-log .ai-plan {
-  margin: 8px 0 2px;
+.ai-log .ai-plan,
+.ai-work-list .ai-plan {
   padding: 0;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.45;
   list-style: none;
+}
+.ai-work-list .ai-plan {
+  margin: 0;
+}
+.ai-work-list .ai-did + .ai-plan {
+  margin-top: 8px;
+}
+.ai-log .ai-plan {
+  margin: 8px 0 2px;
 }
 .ai-log .ai-did .ai-plan {
   margin: 0;
@@ -1424,7 +1618,8 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .ai-plan li > svg {
     animation: ai-appear 160ms var(--ease);
   }
-  .ai-working summary span {
+  .ai-working summary span,
+  .ai-doing.is-busy {
     animation: ai-thinking 1.6s ease-in-out infinite;
   }
 }
@@ -2190,8 +2385,27 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
       translate var(--smooth) var(--ease),
       visibility var(--smooth);
   }
-  .ai-changes summary svg {
+  .ai-changes summary svg,
+  .ai-work-line svg {
     transition: rotate var(--smooth) var(--ease);
+  }
+  .ai-header.is-working > * {
+    animation: folio-fade var(--quick) var(--ease);
+  }
+  .ai-work {
+    transition:
+      grid-template-rows var(--smooth) var(--ease),
+      opacity var(--smooth) var(--ease);
+  }
+  .ai-work[inert] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  @starting-style {
+    .ai-work {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
   }
   .ai-thread-panel {
     transition:
@@ -2209,7 +2423,9 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   /* The writing tools fade over the chat bar, which stays solid below them
      until they cover it. What comes in can take the focus at once. */
   .typing-tools {
-    transition: opacity var(--quick) var(--ease);
+    transition:
+      height var(--smooth) var(--ease),
+      opacity var(--quick) var(--ease);
   }
   .typing-tools[inert] {
     transition:
@@ -2227,6 +2443,9 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
   .ai-picker {
     --transform-origin: bottom center;
+  }
+  .ai-elsewhere {
+    animation: folio-fade var(--smooth) var(--ease);
   }
   .ai-toolbar,
   .note-hover,

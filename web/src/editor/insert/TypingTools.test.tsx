@@ -26,7 +26,7 @@ const editor = {
 
 function show(passage?: { formats: []; cancel: () => void }) {
   insertBlock.mockClear()
-  const { host } = render(<TypingTools editor={editor} typing working={false} passage={passage} />)
+  const { host } = render(<TypingTools editor={editor} typing passage={passage} />)
   const button = (name: string) => host.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!
   const names = (selector: string) =>
     [...host.querySelectorAll(`${selector} button`)].map((element) => element.ariaLabel)
@@ -122,4 +122,20 @@ it('offers no blocks while a field of the note is written', () => {
   act(() => void document.dispatchEvent(new FocusEvent('focusin')))
   touch('click', 'Table')
   expect(insertBlock).toHaveBeenCalledOnce()
+})
+
+it('has a line with what the assistant does, which leads to its chat', () => {
+  const open = vi.fn()
+  const chat = vi.fn()
+  const { host, rerender } = render(
+    <TypingTools {...{ editor, chat }} typing work={{ line: 'Thinking', open }} />,
+  )
+  const status = () => host.querySelector('[role=status]')?.ariaLabel
+  expect(status()).toBeUndefined()
+  act(() => host.querySelector<HTMLElement>('[title="Open chat"]')!.click())
+  expect(open).toHaveBeenCalledOnce()
+  expect(chat).not.toHaveBeenCalled()
+  rerender(<TypingTools {...{ editor, chat }} typing news />)
+  expect(host.textContent).not.toContain('Thinking')
+  expect(status()).toBe('New answer')
 })

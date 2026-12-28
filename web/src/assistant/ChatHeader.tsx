@@ -5,14 +5,17 @@ import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
 import { NoteChats } from './NoteChats'
 import { chatTitle } from './ownChat'
-import { chatPending, conversation } from './pageState'
+import { chatPending, conversation, type Pending } from './pageState'
 import type { Surface } from './types'
+import { Step, WorkLine } from './Work'
 
 interface Props extends Surface {
   input: RefObject<HTMLElement | null>
   docked: boolean
   /** Goes to the conversation. Only while something new waits in it. */
   read?: () => void
+  /** What the assistant is doing. Only while its conversation does not show. */
+  work?: { pending: Pending; listed: boolean; list: (open: boolean) => void; openChat: () => void }
   /** Only for an open floating chat, which can take more of the page. */
   size?: { large: boolean; toggle: () => void }
   expand: (value: boolean) => void
@@ -23,7 +26,7 @@ interface Props extends Surface {
 
 /** The chat's title, the page's other chats, the model that answers, and where the chat shows. */
 export function ChatHeader(props: Props) {
-  const { book, page, doc, options, input, docked, read, size, expand, move, onMenu, close } = props
+  const { book, page, doc, options, input, docked, read, work, size, expand, move, onMenu, close } = props
   const { id } = doc
   const chat = conversation(page)
   const pending = chatPending(page)
@@ -42,8 +45,13 @@ export function ChatHeader(props: Props) {
       ? { label: 'Open chat in right panel', Icon: PanelRight, go: () => move(true) }
       : { label: 'Open chat', Icon: PanelBottom, go: () => expand(true) }
   return (
-    <div className="ai-header">
-      {read ? (
+    <div className={work ? 'ai-header is-working' : 'ai-header'}>
+      {work ? (
+        <>
+          <WorkLine {...work} />
+          <Step pending={work.pending} />
+        </>
+      ) : read ? (
         <button
           className="ai-menu-trigger"
           title="Show answer"

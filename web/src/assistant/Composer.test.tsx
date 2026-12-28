@@ -232,3 +232,66 @@ it('keeps a sent message as it is when its answer comes, with what is selected i
   expect(host.querySelector('.ai-user')).toBe(sent)
   expect(host.querySelector('[aria-label="Edit message"]')).not.toBeNull()
 })
+
+it('says above the folded field what the assistant does, and lists it beside the note', async () => {
+  const { doc, options, book } = workspace()
+  const user = { id: 'q-user', author: 'user' as const, text: 'Compare my trips', at: '' }
+  const steps = [
+    { step: 'Read the notes', status: 'in_progress' as const },
+    { step: 'Compare them', status: 'pending' as const },
+  ]
+  const pending = {
+    ai: true,
+    user,
+    conversationId: 'c',
+    controller: new AbortController(),
+    progress: 'Reading a note…',
+    activity: [
+      { kind: 'plan' as const, text: 'Plan', steps },
+      { kind: 'search' as const, text: 'Searched for “trip”' },
+    ],
+  }
+  const input = createRef<HTMLElement>()
+  const expand = vi.fn()
+  const element = () => (
+    <Composer
+      {...{ book, doc, options, input, expand }}
+      page={book.get(doc.id)}
+      insertPart={createRef()}
+      expanded
+      close={vi.fn()}
+    />
+  )
+  book.set(doc.id, { conversationId: 'c', pending })
+  const { host, update } = await render(element())
+  const line = () => host.querySelector<HTMLElement>('.ai-work-line')
+  const list = () => host.querySelector('.ai-work-list')
+  expect(line()!.textContent).toBe('Reading a note…')
+  expect(host.querySelector('.ai-step')!.textContent).toBe('1 of 2')
+  expect(list()).toBeNull()
+  // The caret stays in the note, and the conversation folded.
+  const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  await act(async () => {
+    line()!.dispatchEvent(press)
+    line()!.click()
+  })
+  expect(press.defaultPrevented).toBe(true)
+  expect(host.querySelector('.ai-log')).toBeNull()
+  const listed = [...list()!.querySelectorAll('li')].map((item) => item.textContent.trim())
+  expect(listed).toEqual(['Searched for “trip”', 'Read the notes', 'Compare them'])
+  await act(async () => void document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+  await settle()
+  expect(list()).not.toBeNull()
+  // The conversation says it itself.
+  await act(async () => input.current!.focus())
+  expect(line()).toBeNull()
+  expect(host.querySelector('.ai-log .ai-working')!.textContent).toContain('Reading a note…')
+  await act(async () => void document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+  expect(list()).not.toBeNull()
+  // The answer ends it.
+  book.set(doc.id, { pending: undefined, unread: ['c'] })
+  await update(element())
+  expect(line()).toBeNull()
+  expect(list()).toBeNull()
+  expect(host.querySelector('.ai-header .ai-unread')).not.toBeNull()
+})

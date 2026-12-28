@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { MessageCircle, MessageSquarePlus } from 'lucide-react'
 import { formats, type Inline } from '../typing/FormatButtons'
 import type { Format, EditorRef } from '../types'
@@ -16,13 +16,17 @@ export function TypingTools({
   editor,
   typing,
   chat,
-  working,
+  work,
+  news,
   passage,
 }: { editor: EditorRef } & {
   typing: boolean
   // Not there when AI is off.
   chat?: () => void
-  working: boolean
+  // What the assistant is doing, and the way to its chat.
+  work?: { line: ReactNode; open: () => void }
+  // An answer that nobody has read yet.
+  news?: boolean
   // What to offer for the selected text.
   passage?: {
     formats: Format[]
@@ -91,6 +95,11 @@ export function TypingTools({
       onMouseDown={(event) => event.preventDefault()}
       onFocus={returnFocus}
     >
+      {work && (
+        <button className="typing-work" title="Open chat" onClick={work.open}>
+          {work.line}
+        </button>
+      )}
       {passage?.reattach ? (
         <>
           <button className="typing-text" onClick={passage.reattach}>
@@ -110,7 +119,7 @@ export function TypingTools({
               onClick={chat}
             >
               <MessageCircle />
-              {working && <span role="status" aria-label="Working" />}
+              {news && <span role="status" aria-label="New answer" />}
             </button>
           )}
           {passage?.comment && (

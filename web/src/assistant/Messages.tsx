@@ -19,7 +19,7 @@ import { Permission } from './Permission'
 import { Plan } from './Plan'
 import { Pictures } from './Pictures'
 import { Answered, Question } from './Question'
-import { planOf, withoutPlan } from './steps'
+import { doing, openPlan, waits, withoutPlan } from './steps'
 import { hasThumbnail } from './Thumbnail'
 
 /** What the owner sent. */
@@ -174,11 +174,6 @@ export function Messages({
   })
 }
 
-/** What the assistant is doing, in a word or two. */
-export function doing({ question, progress, stream }: Pending) {
-  return question && !progress ? 'Waiting for your answer' : progress || (stream ? 'Writing…' : 'Thinking')
-}
-
 /** What the assistant is doing for a message that was sent. In a chat, a click shows what it did so far. */
 export function Activity({
   pending,
@@ -194,16 +189,11 @@ export function Activity({
   answered?: () => void
 }) {
   const { question, stream, activity } = pending
-  const waits = !!question && !pending.progress
   const now = doing(pending)
   // The answer has the same ID, so an open list stays open.
   const answer = answerId(pending)
   const did = withoutPlan(activity)
-  // The answer ends the last step, so the plan makes room for it.
-  const steps = planOf(activity)
-  const plan = folds && !!steps && !(stream && steps.every(({ status }) => status !== 'pending')) && (
-    <Plan steps={steps} />
-  )
+  const steps = folds && openPlan(pending)
   const list = folds && !!did.length && (
     <Did
       items={did}
@@ -217,7 +207,7 @@ export function Activity({
   return (
     <>
       {list ? (
-        <div className={waits ? undefined : 'ai-working'} role="status">
+        <div className={waits(pending) ? undefined : 'ai-working'} role="status">
           {list}
         </div>
       ) : (
@@ -229,7 +219,7 @@ export function Activity({
         )
       )}
       {/* In one place all the time, or it would close and open again. */}
-      {plan}
+      {steps && <Plan steps={steps} />}
       <Answered activity={activity} />
       {question && 'server' in question ? (
         <Permission key={question.id} question={question} />

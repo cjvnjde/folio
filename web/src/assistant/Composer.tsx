@@ -1,9 +1,19 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react'
 import { MessageCircle } from 'lucide-react'
 import type { ChatMessage, Passage } from '../api'
 import { lightOnPage, markParts, partMarks, watchParts } from '../editor/parts/partMarks'
 import { findAgain, partKey, type Quoted } from '../markdown/passages'
 import { forInputMethod } from '../ui/inputMethod'
+import { useExit } from '../ui/useExit'
 import { animateHeight } from './animateHeight'
 import { ChatHeader } from './ChatHeader'
 import { NotEdited } from './Edits'
@@ -15,16 +25,27 @@ import { Activity, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { unavailable } from './models'
 import { isNew } from './ownChat'
-import { chatEnd, chatPending, conversation, failure, isUnknown, isUnread, occupied } from './pageState'
+import {
+  answerId,
+  chatEnd,
+  chatPending,
+  conversation,
+  failure,
+  isUnknown,
+  isUnread,
+  occupied,
+} from './pageState'
 import { joinParts, light, partAt, showPart } from './parts'
 import { Prompt } from './Prompt'
 import { OwnChatHeader } from './OwnChatHeader'
 import { staysOpen } from './staysOpen'
+import { waits } from './steps'
 import type { Surface } from './types'
 import { useFollowLog } from './useFollowLog'
 import { useReferencePreview } from './useReferencePreview'
 import { useVersionPlace } from './useVersionPlace'
 import { shownChat } from './versions'
+import { WorkList } from './Work'
 
 interface Props extends Surface {
   input: RefObject<HTMLElement | null>
@@ -69,6 +90,11 @@ export function Composer(props: Props) {
   const unread = isUnread(page)
   // An answer to read, or a question of the assistant.
   const news = unread || !!pending?.question
+  // While the conversation is folded, a line above the field says what the assistant does.
+  const working = !open && pending && !waits(pending) ? pending : undefined
+  const [listed, list] = useState('')
+  const isListed = !!working && listed === answerId(working)
+  const work = useExit(isListed ? working : null)
   useLayoutEffect(() => {
     if (open && unread) book.unread(id, page.conversationId!, false)
   }, [book, id, open, unread, page.conversationId])
@@ -113,10 +139,15 @@ export function Composer(props: Props) {
 
   const internal = (target: EventTarget | null) =>
     target instanceof Element && (root.current?.contains(target) || staysOpen(target))
-  // Whoever comes to the chat while something new waits in it wants to read it.
-  function enter() {
+  // Whoever comes to the chat while something new waits in it wants to read it. The field also
+  // brings back the conversation where the assistant works.
+  function enter({ target }: SyntheticEvent) {
+    const at = target as Element
+    // What the assistant does can be looked at while writing in the note.
+    if (at.closest('.ai-work-line, .ai-work')) return
     setFocus(true)
-    if (news && !open) expand(true)
+    const resumes = pending && !options.chatBeside && at.closest('.ai-prompt')
+    if (!open && (news || resumes)) expand(true)
   }
   function minimize() {
     reference.hide()
@@ -184,7 +215,7 @@ export function Composer(props: Props) {
   }
   const classes = [
     'ai-composer',
-    (hasDraft || news) && 'has-title',
+    (hasDraft || news || working) && 'has-title',
     docked && 'is-docked',
     open && 'is-expanded',
     (focused || (open && !docked)) && 'is-focused',
@@ -245,9 +276,27 @@ export function Composer(props: Props) {
         <ChatHeader
           {...{ book, page, doc, options, input, docked, expand, move, close }}
           read={news && !open ? () => focusWithoutKeyboard(input.current) : undefined}
+          work={
+            working && {
+              pending: working,
+              listed: isListed,
+              list: (open) => list(open ? answerId(working) : ''),
+              openChat: () => input.current?.focus({ preventScroll: true }),
+            }
+          }
           size={open && !docked ? { large, toggle: toggleSize } : undefined}
           onMenu={setMenu}
         />
+      )}
+      {!open && work.shown && (
+        <div
+          className="ai-work"
+          ref={work.ref}
+          inert={work.inert}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <WorkList pending={work.shown} entries={options.vault.entries} />
+        </div>
       )}
       {open && (
         <div className="ai-log" ref={log}>

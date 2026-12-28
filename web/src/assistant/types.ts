@@ -64,6 +64,10 @@ export interface AssistantProps {
   onNoteChat: (id: string) => void
   /** Tells which chats have something new for the owner. */
   onNews: (chats: string[]) => void
+  /** The place in the bar above the page for what goes on in the other chats. */
+  workHost: HTMLElement | null
+  /** Opens a chat on its page, with its note if it has one. */
+  goToChat: (chat: Pick<ChatInfo, 'id' | 'documentId'>) => void
   /** Opens a file from a list or a note in an answer. */
   onLink: EditorProps['onLink']
   onTag: (name: string) => void

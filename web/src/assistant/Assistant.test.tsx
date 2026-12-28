@@ -214,10 +214,13 @@ it('tells in the minimized chat that an answer waits, and opens it from there', 
   let answer!: (result: Awaited<ReturnType<typeof run>>) => void
   vi.mocked(run).mockReturnValue(new Promise((resolve) => (answer = resolve)))
   const button = (name: string) => host.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!
-  const status = () => host.querySelector('.ai-bubble [role=status]')?.ariaLabel
+  const status = () => {
+    const status = host.querySelector('.ai-bubble [role=status]')
+    return status?.ariaLabel ?? status?.textContent
+  }
   await send(host)
   await show(null, undefined, { minimized: true })
-  expect(status()).toBe('Working')
+  expect(status()).toBe('Thinking')
   await act(async () => answer({ done: true, reply: 'A greeting.' }))
   expect(status()).toBe('New answer')
   await act(async () => button('Show chat').click())

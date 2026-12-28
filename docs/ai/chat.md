@@ -78,6 +78,16 @@ The question waits as long as you need, also when you close Folio. A dot marks t
 
 To get a choice, say so: “Show me three layouts first”, or “Let me set the budget with a slider”. The assistant never asks in [comments](comments.md) and [scheduled tasks](scheduled-tasks.md).
 
+## See what it does while you write
+
+Go back to your note while the assistant works. A line above the message field says what it does, for example “Reading a note…”, and how far it is, for example “2 of 4”, when it made a plan. Click the words to see everything that it did so far, and its plan. The list stays open while you write. A blue dot tells you that the answer is there.
+
+- **After Minimize chat**, the same words stand in the small bubble.
+- **In another note**, they stand at the top right, with the name of the note that the chat belongs to. Click them for the list and the way to the chat. When the answer is there, a click opens it.
+- **On a phone**, they stand above the row of writing tools. Tap them to open the chat.
+
+When you reload Folio, the words at the top right are gone until you open the note of that chat. A gray dot in **Chats** in the sidebar still marks it.
+
 ## Write while it works
 
 You don't have to wait for an answer. What you send meanwhile waits above the field, and goes out as one message when the answer is there.

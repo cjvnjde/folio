@@ -40,11 +40,20 @@ import { asked, chatParts, emptyPage, following, talk, type PageState, type Pend
 import { addPart, inWords, partMentions, renumber, samePart } from './parts'
 import type { AskedOwner } from './Question'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
+import { waits } from './steps'
 import { adopt, pendingRun, submit, type Comment, type Prompt } from './submit'
 import { dropPrivate, notePrivates, type NotePrivate } from '../sync/storage'
 import { Dictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
 import type { AssistantProps } from './types'
+
+/** A chat that the owner doesn't see: it has an answer to read, asks something, or is at work. */
+export interface ChatElsewhere {
+  /** The page of the chat. */
+  key: string
+  chat: string
+  is: 'news' | 'asks' | 'works'
+}
 
 /**
  * The state of the assistant for every note: unsent text, chats, the message
@@ -534,6 +543,15 @@ export class Book {
       const asks = pending?.question && pending.conversationId
       const chats = new Set(asks ? [...unread, asks] : unread)
       return [...chats].filter((chat) => chat !== shown)
+    })
+  }
+  /** The same, and where the assistant works, without the chat on the page with this key. */
+  elsewhere(open: string): ChatElsewhere[] {
+    return [...this.pages].flatMap(([key, { unread, pending, conversationId }]) => {
+      const chats: ChatElsewhere[] = unread.map((chat) => ({ key, chat, is: 'news' }))
+      const chat = pending?.conversationId
+      if (chat) chats.push({ key, chat, is: waits(pending) ? 'asks' : 'works' })
+      return chats.filter(({ chat }) => key !== open || chat !== conversationId)
     })
   }
   /** Notes whether the owner still has to read what came in a chat. */

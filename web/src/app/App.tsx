@@ -138,6 +138,7 @@ export default function App({
 
   const withChats = session.ai.configured && prefs.ai.enabled
   const [noteChat, setNoteChat] = useState('')
+  const [workHost, setWorkHost] = useState<HTMLElement | null>(null)
   const askToRemove = (chat: ChatInfo) => setDialog({ type: 'delete-chat', chat })
   const chats = useOwnChat({
     enabled: withChats,
@@ -159,7 +160,7 @@ export default function App({
     assistant.current?.forget(chat)
   }
   // One of a note opens with it.
-  async function showChat({ id, documentId }: ChatInfo) {
+  async function showChat({ id, documentId }: Pick<ChatInfo, 'id' | 'documentId'>) {
     if (!documentId) return void chats.open(id)
     if (!(await open(documentId))) return
     closeDialog()
@@ -449,6 +450,7 @@ export default function App({
             chat={chat && withChats ? chats.setBar : undefined}
           >
             <VoicePill voice={voice} open={open} />
+            <div className="work-bar" ref={setWorkHost} />
           </TopBar>
           <div className="notices">
             <SyncAlert vault={vault} signIn={signIn} open={open} />
@@ -491,6 +493,8 @@ export default function App({
                 removeChat={askToRemove}
                 onNoteChat={setNoteChat}
                 onNews={chats.onNews}
+                workHost={workHost}
+                goToChat={(chat) => void showChat(chat)}
                 onLink={followOver}
                 onTag={showTag}
                 onCreated={openCreated}

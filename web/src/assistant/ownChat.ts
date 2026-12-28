@@ -27,7 +27,7 @@ export const isNew = (page: PageState, own: OwnChat) =>
   own.fresh || (page.asking === false && !page.historyError)
 
 /** What a chat is called: its name, or else how it starts. Nothing before the first message. */
-export function chatTitle(page: PageState) {
-  const chat = allChats(page).find(({ id }) => id === page.conversationId)
+export function chatTitle(page: PageState, id = page.conversationId) {
+  const chat = allChats(page).find((chat) => chat.id === id)
   return chat?.title || titleOf(chat?.messages[0]?.text)
 }

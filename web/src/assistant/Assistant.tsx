@@ -9,7 +9,6 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { MessageCircle } from 'lucide-react'
 import type { Thread } from '../api'
 import { TypingTools } from '../editor/insert/TypingTools'
 import { useOpenFile } from '../editor/parts/fullView'
@@ -19,7 +18,9 @@ import { pullsSheet } from '../ui/Sheet'
 import { useTouch, useTouchTyping } from '../ui/typing'
 import { smallScreen } from '../ui/useMediaQuery'
 import { Book } from './book'
+import { ChatBubble } from './ChatBubble'
 import { Composer } from './Composer'
+import { Elsewhere } from './Elsewhere'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { keyOf } from './ownChat'
 import { chatPending, isUnread } from './pageState'
@@ -30,6 +31,7 @@ import { OwnChatView } from './OwnChatView'
 import { staysOpen } from './staysOpen'
 import type { AssistantHandle, AssistantProps } from './types'
 import { useSettledSelection } from './useSettledSelection'
+import { Doing, Step } from './Work'
 import './assistant.css'
 
 /**
@@ -251,6 +253,12 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       options.setMinimized(false)
     } else input.current?.focus({ preventScroll: true })
   }
+  // Opens the conversation in its place, wherever the owner comes from.
+  function showChatOf(note: string) {
+    if (options.minimized) options.setMinimized(false)
+    if (chatBeside) options.showChat()
+    writeIn(note)
+  }
   function compose(passage: Quoted | null) {
     if (!enabled) return
     if (own) return input.current?.focus({ preventScroll: true })
@@ -282,16 +290,24 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     },
     showConversation(noteId, conversationId) {
       book.selectChat(noteId, conversationId)
-      if (options.minimized) options.setMinimized(false)
-      if (chatBeside) options.showChat()
-      writeIn(noteId)
+      showChatOf(noteId)
     },
     forget: ({ id: chat, documentId }) => book.forget(documentId ?? keyOf(chat), chat),
     collapse,
   }))
 
+  const elsewhere =
+    enabled &&
+    options.workHost &&
+    createPortal(<Elsewhere {...{ book, options }} shown={own ? keyOf(own.id) : id} />, options.workHost)
   const ownChat = enabled && own && <OwnChatView {...{ book, options, own, input }} />
-  if (!doc) return ownChat || null
+  if (!doc)
+    return (
+      <>
+        {ownChat}
+        {elsewhere}
+      </>
+    )
   async function attach(range: SourceRange) {
     if (!moving || !doc || !matches(doc.text, range)) return
     const thread = doc.threads.find((t) => t.id === moving.id)
@@ -313,18 +329,12 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     }
   }
   const surface = { doc, options, page, book }
+  const pending = chatPending(page)
   const composer =
     enabled &&
     !own &&
     (options.minimized ? (
-      <button className="ai-bubble" aria-label="Show chat" title="Show chat" onClick={focusChat}>
-        <MessageCircle size={18} />
-        {chatPending(page) ? (
-          <span role="status" aria-label="Working" />
-        ) : (
-          isUnread(page) && <span className="ai-unread" role="status" aria-label="New answer" />
-        )}
-      </button>
+      <ChatBubble page={page} open={focusChat} />
     ) : (
       <Composer
         {...surface}
@@ -391,11 +401,28 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       }}
     >
       {ownChat}
+      {elsewhere}
       {chatHost ? createPortal(composer, chatHost) : composer}
       <TypingTools
         editor={editor}
         typing={typing}
-        working={!!chatPending(page)}
+        work={
+          enabled && pending
+            ? {
+                line: (
+                  <>
+                    <Doing pending={pending} />
+                    <Step pending={pending} />
+                  </>
+                ),
+                open() {
+                  leave()
+                  showChatOf(id)
+                },
+              }
+            : undefined
+        }
+        news={enabled && isUnread(page)}
         chat={
           enabled
             ? () => {

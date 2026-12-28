@@ -113,9 +113,18 @@ function Item({ item, entries }: { item: Activity; entries: Entry[] }) {
   )
 }
 
+/** What the assistant did, one line for each thing. */
+export const DidList = ({ items = [], entries }: { items?: Activity[]; entries: Entry[] }) => (
+  <ul>
+    {items.map((item, index) => (
+      <Item key={index} item={item} entries={entries} />
+    ))}
+  </ul>
+)
+
 /** One line about what the assistant does or did for an answer. A click opens the list. */
 export function Did({
-  items = [],
+  items,
   label,
   cost,
   entries,
@@ -139,11 +148,7 @@ export function Did({
       <summary>
         <span>{label}</span> <ChevronRight size={13} />
       </summary>
-      <ul>
-        {items.map((item, index) => (
-          <Item key={index} item={item} entries={entries} />
-        ))}
-      </ul>
+      <DidList {...{ items, entries }} />
       {cost}
     </details>
   )
