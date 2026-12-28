@@ -125,13 +125,13 @@ export function Composer(props: Props) {
     if (!hasDraft) resize(false)
     setLarge(false)
   }
-  // A click into an embedded page takes the focus, also from the window, without
-  // saying where to. That shows only once the browser has moved the focus.
+  // The focus can also go to another window, which leaves the chat as it is, or into
+  // an embedded page. That shows only once the browser has moved it.
   const leaving = useRef<number>(undefined)
   function leave() {
     window.clearTimeout(leaving.current)
     leaving.current = window.setTimeout(() => {
-      if (!document.hasFocus() || !internal(document.activeElement)) minimize()
+      if (document.hasFocus() && !internal(document.activeElement)) minimize()
     })
   }
   useEffect(() => () => window.clearTimeout(leaving.current), [])

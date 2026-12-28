@@ -31,6 +31,7 @@ const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve
 
 it('stays open while an embedded page in an answer is used', async () => {
   const host = await chat()
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   const frame = host.querySelector('iframe')!
   await act(async () => {
     frame.focus()
@@ -54,12 +55,31 @@ it('stays open behind a dialog, such as a picture that is shown large', async ()
   expect(host.querySelector('iframe')).not.toBeNull()
 })
 
-it('closes when the window loses the focus', async () => {
+it('stays open and large while another window is used', async () => {
   const host = await chat()
-  vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  const large = () => host.querySelector('.ai-composer')!.classList.contains('is-large')
+  await act(async () => host.querySelector<HTMLElement>('[aria-label="Expand chat"]')!.click())
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
   await act(async () => window.dispatchEvent(new Event('blur')))
   await settle()
-  expect(host.querySelector('iframe')).toBeNull()
+  expect(host.querySelector('iframe')).not.toBeNull()
+  expect(large()).toBe(true)
+  focus.mockReturnValue(true)
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  await settle()
+  expect(large()).toBe(true)
+})
+
+it('closes when an embedded page in the note is clicked', async () => {
+  const host = await chat()
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  const frame = host.appendChild(document.createElement('iframe'))
+  await act(async () => {
+    frame.focus()
+    window.dispatchEvent(new Event('blur'))
+  })
+  await settle()
+  expect(host.querySelector('.ai-log')).toBeNull()
 })
 
 const message = (author: 'user' | 'ai', text: string) => ({ id: author, author, text, at: '' })
