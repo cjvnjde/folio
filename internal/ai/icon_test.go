@@ -36,7 +36,7 @@ func iconRequest(id string) RunRequest {
 }
 
 func TestIconsAreForTheBrowser(t *testing.T) {
-	_, store, mux := fixture(t, script(
+	_, store, mux := fixture(t, script(t,
 		`set_icon {"id":"Main.md","emoji":"🚀"}`,
 		`set_icon {"id":"🚀 Main.md","image":"photo.png"}`,
 		`set_icon {"id":"Other.md","emoji":"🌊"}`,
@@ -80,7 +80,7 @@ func TestIconsAreForTheBrowser(t *testing.T) {
 }
 
 func TestIconsAreSavedWithoutABrowser(t *testing.T) {
-	s, store, mux := fixture(t, script(
+	s, store, mux := fixture(t, script(t,
 		`set_icon {"id":"Main.md","image":"photo.png"}`,
 		`set_icon {"id":"Other.md","emoji":"🌊"}`,
 		`create_note {"path":"New.md","text":"new"}`,

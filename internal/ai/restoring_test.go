@@ -149,7 +149,7 @@ func TestChangesOfWhatComesBack(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, store, mux := fixture(t, script(one.steps...))
+			s, store, mux := fixture(t, script(t, one.steps...))
 			withOlder(t, store)
 			_, before := store.Tree()
 			_, final := runEvents(t, mux, snapshot("back", "one two"))
@@ -253,7 +253,7 @@ func TestACanvasThatComesBack(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, store, mux := fixture(t, script(one.steps...))
+			s, store, mux := fixture(t, script(t, one.steps...))
 			withOlder(t, store)
 			call(t, mux, "POST", "/api/ai/runs", snapshot("back", "one two"), 200)
 			var calls []string
@@ -297,7 +297,7 @@ func TestAnOlderCanvasThatChangedMeanwhile(t *testing.T) {
 		"only changed": {[]string{`guide {"topic":"canvas"}`, `edit_canvas {"id":"plan.excalidraw","add":[{"id":"a","kind":"rect","x":0,"y":0}]}`}, OutcomeApplied, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, store, mux := fixture(t, script(one.steps...))
+			s, store, mux := fixture(t, script(t, one.steps...))
 			withOlder(t, store)
 			call(t, mux, "POST", "/api/ai/runs", snapshot("late", "one two"), 200)
 			browse(t, s, mux, "late", func(tools.CanvasCall) tools.CanvasResult { return tools.CanvasResult{File: "drawn"} })
@@ -314,7 +314,7 @@ func TestAnOlderCanvasThatChangedMeanwhile(t *testing.T) {
 }
 
 func TestACopyOfAnOlderVersionThatChangedMeanwhile(t *testing.T) {
-	s, store, mux := fixture(t, script(
+	s, store, mux := fixture(t, script(t,
 		`restore {"id":"lost-png"}`,
 		`restore_version {"id":"latin.csv","revision":1}`,
 		`duplicate_file {"sourceId":"latin.csv","path":"Copy.csv"}`,

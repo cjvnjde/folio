@@ -17,14 +17,14 @@ func TestActivityOfAnAnswer(t *testing.T) {
 		_, _ = w.Write([]byte(`{"results":[{"title":"Ten","url":"https://example.org"},{"title":"More","url":"https://example.org/2"}]}`))
 	}))
 	defer search.Close()
-	s, store, mux := fixture(t, script(
+	s, store, mux := fixture(t, script(t,
 		`search {"query":"two"}`,
 		`web_search {"query":"slow films"}`,
 		// Folio opens no page in its own network.
-		`open_url {"url":"http://127.0.0.1/list"}`,
-		`open_url {"url":"http://127.0.0.1/list","offset":4}`,
+		failing(`open_url {"url":"http://127.0.0.1/list"}`),
+		failing(`open_url {"url":"http://127.0.0.1/list","offset":4}`),
 		`read {"id":"main"}`,
-		`patch_note {"id":"Main.md","edits":[{"expectedText":"gone","replacement":"x"}]}`,
+		failing(`patch_note {"id":"Main.md","edits":[{"expectedText":"gone","replacement":"x"}]}`),
 		`patch_note {"id":"main","edits":[{"expectedText":"two","replacement":"three"}]}`,
 		`create_note {"path":"Films.md","text":"Ten"}`,
 	))
@@ -53,10 +53,11 @@ func TestActivityOfAnAnswer(t *testing.T) {
 
 // The owner can compare every file whose text an answer changed, not only the open note.
 func TestChangesOfEveryFile(t *testing.T) {
-	s, store, mux := fixture(t, script(
+	s, store, mux := fixture(t, script(t,
 		`create_note {"path":"New.md","text":"Fresh"}`,
 		`patch_note {"id":"New.md","edits":[{"expectedText":"Fresh","replacement":"Fresher"}]}`,
-		`create_thread {"id":"Other.md","quote":"attached","message":"Why?"}`,
+		`guide {"topic":"comments"}`,
+		`create_thread {"id":"Other.md","quote":"attached","text":"Why?"}`,
 		`patch_note {"id":"Other.md","edits":[{"expectedText":"attached","replacement":"second"}]}`,
 		`move_entry {"id":"Other.md","path":"Moved.md"}`,
 		`patch_note {"id":"Moved.md","edits":[{"expectedText":"second","replacement":"third"}]}`,

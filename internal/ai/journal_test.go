@@ -181,7 +181,7 @@ func TestAStoppedRunLeavesNothing(t *testing.T) {
 }
 
 func TestARunStopsWithoutItsNote(t *testing.T) {
-	s, store, mux := fixture(t, script(colorQuestion))
+	s, store, mux := fixture(t, script(t, colorQuestion))
 	call(t, mux, "POST", "/api/ai/runs", snapshot("open", "one two"), 200)
 	asked(t, s, "open")
 	if err := trash(store, "main"); err != nil {

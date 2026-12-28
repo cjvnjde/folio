@@ -11,26 +11,37 @@ import (
 	"folio/internal/vault"
 )
 
-// script answers with these calls one after the other, and then in words.
-func script(steps ...string) func(http.ResponseWriter, *http.Request, providerInput) {
+// script answers with these calls one after the other, and then in words. Each call has to
+// work, or what a test expects of the steps after it says nothing.
+func script(t *testing.T, steps ...string) func(http.ResponseWriter, *http.Request, providerInput) {
 	return func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		done := 0
+		done, result := 0, ""
 		for _, m := range in.Messages {
 			if m.Role == "tool" {
-				done++
+				done, result = done+1, m.Content
+			}
+		}
+		if done > 0 {
+			if step, wrong := strings.CutPrefix(steps[done-1], failingStep); isProblem(result) != wrong {
+				t.Errorf("%s: got %s", step, result)
 			}
 		}
 		if done == len(steps) {
 			sendChunks(w, "Done.")
 			return
 		}
-		name, args, _ := strings.Cut(steps[done], " ")
+		name, args, _ := strings.Cut(strings.TrimPrefix(steps[done], failingStep), " ")
 		sendTool(w, "c"+name, name, args)
 	}
 }
 
+const failingStep = "failing: "
+
+// failing is a step of a script that must not work.
+func failing(step string) string { return failingStep + step }
+
 func TestChangesAreSavedWithoutABrowser(t *testing.T) {
-	s, store, mux := fixture(t, script(
+	s, store, mux := fixture(t, script(t,
 		`create_folder {"path":"Films"}`,
 		`create_note {"path":"Films/Slow.md","text":"See [[Extra]]."}`,
 		`create_note {"path":"Deep/er/Note.md","text":"in two new folders"}`,
@@ -40,7 +51,7 @@ func TestChangesAreSavedWithoutABrowser(t *testing.T) {
 		`create_thread {"id":"Other.md","quote":"attached","text":"Why?"}`,
 		`move_entry {"id":"Extra.md","path":"Films/Extra.md"}`,
 		`move_entry {"id":"Deep/er","path":"Deeper"}`,
-		`duplicate_file {"id":"data.csv","path":"Films/data.csv"}`,
+		`duplicate_file {"sourceId":"data.csv","path":"Films/data.csv"}`,
 		`patch_note {"id":"Films/data.csv","edits":[{"expectedText":"2","replacement":"3"}]}`,
 		`trash {"id":"old.csv"}`,
 	))
@@ -61,6 +72,11 @@ func TestChangesAreSavedWithoutABrowser(t *testing.T) {
 		"Main.md": "one two and three",
 	} {
 		if got := read(t, store, path).Text; got != want {
+			t.Errorf("%s: %q", path, got)
+		}
+	}
+	for path, want := range map[string]string{"data.csv": "a,b\n1,2\n", "Films/data.csv": "a,b\n1,3\n"} {
+		if got := string(contentOf(t, store, path)); got != want {
 			t.Errorf("%s: %q", path, got)
 		}
 	}
@@ -85,7 +101,7 @@ func TestChangesAreSavedWithoutABrowser(t *testing.T) {
 }
 
 func TestABrowserTakesTheChanges(t *testing.T) {
-	s, store, mux := fixture(t, script(`patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}]}`))
+	s, store, mux := fixture(t, script(t, `patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}]}`))
 	runEvents(t, mux, snapshot("open", "one two"))
 	var saved ChangesSaved
 	ask := func(q ChangesClaim) ChangesSaved {
@@ -126,7 +142,7 @@ func TestABrowserTakesTheChanges(t *testing.T) {
 }
 
 func TestStopJustAfterTheEnd(t *testing.T) {
-	s, store, mux := fixture(t, script(`patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}]}`))
+	s, store, mux := fixture(t, script(t, `patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}]}`))
 	runEvents(t, mux, snapshot("late", "one two"))
 	call(t, mux, "DELETE", "/api/ai/runs/late", nil, 204)
 	restarted(t, s, store)
@@ -136,7 +152,7 @@ func TestStopJustAfterTheEnd(t *testing.T) {
 }
 
 func TestChangesThatDoNotFitAnyMore(t *testing.T) {
-	s, store, mux := fixture(t, script(
+	s, store, mux := fixture(t, script(t,
 		`create_note {"path":"New.md","text":"made"}`,
 		`trash {"id":"Other.md"}`,
 	))
@@ -161,7 +177,7 @@ func TestChangesThatDoNotFitAnyMore(t *testing.T) {
 }
 
 func TestAnAnswerToACommentWithoutABrowser(t *testing.T) {
-	s, store, mux := fixture(t, script(`patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"two and a half"}]}`))
+	s, store, mux := fixture(t, script(t, `patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"two and a half"}]}`))
 	s.takeTimeout = time.Millisecond
 	thread := vault.Thread{ID: "talk", DocumentID: "main", BaseRevision: 1, From: 4, To: 7, Quote: "two", Prefix: "one ", Status: vault.ThreadStatusOpen,
 		Messages: []vault.Message{{ID: "m", Author: "user", Text: "Add a half", At: time.Now().UTC()}}}
@@ -182,7 +198,7 @@ func TestAnAnswerToACommentWithoutABrowser(t *testing.T) {
 }
 
 func TestACanvasIsSavedWithoutABrowser(t *testing.T) {
-	s, _, mux := fixture(t, script(
+	s, _, mux := fixture(t, script(t,
 		`guide {"topic":"canvas"}`,
 		`edit_canvas {"name":"Plan","add":[{"id":"a","kind":"rect","x":0,"y":0,"width":100,"height":50}]}`,
 	))
@@ -215,7 +231,7 @@ func changedByOwner(t *testing.T, store *vault.Store, op vault.Operation) {
 }
 
 func TestTheOwnersNewerWordsStay(t *testing.T) {
-	_, store, mux := fixture(t, script(`patch_note {"id":"Plan.md","edits":[{"expectedText":"one","replacement":"three"},{"expectedText":"four","replacement":"five"}]}`))
+	_, store, mux := fixture(t, script(t, `patch_note {"id":"Plan.md","edits":[{"expectedText":"one","replacement":"three"},{"expectedText":"four","replacement":"five"}]}`))
 	addNotes(t, store, map[string]string{"Plan.md": "one two\n\nfour"})
 	doc := read(t, store, "Plan.md")
 	runEvents(t, mux, snapshot("late", "one two"))
@@ -236,7 +252,7 @@ func TestLinksOfANoteThatMoved(t *testing.T) {
 		"by the assistant, if new": {[]string{`create_note {"path":"Trips.md","text":"[map](assets/map.csv)"}`, `move_entry {"id":"Trips.md","path":"Deep/Trips.md"}`}, false, "Deep/Trips.md"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, store, mux := fixture(t, script(one.steps...))
+			_, store, mux := fixture(t, script(t, one.steps...))
 			addAsset(t, store, "map", "assets/map.csv", []byte("a,b\n1,2\n"))
 			if _, final := runEvents(t, mux, snapshot("moved", "one two")); final.Error != "" {
 				t.Fatal(final.Error)
@@ -266,7 +282,7 @@ func (b brokenVault) Apply(op vault.Operation) (vault.Receipt, error) {
 }
 
 func TestChangesWaitUntilTheyCanBeWritten(t *testing.T) {
-	s, store, mux := fixture(t, script(`patch_note {"id":"Other.md","edits":[{"expectedText":"not","replacement":"never"}]}`))
+	s, store, mux := fixture(t, script(t, `patch_note {"id":"Other.md","edits":[{"expectedText":"not","replacement":"never"}]}`))
 	s.vault = brokenVault{s.vault, func() error { return errors.New("no space left on device") }}
 	runEvents(t, mux, snapshot("full", "one two"))
 	var saved ChangesSaved
@@ -296,7 +312,7 @@ func TestNobodyMakesChangesThatTheServerHasBegunToSave(t *testing.T) {
 		}, OutcomePartial, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, store, mux := fixture(t, script(`create_note {"path":"A.md","text":"a"}`, `create_note {"path":"B.md","text":"b"}`))
+			s, store, mux := fixture(t, script(t, `create_note {"path":"A.md","text":"a"}`, `create_note {"path":"B.md","text":"b"}`))
 			full := false
 			s.vault = brokenVault{s.vault, func() error {
 				if full {
@@ -322,7 +338,7 @@ func TestNobodyMakesChangesThatTheServerHasBegunToSave(t *testing.T) {
 
 // A mistake in the changes of one answer must not keep the owner from their notes.
 func TestFolioStartsWithChangesThatCannotBeSaved(t *testing.T) {
-	s, store, mux := fixture(t, script(`patch_note {"id":"Other.md","edits":[{"expectedText":"not","replacement":"never"}]}`))
+	s, store, mux := fixture(t, script(t, `patch_note {"id":"Other.md","edits":[{"expectedText":"not","replacement":"never"}]}`))
 	runEvents(t, mux, snapshot("bad", "one two"))
 	s.Close()
 	next, err := New(settingsFor(s.Config().Endpoint), store)
@@ -338,7 +354,7 @@ func TestFolioStartsWithChangesThatCannotBeSaved(t *testing.T) {
 
 func TestChangesAreSavedAlsoWhenSomebodyAskedTooEarly(t *testing.T) {
 	change := make(chan struct{})
-	made := script(`create_note {"path":"New.md","text":"made"}`)
+	made := script(t, `create_note {"path":"New.md","text":"made"}`)
 	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		<-change
 		made(w, r, in)

@@ -646,4 +646,6 @@ A run follows the [project notes](#project-notes) around its target like its pro
 
 See [tests of tasks](../internal/ai/tasks_test.go) and [of schedules](../internal/schedule/schedule_test.go).
 
+In a test of a run, `script` in [saving_test.go](../internal/ai/saving_test.go) answers with one tool call after the other. The test fails when one is refused, unless `failing` marks it. With or without `script`, it fails when a call has an argument that the tool doesn't have.
+
 See [run tests](../internal/ai/work_test.go), [tool examples](../internal/ai/tools_test.go), [tests of kept changes](../internal/ai/staged_test.go) and [service tests](../internal/ai/service_test.go) for integration and rejection cases.

@@ -324,12 +324,12 @@ func TestATaskChangesOnlyItsTarget(t *testing.T) {
 				`trash {"id":"Journal/One.md"}`,
 				`move_entry {"id":"Today.md","path":"Journal/Today.md"}`,
 				`move_entry {"id":"Journal/One.md","path":"Journal/Three.md"}`,
-				`duplicate_file {"id":"Today.md","path":"Journal/Copy.md"}`,
+				`duplicate_file {"sourceId":"Today.md","path":"Journal/Copy.md"}`,
 				`restore_version {"id":"Today.md","revision":1}`,
 				`create_thread {"id":"Today.md","quote":"Mine","text":"x"}`,
-				`edit_canvas {"path":"Journal/a.excalidraw","elements":[]}`,
+				`edit_canvas {"name":"a","note":"Journal/One.md","add":[{"id":"a","kind":"rect","x":0,"y":0}]}`,
 				`read_canvas {"id":"Journal/a.excalidraw"}`,
-				`resize_block {"block":1}`,
+				`resize_block {"expectedText":"Mine.","width":120}`,
 			}
 			calls := append(append(always, tc.refused...), tc.allowed)
 			round := 0

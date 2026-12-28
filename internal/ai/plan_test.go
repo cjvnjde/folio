@@ -8,10 +8,10 @@ import (
 )
 
 func TestThePlanOfLongWork(t *testing.T) {
-	s, store, mux := fixture(t, script(
+	s, store, mux := fixture(t, script(t,
 		`search {"query":"two"}`,
 		`update_plan {"plan":[{"step":"Find films","status":"in_progress"},{"step":"Compare","status":"pending"},{"step":"Write","status":"pending"}]}`,
-		`update_plan {"plan":[]}`,
+		failing(`update_plan {"plan":[]}`),
 		`update_plan {"plan":[{"step":"Find films","status":"completed"},{"step":"Compare them","status":"in_progress"},{"step":"Write","status":"pending"}]}`,
 		`read {"id":"main"}`,
 	))
@@ -51,7 +51,7 @@ func TestAnAnswerWithAChangeDoesNotCutThePlanShort(t *testing.T) {
 		"it goes on after a change": {[]string{plan("in_progress", "pending"), first, plan("completed", "in_progress"), second}, "Created."},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, _, mux := fixture(t, script(one.steps...))
+			_, _, mux := fixture(t, script(t, one.steps...))
 			if _, done := runEvents(t, mux, snapshot("a", "one two")); done.Error != "" || done.Reply != one.reply {
 				t.Errorf("%+v", done)
 			}

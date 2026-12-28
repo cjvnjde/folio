@@ -318,7 +318,7 @@ func TestTheCallsOfHelpersCount(t *testing.T) {
 	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		if isHelper(in) {
 			// It would read without an end.
-			sendTool(w, "1", "read", fmt.Sprintf(`{"id":"Alpha.md","offset":%d}`, helpers.Add(1)))
+			sendTool(w, "1", "read", fmt.Sprintf(`{"id":"Alpha.md","from":%d}`, helpers.Add(1)))
 			return
 		}
 		if own.Add(1) == 1 {

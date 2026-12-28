@@ -37,7 +37,7 @@ func saying(seen *[]string, next func(http.ResponseWriter, *http.Request, provid
 
 func TestTheOwnerChooses(t *testing.T) {
 	var seen []string
-	s, store, mux := fixture(t, saying(&seen, script(colorQuestion)))
+	s, store, mux := fixture(t, saying(&seen, script(t, colorQuestion)))
 	call(t, mux, "POST", "/api/ai/runs", snapshot("a", "one two"), 200)
 	q := asked(t, s, "a")
 	if want := []Choice{{Label: "Blue", View: "![](blue.png)"}, {Label: "Red", Description: "Like before"}}; q.Text != "Which color?" || !reflect.DeepEqual(q.Choices, want) {
@@ -92,7 +92,7 @@ func TestWhatTheModelAndTheOwnerReadOfAnAnswer(t *testing.T) {
 
 func TestAQuestionWaitsAsLongAsItTakes(t *testing.T) {
 	var seen []string
-	s, store, mux := fixture(t, saying(&seen, script(colorQuestion)))
+	s, store, mux := fixture(t, saying(&seen, script(t, colorQuestion)))
 	call(t, mux, "POST", "/api/ai/runs", snapshot("a", "one two"), 200)
 	first := asked(t, s, "a").ID
 	var since time.Time
@@ -143,7 +143,7 @@ func TestAnAnsweredQuestionIsNotAskedAgain(t *testing.T) {
 			<-r.Context().Done()
 			return
 		}
-		script(colorQuestion)(w, r, in)
+		script(t, colorQuestion)(w, r, in)
 	})
 	call(t, mux, "POST", "/api/ai/runs", snapshot("a", "one two"), 200)
 	call(t, mux, "PUT", "/api/ai/runs/a/questions/"+asked(t, s, "a").ID, OwnerAnswer{Words: "Green"}, 200)
@@ -155,7 +155,7 @@ func TestAnAnsweredQuestionIsNotAskedAgain(t *testing.T) {
 }
 
 func TestARunThatWaitsForTheOwner(t *testing.T) {
-	s, _, mux := fixture(t, script(colorQuestion))
+	s, _, mux := fixture(t, script(t, colorQuestion))
 	sent := noticed(s)
 	call(t, mux, "POST", "/api/ai/runs", snapshot("a", "one two"), 200)
 	q := asked(t, s, "a")
@@ -198,7 +198,7 @@ func TestARunThatWaitsForTheOwner(t *testing.T) {
 }
 
 func TestManyRunsThatWaitForTheOwnerDoSoAfterARestart(t *testing.T) {
-	s, store, mux := fixture(t, script(colorQuestion))
+	s, store, mux := fixture(t, script(t, colorQuestion))
 	const many = maxActive + 2
 	for i := range many {
 		id := fmt.Sprint("r", i)
@@ -217,7 +217,7 @@ func TestManyRunsThatWaitForTheOwnerDoSoAfterARestart(t *testing.T) {
 }
 
 func TestStoppingARunThatWaitsForTheOwner(t *testing.T) {
-	s, _, mux := fixture(t, script(colorQuestion))
+	s, _, mux := fixture(t, script(t, colorQuestion))
 	call(t, mux, "POST", "/api/ai/runs", snapshot("a", "one two"), 200)
 	q := asked(t, s, "a")
 	call(t, mux, "DELETE", "/api/ai/runs/a", nil, 204)

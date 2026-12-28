@@ -200,7 +200,7 @@ func TestTheOwnerHearsOfARunThatCannotGoOnAfterARestart(t *testing.T) {
 }
 
 func TestTheOwnerHearsOfChangesThatWereLeftAndDoNotFit(t *testing.T) {
-	s, store, mux := fixture(t, script(`trash {"id":"Other.md"}`))
+	s, store, mux := fixture(t, script(t, `trash {"id":"Other.md"}`))
 	runEvents(t, mux, snapshot("late", "one two"))
 	s.Close()
 	changedByOwner(t, store, vault.Operation{Kind: "edit", EntityID: "other", BaseText: new("not attached"), Text: "still needed"})

@@ -217,7 +217,7 @@ func TestWhatWaitsStaysWithoutTheChangesBeforeIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var asked atomic.Int32
 			on := make(chan struct{})
-			change := script(`patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}],"finalReply":"Done."}`)
+			change := script(t, `patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}],"finalReply":"Done."}`)
 			s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 				asked.Add(1)
 				<-on

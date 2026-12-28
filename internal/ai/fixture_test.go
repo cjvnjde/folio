@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -95,6 +96,39 @@ func (in providerInput) sums() bool {
 	return in.Instruction == sumUpPolicy || in.Messages[0].Content == compactPolicy
 }
 
+// unknownArguments are those of the latest calls that their tools don't have. The model gets
+// an error for them. A test that doesn't look at it would go on without the call, and one
+// that expects another error could take this one for it.
+func (in providerInput) unknownArguments() (wrong []string) {
+	for _, m := range slices.Backward(in.Messages) {
+		for _, call := range m.ToolCalls {
+			every := slices.Concat(tools.Shared, Own)
+			i := slices.IndexFunc(every, func(t tools.Tool) bool { return t.Name == call.Function.Name })
+			var args map[string]any
+			if i < 0 || json.Unmarshal([]byte(call.Function.Arguments), &args) != nil {
+				continue // Neither is a mistake in a name.
+			}
+			known := every[i].Schema(nil).Properties
+			for name := range args {
+				if known[name] == nil && (finalReply[name] == nil || !ends(every[i])) {
+					wrong = append(wrong, fmt.Sprintf("%s has no argument %q", call.Function.Name, name))
+				}
+			}
+		}
+		if len(m.ToolCalls) > 0 {
+			break
+		}
+	}
+	return wrong
+}
+
+// isProblem tells whether a call was refused.
+func isProblem(result string) bool {
+	var problem struct{ Code, Message string }
+	err := json.Unmarshal([]byte(result), &problem, json.MatchCaseInsensitiveNames(true))
+	return err == nil && problem.Code != "" && problem.Message != ""
+}
+
 func (in providerInput) offers(name string) bool {
 	return slices.ContainsFunc(in.Tools, func(t offeredTool) bool { return t.Function.Name == name })
 }
@@ -113,6 +147,9 @@ func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, pro
 			t.Error("provider received malformed chat request")
 			w.WriteHeader(400)
 			return
+		}
+		for _, wrong := range in.unknownArguments() {
+			t.Error(wrong)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		// A new chat of its own asks for a name, beside the answer.
