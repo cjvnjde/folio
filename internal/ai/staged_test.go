@@ -142,18 +142,18 @@ func TestLaterCallsSeeEarlierChanges(t *testing.T) {
 		{"search", `{"query":"Alps","folder":"Archive"}`, "Archive/Trips/Alps.md"},
 		{"create_note", `{"path":"Archive/Trips/Porto.md","text":""}`, `"exists"`},
 		{"create_folder", `{"path":"Archive"}`, `"exists"`},
-		{"create_note", `{"path":"Porto.md/In.md","text":""}`, `{"path":"Porto.md/In.md"}`},
+		{"create_note", `{"path":"Porto.md/In.md","text":""}`, `"path":"Porto.md/In.md"`},
 		{"create_note", `{"path":"Extra.md/In.md","text":""}`, "Extra.md is not a folder"},
 		{"move_entry", `{"id":"Archive","path":"Archive/In"}`, "inside itself"},
 		{"move_entry", `{"id":"cat.png","path":"cat.md"}`, "ends in .md"},
 		{"create_note", `{"path":"../x.md","text":""}`, "invalid_destination"},
 		// A new note takes its edits along.
-		{"create_note", `{"path":"Plan.md","text":"first"}`, `{"path":"Plan.md"}`},
-		{"patch_note", `{"id":"Plan.md","edits":[{"expectedText":"first","replacement":"second"}]}`, `{"path":"Plan.md"}`},
+		{"create_note", `{"path":"Plan.md","text":"first"}`, `"path":"Plan.md"`},
+		{"patch_note", `{"id":"Plan.md","edits":[{"expectedText":"first","replacement":"second"}]}`, `"path":"Plan.md"`},
 		{"move_entry", `{"id":"Plan.md","path":"Archive/Plan.md"}`, `{"path":"Archive/Plan.md"}`},
 		{"read", `{"id":"Archive/Plan.md"}`, "second"},
 		// One that nobody has seen is just not made.
-		{"create_note", `{"path":"Draft.md","text":""}`, `{"path":"Draft.md"}`},
+		{"create_note", `{"path":"Draft.md","text":""}`, `"path":"Draft.md"`},
 		{"trash", `{"id":"Draft.md"}`, `{"path":"Draft.md"}`},
 		{"read", `{"id":"Draft.md"}`, "not_found"},
 		{"trash", `{"id":"Extra.md"}`, `{"path":"Extra.md"}`},
@@ -193,10 +193,10 @@ func TestEditsStayInTheSelection(t *testing.T) {
 		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"two one","replacement":"x"}]}`, "out_of_scope"},
 		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"one","replacement":"x"}]}`, "out_of_scope"},
 		{"write_note", `{"id":"Main.md","text":"x"}`, "out_of_scope"},
-		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"two","replacement":"2, 2"}]}`, `{"path":"Main.md"}`},
-		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"2, ","replacement":"two "}]}`, `{"path":"Main.md"}`},
+		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"two","replacement":"2, 2"}]}`, `"path":"Main.md"`},
+		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"2, ","replacement":"two "}]}`, `"path":"Main.md"`},
 		// The rest of the vault has nothing to do with a selection.
-		{"write_note", `{"id":"Other.md","text":"not here"}`, `{"path":"Other.md"}`},
+		{"write_note", `{"id":"Other.md","text":"not here"}`, `"path":"Other.md"`},
 	} {
 		if got := use(t, w, step.tool, step.args); !strings.Contains(got, step.want) {
 			t.Errorf("%s %s: %s", step.tool, step.args, got)

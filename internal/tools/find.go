@@ -186,7 +186,7 @@ var read = Define(Tool{
 		return nil, problem("invalid_offset", fmt.Sprintf("The note has the offsets 0 to %d. Use those that other tools return.", end))
 	}
 	out := Fields{"entry": c.describe(doc.Entry), "text": text}
-	if limit := c.Limits.Text; limit > 0 && len(text) > limit {
+	if limit := c.Limits.Read; limit > 0 && len(text) > limit {
 		part := offset.Left(text, limit)
 		out["text"], out["nextFrom"] = part, in.From+offset.UTF16(part)
 	}

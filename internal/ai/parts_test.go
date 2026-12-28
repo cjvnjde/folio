@@ -27,7 +27,7 @@ func TestPartsOfFiles(t *testing.T) {
 	words := Passage{ID: 2, Quote: "They forgot half of it", File: paper, Page: 2}
 	q.Passages = []Passage{words}
 	w := prepared(t, s, q)
-	want := []pointedPart{{ID: "@quote:2", Path: "Papers/Memory.pdf", Page: 2, Text: words.Quote}}
+	want := []pointedPart{{ID: "@quote:2", Path: "Papers/Memory.pdf", Hash: w.hash(paper), Page: 2, Text: words.Quote}}
 	if in := w.in; !slices.Equal(in.Parts, want) || in.Selection || in.Editable == nil || *in.Editable.Text != q.Text || in.Whole != nil {
 		t.Errorf("%+v", in)
 	}

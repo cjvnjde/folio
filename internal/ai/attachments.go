@@ -23,6 +23,8 @@ type fileLink struct {
 	Bytes    int64  `json:"bytes"`
 	Markdown string `json:"markdown"`
 	LinkOnly bool   `json:"linkOnly"`
+	// Hash is that of a file whose content goes along.
+	Hash string `json:"hash,omitempty"`
 }
 
 func describeFile(from string, entry vault.Entry) fileLink {
@@ -75,6 +77,7 @@ func (w *work) attach() error {
 			if err := w.load(entry, w.excerptBytes()); err != nil {
 				return err
 			}
+			f.Hash = w.hash(id)
 		}
 		w.in.Files = append(w.in.Files, f)
 	}

@@ -29,6 +29,8 @@ type input struct {
 	// Forgotten are the IDs of lines of memory that are gone since an earlier message.
 	Forgotten []string `json:"forgottenMemory,omitempty"`
 	sentRules
+	// Changed are the paths of files that differ from what the model has: sendChanged.
+	Changed     []string      `json:"changed,omitempty"`
 	Files       []fileLink    `json:"files,omitempty"`
 	Instruction string        `json:"instruction"`
 	Now         string        `json:"now,omitempty"`
@@ -86,7 +88,8 @@ type work struct {
 	// The same for the memory and the MCP servers.
 	reminded []known
 	offers   []offered
-	scope    string // the text to change: the selection or the whole page
+	found    map[string]string // the hashes of all files when the run began, by path
+	scope    string            // the text to change: the selection or the whole page
 	// The one place that a scheduled task can change. Without it, a run belongs
 	// to a message or comment of the owner.
 	target *target

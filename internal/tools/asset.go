@@ -72,8 +72,8 @@ var readAsset = Define(Tool{
 	}
 	if TextFile(e.Path, mime) {
 		size := textPart
-		if c.Limits.Text > 0 {
-			size = c.Limits.Text
+		if c.Limits.Read > 0 {
+			size = c.Limits.Read
 		}
 		data, err := part(int64(size))
 		if err != nil {

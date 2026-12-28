@@ -204,6 +204,7 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 		return t.Run(c, args)
 	}()
 	w.paid = append(w.paid, *paid...)
+	w.addHash(t.Name, fields)
 	if topic, ok := fields["topic"].(string); ok && t.Name == "guide" {
 		w.learn(topic)
 	}
@@ -227,12 +228,16 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	return answered{fields: fields, media: c.Media, reply: strings.TrimSpace(last.Reply)}, err
 }
 
+// How much of a note or a text file the model gets at once. Each part is a step of its own,
+// so a note that would go along as a whole has to fit: wholeScopeBytes.
+const readBytes = 32 << 10
+
 // callFor is what a tool gets to see of the run, and what the tool will have cost.
 func (w *work) callFor(ctx context.Context) (*tools.Call, *[]spending) {
 	paid := new([]spending)
 	c := &tools.Call{
 		Context: ctx, Files: w.staged, Web: w.web, PDFs: w.pdfs,
-		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, File: w.uploadLimit, Brief: true},
+		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Read: readBytes, Picture: maxMedia, File: w.uploadLimit, Brief: true},
 		Now:    w.now, Since: w.since, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
 		Loaded: append([]string{""}, w.topics...),
 	}
@@ -244,7 +249,7 @@ func (w *work) callFor(ctx context.Context) (*tools.Call, *[]spending) {
 		return results, err
 	}
 	if w.role != "" {
-		c.Limits.Text, c.Limits.Page = helperPart, helperPart
+		c.Limits.Text, c.Limits.Read, c.Limits.Page = helperPart, helperPart, helperPart
 	}
 	if c.Changes = (recorder{&w.changes, c}); w.target != nil {
 		c.Changes = limited{recorder{&w.changes, c}, *w.target}

@@ -190,3 +190,139 @@ func TestAChatHasTheServersOnce(t *testing.T) {
 		t.Errorf("one is open now: %+v", next.in.Servers)
 	}
 }
+
+// filesChat is a chat that reads and changes other notes, one call for each message.
+func filesChat(t *testing.T) (*ruleChat, func(id, tool, args string) []string) {
+	t.Helper()
+	c := ruled(t)
+	addNotes(t, c.store, map[string]string{"A.md": "One and two.", "B.md": "Three and four."})
+	var tool, args string
+	c.answer = func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		if tool != "" {
+			sendTool(w, "call-"+in.Instruction, tool, args)
+			tool = ""
+			return
+		}
+		sendChunks(w, "ok")
+	}
+	return c, func(id, name, with string) []string {
+		t.Helper()
+		tool, args = name, with
+		at := len(c.seen)
+		c.ask(t, id)
+		return c.seen[at].Changed
+	}
+}
+
+func TestAChatHearsWhichFilesChanged(t *testing.T) {
+	for _, cold := range []bool{false, true} {
+		c, ask := filesChat(t)
+		if cold {
+			c.warm = 0
+		}
+		wants := func(when string, got []string, want ...string) {
+			t.Helper()
+			if !slices.Equal(got, want) {
+				t.Errorf("%s, cold %v: %v", when, cold, got)
+			}
+		}
+		wants("the first message", ask("1", "read", `{"id":"A.md"}`))
+		wants("after one", ask("2", "read", `{"id":"B.md"}`))
+		wants("after both", ask("3", "", ""))
+
+		edit(t, c.store, vault.SourceBrowser, "A-md", "One and three.")
+		wants("after a change", ask("4", "", ""), "A.md")
+		wants("told already", ask("5", "", ""))
+		edit(t, c.store, vault.SourceBrowser, "A-md", "One and four.")
+		wants("not read again", ask("6", "read", `{"id":"A.md"}`))
+		edit(t, c.store, vault.SourceBrowser, "A-md", "One and five.")
+		wants("read again", ask("7", "", ""), "A.md")
+
+		// A note with another name is still known, and one that is gone is not.
+		for i, op := range []vault.Operation{
+			{Kind: vault.OpKindMove, EntityID: "B-md", Path: "C.md"}, {Kind: vault.OpKindTrash, EntityID: "B-md"},
+		} {
+			op.OpID, op.DeviceID, op.DeviceSequence, op.BaseRevision = "away"+op.Path, "away", int64(i+1), revisionOf(t, c.store, "B-md")
+			if _, err := c.store.Apply(op); err != nil {
+				t.Fatal(err)
+			}
+			if i == 0 {
+				wants("another name", ask("8", "", ""))
+			} else {
+				wants("in the trash", ask("9", "", ""), "B.md")
+			}
+		}
+	}
+}
+
+// The model knows what it wrote itself, until the owner undoes it.
+func TestItsOwnChangeIsNoNewsToTheAssistant(t *testing.T) {
+	c, ask := filesChat(t)
+	ask("1", "read", `{"id":"A.md"}`)
+	ask("2", "patch_note", `{"id":"A.md","finalReply":"Done.","edits":[{"expectedText":"two","replacement":"three"}]}`)
+	// The app saves it.
+	edit(t, c.store, vault.SourceBrowser, "A-md", "One and three.")
+	if got := ask("3", "", ""); got != nil {
+		t.Error("its own change", got)
+	}
+	edit(t, c.store, vault.SourceBrowser, "A-md", "One and two.")
+	if got := ask("4", "", ""); !slices.Equal(got, []string{"A.md"}) {
+		t.Error("an undone change", got)
+	}
+}
+
+// The open page has its own way to say what changed. Only one that is too long for that
+// is among the files.
+func TestTheOpenPageAmongTheChangedFiles(t *testing.T) {
+	c, ask := filesChat(t)
+	ask("1", "read", `{"id":"Thesis/One.md"}`)
+	c.write(c.q.Text + "More.\n")
+	if got := ask("2", "", ""); got != nil {
+		t.Error("a short page", got)
+	}
+	c.write(strings.Repeat("A long page.\n", 3000))
+	if got := ask("3", "read", `{"id":"Thesis/One.md"}`); !slices.Equal(got, []string{"Thesis/One.md"}) {
+		t.Error("it got long", got)
+	}
+	if got := ask("4", "", ""); got != nil {
+		t.Error("read again", got)
+	}
+	c.write(c.q.Text + "More.\n")
+	if got := ask("5", "", ""); !slices.Equal(got, []string{"Thesis/One.md"}) {
+		t.Error("a long page", got)
+	}
+}
+
+// Sizes and collapsed sections are not in the text, so the model knows it still.
+func TestTheLookOfThePageIsNotItsText(t *testing.T) {
+	c, text := pageChat(t)
+	step := 0
+	c.answer = func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		switch step++; step {
+		case 1:
+			sendTool(w, "1", "patch_note", `{"id":"Thesis/One.md","edits":[{"expectedText":"through the Harz","replacement":"through the Taunus"}]}`)
+		case 2:
+			sendTool(w, "2", "fold_sections", `{"id":"Thesis/One.md","state":"collapsed","finalReply":"Done."}`)
+		default:
+			sendChunks(w, "ok")
+		}
+	}
+	c.ask(t, "1")
+	c.write(strings.Replace(text, "through the Harz", "through the Taunus", 1))
+	in, _ := c.ask(t, "2")
+	in.wantsPage(t, "after both", part{Unchanged: true})
+}
+
+func TestAttachedFilesAreAmongTheChangedOnes(t *testing.T) {
+	c, ask := filesChat(t)
+	c.q.ContextIDs = []string{"A-md"}
+	ask("1", "", "")
+	c.q.ContextIDs = nil
+	if got := ask("2", "", ""); got != nil {
+		t.Error("the same", got)
+	}
+	edit(t, c.store, vault.SourceBrowser, "A-md", "One and three.")
+	if got := ask("3", "", ""); !slices.Equal(got, []string{"A.md"}) {
+		t.Error("changed", got)
+	}
+}

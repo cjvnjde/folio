@@ -142,6 +142,54 @@ func TestQuotesWithEitherFormOfAnAccent(t *testing.T) {
 	}
 }
 
+func TestQuotesWithOtherMarks(t *testing.T) {
+	const text = "A plant’s “main” root\u00a0– thick — grows down. „Ü“ \"Ü\" and ‘a’ or ’a‘. U\u0308ber “it”"
+	c := &Call{Changes: unlimited{}}
+	for quote, want := range map[string]string{
+		"plant's \"main\" root - thick": "plant’s “main” root\u00a0– thick",
+		"thick - grows":                 "thick — grows",
+		"„main”":                        "“main”",
+		// Exactly the same letters come first.
+		"\"Ü\"":        "\"Ü\"",
+		"Über \"it\"":  "U\u0308ber “it”",
+		"plants":       "",
+		"thick -grows": "",
+		// Two places look like it, but are written differently.
+		"'a'": "",
+	} {
+		at, _ := c.Locate(vault.Document{Text: text}, Quote{Text: quote})
+		if got := text[at.From:at.To]; got != want {
+			t.Errorf("%q finds %q", quote, got)
+		}
+	}
+	if at, err := c.Locate(vault.Document{Text: "“a” and “a”"}, Quote{Text: "\"a\""}); err == nil {
+		t.Error("one of two places", at)
+	}
+	second := 6
+	if at, err := c.Locate(vault.Document{Text: "“a” and “a”"}, Quote{"\"a\"", &second}); err != nil || at.From != len("“a” and ") {
+		t.Error("the second place", at, err)
+	}
+}
+
+func TestWhatStaysKeepsItsMarks(t *testing.T) {
+	for _, tc := range []struct{ found, quote, words, want string }{
+		{"A plant’s “main” root – thick.", "A plant's \"main\" root - thick.", "A plant's \"main\" root - thick and long.", "A plant’s “main” root – thick and long."},
+		{"“main”", "\"main\"", "\"other\"", "“other”"},
+		{"“Yes.”", "\"Yes.\"", "\"Yes\"", "“Yes”"},
+		{"1–5", "1-5", "1 - 5", "1 – 5"},
+		// What closed a word doesn't open another one.
+		{"“a” b", "\"a\" b", "a \"b\"", "a \"b\""},
+		// The model wrote the marks as they are, so it means others.
+		{"“main”", "“main”", "\"main\"", "\"main\""},
+		{"plain", "plain", "‘new’", "‘new’"},
+		{"“gone”", "\"gone\"", "", ""},
+	} {
+		if got := inPlaceOf(tc.found, tc.quote, tc.words); got != tc.want {
+			t.Errorf("%q in place of %q is %q, want %q", tc.words, tc.found, got, tc.want)
+		}
+	}
+}
+
 func TestLinesWithEitherFormOfAnAccent(t *testing.T) {
 	const line = "Fu\u0308nf U\u0308bungen"
 	for _, tc := range []struct {

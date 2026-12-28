@@ -33,6 +33,8 @@ const (
 type pointedPart struct {
 	ID   string `json:"id"`
 	Path string `json:"path,omitempty"`
+	// Hash is that of the file.
+	Hash string `json:"hash,omitempty"`
 	// Image shows a whole picture in the page, for one that the owner wants there.
 	Image string `json:"image,omitempty"`
 	Page  int    `json:"page,omitzero"`
@@ -92,6 +94,9 @@ func (w *work) showParts() error {
 		// It can be gone when a message waited. The words are there without it.
 		if entry, ok := w.staged.Lookup(p.File); ok && !entry.Deleted && entry.Kind == vault.KindAsset {
 			part.Path = entry.Path
+			if !tools.IsCanvas(entry.Path) {
+				part.Hash = w.hash(entry.ID)
+			}
 			if p.Image && p.Frame == (Frame{}) && p.Quote == "" {
 				part.Image = describeFile(w.in.Document, entry).Image
 			}

@@ -78,7 +78,7 @@ These need `write`. Missing folders are created.
 | --- | --- | --- |
 | `create_folder` | `path` | Creates a folder |
 | `create_note` | `path, text` | Creates a note. The path ends in `.md` |
-| `patch_note` | `id, edits` | Replaces exact pieces of text in a note, or in a [CSV, text or code file](../write/text-files.md). Each edit has `expectedText`, `replacement`, and `from?` for text that is there more than once |
+| `patch_note` | `id, edits` | Replaces exact pieces of text in a note, or in a [CSV, text or code file](../write/text-files.md). Each edit has `expectedText`, `replacement`, and `from?` for text that is there more than once. `expectedText` can have plain quotation marks and dashes where the note has printed ones, such as `'` for `’`. What the edit leaves as it is keeps those of the note |
 | `write_note` | `id, text` | Replaces the whole text |
 | `move_entry` | `id, path` | Moves or renames, and corrects links |
 | `set_icon` | `id`, and `emoji`, `image` with `cutOut?`, or `remove` | Changes [the icon of a note](../write/first-note.md#give-the-note-an-icon). An emoji becomes the start of the file name. `image` is the `id` or path of a picture in the workspace, and `cutOut` makes its plain background transparent. Needs `read` too |

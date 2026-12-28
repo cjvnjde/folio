@@ -124,8 +124,9 @@ type Call struct {
 type Limits struct {
 	// Hits are those of a search.
 	Hits int
-	// Text is in bytes, and Page is the same for a web page. It has a usual size.
-	Text, Page int
+	// Text is in bytes. Read is the same for a note or a text file that the caller opens,
+	// and Page for a web page, which has a usual size.
+	Text, Read, Page int
 	// Picture is the size in bytes above which a smaller copy is shown.
 	Picture int64
 	// Raw is how many bytes of a file the caller gets in Base64. Zero means none:

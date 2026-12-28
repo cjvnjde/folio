@@ -151,6 +151,8 @@ Type `/` for commands and your [saved prompts](saved-prompts.md):
 
 The assistant always gets the **whole conversation**, so you can say “make the second one shorter”. Only when it gets too long for the model, a summary takes the place of the older messages. You still see all of them, and the assistant can look them up again. Click **Chat compacted** to read the summary.
 
+Notes and files that the assistant read stay in the chat. When you change one of them, your next message tells it which one, and it reads that one again if it needs it.
+
 Pictures stay too, as the assistant saw them. So you can ask more about a photo or a page of a PDF without sending it again. If the file changes later, the chat still has the old picture until the assistant looks at the new one.
 
 A long chat makes answers slower and costs more, above all with a model that reads very much. Start a new one with `/new` when you change the subject.

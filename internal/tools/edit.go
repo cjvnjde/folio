@@ -88,7 +88,8 @@ var patchNote = Define(Tool{
 				}
 				return err
 			}
-			edits = append(edits, Edit{at, withBreaksOf(ch.Before.Text, e.Replacement)})
+			text := ch.Before.Text
+			edits = append(edits, Edit{at, inPlaceOf(text[at.From:at.To], withBreaksOf(text, e.Expected), withBreaksOf(text, e.Replacement))})
 		}
 		if err := c.edit(ch, edits...); err != nil {
 			return err

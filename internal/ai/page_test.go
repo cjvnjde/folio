@@ -53,7 +53,7 @@ func TestHalfMillionLineSnapshot(t *testing.T) {
 func TestReadingALongSelection(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	const outside = "tag-1\U0001f680\n"
-	quote := "Tag-2\r\n" + strings.Repeat("\U0001f680", 8200) + "\r\ntag-3"
+	quote := "Tag-2\r\n" + strings.Repeat("\U0001f680", 20000) + "\r\ntag-3"
 	q := snapshot("selection", outside+quote+"\ntag-4")
 	q.Selection = &Selection{From: 8, To: 8 + offset.UTF16(quote), Quote: quote}
 	w := prepared(t, s, q)
@@ -67,7 +67,7 @@ func TestReadingALongSelection(t *testing.T) {
 			Text     string `json:"text"`
 			NextFrom int    `json:"nextFrom"`
 		}
-		if err := json.Unmarshal([]byte(use(t, w, "read", string(args))), &part); err != nil || part.Text == "" || len(part.Text) > 8192 {
+		if err := json.Unmarshal([]byte(use(t, w, "read", string(args))), &part); err != nil || part.Text == "" || len(part.Text) > readBytes {
 			t.Fatalf("%d bytes from %d: %v", len(part.Text), from, err)
 		}
 		whole += part.Text
@@ -96,5 +96,19 @@ func TestWholeSnapshotEdit(t *testing.T) {
 	q.Prompt = "Rename Last to End"
 	if delta, e := runEvents(t, mux, q); delta != "" || e.Error != "" || len(e.Edits) != 1 || e.Edits[0] != (ProposedEdit{From: 3051, To: 3055, Expected: "Last", Replacement: "End"}) {
 		t.Fatalf("bad checked whole-note edit: %q %+v", delta, e)
+	}
+}
+
+// A note of the size that goes along as a whole takes one call to read.
+func TestReadingANoteInOneCall(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	text := strings.Repeat("A line of a note.\n", wholeScopeBytes/18)
+	addNotes(t, store, map[string]string{"Long.md": text, "Longer.md": text + text})
+	w := prepared(t, s, snapshot("long", "one two"))
+	if got := use(t, w, "read", `{"id":"Long.md"}`); strings.Contains(got, "nextFrom") || !strings.Contains(got, `"hash":"`+shortHash(hashOf(text))+`"`) {
+		t.Errorf("%.200s", got)
+	}
+	if got := use(t, w, "read", `{"id":"Longer.md"}`); !strings.Contains(got, "nextFrom") {
+		t.Errorf("%.200s", got)
 	}
 }

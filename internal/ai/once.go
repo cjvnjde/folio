@@ -2,22 +2,45 @@ package ai
 
 import (
 	"encoding/json/v2"
+	"maps"
 	"slices"
 	"strings"
 
 	"folio/internal/merge"
+	"folio/internal/tools"
+	"folio/internal/vault"
 )
 
 // A chat has each thing once: the page, the memory, the MCP servers and what the owner
-// wrote for this place. A later message has only what changed since. So the provider reads
-// the rest from its cache, and the chat doesn't fill with copies.
+// wrote for this place. A later message has only what changed since, and the names of other
+// files that did. So the provider reads the rest from its cache, and the chat doesn't fill
+// with copies.
 
 // had is what the model has from the messages before.
 type had struct {
 	rules
 	page    *string // the text as the model knows it, or nil
+	on      string  // the path of that page
 	memory  []known
 	servers []offered
+	files   map[string]string // the hashes of the notes and files that it knows, by path
+}
+
+// knowsPage sets the page that the model has.
+func (h *had) knowsPage(text *string) {
+	if h.page = text; h.on == "" {
+		return
+	}
+	if delete(h.files, h.on); text != nil {
+		h.knows(h.on, shortHash(hashOf(*text)))
+	}
+}
+
+func (h *had) knows(path, hash string) {
+	if h.files == nil {
+		h.files = map[string]string{}
+	}
+	h.files[path] = hash
 }
 
 // hadBefore reads that from the messages themselves. So it is right for each version of a
@@ -31,7 +54,7 @@ func (w *work) hadBefore() (h had) {
 		}
 		h.read(t.transcript)
 		if t.left != nil {
-			h.page = t.left
+			h.knowsPage(t.left)
 		}
 	}
 	h.read(w.attempt.messages)
@@ -39,7 +62,23 @@ func (w *work) hadBefore() (h had) {
 }
 
 func (h *had) read(messages []message) {
+	calls := map[string]string{}
 	for _, m := range messages {
+		for _, call := range m.ToolCalls {
+			calls[call.ID] = call.Function.Name
+		}
+		if m.Role == "tool" && slices.Contains(withHash, calls[m.ToolCallID]) {
+			var out struct {
+				Hash  string `json:"hash"`
+				Path  string `json:"path"`
+				Entry struct {
+					Path string `json:"path"`
+				} `json:"entry"`
+			}
+			if text, _ := m.Content.(string); json.Unmarshal([]byte(text), &out) == nil && out.Path+out.Entry.Path != "" {
+				h.knows(out.Path+out.Entry.Path, out.Hash)
+			}
+		}
 		var in input
 		if m.Role != "user" || json.Unmarshal([]byte(m.text()), &in) != nil {
 			continue
@@ -61,6 +100,22 @@ func (h *had) read(messages []message) {
 			}
 		}
 		h.memory = slices.DeleteFunc(h.memory, func(k known) bool { return slices.Contains(in.Forgotten, k.ID) })
+		for _, path := range in.Changed {
+			delete(h.files, path)
+		}
+		for _, f := range in.Files {
+			if f.Hash != "" {
+				h.knows(f.Path, f.Hash)
+			}
+		}
+		for _, p := range in.Parts {
+			if p.Hash != "" {
+				h.knows(p.Path, p.Hash)
+			}
+		}
+		if in.Document != "" {
+			h.on = in.Document
+		}
 		page := in.Whole
 		if page == nil && !in.Selection {
 			page = in.Editable
@@ -68,12 +123,46 @@ func (h *had) read(messages []message) {
 		switch {
 		case page == nil:
 		case page.Text != nil:
-			h.page = page.Text
+			h.knowsPage(page.Text)
 		case len(page.Changes) > 0 && h.page != nil:
-			text, ok := merge.Patch(*h.page, page.Changes)
-			if h.page = &text; !ok {
-				h.page = nil
+			if text, ok := merge.Patch(*h.page, page.Changes); ok {
+				h.knowsPage(&text)
+			} else {
+				h.knowsPage(nil)
 			}
+		}
+	}
+}
+
+// The tools whose results have the hash of a file: those that show the model its content,
+// or change it only as the model says.
+var withHash = []string{"read", "read_asset", "create_note", "patch_note", "write_note"}
+
+// shortHash is enough of one to see that a file is not the same any more.
+func shortHash(hash string) string { return hash[:min(len(hash), 8)] }
+
+// hash is that of a file as the tools show it.
+func (s *staged) hash(id string) string {
+	if d := s.drafts[id]; d != nil {
+		return shortHash(hashOf(d.Text))
+	}
+	return shortHash(s.entries[id].Hash)
+}
+
+// addHash puts the hash of a file in the result of a tool. So a later message can tell
+// whether what the model has is still right.
+func (w *work) addHash(tool string, out tools.Fields) {
+	if !slices.Contains(withHash, tool) || out == nil {
+		return
+	}
+	path, _ := out["path"].(string)
+	if entry, ok := out["entry"].(tools.Fields); ok {
+		path, _ = entry["path"].(string)
+	}
+	for id, e := range w.entries {
+		if e.Path == path && !e.Deleted {
+			out["hash"] = w.hash(id)
+			break
 		}
 	}
 }
@@ -86,7 +175,38 @@ func (w *work) sendOnce() {
 	w.sendMemory(before.memory)
 	w.sendServers(before.servers)
 	w.sendPage(before.page)
+	w.sendChanged(before.files)
 }
+
+// sendChanged names the files that differ from what the model has. It hears that once, and
+// again only after it read them. The content is not sent: often it doesn't matter any more.
+func (w *work) sendChanged(before map[string]string) {
+	if w.found == nil {
+		// Without what the run changes itself, when it is called again.
+		w.found = map[string]string{}
+		for id, e := range w.entries {
+			if !e.Deleted && e.Kind != vault.KindFolder {
+				w.found[e.Path] = w.hash(id)
+			}
+		}
+	}
+	there := slices.Collect(maps.Values(w.found))
+	w.in.Changed = nil
+	for path, hash := range before {
+		now, ok := w.found[path]
+		same := now == hash && hash != "" // An older chat has none.
+		if !ok && hash != "" {
+			same = slices.Contains(there, hash) // It has another name.
+		}
+		if !same && !(path == w.in.Document && w.sendsPage()) {
+			w.in.Changed = append(w.in.Changed, path)
+		}
+	}
+	slices.Sort(w.in.Changed)
+}
+
+// sendsPage tells whether the text of the page goes along. A longer one has to be read.
+func (w *work) sendsPage() bool { return w.onPage() && len(w.Text) <= wholeScopeBytes }
 
 func (w *work) sendMemory(before []known) {
 	w.in.Memory, w.in.Forgotten = nil, nil
@@ -111,7 +231,7 @@ func (w *work) sendServers(before []offered) {
 // sendPage puts the text of the page in the message, or only how it differs from what the
 // model has. When much of it is new, all of it goes along.
 func (w *work) sendPage(before *string) {
-	if !w.onPage() || len(w.Text) > wholeScopeBytes {
+	if !w.sendsPage() {
 		return
 	}
 	page := &part{Text: &w.Text}
@@ -142,14 +262,15 @@ func differs(changes []merge.LineChange) (size int) {
 // without being told: it had all of the page, and wrote all that is new. Otherwise the next
 // message says what is different.
 func (w *work) leftPage() *string {
-	if !w.onPage() || len(w.Text) > wholeScopeBytes {
+	if !w.sendsPage() {
 		return nil
 	}
 	for _, m := range w.toolHistory {
 		for _, call := range m.ToolCalls {
 			t, ok := w.tool(call.Function.Name)
-			// Others can change the page in their own way, such as the links in it.
-			known := slices.Contains([]string{"patch_note", "write_note", rememberTool.Name}, t.Name)
+			// Others can change the page in their own way, such as the links in it. The size
+			// of a block and a collapsed section are not in the text.
+			known := slices.Contains([]string{"patch_note", "write_note", "fold_sections", resizeBlock.Name, rememberTool.Name}, t.Name)
 			if ok && t.Changes && !known || strings.HasPrefix(call.Function.Arguments, `{"cleared":`) {
 				return nil
 			}

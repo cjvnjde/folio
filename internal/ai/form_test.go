@@ -36,14 +36,14 @@ func TestToolsWithEitherFormOfAnAccent(t *testing.T) {
 			{"search", `{"query":"montag","folder":"` + typed + `"}`, stored + " 1.md"},
 			{"search", `{"query":"` + typed + ` montag"}`, "die " + stored + " am Montag"},
 			{"grep", `{"path":"` + typed + "/" + typed + ` 1.md","pattern":"` + typed + `"}`, "die " + stored},
-			{"create_note", `{"path":"` + typed + `/New.md","text":"new"}`, `{"path":"` + stored + `/New.md"}`},
+			{"create_note", `{"path":"` + typed + `/New.md","text":"new"}`, `"path":"` + stored + `/New.md"`},
 			{"move_entry", `{"id":"Other.md","path":"` + typed + `/Other.md"}`, `{"path":"` + stored + `/Other.md"}`},
 			// Nothing new may look the same as what is there.
 			{"create_note", `{"path":"` + typed + "/" + typed + ` 1.md","text":"new"}`, `"code":"exists"`},
 			{"create_folder", `{"path":"` + typed + `"}`, `"code":"exists"`},
 			{"move_entry", `{"id":"Extra.md","path":"` + typed + "/" + typed + ` 1.md"}`, `"code":"exists"`},
 			{"duplicate_file", `{"sourceId":"Extra.md","path":"` + typed + "/" + typed + ` 1.md"}`, `"code":"exists"`},
-			{"patch_note", `{` + note + `,"edits":[{"expectedText":"die ` + typed + ` am Montag","replacement":"am Dienstag"}]}`, `{"path":"` + stored + "/" + stored + ` 1.md"}`},
+			{"patch_note", `{` + note + `,"edits":[{"expectedText":"die ` + typed + ` am Montag","replacement":"am Dienstag"}]}`, `"path":"` + stored + "/" + stored + ` 1.md"`},
 		} {
 			if got := use(t, w, step.tool, step.args); !strings.Contains(got, step.want) {
 				t.Errorf("%s %s: %s", step.tool, step.args, got)

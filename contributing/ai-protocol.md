@@ -72,7 +72,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 
 Folio sends the entire page or selection when it fits in 24 KiB. For larger scopes, the model receives line and byte counts and can search and read the submitted snapshot. Name a heading, quote distinctive text or select a smaller passage to help it find the right section.
 
-The model finds its way with [`grep`](#search) and `outline`, and gets up to 8 KiB of text from each `read`.
+The model finds its way with [`grep`](#search) and `outline`, and gets up to 32 KiB of text from each `read`. So one call is enough for a note that would go along as a whole.
 
 ### Long work
 
@@ -164,12 +164,21 @@ A chat has each thing once, and a later message has only what changed since. [on
 | MCP servers | The whole list |
 | Project notes, and the instructions of the note | All project notes, or the instructions, as they are now. `aboutProjects` or `aboutNoteInstructions` says that they replace the earlier ones, or that none are left |
 | [Files and pictures](#what-a-chat-remembers) that go along | Again, as they are now |
+| Other notes and files that the model read or changed | Only their paths, in `changed` |
 
 What stays in each message is short and only true for it: the time, the look of the app, the path of the page, the open file and the paths of the canvases in the text.
 
 **What the model has is read from the messages before**, up to a [summary](#compaction), by `hadBefore`. So it is right for each [version](#versions-of-a-message) of a chat, after a stopped answer, for a run that goes on, and for a cold chat. Its transcripts have project notes and the instructions of the note, but not the page, the memory and the servers, which then go along again. When a copy is missing, all of it goes along.
 
-**The model knows what it wrote itself.** `leftPage` keeps the page as an answer left it, in `ai_turns.sent`. The next message says `unchanged` if it still is like that, and otherwise what the owner changed or undid. That works only for `patch_note` and `write_note`: other tools can change the page in their own way, and then the next message has these changes.
+**The model knows what it wrote itself.** `leftPage` keeps the page as an answer left it, in `ai_turns.sent`. The next message says `unchanged` if it still is like that, and otherwise what the owner changed or undid. That works only for tools that change nothing else in the text, such as `patch_note` and `write_note`: others can change the page in their own way, and then the next message has these changes.
+
+**The model hears which files changed**, and reads them again only when it needs them. Results of `read`, `read_asset`, `create_note`, `patch_note` and `write_note` have a short `hash` of the file, and so do `files` and `parts` whose content goes along. `hadBefore` collects them by path, and `sendChanged` compares them with the files when the run begins:
+
+- `changed` has the paths of those that are different or gone. A file with another name counts as the same. The owner changed them, undid a change of the assistant, or it changed them with another tool.
+- The model hears it once. The file counts again after it was read again.
+- A result without a hash, from an older chat, counts as changed. A result that was [cleared](#long-work) doesn't count.
+- The open page is not among them, unless it is too long to go along.
+- Canvases have no hash, because the browser finishes a drawing. [policy.go](../internal/ai/policy.go) says that they, and results of a search, can be out of date.
 
 Comments and scheduled tasks have no earlier messages of this kind, so they always get everything. A helper gets only its task.
 
@@ -386,7 +395,7 @@ Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. U
 - Optional `model` defaults to the workspace chat model. Optional `reasoningEffort` must be enabled for that model. Disallowed combinations are rejected before contacting the provider. Optional `theme` is `light` or `dark`. Optional `now` is the local time of the device with its offset, such as `2026-12-22T09:05:00+01:00`; the provider receives it, and templates use it. The default is the server's clock.
 - Omit both `selection` and `passages` for the whole page. Otherwise supply a nonempty exact quote and zero-based half-open `[from,to)` offsets in **UTF-16 code units** of raw Markdown. Preserve CRLF and do not split a surrogate pair or CRLF. The same coordinate system applies to returned edits.
 - For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and [its kind](#what-a-message-points-at), and matches a prompt token such as `@quote:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage. A passage with `file` is [from a file](#what-a-message-points-at) and limits no edit. A chat without a note can have only those.
-- `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures and `onDemand: true` for on-demand reads.
+- `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures, `onDemand: true` for on-demand reads, and the `hash` of those [whose content goes along](#once-in-a-chat).
 - `servers` has the names of up to four [MCP servers](#other-mcp-servers) of `MCP_SERVERS` that the message or the comment mentions. An unknown name gives 400. The model can open the others by itself.
 - The provider can read files that are offered on demand, and any other file of the vault, with its tools. The contents of a file in `linkIds` stay hidden from it, also from its other tools: a search finds the file by the words in its path and never by its text or its tags, its tags and its links are not listed, and a copy of it stays hidden too.
 - For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. Save the message in the thread before you start the run: the endpoint doesn't do it. The reply comes with [the changes](#how-a-change-is-made).
