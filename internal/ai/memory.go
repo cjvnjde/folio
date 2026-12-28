@@ -184,7 +184,7 @@ func (w *work) remembering() bool {
 
 var rememberTool = tools.Define(tools.Tool{
 	Name:        "remember",
-	Description: "Save what many later chats need, or the owner asks you to remember. In doubt, nothing. With id, change that line. With only id, forget it.",
+	Description: "Save what many later chats need, or the owner asks you to remember. Never call it without that. With id, change that line. With only id, forget it.",
 	Activity:    "Remembering…", Needs: []tools.Scope{tools.Write}, Changes: true,
 }, func(c *tools.Call, in struct {
 	Text    string  `json:"text,omitempty" jsonschema:"Short, names what is in details"`

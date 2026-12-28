@@ -100,7 +100,7 @@ Clearing is rare and takes much at once on purpose. Everything after the first c
 A provider reads what it has seen before for a tenth of the price or less, but only when a request starts with exactly the same bytes. So nothing before the latest message may change:
 
 - Every request is written with its fields in the same order.
-- The instructions and the list of tools stay the same in a chat. What changes, such as the time, is in the message. So are [project notes](#once-in-a-chat): a change comes with the next message, and the old text stays where it was.
+- The instructions and the list of tools stay the same in a chat. What changes, such as the time, is in the message. A change of the page, the memory or a project note comes [with the next message](#once-in-a-chat), and the old text stays where it was.
 - For an hour, a chat goes on **as it was sent**, with old pages, results, pictures and thinking. `ai_turns.sent` has that. After that, or with another model, the [transcripts](#what-a-chat-remembers) take over for good: they are shorter.
 - OpenRouter gets `session_id`, so that a chat stays with one provider, and for Claude `cache_control`.
 
@@ -120,7 +120,7 @@ Folio saves this transcript with each turn. It is what a later message gets, onc
 
 | Left out | Why |
 | --- | --- |
-| The text of the page, unless it was a selection or passages | Only the latest message has it, as it is now. Old copies would contradict it. |
+| The text of the page, unless it was a selection or passages, and the changes of it | The next message has all of it [again](#once-in-a-chat), as it is now. |
 | The model's thinking, and what its provider signed | Another model can't use it. |
 | The text of a [topic](tools.md#the-guide) | The instructions have it from the next message on. |
 
@@ -144,14 +144,36 @@ What the owner wants in every chat is in two tables of the app's database, not i
 | | Where the model gets it | Why there |
 | --- | --- | --- |
 | Instructions, up to 4,000 characters | In the system message, before the basics of the guide | They are the owner's words and may direct the model |
-| Lines of memory | As `memory: {id, text, more?}[]` in the latest message | They are data, and they change: the messages before stay the same for the provider's cache |
+| Lines of memory | As `memory: {id, text, more?}[]`, [once in a chat](#once-in-a-chat) | They are data, and they change: the messages before stay the same for the provider's cache |
 | Details | From the tool `read_memory`, for a line with `more` | All of them together can be long, and few of them matter for a message |
 
-**It should remember little.** `rememberPolicy` lists what belongs in the memory, asks for at most one new line for a message, and to correct a line instead of adding a similar one. A model follows that well but not always, so try changes of the text with several messages: some to save, some to skip and some that change a line.
+**It should remember little.** `rememberPolicy` lists what belongs in the memory, says that most messages need no call, asks for at most one new line for a message, and to correct a line instead of adding a similar one. A model follows that well but not always, so try changes of the text with several messages: some to save, some to skip and some that change a line.
 
 **Only a chat can remember**, with the tool `remember`: comments and scheduled tasks have no place to show what they saved. A run keeps its lines to itself and saves them in the transaction of its answer, so a run that fails or is stopped saves nothing. A line that the owner changed or deleted meanwhile stays like that. IDs come from the ID of the run, so a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't save twice.
 
 The last event of the run and the chat history list in `remembered` what an answer saved, with the text as it is now, and what it forgot. A line that was deleted since is left out. With the switch off, the model has no `remember`, but still gets the lines.
+
+### Once in a chat
+
+A chat has each thing once, and a later message has only what changed since. [once.go](../internal/ai/once.go) leaves out the rest: `sendOnce` compares what a run has with what the model got before.
+
+| | When it changed |
+| --- | --- |
+| The text of the page, in `editable` or `wholePage` | `changes: {line, old?, new?}[]`, or the whole text when at least half of it is new. Otherwise `unchanged` |
+| Memory | The lines that are new or different, and in `forgottenMemory` the IDs of those that are gone |
+| MCP servers | The whole list |
+| Project notes, and the instructions of the note | All project notes, or the instructions, as they are now. `aboutProjects` or `aboutNoteInstructions` says that they replace the earlier ones, or that none are left |
+| [Files and pictures](#what-a-chat-remembers) that go along | Again, as they are now |
+
+What stays in each message is short and only true for it: the time, the look of the app, the path of the page, the open file and the paths of the canvases in the text.
+
+**What the model has is read from the messages before**, up to a [summary](#compaction), by `hadBefore`. So it is right for each [version](#versions-of-a-message) of a chat, after a stopped answer, for a run that goes on, and for a cold chat. Its transcripts have project notes and the instructions of the note, but not the page, the memory and the servers, which then go along again. When a copy is missing, all of it goes along.
+
+**The model knows what it wrote itself.** `leftPage` keeps the page as an answer left it, in `ai_turns.sent`. The next message says `unchanged` if it still is like that, and otherwise what the owner changed or undid. That works only for `patch_note` and `write_note`: other tools can change the page in their own way, and then the next message has these changes.
+
+Comments and scheduled tasks have no earlier messages of this kind, so they always get everything. A helper gets only its task.
+
+Coding assistants work in the same way: a file that they read stays in the chat, and they hear of changes to it. Codex and opencode do the same with their instruction files, while Claude Code keeps those from the start until the chat is compacted.
 
 ### Project notes
 
@@ -173,24 +195,9 @@ The property `instructions` of a note says how to work with this one note. `Inst
 
 - It goes along as `noteInstructions: {text?, more?}`, from the text of the editor. So it is there with unsaved changes, with a selection, and for a note that is too long to go along.
 - It counts for chats and comments on the note, and for a scheduled task that writes to only this note. In any other note, the property is data.
-- The message of the owner comes first, then the note, then the closest project, then the wider ones.
+- The message of the owner comes first, then the note, then the closest project, then the wider ones, and last the instructions in the settings.
 - The model changes it only when the owner asks. In a scheduled task, `limited` refuses that.
 - In the table of properties, a text of several lines is a `|` block in the file.
-
-#### Once in a chat
-
-`sendOnce` in [projects.go](../internal/ai/projects.go) leaves out what the model has already from an earlier message. Project notes and the instructions of the note are compared each by themselves:
-
-| Since the last message | The next one has |
-| --- | --- |
-| Nothing changed | Nothing about it |
-| Something was changed, added or removed, or the note moved | All project notes, or the instructions, as they are now, and beside them in `aboutProjects` or `aboutNoteInstructions` that they replace the earlier ones |
-| None are left | Only the remark that the earlier ones don't count any more |
-| A [summary](#compaction) took the place of the message that had them | All of them again |
-
-What the model has is not stored anywhere: `rulesBefore` reads it from the messages before, up to a summary. So it is right for each [version](#versions-of-a-message) of a chat, after a stopped answer, for a run that goes on, and for a cold chat, whose transcripts have the same rules. Comments and scheduled tasks have no earlier messages of this kind, so they always get all of them. A helper gets only its task.
-
-Codex and opencode do the same. Claude Code keeps the text from the start until the chat is compacted.
 
 Agents get nothing by themselves. The [basics of the guide](tools.md#the-guide) tell them to read the project notes and the instructions of a note first.
 

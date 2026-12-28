@@ -26,6 +26,8 @@ type input struct {
 	Summary      string  `json:"summary,omitempty"`
 	AboutSummary string  `json:"aboutSummary,omitempty"`
 	Memory       []known `json:"memory,omitempty"`
+	// Forgotten are the IDs of lines of memory that are gone since an earlier message.
+	Forgotten []string `json:"forgottenMemory,omitempty"`
 	sentRules
 	Files       []fileLink    `json:"files,omitempty"`
 	Instruction string        `json:"instruction"`
@@ -40,7 +42,7 @@ type input struct {
 	Selection   bool          `json:"selection,omitzero"`
 	Before      string        `json:"readOnlyBefore,omitempty"`
 	After       string        `json:"readOnlyAfter,omitempty"`
-	Whole       string        `json:"wholePage,omitempty"`
+	Whole       *part         `json:"wholePage,omitempty"`
 	Passages    []part        `json:"passages,omitempty"`
 	Editable    *part         `json:"editable,omitempty"`
 	Open        *openFile     `json:"open,omitempty"`
@@ -81,7 +83,10 @@ type work struct {
 	media []contentPart // pictures, in the order of their names in the input
 	along *alongside    // the files that go along, before withoutRepeats
 	rules rules         // of the owner for this place, before sendOnce
-	scope string        // the text to change: the selection or the whole page
+	// The same for the memory and the MCP servers.
+	reminded []known
+	offers   []offered
+	scope    string // the text to change: the selection or the whole page
 	// The one place that a scheduled task can change. Without it, a run belongs
 	// to a message or comment of the owner.
 	target *target
@@ -230,8 +235,9 @@ func (s *Service) remind(w *work) (err error) {
 	}
 	w.lines, w.in.AskFirst = w.owner.Memories, w.owner.AskFirst
 	for _, m := range w.lines {
-		w.in.Memory = append(w.in.Memory, known{m.ID, m.Text, m.Details != ""})
+		w.reminded = append(w.reminded, known{m.ID, m.Text, m.Details != ""})
 	}
+	w.in.Memory = w.reminded
 	return nil
 }
 

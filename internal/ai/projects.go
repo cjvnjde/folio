@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"encoding/json/v2"
 	"slices"
 	"strings"
 
@@ -37,14 +36,6 @@ type noteWords struct {
 type rules struct {
 	projects []project
 	note     noteWords
-}
-
-func (r rules) tokens() int {
-	size := len(r.note.Text)
-	for _, one := range r.projects {
-		size += len(one.Text)
-	}
-	return size / tokenBytes
 }
 
 // sentRules are the rules that go along with a message.
@@ -150,7 +141,7 @@ func (w *work) keepProjects() error {
 		return nil
 	}
 	about := []string{""}
-	for _, one := range w.rulesBefore().projects {
+	for _, one := range w.hadBefore().projects {
 		about = append(about, one.Path)
 	}
 	return w.showProjects(append(about, w.sentAlong()...)...)
@@ -165,11 +156,9 @@ const (
 	noneInTheNote = "The noteInstructions of earlier messages don't count any more. The note has none now."
 )
 
-// sendOnce leaves out the rules that the model has already from an earlier message, and
-// says so when they changed. So a chat has each version once, and the provider reads it
-// from its cache.
-func (w *work) sendOnce() {
-	before, now := w.rulesBefore(), w.rules
+// sendRules leaves out the rules that the model has already, and says so when they changed.
+func (w *work) sendRules(before rules) {
+	now := w.rules
 	w.in.sentRules = sentRules{}
 	if !slices.Equal(before.projects, now.projects) {
 		w.in.Projects = now.projects
@@ -191,39 +180,4 @@ func (w *work) sendOnce() {
 			w.in.NoteInstructions = &now.note
 		}
 	}
-}
-
-// rulesBefore are those that count for the model after the messages before this one. They
-// come from the messages themselves: so they are right for each version of a chat, after a
-// summary, and for a chat that goes on from its transcripts.
-func (w *work) rulesBefore() (r rules) {
-	hasProjects, hasNote := false, false
-	look := func(messages []message) bool {
-		for _, m := range slices.Backward(messages) {
-			var in sentRules
-			if m.Role != "user" || json.Unmarshal([]byte(m.text()), &in) != nil {
-				continue
-			}
-			has := in.rules()
-			if !hasProjects && (len(in.Projects) > 0 || in.AboutProjects != "") {
-				r.projects, hasProjects = has.projects, true
-			}
-			if !hasNote && (in.NoteInstructions != nil || in.AboutNote != "") {
-				r.note, hasNote = has.note, true
-			}
-			if hasProjects && hasNote {
-				return true
-			}
-		}
-		return false
-	}
-	if look(w.attempt.messages) {
-		return r
-	}
-	for _, t := range slices.Backward(w.earlier) {
-		if t.summary != "" || look(t.transcript) {
-			break
-		}
-	}
-	return r
 }

@@ -28,7 +28,7 @@ func TestPartsOfFiles(t *testing.T) {
 	q.Passages = []Passage{words}
 	w := prepared(t, s, q)
 	want := []pointedPart{{ID: "@quote:2", Path: "Papers/Memory.pdf", Page: 2, Text: words.Quote}}
-	if in := w.in; !slices.Equal(in.Parts, want) || in.Selection || in.Editable == nil || *in.Editable.Text != q.Text || in.Whole != "" {
+	if in := w.in; !slices.Equal(in.Parts, want) || in.Selection || in.Editable == nil || *in.Editable.Text != q.Text || in.Whole != nil {
 		t.Errorf("%+v", in)
 	}
 	// All of the paper goes along, because the reason can be on another page.
@@ -36,7 +36,7 @@ func TestPartsOfFiles(t *testing.T) {
 		t.Errorf("%+v", in)
 	}
 	q.Passages = append(q.Passages, Passage{ID: 1, From: 4, To: 7, Quote: "two"})
-	if in := prepared(t, s, q).in; !slices.Equal(in.Parts, want) || !in.Selection || *in.Editable.Text != "two" || in.Whole != q.Text {
+	if in := prepared(t, s, q).in; !slices.Equal(in.Parts, want) || !in.Selection || *in.Editable.Text != "two" || *in.Whole.Text != q.Text {
 		t.Errorf("%+v", in)
 	}
 	// A file can be gone by the time that a message goes out.

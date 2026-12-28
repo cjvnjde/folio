@@ -14,7 +14,7 @@ import (
 
 func TestNumberedPassages(t *testing.T) {
 	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		if in.Editable != nil || !in.Selection || len(in.Passages) != 2 || !strings.Contains(in.Whole, "the gap") {
+		if in.Editable != nil || !in.Selection || len(in.Passages) != 2 || !strings.Contains(*in.Whole.Text, "the gap") {
 			t.Errorf("unexpected scope: %+v", in.input)
 		}
 		if in.Passages[1].ID != "@quote:7" || *in.Passages[1].Text != "word" {
@@ -124,8 +124,8 @@ func TestLongPromptAndHistory(t *testing.T) {
 	prompt := strings.Repeat("\U0001f680\n", 30000) + "final instruction"
 	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		if in.Instruction == "Continue" {
-			if said := in.said(); !strings.Contains(said, "final instruction") || strings.Contains(said, "one two") {
-				t.Error("the chat came without its first message, or with an old text of the page")
+			if said := in.said(); !strings.Contains(said, "final instruction") || strings.Count(said, "one two") != 1 {
+				t.Error("the chat came without its first message, or without its page")
 			}
 		} else if in.Instruction != prompt || in.Theme != "dark" {
 			t.Error("provider did not receive the full instruction and theme")

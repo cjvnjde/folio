@@ -148,8 +148,8 @@ func TestAChatIsSentAsAWhole(t *testing.T) {
 			t.Fatalf("message %d is missing", i)
 		}
 	}
-	if strings.Contains(said, "one two") {
-		t.Error("earlier messages have an old text of the page")
+	if n := strings.Count(said, "one two"); n != 1 {
+		t.Errorf("earlier messages have the page %d times", n)
 	}
 }
 

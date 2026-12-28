@@ -29,6 +29,10 @@ type part struct {
 	Text  *string `json:"text,omitzero"`
 	To    int     `json:"to,omitzero"`
 	Lines int     `json:"lines,omitzero"`
+	// Unchanged tells that the model has the whole page from earlier messages, and Changes
+	// how it differs from what it has: sendOnce.
+	Unchanged bool               `json:"unchanged,omitzero"`
+	Changes   []merge.LineChange `json:"changes,omitempty"`
 }
 
 // inPage are the passages of the page. The others are from files.
@@ -103,7 +107,7 @@ func (w *work) showTarget() error {
 // its tools.
 func (w *work) showWholePage() {
 	if len(w.Text) <= wholeScopeBytes && w.scope != w.Text {
-		w.in.Whole = w.Text
+		w.in.Whole = &part{Text: &w.Text}
 	}
 }
 

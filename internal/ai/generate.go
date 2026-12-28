@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 
@@ -37,7 +38,8 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 		}
 		w.tell(one)
 	}
-	notice := strings.Join(w.in.Omissions, " ")
+	// That something is in an earlier message matters only to the model.
+	notice := strings.Join(slices.DeleteFunc(slices.Clone(w.in.Omissions), func(note string) bool { return strings.HasSuffix(note, isRepeated) }), " ")
 	if notice != "" {
 		w.report(notice)
 	}

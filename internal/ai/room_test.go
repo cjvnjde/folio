@@ -155,8 +155,6 @@ func TestTheNextMessageStartsLikeTheLast(t *testing.T) {
 	}
 	q.ID = "fourth"
 	runEvents(t, mux, q)
-	// The last message had nothing but the page, which is not worth keeping.
-	requests[4].Messages = requests[4].Messages[:len(requests[4].Messages)-1]
 	same("the same model again", 4, 5, true)
 
 	// And so does a chat that rested.

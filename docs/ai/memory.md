@@ -16,7 +16,7 @@ Open **Settings → AI** and write into **Instructions**, for example:
 
 > Answer in short sentences. Use metric units. In lists of films, always add the year.
 
-They can have up to 4,000 characters, save by themselves, and count for chats, comments and [scheduled tasks](scheduled-tasks.md). What you ask for in a message comes first.
+They can have up to 4,000 characters, save by themselves, and count for chats, comments and [scheduled tasks](scheduled-tasks.md). What you ask for in a message comes first, and so do a [project](projects.md) and the instructions of a note.
 
 ## What it remembers
 
@@ -57,4 +57,4 @@ With the switch off, nothing new is saved. The assistant still uses the lines in
 
 Instructions and memory are on your server, in Folio's database. They are not in your notes, not in Git and not visible to [agents](../agents/connect.md) that you connect. A [backup](../maintain/back-up.md) has them.
 
-All lines [go to your AI provider](privacy.md#what-goes-to-the-provider) with each message, and details when the assistant opens them. Folio keeps up to 200 lines with 300 characters each, and up to 4,000 characters of details for each line.
+All lines [go to your AI provider](privacy.md#what-goes-to-the-provider) once in each chat, and details when the assistant opens them. Folio keeps up to 200 lines with 300 characters each, and up to 4,000 characters of details for each line.

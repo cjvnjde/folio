@@ -226,11 +226,11 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		kept, err := w.asSent(messages)
+		kept, err := w.asSent()
 		if err != nil {
 			return errHistory
 		}
-		kept.Messages = pictures.take(kept.Messages)
+		kept.Messages, kept.Page = pictures.take(kept.Messages), w.leftPage()
 		sent, err := json.Marshal(kept)
 		if err != nil {
 			return errHistory
@@ -367,7 +367,7 @@ func (s *Service) prior(ctx context.Context, last, model string, lately bool) ([
 	if warm {
 		for i, was := range asSent {
 			if len(was.Messages) > 0 {
-				turns[i].transcript = was.Messages
+				turns[i].transcript, turns[i].left = was.Messages, was.Page
 			}
 		}
 	}

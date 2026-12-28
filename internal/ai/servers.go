@@ -148,7 +148,10 @@ func (w *work) connect(ctx context.Context) {
 		if one.Open = w.isOpen(server.Name); !one.Open {
 			one.Tools = visible(shorten(strings.Join(about.Tools, ", "), introductions/len(w.servers)/3*2))
 		}
-		w.in.Servers = append(w.in.Servers, one)
+		w.offers = append(w.offers, one)
+	}
+	if w.in.Servers = w.offers; w.inChat() && w.target == nil {
+		w.sendServers(w.hadBefore().servers)
 	}
 }
 

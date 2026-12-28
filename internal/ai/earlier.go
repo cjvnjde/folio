@@ -25,6 +25,8 @@ type turn struct {
 	transcript []message
 	// Summary is about the chat up to this turn, and this turn too.
 	summary string
+	// Left is the page after the changes of this turn, if the model knows it: leftPage.
+	left *string
 }
 
 // How much text of the last message and answer stays beside a summary, so that
@@ -68,8 +70,8 @@ func shorten(text string, size int) string {
 // model that wrote it can use.
 func (w *work) transcript() ([]message, error) {
 	in := w.in
-	in.Memory = nil
-	in.Theme, in.Before, in.After, in.Whole, in.Canvases, in.Servers, in.Omissions = "", "", "", "", nil, nil, nil
+	in.Memory, in.Forgotten = nil, nil
+	in.Theme, in.Before, in.After, in.Whole, in.Canvases, in.Servers, in.Omissions = "", "", "", nil, nil, nil, nil
 	if !in.Selection || in.Editable != nil && in.Editable.Text == nil {
 		in.Editable = nil
 	}
@@ -112,14 +114,14 @@ type sent struct {
 	Known []string `json:"known,omitempty"`
 	Open  []string `json:"open,omitempty"`
 	// Scale is how many tokens the provider counted for each that Folio did.
-	Scale float64 `json:"scale,omitzero"`
-	// Messages are absent when the transcript is just as good, because it is about the
-	// same or shorter than what the provider would have to read again.
+	Scale    float64   `json:"scale,omitzero"`
 	Messages []message `json:"messages,omitempty"`
+	// Page is what leftPage says.
+	Page *string `json:"page,omitzero"`
 }
 
 // asSent is what record keeps for the messages that follow soon.
-func (w *work) asSent(transcript []message) (sent, error) {
+func (w *work) asSent() (sent, error) {
 	out := sent{Model: w.Model, Known: w.known, Scale: w.scale}
 	if w.session != nil {
 		for _, server := range w.servers {
@@ -133,10 +135,6 @@ func (w *work) asSent(transcript []message) (sent, error) {
 		return out, err
 	}
 	first := w.owned(string(text))
-	// The instructions of the next message don't have a topic that came during this one.
-	if len(w.attempt.messages) == 0 && len(w.topics) == len(w.known) && tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...)+tokens(message{Content: w.media})+w.in.rules().tokens() {
-		return out, nil
-	}
 	out.Messages = append(append(slices.Clone(w.attempt.messages), first), w.toolHistory...)
 	return out, nil
 }

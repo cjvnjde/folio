@@ -92,7 +92,7 @@ func (s *Service) keepAttempt(w *work, why string) {
 		log.Printf("ai run: %v", err)
 		return
 	}
-	was, err := w.asSent(messages)
+	was, err := w.asSent()
 	pictures := album{}
 	was.Messages = pictures.take(was.Messages)
 	var data [3][]byte
