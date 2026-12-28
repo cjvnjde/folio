@@ -10,6 +10,8 @@ export interface Preferences extends SettingsValues {
   left: boolean
   width: number
   chatWidth?: number
+  // Of the chat over the note.
+  chatHeight?: number
   outlineWidth?: number
   reviewWidth?: number
   chatMinimized: boolean
@@ -45,6 +47,7 @@ export function parsePreferences(stored: unknown, aiConfigured: boolean): Prefer
     chatMinimized: typeof given.chatMinimized === 'boolean' ? given.chatMinimized : !aiConfigured,
     chatBeside: given.chatBeside === true,
     chatWidth: number(given.chatWidth),
+    chatHeight: number(given.chatHeight),
     outlineWidth: number(given.outlineWidth),
     reviewWidth: number(given.reviewWidth),
     revealMarkup: given.revealMarkup === true,

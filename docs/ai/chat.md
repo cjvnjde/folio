@@ -9,6 +9,8 @@ Click the field at the bottom of a note, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kb
 
 The assistant knows the open note and finds others by itself. If you ask for a change, it makes it right away, and you can [undo](#undo) it. It moves or deletes files only when you ask.
 
+When the note has a chat already, its messages open as soon as you click the field, and you go on with it. For a new one, type `/new`, or choose **New chat** in the menu behind the title. On a phone, the messages [come up when you send](../devices/phone.md#panels).
+
 [What the assistant can do](overview.md) has examples for a start.
 
 ## Chat without a note
@@ -155,7 +157,7 @@ A long chat makes answers slower and costs more, above all with a model that rea
 
 ## Place the chat
 
-**Open chat in right panel** and **Open chat over the note** switch between the two places. Folio remembers your choice. **Expand chat** makes the chat over the note larger, and **Shrink chat** makes it small again. **Minimize chat** makes it a small bubble. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
+**Open chat in right panel** and **Open chat over the note** switch between the two places. Folio remembers your choice. To see more or less of the chat over the note, drag its top edge up or down. That height stays for all chats on this device, and a double-click on the edge brings back the usual one. **Expand chat** makes the chat large until you go back to the note, and **Shrink chat** makes it small again. **Minimize chat** makes it a small bubble. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
 
 ## Write a message
 

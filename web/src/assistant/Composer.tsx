@@ -13,8 +13,8 @@ import type { ChatMessage, Passage } from '../api'
 import { lightOnPage, markParts, partMarks, watchParts } from '../editor/parts/partMarks'
 import { findAgain, partKey, type Quoted } from '../markdown/passages'
 import { forInputMethod } from '../ui/inputMethod'
+import { useTouch } from '../ui/typing'
 import { useExit } from '../ui/useExit'
-import { animateHeight } from './animateHeight'
 import { ChatHeader } from './ChatHeader'
 import { NotEdited } from './Edits'
 import { zoom } from '../editor/media/lightbox'
@@ -41,6 +41,7 @@ import { OwnChatHeader } from './OwnChatHeader'
 import { staysOpen } from './staysOpen'
 import { waits } from './steps'
 import type { Surface } from './types'
+import { useChatHeight } from './useChatHeight'
 import { useFollowLog } from './useFollowLog'
 import { useReferencePreview } from './useReferencePreview'
 import { useVersionPlace } from './useVersionPlace'
@@ -71,9 +72,10 @@ export function Composer(props: Props) {
   const [focus, setFocus] = useState(false)
   const [menu, setMenu] = useState(false)
   const [writing, resize] = useState(false)
-  const [large, setLarge] = useState(false)
+  const height = useChatHeight(log, options)
   const reference = useReferencePreview(root, options.vault, doc.text)
   const docked = !!options.chatHost
+  const touch = useTouch()
   const { own } = options
   const focused = focus || menu
   const pending = chatPending(page)
@@ -117,6 +119,8 @@ export function Composer(props: Props) {
   useFollowLog(log, shown, pending, version, options.tasks.list)
   const keepPlace = useVersionPlace(log, version)
   const items: ChatMessage[] = [...(version?.messages ?? []), ...(pending ? [pending.user] : [])]
+  const begun = items.length > 0 || !!failed
+  const over = open && !docked
 
   // The page shows what the unsent message points at. Once someone has seen the chat, it also shows
   // that of the last message, and a part that was pressed.
@@ -139,22 +143,32 @@ export function Composer(props: Props) {
 
   const internal = (target: EventTarget | null) =>
     target instanceof Element && (root.current?.contains(target) || staysOpen(target))
-  // Whoever comes to the chat while something new waits in it wants to read it. The field also
-  // brings back the conversation where the assistant works.
+  // Who writes in the field goes on with the open chat, and sees so by its messages. On a touch
+  // screen a panel would take the keyboard away, so there the field stays alone.
+  const continues = begun && !(touch && options.chatBeside)
+  // Whoever comes to the chat while something new waits in it wants to read it.
   function enter({ target }: SyntheticEvent) {
     const at = target as Element
     // What the assistant does can be looked at while writing in the note.
     if (at.closest('.ai-work-line, .ai-work')) return
     setFocus(true)
-    const resumes = pending && !options.chatBeside && at.closest('.ai-prompt')
-    if (!open && (news || resumes)) expand(true)
+    if (!open && (news || (continues && at.closest('.ai-prompt')))) expand(true)
   }
+  // The messages can come only after the owner is in the field.
+  const known = !isUnknown(page)
+  const arrived = useEffectEvent(() => {
+    const field = root.current!.querySelector('.ai-prompt')!
+    if (!open && continues && field.contains(document.activeElement)) expand(true)
+  })
+  useLayoutEffect(() => {
+    if (known) arrived()
+  }, [known])
   function minimize() {
     reference.hide()
     setFocus(false)
     setMenu(false)
     if (!hasDraft) resize(false)
-    setLarge(false)
+    height.leave()
   }
   // The focus can also go to another window, which leaves the chat as it is, or into
   // an embedded page. That shows only once the browser has moved it.
@@ -207,12 +221,6 @@ export function Composer(props: Props) {
     open: page.unfolded,
     toggle: (answer: string, open: boolean) => book.unfold(id, answer, open),
   }
-  function toggleSize() {
-    const el = log.current
-    const atEnd = el && el.scrollHeight - el.scrollTop - el.clientHeight < 4
-    animateHeight(el, () => setLarge(!large))
-    if (atEnd) el.scrollTop = el.scrollHeight
-  }
   const classes = [
     'ai-composer',
     (hasDraft || news || working) && 'has-title',
@@ -220,13 +228,14 @@ export function Composer(props: Props) {
     open && 'is-expanded',
     (focused || (open && !docked)) && 'is-focused',
     writing && 'is-writing',
-    large && open && !docked && 'is-large',
+    over && height.className,
   ]
   return (
     <div
       ref={root}
       tabIndex={-1}
       className={classes.filter(Boolean).join(' ')}
+      style={over ? height.style : undefined}
       role="region"
       aria-label="Chat"
       {...reference.events}
@@ -284,7 +293,7 @@ export function Composer(props: Props) {
               openChat: () => input.current?.focus({ preventScroll: true }),
             }
           }
-          size={open && !docked ? { large, toggle: toggleSize } : undefined}
+          size={over ? height : undefined}
           onMenu={setMenu}
         />
       )}
@@ -352,6 +361,7 @@ export function Composer(props: Props) {
         </div>
       )}
       <Prompt {...props} root={root} focused={focused} writing={writing} resize={resize} onMenu={setMenu} />
+      {over && begun && height.handle}
     </div>
   )
 }

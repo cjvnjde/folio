@@ -654,7 +654,13 @@ dialog::backdrop {
 .resize-left {
   left: -5px;
 }
-/* Every panel edge shows the same thin line while it is being resized. */
+.resize-top {
+  inset: -5px 0 auto;
+  width: auto;
+  height: 9px;
+  cursor: row-resize;
+}
+/* Every edge shows the same thin line while it is being resized. */
 .resize::after {
   content: '';
   position: absolute;
@@ -668,6 +674,10 @@ dialog::backdrop {
   .resize::after {
     transition: background var(--quick) var(--ease);
   }
+}
+/* It ends before the round corners. */
+.resize-top::after {
+  inset: 3px 20px;
 }
 /* Floating panels clip their content, so their handles sit inside. */
 .context.outline-panel > .resize {

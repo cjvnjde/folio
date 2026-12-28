@@ -482,6 +482,8 @@ export default function App({
                 minimized={prefs.chatMinimized}
                 setMinimized={(chatMinimized) => update({ chatMinimized })}
                 chatBeside={chatBeside}
+                chatHeight={prefs.chatHeight}
+                setChatHeight={(chatHeight) => update({ chatHeight })}
                 chatCovered={(!!side && side !== 'Chat') || (small && (panels.tree || outline))}
                 showChat={() => panels.showSide('Chat')}
                 hideChat={closeSide}

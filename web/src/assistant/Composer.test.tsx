@@ -4,6 +4,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
 import { workspace } from './testing'
+import type { AssistantProps } from './types'
 
 async function chat() {
   const { doc, options, book } = workspace()
@@ -86,24 +87,32 @@ const message = (author: 'user' | 'ai', text: string) => ({ id: author, author, 
 const messages = [message('user', 'Why?'), message('ai', 'Because.')]
 
 /** A folded chat, whose answer nobody has seen yet. */
-async function waiting() {
+async function waiting(changes: Partial<AssistantProps> = {}) {
   const { doc, options, book } = workspace()
   book.set(doc.id, { conversationId: 'c', conversations: [{ id: 'c', messages }], unread: ['c'] })
   const input = createRef<HTMLElement>()
-  function Chat() {
+  function Chat(changes: Partial<AssistantProps>) {
     const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
     const [expanded, expand] = useState(false)
     return (
       <Composer
-        {...{ book, page, doc, options, input, expanded, expand }}
+        {...{ book, page, doc, input, expanded, expand }}
+        options={{ ...options, ...changes }}
         insertPart={createRef()}
         close={vi.fn()}
       />
     )
   }
-  const { host } = await render(<Chat />)
+  const { host, update } = await render(<Chat {...changes} />)
   const dot = () => host.querySelector('[aria-label="New answer"]')
-  return { host, input, dot, unread: () => book.get(doc.id).unread, set: book.set.bind(book, doc.id) }
+  return {
+    host,
+    input,
+    dot,
+    unread: () => book.get(doc.id).unread,
+    set: book.set.bind(book, doc.id),
+    update: (changes: Partial<AssistantProps>) => update(<Chat {...changes} />),
+  }
 }
 
 it('shows that an answer waits, and opens it with a click on the title', async () => {
@@ -122,6 +131,92 @@ it('opens an answer that waits as soon as the chat has the focus', async () => {
   await act(async () => input.current!.focus())
   expect(host.textContent).toContain('Because.')
   expect(unread()).toEqual([])
+})
+
+it('shows with its messages that a chat goes on, once its field has the focus', async () => {
+  const { host, input, set } = await waiting()
+  await act(async () => set({ unread: [] }))
+  expect(host.textContent).not.toContain('Because.')
+  await act(async () => input.current!.focus())
+  expect(host.textContent).toContain('Because.')
+})
+
+it('shows only the field for a new chat', async () => {
+  const { host, input, set } = await waiting()
+  await act(async () => set({ conversationId: 'new', unread: [] }))
+  await act(async () => input.current!.focus())
+  expect(host.querySelector('.ai-composer')!.classList).toContain('is-focused')
+  expect(host.querySelector('.ai-log')).toBeNull()
+})
+
+it('shows the messages of a chat that comes after the focus', async () => {
+  const { host, input, set } = await waiting()
+  await act(async () => set({ conversationId: undefined, conversations: [], unread: [], asking: true }))
+  await act(async () => input.current!.focus())
+  expect(host.querySelector('.ai-log')).toBeNull()
+  await act(async () => set({ conversationId: 'c', conversations: [{ id: 'c', messages }], asking: false }))
+  expect(host.textContent).toContain('Because.')
+})
+
+it('leaves the field alone on a touchscreen where the conversation would take the keyboard away', async () => {
+  const touch = vi.spyOn(window, 'matchMedia').mockReturnValue({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  } as unknown as MediaQueryList)
+  onTestFinished(() => touch.mockRestore())
+  const { host, input, set } = await waiting({ chatBeside: true })
+  await act(async () => set({ unread: [] }))
+  await act(async () => input.current!.focus())
+  expect(host.querySelector('.ai-log')).toBeNull()
+})
+
+/** An open chat over the note, with the height that the owner gave it. */
+async function sized(height?: number) {
+  const keep = vi.fn()
+  const { host, input, set, update } = await waiting({ chatHeight: height, setChatHeight: keep })
+  await act(async () => set({ unread: [] }))
+  await act(async () => input.current!.focus())
+  const composer = host.querySelector<HTMLElement>('.ai-composer')!
+  return {
+    host,
+    keep,
+    set,
+    update: (chatHeight?: number) => update({ chatHeight, setChatHeight: keep }),
+    button: (name: string) => host.querySelector<HTMLElement>(`button[aria-label="${name}"]`),
+    look: () => ({
+      height: composer.style.getPropertyValue('--chat-height'),
+      large: composer.classList.contains('is-large'),
+    }),
+  }
+}
+
+it('has the height that the owner gave it, and can be large for a while', async () => {
+  const { button, look, keep } = await sized(200)
+  expect(look()).toEqual({ height: '200px', large: false })
+  await act(async () => button('Expand chat')!.click())
+  expect(look()).toEqual({ height: '', large: true })
+  await act(async () => button('Shrink chat')!.click())
+  expect(look()).toEqual({ height: '200px', large: false })
+  expect(keep).not.toHaveBeenCalled()
+})
+
+it('gets its usual height back with the button once it was dragged as far as that goes', async () => {
+  const { button, look, keep, update } = await sized(window.innerHeight)
+  expect(button('Expand chat')).toBeNull()
+  await act(async () => button('Shrink chat')!.click())
+  expect(keep.mock.calls).toEqual([[]])
+  await update()
+  expect(look()).toEqual({ height: '', large: false })
+  expect(button('Expand chat')).not.toBeNull()
+})
+
+it('can be dragged only while it has messages', async () => {
+  const { host, set } = await sized(200)
+  const handle = () => host.querySelector('[role=separator]')
+  expect(handle()!.getAttribute('aria-label')).toBe('Resize chat')
+  await act(async () => set({ conversationId: 'new' }))
+  expect(handle()).toBeNull()
 })
 
 it('lets work that failed go on only once the note is free', async () => {

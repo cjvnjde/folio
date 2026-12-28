@@ -88,6 +88,7 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     showChat: vi.fn(),
     hideChat: vi.fn(),
     moveChat: vi.fn(),
+    setChatHeight: vi.fn(),
     removeChat: vi.fn(),
     showComments: vi.fn(),
     hideComments: vi.fn(),

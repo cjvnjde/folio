@@ -46,6 +46,10 @@ export interface AssistantProps {
   setMinimized: (value: boolean) => void
   /** Whether the conversation shows in a panel, or in the sheet of a small screen, and not over the note. */
   chatBeside: boolean
+  /** How high the owner made the conversation over the note, in pixels. */
+  chatHeight?: number
+  /** Without a height, it goes by the messages again. */
+  setChatHeight: (height?: number) => void
   /** Whether something else is open in that place. */
   chatCovered: boolean
   showChat: () => void

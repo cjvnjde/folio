@@ -98,7 +98,8 @@
   left: calc(var(--ai-width) / 2);
   transform: translateX(-50%);
   width: min(560px, var(--ai-width) - 40px);
-  max-height: calc(100% - 36px - var(--keyboard, 0px));
+  /* It ends below the bar of the page. */
+  max-height: calc(100% - 28px - var(--bar-space, 0px) - var(--keyboard, 0px));
   border-radius: var(--corner-xl);
   z-index: 5;
 }
@@ -613,8 +614,13 @@
   display: none;
 }
 
-.ai-composer.is-large .ai-log {
+/* A new chat has nothing to show yet, whatever its height. */
+.ai-composer.is-large .ai-log:not(:empty) {
   height: calc(75dvh - 102px);
+  max-height: none;
+}
+.ai-composer.is-sized .ai-log:not(:empty) {
+  height: var(--chat-height);
   max-height: none;
 }
 .ai-composer.is-writing .ai-prompt {
