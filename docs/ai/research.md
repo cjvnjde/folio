@@ -26,6 +26,21 @@ The assistant can search a file as often as it needs. Only the lines that it fin
 
 It can't save videos, programs and archives such as ZIP files, or what needs a sign-in.
 
+## Work with YouTube videos
+
+Give the assistant the link to a video. It reads the captions, with their times, so a link in the answer can open the video at the right moment:
+
+- “What are the main points of this talk, with their times?”
+- “Find every phrasal verb in this video, and explain it in its sentence.”
+- “Save the captions as subtitles in Films.”
+
+A video becomes a note with its captions, or a file such as `Talk.srt` if you ask for subtitles. The assistant takes the language that is spoken in the video. For another one, name it.
+
+Many captions are written by a machine, so names and rare words can be wrong. The assistant can't watch the video or listen to it: without captions, it only knows the title and the description.
+
+> [!NOTE]
+> YouTube has no official way to read the captions of other people's videos. Folio asks like the app of YouTube does. When YouTube changes something, this can stop working until Folio is updated. YouTube also refuses some servers, above all those in data centers.
+
 ## Work with papers
 
 - “Find the most cited papers on sleep and memory since 2020, and compare their methods in a table.”

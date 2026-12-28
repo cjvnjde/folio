@@ -149,6 +149,20 @@ func (a *WebAccess) file(c *Call, address, wanted string, most int64) (fetched, 
 	if u, err := url.Parse(address); err != nil || !webURL(u) {
 		return fetched{}, errAddress
 	}
+	if _, ok := videoAt(address); ok {
+		page, _, err := a.page(ctx, address, c.Since)
+		switch {
+		case err != nil:
+			return fetched{}, err
+		case wanted != "srt" && wanted != "vtt":
+			// Markdown would put the lines together.
+			page.text = strings.ReplaceAll(page.text, "\n[", "\n\n[")
+			return c.asNote(page), nil
+		case page.captions == nil:
+			return fetched{}, problem("unsupported", "This video has no captions.")
+		}
+		return fetched{subtitleFile(page.captions, wanted), page.title, wanted}, nil
+	}
 	known, _ := a.shelf.get(address)
 	if _, ok := pubMedAddress(address); ok || known.html {
 		page, _, err := a.page(ctx, address, c.Since)

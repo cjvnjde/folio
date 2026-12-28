@@ -541,6 +541,16 @@ Only the lines that match go to the provider, up to 50 matches at a time. A para
 
 A page that was opened is kept in memory, 32 MiB for all of Folio, the oldest go first. A chat gets the copies made since it began, for at most 24 hours, and a scheduled task those since its start. `Since` of a `Call` says that. So `open_url`, `grep` and `download` load an address once, also hours later in the same chat, and another chat gets the page as it is then. For agents over MCP, a copy is good for 15 minutes. `fresh` loads the page again. After a restart of the server, all copies are gone and pages load again.
 
+### Videos
+
+For any address of a YouTube video, `open_url`, `grep` and `download` work with its captions. [youtube.go](../internal/tools/youtube.go) gets them from the interface of YouTube's own apps, `youtubei/v1/player`, with the name and version of such an app, no key and no account. The official interface gives captions only to the owner of a video, and a page of YouTube doesn't have them.
+
+- **It is not documented** and refuses old versions of the apps. When reading a video fails, take newer versions for `youTubeApps` from [yt-dlp](https://github.com/yt-dlp/yt-dlp). yt-dlp itself would do more, but it is a program in Python that has to be updated apart from Folio.
+- **The language** is the one that is spoken, from people if there is one, or else from the machine. `&lang=de` behind the address asks for another one. The text names those that there are.
+- **The text** has the title, the description and the captions, with a time such as `[2:19]` at least every ten seconds. Quotes are compared without the times.
+- **All addresses of a video** count as the same page, also those of a moment in it.
+- **To save it**, a path that ends in `.srt` or `.vtt` gives a file with the captions as they are, and everything else a note.
+
 ### Files from the web
 
 `download` in [download.go](../internal/tools/download.go) saves what is at an address as a new file, with the limits of [web access](security.md), up to 64 MiB or `UPLOAD_LIMIT_MIB` if that is less. The content decides what it is, not the type that the site names, because many send subtitles as `application/octet-stream`:

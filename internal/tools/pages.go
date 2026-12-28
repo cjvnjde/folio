@@ -24,6 +24,8 @@ type source struct {
 	body    []byte   // of a picture or a PDF, while it is open
 	read    time.Time
 	html    bool // it is a web page, and not a file
+
+	captions []caption // of a video
 }
 
 // shelf keeps the pages that were read last. The parts of a long page fit together
@@ -40,8 +42,19 @@ const (
 	foundBytes = 16 << 10 // of excerpts, for each page
 )
 
-// bare is an address without the place in the page.
+// words are the text without what stands between the words of a video.
+func (s source) words() string {
+	if s.captions == nil {
+		return s.text
+	}
+	return momentInText.ReplaceAllString(s.text, "")
+}
+
+// bare is an address without the place in the page or the moment of a video.
 func bare(address string) string {
+	if v, ok := videoAt(address); ok {
+		return v.address()
+	}
 	address, _, _ = strings.Cut(strings.TrimSpace(address), "#")
 	return address
 }
@@ -94,7 +107,7 @@ func (a *WebAccess) page(ctx context.Context, address string, since time.Time) (
 // says that it can't be read.
 func (a *WebAccess) Quoted(ctx context.Context, address, quote string) (Quoted, error) {
 	page, known := a.shelf.get(address)
-	if known && !Says(page.text, quote) && Says(page.found, quote) {
+	if known && !Says(page.words(), quote) && Says(page.found, quote) {
 		return Quoted{Title: page.title, Found: true}, nil
 	}
 	// The words can come from a free copy, while the page of the journal has only a summary.
@@ -113,7 +126,7 @@ func (a *WebAccess) Quoted(ctx context.Context, address, quote string) (Quoted, 
 			return Quoted{Title: title}, err
 		}
 	}
-	return paper{page.title, page.text, page.starts}.quoted(quote)
+	return paper{page.title, page.words(), page.starts}.quoted(quote)
 }
 
 const iconBytes = 64 << 10
