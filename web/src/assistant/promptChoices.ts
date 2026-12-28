@@ -162,27 +162,29 @@ export function effortChoices(
   }))
 }
 
-/** The commands behind "+" and "/". Leaves out what the prompt has no use for now. */
+/** The commands behind "+" and "/". Leaves out what the field has no use for now. */
 export function commandChoices(
   available: {
-    ai: AIConfig
-    use: ModelInUse
     /** Another file fits, and the vault has one. */
     room: boolean
     files: boolean
+    /** The model of the message, where it can be another one. */
+    model?: { ai: AIConfig; use: ModelInUse }
   },
   actions: {
     open: (kind: Picker['kind']) => void
     upload: () => void
-    newChat: () => void
+    /** Only in a chat. */
+    newChat?: () => void
   },
 ): Choice[] {
-  const { ai, use, room, files } = available
-  const commands: (Choice | false)[] = [
+  const { room, files, model } = available
+  const commands: (Choice | false | undefined)[] = [
     room &&
       files && {
         icon: Paperclip,
         label: 'From vault',
+        whole: true,
         hint: 'Attach an existing note or file',
         submenu: true,
         choose: () => actions.open('files'),
@@ -190,28 +192,34 @@ export function commandChoices(
     room && {
       icon: Upload,
       label: 'From device',
+      whole: true,
       hint: 'Upload to vault and attach',
       choose: actions.upload,
     },
-    ai.configured &&
-      !!Object.keys(ai.models).length && {
+    model &&
+      !!Object.keys(model.ai.models).length && {
         icon: Box,
         label: 'Model',
-        hint: use.model,
+        hint: model.use.model,
         submenu: true,
         choose: () => actions.open('models'),
       },
-    ai.configured &&
-      !!use.levels.length && {
+    model &&
+      !!model.use.levels.length && {
         icon: Brain,
         label: 'Effort',
-        hint: use.effort ?? 'Default',
+        hint: model.use.effort ?? 'Default',
         submenu: true,
         choose: () => actions.open('effort'),
       },
-    { icon: MessageSquarePlus, label: 'New chat', hint: 'Start fresh', choose: actions.newChat },
+    actions.newChat && {
+      icon: MessageSquarePlus,
+      label: 'New chat',
+      hint: 'Start fresh',
+      choose: actions.newChat,
+    },
   ]
-  return commands.filter((command) => command !== false)
+  return commands.filter((command) => !!command)
 }
 
 /**

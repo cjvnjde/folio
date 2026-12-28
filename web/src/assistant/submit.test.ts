@@ -42,6 +42,7 @@ vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
   getEdits: vi.fn(async () => ({})),
+  getCommentActivity: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
   continueRun: vi.fn(async () => ({ id: 'r' })),
   claimChanges: vi.fn(async () => ({ taken: true })),
@@ -181,6 +182,7 @@ describe('the changes of an answer', () => {
     })
     const { edits } = capitalize
     expect(book.get(doc.id).edits).toEqual({ [`${replied}-ai`]: edits })
+    expect(book.get(doc.id).did).toEqual({ [`${replied}-ai`]: activity })
     expect(vi.mocked(reportOutcome).mock.calls.map(([request, outcome]) => [request, outcome])).toEqual([
       [asked, 'applied'],
       [replied, 'applied'],
@@ -770,6 +772,23 @@ it('sends the servers a message mentions, and keeps with the answer what they we
   book.prompt(doc.id, { text: 'And then?' })
   await book.send(doc.id)
   expect(vi.mocked(run).mock.lastCall![0].servers).toBeUndefined()
+})
+
+it('sends what a comment mentions, but not with one that nobody answers', async () => {
+  const doc = note('hello world')
+  const { book, options } = workspace(doc, [doc, file('Trip.md')])
+  options.session.ai.servers = [{ name: 'Tracker', host: 'tracker.example' }]
+  await book.open(doc.id)
+  vi.mocked(run).mockResolvedValue({ done: true, reply: 'Three.' })
+  const comment = async (commentOnly = false) => {
+    const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+    book.input(doc.id, id, 'Ask @Tracker about @Trip.md')
+    await book.comment(doc.id, { thread: book.get(doc.id).drafts.comments[0], commentOnly })
+  }
+  await comment()
+  expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({ servers: ['Tracker'], autoIds: ['Trip.md'] })
+  await comment(true)
+  expect(run).toHaveBeenCalledOnce()
 })
 
 describe('a message that is sent again', () => {

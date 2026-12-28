@@ -38,7 +38,7 @@ If the list has a mistake, Folio doesn't start and says in its log what is wrong
 
 ## Use it
 
-Say in the [chat](chat.md) what you want. The assistant knows which servers you have and what they are for, and uses one when it helps:
+Say in the [chat](chat.md) or in a [comment](comments.md) what you want. The assistant knows which servers you have and what they are for, and uses one when it helps:
 
 > Which issues are due this week? Add them here as a list, and close the one about the tent.
 
@@ -54,13 +54,13 @@ The line above the answer, such as **Worked for 12 s**, opens a list of what the
 
 The assistant looks at the pictures, if its model can see. It saves only a file that you want, or that belongs into a note, beside your other attachments. Other pictures stay in the chat, where you can still ask for one later.
 
-A [saved prompt](saved-prompts.md) and a [scheduled task](scheduled-tasks.md#use-mcp-servers) can use servers too. Comments can't.
+A [saved prompt](saved-prompts.md) and a [scheduled task](scheduled-tasks.md#use-mcp-servers) can use servers too.
 
 ## Be asked first
 
 The assistant works without asking: when you want something created, changed or deleted in a server, it does that at once. **Folio can't undo it.**
 
-To see each change before it happens, turn off **Settings → AI → Work without asking**. Then the chat shows the server, the tool and exactly what is sent, and waits for you:
+To see each change before it happens, turn off **Settings → AI → Work without asking**. Then the chat or the comment shows the server, the tool and exactly what is sent, and waits for you:
 
 ![The assistant asks before it creates an issue in Tracker, and shows the title and the date that it sends](../images/mcp-servers.webp)
 

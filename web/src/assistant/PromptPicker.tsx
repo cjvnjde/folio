@@ -17,7 +17,8 @@ export function PromptPicker({
 }: {
   state: PromptPickerState
   choices: Choice[]
-  model: string
+  /** The model whose thinking levels the list can show. */
+  model?: string
 }) {
   // An "@" that names nothing is ordinary text.
   if (!shown || (shown.source === 'mention' && !choices.length)) return null

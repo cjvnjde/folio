@@ -51,7 +51,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	w.answeredPlan()
 	w.dropUnproven(ctx)
 	w.compare()
-	final := RunEvent{Reply: w.withCopy(reply), Activity: w.activity}
+	final := RunEvent{Reply: w.withPictures(w.withCopy(reply)), Activity: w.activity}
 	final.Edits, final.Actions = w.proposal()
 	final.Tasks = w.prepared()
 	final.Remembered = w.kept

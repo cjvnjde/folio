@@ -149,11 +149,11 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		RunRequest: q, web: s.web, pdfs: s.pdfs, now: now, since: time.Now(), attachments: s.attachments, uploadLimit: s.uploadLimit, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
 		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
 		changes: changes{
-			staged: stage(s.docs), run: q.ID, page: q.DocumentID, comment: q.ThreadID != "",
-			shown: map[string]bool{}, canvases: map[string]*canvas{}, icons: map[string]vault.Icon{},
+			staged: stage(s.docs), run: q.ID, page: q.DocumentID, thread: q.ThreadID,
+			canvases: map[string]*canvas{}, icons: map[string]vault.Icon{},
 		},
 	}
-	if w.inChat() {
+	if w.NewPicture == nil {
 		s.introduce(w, s.servers)
 	}
 	var err error

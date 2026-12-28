@@ -211,7 +211,7 @@ async function applyAnswer(
 ): Promise<Applied> {
   const { doc, text, passages, thread, image, signal } = request
   const quoted = passages?.filter(({ file }) => !file)
-  const limits = thread ? [thread] : quoted?.length ? quoted : undefined
+  const limits = quoted?.length ? quoted : undefined
   let sizes = edits.filter(({ layout }) => layout)
   edits = edits.filter(({ layout }) => !layout)
   let applied = false
@@ -227,7 +227,8 @@ async function applyAnswer(
       }
       // The copy that the server made is not here yet.
       await abortable(book.props.vault.sync(), signal)
-      await warmUp(book.props, doc.path, edited(text, edits, thread))
+      const there = edits.filter(({ from, to }) => !thread || (from >= thread.from && to <= thread.to))
+      await warmUp(book.props, doc.path, edited(text, there, thread))
     }
     const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
     const props = request.current()
@@ -357,7 +358,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       after: pending.user.after,
       signal,
       current,
-      ...(prompt && sharedBy(question, contextFiles(vault.entries, id, session.ai.servers))),
+      ...(ai && sharedBy(question, contextFiles(vault.entries, id, session.ai.servers))),
     }
     const quoted = thread ? [thread] : (request.passages ?? [])
     if (!quoted.every((range) => isThere(request.text, range)) || (thread && thread.status !== 'open'))
@@ -413,7 +414,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     // What can be compared later. In a chat that is in the activity. A picture or a size
     // shows its change by itself.
     const edits = thread && !request.image ? (result.edits ?? []).filter((edit) => !edit.layout) : []
-    if (changed && edits.length) book.addEdits(id, answer.id, edits)
+    if (thread) book.addWork(id, answer.id, { activity: answer.activity, edits: changed ? edits : [] })
     if (prompt) book.addTurn(id, prompt.conversationId, user, answer)
     // The thread has to tell about an edit that is already in the note, also after a stop.
     else if (mine) await reply(book.props.vault, thread!, answer, changed ? undefined : signal)

@@ -92,7 +92,7 @@ func TestCollapsingWithoutABrowser(t *testing.T) {
 	}
 }
 
-func TestOnlyTheChatCollapses(t *testing.T) {
+func TestACommentCollapsesToo(t *testing.T) {
 	var offered []string
 	_, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
 		for _, tool := range in.Tools {
@@ -108,7 +108,7 @@ func TestOnlyTheChatCollapses(t *testing.T) {
 	if _, final := runEvents(t, mux, q); final.Error != "" {
 		t.Fatal(final.Error)
 	}
-	if len(offered) == 0 || slices.Contains(offered, "fold_sections") {
+	if !slices.Contains(offered, "fold_sections") {
 		t.Errorf("%q", offered)
 	}
 }

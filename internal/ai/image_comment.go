@@ -17,11 +17,8 @@ import (
 const picturePolicy = `
 # The picture
 The comment is about the picture that editable shows. It goes along, and picture has its size in pixels. Answer questions, critiques and requests for advice in words. To show it larger or smaller on the page, use resize_block. When the latest comment clearly asks for a change that has to repaint the picture itself, call edit_image once with a self-contained instruction that keeps everything else. If you don't have edit_image, say that an image model can be chosen in Settings → AI.
-For simple marks on top of the picture (lines, arrows, boxes, circles, underlines, highlights, crossing out, freehand strokes, short labels) call draw_on_image once with every mark. Place them precisely on what the owner refers to, without covering it. Pick a color that stands out unless the owner names one. picture.marks are those drawn earlier, with their bounding boxes from 0 to 1000. To move, restyle or delete one, put its ID in remove and add its replacement to marks. Match each ID by kind, color and position. Every earlier mark that the latest comment does not mention stays: never list it in remove. Leave a gap between labels, arrows and other marks, using the given label size. Prefer draw_on_image over edit_image whenever such marks do what the owner asks.
+For simple marks on top of the picture (lines, arrows, boxes, circles, underlines, highlights, crossing out, freehand strokes, short labels) call draw_on_image once with every mark, and change nothing else on the page in that answer. Place them precisely on what the owner refers to, without covering it. Pick a color that stands out unless the owner names one. picture.marks are those drawn earlier, with their bounding boxes from 0 to 1000. To move, restyle or delete one, put its ID in remove and add its replacement to marks. Match each ID by kind, color and position. Every earlier mark that the latest comment does not mention stays: never list it in remove. Leave a gap between labels, arrows and other marks, using the given label size. Prefer draw_on_image over edit_image whenever such marks do what the owner asks.
 `
-
-// With these a comment on a picture can change something.
-var onPicture = []string{resizeBlock.Name, editImage.Name, drawOnImage.Name}
 
 var errPicture = requestError{http.StatusConflict, "The picture changed. Open it again and send your comment once more."}
 
@@ -83,7 +80,7 @@ type editImageArgs struct {
 
 func (r recorder) editImage(c *tools.Call, in editImageArgs) (tools.Fields, error) {
 	if r.drawing != nil {
-		return nil, errRepainted
+		return nil, errMixed
 	}
 	if err := r.mayPaint(in.Prompt); err != nil {
 		return nil, err

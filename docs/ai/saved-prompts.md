@@ -9,7 +9,7 @@ Save a request that you make often, and use it again in any note. A saved prompt
 
 ## Use one
 
-1. Type `/` in the chat and a part of the name, or `/prompt` for all. The **+** button shows them too.
+1. Type `/` in the chat or a [comment](comments.md) and a part of the name, or `/prompt` for all. The **+** button shows them too.
 2. Choose one. Its text goes into your message.
 3. Add what you like: your own words, a [passage, a picture](chat.md#point-to-something) or a [file](chat.md#point-to-a-note-or-a-file). Then send it.
 

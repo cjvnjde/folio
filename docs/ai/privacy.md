@@ -17,7 +17,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | [Point to something](chat.md#point-to-something) in the note | The passage or the picture, and the note around it. The assistant can still look up more |
 | Point to something in a file | The words, or the detail and the whole page or picture. Also the text of the file: all of it up to about 100 KB, or only what is around the place |
 | Write while a [file is open](files.md) over the note | Also the name of the file, the page of a PDF, and what is selected in it. The assistant reads the file when it needs it |
-| Comment on text | The passage, the text around it and this conversation. The assistant can look up more |
+| Comment on text | The passage, the text around it and this conversation, and what you name with `@` as in the chat. The assistant can look up more |
 | Comment on a picture | The picture, the note around it and this conversation. The assistant can look up more. If it changes the picture, the image model gets it too |
 | Dictate into a note, the chat or a comment, or choose **Transcribe** | Only the sound. Not the note, and not the name of the file |
 | Turn on a scheduled task | At each run: the prompt, the note that it writes to, and what the assistant looks up in other notes |

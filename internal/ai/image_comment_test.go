@@ -64,7 +64,7 @@ func TestTheAssistantSeesThePictureOfAComment(t *testing.T) {
 		}
 		for name, want := range map[string]bool{
 			"draw_on_image": true, "resize_block": true, "read": true, "edit_image": s.Config().ImageModel != "",
-			"patch_note": false, "attach_file": false, "edit_canvas": false, "make_picture": false, "create_note": false,
+			"patch_note": true, "attach_file": true, "create_note": true, "make_picture": false,
 		} {
 			if in.offers(name) != want {
 				t.Errorf("%s: %v", name, !want)
@@ -200,9 +200,11 @@ func TestDrawingNeedsABrowser(t *testing.T) {
 func TestChangesOfAPictureTogether(t *testing.T) {
 	s, store, _ := studioFixture(t, nil, func(string, []byte) []byte { return pngOf(t, 9, 6) })
 	const draw, edit = `{"marks":[{"kind":"line","points":[{"x":1,"y":1},{"x":9,"y":9}]}]}`, `{"prompt":"Add a hat"}`
+	const patch = `{"id":"Main.md","edits":[{"expectedText":"zero","replacement":"0"}]}`
 	q := onCat(t, store, "Change it")
 	for _, calls := range [][3]string{
 		{"draw_on_image", draw, "edit_image " + edit}, {"edit_image", edit, "draw_on_image " + draw},
+		{"draw_on_image", draw, "patch_note " + patch}, {"patch_note", patch, "draw_on_image " + draw},
 	} {
 		w := prepared(t, s, q)
 		w.studio = s.studio()

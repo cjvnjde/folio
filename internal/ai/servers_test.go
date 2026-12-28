@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -360,24 +361,39 @@ func TestServerThatCannotBeReached(t *testing.T) {
 }
 
 func TestMentionsThatAreRefused(t *testing.T) {
-	s, store, mux := fixture(t, nil)
+	s, _, mux := fixture(t, nil)
 	withTracker(t, s)
 	call(t, mux, "POST", "/api/ai/runs", mentioning("unknown", "Other"), 400)
 	call(t, mux, "POST", "/api/ai/runs", mentioning("twice", "Tracker", "Tracker"), 400)
-	thread := vault.Thread{ID: "talk", DocumentID: "main", From: 0, To: 3, Quote: "one", Status: vault.ThreadStatusOpen,
-		Messages: []vault.Message{{ID: "m", Author: "user", Text: "@Tracker"}}}
-	if _, err := store.Apply(vault.Operation{Kind: "thread", OpID: "talk", EntityID: "main", DeviceID: "talk", DeviceSequence: 1, BaseRevision: 1, Thread: &thread}); err != nil {
+}
+
+func TestAServerInAComment(t *testing.T) {
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if len(in.Messages) == 2 {
+			sendTool(w, "a", "Tracker__create_issue", `{}`)
+			return
+		}
+		sendChunks(w, in.Messages[len(in.Messages)-1].Content)
+	})
+	tr := withTracker(t, s)
+	askFirst(t, mux)
+	comment(t, store, vault.Thread{ID: "talk", From: 0, To: 3, Quote: "one", Messages: []vault.Message{{ID: "m", Author: "user", Text: "@Tracker"}}})
+	q := mentioning("comment", "Tracker")
+	q.ThreadID, q.Selection, q.BaseRevision = "talk", &Selection{From: 0, To: 3, Quote: "one"}, 2
+	call(t, mux, "POST", "/api/ai/runs", q, 200)
+	if asked := reply(t, s, mux, "comment", true); asked.Server != "Tracker" {
+		t.Errorf("%+v", asked)
+	}
+	if final := followed(t, mux, "comment"); !strings.Contains(final.Reply, "Created FOL-2.") || !slices.Equal(tr.calls, []string{"create_issue{}"}) {
+		t.Errorf("%+v %q", final, tr.calls)
+	}
+	// The comment has only the words, so the owner sees the call in the history.
+	var did AnswerActivity
+	if err := json.Unmarshal(call(t, mux, "GET", "/api/files/main/chat/activity", nil, 200), &did); err != nil {
 		t.Fatal(err)
 	}
-	q := mentioning("comment", "Tracker")
-	q.ThreadID, q.Selection = "talk", &Selection{From: 0, To: 3, Quote: "one"}
-	call(t, mux, "POST", "/api/ai/runs", q, 400)
-	// Nobody would see what a comment sent there.
-	q.Servers = nil
-	w := prepared(t, s, q)
-	w.connect(t.Context())
-	if _, ok := w.tool(openServer.Name); ok || len(w.in.Servers) > 0 || strings.Contains(w.instructions(), "# MCP servers") {
-		t.Error("a comment has servers")
+	if one := did["comment-ai"]; len(one) != 1 || one[0].Server == nil || one[0].Server.Tool != "create_issue" {
+		t.Errorf("%+v", did)
 	}
 }
 

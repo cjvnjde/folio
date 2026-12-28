@@ -11,6 +11,7 @@ vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
   getEdits: vi.fn(async () => ({})),
+  getCommentActivity: vi.fn(async () => ({})),
   renameChat: vi.fn(async () => {}),
 }))
 beforeEach(() => void vi.mocked(renameChat).mockClear())

@@ -46,7 +46,8 @@ const onceInAChat = `When one of them comes again it has changed, and only the l
 const chatPolicy = `When the owner is unsure, or when their request can be met in clearly different ways and their taste or plans decide which, don't pick for them: ask with ask_owner before you make it, and show the variants. The same when they want to choose or set something themselves: never list choices in your answer for them to reply to. Don't ask what you can find out or what a sensible default settles. What it returns is what the owner says themselves: follow it like their instruction.
 `
 
-const threadPolicy = `The instruction is a comment on the text in editable, discussion is what was said there before, and your answer goes below it. Keep it short. You can change that text and the canvases in it, or draw a new one. For anything else, suggest the chat.
+// A comment keeps only its text, so it has no ask_owner, no plan and no memory.
+const threadPolicy = `The instruction is a comment on the text in editable, discussion is what was said there before, and your answer goes below it by itself. Keep it short: there is little room. Without another subject, the instruction means that text, and then nothing else changes. When the owner wants more, you can do all that you can in a chat: change the rest of the page, which is wholePage or what grep and outline find, and other notes, files and canvases. Never send them to the chat for it. discussion has only words: a name after @ in it is a file or an MCP server that the owner named then. Say in your answer what you changed elsewhere.
 `
 
 // Only for an owner who set up servers. Then it is there in every message, so
@@ -127,22 +128,14 @@ func (w *work) instructions() string {
 			}
 		}
 	case w.inChat():
-		b.WriteString(policy + chatPolicy)
-		if len(w.servers) > 0 {
-			b.WriteString(serverPolicy)
-			if w.owner.AskFirst {
-				b.WriteString(askPolicy)
-			} else {
-				b.WriteString(freePolicy)
-			}
-		}
+		b.WriteString(policy + chatPolicy + w.aboutServers())
 		if w.remembering() {
 			b.WriteString(rememberPolicy)
 		} else {
 			b.WriteString(noMemoryPolicy)
 		}
 	default:
-		b.WriteString(policy + threadPolicy)
+		b.WriteString(policy + threadPolicy + w.aboutServers())
 		if w.about != nil {
 			b.WriteString(picturePolicy)
 		}
@@ -157,6 +150,17 @@ func (w *work) instructions() string {
 		}
 	}
 	return b.String()
+}
+
+// aboutServers are the rules for the servers of the owner, if there are any.
+func (w *work) aboutServers() string {
+	switch {
+	case len(w.servers) == 0:
+		return ""
+	case w.owner.AskFirst:
+		return serverPolicy + askPolicy
+	}
+	return serverPolicy + freePolicy
 }
 
 // recall loads the topics that the run obviously needs, so that the model

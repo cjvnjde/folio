@@ -47,6 +47,8 @@ function Panel({
   )
 }
 
+const field = (host: HTMLElement) => host.querySelector<HTMLElement>('[role="textbox"]')
+
 it('shows and discards an unsent comment whose passage is gone', async () => {
   const { doc, options, book } = workspace()
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
@@ -67,7 +69,7 @@ it('keeps an empty comment when another window is used, not when the comment is 
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
   const select = vi.fn()
   const { host } = await render(<Panel {...{ book, doc, options, select }} active={id} />)
-  const input = host.querySelector('textarea')!
+  const input = field(host)!
   const leave = () =>
     act(async () => {
       input.focus()
@@ -107,6 +109,13 @@ it('says why a comment has to wait', async () => {
     disabled: true,
     title: 'Answer the assistant in the chat first',
   })
+  // A server asks in the comment that it works for.
+  await act(async () => {
+    const { pending } = book.get(doc.id)
+    book.set(doc.id, { pending: { ...pending!, conversationId: undefined, threadId: 'other' } })
+  })
+  expect(button('Answer the assistant in a comment first').disabled).toBe(true)
+  expect(host.textContent).toContain('waits for your answer in another comment')
 })
 
 const sent = { id: 'run-user', author: 'user' as const, text: 'Why hello?', at: '2026-01-02T09:00:00Z' }
@@ -155,15 +164,15 @@ it('keeps the field for a reply while an answer changes the passage', async () =
     />
   )
   const { host, update } = await render(panel('hello world', {}))
-  const field = host.querySelector('textarea')!
-  field.focus()
+  const input = field(host)!
+  input.focus()
   const pending = { user: sent, ai: true, controller: new AbortController(), threadId: 't' }
   await act(async () => book.set(doc.id, { pending }))
   await update(panel('hi world', { status: 'detached' }))
   expect(host.textContent).not.toContain('Unattached')
   await update(panel('hi world', { to: 2, quote: 'hi' }))
   await act(async () => book.set(doc.id, { pending: undefined }))
-  expect(document.activeElement).toBe(field)
+  expect(document.activeElement).toBe(input)
   await update(panel('bye world', { to: 2, quote: 'hi', status: 'detached' }))
   expect(host.textContent).toContain('Unattached')
 })
@@ -174,7 +183,7 @@ it('takes a comment by voice, and keeps it open for that', async () => {
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
   const select = vi.fn()
   const { host, button } = await render(<Panel {...{ book, doc, options, select }} active={id} />)
-  const input = host.querySelector('textarea')!
+  const input = field(host)!
   // The browser asks the owner first.
   let allow!: () => void
   microphone.permission = new Promise((resolve) => (allow = resolve))
@@ -183,7 +192,7 @@ it('takes a comment by voice, and keeps it open for that', async () => {
   await act(async () => allow())
   await act(() => microphone.recorder.give('sound'))
   await act(async () => button('Stop dictation').click())
-  await vi.waitFor(() => expect(input.value).toBe('two words'))
+  await vi.waitFor(() => expect(input.textContent).toBe('two words'))
   expect(document.activeElement).toBe(input)
   expect(select).not.toHaveBeenCalled()
 })
@@ -210,7 +219,7 @@ it('shows a comment in the panel as a row, which opens and closes with a click',
   expect(host.querySelector('.ai-thread-preview')!.textContent).toBe('It is polite.')
   expect(host.querySelector('small')!.textContent).toBe('2 messages')
   // Nothing else is there before it opens.
-  expect(host.querySelector('.ai-thread-log, textarea, [aria-label="Resolve"]')).toBeNull()
+  expect(host.querySelector('.ai-thread-log, [role="textbox"], [aria-label="Resolve"]')).toBeNull()
   await act(async () => row().click())
   expect(select).toHaveBeenLastCalledWith(thread)
 
@@ -218,9 +227,41 @@ it('shows a comment in the panel as a row, which opens and closes with a click',
   expect(row().getAttribute('aria-expanded')).toBe('true')
   expect(host.querySelector('.ai-thread-log')!.textContent).toContain('Why?')
   expect(host.querySelector('[aria-label="Resolve"]')).not.toBeNull()
-  expect(document.activeElement).toBe(host.querySelector('textarea'))
+  expect(document.activeElement).toBe(field(host))
   await act(async () => row().click())
   expect(select).toHaveBeenLastCalledWith(null)
+})
+
+it('lists what the assistant did for an answer, as the chat does', async () => {
+  const { doc, options, book } = workspace()
+  const messages = [
+    message('user', 'Which are open?'),
+    { ...message('ai', 'Two.'), at: '2026-05-06T09:00:07Z' },
+  ]
+  const open = { ...doc, threads: [saved({ messages })] }
+  const panel = () => <Panel {...{ book, options, select: vi.fn() }} doc={open} active="t" />
+  const { host } = await render(panel())
+  expect(host.querySelector('.ai-did')).toBeNull()
+  const server = { server: 'Tracker', tool: 'list_issues', arguments: '{}', status: 'done' as const }
+  const activity = [{ kind: 'server' as const, text: 'Used', server }]
+  await act(async () => book.addWork(doc.id, 'Two.', { activity, edits: [] }))
+  const line = host.querySelector('.ai-did summary')!
+  expect(line.textContent.trim()).toBe('Worked for 7 s')
+  await act(async () => (line as HTMLElement).click())
+  expect(host.querySelector('.ai-did li')!.textContent).toContain('list_issues of Tracker')
+  expect(book.get(doc.id).unfolded).toEqual({ 'Two.': true })
+  // What changed in this note shows once, below the answer.
+  const changes = [{ before: 'hello', after: 'Hello' }]
+  const wrote = ['Page.md', 'Plan.md'].map((path) => ({
+    kind: 'write' as const,
+    text: 'Edited',
+    path,
+    changes,
+  }))
+  const edits = [{ from: 0, to: 5, expected: 'hello', replacement: 'Hello' }]
+  await act(async () => book.addWork(doc.id, 'Two.', { activity: wrote, edits }))
+  expect(host.querySelectorAll('.ai-did .ai-show-edits')).toHaveLength(1)
+  expect(host.querySelectorAll('.ai-show-edits')).toHaveLength(2)
 })
 
 it('gives the focus back to the button when the search closes', async () => {
@@ -264,7 +305,7 @@ it('keeps a comment in its place while the assistant replaces the passage', asyn
   const pending = { user, ai: true, controller: new AbortController(), threadId: 't' }
   await act(async () => book.set(doc.id, { pending }))
   const card = host.querySelector<HTMLElement>('.ai-card')!
-  const input = host.querySelector('textarea')
+  const input = field(host)
   expect(card.style.top).toBe('120px')
 
   // The note changes first. The comment gets its new passage after that.
@@ -275,7 +316,7 @@ it('keeps a comment in its place while the assistant replaces the passage', asyn
     expect(host.querySelector('.ai-card')).toBe(card)
     expect([card.style.top, card.style.visibility]).toEqual(['120px', ''])
     expect(card.textContent).not.toContain('Unattached')
-    if (active) expect(host.querySelector('textarea')).toBe(input)
+    if (active) expect(field(host)).toBe(input)
   }
   vi.restoreAllMocks()
 })

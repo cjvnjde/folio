@@ -23,7 +23,6 @@ func (w *work) listCanvases() {
 	for _, id := range links.NewIndex(paths).Files(text, w.in.Document) {
 		if tools.IsCanvas(paths[id]) {
 			w.in.Canvases = append(w.in.Canvases, paths[id])
-			w.shown[id] = true
 		}
 	}
 }

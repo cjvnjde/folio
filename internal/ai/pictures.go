@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path"
 	"strings"
 
+	"folio/internal/links"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -89,6 +91,24 @@ func (r recorder) makePicture(c *tools.Call, in pictureArgs) (tools.Fields, erro
 		return nil, err
 	}
 	return tools.Fields{"id": e.ID, "path": e.Path, "width": made.size.X, "height": made.size.Y}, nil
+}
+
+// withPictures adds the pictures that were made to the answer in a comment. A chat keeps
+// them beside its text.
+func (w *work) withPictures(reply string) string {
+	if w.thread == "" {
+		return reply
+	}
+	for _, one := range w.activity {
+		if one.Picture == nil {
+			continue
+		}
+		if e, ok := w.entries[one.Picture.ID]; ok && !e.Deleted {
+			name := strings.TrimSuffix(path.Base(e.Path), path.Ext(e.Path))
+			reply += "\n\n!" + links.Named(name, w.in.Document, e.Path)
+		}
+	}
+	return strings.TrimSpace(reply)
 }
 
 // mayPaint checks what the image model gets to read, and counts the calls.

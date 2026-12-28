@@ -5,29 +5,23 @@ import { forInputMethod } from './inputMethod'
 export function TextInput({
   send,
   inputRef,
-  expandable,
   ...props
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   send: () => void
   inputRef?: RefObject<HTMLTextAreaElement | null>
-  expandable?: boolean
 }) {
   const local = useRef<HTMLTextAreaElement>(null)
   const ref = inputRef ?? local
   const width = useRef(0)
   const size = useCallback(() => {
     const input = ref.current!
-    const parent = expandable ? input.closest('.ai-controls') : null
-    // Measure the inline width even when expanded, so wrapping cannot oscillate.
-    parent?.classList.remove('is-multiline')
     input.style.height = 'auto'
     width.current = input.clientWidth
     // Without text it stays one line, however long its placeholder is.
     if (!input.value) return
-    if (parent && input.scrollHeight > input.clientHeight + 1) parent.classList.add('is-multiline')
     input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`
     width.current = input.clientWidth
-  }, [expandable, ref])
+  }, [ref])
   useLayoutEffect(size, [props.value, size])
   useLayoutEffect(() => {
     const input = ref.current!

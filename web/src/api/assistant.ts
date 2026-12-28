@@ -188,6 +188,11 @@ export function getEdits(documentId: string, signal?: AbortSignal) {
   return json<wire.AnswerEdits>(`/api/files/${encodeURIComponent(documentId)}/chat/edits`, { signal })
 }
 
+// What the assistant did for its answers in a note's comments.
+export function getCommentActivity(documentId: string, signal?: AbortSignal) {
+  return json<wire.AnswerActivity>(`/api/files/${encodeURIComponent(documentId)}/chat/activity`, { signal })
+}
+
 // A new picture.
 export async function requestImage(body: wire.ImageRequest, signal?: AbortSignal) {
   return bytes(await request('/api/ai/images', sending('POST', body, signal)))

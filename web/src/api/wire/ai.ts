@@ -1030,6 +1030,12 @@ export interface ChatTitle {
  */
 export type AnswerEdits = { [key: string]: ProposedEdit[] }
 /**
+ * AnswerActivity is what the assistant did for its answers to comments, by the ID of
+ * the answer. GET /api/files/{id}/chat/activity lists it. The comment itself keeps only
+ * text. An answer in a chat comes with its Activity.
+ */
+export type AnswerActivity = { [key: string]: Activity[] }
+/**
  * ImageRequest is the body of POST /api/ai/images, which answers with the
  * picture itself.
  */

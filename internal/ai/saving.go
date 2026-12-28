@@ -130,7 +130,10 @@ func (w *work) followed(d *draft) (vault.Thread, bool) {
 		return vault.Thread{}, false
 	}
 	t, now := d.Threads[at], d.now(w.spans[0])
-	if now.From == now.To {
+	if d.crossed(w.spans[0]) && t.Status != vault.ThreadStatusDetached {
+		return vault.Thread{}, false // Its words are still there, and saving the edit follows them.
+	}
+	if strings.TrimSpace(d.Text[now.From:now.To]) == "" {
 		return vault.Thread{}, false // Nothing is left to talk about.
 	}
 	t.Quote, t.Visible, t.Status = d.Text[now.From:now.To], d.Text[now.From:now.To], vault.ThreadStatusOpen

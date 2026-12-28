@@ -12,13 +12,14 @@ import { Popup } from '../ui/Popup'
 import { keyboardClosed } from '../ui/typing'
 import { pageAddress } from '../vault/address'
 import { moment } from '../vault/dates'
-import { CompactInput } from './CompactInput'
+import { CommentField } from './CommentField'
 import { NotEdited } from './Edits'
 import { Failure } from './Failure'
 import { commentImage } from './images'
 import { Activity, Messages } from './Messages'
-import { dictates, unavailable } from './models'
+import { unavailable } from './models'
 import { answerId, failure, occupied } from './pageState'
+import { staysOpen } from './staysOpen'
 import { doing } from './steps'
 import { threadCaption, threadPreview } from './threadCaption'
 import type { NoteSurface } from './types'
@@ -65,7 +66,7 @@ export function ThreadCard({
   reattach,
 }: Props) {
   const card = useRef<HTMLElement>(null)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const input = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -92,6 +93,10 @@ export function ThreadCard({
   const caption = threadCaption(thread)
   const preview = useMemo(() => threadPreview(thread, needle), [thread, needle])
   const resolved = thread.status === 'resolved'
+  const folds = {
+    open: page.unfolded,
+    toggle: (answer: string, open: boolean) => book.unfold(id, answer, open),
+  }
   const locked = !!pending || busy
   const writable = focused && attached && !resolved
   // What is open in the panel stays there until it has folded.
@@ -183,8 +188,9 @@ export function ThreadCard({
   const conversation = (
     <>
       <div className="ai-thread-log" ref={log}>
-        {messages.map((message) => {
+        {messages.map((message, at) => {
           const own = message.author === 'user'
+          const activity = whole && enabled ? page.did[message.id] : undefined
           return (
             <div
               key={message.id}
@@ -193,7 +199,9 @@ export function ThreadCard({
             >
               <Author author={message.author} at={message.at} />
               <Messages
-                items={[message]}
+                items={[{ ...message, activity }]}
+                since={messages[at - 1]?.at}
+                folds={folds}
                 edits={whole && enabled ? page.edits : undefined}
                 doc={doc}
                 options={options}
@@ -205,7 +213,7 @@ export function ThreadCard({
         {aiPending && (
           <div className="ai-thread-message">
             {aiPending.stream && <Author author="ai" />}
-            <Activity pending={aiPending} doc={doc} options={options} />
+            <Activity pending={aiPending} folds={folds} doc={doc} options={options} />
           </div>
         )}
         {whole && missed && !pending && (
@@ -244,25 +252,23 @@ export function ThreadCard({
       )}
       {whole && attached && !resolved && (
         <>
-          <CompactInput
-            inputRef={input}
+          <CommentField
+            {...{ book, doc, options, card, input, focused }}
+            thread={key}
             label={unsaved ? 'Comment' : 'Reply'}
             placeholder={unsaved ? 'Add a comment…' : 'Reply…'}
-            value={pending ? '' : text}
+            text={pending ? '' : text}
+            asks={enabled && !commentOnly}
             readOnly={locked}
             pending={aiPending}
             sendDisabled={!!page.pending}
             sendLabel={waits || (unsaved ? 'Post comment' : 'Send reply')}
-            onSend={() => void book.comment(id, { thread, image: image?.file, commentOnly: !!commentOnly })}
-            onChange={(value) => book.input(id, key, value)}
-            dictation={book.dictation}
-            field={key}
-            dictates={dictates(options)}
-            onSaid={(words) => book.said(id, words, key)}
+            send={() => void book.comment(id, { thread, image: image?.file, commentOnly: !!commentOnly })}
           />
           {asks && text && (
             <div className="ai-hint" role="status">
-              The assistant waits for your answer in the chat. You can send this after it.
+              The assistant waits for your answer in {page.pending?.threadId ? 'another comment' : 'the chat'}
+              . You can send this after it.
             </div>
           )}
           {commentOnly && text && <div className="ai-hint">Comment only · {commentOnly}</div>}
@@ -286,7 +292,9 @@ export function ThreadCard({
         // The focus can also go to another window, or into an embedded page of
         // an answer. That shows only once the browser has moved it.
         window.setTimeout(() => {
-          if (card.isConnected && document.hasFocus() && !card.contains(document.activeElement)) select(null)
+          const focus = document.activeElement
+          if (!card.isConnected || !document.hasFocus() || card.contains(focus)) return
+          if (!focus || !staysOpen(focus)) select(null)
         })
       }}
       onClick={(event) => {

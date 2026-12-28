@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { expect, it, vi } from 'vitest'
-import { getConversations, getEdits } from '../api'
+import { getCommentActivity, getConversations, getEdits } from '../api'
 import { Book } from './book'
 import type { Pending } from './pageState'
 import { waiting } from './pageState'
@@ -11,6 +11,7 @@ vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
   getEdits: vi.fn(async () => ({})),
+  getCommentActivity: vi.fn(async () => ({})),
 }))
 vi.mock('./pageStorage', async (original) => {
   const storage = await original<typeof import('./pageStorage')>()
@@ -105,17 +106,20 @@ it('puts a request that is used again before what is typed', () => {
   expect(book.get('page').drafts.inputs.thread.text).toBe('Shorten it\nHalf a reply')
 })
 
-it('finds what answers changed again, and keeps what it knows already', async () => {
+it('finds what answers did and changed again, and keeps what it knows already', async () => {
   const { book, doc } = workspace()
   const edit = { from: 0, to: 5, expected: 'hello', replacement: 'Hello' }
+  const activity = [{ kind: 'write' as const, text: 'Edited', path: 'Page.md' }]
   vi.mocked(getEdits).mockImplementationOnce(async () => {
-    book.addEdits(doc.id, 'new', [edit])
+    book.addWork(doc.id, 'new', { activity, edits: [edit] })
     return { old: [edit] }
   })
-  await book.open(doc.id)
-  expect(book.get(doc.id).edits).toEqual({ old: [edit], new: [edit] })
-  await book.open(doc.id)
-  expect(book.get(doc.id).edits).toEqual({ old: [edit], new: [edit] })
+  vi.mocked(getCommentActivity).mockResolvedValueOnce({ old: activity })
+  for (let i = 0; i < 2; i++) {
+    await book.open(doc.id)
+    expect(book.get(doc.id).edits).toEqual({ old: [edit], new: [edit] })
+    expect(book.get(doc.id).did).toEqual({ old: activity, new: activity })
+  }
 })
 
 it('keeps messages that wait until the owner sends them, without those that are answered', async () => {

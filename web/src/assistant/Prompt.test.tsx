@@ -9,6 +9,7 @@ import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
 import { contextFiles, sharedBy } from './context'
 import { file, note, workspace } from './testing'
+import { press, typeInto } from './testingField'
 import { microphone } from '../voice/testing'
 
 vi.mock('../api', async (original) => ({
@@ -71,20 +72,7 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
     },
     draft: () => book.get(doc.id).drafts.prompt,
     offered: () => [...shown.host.querySelectorAll('[role="option"] > span')].map((o) => o.textContent),
-    /** Types a text key by key. */
-    type: async (text: string) => {
-      const view = EditorView.findFromDOM(input.current!)!
-      for (const key of text)
-        await act(async () => {
-          const { from, to } = view.state.selection.main
-          const insert = () =>
-            view.state.update(view.state.replaceSelection(key), { userEvent: 'input.type' })
-          const handled = view.state
-            .facet(EditorView.inputHandler)
-            .some((handler) => handler(view, from, to, key, insert))
-          if (!handled) view.dispatch(insert())
-        })
-    },
+    type: (text: string) => typeInto(input.current!, text),
     field: () => input.current!.textContent,
     lines: () => [...input.current!.querySelectorAll('.cm-line')].map((line) => line.textContent),
     /** Presses "Chat" for something on the page. */
@@ -96,11 +84,7 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
       const { doc, selection } = EditorView.findFromDOM(input.current!)!.state
       return /^\{\{(.*)\}\}$/.exec(doc.sliceString(selection.main.from, selection.main.to))?.[1] ?? null
     },
-    press: (key: string, modifiers: KeyboardEventInit = {}) =>
-      act(async () => {
-        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers })
-        document.activeElement!.dispatchEvent(event)
-      }),
+    press,
   }
 }
 

@@ -76,3 +76,25 @@ func TestTheSelectionGrowsWithItsEdits(t *testing.T) {
 		t.Errorf("an edit that was undone is still there: %+v", d.edits)
 	}
 }
+
+func TestTheSelectionStaysWithItsWords(t *testing.T) {
+	for _, step := range []struct {
+		at         tools.Span
+		with, want string
+	}{
+		{tools.Span{From: 0, To: 3}, "1", "two three"},                                  // before it
+		{tools.Span{From: 14, To: 18}, "4", "two three"},                                // after it
+		{tools.Span{From: 0, To: 18}, "one two and three four", "two and three"},        // around it
+		{tools.Span{From: 0, To: 7}, "a pair", "a pair three"},                          // over its start
+		{tools.Span{From: 8, To: 18}, "all", "two all"},                                 // over its end
+		{tools.Span{From: 0, To: 18}, "One two three four", "two three"},                // only elsewhere
+		{tools.Span{From: 3, To: 14}, "", "one"[3:]},                                    // gone
+		{tools.Span{From: 0, To: 18}, "Something that is new", "Something that is new"}, // all of it
+	} {
+		d := newDraft(vault.Document{Text: "one two three four"})
+		d.apply([]tools.Edit{{Span: step.at, Text: step.with}})
+		if now := d.now(tools.Span{From: 4, To: 13}); d.Text[now.From:now.To] != step.want {
+			t.Errorf("%q: %q, want %q", d.Text, d.Text[now.From:now.To], step.want)
+		}
+	}
+}

@@ -17,7 +17,7 @@ import (
 )
 
 // Other MCP servers. The owner sets them up, and the model learns with each message
-// of a chat which there are and what they say about themselves. It opens one when it
+// of a chat or a comment which there are and what they say about themselves. It opens one when it
 // needs it, and gets its tools for that message only. One that the owner mentions
 // with "@" is open from the start.
 //
@@ -75,7 +75,7 @@ func (s *Service) mentioned(q RunRequest) (list []mcpclient.Server, err error) {
 	if len(q.Servers) == 0 {
 		return nil, nil
 	}
-	if q.ThreadID != "" || len(q.Servers) > maxServersInChat {
+	if len(q.Servers) > maxServersInChat {
 		return nil, errRequest
 	}
 	for i, name := range q.Servers {

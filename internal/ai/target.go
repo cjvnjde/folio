@@ -66,7 +66,8 @@ func (w *work) selectTarget(doc vault.Document) error {
 	if err != nil {
 		return errSnapshot
 	}
-	w.scope, w.in.Selection = quote, true
+	// A comment is about its passage, but it can change the rest of the page too.
+	w.scope, w.in.Selection = quote, w.ThreadID == ""
 	w.spans = []tools.Span{{From: len(before), To: len(before) + len(quote)}}
 	w.in.Before, w.in.After = offset.Right(before, 512), offset.Left(text[len(before)+len(quote):], 512)
 	w.showWholePage()

@@ -2,7 +2,8 @@ import type { ProposedEdit, Thread } from '../api'
 import type { Patch, SourceRange } from '../markdown/passages'
 import type { AssistantProps } from './types'
 import type { LayoutEdit } from '../editor/types'
-import { anchor, matches } from '../markdown/passages'
+import { anchor, boundary, matches } from '../markdown/passages'
+import { mapThreads } from '../sync/model'
 import { samePart } from './parts'
 
 /** The passages an answer may change. Without any it is the whole note. */
@@ -45,8 +46,18 @@ export const edited = (text: string, edits: Replaced[], { from, to }: Span = { f
       text.slice(from, to),
     )
 
-/** Where a passage is after edits, with what was put at its ends. */
+const touches = (edit: Span, { from, to }: Span) => edit.from < to && edit.to > from
+
+/**
+ * Where a passage is after edits, with what was put at its ends. When an edit goes across one of
+ * its ends, all that came with it belongs to it. The server does the same (internal/ai/draft.go).
+ */
 export function follow({ from, to }: Span, edits: Replaced[]): Span {
+  for (const edit of edits) {
+    if (!touches(edit, { from, to })) continue
+    from = Math.min(from, edit.from)
+    to = Math.max(to, edit.to)
+  }
   let start = from,
     end = to
   for (const edit of edits) {
@@ -104,26 +115,56 @@ export function applyChange(
   const before = editor.getText()
   if (!thread || thread.status !== 'open' || thread.quote !== source.quote || !matches(before, thread))
     return false
+  function mapped(patches: Patch[]) {
+    const after = editor!.getText()
+    const range = retarget(thread!, before, after, patches)
+    if (!range) return
+    const next = {
+      ...thread!,
+      ...anchor({ ...doc!, text: after }, range),
+      status: 'open' as const,
+      updatedAt: new Date().toISOString(),
+    }
+    void props.vault.thread(next).catch((error) => props.onError(error.message))
+  }
+  const inside = (ranges: Span[], passage: Span) =>
+    ranges.every(({ from, to }) => passage.from <= from && passage.to >= to)
+  if (!inside(patches, source) || !inside(sizes, follow(source, patches)))
+    return editor.apply(base, patches, sizes, mapped)
+  // The passage is known, wherever it is by now. So its edits fit also when its words are there twice.
   const offset = thread.from - source.from
   const moved = <T extends Span>(range: T) => ({ ...range, from: range.from + offset, to: range.to + offset })
-  return editor.apply(before, patches.map(moved), sizes.map(moved), (mapped) => {
-    const after = editor.getText()
-    const updated = retarget(thread, before, after, mapped)
-    if (updated) {
-      const next = {
-        ...thread,
-        ...anchor({ ...doc, text: after }, updated),
-        status: 'open' as const,
-        updatedAt: new Date().toISOString(),
-      }
-      void props.vault.thread(next).catch((error) => props.onError(error.message))
-    }
-  })
+  return editor.apply(before, patches.map(moved), sizes.map(moved), mapped)
 }
 
+/** An edit with only what is new in it. A word that changed doesn't take its whole sentence along. */
+function trimmed({ from, to, quote, replacement }: Patch): Patch {
+  const most = Math.min(quote.length, replacement.length)
+  let start = 0,
+    end = 0
+  while (start < most && quote[start] === replacement[start]) start++
+  while (end < most - start && quote.at(-1 - end) === replacement.at(-1 - end)) end++
+  while (!boundary(quote, start) || !boundary(replacement, start)) start--
+  while (!boundary(quote, quote.length - end) || !boundary(replacement, replacement.length - end)) end--
+  return {
+    from: from + start,
+    to: to - end,
+    quote: quote.slice(start, quote.length - end),
+    replacement: replacement.slice(start, replacement.length - end),
+  }
+}
+
+/**
+ * The new words of a comment whose passage was changed. Without a change of it, or with its words
+ * still there in a longer passage that was written again, it follows them like any other comment.
+ */
 function retarget(thread: Thread, before: string, after: string, mapped: Patch[]): SourceRange | undefined {
-  if (mapped.some((p) => p.from < thread.from || p.to > thread.to)) return
-  const from = thread.from
-  const to = thread.to + after.length - before.length
-  if (to > from) return { from, to, quote: after.slice(from, to) }
+  const edits = mapped.map(trimmed)
+  const inside = (edit: Patch) => within(edit.from, edit.to, [thread])
+  if (!edits.some((edit) => inside(edit) || touches(edit, thread))) return
+  const crossed = edits.some((edit) => touches(edit, thread) && !inside(edit))
+  if (crossed && mapThreads([thread], before, after)[0].status !== 'detached') return
+  const { from, to } = follow(thread, edits)
+  const quote = after.slice(from, to)
+  if (quote.trim()) return { from, to, quote }
 }

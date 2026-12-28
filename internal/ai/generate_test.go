@@ -10,24 +10,21 @@ import (
 	"folio/internal/vault"
 )
 
-func TestInlineProposalAndInvalidScope(t *testing.T) {
+func TestAComment(t *testing.T) {
 	var count atomic.Int32
 	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		count.Add(1)
 		if in.Editable == nil || *in.Editable.Text != "two" || len(in.History) == 0 || in.History[0].Text != "earlier comment" || in.Instruction == "Explain" && len(in.History) != 1 {
 			t.Errorf("wrong inline scope: %+v", in)
 		}
-		for _, tool := range in.Tools {
-			if tool.Function.Name == "trash" || tool.Function.Name == "write_note" || tool.Function.Name == "reply" {
-				t.Errorf("a comment was offered %s", tool.Function.Name)
+		for name, want := range map[string]bool{"trash": true, "write_note": true, "reply": true, "search_chats": true, "ask_owner": false, "update_plan": false, "remember": false} {
+			if in.offers(name) != want {
+				t.Errorf("%s: %v", name, !want)
 			}
 		}
-		if in.Instruction == "Escape" && len(in.Messages) == 2 {
-			sendTool(w, "edit", "patch_note", `{"id":"Other.md","edits":[{"expectedText":"not","replacement":"x"}],"finalReply":"Changed"}`)
-			return
-		}
-		if in.Instruction == "Escape" {
-			sendChunks(w, in.Messages[3].Content)
+		if in.Instruction == "Elsewhere" {
+			sendCalls(w, []toolCall{toolCallOf("a", "patch_note", `{"id":"Main.md","edits":[{"expectedText":"one","replacement":"1"}]}`),
+				toolCallOf("b", "patch_note", `{"id":"Other.md","edits":[{"expectedText":"not","replacement":"now"}],"finalReply":"Changed both"}`)})
 			return
 		}
 		sendTool(w, "edit", "patch_note", `{"id":"Main.md","finalReply":"Reworded","edits":[`, `{"expectedText":"two","replacement":"three"}]}`)
@@ -53,9 +50,9 @@ func TestInlineProposalAndInvalidScope(t *testing.T) {
 	if doc, err := store.Read("main"); err != nil || doc.Text != "one two" {
 		t.Fatal("proposal modified note")
 	}
-	q.ID, q.Prompt = "escape", "Escape"
-	if _, e := runEvents(t, mux, q); !strings.Contains(e.Reply, "out_of_scope") || len(e.Actions) != 0 {
-		t.Fatalf("a comment changed another note: %+v", e)
+	q.ID, q.Prompt = "elsewhere", "Elsewhere"
+	if _, e := runEvents(t, mux, q); e.Reply != "Changed both" || len(e.Edits) != 1 || e.Edits[0] != (ProposedEdit{From: 0, To: 3, Expected: "one", Replacement: "1"}) || len(e.Actions) != 1 || e.Actions[0].Path != "Other.md" {
+		t.Fatalf("a comment is kept to its passage: %+v", e)
 	}
 	if string(call(t, mux, "GET", "/api/files/main/chat", nil, 200)) != "[]" {
 		t.Fatal("inline conversation leaked into page chat")

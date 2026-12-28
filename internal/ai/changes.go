@@ -26,10 +26,9 @@ type changes struct {
 	page string // ID of the open note
 	// The parts of the page that the run may change, or nil for all of it.
 	spans []tools.Span
-	// In a comment, the run may change nothing but the passage and the canvases
-	// that it shows.
-	comment bool
-	shown   map[string]bool
+	// The discussion that the run answers in, if it is a comment. Its passage is in
+	// spans, but the run may change the whole page.
+	thread string
 
 	count    int // of calls that change something
 	steps    []*step
@@ -75,14 +74,11 @@ func (r recorder) Begin(tool string, _ any, target tools.Target) (*tools.Change,
 		}
 		ch.EntityID = ch.Before.ID
 	}
-	if r.comment && ch.EntityID != r.page && ch.EntityID != "" && !r.shown[ch.EntityID] {
-		return nil, nil, problem("out_of_scope", "In a comment you can only change its passage and the canvases in it, or draw a new one. Suggest the chat for anything else.")
-	}
 	return ch, nil, nil
 }
 
 func (r recorder) Editable(id string) []tools.Span {
-	if id != r.page || r.spans == nil {
+	if id != r.page || r.spans == nil || r.thread != "" {
 		return nil
 	}
 	d := r.drafts[id]
@@ -193,6 +189,9 @@ func (r recorder) edit(id string, edits []tools.Edit) error {
 	d, err := r.draft(id)
 	if err != nil {
 		return err
+	}
+	if id == r.page && r.drawing != nil {
+		return errMixed
 	}
 	d.apply(edits)
 	if id == r.page {
@@ -313,6 +312,9 @@ func (c *changes) made(e vault.Entry) *step {
 }
 
 func (c *changes) trash(e vault.Entry, group string) error {
+	if page := c.entries[c.page]; c.thread != "" && (e.ID == page.ID || strings.HasPrefix(page.Path, e.Path+"/")) {
+		return problem("own_page", "This comment is on that page, so your answer would go to the trash with it. The owner can ask for that in the chat.")
+	}
 	if made := c.made(e); made != nil && e.Kind != vault.KindFolder {
 		// Nobody has seen it yet.
 		c.steps = slices.DeleteFunc(c.steps, func(s *step) bool { return s.id == e.ID })
@@ -435,6 +437,9 @@ func (c *changes) discuss(e vault.Entry, ch *tools.Change) error {
 	t := *ch.Thread
 	t.UpdatedAt = ch.EditedAt
 	at := slices.IndexFunc(d.Threads, func(old vault.Thread) bool { return old.ID == t.ID })
+	if at >= 0 && t.ID == c.thread && (ch.DeleteThread || len(t.Messages) > len(d.Threads[at].Messages)) {
+		return problem("own_discussion", "You answer in this discussion. Your answer goes there by itself, and the owner can delete it.")
+	}
 	switch {
 	case at < 0:
 		d.Threads = append(d.Threads, t)
@@ -496,7 +501,6 @@ func (r recorder) Draw(ch *tools.Change, edit tools.CanvasEdit) (tools.CanvasRes
 	if ch.Before.ID == "" {
 		r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateCanvas, Path: ch.Path})
 		r.canvases[ch.EntityID] = v
-		r.shown[ch.EntityID] = true
 	} else if r.made(ch.Before.Entry) == nil && !slices.Contains(r.drawn, ch.Before.ID) {
 		r.drawn = append(r.drawn, ch.Before.ID)
 	}

@@ -4,6 +4,7 @@ import {
   continueRun,
   getChat,
   getConversations,
+  getCommentActivity,
   getEdits,
   getRuns,
   statusOf,
@@ -13,6 +14,7 @@ import {
   type Conversation,
   type Document,
   type Passage,
+  type Activity,
   type ProposedEdit,
   type RunInfo,
   type Thread,
@@ -210,16 +212,20 @@ export class Book {
     if (start.asking === undefined) this.set(id, { asking: true })
     const asked = Date.now()
     try {
-      const [chats, edits] = own
-        ? [[await getChat(own, signal)].filter(({ messages }) => messages.length), {}]
-        : await Promise.all([getConversations(id, signal), getEdits(id, signal)])
+      const [chats, edits, did] = own
+        ? [[await getChat(own, signal)].filter(({ messages }) => messages.length), {}, {}]
+        : await Promise.all([
+            getConversations(id, signal),
+            getEdits(id, signal),
+            getCommentActivity(id, signal),
+          ])
       const conversations = chats ?? []
       const page = this.get(id)
       if (signal.aborted) return
       // Something happened here meanwhile, which this may not have yet.
       if (page.conversations !== start.conversations || page.pending?.controller !== answered?.controller)
         return await this.getChats(id, answered)
-      this.set(id, { historyError: '', edits: { ...edits, ...page.edits } })
+      this.set(id, { historyError: '', edits: { ...edits, ...page.edits }, did: { ...did, ...page.did } })
       for (const { remembered, at } of conversations.flatMap(({ messages }) => messages))
         noteRemembered(remembered, { at, asked })
       if (answered) this.over(id, answered, conversations)
@@ -567,9 +573,17 @@ export class Book {
   setError(id: string, key: string, text: string) {
     this.set(id, { errors: { ...this.get(id).errors, [key]: text } })
   }
-  /** Keeps what an answer to a comment changed in the note. */
-  addEdits(id: string, answerId: string, edits: ProposedEdit[]) {
-    this.set(id, { edits: { ...this.get(id).edits, [answerId]: edits } })
+  /** Keeps what the assistant did for an answer to a comment, and what it changed in the note. */
+  addWork(
+    id: string,
+    answerId: string,
+    { activity, edits }: { activity?: Activity[]; edits: ProposedEdit[] },
+  ) {
+    const page = this.get(id)
+    this.set(id, {
+      ...(edits.length && { edits: { ...page.edits, [answerId]: edits } }),
+      ...(activity?.length && { did: { ...page.did, [answerId]: activity } }),
+    })
   }
   /** The request of a thread or a conversation whose edits no longer fit the note, to send it again. */
   setMissed(id: string, key: string, request?: PromptDraft) {

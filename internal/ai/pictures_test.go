@@ -194,8 +194,30 @@ func TestWhoCanMakePictures(t *testing.T) {
 		t.Error("a scheduled task can")
 	}
 	w.target, w.ThreadID = nil, "comment"
+	if _, ok := w.tool("make_picture"); !ok {
+		t.Error("a comment can't")
+	}
+	w.about = &subject{}
 	if _, ok := w.tool("make_picture"); ok {
-		t.Error("a comment can")
+		t.Error("a comment on a picture has edit_image")
+	}
+}
+
+// A comment keeps only text, so its answer shows the picture.
+func TestAPictureInAComment(t *testing.T) {
+	step := 0
+	_, store, mux := studioFixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		if step++; step == 1 {
+			sendTool(w, "1", "make_picture", `{"prompt":"A fox","name":"Red fox"}`)
+			return
+		}
+		sendChunks(w, "Here it is.")
+	}, func(string, []byte) []byte { return pngOf(t, 4, 4) })
+	comment(t, store, vault.Thread{ID: "talk", From: 4, To: 7, Quote: "two", Messages: []vault.Message{{ID: "m", Author: "user", Text: "Draw a fox"}}})
+	q := snapshot("fox", "one two")
+	q.Prompt, q.ThreadID, q.Selection, q.BaseRevision = "Draw a fox", "talk", &Selection{From: 4, To: 7, Quote: "two"}, 2
+	if _, final := runEvents(t, mux, q); final.Reply != "Here it is.\n\n![Red fox](assets/Red%20fox.png)" {
+		t.Errorf("%q %+v", final.Reply, final)
 	}
 }
 

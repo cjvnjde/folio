@@ -67,11 +67,36 @@ func join(edits []tools.Edit, text string, e tools.Edit) []tools.Edit {
 	return append(append(before, joined), after...)
 }
 
+// changed are the edits with only what is new in them. A word that changed doesn't
+// take its whole sentence along.
+func (d *draft) changed() []tools.Edit {
+	edits := make([]tools.Edit, len(d.edits))
+	for i, e := range d.edits {
+		edits[i] = tools.Difference(d.saved[e.From:e.To], e.Text)
+		edits[i].From, edits[i].To = edits[i].From+e.From, edits[i].To+e.From
+	}
+	return edits
+}
+
+// crossed tells whether an edit goes across an end of a part of the saved text.
+func (d *draft) crossed(s tools.Span) bool {
+	return slices.ContainsFunc(d.changed(), func(e tools.Edit) bool {
+		return e.From < s.To && e.To > s.From && (e.From < s.From || e.To > s.To)
+	})
+}
+
 // now is where a part of the saved text is in the current one, with what was
-// put at its ends.
+// put at its ends. When an edit goes across one of its ends, all that came with
+// that edit belongs to it.
 func (d *draft) now(s tools.Span) tools.Span {
+	edits := d.changed()
+	for _, e := range edits {
+		if e.From < s.To && e.To > s.From {
+			s = tools.Span{From: min(s.From, e.From), To: max(s.To, e.To)}
+		}
+	}
 	out := s
-	for _, e := range d.edits {
+	for _, e := range edits {
 		grown := len(e.Text) - (e.To - e.From)
 		if e.From < s.From && e.To <= s.From {
 			out.From += grown

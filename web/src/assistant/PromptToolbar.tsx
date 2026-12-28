@@ -14,7 +14,7 @@ export function PromptToolbar({
 }: {
   view: EditorView
   selection: SelectionRange
-  onMenu: (open: boolean) => void
+  onMenu?: (open: boolean) => void
 }) {
   const [point, place] = useState<{ left: number; top: number } | null>(null)
   useLayoutEffect(() => {
@@ -24,7 +24,9 @@ export function PromptToolbar({
       const rect = view.coordsAtPos(selection.head)
       const box = field.getBoundingClientRect()
       if (!rect || rect.top > box.bottom || rect.bottom < box.top) return place(null)
-      place({ left: rect.left - box.left, top: (rect.top > 50 ? rect.top - 45 : rect.bottom + 6) - box.top })
+      // What is above the column of comments would cut it off.
+      const top = (view.dom.closest('.ai-margin')?.getBoundingClientRect().top ?? 0) + 50
+      place({ left: rect.left - box.left, top: (rect.top > top ? rect.top - 45 : rect.bottom + 6) - box.top })
     }
     const observer = new ResizeObserver(position)
     const timer = window.setTimeout(() => {

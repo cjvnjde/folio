@@ -121,6 +121,17 @@ func TestEditsOfAnswers(t *testing.T) {
 	if made := edits(); !reflect.DeepEqual(made, AnswerEdits{"comment-ai": edit}) {
 		t.Errorf("%+v", made)
 	}
+	// What was done for an answer is there too, but not a change that was not made.
+	var did AnswerActivity
+	if err := json.Unmarshal(call(t, mux, "GET", "/api/files/main/chat/activity", nil, 200), &did); err != nil {
+		t.Fatal(err)
+	}
+	if one := did["comment-ai"]; len(one) != 1 || one[0].Path != "Main.md" || !reflect.DeepEqual(one[0].Changes, []TextChange{{"one two", "one three"}}) {
+		t.Errorf("%+v", did)
+	}
+	if did["page-ai"] != nil {
+		t.Error("an answer in the chat comes with its own")
+	}
 	// An answer in the chat has them in the list of what it did.
 	var chats []Conversation
 	if err := json.Unmarshal(call(t, mux, "GET", "/api/files/main/chat", nil, 200), &chats); err != nil {
@@ -144,4 +155,5 @@ func TestEditsOfAnswers(t *testing.T) {
 		t.Error(got)
 	}
 	call(t, mux, "GET", "/api/files/none/chat/edits", nil, 404)
+	call(t, mux, "GET", "/api/files/none/chat/activity", nil, 404)
 }

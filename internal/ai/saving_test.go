@@ -2,6 +2,7 @@ package ai
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -194,6 +195,37 @@ func TestAnAnswerToACommentWithoutABrowser(t *testing.T) {
 	got := doc.Threads[0]
 	if doc.Text != "one two and a half" || got.Quote != "two and a half" || got.Status != vault.ThreadStatusOpen || got.Messages[1].ID != "reply-ai" || got.Messages[1].Text != "Done." {
 		t.Fatalf("%q %+v", doc.Text, got)
+	}
+}
+
+// The passage can be a part of what was changed, or not be there any more.
+func TestACommentThatChangesMoreThanItsPassage(t *testing.T) {
+	for name, step := range map[string]struct {
+		text, quote string
+		status      vault.ThreadStatus
+	}{
+		"around":    {"# Title\n\none two and a half\n", "two", vault.ThreadStatusOpen},
+		"instead":   {"1 + 1", "1 + 1", vault.ThreadStatusOpen},
+		"elsewhere": {"One: two", "two", vault.ThreadStatusOpen},
+		"without":   {"one\n", "two", vault.ThreadStatusDetached},
+	} {
+		s, store, mux := fixture(t, script(t, fmt.Sprintf(`write_note {"id":"Main.md","text":%q}`, step.text), `patch_note {"id":"Other.md","edits":[{"expectedText":"not","replacement":"now"}]}`))
+		s.takeTimeout = time.Millisecond
+		comment(t, store, vault.Thread{ID: "talk", From: 4, To: 7, Quote: "two", Prefix: "one ", Messages: []vault.Message{{ID: "m", Author: "user", Text: "More"}}})
+		q := snapshot("reply", "one two")
+		q.Prompt, q.ThreadID, q.Selection, q.BaseRevision = "More", "talk", &Selection{From: 4, To: 7, Quote: "two"}, 2
+		if _, final := runEvents(t, mux, q); final.Error != "" {
+			t.Fatal(name, final.Error)
+		}
+		eventually(t, "no answer", func() bool { return len(read(t, store, "Main.md").Threads[0].Messages) == 2 })
+		doc := read(t, store, "Main.md")
+		got := doc.Threads[0]
+		if doc.Text != step.text || got.Quote != step.quote || got.Status != step.status || step.status == vault.ThreadStatusOpen && doc.Text[got.From:got.To] != step.quote {
+			t.Errorf("%s: %q %+v", name, doc.Text, got)
+		}
+		if other := read(t, store, "Other.md").Text; !strings.HasPrefix(other, "now") {
+			t.Errorf("%s: %q", name, other)
+		}
 	}
 }
 

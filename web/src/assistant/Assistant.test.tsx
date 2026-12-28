@@ -17,6 +17,7 @@ vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
   getEdits: vi.fn(async () => ({})),
+  getCommentActivity: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
 }))
 beforeEach(() => {
@@ -57,9 +58,8 @@ async function assistant(ai: Partial<AssistantProps['session']['ai']> = {}) {
     /** Writes into the open comment. */
     type: (text: string) =>
       act(async () => {
-        const field = comments.querySelector('textarea')!
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text)
-        field.dispatchEvent(new Event('input', { bubbles: true }))
+        const field = EditorView.findFromDOM(comments.querySelector<HTMLElement>('[role="textbox"]')!)!
+        field.dispatch(field.state.replaceSelection(text))
       }),
     vault,
     unsent: options.onUnsent,

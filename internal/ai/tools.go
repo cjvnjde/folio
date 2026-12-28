@@ -22,9 +22,6 @@ import (
 // Own are the tools that only the assistant has.
 var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, saveFile, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner}
 
-// inComment are the tools with which a reply to a comment can change something.
-var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
-
 // The arguments that only the assistant's tools have.
 var finalReply = map[string]*jsonschema.Schema{
 	"finalReply": {Type: "string", Description: "Only with your last change: your short answer to the owner in Markdown. It ends your turn, so leave it out while something is left to do, or when the owner wants to read more in the chat than what you changed."},
@@ -55,11 +52,17 @@ func (w *work) tools() []tools.Tool {
 		if topic, ok := tools.TopicOf(t.Name); ok && !slices.Contains(w.topics, topic.Name) {
 			return true
 		}
+		if w.NewPicture != nil {
+			return t.Name != makePicture.Name || w.paint == nil
+		}
 		switch t.Name {
 		case askAdvanced.Name:
 			// A task runs again and again, and nobody looks at what it costs.
 			return !w.advised() || w.target != nil
-		case searchChats.Name, updatePlan.Name, askOwner.Name:
+		case searchChats.Name:
+			return w.target != nil
+		case updatePlan.Name, askOwner.Name:
+			// A comment is short, and has no place for them.
 			return !w.inChat() || w.target != nil
 		case readMemory.Name:
 			return !w.hasDetails()
@@ -78,7 +81,8 @@ func (w *work) tools() []tools.Tool {
 		case rememberTool.Name:
 			return !w.remembering()
 		case makePicture.Name:
-			return w.paint == nil || !w.inChat() && w.NewPicture == nil
+			// A comment on a picture changes that one with edit_image.
+			return w.paint == nil || w.about != nil
 		case resizeBlock.Name:
 			return !w.onPage()
 		case editImage.Name:
@@ -86,10 +90,7 @@ func (w *work) tools() []tools.Tool {
 		case drawOnImage.Name:
 			return w.about == nil
 		}
-		if w.about != nil {
-			return t.Changes && !slices.Contains(onPicture, t.Name)
-		}
-		return !w.inChat() && t.Changes && !slices.Contains(inComment, t.Name)
+		return false
 	})
 }
 
@@ -111,8 +112,8 @@ func (w *work) learn(topic string) {
 	}
 }
 
-// inChat tells whether the run is a turn of the chat. A reply in a comment
-// thread is about its passage alone.
+// inChat tells whether the run is a turn of the chat. A comment has nearly the same
+// tools, but it keeps only its text: no memory, plan, questions or transcript.
 func (q RunRequest) inChat() bool { return q.ThreadID == "" && q.NewPicture == nil }
 
 // ends tells whether a tool can take the last answer along. After a drawing the

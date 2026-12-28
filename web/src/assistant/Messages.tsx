@@ -60,12 +60,10 @@ export interface Folds {
   toggle: (answer: string, open: boolean) => void
 }
 
-/**
- * Messages of a chat or a comment. Only in a chat, "@" and a path name a file. With
- * `actions`, something can be done with them.
- */
+/** Messages of a chat or a comment. With `actions`, something can be done with them. */
 export function Messages({
   items,
+  since = '',
   edits,
   doc,
   options,
@@ -76,6 +74,8 @@ export function Messages({
   actions,
 }: Setting & {
   items: ChatMessage[]
+  /** When the message before these was sent. */
+  since?: string
   /** What answers to a comment changed in the note. */
   edits?: AnswerEdits
   chat?: boolean
@@ -90,9 +90,10 @@ export function Messages({
   const [tapped, tap] = useState<string>()
   const { entries } = options.vault
   const { servers } = options.session.ai
+  const naming = items.some(({ author, text }) => author === 'user' && text.includes('@'))
   const index = useMemo(
-    () => (chat ? contextFiles(entries, doc.id, servers) : undefined),
-    [chat, entries, doc.id, servers],
+    () => (naming ? contextFiles(entries, doc.id, servers) : undefined),
+    [naming, entries, doc.id, servers],
   )
   // A newer summary also stands for the ones before it.
   const compacted = items.findLast((message) => message.summary)
@@ -120,8 +121,13 @@ export function Messages({
           >
             {folds && !!(activity?.length || message.cost?.length) && (
               <Did
-                items={activity}
-                label={worked(items[at - 1]?.at ?? '', message.at, activity)}
+                // What changed in this note is below the answer.
+                items={
+                  changed
+                    ? activity?.map((one) => (one.path === doc.path ? { ...one, changes: undefined } : one))
+                    : activity
+                }
+                label={worked(items[at - 1]?.at ?? since, message.at, activity)}
                 cost={message.cost && <Cost models={message.cost} soFar={message.soFar} />}
                 entries={entries}
                 open={!!folds.open[id]}
@@ -174,7 +180,7 @@ export function Messages({
   })
 }
 
-/** What the assistant is doing for a message that was sent. In a chat, a click shows what it did so far. */
+/** What the assistant is doing for a message that was sent. With `folds`, a click shows what it did so far. */
 export function Activity({
   pending,
   folds,

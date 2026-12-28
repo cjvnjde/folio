@@ -30,7 +30,7 @@ export interface Patch extends SourceRange {
 }
 
 // Offsets refer to exact UTF-16 source, not rendered text or CodeMirror's LF view.
-function boundary(text: string, at: number) {
+export function boundary(text: string, at: number) {
   return (
     Number.isInteger(at) &&
     at >= 0 &&

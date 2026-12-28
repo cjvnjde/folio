@@ -186,12 +186,9 @@ func TestCanvasesInAComment(t *testing.T) {
 		turn++
 		switch turn {
 		case 1:
-			sendTool(w, "1", "edit_canvas", `{"id":"assets/Other.excalidraw","remove":["a"]}`)
+			sendTool(w, "1", "edit_canvas", `{"id":"Plan one.excalidraw","remove":["a"]}`)
 		case 2:
-			if !strings.Contains(in.result(), "out_of_scope") {
-				t.Error(in.result())
-			}
-			sendTool(w, "2", "edit_canvas", `{"id":"Plan one.excalidraw","remove":["a"]}`)
+			sendTool(w, "2", "edit_canvas", `{"id":"assets/Other.excalidraw","remove":["a"]}`)
 		default:
 			sendChunks(w, "Removed.")
 		}
@@ -204,7 +201,7 @@ func TestCanvasesInAComment(t *testing.T) {
 	}
 	call(t, mux, "POST", "/api/ai/runs", q, 200)
 	browse(t, s, mux, q.ID, func(tools.CanvasCall) tools.CanvasResult { return tools.CanvasResult{} })
-	if _, done := runEvents(t, mux, q); done.Reply != "Removed." || len(done.Actions) != 1 || done.Actions[0].Entry.ID != "asset-a" {
+	if _, done := runEvents(t, mux, q); done.Reply != "Removed." || len(done.Actions) != 2 || done.Actions[0].Entry.ID != "asset-a" || done.Actions[1].Path != "assets/Other.excalidraw" {
 		t.Errorf("%+v", done)
 	}
 }

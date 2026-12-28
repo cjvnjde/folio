@@ -17,6 +17,7 @@ vi.mock('../api', async (original) => ({
   getChat: vi.fn(async (id: string) => ({ id, messages: [] })),
   getConversations: vi.fn(async () => []),
   getEdits: vi.fn(async () => ({})),
+  getCommentActivity: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
   claimChanges: vi.fn(async () => ({ taken: true })),
   reportOutcome: vi.fn(async () => ({})),

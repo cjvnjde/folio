@@ -55,6 +55,7 @@ export type {
   Activity,
   Addition,
   ActivityKind,
+  AnswerActivity,
   AnswerEdits,
   AvailableModel,
   BlockLayout,

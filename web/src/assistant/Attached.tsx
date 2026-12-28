@@ -83,7 +83,7 @@ interface Props {
   /** Shows a picture large. Without it, a file is not pressed. */
   enlarge?: (image: HTMLImageElement) => void
   /** Takes something out of an unsent message. */
-  remove?: { part: (part: Passage) => void; file: (file: Entry) => void; disabled: boolean }
+  remove?: { part?: (part: Passage) => void; file: (file: Entry) => void; disabled: boolean }
 }
 
 /** What goes along with a message, on one line above it: the parts it points at, and files. */
@@ -123,7 +123,7 @@ export function Attached({ parts = [], files, vault, enlarge, remove }: Props) {
             <PartNumber id={part.id} />
             <PartPreview {...{ part, vault }} />
           </button>
-          {remove && takeOut(partName(part).slice(1), () => remove.part(part))}
+          {remove?.part && takeOut(partName(part).slice(1), () => remove.part!(part))}
         </div>
       ))}
       {files.map((file) => {

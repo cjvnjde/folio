@@ -29,7 +29,6 @@ const common = [
   lineCommands,
   baseKeys(historyKeymap, defaultKeymap),
   EditorView.contentAttributes.of(() => ({
-    'aria-label': 'Message',
     'aria-autocomplete': 'list',
     spellcheck: String(spellchecked()),
   })),
@@ -48,7 +47,9 @@ function selected({ doc, selection: { main } }: EditorState) {
 
 interface Props {
   id: string
-  /** Where the field of each note leaves its cursor and undo history. */
+  /** What a screen reader calls the field. */
+  label: string
+  /** Where each field leaves its cursor and undo history. */
   states: Map<string, EditorState>
   input: RefObject<HTMLElement | null>
   view: RefObject<EditorView | null>
@@ -72,12 +73,13 @@ interface Props {
   command: (query: string) => void
   /** The text or the cursor changed, in the prompt or in the query. */
   change: (value: string, state: EditorState, changed: boolean) => void
-  onMenu: (open: boolean) => void
+  onMenu?: (open: boolean) => void
 }
 
-/** The text field of the prompt. */
+/** The text field of a message to the assistant or a comment. */
 export function PromptEditor({
   id,
+  label,
   states,
   input,
   view,
@@ -195,11 +197,12 @@ export function PromptEditor({
       editor.dispatch({ effects: writable.reconfigure(EditorState.readOnly.of(locked)) })
     }
     const area = editor.contentDOM
+    area.setAttribute('aria-label', label)
     if (list) area.setAttribute('aria-controls', list)
     else area.removeAttribute('aria-controls')
     if (active) area.setAttribute('aria-activedescendant', active)
     else area.removeAttribute('aria-activedescendant')
-  }, [hint, locked, text, query, view, list, active])
+  }, [hint, locked, text, query, view, label, list, active])
   useLayoutEffect(() => {
     if (hint) return
     const editor = view.current!

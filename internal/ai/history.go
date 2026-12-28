@@ -191,28 +191,32 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 			return errHistory
 		}
 	}
+	var outcome Outcome
+	if len(final.Edits)+len(final.Actions) > 0 {
+		outcome = outcomePending
+	}
 	if q.ThreadID != "" {
 		// A new size or a drawing leaves nothing to compare, and neither does a picture.
 		changed := slices.DeleteFunc(slices.Clone(final.Edits), func(e ProposedEdit) bool {
 			return e.Layout != nil || e.Draw != nil || w.about != nil
 		})
-		edits, err := json.Marshal(changed)
-		if err != nil {
-			return errHistory
-		}
-		if len(changed) > 0 {
-			// The messages themselves are in the threads of the note.
-			if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,outcome,edits) VALUES (?,?,'','','',?,?,?,?)`,
-				q.ID, q.DocumentID, started.UnixMilli(), time.Now().UnixMilli(), outcomePending, string(edits)); err != nil {
+		// The messages themselves are in the threads of the note.
+		if len(changed)+len(w.activity) > 0 {
+			edits, err := json.Marshal(changed)
+			if err != nil {
+				return errHistory
+			}
+			activity, err := json.Marshal(w.activity)
+			if err != nil {
+				return errHistory
+			}
+			if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,outcome,edits,activity) VALUES (?,?,'','','',?,?,?,?,?)`,
+				q.ID, q.DocumentID, started.UnixMilli(), time.Now().UnixMilli(), outcome, string(edits), string(activity)); err != nil {
 				return errHistory
 			}
 		}
 	}
 	if q.inChat() {
-		var outcome Outcome
-		if len(final.Edits)+len(final.Actions) > 0 {
-			outcome = outcomePending
-		}
 		refs, err := json.Marshal(q.Passages)
 		if err != nil {
 			return errHistory
@@ -559,7 +563,7 @@ func (s *Service) chatEdits(w http.ResponseWriter, r *http.Request) {
 
 // edits are the changes of answers to comments that were made, by the ID of the answer.
 func (s *Service) edits(ctx context.Context, document string) (AnswerEdits, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT request_id,edits FROM ai_turns WHERE document_id=? AND conversation_id='' AND edits<>'[]' AND outcome IN (?,?)`, document, OutcomeApplied, OutcomePartial)
+	rows, err := s.db.QueryContext(ctx, `SELECT request_id,edits FROM ai_turns WHERE document_id=? AND conversation_id='' AND edits NOT IN ('[]','null') AND outcome IN (?,?)`, document, OutcomeApplied, OutcomePartial)
 	if err != nil {
 		return nil, err
 	}
@@ -577,6 +581,46 @@ func (s *Service) edits(ctx context.Context, document string) (AnswerEdits, erro
 		made[id+"-ai"] = edits
 	}
 	return made, rows.Err()
+}
+
+func (s *Service) commentActivity(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.noteOf(w, r)
+	if !ok {
+		return
+	}
+	did, err := s.didInComments(r.Context(), id)
+	if err != nil {
+		refuse(w, errHistory)
+		return
+	}
+	wire.Write(w, 200, did)
+}
+
+// didInComments is what the assistant did for its answers to comments, by the ID of
+// the answer.
+func (s *Service) didInComments(ctx context.Context, document string) (AnswerActivity, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT request_id,activity,outcome FROM ai_turns WHERE document_id=? AND conversation_id='' AND activity NOT IN ('[]','null')`, document)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	all := AnswerActivity{}
+	for rows.Next() {
+		var id, raw string
+		var outcome Outcome
+		var did []Activity
+		if err := rows.Scan(&id, &raw, &outcome); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(raw), &did); err != nil {
+			return nil, err
+		}
+		if outcome != OutcomeApplied && outcome != OutcomePartial {
+			did = uncompared(did)
+		}
+		all[id+"-ai"] = did
+	}
+	return all, rows.Err()
 }
 
 func (s *Service) completed(id string) (bool, error) {

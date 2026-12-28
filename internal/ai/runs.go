@@ -275,7 +275,7 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 		}
 		job.withoutRepeats()
 	}
-	if job.inChat() {
+	if job.NewPicture == nil {
 		s.greet()
 	}
 	job.recall()

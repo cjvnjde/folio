@@ -22,6 +22,7 @@ vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
   getEdits: vi.fn(async () => ({})),
+  getCommentActivity: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
   claimChanges: vi.fn(async () => ({ outcome: 'applied' })),
   keepNext: vi.fn(async () => {}),

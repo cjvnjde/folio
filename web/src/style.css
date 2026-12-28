@@ -245,7 +245,6 @@ input:is([type='checkbox'], [type='radio']):focus-visible {
 }
 /* A hint never wraps in an input that grows, so it can't change its size. Its line can
    be lower than its letters. */
-.ai-controls textarea::placeholder,
 .cm-editor :is(.cm-placeholder, .folio-hint) {
   overflow: clip visible;
   text-overflow: ellipsis;

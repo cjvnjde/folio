@@ -35,12 +35,12 @@ var drawingSchema = tools.SchemaOf(`{"type":"object","required":["marks"],"addit
 
 // The browser draws on the picture that the owner commented on. A copy from the image
 // model is another one, which nobody has seen yet.
-var errRepainted = problem("mixed_changes", "Marks and a change by the image model can't go into one answer. Finish with one, and offer the other.")
+var errMixed = problem("mixed_changes", "Marks on the picture can't go into one answer with another change of this page, or with one by the image model. Finish with one, and offer the other.")
 
 func (r recorder) drawOn(marks Drawing) (tools.Fields, error) {
 	d := r.drafts[r.page]
 	if len(d.edits) > 0 {
-		return nil, errRepainted
+		return nil, errMixed
 	}
 	if r.drawing != nil {
 		before := r.drawing.Draw

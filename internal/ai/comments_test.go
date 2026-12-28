@@ -92,3 +92,24 @@ thread Other.md #other open ai:To what?`
 		t.Errorf("%+v", a.Thread)
 	}
 }
+
+// The answer goes into the discussion, which has to be there still.
+func TestACommentKeepsItsOwnPlace(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	comment(t, store, vault.Thread{ID: "talk", From: 4, To: 7, Quote: "two", Messages: []vault.Message{{ID: "m", Author: "user", Text: "Tidy up"}}})
+	q := snapshot("tidy", "one two")
+	q.Prompt, q.ThreadID, q.Selection, q.BaseRevision = "Tidy up", "talk", &Selection{From: 4, To: 7, Quote: "two"}, 2
+	w := prepared(t, s, q)
+	use(t, w, "guide", `{"topic":"comments"}`)
+	for _, step := range []struct{ tool, args, want string }{
+		{"trash", `{"id":"Main.md"}`, "own_page"},
+		{"delete_thread", `{"id":"Main.md","threadId":"talk"}`, "own_discussion"},
+		{"reply", `{"id":"Main.md","threadId":"talk","text":"Done"}`, "own_discussion"},
+		{"resolve", `{"id":"Main.md","threadId":"talk"}`, `"Main.md"`},
+		{"trash", `{"id":"Other.md"}`, `"Other.md"`},
+	} {
+		if got := use(t, w, step.tool, step.args); !strings.Contains(got, step.want) {
+			t.Errorf("%s %s: %s", step.tool, step.args, got)
+		}
+	}
+}

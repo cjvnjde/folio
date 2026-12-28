@@ -1,4 +1,12 @@
-import type { Activity, AnswerEdits, ChatMessage, Conversation, Passage, RunInfo } from '../api'
+import type {
+  Activity,
+  AnswerActivity,
+  AnswerEdits,
+  ChatMessage,
+  Conversation,
+  Passage,
+  RunInfo,
+} from '../api'
 import type { Drafts, PromptDraft } from './drafts'
 import type { AskedPermission } from './Permission'
 import type { AskedOwner } from './Question'
@@ -64,6 +72,8 @@ export interface PageState {
   errors: Record<string, string>
   /** What answers to comments changed in the note. In a chat, that is in the activity. */
   edits: AnswerEdits
+  /** What the assistant did for its answers to comments. In a chat, the answer has it. */
+  did: AnswerActivity
   /** By thread or conversation, the last request if the note had changed too much for its edits. */
   missed: Record<string, PromptDraft | undefined>
 }
@@ -73,7 +83,7 @@ export const occupied = ({ pending }: PageState) => {
   if (!pending) return ''
   // It can wait for the owner for days.
   return pending.question
-    ? 'Answer the assistant in the chat first'
+    ? `Answer the assistant in ${pending.threadId ? 'a comment' : 'the chat'} first`
     : 'The assistant still works on this note'
 }
 
@@ -89,6 +99,7 @@ export const emptyPage: PageState = {
   failed: [],
   errors: {},
   edits: {},
+  did: {},
   missed: {},
 }
 
