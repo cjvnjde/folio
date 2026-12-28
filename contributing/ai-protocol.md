@@ -638,9 +638,9 @@ A note has no place for a result of the check, so there it happens before the no
 - For words that are `missing` or `unread`, the result of the tool gets `wordsNotFound`, `{sources: [{url, words, check}], message}`, once for each source. The model then corrects them or takes the claim out.
 - At the end of the run Folio looks once more, and takes out words that it still doesn't find. A plain link stays.
 - A source that was in the note before, or that another note has already, is not checked again, so moving and copying text costs nothing. The title of the owner for a link also stays when the link gets another address, and so does what an older version of the note brings back.
-- A title with fewer than five words is no quote, as in the editor.
+- A title with fewer than three words is no quote, as in the editor.
 
-The editor shows a link with a title as a source if the title has at least five words (`isQuote` in [quotes.ts](../web/src/markdown/quotes.ts)). Shorter ones, which are often only the name of a page, look like any link and show the title in the card. A PDF export has ordinary links.
+The editor shows a link with a title as a source if the title has at least three words (`isQuote` in [quotes.ts](../web/src/markdown/quotes.ts)). Shorter ones, which are often only the name of a page, look like any link and show the title in the card. A PDF export has ordinary links.
 
 ### Helpers
 

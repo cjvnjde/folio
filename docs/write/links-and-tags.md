@@ -29,7 +29,7 @@ Put the exact words that you rely on into the title of a link, in quotation mark
 Naps help memory. [Nature](https://example.org/naps "the exact words of the page")
 ```
 
-With five words or more, the link shows as a small label with an icon. Rest the mouse on it to read the words, and open it to get to them on the page. The assistant [writes its sources this way](../ai/research.md#keep-the-sources-in-a-note).
+With three words or more, the link shows as a small label with an icon. Rest the mouse on it to read the words, and open it to get to them on the page. The assistant [writes its sources this way](../ai/research.md#keep-the-sources-in-a-note).
 
 ## See what links here
 

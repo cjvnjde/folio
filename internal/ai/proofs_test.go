@@ -72,7 +72,8 @@ func TestTitlesOfTheOwnerStay(t *testing.T) {
 	for name, tc := range map[string]struct{ before, after, want string }{
 		"another address":      {`[a](http://127.0.0.1/a "` + long + `")`, `[a](http://127.0.0.1/b "` + long + `")`, ""},
 		"the same words again": {`[a](http://127.0.0.1/a "` + long + `")`, `[a](http://127.0.0.1/a "` + long + `") [b](http://127.0.0.1/b "` + long + `")`, long},
-		"the name of a page":   {"one", `[a](http://127.0.0.1/a "Our shop, since 1950")`, ""},
+		"the name of a page":   {"one", `[a](http://127.0.0.1/a "Shop, 1950")`, ""},
+		"a short quote":        {"one", `[a](http://127.0.0.1/a "frightening and violent")`, "frightening and violent"},
 		"a quote":              {"one", `[a](http://127.0.0.1/a "` + quote + `")`, quote},
 		"without spaces":       {"one", `[a](http://127.0.0.1/a "睡眠は記憶を助ける")`, "睡眠は記憶を助ける"},
 	} {

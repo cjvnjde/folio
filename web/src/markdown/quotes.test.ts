@@ -8,8 +8,9 @@ it('reads the words of a title', () => {
 })
 
 it('tells a quote from the name of a page', () => {
-  expect(isQuote('The free encyclopedia, 2026')).toBe(false)
-  expect(isQuote('Slow films calm people down')).toBe(true)
+  expect(isQuote('Encyclopedia, 2026')).toBe(false)
+  expect(isQuote('frightening … violent')).toBe(false)
+  expect(isQuote('frightening and violent')).toBe(true)
   expect(isQuote('慢电影让人们平静下来')).toBe(true)
 })
 

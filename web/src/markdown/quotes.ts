@@ -17,7 +17,7 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
 /** Whether a title is long enough to be a quote. A short one is often only the name of the page. */
 export function isQuote(text: string) {
   let count = 0
-  for (const { isWordLike } of segmenter.segment(text)) if (isWordLike && ++count === 5) return true
+  for (const { isWordLike } of segmenter.segment(text)) if (isWordLike && ++count === 3) return true
   return false
 }
 

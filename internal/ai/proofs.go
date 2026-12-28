@@ -116,7 +116,7 @@ func isQuote(title string) bool {
 			inWord = false
 		}
 	}
-	return words >= 5
+	return words >= 3
 }
 
 // inNotes tells whether a note of the owner has the same source with the same words. Then
