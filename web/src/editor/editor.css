@@ -1136,6 +1136,8 @@
   position: absolute;
   inset: 100% 0 auto;
   height: 100vh;
+  /* It grows from the bar while the code opens (see foldMotion.ts). */
+  transform-origin: top;
   background: inherit;
   pointer-events: none;
 }

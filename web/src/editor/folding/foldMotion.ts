@@ -116,6 +116,8 @@ class FoldMotion {
   ghost: HTMLElement | null = null
   // What is on screen isn't in its place yet.
   moving = false
+  // How far the page was scrolled when the motion began.
+  private place = 0
 
   constructor(readonly view: EditorView) {}
 
@@ -184,19 +186,21 @@ class FoldMotion {
     for (const { element, rect } of places) {
       const below = rect.top >= after.end - 1
       const from = below ? scrolled - travel : scrolled
-      if (!onScreen(rect, from)) continue
-      if (!below && rect.top >= after.head - 1) {
+      const uncovered = !below && rect.top >= after.head - 1
+      // Also what is outside of the screen: it can scroll into view before the motion stops.
+      if (uncovered && travel > 0 && rect.height) {
         // Uncovered by the edge of the text below.
         const start = Math.min(1, (rect.top - after.head) / travel),
           end = Math.min(1, (rect.bottom - after.head) / travel)
-        if (travel > 0 && rect.height && start < 1)
-          animate(element, [
-            { ...clip(rect.height), offset: 0 },
-            { ...clip(rect.height), offset: Math.max(0, start) },
-            { ...clip(end < 1 ? 0 : Math.max(0, rect.bottom - after.head - travel)), offset: end },
-            { ...clip(0), offset: 1 },
-          ])
-      } else if (!below && element.classList.contains('folio-details') && rect.bottom >= after.end - 1)
+        animate(element, [
+          { ...clip(rect.height), offset: 0 },
+          { ...clip(rect.height), offset: Math.max(0, start) },
+          { ...clip(end < 1 ? 0 : Math.max(0, rect.bottom - after.head - travel)), offset: end },
+          { ...clip(0), offset: 1 },
+        ])
+      }
+      if (!onScreen(rect, from)) continue
+      if (!below && !uncovered && element.classList.contains('folio-details') && rect.bottom >= after.end - 1)
         animate(element, [{ height: rect.height - travel + 'px' }, { height: rect.height + 'px' }])
       slide(element, from)
     }
@@ -208,20 +212,32 @@ class FoldMotion {
       // It goes along with the edge, which can go on below it.
       const offset = Math.min(1, reach / travel)
       animate(after.bar, [moved(-reach), { ...moved(0), offset }, moved(0)])
-      const heights = [{ height: 0 }, { height: 0, offset }, { height: travel - reach + 'px' }]
-      this.running.push(after.bar.animate(heights, { ...timing, pseudoElement: '::after' }))
+      // Its background below it grows with the edge. Unlike a height, a scale keeps up with
+      // the bar while the page is busy.
+      const full = parseFloat(getComputedStyle(after.bar, '::after').height)
+      const tall = (scale: number) => ({ transform: `scaleY(${scale})` })
+      const cover = [tall(0), { ...tall(0), offset }, tall((travel - reach) / full)]
+      this.running.push(after.bar.animate(cover, { ...timing, pseudoElement: '::after' }))
     }
 
     if (hidden && travel < 0) this.cover(hidden, after, travel, scrolled, back)
     if (!this.running.length) return
     this.moving = true
+    this.place = view.scrollDOM.scrollTop
     this.running[0].finished.then(
-      () => {
-        this.stop()
-        this.notify()
-      },
+      () => this.finish(),
       () => {},
     )
+  }
+
+  // What scrolls into view has no part in the motion: nothing would cover it.
+  scrolled() {
+    if (this.moving && Math.abs(this.view.scrollDOM.scrollTop - this.place) >= 1) this.finish()
+  }
+
+  private finish() {
+    this.stop()
+    this.notify()
   }
 
   private notify(detail?: KeyframeAnimationOptions) {
@@ -273,4 +289,10 @@ class FoldMotion {
   }
 }
 
-export const foldMotion = ViewPlugin.fromClass(FoldMotion)
+export const foldMotion = ViewPlugin.fromClass(FoldMotion, {
+  eventObservers: {
+    scroll() {
+      this.scrolled()
+    },
+  },
+})
