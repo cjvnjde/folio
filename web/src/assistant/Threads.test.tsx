@@ -264,6 +264,18 @@ it('lists what the assistant did for an answer, as the chat does', async () => {
   expect(host.querySelectorAll('.ai-show-edits')).toHaveLength(2)
 })
 
+it('says what was done also in a closed card beside the text, so that nothing moves when it opens', async () => {
+  const { doc, options, book } = workspace()
+  const open = { ...doc, threads: [saved({ messages: [message('user', 'Why?'), message('ai', 'So.')] })] }
+  const activity = [{ kind: 'search' as const, text: 'Searched' }]
+  book.addWork(doc.id, 'So.', { activity, edits: [] })
+  const { host } = await render(
+    <Panel {...{ book, options, select: vi.fn() }} doc={open} active={null} floating />,
+  )
+  expect(host.querySelector('.ai-card.is-active')).toBeNull()
+  expect(host.querySelector('.ai-did summary')).not.toBeNull()
+})
+
 it('gives the focus back to the button when the search closes', async () => {
   const { doc, options, book } = workspace()
   const { host, button } = await render(<Panel {...{ book, options, doc }} active={null} select={vi.fn()} />)

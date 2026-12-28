@@ -684,7 +684,7 @@
 .ai-prompt > .ai-attached {
   padding: 9px 12px 0;
 }
-.ai-log .ai-user > .ai-attached {
+.ai-user > .ai-attached {
   max-width: 85%;
 }
 .ai-attachment {
@@ -1154,7 +1154,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-log > :not(:first-child) {
   margin-top: 23px;
 }
-.ai-log .ai-user {
+:is(.ai-log, .ai-thread-log) .ai-user {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1216,17 +1216,21 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   color: var(--muted);
   font-size: 13px;
 }
-.ai-log .ai-user-text a[href]:not(.ai-mention) {
+.ai-user-text a[href]:not(.ai-mention) {
   color: #124d91;
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: color-mix(in srgb, currentColor 52%, transparent);
 }
-[data-theme='dark'] .ai-log .ai-user-text a[href]:not(.ai-mention) {
+[data-theme='dark'] .ai-user-text a[href]:not(.ai-mention) {
   color: #a6d7ff;
 }
 .ai-user-text {
   min-width: 0;
+  max-width: 78%;
+  padding: 10px 16px;
+  border-radius: var(--corner-xl);
+  background: var(--ai-bubble);
   overflow-x: auto;
 }
 /* What can be done with a message. It is in the space below it, so that nothing
@@ -1282,6 +1286,9 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
   .ai-thread-message .ai-show-edits {
     opacity: 1;
+  }
+  .ai-thread-message:has(> .ai-answer > .ai-show-edits) + .ai-thread-message {
+    margin-top: 25px;
   }
 }
 /* At the outer side, where it stays when the icons go. */
@@ -1392,12 +1399,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 }
 .ai-prompt-name input {
   flex: 1;
-}
-.ai-log .ai-user-text {
-  max-width: 78%;
-  padding: 10px 16px;
-  border-radius: var(--corner-xl);
-  background: var(--ai-bubble);
 }
 .ai-activity {
   display: block;
@@ -2088,7 +2089,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   align-items: center;
   gap: 8px;
   min-height: var(--button-s);
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 /* In the panel, it is a row between two lines. A box there would be one more in a box. */
 .comments-panel .ai-card {
@@ -2200,18 +2201,39 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
     background: var(--hover);
   }
 }
-/* What the owner wrote stands out from the answers, without names. */
-.ai-thread-message.is-own {
-  font-weight: 570;
-}
+/* A comment looks like a chat in less space. */
 .ai-thread-message + .ai-thread-message {
-  margin-top: 16px;
+  margin-top: 18px;
 }
 .ai-thread-log > .is-own + :not(.is-own) {
-  margin-top: 4px;
+  margin-top: 9px;
 }
-.ai-thread-message .ai-user > .ai-attached {
-  margin-bottom: 6px;
+.ai-thread-log .ai-user-text {
+  max-width: 90%;
+  padding: 7px 11px;
+  border-radius: var(--corner-l);
+}
+.ai-thread-log .ai-markdown :is(p, ul, ol, dl, blockquote, pre, table, details):where(:not(.fr-widget *)) {
+  margin-block: 0.6em;
+}
+.ai-thread-log .ai-markdown :is(h1, h2, h3, h4, h5, h6):where(:not(.fr-widget *)) {
+  margin-block: 0.9em 0.3em;
+  font-size: 1.04em;
+}
+.ai-thread-log .ai-markdown :is(h1, h2):where(:not(.fr-widget *)) {
+  font-size: 1.12em;
+}
+.ai-thread-log .ai-markdown li > :is(ul, ol, p):where(:not(.fr-widget *)) {
+  margin-block: 0.18em;
+}
+.ai-thread-log .ai-markdown table:where(:not(.fr-widget *)) {
+  font-size: 0.92em;
+}
+.ai-thread-log .ai-markdown > :first-child {
+  margin-top: 0;
+}
+.ai-thread-log .ai-markdown > :last-child {
+  margin-bottom: 0;
 }
 .ai-card .ai-activity + .ai-stream {
   margin-top: 4px;
@@ -2228,7 +2250,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   padding-inline: 6px;
 }
 .ai-thread-log:not(:empty):has(+ .ai-comment-field) {
-  padding-bottom: 16px;
+  padding-bottom: 20px;
 }
 /* The words of the note, marked as they are there. */
 .ai-quote {

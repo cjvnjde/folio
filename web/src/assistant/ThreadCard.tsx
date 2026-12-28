@@ -190,7 +190,8 @@ export function ThreadCard({
       <div className="ai-thread-log" ref={log}>
         {messages.map((message, at) => {
           const own = message.author === 'user'
-          const activity = whole && enabled ? page.did[message.id] : undefined
+          // Also while it is closed, or the answer would move when it opens.
+          const activity = enabled ? page.did[message.id] : undefined
           return (
             <div
               key={message.id}
