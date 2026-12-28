@@ -10,7 +10,7 @@ import { writeAnimation, writePoster } from './animation.mjs'
 import { providerPort, startFolio, trackerPort } from './app.mjs'
 import { startProvider } from './provider.mjs'
 import { sleep } from './rig.mjs'
-import { answered, chatBox, open as openNote, ownChat, scrollTo } from './shots.mjs'
+import { answered, chatBox, open as openNote, ownChat, scrollTo, suggest } from './shots.mjs'
 import { startTracker } from './tracker.mjs'
 import { notes, reading, thesis } from './vault.mjs'
 
@@ -88,6 +88,30 @@ const scenes = {
       await sleep(400)
       await page.move(700, 690)
       await sleep(900)
+    },
+  },
+  words: {
+    say: 'Let AI suggest the next words',
+    async start(page) {
+      await suggest(page)
+      await open(page, 'Journal/Morning light', alone)
+      await scrollTo(page, 'At the water', 130)
+    },
+    async play(page) {
+      const shown = `document.querySelector('.folio-next-words')`
+      await sleep(300)
+      await page.caretAfter('a sense of scale.')
+      await page.move(900, 560)
+      await page.type('\n\nAfter the last frame, we will')
+      await page.wait(shown)
+      await sleep(1100)
+      await page.key('Tab')
+      await sleep(600)
+      await page.type(' Bring')
+      await page.wait(shown)
+      await sleep(900)
+      await page.key('Tab')
+      await sleep(1300)
     },
   },
   diagram: {
@@ -179,6 +203,43 @@ const scenes = {
       await sleep(1800)
     },
   },
+  draw: {
+    say: 'Crop and draw on a picture',
+    async start(page) {
+      await open(page, 'Plans/Canoe weekend', alone)
+      await page.move(1120, 640)
+    },
+    async play(page) {
+      const tool = (name) => page.click('[aria-label="Picture tools"] button', name)
+      const stage = () => page.box('.picture-stage')
+      await sleep(300)
+      await page.hover('.cm-content img', undefined, [0.7, 0.4])
+      await sleep(200)
+      await page.click('button', 'Edit image')
+      await page.wait(`document.querySelector('.picture-stage canvas')`)
+      await sleep(300)
+      await tool('Crop')
+      await sleep(300)
+      let [x, y, w, h] = await stage()
+      await page.drag(x + w / 2, y + h, x + w / 2, y + h * 0.9)
+      await sleep(200)
+      // The first of the shapes.
+      await tool('Line')
+      await sleep(200)
+      await tool('Arrow')
+      ;[x, y, w, h] = await stage()
+      await page.drag(x + w * 0.44, y + h * 0.42, x + w * 0.4, y + h * 0.72)
+      await sleep(200)
+      await tool('Text')
+      await page.clickAt(x + w * 0.37, y + h * 0.35)
+      await page.type('Meet here')
+      await sleep(300)
+      await tool('Done')
+      await sleep(400)
+      await page.caretAfter('on the island.')
+      await sleep(1500)
+    },
+  },
   picture: {
     say: 'Ask AI to draw on a picture',
     poster: true,
@@ -217,6 +278,37 @@ const scenes = {
       await page.key('Enter')
       await answered(page, 'Dry bag and life jackets')
       await sleep(2600)
+    },
+  },
+  point: {
+    say: 'Point at words or a picture',
+    async start(page) {
+      await reset(page, 'Trips/Lake study.md')
+      await open(page, 'Trips/Lake study', { chat: true, tree: false })
+      await page.click(chatBox)
+      await sleep(500)
+      await page.click('[aria-label="Open chat in right panel"]')
+      await sleep(900)
+    },
+    async play(page) {
+      await sleep(300)
+      await page.click(chatBox)
+      await page.type('Would ')
+      await page.select('matte paper')
+      await sleep(400)
+      await page.click('button[aria-label="Add to chat"]:not(.fr-chat)')
+      await sleep(400)
+      await page.type('suit the colors of ')
+      await page.hover('.fr-picture')
+      await sleep(300)
+      await page.click('.fr-chat')
+      await sleep(400)
+      await page.type('in print?')
+      await page.move(700, 690)
+      await sleep(200)
+      await page.key('Enter')
+      await answered(page, 'run together')
+      await sleep(2200)
     },
   },
   question: {

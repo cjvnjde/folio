@@ -4,9 +4,9 @@
 
 [Website](https://cjvnjde.github.io/folio/) · [Try the demo](https://cjvnjde.github.io/folio/demo/) · [Quick start](https://cjvnjde.github.io/folio/docs/start/quick-start/) · [Docs](https://cjvnjde.github.io/folio/docs/) · [Choose your setup](https://cjvnjde.github.io/folio/docs/start/choose-your-setup/)
 
-![Demo of Folio: a note and its Markdown, writing, a flowchart, a canvas, notes on a board, dictation, AI that draws on a picture, the chat, a question with choices, a paper, a project, research with sources, a scheduled task and version history](docs/demo/demo.webp)
+![Demo of Folio: a note and its Markdown, writing, suggested words, a flowchart, a canvas, notes on a board, dictation, a crop and drawing on a picture, AI that draws on one, the chat, a question about marked words and a picture, a question with choices, a paper, a project, research with sources, a scheduled task and version history](docs/demo/demo.webp)
 
-[Watch the demo in full quality](docs/demo/demo.mp4?raw=true) (MP4, 6 MB). Its AI answers come from a local test provider.
+[Watch the demo in full quality](docs/demo/demo.mp4?raw=true) (MP4, 7 MB). Its AI answers come from a local test provider.
 
 ## What it does
 

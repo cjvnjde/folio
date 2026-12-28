@@ -1,5 +1,6 @@
 // What each picture of the docs shows. A picture gets the page of the app and returns
 // the area to keep, or nothing for the whole window.
+import { chosen } from './app.mjs'
 import { sleep } from './rig.mjs'
 import { reading, tasks, thesis } from './vault.mjs'
 
@@ -120,6 +121,13 @@ const wants = (page, change) =>
     body: ${JSON.stringify(JSON.stringify(change))},
   }).then((answer) => answer.status)`)
 
+/** Turns the suggested words on. */
+export const suggest = (page) =>
+  page.js(`
+    const ask = (method, body) => fetch('/api/ai/models', { method, headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body })
+    const response = await ask('PUT', JSON.stringify({ ...${JSON.stringify(chosen)}, wordsModel: 'aurora-small' }))
+    if (!response.ok) throw new Error(await response.text())`)
+
 export const chatBox = '.ai-composer [contenteditable], .ai-composer textarea'
 export const answered = (page, text) =>
   page.wait(`document.body.textContent.includes(${JSON.stringify(text)})`)
@@ -186,6 +194,17 @@ export const shots = {
       await open(page, 'Journal/Morning light', alone)
       await page.select('the first ridge turn gold')
       await sleep(500)
+      await park(page)
+    },
+  },
+  'suggested-words': {
+    size: small,
+    async take(page) {
+      await suggest(page)
+      await open(page, 'Journal/Morning light', alone)
+      await page.caretAfter('a sense of scale.')
+      await page.type('\n\nAfter the last frame, we will')
+      await page.wait(`document.querySelector('.folio-next-words')`)
       await park(page)
     },
   },

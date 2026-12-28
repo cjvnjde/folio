@@ -5,6 +5,8 @@ description: Let an AI model suggest the next words while you write a note in Fo
 
 When you stop writing for a moment, Folio can show in pale letters how the sentence could go on. This is **off** until you choose a model for it.
 
+![A sentence that goes on in pale letters after the caret](../images/suggested-words.webp)
+
 ## Turn it on
 
 1. [Set up a provider](../ai/set-up.md) if you have none.

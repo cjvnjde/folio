@@ -47,7 +47,7 @@ const blocks = [
   },
   {
     name: 'Pictures',
-    text: 'Crop a photo, or add arrows, boxes and words to it. The original stays as it is.',
+    text: 'Crop or turn a photo, and draw on it in any color. The original stays as it is.',
     alt: 'A picture of a lake with an arrow and a circle drawn on it',
     shot: 'draw-on-image',
     guide: docs('write/pictures/'),
@@ -64,42 +64,49 @@ const blocks = [
 const assistant = [
   {
     name: 'Chat',
-    text: 'Ask, or say what to change. It edits the note, and you undo it like your own edits.',
+    text: 'Ask, or have it edit the note. You can undo that.',
     alt: 'A chat beside a note. The assistant has added a packing list to it',
     shot: 'chat',
     guide: docs('ai/chat/'),
   },
   {
+    name: 'Point at it',
+    text: 'Mark words or a picture, and ask about just that.',
+    alt: 'Two passages and a picture with numbers on the page, and a question in the chat that names them',
+    shot: 'passages',
+    guide: docs('ai/chat/#point-to-something'),
+  },
+  {
     name: 'Research',
-    text: 'It searches the web and scientific papers, and shows the exact words behind each claim.',
+    text: 'Web and papers, with the exact words of each source.',
     alt: 'An answer that compares three papers in a table, with a card that shows the words of one source',
     shot: 'research',
     guide: docs('ai/research/'),
   },
   {
     name: 'PDFs and other files',
-    text: 'Open a paper, a table or a canvas over the note, and work on it together.',
+    text: 'Work on a paper, a table or a canvas together.',
     alt: 'A PDF with a highlighted sentence, and a chat about it beside it',
     shot: 'pdf-chat',
     guide: docs('ai/files/'),
   },
   {
     name: 'Projects',
-    text: 'Write down once what your work is about. Every chat in the folder knows it.',
+    text: 'Explain your work once, for every chat in a folder.',
     alt: 'The project note of a thesis, a few sentences about the work and its rules, next to the chapters',
     shot: 'project',
     guide: docs('ai/projects/'),
   },
   {
     name: 'Choices',
-    text: 'Where your taste decides, it asks first and shows what you can choose from.',
+    text: 'Where your taste decides, it lets you choose.',
     alt: 'The assistant asks which of three drawn covers to take',
     shot: 'question',
     guide: docs('ai/chat/#when-it-asks-you'),
   },
   {
     name: 'Scheduled tasks',
-    text: 'Have your open tasks collected every morning, also while the app is closed.',
+    text: 'Your open tasks, collected every morning.',
     alt: 'A chat in which the assistant has set up a task for every weekday at 8',
     shot: 'task-in-chat',
     guide: docs('ai/scheduled-tasks/'),
@@ -208,6 +215,10 @@ docker build -t folio .`
           <a href={docs('write/voice-notes/')}>Dictation</a>
         </li>
         <li>
+          <strong>Find the next words.</strong> Pause, and AI suggests how the sentence goes on. Take it with Tab.{' '}
+          <a href={docs('write/suggested-words/')}>Suggested words</a>
+        </li>
+        <li>
           <strong>Bring your own agent.</strong> Claude Code and other MCP clients can work with your notes, or with one
           folder of them. <a href={docs('agents/connect/')}>Connect an agent</a>
         </li>
@@ -247,7 +258,7 @@ docker build -t folio .`
     <section id="demo">
       <h2>See it work</h2>
       <p class="lead">
-        Writing, diagrams, a canvas, dictation, chats, a project and research with its sources, in two minutes.
+        Writing, diagrams, a canvas, pictures, dictation, chats and research with its sources, in two and a half minutes.
       </p>
       <video class="window" controls playsinline preload="none" poster={poster.src} src={demo}></video>
     </section>

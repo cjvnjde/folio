@@ -180,6 +180,10 @@ const answers = [
     'Be at the shore **forty minutes before sunrise**, and set up the tripod before anything else. The lake is calmest right after that [Light before sunrise](assets/Light%20before%20sunrise.pdf "The lake was calmest between thirty and ten minutes before sunrise").\n\nMeasure again for each frame: the light doubles every six minutes [Light before sunrise](assets/Light%20before%20sunrise.pdf "The light doubled every six minutes until the sun reached the ridge").',
   ],
   [
+    /suit the colors/i,
+    'Yes. Matte paper keeps the **dark pines** apart from the water, and the warm light around the sun stays soft.\n\nA glossy one would make the reflection stronger, but the shadows would run together.',
+  ],
+  [
     /which route/i,
     'Take the **ridge trail**. The lookout faces east, and the birch grove is a sheltered place to wait if the wind picks up.',
   ],
@@ -263,6 +267,20 @@ const voices = [{ id: 'aurora-voice' }]
 const spoken =
   'We should leave the cabin at half past five, not at six. The gate at the car park opens early on Saturday. Ask Mira whether she still has the second paddle, and bring the big thermos.'
 
+// How a sentence goes on after its last words, for the suggested words.
+const endings = {
+  'we will': 'have breakfast on the dock before the wind comes up.',
+  Bring: 'the thermos and two mugs.',
+}
+
+/** The last word before the caret and the next ones, as Folio asks for them. */
+function nextWords(text) {
+  const before = text.match(/<before>([^]*)<\/before>/)[1].trimEnd()
+  const said = Object.keys(endings).find((words) => before.endsWith(words))
+  const last = before.split(/\s/).at(-1)
+  return said ? `${last} ${endings[said]}` : last
+}
+
 /** Every text in a request, whether it is plain or inside of JSON. */
 function texts(value, found = []) {
   if (typeof value === 'string') {
@@ -310,7 +328,8 @@ export function startProvider(port, { slow = false } = {}) {
       })
     const { model, messages } = JSON.parse(body)
     const asked = texts(messages.findLast((message) => message.role === 'user').content)
-    const answer = answerTo(asked)
+    const suggesting = messages[0].content.startsWith('Someone is writing a note')
+    const answer = suggesting ? { then: nextWords(asked[0]) } : answerTo(asked)
     if (process.env.DEBUG) console.error(asked.map((text) => text.slice(0, 300)))
     response.writeHead(200, { 'Content-Type': 'text/event-stream' })
     const send = (delta, finish_reason = null) =>
@@ -319,7 +338,7 @@ export function startProvider(port, { slow = false } = {}) {
     const said = messages.slice(messages.findLastIndex((message) => message.role === 'user'))
     const made = said.filter((message) => message.tool_calls).length
     const calls = !naming && [answer.steps?.[made] ?? []].flat()
-    if (slow) await sleep(made ? 700 : 1100)
+    if (slow && !suggesting) await sleep(made ? 700 : 1100)
     if (calls.length) {
       send({
         tool_calls: calls.map(({ tool, args }, index) => ({
@@ -334,7 +353,7 @@ export function startProvider(port, { slow = false } = {}) {
       const text = (naming ? answer.title : answer.then) ?? 'Saturday'
       for (const content of slow ? text.split(/(?<= )/) : [text]) {
         send({ content })
-        if (slow) await sleep(text.length > 400 ? 12 : 40)
+        if (slow && !suggesting) await sleep(text.length > 400 ? 12 : 40)
       }
       send({}, 'stop')
     }
