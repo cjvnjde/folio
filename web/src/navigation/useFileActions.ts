@@ -15,6 +15,7 @@ import type { NavigationProps } from './types'
 
 /** What can be done with files from the tree, its menu and the buttons above it. */
 export interface FileActions {
+  open: (note: Entry) => void
   create: (kind: 'note' | 'folder', parent?: string, name?: string) => Promise<void>
   /** Creates the note at this path that makes its folder a project. */
   makeProject: (path: string) => Promise<void>
@@ -46,6 +47,7 @@ export function useFileActions({
 } & Pick<NavigationProps, 'onOpen' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
   const pendingNames = useRef(new Set<string>())
   return useStableCallbacks<FileActions>({
+    open: (note) => onOpen(note.id),
     async create(kind, parent = '', name = 'Untitled') {
       if (kind === 'folder') {
         onShowTree()
@@ -68,9 +70,7 @@ export function useFileActions({
     },
     async makeProject(path) {
       try {
-        const entry = await vault.create(path, 'note', '')
-        treeRef.current?.reveal(entry.path, false)
-        onCreated(entry)
+        onCreated(await vault.create(path, 'note', ''))
       } catch (error) {
         onError(errorMessage(error))
       }

@@ -5,7 +5,7 @@ description: Turn a folder in Folio into a project. Write once what your work is
 
 A **project** is a folder with a note named **Project**. What you write in this note, the assistant knows in every chat and comment on the notes of the folder. You explain your work only once.
 
-![A project note with a few sentences about a thesis, next to its chapters](../images/project.webp)
+![A project note with a few sentences about a thesis. In the file tree, its folder is marked](../images/project.webp)
 
 Use one for work with many notes and chats: a thesis, a trip, a language that you learn.
 
@@ -19,7 +19,16 @@ There is no form to follow. One sentence is enough, and it can be about anything
 
 You can also ask: “Make this folder a project. I want to learn Italian until summer.” Or create a note named `Project` yourself.
 
-To end a project, rename or delete this note. The others stay as they are.
+## Open the project note
+
+The note has no line of its own in the file tree, so that it doesn't stand between your other notes. You open it from its folder:
+
+- Point at the folder and click the small notebook.
+- Or right-click the folder and choose **Open project note**. On a touchscreen, press and hold it.
+
+While the note is open, its folder is marked. The search finds it like any other note.
+
+To end a project, choose **Remove project note** in the same menu. The note goes to the [trash](../organize/files-and-search.md#trash), and the others stay as they are.
 
 ## Keep it up to date
 
@@ -42,7 +51,7 @@ Studies/
 
 Write what counts for everything outside, and only what is special further inside. When two of them disagree, the closer one counts. What you ask for in a message comes first.
 
-A project note that is in no folder counts everywhere, also in [chats without a note](chat.md#chat-without-a-note). Such a chat also knows the projects of the files that you mention with `@`.
+A project note that is in no folder has its own line in the file tree. It counts everywhere, also in [chats without a note](chat.md#chat-without-a-note). Such a chat also knows the projects of the files that you mention with `@`.
 
 ## Good to know
 

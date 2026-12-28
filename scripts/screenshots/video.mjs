@@ -362,7 +362,9 @@ const scenes = {
     start: (page) => open(page, 'Thesis/2 What others found'),
     async play(page) {
       await sleep(900)
-      await page.click('[role=treeitem][aria-label="Project"]')
+      await page.hover('[role=treeitem][aria-label="Thesis"]')
+      await sleep(500)
+      await page.click('[aria-label="Project note of Thesis"]')
       await sleep(600)
       await page.move(560, 330)
       await sleep(2600)

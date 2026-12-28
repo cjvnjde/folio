@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { moveError, organize, outermost, pathError, presentation } from './tree'
+import { moveError, organize, outermost, pathError, presentation, rowPath, visibleRows } from './tree'
 
 function entry(path: string, kind: Entry['kind'] = 'folder'): Entry {
   return { id: path, path, kind, hash: '', revision: 1, size: 0 }
@@ -96,6 +96,29 @@ it('skips selected entries whose folder is selected too', () => {
     entry('C.md', 'note'),
   ]
   expect(outermost(picked).map((entry) => entry.path)).toEqual(['A', 'AB/three.md', 'C.md'])
+})
+
+it('has no row for a project note in a folder, which stands for it', () => {
+  const paths = ['Project.md', 'Thesis/🎓 Project.md', 'Thesis/Draft.md', 'Trips/Plan.md']
+  const tree = organize([entry('Thesis'), entry('Trips'), ...paths.map((path) => entry(path, 'note'))], '')
+  const rows = visibleRows(tree, new Set(tree.folders.map(({ id }) => id)))
+  expect(rows.map((row) => [row.entry.path, row.position, row.count])).toEqual([
+    ['Thesis', 1, 3],
+    ['Thesis/Draft.md', 1, 1],
+    ['Trips', 2, 3],
+    ['Trips/Plan.md', 1, 1],
+    ['Project.md', 3, 3],
+  ])
+  expect(rowPath(tree, 'Thesis/🎓 Project.md')).toBe('Thesis')
+  for (const path of ['Project.md', 'Thesis', 'Thesis/Draft.md']) expect(rowPath(tree, path)).toBe(path)
+})
+
+it('shows every note of a folder with two project notes, except the one that gives its icon', () => {
+  const [folder, ...notes] = [entry('A'), entry('A/Project.md', 'note'), entry('A/🎓 Project.md', 'note')]
+  const tree = organize([folder, ...notes], '')
+  const shown = visibleRows(tree, new Set([folder.id])).map((row) => row.entry)
+  expect(shown).toHaveLength(2)
+  expect(shown).not.toContain(tree.projects.get('A'))
 })
 
 it('moves no two files with one name to the same folder', () => {

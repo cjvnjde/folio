@@ -344,6 +344,12 @@
     pointer-events: none;
   }
 }
+/* On a touchscreen, the menu of the folder opens its project note. */
+@media (hover: none), (pointer: coarse) {
+  .fn-item .fn-project {
+    display: none;
+  }
+}
 .fn-item:has(.fn-rename:focus-within) {
   box-shadow: none;
   background: var(--bg);

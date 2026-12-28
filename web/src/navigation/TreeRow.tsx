@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
-import { ChevronRight, Plus } from 'lucide-react'
+import { ChevronRight, NotebookText, Plus } from 'lucide-react'
 import type { Entry } from '../api'
 import { IconImage, type PictureSource } from '../icons/pageIcons'
 import { indent } from '../ui/indent'
@@ -12,6 +12,7 @@ export interface RowEvents {
   press: (event: KeyboardEvent<HTMLDivElement>, id: string) => void
   click: (event: MouseEvent, entry: Entry) => void
   newNote: (folder: Entry) => void
+  openNote: (id: string) => void
   drag: (id: string, event: PointerEvent<HTMLElement>) => void
 }
 
@@ -98,6 +99,22 @@ export const TreeRow = memo(function TreeRow({
       {children || (
         <>
           <span className="fn-label">{title}</span>
+          {project && (
+            <button
+              type="button"
+              className="icon fn-add fn-project"
+              aria-label={`Project note of ${title}`}
+              title="Project note"
+              tabIndex={tabStop ? 0 : -1}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation()
+                events.openNote(project.id)
+              }}
+            >
+              <NotebookText size={16} />
+            </button>
+          )}
           {folder && (
             <button
               type="button"

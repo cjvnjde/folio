@@ -4,9 +4,11 @@ import {
   Copy,
   Download,
   FilePlus2,
+  FileX,
   FolderDot,
   FolderPlus,
   Link,
+  NotebookText,
   Pencil,
   Trash2,
 } from 'lucide-react'
@@ -34,7 +36,8 @@ export function EntryMenu({
       </>
     )
   const [entry] = entries
-  const project = entry.kind === 'folder' && !projects.has(entry.path) && projectPath(entry.path)
+  const project = projects.get(entry.path)
+  const newProject = entry.kind === 'folder' && !project && projectPath(entry.path)
   return (
     <>
       {entry.kind === 'folder' && (
@@ -46,7 +49,12 @@ export function EntryMenu({
             <FolderPlus size={16} /> New folder
           </ContextMenu.Item>
           {project && (
-            <ContextMenu.Item onClick={() => actions.makeProject(project)}>
+            <ContextMenu.Item onClick={() => actions.open(project)}>
+              <NotebookText size={16} /> Open project note
+            </ContextMenu.Item>
+          )}
+          {newProject && (
+            <ContextMenu.Item onClick={() => actions.makeProject(newProject)}>
               <FolderDot size={16} /> Make a project
             </ContextMenu.Item>
           )}
@@ -74,6 +82,12 @@ export function EntryMenu({
         </>
       )}
       <ContextMenu.Separator />
+      {/* The note has no row with a menu of its own. */}
+      {project && (
+        <ContextMenu.Item className="danger" onClick={() => actions.trash([project])}>
+          <FileX size={16} /> Remove project note
+        </ContextMenu.Item>
+      )}
       <ContextMenu.Item className="danger" onClick={() => actions.trash([entry])}>
         <Trash2 size={16} /> Move to trash
       </ContextMenu.Item>

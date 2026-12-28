@@ -17,7 +17,7 @@ import { label } from '../vault/titles'
 import { EntryMenu } from './EntryMenu'
 import { NameInput } from './NameInput'
 import { PressedRow, useRowTargets, type PressRow } from './rowDrag'
-import { invalidParent, visibleRows, type Tree } from './tree'
+import { invalidParent, rowPath, visibleRows, type Tree } from './tree'
 import { DragPreview, RootDrop, useTreeDrag } from './treeDrag'
 import { arrowTarget, findTitle } from './treeKeys'
 import { TreeRow, type RowEvents } from './TreeRow'
@@ -98,11 +98,13 @@ export const FileTree = memo(function FileTree({
   const menuEntries = context ? group(context) : []
   const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
   const activePath = tree.byId.get(active)?.path
+  // The row of the open note.
+  const activeRow = activePath && tree.paths.get(rowPath(tree, activePath))?.id
   const empty = !rows.length && !draft
   const tabStop = rows.some((row) => row.entry.id === focus)
     ? focus
-    : rows.some((row) => row.entry.id === active)
-      ? active
+    : rows.some((row) => row.entry.id === activeRow)
+      ? activeRow
       : rows[0]?.entry.id
   const typeAhead = useRef({ text: '', time: 0 })
 
@@ -117,13 +119,13 @@ export const FileTree = memo(function FileTree({
     if (!reveal || !shown) return
     const index = rows.findIndex((row) => row.entry.path === reveal.path)
     if (index === -1) {
-      // An attachment never gets a row, nor does a folder that only keeps them.
-      // The folder around it is shown in its place.
+      // An attachment never gets a row, nor does a folder that only keeps them, nor the note
+      // of a project. The folder around it is shown in its place.
       const entry = tree.paths.get(reveal.path)
-      if (entry && !tree.byId.has(entry.id)) {
-        const folder = dirname(reveal.path)
+      const folder = dirname(reveal.path)
+      if (entry && (!tree.byId.has(entry.id) || rowPath(tree, reveal.path) === folder))
         setReveal(folder ? { ...reveal, path: folder } : undefined)
-      } else expand(reveal.path)
+      else expand(folder)
       return
     }
     const item = rowElement(rows[index].entry.id)!
@@ -135,8 +137,10 @@ export const FileTree = memo(function FileTree({
     ref,
     () => ({
       reveal(path, focus = true) {
-        expand(path)
-        setReveal({ path, focus })
+        const row = rowPath(tree, path)
+        // A folder opens, but not only because its project note is looked for.
+        if (row === path) expand(path)
+        setReveal({ path: row, focus })
       },
       collapse,
       rename(entry) {
@@ -148,14 +152,16 @@ export const FileTree = memo(function FileTree({
         setDraft({ parent, id: ++draftId.current })
       },
     }),
-    [expand, collapse],
+    [tree, expand, collapse],
   )
 
   function trash(id: string, entries: Entry[]) {
-    leaveRow(id, (other) => {
-      const { path } = tree.byId.get(other)!
-      return !entries.some((gone) => gone.id === other || invalidParent(gone, path))
-    })
+    // The row of a folder stays when only its project note goes.
+    if (entries.some((gone) => gone.id === id))
+      leaveRow(id, (other) => {
+        const { path } = tree.byId.get(other)!
+        return !entries.some((gone) => gone.id === other || invalidParent(gone, path))
+      })
     return actions.trash(entries)
   }
   function activate(entry: Entry) {
@@ -229,6 +235,7 @@ export const FileTree = memo(function FileTree({
     },
     click,
     newNote: ({ path }) => void actions.create('note', path),
+    openNote: onOpen,
     drag: (id, event) => pressRow.current?.(id, event),
   })
 
@@ -309,7 +316,7 @@ export const FileTree = memo(function FileTree({
                   project={project}
                   vault={vault}
                   open={open}
-                  selected={picked.size ? picked.has(entry.id) : active === entry.id}
+                  selected={picked.size ? picked.has(entry.id) : activeRow === entry.id}
                   picked={picked.has(entry.id)}
                   tabStop={tabStop === entry.id}
                   context={context === entry.id}

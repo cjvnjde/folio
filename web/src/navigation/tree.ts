@@ -20,7 +20,7 @@ export interface Tree {
   byId: Map<string, Entry>
   folders: Entry[]
   children: Map<string, Entry[]>
-  /** The project notes by their folders. */
+  /** The project notes by their folders. They have no row of their own, see `rowPath`. */
   projects: Map<string, Entry>
   /** What was deleted last comes first. */
   trash: Entry[]
@@ -158,11 +158,24 @@ export interface Row {
   count: number
 }
 
+/** The project note that is opened from its folder. One that is in no folder has a row like any note. */
+function folded(tree: Tree, folder: string) {
+  return folder ? tree.projects.get(folder) : undefined
+}
+
+/** The path of the row that stands for an entry: for a project note, its folder. */
+export function rowPath(tree: Tree, path: string) {
+  const folder = dirname(path)
+  return folded(tree, folder)?.path === path ? folder : path
+}
+
 /** The entries whose folders are all open, from top to bottom. */
 export function visibleRows(tree: Tree, expanded: Set<string>) {
   const rows: Row[] = []
   function walk(folder: string, level: number) {
-    const entries = tree.children.get(folder)
+    const project = folded(tree, folder)
+    const all = tree.children.get(folder)
+    const entries = project ? all?.filter((entry) => entry !== project) : all
     entries?.forEach((entry, index) => {
       rows.push({ entry, level, position: index + 1, count: entries.length })
       if (entry.kind === 'folder' && expanded.has(entry.id)) walk(entry.path, level + 1)

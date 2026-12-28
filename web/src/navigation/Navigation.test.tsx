@@ -39,14 +39,17 @@ const vault = {
   online: true,
 } as unknown as Vault
 
-const navigation = (vault: Vault, props: Partial<Pick<NavigationProps, 'onOpen' | 'chats' | 'ref'>> = {}) => (
+const navigation = (
+  vault: Vault,
+  props: Partial<Pick<NavigationProps, 'active' | 'onOpen' | 'chats' | 'ref'>> = {},
+) => (
   <Navigation
     ref={props.ref}
     session={session}
     vault={vault}
     recent={[]}
     latest={[]}
-    active="A.md"
+    active={props.active ?? 'A.md'}
     onOpen={(id) => props.onOpen?.(id)}
     onCreated={() => {}}
     onDropNote={() => {}}
@@ -138,26 +141,57 @@ it('moves a note that is dragged onto a folder', async () => {
   await new Promise((resolve) => setTimeout(resolve, 60))
 })
 
+// The entries of the menu of a row.
+async function menuOf(row: HTMLElement) {
+  await act(async () => {
+    row.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  expect(items[0].textContent.trim()).toBe('New note')
+  return (name: string) => items.find((item) => item.textContent.trim() === name)
+}
+
 it('makes a project of a folder that is none yet', async () => {
   const folder = (path: string): Entry => ({ ...note(path), kind: 'folder' })
   const entries = [folder('Thesis'), folder('Trips'), folder('Templates'), note('Trips/🧳 Project.md')]
   const { host } = render(navigation({ ...vault, entries }))
   const row = (id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
   expect(row('Trips').querySelector('.fn-glyph')!.textContent).toBe('🧳')
-  const make = async (id: string) => {
-    await act(async () => {
-      row(id).dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
-    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-    expect(items[0].textContent.trim()).toBe('New note')
-    return items.find((item) => item.textContent.trim() === 'Make a project')
-  }
+  const make = async (id: string) => (await menuOf(row(id)))('Make a project')
   expect(await make('Trips')).toBeUndefined()
   expect(await make('Templates')).toBeUndefined()
   const item = await make('Thesis')
   await act(async () => item!.click())
   expect(calls.create).toHaveBeenLastCalledWith('Thesis/Project.md', 'note', '')
+})
+
+it('opens and removes a project note from its folder, which is marked while the note is open', async () => {
+  const project = note('Trips/🧳 Project.md')
+  const folder: Entry = { ...note('Trips'), kind: 'folder' }
+  const entries = [folder, project, note('Trips/Plan.md'), note('A.md')]
+  const onOpen = vi.fn()
+  const trash = vi.fn(async () => {})
+  const ref = createRef<NavigationHandle>()
+  const shown = (active: string) => navigation({ ...vault, entries, trash }, { active, onOpen, ref })
+  const { host, rerender, unmount } = render(shown('A.md'))
+  const row = (id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)
+  act(() => button(host, 'Project note of Trips').click())
+  expect(onOpen.mock.calls).toEqual([[project.id]])
+  // The folder does not open for it, also when the note is looked for.
+  rerender(shown(project.id))
+  act(() => ref.current!.reveal(project.path))
+  expect(document.activeElement).toBe(row('Trips'))
+  expect(row('Trips')!.getAttribute('aria-selected')).toBe('true')
+  expect(row('Trips/Plan.md')).toBeNull()
+  act(() => row('Trips')!.click())
+  expect(row('Trips/Plan.md')).not.toBeNull()
+  expect(row(project.id)).toBeNull()
+  await act(async () => (await menuOf(row('Trips')!))('Open project note')!.click())
+  expect(onOpen).toHaveBeenCalledTimes(2)
+  await act(async () => (await menuOf(row('Trips')!))('Remove project note')!.click())
+  expect(trash.mock.calls).toEqual([[project.id]])
+  unmount()
 })
 
 it('uses the latest callbacks and files from a tree that was not drawn again', async () => {

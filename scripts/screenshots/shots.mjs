@@ -52,12 +52,20 @@ export async function open(page, path, { chat = false, tree = true, source = fal
     }
   }
   const opened = `document.querySelector('.cm-content') && document.querySelector('.file-title')?.textContent.endsWith('${name}')`
-  await page.js(`document.querySelector('${item(name)}').scrollIntoView({ block: 'nearest' })`)
+  // A project note has no row, but a button that shows while the mouse is over its folder.
+  const row = item(name === 'Project' ? folder : name)
+  const click = async () => {
+    if (name !== 'Project') return page.click(row)
+    await page.hover(row)
+    await sleep(200)
+    await page.click(`${row} .fn-project`)
+  }
+  await page.js(`document.querySelector('${row}').scrollIntoView({ block: 'nearest' })`)
   await sleep(200)
-  await page.click(item(name))
+  await click()
   // The tree may still have been moving under the mouse.
   await page.wait(opened, 2500).catch(async () => {
-    await page.click(item(name))
+    await click()
     await page.wait(opened)
   })
   await sleep(1200)
