@@ -200,13 +200,15 @@ export const outdentItems: StateCommand = ({ state, dispatch }) => {
   return true
 }
 
-// Tab in Live Preview only indents code. In front of other text, the spaces would make it code.
-export const keepText: StateCommand = ({ state }) => {
-  if (!state.facet(formatting)) return false
+/** Whether the selection is in a block with a syntax of its own, such as code. */
+export function inOwnBlock(state: EditorState) {
   const { from, to } = state.selection.main
   const tree = treeTo(state, to)
-  return ([-1, 1] as const).every((side) => {
+  return ([-1, 1] as const).some((side) => {
     const block = enclosing(tree.resolveInner(from, side), isOwnBlock)
-    return !block || to > block.to
+    return !!block && to <= block.to
   })
 }
+
+// Tab in Live Preview only indents code. In front of other text, the spaces would make it code.
+export const keepText: StateCommand = ({ state }) => !!state.facet(formatting) && !inOwnBlock(state)

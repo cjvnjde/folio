@@ -240,6 +240,7 @@ func TestTitleOfAChatLeavesOutLabels(t *testing.T) {
 		"@quote:1 @image:2 Compare these":        "Compare these",
 		"Is @quote:1 the same as @selection:12?": "Is @quote 1 the same as @selection 12?",
 		"@image:3":                               "@image 3",
+		`What does \_\_init\_\_ do?`:             "What does __init__ do?",
 	} {
 		if got := heading(prompt); got != want {
 			t.Errorf("heading(%q) = %q, want %q", prompt, got, want)

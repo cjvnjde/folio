@@ -2,10 +2,13 @@ import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } fro
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { Compartment, EditorState, type SelectionRange, type Transaction } from '@codemirror/state'
-import { EditorView, keymap, placeholder } from '@codemirror/view'
-import { blankClicks, blankKeys, filling } from '../editor/insert/blanks'
+import { EditorView, placeholder } from '@codemirror/view'
+import { blankClicks, filling } from '../editor/insert/blanks'
+import { messageText, type MessageProps } from '../editor/message'
 import { baseKeys, lineCommands } from '../editor/parts/commandKeys'
-import { formatKeys } from '../editor/typing/format'
+import { redraw } from '../editor/text/reveal'
+import { followContext } from '../editor/typing/composition'
+import { withFormatting } from '../editor/typing/conversion'
 import { blankAt } from '../markdown/blank'
 import { markdownSupport } from '../markdown/grammar'
 import { spellchecked, useTouch } from '../ui/typing'
@@ -13,7 +16,6 @@ import { codeAt } from './codeAt'
 import {
   hasReferences,
   references,
-  richText,
   setReferences,
   type FileMention,
   type PartMention,
@@ -32,6 +34,7 @@ const common = [
     spellcheck: String(spellchecked()),
   })),
 ]
+// What belongs to the field that is on the page, and not to the text in it.
 const bindings = new Compartment()
 const writable = new Compartment()
 const hints = new Compartment()
@@ -50,6 +53,8 @@ interface Props {
   input: RefObject<HTMLElement | null>
   view: RefObject<EditorView | null>
   text: string
+  /** The page and the app around the field. */
+  around: MessageProps
   mentions: FileMention[]
   labels: PartMention[]
   servers: ServerMention[]
@@ -77,6 +82,7 @@ export function PromptEditor({
   input,
   view,
   text,
+  around,
   mentions,
   labels,
   servers,
@@ -99,6 +105,7 @@ export function PromptEditor({
   const shown = useRef(text)
   const [selection, select] = useState<SelectionRange | null>(null)
   const touch = useTouch()
+  const page = useRef(around)
 
   const slash = useEffectEvent((editor: EditorView, from: number, insert: string) => {
     const { state } = editor
@@ -118,20 +125,18 @@ export function PromptEditor({
         selection: { anchor: text.length },
         extensions: [
           markdownSupport,
-          richText,
           references,
           filling,
           blankClicks,
-          keymap.of([blankKeys(() => true)]),
-          formatKeys,
           ...common,
           hints.of([]),
           bindings.of([]),
           writable.of([]),
         ],
       })
-    const typed = EditorView.inputHandler.of((editor, from, _, insert) => slash(editor, from, insert))
-    return state.update({ effects: bindings.reconfigure(typed) }).state
+    const commands = EditorView.inputHandler.of((editor, from, _, insert) => slash(editor, from, insert))
+    const formatted = messageText(() => page.current)
+    return state.update({ effects: bindings.reconfigure([commands, formatted]) }).state
   })
   const updated = useEffectEvent((state: EditorState, transactions: readonly Transaction[]) => {
     const changed = transactions.some((tr) => tr.docChanged)
@@ -147,11 +152,13 @@ export function PromptEditor({
     const editor = new EditorView({
       parent: host.current!,
       state: createDraft(),
-      dispatchTransactions(transactions, editor) {
+      dispatchTransactions(typed, editor) {
+        const transactions = withFormatting(typed)
         editor.update(transactions)
         updated(editor.state, transactions)
       },
     })
+    followContext(editor)
     view.current = editor
     input.current = editor.contentDOM
     return () => {
@@ -199,6 +206,10 @@ export function PromptEditor({
     if (mentions.length || labels.length || servers.length || hasReferences(editor.state))
       editor.dispatch({ effects: setReferences(mentions, labels, servers) })
   }, [view, mentions, labels, servers, hint])
+  useLayoutEffect(() => {
+    page.current = around
+    view.current!.dispatch({ effects: redraw.of(null) })
+  }, [view, around])
   const cleared = !text
   useLayoutEffect(() => {
     if (!hint) view.current!.dispatch({ effects: hints.reconfigure(placeholder(empty)) })
@@ -206,7 +217,7 @@ export function PromptEditor({
 
   return (
     <div className="ai-prompt-field">
-      <div className="ai-input" ref={host} />
+      <div className="ai-input folio-text is-live" ref={host} />
       {/* On touch it would cover the selection handles. */}
       {focused && !touch && !locked && !hint && selection && (
         <PromptToolbar view={view.current!} selection={selection} onMenu={onMenu} />

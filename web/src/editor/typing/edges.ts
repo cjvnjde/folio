@@ -12,7 +12,7 @@ import type { SyntaxNode, Tree } from '@lezer/common'
 import { leaveGap } from '../folding/folds'
 import { goAfter, isAfter } from './afterBlock'
 import { enclosing, isTextBlock } from '../../markdown/nodes'
-import { formatting } from '../text/presentation'
+import { formatting, inMessage } from '../text/presentation'
 import { treeAfter } from '../text/syntax'
 import { singleChange, type Filtered } from '../text/transactions'
 
@@ -138,9 +138,11 @@ const nodeAt = (state: EditorState, line: Line, side: 1 | -1) =>
 // more HTML, or as a lazy line of a list item or quote.
 export function absorbs(state: EditorState, line: Line): 'table' | 'html' | 'lazy' | null {
   let text = false
+  // A message shows a table and HTML as their Markdown, where the next line is meant to be a part.
+  const drawn = !state.facet(inMessage)
   for (let node: SyntaxNode | null = nodeAt(state, line, -1); node; node = node.parent) {
-    if (node.name === 'Table') return 'table'
-    if (node.name === 'HTMLBlock')
+    if (drawn && node.name === 'Table') return 'table'
+    if (drawn && node.name === 'HTMLBlock')
       return /^\s*<(script|pre|style|textarea)\b[^]*<\/\1>/i.test(state.sliceDoc(node.from, node.to))
         ? null
         : 'html'

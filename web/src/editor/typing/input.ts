@@ -4,7 +4,7 @@ import { countColumn, EditorState, Transaction, type TransactionSpec } from '@co
 import type { SyntaxNode } from '@lezer/common'
 import { isAfter } from './afterBlock'
 import { hiddenAt } from './edges'
-import { formatting, showsMarkup } from '../text/presentation'
+import { formatting, inMessage, showsMarkup } from '../text/presentation'
 import { calloutTitleAt } from '../marks/callouts'
 import { galleryAt, leaves } from '../media/gallery'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
@@ -54,6 +54,7 @@ export function placeMedia(state: EditorState, from: number, to: number, text: s
 // The pictures that have the line of a position for themselves. Where their Markdown shows,
 // it is text like any other.
 function picturesAt(state: EditorState, pos: number) {
+  if (state.facet(inMessage)) return null
   const pictures = picturesAlone(syntaxTree(state), state.doc, pos)
   const open = state.facet(formatting)?.revealed
   return !pictures || (open && open.from <= pictures.to && open.to >= pictures.from) ? null : pictures

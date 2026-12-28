@@ -1,5 +1,5 @@
 import { act, type ReactNode } from 'react'
-import { vi } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import { render as show } from './testing'
 
 // For tests of larger components, such as a chat or the settings. They run in jsdom, which
@@ -25,13 +25,16 @@ const settle = () => act(async () => {})
 /** Shows a component on the page until the test ends. */
 export async function render(element: ReactNode) {
   const { host, rerender } = show(element, 'document-area')
+  const update = async (next: ReactNode) => {
+    rerender(next)
+    await settle()
+  }
   await settle()
+  // An editor removes what React draws inside of it a moment later.
+  onTestFinished(() => update(null))
   return {
     host,
-    update: async (next: ReactNode) => {
-      rerender(next)
-      await settle()
-    },
+    update,
     button: (name: string) =>
       [...host.querySelectorAll('button')].find((b) => (b.ariaLabel ?? b.textContent?.trim()) === name)!,
   }

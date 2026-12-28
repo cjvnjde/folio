@@ -20,7 +20,7 @@ In Live Preview, [Markdown](#markdown-that-folio-knows) becomes formatting as so
 
 - **In a sentence**, with the last mark: `` `code` `` or `**bold**`. A first mark that you add later counts too.
 - **At the start of a line**, with the space: `# `, `- `, `1. `, `[] ` for a task or `> `.
-- **For a block of code**, with the third backtick: ```` ``` ````. Write a language, such as `python`, and press <kbd>Enter</kbd> to choose it.
+- **For a block of code**, with the third backtick: ```` ``` ````. Write a language, such as `python`, and press <kbd>Enter</kbd> to choose it. The end of the block is there already. If you type it as well, you go on below the block.
 - **For a line across the note**, with the third dash: `---`.
 - **For arrows and signs**, with a space before and after: `->` `<-` `=>` `<=` `>=` `!=` `~=` `+-` become → ← ⇒ ≤ ≥ ≠ ≈ ±.
 

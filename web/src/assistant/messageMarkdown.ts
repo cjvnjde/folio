@@ -64,6 +64,7 @@ const questionMarkdown = new Marked({
   renderer: {
     html: ({ raw }) => (raw === '<u>' || raw === '</u>' ? raw : literal(raw)),
     image: ({ raw }) => literal(raw),
+    checkbox: ({ checked }) => `<input type="checkbox" disabled${checked ? ' checked' : ''}>`,
   },
 })
 
@@ -97,8 +98,16 @@ export function renderQuestion(
   { markdown, files }: { markdown: string; files: Entry[] },
   { path, entries, passages }: { path: string; entries: Entry[]; passages?: Passage[] },
 ) {
-  const content = sanitize(questionMarkdown.parse(markdown, { async: false }), ['a', 'u'], ['href'])
+  const content = sanitize(
+    questionMarkdown.parse(markdown, { async: false }),
+    ['a', 'u', 'input'],
+    ['href', 'type', 'disabled', 'checked'],
+  )
   if (!content) return null
+  for (const box of content.querySelectorAll('input')) {
+    box.className = 'folio-task'
+    box.setAttribute('aria-label', box.checked ? 'Completed task' : 'Incomplete task')
+  }
   for (const link of content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = link.getAttribute('href')!
     const passage = passages?.find((p) => href === partLink(p))

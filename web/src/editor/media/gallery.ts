@@ -6,6 +6,7 @@ import { linkAddress } from '../../markdown/references'
 import { linkedFile, picturePath } from '../../vault/fileTypes'
 import { linkTarget } from '../../vault/links'
 import { isMarkers } from '../text/lists'
+import { inMessage } from '../text/presentation'
 import { reel } from './reel'
 import type { Span } from '../text/textChanges'
 
@@ -79,7 +80,8 @@ export function picturesOn(tree: Tree, doc: Doc, pos: number): Picture[] | null 
 // edge to its far one. Null when the selection isn't at a gallery.
 export function stepPicture(state: EditorState, forward: boolean): EditorSelection | null {
   const { from, to, empty } = state.selection.main
-  const pictures = state.selection.ranges.length === 1 && galleryAt(syntaxTree(state), state.doc, from)
+  if (state.selection.ranges.length > 1 || state.facet(inMessage)) return null
+  const pictures = galleryAt(syntaxTree(state), state.doc, from)
   if (!pictures) return null
   const first = pictures[0].from,
     last = pictures.at(-1)!.to

@@ -1,3 +1,5 @@
+import { withoutEscapes } from '../lib/text'
+
 // A link can have the exact words of its page or note in the title. It is a source then.
 
 /** A quote without the marks that the text of a page or note has for bold words. */
@@ -8,8 +10,7 @@ export const plainQuote = (text: string) =>
     .trim()
 
 /** The words between the quotation marks of a title in Markdown. */
-export const titleWords = (title: string) =>
-  plainQuote(title.slice(1, -1).replace(/\\([!-/:-@[-`{-~])/g, '$1'))
+export const titleWords = (title: string) => plainQuote(withoutEscapes(title.slice(1, -1)))
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
 

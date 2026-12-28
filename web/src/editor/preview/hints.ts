@@ -10,7 +10,7 @@ import {
 } from '@codemirror/view'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
 import { calloutAt } from '../marks/callouts'
-import { formatting } from '../text/presentation'
+import { formatting, inMessage } from '../text/presentation'
 
 // Muted text on the caret's empty block, such as "Heading 1" on an empty
 // heading, so a block whose markup is concealed still shows what it is. An
@@ -52,7 +52,7 @@ export function lineHint(state: EditorState): { at: number; text: string } | nul
   else if (/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[[ xX]?\][ \t]*$/.test(text)) hint = 'To-do'
   else if (/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+$/.test(text)) hint = 'List'
   else if (/^[ \t]*>[ \t]*$/.test(text) && text.includes(' ')) hint = calloutAt(state, line.to) ? '' : 'Quote'
-  else if (/^[ \t]*$/.test(text)) hint = 'Write, or type / for commands'
+  else if (/^[ \t]*$/.test(text) && !state.facet(inMessage)) hint = 'Write, or type / for commands'
   return hint ? { at: line.to, text: hint } : null
 }
 

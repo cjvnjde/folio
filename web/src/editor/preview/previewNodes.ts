@@ -86,7 +86,7 @@ const fencedCode: Draw = (page, node) => {
   const { from, to } = node
   const { main } = state.selection
   const { head, close, tail, language, drawn, table } = readFence(doc, node)
-  if (tail && drawn) {
+  if (tail && drawn && !page.message) {
     const source = doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1))
     const input = drawn === 'interactive' ? tableInput(page.tree, from, table) : undefined
     if (!page.render(head.from, to, drawn, source, input)) return false
@@ -204,11 +204,14 @@ const wiki: Draw = (page, node) => {
   return false
 }
 
+const readQuote = (page: PreviewRanges, quote: SyntaxNode) =>
+  page.message ? null : readCallout(page.doc, quote)
+
 // The type of a callout, which Markdown reads as a link: "[!NOTE]" at the start
 // of a quote.
 function calloutOf(page: PreviewRanges, node: SyntaxNode) {
   const quote = node.parent?.parent
-  const callout = quote?.name === 'Blockquote' ? readCallout(page.doc, quote) : null
+  const callout = quote?.name === 'Blockquote' ? readQuote(page, quote) : null
   return callout?.mark.from === node.from ? callout : null
 }
 
@@ -250,7 +253,7 @@ const link: Draw = (page, node) => {
     page.embed(from, to, source, readEmbedded(page.tree, page.doc, node))
     return false
   }
-  if (url && isDictated(label, path) && !page.active(from, to)) {
+  if (url && !page.message && isDictated(label, path) && !page.active(from, to)) {
     drawMark(page, node, path)
     return false
   }
@@ -287,7 +290,8 @@ const blank: Draw = (page, node) => {
   const { main } = page.state.selection
   const selected = main.from === from && main.to === to
   // The words of a blank in a template or a saved prompt are ordinary text.
-  if (!keepsBlanks(page.host.props.doc.path) && page.live && (selected || !page.active(from, to)))
+  const kept = !page.message && keepsBlanks(page.host.props.doc.path)
+  if (!kept && page.live && (selected || !page.active(from, to)))
     page.replace(from, to, new BlankWidget(blankAt(page.text(node), 0)![1], selected))
   else page.mark(from, to, 'folio-field')
   return false
@@ -347,7 +351,7 @@ const comment: Draw = (page, node) => {
 
 const quote: Draw = (page, node) => {
   const { from, to } = node
-  const callout = readCallout(page.doc, node)
+  const callout = readQuote(page, node)
   if (callout) {
     page.lines(from, to, `folio-callout callout callout-${calloutStyle(callout.name).kind}`)
     page.lines(from, from, 'folio-callout-head')
@@ -412,8 +416,13 @@ const inSource: Record<string, Draw> = {
   Tag: tag,
   Blank: blank,
 }
-const inPreview: Record<string, Draw> = {
-  ...inSource,
+// Text and its formatting, which is all that a message shows.
+const inMessages: Record<string, Draw> = {
+  Image: () => false,
+  Link: link,
+  URL: address,
+  Autolink: address,
+  Blank: blank,
   ATXHeading1: heading,
   ATXHeading2: heading,
   ATXHeading3: heading,
@@ -422,9 +431,26 @@ const inPreview: Record<string, Draw> = {
   ATXHeading6: heading,
   SetextHeading1: heading,
   SetextHeading2: heading,
-  Frontmatter: frontmatter,
   CodeBlock: codeLines,
   FencedCode: fencedCode,
+  StrongEmphasis: span,
+  Emphasis: span,
+  Strikethrough: span,
+  Underline: span,
+  InlineCode: span,
+  Highlight: span,
+  Escape: escape,
+  HorizontalRule: rule,
+  Blockquote: quote,
+  QuoteMark: quoteMark,
+  ListMark: listMark,
+  TaskShorthand: taskMarker,
+  TaskMarker: taskMarker,
+}
+const inPreview: Record<string, Draw> = {
+  ...inMessages,
+  ...inSource,
+  Frontmatter: frontmatter,
   FrameCode: frameCode,
   Table: block('table'),
   FrameBlock: block('srcdoc'),
@@ -434,26 +460,13 @@ const inPreview: Record<string, Draw> = {
   DisplayMath: math,
   LinkReference: linkReference,
   Footnote: footnote,
-  StrongEmphasis: span,
-  Emphasis: span,
-  Strikethrough: span,
-  Underline: span,
-  InlineCode: span,
-  Highlight: span,
-  Escape: escape,
-  HorizontalRule: rule,
   NoteComment: comment,
   Comment: comment,
   CommentBlock: comment,
-  Blockquote: quote,
-  QuoteMark: quoteMark,
-  ListMark: listMark,
-  TaskShorthand: taskMarker,
-  TaskMarker: taskMarker,
 }
 
 export function drawNode(page: PreviewRanges, node: SyntaxNode) {
-  if (page.live) return inPreview[node.name]?.(page, node)
+  if (page.live) return (page.message ? inMessages : inPreview)[node.name]?.(page, node)
   const draw = inSource[node.name]
   return draw ? draw(page, node) : isOwnBlock(node.name) ? false : undefined
 }

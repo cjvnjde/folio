@@ -79,7 +79,18 @@ export function withFormatting(transactions: readonly Transaction[]): readonly T
   const known = wrote && state.field(typed, false)
   const conversion = known && finished(state, known)
   if (!conversion) return transactions
-  const { changes, anchor } = conversion
+  const { changes, anchor, same } = conversion
+  if (same && last.docChanged) {
+    // One step to undo, with the key that finished it.
+    const typed = last.startState.update({
+      changes: last.changes.compose(state.changes(changes)),
+      selection: { anchor },
+      userEvent: 'input.type',
+      scrollIntoView: true,
+      filter: false,
+    })
+    return [...transactions.slice(0, -1), typed]
+  }
   const next = state.update({
     changes,
     selection: { anchor },

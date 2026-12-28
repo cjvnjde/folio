@@ -147,7 +147,16 @@ A long chat makes answers slower and costs more, above all with a model that rea
 
 **Open chat in right panel** and **Open chat over the note** switch between the two places. Folio remembers your choice. **Expand chat** makes the chat over the note larger, and **Shrink chat** makes it small again. **Minimize chat** makes it a small bubble. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
 
+## Write a message
+
 <kbd>Enter</kbd> sends, and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line.
+
+The message field formats what you type [as a note does](../write/formatting.md#write-markdown-yourself): `- ` starts a list, `` `code` `` becomes code and ```` ``` ```` starts a block of code. Undo with <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>, or press <kbd>Backspace</kbd> right after that, and the characters come back and stay as they are.
+
+- **In a list**, <kbd>Shift</kbd> <kbd>Enter</kbd> starts the next item, and ends the list on an empty one. <kbd>Tab</kbd> moves an item under the one above.
+- **In a block of code**, <kbd>Enter</kbd> starts a new line too. Press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd> to send from there.
+
+Tables, equations, pictures and HTML stay Markdown in the field.
 
 ## Undo
 

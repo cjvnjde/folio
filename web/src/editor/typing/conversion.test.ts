@@ -55,6 +55,16 @@ describe('symbols that are typed in Live Preview', () => {
     expect(typed('# ', '‸Title')).toBe('# ‸Title')
   })
 
+  it('go on below code whose second fence is typed as well', () => {
+    expect(typed('```b', '```js\na\n‸\n```\n\n')).toBe('```js\na\n```\n\nb‸')
+    expect(typed('```b', '```\na\n‸\n```')).toBe('```\na\n```\n\nb‸')
+    expect(typed('```b ', '```\na\n‸\n```\nText')).toBe('```\na\n```\nb ‸Text')
+    expect(typed('```b', '> ```\n> a\n> ‸\n> ```')).toBe('> ```\n> a\n> ```\n\nb‸')
+    const state = write(editorState('```\na\n‸\n```\n\n'), '```')
+    expect(run(state, keepSymbols).done).toBe(false)
+    expect(show(run(state, undo).state)).toBe('```\na\n‸\n```\n\n')
+  })
+
   it('keep a new block apart from the text around it', () => {
     expect(typed('- a', 'Text\n‸')).toBe('Text\n\n- a‸')
     expect(typed('* a', 'Text\n‸')).toBe('Text\n\n- a‸')

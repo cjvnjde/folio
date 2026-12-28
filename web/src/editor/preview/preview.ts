@@ -19,6 +19,7 @@ import {
   composing,
   drawnHeader,
   formatting,
+  inMessage,
   openEquation,
   openView,
   takenBlocks,
@@ -324,6 +325,17 @@ function clicks(props: () => EditorProps, open: EditorProps['onLink']) {
   })
 }
 
+// Keeps the drawing up to date with what is on the screen and with the focus.
+const followView = (field: DrawingField) => [
+  followViewport(field),
+  EditorView.focusChangeEffect.of((state, focused) => {
+    // Switching windows leaves the editor as the active element. Don't
+    // collapse/recreate active previews on the way out and back in.
+    if (!focused && !document.hasFocus()) return null
+    return state.field(field).focused === focused ? null : focus.of(focused)
+  }),
+]
+
 export function preview(props: () => EditorProps, previous?: EditorView['viewport']) {
   const open: EditorProps['onLink'] = (...link) => props().onLink(...link)
   const { id, text } = props().doc
@@ -345,19 +357,30 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     followMedia,
     codeTools(props),
     ViewPlugin.define(() => ({ destroy: sizes.watch() })),
-    followViewport(field),
-    EditorView.focusChangeEffect.of((state, focused) => {
-      // Switching windows leaves the editor as the active element. Don't
-      // collapse/recreate active previews on the way out and back in.
-      if (!focused && !document.hasFocus()) return null
-      return state.field(field).focused === focused ? null : focus.of(focused)
-    }),
+    followView(field),
     marginClicks,
     symbolClicks,
     keymap.of([
       ...blockMotion((state) => state.field(field)),
       { key: 'Mod-Enter', run: openAtCaret(field, props, open) },
     ]),
+    clicks(props, open),
+  ]
+}
+
+/** The same for a message to the assistant, which shows only text and its formatting. */
+export function messagePreview(props: () => EditorProps) {
+  const open: EditorProps['onLink'] = (...link) => props().onLink(...link)
+  const others = new OtherNotes()
+  const field = drawing(props, open, new PreviewSizes('', ''), others)
+  return [
+    inMessage.of(true),
+    workspace.of({ props, others }),
+    field,
+    selectionTint,
+    followView(field),
+    symbolClicks,
+    keymap.of(blockMotion((state) => state.field(field))),
     clicks(props, open),
   ]
 }

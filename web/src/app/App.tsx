@@ -467,6 +467,7 @@ export default function App({
                 recent={recent}
                 session={session}
                 dark={dark}
+                revealMarkup={prefs.revealMarkup}
                 preferences={prefs.ai}
                 vault={vault}
                 recentNotes={latest}

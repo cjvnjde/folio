@@ -98,7 +98,7 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
   }, [props, view])
   useImperativeHandle(props.ref, () => editorHandle(mounted.current, current, insert), [current, insert])
   const classes = [
-    'folio-editor',
+    'folio-editor folio-text',
     source ? 'is-source' : 'is-live',
     !props.comments && 'no-comments',
     props.invisibles && 'show-invisibles',

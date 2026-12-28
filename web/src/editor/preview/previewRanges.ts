@@ -9,7 +9,7 @@ import { galleryAt, isPicture, type Embedded, type Picture } from '../media/gall
 import { COLUMN, lineMarkers, listColumn, quoteMarks } from '../text/lists'
 import { isLocalTarget, openHint } from '../marks/noteHover'
 import { OpenEquation } from '../equations/equationWidget'
-import type { InlineSpan, Link, OpenView, Taken } from '../text/presentation'
+import { inMessage, type InlineSpan, type Link, type OpenView, type Taken } from '../text/presentation'
 import type { PreviewSizes } from '../parts/resize'
 import type { EditorProps } from '../types'
 import { OpenLink, SourceIcon, SourceName } from './inlineWidgets'
@@ -66,6 +66,7 @@ export class PreviewRanges {
   readonly doc: EditorState['doc']
   readonly live: boolean
   readonly formatted: boolean
+  readonly message: boolean
   // Lines that a widget stands for.
   readonly blocks = new Set<number>()
   // How far the frames of collapsible blocks move each line in.
@@ -94,6 +95,7 @@ export class PreviewRanges {
     this.doc = state.doc
     this.live = !props.source
     this.formatted = this.live && !props.revealMarkup
+    this.message = state.facet(inMessage)
     this.revealed = region.revealed
     this.view = region.view
     this.insets = this.live && folded ? this.frameInsets() : new Map()

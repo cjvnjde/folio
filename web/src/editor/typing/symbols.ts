@@ -2,7 +2,7 @@ import type { EditorState, Line, TransactionSpec } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
 import { enclosing, isOwnBlock, isRaw } from '../../markdown/nodes'
 import { roomFor } from '../text/newBlock'
-import { formatting } from '../text/presentation'
+import { formatting, inMessage } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 
 // Which typed symbols are finished, and what they become: a pair with its last mark, such as
@@ -24,6 +24,8 @@ export interface Conversion {
   anchor: number
   /** Whether the caret goes into a new block of code. */
   code?: boolean
+  /** Whether it looks as it was typed, so that there is nothing for Backspace to bring back. */
+  same?: boolean
 }
 
 // A character as the reader sees it, and what the note has for it.
@@ -153,7 +155,7 @@ function convertPair(state: EditorState, tree: Tree, line: Line, slashes: Backsl
     const node = enclosing(treeTo(next, to).resolveInner(from, 1), (name) => name === pairs[mark])
     if (node?.from !== from || node.to !== to) continue
     const inFront = words.from === caret && mark !== '$'
-    return { changes, anchor: inFront ? from + length : to }
+    return { changes, anchor: inFront ? from + length : to, same: mark === '$' && state.facet(inMessage) }
   }
   return null
 }
@@ -221,6 +223,21 @@ function convertLine(state: EditorState, tree: Tree, line: Line, { loose }: Back
   }
 }
 
+// The end of a block of code from someone who types both of its fences. The second one is there
+// already, so the caret goes on below it.
+function closeCode({ doc }: EditorState, line: Line): Conversion | null {
+  if (!/^[ \t>]*```$/.test(line.text) || line.number === doc.lines) return null
+  const fence = doc.line(line.number + 1)
+  if (fence.text !== line.text) return null
+  const removal = { from: line.from, to: fence.from }
+  const moved = fence.to - (removal.to - removal.from)
+  if (fence.number === doc.lines)
+    return { changes: [removal, { from: fence.to, insert: '\n\n' }], anchor: moved + 2, same: true }
+  // The line to write on, below an empty one.
+  const [below] = /^\n(?:[ \t]*\n(?=[ \t]*(?:\n|$)))?/.exec(doc.sliceString(fence.to, fence.to + 200, '\n'))!
+  return { changes: removal, anchor: moved + below.length, same: true }
+}
+
 /** What becomes of the symbols that the caret has just finished, if anything. */
 export function finished(state: EditorState, slashes: Backslashes): Conversion | null {
   const { ranges, main } = state.selection
@@ -230,7 +247,10 @@ export function finished(state: EditorState, slashes: Backslashes): Conversion |
   const last = state.sliceDoc(Math.max(line.from, head - 1), head)
   if (!/[`*~=$\-\s]/.test(last)) return null
   const tree = treeTo(state, line.to)
-  const inside = enclosing(tree.resolveInner(head, -1), (name) => isRaw(name) || isOwnBlock(name))
+  // A table has cells of its own, but in a message it is only text.
+  const own = (name: string) => isOwnBlock(name) && !(name === 'Table' && state.facet(inMessage))
+  const inside = enclosing(tree.resolveInner(head, -1), (name) => isRaw(name) || own(name))
+  if (inside?.name === 'FencedCode' && inside.to === head && head === line.to) return closeCode(state, line)
   if (inside && inside.from < head && head <= inside.to) return null
   return (
     convertLine(state, tree, line, slashes) ??

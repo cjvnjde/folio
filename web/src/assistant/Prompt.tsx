@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { insertNewline, insertNewlineAndIndent, isolateHistory } from '@codemirror/commands'
+import { insertNewlineAndIndent, isolateHistory } from '@codemirror/commands'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
@@ -19,6 +19,7 @@ import type { Entry, Passage } from '../api'
 import { confirmBlank, templateEdit } from '../editor/insert/blanks'
 import { fullKind } from '../editor/full/openFile'
 import { useOpenFile } from '../editor/parts/fullView'
+import { continueBlock } from '../editor/typing/writingKeys'
 import { errorMessage } from '../lib/errors'
 import { isThere, partKey, type Quoted, type SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
@@ -98,7 +99,7 @@ export function Prompt({
   close,
 }: Props) {
   const { id } = doc
-  const { vault, recentNotes, session, editor, chatHost, onError } = options
+  const { vault, recentNotes, session, editor, chatHost, revealMarkup, onError } = options
   const { ai } = session
   const { prompt } = page.drafts
   const pending = chatPending(page)
@@ -114,6 +115,12 @@ export function Prompt({
   const open = useOpenFile()
   const covering = open && vault.entries.find((entry) => entry.id === open.id)
   const subject = (covering && fullKind(covering)) ?? 'note'
+
+  const onLink = useStableCallback(options.onLink)
+  const around = useMemo(
+    () => ({ doc: { id, path: doc.path }, entries: vault.entries, revealMarkup, onLink }),
+    [id, doc.path, vault.entries, revealMarkup, onLink],
+  )
 
   // The files of the vault matter only where the prompt can name one.
   const listed = picker.picker?.kind
@@ -420,11 +427,12 @@ export function Prompt({
     const field = view.current!
     const { state } = field
     const { head } = state.selection.main
-    // In a code block Enter goes on with the code, unless a modifier asks to send.
-    if (!metaKey && !ctrlKey && codeAt(ensureSyntaxTree(state, head) ?? syntaxTree(state), head) === 'fence')
-      insertNewlineAndIndent(field)
-    else if (shiftKey) insertNewline(field)
-    else if (metaKey || ctrlKey || !confirmBlank(field)) send()
+    const sends = metaKey || ctrlKey
+    const inCode = codeAt(ensureSyntaxTree(state, head) ?? syntaxTree(state), head) === 'fence'
+    // In a code block Enter goes on with the code. Shift Enter does in a note what Enter does.
+    if (!sends && (shiftKey || inCode)) {
+      if (!continueBlock(field)) insertNewlineAndIndent(field)
+    } else if (sends || !confirmBlank(field)) send()
   }
   function keys(event: KeyboardEvent) {
     const filter = event.target instanceof HTMLInputElement && event.target.type === 'search'
@@ -513,6 +521,7 @@ export function Prompt({
           input={input}
           view={view}
           text={prompt.text}
+          around={around}
           mentions={ranges}
           labels={labels}
           servers={servers}

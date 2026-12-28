@@ -28,6 +28,8 @@ export interface AssistantHandle {
 export interface AssistantProps {
   recent: RecentEditors
   dark: boolean
+  /** Whether Markdown shows around the cursor, also in a message. */
+  revealMarkup: boolean
   session: Session
   preferences: AIPreferences
   vault: Vault

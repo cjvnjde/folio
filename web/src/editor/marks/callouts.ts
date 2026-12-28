@@ -3,6 +3,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { calloutMark, calloutStart } from '../../markdown/callouts'
 import { enclosing } from '../../markdown/nodes'
 import type { IconName } from '../parts/icons'
+import { inMessage } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 import type { Span } from '../text/textChanges'
 
@@ -62,6 +63,7 @@ export function readCallout(doc: Text, { from, to }: Span): Callout | null {
 
 /** The callout that holds a position, unless that is in another quote inside of it. */
 export function calloutAt(state: EditorState, pos: number) {
+  if (state.facet(inMessage)) return null
   const tree = treeTo(state, Math.min(state.doc.length, pos + 1))
   for (const side of [-1, 1] as const) {
     const quote = enclosing(tree.resolveInner(pos, side), (name) => name === 'Blockquote')

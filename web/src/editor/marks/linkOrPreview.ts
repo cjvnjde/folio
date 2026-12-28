@@ -7,7 +7,7 @@ import { decodeFragment, resolve } from '../../vault/links'
 import { basename, noteName } from '../../vault/paths'
 import { isVideoLink } from '../media/hosted'
 import { lineMarkers } from '../text/lists'
-import { workspace, type Link } from '../text/presentation'
+import { inMessage, workspace, type Link } from '../text/presentation'
 import type { Span } from '../text/textChanges'
 
 // A note shows what is in a file, or a link to it. In the Markdown, the "!" in front of the
@@ -49,6 +49,7 @@ export function asLink(state: EditorState, { from, to }: Span): TransactionSpec 
 
 /** Whether the note can show what a link leads to. */
 export function canPreview(state: EditorState, { from, target, wiki }: Link) {
+  if (state.facet(inMessage)) return false
   // Not an address without a text, or a picture that is a link.
   if (!/^\[(?!!\[)/.test(state.sliceDoc(from, from + 3))) return false
   if (/^https?:/i.test(target)) return imagePath.test(linkedFile(target)) || isVideoLink(target)

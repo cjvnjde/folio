@@ -48,3 +48,6 @@ export const folded = (text: string) => oneForm(oneForm(text).toLowerCase())
 const { compare } = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 /** The order of names in a list: "Trip 9" comes before "Trip 10". */
 export const byName = compare
+
+/** Markdown without the backslashes that keep its symbols as they are. */
+export const withoutEscapes = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1')

@@ -176,7 +176,7 @@ export function FileText({
   }, [dark])
 
   return (
-    <div className="folio-editor is-source is-file">
+    <div className="folio-editor folio-text is-source is-file">
       <div className="folio-editor-host" ref={host} />
       {missing && <Opening {...missing} />}
     </div>

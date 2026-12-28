@@ -6,23 +6,21 @@ import {
   indentWithTab,
   insertNewlineAndIndent,
 } from '@codemirror/commands'
-import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { search, searchKeymap } from '@codemirror/search'
-import { EditorState, Prec, Transaction, type StateCommand, type TransactionSpec } from '@codemirror/state'
+import { EditorState, Prec, Transaction, type TransactionSpec } from '@codemirror/state'
 import { drawSelection, dropCursor, EditorView, keymap } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import { markdownSupport } from '../markdown/grammar'
 import { blankClicks, blankKeys, emptyPageSlot, filling } from './insert/blanks'
 import { buffer, BufferText, changesBetween, exact, Snapshots } from './text/buffer'
 import { clearance } from './clearance'
-import { enterAfter } from './typing/afterBlock'
 import { clipboard } from './typing/clipboard'
 import { wikiPicker } from './marks/completions'
 import { enterPastMark } from './marks/dictatedMark'
 import { displayChanges, displayMode } from './displayMode'
 import { composition, followContext } from './typing/composition'
-import { chooseLanguage, keepSymbols, typedSymbols, withFormatting } from './typing/conversion'
+import { typedSymbols, withFormatting } from './typing/conversion'
 import { editingRules } from './typing/editingRules'
 import { selectText } from './typing/headerEdges'
 import { refreshLinks } from './render/markup'
@@ -36,10 +34,9 @@ import { footnoteBox } from './marks/footnoteBox'
 import { readFootnote } from './marks/footnotes'
 import { lineHints } from './preview/hints'
 import { edgeTyping } from './typing/input'
-import { indentItems, keepText, outdentItems } from './typing/listIndent'
-import { deleteAbove, enterAbove } from './typing/listMark'
+import { keepText } from './typing/listIndent'
 import { nextWords, nextWordsKeys } from './typing/nextWords'
-import { breakCode, indentCode, joinCode, outdentCode } from './typing/quotedCode'
+import { writingKeys } from './typing/writingKeys'
 import { liveData } from './charts/liveData'
 import { newLines } from './preview/newLine'
 import { noteHover } from './marks/noteHover'
@@ -54,7 +51,6 @@ import { selectionOrder } from './selection/selectionOrder'
 import { selectionReport } from './selection/selectionReport'
 import { slashCommands, type TemplateCommands } from './insert/slash'
 import { sourcePreview } from './preview/sourcePreview'
-import { parsedTo } from './text/syntax'
 import { cellMarkers, highlightCells } from './tables/tableSelection'
 import { tagSuggestions } from './marks/tagInput'
 import { passageHighlights, threads, updateThreads, widgetThreads } from './marks/threads'
@@ -85,34 +81,21 @@ interface Mount {
   templates: TemplateCommands
 }
 
-const deleteMarkup: StateCommand = (target) =>
-  deleteMarkupBackward(parsedTo(target, target.state.selection.main.head))
-
 // These come before the keys of any other extension.
 const firstKeys = (props: () => EditorProps) =>
   Prec.highest(
     keymap.of([
       { key: 'Enter', run: acceptCompletion },
-      { key: 'Enter', run: chooseLanguage },
       { key: 'Enter', run: leaveEquation },
       {
         key: 'Enter',
         run: enterPastMark(continueMarkdown, insertNewlineAndIndent),
         shift: enterPastMark(insertNewlineAndIndent),
       },
-      { key: 'Enter', run: enterAfter, shift: enterAfter },
-      { key: 'Enter', run: enterAbove },
-      { key: 'Enter', run: breakCode },
-      { key: 'Enter', run: continueMarkdown },
-      { key: 'Backspace', run: keepSymbols },
-      { key: 'Backspace', run: deleteAbove },
-      { key: 'Backspace', run: joinCode },
-      { key: 'Backspace', run: deleteMarkup },
       { key: 'Tab', run: acceptCompletion },
       ...nextWordsKeys,
       blankKeys(() => props().source),
-      { key: 'Tab', run: indentItems, shift: outdentItems },
-      { key: 'Tab', run: indentCode, shift: outdentCode },
+      ...writingKeys,
       { key: 'Tab', run: keepText },
     ]),
   )

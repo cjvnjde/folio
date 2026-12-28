@@ -1,10 +1,13 @@
-.folio-editor {
+/* Text with its formatting, in a note and in a message that is being written. */
+.folio-text {
   --ed-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', 'Liberation Mono', monospace;
+  --ed-code: color-mix(in srgb, var(--fg) 5%, var(--bg));
+}
+.folio-editor {
   --ed-gutter: 28px;
   --ed-edge: clamp(10px, 2vw + 4px, 44px);
   /* Room for the top bar that floats over the note. */
   --ed-top: calc(var(--bar-space, 0px) + clamp(32px, 5vh, 64px));
-  --ed-code: color-mix(in srgb, var(--fg) 5%, var(--bg));
   /* The bar at the end of long code. */
   --ed-code-bar: 38px;
   --ed-select: color-mix(in srgb, var(--accent) 21%, transparent);
@@ -16,18 +19,18 @@
   overflow: hidden;
   color: var(--fg);
 }
-[data-theme='dark'] .folio-editor {
+[data-theme='dark'] .folio-text {
   --ed-code: #1c1c1c;
 }
 /* The colors of code. A file in an older version of a note shows them outside the editor. */
-.folio-editor,
+.folio-text,
 .fr-code {
   --ed-purple: var(--purple);
   --ed-blue: #245f9a;
   --ed-green: var(--green);
   --ed-umber: #a15228;
 }
-[data-theme='dark'] :is(.folio-editor, .fr-code) {
+[data-theme='dark'] :is(.folio-text, .fr-code) {
   --ed-blue: #8ac4ff;
   --ed-umber: #f4ae83;
 }
@@ -83,13 +86,13 @@
   caret-color: var(--fg);
 }
 /* Text and every kind of block start and end at the same edges. */
-.folio-editor .cm-line {
+.folio-text .cm-line {
   padding: 0;
 }
 .folio-editor .cm-line.folio-inset {
   margin-inline: var(--inset);
 }
-.folio-editor.is-live
+.folio-text.is-live
   .cm-line:not(.folio-code-line, .folio-frontmatter, .folio-new-line):is(
     :has(> br:only-child),
     .folio-blank
@@ -231,8 +234,8 @@
 .folio-editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
   background: var(--ed-select);
 }
-.folio-editor .cm-placeholder,
-.folio-editor .folio-hint {
+.folio-text .cm-placeholder,
+.folio-text .folio-hint {
   color: var(--muted);
 }
 /* Words that could come next, until someone takes them. */
@@ -292,36 +295,36 @@
 .folio-template-preview > * {
   animation: folio-fade var(--quick);
 }
-.folio-editor .folio-hint {
+.folio-text .folio-hint {
   pointer-events: none;
   user-select: none;
 }
-.folio-editor .folio-heading {
+.folio-text .folio-heading {
   font-weight: 620;
   line-height: 1.32;
   letter-spacing: -0.024em;
   padding-block: 0.52em 0.08em;
   text-wrap: pretty;
 }
-.folio-editor .folio-h1 {
+.folio-text .folio-h1 {
   font-size: 1.78em;
   letter-spacing: -0.03em;
 }
-.folio-editor .folio-h2 {
+.folio-text .folio-h2 {
   font-size: 1.48em;
 }
-.folio-editor .folio-h3 {
+.folio-text .folio-h3 {
   font-size: 1.24em;
 }
-.folio-editor .folio-h4 {
+.folio-text .folio-h4 {
   font-size: 1.1em;
 }
-.folio-editor .folio-h6 {
+.folio-text .folio-h6 {
   color: var(--muted);
 }
 /* Collapsing headings and blocks. The arrow of a heading hangs in the page
    margin and only shows on hover, unless the heading is collapsed. */
-.folio-editor .folio-heading {
+.folio-text .folio-heading {
   position: relative;
 }
 .folio-editor .folio-fold {
@@ -481,7 +484,7 @@
   padding-inline: 0;
   font-size: var(--ed-size, 13px);
 }
-.folio-editor .folio-quote {
+.folio-text .folio-quote {
   padding-left: 14px;
   border-left: 3px solid var(--line);
   color: color-mix(in srgb, var(--fg) 82%, var(--muted));
@@ -698,33 +701,33 @@
 }
 /* List lines hang their marker in fixed Markdown columns, so wrapped text,
    continuation lines and nested items align with the item's text. */
-.folio-editor .cm-line.folio-li {
+.folio-text .cm-line.folio-li {
   padding-left: var(--li-pad);
   text-indent: var(--li-hang);
 }
-.folio-editor .cm-line.folio-li * {
+.folio-text .cm-line.folio-li * {
   text-indent: 0;
 }
-.folio-editor .folio-indent,
-.folio-editor .folio-marker {
+.folio-text .folio-indent,
+.folio-text .folio-marker {
   display: inline-block;
   white-space: pre;
 }
 /* A caret behind the spaces is in front of the marker, not somewhere in between. */
-.folio-editor .folio-indent {
+.folio-text .folio-indent {
   text-align: right;
 }
-.folio-editor .folio-bullet.folio-marker {
+.folio-text .folio-bullet.folio-marker {
   text-align: left;
   padding-left: 0.2em;
   box-sizing: border-box;
 }
-.folio-editor .folio-number {
+.folio-text .folio-number {
   margin-right: 0.35em;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.folio-editor .folio-number.folio-marker {
+.folio-text .folio-number.folio-marker {
   margin-right: 0;
   padding-right: 0.4em;
   box-sizing: border-box;
@@ -732,16 +735,16 @@
 }
 /* The native caret can't sit beside a block widget or in a hidden code fence,
    so draw it there. */
-.folio-editor .cm-content:is(.folio-media-caret, :has(> .fr-selected)) {
+.folio-text .cm-content:is(.folio-media-caret, :has(> .fr-selected)) {
   caret-color: transparent;
 }
 .folio-editor .folio-rendered:is(.fr-caret-start, .fr-caret-end),
-.folio-editor .folio-box-caret {
+.folio-text .folio-box-caret {
   position: relative;
 }
 .folio-editor .folio-rendered:is(.fr-caret-start, .fr-caret-end)::after,
-.folio-editor .folio-rule:is(.folio-rule-start, .folio-rule-end)::after,
-.folio-editor .folio-box-caret::after {
+.folio-text .folio-rule:is(.folio-rule-start, .folio-rule-end)::after,
+.folio-text .folio-box-caret::after {
   content: '';
   position: absolute;
   width: 2px;
@@ -758,13 +761,13 @@
   bottom: 0.45em;
   left: var(--fr-caret, calc(100% + 3px));
 }
-.folio-editor .folio-rule-start::after {
+.folio-text .folio-rule-start::after {
   left: -1px;
 }
-.folio-editor .folio-rule-end::after {
+.folio-text .folio-rule-end::after {
   left: 100%;
 }
-.folio-editor .folio-box-caret::after {
+.folio-text .folio-box-caret::after {
   bottom: 7px;
   right: -5px;
 }
@@ -787,7 +790,7 @@
   max-width: 100%;
   translate: none;
 }
-:is(.folio-editor, .fr-widget, .ai-markdown) input.folio-task {
+:is(.folio-text, .fr-widget, .ai-markdown) input.folio-task {
   --box: 16px;
   width: var(--box);
   height: var(--box);
@@ -795,26 +798,26 @@
   margin: 0 0.28em 0 0.12em;
   vertical-align: -0.1em;
 }
-.folio-editor .folio-link {
+.folio-text .folio-link {
   color: var(--accent);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--accent) 42%, transparent);
   text-underline-offset: 0.17em;
 }
 /* A link to a note that isn't there yet. */
-.folio-editor .folio-link.is-missing,
+.folio-text .folio-link.is-missing,
 .fr-widget .fr-link.is-missing {
   color: var(--muted);
   text-decoration: underline dashed color-mix(in srgb, var(--muted) 60%, transparent);
   text-underline-offset: 0.17em;
 }
 @media (hover: hover) {
-  .folio-editor .folio-link:hover {
+  .folio-text .folio-link:hover {
     text-decoration-color: currentColor;
   }
 }
 /* A link to a source. It says where the text comes from, and must not catch the eye before it. */
-:is(.folio-editor, .fr-widget, .ai-markdown) .source-label {
+:is(.folio-text, .fr-widget, .ai-markdown) .source-label {
   /* The icon stays beside the name. */
   display: inline-block;
   max-width: 100%;
@@ -830,7 +833,7 @@
     color var(--quick);
 }
 @media (hover: hover) {
-  :is(.folio-editor, .fr-widget, .ai-markdown) .source-label:hover {
+  :is(.folio-text, .fr-widget, .ai-markdown) .source-label:hover {
     color: var(--fg);
     background: color-mix(in srgb, var(--fg) 13%, transparent);
     text-decoration: none;
@@ -857,7 +860,7 @@
   font-weight: inherit;
   line-height: inherit;
 }
-.folio-editor .folio-open-link {
+.folio-text .folio-open-link {
   color: var(--accent);
   font:
     550 12px/1.4 system-ui,
@@ -868,7 +871,7 @@
   margin-left: 5px;
 }
 @media (hover: hover) {
-  .folio-editor .folio-open-link:hover {
+  .folio-text .folio-open-link:hover {
     background: var(--hover);
   }
 }
@@ -889,7 +892,7 @@
 }
 /* CodeMirror puts an empty picture on both sides of each widget and hidden symbol. In the text, a
    line could break there: a comma after bold text would start the next line. */
-.folio-editor .cm-widgetBuffer {
+.folio-text .cm-widgetBuffer {
   position: absolute;
 }
 /* The same for the formula itself, which can still break inside. Safari breaks after it anyway. */
@@ -921,19 +924,19 @@
 }
 /* Inline fields and page text use the same native selection paint. So does
    the text a link is being set on, while the link field has the selection. */
-.folio-editor .cm-editor .cm-content::selection,
-.folio-editor .cm-editor .cm-content *::selection,
-.folio-editor .cm-editor .folio-link-target {
+.folio-text .cm-editor .cm-content::selection,
+.folio-text .cm-editor .cm-content *::selection,
+.folio-text .cm-editor .folio-link-target {
   color: inherit;
   background: color-mix(in srgb, var(--focus) 36%, transparent);
 }
-.folio-editor .cm-editor .cm-content .folio-field.is-selected::selection {
+.folio-text .cm-editor .cm-content .folio-field.is-selected::selection {
   background: none;
 }
 /* One tint covers a block that is selected as a whole (see selectionTint.ts). */
-.folio-editor .cm-editor .folio-takes-blocks :is(.folio-taken, .folio-taken *)::selection,
-.folio-editor .cm-editor .folio-takes-blocks > [contenteditable='false'] ::selection,
-.folio-editor .cm-editor .folio-takes-blocks .folio-inline-rendered:has(> .fr-table) ::selection {
+.folio-text .cm-editor .folio-takes-blocks :is(.folio-taken, .folio-taken *)::selection,
+.folio-text .cm-editor .folio-takes-blocks > [contenteditable='false'] ::selection,
+.folio-text .cm-editor .folio-takes-blocks .folio-inline-rendered:has(> .fr-table) ::selection {
   background: none;
 }
 .folio-tint-layer,
@@ -952,12 +955,12 @@
   background: none;
 }
 /* In a list only the text is highlighted. Scraps would show at the marker and the indentation. */
-.folio-editor .cm-editor .cm-content :is(.folio-indent, .folio-marker, .folio-marker *)::selection {
+.folio-text .cm-editor .cm-content :is(.folio-indent, .folio-marker, .folio-marker *)::selection {
   background: none;
 }
 /* An empty line would show as a small bar. */
-.folio-editor .cm-editor .folio-selects-text > .cm-line:has(> br:only-child)::selection,
-.folio-editor .cm-editor .folio-selects-text > .cm-line > br:only-child::selection {
+.folio-text .cm-editor .folio-selects-text > .cm-line:has(> br:only-child)::selection,
+.folio-text .cm-editor .folio-selects-text > .cm-line > br:only-child::selection {
   background: none;
 }
 /* Lay out wide blocks against the whole page. Comments only clip the
@@ -1001,24 +1004,24 @@
   padding-inline: calc(var(--lead) + var(--li-pad, 0px)) var(--ed-margin, 0px);
 }
 
-.folio-editor .folio-code-line {
+.folio-text .folio-code-line {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   padding-inline: 16px;
   font: var(--ed-size, 13.5px)/1.5 var(--ed-mono);
   /* The strip that joins the lines of a callout would shine through. */
   box-shadow: none;
 }
-.folio-editor .folio-code-head {
+.folio-text .folio-code-head {
   padding-top: 7px;
   padding-bottom: 4px;
   border-radius: var(--corner-l) var(--corner-l) 0 0;
 }
-.folio-editor .folio-code-tail {
+.folio-text .folio-code-tail {
   padding-bottom: 12px;
   border-bottom-left-radius: var(--corner-l);
   border-bottom-right-radius: var(--corner-l);
 }
-.folio-editor .folio-code-end {
+.folio-text .folio-code-end {
   font-size: 0;
   line-height: 0;
 }
@@ -1230,26 +1233,26 @@
 .folio-editor.is-file.is-source .cm-lineNumbers .cm-gutterElement {
   padding-right: 12px;
 }
-:is(.folio-editor, .fr-code) :is(.tok-keyword, .tok-modifier, .tok-operator, .tok-bool, .tok-typeName) {
+:is(.folio-text, .fr-code) :is(.tok-keyword, .tok-modifier, .tok-operator, .tok-bool, .tok-typeName) {
   color: var(--ed-purple);
 }
-:is(.folio-editor, .fr-code)
+:is(.folio-text, .fr-code)
   :is(.tok-labelName, .tok-tagName, .tok-propertyName, .tok-meta, .tok-attributeName, .tok-macroName) {
   color: var(--ed-blue);
 }
-:is(.folio-editor, .fr-code) :is(.tok-string, .tok-regexp, .tok-string2) {
+:is(.folio-text, .fr-code) :is(.tok-string, .tok-regexp, .tok-string2) {
   color: var(--ed-green);
 }
-:is(.folio-editor, .fr-code) :is(.tok-number, .tok-atom, .tok-literal, .tok-escape) {
+:is(.folio-text, .fr-code) :is(.tok-number, .tok-atom, .tok-literal, .tok-escape) {
   color: var(--ed-umber);
 }
-:is(.folio-editor, .fr-code) .tok-comment {
+:is(.folio-text, .fr-code) .tok-comment {
   color: var(--muted);
   font-style: italic;
 }
 /* Markdown characters that are just text. */
-.folio-editor .folio-plain,
-.folio-editor .folio-plain * {
+.folio-text .folio-plain,
+.folio-text .folio-plain * {
   color: inherit;
 }
 .folio-editor.is-source :is(.tok-heading, .tok-strong) {
@@ -1261,7 +1264,7 @@
 .folio-editor.is-source .tok-emphasis {
   font-style: italic;
 }
-.folio-editor .tok-invalid {
+.folio-text .tok-invalid {
   text-decoration: wavy underline var(--danger);
 }
 .folio-editor .cm-editor .cm-panels {
@@ -1642,13 +1645,13 @@
     font-size: var(--ed-size, 16px);
     padding-right: 10px;
   }
-  .folio-editor .folio-h1 {
+  .folio-text .folio-h1 {
     font-size: 1.72em;
   }
-  .folio-editor .folio-open-link {
+  .folio-text .folio-open-link {
     padding: 4px 8px;
   }
-  :is(.folio-editor, .fr-widget, .ai-markdown) input.folio-task {
+  :is(.folio-text, .fr-widget, .ai-markdown) input.folio-task {
     --box: 18px;
   }
 }
@@ -1753,7 +1756,7 @@ html.folio-moving-media * {
   display: none;
 }
 /* Keep a marked blank line as short as an unmarked one. */
-.folio-editor .folio-blank > * {
+.folio-text .folio-blank > * {
   vertical-align: top;
 }
 /* A rule fills the line. Leave room for its line break mark. */

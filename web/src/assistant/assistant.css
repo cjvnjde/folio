@@ -336,48 +336,21 @@
   overflow: auto;
 }
 .ai-input .cm-editor .cm-content {
-  padding: 6px 0;
+  padding: 6px 4px;
   min-width: 0;
   caret-color: var(--fg);
 }
-.ai-input .cm-placeholder {
-  color: var(--muted);
+/* The text is smaller than that of a note, and its headings are as large as in the chat. */
+.ai-input.folio-text {
+  --ed-size: initial;
 }
-.ai-input .cm-line {
-  padding: 0 4px;
-}
-.ai-input .folio-field.is-selected::selection {
-  background: none;
-}
-.ai-input .ai-link {
-  text-decoration: underline;
-  color: var(--accent);
-}
-.ai-input .ai-syntax,
-.ai-input .ai-blockquote {
-  color: var(--muted);
-}
-.ai-input .ai-syntax {
-  font-size: 0.84em;
-}
-.ai-input code,
-.ai-input .ai-code-line {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 0.93em;
-  background: color-mix(in srgb, var(--fg) 7%, var(--bg));
-}
-.ai-input code {
-  border-radius: var(--corner-s);
-  padding: 1px 3px;
-}
-.ai-input .ai-heading {
-  font-weight: 660;
+.ai-input.folio-text .folio-heading {
   font-size: 1.08em;
 }
-.ai-input .ai-h1 {
+.ai-input.folio-text .folio-h1 {
   font-size: 1.35em;
 }
-.ai-input .ai-h2 {
+.ai-input.folio-text .folio-h2 {
   font-size: 1.2em;
 }
 .ai-controls textarea {

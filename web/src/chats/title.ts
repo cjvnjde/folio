@@ -1,3 +1,5 @@
+import { withoutEscapes } from '../lib/text'
+
 // The server cuts it there too (internal/ai/chats.go).
 export const longestTitle = 120
 
@@ -9,6 +11,6 @@ const labelsFirst = new RegExp(`^(?:${label.source}\\s*)+`)
 export function titleOf(message = '') {
   const start = message.trim()
   const text = (start.replace(labelsFirst, '') || start).replace(label, '@$1 $2')
-  const line = text.split('\n', 1)[0].replace(/\s+/g, ' ').trim()
+  const line = withoutEscapes(text.split('\n', 1)[0]).replace(/\s+/g, ' ').trim()
   return line.length > longestTitle ? line.slice(0, longestTitle - 1).trimEnd() + '…' : line
 }

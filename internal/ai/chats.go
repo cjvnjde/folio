@@ -189,6 +189,8 @@ func (s *Service) found(ctx context.Context, list []ChatInfo, words []string) ([
 var (
 	partLabel   = regexp.MustCompile(`@(quote|image|selection):(\d+)`)
 	labelsFirst = regexp.MustCompile(`^(?:@(?:quote|image|selection):\d+\s*)+`)
+	// A backslash keeps a symbol of Markdown as it is.
+	escape = regexp.MustCompile("\\\\([!-/:-@[-`{-~])")
 )
 
 // heading is what a chat without a name is called: the start of its first message. What
@@ -197,7 +199,7 @@ func heading(prompt string) string {
 	prompt = strings.TrimSpace(prompt)
 	prompt = partLabel.ReplaceAllString(cmp.Or(labelsFirst.ReplaceAllString(prompt, ""), prompt), "@$1 $2")
 	for line := range strings.Lines(prompt) {
-		if line = oneLine(line); line != "" {
+		if line = oneLine(escape.ReplaceAllString(line, "$1")); line != "" {
 			return clip(line, maxTitle)
 		}
 	}

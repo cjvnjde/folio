@@ -3,6 +3,8 @@ const parts = [
   '.ai-reference-preview',
   '.source-card',
   '.ai-menu-anchor',
+  // The languages of code in a message.
+  '.folio-language-layer',
   // It is above the whole page, and what was open is there again after it.
   'dialog',
   '.resize',

@@ -71,17 +71,22 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
     },
     draft: () => book.get(doc.id).drafts.prompt,
     offered: () => [...shown.host.querySelectorAll('[role="option"] > span')].map((o) => o.textContent),
-    type: (text: string) =>
-      act(async () => {
-        const view = EditorView.findFromDOM(input.current!)!
-        const { from, to } = view.state.selection.main
-        const insert = () => view.state.update(view.state.replaceSelection(text), { userEvent: 'input.type' })
-        const handled = view.state
-          .facet(EditorView.inputHandler)
-          .some((handler) => handler(view, from, to, text, insert))
-        if (!handled) view.dispatch(insert())
-      }),
+    /** Types a text key by key. */
+    type: async (text: string) => {
+      const view = EditorView.findFromDOM(input.current!)!
+      for (const key of text)
+        await act(async () => {
+          const { from, to } = view.state.selection.main
+          const insert = () =>
+            view.state.update(view.state.replaceSelection(key), { userEvent: 'input.type' })
+          const handled = view.state
+            .facet(EditorView.inputHandler)
+            .some((handler) => handler(view, from, to, key, insert))
+          if (!handled) view.dispatch(insert())
+        })
+    },
     field: () => input.current!.textContent,
+    lines: () => [...input.current!.querySelectorAll('.cm-line')].map((line) => line.textContent),
     /** Presses "Chat" for something on the page. */
     point: (part: Partial<Quoted>) =>
       act(async () => insertPart.current!({ from: 0, to: 0, quote: '', ...part })),
@@ -153,12 +158,67 @@ it('starts a line with Shift+Enter, and with Enter in a code block', async () =>
   const { type, press, draft, submit } = await prompt()
   await type('one')
   await press('Enter', { shiftKey: true })
-  await type('```\ncode')
+  await type('```code')
   await press('Enter')
-  expect(draft().text).toBe('one\n```\ncode\n')
+  await type('more')
+  expect(draft().text).toBe('one\n\n```\ncode\nmore\n```\n\n')
   expect(submit).not.toHaveBeenCalled()
   await press('Enter', { ctrlKey: true })
   expect(submit).toHaveBeenCalled()
+})
+
+it('formats the message while it is typed, as a note does', async () => {
+  const { host, type, press, draft, lines, submit } = await prompt()
+  const line = () => press('Enter', { shiftKey: true })
+  await type('Buy:')
+  await line()
+  await type('-')
+  expect(lines()).toEqual(['Buy:', '-'])
+  await type(' milk')
+  await line()
+  await type('**good** `bread`')
+  await press('Tab')
+  expect(draft().text).toBe('Buy:\n\n- milk\n  - **good** `bread`')
+  expect(lines().at(-1)).toContain('good bread')
+  expect(host.querySelectorAll('.ai-input .folio-bullet')).toHaveLength(2)
+  await press('Tab', { shiftKey: true })
+  await line()
+  await line()
+  await type('Thanks')
+  expect(draft().text).toBe('Buy:\n\n- milk\n- **good** `bread`\n\nThanks')
+  expect(submit).not.toHaveBeenCalled()
+  await press('Enter')
+  expect(submit).toHaveBeenCalledOnce()
+})
+
+it('brings the plain symbols back with Backspace', async () => {
+  const { type, press, draft, field } = await prompt()
+  await type('# ')
+  expect(draft().text).toBe('# ')
+  await press('Backspace')
+  await type('1 is the best')
+  expect(field()).toBe('# 1 is the best')
+  expect(draft().text).toBe('\\# 1 is the best')
+})
+
+it('chooses the language of code with Enter, and indents only there and in lists with Tab', async () => {
+  const { type, press, draft } = await prompt()
+  const tab = async () => {
+    const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    await act(async () => void document.activeElement!.dispatchEvent(event))
+    return event.defaultPrevented
+  }
+  await type('See')
+  expect(await tab()).toBe(false)
+  await press('Enter', { shiftKey: true })
+  await type('```python')
+  await press('Enter')
+  await type('if a:')
+  await press('Enter')
+  await type('b')
+  expect(draft().text).toBe('See\n\n```python\nif a:\n  b\n```\n\n')
+  expect(await tab()).toBe(true)
+  expect(draft().text).not.toContain('\n  b\n')
 })
 
 it('chooses a model with the keyboard and keeps the prompt', async () => {

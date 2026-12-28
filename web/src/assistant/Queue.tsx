@@ -4,6 +4,7 @@ import { contextFiles, sharedBy } from './context'
 import type { Waiting } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { waiting, type PageState } from './pageState'
+import { withoutEscapes } from '../lib/text'
 import { withNames } from './parts'
 import type { AssistantProps, Surface } from './types'
 
@@ -40,11 +41,12 @@ export function Queue({
     <ul className="ai-queue" aria-label="Messages that wait">
       {list.map((message) => {
         const why = held(message, page, options)
+        const text = withoutEscapes(withNames(message.text))
         return (
           <li key={message.id}>
             <CornerDownRight size={14} />
-            <span dir="auto" title={withNames(message.text)}>
-              {withNames(message.text)}
+            <span dir="auto" title={text}>
+              {text}
             </span>
             <button
               aria-label="Send now"

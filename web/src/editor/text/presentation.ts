@@ -72,6 +72,11 @@ export const workspace = Facet.define<Workspace, Workspace | null>({
   combine: (values) => values[0] ?? null,
 })
 /**
+ * Whether this is a message to the assistant. It is written like a note, but shows only text with
+ * its formatting. A picture, a table, an equation and the like stay as their Markdown there.
+ */
+export const inMessage = Facet.define<boolean, boolean>({ combine: (values) => !!values[0] })
+/**
  * Whether the note shows its Markdown, all of it or around the caret, so that edits go where
  * they are made. `formatting` also has nothing while an input method composes a word.
  */

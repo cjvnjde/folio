@@ -10,8 +10,8 @@ import {
 } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
 import { stylePending } from './format'
-import { formatting } from '../text/presentation'
-import { enclosing, isRaw } from '../../markdown/nodes'
+import { formatting, inMessage } from '../text/presentation'
+import { enclosing, isRaw, linkUrl } from '../../markdown/nodes'
 import { treeAfter, wholeTreeTo } from '../text/syntax'
 import { changeWithGaps, ownMarkup, singleChange, type Edit } from '../text/transactions'
 
@@ -35,6 +35,8 @@ const inlineMarks = new Set(['EmphasisMark', 'StrikethroughMark', 'HighlightMark
 const spanMarks = new Set([...inlineMarks, 'CodeMark', 'LinkMark'])
 // HTML that would hide what is typed.
 const hiddenText = new Set(['HTMLBlock', 'CommentBlock', 'ProcessingInstructionBlock', 'Comment'])
+// What a message shows as its Markdown anyway.
+const plainInMessage = new Set(['TableDelimiter', 'NoteComment', ...hiddenText])
 const punctuation = /[!-/:-@[-`{-~]/
 
 interface Mark {
@@ -49,13 +51,14 @@ interface Mark {
 const isEscaped = (doc: Text, pos: number) =>
   /\\*$/.exec(doc.sliceString(doc.lineAt(pos).from, pos))![0].length % 2 > 0
 
-function marks(tree: Tree, doc: Text, from: number, to: number) {
+function marks(tree: Tree, doc: Text, from: number, to: number, message: boolean) {
   const found: Mark[] = []
   tree.iterate({
     from,
     to,
     enter(ref) {
       const { name, from: a, to: b } = ref
+      if (message && plainInMessage.has(name)) return
       const parent = ref.node.parent?.name
       // A "#" alone shows as it is and can become a tag. A space after it
       // would start a heading, and only then is it escaped.
@@ -78,7 +81,8 @@ function marks(tree: Tree, doc: Text, from: number, to: number) {
         escape = Array.from({ length: b - a }, (_, i) => a + i)
       else if (name === 'NoteComment') escape = [a, a + 1]
       else if (name === 'UnderlineMark' || name === 'InlineMath' || hiddenText.has(name)) escape = [a]
-      // A link that is typed becomes one.
+      // A link that is typed becomes one. In a message, "[[Note]]" is only text.
+      else if (name === 'LinkMark' && message && !linkUrl(ref.node.parent!)) return
       else if (name === 'LinkMark') escape = []
       else return
       found.push({
@@ -138,8 +142,10 @@ function marksMade(
   const end = endLine.number < next.lines ? next.line(endLine.number + 1).to : endLine.to
   const after = treeAfter(state, tree, changes, end)
   if (!after) return []
+  const message = state.facet(inMessage)
   // Markup that existed before the edit, in the edited document's positions.
-  const known = marks(tree, doc, changes.invertedDesc.mapPos(start, -1), changes.invertedDesc.mapPos(end, 1))
+  const back = changes.invertedDesc
+  const known = marks(tree, doc, back.mapPos(start, -1), back.mapPos(end, 1), message)
     .map((m) => ({ ...m, from: changes.mapPos(m.from, 1), to: changes.mapPos(m.to, -1) }))
     .filter((m) => m.from < m.to)
   const typedFrom = from + own.before,
@@ -149,7 +155,7 @@ function marksMade(
     (a >= typedTo && b <= from + insert.length) ||
     gaps.some((gap) => a >= changes.mapPos(gap.from, -1) && b <= changes.mapPos(gap.from, 1))
   const escapes = new Set<number>()
-  const found = marks(after, next, start, end)
+  const found = marks(after, next, start, end, message)
   for (const mark of found) {
     if (intended(mark)) continue
     if (known.some((k) => k.name === mark.name && k.from < mark.to && mark.from < k.to)) continue
