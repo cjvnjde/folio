@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { whileResting } from './rest'
+import { whileOver, whileResting } from './rest'
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
@@ -78,4 +78,60 @@ it('is not for a finger or while a button is pressed, and ends with its part of 
   vi.advanceTimersByTime(500)
   ends.abort()
   expect(isShown()).toBe(false)
+})
+
+/** A long preview above what it belongs to, which the mouse has just begun to leave. */
+function long() {
+  const [owner, preview, other] = ['a', 'aside', 'p'].map((name) => document.createElement(name))
+  const line = preview.appendChild(document.createElement('p'))
+  document.body.replaceChildren(owner, preview, other)
+  const leave = vi.fn()
+  const ends = new AbortController()
+  const send = (type: string, target: Element) =>
+    void target.dispatchEvent(new Event(type, { bubbles: true, composed: true }))
+  const start = (target: Element) => {
+    const moved = new Event('pointermove', { bubbles: true })
+    target.dispatchEvent(moved)
+    whileOver({ preview, owner, moved }, leave, ends.signal)
+  }
+  return { owner, line, other, leave, ends, send, start }
+}
+
+it('keeps a long preview while the mouse is on it, on its owner or between them', () => {
+  const { owner, line, other, leave, send, start } = long()
+  start(owner)
+  vi.advanceTimersByTime(5000)
+  send('pointerover', other)
+  vi.advanceTimersByTime(150)
+  send('pointerover', line)
+  vi.advanceTimersByTime(5000)
+  for (const type of ['wheel', 'scroll', 'pointerdown']) send(type, line)
+  expect(leave).not.toHaveBeenCalled()
+  send('pointerover', other)
+  vi.advanceTimersByTime(150)
+  expect(leave).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(150)
+  expect(leave).toHaveBeenCalledOnce()
+  // It is over, whatever comes then.
+  send('wheel', other)
+  expect(leave).toHaveBeenCalledOnce()
+})
+
+it.each(['wheel', 'scroll', 'pointerdown', 'keydown'])('ends a long preview with a %s elsewhere', (type) => {
+  const { owner, leave, send, start } = long()
+  start(owner)
+  send(type, owner)
+  expect(leave).toHaveBeenCalledOnce()
+})
+
+it('ends a long preview with a key also while the mouse is on it, and not after its part of the page', () => {
+  const first = long()
+  first.start(first.line)
+  first.send('keydown', first.line)
+  expect(first.leave).toHaveBeenCalledOnce()
+  const second = long()
+  second.start(second.other)
+  second.ends.abort()
+  vi.advanceTimersByTime(500)
+  expect(second.leave).not.toHaveBeenCalled()
 })

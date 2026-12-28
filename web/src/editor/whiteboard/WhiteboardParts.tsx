@@ -44,7 +44,7 @@ const space = 8
 
 /** Marks those of the unsent message, and thinner those of the last one. They move with the canvas. */
 export function WhiteboardParts({ api, file }: { api: ExcalidrawImperativeAPI; file: string }) {
-  const { parts, lit } = usePartMarks()
+  const { parts, onPage: lit } = usePartMarks()
   const own = parts.filter((part) => part.file === file && part.place)
   const boxes = useSyncExternalStore(
     (changed) => api.onChange(changed),

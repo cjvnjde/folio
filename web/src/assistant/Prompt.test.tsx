@@ -3,7 +3,7 @@ import { EditorView } from '@codemirror/view'
 import { act, createRef, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { ServerInfo } from '../api'
-import { partMarks } from '../editor/parts/partMarks'
+import { lightInChat, partMarks } from '../editor/parts/partMarks'
 import type { Quoted } from '../markdown/passages'
 import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
@@ -27,8 +27,8 @@ const input = createRef<HTMLElement>()
 const insertPart = createRef<(part: Quoted) => void>()
 
 /** The prompt of a page. `saved` has the texts of the saved prompts by path. */
-async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] = []) {
-  const doc = note('hello world')
+async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] = [], text = 'hello world') {
+  const doc = note(text)
   const entries = [doc, file('Plan.md'), file('Trip.md'), ...Object.keys(saved).map((path) => file(path))]
   const { options, book, vault, editor } = workspace(doc, entries)
   options.session.ai.servers = servers
@@ -488,15 +488,42 @@ it('counts a picture that is chosen by its name as an image', async () => {
   expect(draft().text).toBe('Which one, @image:1 or @image:2 ')
 })
 
-it('shows a part from its label or its preview, and lights it here and on the page', async () => {
+it('shows a part from its label or its preview, and lights only the other side of it', async () => {
   const { host, editor, point } = await prompt()
   await point(hello)
   const [preview, label] = host.querySelectorAll<HTMLElement>('[data-part="quote:1"]')
   expect(partMarks()).toMatchObject({ note: 'page', parts: [{ id: 1, ...hello }] })
-  await act(async () => void label.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })))
-  expect(partMarks().lit).toBe('quote:1')
-  expect(preview.classList.contains('is-lit')).toBe(true)
+  const lit = () => [preview, label].map(({ classList }) => classList.contains('is-lit'))
+  for (const element of [label, preview]) {
+    await act(async () => void element.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })))
+    expect(partMarks().onPage).toBe('quote:1')
+    expect(lit()).toEqual([false, false])
+    await act(async () => void host.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })))
+  }
+  act(() => lightInChat('quote:1'))
+  expect(lit()).toEqual([false, true])
+  act(() => lightInChat())
+  expect(lit()).toEqual([false, false])
   await act(async () => preview.querySelector('button')!.click())
   await act(async () => label.click())
   expect(editor.jump).toHaveBeenCalledTimes(2)
+})
+
+it('shows all words of a long part beside its preview, also from its label', async () => {
+  const long = Array.from({ length: 40 }, (_, line) => `Line ${line} of **many**.`).join('\n\n')
+  const { host, point } = await prompt({}, [], long)
+  await point({ file: 'Plan.md', quote: 'short' })
+  await point({ quote: long, to: long.length })
+  const [preview, label] = host.querySelectorAll<HTMLElement>('[data-part="quote:2"]')
+  vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 600, 100, 30))
+  vi.spyOn(preview.parentElement!, 'getBoundingClientRect').mockReturnValue(new DOMRect(300, 600, 400, 30))
+  const card = () => document.querySelector<HTMLElement>('.ai-reference-preview')
+  for (const element of [preview.querySelector('button')!, label]) {
+    await act(async () => element.focus())
+    expect([...card()!.querySelectorAll('p')].map((p) => p.textContent)).toHaveLength(40)
+    expect(card()!.textContent).toContain('Line 39 of many.This note')
+    expect(card()!.style.cssText).toContain('left: 450px; top: 593px; max-height: 585px')
+    await act(async () => element.blur())
+    expect(card()).toBeNull()
+  }
 })

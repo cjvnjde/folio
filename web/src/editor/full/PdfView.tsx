@@ -25,7 +25,7 @@ import { tooLarge } from '../parts/blockTools'
 import { FileSearch, FullTools, ToolGroup } from '../parts/FullTools'
 import { Opening } from '../parts/Opening'
 import { dragFrame } from '../parts/partFrames'
-import { lightPart, partMarks, usePartMarks, watchParts } from '../parts/partMarks'
+import { lightInChat, partMarks, usePartMarks, watchParts } from '../parts/partMarks'
 import { Tool } from '../parts/ToolButtons'
 import { historyCommand } from '../tables/tableGrid'
 import { openPaper, type Matches, type Paper, type PickedQuote } from './paper'
@@ -156,7 +156,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
   }, [paper, own])
   useEffect(() => {
     if (!paper) return
-    const light = () => paper.light(partMarks().lit)
+    const light = () => paper.light(partMarks().onPage)
     return watchParts(light)
   }, [paper])
 
@@ -184,7 +184,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
   const pointed = useEffectEvent((event: PointerEvent) => {
     if (!paper || event.pointerType === 'touch' || event.buttons) return
     const mark = paper.at(event.target, event.clientX, event.clientY)
-    lightPart(mark?.part && partKey(mark.part))
+    lightInChat(mark?.part && partKey(mark.part))
     host.current!.classList.toggle('is-on-quote', !!mark?.quote)
   })
   const scrolled = useEffectEvent(() => setTools(undefined))
@@ -195,7 +195,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
     element.addEventListener('pointerdown', (event) => pressed(event), options)
     element.addEventListener('click', (event) => clicked(event), options)
     element.addEventListener('pointermove', (event) => pointed(event), options)
-    element.addEventListener('pointerleave', () => lightPart(), { signal: ended.signal })
+    element.addEventListener('pointerleave', () => lightInChat(), { signal: ended.signal })
     element.addEventListener('scroll', () => scrolled(), { ...options, passive: true })
     return () => ended.abort()
   }, [])

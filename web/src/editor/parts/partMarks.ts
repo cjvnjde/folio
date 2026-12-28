@@ -12,8 +12,12 @@ export interface PartMark extends Quoted {
 interface Marks {
   note: string
   parts: PartMark[]
-  /** The part that the mouse is on, by its `partKey`. */
-  lit?: string
+  // The part that the mouse is on, by its `partKey`. Only the other side shows it: what is under
+  // the mouse needs no light, and the chat would show the same thing twice.
+  /** The one to light on the page, for the mouse in the chat. */
+  onPage?: string
+  /** The one to light in the chat, for the mouse on the page. */
+  inChat?: string
 }
 
 let now: Marks = { note: '', parts: [] }
@@ -33,9 +37,14 @@ export const usePartMarks = () => useSyncExternalStore(watchParts, partMarks)
 /** Marks these parts on the page of a note, in place of the ones before. */
 export function markParts(note: string, parts: PartMark[]) {
   if (note === now.note && JSON.stringify(parts) === JSON.stringify(now.parts)) return
-  change({ note, parts, lit: parts.some((part) => partKey(part) === now.lit) ? now.lit : undefined })
+  const still = (key?: string) => (parts.some((part) => partKey(part) === key) ? key : undefined)
+  change({ note, parts, onPage: still(now.onPage), inChat: still(now.inChat) })
 }
-/** Lights a part wherever it shows, or none any more. */
-export function lightPart(lit?: string) {
-  if (lit !== now.lit) change({ ...now, lit })
+/** Lights a part on the page, or none any more. */
+export function lightOnPage(onPage?: string) {
+  if (onPage !== now.onPage) change({ ...now, onPage })
+}
+/** Lights a part in the chat, or none any more. */
+export function lightInChat(inChat?: string) {
+  if (inChat !== now.inChat) change({ ...now, inChat })
 }

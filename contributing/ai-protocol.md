@@ -208,7 +208,7 @@ Words, pictures, framed details, cells and shapes are all `passages` of a messag
 
 What a part means often depends on the rest of its file: the reason for a number on page 20 can be on page 2. So [parts.go](../internal/ai/parts.go) sends up to 100 KiB of text of all these files, and only up to 24 KiB around the parts of a longer one. `omissions` tells what is missing. A file that an earlier message of the chat already brought along is not sent again. A part whose file is gone by the time the message goes out keeps its words.
 
-On the page, [partMarks.ts](../web/src/editor/parts/partMarks.ts) knows what is marked and what the mouse is on, for the chat and for each view. Another kind of view draws the marks itself, with `partBox` from [partFrames.ts](../web/src/editor/parts/partFrames.ts), and gives `quote` and `show` to its [page](architecture.md#a-file-over-its-note).
+On the page, [partMarks.ts](../web/src/editor/parts/partMarks.ts) knows what is marked and what the mouse is on, for the chat and for each view. Only the other side lights up: the place on the page for the mouse in the chat, and one label or preview for the mouse on the page. A label shows the words only when [its place is out of view](../web/src/editor/parts/partPlaces.ts). Another kind of view draws the marks itself, with `partBox` from [partFrames.ts](../web/src/editor/parts/partFrames.ts), and gives `quote` and `show` to its [page](architecture.md#a-file-over-its-note).
 
 ### Suggest emoji
 

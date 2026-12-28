@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { MessageCircle } from 'lucide-react'
 import type { ChatMessage, Passage } from '../api'
-import { lightPart, markParts, partMarks, watchParts } from '../editor/parts/partMarks'
+import { lightOnPage, markParts, partMarks, watchParts } from '../editor/parts/partMarks'
 import { findAgain, partKey, type Quoted } from '../markdown/passages'
 import { forInputMethod } from '../ui/inputMethod'
 import { animateHeight } from './animateHeight'
@@ -51,7 +51,7 @@ export function Composer(props: Props) {
   const [menu, setMenu] = useState(false)
   const [writing, resize] = useState(false)
   const [large, setLarge] = useState(false)
-  const reference = useReferencePreview(root, options.vault)
+  const reference = useReferencePreview(root, options.vault, doc.text)
   const docked = !!options.chatHost
   const { own } = options
   const focused = focus || menu
@@ -109,7 +109,7 @@ export function Composer(props: Props) {
     ])
   }, [id, doc.text, sent, unsent])
   useLayoutEffect(() => () => markParts(id, []), [id])
-  useEffect(() => watchParts(() => root.current && light(root.current, partMarks().lit)), [])
+  useEffect(() => watchParts(() => root.current && light(root.current, partMarks().inChat)), [])
 
   const internal = (target: EventTarget | null) =>
     target instanceof Element && (root.current?.contains(target) || staysOpen(target))
@@ -217,9 +217,9 @@ export function Composer(props: Props) {
       }}
       onPointerOver={({ pointerType, target }) => {
         const part = partAt(target)
-        if (pointerType !== 'touch') lightPart(part && partKey(part))
+        if (pointerType !== 'touch' && (part || !reference.isKept())) lightOnPage(part && partKey(part))
       }}
-      onPointerLeave={() => lightPart()}
+      onPointerLeave={() => reference.isKept() || lightOnPage()}
       onFocus={enter}
       // Not on pointerdown: Safari drops a tap that changes the page before it
       // ends, and only a second one would bring up the keyboard.

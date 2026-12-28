@@ -163,7 +163,7 @@ export function inWords(text: string, parts: Passage[] = [], entries: Entry[] = 
 const shown = new WeakMap<Element, Passage>()
 const stands = '[data-part]'
 
-/** Makes an element stand for a part. A click on it shows the part, and it is lit with the others. */
+/** Makes an element stand for a part. A click on it shows the part. */
 export function standFor(element: HTMLElement, part: Passage) {
   element.dataset.part = partKey(part)
   shown.set(element, part)
@@ -200,8 +200,15 @@ export function labelParts(content: Node, parts: Passage[]) {
     }
 }
 
-/** Shows which elements stand for a part that the mouse is on, or no more. */
+/**
+ * Shows which part the mouse is on in the page, or none any more. One element is enough: the label
+ * in the unsent message, or its preview without one, or else the last label in the chat.
+ */
 export function light(root: HTMLElement, key?: string) {
-  for (const element of root.querySelectorAll<HTMLElement>(stands))
-    element.classList.toggle('is-lit', element.dataset.part === key)
+  const same = [...root.querySelectorAll<HTMLElement>(stands)].filter(({ dataset }) => dataset.part === key)
+  const unsent = same.filter((element) => element.closest('.ai-prompt'))
+  const here = unsent.length ? unsent : same
+  const one = here.findLast((element) => element.matches('.ai-part')) ?? here.at(-1)
+  for (const element of root.querySelectorAll('.is-lit')) element.classList.toggle('is-lit', element === one)
+  one?.classList.add('is-lit')
 }

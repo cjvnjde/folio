@@ -127,7 +127,7 @@ function Field({
 const none: MarkedCell[] = []
 /** Marks a cell that the chat points at, with its number. */
 function CellPart({ marked, row, column }: Cell & { marked: MarkedCell[] }) {
-  const { lit } = usePartMarks()
+  const { onPage: lit } = usePartMarks()
   const part = marked.findLast((cell) => cell.row === row && cell.column === column)?.part
   if (!part) return null
   const key = partKey(part)

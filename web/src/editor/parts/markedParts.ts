@@ -10,7 +10,7 @@ import {
 import { partKey } from '../../markdown/passages'
 import type { Span } from '../text/textChanges'
 import { partBox, type PartLook } from './partFrames'
-import { lightPart, partMarks, watchParts, type PartMark } from './partMarks'
+import { lightInChat, partMarks, watchParts, type PartMark } from './partMarks'
 
 // Marks what the chat points at in a text: the words in the text itself, and over it their numbers
 // and the frames of what is drawn. Nothing of it is a part of the text.
@@ -39,7 +39,7 @@ interface Marked {
 }
 function read(state: EditorState): Marked {
   const { has, find } = state.facet(marking)!
-  const { parts: all, lit } = partMarks()
+  const { parts: all, onPage: lit } = partMarks()
   const parts = all.filter(has)
   const words = parts.flatMap((part) => {
     const at = find(state, part)
@@ -134,13 +134,13 @@ const spots = layer({
   },
 })
 
-// The mouse on a part lights it in the chat too.
+// The mouse on a part lights it in the chat.
 const lighting = EditorView.domEventHandlers({
   mousemove(event, view) {
     const { parts } = view.state.field(markedParts)
     if (!parts.length) return
     const words = (event.target as Element).closest<HTMLElement>('.folio-part')
-    if (words) return lightPart(words.dataset.part)
+    if (words) return lightInChat(words.dataset.part)
     const over = [...view.scrollDOM.querySelectorAll<HTMLElement>('.folio-part-layer > .is-frame')].findLast(
       (frame) => {
         const { left, top, right, bottom } = frame.getBoundingClientRect()
@@ -148,9 +148,9 @@ const lighting = EditorView.domEventHandlers({
         return x >= left && x <= right && y >= top && y <= bottom
       },
     )
-    lightPart(over?.dataset.part)
+    lightInChat(over?.dataset.part)
   },
-  mouseleave: () => lightPart(),
+  mouseleave: () => lightInChat(),
 })
 
 const following = ViewPlugin.define((view) => {

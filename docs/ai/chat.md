@@ -40,7 +40,7 @@ Select words and choose **Chat**, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd>. A l
 | A detail of a picture | Choose **Frame a part for the chat** in the same place, and drag a frame around it |
 | Something in a PDF, a CSV table, a canvas or a text file | [Open the file](files.md#point-to-something-in-it) first |
 
-The same numbers are on the page while the chat is there. Rest the mouse on a label or a preview to see all of it, and click it to go to the place. The assistant uses these labels in its answers as well.
+The same numbers are on the page while the chat is there, round for a quote and square for an image. Point at a label or a preview, and its place on the page lights up. Click it to go there. Rest the mouse on a preview to see all of it, and scroll in it if it is long. A label shows the same when its place is not on the screen. The assistant uses these labels in its answers as well.
 
 - **What goes along** is what has a preview, with or without a label in your text. The cross on a preview takes it out.
 - **The numbers stay** the same in the whole chat. To name something again later, type `@` and choose it from the list.

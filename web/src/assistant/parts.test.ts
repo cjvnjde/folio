@@ -7,6 +7,7 @@ import {
   addPart,
   inWords,
   labelParts,
+  light,
   partAt,
   partLabel,
   partMentions,
@@ -139,4 +140,23 @@ it('makes labels of the parts that an answer names', () => {
   expect(buttons.map((button) => button.textContent)).toEqual(['@quote 1', '@image 1'])
   expect(buttons.map(partAt)).toEqual(parts)
   expect(answer.textContent).toBe('As @quote 1 and @image 1 show, not @quote:7.@quote:1')
+})
+
+it('lights one element of the chat for a part that the mouse is on in the page', () => {
+  const root = document.createElement('div')
+  root.innerHTML = `
+    <div class="ai-user"><i id="old" data-part="quote:1"></i><b id="said" class="ai-part" data-part="quote:1"></b></div>
+    <b id="answer" class="ai-part" data-part="quote:1"></b>
+    <div class="ai-prompt">
+      <i id="preview" data-part="quote:2"></i><b id="label" class="ai-part" data-part="quote:2"></b>
+      <i id="alone" data-part="image:1"></i>
+    </div>`
+  const lit = (key?: string) => {
+    light(root, key)
+    return [...root.querySelectorAll('.is-lit')].map(({ id }) => id)
+  }
+  expect(lit('quote:2')).toEqual(['label'])
+  expect(lit('image:1')).toEqual(['alone'])
+  expect(lit('quote:1')).toEqual(['answer'])
+  expect(lit()).toEqual([])
 })

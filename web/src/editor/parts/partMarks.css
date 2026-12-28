@@ -14,6 +14,11 @@
   text-align: center;
 }
 
+/* Images count for themselves, so a number of theirs looks different from that of a quote. */
+[data-part^='image:'] .part-number {
+  border-radius: 4px;
+}
+
 /* What the chat points at on a page or a picture, in percent of it. */
 .part-box {
   position: absolute;

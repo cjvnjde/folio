@@ -207,7 +207,7 @@ export async function openPaper(
     const element = pageAt(page)
     if (!element) return
     if (again || !marks.has(page)) marks.set(page, marksOn(page))
-    const { lit } = partMarks()
+    const { onPage: lit } = partMarks()
     element.querySelector(':scope > .paper-marks')?.remove()
     const layer = document.createElement('div')
     layer.className = 'paper-marks'
@@ -359,7 +359,7 @@ export async function openPaper(
       parts = next
       drawPages()
     },
-    /** Shows on which part the mouse is, here or in the chat. */
+    /** Shows on which part the mouse is in the chat. */
     light(lit?: string) {
       for (const box of container.querySelectorAll<HTMLElement>('.part-box[data-part]'))
         box.classList.toggle('is-lit', box.dataset.part === lit)

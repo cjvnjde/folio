@@ -679,6 +679,11 @@
   color: inherit;
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
+@media (hover: hover) {
+  .ai-log .ai-user :is(.ai-part, .ai-mention):hover {
+    background: color-mix(in srgb, currentColor 24%, transparent);
+  }
+}
 .ai-composer .ai-part.is-lit,
 .ai-log .ai-user .ai-part.is-lit {
   color: #fff;
@@ -707,15 +712,51 @@
 }
 /* A part, with the place that it is from below it. */
 .ai-reference-preview:has(> small) {
-  display: block;
-  max-width: min(280px, 90vw);
+  display: flex;
+  flex-direction: column;
 }
-.ai-reference-preview > p {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 7;
+.ai-part-words {
+  max-height: min(340px, 44dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ai-part-words > p {
   margin: 0;
-  overflow: hidden;
+}
+.ai-part-words > p + p {
+  margin-top: 7px;
+}
+.ai-part-words > .is-heading {
+  font-weight: 600;
+}
+.ai-part-words > .is-item {
+  padding-left: 1em;
+  text-indent: -1em;
+}
+.ai-part-words > .is-item + .is-item {
+  margin-top: 3px;
+}
+.ai-part-words > .is-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+}
+/* What goes on above or below fades out there. The mouse can scroll it. */
+.ai-reference-preview[data-scrolls] {
+  pointer-events: auto;
+  overflow: visible;
+}
+/* So does the gap between it and what it belongs to, for a mouse that stops there on its way. */
+.ai-reference-preview[data-scrolls]::before {
+  position: absolute;
+  z-index: -1;
+  inset: -7px 0;
+  content: '';
+}
+.ai-reference-preview[data-scrolls] > .ai-part-words {
+  margin: -10px -13px 0 0;
+  padding: 10px 13px 14px 0;
+  mask: linear-gradient(transparent, #000 10px calc(100% - 18px), transparent);
 }
 .ai-reference-preview > .ai-thumbnail {
   width: 240px;
@@ -727,7 +768,7 @@
   object-fit: contain;
 }
 .ai-reference-preview > small {
-  display: block;
+  flex: none;
   margin-top: 6px;
   color: var(--muted);
   font-size: 12px;
