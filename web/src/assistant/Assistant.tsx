@@ -236,7 +236,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   }
   function comment(range: SourceRange) {
     if (!doc || !matches(doc.text, range)) return
-    dismiss(range)
+    // A picture can get a comment while words are selected.
+    dismiss(selection ?? range)
     reveal(book.newThread(doc, range))
   }
   // On a touch screen the note would bring up a keyboard nobody asked for.
@@ -254,7 +255,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (!enabled) return
     if (own) return input.current?.focus({ preventScroll: true })
     if (!doc) return
-    dismiss(passage)
+    // Also when it is a picture that goes into the chat, and words are selected.
+    dismiss(selection ?? passage)
     deactivate()
     if (commentsHost && window.matchMedia(smallScreen).matches) options.hideComments()
     if (passage) {

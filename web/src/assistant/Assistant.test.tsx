@@ -88,6 +88,18 @@ it('keeps the actions while they change the style of the selected text', async (
   expect(toolbar()).not.toBeNull()
 })
 
+it('does not offer actions again for a passage when a picture beside it goes into the chat or gets a comment', async () => {
+  const { show, toolbar, handle } = await assistant()
+  await show(hello)
+  await wait(200)
+  await act(async () => handle.current!.compose(hello))
+  expect(toolbar()).toBeNull()
+  await act(async () => handle.current!.compose(world))
+  expect(toolbar()).toBeNull()
+  await act(async () => handle.current!.comment(world))
+  expect(toolbar()).toBeNull()
+})
+
 it('drops an empty comment when something else is clicked, but not one with text', async () => {
   const { comments, handle, host, type } = await assistant()
   const cards = () => comments.querySelectorAll('.ai-card').length
