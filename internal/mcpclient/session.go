@@ -1,6 +1,7 @@
 package mcpclient
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -8,6 +9,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"image"
 	"io"
 	"log"
 	"net/http"
@@ -24,6 +26,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"folio/internal/offset"
+	"folio/internal/picture"
 )
 
 // What a server may cost. Everything that it sends ends up in the request to the
@@ -31,8 +34,10 @@ import (
 const (
 	connectTimeout = 15 * time.Second // with the list of its tools
 	callTimeout    = time.Minute
-	bodyBytes      = 4 << 20 // of one HTTP response
+	bodyBytes      = 16 << 20 // of one HTTP response, with its pictures in Base64
 	resultBytes    = 16 << 10
+	maxPictures    = 8 // of one result
+	pictureBytes   = 8 << 20
 	maxTools       = 80 // of all servers together
 	toolBytes      = 16 << 10
 	allToolBytes   = 96 << 10
@@ -432,11 +437,21 @@ func words(name string) []string {
 
 // Result is what a server returned. All of it is data.
 type Result struct {
-	Text string
+	// Text names each of the Pictures where the server sent it.
+	Text     string
+	Pictures []Picture
 	// Failed tells that the tool reports a mistake.
 	Failed bool
 	// Cut tells that there was more.
 	Cut bool
+}
+
+// Picture is a PNG, JPEG, GIF or WebP that a server sent.
+type Picture struct {
+	// ID comes from the content, so the same picture has the same one in every result.
+	ID   string
+	Data []byte
+	Size image.Point // as it is shown
 }
 
 // ErrNoAnswer is for a call that can have been done all the same.
@@ -458,7 +473,7 @@ func (t Tool) Call(ctx context.Context, args jsontext.Value) (Result, error) {
 	case answer.NeedsInput():
 		return Result{Text: "The tool asks for more input, which Folio can't give.", Failed: true}, nil
 	default:
-		result = Result{Text: resultText(answer), Failed: answer.IsError}
+		result = resultOf(answer)
 	}
 	if len(result.Text) > resultBytes {
 		result.Text, result.Cut = offset.Left(result.Text, resultBytes), true
@@ -483,7 +498,8 @@ func refusal(err error) (string, bool) {
 	return "", false
 }
 
-func resultText(answer *mcp.CallToolResult) string {
+func resultOf(answer *mcp.CallToolResult) Result {
+	r := Result{Failed: answer.IsError}
 	var parts []string
 	for _, content := range answer.Content {
 		switch c := content.(type) {
@@ -491,14 +507,19 @@ func resultText(answer *mcp.CallToolResult) string {
 			parts = append(parts, c.Text)
 		case *mcp.ResourceLink:
 			parts = append(parts, strings.TrimSpace(cmp.Or(c.Title, c.Name)+" "+c.URI))
+		case *mcp.ImageContent:
+			parts = append(parts, r.take(c.Data))
 		case *mcp.EmbeddedResource:
-			if c.Resource != nil && c.Resource.Text != "" {
+			switch {
+			case c.Resource != nil && c.Resource.Text != "":
 				parts = append(parts, c.Resource.Text)
-				continue
+			case c.Resource != nil && strings.HasPrefix(c.Resource.MIMEType, "image/"):
+				parts = append(parts, r.take(c.Resource.Blob))
+			default:
+				parts = append(parts, "(A file, which Folio doesn't show.)")
 			}
-			parts = append(parts, "(A file, which Folio doesn't show.)")
 		default:
-			parts = append(parts, "(A picture or sound, which Folio doesn't show.)")
+			parts = append(parts, "(A sound, which Folio doesn't play.)")
 		}
 	}
 	text := strings.TrimSpace(strings.Join(parts, "\n\n"))
@@ -507,5 +528,27 @@ func resultText(answer *mcp.CallToolResult) string {
 			text = string(data)
 		}
 	}
-	return strings.ToValidUTF8(text, "�")
+	r.Text = strings.ToValidUTF8(text, "�")
+	return r
+}
+
+// take adds a picture to the result, and returns what stands in the text for it.
+func (r *Result) take(data []byte) string {
+	size := picture.Size(bytes.NewReader(data))
+	if size == (image.Point{}) {
+		return "(A picture that Folio can't open.)"
+	}
+	sum := sha256.Sum256(data)
+	id, all := hex.EncodeToString(sum[:4]), len(data)
+	for _, p := range r.Pictures {
+		if p.ID == id {
+			return "(Picture " + id + ")"
+		}
+		all += len(p.Data)
+	}
+	if len(r.Pictures) == maxPictures || all > pictureBytes {
+		return "(Another picture. It is too much for one result.)"
+	}
+	r.Pictures = append(r.Pictures, Picture{id, data, size})
+	return "(Picture " + id + ")"
 }

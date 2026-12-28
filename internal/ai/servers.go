@@ -45,6 +45,8 @@ type outside struct {
 	permit func(context.Context, ServerQuestion) (bool, error)
 	calls  []ServerCall
 	away   bool // the owner did not answer a question
+	// received are the pictures that they sent, the oldest first.
+	received []received
 }
 
 // offered is a server as the model learns about it.
@@ -220,7 +222,7 @@ func (w *work) serverSpecs() []toolSpec {
 }
 
 // callServer makes a call, after the owner agreed if they want to be asked.
-func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (tools.Fields, error) {
+func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (answered, error) {
 	args := jsontext.Value(bytes.TrimSpace([]byte(raw)))
 	if len(args) == 0 {
 		args = jsontext.Value("{}")
@@ -228,7 +230,7 @@ func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (to
 	// Not one with the same name twice: the owner could see one value and the
 	// server take the other.
 	if !args.IsValid() || args.Kind() != '{' || args.Compact() != nil {
-		return nil, problem("invalid_arguments", "The arguments have to be a JSON object.")
+		return answered{}, problem("invalid_arguments", "The arguments have to be a JSON object.")
 	}
 	call := ServerCall{Server: t.Server, Tool: t.Own, Arguments: shorten(string(args), shownCallBytes)}
 	record := func(status CallStatus) {
@@ -238,40 +240,40 @@ func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (to
 	if t.Asks && w.owner.AskFirst {
 		allowed, err := w.agree(ctx, t, args)
 		if err != nil {
-			return nil, err
+			return answered{}, err
 		}
 		if !allowed {
 			record(CallStatusDeclined)
 			if w.away {
-				return nil, problem("declined", "The owner did not answer, so nothing was sent. Finish without it, and say what is not done.")
+				return answered{}, problem("declined", "The owner did not answer, so nothing was sent. Finish without it, and say what is not done.")
 			}
-			return nil, problem("declined", "The owner did not allow this. Nothing was sent. Don't try it in another way.")
+			return answered{}, problem("declined", "The owner did not allow this. Nothing was sent. Don't try it in another way.")
 		}
 	}
 	w.report(fmt.Sprintf("Using %s: %s…", t.Server, t.Own))
 	if w.sending != nil {
 		if err := w.sending(); err != nil {
-			return nil, err
+			return answered{}, err
 		}
 	}
 	result, err := t.Call(ctx, args)
 	if err != nil {
 		record(CallStatusUnknown)
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return answered{}, ctx.Err()
 		}
-		return nil, problem("no_answer", "The server did not answer. The call can have been done all the same, so don't repeat one that changes something.")
+		return answered{}, problem("no_answer", "The server did not answer. The call can have been done all the same, so don't repeat one that changes something.")
 	}
 	if result.Failed {
 		record(CallStatusFailed)
-		return nil, problem("tool_failed", result.Text)
+		return answered{}, problem("tool_failed", result.Text)
 	}
 	record(CallStatusDone)
 	fields := tools.Fields{"server": t.Server, "result": result.Text}
 	if result.Cut {
 		fields["truncated"] = true
 	}
-	return fields, nil
+	return answered{fields: fields, received: w.lookAt(result.Pictures, fields)}, nil
 }
 
 // agree asks the owner. After a question without an answer nobody is there, so

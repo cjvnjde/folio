@@ -169,7 +169,7 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 	switch {
 	case t.Name == makePicture.Name:
 		one.Kind, one.Picture = ActivityKindPicture, &found.Picture
-	case t.Changes:
+	case t.Changes || t.Name == saveFile.Name:
 		one.Kind = ActivityKindWrite
 	case one.Query != "":
 		one.Kind = ActivityKindSearch

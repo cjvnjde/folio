@@ -577,12 +577,12 @@ func (s *Service) saveChange(run string, number int, c change) error {
 
 // addPicture saves a picture as a new attachment. When that worked but the server
 // stopped right after it, the run makes another one, and the cleanup takes this.
-func (s *Service) addPicture(name string, p picture) (vault.Entry, error) {
+func (s *Service) addPicture(name string, data []byte) (vault.Entry, error) {
 	var random [16]byte
 	rand.Read(random[:])
 	now, id := time.Now().UTC(), hex.EncodeToString(random[:])
 	done, err := s.vault.Apply(vault.Operation{
-		Kind: vault.OpKindAsset, EntityID: id, Path: name, Data: p.data, OpID: "picture-" + id,
+		Kind: vault.OpKindAsset, EntityID: id, Path: name, Data: data, OpID: "picture-" + id,
 		DeviceID: "assistant", DeviceSequence: now.UnixMicro(), EditedAt: now, Source: vault.SourceAssistant,
 	})
 	return done.Entry, err

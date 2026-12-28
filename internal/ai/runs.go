@@ -304,6 +304,7 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 		return s.consult(ctx, r, job, q)
 	}
 	job.studio = s.studio()
+	job.given, job.fetch = job.sent, s.fetch
 	job.patient = true
 	send := func(e RunEvent) {
 		s.mu.Lock()

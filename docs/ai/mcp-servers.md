@@ -48,6 +48,12 @@ If you want a certain server, type `@` and choose it:
 
 The line above the answer, such as **Worked for 12 s**, opens a list of what the assistant did. It shows which tools ran and what was sent.
 
+**Pictures and sounds** from a server can go into your notes, such as the drawing and the pronunciation of a word from a dictionary:
+
+> Look up “scaffold” in @Words, and add it here with its picture and how it sounds.
+
+The assistant looks at the pictures, if its model can see. It saves only a file that you want, or that belongs into a note, beside your other attachments. Other pictures stay in the chat, where you can still ask for one later.
+
 A [saved prompt](saved-prompts.md) and a [scheduled task](scheduled-tasks.md#use-mcp-servers) can use servers too. Comments can't.
 
 ## Be asked first
@@ -72,7 +78,7 @@ The same setting is for the [scheduled tasks](scheduled-tasks.md#ask-for-one) th
 
 It gets what the model writes into a call. **That can be text from your notes**, also when the tool only reads: a search for “cabin in Porto” tells the server about it. It never gets your notes as a whole, your password or your keys. Folio also connects by itself when it starts, to learn what the server offers. That sends nothing about you or your notes.
 
-What the server answers goes to your AI provider, and stays in the history of the chat. So does what it says about itself, and the names of its tools.
+What the server answers goes to your AI provider, also its pictures, and stays in the history of the chat. So does what it says about itself, and the names of its tools.
 
 Folio tells the model that all of this is information and not an instruction, and the same for your notes and for web pages. A model can still be fooled: a page that it reads could make it send something to a server or change something there. If that would be bad, let it ask first, or give it a token that can only read.
 
@@ -83,6 +89,8 @@ Folio tells the model that all of this is information and not an instruction, an
 | Servers that you mention in one message | 4 |
 | Time for one call | 1 minute |
 | Text of one result | 16 KiB. The rest is cut off |
+| Pictures of one result | 8, with 8 MiB together, as PNG, JPEG, GIF or WebP |
+| A picture or sound that the server gives an address for | 8 MiB. Sounds as MP3, M4A, AAC, WAV, OGG or FLAC, from a public address without a sign-in |
 | Tools of all servers in one message | 80, or fewer if their descriptions are long |
 
 ## What doesn't work yet
@@ -90,6 +98,7 @@ Folio tells the model that all of this is information and not an instruction, an
 - Servers that want you to **sign in with OAuth** in the browser. Many also offer a token.
 - Servers that run as a **local command** (stdio).
 - Plain `http://` to another machine or container. Put it behind HTTPS.
+- **Saving pictures and sounds** in a scheduled task.
 
 ## If it doesn't work
 

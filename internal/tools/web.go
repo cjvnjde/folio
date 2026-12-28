@@ -427,22 +427,32 @@ func lost(err error) error {
 	return errLost
 }
 
-func (a *WebAccess) load(ctx context.Context, address string) (source, error) {
+// get asks a public site for something. The caller closes the body.
+func (a *WebAccess) get(ctx context.Context, address, accept string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil || !webURL(req.URL) {
-		return source{}, errSource
+		return nil, errSource
 	}
-	req.Header.Set("Accept", "text/html, text/*;q=0.9, application/pdf;q=0.8, image/*;q=0.8, */*;q=0.1")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", userAgent)
 	res, err := a.pages.Do(req)
 	if err != nil {
-		return source{}, lost(err)
+		return nil, lost(err)
+	}
+	if res.StatusCode != 200 {
+		res.Body.Close()
+		// Only a public site can have answered, so this says nothing about the network.
+		return nil, problem("source_unavailable", fmt.Sprintf("The site answered with %d. Try another source.", res.StatusCode))
+	}
+	return res, nil
+}
+
+func (a *WebAccess) load(ctx context.Context, address string) (source, error) {
+	res, err := a.get(ctx, address, "text/html, text/*;q=0.9, application/pdf;q=0.8, image/*;q=0.8, */*;q=0.1")
+	if err != nil {
+		return source{}, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		// Only a public site can have answered, so this says nothing about the network.
-		return source{}, problem("source_unavailable", fmt.Sprintf("The site answered with %d. Try another source.", res.StatusCode))
-	}
 	contentType := res.Header.Get("Content-Type")
 	kind, _, _ := mime.ParseMediaType(contentType)
 	limit := int64(maxPage)

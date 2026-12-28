@@ -1,11 +1,14 @@
 package mcpclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -143,9 +146,6 @@ func TestSession(t *testing.T) {
 		s.AddTool(tool("fail", nil), func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "No such issue."}}}, nil
 		})
-		s.AddTool(tool("picture", nil), func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: []byte("x"), MIMEType: "image/png"}}}, nil
-		})
 		s.AddTool(tool("strict", nil), func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "A title is required."}
 		})
@@ -167,7 +167,7 @@ func TestSession(t *testing.T) {
 	if s.Problems["lost"] != "it could not be reached" || s.Problems["unsigned"] != "it did not accept the sign-in" || s.Problems["missing"] == "" {
 		t.Fatal(s.Problems)
 	}
-	if s.Problems["test"] != "" || len(s.Tools) != 6 {
+	if s.Problems["test"] != "" || len(s.Tools) != 5 {
 		t.Fatal("the others must not keep this one from working", s.Problems, s.Tools)
 	}
 	call := func(name, args string) Result {
@@ -191,9 +191,6 @@ func TestSession(t *testing.T) {
 	if got := call("fail", `{}`); !got.Failed || got.Text != "No such issue." {
 		t.Fatal(got)
 	}
-	if got := call("picture", `{}`); !strings.Contains(got.Text, "doesn't show") {
-		t.Fatal(got)
-	}
 	// A server that turns a call down has answered, and the model can correct
 	// the call. After any other error nobody knows what the tool did.
 	if got := call("strict", `{}`); !got.Failed || got.Text != "A title is required." {
@@ -202,6 +199,71 @@ func TestSession(t *testing.T) {
 	broken, _ := s.Find("test__broken")
 	if got, err := broken.Call(t.Context(), jsontext.Value(`{}`)); err != ErrNoAnswer {
 		t.Fatal(got, err)
+	}
+}
+
+func TestPicturesInAResult(t *testing.T) {
+	pictureOf := func(width int) []byte {
+		var b bytes.Buffer
+		if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, width, 2))); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	asImage := func(data []byte) mcp.Content { return &mcp.ImageContent{Data: data, MIMEType: "image/png"} }
+	asFile := func(mime string, data []byte) mcp.Content {
+		return &mcp.EmbeddedResource{Resource: &mcp.ResourceContents{URI: "file:///a", MIMEType: mime, Blob: data}}
+	}
+	result := func(content ...mcp.Content) Result { return resultOf(&mcp.CallToolResult{Content: content}) }
+
+	got := result(&mcp.TextContent{Text: "Two:"}, asImage(pictureOf(3)), asFile("image/png", pictureOf(4)), asImage(pictureOf(3)))
+	if len(got.Pictures) != 2 || got.Pictures[0].Size != image.Pt(3, 2) || !bytes.Equal(got.Pictures[1].Data, pictureOf(4)) {
+		t.Fatalf("%+v", got)
+	}
+	one, two := got.Pictures[0].ID, got.Pictures[1].ID
+	if want := "Two:\n\n(Picture " + one + ")\n\n(Picture " + two + ")\n\n(Picture " + one + ")"; got.Text != want || one == two {
+		t.Fatal(got.Text)
+	}
+	if again := result(asImage(pictureOf(3))); again.Pictures[0].ID != one {
+		t.Error("the same picture has another ID", again.Pictures[0].ID)
+	}
+
+	// Whatever the server calls it, only what is a picture counts as one.
+	got = result(asImage([]byte("<svg onload=alert(1)>")), asFile("application/zip", pictureOf(3)), &mcp.AudioContent{Data: pictureOf(3), MIMEType: "image/png"})
+	if len(got.Pictures) != 0 || !strings.Contains(got.Text, "can't open") || !strings.Contains(got.Text, "A file") || !strings.Contains(got.Text, "A sound") {
+		t.Errorf("%+v", got)
+	}
+
+	var many []mcp.Content
+	for i := range maxPictures + 1 {
+		many = append(many, asImage(pictureOf(i+1)))
+	}
+	if got := result(many...); len(got.Pictures) != maxPictures || !strings.HasSuffix(got.Text, "too much for one result.)") {
+		t.Errorf("%d pictures, %s", len(got.Pictures), got.Text)
+	}
+	large := append(pictureOf(3), make([]byte, pictureBytes)...)
+	if got := result(asImage(large), asImage(pictureOf(3))); len(got.Pictures) != 1 || !bytes.Equal(got.Pictures[0].Data, pictureOf(3)) {
+		t.Errorf("%d pictures, %s", len(got.Pictures), got.Text)
+	}
+}
+
+// The largest pictures of a result fit through the connection.
+func TestLargePictures(t *testing.T) {
+	var small bytes.Buffer
+	if err := png.Encode(&small, image.NewGray(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	large := append(small.Bytes(), make([]byte, pictureBytes-small.Len())...)
+	server := serve(t, func(s *mcp.Server) {
+		s.AddTool(tool("picture", nil), func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: large, MIMEType: "image/png"}}}, nil
+		})
+	})
+	s := Open(t.Context(), []Server{server})
+	defer s.Close()
+	got, err := s.Tools[0].Call(t.Context(), jsontext.Value(`{}`))
+	if err != nil || len(got.Pictures) != 1 || !bytes.Equal(got.Pictures[0].Data, large) {
+		t.Fatal(err, len(got.Pictures), got.Text)
 	}
 }
 

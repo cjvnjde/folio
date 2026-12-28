@@ -100,8 +100,10 @@ type result struct {
 	Content string        `json:"content,omitempty"`
 	Later   string        `json:"later,omitempty"`
 	Media   []tools.Media `json:"media,omitempty"`
-	Reply   string        `json:"reply,omitempty"`
-	Failed  bool          `json:"failed,omitzero"`
+	// Received are the pictures of an MCP server.
+	Received []received `json:"received,omitempty"`
+	Reply    string     `json:"reply,omitempty"`
+	Failed   bool       `json:"failed,omitzero"`
 	// Canvases are what the browser answered during the call.
 	Canvases []tools.CanvasResult `json:"canvases,omitempty"`
 	// Server is the call, if it went to an MCP server.

@@ -44,13 +44,15 @@ type pictureArgs struct {
 	Source string `json:"source,omitempty" jsonschema:"ID or path of the picture to change"`
 }
 
-// studio is what a run needs to make pictures. Both are nil without an image model.
+// studio is what a run needs to make pictures. Without an image model, paint is nil.
 type studio struct {
 	paint   func(ctx context.Context, prompt string, source *picture) (picture, error)
-	hang    func(name string, p picture) (vault.Entry, error) // saves one
-	painted int                                               // calls so far
-	brush   string                                            // the image model
-	paid    []spending                                        // by the current call
+	hang    func(name string, data []byte) (vault.Entry, error) // saves one
+	given   func(id string) ([]byte, bool)                      // finds one that a server sent
+	fetch   func(ctx context.Context, address string) (data []byte, extension string, err error)
+	painted int        // calls so far
+	brush   string     // the image model
+	paid    []spending // by the current call
 	// The ID of the picture that the current call made before the server started again.
 	painting string
 }
@@ -58,7 +60,7 @@ type studio struct {
 func (s *Service) studio() studio {
 	model := s.Config().ImageModel
 	if model == "" {
-		return studio{}
+		return studio{hang: s.addPicture}
 	}
 	return studio{brush: model, hang: s.addPicture, paint: func(ctx context.Context, prompt string, source *picture) (picture, error) {
 		ctx, cancel := context.WithTimeoutCause(ctx, s.requestTimeout, errTimeout)
@@ -115,7 +117,7 @@ func (r recorder) paintNew(c *tools.Call, prompt, name string, source *picture) 
 		return picture{}, vault.Entry{}, problem("failed", noPicture+err.Error())
 	}
 	r.paid = append(r.paid, spending{ModelRolePicture, r.brush, made.used})
-	e, err := r.hang(r.unusedName(c, name, made.extension()), made)
+	e, err := r.hang(r.unusedName(c, name, made.extension()), made.data)
 	if err != nil {
 		return picture{}, vault.Entry{}, err
 	}

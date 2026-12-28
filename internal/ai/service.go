@@ -40,8 +40,10 @@ type Service struct {
 	// How long the owner may take to allow a call to an MCP server.
 	ownerTimeout time.Duration
 	servers      []mcpclient.Server
-	tasks        taskBook
-	talked       bell.Bell // when the list of chats changed
+	// Gets a picture or sound of the web: tools.WebAccess.File.
+	fetch  func(ctx context.Context, address string) (data []byte, extension string, err error)
+	tasks  taskBook
+	talked bell.Bell // when the list of chats changed
 	// Only saving.go may use it. The rest of the package reads the vault.
 	vault keeper
 	// How long the browsers that follow a run may take to take its changes.
@@ -108,6 +110,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
+	s.fetch = s.web.File
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}

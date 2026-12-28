@@ -20,7 +20,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, saveFile, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner}
 
 // inComment are the tools with which a reply to a comment can change something.
 var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
@@ -67,6 +67,9 @@ func (w *work) tools() []tools.Tool {
 			// In a chat it stays when all are open: the cache of the provider starts with
 			// the list of tools.
 			return len(w.servers) == 0 || w.target != nil && len(w.servers) == len(w.mentioned)
+		case saveFile.Name:
+			// It stays for the cache too. A scheduled task writes only to its page or folder.
+			return len(w.servers) == 0 || w.target != nil
 		}
 		if w.target != nil {
 			return !taskTool(t)
@@ -134,11 +137,12 @@ func (w *work) toolSpecs() ([]toolSpec, error) {
 
 // answered is what came of one call.
 type answered struct {
-	fields tools.Fields
-	media  []tools.Media
-	reply  string // the last answer to the owner, if the call has one
-	err    error  // of a call that ran ahead
-	paid   []spending
+	fields   tools.Fields
+	media    []tools.Media
+	received []received // from an MCP server
+	reply    string     // the last answer to the owner, if the call has one
+	err      error      // of a call that ran ahead
+	paid     []spending
 }
 
 // use runs one call. Its problems are for the model to correct, and any other
@@ -148,8 +152,7 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 		return answered{}, errCalls
 	}
 	if t, ok := w.session.Find(call.Function.Name); ok {
-		fields, err := w.callServer(ctx, t, call.Function.Arguments)
-		return answered{fields: fields}, err
+		return w.callServer(ctx, t, call.Function.Arguments)
 	}
 	// Never run a tool that this run does not have.
 	t, ok := w.tool(call.Function.Name)
@@ -292,14 +295,15 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		w.did(call, r)
 		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later, dear: len(r.Helped) > 0 || call.Function.Name == askOwner.Name})
 		media = append(media, r.Media...)
+		media = append(media, w.receive(r.Received)...)
 		failed = failed || r.Failed
 		if r.Reply != "" {
 			reply = r.Reply
 		}
-		picture := call.Function.Name == makePicture.Name || call.Function.Name == editImage.Name
-		if !ok && (r.Server != nil || len(r.Spent) > 0 || picture || call.Function.Name == askOwner.Name) {
-			// What another server did must not be done twice, nor paid for twice, and the
-			// owner must not be asked twice.
+		saves := slices.Contains([]string{makePicture.Name, editImage.Name, saveFile.Name}, call.Function.Name)
+		if !ok && (r.Server != nil || len(r.Spent) > 0 || saves || call.Function.Name == askOwner.Name) {
+			// What another server did must not be done twice, nor paid for twice, a file must
+			// not be saved twice, and the owner must not be asked twice.
 			if err := w.journal.write(); err != nil {
 				return "", err
 			}
@@ -350,7 +354,7 @@ func (w *work) resultOf(ctx context.Context, at int, call toolCall) (result, err
 	if err != nil {
 		return r, fault(ctx, call, err)
 	}
-	r.Content, r.Media, r.Reply = string(data), answer.media, answer.reply
+	r.Content, r.Media, r.Received, r.Reply = string(data), answer.media, answer.received, answer.reply
 	if elsewhere {
 		if r.Server = new(ServerCall); len(w.calls) > calls {
 			*r.Server = w.calls[calls]
