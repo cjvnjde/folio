@@ -1,6 +1,8 @@
-import { EditorState, Transaction, type ChangeSpec } from '@codemirror/state'
+import { selectAll } from '@codemirror/commands'
+import { syntaxTree } from '@codemirror/language'
+import { EditorState, Transaction, type ChangeSpec, type StateCommand } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { drawnHeader } from '../text/presentation'
+import { drawnHeader, workspace } from '../text/presentation'
 import type { Filtered } from '../text/transactions'
 
 // Live Preview draws the YAML header of a note as the property table. The header
@@ -45,6 +47,17 @@ const guard = EditorState.transactionFilter.of((tr): Filtered => {
     scrollIntoView: tr.scrollIntoView,
   }
 })
+
+/** Selects all the text. The properties above it are only selected in Source, with the rest of the file. */
+export const selectText: StateCommand = ({ state, dispatch }) => {
+  const first = syntaxTree(state).topNode.firstChild
+  if (first?.name !== 'Frontmatter' || state.facet(workspace)?.props().source)
+    return selectAll({ state, dispatch })
+  const head = state.doc.length
+  const anchor = Math.min(first.to + 1, head)
+  dispatch(state.update({ selection: { anchor, head }, userEvent: 'select' }))
+  return true
+}
 
 // Where a caret in the header goes, or null if it can stay.
 export function belowHeader(state: EditorState) {

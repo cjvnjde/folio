@@ -24,6 +24,7 @@ import { displayChanges, displayMode } from './displayMode'
 import { composition, followContext } from './typing/composition'
 import { chooseLanguage, keepSymbols, typedSymbols, withFormatting } from './typing/conversion'
 import { editingRules } from './typing/editingRules'
+import { selectText } from './typing/headerEdges'
 import { refreshLinks } from './render/markup'
 import { continueMarkdown } from './typing/enter'
 import { leaveEquation } from './equations/equation'
@@ -193,7 +194,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     findCommands,
     lineCommands,
     nextWords(props),
-    baseKeys([indentWithTab], searchKeymap, defaultKeymap, historyKeymap),
+    baseKeys([indentWithTab, { key: 'Mod-a', run: selectText }], searchKeymap, defaultKeymap, historyKeymap),
     EditorView.domEventObservers({
       scroll: (_, view) => props().onScroll(placeOf(view)),
     }),

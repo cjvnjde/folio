@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
-import { selectAll } from '@codemirror/commands'
 import { openSearchPanel } from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
 import {
@@ -35,6 +34,7 @@ import { openEquation, openView } from './text/presentation'
 import { checkedWord } from './marks/spelling'
 import { SpellingItems } from './marks/SpellingItems'
 import { tableOffset } from './tables/tableSelection'
+import { selectText } from './typing/headerEdges'
 import type { EditorProps } from './types'
 import { blockMenus, canvasMenus, type BlockMenu } from './render/blockMenu'
 
@@ -200,7 +200,7 @@ function TextItems({ selected, props, view, attach }: Omit<Props, 'host'> & { se
       <ContextMenu.Item onClick={paste}>
         <ClipboardPaste /> Paste text
       </ContextMenu.Item>
-      <ContextMenu.Item onClick={() => selectAll(view())}>
+      <ContextMenu.Item onClick={() => selectText(view())}>
         <TextSelect /> Select all
       </ContextMenu.Item>
       <ContextMenu.Item onClick={() => openSearchPanel(view())}>

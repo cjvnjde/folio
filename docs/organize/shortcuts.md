@@ -53,6 +53,7 @@ These also work while you write a title or a chat message.
 | Tab, Shift+Tab | Move an item in or out. In a template or a saved prompt, go to the next or previous blank |
 | Tab with [suggested words](../write/suggested-words.md) after the caret | Take them. ⌥→, elsewhere Ctrl+→, takes one word, and Escape hides them |
 | Alt+Up, Alt+Down | [Move the paragraph or the selected blocks](../write/formatting.md#move-blocks) |
+| Mod+A | Select all the text. In Source, the [properties](../write/properties-and-views.md#properties) too |
 | Mod+Z, Mod+Shift+Z | Undo, redo |
 | Backspace right after [typed Markdown](../write/formatting.md#write-markdown-yourself) became formatting | Bring the characters back and keep them |
 | Enter after a language at the start of new code | Choose it |

@@ -62,6 +62,16 @@ describe('the focus after the menu', () => {
     expect(size()).toBeUndefined()
     await close()
   })
+  it('goes to the note with its text selected and not its properties, as with the shortcut', async () => {
+    const { view, pick, close } = await openMenu('---\nstatus: x\n---\nText', '.cm-line', true)
+    const selected = () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)
+    await pick('Select all')
+    expect(selected()).toBe('Text')
+    await run(() => view.dispatch({ selection: { anchor: view.state.doc.length } }))
+    await press('a', true)
+    expect(selected()).toBe('Text')
+    await close()
+  })
   it('stays in the search field', async () => {
     const { view, pick, close } = await openMenu('Text', '.cm-line', true)
     await pick('Find in note')
