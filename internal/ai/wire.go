@@ -593,8 +593,9 @@ type VaultAction struct {
 	Text   *string            `json:"text,omitzero"`
 	Edits  []ProposedEdit     `json:"edits,omitempty"`
 	Canvas []tools.CanvasEdit `json:"canvas,omitempty"`
-	// Revision is the older version of an attachment to go back to. Without it a
-	// restore takes the file out of the trash.
+	// Revision is an older version of an attachment. A restore goes back to it, and
+	// without it takes the file out of the trash. The changes of a canvas and a copy
+	// start from it, and without it from the newest version.
 	Revision int64 `json:"revision,omitzero"`
 	// Thread is a discussion as it should be. Anchored tells that it is new or on
 	// another passage than before.

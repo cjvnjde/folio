@@ -12,7 +12,8 @@ import (
 	"folio/internal/vault"
 )
 
-// summed are the actions of a run in short, such as "move A.md > B.md".
+// summed are the actions of a run in short, such as "move A.md > B.md" or
+// "restore A.csv #a @1" for its first version.
 func summed(actions []VaultAction) string {
 	var out []string
 	for _, a := range actions {
@@ -22,6 +23,9 @@ func summed(actions []VaultAction) string {
 		}
 		if a.Entry != nil {
 			text += " #" + a.Entry.ID
+		}
+		if a.Revision > 0 {
+			text += fmt.Sprintf(" @%d", a.Revision)
 		}
 		if a.Text != nil {
 			text += " " + *a.Text
@@ -155,7 +159,7 @@ func TestLaterCallsSeeEarlierChanges(t *testing.T) {
 		{"trash", `{"id":"Extra.md"}`, `{"path":"Extra.md"}`},
 		{"list", `{}`, "Other.md"},
 		{"restore", `{"id":"Old-Gone-md"}`, `{"path":"Old/Gone.md"}`},
-		{"read", `{"id":"Old/Gone.md"}`, "comes back"},
+		{"read", `{"id":"Old/Gone.md"}`, `"text":"gone"`},
 		{"duplicate_file", `{"path":"Archive/cat.png","sourceId":"cat.png"}`, `{"path":"Archive/cat.png"}`},
 		{"duplicate_file", `{"path":"Copy.md","sourceId":"Archive/Trips/Alps.md"}`, `{"path":"Copy.md"}`},
 	} {

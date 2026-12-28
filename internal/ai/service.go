@@ -21,7 +21,7 @@ import (
 const maxActive = 16
 
 type Service struct {
-	docs     tools.Files
+	docs     library
 	changed  func() (<-chan struct{}, func()) // vault.Store.Subscribe
 	web      *tools.WebAccess
 	pdfs     *pdf.Reader
@@ -75,6 +75,12 @@ type Service struct {
 	workers sync.WaitGroup
 
 	thinks sync.Map // the models for suggested words that can't be told not to think
+}
+
+// library is the part of the vault that reads something, also from the trash.
+type library interface {
+	tools.Files
+	Trashed(id string) (vault.Document, error)
 }
 
 // keeper is the part of the vault that saves something.

@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getHistory, type Document, type Entry, type Revision, type Thread, type VaultAction } from '../api'
+import {
+  fetchAssetVersion,
+  getHistory,
+  type Document,
+  type Entry,
+  type Revision,
+  type Thread,
+  type VaultAction,
+} from '../api'
 import type { AssistantProps } from './types'
 import { editOpenFile } from '../editor/parts/fullView'
 import { RecentEditors } from '../editor/recent'
@@ -16,6 +24,7 @@ import { prepareWorkspace } from './workspace'
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getHistory: vi.fn(async () => []),
+  fetchAssetVersion: vi.fn(),
 }))
 vi.mock('./canvas', () => ({ changeCanvas: vi.fn(), createCanvas: vi.fn() }))
 vi.mock('../editor/parts/fullView', () => ({ editOpenFile: vi.fn() }))
@@ -122,8 +131,8 @@ it('changes canvases, also one that changed since the assistant saw it', async (
     { kind: 'edit_canvas', path: 'Plan.excalidraw', entry, canvas },
     { kind: 'create_canvas', path: 'assets/New.excalidraw', canvas },
   )
-  expect(changeCanvas).toHaveBeenCalledWith(vault, entry.id, canvas)
-  expect(createCanvas).toHaveBeenCalledWith(vault, 'assets/New.excalidraw', canvas, undefined)
+  expect(changeCanvas).toHaveBeenCalledWith(vault, entry.id, canvas, undefined)
+  expect(createCanvas).toHaveBeenCalledWith(vault, 'assets/New.excalidraw', canvas, undefined, undefined)
   await expect(test.run({ kind: 'create_canvas', path: 'Plan.excalidraw', canvas })).rejects.toThrow(
     'already taken',
   )
@@ -189,13 +198,99 @@ it('trashes, restores and copies files, also those that it just made', async () 
       { kind: 'move', path: 'photo.png', to: 'Work/old photo.png', entry: picture },
     ),
   ).toEqual(['Gone.md', 'Work', 'Work/B.md', 'Work/old photo.png'])
-  expect(copyAsset).toHaveBeenCalledWith(test.vault, picture, 'Work/photo.png')
+  expect(copyAsset).toHaveBeenCalledWith(test.vault, picture, 'Work/photo.png', undefined)
   // A scheduled task must not take a version that the assistant brings back for the owner's words.
   expect(test.vault.restore).toHaveBeenCalledWith(
     picture.id,
     { id: picture.id, kind: 'asset', revision: 3 },
     true,
   )
+})
+
+describe('older versions, and files in the trash', () => {
+  // What the server has of each version, as "table.csv@1".
+  function versions(contents: Record<string, BlobPart>) {
+    vi.mocked(fetchAssetVersion).mockImplementation(async ({ path }, revision) => {
+      const content = contents[`${path}@${revision}`]
+      if (content === undefined) throw new Error(`Could not download ${path}`)
+      return new Blob([content])
+    })
+  }
+
+  it('changes a file that comes back before, but only if its text is the one that was seen', async () => {
+    const entry = asset('trails.csv', { revision: 4, deleted: true })
+    const restore: VaultAction = { kind: 'restore', path: entry.path, entry }
+    const change: VaultAction = {
+      kind: 'edit_file',
+      path: entry.path,
+      entry,
+      edits: [{ from: 2, to: 3, expected: 'b', replacement: 'c' }],
+    }
+    const test = setup()
+    test.vault.entries.push(entry)
+    test.vault.texts[entry.id] = 'a,b\n'
+    versions({ 'trails.csv@4': '\ufeffa,b\n' })
+    expect(await test.run(restore, change)).toEqual(['trails.csv'])
+    expect(test.vault.texts[entry.id]).toBe('a,c\n')
+
+    const other = setup()
+    other.vault.entries.push(entry)
+    versions({ 'trails.csv@4': 'x,y\n' })
+    await expect(other.run(restore, change)).rejects.toThrow('do not match')
+    versions({})
+    await expect(other.run(restore, change)).rejects.toThrow('Could not download')
+    expect(other.vault.restore).not.toHaveBeenCalled()
+  })
+
+  it('starts the changes of a canvas from an older version, unless others drew on it since', async () => {
+    vi.mocked(changeCanvas).mockClear()
+    const test = setup()
+    const entry = asset('Plan.excalidraw', { revision: 3 })
+    const canvas = [{ id: 's', remove: ['a'] }]
+    const change: VaultAction = { kind: 'edit_canvas', path: entry.path, entry, canvas, revision: 1 }
+    test.vault.entries.push(entry)
+    versions({ 'Plan.excalidraw@1': 'the first one' })
+    // Only its content counts, so another name is fine.
+    test.vault.entries = [{ ...entry, path: 'Trip.excalidraw', revision: 4 }]
+    await test.run(change)
+    expect(changeCanvas).toHaveBeenCalledExactlyOnceWith(test.vault, entry.id, canvas, 'the first one')
+
+    test.vault.entries = [{ ...entry, hash: 'drawn meanwhile', revision: 4 }]
+    await expect(test.run(change)).rejects.toThrow('A target changed')
+    expect(changeCanvas).toHaveBeenCalledOnce()
+  })
+
+  it('copies an older version, whatever became of the original', async () => {
+    vi.mocked(copyAsset).mockClear()
+    vi.mocked(createCanvas).mockClear()
+    const test = setup()
+    const { vault } = test
+    const table = asset('table.csv', { revision: 3 })
+    const plan = asset('Plan.excalidraw', { revision: 3 })
+    vault.entries.push({ ...table, hash: 'newer', revision: 5 }, { ...plan, hash: 'newer', revision: 5 })
+    versions({ 'table.csv@1': 'a,b\n', 'Plan.excalidraw@2': 'drawn' })
+    await test.run(
+      { kind: 'copy', path: 'Copy.csv', entry: table, revision: 1 },
+      { kind: 'create_canvas', path: 'Copy.excalidraw', entry: plan, revision: 2 },
+    )
+    const [, , path, content] = vi.mocked(copyAsset).mock.lastCall!
+    expect([path, await content?.text()]).toEqual(['Copy.csv', 'a,b\n'])
+    expect(createCanvas).toHaveBeenCalledWith(vault, 'Copy.excalidraw', [], plan, 'drawn')
+    // The newest version is another one than the assistant saw.
+    await expect(test.run({ kind: 'copy', path: 'Next.csv', entry: table })).rejects.toThrow(
+      'A target changed',
+    )
+
+    versions({ 'table.csv@1': 'a,b\n' })
+    await expect(
+      test.run(
+        { kind: 'create_folder', path: 'New' },
+        { kind: 'copy', path: 'Next.csv', entry: table, revision: 1 },
+        { kind: 'create_canvas', path: 'Next.excalidraw', entry: plan, revision: 2 },
+      ),
+    ).rejects.toThrow('Could not download')
+    expect(vault.create).not.toHaveBeenCalled()
+  })
 })
 
 it('leaves files alone that changed, went away or came back meanwhile', async () => {
@@ -318,6 +413,39 @@ describe('the text of other notes', () => {
     vi.mocked(getHistory).mockResolvedValueOnce([{ ...version, revision: 0 }])
     await expect(run(edit('A.md'))).rejects.toThrow('A target changed')
     expect(editNote).not.toHaveBeenCalled()
+  })
+
+  it('changes a note that comes back from the trash before', async () => {
+    const gone = file('A.md', { revision: 2, deleted: true })
+    const change = { ...edit('A.md'), entry: gone } as VaultAction
+    const restore: VaultAction = { kind: 'restore', path: 'A.md', entry: gone }
+    const trashed = () => {
+      const test = notes({ 'A.md': seen })
+      Object.assign(test.vault.entries[0], gone)
+      // The real vault doesn't read what is in the trash either.
+      const { read } = test.vault as unknown as { read: (id: string) => Promise<Document> }
+      const live = async (id: string) => {
+        if (test.vault.entries.find((e) => e.id === id)?.deleted) throw new Error('In the trash')
+        return read(id)
+      }
+      return Object.assign(test, { reads: Object.assign(test.vault, { read: vi.fn(live) }).read })
+    }
+    const there = { ...version, revision: 2, deleted: true }
+    vi.mocked(getHistory).mockReset().mockResolvedValue([there])
+    const test = trashed()
+    expect(await test.run(restore, change)).toEqual(['A.md'])
+    expect(getHistory).toHaveBeenCalledWith('A.md', 3, expect.any(AbortSignal))
+    expect(test.text('A.md')).toBe('One line.\r\n\r\nThe last line.\r\n')
+    expect(test.reads).not.toHaveBeenCalled()
+    expect(test.recent.take('A.md', test.text('A.md'))).toBeDefined()
+
+    vi.mocked(getHistory).mockResolvedValue([{ ...there, text: 'Other words.' }])
+    const other = trashed()
+    await expect(other.run(restore, change)).rejects.toThrow('do not match')
+    expect(other.vault.restore).not.toHaveBeenCalled()
+    // Someone else took it out of the trash.
+    const live = notes({ 'A.md': seen })
+    await expect(live.run(change)).rejects.toThrow('A target changed')
   })
 
   it('leaves a note alone that has another place now', async () => {

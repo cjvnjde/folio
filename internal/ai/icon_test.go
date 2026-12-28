@@ -98,7 +98,7 @@ func TestIconsAreSavedWithoutABrowser(t *testing.T) {
 	}
 	for _, path := range []string{"Main.md", "New.md"} {
 		e, ok := s.at(vault.IconPath(read(t, store, path).ID))
-		if data, err := s.contentOf(e); !ok || err != nil || !isIcon(data) {
+		if data, err := s.contentOf(e, 0); !ok || err != nil || !isIcon(data) {
 			t.Errorf("%s has no icon: %v", path, err)
 		}
 	}

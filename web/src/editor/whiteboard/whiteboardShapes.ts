@@ -12,6 +12,7 @@ import {
   LinearElementEditor,
   Scene,
   bindBindingElement,
+  bumpVersion,
   computeContainerDimensionForBoundText,
   deepCopyElement,
   fixBindingsAfterDeletion,
@@ -585,6 +586,26 @@ class Canvas {
         this.scene.mutateElement(label, { x, y })
     }
   }
+}
+
+/**
+ * The shapes of an older version of a canvas in place of those that are on it now. Every one
+ * that differs gets a new version, because Excalidraw takes older ones for no change, and then
+ * there is nothing to undo.
+ */
+export function goBack(
+  older: readonly ExcalidrawElement[],
+  now: readonly ExcalidrawElement[],
+): ExcalidrawElement[] {
+  const current = arrayToMap(now)
+  const back = older.map((element) => {
+    const { version, versionNonce } = current.get(element.id) ?? element
+    if (version === element.version && versionNonce === element.versionNonce) return element
+    return bumpVersion({ ...element }, Math.max(version, element.version))
+  })
+  const there = arrayToMap(older)
+  const added = now.filter(({ id, isDeleted }) => !isDeleted && !there.has(id))
+  return [...back, ...added.map((element) => bumpVersion({ ...element, isDeleted: true }))]
 }
 
 /** Makes the changes on a copy. What didn't change keeps its version. */

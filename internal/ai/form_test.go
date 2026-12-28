@@ -144,10 +144,10 @@ func TestATaskForAPageInAnotherForm(t *testing.T) {
 }
 
 // twins has two notes that look the same, which not every file system can keep.
-type twins struct{ tools.Files }
+type twins struct{ library }
 
 func (f twins) Tree() ([]vault.Entry, int64) {
-	tree, cursor := f.Files.Tree()
+	tree, cursor := f.library.Tree()
 	for _, name := range []string{"e\u0302\u0323.md", "e\u0323\u0302.md"} {
 		tree = append(tree, vault.Entry{ID: name, Path: name, Kind: vault.KindNote})
 	}

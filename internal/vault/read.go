@@ -43,8 +43,20 @@ func (s *Store) Lookup(id string) (Entry, bool) {
 func (s *Store) Read(id string) (Document, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.document(id, false)
+}
+
+// Trashed returns an entry that is in the trash, as Read does for all others. The links
+// of a note are still those from when it went there.
+func (s *Store) Trashed(id string) (Document, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.document(id, true)
+}
+
+func (s *Store) document(id string, deleted bool) (Document, error) {
 	h := s.items[id]
-	if h == nil || h.Deleted {
+	if h == nil || h.Deleted != deleted {
 		return Document{}, ErrNotFound
 	}
 	threads := make([]Thread, len(h.Threads))

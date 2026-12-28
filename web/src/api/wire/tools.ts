@@ -150,6 +150,11 @@ export interface CanvasCall {
    * Entry is the file, or absent for a new canvas.
    */
   entry?: vault.Entry
+  /**
+   * Revision is the version of the file to start from, which can be in the trash.
+   * Without it, that is the newest one.
+   */
+  revision?: number /* int64 */
   edits?: CanvasEdit[]
   /**
    * All asks for every shape, and not only for the places of those that the

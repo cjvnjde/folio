@@ -232,7 +232,8 @@ export class FakeServer {
     }
     const asset = /^\/api\/assets\/(.+)$/.exec(pathname)
     if (asset) {
-      const { hash, text } = this.files.get(asset[1])!
+      const { hash, text, deleted } = this.files.get(asset[1])!
+      if (deleted) return Response.json({ error: 'Not found' }, { status: 404 })
       return new Response(text, { headers: { ETag: `"${hash}"` } })
     }
     const file = /^\/api\/files\/([^/]+)$/.exec(pathname)

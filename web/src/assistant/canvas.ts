@@ -1,6 +1,14 @@
-import { fetchAsset, type CanvasCall, type CanvasEdit, type CanvasResult, type Entry } from '../api'
+import {
+  fetchAsset,
+  fetchAssetVersion,
+  type CanvasCall,
+  type CanvasEdit,
+  type CanvasResult,
+  type Entry,
+} from '../api'
 import { openBoard } from '../editor/whiteboard/whiteboard'
 import type { Pictures } from '../editor/whiteboard/whiteboardAnswer'
+import type { Scene } from '../editor/whiteboard/whiteboardScene'
 import { loadPart } from '../lib/lazyPart'
 import type { Vault } from '../sync/types'
 import { imagePath } from '../vault/fileTypes'
@@ -11,14 +19,15 @@ import { basename, dirname } from '../vault/paths'
 // when it is over, and those of an agent by the server.
 
 async function load() {
-  const [scenes, answers, { emptyCanvas }] = await loadPart(
+  const [scenes, answers, { goBack }, { emptyCanvas }] = await loadPart(
     Promise.all([
       import('../editor/whiteboard/whiteboardScene'),
       import('../editor/whiteboard/whiteboardAnswer'),
+      import('../editor/whiteboard/whiteboardShapes'),
       import('../editor/whiteboard/insertCanvas'),
     ]),
   )
-  return { ...scenes, ...answers, emptyCanvas }
+  return { ...scenes, ...answers, goBack, emptyCanvas }
 }
 type Tools = Awaited<ReturnType<typeof load>>
 
@@ -66,36 +75,56 @@ async function contents({ readScene }: Tools, vault: Vault, entry?: Entry, saved
   return openBoard(entry.id)?.scene ?? readScene(await vault.readAsset(entry.id))
 }
 
+/** An older version of a canvas, or one that is in the trash. */
+const olderCanvas = async (entry: Entry, revision: number) =>
+  (await fetchAssetVersion(entry, revision)).text()
+
 /** Tells what is on a canvas after some changes. */
 export async function lookAtCanvas(
   vault: () => Vault,
   dark: boolean,
   call: CanvasCall,
 ): Promise<CanvasResult> {
-  const { entry, edits = [], saved } = call
+  const { entry, revision, edits = [], saved } = call
   // An agent can use a picture that this device has not heard of.
   if (saved && edits.some(({ add = [] }) => add.some(({ image }) => image))) await vault().sync()
   const tools = await load()
-  const scene = await contents(tools, vault(), entry, saved)
+  const scene =
+    entry && revision
+      ? tools.readScene(await olderCanvas(entry, revision))
+      : await contents(tools, vault(), entry, saved)
   return tools.describeScene(scene, call, await picturesFor(vault(), edits, tools), dark)
 }
 
-/** Makes the changes of a run. On a canvas that is open, they can be undone. */
-export async function changeCanvas(vault: Vault, id: string, edits: CanvasEdit[]) {
+/**
+ * Makes the changes of a run, on the canvas as it is or on the text of an older version. When
+ * the canvas is open, they can be undone.
+ */
+export async function changeCanvas(vault: Vault, id: string, edits: CanvasEdit[], older?: string) {
   const tools = await load()
   const pictures = await picturesFor(vault, edits, tools)
+  const changed = (now: Scene) => {
+    if (older === undefined) return tools.changeScene(now, edits, pictures)
+    const then = tools.readScene(older)
+    const files = { ...now.files, ...then.files }
+    const elements = tools.goBack(then.elements, now.elements)
+    return tools.changeScene({ ...then, files, elements }, edits, pictures)
+  }
   const board = openBoard(id)
-  if (board) board.draw(await tools.changeScene(board.scene, edits, pictures))
-  else
-    await vault.editAsset(id, async (text) =>
-      tools.writeScene(await tools.changeScene(tools.readScene(text), edits, pictures)),
-    )
+  if (board) board.draw(await changed(board.scene))
+  else await vault.editAsset(id, async (text) => tools.writeScene(await changed(tools.readScene(text))))
 }
 
-/** Makes a canvas, empty or with what is on another one. */
-export async function createCanvas(vault: Vault, path: string, edits: CanvasEdit[], from?: Entry) {
+/** Makes a canvas, empty or with what is on another one or was in an older version of that. */
+export async function createCanvas(
+  vault: Vault,
+  path: string,
+  edits: CanvasEdit[],
+  from?: Entry,
+  older?: string,
+) {
   const tools = await load()
-  const start = await contents(tools, vault, from)
+  const start = older === undefined ? await contents(tools, vault, from) : tools.readScene(older)
   const scene = await tools.changeScene(start, edits, await picturesFor(vault, edits, tools))
   const file = new File([tools.writeScene(scene)], basename(path))
   const entry = await vault.upload(file, dirname(path))

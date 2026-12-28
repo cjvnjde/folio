@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { sha256 } from '../lib/sha256'
 import { Client } from './client'
 import { Repository } from './storage'
-import { FakeServer, session } from './testing'
+import { edit, FakeServer, session } from './testing'
 
 const clients: Client[] = []
 const name = 'Plan.excalidraw'
@@ -377,4 +377,17 @@ it('does not open text that is not in UTF-8', async () => {
       : intercept(path, ...rest)
   const client = await start(server)
   await expect(canvas(client)).rejects.toThrow('its text is not in UTF-8')
+})
+
+it('changes a file that this device just took out of the trash, but has never downloaded', async () => {
+  const server = serve('restored')
+  const { text, baseText, ...rest } = edit
+  server.receive([{ ...rest, kind: 'trash', entityId: name, deviceSequence: 1 }])
+  const client = await start(server)
+  const { restore, readAsset, editAsset, sync } = client.snapshot()
+  await expect(readAsset(name)).rejects.toThrow('in the trash')
+  await restore(name)
+  await editAsset(name, async (text) => text + ' and more')
+  await sync()
+  expect(server.files.get(name)).toMatchObject({ text: 'v1 and more', deleted: false })
 })

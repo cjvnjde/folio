@@ -786,7 +786,7 @@ func TestATaskSurvivesAPanic(t *testing.T) {
 }
 
 // unreadable is a vault with a mistake in its code.
-type unreadable struct{ tools.Files }
+type unreadable struct{ library }
 
 func (unreadable) Read(string) (vault.Document, error) { panic("a mistake in the vault") }
 

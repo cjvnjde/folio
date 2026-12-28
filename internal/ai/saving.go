@@ -56,6 +56,9 @@ type change struct {
 	// without it has that of From.
 	Data []byte       `json:"data,omitempty"`
 	From *vault.Entry `json:"from,omitempty"`
+	// Revision is the older version of an attachment that a copy or the changes of a
+	// canvas start from.
+	Revision int64 `json:"revision,omitzero"`
 	// Anchored tells that a discussion is new or on another passage. Its place is
 	// then one in BaseText.
 	Anchored bool `json:"anchored,omitzero"`
@@ -100,6 +103,9 @@ func (w *work) unsavedOf(started time.Time, final RunEvent) unsaved {
 		}
 	}
 	for _, s := range steps {
+		if s.Kind == ChangeKindEditFile && s.Entry == nil {
+			continue // A new copy is saved with its changes.
+		}
 		u.Changes = append(u.Changes, w.changeOf(s))
 	}
 	if w.ThreadID != "" {
@@ -153,13 +159,13 @@ func (w *work) changeOf(s step) change {
 	case ChangeKindEditFile:
 		c.Op.Kind, c.Op.BaseRevision, c.Data = vault.OpKindAsset, d.Revision, []byte(d.Text)
 	case ChangeKindCopy:
-		c.Op.Kind, c.From, c.Seen = vault.OpKindAsset, s.Entry, nil
+		c.Op.Kind, c.From, c.Seen, c.Revision = vault.OpKindAsset, s.Entry, nil, s.Revision
 		// The run can have changed the original before it made the copy.
 		if d != nil && d.Text != d.saved {
 			c.Data = []byte(d.Text)
 		}
 	case ChangeKindCreateCanvas, ChangeKindEditCanvas:
-		c.Op.Kind, c.Data = vault.OpKindAsset, []byte(w.canvas(s.id).file)
+		c.Op.Kind, c.Data, c.Revision = vault.OpKindAsset, []byte(w.canvas(s.id).file), s.Revision
 		if s.Kind == ChangeKindCreateCanvas {
 			c.From, c.Seen = s.Entry, nil
 		} else if s.Entry != nil {
@@ -464,7 +470,8 @@ var unmade = map[Outcome]string{
 }
 
 // check compares a file with what the run saw. Text, canvases and discussions
-// merge with what others did, so there the file only has to be there still.
+// merge with what others did, so there the file only has to be there still. But an
+// older version of a canvas would take away what others drew meanwhile.
 func (s *Service) check(c change) error {
 	seen := c.Seen
 	if c.From != nil {
@@ -484,7 +491,9 @@ func (s *Service) check(c change) error {
 	case ChangeKindTrash, ChangeKindRestore:
 		same = now.Path == seen.Path && now.Hash == seen.Hash && now.Deleted == seen.Deleted
 	case ChangeKindCopy, ChangeKindCreateCanvas:
-		same = len(c.Data) > 0 || now.Hash == seen.Hash
+		same = len(c.Data) > 0 || c.Revision > 0 || now.Hash == seen.Hash
+	case ChangeKindEditCanvas:
+		same = c.Revision == 0 || now.Hash == seen.Hash
 	}
 	if !same {
 		return fmt.Errorf("%s changed at the same time.", seen.Path)
@@ -552,7 +561,7 @@ func (s *Service) saveChange(run string, number int, c change) error {
 		}
 		if op.Data = c.Data; len(op.Data) == 0 && c.From != nil {
 			var err error
-			if op.Data, err = s.contentOf(*c.From); err != nil {
+			if op.Data, err = s.contentOf(*c.From, c.Revision); err != nil {
 				return err
 			}
 		}
@@ -588,14 +597,14 @@ func (s *Service) addPicture(name string, data []byte) (vault.Entry, error) {
 	return done.Entry, err
 }
 
-// contentOf reads an attachment to copy it.
-func (s *Service) contentOf(e vault.Entry) ([]byte, error) {
-	f, now, err := s.docs.Asset(e.ID)
+// contentOf reads an attachment to copy it, or one of its older versions.
+func (s *Service) contentOf(e vault.Entry, revision int64) ([]byte, error) {
+	f, now, err := version{e.ID, revision}.open(s.docs)
 	if err != nil {
 		return nil, fmt.Errorf("%s is gone.", e.Path)
 	}
 	defer f.Close()
-	if now.Hash != e.Hash {
+	if revision == 0 && now.Hash != e.Hash {
 		return nil, fmt.Errorf("%s changed at the same time.", e.Path)
 	}
 	return io.ReadAll(f)

@@ -806,8 +806,9 @@ export interface VaultAction {
   edits?: ProposedEdit[]
   canvas?: tools.CanvasEdit[]
   /**
-   * Revision is the older version of an attachment to go back to. Without it a
-   * restore takes the file out of the trash.
+   * Revision is an older version of an attachment. A restore goes back to it, and
+   * without it takes the file out of the trash. The changes of a canvas and a copy
+   * start from it, and without it from the newest version.
    */
   revision?: number /* int64 */
   /**

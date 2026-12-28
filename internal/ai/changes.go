@@ -3,10 +3,12 @@ package ai
 import (
 	"context"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"folio/internal/links"
 	"folio/internal/offset"
@@ -50,9 +52,10 @@ type step struct {
 
 // canvas is one that the run looked at or changed.
 type canvas struct {
-	entry *vault.Entry // the file that it starts from, or absent for an empty one
-	edits []tools.CanvasEdit
-	file  string // with these edits, as the browser wrote it
+	entry    *vault.Entry // the file that it starts from, or absent for an empty one
+	revision int64        // the version of the file, or 0 for the newest one
+	edits    []tools.CanvasEdit
+	file     string // with these edits, as the browser wrote it
 }
 
 // recorder is the changes as one call sees them.
@@ -110,8 +113,7 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 	case vault.OpKindAsset:
 		out["path"] = ch.Path
 		if ch.Copy == nil {
-			r.write(ch)
-			return out, nil
+			return out, r.write(ch)
 		}
 		return out, r.copy(ch)
 	case vault.OpKindEdit:
@@ -175,48 +177,46 @@ func (r recorder) edit(id string, edits []tools.Edit) error {
 }
 
 // write changes the text of an attachment.
-func (r recorder) write(ch *tools.Change) {
+func (r recorder) write(ch *tools.Change) error {
 	if len(ch.Edits) == 0 {
-		return
+		return nil
 	}
 	e := ch.Before.Entry
 	d := r.drafts[e.ID]
 	if d == nil {
+		if _, back := r.older[e.ID]; back {
+			return errGoesBack
+		}
 		d = newDraft(ch.Before)
 		r.drafts[e.ID] = d
 	}
 	d.apply(ch.Edits)
+	delete(r.older, e.ID) // The draft has more than the older version now.
 	e.Size = d.Size
 	r.entries[e.ID] = e
+	return nil
 }
 
 // copy makes an attachment from another one. A canvas or text file is copied with
 // what the run changed in it.
 func (r recorder) copy(ch *tools.Change) error {
-	source := ch.Copy.ID
-	if r.returning[source] {
-		return errReturning
-	}
 	// The copy has the contents of a file that the owner shared by name only.
-	if r.linkOnly[source] {
+	if r.linkOnly[ch.Copy.ID] {
 		r.linkOnly[ch.EntityID] = true
 	}
-	action := VaultAction{Kind: ChangeKindCopy, Path: ch.Path}
 	if tools.IsCanvas(ch.Copy.Path) && tools.IsCanvas(ch.Path) {
-		from := r.canvas(source)
-		r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateCanvas, Path: ch.Path, Entry: from.entry})
-		r.canvases[ch.EntityID] = &canvas{from.entry, slices.Clone(from.edits), from.file}
+		from := *r.canvas(ch.Copy.ID)
+		from.edits = slices.Clone(from.edits)
+		r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateCanvas, Path: ch.Path, Entry: from.entry, Revision: from.revision})
+		r.canvases[ch.EntityID] = &from
 		return nil
 	}
-	if from, ok := r.sources[source]; ok {
-		source = from
-	}
-	original, ok := r.docs.Lookup(source)
+	source := r.source(ch.Copy.ID)
+	original, ok := r.docs.Lookup(source.id)
 	if !ok {
 		return problem("not_saved", "This file is new. It can be copied in the next request.")
 	}
-	action.Entry = &original
-	r.create(ch, vault.KindAsset, action)
+	r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCopy, Path: ch.Path, Entry: &original, Revision: source.revision})
 	e := r.entries[ch.EntityID]
 	e.Hash, e.Size = ch.Copy.Hash, ch.Copy.Size
 	r.entries[e.ID], r.sources[e.ID] = e, source
@@ -310,17 +310,7 @@ func (r recorder) restoreVersion(e vault.Entry, ch *tools.Change) error {
 		return err
 	}
 	if e.Kind != vault.KindNote {
-		if len(r.canvas(e.ID).edits) > 0 {
-			return problem("not_saved", "You changed this canvas already. Finish, and go back to an older version in the next request.")
-		}
-		if r.drafts[e.ID] != nil {
-			return problem("not_saved", "You changed this file already. Finish, and go back to an older version in the next request.")
-		}
-		action := r.target(ChangeKindRestore, e)
-		action.Revision = ch.RestoreRevision
-		r.steps = append(r.steps, &step{action, e.ID})
-		r.returning[e.ID] = true
-		return nil
+		return r.goBack(e, ch.RestoreRevision)
 	}
 	doc, err := r.Read(e.ID)
 	if err != nil {
@@ -335,6 +325,75 @@ func (r recorder) restoreVersion(e vault.Entry, ch *tools.Change) error {
 	d := r.drafts[e.ID]
 	d.restored = append(d.restored, ch.Text)
 	return nil
+}
+
+// goBack gives an attachment the content of an older version, in place of what the run
+// changed in it before.
+func (r recorder) goBack(e vault.Entry, revision int64) error {
+	f, then, err := r.docs.AssetVersion(e.ID, revision)
+	if err != nil {
+		return problem("not_found", "There is no such version. See history.")
+	}
+	defer f.Close()
+	back := r.target(ChangeKindRestore, e)
+	back.Revision = revision
+	d, err := r.rewritten(e, f)
+	if err != nil {
+		return err
+	}
+	e.Hash, e.Size, e.Width, e.Height = then.Hash, then.Size, then.Width, then.Height
+	if d == nil {
+		delete(r.drafts, e.ID)
+	} else {
+		r.drafts[e.ID], e.Size = d, d.Size
+	}
+	r.entries[e.ID] = e
+	delete(r.canvases, e.ID)
+	if delete(r.older, e.ID); then.Hash != back.Entry.Hash {
+		r.older[e.ID] = back
+	}
+	return nil
+}
+
+// rewritten is an attachment with another text, as a change of the one that it has now. So
+// more edits can follow, like in a note. There is no draft when one of both can't be edited.
+func (r recorder) rewritten(e vault.Entry, with io.Reader) (*draft, error) {
+	if !vault.TextPath(e.Path) {
+		return nil, nil
+	}
+	after, editable, err := editableText(with)
+	if err != nil || !editable {
+		return nil, err
+	}
+	d := r.drafts[e.ID]
+	if d == nil {
+		f, now, err := r.saved(e.ID).open(r.docs)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		text, editable, err := editableText(f)
+		if err != nil || !editable {
+			return nil, err
+		}
+		e.Hash, e.Size, e.Revision = now.Hash, now.Size, now.Revision
+		d = newDraft(vault.Document{Entry: e, Text: text})
+	}
+	// The byte order mark of a file stays as it is, like in every other edit.
+	const mark = "\ufeff"
+	after = strings.TrimPrefix(after, mark)
+	if strings.HasPrefix(d.Text, mark) {
+		after = mark + after
+	}
+	d.apply([]tools.Edit{tools.Difference(d.Text, after)})
+	return d, nil
+}
+
+// editableText reads a text under the same limits as those of a note.
+func editableText(f io.Reader) (text string, ok bool, err error) {
+	data, err := io.ReadAll(io.LimitReader(f, vault.MaxNoteBytes+1))
+	text = string(data)
+	return text, len(data) <= vault.MaxNoteBytes && utf8.ValidString(text) && !strings.ContainsRune(text, 0), err
 }
 
 func (c *changes) discuss(e vault.Entry, ch *tools.Change) error {
@@ -371,7 +430,7 @@ func (c *changes) discuss(e vault.Entry, ch *tools.Change) error {
 func (c *changes) canvas(id string) *canvas {
 	v := c.canvases[id]
 	if v == nil {
-		v = &canvas{}
+		v = &canvas{revision: c.source(id).revision}
 		if e, ok := c.docs.Lookup(id); ok {
 			v.entry = &e
 		}
@@ -385,7 +444,7 @@ func (r recorder) Look(call tools.CanvasCall) (tools.CanvasResult, error) {
 		return tools.CanvasResult{}, err
 	}
 	v := r.canvas(call.Entry.ID)
-	call.Entry, call.Edits = v.entry, v.edits
+	call.Entry, call.Revision, call.Edits = v.entry, v.revision, v.edits
 	return r.ask(r.call.Context, call)
 }
 
@@ -398,7 +457,7 @@ func (r recorder) Draw(ch *tools.Change, edit tools.CanvasEdit) (tools.CanvasRes
 		v = r.canvas(ch.Before.ID)
 	}
 	edits := append(slices.Clone(v.edits), edit)
-	seen, err := r.ask(r.call.Context, tools.CanvasCall{Entry: v.entry, Edits: edits, File: true})
+	seen, err := r.ask(r.call.Context, tools.CanvasCall{Entry: v.entry, Revision: v.revision, Edits: edits, File: true})
 	if err != nil {
 		return seen, nil, err
 	}
@@ -427,29 +486,35 @@ func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 
 // todo is all that the run changed and that the server can save, in the order in which
 // it has to be done, with the edits of the page apart. The text of a note has to change
-// before its file does. A copy of a canvas or text file is made before the original
-// changes.
+// before its file does, but only once it is out of the trash. A copy of an attachment is
+// made before the original changes.
 func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 	ids := make([]string, 0, len(c.drafts))
 	for id := range c.drafts {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	for _, id := range ids {
-		d := c.drafts[id]
-		if len(d.edits) == 0 || d.Revision == 0 || d.Kind != vault.KindNote {
-			continue
+	// The edits of the notes that came back with something from the trash, or of all others.
+	edit := func(with string) {
+		for _, id := range ids {
+			d := c.drafts[id]
+			if len(d.edits) == 0 || d.Revision == 0 || d.Kind != vault.KindNote || c.returned[id] != with {
+				continue
+			}
+			if id == c.page {
+				edits = d.proposed()
+				continue
+			}
+			entry := d.Entry
+			entry.Deleted = with != ""
+			if saved, ok := c.docs.Lookup(id); ok && c.moved {
+				entry.Path = saved.Path // it moves later
+			}
+			actions = append(actions, step{VaultAction{Kind: ChangeKindEdit, Path: entry.Path, Entry: &entry, Edits: d.proposed()}, id})
 		}
-		if id == c.page {
-			edits = d.proposed()
-			continue
-		}
-		entry := d.Entry
-		if saved, ok := c.docs.Lookup(id); ok && c.moved {
-			entry.Path = saved.Path // it moves later
-		}
-		actions = append(actions, step{VaultAction{Kind: ChangeKindEdit, Path: entry.Path, Entry: &entry, Edits: d.proposed()}, id})
 	}
+	edit("")
+	back := map[string]bool{}
 	for _, s := range c.steps {
 		switch s.Kind {
 		case ChangeKindCreateNote:
@@ -460,6 +525,10 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 			s.Canvas = c.canvas(s.id).edits
 		}
 		actions = append(actions, *s)
+		if s.Kind == ChangeKindRestore && !back[s.id] {
+			back[s.id] = true
+			edit(s.id)
+		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(c.icons)) {
 		if e, ok := c.entries[id]; ok && !e.Deleted {
@@ -468,10 +537,22 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 			actions = append(actions, step{action, id})
 		}
 	}
+	for _, id := range slices.Sorted(maps.Keys(c.older)) {
+		action, e := c.older[id], c.entries[id]
+		if e.Deleted {
+			continue
+		}
+		action.Path = e.Path
+		if v := c.canvases[id]; v != nil && len(v.edits) > 0 {
+			action.Kind, action.Canvas = ChangeKindEditCanvas, v.edits
+		}
+		actions = append(actions, step{action, id})
+	}
 	for _, id := range c.drawn {
-		if e := c.entries[id]; !e.Deleted {
+		_, back := c.older[id]
+		if e, v := c.entries[id], c.canvas(id); !e.Deleted && !back && len(v.edits) > 0 {
 			action := c.target(ChangeKindEditCanvas, e)
-			action.Canvas = c.canvas(id).edits
+			action.Canvas = v.edits
 			actions = append(actions, step{action, id})
 		}
 	}
@@ -480,7 +561,7 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 		if e.Deleted {
 			continue
 		}
-		if e.Kind == vault.KindAsset && len(d.edits) > 0 {
+		if _, back := c.older[id]; e.Kind == vault.KindAsset && len(d.edits) > 0 && !back {
 			action := c.target(ChangeKindEditFile, e)
 			action.Edits = d.proposed()
 			actions = append(actions, step{action, id})

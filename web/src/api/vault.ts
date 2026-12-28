@@ -102,13 +102,22 @@ export function zipPath(id: string) {
   return `${file(id)}/zip`
 }
 
-// An attachment's bytes. Fails when the server has other content than the hash
-// the caller expects.
-export async function fetchAsset({ id, hash, path, size }: Entry, signal?: AbortSignal) {
-  const response = await request(assetPath(id), { signal: limited(signal, size) }).catch((error) => {
+const download = ({ id, path, size }: Entry, signal?: AbortSignal, revision?: number) =>
+  request(assetPath(id, revision), { signal: limited(signal, size) }).catch((error) => {
     if (error instanceof ApiError) throw new ApiError(`Could not download ${path}`, error.status, error.body)
     throw error
   })
+
+// An attachment's bytes in one of its versions, also when it is in the trash.
+export async function fetchAssetVersion(entry: Entry, revision: number, signal?: AbortSignal) {
+  return bytes(await download(entry, signal, revision))
+}
+
+// An attachment's bytes. Fails when the server has other content than the hash
+// the caller expects.
+export async function fetchAsset(entry: Entry, signal?: AbortSignal) {
+  const { hash, path } = entry
+  const response = await download(entry, signal)
   // A proxy that packs the answer adds to the tag: W/"hash" or "hash-gzip".
   if (!hash || !response.headers.get('ETag')?.includes(hash))
     throw new Error(`${path} changed during download. Sync and retry.`)

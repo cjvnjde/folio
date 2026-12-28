@@ -7,7 +7,7 @@ import type {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { CanvasEdit, Shape } from '../../api'
 import { outline, problems } from './whiteboardOutline'
-import { applyShapes, ShapeMistake } from './whiteboardShapes'
+import { applyShapes, goBack, ShapeMistake } from './whiteboardShapes'
 
 // Every letter is half as wide as it is high.
 beforeAll(() =>
@@ -295,6 +295,24 @@ describe('changes to shapes', () => {
     const { elements } = applyShapes(before, edits, { strict: false })
     expect(outline(elements)).toHaveLength(3)
     expect(byText(elements, 'Start').x).toBe(20)
+  })
+
+  it('goes back to an older version, as a change that can be undone', () => {
+    const older = start()
+    const moved = idOf(older, 'Start')
+    const now = change(older, { change: [{ id: moved, x: 300 }], add: [{ id: 'new', kind: 'rect', x: 0, y: 500 }], remove: [idOf(older, 'End')] }).elements // prettier-ignore
+    const back = goBack(older, now)
+    expect(outline(back)).toEqual(outline(older))
+    const versions = new Map(now.map((element) => [element.id, element]))
+    for (const element of back) {
+      const { version, versionNonce } = versions.get(element.id) ?? {}
+      const same = older.find(({ id }) => id === element.id)?.versionNonce === versionNonce
+      // Nothing of the canvas is left out, and only what differs is newer than there.
+      if (same) expect(element).toMatchObject({ version, versionNonce })
+      else expect(element.version).toBeGreaterThan(version!)
+    }
+    expect(back).toHaveLength(now.length)
+    expect(goBack(older, older)).toEqual(older)
   })
 
   it('puts the text beside an arrow in its middle', () => {

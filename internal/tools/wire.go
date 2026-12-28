@@ -120,7 +120,10 @@ type CanvasCall struct {
 	ID string `json:"id"`
 	// Entry is the file, or absent for a new canvas.
 	Entry *vault.Entry `json:"entry,omitempty"`
-	Edits []CanvasEdit `json:"edits,omitempty"`
+	// Revision is the version of the file to start from, which can be in the trash.
+	// Without it, that is the newest one.
+	Revision int64        `json:"revision,omitzero"`
+	Edits    []CanvasEdit `json:"edits,omitempty"`
 	// All asks for every shape, and not only for the places of those that the
 	// last edit changed.
 	All bool `json:"all,omitzero"`

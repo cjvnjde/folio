@@ -38,28 +38,25 @@ func TestTextFilesInAChat(t *testing.T) {
 			sendTool(w, "5", "patch_note", `{"id":"trails.csv","edits":[{"expectedText":"Peneda;12","replacement":"x"}]}`)
 		case 6:
 			expect("text_mismatch")
-			sendTool(w, "6", "restore_version", `{"id":"trails.csv","revision":1}`)
+			sendTool(w, "6", "patch_note", `{"id":"latin.csv","edits":[{"expectedText":"a","replacement":"b"}]}`)
 		case 7:
-			expect("not_saved")
-			sendTool(w, "7", "patch_note", `{"id":"latin.csv","edits":[{"expectedText":"a","replacement":"b"}]}`)
-		case 8:
 			expect("not in UTF-8")
-			sendTool(w, "8", "patch_note", `{"id":"photo.png","edits":[{"expectedText":"PNG","replacement":"b"}]}`)
-		case 9:
+			sendTool(w, "7", "patch_note", `{"id":"photo.png","edits":[{"expectedText":"PNG","replacement":"b"}]}`)
+		case 8:
 			expect("no text that you can change")
-			sendTool(w, "9", "patch_note", `{"id":"unused.json","edits":[{"expectedText":"1","replacement":"2"}]}`)
+			sendTool(w, "8", "patch_note", `{"id":"unused.json","edits":[{"expectedText":"1","replacement":"2"}]}`)
+		case 9:
+			sendTool(w, "9", "history", `{"id":"trails.csv"}`)
 		case 10:
-			sendTool(w, "10", "history", `{"id":"trails.csv"}`)
-		case 11:
 			expect(`"text":"Trail;Km\nMalcata;5\n"`)
-			sendTool(w, "11", "read_asset", `{"id":"trails.csv","revision":1}`)
-		case 12:
+			sendTool(w, "10", "read_asset", `{"id":"trails.csv","revision":1}`)
+		case 11:
 			// Its own changes are in no version yet.
 			expect(`"text":"Trail;Km\nMalcata;5\n"`)
-			sendTool(w, "12", "read_asset", `{"id":"trails.csv","revision":3}`)
-		case 13:
+			sendTool(w, "11", "read_asset", `{"id":"trails.csv","revision":3}`)
+		case 12:
 			expect("no such version")
-			sendTool(w, "13", "trash", `{"id":"unused.json","finalReply":"Done"}`)
+			sendTool(w, "12", "trash", `{"id":"unused.json","finalReply":"Done"}`)
 		default:
 			t.Error("unexpected round")
 		}

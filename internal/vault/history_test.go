@@ -122,3 +122,22 @@ func TestOldVersionsOfAttachments(t *testing.T) {
 		t.Errorf("a picture has no text: %+v %v", rows, err)
 	}
 }
+
+// An answer of the assistant can go on with what it restores before that is done.
+func TestOnlyTheTrashIsReadAsTrashed(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "note", "Note.md", "text")
+	if _, err := s.Trashed("note"); !errors.Is(err, ErrNotFound) {
+		t.Error("read a note that is not in the trash", err)
+	}
+	apply(t, s, op("note", OpKindTrash, "A", 8, 1))
+	if _, err := s.Read("note"); !errors.Is(err, ErrNotFound) {
+		t.Error("read a note from the trash", err)
+	}
+	if doc, err := s.Trashed("note"); err != nil || doc.Text != "text" || doc.Path != "Note.md" || !doc.Deleted {
+		t.Errorf("%+v %v", doc, err)
+	}
+	if _, err := s.Trashed("other"); !errors.Is(err, ErrNotFound) {
+		t.Error(err)
+	}
+}

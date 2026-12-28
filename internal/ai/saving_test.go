@@ -200,7 +200,7 @@ func TestACanvasIsSavedWithoutABrowser(t *testing.T) {
 	}
 	eventually(t, "not saved", func() bool { return outcomes(t, s, "drawn") == OutcomeApplied })
 	e, ok := s.at(final.Actions[0].Path)
-	if data, err := s.contentOf(e); !ok || err != nil || !strings.Contains(string(data), "excalidraw") {
+	if data, err := s.contentOf(e, 0); !ok || err != nil || !strings.Contains(string(data), "excalidraw") {
 		t.Fatal(string(data), err)
 	}
 }

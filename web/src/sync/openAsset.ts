@@ -44,6 +44,7 @@ export class OpenAsset {
   constructor(
     private readonly copy: LocalCopy,
     private readonly health: Health,
+    private readonly sync: () => Promise<void>,
     private readonly events: Events,
   ) {}
 
@@ -107,8 +108,10 @@ export class OpenAsset {
   // The newest version of a file, and what a change to it builds on.
   private async read(id: string) {
     const { copy, health } = this
+    if (copy.entry(id).deleted) throw new Error('Attachment is in the trash.')
+    // Files in the server's trash cannot be fetched until the restore lands.
+    if (copy.restoring(id) && health.reachable && !(await copy.bytes(copy.entry(id)))) await this.sync()
     const entry: Entry = copy.entry(id)
-    if (entry.deleted) throw new Error('Attachment is in the trash.')
     const last = copy.lastChange(id)
     const stored = await copy.bytes(entry)
     if (!stored && !health.reachable) throw new Error('Attachment not downloaded on this device.')

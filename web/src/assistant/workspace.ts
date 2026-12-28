@@ -1,4 +1,5 @@
 import {
+  fetchAssetVersion,
   getHistory,
   type Entry,
   type Operation,
@@ -9,6 +10,7 @@ import {
 } from '../api'
 import { editOpenFile } from '../editor/parts/fullView'
 import { changeIcon } from '../icons/pageIcons'
+import { decode } from '../lib/text'
 import { copyAsset } from '../sync/copyAsset'
 import { locate, project, type View } from '../sync/model'
 import type { Queued } from '../sync/storage'
@@ -47,16 +49,22 @@ const inPlace = new Set<VaultAction['kind']>(['edit', 'move'])
 const targetChanged = 'A target changed. Try again.'
 const sameContent = (a: Entry, b: Entry) => a.revision === b.revision && a.hash === b.hash
 
-function check(kind: VaultAction['kind'], seen: Entry, now?: Entry) {
+function check({ kind }: VaultAction, seen: Entry, older: boolean, now?: Entry) {
   if (!now || (now.deleted && !seen.deleted)) throw new Error(`${seen.path} is gone.`)
-  if (tolerant.has(kind)) return
+  // An older version of a canvas would take away what someone drew meanwhile.
+  if (kind === 'edit_canvas' && older && now.hash !== seen.hash) throw new Error(targetChanged)
+  // Nothing changes an older version that a copy is made of.
+  if (tolerant.has(kind) || (kind === 'copy' && older)) return
   const moved = now.path !== seen.path || !now.deleted !== !seen.deleted
   if (moved || (!inPlace.has(kind) && !sameContent(now, seen))) throw new Error(targetChanged)
 }
 
-/** The text of a note that the assistant saw. The note can have another one by now. */
-async function seenText(seen: Entry, now: View, signal: AbortSignal) {
-  if (sameContent(now, seen) && !now.parentOpId) return now.text
+/**
+ * The text of a note that the assistant saw. The note can have another one by now. Without
+ * `now` it is still in the trash.
+ */
+async function seenText(seen: Entry, now: View | undefined, signal: AbortSignal) {
+  if (now && sameContent(now, seen) && !now.parentOpId) return now.text
   try {
     const [version] = await getHistory(seen.id, seen.revision + 1, signal)
     if (version && sameContent(version, seen)) return version.text ?? ''
@@ -66,6 +74,10 @@ async function seenText(seen: Entry, now: View, signal: AbortSignal) {
   }
   throw new Error(targetChanged)
 }
+
+/** The text of a file that the assistant saw in the trash. */
+const trashedText = async (seen: Entry, signal: AbortSignal) =>
+  decode(await (await fetchAssetVersion(seen, seen.revision, signal)).arrayBuffer()).text
 
 /** The text of a file with some changes. Fails unless every one fits the text it was made for. */
 const edited = (text: string, edits: ProposedEdit[]) =>
@@ -117,10 +129,14 @@ export async function prepareWorkspace(
     signal.throwIfAborted()
     const { path } = action
     const seen = 'entry' in action ? action.entry : undefined
+    const revision = 'revision' in action ? action.revision : undefined
     if (seen) {
       const now = entries.find((e) => e.id === seen.id)
-      check(action.kind, seen, now)
+      check(action, seen, !!revision, now)
     }
+    // Nothing changes when the older version that a change starts from can't be loaded.
+    const older = () =>
+      seen && revision ? abortable(fetchAssetVersion(seen, revision, signal), signal) : undefined
     // The file of the change, now and when its turn comes.
     const target = () => {
       const entry = staged.find((e) => (seen ? e.id === seen.id : !e.deleted && e.path === path))
@@ -135,13 +151,14 @@ export async function prepareWorkspace(
     switch (action.kind) {
       case 'edit': {
         const { entry } = action
-        const note = await abortable(vault.read(entry.id), signal)
-        if (note.kind !== 'note' || note.deleted || note.path !== entry.path)
+        // One in the trash comes back before its turn, and has no newer text until then.
+        const note = entry.deleted ? undefined : await abortable(vault.read(entry.id), signal)
+        if (note && (note.kind !== 'note' || note.deleted || note.path !== entry.path))
           throw new Error('A target changed. Sync and try again.')
         const base = await seenText(entry, note, signal)
         const patches = validate(base, action.edits)
         const changed = (text: string) => recent.prepare(entry.id, text, patches, base)
-        validateText(changed(note.text).text)
+        validateText(changed(note?.text ?? base).text)
         steps.push(async () => {
           const now = props()
           if (now.editor.current && now.vault.doc?.id === entry.id) {
@@ -177,7 +194,7 @@ export async function prepareWorkspace(
         break
       }
       case 'restore': {
-        const { entry, revision } = action
+        const { entry } = action
         if (revision) {
           const version = { id: entry.id, kind: entry.kind, revision } as Revision
           steps.push(() => vault.restore(entry.id, version, true))
@@ -191,7 +208,10 @@ export async function prepareWorkspace(
       case 'edit_file': {
         const { edits } = action
         target()
-        if (seen) edited(await abortable(vault.readAsset(seen.id), signal), edits)
+        if (seen) {
+          const text = seen.deleted ? trashedText(seen, signal) : vault.readAsset(seen.id)
+          edited(await abortable(text, signal), edits)
+        }
         steps.push(() => {
           const change = (text: string) => edited(text, edits)
           // While it is open, the owner can undo it there.
@@ -200,17 +220,20 @@ export async function prepareWorkspace(
         break
       }
       case 'edit_canvas': {
-        steps.push(() => changeCanvas(props().vault, action.entry.id, action.canvas))
+        const start = await (await older())?.text()
+        steps.push(() => changeCanvas(props().vault, action.entry.id, action.canvas, start))
         break
       }
       case 'create_canvas':
       case 'copy': {
         validatePath(staged, path, 'asset')
         staged = after(staged, { kind: 'create', entityId: crypto.randomUUID(), fileKind: 'asset', path })
+        const content = await older()
+        const start = action.kind === 'create_canvas' ? await content?.text() : undefined
         steps.push(async () => {
           if (action.kind === 'create_canvas')
-            return createCanvas(props().vault, path, action.canvas ?? [], action.entry)
-          const copy = await copyAsset(vault, action.entry, path)
+            return createCanvas(props().vault, path, action.canvas ?? [], action.entry, start)
+          const copy = await copyAsset(vault, action.entry, path, content)
           if (copy.path !== path) throw new Error(`${path} already exists.`)
         })
         break

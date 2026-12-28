@@ -12,12 +12,12 @@ export type VaultAction = { path: string } & (
   | { kind: 'icon'; entry?: Entry; picture?: string }
   | { kind: 'create_note'; text: string }
   | { kind: 'create_folder' }
-  | { kind: 'copy'; entry: Entry }
+  | { kind: 'copy'; entry: Entry; revision?: number }
   | { kind: 'trash'; entry?: Entry }
   | { kind: 'restore'; entry: Entry; revision?: number }
   | { kind: 'edit_file'; entry?: Entry; edits: wire.ProposedEdit[] }
-  | { kind: 'edit_canvas'; entry: Entry; canvas: CanvasEdit[] }
-  | { kind: 'create_canvas'; entry?: Entry; canvas?: CanvasEdit[] }
+  | { kind: 'edit_canvas'; entry: Entry; canvas: CanvasEdit[]; revision?: number }
+  | { kind: 'create_canvas'; entry?: Entry; canvas?: CanvasEdit[]; revision?: number }
   | { kind: 'thread' | 'delete_thread'; entry?: Entry; thread: Thread; anchored?: boolean }
 )
 

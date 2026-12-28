@@ -84,7 +84,7 @@ export class Client {
       changed: this.emit,
       typed: () => scheduler.plan(),
     }))
-    const asset = (this.asset = new OpenAsset(copy, health, {
+    const asset = (this.asset = new OpenAsset(copy, health, scheduler.sync, {
       changed: this.emit,
       closed: () => {
         if (copy.data.pending.length) scheduler.plan()

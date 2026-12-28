@@ -252,13 +252,13 @@ type VaultAction = {
   picture?: string    // icon: a PNG in base64. Absent when the note loses its picture
 }
 type CanvasEdit = {id: string, remove?: string[], add?: Shape[], change?: Shape[]}
-type CanvasCall = {id: string, entry?: Entry, edits?: CanvasEdit[], all?: boolean, saved?: boolean}
+type CanvasCall = {id: string, entry?: Entry, revision?: number, edits?: CanvasEdit[], all?: boolean, saved?: boolean}
 type CanvasResult = {error?: string, shapes?: Shape[], problems?: string[], picture?: string, file?: string}
 ```
 
 For `edit_file`, the offsets count the text of the attachment without a byte order mark. For `copy`, `entry` is the attachment to copy. For `create_canvas`, it is a canvas to start from, if there is one. Apply the actions in their order.
 
-A `canvas` event is a `CanvasCall`: how does this canvas look after these edits? Without an `entry`, it is a new one. `all` asks for every shape and not only for those of the last edit. `picture` is a PNG in base64. An `error` goes to the model, which can correct the edit. `Shape` is in [wire.go](../internal/tools/wire.go). Nothing may be saved before the terminal event.
+A `canvas` event is a `CanvasCall`: how does this canvas look after these edits? Without an `entry`, it is a new one. A `revision` is the version of the file to start from, also of one in the trash. `all` asks for every shape and not only for those of the last edit. `picture` is a PNG in base64. An `error` goes to the model, which can correct the edit. `Shape` is in [wire.go](../internal/tools/wire.go). Nothing may be saved before the terminal event.
 
 [Agents](mcp.md#canvases) draw through any browser. For them, `/api/events` sends `event: canvas` with a `CanvasCall` as its data to every connected browser. Answer with `PUT /api/canvas/{id}`; the first answer counts. `saved` asks for the file on the server, not the one that is open or changed on this device, and for the whole changed `file` as text, which the server saves.
 

@@ -16,20 +16,31 @@ import (
 // open page with text that is not saved yet, and the changes of the run so far.
 // The tools read from it, and nothing of it is ever written here.
 type staged struct {
-	docs    tools.Files
+	docs    library
 	entries map[string]vault.Entry // by ID. One without a revision is new.
 	drafts  map[string]*draft      // notes and text files that differ from what is saved
-	sources map[string]string      // from a new copy to the attachment it is made of
-	// Files that the owner shared by name only, and those whose content comes
-	// back with the run.
-	linkOnly, returning map[string]bool
-	moved               bool // some paths are not those of the vault
+	sources map[string]version     // what a new copy is made of, by its ID
+	// Attachments that go back to an older version, with the action for it. A draft of
+	// one has the text of that version.
+	older map[string]VaultAction
+	// Files that the run takes out of the trash, with the ID of the file or folder that
+	// it restored for that. In the vault they are there until the run is over.
+	returned map[string]string
+	linkOnly map[string]bool // files that the owner shared by name only
+	moved    bool            // some paths are not those of the vault
 }
 
-func stage(docs tools.Files) *staged {
+// version is the content of an attachment in the vault: that of one of its revisions,
+// or without one the newest.
+type version struct {
+	id       string
+	revision int64
+}
+
+func stage(docs library) *staged {
 	s := &staged{
-		docs: docs, entries: map[string]vault.Entry{}, drafts: map[string]*draft{}, sources: map[string]string{},
-		linkOnly: map[string]bool{}, returning: map[string]bool{},
+		docs: docs, entries: map[string]vault.Entry{}, drafts: map[string]*draft{}, sources: map[string]version{},
+		older: map[string]VaultAction{}, returned: map[string]string{}, linkOnly: map[string]bool{},
 	}
 	tree, _ := docs.Tree()
 	for _, e := range tree {
@@ -49,17 +60,14 @@ func (s *staged) open(doc vault.Document, text string) {
 func problem(code, message string) error { return &tools.Problem{Code: code, Message: message} }
 
 var (
-	errLinkOnly  = problem("link_only", "The owner shared this file as a link only. Its contents are not available.")
-	errReturning = problem("not_saved", "This file comes back when your answer is done. Work on its contents in the next request.")
+	errLinkOnly = problem("link_only", "The owner shared this file as a link only. Its contents are not available.")
+	errGoesBack = problem("not_saved", "This file goes back to an older version when your answer is done, because the text that it has now can't be changed. Change the older one in the next request.")
 )
 
 // readable tells what keeps the model from the contents of a file.
 func (s *staged) readable(id string) error {
-	switch {
-	case s.linkOnly[id]:
+	if s.linkOnly[id] {
 		return errLinkOnly
-	case s.returning[id]:
-		return errReturning
 	}
 	return nil
 }
@@ -103,13 +111,44 @@ func (s *staged) Read(id string) (vault.Document, error) {
 		return doc, nil
 	}
 	doc, err := s.docs.Read(id)
+	if err != nil && s.returned[id] != "" {
+		doc, err = s.docs.Trashed(id)
+	}
 	if err != nil {
 		return doc, err
 	}
 	// It can have changed since the run started.
-	doc.Path = e.Path
+	doc.Path, doc.Deleted, doc.TrashGroup = e.Path, false, ""
 	s.entries[id] = doc.Entry
 	return doc, nil
+}
+
+// source is where the vault has the content of an attachment that has no draft.
+func (s *staged) source(id string) version {
+	if back, ok := s.older[id]; ok && s.drafts[id] == nil {
+		return version{id, back.Revision}
+	}
+	return s.saved(id)
+}
+
+// saved is where the vault has the content that an attachment had before the run changed it.
+func (s *staged) saved(id string) version {
+	if from, ok := s.sources[id]; ok {
+		return from
+	}
+	// What is in the trash can only be read as one of its versions.
+	if saved, ok := s.docs.Lookup(id); ok && saved.Deleted && s.returned[id] != "" {
+		return version{id, saved.Revision}
+	}
+	return version{id: id}
+}
+
+// open reads an attachment of the vault, or one of its versions.
+func (v version) open(docs library) (vault.Content, vault.Entry, error) {
+	if v.revision > 0 {
+		return docs.AssetVersion(v.id, v.revision)
+	}
+	return docs.Asset(v.id)
 }
 
 func (s *staged) Asset(id string) (vault.Content, vault.Entry, error) {
@@ -123,17 +162,14 @@ func (s *staged) Asset(id string) (vault.Content, vault.Entry, error) {
 	if d := s.drafts[id]; d != nil {
 		return written{strings.NewReader(d.Text)}, e, nil
 	}
-	source := id
-	if from, ok := s.sources[id]; ok {
-		source = from
-	}
-	f, now, err := s.docs.Asset(source)
+	from := s.source(id)
+	f, now, err := from.open(s.docs)
 	if err != nil {
 		return nil, vault.Entry{}, err
 	}
-	if e.Hash != now.Hash { // as in Read
+	if from.revision == 0 && e.Hash != now.Hash { // as in Read
 		e.Hash, e.Size, e.Revision = now.Hash, now.Size, now.Revision
-		if source != id {
+		if from.id != id {
 			e.Revision = 0
 		}
 		s.entries[id] = e
@@ -294,16 +330,21 @@ func (s *staged) change(e vault.Entry, change func(*vault.Entry)) {
 			}
 			child.Path, child.Deleted, child.TrashGroup = next.Path+"/"+rest, next.Deleted, next.TrashGroup
 			s.entries[id] = child
-			s.returns(id)
+			if e.Deleted && !next.Deleted {
+				s.returns(id, e.ID)
+			}
 		}
 	}
 	s.put(next)
-	s.returns(e.ID)
+	if e.Deleted && !next.Deleted {
+		s.returns(e.ID, e.ID)
+	}
 }
 
-// returns notes that a file comes out of the trash, where nothing reads it.
-func (s *staged) returns(id string) {
-	if saved, ok := s.docs.Lookup(id); ok && saved.Deleted {
-		s.returning[id] = true
+// returns notes that a file comes out of the trash with another one, or by itself. It
+// does so once, also when the run trashes and restores it again.
+func (s *staged) returns(id, with string) {
+	if saved, ok := s.docs.Lookup(id); ok && saved.Deleted && s.returned[id] == "" {
+		s.returned[id] = with
 	}
 }
