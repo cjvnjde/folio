@@ -110,7 +110,8 @@ func refused(err error, code int) bool {
 }
 
 func (p *openAI) post(ctx context.Context, path, accept string, in any) (*http.Response, error) {
-	payload, err := json.Marshal(in)
+	// The same request has to be the same text each time, or a provider can miss its cache.
+	payload, err := json.Marshal(in, json.Deterministic(true))
 	if err != nil {
 		return nil, errProvider
 	}

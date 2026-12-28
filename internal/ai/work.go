@@ -22,32 +22,33 @@ const maxSelected = 4 << 10
 type input struct {
 	// Summary stands for the messages of the chat up to this one, which then has
 	// nothing but the instruction.
-	Summary     string        `json:"summary,omitempty"`
-	Memory      []known       `json:"memory,omitempty"`
-	Projects    []project     `json:"projects,omitempty"`
-	Files       []fileLink    `json:"files,omitempty"`
-	Instruction string        `json:"instruction"`
-	Now         string        `json:"now,omitempty"`
-	Theme       Theme         `json:"theme,omitempty"`
-	Document    string        `json:"document,omitempty"`
-	Page        string        `json:"page,omitempty"`
-	History     []Remark      `json:"discussion,omitempty"`
-	ReadOnly    []fragment    `json:"readOnly,omitempty"`
-	Images      []string      `json:"imageNames,omitempty"`
-	Selection   bool          `json:"selection,omitzero"`
-	Before      string        `json:"readOnlyBefore,omitempty"`
-	After       string        `json:"readOnlyAfter,omitempty"`
-	Whole       string        `json:"wholePage,omitempty"`
-	Passages    []part        `json:"passages,omitempty"`
-	Editable    *part         `json:"editable,omitempty"`
-	Open        *openFile     `json:"open,omitempty"`
-	Parts       []pointedPart `json:"parts,omitempty"`
-	Canvases    []string      `json:"canvases,omitempty"`
-	Picture     *seenPicture  `json:"picture,omitempty"`
-	Servers     []offered     `json:"servers,omitempty"`
-	AskFirst    bool          `json:"askFirst,omitzero"`
-	Target      *place        `json:"target,omitempty"`
-	Omissions   []string      `json:"omissions,omitempty"`
+	Summary      string        `json:"summary,omitempty"`
+	AboutSummary string        `json:"aboutSummary,omitempty"`
+	Memory       []known       `json:"memory,omitempty"`
+	Projects     []project     `json:"projects,omitempty"`
+	Files        []fileLink    `json:"files,omitempty"`
+	Instruction  string        `json:"instruction"`
+	Now          string        `json:"now,omitempty"`
+	Theme        Theme         `json:"theme,omitempty"`
+	Document     string        `json:"document,omitempty"`
+	Page         string        `json:"page,omitempty"`
+	History      []Remark      `json:"discussion,omitempty"`
+	ReadOnly     []fragment    `json:"readOnly,omitempty"`
+	Images       []string      `json:"imageNames,omitempty"`
+	Selection    bool          `json:"selection,omitzero"`
+	Before       string        `json:"readOnlyBefore,omitempty"`
+	After        string        `json:"readOnlyAfter,omitempty"`
+	Whole        string        `json:"wholePage,omitempty"`
+	Passages     []part        `json:"passages,omitempty"`
+	Editable     *part         `json:"editable,omitempty"`
+	Open         *openFile     `json:"open,omitempty"`
+	Parts        []pointedPart `json:"parts,omitempty"`
+	Canvases     []string      `json:"canvases,omitempty"`
+	Picture      *seenPicture  `json:"picture,omitempty"`
+	Servers      []offered     `json:"servers,omitempty"`
+	AskFirst     bool          `json:"askFirst,omitzero"`
+	Target       *place        `json:"target,omitempty"`
+	Omissions    []string      `json:"omissions,omitempty"`
 }
 
 // known is a line of memory.

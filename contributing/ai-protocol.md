@@ -69,7 +69,7 @@ A run can take hours and read more than the model can hold. It has no limit of t
 | When | What Folio does |
 | --- | --- |
 | The provider has a problem that can pass: a 408, 429 or 5xx, also as the `code` of an `error` in a stream, a cut stream, 15 minutes of silence | It asks again, up to 14 times in about ten minutes, or when `Retry-After` says so. What arrived of the answer goes away. Three times silence or half an answer is enough. |
-| A request is over ¾ of the window, or over 200,000 tokens | The oldest results of tools over 1 KiB get a short remark in their place, down to a third. The two latest steps stay. The model is told in advance to write down what it needs. |
+| A request is over [the limit of the model](#compaction) | The oldest results of tools over 1 KiB get a short remark in their place, down to a third. The two latest steps stay. The model is told in advance to write down what it needs. |
 | The provider says that a request is too long | The same, and then [compaction](#compaction) |
 | The model makes the same call with the same result, for the third time | It gets `repeated` instead of the result |
 | … for the sixth time, or 20 calls in a row failed | It has to answer now |
@@ -85,11 +85,12 @@ Clearing is rare and takes much at once on purpose. Everything after the first c
 
 A provider reads what it has seen before for a tenth of the price or less, but only when a request starts with exactly the same bytes. So nothing before the latest message may change:
 
+- Every request is written with its fields in the same order.
 - The instructions and the list of tools stay the same in a chat. What changes, such as the time, is in the message.
 - For an hour, a chat goes on **as it was sent**, with old pages, results and thinking. `ai_turns.sent` has that. After that, or with another model, the [transcripts](#what-a-chat-remembers) take over for good: they are shorter.
 - OpenRouter gets `session_id`, so that a chat stays with one provider, and for Claude `cache_control`.
 
-`TestTheNextMessageStartsLikeTheLast` watches over it.
+`TestTheNextMessageStartsLikeTheLast` and `TestASummaryIsTheNextMessageOfTheChat` watch over it.
 
 #### What an answer cost
 
@@ -148,10 +149,20 @@ When a chat gets too long, a summary takes the place of older messages, for the 
 
 | When | What stays word for word |
 | --- | --- |
-| The request is over ¾ of what the model reads, or over 200,000 tokens | The latest turns, up to 20,000 tokens |
+| The request is over the limit of the model | The latest turns, up to 20,000 tokens |
 | The provider says that the request is too long | The latest turns, up to an eighth of the request. Then Folio sends it again. |
 
-Folio estimates four bytes for each token. It asks the provider's `/models` for `context_length`, only when a chat gets over 16,000 tokens, and assumes 128,000 when it isn't there. The chat's model writes the summary, with little thinking. It starts from the summary before, so nothing gets lost on the way, and a chat that is longer than the model reads is summarized part by part. The summary is stored with the last turn that it stands for, and that turn's message and answer also go along, up to 8 KiB each. When it fails, the message fails too, and nothing is changed.
+**The limit** is the window of the model without the room for its answer: ¾ of the window, and from 400,000 tokens on all but 128,000. A model with 1,050,000 tokens gets up to 922,000, which is also what OpenAI allows. Folio asks the provider's `/models` for `context_length`, only when a chat gets over 16,000 tokens, and assumes 128,000 when it isn't there.
+
+**How long a request is** comes from the provider, which counts the tokens of each one. For a new request, Folio takes four bytes for each token and corrects that by how far it was off the last time (`scale`). The correction is saved with the turn for the next message, as long as [the cache](#the-cache-of-the-provider) is warm.
+
+**The summary is asked for as the next message of the chat**, with the same instructions, tools and thinking level (`sumUp` in [earlier.go](../internal/ai/earlier.go)). So the request starts like the ones before it and is mostly read from the cache, and the model sees everything that it saw then, also whole results and its own thinking. When it calls a tool instead, Folio asks once more with `tool_choice: "none"`, which can lose the cache at some providers.
+
+This can't work after a change to a model that reads less than the chat has. Then `sumUpParts` makes the summary part by part in requests of their own, from the messages and the first 2 KiB of each call and result, without the thinking.
+
+A summary starts from the one before, so nothing gets lost on the way. It is stored with the last turn that it stands for, and that turn's message and answer also go along, up to 8 KiB each. When it fails, the message fails too, and nothing is changed.
+
+**Nothing is deleted.** With `search_chats` and `chat: "this"`, the model searches and reads the turns that the summary stands for, with the results of the tools as they are in the transcripts (`lookBack` in [recall.go](../internal/ai/recall.go)). `aboutSummary` beside the summary tells it so. In the instructions, a model overlooked that and said that it no longer had the words.
 
 Page prompts, transcripts, summaries, final replies and the edits of the open note are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads. The client saves those of the owner, and [whoever makes the changes](#how-a-change-is-made) the reply. Only the edits of an inline answer are in the history. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
 
@@ -378,7 +389,7 @@ A chat can stand for itself. Then `document_id` of its turns in `ai_turns` is em
 - **The name** comes from a second, small request with only the first message, which runs beside the answer. When it fails, the chat is called like the start of the message. The names are in `ai_chats`, also those that the owner gives to a chat of a note. A name goes with the last turn of its chat.
 - **The page** is `/chat/{id}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
 
-The owner renames and deletes chats. The assistant has no tool for that. It finds and reads other chats with `search_chats`, in [ai/recall.go](../internal/ai/recall.go).
+The owner renames and deletes chats. The assistant has no tool for that. It finds and reads other chats with `search_chats`, in [ai/recall.go](../internal/ai/recall.go), and also what [a summary](#compaction) stands for in its own.
 
 #### Versions of a message
 
@@ -556,7 +567,7 @@ A report is in the journal of the run as soon as it is there, so after a restart
 
 What a helper did is in the `activity` of the answer, as `{"kind":"helper","text":"Sent a helper for","query":"the HyDE paper","did":[…]}`, where `did` is a list of the same kind.
 
-The cheap model also names chats and [suggests emoji](#suggest-emoji). [Summaries](#long-notes) stay with the model of the chat: a poor one would spoil everything after it, and its request is mostly read from the cache.
+The cheap model also names chats and [suggests emoji](#suggest-emoji). [Summaries](#long-notes) stay with the model of the chat: a poor one would spoil everything after it, and only that model has the chat [in its cache](#compaction).
 
 ### Other MCP servers
 

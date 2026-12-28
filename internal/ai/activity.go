@@ -145,7 +145,11 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 
 	if t.Name == searchChats.Name && (args.Chat != "" || args.Query == "") {
 		one := Activity{Kind: ActivityKindRead, Text: "Looked at the latest chats", Note: found.Title}
-		if args.Chat != "" {
+		switch args.Chat {
+		case "":
+		case thisChat:
+			one.Text = "Looked back in this chat"
+		default:
 			one.Text = "Read a chat"
 		}
 		return one, !r.Failed

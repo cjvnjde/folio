@@ -135,9 +135,9 @@ Type `/` for commands and your [saved prompts](saved-prompts.md):
 
 ## Long chats
 
-The assistant always gets the **whole conversation**, so you can say “make the second one shorter”. When it gets too long for the model, a summary takes the place of the older messages. You still see all of them. Click **Chat compacted** to read the summary.
+The assistant always gets the **whole conversation**, so you can say “make the second one shorter”. Only when it gets too long for the model, a summary takes the place of the older messages. You still see all of them, and the assistant can look them up again. Click **Chat compacted** to read the summary.
 
-A long chat makes answers slower and costs more. Start a new one with `/new` when you change the subject.
+A long chat makes answers slower and costs more, above all with a model that reads very much. Start a new one with `/new` when you change the subject.
 
 ## Place the chat
 

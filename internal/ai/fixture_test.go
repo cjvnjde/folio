@@ -90,6 +90,11 @@ func (in providerInput) said() string {
 	return strings.Join(lines[:at], "\n")
 }
 
+// sums tells whether this asks for a summary of the chat.
+func (in providerInput) sums() bool {
+	return in.Instruction == sumUpPolicy || in.Messages[0].Content == compactPolicy
+}
+
 func (in providerInput) offers(name string) bool {
 	return slices.ContainsFunc(in.Tools, func(t offeredTool) bool { return t.Function.Name == name })
 }

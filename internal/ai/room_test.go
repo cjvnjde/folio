@@ -180,7 +180,7 @@ func TestALongRunAfterALongChat(t *testing.T) {
 	}
 	var before []string
 	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		if in.Messages[0].Content == compactPolicy {
+		if in.sums() {
 			summaries++
 			sendChunks(w, "summary")
 			return

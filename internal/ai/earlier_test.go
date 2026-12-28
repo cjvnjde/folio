@@ -1,10 +1,13 @@
 package ai
 
 import (
+	"bytes"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -154,9 +157,9 @@ func TestCompactingAChat(t *testing.T) {
 	var said, material string
 	summaries := 0
 	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		if in.Messages[0].Content == compactPolicy {
+		if in.sums() {
 			summaries++
-			material = in.Messages[1].Content
+			material = in.said()
 			sendChunks(w, fmt.Sprintf("summary %d", summaries))
 			return
 		}
@@ -176,7 +179,8 @@ func TestCompactingAChat(t *testing.T) {
 		if err != nil || !compactable(turns) {
 			t.Fatal(turns, err)
 		}
-		if turns, err = s.compact(t.Context(), &work{RunRequest: RunRequest{Model: "synthetic-model"}}, turns, room(usualWindow), 0); err != nil || len(turns) != 1 || *turns[0].compacted() != want {
+		w := &work{RunRequest: RunRequest{Model: "synthetic-model"}, earlier: turns}
+		if turns, err = s.compact(t.Context(), w, completionRequest{Model: w.Model}, room(usualWindow), 0); err != nil || len(turns) != 1 || *turns[0].compacted() != want {
 			t.Fatal(turns, err)
 		}
 		if turns, _, _, err = s.prior(t.Context(), last(), "synthetic-model"); err != nil || compactable(turns) {
@@ -193,7 +197,7 @@ func TestCompactingAChat(t *testing.T) {
 	}
 	q.ID, q.Prompt = "next", "go on"
 	runEvents(t, mux, q)
-	if want := "user {\"summary\":\"summary 1\",\"instruction\":\"question 2\"}\nassistant answer to question 2"; said != want {
+	if !strings.HasPrefix(said, `user {"summary":"summary 1","aboutSummary":`) || !strings.HasSuffix(said, `,"instruction":"question 2"}`+"\nassistant answer to question 2") || !strings.Contains(said, searchChats.Name) {
 		t.Errorf("got %s", said)
 	}
 	compact(Compacted{"next-ai", "summary 2"})
@@ -202,10 +206,240 @@ func TestCompactingAChat(t *testing.T) {
 	}
 }
 
+// The provider has all of the chat in its cache, but only for a request that starts the
+// same. And the model needs what it read as a whole, and not the start of it.
+func TestASummaryIsTheNextMessageOfTheChat(t *testing.T) {
+	type sentRequest struct {
+		Messages []jsontext.Value `json:"messages"`
+		Tools    jsontext.Value   `json:"tools"`
+		Choice   string           `json:"tool_choice"`
+		Effort   string           `json:"reasoning_effort"`
+	}
+	var requests []sentRequest
+	summaries := 0
+	s, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var in sentRequest
+		if err := json.UnmarshalRead(r.Body, &in); err != nil {
+			t.Error(err)
+		}
+		requests = append(requests, in)
+		w.Header().Set("Content-Type", "text/event-stream")
+		switch last := string(in.Messages[len(in.Messages)-1]); {
+		case strings.Contains(last, "This comes from Folio") && summaries == 0:
+			summaries++
+			sendTool(w, "no", "read", `{"id":"Extra.md"}`) // Some models can't leave it.
+		case strings.Contains(last, "This comes from Folio"):
+			summaries++
+			sendChunks(w, "All of it.")
+		case len(requests) == 1:
+			fmt.Fprint(w, `data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.encrypted","index":0,"data":"packed"}]}}]}`+"\n\n")
+			sendTool(w, "1", "read", `{"id":"Long.md"}`)
+		default:
+			fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":40000,"completion_tokens":5}}`+"\n\n")
+			sendChunks(w, "ok")
+		}
+	})
+	addNotes(t, store, map[string]string{"Long.md": strings.Repeat("Many words.\n", 600) + "the very end"})
+	q := snapshot("first", "one two")
+	q.ConversationID, q.ReasoningEffort = "chat", "low"
+	runEvents(t, mux, q)
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 50_000}})
+	q.ID, q.Prompt = "second", "And then?"
+	if _, e := runEvents(t, mux, q); e.Reply != "ok" || summaries != 2 || len(requests) != 5 {
+		t.Fatalf("%d summaries in %d requests: %+v", summaries, len(requests), e)
+	}
+	before, sum, again, after := requests[1], requests[2], requests[3], requests[4]
+	n := len(before.Messages)
+	if len(sum.Messages) != n+2 || !bytes.Equal(before.Tools, sum.Tools) || before.Effort != sum.Effort || sum.Choice != "" ||
+		!slices.EqualFunc(before.Messages, sum.Messages[:n], func(a, b jsontext.Value) bool { return bytes.Equal(a, b) }) {
+		t.Errorf("the cache is lost:\n%s\n%s", before.Messages, sum.Messages)
+	}
+	if all := fmt.Sprintf("%s", sum.Messages); !strings.Contains(all, "the very end") || strings.Contains(all, "And then?") {
+		t.Errorf("a summary of something else: %s", all)
+	}
+	if again.Choice != "none" || !bytes.Equal(again.Tools, sum.Tools) {
+		t.Errorf("asked again with %q", again.Choice)
+	}
+	if all := fmt.Sprintf("%s", after.Messages); !strings.Contains(all, "All of it.") || strings.Contains(all, "the very end") {
+		t.Errorf("the chat goes on with %s", all)
+	}
+}
+
+// After a model that reads more, a chat can be too long for the one that has to
+// summarize it. The latest messages are what it goes on from.
+func TestAChatThatIsTooLongToSummarizeAtOnce(t *testing.T) {
+	const packed = "cGFja2Vk"
+	parts := 0
+	var last string
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch {
+		case in.Instruction == sumUpPolicy:
+			t.Error("this can't fit")
+			sendChunks(w, "summary")
+		case in.sums():
+			parts++
+			last = in.Messages[1].Content
+			sendChunks(w, fmt.Sprint("part ", parts))
+		default:
+			fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"index\":0,\"data\":%q}]}}]}\n\n", strings.Repeat(packed, 5000))
+			sendChunks(w, "answer to "+in.Instruction+strings.Repeat(" word", 4000))
+		}
+	})
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 1_000_000}})
+	q := longChat(t, mux, 8)
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 32_000}})
+	q.ID, q.Prompt = "small", "small"
+	if _, e := runEvents(t, mux, q); e.Error != "" || parts < 2 {
+		t.Fatalf("%d parts: %+v", parts, e)
+	}
+	if !strings.Contains(last, fmt.Sprintf(`"summary":"part %d"`, parts-1)) || !strings.Contains(last, "answer to question 6") && !strings.Contains(last, "answer to question 7") {
+		t.Errorf("the end of the chat is missing: %.300s", last)
+	}
+	if strings.Contains(last, packed) {
+		t.Error("nobody can read the thinking")
+	}
+}
+
+func TestWhatDoesNotFitIntoASummary(t *testing.T) {
+	long := turn{id: "a", prompt: "first words" + strings.Repeat(" much", 2000) + " last words", reply: "the answer"}
+	read := turn{id: "b", transcript: []message{
+		{Role: "user", Content: "read them"},
+		{Role: "tool", Content: strings.Repeat("result ", 1000)},
+	}, prompt: "read them", reply: "done"}
+	for name, tc := range map[string]struct {
+		turns []turn
+		most  int
+		want  []string
+	}{
+		"results get shorter":    {[]turn{read, read, read}, 3000, []string{"read them", "result", "done"}},
+		"the middle is left out": {[]turn{long}, 1000, []string{"before", "first words", "…", "last words", "the answer"}},
+	} {
+		text, err := material("before", tc.turns, tc.most)
+		if err != nil || len(text) > tc.most {
+			t.Errorf("%s: %d bytes, %v", name, len(text), err)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: no %q in %s", name, want, text)
+			}
+		}
+	}
+}
+
+func TestHowMuchGoesToAModel(t *testing.T) {
+	for window, want := range map[int]int{32_000: 24_000, 128_000: 96_000, 200_000: 150_000, 400_000: 272_000, 1_050_000: 922_000} {
+		if got := room(window); got != want {
+			t.Errorf("room(%d) = %d, want %d", window, got, want)
+		}
+	}
+}
+
+// Folio only guesses how long a chat is. The provider counted it with the last answer.
+func TestTheNextMessageKnowsWhatTheProviderCounted(t *testing.T) {
+	count, summaries := 0, 0
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if in.sums() {
+			summaries++
+			sendChunks(w, "summary")
+			return
+		}
+		if count > 0 {
+			fmt.Fprintf(w, "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":%d,\"completion_tokens\":5}}\n\n", count)
+		}
+		sendChunks(w, "ok")
+	})
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 64_000}})
+	q := longChat(t, mux, 2)
+	if summaries != 0 {
+		t.Fatal("a short chat was compacted")
+	}
+	for i, tokens := range []int{60_000, 0} {
+		count = tokens
+		q.ID, q.Prompt = fmt.Sprint("next-", i), "go on"
+		runEvents(t, mux, q)
+	}
+	if summaries != 1 {
+		t.Errorf("%d summaries", summaries)
+	}
+}
+
+func TestLookingBackAfterASummary(t *testing.T) {
+	var results []string
+	var said string
+	s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		last := in.Messages[len(in.Messages)-1]
+		switch {
+		case in.sums():
+			sendChunks(w, "summary")
+		case in.Instruction == "Read it" && last.Role == "user":
+			sendTool(w, "1", "read", `{"id":"Long.md"}`)
+		case in.Instruction == "What was it?" && last.Role == "user":
+			said = in.said()
+			sendMany(w, "search_chats", `{"chat":"this","query":"PURPLE elephant"}`, `{"chat":"this"}`, `{"chat":"this","offset":16384}`, `{"chat":"this","query":"nowhere"}`)
+		case in.Instruction == "Too early" && last.Role == "user":
+			sendMany(w, "search_chats", `{"chat":"this"}`)
+		case last.Role == "tool" && in.Instruction != "Read it":
+			for _, m := range in.Messages {
+				if m.Role == "tool" && !slices.Contains(results, m.Content) {
+					results = append(results, m.Content)
+				}
+			}
+			sendChunks(w, "ok")
+		default:
+			sendChunks(w, "I read it"+strings.Repeat(" with care", 1200)+".")
+		}
+	})
+	addNotes(t, store, map[string]string{"Long.md": strings.Repeat("An elephant, but not that one.\n", 200) + "The elephant is purple.\nThe end."})
+	runEvents(t, mux, inOwnChat("early", "short", "Too early"))
+	if len(results) != 1 || !strings.Contains(results[0], "nothing_earlier") {
+		t.Fatal(results)
+	}
+	results = nil
+	runEvents(t, mux, inOwnChat("read", "long", "Read it"))
+	// Another version of the message, which this chat doesn't go on from.
+	if _, err := s.db.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome) VALUES ('else','','long','The purple elephant again','no',1,1,'','')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE ai_turns SET summary='summary' WHERE request_id='read'`); err != nil {
+		t.Fatal(err)
+	}
+	q := inOwnChat("back", "long", "What was it?")
+	q.After = new("read")
+	_, e := runEvents(t, mux, q)
+	if len(results) != 4 {
+		t.Fatalf("%q %+v", results, e)
+	}
+	if strings.Contains(said, "purple") || !strings.Contains(said, "summary") {
+		t.Fatalf("there is nothing to look back for: %s", said)
+	}
+	var found struct {
+		Hits []struct {
+			In, Excerpt string
+			Offset      int
+		} `json:"hits"`
+	}
+	if err := json.Unmarshal([]byte(results[0]), &found, json.MatchCaseInsensitiveNames(true)); err != nil || len(found.Hits) != 1 || !strings.Contains(found.Hits[0].Excerpt, "The elephant is purple.") || !strings.HasPrefix(found.Hits[0].In, "read ") {
+		t.Fatal(results[0], err)
+	}
+	if found.Hits[0].Offset < 5_000 {
+		t.Error("the place of a hit is wrong", found.Hits[0].Offset)
+	}
+	if !strings.Contains(results[1], "## Owner, ") || !strings.Contains(results[1], `"nextOffset":16384`) || !strings.Contains(results[1], "The elephant is purple.") || !strings.Contains(results[2], `with care."`) {
+		t.Errorf("%.300s\n%.300s", results[1], results[2])
+	}
+	if !strings.Contains(results[3], `"hits":[]`) {
+		t.Error(results[3])
+	}
+	want := Activity{Kind: ActivityKindRead, Text: "Looked back in this chat"}
+	if len(e.Activity) != 1 || !reflect.DeepEqual(e.Activity[0], want) {
+		t.Errorf("%+v", e.Activity)
+	}
+}
+
 func TestALongChatIsCompactedByItself(t *testing.T) {
 	var said string
 	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		if in.Messages[0].Content == compactPolicy {
+		if in.sums() {
 			sendChunks(w, "summary")
 			return
 		}
@@ -233,7 +467,7 @@ func TestAChatThatTheProviderFindsTooLong(t *testing.T) {
 	var events []RunEvent
 	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		switch {
-		case in.Messages[0].Content == compactPolicy:
+		case in.sums():
 			sendChunks(w, "summary")
 		case in.Instruction == "question 2" && !strings.Contains(in.said(), "summary"):
 			w.WriteHeader(400)
@@ -343,7 +577,7 @@ func TestATopicAfterASummaryForAMessageThatFailed(t *testing.T) {
 	summaries, loaded := 0, false
 	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		switch {
-		case in.Messages[0].Content == compactPolicy:
+		case in.sums():
 			summaries++
 			sendChunks(w, "summary")
 		case in.Instruction == "fail":
@@ -375,7 +609,7 @@ func TestWhatASummaryCostAfterARestart(t *testing.T) {
 	waiting := make(chan struct{})
 	summaries, held := 0, false
 	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		if in.Messages[0].Content == compactPolicy {
+		if in.sums() {
 			summaries++
 			sendChunks(w, "summary")
 			return

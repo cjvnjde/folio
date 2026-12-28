@@ -65,7 +65,7 @@ func (s *Service) makeRoom(ctx context.Context, w *work, q completionRequest) bo
 	for _, t := range w.earlier {
 		said += tokens(t.messages()...)
 	}
-	if float64(said)*max(w.scale, 1) > float64(most)/2 && compactable(w.earlier) && s.shrink(ctx, w, most) == nil {
+	if float64(said)*max(w.scale, 1) > float64(most)/2 && compactable(w.earlier) && s.shrink(ctx, w, q, most) == nil {
 		return true
 	}
 	// Far below the limit, so that the next time is a while away.

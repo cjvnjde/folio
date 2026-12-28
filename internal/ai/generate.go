@@ -93,6 +93,7 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 			if err := s.fit(ctx, w, query); err != nil {
 				return "", err
 			}
+			query.Messages = w.conversation(prompt)
 		}
 		w.fewerPictures()
 		s.makeRoom(ctx, w, query)
@@ -103,12 +104,12 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		}
 		if errors.Is(err, errTooLong) {
 			// The provider knows best how much fits.
-			if size := query.tokens(); w.clear(w.sizeOf(query)/2, 1) {
+			if size := w.sizeOf(query); w.clear(size/2, 1) {
 				w.journal.undo()
 				continue
 			} else if compactable(w.earlier) {
 				w.journal.undo()
-				if err := s.shrink(ctx, w, size/2); err != nil {
+				if err := s.shrink(ctx, w, query, size/2); err != nil {
 					return "", err
 				}
 				continue
@@ -151,11 +152,16 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 
 // conversation is all that the model gets with the next call.
 func (w *work) conversation(prompt message) []message {
+	return append(append(w.before(w.earlier), prompt), w.toolHistory...)
+}
+
+// before is what comes before a message that follows these turns.
+func (w *work) before(turns []turn) []message {
 	messages := []message{{Role: "system", Content: w.instructions()}}
-	for _, t := range w.earlier {
+	for _, t := range turns {
 		messages = append(messages, t.messages()...)
 	}
-	return append(append(messages, prompt), w.toolHistory...)
+	return messages
 }
 
 // prompt is the owner's message.
