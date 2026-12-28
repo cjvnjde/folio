@@ -1,4 +1,4 @@
-import { afterAll, vi } from 'vitest'
+import { vi } from 'vitest'
 
 // For tests that open an editor: what it needs from the browser that jsdom doesn't
 // have. Nothing has a size there, so these tests say nothing about positions.
@@ -32,7 +32,3 @@ Object.assign(Range.prototype, {
   getClientRects: () => [],
   getBoundingClientRect: () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }),
 })
-
-// An editor reports a change of the focus 10 ms later, even one that is gone by
-// then. The page has to be there until the last one has.
-afterAll(() => new Promise((resolve) => setTimeout(resolve, 20)))
