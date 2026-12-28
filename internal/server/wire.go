@@ -114,6 +114,11 @@ type SizesChange struct {
 	Changes []KeptSize `json:"changes"`
 }
 
+// FoldsChange is the body of POST /api/folds. A change can be sent again.
+type FoldsChange struct {
+	Changes []vault.KeptFold `json:"changes"`
+}
+
 // Words is what the owner added to the dictionary of the spell check, sorted.
 type Words struct {
 	Words []string `json:"words"`

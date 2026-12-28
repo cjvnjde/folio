@@ -16,7 +16,8 @@
 //
 // Reading is in read.go, history.go, index.go and search.go. The types that
 // other packages, the browser and MCP clients see are in types.go. What a new
-// version does to the data of an earlier one is in upgrade.go.
+// version does to the data of an earlier one is in upgrade.go. What is collapsed
+// in the notes is no part of the files: folds.go.
 package vault
 
 import (
@@ -33,6 +34,7 @@ import (
 	"sync"
 	"time"
 
+	"folio/internal/bell"
 	"folio/internal/merge"
 	"folio/internal/picture"
 	"github.com/fsnotify/fsnotify"
@@ -98,7 +100,8 @@ type Store struct {
 	stays       map[string]bool     // the keys of those that the last scan found as Folio left them
 	allRead     bool                // whether the last scan could read every file
 	subscribers map[chan struct{}]struct{}
-	sizesMoved  func() // tells the devices, see OnSizes
+	sizesMoved  func()    // tells the devices, see OnSizes
+	folded      bell.Bell // for the devices, see WatchFolds
 
 	watcher    *fsnotify.Watcher
 	stop, done chan struct{}
@@ -133,7 +136,7 @@ CREATE TABLE IF NOT EXISTS vault_gc(hash TEXT PRIMARY KEY NOT NULL CHECK(hash<>'
 CREATE TABLE IF NOT EXISTS vault_retention(id TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_schedule(singleton INTEGER PRIMARY KEY CHECK(singleton=1), next_sweep INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_leftovers(path TEXT PRIMARY KEY NOT NULL);
-`
+` + foldSchema
 
 // Open opens the vault in a data folder, or makes one. It finishes a change that
 // was interrupted and takes over what happened to the files meanwhile.

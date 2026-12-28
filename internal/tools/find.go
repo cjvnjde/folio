@@ -293,17 +293,34 @@ var read = Define(Tool{
 
 var outline = Define(Tool{
 	Name:        "outline",
-	Description: "List the headings of a note with their level and offset, to read or comment on single sections.",
+	Description: "List the headings of a note with their level and offset, to read or comment on single sections. Collapsible blocks are in the list too, and collapsed tells which of them are.",
 	Activity:    "Reading a note…", Did: "Read", Needs: []Scope{Read},
 }, func(c *Call, in refPageArgs) (Fields, error) {
 	doc, err := c.note(in.ID)
 	if err != nil {
 		return nil, err
 	}
-	var headings []Fields
-	for _, h := range links.Headings(doc.Text) {
-		headings = append(headings, Fields{"level": h.Level, "text": h.Text, "from": h.From})
+	folds, err := c.Files.Folds(doc.ID)
+	if err != nil {
+		return nil, err
 	}
+	var headings []Fields
+	at := map[int]Fields{}
+	for _, h := range links.Headings(doc.Text) {
+		heading := Fields{"level": h.Level, "text": h.Text, "from": h.From}
+		headings, at[h.From] = append(headings, heading), heading
+	}
+	for _, s := range links.Sections(doc.Text) {
+		one := at[s.From]
+		if s.Level == 0 {
+			one = Fields{"block": true, "text": s.Title, "from": s.From}
+			headings = append(headings, one)
+		}
+		if one != nil && s.Open == folds[s.Key] {
+			one["collapsed"] = true
+		}
+	}
+	slices.SortStableFunc(headings, func(a, b Fields) int { return a["from"].(int) - b["from"].(int) })
 	out, err := page("headings", headings, in.Offset, pageSize)
 	if err == nil && !c.Limits.Brief {
 		out["revision"] = doc.Revision

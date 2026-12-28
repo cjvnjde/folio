@@ -1,7 +1,10 @@
 import type {
   Document,
   Entry,
+  Folds,
+  FoldsChange,
   Hit,
+  KeptFold,
   KeptSize,
   NewDictionary,
   Operation,
@@ -45,6 +48,8 @@ export class DemoServer {
   // The latest change of each size.
   private readonly sizes = new Map<string, KeptSize & { cursor: number }>()
   private sizeCursor = 0
+  private readonly folds = new Map<string, KeptFold & { cursor: number }>()
+  private foldCursor = 0
   private readonly dictionaries = new Map<string, NewDictionary>()
   private readonly index = new LocalIndex({
     document: async (id) => this.document(id),
@@ -284,6 +289,20 @@ export class DemoServer {
           .sort((a, b) => a.cursor - b.cursor)
           .map(({ cursor: _cursor, ...one }) => one)
         return Response.json({ sizes, cursor: this.sizeCursor } satisfies Sizes)
+      }
+      case 'POST folds': {
+        const { changes } = JSON.parse(body as string) as FoldsChange
+        for (const one of changes)
+          this.folds.set(`${one.entry}/${one.section}`, { ...one, cursor: ++this.foldCursor })
+        return Response.json({ ok: true })
+      }
+      case 'GET folds': {
+        const after = Number(searchParams.get('after'))
+        const folds = [...this.folds.values()]
+          .filter(({ cursor }) => cursor > after)
+          .sort((a, b) => a.cursor - b.cursor)
+          .map(({ cursor: _cursor, ...one }) => one)
+        return Response.json({ folds, cursor: this.foldCursor } satisfies Folds)
       }
       case 'POST words': {
         const { add = [], remove = [] } = JSON.parse(body as string) as WordsChange

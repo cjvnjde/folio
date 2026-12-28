@@ -1,0 +1,206 @@
+[
+  {
+    "name": "headings of both kinds, with text and other headings below them",
+    "text": "# One 🙂\n\na\n\n## Two **b** ##\n\nb\n\nThree\nlines\n---\n\nc\n\n#### Four\n\n# Empty\n\n# Last\n\nd",
+    "sections": [
+      {
+        "key": "pfindo",
+        "open": true
+      },
+      {
+        "key": "1bkctp7",
+        "open": true
+      },
+      {
+        "key": "170v6fh",
+        "open": true
+      },
+      {
+        "key": "w6ts1z",
+        "open": true
+      }
+    ]
+  },
+  {
+    "name": "the same heading again, also in another place",
+    "text": "# A\n\na\n\n## A\n\nb\n\n# A\n\nc\n\n  # A\n\nd\n\n# A #\n\ne",
+    "sections": [
+      {
+        "key": "179mo76",
+        "open": true
+      },
+      {
+        "key": "1m0az20",
+        "open": true
+      },
+      {
+        "key": "179mo76.1",
+        "open": true
+      },
+      {
+        "key": "179mo76.2",
+        "open": true
+      },
+      {
+        "key": "pw6rb3",
+        "open": true
+      }
+    ]
+  },
+  {
+    "name": "what is no heading",
+    "text": "#\n\na\n\n#b\n\n```\n# c\n```\n\n> # d\n>\n> e\n\n- # f\n\n  g\n\n#  \n\nh",
+    "sections": [
+      {
+        "key": "1gf9k39",
+        "open": true
+      }
+    ]
+  },
+  {
+    "name": "after the properties of a note from Windows",
+    "text": "---\r\ntitle: \"# No\"\r\n---\r\n\r\nÜber\r\nuns\r\n===\r\n\r\ntext\r\n\r\n<details>\r\n<summary>Mehr</summary>\r\n\r\ntext\r\n\r\n</details>\r\n",
+    "sections": [
+      {
+        "key": "hszexw",
+        "open": true
+      },
+      {
+        "key": "1evuo9j",
+        "title": "Mehr",
+        "open": false
+      }
+    ]
+  },
+  {
+    "name": "collapsible blocks in each other, with headings in them",
+    "text": "# Top\n\n<details><summary>Out <b>er</b></summary>\n\n# Top\n\nin\n\n<details open><summary>Inner</summary>\n\ntext\n\n</details>\n\n## Below\n\n</details>\n\nafter",
+    "sections": [
+      {
+        "key": "14g9lpy",
+        "open": true
+      },
+      {
+        "key": "9boi2m",
+        "title": "Out <b>er",
+        "open": false
+      },
+      {
+        "key": "14g9lpy.1",
+        "open": true
+      },
+      {
+        "key": "1kec53x",
+        "title": "Inner",
+        "open": true
+      }
+    ]
+  },
+  {
+    "name": "tags on lines of their own, and a title in bold",
+    "text": "<details class=\"x\" OPEN=\"\">\n  <summary><b>Bold</b></summary>\n\ntext\n</details>\n\n<details>\n<summary><h3>Big</h3></summary>\n\ntext\n\n</details>",
+    "sections": [
+      {
+        "key": "1j22fas",
+        "title": "Bold",
+        "open": true
+      },
+      {
+        "key": "e8193v",
+        "title": "Big",
+        "open": false
+      }
+    ]
+  },
+  {
+    "name": "tags of two blocks together",
+    "text": "<details><summary>A</summary>\n\na\n\n</details>\n<details><summary>B</summary>\n\nb\n\n</details>",
+    "sections": [
+      {
+        "key": "xbrzcm",
+        "title": "A",
+        "open": false
+      },
+      {
+        "key": "x1sdnn",
+        "title": "B",
+        "open": false
+      }
+    ]
+  },
+  {
+    "name": "tags without a partner stay HTML",
+    "text": "<details><summary>A</summary>\ntext\n</details>\n\n<details><summary>B</summary>\n\nb\n\n</details>\n\n</details>\n\n<details><summary>C</summary>\n\nc",
+    "sections": [
+      {
+        "key": "x1sdnn",
+        "title": "B",
+        "open": false
+      }
+    ]
+  },
+  {
+    "name": "nothing between the tags",
+    "text": "<details><summary>A</summary>\n</details>\n\n<details><summary>B</summary>\n\n</details>",
+    "sections": [
+      {
+        "key": "x1sdnn",
+        "title": "B",
+        "open": false
+      }
+    ]
+  },
+  {
+    "name": "a wrong tag inside of a right one",
+    "text": "<details><summary>A</summary>\n\n<details><summary>B</summary>\n\nb\n\n</details>\n\n# C\n\nc",
+    "sections": [
+      {
+        "key": "x1sdnn",
+        "title": "B",
+        "open": false
+      },
+      {
+        "key": "16pngt8",
+        "open": true
+      }
+    ]
+  },
+  {
+    "name": "below formulas, pages, tables, footnotes and comments",
+    "text": "# A\n\n$$\n# no\n$$\n\n# B\n\n<iframe srcdoc=\"\n\n# no\n\n\"></iframe>\n\n# C\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n# D\n\n[^1]: Only this\n\n# E\n\n[x]: https://example.com\n\n# F\n\n<!-- # no -->\n\n# G\n\n%%\n\n# H\n\n%%\n",
+    "sections": [
+      {
+        "key": "179mo76",
+        "open": true
+      },
+      {
+        "key": "16zn2i7",
+        "open": true
+      },
+      {
+        "key": "16pngt8",
+        "open": true
+      },
+      {
+        "key": "16fnv49",
+        "open": true
+      },
+      {
+        "key": "165o9fa",
+        "open": true
+      },
+      {
+        "key": "15vonqb",
+        "open": true
+      },
+      {
+        "key": "15lp21c",
+        "open": true
+      },
+      {
+        "key": "19rj3fx",
+        "open": true
+      }
+    ]
+  }
+]

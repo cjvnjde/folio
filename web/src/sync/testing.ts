@@ -1,5 +1,15 @@
 import { vi } from 'vitest'
-import type { Document, Entry, KeptSize, Operation, Receipt, SizesChange, SyncFailure } from '../api'
+import type {
+  Document,
+  Entry,
+  FoldsChange,
+  KeptFold,
+  KeptSize,
+  Operation,
+  Receipt,
+  SizesChange,
+  SyncFailure,
+} from '../api'
 import { sha256 } from '../lib/sha256'
 import type { Session } from '../session/session'
 import type { Draft } from './storage'
@@ -87,6 +97,9 @@ export class FakeServer {
   /** The sizes of blocks, each as it was changed last. */
   sizes: (KeptSize & { cursor: number })[] = []
   sizeCursor = 0
+  /** What is collapsed, each section as it was changed last. */
+  folds: (KeptFold & { cursor: number })[] = []
+  foldCursor = 0
   /** Whether this browser signed out. */
   ended = false
   /** Answers a request instead of the vault, unless it returns nothing. */
@@ -137,6 +150,14 @@ export class FakeServer {
       const old = this.sizes.find(({ entry, id }) => entry === one.entry && id === one.id)
       this.sizes = this.sizes.filter((other) => other !== old)
       this.sizes.push({ ...one, size: one.size ?? (one.place && old?.size), cursor: ++this.sizeCursor })
+    }
+  }
+  /** Collapses or opens sections on another device. */
+  fold(...changes: KeptFold[]) {
+    for (const one of changes) {
+      const old = this.folds.find(({ entry, section }) => entry === one.entry && section === one.section)
+      if (one.turned === !!old?.turned) continue
+      this.folds = [...this.folds.filter((other) => other !== old), { ...one, cursor: ++this.foldCursor }]
     }
   }
   private save(file: Document, opId = '') {
@@ -205,6 +226,16 @@ export class FakeServer {
       const after = asked > this.sizeCursor ? 0 : asked
       const sizes = this.sizes.filter(({ cursor, size }) => cursor > after && (after || size))
       return Response.json({ sizes: sizes.map(({ cursor, ...one }) => one), cursor: this.sizeCursor })
+    }
+    if (pathname === '/api/folds') {
+      if (init.method === 'POST') {
+        this.fold(...(JSON.parse(init.body as string) as FoldsChange).changes)
+        return Response.json({ ok: true })
+      }
+      const asked = Number(searchParams.get('after') ?? -1)
+      const after = asked > this.foldCursor ? -1 : asked
+      const folds = this.folds.filter(({ cursor, turned }) => cursor > after && (after >= 0 || turned))
+      return Response.json({ folds: folds.map(({ cursor, ...one }) => one), cursor: this.foldCursor })
     }
     if (pathname === '/api/assets') {
       const form = init.body as FormData

@@ -29,6 +29,10 @@ A run never writes while it works, so that it leaves nothing half done and its e
 
 The server makes the picture small, and a PNG, in [tools/icon.go](../internal/tools/icon.go). The assistant sends it to the browser with the action `icon`. The picture belongs to the note, so an agent with the grant for a folder can change the icons of its notes, but can't open or change the folder of the pictures.
 
+## Collapsed sections
+
+`fold_sections` collapses and opens headings and collapsible blocks, by their titles. [What is collapsed](sync.md#collapsed-sections) is not in the file, so this is no operation of the vault: a `Change` has `Folds` instead. MCP stores them at once, and the revision of the note stays the same. The assistant sends them to the browser with the action `fold`, after all other changes, and the note shows them at once. When no browser takes the changes, the server stores them. A reply to a comment and a scheduled task don't have the tool, and the chat gets it with the topic `collapse` of [the guide](#the-guide).
+
 ## Paths and quotes
 
 A model copies a path or a quote from what it read, but it writes `ü` as one letter, also when the file has a `u` with a separate mark. So a lookup takes an exact match first, and else compares [the NFC form](sync.md#names-and-texts-in-another-unicode-form). When several places fit then, it finds none. Use what does this, and don't compare paths yourself:
@@ -75,7 +79,7 @@ A few limits differ too. The assistant gets shorter results, because it sends al
 | Part | Where | Who has it |
 | --- | --- | --- |
 | Basics: links, tags, templates, saved prompts | [guide/basics.md](../internal/tools/guide/basics.md) | The assistant always. An agent calls `guide` without a topic. |
-| Topics: `canvas`, `widgets`, `comments`, `views`, `charts`, `schedule`, `research`, `icons` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
+| Topics: `canvas`, `widgets`, `comments`, `views`, `charts`, `schedule`, `research`, `icons`, `collapse` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
 
 The assistant gets a topic in one of three ways:
 

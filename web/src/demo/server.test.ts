@@ -176,6 +176,14 @@ it('keeps the sizes of blocks', async () => {
   expect(await after(3)).toEqual({ sizes: [{ entry: 'n', id: 'b' }], cursor: 4 })
 })
 
+it('keeps what is collapsed', async () => {
+  const { server } = await open({})
+  const changes = [{ entry: 'n', section: 'a', turned: true }]
+  await server.answer('/api/folds', { method: 'POST', body: JSON.stringify({ changes }) })
+  expect(await (await server.answer('/api/folds')).json()).toEqual({ folds: changes, cursor: 1 })
+  expect(await (await server.answer('/api/folds?after=1')).json()).toEqual({ folds: [], cursor: 1 })
+})
+
 it('keeps uploaded dictionaries', async () => {
   const { server } = await open({})
   const dictionaries = async () => (await server.answer('/api/dictionaries')).json()

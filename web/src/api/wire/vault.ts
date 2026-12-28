@@ -116,6 +116,36 @@ export interface BlockPlace {
   nth?: number /* int */
 }
 /**
+ * Fold tells whether a section of a note shows other than its Markdown says: a heading
+ * that is collapsed, a collapsible block that was opened, or closed if it starts open, and
+ * long code that shows all of its lines.
+ */
+export interface Fold {
+  /**
+   * Section is made from the title of the section, or from the first lines of the code.
+   */
+  section: string
+  turned: boolean
+}
+/**
+ * KeptFold is one of a note, the same on all devices.
+ */
+export interface KeptFold extends Fold {
+  /**
+   * Entry is the ID of the note.
+   */
+  entry: string
+}
+/**
+ * Folds is what changed after a cursor, or without one all that is turned, and the cursor
+ * to continue from. It is lower than the one that was asked for when the server has an older
+ * state, and then this is all of them too.
+ */
+export interface Folds {
+  folds: KeptFold[]
+  cursor: number /* int64 */
+}
+/**
  * OpKind is what an operation does.
  */
 export const OpKindCreate = 'create'

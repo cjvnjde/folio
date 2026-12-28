@@ -12,6 +12,7 @@ import { editOpenFile } from '../editor/parts/fullView'
 import { changeIcon } from '../icons/pageIcons'
 import { decode } from '../lib/text'
 import { copyAsset } from '../sync/copyAsset'
+import { changeSections } from '../sync/folds'
 import { locate, project, type View } from '../sync/model'
 import type { Queued } from '../sync/storage'
 import type { Vault } from '../sync/types'
@@ -33,13 +34,15 @@ function after(entries: Entry[], op: Partial<Operation>): Entry[] {
 }
 
 // Changes to a canvas name single shapes and those to a discussion single
-// messages, so they also fit a newer version. The picture of an icon is a file of its own.
+// messages, so they also fit a newer version. The picture of an icon is a file of its own,
+// and what is collapsed goes by the titles of the sections.
 const tolerant = new Set<VaultAction['kind']>([
   'edit_canvas',
   'create_canvas',
   'thread',
   'delete_thread',
   'icon',
+  'fold',
 ])
 
 // They need the file in its place, but not its content: a move leaves that alone, and an
@@ -260,6 +263,11 @@ export async function prepareWorkspace(
           const live = threads.find((t) => t.id === action.thread.id)
           if (live) await vault.deleteThread(live)
         })
+        break
+      }
+      case 'fold': {
+        target()
+        steps.push(async () => changeSections(id(), action.folds))
         break
       }
       default:

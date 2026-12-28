@@ -42,6 +42,9 @@ type Change struct {
 	Edits []Edit
 	// Copy is the attachment whose content a new one gets.
 	Copy *vault.Entry
+	// Folds are sections to collapse or open. That changes nothing in the file, so there is
+	// no operation with it.
+	Folds []vault.Fold
 }
 
 // Span is a part of a text in bytes.

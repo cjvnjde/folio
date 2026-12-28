@@ -43,6 +43,10 @@ func (s *Server) routes() (open, private *http.ServeMux) {
 	private.HandleFunc("GET /api/sizes", s.blockSizes)
 	private.HandleFunc("POST /api/sizes", s.changeSizes)
 
+	// What is collapsed in them: folds.go
+	private.HandleFunc("GET /api/folds", s.folds)
+	private.HandleFunc("POST /api/folds", s.changeFolds)
+
 	// The owner's own words for the spell check: words.go
 	private.HandleFunc("GET /api/words", s.ownWords)
 	private.HandleFunc("POST /api/words", s.changeWords)

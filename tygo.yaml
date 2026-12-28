@@ -10,6 +10,8 @@ type_mappings:
   tools.CanvasEdit: tools.CanvasEdit
   vault.BlockPlace: vault.BlockPlace
   vault.Entry: vault.Entry
+  vault.Fold: vault.Fold
+  vault.KeptFold: vault.KeptFold
   vault.Operation: vault.Operation
   vault.Receipt: vault.Receipt
   vault.Revision: vault.Revision

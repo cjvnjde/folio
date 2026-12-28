@@ -140,6 +140,12 @@ export interface SizesChange {
   changes: KeptSize[]
 }
 /**
+ * FoldsChange is the body of POST /api/folds. A change can be sent again.
+ */
+export interface FoldsChange {
+  changes: vault.KeptFold[]
+}
+/**
  * Words is what the owner added to the dictionary of the spell check, sorted.
  */
 export interface Words {

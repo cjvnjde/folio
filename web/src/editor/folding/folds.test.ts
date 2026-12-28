@@ -2,7 +2,7 @@ import { undo } from '@codemirror/commands'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState, Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { collapsed, keysToSave, longCodeAt, sectionTags, setOpen, shownSections } from './folds'
+import { collapsed, foldChanges, followFolds, longCodeAt, sectionTags, setOpen, shownSections } from './folds'
 import { formatSelection } from '../typing/format'
 import { formatting } from '../text/presentation'
 import { apply, backspace, del, editorState, show, type } from '../testing/testState'
@@ -21,24 +21,87 @@ const move = (state: EditorState, to: number, userEvent = 'select') =>
 
 const block = (title: string, body: string) => `<details><summary>${title}</summary>\n\n${body}\n\n</details>`
 
-describe('what is remembered on this device', () => {
+/** What an open note keeps: the sections that a change turned, or turned back with a "-". */
+const kept = (before: EditorState, after: EditorState, known: string[] = []) =>
+  foldChanges(before, after, () => new Set(known)).map(({ section, turned }) => (turned ? '' : '-') + section)
+const follow = (state: EditorState, turned: string[], writing = false) =>
+  apply(state, followFolds(state, new Set(turned), writing) ?? {})
+
+describe('what is remembered', () => {
+  const two = '# One\n\na\n\n# Two\n\nb‸'
+  const [one] = kept(editor(two), set(editor(two), '# One', false))
+
   it('is what the user opened or closed', () => {
-    const before = editor('# One\n\na\n\n# Two\n\nb‸')
+    const before = editor(two)
     const after = set(before, '# One', false)
-    expect(keysToSave(before, after)).toHaveLength(1)
-    expect(keysToSave(after, set(after, '# One', true))).toEqual([])
-    expect(keysToSave(before, apply(before, { selection: { anchor: 0 } }))).toBeNull()
+    expect(kept(before, after)).toEqual([one])
+    expect(kept(after, set(after, '# One', true))).toEqual(['-' + one])
+    expect(kept(before, apply(before, { selection: { anchor: 0 } }))).toEqual([])
   })
 
   it('includes what changed in a long note before all of it was read', () => {
     const long = `# One\n\na\n\n# Two\n\n\`\`\`\n${`${'x'.repeat(5000)}\n`.repeat(210)}\`\`\`\n\nb‸`
     const before = editor(long)
     const closed = set(before, '# One', false)
-    expect(keysToSave(before, closed)).toBeNull()
+    expect(kept(before, closed)).toEqual([])
     ensureSyntaxTree(closed, closed.doc.length, 1e9)
     const read = apply(closed, {})
-    const short = editor('# One\n\na\n\n# Two\n\nb‸')
-    expect(keysToSave(closed, read)).toEqual(keysToSave(short, set(short, '# One', false)))
+    expect(kept(closed, read)).toEqual([one])
+    // It says nothing about a section that this text doesn't have.
+    expect(kept(closed, read, [one, 'elsewhere'])).toEqual([])
+  })
+
+  it('goes along when a heading gets another name, and ends with the heading', () => {
+    const state = set(editor('# One‸\n\na'), '# One', false)
+    const named = type(state, 's')
+    expect(hidden(named)).toHaveLength(1)
+    const [name, before] = kept(state, named)
+    expect(before).toBe('-' + one)
+    const gone = apply(named, { changes: { from: 0, to: 7 }, userEvent: 'delete.selection' })
+    expect(kept(named, gone)).toEqual(['-' + name])
+  })
+
+  it('stays while the text above turns the headings into something else for a moment', () => {
+    const start = set(set(editor('‸\n\n# One\n\na\n\nTwo\n===\n\nb'), '# One', false), 'Two', false)
+    const formula = type(start, '$$')
+    expect(shownSections(formula)).toEqual([])
+    expect(kept(start, formula)).toEqual([])
+    const back = apply(formula, { changes: { from: 0, to: 2 } })
+    expect(hidden(back)).toHaveLength(2)
+    expect(kept(formula, back)).toEqual([])
+  })
+})
+
+describe('what is collapsed elsewhere', () => {
+  const note = '# One\n\na\n\n## Two\n\nb\n\n# Three\n\nc'
+  const [one, two] = ['# One', '## Two'].map(
+    (title) => kept(editor(note), set(editor(note), title, false))[0],
+  )
+  const at = (text: string) => editor(note.replace(text, '‸' + text))
+
+  it('shows in the open note, and is not news', () => {
+    const start = at('c')
+    const state = follow(start, [one, 'unknown'])
+    expect(hidden(state)).toEqual(['\na\n\n## Two\n\nb\n'])
+    expect(kept(start, state, [one])).toEqual([one])
+    expect(followFolds(state, new Set([one]), false)).toBeUndefined()
+    expect(hidden(follow(state, [two]))).toEqual(['\nb\n'])
+    expect(hidden(follow(state, []))).toEqual([])
+  })
+
+  it('moves the caret out of the way, but not while the owner writes there', () => {
+    expect(show(follow(at('b'), [one, two]))).toContain('# One‸')
+    expect(hidden(follow(at('b'), [one, two], true))).toEqual([])
+    expect(hidden(follow(at('a'), [one, two], true))).toEqual(['\nb\n'])
+  })
+
+  it('opens a collapsible block and long code', () => {
+    const state = editor(`${block('A', 'text')}\n\n\`\`\`\n${'x\n'.repeat(30)}\`\`\`\n\nend‸`)
+    const opened = set(set(state, '<details>', true), '```', true)
+    const keys = kept(state, opened)
+    expect(keys).toHaveLength(2)
+    expect(hidden(follow(state, keys))).toEqual([])
+    expect(hidden(follow(opened, []))).toEqual(hidden(state))
   })
 })
 
@@ -354,10 +417,10 @@ describe('long code', () => {
     const state = editor(`${code(30)}\n\n${code(40)}\n‸`)
     const opened = set(state, '```js', true)
     expect(sizes(opened)).toEqual(['open', 40])
-    const keys = keysToSave(state, opened)
+    const keys = kept(state, opened)
     expect(keys).toHaveLength(1)
-    expect(keysToSave(opened, set(opened, '```js', false))).toEqual([])
+    expect(kept(opened, set(opened, '```js', false))).toEqual(['-' + keys[0]])
     // Nothing about it is stored just because the note was opened.
-    expect(keysToSave(state, type(state, 'text'))).toBeNull()
+    expect(kept(state, type(state, 'text'))).toEqual([])
   })
 })

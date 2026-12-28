@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Operation, Thread } from '../api'
 import { clearSizes, keepSizes, readSizes } from './blockSizes'
+import { clearFolds, keepFolds, readFolds } from './folds'
 import { namespace, Repository } from './storage'
 import { deferred, FakeEvents, FakeServer, freeze, session } from './testing'
 import { Client } from './client'
@@ -37,6 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   for (const client of clients.splice(0)) client.stop()
   clearSizes()
+  clearFolds()
   vi.unstubAllGlobals()
 })
 
@@ -93,6 +95,17 @@ describe('the sizes of blocks', () => {
     expect(readSizes('A.md')).toEqual([])
     expect(server.sizes).toHaveLength(1)
   })
+})
+
+it('shares what is collapsed, and forgets it here with the notes', async () => {
+  const server = new FakeServer(session('folds', false), { 'A.md': 'one' })
+  const client = await writing(server, 'A.md')
+  keepFolds('A.md', [{ section: 'one', turned: true }])
+  await client.snapshot().sync()
+  expect(server.folds).toMatchObject([{ entry: 'A.md', section: 'one', turned: true }])
+  await client.snapshot().signOut()
+  expect(readFolds('A.md').size).toBe(0)
+  expect(server.folds).toHaveLength(1)
 })
 
 it('syncs although a tab that the browser froze still has the lock', async () => {
@@ -316,6 +329,13 @@ describe('while the server is away', () => {
     FakeEvents.opened[0].send('sizes', {})
     await vi.advanceTimersByTimeAsync(200)
     expect(readSizes('A.md')).toMatchObject([{ id: 'a', width: 300 }])
+  })
+
+  it('hears of what was collapsed', async () => {
+    server.fold({ entry: 'A.md', section: 'one', turned: true })
+    FakeEvents.opened[0].send('folds', {})
+    await vi.advanceTimersByTimeAsync(200)
+    expect([...readFolds('A.md')]).toEqual(['one'])
   })
 
   it('waits longer and longer, however often the browser tries to listen', async () => {

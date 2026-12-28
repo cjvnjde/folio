@@ -27,6 +27,8 @@ type Files interface {
 	Links(id string) vault.References
 	History(id string, before int64, limit int) ([]vault.Revision, error)
 	Relocate(text, from, to string) string
+	// Folds are the sections of a note that show other than its Markdown says.
+	Folds(id string) (map[string]bool, error)
 }
 
 // Within limits what a caller sees to one folder, so that no tool has to check
@@ -93,6 +95,13 @@ func (s scoped) AssetVersion(id string, revision int64) (vault.Content, vault.En
 		return nil, vault.Entry{}, vault.ErrNotFound
 	}
 	return f, e, nil
+}
+
+func (s scoped) Folds(id string) (map[string]bool, error) {
+	if _, ok := s.Lookup(id); !ok {
+		return nil, vault.ErrNotFound
+	}
+	return s.Files.Folds(id)
 }
 
 func (s scoped) hits(found []vault.Hit) []vault.Hit {

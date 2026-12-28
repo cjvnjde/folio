@@ -40,6 +40,8 @@ var Shared = []Tool{
 	listTemplates, fillTemplate,
 	// Changing files: edit.go, and icon.go for icons
 	createNote, createFolder, patchNote, writeNote, attachFile, moveEntry, setIcon, duplicateFile, trash, restore, restoreVersion,
+	// What is collapsed in notes: folds.go
+	foldSections,
 	// Attachments and canvases: asset.go and canvas.go
 	readAsset, readCanvas, editCanvas,
 	// Discussions: threads.go

@@ -1,7 +1,7 @@
 import { bytes, json, limited, request, sending } from './http'
 import type * as wire from './wire/ai'
 import type { CanvasEdit, CanvasResult } from './wire/tools'
-import type { Entry, Thread } from './wire/vault'
+import type { Entry, Fold, Thread } from './wire/vault'
 
 // A change that a run proposes, other than in the open note. The server sends
 // only what a kind needs (proposal in internal/ai/changes.go). Without an entry
@@ -19,6 +19,7 @@ export type VaultAction = { path: string } & (
   | { kind: 'edit_canvas'; entry: Entry; canvas: CanvasEdit[]; revision?: number }
   | { kind: 'create_canvas'; entry?: Entry; canvas?: CanvasEdit[]; revision?: number }
   | { kind: 'thread' | 'delete_thread'; entry?: Entry; thread: Thread; anchored?: boolean }
+  | { kind: 'fold'; entry?: Entry; folds: Fold[] }
 )
 
 // One message of a run's event stream.

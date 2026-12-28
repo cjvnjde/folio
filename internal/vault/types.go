@@ -99,6 +99,30 @@ type BlockPlace struct {
 	Nth   *int    `json:"nth,omitzero"`
 }
 
+// Fold tells whether a section of a note shows other than its Markdown says: a heading
+// that is collapsed, a collapsible block that was opened, or closed if it starts open, and
+// long code that shows all of its lines.
+type Fold struct {
+	// Section is made from the title of the section, or from the first lines of the code.
+	Section string `json:"section"`
+	Turned  bool   `json:"turned"`
+}
+
+// KeptFold is one of a note, the same on all devices.
+type KeptFold struct {
+	// Entry is the ID of the note.
+	Entry string `json:"entry"`
+	Fold  `tstype:",extends"`
+}
+
+// Folds is what changed after a cursor, or without one all that is turned, and the cursor
+// to continue from. It is lower than the one that was asked for when the server has an older
+// state, and then this is all of them too.
+type Folds struct {
+	Folds  []KeptFold `json:"folds"`
+	Cursor int64      `json:"cursor"`
+}
+
 // OpKind is what an operation does.
 type OpKind string
 

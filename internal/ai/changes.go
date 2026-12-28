@@ -96,6 +96,17 @@ func (r recorder) Editable(id string) []tools.Span {
 func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 	e := ch.Before.Entry
 	out := tools.Fields{"path": e.Path}
+	if len(ch.Folds) > 0 {
+		folds := r.folds[e.ID]
+		if folds == nil {
+			folds = map[string]bool{}
+			r.folds[e.ID] = folds
+		}
+		for _, one := range ch.Folds {
+			folds[one.Section] = one.Turned
+		}
+		return out, nil
+	}
 	switch ch.Kind {
 	case vault.OpKindCreate:
 		action := VaultAction{Kind: ChangeKindCreateNote, Path: ch.Path}
@@ -582,6 +593,18 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 			action.Thread = &t
 			actions = append(actions, step{action, id})
 		}
+	}
+	// Last, when the text is as the run left it.
+	for _, id := range slices.Sorted(maps.Keys(c.folds)) {
+		e, ok := c.entries[id]
+		if !ok || e.Deleted {
+			continue
+		}
+		action := c.target(ChangeKindFold, e)
+		for _, section := range slices.Sorted(maps.Keys(c.folds[id])) {
+			action.Folds = append(action.Folds, vault.Fold{Section: section, Turned: c.folds[id][section]})
+		}
+		actions = append(actions, step{action, id})
 	}
 	return edits, actions
 }

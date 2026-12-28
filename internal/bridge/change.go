@@ -88,6 +88,10 @@ func (d *direct) begin(tool string, args []byte, on tools.Target) (*tools.Change
 }
 
 func (d *direct) Apply(ch *tools.Change) (tools.Fields, error) {
+	if len(ch.Folds) > 0 {
+		// The file stays the same, and doing it again changes nothing.
+		return tools.Fields{"id": ch.EntityID, "revision": ch.Before.Revision}, d.store.SaveFolds(ch.EntityID, ch.Folds)
+	}
 	if ch.Copy != nil {
 		data, err := d.content(*ch.Copy)
 		if err != nil {

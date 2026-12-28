@@ -62,6 +62,8 @@ type change struct {
 	// Anchored tells that a discussion is new or on another passage. Its place is
 	// then one in BaseText.
 	Anchored bool `json:"anchored,omitzero"`
+	// Folds are the sections to collapse or open. That is no operation of the vault.
+	Folds []vault.Fold `json:"folds,omitempty"`
 	// At is when the run began. What the owner wrote after that is newer than its edits.
 	At time.Time `json:"at,omitzero"`
 }
@@ -176,6 +178,8 @@ func (w *work) changeOf(s step) change {
 		if s.Anchored {
 			c.Op.BaseText = &d.Text
 		}
+	case ChangeKindFold:
+		c.Folds = s.Folds
 	}
 	return c
 }
@@ -512,6 +516,9 @@ func (s *Service) isSaved(run string, number int) bool {
 }
 
 func (s *Service) saveChange(run string, number int, c change) error {
+	if c.Kind == ChangeKindFold {
+		return s.saveFolds(c)
+	}
 	op := c.Op
 	op.OpID, op.RequestHash = operationOf(run, number)
 	if _, err := s.vault.Replay(op.OpID, op.RequestHash); err == nil {
@@ -582,6 +589,19 @@ func (s *Service) saveChange(run string, number int, c change) error {
 	}
 	log.Printf("ai run: %v", err)
 	return errUnwritable{c.Path}
+}
+
+// saveFolds collapses and opens sections. Doing it again after a crash changes nothing.
+func (s *Service) saveFolds(c change) error {
+	e, there := s.docs.Lookup(c.Op.EntityID)
+	if !there || e.Deleted {
+		return fmt.Errorf("%s is gone.", c.Path)
+	}
+	if err := s.vault.SaveFolds(e.ID, c.Folds); err != nil {
+		log.Printf("ai run: %v", err)
+		return errUnwritable{c.Path}
+	}
+	return nil
 }
 
 // addPicture saves a picture as a new attachment. When that worked but the server

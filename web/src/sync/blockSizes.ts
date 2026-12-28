@@ -1,6 +1,6 @@
 import type { BlockPlace, BlockSize, KeptSize } from '../api'
 import { startOf } from '../lib/text'
-import { readStored, store, storedKeys } from '../lib/storage'
+import { DeviceItems } from './deviceItems'
 
 // How large the owner made the pictures, tables and other blocks of notes. That is no part of
 // the Markdown. This device keeps the sizes of all notes, so that a note opens with them, also
@@ -26,43 +26,17 @@ const cursorOf = 'folio.sizeCursor.'
 // Sizes of blocks that nobody finds any more stay until a note has this many newer ones.
 const most = 300
 
-// Without "Keep me signed in", nothing stays in the browser and the page has them.
-let page: Map<string, string> | undefined
-const read = (key: string) => (page ? (page.get(key) ?? null) : readStored(key))
-function write(key: string, value: string | null) {
-  if (!page) return store(key, value)
-  if (value === null) page.delete(key)
-  else page.set(key, value)
-  return true
-}
-const kept = () => [sizesOf, cursorOf].flatMap(storedKeys)
+const items = new DeviceItems([sizesOf, cursorOf])
 /** The notes and files that have sizes on this device. */
-const entries = () =>
-  (page ? [...page.keys()] : storedKeys(sizesOf)).flatMap((key) =>
-    key.startsWith(sizesOf) ? key.slice(sizesOf.length) : [],
-  )
+const entries = () => items.names(sizesOf)
 
-/** Says where the sizes are from now on. What was in the other place moves there. */
-export function openSizes(trusted: boolean) {
-  const before = page
-  page = trusted ? undefined : (before ?? new Map())
-  if (trusted) for (const [key, value] of before ?? []) store(key, value)
-  else
-    for (const key of kept()) {
-      page!.set(key, readStored(key)!)
-      store(key, null)
-    }
-}
-
+/** Says where the sizes are from now on: a browser that isn't trusted has them in memory only. */
+export const openSizes = (trusted: boolean) => items.open(trusted)
 /** Forgets all of them on this device. */
-export function clearSizes() {
-  page?.clear()
-  for (const key of kept()) store(key, null)
-}
-
+export const clearSizes = () => items.clear()
 /** Forgets those of notes and files that are gone for good. The server does the same. */
 export function forgetSizes(entries: string[]) {
-  for (const entry of entries) write(sizesOf + entry, null)
+  for (const entry of entries) items.write(sizesOf + entry, null)
 }
 
 const between = (value: unknown, least: number, most: number) =>
@@ -99,7 +73,7 @@ const older = (id: string) => id.includes('@')
 export function readSizes(entry: string): Stored[] {
   let stored: unknown
   try {
-    stored = JSON.parse(read(sizesOf + entry) ?? '[]')
+    stored = JSON.parse(items.read(sizesOf + entry) ?? '[]')
   } catch {
     return []
   }
@@ -122,7 +96,7 @@ function put(entry: string, list: Stored[]) {
   const spare = list.filter((one) => !isGone(one)).length - most
   let left = 0
   const text = JSON.stringify(list.filter((one) => isGone(one) || left++ >= spare))
-  return write(sizesOf + entry, text === '[]' ? null : text)
+  return items.write(sizesOf + entry, text === '[]' ? null : text)
 }
 
 /** Keeps what was changed here, and tells whether there was room for it. */
@@ -282,9 +256,9 @@ export function settleSizes(sent: Waiting[]) {
 
 /** Up to where this device knows what the server has, or nothing before the first time. */
 export function sizeCursor(vaultId: string) {
-  const cursor = read(cursorOf + vaultId)
+  const cursor = items.read(cursorOf + vaultId)
   return cursor === null ? undefined : Number(cursor)
 }
 export function keepSizeCursor(vaultId: string, cursor: number) {
-  write(cursorOf + vaultId, String(cursor))
+  items.write(cursorOf + vaultId, String(cursor))
 }

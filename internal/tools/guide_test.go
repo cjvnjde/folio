@@ -56,6 +56,9 @@ func TestTopicsOfAMessage(t *testing.T) {
 		"Every weekday at 8, list my tasks":    "schedule",
 		"Schedule this for the mornings":       "schedule",
 		"I walk everyday":                      "",
+		"Collapse all but the costs":           "collapse",
+		"It collapsed. Unfold it":              "collapse",
+		"Open the note about a folder":         "",
 		"":                                     "",
 	} {
 		var found []string

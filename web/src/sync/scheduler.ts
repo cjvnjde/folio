@@ -1,6 +1,6 @@
 import { changeEvents, statusOf, type CanvasCall } from '../api'
 import { retryDelay } from '../lib/retryDelay'
-import type { News } from './types'
+import type { Look, News } from './types'
 
 interface Pass {
   /** Exchanges everything with the server once. */
@@ -15,8 +15,8 @@ interface Pass {
   asked: (call: CanvasCall) => void
   /** Something that the vault doesn't have changed on the server, or it may have. */
   heard: (what: News) => void
-  /** A block got another size on another device, or it may have. The next pass can ask. */
-  resized: () => void
+  /** Another device changed how notes look, or it may have. The next pass can ask. */
+  looksChanged: (what: Look) => void
 }
 
 /**
@@ -108,15 +108,17 @@ export class Scheduler {
     stream.addEventListener('canvas', ({ data }) => this.pass.asked(JSON.parse(data)))
     stream.addEventListener('tasks', () => this.pass.heard('tasks'))
     stream.addEventListener('chats', () => this.pass.heard('chats'))
-    stream.addEventListener('sizes', () => {
-      this.pass.resized()
-      this.attemptIn(120)
-    })
+    for (const what of ['sizes', 'folds'] as const)
+      stream.addEventListener(what, () => {
+        this.pass.looksChanged(what)
+        this.attemptIn(120)
+      })
     // Nobody told this device while the connection was lost.
     stream.addEventListener('open', () => {
       this.pass.heard('tasks')
       this.pass.heard('chats')
-      this.pass.resized()
+      this.pass.looksChanged('sizes')
+      this.pass.looksChanged('folds')
     })
     stream.onerror = () => {
       // The browser connects again by itself, except after an answer such as 502.

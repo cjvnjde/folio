@@ -761,6 +761,7 @@ export const ChangeKindEditCanvas = 'edit_canvas'
 export const ChangeKindCreateCanvas = 'create_canvas'
 export const ChangeKindThread = 'thread'
 export const ChangeKindDeleteThread = 'delete_thread'
+export const ChangeKindFold = 'fold'
 export type ChangeKind =
   | typeof ChangeKindEdit
   | typeof ChangeKindMove
@@ -775,6 +776,7 @@ export type ChangeKind =
   | typeof ChangeKindCreateCanvas
   | typeof ChangeKindThread
   | typeof ChangeKindDeleteThread
+  | typeof ChangeKindFold
 /**
  * VaultAction is a change that a run proposes, other than in the open note. It
  * was checked against the vault. The browser makes them one after the other.
@@ -817,6 +819,10 @@ export interface VaultAction {
    */
   thread?: vault.Thread
   anchored?: boolean
+  /**
+   * Folds are the sections of a note to collapse or open.
+   */
+  folds?: vault.Fold[]
 }
 /**
  * Outcome is what became of the changes a run proposed.

@@ -14,6 +14,7 @@ import { RecentEditors } from '../editor/recent'
 import { BufferText, Snapshots } from '../editor/text/buffer'
 import { changeIcon } from '../icons/pageIcons'
 import { copyAsset } from '../sync/copyAsset'
+import { changeSections } from '../sync/folds'
 import { project } from '../sync/model'
 import type { Patch } from '../markdown/passages'
 import { validatePath } from '../vault/validation'
@@ -29,6 +30,10 @@ vi.mock('../api', async (original) => ({
 vi.mock('./canvas', () => ({ changeCanvas: vi.fn(), createCanvas: vi.fn() }))
 vi.mock('../editor/parts/fullView', () => ({ editOpenFile: vi.fn() }))
 vi.mock('../icons/pageIcons', () => ({ changeIcon: vi.fn() }))
+vi.mock('../sync/folds', async (original) => ({
+  ...(await original<typeof import('../sync/folds')>()),
+  changeSections: vi.fn(),
+}))
 vi.mock('../sync/copyAsset', () => ({ copyAsset: vi.fn(async (_vault, _from, path) => ({ path })) }))
 
 // A vault that refuses the same paths as the real one when a change is made.
@@ -107,6 +112,24 @@ it('changes the icon of a note where the changes before left it', async () => {
     ['new New.md', 'UE5H'],
   ])
   await expect(run({ kind: 'icon', path: 'C.md', picture: 'UE5H' })).rejects.toThrow('C.md is gone')
+})
+
+it('collapses sections of any note, also of a new one or one that changed meanwhile', async () => {
+  const { run } = setup('A.md', 'B.md')
+  const folds = [{ section: 'one', turned: true }]
+  await run(
+    move('A.md', 'C.md'),
+    { kind: 'create_note', path: 'New.md', text: '# One' },
+    { kind: 'fold', path: 'C.md', entry: file('A.md'), folds },
+    { kind: 'fold', path: 'B.md', entry: file('B.md', { hash: 'before' }), folds },
+    { kind: 'fold', path: 'New.md', folds },
+  )
+  expect(vi.mocked(changeSections).mock.calls).toEqual([
+    ['A.md', folds],
+    ['B.md', folds],
+    ['new New.md', folds],
+  ])
+  await expect(run({ kind: 'fold', path: 'D.md', folds })).rejects.toThrow('D.md is gone')
 })
 
 it('changes nothing when a later operation cannot work', async () => {

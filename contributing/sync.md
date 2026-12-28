@@ -19,12 +19,13 @@ The browser's part is in [web/src/sync](../web/src/sync/), and the rest of the a
 | `offlineCopy.ts` | Downloads what is missing on a trusted device, beside the passes. `fetchNotes.ts` gets many notes with each request, also for a pass. |
 | `drawnSizes.ts` | How large blocks and pictures were when this device drew them, so that they [keep their place](architecture.md#inside-the-editor) while they load. It never leaves the device. |
 | `blockSizes.ts`, `exchangeSizes.ts` | The [sizes of blocks](#sizes-of-blocks) on this device, and their exchange with the server at the end of a pass. |
+| `folds.ts` | The same for [what is collapsed](#collapsed-sections). `deviceItems.ts` is where both keep it on this device. |
 | `saveExport.ts` | Saves what the server doesn't have to a file, for **Export pending work**. |
 | `health.ts` | What went wrong, and the one line about it in the sidebar. |
 | `queries.ts`, `localIndex.ts`, `wordSearch.ts` | Search, tags and backlinks, from the server and from the notes on this device. The `*.cases.json` files are tests that the Go server has to pass too. |
 | `testing.ts` | A server in memory for the tests of this folder. |
 
-On the server, [internal/server/sync.go](../internal/server/sync.go) takes the operations and [internal/vault](../internal/vault/) applies them. The comment at the top of its `store.go` follows a change through the files. [sizes.go](../internal/server/sizes.go) keeps the sizes of blocks, and [another one](../internal/vault/sizes.go) in the vault moves them along with corrected links.
+On the server, [internal/server/sync.go](../internal/server/sync.go) takes the operations and [internal/vault](../internal/vault/) applies them. The comment at the top of its `store.go` follows a change through the files. [sizes.go](../internal/server/sizes.go) keeps the sizes of blocks, and [another one](../internal/vault/sizes.go) in the vault moves them along with corrected links. The vault also keeps [what is collapsed](../internal/vault/folds.go).
 
 ## Before going offline
 
@@ -159,6 +160,18 @@ How large a picture, a table or another block is shown is not in the Markdown, s
 - **A file gets another name:** when the server [corrects the links](#names-deletion-attachments-and-comments) to it, it changes the places of the sizes in the same transaction ([sizes.go](../internal/vault/sizes.go)), and the devices get them as news. So it doesn't matter who renamed the file, or whether a device has the note open. This also holds for a table or an HTML tag that begins with such a link, for a note that comes back from the trash, and when another program changed the name and the links together.
 - **A size from a device that didn't know the new name yet:** if the note doesn't show the file of the size, the server looks for one there that had this name before. The device gets the place back with the new name.
 - **Storage:** the local storage of a trusted browser, one item per note, up to 300 sizes each. Without **Keep me signed in** they are only in memory. Signing out removes them. So does the permanent deletion of the note.
+
+## Collapsed sections
+
+What is collapsed is not in the Markdown, so it has no revisions and no history. Each section has a key: a hash of its heading, of the title of a collapsible block or of the first lines of long code, with a number when the same is there again. Only the sections that show other than their Markdown says are kept. The browser ([sections.ts](../web/src/editor/folding/sections.ts)) and the server ([sections.go](../internal/links/sections.go)) have to find the same sections with the same keys, and [sections.cases.json](../web/src/editor/folding/sections.cases.json) tests both. The server leaves out long code, because no tool changes it.
+
+- **Exchange:** after the notes and [the sizes](#sizes-of-blocks) in the same pass, in the same way. A device keeps what it shows, and what the server has as far as it knows. The difference is what it still has to send.
+- **Two devices change the same section:** the change that arrives last counts. What was changed on this device and is not sent yet stays when news comes for the same section.
+- **The first time on a device, or after the server got a backup back:** what is on the device and on the server comes together.
+- **A heading gets another name:** the editor that shows the note sends the old key and the new one. In a note that another program changed, the section is open again.
+- **A key that the text doesn't have:** it stays, because the text of another device can come later. While text above turns the headings into something else for a moment, such as a formula without its end, they keep their state too.
+- **The open note** follows changes from other devices, tabs and the assistant at once. A section around the caret stays open while the owner writes there.
+- **Storage:** the local storage of a trusted browser, one item per note, up to 500 sections each. Otherwise as for the sizes.
 
 ## Trash and daily cleanup
 

@@ -95,7 +95,7 @@ Offsets count UTF-16 code units from zero in the exact saved source. `from` is i
 
 **Do not advance the pull cursor from a POST.** A write can cause other revisions, such as new parents, renamed children and rewritten links. Their `implicit:` receipts precede the explicit one in the feed. A POST can also skip unrelated writes or replay an older receipt.
 
-`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Named `canvas` events ask the browser to [draw for an agent](#git-ai-and-tools). A named `tasks` event tells that a scheduled task started, ended or was switched: ask `GET /api/ai/tasks` again. A named `chats` event does the same for `GET /api/ai/chats`, when a chat started, got an answer or another name, or was deleted. A named `sizes` event tells that a [block got another size](#sizes-of-blocks). Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
+`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Named `canvas` events ask the browser to [draw for an agent](#git-ai-and-tools). A named `tasks` event tells that a scheduled task started, ended or was switched: ask `GET /api/ai/tasks` again. A named `chats` event does the same for `GET /api/ai/chats`, when a chat started, got an answer or another name, or was deleted. A named `sizes` event tells that a [block got another size](#sizes-of-blocks), and a named `folds` event that a [section was collapsed or opened](#collapsed-sections). Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
 
 ## Writing operations
 
@@ -177,6 +177,18 @@ How large the owner made pictures, tables and other blocks is not in the Markdow
 | `POST /api/sizes` | `{changes: KeptSize[]}` (4 MiB body limit) → `{ok: true}`. The last change of a size counts. The same one again changes nothing, so a request can be repeated. When one of them isn't valid → `422`, and nothing changes. |
 
 A `KeptSize` has the ID of its note or file as `entry`, and an `id` that the browser makes up for the size. With `place` and `size` it chooses a size. With only a `place` it says where the block is now, and keeps the size, unless that was taken away meanwhile. With neither, the block has its own size again, and `GET` tells this to the devices that ask with a cursor. When an item is deleted for good, its sizes go too, and later ones are ignored.
+
+## Collapsed sections
+
+What the owner collapsed is not in the Markdown either. The server only keeps it for all devices. The browser and the server [find the sections](sync.md#collapsed-sections) in the text.
+
+| Route | Result |
+|---|---|
+| `GET /api/folds` | `{folds: KeptFold[], cursor: number}`: all sections that show other than their Markdown says. |
+| `GET /api/folds?after=N` | The same for what changed after a cursor that an earlier answer gave, in that order. A cursor that is ahead comes from before a backup was restored: the answer then has a lower one, and all sections. |
+| `POST /api/folds` | `{changes: KeptFold[]}` (1 MiB body limit) → `{ok: true}`. The last change of a section counts. The same one again changes nothing, so a request can be repeated. When one of them isn't valid → `422`, and nothing changes. |
+
+A `KeptFold` has the ID of its note as `entry`, and the key of a `section`. `turned` tells whether the section shows other than its Markdown says: a heading that is collapsed, a collapsible block that was opened, or long code that shows all of its lines. When a note is deleted for good, its folds go too, and later ones are ignored.
 
 ## Git, AI and tools
 

@@ -57,6 +57,8 @@ var (
 	researchGuide string
 	//go:embed guide/icons.md
 	iconGuide string
+	//go:embed guide/collapse.md
+	collapseGuide string
 )
 
 // Topics are the parts of the guide beside the basics.
@@ -131,6 +133,13 @@ var Topics = []Topic{{
 	Text:  iconGuide,
 	Tools: []string{"set_icon"},
 	Words: []string{"icon", "icons", "emoji*"},
+}, {
+	Name: "collapse",
+	Description: "Collapsing and opening the sections of a note. " +
+		"ALWAYS load this when the owner wants headings or blocks collapsed, folded or opened; do not change the text for it.",
+	Text:  collapseGuide,
+	Tools: []string{"fold_sections"},
+	Words: []string{"collapse*", "collapsing", "uncollapse*", "fold", "folds", "folded", "folding", "unfold*"},
 }}
 
 // TopicNamed finds a topic.

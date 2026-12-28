@@ -82,13 +82,15 @@ Rest the mouse on a number to read the footnote, and click it to change it. Empt
 
 Hover over a heading and click the arrow beside it to hide everything below it.
 
-For text that should be out of the way, type `/collapsible`. It has a title and can hold anything: lists, tables, pictures or code. What you open or close is remembered in this browser and changes nothing in the file.
+For text that should be out of the way, type `/collapsible`. It has a title and can hold anything: lists, tables, pictures or code.
+
+What you open or close is the same on all your devices, and changes nothing in the file. You can also ask [the assistant](../ai/chat.md): “Collapse everything but the budget”.
 
 ## Code
 
 Type `/code` or ```` ``` ```` for a block. Choose the language at its top, and copy the code with the button beside it, which stays in view while you scroll. For code in a sentence, type it between two backticks or use <kbd>Ctrl/⌘</kbd> <kbd>`</kbd>.
 
-A block with more than 20 lines shows only the first ones. Click **Show all** below them to open it, and **Show less** to make it short again. It also opens when you move the caret on into it, or when a search or a comment leads there. The copy button always takes all of the code, and a PDF or a print has all of it. This browser remembers what you opened, and nothing changes in the file.
+A block with more than 20 lines shows only the first ones. Click **Show all** below them to open it, and **Show less** to make it short again. It also opens when you move the caret on into it, or when a search or a comment leads there. The copy button always takes all of the code, and a PDF or a print has all of it. What you opened stays open on all your devices, and nothing changes in the file.
 
 ## Paste
 

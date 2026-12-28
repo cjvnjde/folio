@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -28,6 +29,8 @@ type staged struct {
 	returned map[string]string
 	linkOnly map[string]bool // files that the owner shared by name only
 	moved    bool            // some paths are not those of the vault
+	// What the run collapses and opens, by the ID of the note and the key of the section.
+	folds map[string]map[string]bool
 }
 
 // version is the content of an attachment in the vault: that of one of its revisions,
@@ -41,6 +44,7 @@ func stage(docs library) *staged {
 	s := &staged{
 		docs: docs, entries: map[string]vault.Entry{}, drafts: map[string]*draft{}, sources: map[string]version{},
 		older: map[string]VaultAction{}, returned: map[string]string{}, linkOnly: map[string]bool{},
+		folds: map[string]map[string]bool{},
 	}
 	tree, _ := docs.Tree()
 	for _, e := range tree {
@@ -277,6 +281,14 @@ func (s *staged) History(id string, before int64, limit int) ([]vault.Revision, 
 		return nil, errLinkOnly
 	}
 	return s.docs.History(id, before, limit)
+}
+
+func (s *staged) Folds(id string) (map[string]bool, error) {
+	folds, err := s.docs.Folds(id)
+	if err == nil {
+		maps.Copy(folds, s.folds[id])
+	}
+	return folds, err
 }
 
 func (s *staged) Relocate(text, from, to string) string { return s.docs.Relocate(text, from, to) }

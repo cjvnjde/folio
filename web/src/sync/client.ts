@@ -9,6 +9,7 @@ import { Changes } from './changes'
 import { clearDrawn, openDrawn } from './drawnSizes'
 import { compare, exchange, identify } from './exchange'
 import { exchangeSizes } from './exchangeSizes'
+import { clearFolds, exchangeFolds, foldsWait, openFolds, whenFolded } from './folds'
 import { Health, statusLabel } from './health'
 import { LocalCopy } from './localCopy'
 import { NoteReader } from './noteReader'
@@ -20,7 +21,13 @@ import { Queries } from './queries'
 import { saveExport } from './saveExport'
 import { Scheduler } from './scheduler'
 import { namespace, recoverable, type Snapshot } from './storage'
-import type { CanvasReader, News, Vault, VaultActions, VaultState } from './types'
+import type { CanvasReader, Look, News, Vault, VaultActions, VaultState } from './types'
+
+// How notes look, which is not in their Markdown.
+const looks = {
+  sizes: { wait: sizesWait, exchange: exchangeSizes },
+  folds: { wait: foldsWait, exchange: exchangeFolds },
+}
 
 /**
  * The vault of one session on this page. It ties the parts together: what is on
@@ -32,8 +39,9 @@ export class Client {
   private ai: AIConfig
   private review?: Vault['review']
   private look?: CanvasReader
-  private resized = true
-  private stopSizes?: () => void
+  // What other devices can have changed since this one asked.
+  private readonly outdated = new Set<Look>(['sizes', 'folds'])
+  private stopLooks?: () => void
   private watchers = { tasks: new Set<() => void>(), chats: new Set<() => void>() }
 
   private readonly health: Health
@@ -59,9 +67,7 @@ export class Client {
       changed: this.emit,
       asked: (call) => void this.answer(call),
       heard: (what) => this.watchers[what].forEach((heard) => heard()),
-      resized: () => {
-        this.resized = true
-      },
+      looksChanged: (what) => void this.outdated.add(what),
     }))
     const copy = (this.copy = new LocalCopy(session, health, {
       loaded: this.emit,
@@ -186,8 +192,10 @@ export class Client {
     const { signal } = this.copy
     const { scheduler, health } = this
     openSizes(this.copy.session.trusted)
+    openFolds(this.copy.session.trusted)
     openDrawn(this.copy.session.trusted)
-    this.stopSizes = whenChosen(() => scheduler.plan())
+    const stops = [whenChosen, whenFolded].map((when) => when(() => scheduler.plan()))
+    this.stopLooks = () => stops.forEach((stop) => stop())
     window.addEventListener('online', scheduler.attempt, { signal })
     window.addEventListener('focus', scheduler.attempt, { signal })
     window.addEventListener('offline', health.disconnected, { signal })
@@ -208,7 +216,7 @@ export class Client {
   stop = () => {
     this.health.muted = true
     this.scheduler.stop()
-    this.stopSizes?.()
+    this.stopLooks?.()
     this.offline.stop()
     this.note.stop()
     this.asset.stop()
@@ -316,19 +324,22 @@ export class Client {
     // is some again.
     if (!this.unsaved) health.saved()
     if (copy.session.trusted) this.offline.update(copy.data)
-    await this.exchangeSizes(signal)
+    await this.exchangeLooks(signal)
     this.scheduler.listen()
   }
 
-  // After the notes, so that the blocks are there before their sizes. How large something is
-  // must not hold up what the owner writes: after trouble, the next pass tries again.
-  private async exchangeSizes(signal: AbortSignal) {
-    if (!this.resized && !sizesWait()) return
-    this.resized = false
-    try {
-      await exchangeSizes(this.copy.session.vaultId, signal)
-    } catch {
-      this.resized = true
+  // After the notes, so that the blocks and sections are there first. How something looks must
+  // not hold up what the owner writes: after trouble, the next pass tries again.
+  private async exchangeLooks(signal: AbortSignal) {
+    for (const what of ['sizes', 'folds'] as const) {
+      const { wait, exchange } = looks[what]
+      if (!this.outdated.has(what) && !wait()) continue
+      this.outdated.delete(what)
+      try {
+        await exchange(this.copy.session.vaultId, signal)
+      } catch {
+        this.outdated.add(what)
+      }
     }
   }
 
@@ -434,6 +445,7 @@ export class Client {
       this.offline.stop()
       await copy.repo.clear()
       clearSizes()
+      clearFolds()
       clearDrawn()
       copy.forgotten = true
     })

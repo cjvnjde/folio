@@ -25,7 +25,7 @@ These need `read`. `guide` and `help` work with every grant.
 
 | Tool | Fields | Returns |
 | --- | --- | --- |
-| `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, `widgets` about interactive HTML, `comments` about working with comments, `views` about lists, boards and calendars of other notes, `charts` about charts of a table, `schedule` about scheduled tasks, `research` about finding and checking sources, and `icons` about icons of notes |
+| `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, `widgets` about interactive HTML, `comments` about working with comments, `views` about lists, boards and calendars of other notes, `charts` about charts of a table, `schedule` about scheduled tasks, `research` about finding and checking sources, `icons` about icons of notes, and `collapse` about collapsing sections |
 | `help` | `page?` | These docs, for questions about how to use Folio or set it up. Without a page: the list of pages |
 | `list` | `folder?, offset?` | Folders, notes and files |
 | `lookup` | `path` | One entry with its ID and revision |
@@ -35,7 +35,7 @@ These need `read`. `guide` and `help` work with every grant.
 | `list_templates` | `offset?` | [Templates](../write/templates.md) with their blanks |
 | `fill_template` | `path, template?, now?` | The text for a new note at `path`. Pass it to `create_note` |
 | `read` | `id, from?, to?, revision?` | The Markdown, or a part or an older version of it |
-| `outline` | `id, offset?` | Headings |
+| `outline` | `id, offset?` | Headings and [collapsible blocks](../write/formatting.md#collapsible-text), and which of them are `collapsed` |
 | `backlinks` | `id, offset?` | Notes that link here |
 | `outbound_links` | `id, offset?` | What the note links to |
 | `read_asset` | `id, offset?, expectedRevision?, revision?, page?, find?, show?, raw?` | A file, or an older version of it. Pictures also come as an image that the model can see. A [PDF](#pdfs) comes as text |
@@ -68,6 +68,7 @@ These need `write`. Missing folders are created.
 | `write_note` | `id, text` | Replaces the whole text |
 | `move_entry` | `id, path` | Moves or renames, and corrects links |
 | `set_icon` | `id`, and `emoji`, `image` with `cutOut?`, or `remove` | Changes [the icon of a note](../write/first-note.md#give-the-note-an-icon). An emoji becomes the start of the file name. `image` is the `id` or path of a picture in the workspace, and `cutOut` makes its plain background transparent. Needs `read` too |
+| `fold_sections` | `id, state, sections?, level?, from?` | Collapses or opens headings and [collapsible blocks](../write/formatting.md#collapsible-text), on all devices. `state` is `collapsed` or `open`. `sections` has their titles, and without it all of them change. `level` takes only headings of one level, and `from` is for a title that is there more than once. The text and its revision stay the same. Needs `read` too |
 | `duplicate_file` | `sourceId, path, sourceRevision?` | Copies a note or file. Needs `read` too |
 | `upload_asset` | `path, dataBase64, id?, totalBytes?, sha256?, offset?` | Adds a file, or replaces the one with this `id`, which keeps its path. A `.md` file becomes a note |
 | `import_asset` | `source, path` | Adds a file from [the import folder](connect.md#let-it-import-files). Only on the same machine |

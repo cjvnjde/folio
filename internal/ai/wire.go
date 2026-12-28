@@ -573,6 +573,7 @@ const (
 	ChangeKindCreateCanvas ChangeKind = "create_canvas"
 	ChangeKindThread       ChangeKind = "thread"
 	ChangeKindDeleteThread ChangeKind = "delete_thread"
+	ChangeKindFold         ChangeKind = "fold"
 )
 
 // VaultAction is a change that a run proposes, other than in the open note. It
@@ -601,6 +602,8 @@ type VaultAction struct {
 	// another passage than before.
 	Thread   *vault.Thread `json:"thread,omitempty"`
 	Anchored bool          `json:"anchored,omitzero"`
+	// Folds are the sections of a note to collapse or open.
+	Folds []vault.Fold `json:"folds,omitempty"`
 }
 
 // Outcome is what became of the changes a run proposed.
