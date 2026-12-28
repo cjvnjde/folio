@@ -27,6 +27,11 @@ it('matches individual items only in list properties', () => {
   }
 })
 
+it('leaves out a text with several lines', () => {
+  const { fields } = summarize('---\ninstructions: |\n  One\n  Two\nstatus: open\n---\n', false)
+  expect([...fields.keys()]).toEqual(['status'])
+})
+
 it('matches numbers by their value', () => {
   const note: Entry = { kind: 'note', path: 'Tea.md', id: 'one', revision: 1, hash: '', size: 1 }
   const notes = new Map([[note, summarize('---\nrating: 4.50\nempty:\n---\n', false)]])

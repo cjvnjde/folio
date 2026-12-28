@@ -19,6 +19,22 @@ tags: [trip, hiking]
 ---
 ```
 
+A longer text wraps. Press <kbd>Shift</kbd> <kbd>Enter</kbd> for a new line, and <kbd>Enter</kbd> when you are done.
+
+### Instructions for a note
+
+Give a note the property `instructions` to say how to work with it. It is for everyone who edits the note, and the [assistant follows it](../ai/projects.md#instructions-for-one-note) too:
+
+```markdown
+---
+instructions: |
+  Keep the table sorted by date.
+  Write the distance in kilometres.
+---
+```
+
+A [template](templates.md) can have it as well. Then each note made from it starts with these instructions.
+
 ## Views
 
 A view lists other notes, or the tasks in them. Type `/view`. It is always up to date, and works offline with the notes on your device. It leaves out your [templates](templates.md) and [saved prompts](../ai/saved-prompts.md), unless you choose their folder.

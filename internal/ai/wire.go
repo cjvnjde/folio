@@ -898,6 +898,8 @@ const (
 	TaskPauseChanged TaskPause = "changed"
 	// Someone else changed a project note that it follows.
 	TaskPauseProject TaskPause = "project"
+	// Someone else changed the instructions in the note that it writes to.
+	TaskPauseNote TaskPause = "note"
 	// It failed several times in a row.
 	TaskPauseFailed TaskPause = "failed"
 )

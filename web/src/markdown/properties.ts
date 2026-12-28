@@ -9,7 +9,15 @@ export interface Field {
   // The name this field has in the file, when the name is being changed.
   was?: string
 }
-type Stored = Field & { start: number; key: number; from: number; to: number; end: number }
+type Stored = Field & {
+  start: number
+  key: number
+  from: number
+  to: number
+  end: number
+  /** The value has lines of its own below the name. */
+  block?: boolean
+}
 // Only a key or a comment after the opening line makes it a YAML header.
 // Otherwise the note starts with a rule.
 const yamlStart = /^[ \t]*(?:#|(?:[\w.-]+|".+?"|'.+?')[ \t]*:)/
@@ -71,19 +79,21 @@ export function properties(text: string) {
         key.tag
       )
         continue
+      const literal = isScalar(value) && (value.type === 'BLOCK_LITERAL' || value.type === 'BLOCK_FOLDED')
       const block = isSeq(value) && !value.flow
       const line = start + key.range[0]
       if (line > start && !/[\n\r]/.test(text[line - 1])) continue
       const startValue = start + value.range[0]
       const from = block ? start + key.range[1] + 1 : startValue
-      const to = block
-        ? start +
-          value.range[1] -
-          (/(?:\r\n?|\n)$/.exec(text.slice(startValue, start + value.range[1]))?.[0]?.length ?? 0)
-        : start + value.range[1]
+      const to =
+        block || literal
+          ? start +
+            value.range[1] -
+            (/(?:\r\n?|\n)$/.exec(text.slice(startValue, start + value.range[1]))?.[0]?.length ?? 0)
+          : start + value.range[1]
       const raw = text.slice(from, to)
       if (
-        (block ? /#/.test(raw) || text[from - 1] !== ':' : /[\r\n]/.test(raw)) ||
+        (block ? /#/.test(raw) || text[from - 1] !== ':' : !literal && /[\r\n]/.test(raw)) ||
         !/^:\s*$/.test(text.slice(start + key.range[1], startValue)) ||
         !/^[ \t]*(?:#.*)?(?:\r\n?|\n|$)/.test(text.slice(to))
       )
@@ -97,6 +107,8 @@ export function properties(text: string) {
         )
           continue
         field = { name, type: 'List', value: value.items.map((v) => (isScalar(v) ? v.value : '')).join(', ') }
+      } else if (literal) {
+        field = { name, type: 'Text', value: String(value.value).replace(/\n+$/, '') }
       } else {
         const v = value.value
         if (!isPlain(v)) continue
@@ -113,7 +125,15 @@ export function properties(text: string) {
         field = { name, type, value: String(written ?? '') }
       }
       const stop = to + /^[^\r\n]*(?:\r\n?|\n|$)/.exec(text.slice(to))![0].length
-      fields.push({ ...field, start: line, key: start + key.range[1], from, to, end: stop })
+      fields.push({
+        ...field,
+        ...(literal && { block: true }),
+        start: line,
+        key: start + key.range[1],
+        from,
+        to,
+        end: stop,
+      })
     }
     return result
   } catch {
@@ -135,7 +155,18 @@ export function encodeValue(field: Field) {
         .map((s) => s.trim())
         .filter(Boolean),
     )
-  return JSON.stringify(value)
+  return JSON.stringify(value.replace(/\n+$/, ''))
+}
+
+// Text with several lines stays readable in the file.
+function written(field: Field, newline: string) {
+  const lines = field.value.replace(/\n+$/, '').split('\n')
+  // oxlint-disable-next-line no-control-regex
+  if (field.type !== 'Text' || lines.length < 2 || /[\x00-\x08\x0b-\x1f\x7f]/.test(field.value))
+    return encodeValue(field)
+  // YAML takes the indent from the first line, unless it is told.
+  const mark = /^\s|^$/.test(lines[0]) ? '|2' : '|'
+  return [mark, ...lines.map((line) => line && '  ' + line)].join(newline)
 }
 
 export function propertyPatches(text: string, fields: Field[]): Patch[] {
@@ -172,10 +203,10 @@ export function propertyPatches(text: string, fields: Field[]): Patch[] {
       kept.add(prior.name)
       if (prior.name !== name) put(prior.start, prior.key, encodeKey(name))
       if (prior.type !== f.type || prior.value !== f.value)
-        put(prior.from, prior.to, (text[prior.from - 1] === ':' ? ' ' : '') + encodeValue(f))
+        put(prior.from, prior.to, (text[prior.from - 1] === ':' ? ' ' : '') + written(f, newline))
     } else {
       if (keys.has(name) && !freed(name)) throw new Error('This property already exists in Source mode.')
-      added.push(encodeKey(name) + ': ' + encodeValue(f))
+      added.push(encodeKey(name) + ': ' + written(f, newline))
     }
   }
   for (const prior of original) if (!kept.has(prior.name)) put(prior.start, prior.end, '')

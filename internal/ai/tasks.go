@@ -52,8 +52,10 @@ type agreement struct {
 	// Projects are the project notes that the task follows, by ID, with the version up to
 	// which nobody else changed them.
 	Projects map[string]int64 `json:"projects,omitempty"`
-	Schedule string           `json:"schedule"`
-	Allow    []ServerTool     `json:"allow,omitempty"`
+	// Note is the page that the task writes to, with the instructions in it.
+	Note     agreedNote   `json:"note,omitzero"`
+	Schedule string       `json:"schedule"`
+	Allow    []ServerTool `json:"allow,omitempty"`
 	// Handled is the time up to which nothing is left to run.
 	Handled  time.Time `json:"handled"`
 	Failures int       `json:"failures,omitzero"` // in a row
@@ -241,8 +243,12 @@ func (s *Service) targetOf(t templates.Task) (target, error) {
 // It brings the agreement up to date with what they changed themselves.
 func (s *Service) agreed(t templates.Task, doc vault.Document, a *agreement) (TaskPause, error) {
 	terms, projects := t.Terms(), s.projectsOf(t)
-	same := maps.Equal(projects, a.Projects)
-	if terms == a.Terms && doc.Revision == a.Revision && same {
+	same, note := maps.Equal(projects, a.Projects), s.noteOfTask(t)
+	sameWords := note.Words == a.Note.Words
+	if sameWords {
+		a.Note = note // Saved with the next change of the agreement. The task itself writes there.
+	}
+	if terms == a.Terms && doc.Revision == a.Revision && same && sameWords {
 		return "", nil
 	}
 	if terms != a.Terms {
@@ -255,7 +261,12 @@ func (s *Service) agreed(t templates.Task, doc vault.Document, a *agreement) (Ta
 			return TaskPauseProject, err
 		}
 	}
-	a.Terms, a.Revision, a.Projects = terms, doc.Revision, projects
+	if !sameWords {
+		if own, err := s.ownNote(note, a.Note); err != nil || !own {
+			return TaskPauseNote, err
+		}
+	}
+	a.Terms, a.Revision, a.Projects, a.Note = terms, doc.Revision, projects, note
 	if t.Schedule != a.Schedule {
 		// The new times count from when they were written, not those before.
 		a.Schedule, a.Handled = t.Schedule, doc.EditedAt
@@ -314,12 +325,9 @@ func (s *Service) projectsOf(t templates.Task) map[string]int64 {
 // some versions, also with the assistant unless it has to ask first. A run follows these
 // notes like its prompt.
 func (s *Service) ownProjects(t templates.Task, now, since map[string]int64) (bool, error) {
-	owner, err := s.personal(context.Background())
+	own, err := s.ownSources()
 	if err != nil {
 		return false, err
-	}
-	own := func(source vault.Source) bool {
-		return source == vault.SourceBrowser || source == vault.SourceAssistant && !owner.AskFirst
 	}
 	all := maps.Clone(since)
 	if all == nil {
@@ -346,6 +354,60 @@ func (s *Service) ownProjects(t templates.Task, now, since map[string]int64) (bo
 		}
 	}
 	return true, nil
+}
+
+// ownSources tells which changes of what a task follows count as those of the owner.
+func (s *Service) ownSources() (func(vault.Source) bool, error) {
+	owner, err := s.personal(context.Background())
+	return func(source vault.Source) bool {
+		return source == vault.SourceBrowser || source == vault.SourceAssistant && !owner.AskFirst
+	}, err
+}
+
+// agreedNote is a page that a task writes to, at the version up to which nobody else
+// changed the instructions in it.
+type agreedNote struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+	// Words is a hash of the instructions, or empty without any.
+	Words string `json:"words,omitempty"`
+}
+
+// noteOfTask is the page that a task writes to, if there is one.
+func (s *Service) noteOfTask(t templates.Task) agreedNote {
+	e, ok := tools.At(s.docs, t.Writes)
+	if !ok || !t.IsPage() || e.Kind != vault.KindNote {
+		return agreedNote{}
+	}
+	doc, err := s.docs.Read(e.ID)
+	if err != nil {
+		return agreedNote{}
+	}
+	return agreedNote{doc.ID, doc.Revision, wordsIn(doc.Text)}
+}
+
+func wordsIn(text string) string {
+	words, _ := templates.Instructions(text)
+	if words == "" {
+		return ""
+	}
+	return hashOf(words)
+}
+
+// ownNote tells the same as ownProjects for the instructions in the page of a task. When
+// that is another page by now, all of its versions count.
+func (s *Service) ownNote(now, since agreedNote) (bool, error) {
+	if now.ID == "" {
+		return true, nil // The page is gone, and its instructions with it.
+	}
+	own, err := s.ownSources()
+	if err != nil {
+		return false, err
+	}
+	if now.ID != since.ID {
+		since.Revision = 0
+	}
+	return s.onlyBy(own, now.ID, since.Revision, func(r vault.Revision) string { return wordsIn(r.Text) })
 }
 
 // describe is a task as the app shows it. Call it with mu held.
@@ -492,7 +554,7 @@ func (s *Service) agree(id string, q TaskSwitch, a *agreement) error {
 		a.Allow = append(a.Allow, ServerTool{Server: tool.Server, Tool: tool.Tool})
 	}
 	a.On, a.Paused, a.Failures = true, "", 0
-	a.Terms, a.Revision, a.Projects = t.Terms(), doc.Revision, s.projectsOf(t)
+	a.Terms, a.Revision, a.Projects, a.Note = t.Terms(), doc.Revision, s.projectsOf(t), s.noteOfTask(t)
 	a.Schedule, a.Handled = t.Schedule, s.tasks.now()
 	return nil
 }

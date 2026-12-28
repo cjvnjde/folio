@@ -44,7 +44,8 @@ What is larger still works as a file. It shows as source or as a link instead of
 | Questions at the same time | 16 |
 | Your [instructions](../ai/memory.md) for the assistant | 4,000 characters |
 | Its [memory](../ai/memory.md#longer-things) | 200 lines of 300 characters, each with up to 4,000 characters of details |
-| [Project notes](../ai/projects.md) with each message | 8 KB of each and 24 KB of all, the closest ones first. The assistant can read the rest |
+| [Project notes](../ai/projects.md) that a chat gets by itself | 8 KB of each and 24 KB of all, the closest ones first. The assistant can read the rest |
+| [Instructions of a note](../ai/projects.md#instructions-for-one-note) that a chat gets by itself | 8 KB. The assistant can read the rest |
 | [Scheduled tasks](../ai/scheduled-tasks.md#costs-and-limits) | At least 15 minutes between two runs, and 2 tasks at the same time |
 
 In a long note, the assistant searches for the part that it needs. Name a heading or select a passage to help it. [MCP servers](../ai/mcp-servers.md#limits) have limits of their own.

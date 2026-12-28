@@ -1221,10 +1221,15 @@ export const TaskPauseChanged = 'changed'
  */
 export const TaskPauseProject = 'project'
 /**
+ * Someone else changed the instructions in the note that it writes to.
+ */
+export const TaskPauseNote = 'note'
+/**
  * It failed several times in a row.
  */
 export const TaskPauseFailed = 'failed'
-export type TaskPause = typeof TaskPauseChanged | typeof TaskPauseProject | typeof TaskPauseFailed
+export type TaskPause =
+  typeof TaskPauseChanged | typeof TaskPauseProject | typeof TaskPauseNote | typeof TaskPauseFailed
 /**
  * TaskResult is how the last run of a task went.
  */

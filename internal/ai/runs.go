@@ -270,7 +270,9 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 	start, err := s.remember(job.RunRequest, body)
 	s.talked.Ring()
 	if err == nil && job.inChat() {
-		err = s.continueChat(ctx, job)
+		if err = s.continueChat(ctx, job); err == nil {
+			err = job.keepProjects()
+		}
 		job.withoutRepeats()
 	}
 	if job.inChat() {

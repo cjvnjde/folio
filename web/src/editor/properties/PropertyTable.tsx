@@ -196,7 +196,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
       setError('')
       if (draft) view.dispatch({ effects: drafting.of(false) })
       view.focus()
-    } else if (event.key === 'Enter' && target instanceof HTMLInputElement) {
+    } else if (event.key === 'Enter' && !event.shiftKey && target.matches('input, textarea')) {
       event.preventDefault()
       // Enter on a name moves to its value; on a value it saves the table.
       if (target.dataset.part === 'name') focus(Number(target.dataset.row), 'value')
@@ -264,7 +264,9 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
                 />
               ) : (
                 <SuggestField
-                  type="text"
+                  key={row.type}
+                  type={row.type === 'List' ? 'text' : undefined}
+                  wraps={row.type === 'Text'}
                   aria-label="Property value"
                   placeholder={row.type === 'List' ? 'One, two' : 'Empty'}
                   data-row={i}

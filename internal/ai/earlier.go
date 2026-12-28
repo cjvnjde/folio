@@ -68,7 +68,7 @@ func shorten(text string, size int) string {
 // model that wrote it can use.
 func (w *work) transcript() ([]message, error) {
 	in := w.in
-	in.Memory, in.Projects = nil, nil
+	in.Memory = nil
 	in.Theme, in.Before, in.After, in.Whole, in.Canvases, in.Servers, in.Omissions = "", "", "", "", nil, nil, nil
 	if !in.Selection || in.Editable != nil && in.Editable.Text == nil {
 		in.Editable = nil
@@ -134,7 +134,7 @@ func (w *work) asSent(transcript []message) (sent, error) {
 	}
 	first := w.owned(string(text))
 	// The instructions of the next message don't have a topic that came during this one.
-	if len(w.attempt.messages) == 0 && len(w.topics) == len(w.known) && tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...)+tokens(message{Content: w.media}) {
+	if len(w.attempt.messages) == 0 && len(w.topics) == len(w.known) && tokens(first)-tokens(transcript[:1]...) >= tokens(w.toolHistory...)+tokens(message{Content: w.media})+w.in.rules().tokens() {
 		return out, nil
 	}
 	out.Messages = append(append(slices.Clone(w.attempt.messages), first), w.toolHistory...)
@@ -370,7 +370,7 @@ func (s *Service) compact(ctx context.Context, w *work, query completionRequest,
 }
 
 // What a summary has to be, whoever writes it.
-const aboutSummary = `When there is a summary already, it stands for what came before: bring it up to date, and keep everything in it that still matters. Don't add anything that was not said.
+const aboutSummary = `When there is a summary already, it stands for what came before: bring it up to date, and keep everything in it that still matters. Don't add anything that was not said. Leave out what is in projects and noteInstructions: the next message has them again.
 
 Write Markdown in the language of the chat, as short as possible without losing what is needed later, and at most 1,500 words. The latest messages matter most. Use these headings, translated, and leave out the empty ones:
 ## Goal: what the owner wants to reach.

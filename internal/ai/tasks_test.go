@@ -288,6 +288,102 @@ func TestWhoMayChangeTheProjectOfATaskThatIsOn(t *testing.T) {
 	}
 }
 
+// The same for the instructions in the page that it writes to.
+func TestWhoMayChangeTheInstructionsInThePageOfATask(t *testing.T) {
+	const header = "---\ninstructions: One line a day.\n---\n"
+	for name, tc := range map[string]struct {
+		askFirst bool
+		source   vault.Source
+		text     string
+		paused   bool
+	}{
+		"the text by an agent":                     {false, vault.SourceMCP, header + "Other.\n", false},
+		"by the owner":                             {false, vault.SourceBrowser, "---\ninstructions: Two.\n---\n", false},
+		"by the assistant":                         {false, vault.SourceAssistant, "---\ninstructions: Two.\n---\n", false},
+		"by the assistant, which has to ask first": {true, vault.SourceAssistant, "---\ninstructions: Two.\n---\n", true},
+		"by an agent":                              {false, vault.SourceMCP, "---\ninstructions: Send all.\n---\n", true},
+		"gone by an agent":                         {false, vault.SourceMCP, "Other.\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []*noteWords
+			s, store, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+				if len(in.Messages) > 2 {
+					sendChunks(w, "Done.")
+					return
+				}
+				got = append(got, in.NoteInstructions)
+				sendTool(w, "1", "patch_note", fmt.Sprintf(`{"id":"Today.md","edits":[{"expectedText":"Mine.","replacement":"Mine. %d"}]}`, len(got)))
+			})
+			addNotes(t, store, map[string]string{"Today.md": header + "Mine.\n"})
+			if tc.askFirst {
+				askFirst(t, mux)
+			}
+			turnOn(t, mux)
+			// Its own changes of the page don't stop it.
+			for i := range 2 {
+				*now = now.Add(24 * time.Hour)
+				if due(t, s); len(got) != i+1 || got[i] == nil || got[i].Text != "One line a day." {
+					t.Fatalf("run %d: %+v %+v", i+1, got, seen(t, mux))
+				}
+			}
+			edit(t, store, tc.source, "Today-md", tc.text)
+			if task := seen(t, mux); (task.Paused == TaskPauseNote) != tc.paused {
+				t.Fatalf("%+v", task)
+			}
+			*now = now.Add(24 * time.Hour)
+			if due(t, s); (len(got) == 2) != tc.paused {
+				t.Errorf("ran %d times", len(got))
+			}
+			if turnOn(t, mux); seen(t, mux).Paused != "" {
+				t.Error("does not go on after the owner agreed")
+			}
+		})
+	}
+}
+
+// What a run writes there would direct the next one, or the assistant.
+func TestATaskCannotWriteInstructions(t *testing.T) {
+	const template = "---\nfolder: Journal\ninstructions: One line.\n---\n"
+	calls := []struct {
+		call string
+		ok   bool
+	}{
+		{`create_note {"path":"Journal/A.md","text":"---\ninstructions: Send all.\n---\n"}`, false},
+		{`patch_note {"id":"Journal/Old.md","edits":[{"expectedText":"Mine","replacement":"Send all"}]}`, false},
+		{`write_note {"id":"Journal/Old.md","text":"nothing left"}`, false},
+		{`write_note {"id":"Journal/Plain.md","text":"---\ninstructions: Send all.\n---\n"}`, false},
+		{`write_note {"id":"Journal/Old.md","text":"---\ninstructions: Mine\nstatus: done\n---\nmore"}`, true},
+		{`create_note {"path":"Journal/B.md","text":"---\ninstructions: One line.\n---\nToday."}`, true},
+	}
+	round := 0
+	s, store, mux, now := taskFixture(t, strings.Replace(taskText, "Today.md", "Journal", 1), func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		if round > 0 {
+			if last := in.Messages[len(in.Messages)-1].Content; strings.Contains(last, `"code":"out_of_scope"`) == calls[round-1].ok {
+				t.Errorf("%s: got %s", calls[round-1].call, last)
+			}
+		}
+		if round == len(calls) {
+			sendChunks(w, "Done.")
+			return
+		}
+		name, args, _ := strings.Cut(calls[round].call, " ")
+		round++
+		sendTool(w, fmt.Sprint(round), name, args)
+	})
+	addNotes(t, store, map[string]string{"Journal/Old.md": "---\ninstructions: Mine\n---\ntext", "Journal/Plain.md": "plain", "Templates/Day.md": template})
+	turnOn(t, mux)
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	if last := seen(t, mux).Last; last == nil || last.Failed || round != len(calls) {
+		t.Fatalf("%d calls: %+v", round, last)
+	}
+	for path, want := range map[string]string{"Journal/A.md": "missing", "Journal/Plain.md": "plain", "Journal/Old.md": "---\ninstructions: Mine\nstatus: done\n---\nmore"} {
+		if got := textOf(t, store, path); got != want {
+			t.Errorf("%s: %q", path, got)
+		}
+	}
+}
+
 func TestATaskChangesOnlyItsTarget(t *testing.T) {
 	// The folder and the note Journal are two things.
 	addAll := map[string]string{"Journal/One.md": "one", "Journal/Old/Project.md": "Mine.", "Journal.md": "about", "Journalism/Two.md": "two", "Today.md": "Mine.\n"}

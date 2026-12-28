@@ -57,7 +57,8 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | Request | 12 MiB JSON body; note text required, at most 4 MiB, no NUL; nonblank prompt with no separate length limit |
 | Scope | The current page, a single passage with up to 512 bytes of context on either side, or up to 16 separate passages totaling 24 KiB. With passages, a page of up to 24 KiB goes along as `wholePage`, only to read. Of a longer one the model looks up what is around them. The active color scheme informs HTML generation. |
 | The owner | The [instructions and memory](#instructions-and-memory) of the owner, in chats, comments and scheduled tasks. |
-| Projects | The [project notes](#project-notes) of all folders around the note: up to 8 KiB each and 24 KiB together. |
+| Projects | The [project notes](#project-notes) of all folders around the note: up to 8 KiB each and 24 KiB together. A chat has each version [only once](#once-in-a-chat). |
+| Instructions of the note | The property [`instructions`](#instructions-of-a-note) of the note that the run is about: up to 8 KiB, also when the text of the note doesn't go along. |
 | Open file | The name of [the file that covers the note](#an-open-file), the page of a PDF and what is selected, but not its contents. |
 | Parts of files | [What the owner points at](#what-a-message-points-at) in a PDF, a picture, a table, a text file or a canvas: up to 16 together with the passages of the page, and 24 KiB of words. The file around them goes along too. |
 | Comments | Page chat can read discussions of any note on demand, and change them when you ask. Inline chats can only read them. |
@@ -99,7 +100,7 @@ Clearing is rare and takes much at once on purpose. Everything after the first c
 A provider reads what it has seen before for a tenth of the price or less, but only when a request starts with exactly the same bytes. So nothing before the latest message may change:
 
 - Every request is written with its fields in the same order.
-- The instructions and the list of tools stay the same in a chat. What changes, such as the time, is in the message.
+- The instructions and the list of tools stay the same in a chat. What changes, such as the time, is in the message. So are [project notes](#once-in-a-chat): a change comes with the next message, and the old text stays where it was.
 - For an hour, a chat goes on **as it was sent**, with old pages, results, pictures and thinking. `ai_turns.sent` has that. After that, or with another model, the [transcripts](#what-a-chat-remembers) take over for good: they are shorter.
 - OpenRouter gets `session_id`, so that a chat stays with one provider, and for Claude `cache_control`.
 
@@ -122,6 +123,8 @@ Folio saves this transcript with each turn. It is what a later message gets, onc
 | The text of the page, unless it was a selection or passages | Only the latest message has it, as it is now. Old copies would contradict it. |
 | The model's thinking, and what its provider signed | Another model can't use it. |
 | The text of a [topic](tools.md#the-guide) | The instructions have it from the next message on. |
+
+The project notes and the instructions of the note stay in it, because a chat has them [only once](#once-in-a-chat).
 
 Turns from before Folio kept transcripts go along with their message and answer.
 
@@ -156,15 +159,40 @@ A note with the name `Project` makes its folder a project: the name is all there
 
 In the file tree, the folder stands for its project note, which has no row of its own: `rowPath` in [tree.ts](../web/src/navigation/tree.ts) says which row an entry has. Only one at the root has a row.
 
-`showProjects` in [projects.go](../internal/ai/projects.go) puts the project notes of **all folders around** the note into the latest message, as `projects: {path, text?, more?}[]` with the widest folder first. For a scheduled task it goes by the target, and for a chat without a note by the files that the owner sent along, and always by the root.
+`showProjects` in [projects.go](../internal/ai/projects.go) finds the project notes of **all folders around** the note. They go along with a message as `projects: {path, text?, more?}[]`, with the widest folder first. For a scheduled task it goes by the target, and for a chat without a note by the files that the owner sent along with this message or an earlier one, and always by the root.
 
 - They are the owner's words, so `aboutProjects` in [policy.go](../internal/ai/policy.go) tells the model to follow them. They are no request, and the model must not save them as memory: try both after a change of the text.
-- They change often, so they are not in the system message. `transcript` leaves them out of the messages before, like the memory.
+- They change often, so they are not in the system message.
 - The closest ones get the room first. One that is too long has `more`, and the model can `read` the rest.
 - A project note that is open itself is there twice, with the text from the editor. Only as `editable`, the model took it for a page and not for something to follow.
 - Each one is in the activity of the answer, so the owner sees what it goes by.
 
-Agents get nothing by themselves. The [basics of the guide](tools.md#the-guide) tell them to read these notes first.
+#### Instructions of a note
+
+The property `instructions` of a note says how to work with this one note. `Instructions` in [instructions.go](../internal/templates/instructions.go) reads it: a text, or a list of texts. Another kind of value doesn't count. When the YAML is not valid, `omissions` says that they were left out.
+
+- It goes along as `noteInstructions: {text?, more?}`, from the text of the editor. So it is there with unsaved changes, with a selection, and for a note that is too long to go along.
+- It counts for chats and comments on the note, and for a scheduled task that writes to only this note. In any other note, the property is data.
+- The message of the owner comes first, then the note, then the closest project, then the wider ones.
+- The model changes it only when the owner asks. In a scheduled task, `limited` refuses that.
+- In the table of properties, a text of several lines is a `|` block in the file.
+
+#### Once in a chat
+
+`sendOnce` in [projects.go](../internal/ai/projects.go) leaves out what the model has already from an earlier message. Project notes and the instructions of the note are compared each by themselves:
+
+| Since the last message | The next one has |
+| --- | --- |
+| Nothing changed | Nothing about it |
+| Something was changed, added or removed, or the note moved | All project notes, or the instructions, as they are now, and beside them in `aboutProjects` or `aboutNoteInstructions` that they replace the earlier ones |
+| None are left | Only the remark that the earlier ones don't count any more |
+| A [summary](#compaction) took the place of the message that had them | All of them again |
+
+What the model has is not stored anywhere: `rulesBefore` reads it from the messages before, up to a summary. So it is right for each [version](#versions-of-a-message) of a chat, after a stopped answer, for a run that goes on, and for a cold chat, whose transcripts have the same rules. Comments and scheduled tasks have no earlier messages of this kind, so they always get all of them. A helper gets only its task.
+
+Codex and opencode do the same. Claude Code keeps the text from the start until the chat is compacted.
+
+Agents get nothing by themselves. The [basics of the guide](tools.md#the-guide) tell them to read the project notes and the instructions of a note first.
 
 #### Compaction
 
@@ -628,11 +656,11 @@ The only other way is in [task_made.go](../internal/ai/task_made.go), for a task
 
 A task runs only while its note has the terms of the agreement. When they differ, `ownerChanged` walks through the history of the note. If every revision that changed the terms has the source `browser`, the owner made the change, and the agreement moves along. Otherwise the task is paused. That is why the browser marks its operations with `assisted` when they do what the assistant proposed: they get the source `assistant`. An unsent edit of the assistant is never merged with one of the owner in the outbox. What Git or an agent changed is a revision of its own, so a later edit of the owner can't hide it.
 
-A run follows the [project notes](#project-notes) around its target like its prompt. So the agreement has their versions too, and `ownProjects` looks at every change since then. One of the assistant counts as the owner's, except with `askFirst`. For any other the task pauses with `project`.
+A run follows the [project notes](#project-notes) around its target like its prompt. So the agreement has their versions too, and `ownProjects` looks at every change since then. One of the assistant counts as the owner's, except with `askFirst`. For any other the task pauses with `project`. When the target is a page, the same goes for the [instructions](#instructions-of-a-note) in it: the agreement has their hash, `ownNote` looks at the changes, and the task pauses with `note`.
 
 **A run** is `generate` with other instructions, in `taskPolicy` of [policy.go](../internal/ai/policy.go). It has the model of a normal question, two hours, and takes one of the 16 places.
 
-- It has the tools that read, without `read_canvas`, and those in `inTask`: `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`. `limited` checks the target at each call, and `keep` checks it again before it saves. The vault checks the folder a third time with `RestrictedFolder`. Only links in other notes may change with it: when a new note has a name that they use for another one, Folio writes the folder into them. A project note is never part of the target, or a run could tell the next one what to do.
+- It has the tools that read, without `read_canvas`, and those in `inTask`: `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`. `limited` checks the target at each call, and `keep` checks it again before it saves. The vault checks the folder a third time with `RestrictedFolder`. Only links in other notes may change with it: when a new note has a name that they use for another one, Folio writes the folder into them. A project note is never part of the target, and a run can't change the property `instructions`, or it could tell the next one what to do. Only a new note may have it, exactly as in its template.
 - Its changes are staged like those of a chat, and saved only after a successful answer: one operation for each note, with the source `task` and the text that the run saw as its base. So they merge with what was written meanwhile, and with edits that a browser still has to send. `pages` of the result has the IDs of the notes that were saved, also when a later one failed.
 - With `askFirst`, a run has only the MCP servers in `servers` of the note. A tool with `Tool.Asks` runs only if the agreement allows it, and is declined otherwise. Without it, a run can open all servers and use all of their tools, and `servers` only says which are open from the start. A mention in the text counts for nothing.
 

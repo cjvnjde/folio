@@ -23,6 +23,8 @@ interface Props<T> extends Omit<
   best?: boolean
   /** Shows everything at a click, and at once if the field is empty. */
   eager?: boolean
+  /** Shows a long text in several lines. */
+  wraps?: boolean
   /** How one looks. */
   children?: (option: T) => ReactNode
 }
@@ -44,6 +46,7 @@ export function SuggestField<T extends string | { id: string }>({
   onChoose,
   best,
   eager,
+  wraps,
   children = String,
   ...props
 }: Props<T>) {
@@ -88,6 +91,7 @@ export function SuggestField<T extends string | { id: string }>({
         spellCheck={false}
         {...props}
         ref={field}
+        render={wraps ? <textarea rows={1} /> : undefined}
         onFocus={() => {
           setTyped('')
           if (eager && !value) setOpen(true)

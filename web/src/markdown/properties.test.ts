@@ -95,3 +95,31 @@ it('keeps numbers as they are written', () => {
     input.replace('1.10', '2.0'),
   )
 })
+
+it('reads and writes a text with several lines', () => {
+  for (const newline of ['\n', '\r\n']) {
+    const lines = (text: string) => text.replaceAll('\n', newline)
+    const input = lines(
+      '---\ninstructions: | # mine\n  Tone: formal\n\n    - no lists\nstatus: open\nfolded: >-\n  one\n  two\n---\nBody\n',
+    )
+    const { fields, keys } = properties(input)
+    expect(fields.map(({ name, type, value }) => [name, type, value])).toEqual([
+      ['instructions', 'Text', 'Tone: formal\n\n  - no lists'],
+      ['status', 'Text', 'open'],
+      ['folded', 'Text', 'one two'],
+    ])
+    expect(keys.size).toBe(3)
+    expect(propertyPatches(input, fields)).toEqual([])
+    const changed = (value: string) => apply(input, [{ ...fields[0], value }, ...fields.slice(1)])
+    const value = 'One: 1\n---\n\n  Two'
+    expect(changed(value)).toContain(
+      lines('---\ninstructions: |\n  One: 1\n  ---\n\n    Two\nstatus: open\n'),
+    )
+    for (const text of [value, '  indented\nnot', 'one line', 'a\u0007\nb', '\nafter an empty one'])
+      expect(properties(changed(text)).fields.map((f) => f.value)).toEqual([text, 'open', 'one two'])
+    // Without it, the others stay as they are.
+    expect(apply(input, fields.slice(1))).toBe(input.replace(/instructions[^]*(?=status)/, ''))
+    const added: Field = { name: 'instructions', type: 'Text', value: 'One\nTwo\n' }
+    expect(apply('Body', [added])).toBe('---\ninstructions: |\n  One\n  Two\n---\nBody')
+  }
+})

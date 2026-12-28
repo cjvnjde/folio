@@ -366,7 +366,7 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 			}
 		}
 	}
-	if err := w.showProjects(); err != nil {
+	if err := w.showRules(); err != nil {
 		return nil, err
 	}
 	if err := s.remind(w); err != nil {

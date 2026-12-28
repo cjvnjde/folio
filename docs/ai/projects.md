@@ -34,7 +34,7 @@ To end a project, choose **Remove project note** in the same menu. The note goes
 
 A change counts from the next message on. The assistant changes a project note only when you ask, for example: “Add this to the project note”, or “Write down there what is done”.
 
-Keep it short, because each message has the whole note. What is longer than 8 KB, about 1,300 words, the assistant opens only when it needs it.
+A chat gets the note once, and again only after you change it. So a long chat costs no more because of it. Still, keep it short: what is longer than 8 KB, about 1,300 words, the assistant opens only when it needs it.
 
 ## Projects inside projects
 
@@ -53,12 +53,22 @@ Write what counts for everything outside, and only what is special further insid
 
 A project note that is in no folder has its own line in the file tree. It counts everywhere, also in [chats without a note](chat.md#chat-without-a-note). Such a chat also knows the projects of the files that you mention with `@`.
 
+## Instructions for one note
+
+What counts for a single note goes into the note itself: [add a property](../write/properties-and-views.md#instructions-for-a-note) with the name `instructions`.
+
+> Keep the table sorted by date. Write the distance in kilometres.
+
+The assistant follows it in every chat and comment on this note, also when the note is long. If it says something else than a project, the note counts. A change counts from the next message on, and the assistant changes the instructions only when you ask.
+
+In other notes that the assistant reads on the way, `instructions` are only text. What is longer than 8 KB it opens only when it needs it.
+
 ## Good to know
 
-- **See what it used:** the list behind [**Worked for …**](chat.md#see-what-it-did) names the project notes that an answer goes by.
-- **[Scheduled tasks](scheduled-tasks.md)** know the projects around the note or folder that they write to. They never change a project note, and [pause](scheduled-tasks.md#when-it-pauses) when an agent or another program did.
-- **[Agents](../agents/connect.md)** that you connect read project notes by themselves, if they may read the folder.
-- **Be careful who can write there.** The assistant follows a project note like your own words, also when another program changed it.
+- **See what it used:** the list behind [**Worked for …**](chat.md#see-what-it-did) names the project notes and the instructions of the note that an answer goes by.
+- **[Scheduled tasks](scheduled-tasks.md)** know the projects around the note or folder that they write to. If they write to one note, they follow its instructions too. They never change either, and [pause](scheduled-tasks.md#when-it-pauses) when an agent or another program did.
+- **[Agents](../agents/connect.md)** that you connect are told to read project notes and the instructions of a note, if they may read them.
+- **Be careful who can write there.** The assistant follows a project note and the instructions of a note like your own words, also when another program changed them.
 - A note named **Project** in the folder **Templates** or **Prompts** is an ordinary [template](../write/templates.md) or [prompt](saved-prompts.md).
 
 What counts everywhere and is not about your notes belongs in the [instructions](memory.md#write-instructions).

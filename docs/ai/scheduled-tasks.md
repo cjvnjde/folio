@@ -53,7 +53,7 @@ To delete a task, move its note to the trash. If you restore it, turn it on agai
 
 ## What a run can change
 
-A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or change your saved prompts and [project notes](projects.md). Folio itself makes sure of that.
+A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or change your saved prompts, your [project notes](projects.md) and the [instructions of a note](projects.md#instructions-for-one-note). Folio itself makes sure of that.
 
 - **If a run fails,** your notes stay as they were, because it saves its changes only at the end. If something goes wrong just then, some can be there already, and the task says so.
 - **If you write at the same time,** Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).
@@ -69,7 +69,7 @@ Open the note, choose **Version history** and go back to the version before the 
 
 A task pauses, and a dot at the clock in the sidebar tells you, when
 
-- **something else changed it:** an agent, Git or another program wrote to the prompt, or to a [project note](projects.md) that it follows. The assistant counts too, if it doesn't [work without asking](#ask-for-one).
+- **something else changed it:** an agent, Git or another program changed the prompt, a [project note](projects.md) that it follows, or the [instructions](projects.md#instructions-for-one-note) of the note that it writes to. The assistant counts too, if it doesn't [work without asking](#ask-for-one).
 - **it failed** three times in a row.
 
 The task shows the reason. Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.

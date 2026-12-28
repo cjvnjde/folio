@@ -42,7 +42,8 @@ const bare = (tag: string) => tag.replace(/^#/, '')
 export const sameTag = (one: string, other: string) => folded(bare(one)) === folded(bare(other))
 
 export function summarize(text: string, includeTasks: boolean, includeTags = true): Summary {
-  const header = properties(text).fields
+  // A text with several lines has no place in a row.
+  const header = properties(text).fields.filter(({ block }) => !block)
   const fields = new Map(header.map((f) => [f.name, f.value]))
   const types = new Map(header.map((f) => [f.name, f.type]))
   // Those in the text count as much as those in the property.

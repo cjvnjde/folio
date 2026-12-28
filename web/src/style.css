@@ -2017,9 +2017,9 @@ input[role='switch']:checked::before {
   display: grid;
   grid-template-columns: minmax(0, 0.8fr) 114px minmax(0, 1.6fr) 30px;
   gap: 6px;
-  align-items: center;
+  align-items: start;
 }
-.folio-properties :is(input:not([type='checkbox']), .select, dt, dd) {
+.folio-properties :is(input:not([type='checkbox']), textarea, .select, dt, dd) {
   min-width: 0;
   padding: 4px 8px;
   border: 1px solid transparent;
@@ -2035,13 +2035,22 @@ input[role='switch']:checked::before {
 .folio-properties :is(input[data-part='name'], .select, dt, dd:not([data-part])) {
   color: var(--muted);
 }
-.folio-properties :is(input, .select):hover {
+.folio-properties :is(input, textarea, .select):hover {
   border-color: var(--line);
 }
-.folio-properties :is(input, .select):focus-visible {
+.folio-properties :is(input, textarea, .select):focus-visible {
   border-color: var(--accent);
   outline: none;
   background: var(--bg);
+}
+.folio-properties textarea {
+  display: block;
+  max-height: calc(12lh + 10px);
+  resize: none;
+  field-sizing: content;
+}
+.folio-properties dd[data-part='value'] {
+  white-space: pre-wrap;
 }
 /* A date keeps the height and the quiet look of the other values. */
 .folio-properties input[type='date'] {

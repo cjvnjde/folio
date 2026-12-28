@@ -11,7 +11,7 @@ const part = (row: number, name: string) =>
 async function type(input: HTMLInputElement, text: string) {
   input.focus()
   // React compares with the last value that it saw.
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, text)
   input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
   await settled()
 }
@@ -56,6 +56,20 @@ describe('the properties of a note', () => {
     await type(part(0, 'value'), 'closed')
     window.dispatchEvent(new Event('pagehide'))
     expect(text()).toBe('---\nstatus: "closed"\n---\nBody')
+  })
+
+  it('have a text with several lines, where Shift+Enter begins a new one', async () => {
+    const { text } = await openNote('---\ninstructions: |\n  One\n  Two\n---\nBody')
+    const value = part(0, 'value')
+    expect(value.value).toBe('One\nTwo')
+    await type(value, 'One\nTwo\nThree')
+    value.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true }),
+    )
+    await settled()
+    expect(text()).not.toContain('Three')
+    await press('Enter')
+    expect(text()).toBe('---\ninstructions: |\n  One\n  Two\n  Three\n---\nBody')
   })
 
   it('let an empty property become a date before the day is chosen', async () => {

@@ -62,7 +62,22 @@ func (l limited) Apply(ch *tools.Change) (tools.Fields, error) {
 	default:
 		return nil, problem("unsupported", "A scheduled task can only write notes.")
 	}
+	if ch.Kind == vault.OpKindEdit || ch.FileKind == vault.KindNote {
+		if words := wordsIn(ch.Text); words != wordsIn(ch.Before.Text) && !l.fromTemplate(ch, words) {
+			return nil, problem("out_of_scope", "A scheduled task can't add, change or remove the property instructions, because the next run and the assistant would follow what it says. Keep it exactly as it is, and leave it out of a new note.")
+		}
+	}
 	return l.recorder.Apply(ch)
+}
+
+// fromTemplate tells whether a new note has the instructions that the owner wrote in the
+// template of its folder.
+func (l limited) fromTemplate(ch *tools.Change, words string) bool {
+	if ch.Kind != vault.OpKindCreate {
+		return false
+	}
+	t, ok := templates.For(templates.List(l.staged, func(string) bool { return true }), ch.Path)
+	return ok && words == wordsIn(t.Text(l.staged, ch.Path, l.call.Now))
 }
 
 func (l limited) Look(tools.CanvasCall) (tools.CanvasResult, error) {

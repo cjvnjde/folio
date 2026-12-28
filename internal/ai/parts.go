@@ -267,6 +267,7 @@ type alongside struct {
 // the provider once, and not with each question about it. It is called again when earlier
 // messages lost something.
 func (w *work) withoutRepeats() {
+	w.sendOnce()
 	if w.along == nil {
 		w.along = &alongside{w.in.ReadOnly, w.in.Images, w.media}
 	}
