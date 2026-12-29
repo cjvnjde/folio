@@ -1,6 +1,6 @@
 import { diff } from '@codemirror/merge'
 import type { OpenFile, Passage, Thread } from '../api'
-import type { SourceRange } from '../markdown/passages'
+import { noteOfPart, type SourceRange } from '../markdown/passages'
 import { addPart, joinParts, partLabel, partMentions, renumber } from './parts'
 
 /** The prompt of a page's chat before it is sent. */
@@ -20,7 +20,9 @@ export interface Waiting extends PromptDraft {
   /** Names its run, so that the server never answers it twice. */
   id: string
   conversationId: string
-  /** The file that covered the note when it was sent. */
+  /** The note that was open beside the chat when it was sent, unless that is the one of the chat. */
+  page?: string
+  /** The file that covered the note then. */
   open?: OpenFile
 }
 
@@ -110,13 +112,16 @@ export function joinDrafts(stored: Drafts, written: Drafts): Drafts {
 }
 
 /**
- * Moves unsent comments and the parts of messages along with their text when the note
+ * Moves unsent comments and the parts of messages along with their text when a note
  * changes. An edit inside one leaves it where it is, so that undoing the
- * edit brings it back. It never moves to another copy of the same words.
+ * edit brings it back. It never moves to another copy of the same words. `chat` is where
+ * the drafts belong: to this note, to another one or to a chat without a note.
  */
-export function followText(drafts: Drafts, before: string, after: string): Drafts {
-  const { prompt, queue, comments } = drafts
-  if (!comments.length && ![prompt, ...queue].some(({ passages }) => passages?.length)) return drafts
+export function followText(drafts: Drafts, before: string, after: string, note = '', chat = note): Drafts {
+  const { prompt, queue } = drafts
+  const comments = chat === note ? drafts.comments : []
+  const isHere = (part: Passage) => noteOfPart(part, chat) === note
+  if (!comments.length && ![prompt, ...queue].some(({ passages }) => passages?.some(isHere))) return drafts
   const changes = diff(before, after, { scanLimit: 500, timeout: 35 })
   let moved = false
   const follow = <T extends SourceRange>(range: T): T => {
@@ -128,11 +133,11 @@ export function followText(drafts: Drafts, before: string, after: string): Draft
   }
   const pointing = <T extends PromptDraft>(message: T): T =>
     message.passages
-      ? { ...message, passages: message.passages.map((one) => (one.file ? one : follow(one))) }
+      ? { ...message, passages: message.passages.map((one) => (isHere(one) ? follow(one) : one)) }
       : message
   const next = {
     ...drafts,
-    comments: comments.map(follow),
+    comments: chat === note ? comments.map(follow) : drafts.comments,
     prompt: pointing(prompt),
     queue: queue.map(pointing),
   }

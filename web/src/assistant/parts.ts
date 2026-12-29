@@ -48,9 +48,10 @@ export function partMentions(text: string, parts: Passage[] = []) {
   return found.filter(({ from }) => !codeAt(tree, from + 1))
 }
 
-/** Whether two parts are the same place in the note or in a file. */
+/** Whether two parts are the same place in a note or in a file. */
 export function samePart(a: Quoted, b: Quoted) {
-  const same = (['from', 'quote', 'file', 'page', 'place'] as const).every((key) => a[key] === b[key])
+  const places = ['from', 'quote', 'note', 'file', 'page', 'place'] as const
+  const same = places.every((key) => a[key] === b[key])
   const [one, other] = [a.frame, b.frame]
   return (
     same &&
@@ -70,7 +71,7 @@ export function addPart(range: Quoted, passages: Passage[] = [], chat: Passage[]
   const here = passages.find((one) => samePart(one, range))
   if (here) return { passage: here, passages }
   const known = chat.findLast((one) => samePart(one, range))
-  const { from, to, quote, file, page, place, frame } = range
+  const { from, to, quote, note, file, page, place, frame } = range
   const image = !!file && (range.image || !quote)
   const id =
     known && !passages.some((one) => sameNumber(one, known))
@@ -82,6 +83,7 @@ export function addPart(range: Quoted, passages: Passage[] = [], chat: Passage[]
     from,
     to,
     quote,
+    ...(note && { note }),
     ...(file && { file, page, place, frame }),
   }
   return { passage, passages: [...passages, passage] }
@@ -118,7 +120,7 @@ export function joinParts(first: Passage[] = [], second: Passage[] = []) {
 }
 
 /**
- * Shows a part in the note, or in the file that it is from. A picture that the note doesn't have is
+ * Shows a part in the open note, or in the file that it is from. A picture that the note doesn't have is
  * shown `large`, if there is one of it to enlarge.
  */
 export function showPart(

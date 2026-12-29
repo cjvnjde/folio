@@ -23,29 +23,28 @@ import { doing, openPlan, waits, withoutPlan } from './steps'
 import { hasThumbnail } from './Thumbnail'
 
 /** The files and MCP servers that these texts can name, if there is a name in one of them. */
-function useNamed(texts: (string | undefined)[], { doc, options }: Setting) {
+function useNamed(texts: (string | undefined)[], { options }: Pick<Setting, 'options'>) {
   const { entries } = options.vault
   const { servers } = options.session.ai
   const naming = texts.some((text) => text?.includes('@'))
-  return useMemo(
-    () => (naming ? contextFiles(entries, doc.id, servers) : undefined),
-    [naming, entries, doc.id, servers],
-  )
+  return useMemo(() => (naming ? contextFiles(entries, '', servers) : undefined), [naming, entries, servers])
 }
 
-/** What the owner sent. */
+/** What the owner sent, with the note that it was about. */
 function Sent({
   text,
   passages,
+  page,
   doc,
   options: { vault },
   named,
-}: Setting & { text: string; passages?: Passage[] }) {
+}: Setting & { text: string; passages?: Passage[]; page?: string }) {
   const linked = useMemo(() => linkMentions(text, passages, named), [text, passages, named])
   const ref = useRef<HTMLDivElement>(null)
+  const path = (page && vault.entries.find(({ id }) => id === page)?.path) || doc.path
   useLayoutEffect(() => {
     const content = renderQuestion(linked, {
-      path: doc.path,
+      path,
       entries: vault.entries,
       passages,
     })
@@ -53,7 +52,7 @@ function Sent({
     const next = document.createDocumentFragment()
     next.append(content ?? text)
     growTo(ref.current!, next)
-  }, [text, linked, doc.path, vault.entries, passages])
+  }, [text, linked, path, vault.entries, passages])
   const pictures = linked.files.filter(hasThumbnail)
   return (
     <>
@@ -102,7 +101,7 @@ export function Messages({
   const { entries } = options.vault
   const named = useNamed(
     items.flatMap(({ text, summary }) => [text, summary]),
-    { doc, options },
+    { options },
   )
   // A newer summary also stands for the ones before it.
   const compacted = items.findLast((message) => message.summary)
@@ -172,7 +171,7 @@ export function Messages({
           </div>
         ) : (
           <div className="ai-message ai-user" data-tapped={active} onClick={() => tap(id)}>
-            <Sent {...{ text, passages, doc, options, named }} />
+            <Sent {...{ text, passages, doc, options, named }} page={message.pageId} />
             {tools}
           </div>
         )}

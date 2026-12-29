@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"strings"
 
 	"folio/internal/merge"
@@ -35,11 +36,11 @@ type part struct {
 	Changes   []merge.LineChange `json:"changes,omitempty"`
 }
 
-// inPage are the passages of the page. The others are from files.
+// inPage are the passages of the page. The others are from files and from other notes.
 func (q RunRequest) inPage() []Passage {
 	var own []Passage
 	for _, p := range q.Passages {
-		if p.File == "" {
+		if p.File == "" && cmp.Or(p.Note, q.DocumentID) == q.noteID() {
 			own = append(own, p)
 		}
 	}

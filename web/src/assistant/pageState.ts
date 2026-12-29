@@ -24,6 +24,8 @@ export interface Pending {
   ai: boolean
   /** The messages that waited and that it is made of, itself first. */
   joined?: string[]
+  /** The note that it is about, unless that is the one of the chat. */
+  page?: string
   /** The ID of the file that covered the note when it was sent. */
   open?: string
   /** The server has it, so that others can wait for it there. */

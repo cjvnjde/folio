@@ -53,6 +53,9 @@ type newSize struct {
 
 func (r recorder) resize(c *tools.Call, in resizeArgs) (tools.Fields, error) {
 	d := r.drafts[r.page]
+	if d == nil {
+		return nil, problem("unsupported", "No page is open, and only one that is shows its blocks.")
+	}
 	if !in.BlockLayout.valid() {
 		return nil, problem("invalid_arguments", "These sizes don't go together. Set one side, fullWidth, columns, or reset alone.")
 	}

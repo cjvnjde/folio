@@ -22,6 +22,7 @@ async function chat() {
       insertPart={createRef()}
       expanded
       expand={vi.fn()}
+      minimize={vi.fn()}
       close={vi.fn()}
     />,
   )
@@ -56,19 +57,16 @@ it('stays open behind a dialog, such as a picture that is shown large', async ()
   expect(host.querySelector('iframe')).not.toBeNull()
 })
 
-it('stays open and large while another window is used', async () => {
+it('stays open while another window is used', async () => {
   const host = await chat()
-  const large = () => host.querySelector('.ai-composer')!.classList.contains('is-large')
-  await act(async () => host.querySelector<HTMLElement>('[aria-label="Expand chat"]')!.click())
   const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
   await act(async () => window.dispatchEvent(new Event('blur')))
   await settle()
   expect(host.querySelector('iframe')).not.toBeNull()
-  expect(large()).toBe(true)
   focus.mockReturnValue(true)
   await act(async () => window.dispatchEvent(new Event('focus')))
   await settle()
-  expect(large()).toBe(true)
+  expect(host.querySelector('iframe')).not.toBeNull()
 })
 
 it('closes when an embedded page in the note is clicked', async () => {
@@ -99,6 +97,7 @@ async function waiting(changes: Partial<AssistantProps> = {}) {
         {...{ book, page, doc, input, expanded, expand }}
         options={{ ...options, ...changes }}
         insertPart={createRef()}
+        minimize={vi.fn()}
         close={vi.fn()}
       />
     )
@@ -106,6 +105,7 @@ async function waiting(changes: Partial<AssistantProps> = {}) {
   const { host, update } = await render(<Chat {...changes} />)
   const dot = () => host.querySelector('[aria-label="New answer"]')
   return {
+    doc,
     host,
     input,
     dot,
@@ -171,52 +171,29 @@ it('leaves the field alone on a touchscreen where the conversation would take th
   expect(host.querySelector('.ai-log')).toBeNull()
 })
 
-/** An open chat over the note, with the height that the owner gave it. */
-async function sized(height?: number) {
-  const keep = vi.fn()
-  const { host, input, set, update } = await waiting({ chatHeight: height, setChatHeight: keep })
-  await act(async () => set({ unread: [] }))
+it('has the height that the owner gave it, and can be dragged only while it has messages', async () => {
+  const { host, input, set } = await waiting({ chatHeight: 200 })
   await act(async () => input.current!.focus())
   const composer = host.querySelector<HTMLElement>('.ai-composer')!
-  return {
-    host,
-    keep,
-    set,
-    update: (chatHeight?: number) => update({ chatHeight, setChatHeight: keep }),
-    button: (name: string) => host.querySelector<HTMLElement>(`button[aria-label="${name}"]`),
-    look: () => ({
-      height: composer.style.getPropertyValue('--chat-height'),
-      large: composer.classList.contains('is-large'),
-    }),
-  }
-}
-
-it('has the height that the owner gave it, and can be large for a while', async () => {
-  const { button, look, keep } = await sized(200)
-  expect(look()).toEqual({ height: '200px', large: false })
-  await act(async () => button('Expand chat')!.click())
-  expect(look()).toEqual({ height: '', large: true })
-  await act(async () => button('Shrink chat')!.click())
-  expect(look()).toEqual({ height: '200px', large: false })
-  expect(keep).not.toHaveBeenCalled()
-})
-
-it('gets its usual height back with the button once it was dragged as far as that goes', async () => {
-  const { button, look, keep, update } = await sized(window.innerHeight)
-  expect(button('Expand chat')).toBeNull()
-  await act(async () => button('Shrink chat')!.click())
-  expect(keep.mock.calls).toEqual([[]])
-  await update()
-  expect(look()).toEqual({ height: '', large: false })
-  expect(button('Expand chat')).not.toBeNull()
-})
-
-it('can be dragged only while it has messages', async () => {
-  const { host, set } = await sized(200)
+  expect(composer.style.getPropertyValue('--chat-height')).toBe('200px')
   const handle = () => host.querySelector('[role=separator]')
   expect(handle()!.getAttribute('aria-label')).toBe('Resize chat')
   await act(async () => set({ conversationId: 'new' }))
   expect(handle()).toBeNull()
+})
+
+it('can have the whole page, also before its first message', async () => {
+  const maximizeChat = vi.fn()
+  const { doc, input, host, set } = await waiting({ maximizeChat })
+  const button = () => host.querySelector<HTMLElement>('[aria-label="Give the chat the whole page"]')
+  // Only an open one has something to show there.
+  expect(button()).toBeNull()
+  await act(async () => input.current!.focus())
+  await act(async () => button()!.click())
+  expect(maximizeChat).toHaveBeenLastCalledWith({ id: 'c', documentId: doc.id })
+  await act(async () => set({ conversationId: undefined }))
+  await act(async () => button()!.click())
+  expect(maximizeChat).toHaveBeenLastCalledWith({ id: expect.any(String), documentId: doc.id })
 })
 
 it('lets work that failed go on only once the note is free', async () => {
@@ -300,6 +277,7 @@ async function versions() {
         insertPart={createRef()}
         expanded
         expand={vi.fn()}
+        minimize={vi.fn()}
         close={vi.fn()}
       />
     )
@@ -378,6 +356,7 @@ it('says above the folded field what the assistant does, and lists it beside the
       page={book.get(doc.id)}
       insertPart={createRef()}
       expanded
+      minimize={vi.fn()}
       close={vi.fn()}
     />
   )

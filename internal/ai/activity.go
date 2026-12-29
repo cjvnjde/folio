@@ -226,7 +226,7 @@ func (w *work) fileOf(ref string) (path, id string) {
 	if ref == "" {
 		return "", ""
 	}
-	c := tools.Call{Files: w.staged, Note: w.DocumentID}
+	c := tools.Call{Files: w.staged, Note: w.noteID()}
 	if doc, err := c.Find(tools.Target{Ref: ref, State: tools.InPlace}); err == nil {
 		return doc.Path, doc.ID
 	}

@@ -22,7 +22,7 @@ async function open({ fresh = false, online = true } = {}) {
   vi.mocked(getChat).mockReturnValue(new Promise((...settle) => ([answer, fail] = settle)))
   const [host, bar] = [0, 1].map(() => document.body.appendChild(document.createElement('div')))
   const onTitle = vi.fn()
-  const own = { id: 'c', fresh, host, bar, create: vi.fn(), onTitle }
+  const own = { id: 'c', fresh, host, bar, create: vi.fn(), change: vi.fn(), onTitle }
   await render(
     <OwnChatView {...{ book, own, input: createRef<HTMLElement>() }} options={{ ...options, own }} />,
   )

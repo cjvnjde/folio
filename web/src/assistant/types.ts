@@ -1,5 +1,5 @@
 import type { ChatInfo, Document, Entry } from '../api'
-import type { OwnChat } from '../chats/useOwnChat'
+import type { BesideChat, ChatPlace, OwnChat } from '../chats/useOwnChat'
 import type { RecentEditors } from '../editor/recent'
 import type { EditorProps, EditorRef } from '../editor/types'
 import type { Quoted, SourceRange } from '../markdown/passages'
@@ -24,6 +24,8 @@ export interface AssistantHandle {
    * opens now, `opened` tells whether it did, and the chat comes along with it.
    */
   showConversation: (noteId: string, id: string, opened?: Promise<boolean>) => void
+  /** Goes on in the chat that has just come beside this note. */
+  write: (noteId: string) => void
   /** Drops what is kept of a chat that was deleted. */
   forget: (chat: ChatInfo) => void
   collapse: () => void
@@ -43,8 +45,12 @@ export interface AssistantProps {
   selection: SourceRange | null
   rect: (DOMRect & { table?: 'cell' | 'cells' }) | null
   chatHost: HTMLElement | null
-  /** The chat without a note that shows, in place of the one of the note. */
+  /** The chat that has the whole page. */
   own?: OwnChat
+  /** The chat that stays while the owner goes from note to note, in place of the one of the open note. */
+  beside?: BesideChat
+  /** The file that is open on a page of its own. */
+  file?: string
   minimized: boolean
   setMinimized: (value: boolean) => void
   /** Whether the conversation shows in a panel, or in the sheet of a small screen, and not over the note. */
@@ -60,6 +66,8 @@ export interface AssistantProps {
   /** Moves the chat into its panel or over the note, where it then opens from now on. A small
       screen has only the sheet. */
   moveChat?: (beside: boolean) => void
+  /** Gives a chat the whole page. A small screen has only the sheet. */
+  maximizeChat?: (chat: ChatPlace) => void
   commentsHost: HTMLElement | null
   showComments: () => void
   hideComments: () => void
@@ -75,18 +83,25 @@ export interface AssistantProps {
   workHost: HTMLElement | null
   /** Opens a chat on its page, with its note if it has one. */
   goToChat: (chat: Pick<ChatInfo, 'id' | 'documentId'>) => void
-  /** Opens a file from a list or a note in an answer. */
+  /** Follows a link of a comment, or of what is drawn in it. */
   onLink: EditorProps['onLink']
+  /** Follows one of the chat, which stays beside the note that opens. */
+  onChatLink: EditorProps['onLink']
+  /** Opens a note or a file beside the chat, and goes to a place in it. */
+  openBeside: (id: string, place?: { anchor?: string | number; to?: number }) => void
   onTag: (name: string) => void
   /** Opens a note that was just made, with its title to fill in. */
   onCreated: (entry: Entry) => void
   onError: (message: string) => void
 }
 
-/** What a chat has to know of its note. One without a note has a key as the ID, and nothing else. */
-export type Subject = Pick<Document, 'id' | 'path' | 'text'>
+/**
+ * Where a chat belongs: its note, which can be another one than the one that is open. A chat
+ * without a note has a key as the ID, and nothing else.
+ */
+export type Subject = Pick<Document, 'id' | 'path'>
 
-/** What every part of the assistant works with: the open note and its state. */
+/** What every part of the assistant works with: a chat, or the comments of a note, and their state. */
 export interface Surface {
   book: Book
   page: PageState

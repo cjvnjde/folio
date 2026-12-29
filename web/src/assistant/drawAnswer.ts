@@ -14,10 +14,13 @@ import { growTo } from './growTo'
 import { labelNames } from './messageMarkdown'
 import { labelParts } from './parts'
 import { labelSource } from './sources'
+import type { Subject } from './types'
 import '../editor/render/render.css'
 
 /** What an answer shows of the app around it, and what it can do there. */
-export type Around = Context['props'] & {
+export type Around = Omit<Context['props'], 'doc'> & {
+  /** Where the chat belongs. The text is in none, so this is only for the links in it. */
+  doc: Subject
   onError: (message: string) => void
   /** What the messages of the chat so far point at. */
   parts?: () => Passage[]
@@ -159,7 +162,7 @@ export class DrawnAnswer {
 
   private context(signal: AbortSignal, lookups: Lookups): Context {
     return {
-      props: this.around,
+      props: { ...this.around, doc: this.nowhere() },
       path: this.around.doc.path,
       lookups,
       signal,
@@ -260,8 +263,8 @@ export class DrawnAnswer {
 
   private async block(host: HTMLElement, info: string, code: string, signal: AbortSignal) {
     // A view leaves out the note that it is in, and this one is in none.
-    const { doc, entries, read, assetURL, onLink, onError } = this.around
-    const props = { doc: { ...doc, id: '' }, entries, read, assetURL, onLink, onError }
+    const { entries, read, assetURL, onLink, onError } = this.around
+    const props = { doc: this.nowhere(), entries, read, assetURL, onLink, onError }
     return drawBlock(host, readBlock(info, code)!, props, signal, this.others)
   }
 
@@ -292,6 +295,8 @@ export class DrawnAnswer {
     lookups.complete = true
     if (!signal.aborted) root.dispatchEvent(new Event(drawnEvent, { bubbles: true }))
   }
+
+  private nowhere = () => ({ id: '', path: this.around.doc.path, text: '' })
 
   /** Whether there is such a file, or a picture on another site that needs no name and password. */
   private canEmbed({ node, lookups }: Part) {

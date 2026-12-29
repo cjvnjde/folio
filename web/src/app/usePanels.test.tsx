@@ -11,14 +11,21 @@ const doc = { id: 'note', kind: 'note' } as Document
 const refocus = vi.fn()
 const wide: Screen = { small: false, narrow: false, touch: false, dark: false }
 
-function open({ chatBeside = true, ...screen }: Partial<Screen> & { chatBeside?: boolean }, start = {}) {
+interface Around {
+  chatBeside?: boolean
+  chatStays?: boolean
+  hasNote?: boolean
+}
+
+function open({ chatBeside = true, ...rest }: Partial<Screen> & Around, start = {}) {
   return renderHook(
-    ({ chatBeside = true, ...screen }: Screen & { chatBeside?: boolean }) => {
+    ({ chatBeside = true, chatStays, hasNote = true, ...screen }: Screen & Around) => {
       const [prefs, setPrefs] = useState(() => parsePreferences(start, true))
       const update = (change: object) => setPrefs((previous) => ({ ...previous, ...change }))
-      return { ...usePanels({ doc, chatBeside, prefs, update, screen, refocus }), prefs }
+      const page = { doc: hasNote ? doc : null, chatBeside, chatStays }
+      return { ...usePanels({ ...page, prefs, update, screen, refocus }), prefs }
     },
-    { ...wide, ...screen, chatBeside },
+    { ...wide, ...rest, chatBeside },
   )
 }
 
@@ -153,4 +160,20 @@ it('neither starts a small screen with the contents over the note, nor closes th
   act(() => result.current.closeSheet())
   expect(result.current.outline).toBe(false)
   expect(result.current.prefs.outline).toBe(true)
+})
+
+it('has only the chat beside a file that is no note, if that chat stays', () => {
+  const { result, rerender, unmount } = open({ chatStays: true })
+  act(() => result.current.showSide('Chat'))
+  rerender({ ...wide, chatBeside: true, chatStays: true, hasNote: false })
+  expect(result.current.side).toBe('Chat')
+  act(() => result.current.showSide('Comments'))
+  expect(result.current.side).toBeNull()
+  act(() => result.current.showSide('Chat'))
+  rerender({ ...wide, chatBeside: true, hasNote: false })
+  expect(result.current.side).toBeNull()
+  // A small screen has no room for both.
+  rerender({ ...wide, small: true, chatBeside: true, chatStays: true, hasNote: false })
+  expect(result.current.side).toBeNull()
+  unmount()
 })

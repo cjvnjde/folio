@@ -35,7 +35,7 @@ func describeFile(from string, entry vault.Entry) fileLink {
 	return f
 }
 
-// openFile is the file that the owner has open over the page.
+// openFile is the file that the owner has open, over the page or without one.
 type openFile struct {
 	Path     string `json:"path"`
 	Bytes    int64  `json:"bytes"`
@@ -60,7 +60,7 @@ func (w *work) showOpen() {
 // attach adds the files of the request: read ones with their contents, the
 // others with only a name and a link.
 func (w *work) attach() error {
-	seen := map[string]bool{w.DocumentID: true}
+	seen := map[string]bool{w.noteID(): true}
 	for _, id := range slices.Concat(w.LinkIDs, w.AutoIDs, w.ContextIDs) {
 		entry, ok := w.staged.Lookup(id)
 		if !ok || seen[id] || entry.Deleted || entry.Kind == vault.KindFolder {

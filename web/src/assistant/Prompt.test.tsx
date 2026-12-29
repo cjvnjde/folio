@@ -49,6 +49,7 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
         insertPart={insertPart}
         expanded={false}
         expand={vi.fn()}
+        minimize={vi.fn()}
         close={vi.fn()}
       />
     )
@@ -357,7 +358,7 @@ it('starts the first saved prompt with an example', async () => {
 it('takes the next message while an answer is on its way', async () => {
   const { book, host, type, press, draft, offered, button, submit } = await prompt()
   const hint = () => host.querySelector('.cm-placeholder')?.textContent
-  expect(hint()).toBe('Work with this note')
+  expect(hint()).toBe('Work with Page')
   const controller = new AbortController()
   const user = { id: 'r-user', author: 'user' as const, text: 'One', at: '' }
   await act(async () =>

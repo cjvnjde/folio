@@ -8,10 +8,12 @@ export interface SourceRange {
   quote: string
 }
 /**
- * What a message points at: a part of the note, or of a file. That one has no place in the note, and
+ * What a message points at: a part of a note, or of a file. That one has no place in a note, and
  * no words if it is a picture or a detail of one.
  */
 export interface Quoted extends SourceRange {
+  /** The note that it is in, unless that is the one of the chat. */
+  note?: string
   file?: string
   /** The page of a PDF. */
   page?: number
@@ -49,6 +51,9 @@ export function matches(text: string, range: SourceRange) {
   )
 }
 
+/** The note that a part of a chat is in, with the ID of the note or the key of the chat. */
+export const noteOfPart = ({ file, note }: Quoted, chat: string) => (file ? undefined : (note ?? chat))
+
 /** Whether a part of the note is still where it was. One of a file has no place in it. */
 export const isThere = (text: string, part: Quoted) => !!part.file || matches(text, part)
 
@@ -59,6 +64,14 @@ export function findAgain<T extends Quoted>(text: string, part: T): T {
   if (from < 0 || text.indexOf(part.quote, from + 1) > 0) return part
   return { ...part, from, to: from + part.quote.length }
 }
+
+/** The parts of a chat, with those of the open note where their words are now. */
+export const findParts = <T extends Quoted>(
+  parts: T[],
+  chat: string,
+  open?: Pick<Document, 'id' | 'text'>,
+): T[] =>
+  open ? parts.map((part) => (noteOfPart(part, chat) === open.id ? findAgain(open.text, part) : part)) : parts
 
 export function scope({ from, to, quote }: SourceRange): SourceRange {
   return { from, to, quote }

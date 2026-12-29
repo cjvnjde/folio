@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { EditorView } from '@codemirror/view'
 import { act, createRef, useState } from 'react'
-import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import type { Thread } from '../api'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { Document, Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import { render } from '../ui/testingDom'
 import { microphone } from '../voice/testing'
@@ -15,6 +15,7 @@ vi.mock('./run', async (original) => ({ ...(await original<typeof import('./run'
 vi.mock('../voice/recorder', () => import('../voice/testing'))
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
+  getChat: vi.fn(async (id: string) => ({ id, messages: [] })),
   getConversations: vi.fn(async () => []),
   getEdits: vi.fn(async () => ({})),
   getCommentActivity: vi.fn(async () => ({})),
@@ -332,6 +333,74 @@ it('moves the chat between its two places with one button, and keeps the focus i
   expect(field(chatHost)).toBeNull()
   expect(host.querySelector('.ai-composer')!.classList).toContain('is-expanded')
   expect(document.activeElement).toBe(field(host))
+})
+
+describe('with a chat that stays beside the notes', () => {
+  const chatOf = (documentId?: string) => ({
+    ...{ id: 'c', documentId, fresh: true, create: vi.fn(), change: vi.fn(), onTitle: vi.fn() },
+    close: vi.fn(),
+  })
+  /** Shows a chat in the panel beside the open note, or beside a file that is no note. */
+  async function open(beside = chatOf(), doc: Document | null = note('hello world')) {
+    const { options, vault } = workspace()
+    const chatHost = panel()
+    const element = (doc: Document | null, chat = beside) => {
+      // The editor shows it too.
+      if (doc) vault.doc = doc
+      return (
+        <Assistant
+          {...options}
+          {...{ beside: chat, chatHost }}
+          vault={{ ...options.vault, doc }}
+          file={doc ? undefined : 'paper'}
+          chatBeside
+        />
+      )
+    }
+    const { host, update } = await render(element(doc))
+    vi.mocked(run).mockReset().mockResolvedValue({ reply: 'Done.', done: true })
+    const hint = () => chatHost.querySelector('.cm-placeholder')?.textContent
+    const show = (doc: Document | null, chat = beside) => update(element(doc, chat))
+    return { host, chatHost, beside, hint, show, options }
+  }
+  const budget = note('Costs', { id: 'budget', path: 'Work/Budget.md' })
+
+  it('is the same one while the owner goes from note to note, and asks about the open one', async () => {
+    const { host, chatHost, hint, show } = await open()
+    expect(field(host)).toBeNull()
+    expect(hint()).toBe('Work with Page')
+    const before = field(chatHost)
+    await show(budget)
+    expect(field(chatHost)).toBe(before)
+    expect(hint()).toBe('Work with Budget')
+    await send(chatHost)
+    const [request] = vi.mocked(run).mock.lastCall!
+    expect(request).toMatchObject({ conversationId: 'c', pageId: 'budget', text: 'Costs' })
+    expect(request.documentId).toBeUndefined()
+  })
+
+  it('can be the one of another note, which its messages belong to', async () => {
+    const { chatHost, show, hint } = await open(chatOf('page'))
+    await show(budget)
+    expect(hint()).toBe('Work with Budget')
+    await send(chatHost)
+    expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({ documentId: 'page', pageId: 'budget' })
+  })
+
+  it('has the caret once another one is new there', async () => {
+    const { chatHost, show } = await open({ ...chatOf(), fresh: false })
+    expect(document.activeElement).toBe(document.body)
+    await show(note('hello world'), { ...chatOf(), id: 'd' })
+    expect(document.activeElement).toBe(field(chatHost))
+  })
+
+  it('is there beside a file that is no note, and closes with its button', async () => {
+    const { chatHost, beside, options } = await open(chatOf(), null)
+    expect(field(chatHost)).not.toBeNull()
+    await act(async () => chatHost.querySelector<HTMLElement>('[aria-label="Close chat"]')!.click())
+    expect(options.hideChat).toHaveBeenCalledOnce()
+    expect(beside.close).toHaveBeenCalledOnce()
+  })
 })
 
 it('has one place for the conversation on a small screen', async () => {

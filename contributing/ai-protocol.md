@@ -12,8 +12,8 @@ A finished run leaves its changes in the table `ai_unsaved`, in the same transac
 
 | Who | When | How |
 | --- | --- | --- |
-| The browser | It shows the note, and takes the changes with [`POST /api/ai/runs/{id}/changes`](api.md) | In the editor, through the ordinary save path. The owner sees them at once and can undo them. |
-| The server | The browser says that it left the note, none takes them within 15 seconds, or the server starts and finds them | As operations with the source `assistant`, in [ai/saving.go](../internal/ai/saving.go). They merge with what was written meanwhile, like the changes of a browser that was offline. An edit has the time when the run began, so where the owner changed the same words after that, theirs stay. |
+| The browser | It shows the note or the chat, and takes the changes with [`POST /api/ai/runs/{id}/changes`](api.md) | In the editor, through the ordinary save path. The owner sees them at once and can undo them. |
+| The server | The browser says that it left both, none takes them within 15 seconds, or the server starts and finds them | As operations with the source `assistant`, in [ai/saving.go](../internal/ai/saving.go). They merge with what was written meanwhile, like the changes of a browser that was offline. An edit has the time when the run began, so where the owner changed the same words after that, theirs stay. |
 
 Whoever takes them first has them. A browser gives a name of its own when it takes them, so it can ask again after a lost answer. The server checks what the browser checks: a file that moved, changed or went away since the run saw it is not touched, and the outcome says so. Each operation has an ID that comes from the run, so that repeating it after a crash saves nothing twice. When the disk refuses a change, everything stays in the table until the next start. No browser gets the changes any more once the server has begun to save them.
 
@@ -296,6 +296,7 @@ Words, pictures, framed details, cells and shapes are all `passages` of a messag
 | Part | Fields besides `id` | The provider gets |
 | --- | --- | --- |
 | Words or cells of the note | `from`, `to`, `quote` | `passages` or `editable`, the only ones that limit what may change (not in a [comment](#comments)), and `wholePage` |
+| Words of another note than the open one | `note`, `from`, `to`, `quote` | `parts` with the words, and the text of the note in `readOnly` |
 | Words in a PDF or a text file | `file`, `quote`, and `page` or `place`, such as `line 5` | `parts` with the words, and the text of the file in `readOnly` |
 | A cell of a CSV table | `file`, `quote`, and `place`, such as `row 2, column Height` | The same |
 | A detail of a page or a picture | `file`, `image`, `frame` in percent from the top left corner, and the `page` of a PDF | The detail as a picture of its own, after the whole page or picture, and the text of a PDF |
@@ -395,7 +396,7 @@ Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. U
 - `hash` is lowercase SHA-256 hex over the exact UTF-8 bytes of `text`, not the JSON encoding. `baseRevision` must be between 1 and the live note's current revision inclusive.
 - Optional `model` defaults to the workspace chat model. Optional `reasoningEffort` must be enabled for that model. Disallowed combinations are rejected before contacting the provider. Optional `theme` is `light` or `dark`. Optional `now` is the local time of the device with its offset, such as `2026-12-22T09:05:00+01:00`; the provider receives it, and templates use it. The default is the server's clock.
 - Omit both `selection` and `passages` for the whole page. Otherwise supply a nonempty exact quote and zero-based half-open `[from,to)` offsets in **UTF-16 code units** of raw Markdown. Preserve CRLF and do not split a surrogate pair or CRLF. The same coordinate system applies to returned edits.
-- For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and [its kind](#what-a-message-points-at), and matches a prompt token such as `@quote:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage. A passage with `file` is [from a file](#what-a-message-points-at) and limits no edit. A chat without a note can have only those.
+- For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and [its kind](#what-a-message-points-at), and matches a prompt token such as `@quote:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage. A passage with `file` or `note` is [from a file or another note](#what-a-message-points-at) and limits no edit. While no note is open, a chat can have only those.
 - `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures, `onDemand: true` for on-demand reads, and the `hash` of those [whose content goes along](#once-in-a-chat).
 - `servers` has the names of up to four [MCP servers](#other-mcp-servers) of `MCP_SERVERS` that the message or the comment mentions. An unknown name gives 400. The model can open the others by itself.
 - The provider can read files that are offered on demand, and any other file of the vault, with its tools. The contents of a file in `linkIds` stay hidden from it, also from its other tools: a search finds the file by the words in its path and never by its text or its tags, its tags and its links are not listed, and a copy of it stays hidden too.
@@ -469,10 +470,25 @@ An answer has `activity` when it looked something up or changed something: `{kin
 
 A chat can stand for itself. Then `document_id` of its turns in `ai_turns` is empty, and everything else is the same: runs, versions, summaries, queue. [ai/chats.go](../internal/ai/chats.go) has the list of all chats and their names.
 
-- **To start a run,** leave out `documentId`, `baseRevision`, `text`, `hash` and everything that points into a text. The model doesn't know which note was open before.
-- **Changes** are always workspace actions, because there is no text that the run belongs to. When an action edits a note that the owner opened meanwhile, [workspace.ts](../web/src/assistant/workspace.ts) puts it through the editor, so that it can be undone and meets what the owner typed meanwhile. The server saves everything itself when no browser takes the changes.
+- **To start a run,** leave out `documentId`. Without a note [beside the chat](#a-chat-beside-the-notes), leave out `baseRevision`, `text`, `hash` and everything that points into a text as well. The model doesn't know which note was open before.
+- **Changes** are workspace actions while no note is open, because there is no text that the run belongs to. When an action edits a note that the owner opened meanwhile, [workspace.ts](../web/src/assistant/workspace.ts) puts it through the editor, so that it can be undone and meets what the owner typed meanwhile. The server saves everything itself when no browser takes the changes.
 - **The name** comes from a second, small request with only the first message, which runs beside the answer. When it fails, the chat is called like the start of the message. The names are in `ai_chats`, also those that the owner gives to a chat of a note. A name goes with the last turn of its chat.
-- **The page** is `/chat/{id}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
+- **The page** is `/chat/{id}`. That of a chat with a note is `/chat/{id}?note={documentId}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
+
+#### A chat beside the notes
+
+A chat can stay at the right while the owner opens one note after the other, whether it has a note of its own or not. So a request names two notes:
+
+| Field | Means | Without it |
+| --- | --- | --- |
+| `documentId` | The note that the chat belongs to. The history, the draft and the queue are found under it | The chat has no note |
+| `pageId` | The note that the message is about, because it is open | It is about the note of the chat, if there is one |
+
+- **`baseRevision`, `text`, `hash` and all offsets** are of the note in `pageId`, or else of the one in `documentId`. `noteID()` in [work.go](../internal/ai/work.go) gives the right one. The model gets this note as `document`, so “this note” means the open one, and the edits of an answer belong to it.
+- **The message keeps its note,** also in the history and while it waits. What was sent while one note was open is not about another one that opened later, and trying it again asks about the same note. A message about another note than the answer that is under way can't be added to it with **Send now**.
+- **A passage in a third note** has its ID in `note`. It goes along like [a passage of a file](#what-a-message-points-at), and limits no edit.
+- **Who makes the changes:** any page that shows the chat or the note. When the note was closed, [workspace.ts](../web/src/assistant/workspace.ts) changes it without an editor, and keeps the step for undo until the note opens.
+- **In the app,** `Book` in [book.ts](../web/src/assistant/book.ts) keeps every chat under where it belongs. [useOwnChat.ts](../web/src/chats/useOwnChat.ts) knows which chat has the whole page or stays at the right, and [useChatNotes.ts](../web/src/chats/useChatNotes.ts) which notes were opened from it.
 
 The owner renames and deletes chats. The assistant has no tool for that. It finds and reads other chats with `search_chats`, in [ai/recall.go](../internal/ai/recall.go), and also what [a summary](#compaction) stands for in its own.
 
@@ -527,7 +543,7 @@ The browser sends the joined message when the answer is there. For the case that
 
 - **The copy.** [handover.ts](../web/src/assistant/handover.ts) sends `PUT /api/ai/runs/{id}/next` whenever something changes in the messages that wait, and `DELETE` when none is left. The body is a run request with `joined` and without `text`, `hash` and `baseRevision`.
 - **Who sends it.** [ai/next.go](../internal/ai/next.go) starts it after the changes of the answer are saved. When a browser followed that answer, the server waits 15 seconds first. After a restart, it starts what was left.
-- **The note** is read at that moment. A quoted passage has to be where it was, or exactly once somewhere else.
+- **The note** that the message is about is read at that moment. A quoted passage has to be where it was, or exactly once somewhere else.
 - **Nothing goes out** after an answer that failed or was stopped, when its changes could not be saved, when the passage is gone, or when the chat went on with another message. The message still waits in the browser.
 - **Both at once.** A browser that was asleep sends the message too. The answer to its `POST` then has `sent`, the IDs of the messages that the server took. The browser only watches that run, and what is not in the list goes on waiting.
 

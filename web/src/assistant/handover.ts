@@ -12,13 +12,16 @@ import { shownChat } from './versions'
 // How long to wait before the server is told again after a lost connection.
 const patience = 5000
 
-/** Makes one message of the first that wait, as many as one can have files and parts for. */
+/**
+ * Makes one message of the first that wait, as many as one can have files and parts for. One
+ * message is about one note.
+ */
 export function together({ vault, session }: AssistantProps, id: string, [message, ...others]: Waiting[]) {
-  const index = contextFiles(others.length ? vault.entries : [], id, session.ai.servers)
+  const index = contextFiles(others.length ? vault.entries : [], message.page ?? id, session.ai.servers)
   const joined = [message.id]
   for (const other of others) {
     const both = joinWaiting(message, other)
-    if (!fits(both, index)) break
+    if (other.page !== message.page || !fits(both, index)) break
     joined.push(other.id)
     message = both
   }
@@ -101,6 +104,7 @@ export class Handover {
       requestId: message.id,
       joined,
       documentId: chatOf(id) ? undefined : id,
+      pageId: message.page,
       conversationId,
       ...modelSettings(props, message),
       prompt: message.text,
@@ -108,7 +112,7 @@ export class Handover {
       passages: message.passages?.length ? message.passages : undefined,
       open: message.open,
       after: after?.replace(/-ai$/, ''),
-      ...sharedBy(message.text, contextFiles(vault.entries, id, session.ai.servers)),
+      ...sharedBy(message.text, contextFiles(vault.entries, message.page ?? id, session.ai.servers)),
     }
   }
 }

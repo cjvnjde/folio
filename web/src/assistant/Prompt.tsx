@@ -14,6 +14,8 @@ import { fullKind } from '../editor/full/openFile'
 import { useOpenFile } from '../editor/parts/fullView'
 import { isThere, partKey, type Quoted, type SourceRange } from '../markdown/passages'
 import { imagePath } from '../vault/fileTypes'
+import { standalone } from '../vault/projects'
+import { pageTitle } from '../vault/titles'
 import { animateHeight } from './animateHeight'
 import { Attached } from './Attached'
 import { contextLimit } from './context'
@@ -21,6 +23,7 @@ import { isBlank, type PromptDraft } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { MessageControls } from './MessageControls'
 import { dictates, modelInUse, unavailable } from './models'
+import { openNote } from './ownChat'
 import { asked, chatPending } from './pageState'
 import { partLabel, partLimit, partMentions } from './parts'
 import { selectedPart } from './partWords'
@@ -80,15 +83,22 @@ export function Prompt({
   const pending = chatPending(page)
   const question = asked(page)
   const use = modelInUse(options, prompt)
-  const open = useOpenFile()
-  const covering = open && vault.entries.find((entry) => entry.id === open.id)
-  const subject = (covering && fullKind(covering)) ?? 'note'
+  const note = openNote(options)
+  // What the message is about: a file, the note that is open, or without one that of the chat.
+  const file = useOpenFile()?.id ?? options.file
+  const { entries } = vault
+  const covering = file && entries.find((entry) => entry.id === file)
+  const subject = note ?? entries.find((entry) => entry.id === id)
+  const about =
+    (covering && `this ${fullKind(covering) ?? 'file'}`) ||
+    (subject && (pageTitle(standalone(subject).title) || 'this note'))
   const { passages: parts = [] } = prompt
   const labels = useMemo(() => partMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
 
   // They are there before an "@" is typed, so the list doesn't change under it.
   const { chats } = useChats('all', focused && ai.configured && vault.online, vault.watch, Infinity)
-  const here = options.own?.id ?? page.conversationId
+  const apart = options.own ?? options.beside
+  const here = apart?.id ?? page.conversationId
 
   // Native table selections disappear when the prompt receives focus.
   const [last, remember] = useState<SourceRange | null>(null)
@@ -98,11 +108,11 @@ export function Prompt({
   const selection = options.selection ?? (focused ? last : null)
   // Only the current browser selection needs a temporary highlight while
   // chat owns focus. The parts of the message are marked on their own.
-  useHighlight(editor, focused ? selection : null, doc.text)
+  useHighlight(editor, focused ? selection : null, note?.text ?? '')
 
   const patch = (values: Partial<PromptDraft>) => book.prompt(id, values)
   /** Adds a part to the message, and gives its label. */
-  const labelOf = (part: Quoted) => partLabel(book.addPart(id, part, doc.text)).slice(1)
+  const labelOf = (part: Quoted) => partLabel(book.addPart(id, part, note)).slice(1)
   const back = () => focusWithoutKeyboard(input.current)
   const disabled =
     unavailable(options) || (parts.length > partLimit && `Include at most ${partLimit} quotes and images.`)
@@ -110,8 +120,9 @@ export function Prompt({
     name: id,
     text: prompt.text,
     read: () => book.get(id).drafts.prompt.text,
-    write: (text) => book.type(id, text, doc.text),
-    ...{ book, doc, options, root, input, focused, choices, back, otherKey },
+    write: (text) => book.type(id, text, note),
+    ...{ book, options, root, input, focused, choices, back, otherKey },
+    doc: subject ?? doc,
     servers: ai.servers,
     // A picture is an image of the chat.
     nameOf: ({ id: file, path }) =>
@@ -134,10 +145,15 @@ export function Prompt({
   const { picker, locked, view, attached: files } = field
   const problem = disabled || field.tooMany
 
+  /** What is selected in the open note, which the chat has to know if it is not its own. */
+  function picked(selected: Quoted): Quoted {
+    const part = selectedPart(selected, note?.path ?? '', entries)
+    return part.file || !note || note.id === id ? part : { ...part, note: note.id }
+  }
   function point(selected: Quoted, replace?: { from: number; to: number }) {
     if (locked) return
-    const part = selectedPart(selected, doc.path, vault.entries)
-    if (!isThere(doc.text, part)) return onError('Select this again. The note has changed.')
+    const part = picked(selected)
+    if (!isThere(note?.text ?? '', part)) return onError('Select this again. The note has changed.')
     const { from, to } = replace ?? picker.searching ?? view.current!.state.selection.main
     // Restore the draft before making a single undoable edit in it.
     if (picker.picker) flushSync(picker.finish)
@@ -159,8 +175,8 @@ export function Prompt({
       patch(values)
       picker.finish()
     }
-    const picked = selection && selectedPart(selection, doc.path, vault.entries)
-    const selected = picked && selectionChoice(picked, vault.entries, () => point(picked, list))
+    const words = selection && picked(selection)
+    const selected = words && selectionChoice(words, entries, () => point(words, list))
     switch (list.kind) {
       case 'models':
         return matching(modelChoices(ai, use, prompt, set), query)
@@ -172,7 +188,7 @@ export function Prompt({
         if (field.named(list.from) || labels.some(({ from }) => from === list.from)) return []
         const known = [
           ...parts,
-          ...book.parts(id, doc.text).filter((one) => !parts.some((part) => partKey(part) === partKey(one))),
+          ...book.parts(id, note).filter((one) => !parts.some((part) => partKey(part) === partKey(one))),
         ]
         const pointed = [
           ...(selected && 'selection'.startsWith(query.toLowerCase()) ? [selected] : []),
@@ -196,7 +212,7 @@ export function Prompt({
             upload: field.browse,
             newChat() {
               picker.finish()
-              if (options.own) return options.own.create()
+              if (apart && !apart.documentId) return apart.create()
               book.selectChat(id)
               expand(false)
             },
@@ -255,9 +271,9 @@ export function Prompt({
             ? 'Or answer in your own words'
             : pending
               ? 'Next message'
-              : options.own
-                ? 'Ask anything'
-                : `Work with this ${subject}`
+              : about
+                ? `Work with ${about}`
+                : 'Ask anything'
         }
         parts={labels}
         tall={writing}

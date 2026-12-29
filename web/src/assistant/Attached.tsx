@@ -5,6 +5,7 @@ import type { ChatLink } from '../chats/links'
 import { detailPicture } from '../editor/media/detailPicture'
 import { partKey } from '../markdown/passages'
 import type { Vault } from '../sync/types'
+import { useSideways } from '../ui/useSideways'
 import { basename } from '../vault/paths'
 import { partName, standFor } from './parts'
 import { partWords } from './partWords'
@@ -46,37 +47,6 @@ function PartPreview({ part, vault }: { part: Passage; vault: Vault }) {
   return <span>{partWords(part) || (name ? basename(name) : 'A file that is gone')}</span>
 }
 
-/** Fades the ends of a row that goes on there. The wheel moves it as well. */
-function useSideways(count: number) {
-  const row = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const element = row.current!
-    const measure = () => {
-      const { scrollLeft, scrollWidth, clientWidth } = element
-      element.classList.toggle('has-before', scrollLeft > 1)
-      element.classList.toggle('has-after', scrollWidth - clientWidth - scrollLeft > 1)
-    }
-    const turn = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
-      const before = element.scrollLeft
-      element.scrollLeft += event.deltaY
-      if (element.scrollLeft !== before) event.preventDefault()
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    for (const child of element.children) observer.observe(child)
-    element.addEventListener('scroll', measure, { passive: true })
-    element.addEventListener('wheel', turn, { passive: false })
-    return () => {
-      observer.disconnect()
-      element.removeEventListener('scroll', measure)
-      element.removeEventListener('wheel', turn)
-    }
-  }, [count])
-  return row
-}
-
 interface Props {
   parts?: Passage[]
   files: Entry[]
@@ -97,7 +67,7 @@ interface Props {
 export function Attached({ parts = [], files, chats: named = [], vault, enlarge, remove }: Props) {
   const chats = [...new Map(named.map((chat) => [chat.address, chat])).values()]
   const count = parts.length + files.length + chats.length
-  const row = useSideways(count)
+  const row = useSideways<HTMLDivElement>(count)
   const before = useRef(count)
   // What was added is at the end.
   useLayoutEffect(() => {
@@ -118,7 +88,7 @@ export function Attached({ parts = [], files, chats: named = [], vault, enlarge,
     </button>
   )
   return (
-    <div className="ai-attached" role="group" aria-label="Attached" ref={row}>
+    <div className="ai-attached sideways" role="group" aria-label="Attached" ref={row}>
       {parts.map((part) => (
         <div
           key={partKey(part)}

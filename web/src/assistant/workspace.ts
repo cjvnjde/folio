@@ -11,6 +11,7 @@ import {
 import { editOpenFile } from '../editor/parts/fullView'
 import { changeIcon } from '../icons/pageIcons'
 import { decode } from '../lib/text'
+import type { Patch } from '../markdown/passages'
 import { copyAsset } from '../sync/copyAsset'
 import { changeSections } from '../sync/folds'
 import { locate, project, type View } from '../sync/model'
@@ -114,6 +115,37 @@ async function discuss(vault: Vault, documentId: string, thread: Thread, anchore
   await vault.thread(next)
 }
 
+/** Whether changes for an older text of a note still fit the one that it has now. */
+export async function fitsNow(props: () => AssistantProps, id: string, base: string, patches: Patch[]) {
+  const { recent, vault } = props()
+  try {
+    recent.prepare(id, (await vault.read(id)).text, patches, base)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Makes changes for an older text of a note in the one that it has now. In the editor while the note
+ * is open, and otherwise so that they can be undone there later.
+ */
+export async function changeNote(props: () => AssistantProps, id: string, base: string, patches: Patch[]) {
+  const now = props()
+  if (now.editor.current && now.vault.doc?.id === id) {
+    if (applyChange(now, id, base, patches)) return
+    throw new Error('The open note changed too much meanwhile. Try again.')
+  }
+  let remember = () => {}
+  const change = (text: string) => {
+    const next = now.recent.prepare(id, text, patches, base)
+    remember = next.remember
+    return next.text
+  }
+  await now.vault.editNote(id, change, true)
+  remember()
+}
+
 // Resolve and stage every target before modifying the first buffer. Identity,
 // place and for most changes the content have to be those that the run saw. The text of
 // a note can be a newer one, as long as the passages to change are still in it.
@@ -160,23 +192,8 @@ export async function prepareWorkspace(
           throw new Error('A target changed. Sync and try again.')
         const base = await seenText(entry, note, signal)
         const patches = validate(base, action.edits)
-        const changed = (text: string) => recent.prepare(entry.id, text, patches, base)
-        validateText(changed(note?.text ?? base).text)
-        steps.push(async () => {
-          const now = props()
-          if (now.editor.current && now.vault.doc?.id === entry.id) {
-            if (applyChange(now, entry.id, base, patches)) return
-            throw new Error('The open note changed too much meanwhile. Try again.')
-          }
-          let remember = () => {}
-          const change = (text: string) => {
-            const next = changed(text)
-            remember = next.remember
-            return next.text
-          }
-          await vault.editNote(entry.id, change, true)
-          remember()
-        })
+        validateText(recent.prepare(entry.id, note?.text ?? base, patches, base).text)
+        steps.push(() => changeNote(props, entry.id, base, patches))
         break
       }
       case 'move': {

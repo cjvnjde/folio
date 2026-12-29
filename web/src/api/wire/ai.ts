@@ -166,16 +166,24 @@ export interface ModelCatalog {
   models: AvailableModel[]
 }
 /**
- * RunRequest is the body of POST /api/ai/runs: one prompt about one note, with the
- * text the user sees, or one in a chat of its own. That has no DocumentID, and
- * nothing else of a note.
+ * RunRequest is the body of POST /api/ai/runs: one prompt, mostly with the note that it
+ * is about and the text of that as the user sees it.
  */
 export interface RunRequest {
   /**
    * ID is chosen by the browser, so a repeated POST starts nothing new.
    */
   requestId: string
+  /**
+   * DocumentID is the note that the chat or the comment belongs to. A chat of its own
+   * has none.
+   */
   documentId?: string
+  /**
+   * PageID is the note that the message is about when that is another one, because the
+   * owner has it open beside the chat. BaseRevision, Hash and Text are those of it.
+   */
+  pageId?: string
   baseRevision?: number /* int64 */
   /**
    * Hash is the SHA-256 of Text in hex.
@@ -193,7 +201,8 @@ export interface RunRequest {
   passages?: Passage[]
   selection?: Selection
   /**
-   * Open is the file that covers the note while the owner writes the message.
+   * Open is the file that the owner looks at while they write the message. It covers the
+   * note, or has the page to itself.
    */
   open?: OpenFile
   /**
@@ -285,7 +294,7 @@ export interface Selection {
  * A Passage is a part of the note or of a file that the owner points at. In the prompt
  * it is @quote:ID, or @image:ID for what is seen rather than read. Each of the two has
  * numbers of its own, which are the same in the whole chat. It goes along also when the
- * prompt does not name it. Offsets count UTF-16 units in the submitted Markdown, so
+ * prompt does not name it. Offsets count UTF-16 units in the Markdown of its note, so
  * repeated words can be edited independently.
  */
 export interface Passage {
@@ -299,7 +308,12 @@ export interface Passage {
   to: number /* int */
   quote: string
   /**
-   * File is the ID of the file that the part is from, such as a PDF, instead of the
+   * Note is the ID of the note that the words are from, when that is another one than the
+   * note of the chat.
+   */
+  note?: string
+  /**
+   * File is the ID of the file that the part is from, such as a PDF, instead of a
    * note. It has no offsets then, and maybe a page. A picture without a frame is meant
    * as a whole.
    */
@@ -375,6 +389,7 @@ export interface RunMessage {
 export interface RunInfo {
   id: string
   documentId?: string
+  pageId?: string
   threadId?: string
   conversationId?: string
   prompt: string
@@ -391,8 +406,8 @@ export interface RunInfo {
 }
 /**
  * ChangesClaim is the body of POST /api/ai/runs/{id}/changes, about what a
- * finished run changed. A browser that shows the note takes the changes and makes
- * them itself. Without By, the server saves them.
+ * finished run changed. A browser that shows the note or the chat takes the changes and
+ * makes them itself. Without By, the server saves them.
  */
 export interface ChangesClaim {
   /**
@@ -847,6 +862,11 @@ export interface EditOutcome {
  * ChatMessage is one side of a turn in a note's chat.
  */
 export interface ChatMessage extends vault.Message {
+  /**
+   * PageID is the note that a message of the owner was about, if that is not the one of
+   * the chat.
+   */
+  pageId?: string
   passages?: Passage[]
   /**
    * Summary is what the assistant remembers of the chat up to this answer, once

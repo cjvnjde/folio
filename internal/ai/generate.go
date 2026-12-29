@@ -57,7 +57,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	final.Remembered = w.kept
 	final.Cost = s.bill(ctx, w.spent)
 	if w.inChat() && w.target == nil {
-		final.Sources = s.prove(ctx, w, w.DocumentID, links.Citations(reply))
+		final.Sources = s.prove(ctx, w, w.noteID(), links.Citations(reply))
 	}
 	if notice != "" {
 		final.Reply += "\n\nContext: " + notice

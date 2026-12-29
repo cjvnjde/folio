@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS ai_turns (
  seq INTEGER PRIMARY KEY,
  request_id TEXT NOT NULL UNIQUE,
  document_id TEXT NOT NULL,
+ page_id TEXT NOT NULL DEFAULT '',
  conversation_id TEXT NOT NULL,
  prompt TEXT NOT NULL,
  reply TEXT NOT NULL,
@@ -84,6 +85,8 @@ func openHistory(db *sql.DB) error {
 		{"sent", `TEXT NOT NULL DEFAULT ''`},
 		// The messages that this one was made of, if several waited.
 		{"joined", `TEXT NOT NULL DEFAULT '[]'`},
+		// The note that the message was about, if that is not the one of the chat.
+		{"page_id", `TEXT NOT NULL DEFAULT ''`},
 	} {
 		if _, err := ensureColumn(db, "ai_turns", column.name, column.definition); err != nil {
 			return err
@@ -282,8 +285,8 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,remembered,parent,cost,sources,sent,joined) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(remembered), w.parent, string(cost), string(sources), string(sent), string(joined)); err != nil {
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,page_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,remembered,parent,cost,sources,sent,joined) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			q.ID, q.DocumentID, q.PageID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(remembered), w.parent, string(cost), string(sources), string(sent), string(joined)); err != nil {
 			return errHistory
 		}
 		if err := pictures.save(tx, q.ID); err != nil {
@@ -451,7 +454,7 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 	note, _ := s.docs.Lookup(id)
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=?1 AND conversation_id<>'' AND ?2 IN ('',conversation_id) GROUP BY conversation_id ORDER BY last DESC LIMIT ?3 OFFSET ?4
-) SELECT t.conversation_id,COALESCE((SELECT title FROM ai_chats WHERE id=t.conversation_id),''),request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,remembered,parent,cost,sources,joined,outcome,edits FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=?1 ORDER BY recent.last DESC,t.seq`, id, only, limit, offset)
+) SELECT t.conversation_id,COALESCE((SELECT title FROM ai_chats WHERE id=t.conversation_id),''),request_id,page_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,remembered,parent,cost,sources,joined,outcome,edits FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=?1 ORDER BY recent.last DESC,t.seq`, id, only, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -459,7 +462,7 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 	var chats []Conversation
 	var sum ChatCost // of the current one
 	for rows.Next() {
-		var cid, title, rid, prompt, reply, did, parent, paid, cited, with string
+		var cid, title, rid, page, prompt, reply, did, parent, paid, cited, with string
 		var start, end int64
 		var refs, summary, made, wrote, saved, edited string
 		var outcome Outcome
@@ -471,7 +474,7 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 		var cost []ModelCost
 		var sources []Source
 		var joined []string
-		if err := rows.Scan(&cid, &title, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &saved, &parent, &paid, &cited, &with, &outcome, &edited); err != nil {
+		if err := rows.Scan(&cid, &title, &rid, &page, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &saved, &parent, &paid, &cited, &with, &outcome, &edited); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(paid), &cost); err != nil {
@@ -521,7 +524,7 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 			after = &parent
 		}
 		chat.Messages = append(chat.Messages,
-			ChatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages, After: after, Joined: joined},
+			ChatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, PageID: page, Passages: passages, After: after, Joined: joined},
 			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary, Activity: activity, Tasks: tasks, Remembered: remembered(lines, memory), Sources: sources, Cost: cost, SoFar: &soFar})
 	}
 	return chats, rows.Err()

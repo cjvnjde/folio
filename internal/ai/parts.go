@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"fmt"
@@ -17,8 +18,9 @@ import (
 )
 
 // The owner can point at a part of a file: words of a PDF, a detail of a picture, shapes
-// of a canvas. What it means often depends on the rest, so all of the file goes along if
-// it is not too long: its text, or the whole page or picture beside the detail.
+// of a canvas, or words of a note that is not the page. What it means often depends on the
+// rest, so all of the file goes along if it is not too long: its text, or the whole page or
+// picture beside the detail.
 
 const (
 	// The most text of all these files. A PDF of about 25 pages has so much.
@@ -65,9 +67,12 @@ func validPassages(passages []Passage) bool {
 		}
 		seen[p.reference()] = true
 		if p.File == "" {
+			if p.Note != "" && (!vault.ValidID(p.Note) || p.Quote == "" || !utf8.ValidString(p.Quote)) {
+				return false
+			}
 			continue
 		}
-		if p.Quote == "" && !p.Image {
+		if p.Note != "" || p.Quote == "" && !p.Image {
 			return false
 		}
 		if !vault.ValidID(p.File) || p.Page < 0 || !p.Frame.valid() || len(p.Place) > maxPlace || !utf8.ValidString(p.Quote+p.Place) {
@@ -77,22 +82,24 @@ func validPassages(passages []Passage) bool {
 	return len(passages) <= maxPassages
 }
 
-// showParts puts what the owner points at in files in the input. Nothing of it can be
-// changed, so it has no offsets.
+// showParts puts what the owner points at in files and other notes in the input. The tools
+// change those by their words, so it has no offsets.
 func (w *work) showParts() error {
 	total, room := 0, aroundParts
 	files := []string{}
 	of := map[string][]Passage{}
+	here := w.inPage()
 	for _, p := range w.Passages {
-		if p.File == "" {
+		if slices.Contains(here, p) {
 			continue
 		}
+		file := cmp.Or(p.File, p.Note, w.DocumentID)
 		if total += len(p.Quote); total > wholeScopeBytes {
 			return errPassages
 		}
 		part := pointedPart{ID: p.reference(), Page: p.Page, Place: p.Place, Frame: p.Frame, Text: p.Quote}
 		// It can be gone when a message waited. The words are there without it.
-		if entry, ok := w.staged.Lookup(p.File); ok && !entry.Deleted && entry.Kind == vault.KindAsset {
+		if entry, ok := w.staged.Lookup(file); ok && !entry.Deleted && entry.Kind != vault.KindFolder {
 			part.Path = entry.Path
 			if !tools.IsCanvas(entry.Path) {
 				part.Hash = w.hash(entry.ID)
@@ -100,10 +107,10 @@ func (w *work) showParts() error {
 			if p.Image && p.Frame == (Frame{}) && p.Quote == "" {
 				part.Image = describeFile(w.in.Document, entry).Image
 			}
-			if of[p.File] == nil {
-				files = append(files, p.File)
+			if of[file] == nil {
+				files = append(files, file)
 			}
-			of[p.File] = append(of[p.File], p)
+			of[file] = append(of[file], p)
 		}
 		w.in.Parts = append(w.in.Parts, part)
 	}
@@ -123,6 +130,13 @@ func (w *work) showParts() error {
 
 // showAround adds a file with parts in it to the input, and tells how much text that was.
 func (w *work) showAround(entry vault.Entry, parts []Passage, room int) (int, error) {
+	if entry.Kind == vault.KindNote {
+		doc, err := w.staged.Read(entry.ID)
+		if err != nil {
+			return 0, err
+		}
+		return w.includeAround(entry.Path, doc.Text, parts, room), nil
+	}
 	if tools.IsCanvas(entry.Path) {
 		return 0, nil // read_canvas shows it.
 	}

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { findPage, findPages, pageAddress, pageIn } from './address'
+import { chatAddress, chatIn, findPage, findPages, pageAddress, pageIn } from './address'
 import type { Entry } from '../api'
 
 // In base 36 this ID ends in 4ps1ltx8nk3grre4fz7ua. TestLinksTo in
@@ -126,4 +126,13 @@ it('keeps the page in the query on the website, which has one file only', async 
   expect(address.pageIn(new URL(address.home, url))).toBeUndefined()
   vi.doUnmock('../lib/demo')
   vi.unstubAllEnvs()
+})
+
+it('gives a chat the page, also one of a note', () => {
+  for (const chat of [{ id: 'c-1' }, { id: 'c-1', documentId: 'n-1' }]) {
+    const address = chatAddress(chat)
+    expect(address).toBe(chat.documentId ? '/chat/c-1?note=n-1' : '/chat/c-1')
+    expect(chatIn(new URL(address, 'http://localhost'))).toEqual({ documentId: undefined, ...chat })
+  }
+  expect(chatIn(new URL('http://localhost/n/plan'))).toBeUndefined()
 })

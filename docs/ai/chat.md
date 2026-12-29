@@ -1,6 +1,6 @@
 ---
 title: Chat
-description: Ask about your notes in Folio, let the assistant change them, chat without a note, and undo anything it did.
+description: Ask about your notes in Folio, let the assistant change them, work on several notes from one chat, and undo anything it did.
 ---
 
 Click the field at the bottom of a note, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd>. Ask something, or say what to change. You can also [dictate](../write/voice-notes.md#dictate-into-the-chat-or-a-comment).
@@ -19,7 +19,22 @@ For something that belongs to no note, choose **Chats** in the sidebar, then the
 
 ![The list of chats in the sidebar, and a chat without a note beside it](../images/chats.webp)
 
-It can do the same as a chat in a note. It only doesn't know which note you mean: say its name, or type `@` to choose one.
+It can do the same as a chat in a note. While it fills the page, it only doesn't know which note you mean: say its name, type `@` to choose one, or open the note beside it.
+
+## Work on several notes from one chat
+
+Click a link to a note in an answer, and the note opens **beside the chat**. The chat moves to the right and stays there while you go from note to note. This works in every chat, with or without a note.
+
+![A chat at the right with links to two notes. One of them is open beside it, and a row above has both](../images/chat-notes.webp)
+
+- **“This note” is the open one.** The field shows its name, for example **Work with Packing list**. So you can click a note that the assistant just changed, and say “Make it shorter”.
+- **Go back to a note** in the row above it. It has all notes and files that you opened from this chat. The cross takes one out of the row.
+- **Point to words in several notes:** select them in one note and choose **Chat**, then open the next note and do the same. One message can have all of them.
+- **Close chat** ends it. The open note stays, with the chat of its own.
+
+You can also open notes in any other way, such as from the sidebar. The chat stays, and the note comes into the row.
+
+A message that you sent earlier still means the note that was open then. On a phone, the chat [comes up over the note](../devices/phone.md#panels).
 
 ## Find a chat again
 
@@ -167,7 +182,16 @@ A long chat makes answers slower and costs more, above all with a model that rea
 
 ## Place the chat
 
-The chat of a note is at the bottom, over the note. **Open chat in right panel** moves it beside the note, and **Open chat over the note** moves it back. Folio remembers the place for each note. To see more or less of the chat over the note, drag its top edge up or down. That height stays for all chats, and a double-click on the edge brings back the usual one. **Expand chat** makes the chat large until you go back to the note, and **Shrink chat** makes it small again. **Minimize chat** makes it a small bubble. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
+The buttons at the top right of a chat move it:
+
+| Button | Where the chat goes |
+| --- | --- |
+| **Open chat in right panel** | Beside the note |
+| **Open chat over the note** | To the bottom of its note. Only the chats of a note have this place |
+| **Give the chat the whole page** | On a page of its own. **Open chat beside the note** brings the note back |
+| **Minimize chat** | Into a small bubble |
+
+Folio remembers for each note whether its chat is over it or beside it. To see more or less of the chat over the note, drag its top edge up or down. That height stays for all chats, and a double-click on the edge brings back the usual one. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
 
 ## Write a message
 
@@ -183,7 +207,8 @@ Tables, equations, pictures and HTML stay Markdown in the field.
 ## Undo
 
 - **In the open note**, press <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>.
-- **In other notes**, or when you closed the note before the answer was there, use the [version history](../organize/version-history.md).
+- **In another note** that the answer changed, open it and do the same. Folio knows this for the last six notes, until you reload it.
+- **Later**, or when you left the chat and the note before the answer was there, use the [version history](../organize/version-history.md).
 - **Deleted files** are in the [trash](../organize/files-and-search.md#trash).
 
 If you changed the same text while the assistant was working, it leaves your version alone and says so.

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, type ComponentProps } from 'react'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Document, Entry, Thread } from '../api'
 import { EditorView } from '@codemirror/view'
 import { FullView } from '../editor/parts/fullView'
 import type { EditorRef } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
+import '../ui/testingDom'
 import { TopBar } from './TopBar'
 import type { Panels } from './usePanels'
 import type { Screen } from './useScreen'
@@ -40,6 +41,8 @@ function bar(doc: Document, props: Partial<ComponentProps<typeof TopBar>> = {}, 
       editTitle={() => {}}
       showHistory={() => {}}
       open={async () => true}
+      openNote={() => {}}
+      leaveNote={() => {}}
       {...props}
     />,
   )
@@ -51,6 +54,28 @@ const place = ['Work', 'Plan', 'Note actions']
 
 it('only says where the page is while the note needs nothing else', () => {
   expect(bar(note()).names).toEqual(place)
+})
+
+describe('with a chat beside the page', () => {
+  const other = { ...note(), id: 'budget', path: 'Work/Budget.md' }
+  const props = () => ({ notes: [note(), other], openNote: vi.fn(), leaveNote: vi.fn() })
+
+  it('has all notes that were opened from it in a row, to go back to them or take them out', async () => {
+    const { openNote, leaveNote, notes } = props()
+    const { names, buttons, host } = bar(note(), { notes, openNote, leaveNote })
+    expect(names).toEqual(['Plan', 'Note actions', 'Close Plan', 'Budget', 'Close Budget'])
+    expect(host.querySelector('[aria-current]')!.textContent).toBe('Plan')
+    await act(async () => buttons[3].click())
+    expect(openNote).toHaveBeenCalledWith('budget')
+    await act(async () => buttons[4].click())
+    expect(leaveNote).toHaveBeenCalledWith('budget')
+  })
+
+  it('says where the page is as usual while only one is open', () => {
+    expect(bar(note(), { ...props(), notes: [note()] }).names).toEqual(place)
+    // The open page comes into the row a moment later.
+    expect(bar(note(), { ...props(), notes: [other, { ...other, id: 'x' }] }).names).toEqual(place)
+  })
 })
 
 it('has the tools for Markdown and the way back while Source is on', () => {

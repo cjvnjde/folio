@@ -248,10 +248,10 @@ it('gives the focus back to a note that is open already, unless something else t
 
 it('gives a chat the page, and goes back and forth between it and a note', async () => {
   const { result, settle, back } = await start()
-  await act(() => result.current.openChat('c-1'))
+  await act(() => result.current.openChat({ id: 'c-1' }))
   await settle()
   expect(location.pathname).toBe('/chat/c-1')
-  expect(result.current).toMatchObject({ chat: 'c-1', doc: null, item: undefined, active: '' })
+  expect(result.current).toMatchObject({ chat: { id: 'c-1' }, doc: null, item: undefined, active: '' })
   expect(onOpened).toHaveBeenCalled()
   // Nothing opens a note on its own meanwhile.
   vault.state.online = false
@@ -261,7 +261,7 @@ it('gives a chat the page, and goes back and forth between it and a note', async
   await back()
   await settle()
   expect(location.pathname).toBe(address.alpha)
-  expect(result.current.chat).toBe('')
+  expect(result.current.chat).toBeUndefined()
   expect(result.current.doc?.path).toBe('Alpha.md')
   const moved = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
   await act(async () => {
@@ -269,41 +269,67 @@ it('gives a chat the page, and goes back and forth between it and a note', async
     await moved
   })
   await settle()
-  expect(result.current).toMatchObject({ chat: 'c-1', doc: null })
+  expect(result.current).toMatchObject({ chat: { id: 'c-1' }, doc: null })
+})
+
+it('gives the chat of a note the page, whose address names both', async () => {
+  const { result, open, settle, back } = await start()
+  await act(() => result.current.openChat({ id: 'c-1', documentId: id(1) }))
+  await settle()
+  expect(location.pathname + location.search).toBe(`/chat/c-1?note=${id(1)}`)
+  expect(result.current).toMatchObject({ chat: { id: 'c-1', documentId: id(1) }, doc: null })
+  // Another chat of the note in its place is no step in the history.
+  const steps = history.length
+  await act(() => result.current.openChat({ id: 'c-2', documentId: id(1) }, { instead: true }))
+  await settle()
+  expect(location.pathname).toBe('/chat/c-2')
+  expect(history.length).toBe(steps)
+  // Who opens a note leaves the chat, but not who only goes back to one.
+  onOpened.mockClear()
+  await open(id(2))
+  expect(onOpened).toHaveBeenCalledWith(true)
+  await back()
+  await settle()
+  expect(result.current.chat).toMatchObject({ id: 'c-2' })
+  onOpened.mockClear()
+  await back()
+  await settle()
+  expect(result.current.doc?.id).toBe(id(1))
+  expect(onOpened).not.toHaveBeenCalledWith(true)
 })
 
 it('stays at the chat when the owner returns to it before a note has opened', async () => {
   const { result, settle, back } = await start()
-  await act(() => result.current.openChat('c-1'))
+  await act(() => result.current.openChat({ id: 'c-1' }))
   await settle()
   vault.open.mockImplementationOnce(() => new Promise(() => {}))
   await back()
   expect(location.pathname).toBe(address.alpha)
-  await act(() => result.current.openChat('c-1'))
+  await act(() => result.current.openChat({ id: 'c-1' }))
   await settle()
   expect(vault.open).toHaveBeenLastCalledWith(null)
   expect(location.pathname).toBe('/chat/c-1')
-  expect(result.current).toMatchObject({ chat: 'c-1', doc: null, active: '' })
+  expect(result.current).toMatchObject({ chat: { id: 'c-1' }, doc: null, active: '' })
 })
 
 it('starts with the chat of the address, and not with the note of the last visit', async () => {
   history.replaceState(null, '', '/chat/c-1')
   keepState('last', id(2))
   const { result, open, settle } = await start()
-  expect(result.current).toMatchObject({ chat: 'c-1', doc: null })
+  expect(result.current).toMatchObject({ chat: { id: 'c-1' }, doc: null })
   expect(location.pathname).toBe('/chat/c-1')
   await open(id(2))
   await settle()
-  expect(result.current).toMatchObject({ chat: '', active: id(2) })
+  expect(result.current).toMatchObject({ chat: undefined, active: id(2) })
 })
 
 it('stays at a note whose text cannot be saved instead of opening a chat', async () => {
   const { result, settle } = await start()
   vault.state.full = true
-  expect(await act(() => result.current.openChat('c-1'))).toBe(false)
+  expect(await act(() => result.current.openChat({ id: 'c-1' }))).toBe(false)
   await settle()
   expect(location.pathname).toBe(address.alpha)
-  expect(result.current).toMatchObject({ chat: '', active: id(1) })
+  expect(result.current).toMatchObject({ chat: undefined, active: id(1) })
 })
 
 it('goes where a notification leads', async () => {
@@ -320,7 +346,7 @@ it('goes where a notification leads', async () => {
   expect(location.pathname).toBe(address.beta)
   await tell({ open: '/chat/own' })
   await settle()
-  expect(result.current.chat).toBe('own')
+  expect(result.current.chat).toMatchObject({ id: 'own' })
   await back()
   expect(result.current.doc?.id).toBe(id(2))
   vi.unstubAllGlobals()

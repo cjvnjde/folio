@@ -22,7 +22,7 @@ import {
 import { openFileNow } from '../editor/parts/fullView'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
-import { anchor, findAgain, partKey, type Quoted, type SourceRange } from '../markdown/passages'
+import { anchor, findParts, partKey, type Quoted, type SourceRange } from '../markdown/passages'
 import { noteRemembered } from '../memory/lines'
 import {
   draftsVersion,
@@ -37,7 +37,7 @@ import {
 } from './drafts'
 import { titleOf } from '../chats/title'
 import { Handover, together } from './handover'
-import { chatOf, pageOf } from './ownChat'
+import { chatOf, openNote, pageOf } from './ownChat'
 import { asked, chatParts, emptyPage, following, talk, type PageState, type Pending } from './pageState'
 import { addPart, inWords, partMentions, renumber, samePart } from './parts'
 import type { AskedOwner } from './Question'
@@ -75,6 +75,8 @@ export class Book {
   // The text each page's drafts refer to.
   private texts = new Map<string, string>()
   private shown = ''
+  /** The page of the chat that the owner sees or gets with the message field. */
+  chat = ''
   // Pages whose open chat stays as it is. Until then, it is the one where something happens.
   private chosen = new Set<string>()
   // Pages whose chats changed on the server while a message was on its way here.
@@ -149,12 +151,19 @@ export class Book {
     this.shown = id
     return this.load(id)
   }
-  /** Gives the workspace until the page that is open now is left. */
-  visiting(id: string) {
-    // Such a chat changes no text that somebody could be in the middle of.
-    if (chatOf(id)) return () => (this.mounted ? this.props : undefined)
+  /**
+   * Gives the workspace for as long as the app itself makes the changes of an answer, where the
+   * owner can undo them: until this note is left, or while the chat is still there beside another
+   * one. After that, the server makes them.
+   */
+  visiting(note?: string, chat?: string) {
+    // Such a message changes no text that somebody could be in the middle of.
+    if (!note) return () => (this.mounted ? this.props : undefined)
     const { visit } = this
-    return () => (visit === this.visit && this.props.vault.doc?.id === id ? this.props : undefined)
+    return () => {
+      const stays = visit === this.visit && this.props.vault.doc?.id === note
+      return this.mounted && (stays || this.chat === chat) ? this.props : undefined
+    }
   }
   /** Loads what belongs to a page. */
   async load(id: string): Promise<void> {
@@ -203,7 +212,9 @@ export class Book {
     const { vault } = this.props
     const start = this.get(id)
     const own = chatOf(id)
-    if (!own && (!id || vault.doc?.id !== id || !vault.doc.revision || vault.restoring)) return
+    // The chat of a note can show beside another one.
+    const note = vault.doc?.id === id ? vault.doc : vault.entries.find((entry) => entry.id === id)
+    if (!own && (!note?.revision || note.deleted || vault.restoring)) return
     if (!vault.online || vault.expired || start.loading) return
     if (start.pending?.controller !== answered?.controller) return void this.outdated.add(id)
     this.outdated.delete(id)
@@ -360,23 +371,25 @@ export class Book {
     // Until the stored drafts are read, this would replace them.
     if (this.get(id).draftsLoaded) this.persistDrafts(id)
   }
-  /** Tells the drafts of a page about its text, whenever that changed. */
+  /** Tells all drafts that point into a note about its text, whenever that changed. */
   follow({ id, text }: Document) {
     const before = this.texts.get(id)
     if (before === text) return
     this.texts.set(id, text)
-    const { drafts } = this.get(id)
-    const moved = before === undefined ? drafts : followText(drafts, before, text)
-    if (moved !== drafts) this.drafts(id, moved)
+    if (before === undefined) return
+    for (const [key, { drafts }] of this.pages) {
+      const moved = followText(drafts, before, text, id, key)
+      if (moved !== drafts) this.drafts(key, moved)
+    }
   }
   prompt(id: string, patch: Partial<PromptDraft>) {
     this.drafts(id, { prompt: { ...this.get(id).drafts.prompt, ...patch } })
   }
-  /** Notes what is typed. A label that comes back or is pasted brings its part of the note along. */
-  type(id: string, text: string, note: string) {
+  /** Notes what is typed. A label that comes back or is pasted brings its part of a note along. */
+  type(id: string, text: string, note?: Document) {
     const { passages = [] } = this.get(id).drafts.prompt
     const known = text.includes('@')
-      ? [...(this.takenOut.get(id) ?? []).map((part) => findAgain(note, part)), ...this.parts(id, note)]
+      ? [...findParts(this.takenOut.get(id) ?? [], id, note), ...this.parts(id, note)]
       : []
     const missing = new Set(
       partMentions(text, [...known, ...passages])
@@ -385,15 +398,18 @@ export class Book {
     )
     this.prompt(id, missing.size ? { text, passages: [...passages, ...missing] } : { text })
   }
-  /** The parts of the open chat where they are now, each with the last place that had its label. */
-  parts(id: string, text: string) {
+  /**
+   * The parts of the open chat, each with the last place that had its label. Those of the note
+   * that is open are where their words are now.
+   */
+  parts(id: string, note?: Document) {
     const parts = new Map(chatParts(this.get(id)).map((part) => [partKey(part), part]))
-    return [...parts.values()].map((part) => findAgain(text, part))
+    return findParts([...parts.values()], id, note)
   }
-  /** Adds a part to the unsent message of a note with this text, and gives it with its number. */
-  addPart(id: string, part: Quoted, text: string) {
+  /** Adds a part to the unsent message, and gives it with its number. */
+  addPart(id: string, part: Quoted, note?: Document) {
     const { prompt } = this.get(id).drafts
-    const { passage, passages } = addPart(part, prompt.passages, this.parts(id, text))
+    const { passage, passages } = addPart(part, prompt.passages, this.parts(id, note))
     this.prompt(id, { passages })
     return passage
   }
@@ -542,10 +558,10 @@ export class Book {
       () => {},
     )
   }
-  /** The chats where the owner has something to read or to answer, without the one that a note shows. */
+  /** The chats where the owner has something to read or to answer, without the one with the message field. */
   news(open = '') {
     return [...this.pages].flatMap(([key, { unread, pending, conversationId }]) => {
-      const shown = key === open && !chatOf(key) ? conversationId : undefined
+      const shown = key === open ? conversationId : undefined
       const asks = pending?.question && pending.conversationId
       const chats = new Set(asks ? [...unread, asks] : unread)
       return [...chats].filter((chat) => chat !== shown)
@@ -590,6 +606,12 @@ export class Book {
     this.set(id, { missed: { ...this.get(id).missed, [key]: request } })
   }
 
+  /** What the owner has beside a chat, which its next message is about. */
+  private around(id: string): Pick<Waiting, 'page' | 'open'> {
+    const note = openNote(this.props)?.id
+    const { file } = this.props
+    return { page: note === id ? undefined : note, open: openFileNow() ?? (file ? { id: file } : undefined) }
+  }
   /** Sends what is in the prompt field, or lets it wait for the answer before it. */
   async send(id: string) {
     const question = asked(this.get(id))
@@ -598,7 +620,7 @@ export class Book {
     const { prompt, queue, place = queue.length } = drafts
     const { failed, ...written } = prompt
     const { model, reasoningEffort } = prompt
-    const message = { ...written, id: crypto.randomUUID(), conversationId, open: openFileNow() }
+    const message = { ...written, id: crypto.randomUUID(), conversationId, ...this.around(id) }
     this.chosen.add(id)
     this.set(id, { conversationId })
     this.drafts(id, {
@@ -636,13 +658,14 @@ export class Book {
       if (!(await submit(this, id, { ...message, joined }))) return this.set(id, { paused: true })
     }
   }
-  /** Sends a message once more, maybe with another text. Both versions stay in the chat. */
+  /** Sends a message once more, maybe with another text, about the same note. Both versions stay in the chat. */
   async again(id: string, was: ChatMessage, text: string, after: string) {
     const { conversationId, drafts } = this.get(id)
     const { model, reasoningEffort } = drafts.prompt
     const { passages } = was
-    const open = openFileNow()
-    const message = { id: crypto.randomUUID(), conversationId: conversationId!, text, passages, open }
+    const { open } = this.around(id)
+    const page = this.props.vault.entries.find((entry) => entry.id === was.pageId && !entry.deleted)?.id
+    const message = { id: crypto.randomUUID(), conversationId: conversationId!, text, passages, page, open }
     if (await submit(this, id, { ...message, model, reasoningEffort, after, was }))
       await this.go(id, conversationId)
     else this.set(id, { paused: true })
@@ -690,7 +713,7 @@ export class Book {
     const { id: sent, conversationId, ...draft } = message
     const at = queue.indexOf(message)
     if (at < 0) return
-    const other = { ...prompt, id: crypto.randomUUID(), conversationId }
+    const other = { ...prompt, id: crypto.randomUUID(), conversationId, ...this.around(id) }
     const all = !isBlank(prompt) ? queue.toSpliced(place ?? at, 0, other) : queue
     const rest = all.filter((waits) => waits !== message)
     this.drafts(id, { prompt: draft, queue: rest, place: all.indexOf(message) })

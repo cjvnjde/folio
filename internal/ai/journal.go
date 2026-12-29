@@ -387,9 +387,6 @@ func (s *Service) giveUp(id, request string, reason error) {
 // tellLeft tells the owner what went wrong with a run that the last server left.
 func (s *Service) tellLeft(q RunRequest, problem string) {
 	job := &work{RunRequest: q}
-	if e, ok := s.docs.Lookup(q.DocumentID); ok {
-		job.in.Document = e.Path
-	}
 	s.workers.Go(func() { s.tell(context.Background(), &run{}, 1, s.answerNotice(job, RunEvent{Error: problem})) })
 }
 
@@ -469,7 +466,7 @@ func (s *Service) unfinished(ctx context.Context) ([]RunInfo, error) {
 			q.Prompt += between + added
 		}
 		list = append(list, RunInfo{
-			ID: q.ID, DocumentID: q.DocumentID, ThreadID: q.ThreadID, ConversationID: conversation,
+			ID: q.ID, DocumentID: q.DocumentID, PageID: q.PageID, ThreadID: q.ThreadID, ConversationID: conversation,
 			Prompt: q.Prompt, Passages: q.Passages, Open: q.Open, After: q.After, NewPicture: q.NewPicture != nil, Joined: q.Joined, At: time.UnixMilli(started).UTC(), Error: failure,
 		})
 	}

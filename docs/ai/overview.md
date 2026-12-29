@@ -11,6 +11,7 @@ With AI turned on, Folio has an assistant that can read, write and organize your
 | --- | --- |
 | [The chat of a note](chat.md) | Questions and changes, in this note and all others |
 | [A chat without a note](chat.md#chat-without-a-note) | Research, and what belongs to no note |
+| [A chat beside your notes](chat.md#work-on-several-notes-from-one-chat) | Several notes one after the other, from one chat |
 | [A file over the note](files.md) | PDFs, tables, canvases and code: ask about what you see, and change it |
 | [A comment](comments.md) | One passage, table, diagram or picture |
 | [A scheduled task](scheduled-tasks.md) | Work that comes back every day, week or month |

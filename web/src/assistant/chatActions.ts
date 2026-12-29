@@ -1,6 +1,7 @@
 import { renameChat, type Conversation } from '../api'
 import { titleOf } from '../chats/title'
 import { telling } from '../lib/errors'
+import { chatOf } from './ownChat'
 import type { Surface } from './types'
 
 /** What the owner can do with a chat, wherever its name shows. */
@@ -12,7 +13,7 @@ export function chatActions({ book, doc, options }: Omit<Surface, 'page'>) {
     },
     /** Asks first. */
     remove: ({ id, title, messages: [first] }: Conversation) => {
-      const documentId = doc.path ? doc.id : undefined
+      const documentId = chatOf(doc.id) ? undefined : doc.id
       options.removeChat({ id, title: title || titleOf(first?.text), at: first?.at ?? '', documentId })
     },
   }

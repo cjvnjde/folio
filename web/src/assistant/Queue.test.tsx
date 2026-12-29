@@ -84,6 +84,20 @@ it('keeps a message back that is about another file than the answer', async () =
   expect(button(0, 'Send now').disabled).toBe(false)
 })
 
+it('keeps a message back that is about another note than the answer', async () => {
+  const { book, doc, button } = await queue(['Two'], {})
+  const about = (now?: string, then?: string) =>
+    act(async () => {
+      const { drafts, pending } = book.get(doc.id)
+      const waits = drafts.queue.map((one) => ({ ...one, page: then }))
+      book.set(doc.id, { drafts: { ...drafts, queue: waits }, pending: { ...pending!, page: now } })
+    })
+  await about('budget', undefined)
+  expect(button(0, 'Send now').title).toBe('It waits for the answer because it is about another note')
+  await about('budget', 'budget')
+  expect(button(0, 'Send now').disabled).toBe(false)
+})
+
 it('says why a message has to wait for the answer', async () => {
   const { button } = await queue(['Two', 'Shorten @quote:1', 'Ask @Tracker'], {})
   const why = [0, 1, 2].map((row) => button(row, 'Send now'))

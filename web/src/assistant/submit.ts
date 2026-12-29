@@ -15,7 +15,7 @@ import {
 } from '../api'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
-import { findAgain, isThere, scope } from '../markdown/passages'
+import { findParts, isThere, noteOfPart, scope } from '../markdown/passages'
 import type { LayoutEdit } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { abortable } from './abortable'
@@ -32,7 +32,7 @@ import { chatEnd, type Pending } from './pageState'
 import { claim, follow, run, RunError, savedByServer } from './run'
 import type { AssistantProps } from './types'
 import { shownChat } from './versions'
-import { prepareWorkspace } from './workspace'
+import { changeNote, fitsNow, prepareWorkspace } from './workspace'
 
 /** A message in the page's chat. */
 export interface Prompt extends Waiting {
@@ -52,13 +52,16 @@ export interface Comment {
   commentOnly?: boolean
 }
 
-/** A message with the note as it was when it was sent. What the answer does is checked against that. */
+/** A message with its note as that was when it was sent. What the answer does is checked against that. */
 interface Request {
   /** Names the run and, as on the server, the two messages of the turn. */
   id: string
+  /** Where the message belongs: the note of the chat or the comment, or the key of the chat. */
+  key: string
+  /** The note that it is about, which can be another one that is open beside the chat. */
   doc: Document
-  /** The chat has no note, and nothing is said about one. */
-  own?: boolean
+  /** The ID of that. Not set if the message is about no note. */
+  about?: string
   text: string
   /** The model for it, and how long it thinks. Comments have the workspace's defaults. */
   model?: PromptDraft
@@ -130,19 +133,24 @@ async function ask(
   request: Request,
   progress: (update: Progress) => void,
 ): Promise<RunEvent | undefined> {
-  const { doc, own, thread, question, open, image, signal, autoIds = [], linkIds = [], servers } = request
+  const { key, doc, about, thread, question, open, image, signal } = request
+  const { autoIds = [], linkIds = [], servers } = request
   const { vault } = book.props
   signal.throwIfAborted()
   if (thread || open || autoIds.length || linkIds.length || !doc.revision) {
     await abortable(vault.flush(), signal)
     await abortable(vault.sync(), signal)
   }
-  const baseRevision = own ? 0 : doc.revision || (await abortable(vault.read(doc.id), signal)).revision
-  if (!own && !baseRevision) throw new Error('Sync this note before sending to AI.')
+  const baseRevision = about
+    ? doc.revision || (await abortable(vault.read(about), signal)).revision
+    : undefined
+  if (about && !baseRevision) throw new Error('Sync this note before sending to AI.')
   return run(
     {
       requestId: request.id,
-      ...(own ? {} : { documentId: doc.id, baseRevision }),
+      documentId: chatOf(key) ? undefined : key,
+      pageId: about === key ? undefined : about,
+      baseRevision,
       text: request.text,
       ...modelSettings(book.props, request.model ?? { text: '' }),
       prompt: question,
@@ -163,17 +171,17 @@ async function ask(
     {
       started(sent = request.joined) {
         progress({ started: true, joined: sent })
-        book.unqueue(doc.id, ...(sent ?? []))
+        book.unqueue(key, ...(sent ?? []))
       },
       update: progress,
       look: (call) => lookAtCanvas(() => book.props.vault, book.props.dark, call),
-      compacted: (value) => book.compacted(doc.id, request.conversationId, value),
-      unmade: (reason) => book.setError(doc.id, request.conversationId!, reason),
+      compacted: (value) => book.compacted(key, request.conversationId, value),
+      unmade: (reason) => book.setError(key, request.conversationId!, reason),
     },
   )
 }
 
-// What a chat without a note has in place of one.
+// What a message without a note has in place of one.
 const noNote = (id: string): Document => ({
   id,
   path: '',
@@ -202,15 +210,16 @@ function afterDrawing(text: string, size: ProposedEdit, drawn: ProposedEdit): Pr
   return { ...size, ...followEdits(size, [drawn]), expected: quote, replacement: quote }
 }
 
-// Changes the open note, then the other files. Those stay as they are when the
-// note cannot be changed. A size that doesn't fit keeps nothing else from being done.
+// Changes the note of the message, which can be behind another one by now, then the other files.
+// Those stay as they are when the note cannot be changed. A size that doesn't fit keeps nothing
+// else from being done.
 async function applyAnswer(
   book: Book,
   request: Request,
   { edits = [], actions = [] }: RunEvent,
 ): Promise<Applied> {
-  const { doc, text, passages, thread, image, signal } = request
-  const quoted = passages?.filter(({ file }) => !file)
+  const { doc, key, text, passages, thread, image, signal } = request
+  const quoted = passages?.filter((part) => noteOfPart(part, key) === doc.id)
   const limits = quoted?.length ? quoted : undefined
   let sizes = edits.filter(({ layout }) => layout)
   edits = edits.filter(({ layout }) => !layout)
@@ -236,7 +245,15 @@ async function applyAnswer(
     const patches = validate(text, edits, limits)
     if (edits.length && !patches.length) throw new Error('Empty edit.')
     const blocks = validateSizes(text, patches, sizes, limits)
-    if (patches.length) {
+    if (props.vault.doc?.id !== doc.id && edits.length + blocks.length) {
+      const now = () => book.props
+      if (patches.length) {
+        if (!(await fitsNow(now, doc.id, text, patches))) return { outcome: 'skipped', missed: true }
+        await changeNote(now, doc.id, text, patches)
+        applied = true
+      }
+      if (blocks.length) unsized = new Error('A block only gets another size while its note is open.')
+    } else if (patches.length) {
       const change = (blocks?: LayoutEdit[]) =>
         (!image || shows(props, doc, image)) && applyChange(props, doc.id, text, patches, thread, blocks)
       try {
@@ -292,8 +309,9 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   const prompt = 'thread' in what ? undefined : what
   const thread = comment?.thread
   const own = !!chatOf(id)
+  const about = prompt?.page ?? (own ? undefined : id)
   // The next message can also go out while another note is open.
-  const open = own ? noNote(id) : editor.current && vault.doc?.id === id ? vault.doc : undefined
+  const open = !about ? noNote(id) : editor.current && vault.doc?.id === about ? vault.doc : undefined
   if (page.pending || (thread && !open)) return false
   const question = prompt?.text ?? page.drafts.inputs[thread!.id]?.text
   const ai = !comment?.commentOnly && !unavailable(book.props)
@@ -301,7 +319,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
 
   const controller = new AbortController()
   const { signal } = controller
-  const text = own ? '' : open && editor.current!.getText()
+  const text = !about ? '' : open && editor.current!.getText()
   const chat = page.conversations.find(({ id }) => id === prompt?.conversationId)
   const last = chat?.messages.at(-1)?.id
   // The assistant gets the chat as it shows.
@@ -315,15 +333,18 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       ...message(requestId, 'user', question),
       passages: prompt?.passages?.length ? prompt.passages : undefined,
       after: after === last ? undefined : after,
+      pageId: prompt?.page,
     },
     controller,
     after: after ?? '',
     joined: prompt?.joined,
+    page: prompt?.page,
     open: prompt?.open?.id,
   }
   const progress = reporter(book, id, pending)
   const discussion = prompt?.conversationId ?? thread!.id
-  const current = book.visiting(id)
+  // The answer to a comment changes its note only while that is open.
+  const current = book.visiting(about, prompt && id)
   book.set(id, {
     // A copy, or the book would not see what changes in it later.
     pending: { ...pending },
@@ -339,17 +360,19 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   let behind = false
   let failed = false
   try {
-    const doc = open ?? (await abortable(vault.read(id), signal))
+    const doc = open ?? (await abortable(vault.read(about!), signal))
+    const sent = { id: doc.id, text: text ?? doc.text }
     const request: Request = {
       id: requestId,
+      key: id,
       doc,
-      own,
-      text: text ?? doc.text,
+      about,
+      text: sent.text,
       model: prompt,
       question,
       // The drafts follow the open note, but not a message that was on its way, or is sent again,
       // or whose note is closed.
-      passages: pending.user.passages?.map((part) => findAgain(text ?? doc.text, part)),
+      passages: pending.user.passages && findParts(pending.user.passages, id, sent),
       open: prompt?.open,
       thread,
       image: comment?.image,
@@ -358,9 +381,12 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       after: pending.user.after,
       signal,
       current,
-      ...(ai && sharedBy(question, contextFiles(vault.entries, id, session.ai.servers))),
+      ...(ai && sharedBy(question, contextFiles(vault.entries, about ?? '', session.ai.servers))),
     }
-    const quoted = thread ? [thread] : (request.passages ?? [])
+    // The words of another note are read wherever they are by now.
+    const quoted = thread
+      ? [thread]
+      : (request.passages ?? []).filter((part) => noteOfPart(part, id) === doc.id)
     if (!quoted.every((range) => isThere(request.text, range)) || (thread && thread.status !== 'open'))
       throw new Error('A quote from the note has changed. Select it again before sending.')
     if (request.passages) pending.user = { ...pending.user, passages: request.passages }
@@ -382,7 +408,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     const changes = !!(result.edits?.length || result.actions?.length)
     if (changes) progress({ progress: 'Applying changes…' })
     // The server keeps the changes, and the answer to a comment, until somebody saves
-    // them: this page while it shows the note, or else the server itself.
+    // them: this page while it shows the note or the chat, or else the server itself.
     const kept = changes || !!thread
     const saved = kept
       ? await claim(requestId, current() ? { by: crypto.randomUUID() } : {}, signal, progress)
@@ -435,6 +461,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
         id: requestId,
         threadId: thread?.id,
         conversationId: prompt?.conversationId,
+        pageId: prompt?.page,
         prompt: text,
         passages,
         at,
@@ -474,14 +501,15 @@ async function end(book: Book, id: string, pending: Pending, onServer: boolean, 
 
 /** What a page shows of a run that it did not start. */
 export function pendingRun(info: RunInfo): Pending {
-  const { id, threadId, conversationId, prompt, passages, open, at, after } = info
+  const { id, threadId, conversationId, pageId, prompt, passages, open, at, after } = info
   return {
     ai: true,
     threadId,
     conversationId: threadId ? undefined : conversationId,
-    user: { ...message(id, 'user', prompt), at, passages },
+    user: { ...message(id, 'user', prompt), at, passages, pageId },
     controller: new AbortController(),
     after: after && `${after}-ai`,
+    page: pageId,
     open: open?.id,
   }
 }
@@ -533,6 +561,7 @@ export async function adopt(
         conversationId: chat,
         text: pending.user.text,
         passages: user.passages,
+        page: info.pageId,
         model,
         reasoningEffort,
       })

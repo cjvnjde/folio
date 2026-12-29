@@ -191,17 +191,18 @@ func (s *Service) refresh(q *RunRequest) error {
 	if sent, err := time.Parse(time.RFC3339, q.Now); err == nil {
 		q.Now = time.Now().In(sent.Location()).Format(time.RFC3339)
 	}
-	if q.DocumentID == "" {
+	if q.noteID() == "" {
 		q.Hash = hashOf("")
 		return nil
 	}
-	doc, err := s.docs.Read(q.DocumentID)
+	doc, err := s.docs.Read(q.noteID())
 	if err != nil {
 		return err
 	}
 	q.Text, q.BaseRevision, q.Hash = doc.Text, doc.Revision, hashOf(doc.Text)
+	here := q.inPage()
 	for i, p := range q.Passages {
-		if p.File != "" {
+		if !slices.Contains(here, p) {
 			continue
 		}
 		if quote, err := merge.Slice(q.Text, p.From, p.To); err == nil && quote == p.Quote {

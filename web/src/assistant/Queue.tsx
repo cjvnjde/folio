@@ -17,6 +17,7 @@ function held(message: Waiting, { pending }: PageState, { session }: AssistantPr
   // The assistant only gets to change what the message pointed to when it was sent.
   if (pending.user.passages?.some(({ file }) => !file) || message.passages?.length)
     return 'It waits for the answer because of what it points at'
+  if (message.page !== pending.page) return 'It waits for the answer because it is about another note'
   if (message.open && message.open.id !== pending.open)
     return 'It waits for the answer because another file is open'
   const servers = (text: string) => sharedBy(text, contextFiles([], '', session.ai.servers)).servers

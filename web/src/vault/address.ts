@@ -1,5 +1,5 @@
 import slugify from '@sindresorhus/slugify'
-import type { Entry } from '../api'
+import type { ChatInfo, Entry } from '../api'
 import { demo } from '../lib/demo'
 import { noteName } from './paths'
 
@@ -28,11 +28,17 @@ export function pageIn({ pathname, search }: Pick<URL, 'pathname' | 'search'>) {
   return /^\/n\/([\w-]+)/.exec(pathname)?.[1]
 }
 
-/** The address of a chat that has no note. */
-export const chatAddress = (id: string) => `/chat/${encodeURIComponent(id)}`
+type Chat = Pick<ChatInfo, 'id' | 'documentId'>
+
+/** The address of a chat that has the page to itself. That of a note names it too. */
+export const chatAddress = ({ id, documentId }: Chat) =>
+  `/chat/${encodeURIComponent(id)}` + (documentId ? `?note=${encodeURIComponent(documentId)}` : '')
 
 /** The chat that an address names, if it is one of a chat. */
-export const chatIn = ({ pathname }: Pick<URL, 'pathname'>) => /^\/chat\/([\w-]+)$/.exec(pathname)?.[1]
+export function chatIn({ pathname, search }: Pick<URL, 'pathname' | 'search'>): Chat | undefined {
+  const id = /^\/chat\/([\w-]+)$/.exec(pathname)?.[1]
+  return id ? { id, documentId: new URLSearchParams(search).get('note') || undefined } : undefined
+}
 
 function code({ id, kind }: Entry) {
   if (kind === 'folder') return ''

@@ -26,6 +26,7 @@ export interface Panels {
 export function usePanels({
   doc,
   chatBeside,
+  chatStays = false,
   prefs,
   update,
   screen: { small, narrow },
@@ -34,6 +35,8 @@ export function usePanels({
   doc: Document | null
   // Whether the chat of this note has its place at the right. A small screen has it in the sheet.
   chatBeside: boolean
+  // Whether a chat stays there, whatever is open.
+  chatStays?: boolean
   prefs: Preferences
   update: (change: Partial<Preferences>) => void
   screen: Screen
@@ -48,7 +51,8 @@ export function usePanels({
   const [sheet, setSheet] = useState(false)
   // The chat that is open beside one note doesn't open beside the next one by itself.
   const elsewhere = prefs.side === 'Chat' && !chatBeside && !small
-  const side = doc && !drawer && !elsewhere ? prefs.side : null
+  const hasSide = !!doc || (chatStays && !small && prefs.side === 'Chat')
+  const side = hasSide && !drawer && !elsewhere ? prefs.side : null
   const outline = doc?.kind === 'note' && (sheet || (!small && prefs.outline)) && !drawer
   const showSide = (kind: RightPanel | null) => {
     const show = () => {

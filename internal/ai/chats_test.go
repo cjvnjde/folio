@@ -62,7 +62,7 @@ func TestAChatOfItsOwn(t *testing.T) {
 	if _, final := runEvents(t, mux, inOwnChat("q1", "films", "Slow films?")); final.Error != "" {
 		t.Fatal(final.Error)
 	}
-	if last.Document != "" || last.Page != "" || last.Editable != nil || last.offers("resize_block") || !last.offers("remember") || !last.offers("create_note") {
+	if last.Document != "" || last.Page != "" || last.Editable != nil || !last.offers("remember") || !last.offers("create_note") {
 		t.Errorf("a chat of its own has no page: %+v", last.input)
 	}
 	eventually(t, "the chat got no name", func() bool { return ownChatOf(t, mux, "films").Title == "Name of Slow films?" })
@@ -95,7 +95,6 @@ func TestAChatOfItsOwnHasNothingOfAPage(t *testing.T) {
 		"revision":  func(q *RunRequest) { q.BaseRevision = 1 },
 		"selection": func(q *RunRequest) { q.Selection = &Selection{To: 1, Quote: "o"} },
 		"passages":  func(q *RunRequest) { q.Passages = []Passage{{ID: 1, To: 1, Quote: "o"}} },
-		"open file": func(q *RunRequest) { q.Open = &OpenFile{ID: "main"} },
 		"thread":    func(q *RunRequest) { q.ThreadID, q.ConversationID = "thread", "" },
 	} {
 		q := inOwnChat("bad-"+name, "chat", "Hello")

@@ -55,15 +55,16 @@ it('is called by its name, or else how it starts', () => {
 })
 
 it('sends a message that says nothing about a note', async () => {
-  const { book, vault } = workspace()
+  const { book, vault, options } = workspace()
+  Object.assign(options, { own: { id: 'c' } })
   await book.load(key)
   vi.mocked(run).mockResolvedValue({ done: true, reply: 'Hello.' })
   book.prompt(key, { text: 'Hi' })
   await book.send(key)
   const sent = vi.mocked(run).mock.lastCall![0]
   expect(sent).toMatchObject({ prompt: 'Hi', text: '', conversationId: 'c' })
-  expect(sent).not.toHaveProperty('documentId')
-  expect(sent).not.toHaveProperty('baseRevision')
+  const { documentId, pageId, baseRevision } = sent
+  expect([documentId, pageId, baseRevision]).toEqual([undefined, undefined, undefined])
   // What was written last is there for the assistant to read.
   expect(vault.flush).toHaveBeenCalled()
   expect(vault.sync).toHaveBeenCalled()

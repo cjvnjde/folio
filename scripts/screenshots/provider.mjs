@@ -172,6 +172,13 @@ const answers = [
     ),
   ],
   [
+    /still to do for the weekend/i,
+    {
+      title: 'Weekend',
+      then: 'Two notes are about it:\n\n- [Alpine escape](Trips/Alpine%20escape.md) has the plan. You still have to pick up **the canoe and two paddles**.\n- [Getting there](Trips/Getting%20there.md) has the way from the bus stop to the cabin. Cell service ends at the bridge, so download **the trail maps** before you leave.',
+    },
+  ],
+  [
     /single sentence/i,
     'Leave the cabin fifteen minutes before first light, and you reach the water just as **the first ridge turns gold**.',
   ],

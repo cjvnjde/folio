@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Entry } from '../api'
+import type { ChatPlace } from '../chats/useOwnChat'
 import type { EditorRef } from '../editor/types'
 import { errorMessage } from '../lib/errors'
 import { keepState, readState } from '../sync/appState'
@@ -70,13 +71,14 @@ export function usePageNavigation({
   jumpTo: (target: Jump, to?: number) => void
   // Gives the focus back to the note that is already open.
   refocus: () => void
-  // A page or a chat took over the screen.
-  onOpened: () => void
+  // A page or a chat took over the screen. A page can do it by leaving a chat, unless the owner
+  // only went back or on in the history.
+  onOpened: (leftChat?: boolean) => void
   // The owner has to say where a link leads.
   onChoose: (target: LinkTarget) => void
 }) {
-  // The chat on the page. It has no note, so nothing is active then.
-  const [chat, setChat] = useState(() => chatIn(location) ?? '')
+  // The chat on the page. No note is open then, so nothing is active.
+  const [chat, setChat] = useState(() => chatIn(location))
   // Without a page in the address, the app opens the last one of any device.
   const [active, setActive] = useState(() => (chat ? '' : route() || lastPage()))
   const [failed, setFailed] = useState('')
@@ -108,7 +110,7 @@ export function usePageNavigation({
     if (id !== (item?.id ?? active)) {
       onOpened()
       setActive(id)
-      setChat('')
+      setChat(undefined)
     }
     setFailed(message)
     if (!doc) return
@@ -158,12 +160,12 @@ export function usePageNavigation({
           (typeof anchor === 'string' && anchor ? '#' + encodeURIComponent(anchor) : '')
         : home
       if (!addressed && here() + location.hash !== url) history.pushState({ anchor }, '', url)
-      onOpened()
+      onOpened(!!chat && !addressed)
       setFresh((created) => (created === id ? created : ''))
       setFailed('')
       keepState('last', id)
       setActive(id)
-      setChat('')
+      setChat(undefined)
       if (sameNote) {
         if (anchor !== undefined) jumpTo(anchor, to)
         else if (focus !== false) refocus()
@@ -180,10 +182,11 @@ export function usePageNavigation({
     return !!entry && !!editor.current?.openFile(entry.id, { page: at, words })
   }
 
-  // Gives a chat without a note the whole page. Tells whether it is there now.
-  async function openChat(id: string, addressed = false) {
+  // Gives a chat the whole page. Tells whether it is there now. `instead` of another one, it is no
+  // step in the history.
+  async function openChat(next: ChatPlace, { addressed = false, instead = false } = {}) {
     const intent = ++turn.current
-    if (id !== chat) leaveField()
+    if (next.id !== chat?.id) leaveField()
     opening.current = true
     try {
       // Also when the chat is there already: a note can be on its way.
@@ -198,8 +201,9 @@ export function usePageNavigation({
     } finally {
       if (intent === turn.current) opening.current = false
     }
-    if (!addressed && here() !== chatAddress(id)) history.pushState(null, '', chatAddress(id))
-    setChat(id)
+    const address = chatAddress(next)
+    if (!addressed && here() !== address) history[instead ? 'replaceState' : 'pushState'](null, '', address)
+    setChat(next)
     setActive('')
     setFailed('')
     onOpened()
@@ -253,7 +257,7 @@ export function usePageNavigation({
 
   const goBack = useEffectEvent((state?: { anchor?: Jump } | null) => {
     const next = chatIn(location)
-    if (next) return void openChat(next, true)
+    if (next) return void openChat(next, { addressed: true })
     showAddress()
     void open(route() || '', { anchor: fragment() || state?.anchor, addressed: true })
   })
@@ -320,6 +324,7 @@ export function usePageNavigation({
       if (!named) setFresh(entry.id)
       void open(entry.id, { focus: named, created: true })
     },
+    following,
     // Follows a link of a note, or of the open one.
     follow: following((id, anchor) => void open(id, { anchor })),
     // The same from the open note itself, which stays below a file.

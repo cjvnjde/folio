@@ -1,11 +1,22 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Drawer } from '@base-ui/react/drawer'
 import { deleteChat, type ChatInfo } from '../api'
 import Assistant from '../assistant/Assistant'
 import { lookAtCanvas } from '../assistant/canvas'
+import { keepLinkInPlace } from '../assistant/openLinks'
 import type { AssistantHandle } from '../assistant/types'
-import { useOwnChat } from '../chats/useOwnChat'
+import { forgetNotes, joinNotes, useChatNotes } from '../chats/useChatNotes'
+import { useOwnChat, type ChatPlace } from '../chats/useOwnChat'
+import { fullKind } from '../editor/full/openFile'
 import { showPageInAddress } from '../editor/media/pdf'
 import { RecentEditors } from '../editor/recent'
 import type { EditorHandle } from '../editor/types'
@@ -21,6 +32,7 @@ import { useHidden } from '../sync/hidden'
 import { useAppState } from '../sync/useAppState'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
+import { findPage } from '../vault/address'
 import { standalone } from '../vault/projects'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
@@ -43,7 +55,7 @@ import { SidePanel } from './SidePanel'
 import { swipeOpen } from './swipeOpen'
 import { TopBar } from './TopBar'
 import { useBrowserTab } from './useBrowserTab'
-import { usePageNavigation } from './usePageNavigation'
+import { usePageNavigation, type OpenOptions } from './usePageNavigation'
 import { usePanels } from './usePanels'
 import { usePreferences } from './usePreferences'
 import type { Jump } from './useReadingPosition'
@@ -96,8 +108,10 @@ export default function App({
     // The notifications of the assistant lead to a chat.
     const [, chat] = /^chat-([\da-f]{8}-[\da-f-]{27})$/.exec(name) ?? []
     if (thread) assistant.current?.showThread(thread)
-    else if (chat && vault.doc) assistant.current?.showConversation(vault.doc.id, chat)
-    else if (item?.kind === 'asset') showPageInAddress()
+    else if (chat && vault.doc) {
+      chats.keepBeside(undefined)
+      assistant.current?.showConversation(vault.doc.id, chat)
+    } else if (item?.kind === 'asset') showPageInAddress()
     else editor.current?.jump(target, to)
   }
   // On a touch screen the focus would bring up a keyboard nobody asked for.
@@ -117,42 +131,56 @@ export default function App({
     openCreated,
     follow,
     followOver,
+    following,
     onScroll,
   } = usePageNavigation({
     vault,
     editor,
     jumpTo,
     refocus,
-    onOpened() {
+    onOpened(leftChat) {
       panels.makeRoom()
       setDialog(null)
+      if (leftChat) chats.keepBeside(undefined)
     },
     onChoose: (target) => setDialog({ type: 'link', target }),
   })
   const hiding = useHidden(vault.entries)
   const { recent: recentNotes, latest } = useRecent(vault.entries, active, hiding.hides)
-  // The chat of a note is over it, until the owner moves this one to the right.
-  const [movedBeside, moveBeside] = useAppState(`beside:${doc?.id ?? ''}`, (kept) => kept === true)
-  const chatBeside = small || movedBeside
-  const panels = usePanels({ doc, chatBeside, prefs, update, screen, refocus })
-  const { side, outline } = panels
-  const shown = useShownPanels(panels, { small, hasNote: !!doc })
-  const sheetDrag = useSheetDrag()
-  const { selection, rect, onSelection } = useSelection(doc?.id)
-
   const withChats = session.ai.configured && prefs.ai.enabled
-  const [noteChat, setNoteChat] = useState('')
-  const [workHost, setWorkHost] = useState<HTMLElement | null>(null)
-  const askToRemove = (chat: ChatInfo) => setDialog({ type: 'delete-chat', chat })
   const chats = useOwnChat({
     enabled: withChats,
     newKey: `folio.${session.vaultId}.new-chat`,
     page: chat,
-    openPage: openChat,
+    openPage: (next, instead) => openChat(next, { instead }),
     focus: () => touch || assistant.current?.compose(null),
   })
-  const { own } = chats
+  const { own, beside, closing, keepBeside } = chats
+  const chatNotes = useChatNotes(
+    (own ?? beside)?.id ?? '',
+    vault.entries,
+    !!beside && !closing,
+    item && !item.deleted ? item.id : undefined,
+  )
+  // The chat of a note is over it, until the owner moves this one to the right.
+  const [movedBeside, moveBeside] = useAppState(`beside:${doc?.id ?? ''}`, (kept) => kept === true)
+  const chatBeside = small || !!beside || movedBeside
+  const panels = usePanels({ doc, chatBeside, chatStays: !!beside, prefs, update, screen, refocus })
+  const { side, outline } = panels
+  const shown = useShownPanels(panels, { small, hasNote: !!doc || !!beside })
+  // It leaves together with its panel, which would show the chat of the note otherwise.
+  const isGone = closing && !shown.chatHost
+  const letGo = useEffectEvent(() => keepBeside(undefined))
+  useEffect(() => {
+    if (isGone) letGo()
+  }, [isGone])
+  const sheetDrag = useSheetDrag()
+  const { selection, rect, onSelection } = useSelection(doc?.id)
+  const [noteChat, setNoteChat] = useState('')
+  const [workHost, setWorkHost] = useState<HTMLElement | null>(null)
+  const askToRemove = (chat: ChatInfo) => setDialog({ type: 'delete-chat', chat })
   function moveChat(beside: boolean) {
+    keepBeside(undefined)
     moveBeside(beside)
     // The chat takes the focus along, so closing the panel doesn't give it to the note.
     if (beside) panels.showSide('Chat')
@@ -161,13 +189,45 @@ export default function App({
   async function removeChat(chat: ChatInfo) {
     await deleteChat(chat.id)
     assistant.current?.forget(chat)
+    forgetNotes(chat.id)
+    if (beside?.id !== chat.id) return
+    beside.close()
+    if (side === 'Chat') panels.showSide(null)
   }
   // One of a note opens with it.
-  function showChat({ id, documentId }: Pick<ChatInfo, 'id' | 'documentId'>) {
-    if (!documentId) return void chats.open(id)
+  function showChat({ id, documentId }: ChatPlace) {
+    if (!documentId) return void chats.open({ id })
     const opened = open(documentId, { focus: false })
+    void opened.then((is) => is && keepBeside(undefined))
     assistant.current?.showConversation(documentId, id, opened)
   }
+  // The one that the owner sees, wherever that is.
+  const shownChat: ChatPlace | undefined =
+    own ?? beside ?? (doc && noteChat ? { id: noteChat, documentId: doc.id } : undefined)
+  /** Opens a page beside a chat, which stays there from now on. */
+  async function openBeside(id: string, place: OpenOptions = {}, chat = shownChat) {
+    const stays = chat && (own || !beside) && id !== item?.id
+    const before = item?.id
+    // A small screen has no place beside a file.
+    const alone = small && vault.entries.find((entry) => entry.id === id)?.kind === 'asset'
+    if (!stays || alone) return void open(id, beside ? { ...place, focus: false } : place)
+    if (!(await open(id, { ...place, focus: false }))) return
+    if (before) joinNotes(chat.id, before)
+    keepBeside({ id: chat.id, documentId: chat.documentId })
+    if (small) return
+    panels.showSide('Chat')
+    assistant.current?.write(id)
+  }
+  // Those of a note stay over it, and so do files that show over a note.
+  function followFromChat(page: string, anchor?: string, words?: string) {
+    if (!openOver(page, anchor, words)) void openBeside(findPage(page, vault.entries)?.id ?? page, { anchor })
+  }
+  async function leaveNote(id: string) {
+    const at = chatNotes.notes.findIndex((entry) => entry.id === id)
+    const next = chatNotes.notes[at + 1] ?? chatNotes.notes[at - 1]
+    if (id !== item?.id || !next || (await open(next.id, { focus: false }))) chatNotes.leave(id)
+  }
+  const goBeside = own && (chatNotes.last?.id ?? own.documentId)
 
   const picture = useMemo(() => item && iconPicture(vault.entries, item), [vault.entries, item])
   const named = item && standalone(item)
@@ -217,7 +277,8 @@ export default function App({
   const withAI = !!doc && prefs.ai.enabled
   useShortcuts({
     escape() {
-      if (panels.closeTop()) return
+      const closes = side === 'Chat' && !small
+      if (panels.closeTop()) return closes && beside?.close()
       assistant.current?.collapse()
       editor.current?.focus()
     },
@@ -234,7 +295,7 @@ export default function App({
       if (small && panels.tree) refocus()
     },
     chat:
-      (withAI || !!own) &&
+      (withAI || !!own || !!beside) &&
       (() =>
         editor.current?.quoteFile() || assistant.current?.compose(editor.current?.getSelection() ?? null)),
     comment: prefs.ai.enabled && selection && (() => assistant.current?.comment(selection)),
@@ -370,8 +431,11 @@ export default function App({
         if (!link) return
         event.preventDefault()
         if (link.chat) return showChat(link.chat)
-        const { page, anchor, words } = link
-        if (!link.inChat || !openOver(page, anchor, words)) void open(page, { anchor })
+        const { page, anchor, words, from } = link
+        if (from === 'chat') {
+          if (!small) keepLinkInPlace(link.element)
+          followFromChat(page, anchor, words)
+        } else if (from === 'note' || !openOver(page, anchor, words)) void open(page, { anchor })
       }}
     >
       <Drawer.Root
@@ -395,7 +459,7 @@ export default function App({
             chats={
               withChats
                 ? {
-                    active: chat || noteChat,
+                    active: chat?.id || noteChat,
                     news: chats.news,
                     create: () => void chats.create(),
                     open: showChat,
@@ -452,6 +516,9 @@ export default function App({
             showHistory={() => setDialog({ type: 'history' })}
             open={open}
             chat={chat && withChats ? chats.setBar : undefined}
+            notes={beside ? chatNotes.notes : undefined}
+            openNote={(id) => void open(id, { focus: false })}
+            leaveNote={(id) => void leaveNote(id)}
           >
             <VoicePill voice={voice} open={open} />
             <div className="work-bar" ref={setWorkHost} />
@@ -482,7 +549,14 @@ export default function App({
                 selection={selection}
                 rect={rect}
                 chatHost={shown.chatHost}
-                own={own}
+                own={
+                  own && {
+                    ...own,
+                    goBeside: goBeside && !small ? () => void openBeside(goBeside) : undefined,
+                  }
+                }
+                beside={beside}
+                file={item && !doc && fullKind(item) ? item.id : undefined}
                 minimized={prefs.chatMinimized}
                 setMinimized={(chatMinimized) => update({ chatMinimized })}
                 chatBeside={chatBeside}
@@ -491,7 +565,9 @@ export default function App({
                 chatCovered={(!!side && side !== 'Chat') || (small && (panels.tree || outline))}
                 showChat={() => panels.showSide('Chat')}
                 hideChat={closeSide}
-                moveChat={small ? undefined : moveChat}
+                // Only a note has its own chat over it.
+                moveChat={small || !doc || (beside && beside.documentId !== doc.id) ? undefined : moveChat}
+                maximizeChat={small ? undefined : (chat) => void chats.open(chat)}
                 commentsHost={shown.commentsHost}
                 showComments={() => panels.showSide('Comments')}
                 hideComments={closeSide}
@@ -502,6 +578,8 @@ export default function App({
                 workHost={workHost}
                 goToChat={showChat}
                 onLink={followOver}
+                onChatLink={following(followFromChat)}
+                openBeside={(id, place) => void openBeside(id, place)}
                 onTag={showTag}
                 onCreated={openCreated}
                 onError={notify}
@@ -528,7 +606,7 @@ export default function App({
           {panelContent(shown.sheet.kind)}
         </Sheet>
       )}
-      {shown.chat.shown && doc && (
+      {shown.chat.shown && (doc || beside) && (
         <SidePanel
           kind="Chat"
           panel={shown.chat}

@@ -17,18 +17,21 @@ function click(link: string, init: MouseEventInit = {}) {
   const target = host.querySelector('b') ?? host.querySelector('a')!
   target.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, ...init }))
   unmount()
-  return found
+  if (!found || !('element' in found)) return found
+  const { element, ...rest } = found
+  expect(element?.matches('a')).toBe(true)
+  return rest
 }
 
 it('finds the page and the heading of a link', () => {
   expect(click('<a href="/n/plan-abc123"><b>Plan</b></a>')).toEqual({
     page: 'plan-abc123',
-    inChat: false,
+    from: 'note',
   })
   expect(click('<a href="/n/plan-abc123#next-steps">Plan</a>')).toEqual({
     page: 'plan-abc123',
     anchor: 'next-steps',
-    inChat: false,
+    from: 'note',
   })
   // The browser encodes what it shows in the address.
   expect(click('<a href="/n/plan-abc123#план">Plan</a>')).toMatchObject({ anchor: 'план' })
@@ -40,13 +43,22 @@ it('knows what a source label in the chat cites', () => {
     page: 'paper-abc123',
     anchor: 'page=3',
     words: 'They forgot half of it',
-    inChat: true,
+    from: 'chat',
   })
+})
+
+it('knows the links of a comment from those of the chat', () => {
+  const link = '<a href="/n/plan-abc123">Plan</a>'
+  expect(click(`<div class="ai-card">${link}</div>`)).toMatchObject({ from: 'comment' })
+  expect(click(`<div class="ai-composer">${link}</div>`)).toMatchObject({ from: 'chat' })
 })
 
 it('knows a link to a chat', () => {
   expect(click('<a href="/chat/a1-b2">Chat</a>')).toEqual({ chat: { id: 'a1-b2' } })
   expect(click('<a href="/n/note-1#chat-a1-b2">Chat</a>')).toEqual({
+    chat: { id: 'a1-b2', documentId: 'note-1' },
+  })
+  expect(click('<a href="/chat/a1-b2?note=note-1">Chat</a>')).toEqual({
     chat: { id: 'a1-b2', documentId: 'note-1' },
   })
   expect(click('<a href="/chat/a1-b2">Chat</a>', { metaKey: true })).toBeUndefined()

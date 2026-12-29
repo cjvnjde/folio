@@ -19,20 +19,22 @@ import (
 // had is what the model has from the messages before.
 type had struct {
 	rules
-	page    *string // the text as the model knows it, or nil
-	on      string  // the path of that page
+	pages   map[string]*string // the texts of pages as the model knows them, by their links
+	on      input              // the last message with a page
 	memory  []known
 	servers []offered
 	files   map[string]string // the hashes of the notes and files that it knows, by path
 }
 
-// knowsPage sets the page that the model has.
+// knowsPage sets what the model has of the page of the last message. The owner can come back
+// to a page that an earlier one was about.
 func (h *had) knowsPage(text *string) {
-	if h.page = text; h.on == "" {
-		return
+	if h.pages == nil {
+		h.pages = map[string]*string{}
 	}
-	if delete(h.files, h.on); text != nil {
-		h.knows(h.on, shortHash(hashOf(*text)))
+	h.pages[h.on.Page] = text
+	if delete(h.files, h.on.Document); text != nil {
+		h.knows(h.on.Document, shortHash(hashOf(*text)))
 	}
 }
 
@@ -114,7 +116,7 @@ func (h *had) read(messages []message) {
 			}
 		}
 		if in.Document != "" {
-			h.on = in.Document
+			h.on = in
 		}
 		page := in.Whole
 		if page == nil && !in.Selection {
@@ -124,8 +126,8 @@ func (h *had) read(messages []message) {
 		case page == nil:
 		case page.Text != nil:
 			h.knowsPage(page.Text)
-		case len(page.Changes) > 0 && h.page != nil:
-			if text, ok := merge.Patch(*h.page, page.Changes); ok {
+		case len(page.Changes) > 0 && h.pages[in.Page] != nil:
+			if text, ok := merge.Patch(*h.pages[in.Page], page.Changes); ok {
 				h.knowsPage(&text)
 			} else {
 				h.knowsPage(nil)
@@ -174,7 +176,7 @@ func (w *work) sendOnce() {
 	w.sendRules(before.rules)
 	w.sendMemory(before.memory)
 	w.sendServers(before.servers)
-	w.sendPage(before.page)
+	w.sendPage(before.pages[w.in.Page])
 	w.sendChanged(before.files)
 }
 
@@ -276,7 +278,7 @@ func (w *work) leftPage() *string {
 			}
 		}
 	}
-	doc, err := w.staged.Read(w.DocumentID)
+	doc, err := w.staged.Read(w.noteID())
 	if err != nil || doc.Text == w.Text {
 		return nil
 	}

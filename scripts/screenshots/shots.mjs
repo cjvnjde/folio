@@ -496,6 +496,30 @@ export const shots = {
       await park(page)
     },
   },
+  'chat-notes': {
+    size: [1200, 620],
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      await ownChat(page)
+      await page.type('What is still to do for the weekend?')
+      await page.key('Enter')
+      await answered(page, 'before you leave')
+      await page.wait(`document.querySelectorAll('.ai-answer a[href*="/n/"]').length > 1`)
+      await sleep(1000)
+      await page.click('.ai-answer a', 'Alpine escape')
+      await page.wait(`document.querySelector('.file-title')?.textContent.endsWith('Alpine escape')`)
+      await sleep(900)
+      await page.click('.ai-answer a', 'Getting there')
+      await page.wait(`document.querySelectorAll('.chat-note').length === 2`)
+      await sleep(900)
+      await page.click('[role=tab]', 'Files')
+      await sleep(400)
+      await page.blur()
+      // Away from the messages, which would show their buttons.
+      await page.move(500, 560)
+      await sleep(350)
+    },
+  },
   'pdf-chat': {
     more: reading,
     size: [1200, 785],

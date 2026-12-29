@@ -84,7 +84,8 @@ func (w *work) tools() []tools.Tool {
 			// A comment on a picture changes that one with edit_image.
 			return w.paint == nil || w.about != nil
 		case resizeBlock.Name:
-			return !w.onPage()
+			// In a chat it stays without a page, for the cache.
+			return !w.inChat() && !w.onPage()
 		case editImage.Name:
 			return w.about == nil || w.paint == nil
 		case drawOnImage.Name:
@@ -251,7 +252,7 @@ func (w *work) callFor(ctx context.Context) (*tools.Call, *[]spending) {
 	c := &tools.Call{
 		Context: ctx, Files: w.staged, Web: w.web, PDFs: w.pdfs,
 		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Read: readBytes, Picture: maxMedia, File: w.uploadLimit, Brief: true},
-		Now:    w.now, Since: w.since, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
+		Now:    w.now, Since: w.since, Attachments: w.attachments, Author: "ai", Note: w.noteID(),
 		Loaded: append([]string{""}, w.topics...),
 	}
 	c.Search = func(ctx context.Context, in tools.WebSearch) ([]tools.WebResult, error) {

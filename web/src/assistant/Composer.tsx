@@ -12,10 +12,12 @@ import { MessageCircle } from 'lucide-react'
 import type { ChatMessage, Passage } from '../api'
 import { chatAt } from '../chats/links'
 import { lightOnPage, markParts, partMarks, watchParts } from '../editor/parts/partMarks'
-import { findAgain, partKey, type Quoted } from '../markdown/passages'
+import { errorMessage } from '../lib/errors'
+import { findAgain, findParts, matches, noteOfPart, partKey, type Quoted } from '../markdown/passages'
 import { forInputMethod } from '../ui/inputMethod'
 import { useTouch } from '../ui/typing'
 import { useExit } from '../ui/useExit'
+import { noteName } from '../vault/paths'
 import { ChatHeader } from './ChatHeader'
 import { NotEdited } from './Edits'
 import { zoom } from '../editor/media/lightbox'
@@ -25,7 +27,8 @@ import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { unavailable } from './models'
-import { isNew } from './ownChat'
+import { markOpenLinks } from './openLinks'
+import { chatOf, isNew, openNote } from './ownChat'
 import {
   answerId,
   chatEnd,
@@ -38,10 +41,10 @@ import {
 } from './pageState'
 import { joinParts, light, partAt, showPart } from './parts'
 import { Prompt } from './Prompt'
-import { OwnChatHeader } from './OwnChatHeader'
 import { staysOpen } from './staysOpen'
 import { waits } from './steps'
 import type { Surface } from './types'
+import { useApartChat } from './useApartChat'
 import { useChatHeight } from './useChatHeight'
 import { useFollowLog } from './useFollowLog'
 import { useReferencePreview } from './useReferencePreview'
@@ -61,26 +64,30 @@ interface Props extends Surface {
   onFold?: () => void
   /** Moves the chat beside the note, or over it. */
   move?: (beside: boolean) => void
+  /** Leaves only the button for the chat. */
+  minimize: () => void
   close: () => void
 }
 
 /**
- * The page's chat with its prompt, floating over the note or docked beside it. A chat
- * without a note is docked too, and can have the whole page.
+ * A chat with its prompt, floating over the note or docked: beside a note, which can be another one
+ * than its own, or on the whole page.
  */
 export function Composer(props: Props) {
   const { book, page, doc, options, expanded, expand, still, onFold, move, close, input } = props
   const { id } = doc
+  const note = openNote(options)
   const root = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(false)
   const [menu, setMenu] = useState(false)
   const [writing, resize] = useState(false)
   const height = useChatHeight(log, options)
-  const reference = useReferencePreview(root, options.vault, doc.text)
+  const reference = useReferencePreview(root, options.vault, id, note)
   const docked = !!options.chatHost
   const touch = useTouch()
-  const { own } = options
+  const apart = options.own ?? options.beside
+  useApartChat(book, id, page, options, apart)
   const focused = focus || menu
   const pending = chatPending(page)
   // A question to the owner shows without a click, or nobody would know that the assistant waits.
@@ -125,6 +132,7 @@ export function Composer(props: Props) {
   const items: ChatMessage[] = [...(version?.messages ?? []), ...(pending ? [pending.user] : [])]
   const begun = items.length > 0 || !!failed
   const over = open && !docked
+  const general = !!chatOf(id)
 
   // The page shows what the unsent message points at. Once someone has seen the chat, it also shows
   // that of the last message, and a part that was pressed.
@@ -133,17 +141,45 @@ export function Composer(props: Props) {
   const [pressed, press] = useState<Passage>()
   const last = seen ? items.findLast(({ author }) => author === 'user')?.passages : undefined
   const sent = useMemo(() => joinParts(last, pressed && [pressed]), [last, pressed])
+  const opened = note?.id ?? ''
+  const text = note?.text ?? ''
   useLayoutEffect(() => {
     const keys = new Set(unsent?.map(partKey))
-    markParts(id, [
-      ...(sent ?? [])
-        .filter((part) => !keys.has(partKey(part)))
-        .map((part) => ({ ...findAgain(doc.text, part), sent: true })),
-      ...(unsent ?? []),
+    const before = (sent ?? []).filter((part) => !keys.has(partKey(part)))
+    // Those of other notes are not on this page.
+    const isHere = (part: Passage) => (noteOfPart(part, id) ?? opened) === opened
+    markParts(opened, [
+      ...findParts(before.filter(isHere), id, { id: opened, text }).map((part) => ({ ...part, sent: true })),
+      ...(unsent ?? []).filter(isHere),
     ])
-  }, [id, doc.text, sent, unsent])
-  useLayoutEffect(() => () => markParts(id, []), [id])
+  }, [id, opened, text, sent, unsent])
+  useLayoutEffect(() => () => markParts(opened, []), [opened])
   useEffect(() => watchParts(() => root.current && light(root.current, partMarks().inChat)), [])
+  // After each change of the messages, also of the one that grows.
+  useLayoutEffect(() => {
+    if (log.current) markOpenLinks(log.current, note?.id ?? options.file, options.vault.entries)
+  })
+
+  /** Shows a part that is not on this page in its own, with the chat beside it. */
+  async function showElsewhere(part: Passage) {
+    const { file, page, quote } = part
+    const { entries, read } = options.vault
+    try {
+      if (file) {
+        if (!entries.some((entry) => entry.id === file && !entry.deleted))
+          throw new Error('This file is gone.')
+        return options.openBeside(file, { anchor: page && `page=${page}` })
+      }
+      const other = noteOfPart(part, id)!
+      const { text } = await read(other)
+      const { from, to } = findAgain(text, part)
+      const isThere = matches(text, { from, to, quote })
+      options.openBeside(other, isThere ? { anchor: from, to } : undefined)
+      if (!isThere) options.onError('This text has changed since you selected it.')
+    } catch (error) {
+      options.onError(errorMessage(error))
+    }
+  }
 
   const internal = (target: EventTarget | null) =>
     target instanceof Element && (root.current?.contains(target) || staysOpen(target))
@@ -172,7 +208,6 @@ export function Composer(props: Props) {
     setFocus(false)
     setMenu(false)
     if (!hasDraft) resize(false)
-    height.leave()
     onFold?.()
   }
   // The focus can also go to another window, which leaves the chat as it is, or into
@@ -262,11 +297,14 @@ export function Composer(props: Props) {
         const part = !(event.target as Element).closest('.ai-attached-remove') && partAt(event.target)
         if (!part) return
         press(part)
-        showPart(options.editor.current, part, options.onError, () => {
+        const large = () => {
           const image = root.current!.querySelector<HTMLImageElement>(`[data-part='${partKey(part)}'] img`)
           if (image) zoom(image)
           return !!image
-        })
+        }
+        if ((noteOfPart(part, id) ?? opened) === opened && note)
+          showPart(options.editor.current, part, options.onError, large)
+        else if (!part.file || !large()) void showElsewhere(part)
       }}
       onPointerOver={({ pointerType, target }) => {
         const part = partAt(target)
@@ -292,24 +330,29 @@ export function Composer(props: Props) {
       }}
     >
       {reference.card}
-      {own ? (
-        <OwnChatHeader {...{ book, page, doc, options, own, input }} onMenu={setMenu} />
-      ) : (
-        <ChatHeader
-          {...{ book, page, doc, options, input, docked, expand, move, close }}
-          read={news && !open ? () => focusWithoutKeyboard(input.current) : undefined}
-          work={
-            working && {
-              pending: working,
-              listed: isListed,
-              list: (open) => list(open ? answerId(working) : ''),
-              openChat: () => input.current?.focus({ preventScroll: true }),
-            }
+      <ChatHeader
+        {...{ book, page, doc, options, input, docked, expand, move, close }}
+        minimize={props.minimize}
+        read={news && !open ? () => focusWithoutKeyboard(input.current) : undefined}
+        work={
+          working && {
+            pending: working,
+            listed: isListed,
+            list: (open) => list(open ? answerId(working) : ''),
+            openChat: () => input.current?.focus({ preventScroll: true }),
           }
-          size={over ? height : undefined}
-          onMenu={setMenu}
-        />
-      )}
+        }
+        maximize={
+          open && options.maximizeChat
+            ? () =>
+                options.maximizeChat!({
+                  id: page.conversationId ?? crypto.randomUUID(),
+                  documentId: general ? undefined : id,
+                })
+            : undefined
+        }
+        onMenu={setMenu}
+      />
       {!open && work.shown && (
         <div
           className="ai-work"
@@ -322,18 +365,20 @@ export function Composer(props: Props) {
       )}
       {open && (
         <div className="ai-log" ref={log}>
-          {docked && !chat && !pending && !failed && !error && (own?.fresh || !isUnknown(page)) && (
+          {docked && !chat && !pending && !failed && !error && (apart?.fresh || !isUnknown(page)) && (
             <div className="ai-chat-empty">
-              {own && !isNew(page, own) ? (
+              {general && !isNew(page, apart) ? (
                 <p role="status">{page.historyError || 'Chats need a connection'}</p>
               ) : (
                 <>
                   <MessageCircle size={24} />
-                  <strong>{own ? 'New chat' : 'Chat about this note'}</strong>
+                  <strong>
+                    {general ? 'New chat' : `Chat about ${opened === id ? 'this note' : noteName(doc.path)}`}
+                  </strong>
                   <p>
                     {!options.session.ai.configured
                       ? 'Connect an AI provider to send messages.'
-                      : own
+                      : general
                         ? 'The assistant can research, and read and write your notes.'
                         : 'Ask a question or select a passage in the note.'}
                   </p>
@@ -365,11 +410,7 @@ export function Composer(props: Props) {
             />
           )}
           {!pending && (
-            <Failure
-              {...{ failed, error }}
-              waits={occupied(page)}
-              goOn={(run) => void book.goOn(doc.id, run)}
-            />
+            <Failure {...{ failed, error }} waits={occupied(page)} goOn={(run) => void book.goOn(id, run)} />
           )}
         </div>
       )}

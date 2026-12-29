@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { act, createRef, useSyncExternalStore } from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { act, createRef, useSyncExternalStore, type ComponentProps } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renameChat } from '../api'
 import { type } from '../ui/testing'
 import { render } from '../ui/testingDom'
 import { ChatHeader } from './ChatHeader'
+import { keyOf } from './ownChat'
 import { workspace } from './testing'
+import type { AssistantProps } from './types'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
@@ -34,6 +36,7 @@ async function open() {
         input={createRef()}
         docked
         onMenu={vi.fn()}
+        minimize={vi.fn()}
         close={vi.fn()}
       />
     )
@@ -134,4 +137,77 @@ it('shows the icons of a chat that is held with a finger, and opens it with a ta
   } finally {
     vi.useRealTimers()
   }
+})
+
+describe('the places of a chat', () => {
+  const go = { expand: vi.fn(), maximize: vi.fn(), move: vi.fn(), minimize: vi.fn(), close: vi.fn() }
+  const apart = { id: 'c', fresh: false, create: vi.fn(), change: vi.fn(), onTitle: vi.fn() }
+  const all = [
+    'Give the chat the whole page',
+    'Open chat over the note',
+    'Open chat in right panel',
+    'Open chat',
+    'Open chat beside the note',
+    'Minimize chat',
+    'Close chat',
+  ]
+  /** The buttons for the places, of the chat of the open note or of another one. */
+  async function places(
+    props: Partial<ComponentProps<typeof ChatHeader>>,
+    chat: Partial<AssistantProps> = {},
+  ) {
+    const { doc, options, book } = workspace()
+    const key = chat.own || chat.beside ? keyOf('c') : doc.id
+    const { host } = await render(
+      <ChatHeader
+        {...{ book, page: book.get(key), docked: false, onMenu: vi.fn(), ...go, ...props }}
+        doc={{ ...doc, id: key }}
+        options={{ ...options, ...chat }}
+        input={createRef()}
+      />,
+    )
+    const buttons = [host, ...(chat.own?.bar ? [chat.own.bar] : [])].flatMap((place) => [
+      ...place.querySelectorAll<HTMLElement>('button[aria-label]'),
+    ])
+    return buttons.filter(({ ariaLabel }) => all.includes(ariaLabel!))
+  }
+  const names = (buttons: HTMLElement[]) => buttons.map(({ ariaLabel }) => ariaLabel)
+
+  it('are the whole page, over the note and at the right', async () => {
+    expect(names(await places({ maximize: undefined }))).toEqual([
+      'Open chat in right panel',
+      'Minimize chat',
+    ])
+    const docked = await places({ docked: true })
+    expect(names(docked)).toEqual([
+      'Give the chat the whole page',
+      'Open chat over the note',
+      'Minimize chat',
+      'Close chat',
+    ])
+    for (const button of docked) await act(async () => button.click())
+    expect(go.maximize).toHaveBeenCalledOnce()
+    expect(go.move).toHaveBeenCalledWith(false)
+    expect(go.close).toHaveBeenCalledOnce()
+  })
+
+  it('are not over a note for a chat that is not its own', async () => {
+    const beside = { ...apart, close: vi.fn() }
+    expect(names(await places({ docked: true, move: undefined }, { beside }))).toEqual([
+      'Give the chat the whole page',
+      'Minimize chat',
+      'Close chat',
+    ])
+  })
+
+  it('leave the whole page only for a note to go back to', async () => {
+    const bar = document.body.appendChild(document.createElement('div'))
+    const own = { ...apart, host: null, bar }
+    expect(names(await places({ docked: true }, { own }))).toEqual([])
+    const goBeside = vi.fn()
+    const buttons = await places({ docked: true }, { own: { ...own, goBeside } })
+    expect(names(buttons)).toEqual(['Open chat beside the note'])
+    await act(async () => buttons[0].click())
+    expect(goBeside).toHaveBeenCalledOnce()
+  })
 })

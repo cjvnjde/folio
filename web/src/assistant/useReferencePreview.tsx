@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
-import type { ChatInfo, Passage } from '../api'
+import type { ChatInfo, Document, Passage } from '../api'
 import { chatAt } from '../chats/links'
 import { lightOnPage, partMarks } from '../editor/parts/partMarks'
 import { isPartInView } from '../editor/parts/partPlaces'
@@ -38,9 +38,14 @@ interface Preview {
 /**
  * Shows what a file, a part or another chat in the chat refers to while the mouse rests on it or it is
  * focused. Other elements than those of a part carry the text to show in `data-preview`.
- * `text` is that of the note.
+ * `chat` is where the chat belongs, and `open` the note that is open.
  */
-export function useReferencePreview(root: RefObject<HTMLElement | null>, vault: Vault, text: string) {
+export function useReferencePreview(
+  root: RefObject<HTMLElement | null>,
+  vault: Vault,
+  chat: string,
+  open?: Document,
+) {
   const { entries, read } = vault
   const [preview, setPreview] = useState<Preview | null>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -155,7 +160,7 @@ export function useReferencePreview(root: RefObject<HTMLElement | null>, vault: 
         }}
       >
         {preview.part ? (
-          <PartCard part={preview.part} vault={vault} note={text} />
+          <PartCard part={preview.part} {...{ vault, chat, open }} />
         ) : preview.chat ? (
           <ChatCard {...preview.chat} />
         ) : (

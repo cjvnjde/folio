@@ -203,7 +203,7 @@ func (s *Service) help(ctx context.Context, w *work, role ModelRole, t task, cal
 		model = ModelChoice{w.Model, w.ReasoningEffort}
 	}
 	h := &work{
-		RunRequest: RunRequest{ID: "helper-" + rand.Text(), Prompt: t.Text, Model: model.Model, ReasoningEffort: model.Effort, DocumentID: w.DocumentID},
+		RunRequest: RunRequest{ID: "helper-" + rand.Text(), Prompt: t.Text, Model: model.Model, ReasoningEffort: model.Effort, DocumentID: w.noteID()},
 		web:        w.web, pdfs: w.pdfs, now: w.now, since: w.since, callsLeft: calls, patient: w.patient,
 		in:      input{Instruction: t.Text, Now: w.in.Now},
 		changes: changes{staged: w.staged, canvases: map[string]*canvas{}},

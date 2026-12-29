@@ -89,8 +89,10 @@ func (s *Service) noticeOf(job *work) Notice {
 	case job.ConversationID != "":
 		n.Path += "#chat-" + job.ConversationID
 	}
-	n.Title = strings.TrimSuffix(path.Base(job.in.Document), ".md")
-	if folder := path.Dir(job.in.Document); folder != "." && templates.IsProject(job.in.Document) {
+	// The message can be about another note than the one that it belongs to.
+	note, _ := s.docs.Lookup(job.DocumentID)
+	n.Title = strings.TrimSuffix(path.Base(note.Path), ".md")
+	if folder := path.Dir(note.Path); folder != "." && templates.IsProject(note.Path) {
 		n.Title = path.Base(folder) // Many are called Project.
 	}
 	return n

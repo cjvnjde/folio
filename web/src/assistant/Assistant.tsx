@@ -23,7 +23,7 @@ import { ChatBubble } from './ChatBubble'
 import { Composer } from './Composer'
 import { Elsewhere } from './Elsewhere'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
-import { keyOf } from './ownChat'
+import { keyOf, openNote, pageOf, useSubject } from './ownChat'
 import { chatPending, isUnread } from './pageState'
 import { samePart } from './parts'
 import { PassageToolbar } from './PassageToolbar'
@@ -36,19 +36,23 @@ import { Doing, Step } from './Work'
 import './assistant.css'
 
 /**
- * The chat, the comments and the passage actions of the open note. The rest of
- * the app asks for them through its handle.
+ * The chat, and the comments and the passage actions of the open note. The chat is mostly one of
+ * this note too, but another one can stay beside it. The rest of the app asks for all of them
+ * through its handle.
  */
 const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant(props, ref) {
   // Nobody sees what is selected in the note while a file covers it.
   const over = !!useOpenFile()
   const options = over && props.selection ? { ...props, selection: null, rect: null } : props
-  const { vault, selection, rect, commentsHost, chatHost, chatBeside, editor, own } = options
-  // A chat without a note takes the place of the note.
-  const doc = vault.doc?.kind === 'note' && !vault.doc.deleted && !own ? vault.doc : null
+  const { vault, selection, rect, commentsHost, chatHost, chatBeside, editor, own, beside } = options
+  const doc = openNote(options)
   const id = doc?.id ?? ''
   const [book] = useState(() => new Book(options))
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))
+  const apart = own ?? beside
+  const key = apart ? pageOf({ documentId: apart.documentId, conversationId: apart.id }) : id
+  const chat = useSyncExternalStore(book.subscribe, () => book.get(key))
+  const chatOwner = useSubject(key, options)
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLElement>(null)
   const insertPart = useRef<((part: Quoted) => void) | null>(null)
@@ -77,6 +81,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
 
   useLayoutEffect(() => {
     book.props = options
+    book.chat = key
   })
   useLayoutEffect(() => book.connect(), [book])
   const restore = useEffectEvent(() => {
@@ -85,7 +90,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (pendingPart.current) insertPart.current?.(pendingPart.current)
     pendingPart.current = null
     // An answer is there to be read first.
-    if (isUnread(page)) focusWithoutKeyboard(input.current)
+    if (isUnread(chat)) focusWithoutKeyboard(input.current)
     else input.current?.focus({ preventScroll: true })
   })
   const hidden = options.minimized || !!own
@@ -95,7 +100,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   // The assistant asks the owner something, and waits. A panel doesn't come over what the
   // owner writes or has open there.
   const covered = chatBeside && !chatHost && (typing || options.chatCovered)
-  const question = covered ? undefined : chatPending(page)?.question?.id
+  const question = covered ? undefined : chatPending(chat)?.question?.id
   const answerQuestion = useEffectEvent(() => {
     if (options.minimized) options.setMinimized(false)
     if (chatBeside) options.showChat()
@@ -144,15 +149,15 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const { watch } = vault
   const seen = useEffectEvent(() => {
     void book.refresh(id)
-    if (own) void book.refresh(keyOf(own.id))
+    if (key !== id) void book.refresh(key)
   })
   // Another device can write in the same chat, and a chat gets its name after a while.
   useEffect(() => (enabled ? watch('chats', () => seen()) : undefined), [enabled, watch])
-  const news = useSyncExternalStore(book.subscribe, () => book.news(id).join(' '))
+  const news = useSyncExternalStore(book.subscribe, () => book.news(own ? '' : key).join(' '))
   const tellNews = useEffectEvent(() => options.onNews(news ? news.split(' ') : []))
   useEffect(() => tellNews(), [news])
   const { onNoteChat } = options
-  const opened = (doc && (chatHost || expanded) && page.conversationId) || ''
+  const opened = (!own && (chatHost || expanded) && (beside?.id ?? chat.conversationId)) || ''
   useEffect(() => onNoteChat(opened), [opened, onNoteChat])
   const { comments, inputs } = page.drafts
   const unsent = comments.filter((t) => inputs[t.id]?.text.trim() && (commentsHost || t.id !== active)).length
@@ -172,6 +177,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (!touch) input.current?.focus({ preventScroll: true })
     else if (!chatBeside) focusWithoutKeyboard(input.current)
   }, [toWrite, id, chatHost, chatBeside, hidden, touch])
+  // The field of a new chat beside the note is another one.
+  const isFresh = !!beside?.fresh
+  useEffect(() => {
+    if (isFresh && !touch) input.current?.focus({ preventScroll: true })
+  }, [key, isFresh, touch])
   const showComments = useEffectEvent(() => options.showComments())
   useLayoutEffect(() => {
     if (wasFloating.current && !room && active && !commentsHost && !chatHost) showComments()
@@ -269,8 +279,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const showStill = useStableCallback((note: string) => showChatOf(note, true))
   function compose(passage: Quoted | null) {
     if (!enabled) return
-    if (own) return input.current?.focus({ preventScroll: true })
-    if (!doc) return
+    if (!doc) return input.current?.focus({ preventScroll: true })
     // Also when it is a picture that goes into the chat, and words are selected.
     dismiss(selection ?? passage)
     deactivate()
@@ -306,6 +315,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       // The place of the chat is known only now.
       showStill(noteId)
     },
+    write: showStill,
     forget: ({ id: chat, documentId }) => book.forget(documentId ?? keyOf(chat), chat),
     collapse,
   }))
@@ -313,13 +323,53 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const elsewhere =
     enabled &&
     options.workHost &&
-    createPortal(<Elsewhere {...{ book, options }} shown={own ? keyOf(own.id) : id} />, options.workHost)
-  const ownChat = enabled && own && <OwnChatView {...{ book, options, own, input }} />
+    createPortal(<Elsewhere {...{ book, options }} shown={key} />, options.workHost)
+  // The chat stays beside a note that opens from it.
+  const chatOptions = { ...options, onLink: options.onChatLink }
+  const ownChat = enabled && own && <OwnChatView {...{ book, own, input }} options={chatOptions} />
+  const pending = chatPending(chat)
+  const composer =
+    enabled &&
+    !own &&
+    (options.minimized ? (
+      <ChatBubble page={chat} open={focusChat} />
+    ) : (
+      <Composer
+        {...{ book, page: chat, doc: chatOwner, options: chatOptions }}
+        key={key}
+        input={input}
+        insertPart={insertPart}
+        expanded={expanded}
+        expand={expand}
+        still={still}
+        onFold={() => keepStill(false)}
+        move={
+          options.moveChat &&
+          ((beside) => {
+            unfold(!beside)
+            writeIn({ note: id })
+            options.moveChat!(beside)
+          })
+        }
+        minimize={() => {
+          options.setMinimized(true)
+          collapse()
+          refocus()
+        }}
+        close={() => {
+          collapse()
+          beside?.close()
+          refocus()
+        }}
+      />
+    ))
   if (!doc)
     return (
       <>
         {ownChat}
         {elsewhere}
+        {/* A file that is no note has only the place beside it. */}
+        {beside && chatHost && createPortal(composer, chatHost)}
       </>
     )
   async function attach(range: SourceRange) {
@@ -343,36 +393,6 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     }
   }
   const surface = { doc, options, page, book }
-  const pending = chatPending(page)
-  const composer =
-    enabled &&
-    !own &&
-    (options.minimized ? (
-      <ChatBubble page={page} open={focusChat} />
-    ) : (
-      <Composer
-        {...surface}
-        key={id}
-        input={input}
-        insertPart={insertPart}
-        expanded={expanded}
-        expand={expand}
-        still={still}
-        onFold={() => keepStill(false)}
-        move={
-          options.moveChat &&
-          ((beside) => {
-            unfold(!beside)
-            writeIn({ note: id })
-            options.moveChat!(beside)
-          })
-        }
-        close={() => {
-          collapse()
-          refocus()
-        }}
-      />
-    ))
   const threads = (
     <Threads
       {...surface}
@@ -416,7 +436,6 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         if (event.target.closest('.ai-composer')) dismiss(selection)
       }}
     >
-      {ownChat}
       {elsewhere}
       {chatHost ? createPortal(composer, chatHost) : composer}
       <TypingTools
@@ -438,7 +457,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
               }
             : undefined
         }
-        news={enabled && isUnread(page)}
+        news={enabled && isUnread(chat)}
         chat={
           enabled
             ? () => {

@@ -30,7 +30,7 @@ const (
 )
 
 // A row gets a new cursor with every change, and none is used twice. One without a value
-// tells the devices that have it to forget theirs. What belongs to no file has an empty entry.
+// tells the devices that have it to forget theirs. What belongs to no file or chat has an empty entry.
 func newState(db *sql.DB) (*state, error) {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS folio_state (
  cursor INTEGER PRIMARY KEY AUTOINCREMENT,

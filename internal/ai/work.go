@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
@@ -153,7 +154,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		RunRequest: q, web: s.web, pdfs: s.pdfs, now: now, since: time.Now(), attachments: s.attachments, uploadLimit: s.uploadLimit, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
 		in: input{Instruction: q.Prompt, AboutChats: explainLinks(q.Prompt), Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
 		changes: changes{
-			staged: stage(s.docs), run: q.ID, page: q.DocumentID, thread: q.ThreadID,
+			staged: stage(s.docs), run: q.ID, page: q.noteID(), thread: q.ThreadID,
 			canvases: map[string]*canvas{}, icons: map[string]vault.Icon{},
 		},
 	}
@@ -181,8 +182,8 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	if err := w.showParts(); err != nil {
 		return nil, err
 	}
+	w.showOpen()
 	if w.onPage() {
-		w.showOpen()
 		w.listCanvases()
 		if err := w.showTarget(); err != nil {
 			return nil, err
@@ -227,9 +228,12 @@ func (s *Service) begun(chat string, now time.Time) (time.Time, error) {
 	return now.Add(-keptPages), nil
 }
 
-// onPage tells whether the run is about a page that it can change. A chat of its
-// own is about none.
-func (w *work) onPage() bool { return w.DocumentID != "" }
+// subject is the note that a message is about, which its text and offsets are of. It is
+// empty for one in a chat of its own, unless a note is open beside it.
+func (q RunRequest) noteID() string { return cmp.Or(q.PageID, q.DocumentID) }
+
+// onPage tells whether the run is about a page that it can change.
+func (w *work) onPage() bool { return w.noteID() != "" }
 
 // remind gives the run what the owner wrote for all chats, and the memory.
 func (s *Service) remind(w *work) (err error) {
@@ -249,11 +253,10 @@ func validRequest(q RunRequest) bool {
 	if strings.TrimSpace(q.Prompt) == "" {
 		return false
 	}
-	if q.DocumentID == "" {
-		if q.Text != "" || q.BaseRevision != 0 || q.ThreadID != "" || q.Selection != nil || len(q.inPage()) > 0 || q.Open != nil {
-			return false
-		}
-	} else if !vault.ValidID(q.DocumentID) {
+	if q.DocumentID != "" && !vault.ValidID(q.DocumentID) || q.PageID != "" && (!vault.ValidID(q.PageID) || !q.inChat()) {
+		return false
+	}
+	if q.noteID() == "" && (q.Text != "" || q.BaseRevision != 0 || q.ThreadID != "" || q.Selection != nil || len(q.inPage()) > 0) {
 		return false
 	}
 	if len(q.Text) > vault.MaxNoteBytes || strings.ContainsRune(q.Text, 0) || !validJoined(q) {
@@ -302,10 +305,10 @@ func (s *Service) snapshotOf(q RunRequest) (vault.Document, error) {
 	if q.Hash != hashOf(q.Text) {
 		return vault.Document{}, errSnapshot
 	}
-	if e, _ := s.docs.Lookup(q.DocumentID); e.Kind == vault.KindNote && e.Deleted {
+	if e, _ := s.docs.Lookup(q.noteID()); e.Kind == vault.KindNote && e.Deleted {
 		return vault.Document{}, errTrashed
 	}
-	doc, err := s.docs.Read(q.DocumentID)
+	doc, err := s.docs.Read(q.noteID())
 	if err != nil || doc.Kind != vault.KindNote {
 		return vault.Document{}, errRequest
 	}

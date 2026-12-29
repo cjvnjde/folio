@@ -1,24 +1,46 @@
 import { useState } from 'react'
+import type { ChatInfo } from '../api'
 import { readStored, store } from '../lib/storage'
 
-/** A chat without a note: where it shows, and what the app does about it. */
-export interface OwnChat {
-  id: string
+/** What it takes to find a chat. */
+export type ChatPlace = Pick<ChatInfo, 'id' | 'documentId'>
+
+/**
+ * A chat that shows somewhere else than with its note: on the whole page, or beside whatever is
+ * open. Many have no note.
+ */
+export interface ApartChat extends ChatPlace {
   /** Whether it was made here and has no message yet. */
   fresh: boolean
+  /** Makes a new chat without a note, in the same place. */
+  create: () => void
+  /** Another chat of its note takes its place. */
+  change: (id: string) => void
+  /** Tells what the chat is called, or nothing before its first message. */
+  onTitle: (id: string, title: string) => void
+}
+
+/** A chat on the whole page. */
+export interface OwnChat extends ApartChat {
   /** The page, and the bar above it for the name of the chat. */
   host: HTMLElement | null
   bar: HTMLElement | null
-  create: () => void
-  /** Tells what the chat is called, or nothing before its first message. */
-  onTitle: (id: string, title: string) => void
+  /** Goes back to a note, with the chat beside it. Only if there is one to go to. */
+  goBeside?: () => void
+}
+
+/** A chat that stays at the right while the owner goes from note to note. */
+export interface BesideChat extends ApartChat {
+  /** Lets it go with its panel. It is there until that is gone. */
+  close: () => void
 }
 
 const newChat = 'New chat'
 
 /**
- * The chat without a note that is open on the page. The browser keeps the ID of the new
- * chat under the key until its first message, so what is written there is found again.
+ * The chat that is open on the whole page or beside the notes. The browser keeps the ID of the
+ * new chat without a note under the key until its first message, so what is written there is
+ * found again.
  */
 export function useOwnChat({
   enabled,
@@ -30,8 +52,9 @@ export function useOwnChat({
   enabled: boolean
   newKey: string
   /** The chat that the address names. */
-  page: string
-  openPage: (id: string) => Promise<boolean>
+  page?: ChatPlace
+  /** Gives a chat the whole page. In place of another one, that is no step in the history. */
+  openPage: (chat: ChatPlace, instead?: boolean) => Promise<boolean>
   /** Puts the caret into the chat that is open already. */
   focus: () => void
 }) {
@@ -39,35 +62,59 @@ export function useOwnChat({
   const [bar, setBar] = useState<HTMLElement | null>(null)
   const [named, setNamed] = useState({ id: '', title: '' })
   const [news, onNews] = useState<string[]>([])
+  const [kept, setKept] = useState<ChatPlace>()
+  const [closing, setClosing] = useState(false)
+
+  /** Keeps a chat beside the notes that are open from now on, or none any more. */
+  function keepBeside(chat?: ChatPlace) {
+    setClosing(false)
+    setKept(chat)
+  }
 
   function fresh() {
     const id = readStored(newKey) ?? crypto.randomUUID()
     store(newKey, id)
     return id
   }
-  async function open(id: string) {
-    if ((await openPage(id)) && id === page) focus()
+  async function open(chat: ChatPlace) {
+    if ((await openPage(chat)) && chat.id === page?.id) focus()
   }
-  const create = () => open(fresh())
-  const isFresh = !!page && readStored(newKey) === page
-  const own: OwnChat | undefined =
+  const create = () => open({ id: fresh() })
+  const apart = (chat: ChatPlace) => ({
+    ...chat,
+    fresh: !chat.documentId && readStored(newKey) === chat.id,
+    onTitle(id: string, title: string) {
+      setNamed({ id, title })
+      if (title && readStored(newKey) === id) store(newKey, null)
+    },
+  })
+  const own: Omit<OwnChat, 'goBeside'> | undefined =
     enabled && page
       ? {
-          id: page,
-          fresh: isFresh,
+          ...apart(page),
           host,
           bar,
           create: () => void create(),
-          onTitle(id, title) {
-            setNamed({ id, title })
-            if (title && readStored(newKey) === id) store(newKey, null)
-          },
+          change: (id) => void openPage({ ...page, id }, true),
+        }
+      : undefined
+  const beside: BesideChat | undefined =
+    enabled && !page && kept
+      ? {
+          ...apart(kept),
+          create: () => keepBeside({ id: fresh() }),
+          change: (id) => keepBeside({ ...kept, id }),
+          close: () => setClosing(true),
         }
       : undefined
   return {
     own,
+    beside,
+    keepBeside,
+    /** Whether the one beside the notes only waits for its panel to be gone. */
+    closing,
     /** What the chat on the page is called. Nothing until that is known. */
-    title: named.id === page ? named.title || newChat : isFresh ? newChat : '',
+    title: page && named.id === page.id ? named.title || newChat : own?.fresh ? newChat : '',
     open,
     create,
     setHost,

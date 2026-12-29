@@ -177,7 +177,7 @@ What is collapsed is not in the Markdown, so it has no revisions and no history.
 
 ## How the app was left
 
-The app looks the same on the next device: open folders, panels with their sizes, Files or Chats, the sorting, the last note, how far each note and PDF was read, on which side the chat of a note is, closed groups of views, pinned tools, own colors, [hidden files](../web/src/sync/hidden.ts), and the settings. Each of them has a key: a name, and for what belongs to a file or folder also its ID, such as `sidebar` or `scroll:<ID>`. [appState.ts](../web/src/sync/appState.ts) keeps a value under it, and doesn't know what it means. Whoever reads one checks its shape, because it can come from another version of the app.
+The app looks the same on the next device: open folders, panels with their sizes, Files or Chats, the sorting, the last note, how far each note and PDF was read, on which side the chat of a note is, which notes were opened from a chat, closed groups of views, pinned tools, own colors, [hidden files](../web/src/sync/hidden.ts), and the settings. Each of them has a key: a name, and for what belongs to a file, a folder or a chat also its ID, such as `sidebar` or `scroll:<ID>`. [appState.ts](../web/src/sync/appState.ts) keeps a value under it, and doesn't know what it means. Whoever reads one checks its shape, because it can come from another version of the app.
 
 - **Exchange:** not in a pass, but by itself. A click reaches the server half a second later, and at once when the page is hidden, because the owner can be on the way to another device. The other devices hear of it and [ask for what is new](api.md#how-the-app-was-left). A pass does the rest, for example after trouble or a time without a connection. A page that comes back to the screen always asks.
 - **Two devices choose something else:** the latest choice counts, also when it arrives first. A phone can send hours later what it had when it was put away.
@@ -186,7 +186,7 @@ The app looks the same on the next device: open folders, panels with their sizes
 - **The place in a note or PDF** moves by itself only while the owner is somewhere else: the page is hidden, they did nothing since it came back, or for a minute ([ownerActs.ts](../web/src/lib/ownerActs.ts)). Such a move is not kept as a choice of theirs. The open note never changes to another one.
 - **The first time on a device, or after the server got a backup back:** what the server has counts, and it gets the rest.
 - **A device of its own:** with **Sync view and settings** off, it neither sends nor asks. When it is on again, the device starts like a new one: what the server has counts, and it gets the rest. The switch is only on the device, and signing out turns it on.
-- **What stays on the device:** the sign-in, notifications, messages that are not sent, the heights of drawn blocks, and which panel is open at the right.
+- **What stays on the device:** the sign-in, notifications, messages that are not sent, the heights of drawn blocks, which panel is open at the right, and which chat stays there.
 - **Storage:** the local storage of a trusted browser, one item for each key. Without **Keep me signed in** it is only in memory. Signing out removes it here, and the permanent deletion of a file what belongs to it. A value over 64 KiB stays on the device.
 
 ## Trash and daily cleanup

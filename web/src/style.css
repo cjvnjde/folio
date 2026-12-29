@@ -783,7 +783,7 @@ dialog::backdrop {
     background: color-mix(in srgb, var(--surface) 90%, var(--fg));
   }
 }
-.topbar :is(.insert-tools, .page-tools, .full-group, .crumbs:not(:empty)) {
+.topbar :is(.insert-tools, .page-tools, .full-group, .chat-notes, .crumbs:not(:empty)) {
   display: flex;
   align-items: center;
   padding: 2px;
@@ -915,6 +915,101 @@ dialog::backdrop {
   place-items: center;
   width: var(--tool-size);
   padding: 0;
+}
+/* A row that scrolls sideways, and fades out where it goes on. See ui/useSideways.ts. */
+.sideways {
+  --before: 0px;
+  --after: 0px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--before) calc(100% - var(--after)),
+    transparent
+  );
+}
+.sideways.has-before {
+  --before: 28px;
+}
+.sideways.has-after {
+  --after: 28px;
+}
+/* What was opened from the chat beside the page. */
+.topbar .chat-notes {
+  flex: 0 1 auto;
+  min-width: calc(3 * var(--group-size));
+  overflow: hidden;
+  animation: folio-fade var(--smooth) var(--ease);
+}
+.chat-notes > .sideways {
+  display: flex;
+  gap: 2px;
+  border-radius: var(--corner-full);
+}
+.chat-note {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 220px;
+  border-radius: var(--corner-full);
+}
+.chat-note[aria-current] {
+  max-width: 300px;
+  background: var(--tint);
+}
+.chat-note button {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: var(--tool-size);
+  padding: 0 12px;
+  border-radius: var(--corner-full);
+}
+.chat-note .file-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-note[aria-current] .file-title {
+  padding-right: 4px;
+  color: var(--accent);
+  font-weight: 500;
+}
+.chat-note .icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  padding: 0;
+}
+.chat-note svg {
+  width: 13px;
+  height: 13px;
+}
+/* The names keep their places while the mouse goes over them, so this covers the end of one. */
+@media (hover: hover) {
+  .chat-note:not([aria-current]) .chat-note-close {
+    position: absolute;
+    right: 0;
+    opacity: 0;
+    background: linear-gradient(to right, transparent, var(--surface) 35%);
+    transition: opacity var(--quick);
+  }
+  .chat-note:not([aria-current]) .file-title:hover {
+    color: var(--fg);
+  }
+  .chat-note:is(:hover, :focus-within) .chat-note-close {
+    opacity: 1;
+  }
+}
+/* Without a mouse, only the open one has it. */
+@media (hover: none) {
+  .chat-note:not([aria-current]) .chat-note-close {
+    display: none;
+  }
 }
 .menu,
 .icon-picker {

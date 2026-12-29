@@ -1,23 +1,37 @@
 import { useMemo } from 'react'
-import type { Passage } from '../api'
+import type { Document, Passage } from '../api'
+import { noteOfPart } from '../markdown/passages'
 import type { Vault } from '../sync/types'
 import { canvasPath } from '../vault/fileTypes'
-import { basename } from '../vault/paths'
+import { label } from '../vault/titles'
 import { pictured, PartPicture } from './Attached'
 import { partBlocks } from './partWords'
 
-/** All of a part, and where it is from. `note` is the text of the note. */
-export function PartCard({ part, vault, note }: { part: Passage; vault: Vault; note: string }) {
+/** All of a part, and where it is from. `chat` is where its chat belongs, and `open` the open note. */
+export function PartCard({
+  part,
+  vault,
+  chat,
+  open,
+}: {
+  part: Passage
+  vault: Vault
+  chat: string
+  open?: Document
+}) {
   const { quote, page, place, file } = part
   const { entries } = vault
-  const from = entries.find(({ id }) => id === file)
-  const blocks = useMemo(() => (quote ? partBlocks(part, note) : []), [part, quote, note])
+  const note = noteOfPart(part, chat)
+  const from = entries.find(({ id }) => id === (note ?? file))
+  const isHere = !!note && note === open?.id
+  const text = isHere ? open.text : ''
+  const blocks = useMemo(() => (quote ? partBlocks(part, text) : []), [part, quote, text])
   const picture = quote ? undefined : pictured(part, entries)
   const source = [
-    file ? (from ? basename(from.path) : 'A file that is gone') : 'This note',
+    isHere ? 'This note' : from ? label(from) : `A ${file ? 'file' : 'note'} that is gone`,
     page && `page ${page}`,
     // A canvas has only the IDs of its shapes.
-    from && !canvasPath.test(from.path) && place,
+    file && from && !canvasPath.test(from.path) && place,
   ]
   return (
     <>

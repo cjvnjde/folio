@@ -32,7 +32,7 @@ beforeEach(() => {
 })
 
 const around = (fields: Partial<Around> = {}): Around => ({
-  doc: { id: 'page', path: 'Trips/Page.md', text: '' },
+  doc: { id: 'page', path: 'Trips/Page.md' },
   dark: false,
   entries: [],
   read: vi.fn(),

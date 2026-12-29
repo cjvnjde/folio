@@ -88,7 +88,7 @@ func (w *work) unsavedOf(started time.Time, final RunEvent) unsaved {
 	edits, steps := w.todo()
 	u := unsaved{Sizes: len(w.sizes) > 0, Drawing: w.drawing != nil}
 	if len(edits) > 0 {
-		d := w.drafts[w.DocumentID]
+		d := w.drafts[w.noteID()]
 		seen := d.Entry
 		seen.Revision = w.BaseRevision
 		u.Changes = append(u.Changes, change{

@@ -1,10 +1,20 @@
 import type { RefObject } from 'react'
-import { Maximize2, Minimize2, Minus, PanelBottom, PanelRight, PictureInPicture2, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import {
+  Maximize2,
+  Minus,
+  PanelBottom,
+  PanelRight,
+  PictureInPicture2,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { noteName } from '../vault/paths'
+import { ChatOptions } from './ChatOptions'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
 import { NoteChats } from './NoteChats'
-import { chatTitle } from './ownChat'
+import { chatOf, chatTitle } from './ownChat'
 import { chatPending, conversation, type Pending } from './pageState'
 import type { Surface } from './types'
 import { Step, WorkLine } from './Work'
@@ -16,35 +26,48 @@ interface Props extends Surface {
   read?: () => void
   /** What the assistant is doing. Only while its conversation does not show. */
   work?: { pending: Pending; listed: boolean; list: (open: boolean) => void; openChat: () => void }
-  /** Only for an open floating chat, which can take more of the page. */
-  size?: { large: boolean; toggle: () => void }
+  /** Only while the conversation shows. */
+  maximize?: () => void
   expand: (value: boolean) => void
   move?: (beside: boolean) => void
   onMenu: (open: boolean) => void
+  minimize: () => void
   close: () => void
 }
 
-/** The chat's title, the page's other chats, the model that answers, and where the chat shows. */
+type Place = [label: string, Icon: LucideIcon, go: () => void]
+
+/**
+ * What stands above every chat: its title with what can be done with it, the model that answers, and
+ * where the chat shows. On the whole page it is in the bar above that.
+ */
 export function ChatHeader(props: Props) {
-  const { book, page, doc, options, input, docked, read, work, size, expand, move, onMenu, close } = props
+  const { book, page, doc, options, input, docked, read, work, maximize, expand, move, onMenu } = props
+  const { own, beside, maximizeChat } = options
   const { id } = doc
-  const chat = conversation(page)
   const pending = chatPending(page)
-  const title = docked && !chat && !pending ? 'Chat' : chatTitle(page) || noteName(doc.path)
+  const title = docked && !conversation(page) && !pending ? 'Chat' : chatTitle(page) || noteName(doc.path)
   const menu = {
     // The field is right below the floating title, and a list would cover it.
     side: docked ? ('bottom' as const) : ('top' as const),
     refocus: () => focusWithoutKeyboard(input.current),
     onOpenChange: onMenu,
   }
-  const resize = size?.large ? 'Shrink chat' : 'Expand chat'
-  // A small screen has one place for the conversation, the others two to choose from.
-  const place = docked
-    ? move && { label: 'Open chat over the note', Icon: PictureInPicture2, go: () => move(false) }
-    : move
-      ? { label: 'Open chat in right panel', Icon: PanelRight, go: () => move(true) }
-      : { label: 'Open chat', Icon: PanelBottom, go: () => expand(true) }
-  return (
+  const apart = own ?? beside
+  const places: (Place | false | undefined)[] = own
+    ? [own.goBeside && ['Open chat beside the note', PanelRight, own.goBeside]]
+    : [
+        maximize && ['Give the chat the whole page', Maximize2, maximize],
+        // Over the note is only the place of its own chats. A small screen has one place for all.
+        docked
+          ? move && ['Open chat over the note', PictureInPicture2, () => move(false)]
+          : move
+            ? ['Open chat in right panel', PanelRight, () => move(true)]
+            : ['Open chat', maximizeChat ? PanelRight : PanelBottom, () => expand(true)],
+        ['Minimize chat', Minus, props.minimize],
+        docked && ['Close chat', X, props.close],
+      ]
+  const header = (
     <div className={work ? 'ai-header is-working' : 'ai-header'}>
       {work ? (
         <>
@@ -64,6 +87,8 @@ export function ChatHeader(props: Props) {
           <span className="ai-unread" role="img" aria-label="New answer" />
           <span>{title}</span>
         </button>
+      ) : apart && chatOf(id) ? (
+        <ChatOptions {...{ book, page, doc, options, menu }} chat={apart} />
       ) : (
         <NoteChats
           {...{ book, page, doc, options, title, menu }}
@@ -74,36 +99,19 @@ export function ChatHeader(props: Props) {
         />
       )}
       <ModelMenus {...{ book, page, doc, options, menu }} />
-      {size && (
-        <button
-          title={resize}
-          aria-label={resize}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={size.toggle}
-        >
-          {size.large ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-        </button>
-      )}
-      {place && (
-        <button title={place.label} aria-label={place.label} onClick={place.go}>
-          <place.Icon size={17} />
-        </button>
-      )}
-      <button
-        title="Minimize chat"
-        aria-label="Minimize chat"
-        onClick={() => {
-          options.setMinimized(true)
-          close()
-        }}
-      >
-        <Minus size={17} />
-      </button>
-      {docked && (
-        <button title="Close chat" aria-label="Close chat" onClick={close}>
-          <X size={17} />
-        </button>
+      {places.map(
+        (place) => place && <Button key={place[0]} label={place[0]} Icon={place[1]} go={place[2]} />,
       )}
     </div>
+  )
+  if (!own) return header
+  return own.bar && createPortal(header, own.bar)
+}
+
+function Button({ label, Icon, go }: { label: string; Icon: LucideIcon; go: () => void }) {
+  return (
+    <button title={label} aria-label={label} onClick={go}>
+      <Icon size={17} />
+    </button>
   )
 }

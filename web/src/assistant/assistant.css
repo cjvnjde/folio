@@ -200,6 +200,9 @@
   flex-shrink: 1000;
 }
 @container chat-header (max-width: 460px) {
+  .ai-models .ai-menu-trigger {
+    padding-inline: 5px;
+  }
   .ai-provider {
     display: none;
   }
@@ -595,10 +598,6 @@
 }
 
 /* A new chat has nothing to show yet, whatever its height. */
-.ai-composer.is-large .ai-log:not(:empty) {
-  height: calc(75dvh - 102px);
-  max-height: none;
-}
 .ai-composer.is-sized .ai-log:not(:empty) {
   height: var(--chat-height);
   max-height: none;
@@ -658,28 +657,11 @@
   margin-bottom: 6px;
   font-size: 14px;
 }
-/* What goes along with a message, on one line above it. It scrolls sideways. */
+/* What goes along with a message, on one line above it. */
 .ai-attached {
-  --before: 0px;
-  --after: 0px;
   display: flex;
   gap: 6px;
   max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 var(--before) calc(100% - var(--after)),
-    transparent
-  );
-}
-.ai-attached.has-before {
-  --before: 28px;
-}
-.ai-attached.has-after {
-  --after: 28px;
 }
 .ai-prompt > .ai-attached {
   padding: 9px 12px 0;
@@ -1925,6 +1907,16 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .ai-markdown a:hover {
     text-decoration: underline;
   }
+}
+/* It leads to the note that is open beside the chat. */
+.ai-markdown a[aria-current] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.ai-markdown .source-label[aria-current] {
+  color: var(--accent);
+  background: var(--tint);
+  text-decoration: none;
 }
 /* As in a note: a link to one that isn't there. */
 .ai-markdown a:not([href]) {

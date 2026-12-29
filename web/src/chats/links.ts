@@ -20,13 +20,13 @@ const link = /@\[((?:\\.|[^\\[\]\n])*)\]\((\/chat\/[\w-]+|\/n\/[\w-]+#chat-[\w-]
 
 /** Where a chat opens: on a page of its own, or with its note. */
 export const addressOfChat = ({ id, documentId }: Named) =>
-  documentId ? `/n/${encodeURIComponent(documentId)}#chat-${id}` : chatAddress(id)
+  documentId ? `/n/${encodeURIComponent(documentId)}#chat-${id}` : chatAddress({ id })
 
-/** The chat that an address leads to, if it is one of a chat. */
+/** The chat that an address leads to, if it is one of a chat. That of a note can have the page to itself. */
 export function chatAt(address: string | null | undefined): Named | undefined {
-  const [, own, documentId, id] =
-    /^(?:\/chat\/([\w-]+)|\/n\/([\w-]+)#chat-([\w-]+))$/.exec(address ?? '') ?? []
-  if (own) return { id: own }
+  const [, own, home, documentId, id] =
+    /^(?:\/chat\/([\w-]+)(?:\?note=([\w-]+))?|\/n\/([\w-]+)#chat-([\w-]+))$/.exec(address ?? '') ?? []
+  if (own) return home ? { id: own, documentId: home } : { id: own }
   return id ? { id, documentId } : undefined
 }
 
