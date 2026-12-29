@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { Vault } from '../sync/types'
 import { hideTitle, whileResting } from '../ui/rest'
@@ -18,6 +18,23 @@ export async function readPurpose(tree: Tree, read: Vault['read'], id: string) {
   } catch {
     return ''
   }
+}
+
+/**
+ * Reads what the row under a finger is for, while the finger waits for the menu of that row, so
+ * that the menu doesn't grow after it has opened. The rows have their ID as `data-entry`.
+ */
+export function useHeldPurpose(tree: Tree, read: Vault['read']) {
+  const held = useRef<{ id: string; purpose: string }>(undefined)
+  function hold({ pointerType, target }: PointerEvent) {
+    const id = (target as Element).closest<HTMLElement>('[data-entry]')?.dataset.entry
+    const row = pointerType === 'touch' && id ? { id, purpose: '' } : undefined
+    held.current = row
+    if (row) void readPurpose(tree, read, row.id).then((text) => (row.purpose = text))
+  }
+  /** For the menu of a row. With a mouse, there is the card. */
+  const purposeOf = (id: string) => (held.current?.id === id ? held.current.purpose : '')
+  return [hold, purposeOf] as const
 }
 
 /** Says beside the sidebar what a note or folder is for, while the mouse rests on its row. */

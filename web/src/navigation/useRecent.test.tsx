@@ -152,3 +152,23 @@ it('leaves out what the owner hid, and still keeps the open note where it is', (
   // Search has all of them.
   expect(result.current.latest.map(({ id }) => id)).toContain('c')
 })
+
+it('brings back what is not left out any more, without moving the others', () => {
+  const none = () => false
+  const { result, rerender } = renderHook(
+    ({ active, hides }: { active: string; hides: (entry: Entry) => boolean }) =>
+      useRecent(entries, active, hides),
+    { active: 'a', hides: ({ id }: Entry) => id === 'b' || id === 'a' },
+  )
+  const ids = () => result.current.recent.map(({ id }) => id)
+  expect(ids()).toEqual(['c'])
+  // It is before the notes that were open earlier.
+  rerender({ active: 'a', hides: ({ id }: Entry) => id === 'a' })
+  expect(ids()).toEqual(['c', 'b'])
+  rerender({ active: 'a', hides: none })
+  expect(ids()).toEqual(['a', 'c', 'b'])
+  rerender({ active: 'a', hides: ({ id }: Entry) => id === 'c' })
+  expect(ids()).toEqual(['a', 'b'])
+  rerender({ active: 'a', hides: none })
+  expect(ids()).toEqual(['a', 'c', 'b'])
+})

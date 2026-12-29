@@ -11,11 +11,21 @@ Your **vault** is the folder with all your notes. The sidebar shows it as a tree
 
 For more of them, press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd>. Before you type, the search lists all your notes, the most recent first. <kbd>Enter</kbd> opens the first one, so these keys take you back and forth between two notes.
 
+## Pin what you work on
+
+Right-click a file or folder and choose **Pin**. It then stays in the list **Pinned**, above your recent notes, until you unpin it. The list is there only while something is pinned, and it is the same on all your devices.
+
+- **Sort the list:** drag a row up or down. On a touchscreen, drag it by its icon. With the keyboard, press <kbd>Alt</kbd> <kbd>↑</kbd> or <kbd>Alt</kbd> <kbd>↓</kbd>.
+- **Unpin:** choose the crossed-out pin that shows when the mouse is over the row, or **Unpin** in its menu.
+- **Folders** open in the tree when you choose them.
+
+**Recent** leaves out what is pinned. Choose the word **Pinned** to hide or show the list.
+
 ## Work with files
 
 Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 
-![The menu of a note in the tree, with Rename, Duplicate, Copy path, Copy link, Download Markdown, Hide and Move to trash](../images/file-menu.webp)
+![The menu of a note in the tree, with Rename, Duplicate, Copy path, Copy link, Download Markdown, Pin, Hide and Move to trash](../images/file-menu.webp)
 
 - **Move:** drag it to another folder. On a touchscreen, drag it by its icon. With the keyboard, press <kbd>Alt</kbd> <kbd>M</kbd>.
 - **Rename:** press <kbd>F2</kbd>, or change the title of the note. It saves when you click elsewhere or press <kbd>Enter</kbd>. <kbd>Esc</kbd> leaves it as it was.

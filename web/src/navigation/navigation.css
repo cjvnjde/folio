@@ -191,16 +191,17 @@
 .fn-view:is([hidden], [inert]) {
   display: none;
 }
-.fn-recent {
+/* The pinned files, and the recent notes. */
+.fn-quick {
   flex: none;
-  margin-bottom: 8px;
+  padding-bottom: 8px;
 }
-.fn-recent h2 {
+.fn-quick h2 {
   margin: 0;
   font-size: 13px;
   font-weight: 550;
 }
-.fn-recent h2 button {
+.fn-quick h2 button {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -212,37 +213,84 @@
   color: var(--muted);
 }
 @media (hover: hover) {
-  .fn-recent h2 button:hover {
+  .fn-quick h2 button:hover {
     color: var(--fg);
   }
 }
-.fn-recent [data-panel-open] svg {
+.fn-quick [data-panel-open] svg {
   rotate: 90deg;
 }
-.fn-recent ul {
+.fn-quick ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.fn-recent .fn-item {
+.fn-quick .fn-item {
   justify-content: flex-start;
   gap: 0;
   width: 100%;
   text-align: left;
 }
-.fn-recent-panel {
+.fn-quick li {
+  position: relative;
+}
+/* As high as its rows with the space below the last one. */
+.fn-quick-panel > div {
+  display: flow-root;
+}
+/* The button to unpin is beside the row, not in it, but they light up as one. */
+.fn-quick li > .fn-add {
+  position: absolute;
+  inset-block-start: 4.5px;
+  inset-inline-end: 5px;
+}
+@media (hover: hover) {
+  .fn-quick li:hover > .fn-item:not([aria-current]) {
+    background: var(--hover);
+  }
+  .fn-quick li > .fn-add:hover {
+    background: color-mix(in srgb, var(--muted) 15%, transparent);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .fn-quick li:not(:hover, :has(:focus-visible)) > .fn-add {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .fn-quick li:is(:hover, :has(:focus-visible)):has(> .fn-add) > .fn-item {
+    padding-inline-end: 33px;
+  }
+}
+/* On a touchscreen, its menu unpins it. */
+@media (hover: none), (pointer: coarse) {
+  .fn-quick li > .fn-add {
+    display: none;
+  }
+}
+/* The row that is dragged to another place in the list. */
+.fn-quick [data-lifted] {
+  z-index: 1;
+}
+.fn-quick [data-lifted] > .fn-item {
+  background: var(--raised);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 1px 5px #2423411f;
+  cursor: grabbing;
+}
+.fn-quick-panel {
   height: var(--collapsible-panel-height);
   overflow: hidden;
 }
-.fn-recent-panel:is([data-starting-style], [data-ending-style]) {
+.fn-quick-panel:is([data-starting-style], [data-ending-style]) {
   height: 0;
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fn-recent h2 svg {
+  .fn-quick h2 svg {
     transition: rotate var(--quick) var(--ease);
   }
-  .fn-recent-panel {
+  .fn-quick-panel {
     transition:
       height var(--quick) var(--ease),
       opacity var(--quick);

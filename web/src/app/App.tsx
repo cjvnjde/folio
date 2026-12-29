@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Drawer } from '@base-ui/react/drawer'
-import { deleteChat, type ChatInfo } from '../api'
+import { deleteChat, type ChatInfo, type Entry } from '../api'
 import Assistant from '../assistant/Assistant'
 import { lookAtCanvas } from '../assistant/canvas'
 import { keepLinkInPlace } from '../assistant/openLinks'
@@ -31,6 +31,7 @@ import { useRecent } from '../navigation/useRecent'
 import type { Session } from '../session/session'
 import { useGitStatus } from '../settings/useGitStatus'
 import { useHidden } from '../sync/hidden'
+import { usePins } from '../sync/pins'
 import { useAppState } from '../sync/useAppState'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
@@ -149,7 +150,12 @@ export default function App({
     onChoose: (target) => setDialog({ type: 'link', target }),
   })
   const hiding = useHidden(vault.entries)
-  const { recent: recentNotes, latest } = useRecent(vault.entries, active, hiding.hides)
+  const pins = usePins(vault.entries)
+  const { hides } = hiding
+  const { pinned } = pins
+  // What is pinned is in view already.
+  const notRecent = useCallback((entry: Entry) => pinned.has(entry.id) || hides(entry), [pinned, hides])
+  const { recent: recentNotes, latest } = useRecent(vault.entries, active, notRecent)
   const withChats = session.ai.configured && prefs.ai.enabled
   const chats = useOwnChat({
     enabled: withChats,
@@ -466,6 +472,7 @@ export default function App({
             latest={latest}
             active={active}
             hiding={hiding}
+            pins={pins}
             // A touch keyboard would cover the note.
             onOpen={(id, anchor, to) => void open(id, { anchor, to, focus: !touch })}
             onSignOut={logout}

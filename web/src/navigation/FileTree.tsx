@@ -1,5 +1,5 @@
 import { Fragment, memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode, Ref, RefObject } from 'react'
 import type { ContextMenu } from '@base-ui/react/context-menu'
 import { DndContext } from '@dnd-kit/core'
 import { ChevronRight, Folder } from 'lucide-react'
@@ -16,7 +16,7 @@ import { dirname } from '../vault/paths'
 import { label } from '../vault/titles'
 import { EntryMenu } from './EntryMenu'
 import { NameInput } from './NameInput'
-import { readPurpose } from './PurposeCard'
+import { useHeldPurpose } from './PurposeCard'
 import { PressedRow, useRowTargets, type PressRow } from './rowDrag'
 import { hasRow, invalidParent, placed, rowPath, visibleRows, type Tree } from './tree'
 import { DragPreview, RootDrop, useTreeDrag } from './treeDrag'
@@ -55,10 +55,21 @@ interface TreeProps {
   shown: boolean
   active: string
   vault: TreeVault
+  pinned: ReadonlySet<string>
+  /** Where these are, above the tree. */
+  pinnedList: RefObject<HTMLElement | null>
   actions: FileActions
   onOpen: NavigationProps['onOpen']
   onError: NavigationProps['onError']
   onDropNote: NavigationProps['onDropNote']
+}
+
+/** Whether nothing of a row is scrolled out of the sidebar. */
+function isInView(row: Element | null | undefined) {
+  if (!row) return false
+  const { top, bottom } = row.getBoundingClientRect()
+  const view = row.closest('.fn-view')!.getBoundingClientRect()
+  return top >= view.top && bottom <= view.bottom
 }
 
 export const FileTree = memo(function FileTree({
@@ -67,6 +78,8 @@ export const FileTree = memo(function FileTree({
   shown,
   active,
   vault,
+  pinned,
+  pinnedList,
   actions,
   onOpen,
   onError,
@@ -94,9 +107,7 @@ export const FileTree = memo(function FileTree({
   const draftId = useRef(0)
   const [draft, setDraft] = useState<{ parent: string; id: number }>()
   const [context, setContext] = useState('')
-  // What the row under a finger is for. It is read while the finger waits for the menu, so that
-  // this doesn't grow after it has opened.
-  const held = useRef<{ id: string; purpose: string }>(undefined)
+  const [hold, purposeOf] = useHeldPurpose(tree, vault.read)
   const [purpose, setPurpose] = useState('')
   const leaveRow = useNextRow(root, 'entry')
   const menuEntries = context ? group(context) : []
@@ -129,11 +140,14 @@ export const FileTree = memo(function FileTree({
     if (!row) return expand(dirname(path))
     const item = rowElement(row.entry.id)!
     if (reveal.focus) item.focus({ preventScroll: true })
-    const { top } = item.getBoundingClientRect()
-    item.scrollIntoView({ block: 'nearest' })
-    scrolled.current = item.getBoundingClientRect().top !== top
+    // The list with the pinned files stays in view after one of them was opened there.
+    if (reveal.focus || !isInView(pinnedList.current?.querySelector('[aria-current]'))) {
+      const { top } = item.getBoundingClientRect()
+      item.scrollIntoView({ block: 'nearest' })
+      scrolled.current = item.getBoundingClientRect().top !== top
+    }
     setReveal(undefined)
-  }, [reveal, shown, rows, tree, expand])
+  }, [reveal, shown, rows, tree, expand, pinnedList])
   const going = useFolding(root, tree, expanded, scrolled)
   useImperativeHandle(
     ref,
@@ -157,12 +171,6 @@ export const FileTree = memo(function FileTree({
     [tree, expand, collapse],
   )
 
-  function hold({ pointerType, target }: PointerEvent) {
-    const id = (target as Element).closest<HTMLElement>('[data-entry]')?.dataset.entry
-    const row = pointerType === 'touch' && id ? { id, purpose: '' } : undefined
-    held.current = row
-    if (row) void readPurpose(tree, vault.read, row.id).then((text) => (row.purpose = text))
-  }
   // The focus goes on to another row when this one goes with these entries.
   function leave(id: string, entries: Entry[]) {
     // The row of a folder stays when only its project note goes.
@@ -350,7 +358,7 @@ export const FileTree = memo(function FileTree({
             if (id === editing || drag.entry) return false
             if (!picked.has(id)) picks.clear()
             setContext(id)
-            setPurpose(held.current?.id === id ? held.current.purpose : '')
+            setPurpose(purposeOf(id))
             return true
           }}
           onClose={() => setContext('')}
@@ -359,24 +367,18 @@ export const FileTree = memo(function FileTree({
           }
           items={
             menuEntries.length > 0 && (
-              <>
-                {/* A finger can't rest on a row to see it. */}
-                {purpose && menuEntries.length === 1 && (
-                  <p className="fn-purpose-line" dir="auto">
-                    {purpose}
-                  </p>
-                )}
-                <EntryMenu
-                  entries={menuEntries}
-                  projects={tree.projects}
-                  hidden={tree.hidden}
-                  actions={{
-                    ...actions,
-                    trash: (entries) => trash(context, entries),
-                    hide: (entries, away) => hide(context, entries, away),
-                  }}
-                />
-              </>
+              <EntryMenu
+                entries={menuEntries}
+                projects={tree.projects}
+                hidden={tree.hidden}
+                pinned={pinned}
+                purpose={purpose}
+                actions={{
+                  ...actions,
+                  trash: (entries) => trash(context, entries),
+                  hide: (entries, away) => hide(context, entries, away),
+                }}
+              />
             )
           }
           actions={menuActions}

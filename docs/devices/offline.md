@@ -44,7 +44,7 @@ If both changed the same words, the later change wins. The other one stays in th
 
 ## Go on with another device
 
-Open Folio on your next device, and it looks as you left it. You see the note that you had open last, at the place where you stopped reading. The open folders, the panels and their sizes, the recent notes, the place in a PDF and your [settings](../reference/settings.md#settings-in-the-app) are the same too.
+Open Folio on your next device, and it looks as you left it. You see the note that you had open last, at the place where you stopped reading. The open folders, the panels and their sizes, the pinned and recent notes, the place in a PDF and your [settings](../reference/settings.md#settings-in-the-app) are the same too.
 
 - **Folio is open on both:** folders, panels and settings follow at once. The open note stays open, and its text moves to the new place only while you don't use this device.
 - **Two devices were offline:** the choice that you made last counts.

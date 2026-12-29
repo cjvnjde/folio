@@ -10,7 +10,7 @@ import { FileTree, useTreeVault, type TreeHandle } from './FileTree'
 import { Finder } from './Finder'
 import { MoveDialog } from './MoveDialog'
 import { PurposeCard } from './PurposeCard'
-import { Recent } from './Recent'
+import { QuickList } from './QuickList'
 import { SyncButton } from './SyncButton'
 import { TrashDialog } from './TrashDialog'
 import { hasRow, organize, placed, type Sort } from './tree'
@@ -35,6 +35,7 @@ export default function Navigation({
   latest,
   active,
   hiding,
+  pins,
   onOpen,
   onCreated,
   onDropNote,
@@ -73,6 +74,7 @@ export default function Navigation({
     vault,
     tree,
     hiding,
+    pins,
     treeRef,
     move: (entries) => setDialog({ type: 'move', entries }),
     onOpen,
@@ -100,6 +102,17 @@ export default function Navigation({
   const { shown, titled } = useKeys()
   const name = session.vaultName
   const shared = { tree, vault, close }
+  const pinnedList = useRef<HTMLDivElement>(null)
+  const recentList = useRef<HTMLDivElement>(null)
+  const quick = {
+    active,
+    tree,
+    vault: treeVault,
+    pinned: pins.pinned,
+    actions,
+    onOpen: open,
+    onFolder: reveal,
+  }
   const deleted = tree.trash.length
   const trash = deleted ? `Trash · ${deleted} ${deleted === 1 ? 'item' : 'items'}` : 'Trash'
   return (
@@ -165,12 +178,30 @@ export default function Navigation({
           )}
         </div>
         <Tabs.Panel ref={files} className="fn-view" value="files" keepMounted tabIndex={undefined}>
-          <Recent notes={recent} active={active} tree={tree} vault={treeVault} onOpen={open} />
+          <QuickList
+            {...quick}
+            box={pinnedList}
+            name="Pinned"
+            kept="showPinned"
+            starts
+            entries={pins.list}
+            onSort={pins.sort}
+          />
+          <QuickList
+            {...quick}
+            box={recentList}
+            name="Recent"
+            kept="recent"
+            starts={false}
+            entries={recent}
+          />
           <FileTree
             ref={treeRef}
             tree={tree}
             shown={view === 'files'}
             vault={treeVault}
+            pinned={pins.pinned}
+            pinnedList={pinnedList}
             active={active}
             actions={actions}
             onOpen={open}

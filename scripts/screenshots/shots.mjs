@@ -263,7 +263,7 @@ export const shots = {
       await open(page, 'Trips/Alpine escape')
       await page.rightClick('[role=treeitem]', 'Getting there')
       await sleep(700)
-      return [0, 0, 640, 730]
+      return [0, 0, 640, 764]
     },
   },
   template: {

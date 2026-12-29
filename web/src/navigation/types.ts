@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react'
 import type { ChatInfo, Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Hiding } from '../sync/hidden'
+import type { Pins } from '../sync/pins'
 import type { Vault } from '../sync/types'
 
 // What the rest of the app can ask of the sidebar.
@@ -22,6 +23,8 @@ export interface NavigationProps {
   active: string
   /** Which files the owner hid. */
   hiding: Pick<Hiding, 'choices' | 'choose'>
+  /** What the owner keeps in view above the tree. */
+  pins: Pins
   onOpen: (id: string, anchor?: string | number, to?: number) => void
   onCreated: (entry: Entry) => void
   onDropNote: (entry: Entry, x: number, y: number) => void

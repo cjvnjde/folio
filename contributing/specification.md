@@ -17,7 +17,7 @@ Build a site first. One owner, one private vault, multiple browsers and devices.
 
 | Region | Default | Behavior |
 | --- | --- | --- |
-| Left | 264 px, resizable 200–420 px | Vault name and search. Then either the persistent tree with recent notes, or all chats by day, with a switch, a button for a new one and a menu above them. Settings, scheduled tasks, trash and sync state share the last line |
+| Left | 264 px, resizable 200–420 px | Vault name and search. Then either the persistent tree with pinned files, if there are any, and recent notes above it, or all chats by day, with a switch, a button for a new one and a menu above them. Settings, scheduled tasks, trash and sync state share the last line |
 | Center header | 44 px | Sidebar toggle, clickable breadcrumbs, current file with the page menu. With a chat beside the notes, all notes that were opened from it stand there in a row, in place of the breadcrumbs. Then only what the note needs now: its number of comments, and while Source is on the tools for Markdown and the way back. A file over the note adds its name to the breadcrumbs, and its own tools take that place |
 | Document | Centered, about 760–840 px of readable content | One continuous editable surface, generous margins, no enclosing card. Offer full width for wide tables and technical documents |
 | Bottom of center | Compact floating composer, up to page width | One line at rest, grows as needed, opens page history upward and collapses without losing the draft. Buttons move the conversation into the right panel and back, or give it the whole page. Each note remembers the place on all devices, and every way to open its chat leads there |

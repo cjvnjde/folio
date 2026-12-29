@@ -39,11 +39,19 @@ function reorder(latest: string[], shown: string[], closed: string, opened: stri
   return others
 }
 
+/** Puts a note into the order, before the first one that was open earlier. All are by their time. */
+function putBack(order: string[], id: string, all: string[]) {
+  const earlier = new Set(all.slice(all.indexOf(id) + 1))
+  const place = order.findIndex((other) => earlier.has(other))
+  return order.toSpliced(place < 0 ? order.length : place, 0, id)
+}
+
 /**
  * The notes that were opened or edited last, on any device.
  *
- * - `recent` has a few for the sidebar, the open one too, but none that the owner hid. Their
+ * - `recent` has a few for the sidebar, the open one too, but none that `hides` leaves out. Their
  *   order changes only when a note closes, so the list stays still while somebody reads or writes.
+ *   What `hides` leaves out no longer comes back at once.
  * - `latest` has all notes but the open one, always in the current order.
  */
 export function useRecent(entries: Entry[], active: string, hides: (entry: Entry) => boolean = () => false) {
@@ -76,7 +84,7 @@ export function useRecent(entries: Entry[], active: string, hides: (entry: Entry
   )
   const latest = useMemo(() => sorted.filter(({ id }) => id !== open), [sorted, open])
 
-  const [settled, setSettled] = useState({ open: '', order: [] as string[] })
+  const [settled, setSettled] = useState({ open: '', order: [] as string[], away: new Set<string>() })
   const recent = useMemo(
     () =>
       settled.order
@@ -85,14 +93,22 @@ export function useRecent(entries: Entry[], active: string, hides: (entry: Entry
         .slice(0, rows),
     [settled.order, notes, hides],
   )
-  const listed = useMemo(() => sorted.filter((entry) => !hides(entry)), [sorted, hides])
+  const [listed, away] = useMemo(() => {
+    const ids = (list: Entry[]) => list.map(({ id }) => id)
+    return [ids(sorted.filter((entry) => !hides(entry))), new Set(ids(sorted.filter(hides)))]
+  }, [sorted, hides])
+  const back = useMemo(() => listed.filter((id) => settled.away.has(id)), [listed, settled.away])
   // The notes load after the app starts.
   const starts = !settled.order.length && listed.length > 0
   if (starts || settled.open !== open) {
-    const ids = (list: Entry[]) => list.map(({ id }) => id)
-    const closed = listed.some(({ id }) => id === settled.open) ? settled.open : ''
-    const order = starts || settled.open ? reorder(ids(listed), ids(recent), closed, open) : settled.order
-    setSettled({ open, order })
+    const shown = recent.map(({ id }) => id)
+    const closed = listed.includes(settled.open) ? settled.open : ''
+    const order = starts || settled.open ? reorder(listed, shown, closed, open) : settled.order
+    setSettled({ open, order, away })
+  } else if (back.length) {
+    const missing = back.filter((id) => !settled.order.includes(id))
+    const order = missing.reduce((order, id) => putBack(order, id, listed), settled.order)
+    setSettled({ open, order, away })
   }
   return { recent, latest }
 }

@@ -2,6 +2,7 @@ import { useRef, type RefObject } from 'react'
 import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Hiding } from '../sync/hidden'
+import type { Pins } from '../sync/pins'
 import type { Vault } from '../sync/types'
 import { copyText } from '../ui/clipboard'
 import { notify } from '../ui/Toasts'
@@ -26,6 +27,8 @@ export interface FileActions {
   trash: (entries: Entry[]) => Promise<void>
   /** Hides them, or shows them again with the folder that they are hidden with. */
   hide: (entries: Entry[], hide: boolean) => void
+  /** Keeps them in the list above the tree, or takes them out of it. */
+  pin: (entries: Entry[], pin: boolean) => void
   duplicate: (entry: Entry) => Promise<void>
   download: (entry: Entry) => Promise<void>
   copyPaths: (entries: Entry[]) => Promise<void>
@@ -37,6 +40,7 @@ export function useFileActions({
   vault,
   tree,
   hiding: { choices, choose },
+  pins,
   treeRef,
   move,
   onOpen,
@@ -47,6 +51,7 @@ export function useFileActions({
   vault: Vault
   tree: Tree
   hiding: Pick<Hiding, 'choices' | 'choose'>
+  pins: Pick<Pins, 'pin'>
   treeRef: RefObject<TreeHandle | null>
   move: FileActions['move']
 } & Pick<NavigationProps, 'onOpen' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
@@ -122,6 +127,12 @@ export function useFileActions({
       const what =
         entries.length > 1 ? `${entries.length} items are` : `“${presentation(entries[0]).title}” is`
       notify(`${what} hidden`, () => choose(before))
+    },
+    pin(entries, pin) {
+      pins.pin(
+        entries.map(({ id }) => id),
+        pin,
+      )
     },
     async duplicate(entry) {
       try {

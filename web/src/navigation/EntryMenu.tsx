@@ -12,6 +12,8 @@ import {
   Link,
   NotebookText,
   Pencil,
+  Pin,
+  PinOff,
   Trash2,
 } from 'lucide-react'
 import type { Entry } from '../api'
@@ -20,13 +22,29 @@ import { label } from '../vault/titles'
 import type { Tree } from './tree'
 import type { FileActions } from './useFileActions'
 
-/** The items of the menu over the tree, for one entry or for all that are picked. */
+/** The items of the menu over a list of files, for one entry or for all that are picked. */
 export function EntryMenu({
   entries,
   projects,
   hidden,
+  pinned,
+  purpose,
   actions,
-}: { entries: Entry[]; actions: FileActions } & Pick<Tree, 'projects' | 'hidden'>) {
+}: {
+  entries: Entry[]
+  pinned: ReadonlySet<string>
+  /** What the entry is for, on a touchscreen: a finger can't rest on its row to see it. */
+  purpose?: string
+  actions: FileActions
+} & Pick<Tree, 'projects' | 'hidden'>) {
+  const unpin = entries.every(({ id }) => pinned.has(id))
+  const pin = (
+    <ContextMenu.Item onClick={() => actions.pin(entries, !unpin)}>
+      {unpin ? <PinOff size={16} /> : <Pin size={16} />}
+      {unpin ? 'Unpin' : 'Pin'}
+      {entries.length > 1 && ` ${entries.length} items`}
+    </ContextMenu.Item>
+  )
   if (entries.length > 1) {
     const by = [...new Set(entries.map(({ id }) => hidden.get(id)?.by))]
     const unhide = !by.includes(undefined)
@@ -36,6 +54,7 @@ export function EntryMenu({
           <ClipboardCopy size={16} /> Copy paths
         </ContextMenu.Item>
         <ContextMenu.Separator />
+        {pin}
         <ContextMenu.Item onClick={() => actions.hide(entries, !unhide)}>
           {unhide ? <Eye size={16} /> : <EyeOff size={16} />}
           {!unhide
@@ -54,6 +73,11 @@ export function EntryMenu({
   const newProject = entry.kind === 'folder' && !project && projectPath(entry.path)
   return (
     <>
+      {purpose && (
+        <p className="fn-purpose-line" dir="auto">
+          {purpose}
+        </p>
+      )}
       {entry.kind === 'folder' && (
         <>
           <ContextMenu.Item onClick={() => actions.create('note', entry.path)}>
@@ -96,6 +120,7 @@ export function EntryMenu({
         </>
       )}
       <ContextMenu.Separator />
+      {pin}
       <ContextMenu.Item onClick={() => actions.hide([entry], !by)}>
         {by ? <Eye size={16} /> : <EyeOff size={16} />}
         {/* A file in a hidden folder shows again together with that folder. */}

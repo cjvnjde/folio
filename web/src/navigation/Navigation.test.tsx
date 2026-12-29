@@ -10,6 +10,7 @@ import Navigation from './Navigation'
 import type { NavigationHandle, NavigationProps } from './types'
 import { keepState, readState } from '../sync/appState'
 import { useHidden } from '../sync/hidden'
+import { usePins } from '../sync/pins'
 import { fromDevice } from '../sync/testing'
 
 vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
@@ -42,9 +43,10 @@ const vault = {
   online: true,
 } as unknown as Vault
 
-// The sidebar, with the choice of what is hidden as the app keeps it.
-function Sidebar(props: Omit<ComponentProps<typeof Navigation>, 'hiding'>) {
-  return <Navigation {...props} hiding={useHidden(props.vault.entries)} />
+// The sidebar, with what is hidden and pinned as the app keeps it.
+function Sidebar(props: Omit<ComponentProps<typeof Navigation>, 'hiding' | 'pins'>) {
+  const { entries } = props.vault
+  return <Navigation {...props} hiding={useHidden(entries)} pins={usePins(entries)} />
 }
 const navigation = (
   vault: Vault,
@@ -70,7 +72,27 @@ const navigation = (
 const button = (host: HTMLElement, name: string) =>
   [...host.querySelectorAll<HTMLElement>('button')].find((el) => (el.ariaLabel ?? el.textContent) === name)!
 
+// Chooses something from the menu of a row.
+async function choose(row: HTMLElement, name: string) {
+  await act(async () => {
+    row.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  const item = items.find(({ textContent }) => textContent.trim() === name)
+  expect(item, items.map(({ textContent }) => textContent).join()).toBeDefined()
+  await act(async () => item!.click())
+}
+
 beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
   vi.stubGlobal('CSS', { escape: (text: string) => text })
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   Element.prototype.scrollIntoView = () => {}
@@ -422,6 +444,127 @@ it('tells what went to the trash before one failed, and can take it back', async
   await vi.waitFor(() => expect(restore.mock.calls).toEqual([['A.md'], ['B.md']]))
 })
 
+describe('pinning files and folders', () => {
+  const folder = (path: string): Entry => ({ ...note(path), kind: 'folder' })
+  const picture: Entry = { ...note('Trips/map.png'), kind: 'asset' }
+  const entries = [folder('Trips'), note('Trips/Packing.md'), picture, note('A.md'), note('B.md')]
+  const list = (host: HTMLElement) => host.querySelector<HTMLElement>('[aria-label="Pinned"]')
+  const pinned = (host: HTMLElement) =>
+    [...(list(host)?.querySelectorAll<HTMLElement>('[data-entry]') ?? [])].map((row) => row.dataset.entry)
+  const pin = (host: HTMLElement, id: string) =>
+    list(host)!.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
+  const inTree = (host: HTMLElement, id: string) =>
+    host.querySelector<HTMLElement>(`.fn-tree [data-entry="${id}"]`)!
+  const press = (key: string, altKey = false) =>
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, altKey, bubbles: true, cancelable: true }),
+      )
+    })
+  const pinAll = (...ids: string[]) =>
+    ids.forEach((id, index) => {
+      keepState(`pinned:${id}`, index + 1)
+    })
+
+  it('has a list only while something is pinned, which opens what is chosen', async () => {
+    const onOpen = vi.fn()
+    const { host } = render(navigation({ ...vault, entries }, { onOpen }))
+    expect(list(host)).toBeNull()
+    await choose(inTree(host, 'B.md'), 'Pin')
+    await choose(inTree(host, 'Trips'), 'Pin')
+    expect(pinned(host)).toEqual(['B.md', 'Trips'])
+    act(() => pin(host, 'B.md').click())
+    expect(onOpen).toHaveBeenLastCalledWith('B.md')
+    // A folder opens in the tree.
+    expect(inTree(host, 'Trips').ariaExpanded).toBe('false')
+    act(() => pin(host, 'Trips').click())
+    expect(document.activeElement).toBe(inTree(host, 'Trips'))
+    expect(inTree(host, 'Trips').ariaExpanded).toBe('true')
+    expect(onOpen).toHaveBeenCalledOnce()
+    await choose(inTree(host, 'Trips'), 'Unpin')
+    act(() => button(host, 'Unpin B').click())
+    expect(list(host)).toBeNull()
+  })
+
+  it('is sorted with the keyboard, and the row keeps the focus', () => {
+    pinAll('A.md', 'B.md', picture.id)
+    const { host } = render(navigation({ ...vault, entries }))
+    act(() => pin(host, 'A.md').focus())
+    press('ArrowDown', true)
+    expect(pinned(host)).toEqual(['B.md', 'A.md', picture.id])
+    expect(document.activeElement).toBe(pin(host, 'A.md'))
+    press('ArrowDown', true)
+    press('ArrowDown', true)
+    expect(pinned(host)).toEqual(['B.md', picture.id, 'A.md'])
+    press('ArrowUp')
+    expect(document.activeElement).toBe(pin(host, picture.id))
+    expect(pinned(host).map((id) => readState(`pinned:${id}`))).toEqual([1, 2, 3])
+  })
+
+  it('goes on to the next row when one is unpinned', async () => {
+    pinAll('A.md', 'B.md')
+    const { host } = render(navigation({ ...vault, entries }))
+    act(() => pin(host, 'A.md').focus())
+    await choose(pin(host, 'A.md'), 'Unpin')
+    expect(pinned(host)).toEqual(['B.md'])
+    await vi.waitFor(() => expect(document.activeElement).toBe(pin(host, 'B.md')))
+  })
+
+  it('renames in its own row', async () => {
+    pinAll('A.md')
+    const { host } = render(navigation({ ...vault, entries }))
+    act(() => pin(host, 'A.md').focus())
+    press('F2')
+    const input = list(host)!.querySelector('input')!
+    type(input, 'Plan')
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(calls.move).toHaveBeenLastCalledWith('A.md', 'Plan.md')
+    expect(document.activeElement).toBe(pin(host, 'A.md'))
+  })
+
+  it('stays pinned under another name, and comes back from the trash to its place', () => {
+    pinAll('A.md', 'B.md')
+    const { host, rerender } = render(navigation({ ...vault, entries }))
+    const others = entries.filter(({ id }) => id !== 'A.md')
+    rerender(navigation({ ...vault, entries: [...others, { ...note('A.md'), path: 'Trips/Plan.md' }] }))
+    expect(pin(host, 'A.md').textContent).toBe('Plan')
+    rerender(navigation({ ...vault, entries: [...others, { ...note('A.md'), deleted: true }] }))
+    expect(pinned(host)).toEqual(['B.md'])
+    rerender(navigation({ ...vault, entries }))
+    expect(pinned(host)).toEqual(['A.md', 'B.md'])
+  })
+
+  it('follows another device', async () => {
+    pinAll('A.md')
+    const { host } = render(navigation({ ...vault, entries }))
+    // It moves there, now that nobody asks for less motion.
+    const animate = vi.fn(() => ({ cancel() {} }) as Animation)
+    Element.prototype.animate = animate
+    await act(() =>
+      fromDevice(
+        { name: 'pinned', entry: 'B.md', value: '0' },
+        { name: 'pinned', entry: 'gone', value: '7' },
+      ),
+    )
+    expect(pinned(host)).toEqual(['B.md', 'A.md'])
+    expect(animate).toHaveBeenCalled()
+  })
+
+  it('stays in view when a note is opened that is in it', () => {
+    pinAll('B.md')
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const { rerender } = render(navigation({ ...vault, entries }))
+    scroll.mockClear()
+    rerender(navigation({ ...vault, entries }, { active: 'B.md' }))
+    expect(scroll).not.toHaveBeenCalled()
+    rerender(navigation({ ...vault, entries }, { active: 'Trips/Packing.md' }))
+    expect(scroll).toHaveBeenCalled()
+  })
+})
+
 describe('hiding files and folders', () => {
   const folder = (path: string): Entry => ({ ...note(path), kind: 'folder' })
   const picture: Entry = { ...note('Trips/assets/map.png'), kind: 'asset' }
@@ -439,24 +582,11 @@ describe('hiding files and folders', () => {
       (row) => row.dataset.entry + (row.dataset.hidden ? ' (hidden)' : ''),
     )
   const row = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
-  // Chooses something from the menu of a row.
-  async function choose(host: HTMLElement, id: string, name: string) {
-    await act(async () => {
-      row(host, id).dispatchEvent(
-        new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }),
-      )
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
-    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-    const item = items.find(({ textContent }) => textContent.trim() === name)
-    expect(item, items.map(({ textContent }) => textContent).join()).toBeDefined()
-    await act(async () => item!.click())
-  }
 
   it('takes a note away, puts the focus on the next one, and can take that back', async () => {
     const { host } = render(navigation({ ...vault, entries }))
     act(() => row(host, 'A.md').focus())
-    await choose(host, 'A.md', 'Hide')
+    await choose(row(host, 'A.md'), 'Hide')
     expect(rows(host)).toEqual(['Old', 'Trips', 'B.md'])
     await vi.waitFor(() => expect(document.activeElement).toBe(row(host, 'B.md')))
     const [message, undo] = vi.mocked(notify).mock.lastCall!
@@ -480,12 +610,12 @@ describe('hiding files and folders', () => {
       'A.md',
       'B.md',
     ])
-    await choose(host, 'Old/Tax.md', 'Unhide “Old”')
-    await choose(host, picture.id, 'Unhide “assets”')
+    await choose(row(host, 'Old/Tax.md'), 'Unhide “Old”')
+    await choose(row(host, picture.id), 'Unhide “assets”')
     expect(rows(host).join()).not.toContain('hidden')
     expect([readState('hidden:Old'), readState('hidden:Trips/assets')]).toEqual([undefined, false])
     vi.mocked(notify).mockClear()
-    await choose(host, 'B.md', 'Hide')
+    await choose(row(host, 'B.md'), 'Hide')
     // It is still there to see.
     expect(rows(host).at(-1)).toBe('B.md (hidden)')
     expect(notify).not.toHaveBeenCalled()
