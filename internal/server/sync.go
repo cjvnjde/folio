@@ -144,8 +144,8 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
 // stream. Such an event carries no data: the browser asks /api/changes for it. An
 // event named canvas is a tools.CanvasCall, which the browser answers, and one named
 // tasks tells that a scheduled task started, ended or was turned on or off. The one
-// named chats does the same for the list of chats, sizes for the sizes of blocks, and
-// folds for what is collapsed.
+// named chats does the same for the list of chats, sizes for the sizes of blocks, folds for
+// what is collapsed, and state for how the owner left the app.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -161,6 +161,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	defer leaveSizes()
 	folds, leaveFolds := s.store.WatchFolds()
 	defer leaveFolds()
+	state, leaveState := s.state.changed.Watch()
+	defer leaveState()
 	tick := time.NewTicker(20 * time.Second)
 	defer tick.Stop()
 	controller := http.NewResponseController(w)
@@ -192,6 +194,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			msg = "event: sizes\ndata: {}\n\n"
 		case <-folds:
 			msg = "event: folds\ndata: {}\n\n"
+		case <-state:
+			msg = "event: state\ndata: {}\n\n"
 		case <-tick.C:
 			msg = keepalive
 		}

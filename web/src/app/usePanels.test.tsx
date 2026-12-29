@@ -11,14 +11,14 @@ const doc = { id: 'note', kind: 'note' } as Document
 const refocus = vi.fn()
 const wide: Screen = { small: false, narrow: false, touch: false, dark: false }
 
-function open(screen: Partial<Screen>) {
+function open({ chatBeside = true, ...screen }: Partial<Screen> & { chatBeside?: boolean }, start = {}) {
   return renderHook(
-    (screen: Screen) => {
-      const [prefs, setPrefs] = useState(() => parsePreferences({}, true))
+    ({ chatBeside = true, ...screen }: Screen & { chatBeside?: boolean }) => {
+      const [prefs, setPrefs] = useState(() => parsePreferences(start, true))
       const update = (change: object) => setPrefs((previous) => ({ ...previous, ...change }))
-      return usePanels({ doc, prefs, update, screen, refocus })
+      return { ...usePanels({ doc, chatBeside, prefs, update, screen, refocus }), prefs }
     },
-    { ...wide, ...screen },
+    { ...wide, ...screen, chatBeside },
   )
 }
 
@@ -115,7 +115,7 @@ it('has no drawer any more in a window that got larger', () => {
   const { result, rerender } = open({ small: true, narrow: true })
   act(() => result.current.showOutline(true))
   act(() => result.current.showTree(true))
-  rerender(wide)
+  rerender({ ...wide, chatBeside: true })
   expect(result.current).toMatchObject({ tree: true, outline: true })
   let closed = true
   act(() => void (closed = result.current.closeTop()))
@@ -130,4 +130,27 @@ it('keeps the contents beside the page of a large screen', () => {
   expect(closed).toBe(false)
   expect(result.current.outline).toBe(true)
   unmount()
+})
+
+it('shows the open chat only beside a note that has it there', () => {
+  const { result, rerender } = open({})
+  act(() => result.current.showSide('Chat'))
+  // A new note has its chat at the bottom.
+  rerender({ ...wide, chatBeside: false })
+  expect(result.current.side).toBe(null)
+  rerender({ ...wide, chatBeside: true })
+  expect(result.current.side).toBe('Chat')
+  rerender({ ...wide, chatBeside: false })
+  act(() => result.current.showSide('Comments'))
+  expect(result.current.side).toBe('Comments')
+})
+
+it('neither starts a small screen with the contents over the note, nor closes them elsewhere', () => {
+  const { result } = open({ small: true, narrow: true }, { outline: true })
+  expect(result.current.outline).toBe(false)
+  act(() => result.current.showOutline(true))
+  expect(result.current.outline).toBe(true)
+  act(() => result.current.closeSheet())
+  expect(result.current.outline).toBe(false)
+  expect(result.current.prefs.outline).toBe(true)
 })

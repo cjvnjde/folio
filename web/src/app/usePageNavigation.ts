@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Entry } from '../api'
 import type { EditorRef } from '../editor/types'
 import { errorMessage } from '../lib/errors'
-import { readStored, store } from '../lib/storage'
+import { keepState, readState } from '../sync/appState'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
 import { useStableCallback } from '../ui/useStableCallback'
@@ -42,6 +42,10 @@ export interface OpenOptions {
 }
 
 const route = () => pageIn(location)
+const lastPage = () => {
+  const last = readState('last')
+  return typeof last === 'string' ? last : ''
+}
 const here = () => location.pathname + location.search
 const fragment = () => decodeFragment(location.hash.slice(1)) || undefined
 
@@ -55,7 +59,6 @@ function leaveField() {
 /** Which page or chat is open, and its address in the browser. */
 export function usePageNavigation({
   vault,
-  storageKey,
   editor,
   jumpTo,
   refocus,
@@ -63,7 +66,6 @@ export function usePageNavigation({
   onChoose,
 }: {
   vault: Vault
-  storageKey: string
   editor: EditorRef
   jumpTo: (target: Jump, to?: number) => void
   // Gives the focus back to the note that is already open.
@@ -75,7 +77,8 @@ export function usePageNavigation({
 }) {
   // The chat on the page. It has no note, so nothing is active then.
   const [chat, setChat] = useState(() => chatIn(location) ?? '')
-  const [active, setActive] = useState(() => (chat ? '' : route() || (readStored(storageKey + 'last') ?? '')))
+  // Without a page in the address, the app opens the last one of any device.
+  const [active, setActive] = useState(() => (chat ? '' : route() || lastPage()))
   const [failed, setFailed] = useState('')
   const [fresh, setFresh] = useState('')
   const turn = useRef(0)
@@ -86,7 +89,7 @@ export function usePageNavigation({
   const item = findPage(doc?.id ?? active, vault.entries)
   const entries = useRef(vault.entries)
   entries.current = vault.entries
-  const position = useReadingPosition({ id: doc?.id, storageKey, editor, jumpTo })
+  const position = useReadingPosition({ id: doc?.id, text: doc?.text, editor, jumpTo })
 
   // The name in the address follows the file's. When another file gets the same
   // code, only the open page can tell whose address this is.
@@ -158,7 +161,7 @@ export function usePageNavigation({
       onOpened()
       setFresh((created) => (created === id ? created : ''))
       setFailed('')
-      store(storageKey + 'last', id)
+      keepState('last', id)
       setActive(id)
       setChat('')
       if (sameNote) {

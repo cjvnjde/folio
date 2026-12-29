@@ -26,10 +26,11 @@ const listen = (page) =>
 export async function open(page, path, { chat = false, tree = true, source = false } = {}) {
   const [folder, name] = path.split('/')
   await page.js(`
-    // The app keeps nothing there until a preference changes.
-    const key = 'folio.' + JSON.parse(localStorage.getItem('folio.trusted')).vaultId + '.preferences'
-    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), chatMinimized: ${!chat}, chatBeside: false, left: true, source: ${source}, outline: false }))
-    Object.keys(localStorage).filter((key) => /expanded|tree/i.test(key)).forEach((key) => localStorage.removeItem(key))`)
+    // See web/src/sync/appState.ts. As the latest choice, it counts for the server too.
+    const keep = (key, value) => localStorage.setItem(key, JSON.stringify({ value, at: Date.now() }))
+    const prefs = { chatMinimized: ${!chat}, left: true, source: ${source}, outline: false }
+    for (const [name, value] of Object.entries(prefs)) keep('folio.state.prefs.' + name, value)
+    Object.keys(localStorage).filter((key) => /^folio.state.(folder|beside):/.test(key)).forEach((key) => keep(key))`)
   await page.load()
   // After a chat without a note, the sidebar still shows the chats.
   await page.wait(`document.querySelector('[role=tab], [role=treeitem]')`)

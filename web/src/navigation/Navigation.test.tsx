@@ -8,6 +8,7 @@ import { render, type } from '../ui/testing'
 import { notify } from '../ui/Toasts'
 import Navigation from './Navigation'
 import type { NavigationHandle, NavigationProps } from './types'
+import { keepState } from '../sync/appState'
 
 vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 const drawn = vi.hoisted(() => vi.fn())
@@ -275,7 +276,7 @@ it('shows either the files or the chats, and remembers which', async () => {
 })
 
 it('has no chats to switch to without an AI', () => {
-  localStorage.setItem('folio:v:o:d:view', 'chats')
+  keepState('sidebar', 'chats')
   const { host, unmount } = render(navigation(vault))
   expect(host.querySelector('[role="tab"]')).toBeNull()
   expect(host.querySelector('[data-entry="A.md"]')).not.toBeNull()

@@ -15,8 +15,10 @@ interface Pass {
   asked: (call: CanvasCall) => void
   /** Something that the vault doesn't have changed on the server, or it may have. */
   heard: (what: News) => void
-  /** Another device changed how notes look, or it may have. The next pass can ask. */
+  /** Another device changed how something looks, or it may have. The next pass can ask. */
   looksChanged: (what: Look) => void
+  /** The owner did something in the app on another device, or on this one. */
+  stateChanged: () => void
 }
 
 /**
@@ -113,12 +115,15 @@ export class Scheduler {
         this.pass.looksChanged(what)
         this.attemptIn(120)
       })
+    // This happens with every click and needs no pass.
+    stream.addEventListener('state', () => this.pass.stateChanged())
     // Nobody told this device while the connection was lost.
     stream.addEventListener('open', () => {
       this.pass.heard('tasks')
       this.pass.heard('chats')
       this.pass.looksChanged('sizes')
       this.pass.looksChanged('folds')
+      this.pass.looksChanged('state')
     })
     stream.onerror = () => {
       // The browser connects again by itself, except after an answer such as 502.

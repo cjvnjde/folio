@@ -1,29 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Entry } from '../api'
-import { readStoredJSON, store } from '../lib/storage'
+import { keepState, readState, stateEntries, watchState } from '../sync/appState'
 import { useStableCallback } from '../ui/useStableCallback'
 import { dirname } from '../vault/paths'
 import type { Tree } from './tree'
 
-function readExpanded(key: string) {
-  const stored = readStoredJSON(key)
-  return new Set<string>(Array.isArray(stored) ? stored : [])
-}
+const under = 'folder:'
 
-/** The open folders of this tab by ID. This browser keeps them under the key. */
-export function useExpanded(storageKey: string, tree: Tree) {
-  const [expanded, setExpanded] = useState(() => readExpanded(storageKey))
-  const saved = useRef(expanded)
+/** The open folders of this tab by ID. They follow the other devices, but not the other tabs. */
+export function useExpanded(tree: Tree) {
+  const [expanded, setExpanded] = useState(() => new Set(stateEntries('folder')))
+  const kept = useRef(expanded)
   useEffect(() => {
-    const before = saved.current
-    if (before === expanded) return
-    saved.current = expanded
-    // Other tabs write under the same key, so this only adds and removes what changed here.
-    const kept = readExpanded(storageKey)
-    for (const id of before) if (!expanded.has(id)) kept.delete(id)
-    for (const id of expanded) if (!before.has(id)) kept.add(id)
-    store(storageKey, JSON.stringify([...kept]))
-  }, [storageKey, expanded])
+    const before = kept.current
+    kept.current = expanded
+    for (const id of before) if (!expanded.has(id)) keepState(under + id, undefined)
+    for (const id of expanded) if (!before.has(id)) keepState(under + id, true)
+  }, [expanded])
+  useEffect(
+    () =>
+      watchState((key, by) => {
+        if (by !== 'device' || !key.startsWith(under)) return
+        const id = key.slice(under.length)
+        const open = !!readState(key)
+        setExpanded((previous) => {
+          if (previous.has(id) === open) return previous
+          const next = new Set(previous)
+          if (open) next.add(id)
+          else next.delete(id)
+          return next
+        })
+      }),
+    [],
+  )
   // Opens a folder and the ones it is in.
   const expand = useStableCallback((path: string) =>
     setExpanded((previous) => {

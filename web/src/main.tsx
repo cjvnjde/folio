@@ -9,6 +9,7 @@ import { ErrorBoundary } from './ui/ErrorBoundary'
 import { chosenTheme, showTheme } from './ui/theme'
 import { forgetSession, remember, remembered, sameSession, type Session } from './session/session'
 import { SignIn, SignInAgain } from './session/SignIn'
+import { latestState, openState } from './sync/appState'
 import { clearDevice } from './sync/device'
 import { keepTakes } from './voice/takes'
 
@@ -35,6 +36,12 @@ const asked = getSession(known ? AbortSignal.timeout(4000) : undefined)
 async function withVim(session: Session | null) {
   if (session?.vimMode) await loadVim().catch(() => {})
   return session
+}
+
+// The app opens as it was left on the last device, so nothing moves once it is there.
+function asLeft(session: Session) {
+  openState(session)
+  return latestState(session)
 }
 
 const opening = (
@@ -75,12 +82,16 @@ function Root() {
       .then((active) => {
         const next: Session = { ...active, trusted: sameSession(remembered(), active) }
         if (next.trusted) remember(next)
-        return next
+        return [next, asLeft(next)] as const
       })
-      .catch((error) => (statusOf(error) === 401 ? null : remembered()))
-      .then(async (next) => {
+      .catch((error) => {
+        const next = statusOf(error) === 401 ? null : remembered()
+        if (next) openState(next)
+        return [next, undefined] as const
+      })
+      .then(async ([next, left]) => {
         // React would hold a page back that comes shortly after the message of its Suspense.
-        if (next) await Promise.all([prepare(), withVim(next)])
+        if (next) await Promise.all([left, prepare(), withVim(next)])
         setSession(next)
       })
   }, [])
@@ -90,7 +101,8 @@ function Root() {
   if (session === undefined) return opening
   async function enter(next: Session) {
     await admit(next)
-    setSession(await withVim(next))
+    await Promise.all([asLeft(next), withVim(next)])
+    setSession(next)
     setLogin(false)
   }
   if (!session) return <SignIn onLogin={enter} />

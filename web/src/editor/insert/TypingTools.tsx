@@ -131,7 +131,7 @@ export function TypingTools({
           {/* Each list starts from its first tool, and has its own pins. */}
           <PinnableTools
             key={row}
-            storageKey={`folio.tools.${row}`}
+            row={row}
             groups={passage ? [styles, passage.table ? [] : texts] : [texts, inserts]}
           />
         </>

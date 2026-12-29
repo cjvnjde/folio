@@ -62,7 +62,7 @@ Choose the pen on a PNG, JPEG or WebP picture. It opens where it is, with a tool
 ![A picture open in the note, with an arrow and a circle around a canoe, and the toolbar below it](../images/draw-on-image.webp)
 
 - **Draw:** add lines, arrows, boxes, text or strokes of a pen or a highlighter. With **Select and move** you can change them later.
-- **Colors:** the last circle is for any other color. Mix it, type its code, or choose the pipette (<kbd>I</kbd>) and press a place in the picture. Up to six colors stay there: first those that are already on the picture, then the last ones that you used on this device.
+- **Colors:** the last circle is for any other color. Mix it, type its code, or choose the pipette (<kbd>I</kbd>) and press a place in the picture. Up to six colors stay there: first those that are already on the picture, then the last ones that you used.
 - **Zoom:** choose **Zoom and move** (<kbd>Z</kbd>) to draw on a small part. A click makes it larger, and dragging moves the picture. The part stays while you use the other tools, and the saved picture is not affected.
 - **Crop and turn:** drag the frame, choose a shape such as **1 : 1**, turn or mirror the picture, or type how many pixels wide it should be.
 - **More room:** choose **Expand picture**. A small picture, one in a gallery, and any on a phone opens large at once.

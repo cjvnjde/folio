@@ -150,6 +150,7 @@ export function editorHandle(
     restorePlace(place) {
       if (!restored) showPlace(view, place)
     },
+    showPlace: (place) => showPlace(view, place),
     jump(target, to) {
       void coverOf(view)?.leave()
       const source = view.state.field(buffer)

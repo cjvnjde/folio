@@ -5,13 +5,16 @@ import type {
   FoldsChange,
   KeptFold,
   KeptSize,
+  KeptState,
   Operation,
   Receipt,
   SizesChange,
+  StateChanges,
   SyncFailure,
 } from '../api'
 import { sha256 } from '../lib/sha256'
 import type { Session } from '../session/session'
+import { exchangeState } from './appState'
 import type { Draft } from './storage'
 
 // What the tests of this folder share: a session, a note, and a server that
@@ -100,6 +103,9 @@ export class FakeServer {
   /** What is collapsed, each section as it was changed last. */
   folds: (KeptFold & { cursor: number })[] = []
   foldCursor = 0
+  /** How the app was left, each part as it was changed last. */
+  state: (KeptState & { cursor: number })[] = []
+  stateCursor = 0
   /** Whether this browser signed out. */
   ended = false
   /** Answers a request instead of the vault, unless it returns nothing. */
@@ -158,6 +164,15 @@ export class FakeServer {
       const old = this.folds.find(({ entry, section }) => entry === one.entry && section === one.section)
       if (one.turned === !!old?.turned) continue
       this.folds = [...this.folds.filter((other) => other !== old), { ...one, cursor: ++this.foldCursor }]
+    }
+  }
+  /** Changes something about the app on another device. */
+  leave(...changes: KeptState[]) {
+    for (const { name, entry, value } of changes) {
+      const old = this.state.find((one) => one.name === name && one.entry === entry)
+      if (old && old.value === value) continue
+      const others = this.state.filter((other) => other !== old)
+      this.state = [...others, { name, entry, value, cursor: ++this.stateCursor }]
     }
   }
   private save(file: Document, opId = '') {
@@ -237,6 +252,16 @@ export class FakeServer {
       const folds = this.folds.filter(({ cursor, turned }) => cursor > after && (after >= 0 || turned))
       return Response.json({ folds: folds.map(({ cursor, ...one }) => one), cursor: this.foldCursor })
     }
+    if (pathname === '/api/state') {
+      if (init.method === 'POST') {
+        this.leave(...(JSON.parse(init.body as string) as StateChanges).changes)
+        return Response.json({ ok: true })
+      }
+      const asked = Number(searchParams.get('after') ?? -1)
+      const after = asked > this.stateCursor ? -1 : asked
+      const state = this.state.filter(({ cursor, value }) => cursor > after && (after >= 0 || value))
+      return Response.json({ state: state.map(({ cursor, ...one }) => one), cursor: this.stateCursor })
+    }
     if (pathname === '/api/assets') {
       const form = init.body as FormData
       const text = await (form.get('file') as File).text()
@@ -275,6 +300,16 @@ export class FakeServer {
 
 function entryOf({ text, threads, ...entry }: Document): Entry {
   return entry
+}
+
+/** What another device changed about the app reaches this one. */
+export async function fromDevice(...changes: KeptState[]) {
+  const server = new FakeServer(session('elsewhere'))
+  server.leave(...changes)
+  // It was here before, so it also hears what was taken away.
+  localStorage.setItem('folio.stateCursor.elsewhere', '0')
+  await exchangeState('elsewhere', new AbortController().signal)
+  vi.unstubAllGlobals()
 }
 
 /** The browser's EventSource, driven by a test. */

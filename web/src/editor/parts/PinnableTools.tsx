@@ -1,6 +1,6 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { readStoredJSON, store } from '../../lib/storage'
+import { useAppState } from '../../sync/useAppState'
 import { useHold } from '../../ui/useHold'
 import { glide } from './glide'
 
@@ -18,24 +18,18 @@ export interface Tool {
 // Leaves room for the others on a small phone.
 const MOST = 3
 
-function readPins(key: string): string[] {
-  const stored = readStoredJSON(key)
-  return Array.isArray(stored) ? stored : []
-}
-
 /**
  * Tools in a row that scrolls. Holding one pins it to the right end, where it stays in
- * reach, and holding it there puts it back. This browser keeps the pins under the key.
+ * reach, and holding it there puts it back. The pins of each `row` are the same on all devices.
  */
-export function PinnableTools({ groups, storageKey }: { groups: Tool[][]; storageKey: string }) {
+export function PinnableTools({ groups, row }: { groups: Tool[][]; row: string }) {
   const box = useRef<HTMLDivElement>(null)
-  const [pins, setPins] = useState(() => readPins(storageKey))
+  const [pins, setPins] = useAppState(`tools.${row}`, (kept): string[] => (Array.isArray(kept) ? kept : []))
   const hold = useHold((target) => {
     const id = target.closest<HTMLElement>('button')?.dataset.glide
     if (!id) return
     // The one that was pinned first makes room for a new one.
     const next = pins.includes(id) ? pins.filter((pin) => pin !== id) : [...pins, id].slice(-MOST)
-    store(storageKey, next.length ? JSON.stringify(next) : null)
     glide(box.current!, () => flushSync(() => setPins(next)))
   })
   const tools = groups.flat()

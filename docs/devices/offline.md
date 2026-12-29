@@ -1,6 +1,6 @@
 ---
 title: Work offline
-description: Write and edit notes in Folio without a connection, and understand how changes from several devices are combined.
+description: Write and edit notes in Folio without a connection, go on where you stopped on another device, and understand how changes from several devices are combined.
 ---
 
 Folio works without a connection, in the browser and as an app. Your changes go to the server when it is back.
@@ -42,9 +42,18 @@ You can change the same note on two devices, even offline. Folio looks at what e
 
 If both changed the same words, the later change wins. The other one stays in the [version history](../organize/version-history.md#when-two-devices-changed-the-same-words).
 
+## Go on with another device
+
+Open Folio on your next device, and it looks as you left it. You see the note that you had open last, at the place where you stopped reading. The open folders, the panels and their sizes, the recent notes, the place in a PDF and your [settings](../reference/settings.md#settings-in-the-app) are the same too.
+
+- **Folio is open on both:** folders, panels and settings follow at once. The open note stays open, and its text moves to the new place only while you don't use this device.
+- **Two devices were offline:** the choice that you made last counts.
+- **Each device has its own:** messages that you have not sent, notifications and the sign-in. Every visit starts without a panel at the right.
+- **Two tabs in one browser:** each has its own folders and panels, but both have the same settings.
+
 ## On someone else's computer
 
-Uncheck **Keep me signed in**. Folio then keeps your notes only in the memory of that tab. Wait for **Synced**, sign out and close the window.
+Uncheck **Keep me signed in**. Folio then keeps your notes only in the memory of that tab. What you change there, such as the theme, counts for your own devices too. Wait for **Synced**, sign out and close the window.
 
 The copy on a device is **not encrypted**. On your own devices, use a screen lock and disk encryption.
 

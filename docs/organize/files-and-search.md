@@ -7,7 +7,7 @@ Your **vault** is the folder with all your notes. The sidebar shows it as a tree
 
 ## Go back to a recent note
 
-**Recent**, above your files, has the last notes that you opened on this device, or that changed on another one or by an assistant. The list is hidden at first: choose the word **Recent** to show or hide it.
+**Recent**, above your files, has the last notes that you opened on any device, or that an assistant changed. The list is hidden at first: choose the word **Recent** to show or hide it.
 
 For more of them, press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd>. Before you type, the search lists all your notes, the most recent first. <kbd>Enter</kbd> opens the first one, so these keys take you back and forth between two notes.
 
@@ -21,7 +21,7 @@ Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 - **Rename:** press <kbd>F2</kbd>, or change the title of the note. It saves when you click elsewhere or press <kbd>Enter</kbd>. <kbd>Esc</kbd> leaves it as it was.
 - **New folder:** open the menu with the three dots above the files. For a folder inside another one, right-click that one.
 - **Project:** choose **Make a project** in the menu of a folder to tell the assistant [what your work in it is about](../ai/projects.md).
-- **Sort:** choose **Sort by last edit** in the menu with the three dots. Folders stay on top, by name. This device remembers your choice.
+- **Sort:** choose **Sort by last edit** in the menu with the three dots. Folders stay on top, by name.
 - **Select several:** <kbd>Ctrl/⌘</kbd>-click adds one, <kbd>Shift</kbd>-click a range. Then drag or delete them together. <kbd>Alt</kbd> <kbd>M</kbd> moves all of them too.
 - **Find your place:** in the menu with the three dots, **Reveal active file** shows the open note in the tree, and **Collapse all** closes all folders.
 

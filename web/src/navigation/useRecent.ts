@@ -1,23 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Entry } from '../api'
 import { byName } from '../lib/text'
-import { readStoredJSON, store } from '../lib/storage'
-import type { Session } from '../session/session'
+import { keepState, readState, stateEntries, watchState } from '../sync/appState'
 import { editTime } from '../vault/dates'
 
-type Visits = Record<string, number>
-const visits = (key: string) => (readStoredJSON(key) ?? {}) as Visits
+const under = 'opened:'
+const most = 100
 
-/** What the names begin with under which the sidebar keeps something in this browser. */
-export const sidebarKey = ({ vaultId, ownerId, deviceId }: Session) =>
-  `folio:${vaultId}:${ownerId}:${deviceId}:`
-
-// Other tabs write under the same key, so this starts from what is there now.
-function visit(key: string, id: string) {
-  const all = Object.entries({ ...visits(key), [id]: Date.now() }).sort(([, a], [, b]) => b - a)
-  const kept = Object.fromEntries(all.slice(0, 100))
-  store(key, JSON.stringify(kept))
-  return kept
+/** When notes were open the last time, on any device. */
+function visits() {
+  const times = stateEntries('opened').map((id) => [id, Number(readState(under + id))] as const)
+  return new Map(times.filter(([, time]) => time > 0).sort(([, a], [, b]) => b - a))
+}
+function visit(id: string) {
+  keepState(under + id, Date.now())
+  const all = visits()
+  for (const old of [...all.keys()].slice(most)) {
+    keepState(under + old, undefined)
+    all.delete(old)
+  }
+  return all
 }
 
 /** How many notes the sidebar has room for. */
@@ -38,15 +40,21 @@ function reorder(latest: string[], shown: string[], closed: string, opened: stri
 }
 
 /**
- * The notes that were opened in this browser or edited anywhere last. The
- * browser keeps when notes were open under the key.
+ * The notes that were opened or edited last, on any device.
  *
  * - `recent` has a few for the sidebar, the open one too. Their order changes only
  *   when a note closes, so the list stays still while somebody reads or writes.
  * - `latest` has all notes but the open one, always in the current order.
  */
-export function useRecent(storageKey: string, entries: Entry[], active: string) {
-  const [opened, setOpened] = useState(() => visits(storageKey))
+export function useRecent(entries: Entry[], active: string) {
+  const [opened, setOpened] = useState(visits)
+  useEffect(
+    () =>
+      watchState((key, by) => {
+        if (by === 'device' && key.startsWith(under)) setOpened(visits())
+      }),
+    [],
+  )
   const notes = useMemo(
     () => new Map(entries.filter((e) => e.kind === 'note' && !e.deleted).map((e) => [e.id, e])),
     [entries],
@@ -54,14 +62,14 @@ export function useRecent(storageKey: string, entries: Entry[], active: string) 
   const open = notes.has(active) ? active : ''
   useEffect(() => {
     if (!open) return
-    setOpened(visit(storageKey, open))
+    setOpened(visit(open))
     // It was last seen when another one takes its place.
-    return () => setOpened(visit(storageKey, open))
-  }, [storageKey, open])
+    return () => setOpened(visit(open))
+  }, [open])
   const sorted = useMemo(
     () =>
       [...notes.values()]
-        .map((entry) => ({ entry, time: Math.max(editTime(entry), opened[entry.id] ?? 0) }))
+        .map((entry) => ({ entry, time: Math.max(editTime(entry), opened.get(entry.id) ?? 0) }))
         .sort((a, b) => b.time - a.time || byName(a.entry.path, b.entry.path))
         .map(({ entry }) => entry),
     [notes, opened],

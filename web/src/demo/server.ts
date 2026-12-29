@@ -1,4 +1,5 @@
 import type {
+  AppState,
   Document,
   Entry,
   Folds,
@@ -6,12 +7,14 @@ import type {
   Hit,
   KeptFold,
   KeptSize,
+  KeptState,
   NewDictionary,
   Operation,
   Receipt,
   Revision,
   Sizes,
   SizesChange,
+  StateChanges,
   SyncFailure,
   WordsChange,
 } from '../api'
@@ -50,6 +53,8 @@ export class DemoServer {
   private sizeCursor = 0
   private readonly folds = new Map<string, KeptFold & { cursor: number }>()
   private foldCursor = 0
+  private readonly state = new Map<string, KeptState & { cursor: number }>()
+  private stateCursor = 0
   private readonly dictionaries = new Map<string, NewDictionary>()
   private readonly index = new LocalIndex({
     document: async (id) => this.document(id),
@@ -303,6 +308,20 @@ export class DemoServer {
           .sort((a, b) => a.cursor - b.cursor)
           .map(({ cursor: _cursor, ...one }) => one)
         return Response.json({ folds, cursor: this.foldCursor } satisfies Folds)
+      }
+      case 'POST state': {
+        const { changes } = JSON.parse(body as string) as StateChanges
+        for (const { name, entry, value } of changes)
+          this.state.set(`${name}:${entry}`, { name, entry, value, cursor: ++this.stateCursor })
+        return Response.json({ ok: true })
+      }
+      case 'GET state': {
+        const after = Number(searchParams.get('after'))
+        const state = [...this.state.values()]
+          .filter(({ cursor }) => cursor > after)
+          .sort((a, b) => a.cursor - b.cursor)
+          .map(({ cursor: _cursor, ...one }) => one)
+        return Response.json({ state, cursor: this.stateCursor } satisfies AppState)
       }
       case 'POST words': {
         const { add = [], remove = [] } = JSON.parse(body as string) as WordsChange

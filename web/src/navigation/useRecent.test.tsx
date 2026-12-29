@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
+import { keepState, stateEntries } from '../sync/appState'
+import { fromDevice } from '../sync/testing'
 import { renderHook } from '../ui/testing'
 import { useRecent } from './useRecent'
 
@@ -21,7 +24,7 @@ function recent(active: string, start = entries) {
   const paths = (list: Entry[]) => list.map((entry) => entry.path)
   const { rerender, ...hook } = renderHook(
     (props: { entries: Entry[]; active: string }) => {
-      const { recent, latest } = useRecent('opened', props.entries, props.active)
+      const { recent, latest } = useRecent(props.entries, props.active)
       return { recent: paths(recent), latest: paths(latest) }
     },
     { entries: start, active },
@@ -111,6 +114,25 @@ it('remembers between visits, whatever is stored', () => {
   vi.setSystemTime(Date.parse(day(6)))
   first.unmount()
   expect(recent('c').result.current.recent).toEqual(['b.md', 'a.md', 'c.md'])
-  localStorage.setItem('opened', '{"a":')
+  keepState('opened:b', 'yesterday')
+  keepState('opened:a', undefined)
   expect(recent('').result.current.recent).toEqual(['c.md', 'b.md', 'a.md'])
+})
+
+it('counts what was opened on another device, once a note closes', async () => {
+  const { result, show } = recent('c')
+  expect(result.current.latest).toEqual(['b.md', 'a.md'])
+  await act(() => fromDevice({ name: 'opened', entry: 'a', value: String(Date.parse(day(6))) }))
+  expect(result.current).toEqual({ recent: ['c.md', 'b.md', 'a.md'], latest: ['a.md', 'b.md'] })
+  show('')
+  expect(result.current.recent).toEqual(['c.md', 'a.md', 'b.md'])
+})
+
+it('forgets when it opened the oldest of very many', () => {
+  for (let n = 0; n < 120; n++) keepState(`opened:n${n}`, Date.parse(day(1)) + n)
+  recent('a')
+  const kept = stateEntries('opened')
+  expect(kept).toHaveLength(100)
+  expect(kept).toContain('n119')
+  expect(kept).not.toContain('n20')
 })

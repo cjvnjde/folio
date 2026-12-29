@@ -1,4 +1,4 @@
-import { readStoredJSON, store } from '../../lib/storage'
+import { keepState, readState } from '../../sync/appState'
 
 // The colors of the marks on a picture. Eight are always there, and the assistant knows them by
 // name. Any other one is written as #rrggbb.
@@ -22,18 +22,18 @@ export function toHex(text: string) {
   return digits && '#' + (digits.length === 3 ? digits.replace(/./g, '$&$&') : digits)
 }
 
-const key = 'folio.pictureColors'
+const key = 'colors'
 // As many as a phone has room for beside the color code.
 const most = 6
 
-/** The own colors that were used last on this device, after those in front of them. */
+/** The own colors that were used last on any device, after those in front of them. */
 export function lastColors(front: string[] = []) {
-  const kept = readStoredJSON(key)
+  const kept = readState(key)
   const used = Array.isArray(kept) ? kept.flatMap((color) => toHex(String(color)) ?? []) : []
   return [...new Set([...front, ...used])].filter(isOwn).slice(0, most)
 }
 
 /** Keeps a new color. The others only move when it is, so they are easy to find again. */
 export function keepColor(color: string) {
-  if (!lastColors().includes(color)) store(key, JSON.stringify(lastColors([color])))
+  if (!lastColors().includes(color)) keepState(key, lastColors([color]))
 }

@@ -20,7 +20,7 @@ Build a site first. One owner, one private vault, multiple browsers and devices.
 | Left | 264 px, resizable 200–420 px | Vault name and search. Then either the persistent tree with recent notes, or all chats by day, with a switch, a button for a new one and a menu above them. Settings, scheduled tasks, trash and sync state share the last line |
 | Center header | 44 px | Sidebar toggle, clickable breadcrumbs, current file with the page menu. Then only what the note needs now: its number of comments, and while Source is on the tools for Markdown and the way back. A file over the note adds its name to the breadcrumbs, and its own tools take that place |
 | Document | Centered, about 760–840 px of readable content | One continuous editable surface, generous margins, no enclosing card. Offer full width for wide tables and technical documents |
-| Bottom of center | Compact floating composer, up to page width | One line at rest, grows as needed, opens page history upward and collapses without losing the draft. A button moves the conversation into the right panel and back. This device remembers the place, and every way to open the chat leads there |
+| Bottom of center | Compact floating composer, up to page width | One line at rest, grows as needed, opens page history upward and collapses without losing the draft. A button moves the conversation into the right panel and back. Each note remembers the place on all devices, and every way to open its chat leads there |
 | Outline | Hidden by default, about 250 px left of the document when open | Headings of the current note. Opened from the page menu next to the breadcrumbs |
 | Right | Hidden by default, about 320 px when open | Chat, Comments, History and Backlinks. Only one panel at a time |
 
@@ -28,7 +28,7 @@ The center owns its scroll position. Sidebars scroll independently. Opening a th
 
 Use a quiet neutral background, subtle separators, a single accent for active links and actions, 14 px navigation text, roughly 17 px body text with 1.6 line height and a legible monospace for source. Support light, dark and system themes. Use crisp icons with tooltips, visible focus rings and keyboard-accessible menus. Avoid decorative dashboards, enormous headers, card grids and a permanent chat column. The file is the main object on screen.
 
-When empty, offer **New note**, **New folder** and **Open file**. With an existing vault, reopen the last accessible note, expanded folders, sidebars, mode and per-file scroll position on this device. If the note disappeared show its parent and a recovery action. Browser back/forward must navigate previously opened files and heading anchors.
+When empty, offer **New note**, **New folder** and **Open file**. With an existing vault, reopen the last accessible note, expanded folders, sidebars, mode and per-file scroll position, as they were left on any device. If the note disappeared show its parent and a recovery action. Browser back/forward must navigate previously opened files and heading anchors.
 
 ### Navigation and file operations
 
@@ -39,7 +39,7 @@ When empty, offer **New note**, **New folder** and **Open file**. With an existi
 - Give every file a stable authenticated URL such as `/n/{name}-{code}#heading`. The code alone identifies the file and is derived from its ID. The name follows the filename, and an address with an outdated name still opens the file. `/n/{id}` works too. Copying a URL never grants access. Breadcrumbs reflect the current filesystem path. The filename can be renamed in the header and is independent of the first H1. Never inject a duplicate title into Markdown.
 - The outline follows headings and jumps to the corresponding line. It marks the section being read: the caret's section while the caret is on screen, otherwise the section in the middle of the page. Backlinks show the referring path and a short excerpt. Clicking a backlink focuses its source.
 
-Default keyboard map, using Cmd on macOS and Ctrl elsewhere. The owner can change the keys of commands, but not those for typing, for each browser. Provide visible menu alternatives and avoid trapping browser shortcuts outside the editor.
+Default keyboard map, using Cmd on macOS and Ctrl elsewhere. The owner can change the keys of commands, but not those for typing, for all devices. Provide visible menu alternatives and avoid trapping browser shortcuts outside the editor.
 
 | Action | Shortcut |
 | --- | --- |

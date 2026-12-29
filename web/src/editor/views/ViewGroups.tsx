@@ -1,27 +1,26 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronRight } from 'lucide-react'
-import { readStoredJSON, store } from '../../lib/storage'
+import { readState } from '../../sync/appState'
+import { useAppState } from '../../sync/useAppState'
 import type { ShownGroup, ViewParts } from './DynamicView'
 import { glide } from '../parts/glide'
 import { groupLabel } from './views'
 
-/** Which groups are closed. That is a matter of this device, as it is for headings. */
+const names = (kept: unknown) => (Array.isArray(kept) ? kept.map(String) : [])
+
+/** Which groups are closed. That is the same on all devices, as it is for headings. */
 export function useClosed({ props, settings, box }: ViewParts) {
-  const key = `folio.view-groups.${props.doc.id}`
-  const read = () => {
-    const stored = readStoredJSON(key)
-    return new Set(Array.isArray(stored) ? stored.map(String) : [])
-  }
-  const [closed, setClosed] = useState(read)
+  const key = `groups:${props.doc.id}`
+  const [closed, setClosed] = useAppState(key, names)
   const idOf = (value: string) => `${settings.group}: ${value}`
   return {
-    isClosed: (value: string) => closed.has(idOf(value)),
+    isClosed: (value: string) => closed.includes(idOf(value)),
     toggle: (value: string) => {
-      const next = read()
+      // Another view of the note can have closed some too.
+      const next = new Set(names(readState(key)))
       if (!next.delete(idOf(value))) next.add(idOf(value))
-      store(key, next.size ? JSON.stringify([...next]) : null)
-      glide(box, () => flushSync(() => setClosed(next)))
+      glide(box, () => flushSync(() => setClosed([...next])))
     },
   }
 }

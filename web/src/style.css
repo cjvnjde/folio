@@ -602,17 +602,26 @@ dialog::backdrop {
   inherits: true;
   initial-value: 0;
 }
+@property --tree-open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
 .workspace:has(> .review-panel:not([inert])) {
   --review-open: 1;
 }
 .workspace:has(> .outline-panel:not([inert])) {
   --outline-open: 1;
 }
+.workspace:has(> .navigation:not([inert])) {
+  --tree-open: 1;
+}
 @media (prefers-reduced-motion: no-preference) and (min-width: 761px) {
   .workspace.is-settled {
     transition:
       --review-open var(--smooth) var(--ease),
-      --outline-open var(--smooth) var(--ease);
+      --outline-open var(--smooth) var(--ease),
+      --tree-open var(--smooth) var(--ease);
   }
 }
 .navigation {
@@ -1331,9 +1340,14 @@ input[role='switch']:checked::before {
   min-height: 0;
 }
 .context.chat-panel {
+  /* The width can come from a larger screen. The note keeps at least 360px, as while dragging. */
+  --beside-page: calc(
+    var(--tree-open) * var(--sidebar) + var(--outline-open) * (var(--outline-width) + 12px)
+  );
+  --fitting: min(var(--chat-width, 32vw), max(320px, 100vw - 360px - var(--beside-page)));
   position: relative;
-  flex-basis: var(--chat-width, 32vw);
-  width: var(--chat-width, 32vw);
+  flex-basis: var(--fitting);
+  width: var(--fitting);
   background: var(--bg);
   min-width: 0;
 }
@@ -1363,7 +1377,7 @@ input[role='switch']:checked::before {
     overflow: hidden;
   }
   .context.chat-panel[inert] {
-    margin-right: calc(-1 * var(--chat-width, 32vw));
+    margin-right: calc(-1 * var(--fitting));
   }
   /* The top bar spans the panels that float below it. */
   .topbar {
@@ -1382,7 +1396,7 @@ input[role='switch']:checked::before {
   .is-settled > .context.chat-panel {
     transition: margin-right var(--smooth) var(--ease);
     @starting-style {
-      margin-right: calc(-1 * var(--chat-width, 32vw));
+      margin-right: calc(-1 * var(--fitting));
     }
   }
 }

@@ -159,7 +159,7 @@ A long chat makes answers slower and costs more, above all with a model that rea
 
 ## Place the chat
 
-**Open chat in right panel** and **Open chat over the note** switch between the two places. Folio remembers your choice. To see more or less of the chat over the note, drag its top edge up or down. That height stays for all chats on this device, and a double-click on the edge brings back the usual one. **Expand chat** makes the chat large until you go back to the note, and **Shrink chat** makes it small again. **Minimize chat** makes it a small bubble. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
+The chat of a note is at the bottom, over the note. **Open chat in right panel** moves it beside the note, and **Open chat over the note** moves it back. Folio remembers the place for each note. To see more or less of the chat over the note, drag its top edge up or down. That height stays for all chats, and a double-click on the edge brings back the usual one. **Expand chat** makes the chat large until you go back to the note, and **Shrink chat** makes it small again. **Minimize chat** makes it a small bubble. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
 
 ## Write a message
 

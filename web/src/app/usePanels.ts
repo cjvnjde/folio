@@ -25,12 +25,15 @@ export interface Panels {
 /** Which panels are open around the page. */
 export function usePanels({
   doc,
+  chatBeside,
   prefs,
   update,
   screen: { small, narrow },
   refocus,
 }: {
   doc: Document | null
+  // Whether the chat of this note has its place at the right. A small screen has it in the sheet.
+  chatBeside: boolean
   prefs: Preferences
   update: (change: Partial<Preferences>) => void
   screen: Screen
@@ -41,13 +44,18 @@ export function usePanels({
   // small can still have it open.
   const [opened, setDrawer] = useState(false)
   const drawer = small && opened
-  const side = doc && !drawer ? prefs.side : null
-  const outline = doc?.kind === 'note' && prefs.outline && !drawer
+  // There, the contents cover the note as well, so they are open for a moment only.
+  const [sheet, setSheet] = useState(false)
+  // The chat that is open beside one note doesn't open beside the next one by itself.
+  const elsewhere = prefs.side === 'Chat' && !chatBeside && !small
+  const side = doc && !drawer && !elsewhere ? prefs.side : null
+  const outline = doc?.kind === 'note' && (sheet || (!small && prefs.outline)) && !drawer
   const showSide = (kind: RightPanel | null) => {
     const show = () => {
       setDrawer(false)
       // A small screen shows one panel at a time.
-      update(small && kind ? { side: kind, outline: false } : { side: kind })
+      if (small && kind) setSheet(false)
+      update({ side: kind })
     }
     // A version can cover the note, which takes no focus before that is gone.
     if (side === 'History') flushSync(show)
@@ -56,7 +64,9 @@ export function usePanels({
   }
   const showOutline = (value: boolean) => {
     setDrawer(false)
-    update(small && value ? { outline: true, side: null } : { outline: value })
+    setSheet(small && value)
+    if (!small) update({ outline: value })
+    else if (value) update({ side: null })
     if (!value) refocus()
   }
   return {
@@ -84,7 +94,10 @@ export function usePanels({
       setDrawer(false)
       if (small) update({ side: null })
     },
-    closeSheet: () => update({ side: null, outline: false }),
+    closeSheet() {
+      setSheet(false)
+      update({ side: null })
+    },
     closeTop() {
       if (drawer) {
         setDrawer(false)

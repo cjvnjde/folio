@@ -14,9 +14,10 @@ import { iconPicture } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import Navigation from '../navigation/Navigation'
 import type { NavigationHandle } from '../navigation/types'
-import { sidebarKey, useRecent } from '../navigation/useRecent'
+import { useRecent } from '../navigation/useRecent'
 import type { Session } from '../session/session'
 import { useGitStatus } from '../settings/useGitStatus'
+import { useAppState } from '../sync/useAppState'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
 import { standalone } from '../vault/projects'
@@ -67,8 +68,7 @@ export default function App({
   const vault = useVault(initial)
   const session = useMemo(() => ({ ...initial, ai: vault.ai }), [initial, vault.ai])
   const tasks = useTasks(vault, session.ai.configured)
-  const storageKey = `folio.${session.vaultId}.`
-  const [prefs, update] = usePreferences(storageKey, session.ai.configured)
+  const [prefs, update] = usePreferences(session.ai.configured)
   const screen = useScreen(prefs.theme ?? session.theme)
   const { small, touch, dark } = screen
   const [recent] = useState(() => new RecentEditors())
@@ -119,7 +119,6 @@ export default function App({
     onScroll,
   } = usePageNavigation({
     vault,
-    storageKey,
     editor,
     jumpTo,
     refocus,
@@ -129,8 +128,11 @@ export default function App({
     },
     onChoose: (target) => setDialog({ type: 'link', target }),
   })
-  const { recent: recentNotes, latest } = useRecent(sidebarKey(session) + 'opened', vault.entries, active)
-  const panels = usePanels({ doc, prefs, update, screen, refocus })
+  const { recent: recentNotes, latest } = useRecent(vault.entries, active)
+  // The chat of a note is over it, until the owner moves this one to the right.
+  const [movedBeside, moveBeside] = useAppState(`beside:${doc?.id ?? ''}`, (kept) => kept === true)
+  const chatBeside = small || movedBeside
+  const panels = usePanels({ doc, chatBeside, prefs, update, screen, refocus })
   const { side, outline } = panels
   const shown = useShownPanels(panels, { small, hasNote: !!doc })
   const sheetDrag = useSheetDrag()
@@ -142,18 +144,17 @@ export default function App({
   const askToRemove = (chat: ChatInfo) => setDialog({ type: 'delete-chat', chat })
   const chats = useOwnChat({
     enabled: withChats,
-    newKey: storageKey + 'new-chat',
+    newKey: `folio.${session.vaultId}.new-chat`,
     page: chat,
     openPage: openChat,
     focus: () => touch || assistant.current?.compose(null),
   })
   const { own } = chats
-  // The chat of a note opens where it was last, wherever it is opened from.
-  const chatBeside = small || prefs.chatBeside || side === 'Chat'
   function moveChat(beside: boolean) {
+    moveBeside(beside)
     // The chat takes the focus along, so closing the panel doesn't give it to the note.
-    update(beside ? { chatBeside: true } : { chatBeside: false, side: null })
     if (beside) panels.showSide('Chat')
+    else update({ side: null })
   }
   async function removeChat(chat: ChatInfo) {
     await deleteChat(chat.id)
@@ -247,7 +248,7 @@ export default function App({
           doc={doc}
           editor={editor}
           open={(anchor) => {
-            if (small) update({ outline: false })
+            if (small) panels.closeSheet()
             void open(doc.id, { anchor })
           }}
           close={() => panels.showOutline(false)}

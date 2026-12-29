@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Entry } from '../../api'
 import { drafting } from './PropertyTable'
 import { openNote, settled } from '../testing/testNote'
+import { keepState } from '../../sync/appState'
 
-beforeEach(() => localStorage.setItem('folio.properties.open', '1'))
+beforeEach(() => keepState('properties', true))
 
 const part = (row: number, name: string) =>
   document.querySelector<HTMLInputElement>(`[data-row="${row}"][data-part="${name}"]`)!

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest'
 import { keepColor, lastColors, toHex } from './colors'
+import { keepState } from '../../sync/appState'
 
 beforeEach(() => localStorage.clear())
 
@@ -28,8 +29,8 @@ it('shows the colors of a picture first, without the ones that are always there'
 })
 
 it('does without colors that it can not read', () => {
-  localStorage.setItem('folio.pictureColors', '["#000001", 5, "url(#x)"]')
+  keepState('colors', ['#000001', 5, 'url(#x)'])
   expect(lastColors()).toEqual(['#000001'])
-  localStorage.setItem('folio.pictureColors', '{"a": 1}')
+  keepState('colors', { a: 1 })
   expect(lastColors()).toEqual([])
 })

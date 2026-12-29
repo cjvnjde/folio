@@ -6,6 +6,7 @@ import type { EditorHandle } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { renderHook } from '../ui/testing'
 import { usePageNavigation } from './usePageNavigation'
+import { keepState } from '../sync/appState'
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 const note = (n: number, path: string): Entry => ({
@@ -54,7 +55,6 @@ function navigation() {
     (vault: Vault) =>
       usePageNavigation({
         vault,
-        storageKey: 'test.',
         editor: { current: null as EditorHandle | null },
         jumpTo: () => {},
         refocus: () => {},
@@ -115,7 +115,7 @@ it('opens the page of the address and gives each page its own', async () => {
 
 it('starts with the page of the last visit', async () => {
   history.replaceState(null, '', '/')
-  localStorage.setItem('test.last', id(2))
+  keepState('last', id(2))
   const { result } = await start()
   expect(result.current.doc?.path).toBe('Beta.md')
   expect(location.pathname).toBe(address.beta)
@@ -125,7 +125,7 @@ it.each(['gone', 'in the trash'])(
   'starts with the first note when the page of the last visit is %s',
   async (state) => {
     history.replaceState(null, '', '/')
-    localStorage.setItem('test.last', id(1))
+    keepState('last', id(1))
     const [alpha, beta] = entries
     vault.state.entries = state === 'gone' ? [beta] : [{ ...alpha, deleted: true }, beta]
     const { result } = await start()
@@ -136,7 +136,7 @@ it.each(['gone', 'in the trash'])(
 
 it('starts without a page when the one of the last visit was the last note', async () => {
   history.replaceState(null, '', '/')
-  localStorage.setItem('test.last', id(1))
+  keepState('last', id(1))
   vault.state.entries = []
   const { result } = await start()
   expect(result.current.active).toBe('')
@@ -278,7 +278,7 @@ it('stays at the chat when the owner returns to it before a note has opened', as
 
 it('starts with the chat of the address, and not with the note of the last visit', async () => {
   history.replaceState(null, '', '/chat/c-1')
-  localStorage.setItem('test.last', id(2))
+  keepState('last', id(2))
   const { result, open, settle } = await start()
   expect(result.current).toMatchObject({ chat: 'c-1', doc: null })
   expect(location.pathname).toBe('/chat/c-1')

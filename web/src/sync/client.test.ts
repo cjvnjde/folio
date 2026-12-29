@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Operation, Thread } from '../api'
+import { clearState, keepState, openState, readState } from './appState'
 import { clearSizes, keepSizes, readSizes } from './blockSizes'
 import { clearFolds, keepFolds, readFolds } from './folds'
 import { namespace, Repository } from './storage'
@@ -32,6 +33,8 @@ beforeEach(() => {
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
   vi.stubGlobal('location', { reload: vi.fn() })
   vi.stubGlobal('navigator', { onLine: true, locks: navigator.locks })
+  // The app does this before the client starts.
+  openState(session('page', false))
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -39,6 +42,7 @@ afterEach(() => {
   for (const client of clients.splice(0)) client.stop()
   clearSizes()
   clearFolds()
+  clearState()
   vi.unstubAllGlobals()
 })
 
@@ -106,6 +110,55 @@ it('shares what is collapsed, and forgets it here with the notes', async () => {
   await client.snapshot().signOut()
   expect(readFolds('A.md').size).toBe(0)
   expect(server.folds).toHaveLength(1)
+})
+
+describe('how the owner left the app', () => {
+  const left = (server: FakeServer) => server.state.map(({ name, value }) => [name, value])
+
+  it('reaches the server soon after a click, without a pass over the notes', async () => {
+    const server = new FakeServer(session('state', false), { 'A.md': 'one' })
+    const client = await writing(server, 'A.md')
+    server.requests.length = 0
+    keepState('sort', 'edited')
+    keepState('sidebar', 'chats')
+    expect(server.requests).toEqual([])
+    await vi.waitFor(() => expect(server.state).toHaveLength(2), { timeout: 2000 })
+    expect(server.requests.every((path) => path.startsWith('/api/state'))).toBe(true)
+    await client.snapshot().signOut()
+    expect(readState('sort')).toBeUndefined()
+    expect(server.state).toHaveLength(2)
+  })
+
+  it('reaches the server at once when the device is put away, and comes when it is taken up', async () => {
+    const server = new FakeServer(session('state-away', false), { 'A.md': 'one' })
+    await writing(server, 'A.md')
+    const show = (hidden: boolean) => {
+      Object.assign(document, { hidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    keepState('sort', 'edited')
+    show(true)
+    await vi.waitFor(() => expect(left(server)).toEqual([['sort', '"edited"']]), { timeout: 300 })
+    // The last place in a note is known only when the page goes away.
+    keepState('scroll:A.md', { at: 5, gap: 0 })
+    await vi.waitFor(() => expect(server.state).toHaveLength(2), { timeout: 300 })
+    server.leave({ name: 'sort', value: '"name"' })
+    show(false)
+    await vi.waitFor(() => expect(readState('sort')).toBe('name'))
+  })
+
+  it('never holds up the notes', async () => {
+    const server = new FakeServer(session('state-trouble', false), { 'A.md': 'one' })
+    server.intercept = (path) =>
+      path.startsWith('/api/state') ? Response.json({ error: 'Full' }, { status: 500 }) : undefined
+    const client = await writing(server, 'A.md')
+    keepState('sort', 'edited')
+    await client.snapshot().sync()
+    expect(client.snapshot().status).toBe('Synced')
+    server.intercept = () => undefined
+    await client.snapshot().sync()
+    expect(left(server)).toEqual([['sort', '"edited"']])
+  })
 })
 
 it('syncs although a tab that the browser froze still has the lock', async () => {
@@ -336,6 +389,15 @@ describe('while the server is away', () => {
     FakeEvents.opened[0].send('folds', {})
     await vi.advanceTimersByTimeAsync(200)
     expect([...readFolds('A.md')]).toEqual(['one'])
+  })
+
+  it('hears of what the owner did in the app on another device', async () => {
+    server.leave({ name: 'sidebar', value: '"chats"' })
+    server.requests.length = 0
+    FakeEvents.opened[0].send('state', {})
+    await vi.advanceTimersByTimeAsync(10)
+    expect(readState('sidebar')).toBe('chats')
+    expect(server.requests).toHaveLength(1)
   })
 
   it('waits longer and longer, however often the browser tries to listen', async () => {

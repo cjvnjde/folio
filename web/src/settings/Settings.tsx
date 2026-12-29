@@ -63,7 +63,7 @@ const widths: { value: SettingsValues['contentWidth']; label: string }[] = [
   { value: 'wide', label: 'Wide' },
 ]
 
-/** Changes what this browser remembers. */
+/** Changes what the app remembers for all devices. */
 interface Own {
   values: SettingsValues
   update: (change: Partial<SettingsValues>) => void

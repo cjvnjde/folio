@@ -27,14 +27,12 @@ import { buffer, exact, Snapshots } from '../text/buffer'
 import { useOtherProperties, withValue } from './otherProperties'
 import { blankRow, fits, mergeRows, rowsFor } from './propertyRows'
 import { errorMessage } from '../../lib/errors'
-import { readStored, store } from '../../lib/storage'
+import { useAppState } from '../../sync/useAppState'
 import { onLeave } from '../parts/leaving'
 import { render, unmount } from '../parts/reactWidget'
 
 type Header = ReturnType<typeof properties>
 const types: PropertyType[] = ['Text', 'List', 'Date', 'Number', 'Checkbox']
-// Collapsed until the user opens a table; the choice applies to every note.
-const OPEN = 'folio.properties.open'
 
 // "Add properties" shows an empty table before the note has a YAML header.
 export const drafting = StateEffect.define<boolean>()
@@ -85,11 +83,15 @@ function save(view: EditorView, fields: Field[]) {
   }
 }
 
+// Collapsed until the owner opens a table; the choice applies to every note. One that is being
+// added shows in any case.
 function useOpen(draft = false) {
-  const [open, setOpen] = useState(() => draft || readStored(OPEN) === '1')
+  const [added, close] = useState(draft)
+  const [kept, keep] = useAppState('properties', (kept) => kept === true)
+  const open = added || kept
   function toggle() {
-    store(OPEN, open ? '0' : '1')
-    setOpen(!open)
+    close(false)
+    keep(!open)
   }
   return { open, toggle }
 }

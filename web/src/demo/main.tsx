@@ -4,6 +4,7 @@ import { words } from 'virtual:sample-vault'
 import '../style.css'
 import { readStored } from '../lib/storage'
 import type { Session } from '../session/session'
+import { openState } from '../sync/appState'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { findPage, pageAddress, pageIn } from '../vault/address'
 import { firstNote, sampleChanges, sampleFiles } from './sample'
@@ -49,6 +50,7 @@ function serve(server: DemoServer) {
 }
 
 async function open() {
+  openState(session)
   // The welcome page has two more words that no dictionary knows.
   const server = new DemoServer(session, [...words, 'Ctrl', 'callouts'])
   const app = import('../app/App')

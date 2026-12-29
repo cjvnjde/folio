@@ -21,7 +21,7 @@ The arrow beside a command brings its first keys back. Tooltips and menus show t
 - **Fixed** are the keys for writing, such as Enter, Tab and the arrows, copy and paste, undo and redo, and all keys inside a diagram, a table, the file tree and the list of chats.
 - **Not possible** are keys that the browser or the system has for itself, such as Mod+N, Mod+T and Mod+W. Some browsers have more of them. If nothing happens when you press yours, choose others.
 
-Your keys count for this browser, because each keyboard and each browser leaves other ones free. A phone has no **Shortcuts** in its settings.
+Your keys count for all your devices. Choose some that are free in all the browsers that you use. A phone has no **Shortcuts** in its settings.
 
 ## Everywhere
 

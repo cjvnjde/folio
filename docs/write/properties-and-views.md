@@ -53,7 +53,7 @@ To change a view, point at it and press **Edit view** in its corner:
 | **Date** | Choose the property with the day of each note, for a calendar |
 | **Sort** | Set the order, and how many rows show at most |
 
-In a filter for `tags`, a [tag in the text](links-and-tags.md#tags) counts too, and `trip` also finds `#trip/hiking`. A click on the name of a group closes it on this device.
+In a filter for `tags`, a [tag in the text](links-and-tags.md#tags) counts too, and `trip` also finds `#trip/hiking`. A click on the name of a group closes it.
 
 A view can be wider than the text, up to the width of the page. Drag the mark at its bottom right corner, or the line that shows near a side. This works [as with a picture](pictures.md#look-closer-resize-move), and a double-click goes back.
 

@@ -23,6 +23,7 @@ import { findQuery } from './parts/FindPanel'
 import { sizesFor } from './render/layout'
 import { openEditor } from './testing/testMount'
 import { settled } from './testing/testNote'
+import { keepState } from '../sync/appState'
 
 const type = (text: string) => (view: EditorView) =>
   view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input.type' })
@@ -293,7 +294,7 @@ describe('what the app asks of the editor', () => {
   })
 
   it('leaves the text alone while a field of the note is written', async () => {
-    localStorage.setItem('folio.properties.open', '1')
+    keepState('properties', true)
     const text = '---\ntitle: x\n---\n\nIntro\n\n| a |\n| - |\n| b |\n'
     const editor = await openEditor(text)
     await editor.do((view) => view.dispatch({ selection: { anchor: text.indexOf('Intro') } }))

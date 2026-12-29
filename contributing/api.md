@@ -95,7 +95,7 @@ Offsets count UTF-16 code units from zero in the exact saved source. `from` is i
 
 **Do not advance the pull cursor from a POST.** A write can cause other revisions, such as new parents, renamed children and rewritten links. Their `implicit:` receipts precede the explicit one in the feed. A POST can also skip unrelated writes or replay an older receipt.
 
-`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Named `canvas` events ask the browser to [draw for an agent](#git-ai-and-tools). A named `tasks` event tells that a scheduled task started, ended or was switched: ask `GET /api/ai/tasks` again. A named `chats` event does the same for `GET /api/ai/chats`, when a chat started, got an answer or another name, or was deleted. A named `sizes` event tells that a [block got another size](#sizes-of-blocks), and a named `folds` event that a [section was collapsed or opened](#collapsed-sections). Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
+`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Named `canvas` events ask the browser to [draw for an agent](#git-ai-and-tools). A named `tasks` event tells that a scheduled task started, ended or was switched: ask `GET /api/ai/tasks` again. A named `chats` event does the same for `GET /api/ai/chats`, when a chat started, got an answer or another name, or was deleted. A named `sizes` event tells that a [block got another size](#sizes-of-blocks), a named `folds` event that a [section was collapsed or opened](#collapsed-sections), and a named `state` event that the owner [did something in the app](#how-the-app-was-left). Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
 
 ## Writing operations
 
@@ -189,6 +189,20 @@ What the owner collapsed is not in the Markdown either. The server only keeps it
 | `POST /api/folds` | `{changes: KeptFold[]}` (1 MiB body limit) → `{ok: true}`. The last change of a section counts. The same one again changes nothing, so a request can be repeated. When one of them isn't valid → `422`, and nothing changes. |
 
 A `KeptFold` has the ID of its note as `entry`, and the key of a `section`. `turned` tells whether the section shows other than its Markdown says: a heading that is collapsed, a collapsible block that was opened, or long code that shows all of its lines. When a note is deleted for good, its folds go too, and later ones are ignored.
+
+## How the app was left
+
+Which folders are open, where the chat of a note is, how far a note was read, and the settings of the app are the same on all devices. The server keeps them, but only the browser [knows what they mean](sync.md#how-the-app-was-left).
+
+| Route | Result |
+|---|---|
+| `GET /api/state` | `{state: KeptState[], cursor: number}`: all that has a value. |
+| `GET /api/state?after=N` | The same for what changed after a cursor that an earlier answer gave, in that order. One without a `value` was taken away. A cursor that is ahead comes from before a backup was restored: the answer then has a lower one, and everything. |
+| `POST /api/state` | `{changes: StateChange[]}` (4 MiB body limit) → `{ok: true}`. The same value again changes nothing, so a request can be repeated. When one of them isn't valid → `422`, and nothing changes. |
+
+A `KeptState` has a `name`, a `value` of up to 64 KiB, which is JSON, and an `entry`: the ID of the file or folder that it belongs to, or nothing. A `StateChange` also has an `age`: how many milliseconds ago it was chosen, so that the clocks of two devices don't have to agree.
+
+The latest choice counts, not the one that arrives last. Only the changes of one device always count in the order in which they arrive. When a device sends an older choice, the later one gets a new cursor, and so that device hears of it. When an item is deleted for good, what belongs to it goes too, and later changes are ignored.
 
 ## Git, AI and tools
 

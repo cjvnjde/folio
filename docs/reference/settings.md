@@ -23,7 +23,7 @@ Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `THEME` | `system` | `system`, `light` or `dark`. Each device can choose its own in **Settings** |
+| `THEME` | `system` | `system`, `light` or `dark`. A choice in **Settings** counts more |
 | `VIM_MODE` | `false` | `true` turns on [Vim keys](../organize/shortcuts.md#vim-keys) |
 
 ## Files
@@ -109,9 +109,9 @@ When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a na
 
 | Area | What is there | Counts for |
 | --- | --- | --- |
-| **Appearance** | Theme, font size, width of the page | This browser |
-| **Editor** | Markdown and invisible characters, [spelling](../write/spelling.md) | This browser. [Your dictionaries](../write/spelling.md#add-a-language) are on all devices |
-| **Shortcuts** | [The keys of the commands](../organize/shortcuts.md#change-the-keys). Not on a phone | This browser |
-| **AI** | [Models](../ai/set-up.md#3-choose-models), [instructions](../ai/memory.md#write-instructions), [what the assistant remembers about you](../ai/memory.md), [Work without asking](../ai/mcp-servers.md#be-asked-first) | All your devices. **Enable AI features** and **Notifications on this device** count for this browser |
+| **Appearance** | Theme, font size, width of the page | All your devices |
+| **Editor** | Markdown and invisible characters, [spelling](../write/spelling.md) | All your devices, also [your dictionaries](../write/spelling.md#add-a-language) |
+| **Shortcuts** | [The keys of the commands](../organize/shortcuts.md#change-the-keys). Not on a phone | All your devices |
+| **AI** | [Models](../ai/set-up.md#3-choose-models), [instructions](../ai/memory.md#write-instructions), [what the assistant remembers about you](../ai/memory.md), [Work without asking](../ai/mcp-servers.md#be-asked-first) | All your devices. **Notifications on this device** counts for this browser |
 | **Git** | [The last record or sync](../maintain/git.md) | Your server |
 | **About** | The version, and whether a [newer one](../install/update.md#in-the-browser) is ready | This browser |

@@ -19,13 +19,15 @@ The browser's part is in [web/src/sync](../web/src/sync/), and the rest of the a
 | `offlineCopy.ts` | Downloads what is missing on a trusted device, beside the passes. `fetchNotes.ts` gets many notes with each request, also for a pass. |
 | `drawnSizes.ts` | How large blocks and pictures were when this device drew them, so that they [keep their place](architecture.md#inside-the-editor) while they load. It never leaves the device. |
 | `blockSizes.ts`, `exchangeSizes.ts` | The [sizes of blocks](#sizes-of-blocks) on this device, and their exchange with the server at the end of a pass. |
-| `folds.ts` | The same for [what is collapsed](#collapsed-sections). `deviceItems.ts` is where both keep it on this device. |
+| `folds.ts` | The same for [what is collapsed](#collapsed-sections). |
+| `appState.ts` | [How the app was left](#how-the-app-was-left), such as the open folders and the settings, and its exchange. `useAppState.ts` is a part of it for a component. `earlierState.ts` brings over what older versions kept under other keys. |
+| `deviceItems.ts` | Where the last three keep their things on this device. |
 | `saveExport.ts` | Saves what the server doesn't have to a file, for **Export pending work**. |
 | `health.ts` | What went wrong, and the one line about it in the sidebar. |
 | `queries.ts`, `localIndex.ts`, `wordSearch.ts` | Search, tags and backlinks, from the server and from the notes on this device. The `*.cases.json` files are tests that the Go server has to pass too. |
 | `testing.ts` | A server in memory for the tests of this folder. |
 
-On the server, [internal/server/sync.go](../internal/server/sync.go) takes the operations and [internal/vault](../internal/vault/) applies them. The comment at the top of its `store.go` follows a change through the files. [sizes.go](../internal/server/sizes.go) keeps the sizes of blocks, and [another one](../internal/vault/sizes.go) in the vault moves them along with corrected links. The vault also keeps [what is collapsed](../internal/vault/folds.go).
+On the server, [internal/server/sync.go](../internal/server/sync.go) takes the operations and [internal/vault](../internal/vault/) applies them. The comment at the top of its `store.go` follows a change through the files. [sizes.go](../internal/server/sizes.go) keeps the sizes of blocks, and [another one](../internal/vault/sizes.go) in the vault moves them along with corrected links. The vault also keeps [what is collapsed](../internal/vault/folds.go), and [state.go](../internal/server/state.go) how the app was left.
 
 ## Before going offline
 
@@ -39,7 +41,7 @@ You can create, edit, rename, move, trash and restore items, comment on cached t
 
 ### What survives a reload
 
-A trusted browser remembers session metadata in local storage. IndexedDB, scoped to the origin, owner and vault, holds the catalog, change cursor, clock offset, downloaded documents and threads, pins, blobs, private data and ordered outbox. A queued edit **is** its draft. A single strict-durability transaction allocates its sequence and saves the operation and any associated upload bytes. The UI overlays pending operations on the last compared server tree. Local storage also has the heights of drawn blocks, under a short hash of each and without its text.
+A trusted browser remembers session metadata in local storage. IndexedDB, scoped to the origin, owner and vault, holds the catalog, change cursor, clock offset, downloaded documents and threads, pins, blobs, private data and ordered outbox. A queued edit **is** its draft. A single strict-durability transaction allocates its sequence and saves the operation and any associated upload bytes. The UI overlays pending operations on the last compared server tree. Local storage also has [how the app was left](#how-the-app-was-left), and the heights of drawn blocks, under a short hash of each and without its text.
 
 This is **not encrypted storage**. Anyone with the profile may read it. Eviction, clearing site data or closing before a local write completes can lose unsent work. The service worker does not upload drafts after all tabs close. A server backup cannot include changes that exist only in a browser.
 
@@ -172,6 +174,19 @@ What is collapsed is not in the Markdown, so it has no revisions and no history.
 - **A key that the text doesn't have:** it stays, because the text of another device can come later. While text above turns the headings into something else for a moment, such as a formula without its end, they keep their state too.
 - **The open note** follows changes from other devices, tabs and the assistant at once. A section around the caret stays open while the owner writes there.
 - **Storage:** the local storage of a trusted browser, one item per note, up to 500 sections each. Otherwise as for the sizes.
+
+## How the app was left
+
+The app looks the same on the next device: open folders, panels with their sizes, Files or Chats, the sorting, the last note, how far each note and PDF was read, on which side the chat of a note is, closed groups of views, pinned tools, own colors, and the settings. Each of them has a key: a name, and for what belongs to a file or folder also its ID, such as `sidebar` or `scroll:<ID>`. [appState.ts](../web/src/sync/appState.ts) keeps a value under it, and doesn't know what it means. Whoever reads one checks its shape, because it can come from another version of the app.
+
+- **Exchange:** not in a pass, but by itself. A click reaches the server half a second later, and at once when the page is hidden, because the owner can be on the way to another device. The other devices hear of it and [ask for what is new](api.md#how-the-app-was-left). A pass does the rest, for example after trouble or a time without a connection. A page that comes back to the screen always asks.
+- **Two devices choose something else:** the latest choice counts, also when it arrives first. A phone can send hours later what it had when it was put away.
+- **The start of the app:** before it draws anything, it asks for what is new and waits up to 2.5 seconds. So nothing moves after it is there. Without a connection, it starts with what the device has.
+- **Another device and another tab:** a page follows other devices at once. Two tabs of one browser keep their own folders and panels, and share only the settings. A new tab opens with what was chosen last.
+- **The place in a note or PDF** moves by itself only while the owner is somewhere else: the page is hidden, they did nothing since it came back, or for a minute ([ownerActs.ts](../web/src/lib/ownerActs.ts)). Such a move is not kept as a choice of theirs. The open note never changes to another one.
+- **The first time on a device, or after the server got a backup back:** what the server has counts, and it gets the rest.
+- **What stays on the device:** the sign-in, notifications, messages that are not sent, the heights of drawn blocks, and which panel is open at the right.
+- **Storage:** the local storage of a trusted browser, one item for each key. Without **Keep me signed in** it is only in memory. Signing out removes it here, and the permanent deletion of a file what belongs to it. A value over 64 KiB stays on the device.
 
 ## Trash and daily cleanup
 

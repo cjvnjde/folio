@@ -103,6 +103,8 @@ export interface EditorHandle {
   showFile(id: string): boolean
   /** Shows a new editor where the reader was. One that the app still had is there already. */
   restorePlace(place: Place): void
+  /** Goes where the reader was on another device. */
+  showPlace(place: Place): void
 }
 // Holds the open editor. Empty while no note is open.
 export type EditorRef = RefObject<EditorHandle | null>

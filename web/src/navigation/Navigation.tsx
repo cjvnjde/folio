@@ -15,9 +15,8 @@ import { TrashDialog } from './TrashDialog'
 import { organize, type Sort } from './tree'
 import { TreeMenu } from './TreeMenu'
 import { useFileActions } from './useFileActions'
-import { sidebarKey } from './useRecent'
 import { demo } from '../lib/demo'
-import { readStored, store } from '../lib/storage'
+import { useAppState } from '../sync/useAppState'
 import { useKeys } from '../ui/commands'
 import { useStableCallback } from '../ui/useStableCallback'
 import { home } from '../vault/address'
@@ -45,27 +44,17 @@ export default function Navigation({
   scheduled,
   footer,
 }: NavigationProps) {
-  const storageKey = sidebarKey(session)
-  const [sort, setSort] = useState<Sort>(() =>
-    readStored(storageKey + 'sort') === 'edited' ? 'edited' : 'name',
-  )
+  const [sort, setSort] = useAppState<Sort>('sort', (kept) => (kept === 'edited' ? kept : 'name'))
   const tree = useMemo(
     () => organize(vault.entries, session.assets, sort),
     [vault.entries, session.assets, sort],
   )
   const treeRef = useRef<TreeHandle>(null)
-  const [chosen, setView] = useState<View>(() =>
-    readStored(storageKey + 'view') === 'chats' ? 'chats' : 'files',
-  )
+  const [chosen, show] = useAppState<View>('sidebar', (kept) => (kept === 'chats' ? kept : 'files'))
   const view = chats ? chosen : 'files'
-  function show(next: View) {
-    setView(next)
-    store(storageKey + 'view', next === 'chats' ? next : null)
-  }
-  const [kind, setKind] = useState<ChatKind>(() => {
-    const stored = readStored(storageKey + 'chats-kind')
-    return stored === 'own' || stored === 'note' ? stored : 'all'
-  })
+  const [kind, setKind] = useAppState<ChatKind>('chats', (kept) =>
+    kept === 'own' || kept === 'note' ? kept : 'all',
+  )
   const [dialog, setDialog] = useState<Dialog>()
   const activeEntry = tree.byId.get(active)
   // Release the native modal's focus trap before opening a result.
@@ -145,13 +134,7 @@ export default function Navigation({
               <button className="icon" title="New chat" aria-label="New chat" onClick={chats.create}>
                 <Plus size={18} />
               </button>
-              <ChatsMenu
-                kind={kind}
-                onKind={(next) => {
-                  setKind(next)
-                  store(storageKey + 'chats-kind', next === 'all' ? null : next)
-                }}
-              />
+              <ChatsMenu kind={kind} onKind={setKind} />
             </>
           ) : (
             <>
@@ -165,10 +148,7 @@ export default function Navigation({
               </button>
               <TreeMenu
                 sort={sort}
-                onSort={(next) => {
-                  setSort(next)
-                  store(storageKey + 'sort', next)
-                }}
+                onSort={setSort}
                 newFolder={() => void create('folder')}
                 reveal={activeEntry && (() => reveal(activeEntry.path))}
                 collapse={() => treeRef.current?.collapse()}
@@ -177,20 +157,11 @@ export default function Navigation({
           )}
         </div>
         <Tabs.Panel className="fn-view" value="files" keepMounted tabIndex={undefined}>
-          <Recent
-            notes={recent}
-            active={active}
-            tree={tree}
-            vault={treeVault}
-            storageKey={storageKey + 'recent'}
-            onOpen={open}
-          />
+          <Recent notes={recent} active={active} tree={tree} vault={treeVault} onOpen={open} />
           <FileTree
-            key={storageKey}
             ref={treeRef}
             tree={tree}
             shown={view === 'files'}
-            storageKey={storageKey + 'expanded'}
             vault={treeVault}
             active={active}
             actions={actions}

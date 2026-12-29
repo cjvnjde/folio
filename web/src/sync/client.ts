@@ -3,6 +3,7 @@ import { errorMessage } from '../lib/errors'
 import type { Session } from '../session/session'
 import { availableName, dirname, noteName } from '../vault/paths'
 import { validatePath } from '../vault/validation'
+import { clearState, exchangeState, stateWaits, whenKept } from './appState'
 import { AssetUrls } from './assetUrls'
 import { clearSizes, openSizes, sizesWait, whenChosen } from './blockSizes'
 import { Changes } from './changes'
@@ -23,11 +24,13 @@ import { Scheduler } from './scheduler'
 import { namespace, recoverable, type Snapshot } from './storage'
 import type { CanvasReader, Look, News, Vault, VaultActions, VaultState } from './types'
 
-// How notes look, which is not in their Markdown.
+// What all devices share beside the vault.
 const looks = {
   sizes: { wait: sizesWait, exchange: exchangeSizes },
   folds: { wait: foldsWait, exchange: exchangeFolds },
+  state: { wait: stateWaits, exchange: exchangeState },
 }
+const everyLook = Object.keys(looks) as Look[]
 
 /**
  * The vault of one session on this page. It ties the parts together: what is on
@@ -40,8 +43,9 @@ export class Client {
   private review?: Vault['review']
   private look?: CanvasReader
   // What other devices can have changed since this one asked.
-  private readonly outdated = new Set<Look>(['sizes', 'folds'])
+  private readonly outdated = new Set(everyLook)
   private stopLooks?: () => void
+  private sharing?: number
   private watchers = { tasks: new Set<() => void>(), chats: new Set<() => void>() }
 
   private readonly health: Health
@@ -68,6 +72,7 @@ export class Client {
       asked: (call) => void this.answer(call),
       heard: (what) => this.watchers[what].forEach((heard) => heard()),
       looksChanged: (what) => void this.outdated.add(what),
+      stateChanged: () => this.shareState(),
     }))
     const copy = (this.copy = new LocalCopy(session, health, {
       loaded: this.emit,
@@ -195,6 +200,8 @@ export class Client {
     openFolds(this.copy.session.trusted)
     openDrawn(this.copy.session.trusted)
     const stops = [whenChosen, whenFolded].map((when) => when(() => scheduler.plan()))
+    // Nobody may click any more when the owner puts this device away.
+    stops.push(whenKept(() => this.shareState(document.hidden ? 0 : 500)))
     this.stopLooks = () => stops.forEach((stop) => stop())
     window.addEventListener('online', scheduler.attempt, { signal })
     window.addEventListener('focus', scheduler.attempt, { signal })
@@ -204,8 +211,14 @@ export class Client {
     document.addEventListener(
       'visibilitychange',
       () => {
-        if (document.hidden) this.save()
-        else scheduler.attempt()
+        if (document.hidden) {
+          this.save()
+          if (stateWaits()) this.shareState()
+        } else {
+          // The owner can come from another device. The connection can still seem to be there.
+          this.outdated.add('state')
+          scheduler.attempt()
+        }
       },
       { signal },
     )
@@ -217,6 +230,7 @@ export class Client {
     this.health.muted = true
     this.scheduler.stop()
     this.stopLooks?.()
+    clearTimeout(this.sharing)
     this.offline.stop()
     this.note.stop()
     this.asset.stop()
@@ -328,19 +342,35 @@ export class Client {
     this.scheduler.listen()
   }
 
-  // After the notes, so that the blocks and sections are there first. How something looks must
-  // not hold up what the owner writes: after trouble, the next pass tries again.
+  // After the notes, so that the blocks and sections are there first.
   private async exchangeLooks(signal: AbortSignal) {
-    for (const what of ['sizes', 'folds'] as const) {
-      const { wait, exchange } = looks[what]
-      if (!this.outdated.has(what) && !wait()) continue
-      this.outdated.delete(what)
-      try {
-        await exchange(this.copy.session.vaultId, signal)
-      } catch {
-        this.outdated.add(what)
-      }
+    for (const what of everyLook)
+      if (this.outdated.has(what) || looks[what].wait()) await this.exchangeLook(what, signal)
+  }
+
+  // How something looks must not hold up what the owner writes: after trouble, the next pass
+  // tries again.
+  private async exchangeLook(what: Look, signal: AbortSignal) {
+    this.outdated.delete(what)
+    try {
+      await looks[what].exchange(this.copy.session.vaultId, signal)
+    } catch {
+      this.outdated.add(what)
     }
+  }
+
+  // How the app was left goes to the other devices and comes from them without a pass. It
+  // changes with every click, and the owner can look at the next device at once.
+  private shareState(delay = 0) {
+    clearTimeout(this.sharing)
+    const share = () => {
+      const { copy, health } = this
+      // The first pass makes sure that this is still the same vault.
+      if (health.checked && health.reachable) void this.exchangeLook('state', copy.signal)
+      else this.outdated.add('state')
+    }
+    if (delay) this.sharing = setTimeout(share, delay)
+    else share()
   }
 
   // Shows what an exchange stored, and tells the other tabs. IndexedDB returns
@@ -446,6 +476,7 @@ export class Client {
       await copy.repo.clear()
       clearSizes()
       clearFolds()
+      clearState()
       clearDrawn()
       copy.forgotten = true
     })

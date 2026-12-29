@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { fetchAsset, type Document, type Entry, type Operation } from '../api'
 import type { Session } from '../session/session'
+import { forgetState } from './appState'
 import { forgetSizes } from './blockSizes'
 import { forgetFolds } from './folds'
 import { mapThreads } from './model'
@@ -35,11 +36,12 @@ interface Schema extends DBSchema {
   private: { key: string; value: unknown }
 }
 
-// How the blocks and sections of notes look goes with the notes.
+// How the blocks and sections of notes look, and how the notes were left, goes with them.
 function forgetLooks(gone: { id: string }[]) {
   const ids = gone.map(({ id }) => id)
   forgetSizes(ids)
   forgetFolds(ids)
+  forgetState(ids)
 }
 
 export function namespace(session: Session) {

@@ -3,7 +3,7 @@ import type { SettingsValues } from '../settings/Settings'
 import { parseShortcuts } from '../ui/commands'
 import type { RightPanel } from './panels'
 
-/** What this browser remembers about the workspace. The settings are a part of it. */
+/** How the owner left the workspace. The settings are a part of it. */
 export interface Preferences extends SettingsValues {
   source: boolean
   // The file tree: whether it is open, and how wide it is.
@@ -15,8 +15,6 @@ export interface Preferences extends SettingsValues {
   outlineWidth?: number
   reviewWidth?: number
   chatMinimized: boolean
-  // Whether the chat of a note was last in the panel beside it, and not over it.
-  chatBeside: boolean
   side: RightPanel | null
   outline: boolean
 }
@@ -36,16 +34,14 @@ export function parsePreferences(stored: unknown, aiConfigured: boolean): Prefer
     left: given.left !== false,
     width: number(given.width) ?? defaultTreeWidth,
     source: given.source === true,
-    // Without a choice of its own, this browser follows the server's.
+    // Without a choice in the app, the server's counts.
     theme: oneOf(given.theme, ['light', 'dark', 'system']),
     fontSize: Number.isInteger(fontSize) && fontSize >= 12 && fontSize <= 24 ? fontSize : 0,
-    // Earlier versions only knew narrow and wide.
-    contentWidth: oneOf(given.contentWidth, ['narrow', 'medium', 'wide']) ?? (given.wide ? 'wide' : 'narrow'),
+    contentWidth: oneOf(given.contentWidth, ['narrow', 'medium', 'wide']) ?? 'narrow',
     // A visit starts with the note alone.
     side: null,
     outline: given.outline === true,
     chatMinimized: typeof given.chatMinimized === 'boolean' ? given.chatMinimized : !aiConfigured,
-    chatBeside: given.chatBeside === true,
     chatWidth: number(given.chatWidth),
     chatHeight: number(given.chatHeight),
     outlineWidth: number(given.outlineWidth),
@@ -61,18 +57,24 @@ export function parsePreferences(stored: unknown, aiConfigured: boolean): Prefer
   }
 }
 
-/** What the settings dialog changes. It is the same in all tabs, unlike the panels. */
-const settingsOf = (prefs: Preferences): SettingsValues => ({
-  theme: prefs.theme,
-  fontSize: prefs.fontSize,
-  contentWidth: prefs.contentWidth,
-  revealMarkup: prefs.revealMarkup,
-  invisibles: prefs.invisibles,
-  spelling: prefs.spelling,
-  spellingLanguages: prefs.spellingLanguages,
-  shortcuts: prefs.shortcuts,
-  ai: prefs.ai,
-})
+// What the settings dialog changes. It is the same in all tabs, unlike the panels.
+const settings: Record<keyof SettingsValues, true> = {
+  theme: true,
+  fontSize: true,
+  contentWidth: true,
+  revealMarkup: true,
+  invisibles: true,
+  spelling: true,
+  spellingLanguages: true,
+  shortcuts: true,
+  ai: true,
+}
+export const isSetting = (name: keyof Preferences) => name in settings
+
+/** The names of all that is kept. */
+export const preferences = Object.keys(parsePreferences(null, false)).filter(
+  (name) => name !== 'side',
+) as Exclude<keyof Preferences, 'side'>[]
 
 /** The preferences after a change. Without AI, its panels close. */
 export function change(prefs: Preferences, changes: Partial<Preferences>): Preferences {
@@ -80,6 +82,3 @@ export function change(prefs: Preferences, changes: Partial<Preferences>): Prefe
   const noPanel = !next.ai.enabled && (next.side === 'Chat' || next.side === 'Comments')
   return noPanel ? { ...next, side: null } : next
 }
-
-/** The preferences of this tab with the settings that another one stored. */
-export const withSettings = (prefs: Preferences, stored: Preferences) => change(prefs, settingsOf(stored))

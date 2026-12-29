@@ -1,32 +1,38 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
-import { readStoredJSON, store } from '../lib/storage'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
+import { keepState, readState, watchState } from '../sync/appState'
 import { setShortcuts } from '../ui/commands'
-import { change, parsePreferences, withSettings, type Preferences } from './preferences'
+import { change, isSetting, parsePreferences, preferences, type Preferences } from './preferences'
+
+const under = 'prefs.'
 
 /**
- * The preferences of this browser, and a way to change some of them. The settings
- * follow the other tabs. The panels of each tab stay as they are, and the next
- * tab opens with what changed last.
+ * The preferences, which are the same on all devices, and a way to change some of them. They
+ * follow another device at once. In another tab of this browser, only the settings do: the
+ * panels of each tab stay as they are, and the next tab opens with what changed last.
  */
-export function usePreferences(storageKey: string, aiConfigured: boolean) {
-  const key = storageKey + 'preferences'
-  const read = useCallback(() => parsePreferences(readStoredJSON(key), aiConfigured), [key, aiConfigured])
+export function usePreferences(aiConfigured: boolean) {
+  const read = () => {
+    const kept = preferences.map((name) => [name, readState(under + name)])
+    return parsePreferences(Object.fromEntries(kept), aiConfigured)
+  }
   const [prefs, setPrefs] = useState(read)
-  const update = useCallback(
-    (changes: Partial<Preferences>) => {
-      // Other tabs write under the same key, so this keeps what is there now.
-      store(key, JSON.stringify(change(read(), changes)))
-      setPrefs((previous) => change(previous, changes))
-    },
-    [key, read],
+  const update = useCallback((changes: Partial<Preferences>) => {
+    // Which panel is open at the right is a matter of each visit.
+    const { side: _side, ...kept } = changes
+    for (const [name, value] of Object.entries(kept)) keepState(under + name, value)
+    setPrefs((previous) => change(previous, changes))
+  }, [])
+  const follow = useEffectEvent((name: keyof Preferences) =>
+    setPrefs((previous) => change(previous, { [name]: read()[name] })),
   )
-  useEffect(() => {
-    const follow = (event: StorageEvent) => {
-      if (event.key === key) setPrefs((previous) => withSettings(previous, read()))
-    }
-    window.addEventListener('storage', follow)
-    return () => window.removeEventListener('storage', follow)
-  }, [key, read])
+  useEffect(
+    () =>
+      watchState((key, by) => {
+        const name = preferences.find((name) => under + name === key)
+        if (name && (by === 'device' || isSetting(name))) follow(name)
+      }),
+    [],
+  )
   const { shortcuts } = prefs
   useLayoutEffect(() => setShortcuts(shortcuts), [shortcuts])
   return [prefs, update] as const

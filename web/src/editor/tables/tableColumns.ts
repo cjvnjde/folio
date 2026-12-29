@@ -12,7 +12,7 @@ const widthOf = (cell: HTMLElement) => Math.ceil(cell.getBoundingClientRect().wi
 
 /**
  * The widths of a table's columns, with a handle at the edge of each one. They
- * belong to the layout of the note on this device, not to its Markdown.
+ * belong to the layout of the note, not to its Markdown.
  */
 export class TableColumns {
   /** The width of each column in pixels, once someone has chosen them. */

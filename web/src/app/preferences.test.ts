@@ -11,7 +11,6 @@ const defaults = {
   side: null,
   outline: false,
   chatMinimized: false,
-  chatBeside: false,
   chatWidth: undefined,
   chatHeight: undefined,
   outlineWidth: undefined,
@@ -40,7 +39,6 @@ it('keeps everything that was chosen, except for the open side panel', () => {
     side: 'Chat',
     outline: true,
     chatMinimized: true,
-    chatBeside: true,
     chatWidth: 500,
     chatHeight: 240,
     outlineWidth: 250,
@@ -55,11 +53,6 @@ it('keeps everything that was chosen, except for the open side panel', () => {
   expect(parsePreferences(chosen, true)).toEqual({ ...chosen, side: null })
 })
 
-it('reads the page width of earlier versions', () => {
-  expect(parsePreferences({ wide: true }, true).contentWidth).toBe('wide')
-  expect(parsePreferences({ wide: true, contentWidth: 'narrow' }, true).contentWidth).toBe('narrow')
-})
-
 it('ignores values that cannot be right', () => {
   const damaged = {
     left: null,
@@ -69,7 +62,6 @@ it('ignores values that cannot be right', () => {
     fontSize: 40,
     contentWidth: 7,
     chatMinimized: 'no',
-    chatBeside: 'yes',
     chatWidth: null,
     chatHeight: '240px',
     outlineWidth: {},

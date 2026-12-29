@@ -1,7 +1,8 @@
 import type { PDFPageView } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import type { Frame } from '../../api'
-import { readStoredJSON, store } from '../../lib/storage'
+import { actsSoFar, isAway } from '../../lib/ownerActs'
 import { partKey } from '../../markdown/passages'
+import { keepState, readState, watchState } from '../../sync/appState'
 import { load, source } from '../media/pdf'
 import { boxIn, isInside, lineBoxes, place, rectOf } from '../parts/boxes'
 import type { FilePlace } from '../parts/fullView'
@@ -49,10 +50,10 @@ const isAt = ({ page, quote, frame }: PartMark, place: FilePlace) =>
     ? !!frame && Object.entries(place.frame).every(([side, value]) => frame[side as keyof Frame] === value)
     : !frame && quote === place.words)
 
-// Where each PDF was left, as a page and how far down in it.
-const placeKey = (id: string) => `folio.paper.${id}`
+// Where each PDF was left on any device, as a page and how far down in it.
+const placeKey = (id: string) => `paper:${id}`
 function keptPlace(id: string) {
-  const place = readStoredJSON(placeKey(id))
+  const place = readState(placeKey(id))
   if (!Array.isArray(place) || !place.every(Number.isFinite)) return
   return place as [page: number, down: number]
 }
@@ -62,11 +63,11 @@ const bottomSpace = (element: Element) =>
 
 // Which place someone chose for words that a page has more than once: the page, and how many
 // letters come before. A quote in the note has only its words and the page.
-const chosenKey = (id: string) => `folio.paper.${id}.chosen`
+const chosenKey = (id: string) => `chosen:${id}`
 type Chosen = [page: number, letters: number]
 const mostChosen = 200
 function keptChosen(id: string) {
-  const list = readStoredJSON(chosenKey(id))
+  const list = readState(chosenKey(id))
   if (!Array.isArray(list)) return []
   return list.filter(
     (one): one is Chosen => Array.isArray(one) && one.length === 2 && one.every(Number.isFinite),
@@ -273,11 +274,27 @@ export async function openPaper(
   resized.observe(container)
   const page = () => viewer.getPageView(viewer.currentPageNumber - 1).div as HTMLElement
   let left = 0
+  // The PDF moves by itself while it goes to where it was left. That is no choice of the reader.
+  let taken: number | undefined
   const leave = () => {
+    if (taken === actsSoFar()) return
     const { offsetTop, clientHeight } = page()
     const down = (container.scrollTop - offsetTop) / clientHeight
-    store(placeKey(id), JSON.stringify([viewer.currentPageNumber, Number(down.toFixed(3))]))
+    keepState(placeKey(id), [viewer.currentPageNumber, Number(down.toFixed(3))])
   }
+  const goBack = () => {
+    const [number, down] = keptPlace(id) ?? [0, 0]
+    taken = actsSoFar()
+    if (number >= 1 && number <= doc.numPages) {
+      viewer.currentPageNumber = number
+      const { offsetTop, clientHeight } = page()
+      container.scrollTop = offsetTop + down * clientHeight
+    } else container.scrollTop = 0
+  }
+  // The owner reads on somewhere else.
+  const stopWatching = watchState((key, by) => {
+    if (key === placeKey(id) && by === 'device' && isAway()) goBack()
+  })
   container.addEventListener(
     'scroll',
     () => {
@@ -318,6 +335,7 @@ export async function openPaper(
     'abort',
     () => {
       clearTimeout(left)
+      stopWatching()
       resized.disconnect()
       viewer.setDocument(null)
       linkService.setDocument(null)
@@ -329,17 +347,13 @@ export async function openPaper(
   function go(place: FilePlace) {
     if (!place.page || place.page > doc.numPages) return
     wanted = place
+    taken = undefined
     arriving = !!(place.words || place.frame)
     toPage(place.page)
     drawPages()
     arrive()
   }
-  const before = keptPlace(id)
-  if (before && before[0] >= 1 && before[0] <= doc.numPages) {
-    viewer.currentPageNumber = before[0]
-    const { offsetTop, clientHeight } = page()
-    container.scrollTop = offsetTop + before[1] * clientHeight
-  } else container.scrollTop = 0
+  goBack()
 
   return {
     pages: doc.numPages,
@@ -407,7 +421,7 @@ export async function openPaper(
       const layer = text(page)
       if (!layer || !isRepeated(lettersIn(layer).letters, words)) return
       chosen = [...chosen.slice(1 - mostChosen), [page, letters]]
-      store(chosenKey(id), JSON.stringify(chosen))
+      keepState(chosenKey(id), chosen)
     },
     /** The words of a selection, without the breaks of its lines. */
     words(selection: Selection): PickedQuote | undefined {

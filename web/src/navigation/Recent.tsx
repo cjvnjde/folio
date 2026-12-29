@@ -1,32 +1,30 @@
-import { memo, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { memo, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { ChevronRight, FileText } from 'lucide-react'
 import type { Entry } from '../api'
 import { pageImage } from '../icons/pageIcons'
-import { readStored, store } from '../lib/storage'
 import type { Vault } from '../sync/types'
+import { useAppState } from '../sync/useAppState'
 import { indent } from '../ui/indent'
 import { standalone } from '../vault/projects'
 import { isStill, timing } from '../ui/motion'
 import type { Tree } from './tree'
 
-/** A few notes above the tree, hidden at first. The browser keeps under the key whether they are shown. */
+/** A few notes above the tree, hidden at first. */
 export const Recent = memo(function Recent({
   notes,
   active,
   tree,
   vault,
-  storageKey,
   onOpen,
 }: {
   notes: Entry[]
   active: string
   tree: Tree
   vault: Pick<Vault, 'online' | 'assetURL'>
-  storageKey: string
   onOpen: (id: string) => void
 }) {
-  const [open, setOpen] = useState(() => readStored(storageKey) === 'open')
+  const [open, setOpen] = useAppState('recent', (kept) => kept === true)
   const list = useRef<HTMLUListElement>(null)
   useGlide(list, notes)
   if (!notes.length) return null
@@ -35,10 +33,7 @@ export const Recent = memo(function Recent({
       render={<section aria-label="Recent notes" />}
       className="fn-recent"
       open={open}
-      onOpenChange={(show) => {
-        setOpen(show)
-        store(storageKey, show ? 'open' : null)
-      }}
+      onOpenChange={setOpen}
     >
       <h2>
         <Collapsible.Trigger>

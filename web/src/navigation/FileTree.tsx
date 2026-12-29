@@ -52,7 +52,6 @@ interface TreeProps {
   /** Rows can only be scrolled to while they are. */
   shown: boolean
   active: string
-  storageKey: string
   vault: TreeVault
   actions: FileActions
   onOpen: NavigationProps['onOpen']
@@ -65,7 +64,6 @@ export const FileTree = memo(function FileTree({
   tree,
   shown,
   active,
-  storageKey,
   vault,
   actions,
   onOpen,
@@ -74,7 +72,7 @@ export const FileTree = memo(function FileTree({
 }: TreeProps) {
   const root = useRef<HTMLDivElement>(null)
   const menuActions = useRef<ContextMenu.Root.Actions>(null)
-  const { expanded, expand, toggle, collapse } = useExpanded(storageKey, tree)
+  const { expanded, expand, toggle, collapse } = useExpanded(tree)
   const rows = useMemo(() => visibleRows(tree, expanded), [tree, expanded])
   const { picked, group, ...picks } = usePicks(tree, rows, active)
   const drag = useTreeDrag({

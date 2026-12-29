@@ -56,8 +56,11 @@ export type CanvasReader = (vault: () => Vault, call: CanvasCall) => Promise<Can
 /** What the server tells of beside the vault: scheduled tasks and the list of chats. */
 export type News = 'tasks' | 'chats'
 
-/** How notes look, which is not in their Markdown: the sizes of blocks and what is collapsed. */
-export type Look = 'sizes' | 'folds'
+/**
+ * What all devices share beside the vault. How notes look, which is not in their Markdown: the
+ * sizes of blocks and what is collapsed. And how the owner left the app.
+ */
+export type Look = 'sizes' | 'folds' | 'state'
 
 /**
  * The ways to read and change the vault. They never change, so effects and

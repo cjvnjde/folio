@@ -124,7 +124,7 @@ They count for each run of a [scheduled task](scheduled-tasks.md) too. A number 
 
 ## Turn it off
 
-- **On one device:** **Settings → AI → Enable AI features**. This hides comments too. [Scheduled tasks](scheduled-tasks.md#see-how-it-goes) still run on the server until you turn them off.
+- **In the app:** **Settings → AI → Enable AI features**. This hides comments too, on all your devices. [Scheduled tasks](scheduled-tasks.md#see-how-it-goes) still run on the server until you turn them off.
 - **Everywhere:** remove `AI_BASE_URL` and start Folio again.
 
 ## If it doesn't work
