@@ -27,8 +27,8 @@ Press and hold a picture, a diagram or an equation for its menu.
 
 Comments, chat, contents and versions come up from the bottom:
 
-- To fill the screen, pull the top of the panel up, or swipe on when you are at the end already.
-- To make the panel smaller, pull its top down. Do it once more to close it.
+- To fill the screen, pull the top of the panel up, tap the bar on it, or swipe on when you are at the end already.
+- To make the panel smaller, pull its top down or tap the bar. Pull it down once more to close it.
 
 In between, a swipe only scrolls.
 

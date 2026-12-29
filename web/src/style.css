@@ -1836,12 +1836,15 @@ input[role='switch']:checked::before {
   /* A mouse pulls the sheet at its top. All that is in the sheet inherits the cursor, which a
      phone would only have to work out when a swipe starts and ends. */
   @media (hover: hover) {
-    .sheet :is(.review-header, .ai-header) {
+    .sheet :is(.sheet-grip, .review-header, .ai-header) {
       cursor: grab;
     }
     .sheet[data-swiping],
-    .sheet[data-swiping] :is(.review-header, .ai-header) {
+    .sheet[data-swiping] :is(.sheet-grip, .review-header, .ai-header) {
       cursor: grabbing;
+    }
+    .sheet-grip:hover > button {
+      background: var(--muted);
     }
   }
   .sheet-body {
@@ -1862,6 +1865,25 @@ input[role='switch']:checked::before {
   /* Or each step of a swipe would style all of a long chat again. */
   .sheet-body > * {
     --down: 0px;
+  }
+  /* The bar at its top. It takes no room: the header leaves enough above its words. */
+  .sheet-grip {
+    position: relative;
+    z-index: 1;
+    align-self: center;
+    flex: none;
+    width: 72px;
+    height: 16px;
+    margin-bottom: -16px;
+    > button {
+      position: absolute;
+      inset: 5px 18px auto;
+      height: 4px;
+      padding: 0;
+      border-radius: var(--corner-full);
+      background: color-mix(in srgb, var(--muted) 55%, transparent);
+      pointer-events: none;
+    }
   }
   .chat-panel > .sheet-body {
     background: var(--bg);

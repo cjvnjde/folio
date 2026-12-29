@@ -31,7 +31,7 @@ type Drag = Pick<
     panel, beside the buttons. Below, it selects text. */
 export function pullsSheet({ target, pointerType }: { target: EventTarget | null; pointerType?: string }) {
   if (!(target instanceof Element) || target.closest('button, input')) return false
-  const sheet = target.closest('.review-header, .ai-header')?.closest('.sheet')
+  const sheet = target.closest('.sheet-grip, .review-header, .ai-header')?.closest('.sheet')
   // A tap ends with a mousedown as well, but then it pulls nothing any more.
   return !!sheet && (pointerType === 'mouse' || (!pointerType && sheet.hasAttribute('data-swiping')))
 }
@@ -89,6 +89,16 @@ export function Sheet({
   if (up && !open) setUp(false)
   // The keyboard leaves too little room for less than all of it.
   const typing = useKeyboardOpen()
+  const shown = typing ? full : size
+  const resize = `${shown === full ? 'Shrink' : 'Expand'} ${label.toLowerCase()}`
+  const toggle = () => change(shown === full ? half : full)
+  // Where a press on the bar began, until it pulls the sheet.
+  const pressed = useRef<number>(undefined)
+  const pulled = (y: number) => pressed.current === undefined || Math.abs(y - pressed.current) > 5
+  function change(point: number) {
+    if (typing && point < full && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setSize(point)
+  }
   useLayoutEffect(() => (popup?.isConnected ? growAtEnd(popup, () => setSize(full)) : undefined), [popup])
   useLayoutEffect(() => {
     if (!open) return
@@ -104,12 +114,9 @@ export function Sheet({
       disablePointerDismissal
       snapPoints={[half, full]}
       snapToSequentialPoints
-      snapPoint={typing ? full : size}
+      snapPoint={shown}
       onSnapPointChange={(point) => {
-        if (typeof point !== 'number') return
-        if (typing && point < full && document.activeElement instanceof HTMLElement)
-          document.activeElement.blur()
-        setSize(point)
+        if (typeof point === 'number') change(point)
       }}
       onOpenChange={(open, details) => leavesEscape(details) || open || close()}
       onOpenChangeComplete={(open) => {
@@ -147,6 +154,11 @@ export function Sheet({
             ref={setPopup}
             className={`context sheet ${up ? 'is-up ' : ''}${className}`}
             aria-label={label}
+            // A press of the mouse on the bar ends here, because the sheet follows the mouse.
+            onClick={({ clientY }) => {
+              if (!pulled(clientY)) toggle()
+              pressed.current = undefined
+            }}
             initialFocus={false}
             finalFocus={false}
           >
@@ -155,6 +167,23 @@ export function Sheet({
             <div className="sheet-dim" onClick={close} />
             {/* No Drawer.Content: a mouse could pull nothing in it. */}
             <div className="sheet-body" ref={host}>
+              {/* Not a button itself: a mouse could not pull that. The one in it is for keys and
+                  screen readers. */}
+              <div
+                className="sheet-grip"
+                title={resize}
+                onPointerDown={({ clientY }) => {
+                  pressed.current = clientY
+                }}
+                onPointerUp={({ clientY }) => {
+                  // No click follows when a finger has pulled the sheet.
+                  if (pulled(clientY)) pressed.current = undefined
+                }}
+                // The focus stays, or the keyboard would close and change the size first.
+                onMouseDown={(event) => event.preventDefault()}
+              >
+                <button aria-label={resize} onClick={toggle} />
+              </div>
               {children}
             </div>
           </Drawer.Popup>

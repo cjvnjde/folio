@@ -73,6 +73,38 @@ it('goes away when a mouse pulls its top down', async () => {
   expect(close).toHaveBeenCalledOnce()
 })
 
+/** A click of the mouse ends on the sheet, which has followed the mouse since the press. */
+async function click(target: Element, from: number, to = from) {
+  await pull(target, [from, to])
+  await press(target, 'pointerup', to)
+  await act(async () => {
+    find('.sheet').dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: to, detail: 1 }))
+  })
+}
+const bar = () => find('.sheet-grip button').getAttribute('aria-label')
+
+it('changes its size with a click on its bar and with the keys', async () => {
+  expect(bar()).toBe('Expand comments')
+  await click(find('.sheet-grip'), 264)
+  expect(bar()).toBe('Shrink comments')
+  await click(find('.sheet-grip'), 8)
+  expect(bar()).toBe('Expand comments')
+  act(() => find('.sheet-grip button').click())
+  expect(bar()).toBe('Shrink comments')
+  expect(close).not.toHaveBeenCalled()
+})
+
+it('is pulled by its bar, which then does not change the size as well', async () => {
+  await click(find('.sheet-grip'), 264, 700)
+  expect(close).toHaveBeenCalledOnce()
+  expect(bar()).toBe('Expand comments')
+})
+
+it('keeps its size with a click beside the bar', async () => {
+  await click(find('h2'), 270)
+  expect(bar()).toBe('Expand comments')
+})
+
 it('stays where it is when a mouse selects text or presses a button', async () => {
   for (const selector of ['p', '.review-header button']) {
     await pull(find(selector), [270, 400, 700])
