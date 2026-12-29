@@ -134,7 +134,8 @@ func (s *Service) asks(id string) bool {
 	return r != nil && r.waitsForOwner()
 }
 
-// linkTarget matches a link of Markdown. The list shows only its text.
+// linkTarget matches a link of Markdown. The list shows only its text. A chatLink can have
+// brackets in it.
 var linkTarget = regexp.MustCompile(`!?\[([^\[\]]*)\]\((?:<[^>]*>|[^()\s]*)\)`)
 
 // found keeps the chats that can be opened and have the words. These are in small
@@ -157,7 +158,7 @@ func (s *Service) found(ctx context.Context, list []ChatInfo, words []string) ([
 				return nil, err
 			}
 			for _, text := range texts {
-				if text = links.Form(linkTarget.ReplaceAllString(oneLine(text), "$1")); said[id] == "" && has(strings.ToLower(text)) {
+				if text = links.Form(linkTarget.ReplaceAllString(chatLink.ReplaceAllString(oneLine(text), "@$1"), "$1")); said[id] == "" && has(strings.ToLower(text)) {
 					said[id] = excerpt(text, words[0])
 				}
 			}
@@ -196,7 +197,7 @@ var (
 // heading is what a chat without a name is called: the start of its first message. What
 // that points at says nothing there (web/src/chats/title.ts does the same).
 func heading(prompt string) string {
-	prompt = strings.TrimSpace(prompt)
+	prompt = chatLink.ReplaceAllString(strings.TrimSpace(prompt), "@$1")
 	prompt = partLabel.ReplaceAllString(cmp.Or(labelsFirst.ReplaceAllString(prompt, ""), prompt), "@$1 $2")
 	for line := range strings.Lines(prompt) {
 		if line = oneLine(escape.ReplaceAllString(line, "$1")); line != "" {

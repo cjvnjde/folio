@@ -236,11 +236,12 @@ func TestAPaperGoesAlongOnceInAChat(t *testing.T) {
 
 func TestTitleOfAChatLeavesOutLabels(t *testing.T) {
 	for prompt, want := range map[string]string{
-		"\n Say hello \nto all":                  "Say hello",
-		"@quote:1 @image:2 Compare these":        "Compare these",
-		"Is @quote:1 the same as @selection:12?": "Is @quote 1 the same as @selection 12?",
-		"@image:3":                               "@image 3",
-		`What does \_\_init\_\_ do?`:             "What does __init__ do?",
+		"\n Say hello \nto all":                      "Say hello",
+		"@quote:1 @image:2 Compare these":            "Compare these",
+		"Is @quote:1 the same as @selection:12?":     "Is @quote 1 the same as @selection 12?",
+		"@image:3":                                   "@image 3",
+		`What does \_\_init\_\_ do?`:                 "What does __init__ do?",
+		`@[Slow \[old\] films](/chat/a1-b2) goes on`: "@Slow [old] films goes on",
 	} {
 		if got := heading(prompt); got != want {
 			t.Errorf("heading(%q) = %q, want %q", prompt, got, want)

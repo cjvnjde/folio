@@ -9,6 +9,7 @@ import {
 import { flushSync } from 'react-dom'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import type { Passage } from '../api'
+import { useChats } from '../chats/useChats'
 import { fullKind } from '../editor/full/openFile'
 import { useOpenFile } from '../editor/parts/fullView'
 import { isThere, partKey, type Quoted, type SourceRange } from '../markdown/passages'
@@ -24,6 +25,7 @@ import { asked, chatPending } from './pageState'
 import { partLabel, partLimit, partMentions } from './parts'
 import { selectedPart } from './partWords'
 import {
+  closestFirst,
   commandChoices,
   effortChoices,
   matching,
@@ -83,6 +85,10 @@ export function Prompt({
   const subject = (covering && fullKind(covering)) ?? 'note'
   const { passages: parts = [] } = prompt
   const labels = useMemo(() => partMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
+
+  // They are there before an "@" is typed, so the list doesn't change under it.
+  const { chats } = useChats('all', focused && ai.configured && vault.online, vault.watch, Infinity)
+  const here = options.own?.id ?? page.conversationId
 
   // Native table selections disappear when the prompt receives focus.
   const [last, remember] = useState<SourceRange | null>(null)
@@ -168,12 +174,19 @@ export function Prompt({
           ...parts,
           ...book.parts(id, doc.text).filter((one) => !parts.some((part) => partKey(part) === partKey(one))),
         ]
-        return [
+        const pointed = [
           ...(selected && 'selection'.startsWith(query.toLowerCase()) ? [selected] : []),
           ...partChoices(known, query, vault.entries, (part) => point(part, list)),
-          ...field.servers(query),
-          ...field.files(query),
         ]
+        const others = field.chats(
+          chats.filter((chat) => chat.id !== here),
+          query,
+        )
+        const [servers, files] = [field.servers(query), field.files(query)]
+        if (query) return [...pointed, ...servers, ...closestFirst(files, others, query)]
+        const rest = [...servers, ...files]
+        if (others.length && rest.length) rest[0] = { ...rest[0], apart: true }
+        return [...pointed, ...others, ...rest]
       }
       case 'commands': {
         const commands = commandChoices(
@@ -218,10 +231,11 @@ export function Prompt({
     >
       {(focused || chatHost || page.paused) && <Queue {...{ book, page, doc, options, input }} />}
       <PromptPicker state={picker} choices={field.items} model={use.model} />
-      {parts.length + files.length > 0 && (
+      {parts.length + files.length + field.pointed.length > 0 && (
         <Attached
           {...{ parts, files, vault }}
-          remove={{ part: removePart, file: field.removeFile, disabled: locked }}
+          chats={field.pointed}
+          remove={{ part: removePart, file: field.removeFile, chat: field.removeChat, disabled: locked }}
         />
       )}
       {field.uploading && (

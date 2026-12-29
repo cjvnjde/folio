@@ -9,6 +9,7 @@ import { baseKeys, lineCommands } from '../editor/parts/commandKeys'
 import { redraw } from '../editor/text/reveal'
 import { followContext } from '../editor/typing/composition'
 import { withFormatting } from '../editor/typing/conversion'
+import type { ChatLink } from '../chats/links'
 import { blankAt } from '../markdown/blank'
 import { markdownSupport } from '../markdown/grammar'
 import { spellchecked, useTouch } from '../ui/typing'
@@ -58,6 +59,7 @@ interface Props {
   around: MessageProps
   mentions: FileMention[]
   labels: PartMention[]
+  chats: ChatLink[]
   servers: ServerMention[]
   /** What to find in a list, typed here in place of the prompt. `hint` says which list. */
   query?: string
@@ -87,6 +89,7 @@ export function PromptEditor({
   around,
   mentions,
   labels,
+  chats,
   servers,
   query = '',
   hint,
@@ -206,9 +209,10 @@ export function PromptEditor({
   useLayoutEffect(() => {
     if (hint) return
     const editor = view.current!
-    if (mentions.length || labels.length || servers.length || hasReferences(editor.state))
-      editor.dispatch({ effects: setReferences(mentions, labels, servers) })
-  }, [view, mentions, labels, servers, hint])
+    const named = { files: mentions, parts: labels, chats, servers }
+    if (Object.values(named).some((list) => list.length) || hasReferences(editor.state))
+      editor.dispatch({ effects: setReferences(named) })
+  }, [view, mentions, labels, chats, servers, hint])
   useLayoutEffect(() => {
     page.current = around
     view.current!.dispatch({ effects: redraw.of(null) })

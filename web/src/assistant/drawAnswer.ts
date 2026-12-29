@@ -1,4 +1,5 @@
 import type { Passage } from '../api'
+import { chatAt } from '../chats/links'
 import { colored, coloredBlock } from '../editor/files/codeText'
 import { blockTools, copyButton, showTools } from '../editor/parts/blockTools'
 import { Lookups } from '../editor/render/lookups'
@@ -7,6 +8,7 @@ import { blockClasses, drawBlock } from '../editor/render/renderPart'
 import { readBlock } from '../editor/render/source'
 import { OtherNotes } from '../editor/views/views'
 import { answerHTML, making } from './answerMarkdown'
+import { labelChats } from './chatLabel'
 import type { ContextFiles } from './context'
 import { growTo } from './growTo'
 import { labelNames } from './messageMarkdown'
@@ -49,7 +51,7 @@ function link(target: string, wiki: boolean) {
   if (!wiki && /^(?:https?:\/\/|mailto:)/i.test(target)) {
     link.target = '_blank'
     link.rel = 'noreferrer noopener'
-  } else if (wiki || !/^\/n\/[^/]+/.test(target)) {
+  } else if (wiki || !(chatAt(target) || /^\/n\/[^/]+/.test(target))) {
     link.dataset.note = target
     if (wiki) link.dataset.wiki = ''
   }
@@ -245,6 +247,7 @@ export class DrawnAnswer {
 
   private finish(content: HTMLElement) {
     labelParts(content, this.around.parts?.() ?? [])
+    labelChats(content)
     const named = this.around.named?.()
     if (named) labelNames(content, named)
     for (const tag of content.querySelectorAll<HTMLElement>('button.folio-tag'))

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Paperclip, X } from 'lucide-react'
+import { MessageCircle, Paperclip, X } from 'lucide-react'
 import type { Entry, Passage } from '../api'
+import type { ChatLink } from '../chats/links'
 import { detailPicture } from '../editor/media/detailPicture'
 import { partKey } from '../markdown/passages'
 import type { Vault } from '../sync/types'
@@ -79,16 +80,23 @@ function useSideways(count: number) {
 interface Props {
   parts?: Passage[]
   files: Entry[]
+  chats?: ChatLink[]
   vault: Vault
   /** Shows a picture large. Without it, a file is not pressed. */
   enlarge?: (image: HTMLImageElement) => void
   /** Takes something out of an unsent message. */
-  remove?: { part?: (part: Passage) => void; file: (file: Entry) => void; disabled: boolean }
+  remove?: {
+    part?: (part: Passage) => void
+    file: (file: Entry) => void
+    chat?: (address: string) => void
+    disabled: boolean
+  }
 }
 
-/** What goes along with a message, on one line above it: the parts it points at, and files. */
-export function Attached({ parts = [], files, vault, enlarge, remove }: Props) {
-  const count = parts.length + files.length
+/** What goes along with a message, on one line above it: the parts it points at, files and other chats. */
+export function Attached({ parts = [], files, chats: named = [], vault, enlarge, remove }: Props) {
+  const chats = [...new Map(named.map((chat) => [chat.address, chat])).values()]
+  const count = parts.length + files.length + chats.length
   const row = useSideways(count)
   const before = useRef(count)
   // What was added is at the end.
@@ -153,6 +161,15 @@ export function Attached({ parts = [], files, vault, enlarge, remove }: Props) {
           </div>
         )
       })}
+      {chats.map(({ address, title }) => (
+        <div key={address} className="ai-attachment">
+          <a className="ai-attached-show" href={address}>
+            <MessageCircle size={14} />
+            <span>{title}</span>
+          </a>
+          {remove?.chat && takeOut(title, () => remove.chat!(address))}
+        </div>
+      ))}
     </div>
   )
 }

@@ -98,6 +98,17 @@ it.each([
   expect(seen.filter((text) => /[$\\=[\]<>^]/.test(text))).toEqual([])
 })
 
+it('leads to other chats, and draws one with an "@" as the owner sees it', () => {
+  const { host, drawn } = answer()
+  drawn.show('As in @[Slow films](/chat/a-1), or [Bread](/n/n-1#chat-b-2).')
+  expect(host.textContent.trim()).toBe('As in @Slow films, or Bread.')
+  const links = [...host.querySelectorAll('a')]
+  expect(links.map((link) => [link.className, link.getAttribute('href'), link.dataset.note])).toEqual([
+    ['ai-mention', '/chat/a-1', undefined],
+    ['', '/n/n-1#chat-b-2', undefined],
+  ])
+})
+
 it('marks a highlight with an equation before its end is there', () => {
   for (const end of ['', '=', '==']) expect(partial('So ==a = b' + end)).toBe('So a = b')
 })

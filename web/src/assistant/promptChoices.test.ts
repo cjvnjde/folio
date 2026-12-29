@@ -1,5 +1,14 @@
 import { expect, it, vi } from 'vitest'
-import { commandChoices, fileFinder, matching, promptChoices } from './promptChoices'
+import type { ChatInfo } from '../api'
+import {
+  chatChoices,
+  closestFirst,
+  commandChoices,
+  fileChoices,
+  fileFinder,
+  matching,
+  promptChoices,
+} from './promptChoices'
 import { modelInUse } from './models'
 import { file, workspace } from './testing'
 
@@ -24,6 +33,63 @@ it('puts the names that start with what follows an "@" first', () => {
     'Garden plan.md',
     'Plans/Trip.md',
   ])
+})
+
+const chat = (title: string, fields: Partial<ChatInfo> = {}): ChatInfo => ({
+  id: title,
+  title,
+  at: new Date().toISOString(),
+  ...fields,
+})
+const labels = (choices: { label: string }[]) => choices.map(({ label }) => label)
+
+it('offers the last chats, or those with what is typed in their name or that of their note', () => {
+  const entries = [file('Trips/Lake.md')]
+  const chats = [
+    chat('Slow films', { running: true }),
+    chat('Which boat?', { documentId: 'Trips/Lake.md' }),
+    chat('Bread'),
+    chat('Old lake'),
+  ]
+  const find = (query: string) => chatChoices(chats, query, entries, vi.fn())
+  expect(find('').map(({ label, hint, works }) => [label, hint, !!works])).toEqual([
+    ['Slow films', 'Today', true],
+    ['Which boat?', 'Lake · Today', false],
+    ['Bread', 'Today', false],
+  ])
+  expect(labels(find('LAKE'))).toEqual(['Which boat?', 'Old lake'])
+  expect(find('trips')).toEqual([])
+  // Ordinary words with an "@".
+  expect(find(' ')).toEqual([])
+})
+
+it('puts a chat below the files that match as well, and above those that match less', () => {
+  const files = [
+    file('Film.md'),
+    file('Film.pdf', { kind: 'asset' }),
+    file('Slow films.md'),
+    file('Films/Oslo.md'),
+  ]
+  const chats = [chat('Film'), chat('Film ideas'), chat('A film'), chat('Microfilm')]
+  const ranked = (query: string) =>
+    labels(
+      closestFirst(
+        fileChoices(fileFinder(files, true)(query, new Set()), vi.fn()),
+        chatChoices(chats, query, files, vi.fn()),
+        query,
+      ),
+    )
+  expect(ranked('film')).toEqual([
+    'Film',
+    'Film.pdf',
+    'Film',
+    'Film ideas',
+    'Slow films',
+    'A film',
+    'Microfilm',
+    'Oslo',
+  ])
+  expect(ranked('film i')).toEqual(['Film ideas'])
 })
 
 it('does not offer a file for a long sentence that only starts with its path', () => {

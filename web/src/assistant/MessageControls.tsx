@@ -100,6 +100,7 @@ export function MessageControls({
         around={field.around}
         mentions={field.ranges}
         labels={parts}
+        chats={field.pointed}
         servers={field.mentioned}
         query={searching?.query}
         hint={searching ? `${searchLabels[searching.kind]}…` : undefined}

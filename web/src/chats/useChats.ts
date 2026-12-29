@@ -10,10 +10,11 @@ const isKind = (chat: ChatInfo, kind: ChatKind) => kind === 'all' || (kind === '
 
 /**
  * The chats of a kind, the latest first. It asks the server only while they are shown, and
- * keeps what it has for the next time and for when there is no connection.
+ * keeps what it has for the next time and for when there is no connection. At first it gets
+ * so many of them as `start` says.
  */
-export function useChats(kind: ChatKind, possible: boolean, watch: Vault['watch']) {
-  const [size, setSize] = useState(page)
+export function useChats(kind: ChatKind, possible: boolean, watch: Vault['watch'], start = page) {
+  const [size, setSize] = useState(start)
   const [found, setFound] = useState<{ kind: ChatKind; chats: ChatInfo[]; more: boolean }>()
   const [error, setError] = useState('')
   const asking = useRef<AbortController>(undefined)

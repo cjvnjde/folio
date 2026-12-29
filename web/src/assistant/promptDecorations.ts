@@ -1,6 +1,8 @@
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { Passage, ServerInfo } from '../api'
+import type { ChatLink } from '../chats/links'
+import { chatLabel } from './chatLabel'
 import { partButton } from './parts'
 
 // The underlying draft still contains the complete vault path, including
@@ -33,6 +35,19 @@ class PartWidget extends WidgetType {
   }
   toDOM() {
     return partButton(this.part)
+  }
+}
+
+/** The label of another chat. The draft has it as a link. */
+class ChatWidget extends WidgetType {
+  constructor(readonly chat: ChatLink) {
+    super()
+  }
+  override eq({ chat }: ChatWidget) {
+    return this.chat.title === chat.title && this.chat.address === chat.address
+  }
+  toDOM() {
+    return chatLabel(this.chat)
   }
 }
 
@@ -70,6 +85,7 @@ const files = referenceMarks<FileMention>(({ entry }) =>
 const parts = referenceMarks<PartMention>(({ passage }) =>
   Decoration.replace({ widget: new PartWidget(passage) }),
 )
+const chats = referenceMarks<ChatLink>((chat) => Decoration.replace({ widget: new ChatWidget(chat) }))
 const servers = referenceMarks<ServerMention>(({ server }) =>
   Decoration.mark({
     class: 'ai-server',
@@ -77,11 +93,20 @@ const servers = referenceMarks<ServerMention>(({ server }) =>
   }),
 )
 
-/** Shows files, parts and servers as units that are moved over and deleted whole. */
-export const references = [files.field, parts.field, servers.field]
+/** What a message refers to, by its place in the text. */
+export interface References {
+  files: FileMention[]
+  parts: PartMention[]
+  chats: ChatLink[]
+  servers: ServerMention[]
+}
+
+/** Shows files, parts, chats and servers as units that are moved over and deleted whole. */
+export const references = [files.field, parts.field, chats.field, servers.field]
 export const hasReferences = (state: EditorState) => references.some((field) => state.field(field).size > 0)
-export const setReferences = (mentions: FileMention[], labels: PartMention[], named: ServerMention[]) => [
-  files.set.of(mentions),
-  parts.set.of(labels),
-  servers.set.of(named),
+export const setReferences = (named: References) => [
+  files.set.of(named.files),
+  parts.set.of(named.parts),
+  chats.set.of(named.chats),
+  servers.set.of(named.servers),
 ]

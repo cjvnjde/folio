@@ -1,5 +1,6 @@
 import { useState, type RefObject } from 'react'
 import { ArrowUp, CornerDownRight, Pencil, X } from 'lucide-react'
+import { withChatNames } from '../chats/links'
 import { contextFiles, sharedBy } from './context'
 import type { Waiting } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
@@ -41,7 +42,7 @@ export function Queue({
     <ul className="ai-queue" aria-label="Messages that wait">
       {list.map((message) => {
         const why = held(message, page, options)
-        const text = withoutEscapes(withNames(message.text))
+        const text = withoutEscapes(withChatNames(withNames(message.text)))
         return (
           <li key={message.id}>
             <CornerDownRight size={14} />

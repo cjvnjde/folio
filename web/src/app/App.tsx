@@ -368,6 +368,7 @@ export default function App({
         const link = clickedPage(event)
         if (!link) return
         event.preventDefault()
+        if (link.chat) return void showChat(link.chat)
         const { page, anchor, words } = link
         if (!link.inChat || !openOver(page, anchor, words)) void open(page, { anchor })
       }}

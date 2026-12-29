@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest'
-import { renderQuestion } from './messageMarkdown'
+import { contextFiles } from './context'
+import { linkMentions, renderQuestion } from './messageMarkdown'
+import { file } from './testing'
 
 it('draws the marks that the message field shows', () => {
   const page = document.createElement('div')
@@ -10,6 +12,25 @@ it('draws the marks that the message field shows', () => {
     '<strong>bold</strong> <em>italic</em> <del>gone</del> <u>under</u> <code>a == b</code> ' +
       '<mark>marked <strong>words</strong></mark>',
   )
+})
+
+it('makes labels of other chats, whatever is in their names', () => {
+  const page = document.createElement('div')
+  const text = 'As in @[Read \\@Plan.md \\*now\\*](/chat/a-1) and `@[x](/chat/b)`, but @Plan.md'
+  const files = contextFiles([file('Plan.md')], 'page')
+  const linked = linkMentions(text, undefined, files)
+  expect(linked.files.map(({ path }) => path)).toEqual(['Plan.md'])
+  page.append(renderQuestion(linked, { path: 'Note.md', entries: [] })!)
+  const [chat, note, ...others] = page.querySelectorAll('a')
+  expect([chat.className, chat.textContent, chat.getAttribute('href'), chat.target]).toEqual([
+    'ai-mention',
+    '@Read @Plan.md *now*',
+    '/chat/a-1',
+    '',
+  ])
+  expect(note.textContent).toBe('@Plan.md')
+  expect(others).toEqual([])
+  expect(page.querySelector('code')!.textContent).toBe('@[x](/chat/b)')
 })
 
 it('draws a box in front of a task, and no other field', () => {

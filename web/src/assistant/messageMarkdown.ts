@@ -1,10 +1,12 @@
 import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
 import type { Entry, Passage } from '../api'
+import { chatAt } from '../chats/links'
 import { highlight } from '../markdown/noteSyntax'
 import { findPage } from '../vault/address'
 import { resolve } from '../vault/links'
 import { basename } from '../vault/paths'
+import { chatLabel, chatMentions } from './chatLabel'
 import { attachments, mentions, type ContextFiles } from './context'
 import { partKey } from '../markdown/passages'
 import { labelText, partButton, partMentions, partName } from './parts'
@@ -42,6 +44,7 @@ function fileAddress(entry: Entry, target: string) {
 /** Points the links of an answer at the files that have those names now. */
 export function connectFiles(answer: HTMLElement, path: string, entries: Entry[]) {
   for (const link of answer.querySelectorAll<HTMLAnchorElement>('a[data-note], a[href^="/n/"]')) {
+    if (chatAt(link.getAttribute('href'))) continue
     let entry: Entry | undefined
     if (link.dataset.note) {
       const matches = resolve(link.dataset.note, 'wiki' in link.dataset, path, entries)
@@ -113,19 +116,22 @@ const questionMarkdown = new Marked({
 const partLink = (part: Passage) => `#${partKey(part)}`
 const serverLink = (name: string) => `#server-${name}`
 
-/** Makes links of the files, parts and servers a sent prompt refers to, and lists the files. */
+const inMarkdown = (name: string) => name.replace(/[\\[\]*_`~<>&|]/g, '\\$&')
+
+/** Makes links of the files, parts, chats and servers a sent prompt refers to, and lists the files. */
 export function linkMentions(text: string, passages?: Passage[], index?: ContextFiles) {
   const { ranges: files, servers } = index ? mentions(text, index) : { ranges: [], servers: [] }
   let markdown = text
-  const all = [...files, ...servers, ...partMentions(text, passages)]
+  const all = [...files, ...servers, ...chatMentions(text), ...partMentions(text, passages)]
   for (const mention of all.sort((a, b) => b.from - a.from)) {
     const { from, to } = mention
     let link: string
     if ('passage' in mention) link = `[${partName(mention.passage)}](${partLink(mention.passage)})`
+    else if ('address' in mention) link = `[@${inMarkdown(mention.title)}](${mention.address})`
     else if ('server' in mention) link = `[${text.slice(from, to)}](${serverLink(text.slice(from + 1, to))})`
     else {
       const name = mention.entry.path.split('/').at(-1)!
-      link = `[@${name.replace(/[\\[\]*_`~<>&|]/g, '\\$&')}](${pageAddress(mention.entry)})`
+      link = `[@${inMarkdown(name)}](${pageAddress(mention.entry)})`
     }
     markdown = markdown.slice(0, from) + link + markdown.slice(to)
   }
@@ -159,6 +165,11 @@ export function renderQuestion(
     }
     if (href.startsWith(serverLink('')) && link.textContent === '@' + href.slice(serverLink('').length)) {
       link.replaceWith(serverLabel(link.textContent))
+      continue
+    }
+    if (chatAt(href)) {
+      const { textContent: name } = link
+      if (name.startsWith('@')) link.replaceWith(chatLabel({ title: name.slice(1), address: href }))
       continue
     }
     const file = files.find(

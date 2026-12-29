@@ -8,13 +8,15 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
-import type { Passage } from '../api'
+import type { ChatInfo, Passage } from '../api'
+import { chatAt } from '../chats/links'
 import { lightOnPage, partMarks } from '../editor/parts/partMarks'
 import { isPartInView } from '../editor/parts/partPlaces'
 import { partKey } from '../markdown/passages'
 import { excerpt } from '../markdown/plain'
 import type { Vault } from '../sync/types'
 import { whileOver, whileResting } from '../ui/rest'
+import { ChatCard } from './ChatCard'
 import { PartCard } from './PartCard'
 import { partAt } from './parts'
 
@@ -22,6 +24,8 @@ interface Preview {
   text: string
   /** Shows this part, and not a text. */
   part?: Passage
+  /** Shows this chat. */
+  chat?: Pick<ChatInfo, 'id' | 'documentId' | 'title'>
   left: number
   top: number
   above: boolean
@@ -32,7 +36,7 @@ interface Preview {
 }
 
 /**
- * Shows what a file or a part in the chat refers to while the mouse rests on it or it is
+ * Shows what a file, a part or another chat in the chat refers to while the mouse rests on it or it is
  * focused. Other elements than those of a part carry the text to show in `data-preview`.
  * `text` is that of the note.
  */
@@ -57,10 +61,13 @@ export function useReferencePreview(root: RefObject<HTMLElement | null>, vault: 
     const token =
       target instanceof Element &&
       target.closest<HTMLElement>(
-        '[data-part], .ai-mention, .ai-server, :is(.ai-markdown, .ai-did) a[data-preview]:not(.source-label)',
+        '[data-part], .ai-mention, .ai-server, a[href^="/chat/"], a[href*="#chat-"], :is(.ai-markdown, .ai-did) a[data-preview]:not(.source-label)',
       )
     const part = partAt(target)
-    if (!token || !(part || token.dataset.preview)) return
+    const chat = chatAt(token ? token.getAttribute('href') : undefined)
+    if (!token || !(part || chat || token.dataset.preview)) return
+    // A press on it opens the chat.
+    if (chat && token.matches(':focus:not(:focus-visible)')) return
     const pinned = token.matches('button.ai-mention:focus')
     if (preview?.pinned && !pinned) return
     // The place on the page is lit, so nobody needs its words a second time.
@@ -77,6 +84,7 @@ export function useReferencePreview(root: RefObject<HTMLElement | null>, vault: 
     const next: Preview = {
       text: token.dataset.preview ?? '',
       part,
+      chat: chat && { ...chat, title: token.textContent.replace(/^@/, '') },
       pinned,
       left: Math.max(margin, Math.min(innerWidth - margin, middle)),
       top: above ? box.top - 7 : box.bottom + 7,
@@ -85,7 +93,7 @@ export function useReferencePreview(root: RefObject<HTMLElement | null>, vault: 
     }
     kept.current?.abort()
     setPreview(next)
-    if (part) return
+    if (part || chat) return
     const note = entries.find((e) => !e.deleted && e.kind === 'note' && e.path === next.text)
     if (!note) return
     void read(note.id).then(
@@ -146,7 +154,13 @@ export function useReferencePreview(root: RefObject<HTMLElement | null>, vault: 
           transform: preview.above ? 'translate(-50%,-100%)' : 'translateX(-50%)',
         }}
       >
-        {preview.part ? <PartCard part={preview.part} vault={vault} note={text} /> : preview.text}
+        {preview.part ? (
+          <PartCard part={preview.part} vault={vault} note={text} />
+        ) : preview.chat ? (
+          <ChatCard {...preview.chat} />
+        ) : (
+          preview.text
+        )}
       </div>,
       document.body,
     )

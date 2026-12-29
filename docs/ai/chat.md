@@ -25,7 +25,7 @@ It can do the same as a chat in a note. It only doesn't know which note you mean
 
 **Chats** in the sidebar lists all your chats, with the latest first. Below the name of a chat is the note that it belongs to. A blue dot marks a new answer. The filter above the list shows only chats without a note, or only those in notes.
 
-- **Search:** the [search](../organize/files-and-search.md#search) finds chats by their name and by all messages. You can also ask: “What did we say about slow films last week?”
+- **Search:** the [search](../organize/files-and-search.md#search) finds chats by their name and by all messages. You can also ask: “What did we say about slow films last week?” Or [point to the chat](#point-to-another-chat).
 - **Rename or delete:** right-click a chat in the list. In a note, open the menu behind the title of its chat, and rest the mouse on one: two icons appear. On a touchscreen, press and hold the chat in either list. A deleted chat is gone for good, but what it changed in your notes stays.
 
 ## Point to something
@@ -53,6 +53,14 @@ The same numbers are on the page while the chat is there, round for a quote and 
 Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). The **+** left of the field has files too: **From vault** attaches a note or a file, and **From device** adds one to your vault. You can also drop a file into the chat. Then you can say “Put this picture below the introduction.”
 
 To talk about a PDF, a table or a canvas, [open it over the note](files.md).
+
+## Point to another chat
+
+Type `@` to use something from another chat, so that you don't have to repeat it: “Put the films from @Slow films into this note.” The assistant reads what was said there.
+
+The list starts with your three latest chats. Type a part of the name of a chat, or of its note, to find an older one. A note or a file comes before a chat that fits as well.
+
+Rest the mouse on the label to see the latest answer of that chat, or click it to open the chat. Your unsent message stays in the field until you come back. A gray dot in the list marks a chat where the assistant is still at work. You can point to it too, but its next answer is missing then.
 
 ## See what it did
 

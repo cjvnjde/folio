@@ -12,7 +12,8 @@ import { insertNewlineAndIndent, isolateHistory } from '@codemirror/commands'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import type { Entry, ServerInfo } from '../api'
+import type { ChatInfo, Entry, ServerInfo } from '../api'
+import { linkToChat } from '../chats/links'
 import { confirmBlank, templateEdit } from '../editor/insert/blanks'
 import { continueBlock } from '../editor/typing/writingKeys'
 import { errorMessage } from '../lib/errors'
@@ -26,10 +27,18 @@ import { promptText } from '../vault/prompts'
 import { pageTitle, splitTitle } from '../vault/titles'
 import { useDictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
+import { chatMentions } from './chatLabel'
 import { codeAt } from './codeAt'
 import { attachments, contextFiles, contextLimit, mentions, serverLimit } from './context'
 import { createFirstPrompt } from './newPrompt'
-import { fileChoices, fileFinder, promptChoices, serverChoices, type Choice } from './promptChoices'
+import {
+  chatChoices,
+  fileChoices,
+  fileFinder,
+  promptChoices,
+  serverChoices,
+  type Choice,
+} from './promptChoices'
 import type { Surface } from './types'
 import { usePromptPicker, type Picker } from './usePromptPicker'
 import { usePrompts } from './usePrompts'
@@ -79,9 +88,10 @@ export interface MessageField {
   browse: () => void
   /** Whether the "@" at this place names something already. */
   named: (from: number) => boolean
-  /** The files behind an "@" or in the list of files. */
+  /** What is behind an "@", and the files also in the list of files. */
   files: (query: string) => Choice[]
   servers: (query: string) => Choice[]
+  chats: (chats: ChatInfo[], query: string) => Choice[]
   /** The saved prompts. */
   prompts: (query: string) => Choice[]
 }
@@ -136,6 +146,7 @@ export function useMessageField({
     [naming, recentNotes, vault.entries, id, known],
   )
   const { ranges, ids, servers } = useMemo(() => mentions(text, index), [text, index])
+  const chats = useMemo(() => chatMentions(text), [text])
   const { entries: files } = useMemo(() => attachments(ranges), [ranges])
   const typed = shown?.source === 'mention'
   const prompts = usePrompts(vault, shown?.kind === 'commands')
@@ -296,7 +307,7 @@ export function useMessageField({
       finish()
       upload.current?.click()
     },
-    named: (from) => [...ranges, ...servers].some((one) => one.from === from),
+    named: (from) => [...ranges, ...servers, ...chats].some((one) => one.from === from),
     files: (query) =>
       fileChoices((room && findFiles?.(query, ids)) || [], (file) => {
         // Restore the draft before making a single undoable edit in it.
@@ -305,6 +316,8 @@ export function useMessageField({
       }),
     servers: (query) =>
       serverChoices(index.servers.values(), query, ({ name }) => insert([name], shown!.from, shown!.to)),
+    chats: (list, query) =>
+      chatChoices(list, query, vault.entries, (chat) => insert([linkToChat(chat)], shown!.from, shown!.to)),
     prompts: (query) =>
       promptChoices(prompts, query, {
         insert: (prompt) => void addPrompt(shown!, prompt),
@@ -374,6 +387,8 @@ export function useMessageField({
     /** The files that the text names, each once. */
     attached: files,
     mentioned: servers,
+    /** The other chats that the text points at. */
+    pointed: chats,
     tooMany,
     uploading,
     locked,
@@ -390,6 +405,7 @@ export function useMessageField({
     uploadFiles,
     removeNames,
     removeFile,
+    removeChat: (address: string) => removeNames(chats.filter((chat) => chat.address === address)),
     send,
     back,
     keys,

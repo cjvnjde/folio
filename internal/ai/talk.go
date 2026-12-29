@@ -74,7 +74,7 @@ func (w *work) hear() error {
 		return nil
 	}
 	for _, a := range w.more(w.journal.hears()) {
-		text, err := json.Marshal(input{Instruction: a.Prompt})
+		text, err := json.Marshal(input{Instruction: a.Prompt, AboutChats: explainLinks(a.Prompt)})
 		if err != nil {
 			return errProvider
 		}

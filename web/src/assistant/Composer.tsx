@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { MessageCircle } from 'lucide-react'
 import type { ChatMessage, Passage } from '../api'
+import { chatAt } from '../chats/links'
 import { lightOnPage, markParts, partMarks, watchParts } from '../editor/parts/partMarks'
 import { findAgain, partKey, type Quoted } from '../markdown/passages'
 import { forInputMethod } from '../ui/inputMethod'
@@ -246,6 +247,8 @@ export function Composer(props: Props) {
           reference.show(file)
           return
         }
+        // The chat that it leads to takes this place.
+        if (chatAt((event.target as Element).closest('a')?.getAttribute('href'))) return reference.hide()
         const part = !(event.target as Element).closest('.ai-attached-remove') && partAt(event.target)
         if (!part) return
         press(part)

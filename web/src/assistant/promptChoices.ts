@@ -5,6 +5,7 @@ import {
   Box,
   Brain,
   FileText,
+  MessageCircle,
   MessageSquarePlus,
   Paperclip,
   Plug,
@@ -14,13 +15,15 @@ import {
   Upload,
   type LucideIcon,
 } from 'lucide-react'
-import type { AIConfig, Entry, Passage, ServerInfo } from '../api'
+import type { AIConfig, ChatInfo, Entry, Passage, ServerInfo } from '../api'
 import { rank } from '../editor/insert/slash'
 import type { Quoted } from '../markdown/passages'
-import { matchFiles } from '../vault/fileSearch'
+import { day } from '../vault/dates'
+import { distance, matchFiles } from '../vault/fileSearch'
 import { basename, dirname } from '../vault/paths'
 import { folded } from '../lib/text'
-import { label } from '../vault/titles'
+import { standalone } from '../vault/projects'
+import { label, splitTitle } from '../vault/titles'
 import type { PromptDraft } from './drafts'
 import type { modelInUse } from './models'
 import { partName } from './parts'
@@ -40,7 +43,11 @@ export interface Choice {
   label: string
   /** The label is short and stays whole. Only the hint is cut. */
   whole?: boolean
+  /** The label can be a sentence. It is cut before the hint is. */
+  long?: boolean
   hint?: string
+  /** The assistant is at work there. */
+  works?: boolean
   selected?: boolean
   submenu?: boolean
   choose: () => void
@@ -77,6 +84,47 @@ export function fileChoices(files: Entry[], choose: (file: Entry) => void): Choi
     choose: () => choose(file),
   }))
 }
+
+const latestChats = 3
+
+/**
+ * The other chats behind an "@", the latest first: the last ones, or all with what is typed in
+ * their name or in that of their note.
+ */
+export function chatChoices(
+  chats: ChatInfo[],
+  query: string,
+  entries: Entry[],
+  choose: (chat: ChatInfo) => void,
+): Choice[] {
+  const needle = folded(query.trim())
+  // An "@" with a space after it starts ordinary words.
+  if (query && !needle) return []
+  const notes = new Map(chats.some((chat) => chat.documentId) ? entries.map((one) => [one.id, one]) : [])
+  return chats
+    .map((chat) => {
+      const entry = notes.get(chat.documentId ?? '')
+      return { chat, note: entry && standalone(entry).title }
+    })
+    .filter(({ chat, note = '' }) => [chat.title, note].some((name) => folded(name).includes(needle)))
+    .slice(0, needle ? shownFiles : latestChats)
+    .map(({ chat, note }) => ({
+      id: `chat:${chat.id}`,
+      icon: MessageCircle,
+      label: chat.title,
+      long: true,
+      hint: [note, day(chat.at)].filter(Boolean).join(' · '),
+      works: chat.running,
+      choose: () => choose(chat),
+    }))
+}
+
+/** Files and chats in one list, the closest to what is typed first. A file wins over a chat that is as close. */
+export const closestFirst = (files: Choice[], chats: Choice[], query: string) =>
+  [...files, ...chats]
+    .map((choice) => ({ choice, away: distance(splitTitle(choice.label).title, query) }))
+    .sort((a, b) => a.away - b.away)
+    .map(({ choice }) => choice)
 
 /** The MCP servers behind an "@", which finds them by a part of their name. */
 export function serverChoices(

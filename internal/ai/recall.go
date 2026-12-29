@@ -1,8 +1,10 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
+	"regexp"
 	"strings"
 	"time"
 
@@ -23,6 +25,22 @@ const (
 	// a whole page of the web.
 	nearBytes = 500
 )
+
+// chatLink matches another chat that a message points at. The owner sees only the name with
+// the "@" (web/src/chats/links.ts writes and reads the same).
+var chatLink = regexp.MustCompile(`@\[((?:\\.|[^\\\[\]])*)\]\((?:/chat/|/n/[\w-]+#chat-)([\w-]+)\)`)
+
+// aboutChatLinks goes along with a message that has some. In the instructions, it would cost
+// a little in every chat.
+const aboutChatLinks = "In instruction, @[name](/chat/ID) and @[name](/n/page#chat-ID) are other chats between the owner and you that they point at. Before you answer, read each with search_chats and its ID as chat, unless you have it already, and go on at nextOffset while it matters. What was asked there is no request to you now."
+
+// explainLinks tells the model what the links to other chats in a message are.
+func explainLinks(prompt string) string {
+	if chatLink.MatchString(prompt) {
+		return aboutChatLinks
+	}
+	return ""
+}
 
 var searchChats = tools.Define(tools.Tool{
 	Name: "search_chats",
@@ -46,7 +64,11 @@ func (s *Service) recalled(ctx context.Context, w *work, query, chat string, fro
 		return s.lookBack(ctx, w, query, from)
 	}
 	if chat != "" {
-		return s.readChat(ctx, w, chat, from)
+		// The model can take all of the address for the ID.
+		if _, id, ok := strings.Cut(chat, "#chat-"); ok {
+			chat = id
+		}
+		return s.readChat(ctx, w, strings.TrimPrefix(chat, "/chat/"), from)
 	}
 	list, err := s.chats(ctx, oneLine(query), "")
 	if err != nil {
@@ -76,37 +98,61 @@ func (s *Service) recalled(ctx context.Context, w *work, query, chat string, fro
 }
 
 // readChat gives the messages of a chat as text. Of a message with several versions
-// it has all, because the owner can mean any.
+// it has all, because the owner can mean any. A message without its answer comes last.
 func (s *Service) readChat(ctx context.Context, w *work, id string, from int) (tools.Fields, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT prompt,`+recordedReply+`,started FROM ai_turns WHERE conversation_id=? AND conversation_id<>'' ORDER BY seq`, id)
 	if err != nil {
 		return nil, errHistory
 	}
 	defer rows.Close()
+	said := func(prompt string, at time.Time) string {
+		return "## Owner, " + at.In(w.now.Location()).Format("2006-01-02 15:04") + "\n" + prompt + "\n\n## You\n"
+	}
 	var text strings.Builder
+	var first string
 	for rows.Next() {
 		var prompt, reply string
 		var at int64
 		if rows.Scan(&prompt, &reply, &at) != nil {
 			return nil, errHistory
 		}
-		text.WriteString("## Owner, " + time.UnixMilli(at).In(w.now.Location()).Format("2006-01-02 15:04") + "\n" + prompt + "\n\n## You\n" + reply + "\n\n")
+		first = cmp.Or(first, prompt)
+		text.WriteString(said(prompt, time.UnixMilli(at)) + reply + "\n\n")
 	}
 	if rows.Err() != nil {
 		return nil, errHistory
 	}
+	runs, err := s.unfinished(ctx)
+	if err != nil {
+		return nil, errHistory
+	}
+	for _, r := range runs {
+		if r.ConversationID != id || r.ID == w.ID || r.ThreadID != "" || r.NewPicture {
+			continue
+		}
+		first = cmp.Or(first, r.Prompt)
+		text.WriteString(said(r.Prompt, r.At))
+		switch {
+		case r.Error != "":
+			text.WriteString("(This answer failed.)")
+		case s.asks(r.ID):
+			text.WriteString("(You asked the owner something there, and wait for them. The answer is not here yet.)")
+		default:
+			text.WriteString("(You are still working on this answer. It is not here yet.)")
+		}
+	}
 	all := strings.TrimSpace(text.String())
 	if all == "" {
-		return nil, problem("not_found", "There is no such chat. Take an id from a search.")
+		return nil, problem("not_found", "There is no such chat. The owner can have deleted it. Take an id from a search.")
 	}
 	out, err := partOf(all, from)
 	if err != nil {
 		return nil, err
 	}
 	var title string
-	if s.db.QueryRowContext(ctx, `SELECT title FROM ai_chats WHERE id=?`, id).Scan(&title) == nil {
-		out["title"] = title
-	}
+	// Most chats of notes have no name.
+	_ = s.db.QueryRowContext(ctx, `SELECT title FROM ai_chats WHERE id=?`, id).Scan(&title)
+	out["title"] = cmp.Or(title, heading(first))
 	return out, nil
 }
 

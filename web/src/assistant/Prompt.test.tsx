@@ -2,7 +2,7 @@
 import { EditorView } from '@codemirror/view'
 import { act, createRef, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
-import type { ServerInfo } from '../api'
+import { getChat, getChats, getRuns, type ChatInfo, type ServerInfo } from '../api'
 import { lightInChat, partMarks } from '../editor/parts/partMarks'
 import type { Quoted } from '../markdown/passages'
 import { render } from '../ui/testingDom'
@@ -15,6 +15,9 @@ import { microphone } from '../voice/testing'
 vi.mock('../api', async (original) => ({
   ...(await original<object>()),
   transcribe: vi.fn(async () => 'two words'),
+  getChats: vi.fn(async () => ({ chats: [] })),
+  getChat: vi.fn(),
+  getRuns: vi.fn(async () => []),
 }))
 vi.mock('../voice/recorder', () => import('../voice/testing'))
 vi.mock('../voice/sound', () => ({
@@ -520,6 +523,43 @@ it('offers what the chat points at behind an "@", before the files', async () =>
   await press('Enter')
   expect(draft().text).toBe('@image:1 is @quote:1 ')
   expect(row()).toEqual(['1', '1hello'])
+})
+
+const slow: ChatInfo = { id: 'a-1', title: 'Plan [slow] films', at: new Date().toISOString() }
+
+it('points at another chat with an "@", and says what its latest answer is', async () => {
+  const chats = [{ ...slow, id: 'here', title: 'This chat' }, slow, { ...slow, id: 'b-2', title: 'Bread' }]
+  vi.mocked(getChats).mockResolvedValue({ chats })
+  const { host, book, type, press, offered, draft, row, field } = await prompt()
+  act(() => book.set('page', { conversationId: 'here' }))
+  await type('As in ')
+  await type('@')
+  expect(offered()).toEqual(['Plan [slow] films', 'Bread', 'Plan', 'Trip'])
+  expect(host.querySelector('.is-apart')!.textContent).toBe('Plan')
+  // A note with the same words comes first.
+  await type('pl')
+  expect(offered()).toEqual(['Plan', 'Plan [slow] films'])
+  await press('ArrowDown')
+  await press('Enter')
+  expect(draft().text).toBe('As in @[Plan \\[slow\\] films](/chat/a-1) ')
+  expect(field()).toBe('As in @Plan [slow] films ')
+  expect(row()).toEqual(['Plan [slow] films'])
+
+  const answer = { id: 'x-ai', author: 'ai' as const, at: slow.at, text: 'Try **Stalker**.' }
+  vi.mocked(getChat).mockResolvedValue({ id: 'a-1', title: 'Films', messages: [answer] })
+  const label = input.current!.querySelector<HTMLElement>('.ai-mention')!
+  const card = () => document.querySelector('.ai-reference-preview')
+  await act(async () => label.focus())
+  expect(card()!.textContent).toMatch(/^FilmsTry Stalker\.Latest answer, today at /)
+  await act(async () => label.blur())
+  expect(card()).toBeNull()
+  vi.mocked(getRuns).mockResolvedValue([{ id: 'r', prompt: 'And?', at: slow.at, conversationId: 'a-1' }])
+  await act(async () => label.focus())
+  expect(card()!.textContent).toContain('Still working. This is the latest finished answer.')
+
+  await act(async () => host.querySelector<HTMLElement>('[aria-label="Remove Plan [slow] films"]')!.click())
+  expect(draft().text).toBe('As in ')
+  expect(row()).toEqual([])
 })
 
 it('counts a picture that is chosen by its name as an image', async () => {

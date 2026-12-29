@@ -219,6 +219,68 @@ func TestIconsOfManySites(t *testing.T) {
 	}
 }
 
+// A message can point at another chat, which can still be at work.
+func TestAMessagePointsAtAnotherChat(t *testing.T) {
+	about := map[string]string{}
+	var read []string
+	began, goOn := make(chan bool), make(chan bool)
+	_, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		last := in.Messages[len(in.Messages)-1]
+		if last.Role == "user" {
+			var sent struct {
+				AboutChats string `json:"aboutChats"`
+			}
+			if err := json.Unmarshal([]byte(last.Content), &sent); err != nil {
+				t.Error(err)
+			}
+			about[in.Instruction] = sent.AboutChats
+		}
+		switch {
+		case in.Instruction == "Slow films?":
+			sendChunks(w, "Stalker.")
+		case in.Instruction == "More?":
+			close(began)
+			<-goOn
+			sendChunks(w, "Mirror.")
+		case last.Role == "user":
+			sendMany(w, "search_chats", `{"chat":"films"}`, `{"chat":"/n/some-note#chat-films"}`, `{"chat":"/chat/gone"}`)
+		default:
+			for _, m := range in.Messages[len(in.Messages)-3:] {
+				read = append(read, m.Content)
+			}
+			sendChunks(w, "Stalker so far.")
+		}
+	})
+	runEvents(t, mux, inOwnChat("a", "films", "Slow films?"))
+	done := make(chan bool)
+	go func() {
+		defer close(done)
+		runEvents(t, mux, inOwnChat("b", "films", "More?"))
+	}()
+	<-began
+	pointing := "Go on from @[Slow films?](/chat/films)"
+	_, e := runEvents(t, mux, inOwnChat("c", "now", pointing))
+	close(goOn)
+	<-done
+	if about[pointing] != aboutChatLinks || about["Slow films?"] != "" {
+		t.Errorf("%q", about)
+	}
+	if len(read) != 3 {
+		t.Fatalf("%q %+v", read, e)
+	}
+	for _, want := range []string{"Stalker.", "More?", "still working", `"title":"Name of Slow films?"`} {
+		if !strings.Contains(read[0], want) {
+			t.Errorf("%q is missing in %s", want, read[0])
+		}
+	}
+	if read[1] != read[0] || !strings.Contains(read[2], "not_found") {
+		t.Error(read[1], read[2])
+	}
+	if want := (Activity{Kind: ActivityKindRead, Text: "Read a chat", Note: "Name of Slow films?"}); len(e.Activity) != 1 || !reflect.DeepEqual(e.Activity[0], want) {
+		t.Errorf("%+v", e.Activity)
+	}
+}
+
 func TestTheAssistantLooksUpOldChats(t *testing.T) {
 	var results []string
 	_, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {

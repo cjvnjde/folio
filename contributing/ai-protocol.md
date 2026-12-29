@@ -476,6 +476,12 @@ A chat can stand for itself. Then `document_id` of its turns in `ai_turns` is em
 
 The owner renames and deletes chats. The assistant has no tool for that. It finds and reads other chats with `search_chats`, in [ai/recall.go](../internal/ai/recall.go), and also what [a summary](#compaction) stands for in its own.
 
+**A message can point at another chat.** Its text then has a link with an `@` and the name that the chat had, `@[Slow films](/chat/ID)` or `@[Slow films](/n/NOTE#chat-ID)`. So it needs no field of its own in drafts, requests and the history, and still leads to the right chat after a rename. [links.ts](../web/src/chats/links.ts) writes and reads it, and the field, sent messages and answers show it as a label.
+
+- **The model** gets `aboutChats` beside such an instruction, which tells it to read the chat with `search_chats`. In the instructions, it would cost something in every chat. The text of the chat doesn't go along: it can be long, and often a part is enough.
+- **A chat that is at work** ends with the message that has no answer yet, and says so.
+- **In the list behind the `@`,** a file wins over a chat whose name fits as well (`closestFirst` in [promptChoices.ts](../web/src/assistant/promptChoices.ts)). A comment doesn't offer chats.
+
 #### Versions of a message
 
 The owner can change a sent message or ask for another answer to it. Both are a new turn that follows the same answer as the old one, so a conversation is a tree, and a chat shows one path through it.

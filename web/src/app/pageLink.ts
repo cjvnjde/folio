@@ -1,10 +1,11 @@
 import type { MouseEvent } from 'react'
+import { chatAt } from '../chats/links'
 import { pageIn } from '../vault/address'
 import { decodeFragment } from '../vault/links'
 
 /**
- * The page a click opens inside the app. Nothing when it is not on a link to a
- * page, or is meant for the browser, such as one that opens a new tab. `words` are those
+ * The page or the chat a click opens inside the app. Nothing when it is not on a link to
+ * one, or is meant for the browser, such as one that opens a new tab. `words` are those
  * that a source label cites.
  */
 export function clickedPage(event: MouseEvent) {
@@ -12,6 +13,8 @@ export function clickedPage(event: MouseEvent) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   const link = (event.target as Element).closest('a')
   if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return
+  const chat = chatAt(link.pathname + link.hash)
+  if (chat) return { chat }
   const page = pageIn(link)
   const anchor = decodeFragment(link.hash.slice(1)) || undefined
   return page && { page, anchor, words: link.dataset.quote, inChat: !!link.closest('.ai-composer, .ai-card') }

@@ -3,6 +3,16 @@ import { byName, folded } from '../lib/text'
 import { label, splitTitle } from './titles'
 
 /**
+ * How far a title is from what was typed: 0 when it starts with that, 1 when one of its words
+ * does, 2 when it is inside of a word, and 3 when the title doesn't have it.
+ */
+export function distance(title: string, typed: string) {
+  const query = folded(typed.trim())
+  const at = ` ${folded(title)}`.indexOf(` ${query}`)
+  return at === 0 ? 0 : at > 0 ? 1 : folded(title).includes(query) ? 2 : 3
+}
+
+/**
  * The files with every typed word in their name or folder. A name that starts with what
  * was typed is the closest, and a note is closer than another file.
  */
@@ -13,10 +23,8 @@ export function matchFiles(files: Entry[], typed: string) {
     .filter(({ path }) => words.every((word) => folded(path).includes(word)))
     .map((entry) => {
       const { title } = splitTitle(label(entry))
-      const at = ` ${folded(title)}`.indexOf(` ${query}`)
-      const distance = at === 0 ? 0 : at > 0 ? 1 : folded(title).includes(query) ? 2 : 3
-      return { entry, title, distance: 2 * distance + Number(entry.kind !== 'note') }
+      return { entry, title, away: 2 * distance(title, query) + Number(entry.kind !== 'note') }
     })
-    .sort((a, b) => a.distance - b.distance || byName(a.title, b.title))
+    .sort((a, b) => a.away - b.away || byName(a.title, b.title))
     .map(({ entry }) => entry)
 }

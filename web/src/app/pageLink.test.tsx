@@ -44,6 +44,14 @@ it('knows what a source label in the chat cites', () => {
   })
 })
 
+it('knows a link to a chat', () => {
+  expect(click('<a href="/chat/a1-b2">Chat</a>')).toEqual({ chat: { id: 'a1-b2' } })
+  expect(click('<a href="/n/note-1#chat-a1-b2">Chat</a>')).toEqual({
+    chat: { id: 'a1-b2', documentId: 'note-1' },
+  })
+  expect(click('<a href="/chat/a1-b2">Chat</a>', { metaKey: true })).toBeUndefined()
+})
+
 it('leaves everything else to the browser', () => {
   expect(click('<a href="/n/plan-abc123">Plan</a>', { ctrlKey: true })).toBeUndefined()
   expect(click('<a href="/n/plan-abc123">Plan</a>', { button: 1 })).toBeUndefined()
