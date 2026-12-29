@@ -599,6 +599,8 @@ For any address of a YouTube video, `open_url`, `grep` and `download` work with 
 - **Text** is saved in UTF-8. Old files don't say what they are written in, so [chardet](https://github.com/gogs/chardet) guesses. HTML and SVG can have scripts and are not saved as such.
 - **A web page** becomes a note with the text that `open_url` returns, and with `source`, `published` and `saved` as properties. When the address or `path` has the ending of a file but a page comes, the model hears that it is a page.
 
+**Where it goes:** to the attachments of the note in `note`, or of the open one, and a page beside that note. This also holds for a `path` that is only a name, such as `Alien.srt`, except for a page. A `path` with a folder is for a place that the owner wants. An agent has no open note, so for a file that a note shows, it gives `note`.
+
 Archives, programs and videos are refused. A file with the same content is used again, unless the model gave a `path`. The file is there at once, so the model can search it with `grep` in the same run. The journal has the result, so a run that goes on after a restart loads nothing twice. The `activity` of the answer has the ID of the file in `saved`, and the [daily cleanup](sync.md#trash-and-daily-cleanup) keeps it as long as the chat is there. Only a chat can download: no comment, scheduled task or helper.
 
 ### PDFs

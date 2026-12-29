@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { decodeFragment, resolve } from './links'
-import { availableName, entryAt, missingNotePath, placed } from './paths'
+import { availableName, entryAt, folderFor, missingNotePath, placed } from './paths'
 import type { Entry } from '../api'
 
 const source = 'Notes/Week/Today.md'
@@ -56,4 +56,19 @@ it('puts a new file into the folder that is there', () => {
   expect(placed(folders, `Trips/${two}/A.md`)).toBe(`Trips/${two}/A.md`)
   expect(placed(folders, one + '/A.md')).toBe(one + '/A.md')
   expect(placed(folders, 'A.md')).toBe('A.md')
+})
+
+it.each([
+  ['Rome.md', '', 'Trips'],
+  ['Rome.MD', 'Files', 'Trips'],
+  ['map.png', '', 'Trips/assets'],
+  ['map.png', 'Files', 'Files'],
+  ['readme.md.zip', '', 'Trips/assets'],
+])('puts %s beside a note or to its attachments (folder for all: "%s")', (file, all, folder) => {
+  expect(folderFor(file, all, 'Trips/Porto.md')).toBe(folder)
+})
+
+it('puts files that are added without a folder at the top', () => {
+  expect(folderFor('Rome.md', '', 'Porto.md')).toBe('')
+  expect(folderFor('map.png', '', 'Porto.md')).toBe('assets')
 })

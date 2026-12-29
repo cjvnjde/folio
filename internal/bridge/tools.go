@@ -31,7 +31,7 @@ func newServer(s *vault.Store, cfg Config, git *backup.Worker) *mcp.Server {
 	}
 
 	// Files of the agent: uploads.go
-	registerUpload(server, s, cfg.UploadLimit)
+	registerUpload(server, s, cfg.UploadLimit, cfg.Attachments)
 
 	// The whole vault: whole.go
 	registerWhole(server, s, git)

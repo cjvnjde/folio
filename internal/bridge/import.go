@@ -22,7 +22,7 @@ type importArgs struct {
 // This tool lives only on the stdio client. A remote caller can never ask
 // the workspace service to read an arbitrary server path.
 func registerImport(proxy *mcp.Server, upstream *mcp.ClientSession, root *os.Root) {
-	mcp.AddTool(proxy, &mcp.Tool{Name: "import_asset", Description: "Upload a file from MCP_UPLOAD_DIR without its content passing through you. A .md file becomes a note. Use expectedRevision 0, then attach_file with the returned ID."},
+	mcp.AddTool(proxy, &mcp.Tool{Name: "import_asset", Description: "Upload a file from MCP_UPLOAD_DIR without its content passing through you. A .md file becomes a note. Choose the folder as for upload_asset. Use expectedRevision 0, then attach_file with the returned ID."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in importArgs) (*mcp.CallToolResult, any, error) {
 			reject := errors.New("Choose a regular file within MCP_UPLOAD_DIR and a new vault path")
 			if !vault.ValidPath(in.Source) || !vault.ValidPath(in.Path) || in.Expected != 0 {

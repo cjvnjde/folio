@@ -119,7 +119,7 @@ func TestWorkingWithAVideo(t *testing.T) {
 	for _, tc := range []struct{ path, want, text string }{
 		{"Films/", "Films/Idioms 1 2.md", "[0:01] I had to pull some strings & more\n\n[1:02:05]"},
 		{"Films/Idioms.srt", "Films/Idioms.srt", "1\n00:00:01,000 --> 00:00:04,000\nI had to pull\n\n2\n00:00:04,000 --> 00:00:06,500\nsome strings\n& more\n\n3\n01:02:05,500 --> 01:02:06,500\nThe <end>\n\n"},
-		{"Idioms.vtt", "Idioms.vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nI had to pull\n\n00:00:04.000 --> 00:00:06.500\nsome strings\n&amp; more\n\n01:02:05.500 --> 01:02:06.500\nThe &lt;end&gt;\n\n"},
+		{"Idioms.vtt", "assets/Idioms.vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nI had to pull\n\n00:00:04.000 --> 00:00:06.500\nsome strings\n&amp; more\n\n01:02:05.500 --> 01:02:06.500\nThe &lt;end&gt;\n\n"},
 	} {
 		out, err := download.Run(c, []byte(`{"url":"https://www.youtube.com/watch?v=arj7oStGLkU&t=4s","path":"`+tc.path+`"}`))
 		if err != nil || out["path"] != tc.want {

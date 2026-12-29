@@ -21,6 +21,11 @@ export function attachmentFolder(assets: string, path: string) {
   return assets || path.slice(0, path.lastIndexOf('/') + 1) + 'assets'
 }
 
+/** Where a file goes that is added to a note: another note beside it, and the rest to the attachments. */
+export function folderFor(file: string, assets: string, path: string) {
+  return /\.md$/i.test(file) ? dirname(path) : attachmentFolder(assets, path)
+}
+
 /**
  * What is at a path. Without an exact match, it finds a file or folder whose name looks the
  * same, unless there are several. The server has the same rule in At of internal/tools.

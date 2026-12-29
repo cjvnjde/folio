@@ -10,7 +10,7 @@ Folio works with ordinary folders of Markdown files. An Obsidian vault is one, a
 
 ## A few notes
 
-Drag `.md` files into the text of an open note. Each one becomes a note, and other files become attachments.
+Drag `.md` files into the text of an open note. Each one becomes a note next to the open one, and other files become attachments.
 
 ## A whole folder, with Docker
 

@@ -38,8 +38,8 @@ type Config struct {
 	Origin string
 	// UploadLimit is the largest attachment in bytes.
 	UploadLimit int64
-	// Attachments is the folder for new canvases, or empty for one beside each
-	// note.
+	// Attachments is the folder for new ones and canvases, or empty for one beside
+	// each note.
 	Attachments string
 	// Web is the one of the assistant.
 	Web tools.WebConfig

@@ -23,7 +23,7 @@ import { forInputMethod } from '../ui/inputMethod'
 import { useStableCallback } from '../ui/useStableCallback'
 import { hiddenNow } from '../sync/hidden'
 import { uploadEach } from '../vault/attachments'
-import { attachmentFolder, noteName } from '../vault/paths'
+import { folderFor, noteName } from '../vault/paths'
 import { promptText } from '../vault/prompts'
 import { pageTitle, splitTitle } from '../vault/titles'
 import { useDictation } from '../voice/dictation'
@@ -264,11 +264,10 @@ export function useMessageField({
     setUploading(true)
     const attached: Entry[] = []
     try {
-      const folder = attachmentFolder(session.assets, path)
       await uploadEach(
         files,
         async (file) => {
-          const entry = await vault.upload(file, folder)
+          const entry = await vault.upload(file, folderFor(file.name, session.assets, path))
           attached.push(entry)
           return entry
         },

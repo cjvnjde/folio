@@ -4,13 +4,13 @@ import { videoFileSize } from '../editor/media/video'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
 import { videoPath } from '../vault/fileTypes'
-import { attachmentFolder } from '../vault/paths'
+import { folderFor } from '../vault/paths'
 import { attachmentLinks, uploadEach } from '../vault/attachments'
 
 /** Adds files to the vault for a note. The setting `assets` names their folder. */
 export function useAttachments(doc: Document, vault: Vault, assets: string) {
   async function upload(file: File) {
-    const entry = await vault.upload(file, attachmentFolder(assets, doc.path))
+    const entry = await vault.upload(file, folderFor(file.name, assets, doc.path))
     // Reserve the picture's shape before its first preview decodes it.
     if (file.type.startsWith('image/'))
       await createImageBitmap(file).then(

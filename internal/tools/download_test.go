@@ -61,7 +61,7 @@ func TestFilesOfTheWeb(t *testing.T) {
 		{"with a path", "application/octet-stream", "", "download?id=4", "Films/Alien.srt", film, "Films/Alien.srt"},
 		{"into a folder", "text/plain", "Alien.srt", "download?id=4", "Films", film, "Films/Alien.srt"},
 		{"into a new folder", "text/plain", "", "download", "Subtitles/", film, "Subtitles/download.srt"},
-		{"without a type", "", "", "alien.vtt", "Alien", "WEBVTT\n\n00:01.000 --> 00:02.000\nPull\n", "Alien.vtt"},
+		{"without a type", "", "", "alien.vtt", "Alien", "WEBVTT\n\n00:01.000 --> 00:02.000\nPull\n", "assets/Alien.vtt"},
 		{"a table", "text/csv; charset=utf-8", "", "export", "", "a,b\n1,2\n", "assets/export.csv"},
 		{"text as another kind", "text/plain", "", "a.txt", "Data/list.csv", "a,b\n", "Data/list.csv"},
 		{"Markdown", "text/plain", "", "README.md", "", "# Read me", "README.md"},
@@ -135,7 +135,35 @@ func TestADownloadThatIsThereAlready(t *testing.T) {
 	if out, err := c.Download("https://example.org/a.srt", "", ""); err != nil || out["path"] != "Films/Alien.srt" {
 		t.Error(out, err)
 	}
-	if out, err := c.Download("https://example.org/a.srt", "Copy.srt", ""); err != nil || out["path"] != "Copy.srt" {
+	if out, err := c.Download("https://example.org/a.srt", "Copy.srt", ""); err != nil || out["path"] != "assets/Copy.srt" {
+		t.Error(out, err)
+	}
+}
+
+func TestADownloadGoesToTheNoteThatShowsIt(t *testing.T) {
+	const page = "<title>Strings</title><p>"
+	files := library{texts: map[string]string{"Films/Alien.md": "", "Trips/Porto.md": "", "Trips/plan.pdf": ""}}
+	for _, tc := range []struct{ name, open, note, path, folder, all, want string }{
+		{"the open note", "Films/Alien.md", "", "", "", "", "Films/assets/a.srt"},
+		{"another note", "Films/Alien.md", "Trips/Porto.md", "", "", "", "Trips/assets/a.srt"},
+		{"no open note", "", "Trips/Porto.md", "", "", "", "Trips/assets/a.srt"},
+		{"a name", "", "Trips/Porto.md", "Alien.srt", "", "", "Trips/assets/Alien.srt"},
+		{"a place of the owner", "", "Trips/Porto.md", "Films/", "", "", "Films/a.srt"},
+		{"one folder for all", "", "Trips/Porto.md", "", "", "Files", "Files/a.srt"},
+		{"a limited caller", "", "Trips/Porto.md", "", "Trips", "Files", "Trips/assets/a.srt"},
+		{"a note that is not theirs", "", "Films/Alien.md", "", "Trips", "", ""},
+		{"a file", "", "Trips/plan.pdf", "", "", "", ""},
+		{"no such note", "", "Trips/Rome.md", "", "", "", ""},
+	} {
+		c := &Call{Context: t.Context(), Web: at("text/plain", "", film), Files: files, Changes: &saver{}, Note: tc.open, Folder: tc.folder, Attachments: tc.all}
+		out, err := download.Run(c, []byte(`{"url":"https://example.org/a.srt","note":"`+tc.note+`","path":"`+tc.path+`"}`))
+		if _, refused := AsProblem(err); refused != (tc.want == "") || !refused && out["path"] != tc.want {
+			t.Errorf("%s: %v, %v", tc.name, out, err)
+		}
+	}
+	// A web page is a note itself, so it goes beside the other one.
+	c := &Call{Context: t.Context(), Web: at("text/html", "", page+strings.Repeat("Words of a page. ", 40)), Files: files, Changes: &saver{}}
+	if out, err := download.Run(c, []byte(`{"url":"https://example.org/a","note":"Trips/Porto.md"}`)); err != nil || out["path"] != "Trips/Strings.md" {
 		t.Error(out, err)
 	}
 }

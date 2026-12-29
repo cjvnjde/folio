@@ -28,27 +28,42 @@ import (
 )
 
 type downloadArgs struct {
-	URL  string `json:"url" jsonschema:"Address of the file itself, not of the page that offers it"`
-	Path string `json:"path,omitempty" jsonschema:"Such as Films/Alien.srt or Films/. By default a fitting place"`
+	URL  string `json:"url" jsonschema:"Of the file itself, not of the page that offers it"`
+	Path string `json:"path,omitempty" jsonschema:"Only where the owner wants it, such as Films/"`
+	Note string `json:"note,omitempty" jsonschema:"The one that shows it, if not the open one"`
 }
 
 var download = Define(Tool{
 	Name: "download",
-	Description: "Save a picture, sound, PDF or text file, such as subtitles, from the public web in the workspace. Also saves a whole web page as a note. " +
-		"Only when the owner wants to keep something, or a note has to show it: to read or search, open_url and grep are enough. " +
+	Description: "Save a picture, sound, PDF or text, such as subtitles, from the web, or a web page as a note. " +
+		"Only when the owner wants to keep it, or a note has to show it: to read or search, use open_url and grep. " +
 		"Link the returned path in your answer.",
 	Activity: "Downloading…", Did: "Downloaded", Needs: []Scope{Web, Write}, Changes: true,
-}, func(c *Call, in downloadArgs) (Fields, error) { return c.Download(in.URL, in.Path, "") })
+}, func(c *Call, in downloadArgs) (Fields, error) { return c.download(in, "") })
 
 // The largest file, unless the owner allows less. The memory has to hold it.
 const maxDownload = 64 << 20
 
 // Download saves what is at an address. Without a path, title is for its name.
 func (c *Call) Download(address, name, title string) (Fields, error) {
-	// A repeated call has to be the same, so only the arguments of the model count.
-	args := downloadArgs{address, name}
+	return c.download(downloadArgs{URL: address, Path: name}, title)
+}
+
+func (c *Call) download(in downloadArgs, title string) (Fields, error) {
+	address, name, note := in.URL, in.Path, c.Note
 	var there vault.Entry
-	out, err := c.change("download", args, newFile, func(ch *Change) error {
+	// A repeated call has to be the same, so only the arguments of the model count.
+	out, err := c.change("download", in, newFile, func(ch *Change) error {
+		if in.Note != "" {
+			e, err := c.file(in.Note)
+			if err != nil {
+				return err
+			}
+			if e.Kind != vault.KindNote {
+				return problem("invalid_arguments", "Give the note that shows the file, and not a file.")
+			}
+			note = e.ID
+		}
 		most := int64(maxDownload)
 		if c.Limits.File > 0 {
 			most = min(most, c.Limits.File)
@@ -61,7 +76,7 @@ func (c *Call) Download(address, name, title string) (Fields, error) {
 			there = e
 			return errThere
 		}
-		if ch.Path, err = c.placeFor(file, name, cmp.Or(title, file.name)); err != nil {
+		if ch.Path, err = c.placeFor(file, name, note, cmp.Or(title, file.name)); err != nil {
 			return err
 		}
 		ch.Fetched = true
@@ -267,8 +282,9 @@ func isFile(extension string) bool {
 	return extension == "pdf" || extension == "md" || IsPictureFile(name) || vault.TextPath(name) || slices.Contains(slices.Collect(maps.Values(soundFiles)), extension)
 }
 
-// placeFor is the path for a new file.
-func (c *Call) placeFor(file fetched, name, title string) (string, error) {
+// placeFor is the path for a new file. Without a folder in its name, it goes where the app
+// keeps the files of the note.
+func (c *Call) placeFor(file fetched, name, note, title string) (string, error) {
 	folder, ok := strings.CutSuffix(name, "/")
 	if e, there := At(c.Files, folder); there && e.Kind == vault.KindFolder {
 		ok = true
@@ -284,31 +300,34 @@ func (c *Call) placeFor(file fetched, name, title string) (string, error) {
 		default:
 			name += "." + file.extension
 		}
+		if file.extension != "md" && !strings.Contains(name, "/") {
+			name = path.Join(c.assets(note), name)
+		}
 		return c.destination(name)
 	}
 	if name == "" {
-		if folder = c.assets(); file.extension == "md" {
-			folder = c.besides()
+		if folder = c.assets(note); file.extension == "md" {
+			folder = c.besides(note)
 		}
 	}
 	return c.destination(c.unusedIn(folder, title, file.extension))
 }
 
-// besides is the folder of the open note, and in a chat without one the top.
-func (c *Call) besides() string {
-	if note, ok := c.Files.Lookup(c.Note); ok && c.Note != "" && path.Dir(note.Path) != "." {
+// besides is the folder of a note, and without one the top.
+func (c *Call) besides(id string) string {
+	if note, ok := c.Files.Lookup(id); ok && id != "" && path.Dir(note.Path) != "." {
 		return path.Dir(note.Path)
 	}
 	return c.Folder
 }
 
-// assets is where the app keeps the attachments of the open note, and in a chat without
-// one those of the root.
-func (c *Call) assets() string {
+// assets is where the app keeps the attachments of a note, and without one those of the
+// root.
+func (c *Call) assets(note string) string {
 	if c.Attachments != "" && Inside(c.Folder, c.Attachments) {
 		return c.Attachments
 	}
-	return path.Join(c.besides(), "assets")
+	return path.Join(c.besides(note), "assets")
 }
 
 // What can't be in the name of a file, or would need an escape in Markdown.
@@ -319,9 +338,9 @@ func NameOf(title string) string {
 	return strings.Join(strings.Fields(notInName.ReplaceAllString(title, " ")), " ")
 }
 
-// Unused is a path for a new attachment that no file has.
+// Unused is a path for a new attachment of the open note that no file has.
 func (c *Call) Unused(title, extension string) string {
-	return c.unusedIn(c.assets(), title, extension)
+	return c.unusedIn(c.assets(c.Note), title, extension)
 }
 
 func (c *Call) unusedIn(folder, title, extension string) string {

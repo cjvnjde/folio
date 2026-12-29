@@ -201,8 +201,12 @@ func (u *uploads) upload(a access, in uploadArgs) (tools.Fields, error) {
 
 var errPath = failure("invalid_destination", "Use a path in the folder of this grant. To replace an attachment, give its unchanged path.")
 
-func registerUpload(server *mcp.Server, s *vault.Store, limit int64) {
+func registerUpload(server *mcp.Server, s *vault.Store, limit int64, attachments string) {
+	place := "assets next to the note that shows them, such as Trips/assets/map.png"
+	if attachments != "" {
+		place = attachments + ", or if you may not write there, into assets next to the note that shows them"
+	}
 	u := &uploads{limit: limit, active: make(map[string]*partial)}
 	register(server, s, own{name: "upload_asset", scopes: []string{scopeWrite},
-		description: fmt.Sprintf("Upload a file of up to %d bytes that is not in Folio yet. A new .md becomes a UTF-8 note of up to 4 MiB. Folders that are missing on the way are created. For more than 4 MiB, send parts in order with the same key, totalBytes and sha256, each at nextOffset. The last answer has the ID of the file. Then show it in a note with attach_file.", limit)}, u.upload)
+		description: fmt.Sprintf("Upload a file of up to %d bytes that is not in Folio yet. Put attachments into the folder %s, unless the owner names another place. A new .md becomes a UTF-8 note of up to 4 MiB. Folders that are missing on the way are created. For more than 4 MiB, send parts in order with the same key, totalBytes and sha256, each at nextOffset. The last answer has the ID of the file. Then show it in a note with attach_file.", limit, place)}, u.upload)
 }

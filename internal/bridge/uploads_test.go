@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"encoding/base64"
+	"strings"
 	"testing"
 )
 
@@ -80,5 +81,24 @@ func TestDuplicateFile(t *testing.T) {
 	// Copying needs both scopes. "unrestricted" may write but not read.
 	if out := call(t, w.client(t, "unrestricted"), "duplicate_file", copyOf("blind", note.ID, note.Revision, "copy.md"), "insufficient_scope"); out["requiredScope"] != "read" {
 		t.Fatal(out)
+	}
+}
+
+// Nothing else says to an agent where the owner keeps attachments.
+func TestAgentsKnowTheFolderForAttachments(t *testing.T) {
+	for folder, want := range map[string]string{
+		"":            "into the folder assets next to the note that shows them",
+		"Files/Media": "into the folder Files/Media, or if you may not write there, into assets next to the note",
+	} {
+		w := newWorkspace(t, func(c *Config) { c.Attachments = folder })
+		tools, err := w.client(t, "editor").ListTools(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range tools.Tools {
+			if tool.Name == "upload_asset" && !strings.Contains(tool.Description, want) {
+				t.Errorf("%q: %s", folder, tool.Description)
+			}
+		}
 	}
 }
