@@ -2430,7 +2430,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ai-composer:not(.is-docked) .ai-header {
+  .ai-composer:not(.is-docked, .is-still) .ai-header {
     transition:
       height var(--smooth) var(--ease),
       padding-block var(--smooth) var(--ease),
@@ -2505,7 +2505,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .note-hover,
   .ai-bubble,
   .ai-margin .ai-card.is-draft,
-  .ai-composer:not(.is-docked) .ai-log,
+  .ai-composer:not(.is-docked, .is-still) .ai-log,
   .comments-search {
     animation: folio-pop var(--smooth) var(--ease);
   }

@@ -163,11 +163,10 @@ export default function App({
     assistant.current?.forget(chat)
   }
   // One of a note opens with it.
-  async function showChat({ id, documentId }: Pick<ChatInfo, 'id' | 'documentId'>) {
+  function showChat({ id, documentId }: Pick<ChatInfo, 'id' | 'documentId'>) {
     if (!documentId) return void chats.open(id)
-    if (!(await open(documentId))) return
-    closeDialog()
-    assistant.current?.showConversation(documentId, id)
+    const opened = open(documentId, { focus: false })
+    assistant.current?.showConversation(documentId, id, opened)
   }
 
   const picture = useMemo(() => item && iconPicture(vault.entries, item), [vault.entries, item])
@@ -370,7 +369,7 @@ export default function App({
         const link = clickedPage(event)
         if (!link) return
         event.preventDefault()
-        if (link.chat) return void showChat(link.chat)
+        if (link.chat) return showChat(link.chat)
         const { page, anchor, words } = link
         if (!link.inChat || !openOver(page, anchor, words)) void open(page, { anchor })
       }}
@@ -399,7 +398,7 @@ export default function App({
                     active: chat || noteChat,
                     news: chats.news,
                     create: () => void chats.create(),
-                    open: (chat) => void showChat(chat),
+                    open: showChat,
                     remove: askToRemove,
                   }
                 : undefined
@@ -501,7 +500,7 @@ export default function App({
                 onNoteChat={setNoteChat}
                 onNews={chats.onNews}
                 workHost={workHost}
-                goToChat={(chat) => void showChat(chat)}
+                goToChat={showChat}
                 onLink={followOver}
                 onTag={showTag}
                 onCreated={openCreated}

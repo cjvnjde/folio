@@ -17,6 +17,7 @@ import { anchor, matches, type Quoted, type SourceRange } from '../markdown/pass
 import { pullsSheet } from '../ui/Sheet'
 import { useTouch, useTouchTyping } from '../ui/typing'
 import { smallScreen } from '../ui/useMediaQuery'
+import { useStableCallback } from '../ui/useStableCallback'
 import { Book } from './book'
 import { ChatBubble } from './ChatBubble'
 import { Composer } from './Composer'
@@ -56,6 +57,9 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   // Whether the conversation shows over the note. It can't while its place is beside it.
   const [unfolded, unfold] = useState(false)
   const expanded = unfolded && !chatBeside
+  // Whether it came from elsewhere, such as the list of chats. Only what is opened at its field
+  // grows out of it.
+  const [still, keepStill] = useState(false)
   const [active, activate] = useState<string | null>(null)
   const [moving, reattach] = useState<Thread | null>(null)
   const [bounds, setBounds] = useState<DOMRect | null>(null)
@@ -103,6 +107,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   useLayoutEffect(() => {
     if (!enabled) book.stop()
     unfold(false)
+    keepStill(false)
   }, [book, id, enabled])
   useLayoutEffect(() => {
     void book.open(id)
@@ -154,12 +159,14 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const { onUnsent } = options
   useEffect(() => onUnsent(unsent), [unsent, onUnsent])
   // Who opens a conversation wants to write in it. The note or the panel may still be on its
-  // way, or the panel may still have to go.
-  const [toWrite, writeIn] = useState('')
-  useEffect(() => {
-    if (!toWrite || toWrite !== id || hidden || chatBeside !== !!chatHost) return
-    writeIn('')
+  // way, or the panel may still have to go. It is there as soon as they are, so that the field
+  // doesn't show alone before.
+  const [toWrite, writeIn] = useState<{ note: string; still?: boolean } | null>(null)
+  useLayoutEffect(() => {
+    if (!toWrite || toWrite.note !== id || hidden || chatBeside !== !!chatHost) return
+    writeIn(null)
     unfold(true)
+    keepStill(!!toWrite.still)
     // A touch keyboard would cover what is there to read. Over the note, the conversation
     // shows only while the chat has the focus.
     if (!touch) input.current?.focus({ preventScroll: true })
@@ -209,7 +216,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   function expand(value: boolean) {
     unfold(value)
     if (!value || !chatBeside || chatHost) return
-    writeIn(id)
+    writeIn({ note: id })
     options.showChat()
   }
   function collapse() {
@@ -254,11 +261,12 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     } else input.current?.focus({ preventScroll: true })
   }
   // Opens the conversation in its place, wherever the owner comes from.
-  function showChatOf(note: string) {
+  function showChatOf(note: string, still = false) {
     if (options.minimized) options.setMinimized(false)
     if (chatBeside) options.showChat()
-    writeIn(note)
+    writeIn({ note, still })
   }
+  const showStill = useStableCallback((note: string) => showChatOf(note, true))
   function compose(passage: Quoted | null) {
     if (!enabled) return
     if (own) return input.current?.focus({ preventScroll: true })
@@ -288,9 +296,15 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       const thread = doc?.threads.find((t) => t.id === key)
       if (thread) select(thread)
     },
-    showConversation(noteId, conversationId) {
+    async showConversation(noteId, conversationId, opened) {
       book.selectChat(noteId, conversationId)
-      showChatOf(noteId)
+      if (opened) {
+        void book.load(noteId)
+        writeIn({ note: noteId, still: true })
+        if (!(await opened)) return writeIn((other) => (other?.note === noteId ? null : other))
+      }
+      // The place of the chat is known only now.
+      showStill(noteId)
     },
     forget: ({ id: chat, documentId }) => book.forget(documentId ?? keyOf(chat), chat),
     collapse,
@@ -343,11 +357,13 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         insertPart={insertPart}
         expanded={expanded}
         expand={expand}
+        still={still}
+        onFold={() => keepStill(false)}
         move={
           options.moveChat &&
           ((beside) => {
             unfold(!beside)
-            writeIn(id)
+            writeIn({ note: id })
             options.moveChat!(beside)
           })
         }

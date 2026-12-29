@@ -33,7 +33,7 @@ export interface OpenOptions {
   anchor?: Jump
   // Selects the text from the anchor up to here.
   to?: number
-  // Puts the caret into the note.
+  // Puts the caret into the note. If this is false, one that is open already doesn't get it back.
   focus?: boolean
   // It was just created: the caret goes to what there is to fill in.
   created?: boolean
@@ -166,7 +166,7 @@ export function usePageNavigation({
       setChat('')
       if (sameNote) {
         if (anchor !== undefined) jumpTo(anchor, to)
-        else refocus()
+        else if (focus !== false) refocus()
       }
       return true
     },

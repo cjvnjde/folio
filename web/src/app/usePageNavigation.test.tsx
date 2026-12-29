@@ -50,6 +50,7 @@ function fakeVault() {
 let vault: ReturnType<typeof fakeVault>
 const onOpened = vi.fn()
 const onChoose = vi.fn()
+const refocus = vi.fn()
 function navigation() {
   const { result, rerender, unmount } = renderHook(
     (vault: Vault) =>
@@ -57,7 +58,7 @@ function navigation() {
         vault,
         editor: { current: null as EditorHandle | null },
         jumpTo: () => {},
-        refocus: () => {},
+        refocus,
         onOpened,
         onChoose,
       }),
@@ -86,6 +87,7 @@ beforeEach(() => {
   localStorage.clear()
   onOpened.mockReset()
   onChoose.mockReset()
+  refocus.mockReset()
   history.replaceState(null, '', address.alpha)
   vault = fakeVault()
 })
@@ -234,6 +236,14 @@ it('tells whether the page opened', async () => {
   const first = result.current.open(id(2))
   const second = result.current.open(id(1))
   await expect(Promise.all([first, second])).resolves.toEqual([false, true])
+})
+
+it('gives the focus back to a note that is open already, unless something else takes it', async () => {
+  const { result } = await start()
+  await act(() => result.current.open(id(1), { focus: false }))
+  expect(refocus).not.toHaveBeenCalled()
+  await act(() => result.current.open(id(1)))
+  expect(refocus).toHaveBeenCalledOnce()
 })
 
 it('gives a chat the page, and goes back and forth between it and a note', async () => {

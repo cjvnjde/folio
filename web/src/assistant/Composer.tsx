@@ -56,6 +56,9 @@ interface Props extends Surface {
   /** Whether the floating chat shows its conversation. */
   expanded: boolean
   expand: (value: boolean) => void
+  /** Whether the conversation is there at once, and doesn't grow out of the field. */
+  still?: boolean
+  onFold?: () => void
   /** Moves the chat beside the note, or over it. */
   move?: (beside: boolean) => void
   close: () => void
@@ -66,7 +69,7 @@ interface Props extends Surface {
  * without a note is docked too, and can have the whole page.
  */
 export function Composer(props: Props) {
-  const { book, page, doc, options, expanded, expand, move, close, input } = props
+  const { book, page, doc, options, expanded, expand, still, onFold, move, close, input } = props
   const { id } = doc
   const root = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
@@ -170,6 +173,7 @@ export function Composer(props: Props) {
     setMenu(false)
     if (!hasDraft) resize(false)
     height.leave()
+    onFold?.()
   }
   // The focus can also go to another window, which leaves the chat as it is, or into
   // an embedded page. That shows only once the browser has moved it.
@@ -181,16 +185,21 @@ export function Composer(props: Props) {
     })
   }
   useEffect(() => () => window.clearTimeout(leaving.current), [])
+  // Another chat takes the place of this one. Until then, this one stays, with the focus.
+  const inChats = ({ target }: Event) => target instanceof Element && !!target.closest('.chat-list')
   const pointed = useEffectEvent((event: PointerEvent) => {
-    if (!internal(event.target)) minimize()
+    if (!internal(event.target) && !inChats(event)) minimize()
   })
+  const keepFocus = (event: MouseEvent) => inChats(event) && event.preventDefault()
   const blurred = useEffectEvent(leave)
   useLayoutEffect(() => {
     if (!focused) return
     document.addEventListener('pointerdown', pointed, true)
+    document.addEventListener('mousedown', keepFocus, true)
     window.addEventListener('blur', blurred)
     return () => {
       document.removeEventListener('pointerdown', pointed, true)
+      document.removeEventListener('mousedown', keepFocus, true)
       window.removeEventListener('blur', blurred)
     }
   }, [focused])
@@ -229,6 +238,7 @@ export function Composer(props: Props) {
     open && 'is-expanded',
     (focused || (open && !docked)) && 'is-focused',
     writing && 'is-writing',
+    over && still && 'is-still',
     over && height.className,
   ]
   return (

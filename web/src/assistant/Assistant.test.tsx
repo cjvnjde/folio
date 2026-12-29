@@ -245,6 +245,49 @@ it('opens a chat from a list over the note, ready to write', async () => {
   expect(showChat).not.toHaveBeenCalled()
 })
 
+it('shows a chat from a list at once, and lets it grow only out of its field', async () => {
+  const { handle, host } = await assistant()
+  const classes = () => host.querySelector('.ai-composer')!.classList
+  await act(async () => handle.current!.showConversation('page', 'chat'))
+  expect(classes()).toContain('is-still')
+  await act(async () => void document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
+  expect(classes()).not.toContain('is-expanded')
+  // It folds in motion again.
+  expect(classes()).not.toContain('is-still')
+  await act(async () => (document.activeElement as HTMLElement).blur())
+  await act(async () => host.querySelector<HTMLElement>('[aria-label="Message"]')!.focus())
+  expect(classes()).toContain('is-expanded')
+  expect(classes()).not.toContain('is-still')
+})
+
+it('shows a chat together with its note, but not later when the note did not open', async () => {
+  const { handle, host, show, vault } = await assistant()
+  const elsewhere = { ...vault, doc: note('another one', { id: 'other' }) }
+  const other = { vault: elsewhere as unknown as AssistantProps['vault'] }
+  const classes = () => host.querySelector('.ai-composer')!.classList
+  let opened!: (value: boolean) => void
+  const open = () =>
+    act(async () => {
+      const opening = new Promise<boolean>((resolve) => (opened = resolve))
+      handle.current!.showConversation('other', 'chat', opening)
+    })
+  await open()
+  expect(classes()).not.toContain('is-expanded')
+  // The note is there a moment before the app knows that it opened.
+  await show(null, undefined, other)
+  expect(classes()).toContain('is-expanded')
+  expect(classes()).toContain('is-still')
+  expect(document.activeElement).toBe(field(host))
+  await act(async () => opened(true))
+  await show(null)
+  expect(classes()).not.toContain('is-expanded')
+
+  await open()
+  await act(async () => opened(false))
+  await show(null, undefined, other)
+  expect(classes()).not.toContain('is-expanded')
+})
+
 it('opens it beside the note if the chat was there last, and leaves the focus alone later', async () => {
   const { handle, show, showChat } = await assistant()
   const chatHost = panel()

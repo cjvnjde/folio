@@ -233,6 +233,30 @@ it('lets work that failed go on only once the note is free', async () => {
   expect(goOn().disabled).toBe(false)
 })
 
+it('stays open with the focus while a chat in the sidebar is pressed, and closes for the rest of it', async () => {
+  const host = await chat()
+  const field = document.activeElement
+  const sidebar = document.body.appendChild(document.createElement('aside'))
+  onTestFinished(() => sidebar.remove())
+  sidebar.innerHTML = '<div class="chat-list"><button>A chat</button></div><button>A note</button>'
+  const [another, elsewhere] = sidebar.querySelectorAll('button')
+  // What a browser does with a press. It gives the focus away unless that is prevented.
+  const press = (target: HTMLElement) =>
+    act(async () => {
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      if (target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })))
+        target.focus()
+    })
+  await press(another)
+  expect(host.querySelector('.ai-log')).not.toBeNull()
+  expect(document.activeElement).toBe(field)
+  await press(elsewhere)
+  expect(host.querySelector('.ai-log')).toBeNull()
+  // Without an open chat, the list takes the focus as usual.
+  await press(another)
+  expect(document.activeElement).toBe(another)
+})
+
 it('closes when the focus moves to the note', async () => {
   const host = await chat()
   const editor = host.appendChild(document.createElement('textarea'))
