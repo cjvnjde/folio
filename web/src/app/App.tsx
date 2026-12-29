@@ -601,7 +601,6 @@ export default function App({
                 onChatLink={following(followFromChat)}
                 openBeside={(id, at) => void openBeside(id, at)}
                 onTag={showTag}
-                onCreated={openCreated}
                 onError={notify}
               />
             </ErrorBoundary>

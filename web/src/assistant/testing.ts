@@ -99,7 +99,6 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     goToChat: vi.fn(),
     onLink: vi.fn(),
     onTag: vi.fn(),
-    onCreated: vi.fn(),
     onError: vi.fn(),
   } as unknown as AssistantProps
   return { doc, vault, editor, options, book: new Book(options) }

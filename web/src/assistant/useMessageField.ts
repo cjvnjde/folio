@@ -33,7 +33,6 @@ import { spaced } from '../voice/placing'
 import { chatMentions } from './chatLabel'
 import { codeAt } from './codeAt'
 import { attachments, contextFiles, contextLimit, mentions, serverLimit } from './context'
-import { createFirstPrompt } from './newPrompt'
 import {
   chatChoices,
   fileChoices,
@@ -223,14 +222,6 @@ export function useMessageField({
       onError(errorMessage(error))
     }
   }
-  async function startPrompts() {
-    finish()
-    try {
-      options.onCreated(await createFirstPrompt(vault))
-    } catch (error) {
-      onError(errorMessage(error))
-    }
-  }
 
   const { dictation } = book
   const speech = useDictation(dictation, name, (words, last) => {
@@ -337,11 +328,7 @@ export function useMessageField({
       serverChoices(index.servers.values(), query, ({ name }) => insert([name], shown!.from, shown!.to)),
     chats: (list, query) =>
       chatChoices(list, query, vault.entries, (chat) => insert([linkToChat(chat)], shown!.from, shown!.to)),
-    prompts: (query) =>
-      promptChoices(prompts, query, {
-        insert: (prompt) => void addPrompt(shown!, prompt),
-        create: () => void startPrompts(),
-      }),
+    prompts: (query) => promptChoices(prompts, query, (prompt) => void addPrompt(shown!, prompt)),
   }
   const items = shown ? choices(field, shown) : []
   const marked = items[picker.active(items.length)]

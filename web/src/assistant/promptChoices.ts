@@ -1,7 +1,6 @@
 import Fuse from 'fuse.js'
 import {
   Bookmark,
-  BookmarkPlus,
   Box,
   Brain,
   FileText,
@@ -293,12 +292,8 @@ export function commandChoices(
 export function promptChoices(
   prompts: SavedPrompt[],
   query: string,
-  { insert, create }: { insert: (prompt: Entry) => void; create: () => void },
+  insert: (prompt: Entry) => void,
 ): Choice[] {
-  if (!prompts.length) {
-    const first = { icon: BookmarkPlus, label: 'New prompt', hint: 'Save what you often ask', choose: create }
-    return matching([first], query)
-  }
   return prompts
     .map(({ entry, description }) => {
       const name = label(entry)

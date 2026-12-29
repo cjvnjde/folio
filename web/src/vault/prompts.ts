@@ -42,11 +42,3 @@ export function promptName(text: string) {
       : line
   return short[0].toUpperCase() + short.slice(1)
 }
-
-/** What the first prompt starts with: an example to write over. */
-export const firstPrompt = `---
-description: The main points for someone who was not there
----
-
-Summarize this note for {{Who is it for?}} in five points at most. Then list the questions that are still open.
-`

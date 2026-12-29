@@ -158,7 +158,7 @@ it('finds saved prompts by their name, and all of them with "/prompt"', () => {
     saved('Prompts/Weekly review.md'),
   ]
   const insert = vi.fn()
-  const find = (query: string) => promptChoices(prompts, query, { insert, create: vi.fn() })
+  const find = (query: string) => promptChoices(prompts, query, insert)
   const labels = (query: string) => find(query).map((c) => c.label)
   expect(labels('')).toEqual(['Mail reply', 'Review', 'Review', 'Weekly review'])
   expect(labels('PROMPT')).toHaveLength(4)
@@ -171,12 +171,4 @@ it('finds saved prompts by their name, and all of them with "/prompt"', () => {
   expect(find('review').map((c) => c.apart)).toEqual([true, false, false])
   find('review')[1].choose()
   expect(insert).toHaveBeenCalledWith(prompts[2].entry)
-})
-
-it('offers a first prompt while there is none', () => {
-  const create = vi.fn()
-  const labels = (query: string) => promptChoices([], query, { insert: vi.fn(), create }).map((c) => c.label)
-  expect(labels('')).toEqual(['New prompt'])
-  expect(labels('prompt')).toEqual(['New prompt'])
-  expect(labels('model')).toEqual([])
 })

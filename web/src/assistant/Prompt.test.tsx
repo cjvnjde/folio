@@ -37,8 +37,7 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
   const { options, book, vault, editor } = workspace(doc, entries)
   options.session.ai.servers = servers
   const read = async (id: string) => ({ ...doc, ...file(id), text: saved[id] })
-  const create = vi.fn(async (path: string) => file(path))
-  Object.assign(vault, { read, create })
+  Object.assign(vault, { read })
   const submit = vi.spyOn(book, 'send').mockResolvedValue()
   book.follow(doc)
   function Chat() {
@@ -66,7 +65,6 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
       return sharedBy(text, contextFiles(options.vault.entries, doc.id, options.session.ai.servers))
     },
     options,
-    create,
     /** Takes the chat off the page and brings it back, as when it moves to the side. */
     async reopen(between: () => void) {
       await shown.update(null)
@@ -344,15 +342,12 @@ it('prefers a command to a prompt with the same name', async () => {
   expect(draft().text).toBe('Which model is this?')
 })
 
-it('starts the first saved prompt with an example', async () => {
-  const { type, press, offered, create, options, draft } = await prompt()
+it('offers nothing about prompts while none is saved', async () => {
+  const { type, offered } = await prompt()
   await type('/')
+  expect(offered()).toEqual(['From vault', 'From device', 'Model', 'Effort', 'New chat'])
   await type('prompt')
-  expect(offered()).toEqual(['New prompt'])
-  await press('Enter')
-  expect(create).toHaveBeenCalledWith('Prompts/Untitled.md', 'note', expect.stringContaining('{{'))
-  expect(options.onCreated).toHaveBeenCalledWith(expect.objectContaining({ path: 'Prompts/Untitled.md' }))
-  expect(draft().text).toBe('')
+  expect(offered()).toEqual([])
 })
 
 it('takes the next message while an answer is on its way', async () => {

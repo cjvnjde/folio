@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
 import { descriptionOf } from './descriptions'
-import { firstPrompt, promptFolder, promptName, promptText, savedPrompts } from './prompts'
+import { promptFolder, promptName, promptText, savedPrompts } from './prompts'
 
 const entry = (path: string, fields: Partial<Entry> = {}): Entry => ({
   id: path,
@@ -62,11 +62,6 @@ describe('reading a saved prompt', () => {
     expect(promptText('As in [the rules](Rules.md).', 'Prompts/Mail.md', 'Trips/Porto.md')).toBe(
       'As in [the rules](../Prompts/Rules.md).',
     )
-  })
-
-  it('has a first one that shows a blank and a description', () => {
-    expect(descriptionOf(firstPrompt)).not.toBe('')
-    expect(promptText(firstPrompt, 'Prompts/A.md', 'B.md')).toMatch(/^Summarize .*\{\{.+\}\}/)
   })
 })
 

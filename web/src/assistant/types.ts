@@ -94,8 +94,6 @@ export interface AssistantProps {
     at?: { anchor?: string | number; to?: number; place?: Omit<FilePlace, 'page'> },
   ) => void
   onTag: (name: string) => void
-  /** Opens a note that was just made, with its title to fill in. */
-  onCreated: (entry: Entry) => void
   onError: (message: string) => void
 }
 

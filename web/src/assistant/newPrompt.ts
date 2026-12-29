@@ -1,7 +1,7 @@
 import type { Passage } from '../api'
 import type { Vault } from '../sync/types'
 import { availableName } from '../vault/paths'
-import { firstPrompt, promptFolder } from '../vault/prompts'
+import { promptFolder } from '../vault/prompts'
 import { partMentions } from './parts'
 
 /**
@@ -20,6 +20,3 @@ export function reusable(text: string, passages?: Passage[]) {
 /** Makes a note for a prompt. Another one can have the same name, so it may get a number. */
 export const savePrompt = (vault: Vault, name: string, text: string) =>
   vault.create(availableName(vault.entries, promptFolder(vault.entries), `${name}.md`), 'note', text)
-
-/** Makes the first prompt, an example to write over. */
-export const createFirstPrompt = (vault: Vault) => savePrompt(vault, 'Untitled', firstPrompt)
