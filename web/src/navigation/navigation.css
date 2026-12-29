@@ -371,6 +371,51 @@
 .fn-item[data-dragging] {
   opacity: 0.45;
 }
+/* What a note or folder is for: beside its row, or in its menu on a touchscreen. */
+.fn-purpose-place {
+  z-index: 100;
+  /* The mouse is never over it, so that it doesn't stay in the way. */
+  pointer-events: none;
+}
+.fn-purpose {
+  box-sizing: border-box;
+  max-width: min(300px, var(--available-width));
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-l);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.fn-purpose > span,
+.fn-purpose-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+.fn-purpose-line {
+  margin: 6px 9px 9px;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fn-purpose {
+    transition:
+      opacity var(--quick) var(--ease),
+      translate var(--quick) var(--ease);
+  }
+  .fn-purpose:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+  }
+  .fn-purpose[data-starting-style] {
+    translate: -4px 0;
+  }
+}
 .fn-drop {
   font-size: 13px;
   padding: 8px;

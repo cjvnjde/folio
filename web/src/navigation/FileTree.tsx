@@ -1,5 +1,5 @@
 import { Fragment, memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, MouseEvent, Ref } from 'react'
+import type { KeyboardEvent, MouseEvent, PointerEvent, Ref } from 'react'
 import type { ContextMenu } from '@base-ui/react/context-menu'
 import { DndContext } from '@dnd-kit/core'
 import { ChevronRight, Folder } from 'lucide-react'
@@ -16,6 +16,7 @@ import { dirname } from '../vault/paths'
 import { label } from '../vault/titles'
 import { EntryMenu } from './EntryMenu'
 import { NameInput } from './NameInput'
+import { readPurpose } from './PurposeCard'
 import { PressedRow, useRowTargets, type PressRow } from './rowDrag'
 import { invalidParent, rowPath, visibleRows, type Tree } from './tree'
 import { DragPreview, RootDrop, useTreeDrag } from './treeDrag'
@@ -36,12 +37,12 @@ export interface TreeHandle {
 
 // The part of the vault that the tree shows and changes. The whole of it is new
 // after every keystroke in a note.
-type TreeVault = Pick<Vault, 'loading' | 'online' | 'create' | 'move' | 'assetURL'>
+type TreeVault = Pick<Vault, 'loading' | 'online' | 'create' | 'move' | 'read' | 'assetURL'>
 
-export function useTreeVault({ loading, online, create, move, assetURL }: Vault): TreeVault {
+export function useTreeVault({ loading, online, create, move, read, assetURL }: Vault): TreeVault {
   return useMemo(
-    () => ({ loading, online, create, move, assetURL }),
-    [loading, online, create, move, assetURL],
+    () => ({ loading, online, create, move, read, assetURL }),
+    [loading, online, create, move, read, assetURL],
   )
 }
 
@@ -92,6 +93,10 @@ export const FileTree = memo(function FileTree({
   const draftId = useRef(0)
   const [draft, setDraft] = useState<{ parent: string; id: number }>()
   const [context, setContext] = useState('')
+  // What the row under a finger is for. It is read while the finger waits for the menu, so that
+  // this doesn't grow after it has opened.
+  const held = useRef<{ id: string; purpose: string }>(undefined)
+  const [purpose, setPurpose] = useState('')
   const leaveRow = useNextRow(root, 'entry')
   const menuEntries = context ? group(context) : []
   const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
@@ -153,6 +158,12 @@ export const FileTree = memo(function FileTree({
     [tree, expand, collapse],
   )
 
+  function hold({ pointerType, target }: PointerEvent) {
+    const id = (target as Element).closest<HTMLElement>('[data-entry]')?.dataset.entry
+    const row = pointerType === 'touch' && id ? { id, purpose: '' } : undefined
+    held.current = row
+    if (row) void readPurpose(tree, vault.read, row.id).then((text) => (row.purpose = text))
+  }
   function trash(id: string, entries: Entry[]) {
     // The row of a folder stays when only its project note goes.
     if (entries.some((gone) => gone.id === id))
@@ -268,7 +279,7 @@ export const FileTree = memo(function FileTree({
   return (
     <DndContext {...dragContext}>
       <PressedRow ref={pressRow} />
-      <div className="fn-tree-wrap">
+      <div className="fn-tree-wrap" onPointerDownCapture={hold}>
         <RowMenu
           list={root}
           row="entry"
@@ -277,6 +288,7 @@ export const FileTree = memo(function FileTree({
             if (id === editing || drag.entry) return false
             if (!picked.has(id)) picks.clear()
             setContext(id)
+            setPurpose(held.current?.id === id ? held.current.purpose : '')
             return true
           }}
           onClose={() => setContext('')}
@@ -285,11 +297,19 @@ export const FileTree = memo(function FileTree({
           }
           items={
             menuEntries.length > 0 && (
-              <EntryMenu
-                entries={menuEntries}
-                projects={tree.projects}
-                actions={{ ...actions, trash: (entries) => trash(context, entries) }}
-              />
+              <>
+                {/* A finger can't rest on a row to see it. */}
+                {purpose && menuEntries.length === 1 && (
+                  <p className="fn-purpose-line" dir="auto">
+                    {purpose}
+                  </p>
+                )}
+                <EntryMenu
+                  entries={menuEntries}
+                  projects={tree.projects}
+                  actions={{ ...actions, trash: (entries) => trash(context, entries) }}
+                />
+              </>
             )
           }
           actions={menuActions}

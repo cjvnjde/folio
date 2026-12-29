@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
-import { promptDescription, savedPrompts } from '../vault/prompts'
+import { descriptionOf } from '../vault/descriptions'
+import { savedPrompts } from '../vault/prompts'
 
 /** A saved prompt as the list shows it. */
 export interface SavedPrompt {
@@ -20,7 +21,7 @@ export function usePrompts({ entries, read }: Vault, listed: boolean): SavedProm
       read(id).then(
         ({ text }) => {
           if (!current) return
-          const description = promptDescription(text)
+          const description = descriptionOf(text)
           setDescriptions((known) => (known[id] === description ? known : { ...known, [id]: description }))
         },
         // Choosing it tells what is wrong.

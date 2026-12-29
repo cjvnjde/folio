@@ -9,7 +9,7 @@ import { readFence } from '../text/codeFence'
 import type { Span } from '../text/textChanges'
 import type { EditorProps } from '../types'
 import type { OtherNotes } from '../views/views'
-import { whileResting, type Resting } from '../../ui/rest'
+import { hideTitle, whileResting, type Resting } from '../../ui/rest'
 import { shownSections } from './folds'
 import type { Section } from './sections'
 
@@ -86,13 +86,6 @@ export const sectionPreview = (props: () => EditorProps, others: OtherNotes) =>
     )
     return { destroy: () => ends.abort() }
   })
-
-// The browser would put the name of the button over the card.
-function hideTitle(button: HTMLElement, shown: AbortSignal) {
-  const { title } = button
-  button.title = ''
-  shown.addEventListener('abort', () => void (button.title = title), { once: true })
-}
 
 async function showSection(
   view: EditorView,

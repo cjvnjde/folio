@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { firstPrompt, promptDescription, promptFolder, promptName, promptText, savedPrompts } from './prompts'
+import { descriptionOf } from './descriptions'
+import { firstPrompt, promptFolder, promptName, promptText, savedPrompts } from './prompts'
 
 const entry = (path: string, fields: Partial<Entry> = {}): Entry => ({
   id: path,
@@ -44,12 +45,12 @@ describe('reading a saved prompt', () => {
   it('keeps its properties out of the message', () => {
     const text =
       '\uFEFF---\ndescription: "Short: and friendly"\ntags: [mail]\n---\n\nReply in {{Language}}.\n\n- Be kind\n\n'
-    expect(promptDescription(text)).toBe('Short: and friendly')
+    expect(descriptionOf(text)).toBe('Short: and friendly')
     expect(promptText(text, 'Prompts/Mail.md', 'Home.md')).toBe('Reply in {{Language}}.\n\n- Be kind')
   })
 
   it('does without properties', () => {
-    expect(promptDescription('Reply.')).toBe('')
+    expect(descriptionOf('Reply.')).toBe('')
     expect(promptText('Reply.\n', 'Prompts/Mail.md', 'Home.md')).toBe('Reply.')
     expect(promptText('---\ndescription: Nothing yet\n---\n', 'Prompts/Mail.md', 'Home.md')).toBe('')
   })
@@ -64,7 +65,7 @@ describe('reading a saved prompt', () => {
   })
 
   it('has a first one that shows a blank and a description', () => {
-    expect(promptDescription(firstPrompt)).not.toBe('')
+    expect(descriptionOf(firstPrompt)).not.toBe('')
     expect(promptText(firstPrompt, 'Prompts/A.md', 'B.md')).toMatch(/^Summarize .*\{\{.+\}\}/)
   })
 })

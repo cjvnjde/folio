@@ -9,6 +9,7 @@ import type { NavigationProps } from './types'
 import { FileTree, useTreeVault, type TreeHandle } from './FileTree'
 import { Finder } from './Finder'
 import { MoveDialog } from './MoveDialog'
+import { PurposeCard } from './PurposeCard'
 import { Recent } from './Recent'
 import { SyncButton } from './SyncButton'
 import { TrashDialog } from './TrashDialog'
@@ -50,6 +51,7 @@ export default function Navigation({
     [vault.entries, session.assets, sort],
   )
   const treeRef = useRef<TreeHandle>(null)
+  const files = useRef<HTMLDivElement>(null)
   const [chosen, show] = useAppState<View>('sidebar', (kept) => (kept === 'chats' ? kept : 'files'))
   const view = chats ? chosen : 'files'
   const [kind, setKind] = useAppState<ChatKind>('chats', (kept) =>
@@ -156,7 +158,7 @@ export default function Navigation({
             </>
           )}
         </div>
-        <Tabs.Panel className="fn-view" value="files" keepMounted tabIndex={undefined}>
+        <Tabs.Panel ref={files} className="fn-view" value="files" keepMounted tabIndex={undefined}>
           <Recent notes={recent} active={active} tree={tree} vault={treeVault} onOpen={open} />
           <FileTree
             ref={treeRef}
@@ -169,6 +171,7 @@ export default function Navigation({
             onError={showError}
             onDropNote={dropNote}
           />
+          <PurposeCard rows={files} tree={tree} read={vault.read} />
         </Tabs.Panel>
         {chats && (
           <Tabs.Panel className="fn-view" value="chats" keepMounted tabIndex={undefined}>

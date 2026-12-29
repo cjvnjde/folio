@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createRef, useState } from 'react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Entry } from '../api'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Document, Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 import { render, type } from '../ui/testing'
@@ -193,6 +193,86 @@ it('opens and removes a project note from its folder, which is marked while the 
   await act(async () => (await menuOf(row('Trips')!))('Remove project note')!.click())
   expect(trash.mock.calls).toEqual([[project.id]])
   unmount()
+})
+
+describe('what a note or folder is for', () => {
+  const texts: Record<string, string> = {
+    'Trips/Project.md': 'All trips by train. Two places at most.',
+    'Pilot.md': '---\ndescription: Only kept for the method\n---\n\nBoots.',
+    'A.md': 'Boots.',
+  }
+  const entries = [{ ...note('Trips'), kind: 'folder' as const }, ...Object.keys(texts).map(note)]
+  const read = vi.fn(async (id: string) => ({ ...note(id), text: texts[id] }) as Document)
+  const open = () => render(navigation({ ...vault, entries, read })).host
+  const row = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
+  const point = (target: Element, type: string, pointerType: string, x = 0) =>
+    act(async () => {
+      target.dispatchEvent(
+        Object.assign(new MouseEvent(type, { bubbles: true, clientX: x }), { pointerType }),
+      )
+      await vi.advanceTimersByTimeAsync(500)
+    })
+  const card = () => document.querySelector('[role="tooltip"][data-open]')?.textContent
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    read.mockClear()
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  it('shows beside its row while the mouse rests there', async () => {
+    const host = open()
+    const trips = row(host, 'Trips')
+    await point(trips, 'pointermove', 'mouse')
+    expect(card()).toBe('All trips by train.')
+    // The path would cover it.
+    expect(trips.title).toBe('')
+    await point(row(host, 'Pilot.md'), 'pointermove', 'mouse', 20)
+    expect(card()).toBe('Only kept for the method')
+    expect(trips.title).toBe('Trips')
+    await point(row(host, 'A.md'), 'pointermove', 'mouse', 40)
+    expect(card()).toBeUndefined()
+    expect(row(host, 'A.md').title).toBe('A.md')
+  })
+
+  it('leaves the buttons in a row alone', async () => {
+    await point(button(open(), 'New note in Trips'), 'pointermove', 'mouse')
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing when the note comes too late or cannot be read', async () => {
+    const host = open()
+    let answer = (_: Document) => {}
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await point(row(host, 'Pilot.md'), 'pointermove', 'mouse')
+    act(() => void document.dispatchEvent(new Event('wheel')))
+    await act(async () => answer({ ...note('Pilot.md'), text: texts['Pilot.md'] } as Document))
+    expect(card()).toBeUndefined()
+    read.mockRejectedValueOnce(new Error('Note not downloaded on this device.'))
+    await point(row(host, 'Pilot.md'), 'pointermove', 'mouse', 20)
+    expect(card()).toBeUndefined()
+  })
+
+  it('is at the top of the menu on a touchscreen', async () => {
+    const host = open()
+    const menu = async (id: string, pointerType: string) => {
+      await point(row(host, id), 'pointerdown', pointerType)
+      await act(async () => {
+        row(host, id).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      const line = document.querySelector('.menu p')?.textContent
+      await act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      return line
+    }
+    expect(await menu('Trips', 'touch')).toBe('All trips by train.')
+    expect(await menu('A.md', 'touch')).toBeUndefined()
+    // With a mouse, there is the card.
+    expect(await menu('Trips', 'mouse')).toBeUndefined()
+  })
 })
 
 it('uses the latest callbacks and files from a tree that was not drawn again', async () => {

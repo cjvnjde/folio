@@ -51,6 +51,13 @@ export function whileResting(
   signal.addEventListener('abort', end, { once: true })
 }
 
+/** Leaves out the title of an element while a preview shows. The browser would put it over that. */
+export function hideTitle(element: HTMLElement, shown: AbortSignal) {
+  const { title } = element
+  element.title = ''
+  shown.addEventListener('abort', () => void (element.title = title), { once: true })
+}
+
 /**
  * Keeps a preview that can be scrolled, after the mouse has moved on from where it rested. It stays
  * while the mouse is on it, on what it belongs to, or on the way from one to the other. As always, it

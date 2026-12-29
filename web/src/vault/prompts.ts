@@ -1,5 +1,5 @@
 import { startOf } from '../lib/text'
-import { bodyStart, properties } from '../markdown/properties'
+import { bodyStart } from '../markdown/properties'
 import { promptNotes } from './noteFolders'
 import { relocate } from './templates'
 
@@ -8,15 +8,6 @@ import { relocate } from './templates'
 // message. internal/templates/prompts.go has the same rules for MCP clients.
 
 export const { notes: savedPrompts, path: promptFolder } = promptNotes
-
-/** What the list shows beside the name of a saved prompt. */
-export function promptDescription(text: string) {
-  return (
-    properties(text)
-      .fields.find((field) => field.name === 'description')
-      ?.value.trim() ?? ''
-  )
-}
 
 /**
  * What a saved prompt adds to a message about the note at `to`, with its blanks and

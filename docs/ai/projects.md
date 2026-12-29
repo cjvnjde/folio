@@ -28,6 +28,8 @@ The note has no line of its own in the file tree, so that it doesn't stand betwe
 
 While the note is open, its folder is marked. The search finds it like any other note.
 
+Rest the mouse on the folder to see what it is for: Folio shows the first sentence of the note. To show something else there, give the note the property [description](../write/properties-and-views.md#say-what-a-note-or-folder-is-for).
+
 To end a project, choose **Remove project note** in the same menu. The note goes to the [trash](../organize/files-and-search.md#trash), and the others stay as they are.
 
 ## Keep it up to date

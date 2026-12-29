@@ -21,6 +21,18 @@ tags: [trip, hiking]
 
 A longer text wraps. Press <kbd>Shift</kbd> <kbd>Enter</kbd> for a new line, and <kbd>Enter</kbd> when you are done.
 
+### Say what a note or folder is for
+
+Give a note the property `description`, with a sentence or two about what it is for. Folio shows them beside the file tree while the mouse rests on the note. On a touchscreen, press and hold the note: they are at the top of its menu.
+
+```markdown
+---
+description: First try with six people. Only kept because of the method.
+---
+```
+
+A folder shows the description of its [project note](../ai/projects.md). Without one, it shows the first sentence of that note.
+
 ### Instructions for a note
 
 Give a note the property `instructions` to say how to work with it. It is for everyone who edits the note, and the [assistant follows it](../ai/projects.md#instructions-for-one-note) too:
