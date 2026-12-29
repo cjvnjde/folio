@@ -197,3 +197,39 @@ describe('the properties of the other notes', () => {
     expect(view.hasFocus).toBe(true)
   })
 })
+
+describe('the instructions of a note', () => {
+  const servers = ['English', 'Tracker'].map((name) => ({ name, host: name + '.example' }))
+  const options = () => [...document.querySelectorAll('[role=option]')].map((one) => one.textContent)
+  const marks = () => [...document.querySelectorAll('.property-marked mark')].map((one) => one.textContent)
+
+  it('offer the MCP servers after an "@" and mark their names', async () => {
+    const { text } = await openNote('---\ninstructions: Use @English\n---\nBody', { servers })
+    expect(marks()).toEqual(['@English'])
+    await type(part(0, 'value'), 'Use @English and @')
+    expect(options()).toEqual(['English', 'Tracker'])
+    await type(part(0, 'value'), 'Use @English and @tr')
+    expect(options()).toEqual(['Tracker'])
+    await press('Enter')
+    // The sentence can go on.
+    expect(part(0, 'value').value).toBe('Use @English and @Tracker')
+    expect(marks()).toEqual(['@English', '@Tracker'])
+    expect(text()).not.toContain('Tracker')
+    await press('Enter')
+    expect(text()).toBe('---\ninstructions: "Use @English and @Tracker"\n---\nBody')
+  })
+
+  it('offer them in a list too', async () => {
+    const { text } = await openNote('---\ninstructions: [Be brief]\n---\nBody', { servers })
+    await type(part(0, 'value'), 'Be brief, Use @eng')
+    await press('Enter')
+    await press('Enter')
+    expect(text()).toContain('instructions: ["Be brief","Use @English"]')
+  })
+
+  it('are the only property that names them', async () => {
+    await openNote('---\nsource: Use @English\n---\nBody', { servers })
+    await type(part(0, 'value'), 'Use @')
+    expect([options(), marks()]).toEqual([[], []])
+  })
+})

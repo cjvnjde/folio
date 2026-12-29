@@ -15,7 +15,7 @@ Right-click a folder and choose **Make a project**. On a touchscreen, press and 
 
 > A thesis of 60 pages about sleep and memory, until June. Write in German, and cite only papers that I have in Sources.
 
-There is no form to follow. One sentence is enough, and it can be about anything: what you want to reach, how to work, what is settled, or what comes next. It is a normal note, and its [icon](../write/first-note.md#give-the-note-an-icon) shows at the folder.
+There is no form to follow. One sentence is enough, and it can be about anything: what you want to reach, how to work, what is settled, or what comes next. Type `@` to name an [MCP server](mcp-servers.md) that the assistant should use there, as in “Open tasks are in @Tracker”. It is a normal note, and its [icon](../write/first-note.md#give-the-note-an-icon) shows at the folder.
 
 You can also ask: “Make this folder a project. I want to learn Italian until summer.” Or create a note named `Project` yourself.
 
@@ -59,7 +59,7 @@ What counts for a single note goes into the note itself: [add a property](../wri
 
 > Keep the table sorted by date. Write the distance in kilometres.
 
-The assistant follows it in every chat and comment on this note, also when the note is long. If it says something else than a project, the note counts. A change counts from the next message on, and the assistant changes the instructions only when you ask.
+With `@`, it can name an [MCP server](mcp-servers.md) too. The assistant follows it in every chat and comment on this note, also when the note is long. If it says something else than a project, the note counts. A change counts from the next message on, and the assistant changes the instructions only when you ask.
 
 In other notes that the assistant reads on the way, `instructions` are only text. What is longer than 8 KB it opens only when it needs it.
 

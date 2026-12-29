@@ -109,6 +109,50 @@ it('leaves a sent message as it is when files change that it does not name', asy
   expect(host.querySelectorAll('.ai-user-text a')).toHaveLength(2)
 })
 
+it('names files and MCP servers in an answer with the same labels as in a message', async () => {
+  const doc = note('hello')
+  const files = [doc, file('Trips/Plan.md', { id: 'plan' })]
+  const { options } = workspace(doc, files)
+  options.session.ai.servers = [{ name: 'English', host: 'english.example' }]
+  const text =
+    'I used **@English** for @Trips/Plan.md, not @Spanish, `@English`, [@English](https://a.example) or me@English.'
+  const items: ChatMessage[] = [
+    { id: 'q', author: 'user', text: 'Use @English for @Trips/Plan.md', at: '' },
+    { id: 'a', author: 'ai', text, at: '' },
+  ]
+  const { host } = await render(<Messages chat {...{ doc, options, items }} />)
+  const labels = (within: string) =>
+    [...host.querySelectorAll<HTMLElement>(`${within} :is(.ai-server, .ai-mention)`)].map((label) => [
+      label.className,
+      label.textContent,
+      label.getAttribute('href'),
+      label.dataset.preview,
+      label.getAttribute('aria-label'),
+    ])
+  expect(labels('.ai-message:not(.ai-user)')).toEqual([
+    ['ai-server', '@English', null, undefined, null],
+    ['ai-mention', '@Plan.md', '/n/plan', 'Trips/Plan.md', 'Trips/Plan.md'],
+  ])
+  expect(labels('.ai-user')).toEqual(labels('.ai-message:not(.ai-user)'))
+})
+
+it('labels a file in an answer once it is there, and leaves the answer alone until then', async () => {
+  const doc = note('hello')
+  const items: ChatMessage[] = [{ id: 'a', author: 'ai', text: 'I made @New.md for you', at: '' }]
+  const chat = (...entries: Entry[]) => (
+    <Messages chat {...{ doc, items }} options={workspace(doc, [doc, ...entries]).options} />
+  )
+  const { host, update } = await render(chat())
+  const text = host.querySelector('.ai-markdown p')!.firstChild
+  await update(chat(file('Other.md')))
+  expect(host.querySelector('.ai-markdown p')!.firstChild).toBe(text)
+  await update(chat(file('New.md')))
+  expect(host.querySelector('.ai-markdown .ai-mention')!.textContent).toBe('@New.md')
+  await update(chat())
+  expect(host.querySelector('.ai-markdown')!.textContent.trim()).toBe('I made @New.md for you')
+  expect(host.querySelector('.ai-mention')).toBeNull()
+})
+
 it('shows only the latest summary, after the message up to which it goes', async () => {
   const { doc, options } = workspace()
   const items = [said('one', 'Old summary'), said('two', '**New** summary'), said('three')]

@@ -183,21 +183,31 @@ export function partButton(part: Passage) {
   return button
 }
 
-/** Makes labels of what an answer calls the parts of its chat. */
-export function labelParts(content: Node, parts: Passage[]) {
-  if (!parts.length) return
+/** Puts labels in place of what `find` knows in the text of an answer, but not in code and links. */
+export function labelText(
+  content: Node,
+  find: (text: string) => { from: number; to: number; label: () => Node }[],
+) {
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
-  const found: [Text, ReturnType<typeof labelsIn>][] = []
+  const found: [Text, ReturnType<typeof find>][] = []
   while (walker.nextNode()) {
     const text = walker.currentNode as Text
-    const labels = labelsIn(text.data, parts)
-    if (labels.length && !text.parentElement?.closest('code, pre, a, button')) found.push([text, labels])
+    if (!text.data.includes('@') || text.parentElement?.closest('code, pre, a, button')) continue
+    const labels = find(text.data)
+    if (labels.length) found.push([text, labels])
   }
   for (const [text, labels] of found)
-    for (const { from, to, passage } of labels.toReversed()) {
+    for (const { from, to, label } of labels.toReversed()) {
       text.splitText(to)
-      text.splitText(from).replaceWith(partButton(passage))
+      text.splitText(from).replaceWith(label())
     }
+}
+
+/** Makes labels of what an answer calls the parts of its chat. */
+export function labelParts(content: Node, parts: Passage[]) {
+  labelText(content, (text) =>
+    labelsIn(text, parts).map(({ from, to, passage }) => ({ from, to, label: () => partButton(passage) })),
+  )
 }
 
 /**

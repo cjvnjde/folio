@@ -46,6 +46,14 @@ If you want a certain server, type `@` and choose it:
 
 > @Tracker what is still open?
 
+The assistant names a server in its answers in the same way.
+
+**To use a server every time** without saying so, name it in a [project note](projects.md), or in the property [`instructions`](projects.md#instructions-for-one-note) of a single note. Type `@` there too, and choose it:
+
+> Take the definition of each new word from @Words.
+
+The assistant opens the server when a message needs it.
+
 The line above the answer, such as **Worked for 12 s**, opens a list of what the assistant did. It shows which tools ran and what was sent.
 
 **Pictures and sounds** from a server can go into your notes, such as the drawing and the pronunciation of a word from a dictionary:

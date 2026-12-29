@@ -1,5 +1,6 @@
-import { useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Passage, Source } from '../api'
+import { mentions, type ContextFiles } from './context'
 import { DrawnAnswer } from './drawAnswer'
 import { connectFiles } from './messageMarkdown'
 import { useSourceCard } from './SourceCard'
@@ -12,6 +13,17 @@ export interface Setting {
   options: AssistantProps
   /** What the messages so far point at. An answer can name it. */
   parts?: Passage[]
+  /** The files and MCP servers that it can name. */
+  named?: ContextFiles
+}
+
+/** What a text names, to tell whether it still names the same after a change of the files. */
+function namesOf(text: string, named: ContextFiles) {
+  const { ranges, servers } = mentions(text, named, true)
+  return [
+    ...ranges.map(({ entry }) => `${entry.id} ${entry.path}`),
+    ...servers.map(({ server }) => server.name),
+  ].join('\n')
 }
 
 /** Markdown of the assistant, with all that a note can show. While it is `growing`, more comes. */
@@ -22,6 +34,7 @@ export function Answer({
   doc,
   options,
   parts = [],
+  named,
 }: Setting & { text: string; sources?: Source[]; growing?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const drawn = useRef<DrawnAnswer>(null)
@@ -32,6 +45,8 @@ export function Answer({
   const tag = useEffectEvent((name: string) => options.onTag(name))
   const fail = useEffectEvent((message: string) => options.onError(message))
   const known = useEffectEvent(() => parts)
+  const index = useEffectEvent(() => named)
+  const names = useMemo(() => named && namesOf(text, named), [text, named])
   useLayoutEffect(() => {
     const answer = (drawn.current = DrawnAnswer.in(ref.current!))
     return () => (growing ? answer.leave() : answer.stop())
@@ -48,13 +63,15 @@ export function Answer({
         onTag: (name) => tag(name),
         onError: (message) => fail(message),
         parts: () => known(),
+        named: () => index(),
       }),
     [growing, doc, dark, entries, read, assetURL],
   )
-  // Only new text may change what is there, or its embedded pages would start again.
-  useLayoutEffect(() => drawn.current!.show(text, growing), [text, growing])
-  useLayoutEffect(() => connectFiles(ref.current!, doc.path, entries), [text, doc.path, entries])
-  useLayoutEffect(() => connectSources(ref.current!, sources), [text, sources])
+  // Only another text or other names in it may change what is there, so that text in it stays
+  // selected while files change.
+  useLayoutEffect(() => drawn.current!.show(text, growing), [text, growing, names])
+  useLayoutEffect(() => connectFiles(ref.current!, doc.path, entries), [text, names, doc.path, entries])
+  useLayoutEffect(() => connectSources(ref.current!, sources), [text, names, sources])
   const { card, events } = useSourceCard(ref, sources)
   return (
     <>

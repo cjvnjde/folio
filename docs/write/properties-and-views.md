@@ -33,6 +33,8 @@ instructions: |
 ---
 ```
 
+Type `@` in it to name an [MCP server](../ai/mcp-servers.md) that the assistant should use for this note.
+
 A [template](templates.md) can have it as well. Then each note made from it starts with these instructions.
 
 ## Views

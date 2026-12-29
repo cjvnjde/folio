@@ -1,6 +1,7 @@
 import { parser } from '@lezer/markdown'
 import { canvasPath, htmlPath, largestPdf, pdfPath, tablePath, textPath } from '../vault/fileTypes'
 import { iconFolder } from '../vault/paths'
+import { namesIn } from '../markdown/mentions'
 import type { Entry, ServerInfo } from '../api'
 import { codeAt } from './codeAt'
 import type { PromptDraft } from './drafts'
@@ -49,55 +50,22 @@ export function attachments(ranges: { entry: Entry }[]) {
   return { entries: [...unique.values()], autoIds, linkIds }
 }
 
-// What can be before the "@" of a name: a space, a dash, or a quote or bracket of any language.
-const opening = String.raw`(?:^|[\s"'–—\p{Ps}\p{Pi}\p{Pf}])`
-const unfinished = new RegExp(`${opening}@([^\\n@]*)$`, 'u')
-
-/** What is written after an "@" at the end of a text, which can become a name. */
-export const startedName = (text: string) => (text.includes('@') ? unfinished.exec(text)?.[1] : undefined)
-
-export function mentions(text: string, { files, servers: named, longest }: ContextFiles) {
+/** The files and servers that a text names. In Markdown, one in an example of code is none. */
+export function mentions(text: string, { files, servers: named, longest }: ContextFiles, plain = false) {
   const ranges: { from: number; to: number; entry: Entry }[] = []
   const servers: { from: number; to: number; server: ServerInfo }[] = []
-  const ids = new Set<string>()
-  // Examples in Markdown code are not requests to share matching vault files.
-  const tree = longest && text.includes('@') ? parser.parse(text) : null
-  // Match the longest complete vault path, not just the first word or extension.
-  const start = new RegExp(`${opening}(?:[*~]+|<u>)?@`, 'gu')
-  while (start.exec(text)) {
-    const from = start.lastIndex - 1
-    if (tree && codeAt(tree, from + 1)) continue
+  const tree = !plain && longest && text.includes('@') ? parser.parse(text) : null
+  const found = namesIn<Entry | ServerInfo>(
+    text,
+    longest,
+    (name) => files.get(name) ?? named.get(name.toLowerCase()),
     // A file named "quote" must never be attached by the label of a part.
-    if (startsLabel(text.slice(from))) continue
-    const limit = Math.min(text.length, from + 1 + longest)
-    let match: Entry | undefined
-    let server: ServerInfo | undefined
-    for (let end = from + 2; end <= limit; end++) {
-      const next = text[end]
-      if (
-        next &&
-        !/[\s,;:!?"'*~–—…、。，；：！？\p{Pe}\p{Pi}\p{Pf}]/u.test(next) &&
-        !(next === '.' && !/\w/.test(text[end + 1] ?? '')) &&
-        !text.startsWith('</u>', end)
-      )
-        continue
-      const name = text.slice(from + 1, end)
-      match = files.get(name) ?? match
-      server = named.get(name.toLowerCase()) ?? server
-      if (next === '\n') break
-    }
-    if (match) {
-      const to = from + 1 + match.path.length
-      ranges.push({ from, to, entry: match })
-      ids.add(match.id)
-      start.lastIndex = to
-    } else if (server) {
-      const to = from + 1 + server.name.length
-      servers.push({ from, to, server })
-      start.lastIndex = to
-    }
-  }
-  return { ranges, ids, servers }
+    (at) => (!!tree && !!codeAt(tree, at + 1)) || startsLabel(text.slice(at)),
+  )
+  for (const { from, to, named } of found)
+    if ('path' in named) ranges.push({ from, to, entry: named })
+    else servers.push({ from, to, server: named })
+  return { ranges, ids: new Set(ranges.map(({ entry }) => entry.id)), servers }
 }
 
 /** What goes along with a message for the files and servers that it names. */

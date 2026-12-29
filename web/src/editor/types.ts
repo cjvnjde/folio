@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react'
-import type { BlockLayout, Document, Entry, NewPicture } from '../api'
+import type { BlockLayout, Document, Entry, NewPicture, ServerInfo } from '../api'
 import type { Vault } from '../sync/types'
 import type { Patch, Quoted, SourceRange } from '../markdown/passages'
 import type { SpellChecker } from '../spelling/spellChecker'
@@ -153,6 +153,8 @@ export interface EditorProps {
   // Store one file beside the note's other attachments.
   onUpload: (file: File) => Promise<Entry>
   imageModel?: string
+  /** The MCP servers that a note can name for the assistant. See marks/serverNames.ts. */
+  servers?: ServerInfo[]
   /** Suggests how the text goes on between two pieces of it. Missing while the owner has that off. */
   nextWords?: (before: string, after: string, signal: AbortSignal) => Promise<string>
   // Recordings and their words. A note that is only shown has none.

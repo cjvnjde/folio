@@ -52,6 +52,7 @@ import { selectionReport } from './selection/selectionReport'
 import { slashCommands, type TemplateCommands } from './insert/slash'
 import { sourcePreview } from './preview/sourcePreview'
 import { cellMarkers, highlightCells } from './tables/tableSelection'
+import { serverLabels, serverSuggestions } from './marks/serverNames'
 import { tagSuggestions } from './marks/tagInput'
 import { passageHighlights, threads, updateThreads, widgetThreads } from './marks/threads'
 import type { BlockKind, EditorProps } from './types'
@@ -163,7 +164,9 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     liveData,
     preview(props, cached?.viewport),
     sourcePreview(props),
+    serverLabels(props),
     wikiPicker(props, [
+      serverSuggestions(props),
       tagSuggestions(props),
       slashCommands(insert, (action) => action !== 'generate' || !!props().imageModel, templates),
     ]),

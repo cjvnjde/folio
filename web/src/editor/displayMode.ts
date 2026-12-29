@@ -45,6 +45,7 @@ export function displayChanges(view: EditorView, before: EditorProps, now: Edito
     now.revealMarkup !== before.revealMarkup ||
     now.dark !== before.dark ||
     now.entries !== before.entries ||
+    now.servers !== before.servers ||
     now.doc.path !== before.doc.path
   )
     effects.push(redraw.of(null))

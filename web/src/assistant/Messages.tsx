@@ -7,7 +7,7 @@ import { TaskCards } from '../tasks/TaskCards'
 import { relative } from '../vault/paths'
 import { Answer, type Setting } from './Answer'
 import { Attached } from './Attached'
-import { contextFiles, type ContextFiles } from './context'
+import { contextFiles } from './context'
 import { Cost } from './Cost'
 import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
@@ -22,15 +22,26 @@ import { Answered, Question } from './Question'
 import { doing, openPlan, waits, withoutPlan } from './steps'
 import { hasThumbnail } from './Thumbnail'
 
+/** The files and MCP servers that these texts can name, if there is a name in one of them. */
+function useNamed(texts: (string | undefined)[], { doc, options }: Setting) {
+  const { entries } = options.vault
+  const { servers } = options.session.ai
+  const naming = texts.some((text) => text?.includes('@'))
+  return useMemo(
+    () => (naming ? contextFiles(entries, doc.id, servers) : undefined),
+    [naming, entries, doc.id, servers],
+  )
+}
+
 /** What the owner sent. */
 function Sent({
   text,
   passages,
   doc,
   options: { vault },
-  index,
-}: Setting & { text: string; passages?: Passage[]; index?: ContextFiles }) {
-  const linked = useMemo(() => linkMentions(text, passages, index), [text, passages, index])
+  named,
+}: Setting & { text: string; passages?: Passage[] }) {
+  const linked = useMemo(() => linkMentions(text, passages, named), [text, passages, named])
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const content = renderQuestion(linked, {
@@ -89,11 +100,9 @@ export function Messages({
   // Without a mouse, a tap on a message brings its icons.
   const [tapped, tap] = useState<string>()
   const { entries } = options.vault
-  const { servers } = options.session.ai
-  const naming = items.some(({ author, text }) => author === 'user' && text.includes('@'))
-  const index = useMemo(
-    () => (naming ? contextFiles(entries, doc.id, servers) : undefined),
-    [naming, entries, doc.id, servers],
+  const named = useNamed(
+    items.flatMap(({ text, summary }) => [text, summary]),
+    { doc, options },
   )
   // A newer summary also stands for the ones before it.
   const compacted = items.findLast((message) => message.summary)
@@ -136,7 +145,7 @@ export function Messages({
             )}
             <Answered activity={activity} />
             <Answer
-              {...{ text, doc, options }}
+              {...{ text, doc, options, named }}
               sources={message.sources}
               parts={pointed.slice(0, at).flat()}
             />
@@ -163,7 +172,7 @@ export function Messages({
           </div>
         ) : (
           <div className="ai-message ai-user" data-tapped={active} onClick={() => tap(id)}>
-            <Sent {...{ text, passages, doc, options, index }} />
+            <Sent {...{ text, passages, doc, options, named }} />
             {tools}
           </div>
         )}
@@ -172,7 +181,7 @@ export function Messages({
             <summary>
               Chat compacted <ChevronRight size={13} />
             </summary>
-            <Answer {...{ text: summary, doc, options }} />
+            <Answer {...{ text: summary, doc, options, named }} />
           </details>
         )}
       </Fragment>
@@ -195,6 +204,7 @@ export function Activity({
   answered?: () => void
 }) {
   const { question, stream, activity } = pending
+  const named = useNamed([stream], setting)
   const now = doing(pending)
   // The answer has the same ID, so an open list stays open.
   const answer = answerId(pending)
@@ -234,7 +244,7 @@ export function Activity({
       ) : (
         stream && (
           <div className="ai-stream ai-message">
-            <Answer growing text={stream} {...setting} />
+            <Answer growing text={stream} {...setting} named={named} />
           </div>
         )
       )}

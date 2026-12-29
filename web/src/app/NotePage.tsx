@@ -123,6 +123,7 @@ export function NotePage({
       onPaint={(...picture) => paint({ vault, editor }, ...picture)}
       voice={voice}
       imageModel={prefs.ai.enabled ? ai.imageModel : undefined}
+      servers={prefs.ai.enabled && ai.configured ? ai.servers : undefined}
       nextWords={
         prefs.ai.enabled && ai.configured && ai.wordsModel
           ? nextWordsFor(ai.wordsModel, () => title.current?.value ?? '')

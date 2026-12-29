@@ -171,8 +171,8 @@ button[aria-pressed='true'] {
   color: var(--accent);
   background: var(--tint);
 }
-/* A tag in a note, and the one a search is about. */
-.folio-tag {
+/* A tag in a note, and the one a search is about. An MCP server that a note names. */
+:is(.folio-tag, .folio-server) {
   padding: 0.05em 0.36em 0.1em;
   border-radius: var(--corner-s);
   background: var(--tint);
@@ -1698,6 +1698,10 @@ input[role='switch']:checked::before {
   ) {
     font-size: 16px !important;
   }
+  /* The labels in it are over the text of its field. */
+  .property-marked {
+    font-size: 16px;
+  }
 }
 @container page (max-width: 550px) {
   .topbar {
@@ -2075,6 +2079,42 @@ input[role='switch']:checked::before {
 .folio-properties dd[data-part='value'] {
   white-space: pre-wrap;
 }
+/* The MCP servers that a text names have labels in the same place as the field. While it is being
+   written they are behind it, so that the caret shows. */
+.property-marked {
+  display: grid;
+  min-width: 0;
+  border-radius: var(--corner-m);
+}
+.property-marked:not(:focus-within) > div {
+  z-index: 1;
+  pointer-events: none;
+}
+.property-marked:focus-within {
+  background: var(--bg);
+}
+.property-marked > * {
+  grid-area: 1 / 1;
+}
+.folio-properties .property-row .property-marked > textarea {
+  background: transparent;
+}
+.property-marked > div {
+  min-width: 0;
+  max-height: calc(12lh + 10px);
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  color: transparent;
+}
+.property-marked mark {
+  border-radius: var(--corner-s);
+  background: var(--tint);
+  box-shadow: 0 0 0 2px var(--tint);
+  color: var(--accent);
+}
 /* A date keeps the height and the quiet look of the other values. */
 .folio-properties input[type='date'] {
   height: calc(1lh + 10px);
@@ -2120,7 +2160,7 @@ input[role='switch']:checked::before {
   .property-row {
     grid-template-columns: minmax(0, 1fr) 114px 30px;
   }
-  .property-row [data-part='value'] {
+  .property-row > :is([data-part='value'], .property-marked) {
     grid-row: 2;
     grid-column: 1 / 3;
   }

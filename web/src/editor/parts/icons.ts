@@ -47,6 +47,7 @@ import { __iconData as microphone } from 'lucide-react/icons/mic'
 import { __iconData as paperclip } from 'lucide-react/icons/paperclip'
 import { __iconData as draw } from 'lucide-react/icons/pen-line'
 import { __iconData as play } from 'lucide-react/icons/play'
+import { __iconData as plug } from 'lucide-react/icons/plug'
 import { __iconData as plus } from 'lucide-react/icons/plus'
 import { __iconData as quote } from 'lucide-react/icons/quote'
 import { __iconData as radical } from 'lucide-react/icons/radical'
@@ -131,6 +132,7 @@ export const icons = {
   open,
   paperclip,
   play,
+  plug,
   plus,
   quote,
   radical,

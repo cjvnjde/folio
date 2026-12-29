@@ -3,7 +3,8 @@ import { parser } from '@lezer/markdown'
 import type { Entry } from '../api'
 import { validate } from './changes'
 import { codeAt } from './codeAt'
-import { attachments, contextFiles, mentions, startedName } from './context'
+import { startedName } from '../markdown/mentions'
+import { attachments, contextFiles, mentions } from './context'
 import { partMentions } from './parts'
 
 function file(path: string, kind: Entry['kind'] = 'asset'): Entry {

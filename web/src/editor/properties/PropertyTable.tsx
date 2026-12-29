@@ -24,8 +24,11 @@ import { Select } from '../../ui/Select'
 import { SuggestField } from '../../ui/SuggestField'
 import { dateLabel } from '../../vault/dates'
 import { buffer, exact, Snapshots } from '../text/buffer'
+import { workspace } from '../text/presentation'
+import { instructions, namesAtEnd } from '../marks/serverNames'
 import { useOtherProperties, withValue } from './otherProperties'
 import { blankRow, fits, mergeRows, rowsFor } from './propertyRows'
+import { ServerMarks } from './ServerMarks'
 import { errorMessage } from '../../lib/errors'
 import { useAppState } from '../../sync/useAppState'
 import { onLeave } from '../parts/leaving'
@@ -148,6 +151,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
   const { open, toggle } = useOpen(draft)
   const [error, setError] = useState('')
   const others = useOtherProperties(view)
+  const servers = view.state.facet(workspace)?.props().servers
   const box = useRef<HTMLDivElement>(null)
   if (header !== shown) {
     setShown(header)
@@ -204,6 +208,38 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
       if (target.dataset.part === 'name') focus(Number(target.dataset.row), 'value')
       else commit()
     }
+  }
+  const named = ({ name }: Field, text: string) =>
+    name.trim() === instructions ? namesAtEnd(text, servers) : undefined
+  function valueField(row: Field, i: number) {
+    const field = (
+      <SuggestField
+        key={row.type}
+        type={row.type === 'List' ? 'text' : undefined}
+        wraps={row.type === 'Text'}
+        aria-label="Property value"
+        placeholder={row.type === 'List' ? 'One, two' : 'Empty'}
+        data-row={i}
+        data-part="value"
+        eager
+        best={!!named(row, row.value)?.names.length}
+        value={row.value}
+        onChange={(value) => change(i, { value })}
+        find={(typed) => named(row, typed)?.names ?? others.values(row, typed)}
+        onChoose={(value, typed) => {
+          const text = named(row, typed)?.withName(value)
+          // The text goes on after a name, so it is saved later.
+          if (text !== undefined) change(i, { value: text })
+          else change(i, { value: withValue(row, value, typed) }, !!row.name.trim())
+        }}
+      />
+    )
+    if (row.name.trim() !== instructions || row.type !== 'Text') return field
+    return (
+      <ServerMarks text={row.value} servers={servers}>
+        {field}
+      </ServerMarks>
+    )
   }
   const names = stored.map((field) => field.name)
   return (
@@ -265,22 +301,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
                   onChange={(e) => change(i, { value: e.target.value })}
                 />
               ) : (
-                <SuggestField
-                  key={row.type}
-                  type={row.type === 'List' ? 'text' : undefined}
-                  wraps={row.type === 'Text'}
-                  aria-label="Property value"
-                  placeholder={row.type === 'List' ? 'One, two' : 'Empty'}
-                  data-row={i}
-                  data-part="value"
-                  eager
-                  value={row.value}
-                  onChange={(value) => change(i, { value })}
-                  find={(typed) => others.values(row, typed)}
-                  onChoose={(value, typed) =>
-                    change(i, { value: withValue(row, value, typed) }, !!row.name.trim())
-                  }
-                />
+                valueField(row, i)
               )}
               <button
                 type="button"

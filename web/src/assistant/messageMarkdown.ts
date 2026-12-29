@@ -4,12 +4,14 @@ import type { Entry, Passage } from '../api'
 import { highlight } from '../markdown/noteSyntax'
 import { findPage } from '../vault/address'
 import { resolve } from '../vault/links'
+import { basename } from '../vault/paths'
 import { attachments, mentions, type ContextFiles } from './context'
 import { partKey } from '../markdown/passages'
-import { partButton, partMentions, partName } from './parts'
+import { labelText, partButton, partMentions, partName } from './parts'
 
 // How the Markdown that the owner sent becomes elements. All of it goes through
-// sanitize(). Only what is added after it can be active. See drawAnswer.ts for answers.
+// sanitize(). Only what is added after it can be active. See drawAnswer.ts for answers,
+// which have the same labels for files and servers.
 
 const prose =
   'p strong em del mark h1 h2 h3 h4 h5 h6 pre code ul ol li blockquote br hr table thead tbody tr th td'.split(
@@ -50,9 +52,49 @@ export function connectFiles(answer: HTMLElement, path: string, entries: Entry[]
     } else {
       entry = findPage(link.pathname.split('/')[2], entries)
     }
-    if (entry?.kind === 'note' && !entry.deleted) link.dataset.preview = entry.path
+    const shown = entry?.kind === 'note' || link.classList.contains('ai-mention')
+    if (entry && shown && !entry.deleted) link.dataset.preview = entry.path
     else delete link.dataset.preview
   }
+}
+
+/** The label of a file, for a link to it. */
+function markFile(link: HTMLAnchorElement, { path }: Entry) {
+  link.className = 'ai-mention'
+  link.dataset.preview = path
+  link.setAttribute('aria-label', path)
+}
+
+/** The label of an MCP server. */
+function serverLabel(text: string) {
+  const label = document.createElement('span')
+  label.className = 'ai-server'
+  label.textContent = text
+  return label
+}
+
+/** Makes labels of the files and servers that an answer names, as in what the owner sent. */
+export function labelNames(content: Node, named: ContextFiles) {
+  labelText(content, (text) => {
+    const { ranges, servers } = mentions(text, named, true)
+    const files = ranges.map(({ from, to, entry }) => ({
+      from,
+      to,
+      label() {
+        const link = document.createElement('a')
+        link.href = pageAddress(entry)
+        link.textContent = '@' + basename(entry.path)
+        markFile(link, entry)
+        return link
+      },
+    }))
+    const others = servers.map(({ from, to }) => ({
+      from,
+      to,
+      label: () => serverLabel(text.slice(from, to)),
+    }))
+    return [...files, ...others].sort((a, b) => a.from - b.from)
+  })
 }
 
 // Prompt Markdown never uses the answer renderer: neither HTML examples nor
@@ -116,20 +158,13 @@ export function renderQuestion(
       continue
     }
     if (href.startsWith(serverLink('')) && link.textContent === '@' + href.slice(serverLink('').length)) {
-      const server = document.createElement('span')
-      server.className = 'ai-server'
-      server.textContent = link.textContent
-      link.replaceWith(server)
+      link.replaceWith(serverLabel(link.textContent))
       continue
     }
     const file = files.find(
       (f) => href === pageAddress(f) && link.textContent === '@' + f.path.split('/').at(-1),
     )
-    if (file) {
-      link.className = 'ai-mention'
-      link.dataset.preview = file.path
-      link.setAttribute('aria-label', file.path)
-    }
+    if (file) markFile(link, file)
     if (!/^(https?:\/\/|mailto:|\/n\/)/i.test(href)) {
       const [entry] = resolve(href, false, path, entries)
       if (entry) link.href = fileAddress(entry, href)

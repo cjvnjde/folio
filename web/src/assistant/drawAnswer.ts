@@ -7,7 +7,9 @@ import { blockClasses, drawBlock } from '../editor/render/renderPart'
 import { readBlock } from '../editor/render/source'
 import { OtherNotes } from '../editor/views/views'
 import { answerHTML, making } from './answerMarkdown'
+import type { ContextFiles } from './context'
 import { growTo } from './growTo'
+import { labelNames } from './messageMarkdown'
 import { labelParts } from './parts'
 import { labelSource } from './sources'
 import '../editor/render/render.css'
@@ -17,6 +19,8 @@ export type Around = Context['props'] & {
   onError: (message: string) => void
   /** What the messages of the chat so far point at. */
   parts?: () => Passage[]
+  /** The files and MCP servers that it can name. */
+  named?: () => ContextFiles | undefined
 }
 
 /** Something in the text that is drawn on its own, such as a formula or a chart. */
@@ -241,6 +245,8 @@ export class DrawnAnswer {
 
   private finish(content: HTMLElement) {
     labelParts(content, this.around.parts?.() ?? [])
+    const named = this.around.named?.()
+    if (named) labelNames(content, named)
     for (const tag of content.querySelectorAll<HTMLElement>('button.folio-tag'))
       this.keep(tag, `tag ${tag.textContent}`)
     for (const link of content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
