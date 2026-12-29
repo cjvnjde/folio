@@ -43,23 +43,30 @@ export function cellPoint(node: Node, offset: number): CellPoint | undefined {
   }
 }
 
+// The editors of open cells, by the element that has the focus.
+export const cellFields = new WeakMap<Element, EditorView>()
+
 // Moving to a cell selects its text for typing over. That is not a passage the
 // user picked, so it opens no toolbar.
 export const preselected = new WeakSet<Element>()
 
 function selectedText(table: HTMLTableElement): [CellPoint, CellPoint] | undefined {
   const field = document.activeElement
-  if (field instanceof HTMLTextAreaElement && table.contains(field)) {
-    const point = cellPoint(field, 0)
-    if (!point || field.selectionStart === field.selectionEnd || preselected.has(field)) return
-    const text = field.value.trim()
+  const open = field && table.contains(field) && field.closest('.fr-cell-editor')
+  if (open) {
+    const state = cellFields.get(field)?.state
+    const point = cellPoint(open, 0)
+    // An open equation has a field of its own.
+    if (!state || !point || state.selection.main.empty || preselected.has(field)) return
+    const value = state.doc.toString()
+    const text = value.trim()
     const at = (pos: number) => ({
       ...point,
       text,
       editing: true,
-      offset: Math.max(0, pos - field.value.length + field.value.trimStart().length),
+      offset: Math.max(0, pos - value.length + value.trimStart().length),
     })
-    return [at(field.selectionStart), at(field.selectionEnd)]
+    return [at(state.selection.main.from), at(state.selection.main.to)]
   }
   const selection = window.getSelection()
   if (!selection?.rangeCount || selection.isCollapsed) return
@@ -202,12 +209,10 @@ export function selectedCells(view: EditorView) {
     range: passage(view.state, anchor, head),
     single,
     bounds() {
-      const rects =
-        field instanceof HTMLTextAreaElement
-          ? field.getClientRects()
-          : window.getSelection()?.getRangeAt(0).getClientRects()
+      const selection = window.getSelection()
+      const rects = selection?.rangeCount ? selection.getRangeAt(0).getClientRects() : []
       const viewport = view.scrollDOM.getBoundingClientRect()
-      const rect = Array.from(rects ?? []).find(
+      const rect = Array.from(rects).find(
         (r) => r.width && r.bottom > viewport.top && r.top < viewport.bottom,
       )
       return rect ? Object.assign(rect, { table: single ? 'cell' : 'cells' }) : null
@@ -285,7 +290,7 @@ export function tableSelection(
         target.closest('button,a,summary,audio,video,.fr-embed,.fr-column-resize')
       )
         return
-      const input = target.closest('textarea')
+      const input = target.closest('.fr-cell-editor')
       const gesture = new AbortController()
       const until = AbortSignal.any([signal, gesture.signal])
       const stop = () => gesture.abort()
@@ -328,7 +333,7 @@ export function tableSelection(
     { signal },
   )
 
-  // CodeMirror draws its own selection even while a native input has focus.
+  // CodeMirror draws its own selection even while the field of a cell has focus.
   // Collapse it before a table gesture, without revealing the Markdown.
   function clearPageSelection() {
     const selection = view.state.selection
@@ -340,7 +345,7 @@ export function tableSelection(
     'mousedown',
     (event) => {
       if (view.hasFocus) view.contentDOM.blur()
-      if (event.button === 0 && !(event.target instanceof HTMLTextAreaElement))
+      if (event.button === 0 && !(event.target as Element).closest('.fr-cell-editor'))
         window.getSelection()?.removeAllRanges()
       clearPageSelection()
     },

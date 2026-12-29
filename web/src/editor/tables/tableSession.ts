@@ -3,6 +3,7 @@ import type { ChangeSet, EditorState, Text } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { patience } from '../render/compile'
 import { onLeave } from '../parts/leaving'
+import type { Point } from '../equations/equationWidget'
 import { Places } from '../text/places'
 import { treeTo } from '../text/syntax'
 import {
@@ -28,6 +29,8 @@ export interface Target {
   // Selects from the caret to here.
   end?: number
   selectText?: boolean
+  // The equation of the cell that was clicked, to open it.
+  equation?: { index: number; point: Point }
   reveal?: boolean
 }
 export interface Session {
@@ -44,10 +47,10 @@ export function keepInside(target: Target, { rows, rules }: TableModel) {
   target.row = Math.min(target.row, rows.length - 1)
   target.col = Math.min(target.col, rules.length - 1)
 }
-/** Takes over what was typed in the input of a cell. */
-export function typeInto(target: Target, { value, selectionStart }: HTMLTextAreaElement) {
-  target.edit = value
-  target.caret = selectionStart
+/** Takes over what was typed in the field of a cell. */
+export function typeInto(target: Target, text: string, caret: number) {
+  target.edit = text
+  target.caret = caret
   target.end = undefined
   target.selectText = false
 }
@@ -102,7 +105,7 @@ export class TableSessions {
     onLeave(this.save, this.events.signal)
   }
 
-  /** The grid shows an input for a cell, and keeps `target` up to date with it. */
+  /** The grid shows a field for a cell, and keeps `target` up to date with it. */
   open(session: Session, target: Target, table: number) {
     const { row, col } = target
     const cells = parseTable(session.source)!.rows[row]
@@ -120,7 +123,7 @@ export class TableSessions {
   close() {
     this.cell = undefined
   }
-  /** The input went away together with its widget. */
+  /** The field went away together with its widget. */
   abandon(cell: OpenCell) {
     // The editor can be in the middle of an update.
     queueMicrotask(() => {
@@ -145,7 +148,7 @@ export class TableSessions {
     input.setAttribute('aria-label', cellLabel(target))
     // The first key replaces a text that is selected.
     if (target.edit && !target.selectText) input.value = target.edit
-    input.oninput = () => typeInto(target, input)
+    input.oninput = () => typeInto(target, input.value, input.selectionStart)
     input.onkeydown = (event) => {
       if (event.key === 'Tab' || event.key === 'Enter') event.preventDefault()
     }

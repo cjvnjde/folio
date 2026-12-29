@@ -2,7 +2,7 @@ import type { EditorState, Line, TransactionSpec } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
 import { enclosing, isOwnBlock, isRaw } from '../../markdown/nodes'
 import { roomFor } from '../text/newBlock'
-import { formatting, inMessage } from '../text/presentation'
+import { formatting, inCell, inMessage } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 
 // Which typed symbols are finished, and what they become: a pair with its last mark, such as
@@ -155,7 +155,11 @@ function convertPair(state: EditorState, tree: Tree, line: Line, slashes: Backsl
     const node = enclosing(treeTo(next, to).resolveInner(from, 1), (name) => name === pairs[mark])
     if (node?.from !== from || node.to !== to) continue
     const inFront = words.from === caret && mark !== '$'
-    return { changes, anchor: inFront ? from + length : to, same: mark === '$' && state.facet(inMessage) }
+    return {
+      changes,
+      anchor: inFront ? from + length : to,
+      same: mark === '$' && state.facet(inMessage) && !state.facet(inCell),
+    }
   }
   return null
 }
@@ -184,6 +188,8 @@ const lines: [RegExp, (typed: string) => string][] = [
 const item = /^(?:[-*+]|\d{1,9}[.)])[ \t]+/
 
 function convertLine(state: EditorState, tree: Tree, line: Line, { loose }: Backslashes): Conversion | null {
+  // A cell has no blocks.
+  if (state.facet(inCell)) return null
   const { head } = state.selection.main
   const raw = line.text.slice(0, head - line.from)
   const around = /^(?:[ \t]*>[ \t]?)*[ \t]*/.exec(raw)![0]

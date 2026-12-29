@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EditorView } from '@codemirror/view'
 import { undo } from '@codemirror/commands'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../../api'
@@ -19,8 +20,9 @@ describe('a table that got shorter without being drawn again', () => {
     const note = await openBlock(`before\n\n${source}\n\nafter`)
     const cell = note.block.querySelector('table')!.rows[1].cells[0]
     cell.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    const field = note.block.querySelector('textarea')!
-    field.value = 'x'
+    const field = note.block.querySelector<HTMLElement>('.fr-cell-editor .cm-content')!
+    const editor = EditorView.findFromDOM(field)!
+    editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: 'x' } })
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     expect(note.view.state.doc.toString()).toBe(`before\n\n${shorter}\n\nafter`)
     expect(note.block.isConnected).toBe(true)

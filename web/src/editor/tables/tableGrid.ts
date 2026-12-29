@@ -209,7 +209,7 @@ export class TableGrid {
     else this.current.focus({ preventScroll: true })
   }
   private edit(target: Target) {
-    this.editor = cellEditor(this.current, target, this.value(), (text) => this.previewCell(text))
+    this.editor = cellEditor(this.current, this.view, target, this.value(), (text) => this.previewCell(text))
     this.opened = this.sessions.open(this.session, target, this.start())
   }
   private openMenu(axis: Axis, row: number, col: number) {
@@ -229,7 +229,7 @@ export class TableGrid {
   }
 
   /** Selects something else. `text` goes into the current cell, unless it is null. */
-  private select(next?: Target, text = this.editor?.input.value ?? null) {
+  private select(next?: Target, text = this.editor?.text ?? null) {
     const { model, session } = this
     const { row, col } = position(this.current)
     this.close()
@@ -379,12 +379,17 @@ export class TableGrid {
     on('focusout', () =>
       queueMicrotask(() => {
         if (signal.aborted || !frame.isConnected || this.closeMenu) return
-        if (!table.contains(document.activeElement)) this.select()
+        const { activeElement } = document
+        if (table.contains(activeElement)) return
+        // The menus of an equation are elsewhere on the page.
+        if (this.editor?.inEquation && activeElement?.closest('.folio-edit-tools, .menu')) return
+        this.select()
       }),
     )
     on('keydown', (event) => {
       const { current, editor } = this
-      if (forInputMethod(event) || (event.target !== current && event.target !== editor?.input)) return
+      if (event.defaultPrevented || forInputMethod(event)) return
+      if (event.target !== current && event.target !== editor?.field) return
       if (editor ? this.typingKey(event, editor) : this.cellKey(event)) event.preventDefault()
     })
     on('paste', (event) => {
@@ -416,7 +421,8 @@ export class TableGrid {
   // The cell that a pointer event is for, unless something in it has its own use of the event.
   private cellOf({ target }: Event) {
     if (!(target instanceof Element)) return
-    if (target.closest('button, textarea, a, summary, audio, video, .fr-embed, .fr-column-resize')) return
+    if (target.closest('button, .fr-cell-editor, a, summary, audio, video, .fr-embed, .fr-column-resize'))
+      return
     const cell = target.closest<Cell>('td, th')
     if (cell?.closest('table') === this.table) return cell
   }
@@ -433,8 +439,9 @@ export class TableGrid {
       this.select({ row: Math.min(last, Math.max(0, row)), col: place.col, reveal: true })
     } else {
       const command = historyCommand(event)
-      // With nothing typed in the cell, undo goes on with the note.
-      if (command && !editor.changed) {
+      if (command) {
+        // With nothing to undo in the cell, it goes on with the note.
+        if (editor.run(command) || editor.changed) return true
         this.select(place, null)
         this.travel(command)
       } else {
@@ -481,7 +488,7 @@ export class TableGrid {
     const next = { row: Math.floor(index / count), col: index % count }
     const adds = next.row >= model.rows.length
     if (adds) {
-      if (editor && setCell(model.rows[row], col, editor.input.value))
+      if (editor && setCell(model.rows[row], col, editor.text))
         source = applied(source, cellChange(source, row, col, model.rows[row]))
       source = changeSource(source, 'row', row, 'after')
       changeTable(model, 'row', row, 'after')

@@ -28,7 +28,7 @@ In Live Preview, [Markdown](#markdown-that-folio-knows) becomes formatting as so
 
 Switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd> to write the Markdown of the file itself. Nothing changes there while you type. `/` is an ordinary character there. Use the two buttons at the top instead: one has headings and lists, the plus has the other blocks.
 
-To see the Markdown around the caret in Live Preview, turn on **Settings → Editor → Reveal Markdown on focus**.
+To see the Markdown around the caret in Live Preview, turn on **Settings → Editor → Reveal Markdown on focus**. It also counts for the cells of a table.
 
 ## Lists and tasks
 

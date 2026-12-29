@@ -50,7 +50,7 @@ function selectable(target: EventTarget | null) {
 // What is typed in a field of its own, such as a cell of a table, is not the text that
 // our menu copies, pastes and selects.
 const isField = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest('textarea, input:not([type=checkbox])')
+  target instanceof Element && !!target.closest('textarea, input:not([type=checkbox]), .fr-cell-editor')
 
 // The first long press also focuses the editor. CodeMirror would then set a
 // selection of its own: the same one again if an earlier redraw asked for it,

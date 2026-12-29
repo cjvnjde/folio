@@ -16,6 +16,7 @@ Type `/table` for a new table. Click a cell and write. Or copy cells from a spre
 
 - **Rows and columns:** open the small menu at the edge of a row or column to add, move or delete it.
 - **Width:** drag the border of a column, or choose **Fit column to contents**. Wide tables use the space beside the text.
+- **Text in a cell:** write and format it [like the rest of the note](formatting.md). A cell holds one paragraph, without headings or lists.
 - **Markdown:** the `</>` button shows the table as it is in the file.
 
 For a table in a CSV file, [show the file in the note](text-files.md#tables).

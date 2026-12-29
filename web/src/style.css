@@ -1791,12 +1791,11 @@ input[role='switch']:checked::before {
     padding-block: 10px;
   }
   /* iPhones zoom in on a field with smaller text, so this wins over the size that a field has of
-     its own. These have larger text, follow the zoom of a diagram or look like the cell they are in. */
+     its own. These have larger text or follow the zoom of a diagram. */
   :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea):not(
     .page-heading input,
     .image-slot textarea,
-    .diagram-text,
-    .fr-cell-editor
+    .diagram-text
   ) {
     font-size: 16px !important;
   }

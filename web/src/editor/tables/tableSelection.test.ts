@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EditorView } from '@codemirror/view'
 import { expect, it, vi } from 'vitest'
 import { openNote } from '../testing/testNote'
 import { selectedCells } from './tableSelection'
@@ -26,6 +27,6 @@ it('puts the caret where a cell with a line break was clicked', async () => {
   const text = cell.childNodes[2]
   document.caretPositionFromPoint = () => ({ offsetNode: text, offset: 9 }) as unknown as CaretPosition
   cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-  const field = cell.querySelector('textarea')!
-  expect(field.value.slice(0, field.selectionStart)).toBe('Fox<br>brown | r')
+  const { state } = EditorView.findFromDOM(cell.querySelector<HTMLElement>('.cm-content')!)!
+  expect(state.sliceDoc(0, state.selection.main.head)).toBe('Fox<br>brown | r')
 })

@@ -10,7 +10,7 @@ import {
 } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
 import { stylePending } from './format'
-import { formatting, inMessage } from '../text/presentation'
+import { formatting, inCell, inMessage } from '../text/presentation'
 import { enclosing, isRaw, linkUrl } from '../../markdown/nodes'
 import { treeAfter, wholeTreeTo } from '../text/syntax'
 import { changeWithGaps, ownMarkup, singleChange, type Edit } from '../text/transactions'
@@ -142,7 +142,7 @@ function marksMade(
   const end = endLine.number < next.lines ? next.line(endLine.number + 1).to : endLine.to
   const after = treeAfter(state, tree, changes, end)
   if (!after) return []
-  const message = state.facet(inMessage)
+  const message = state.facet(inMessage) && !state.facet(inCell)
   // Markup that existed before the edit, in the edited document's positions.
   const back = changes.invertedDesc
   const known = marks(tree, doc, back.mapPos(start, -1), back.mapPos(end, 1), message)

@@ -1,5 +1,5 @@
-import { Facet, StateEffect, type EditorState } from '@codemirror/state'
-import type { DecorationSet } from '@codemirror/view'
+import { Facet, StateEffect, type EditorState, type Extension } from '@codemirror/state'
+import type { DecorationSet, EditorView } from '@codemirror/view'
 import type { Span } from './textChanges'
 import type { EditorProps } from '../types'
 import type { OtherNotes } from '../views/views'
@@ -76,6 +76,21 @@ export const workspace = Facet.define<Workspace, Workspace | null>({
  * its formatting. A picture, a table, an equation and the like stay as their Markdown there.
  */
 export const inMessage = Facet.define<boolean, boolean>({ combine: (values) => !!values[0] })
+/** What the open cell of a table knows of the note around it. */
+export interface CellPage {
+  note: EditorView
+  /** The pictures and other files that the cell showed before it opened, by their Markdown. */
+  drawn: Map<string, Element>
+}
+/**
+ * Set in the open cell of a table. It is written like a message, in one line and without blocks,
+ * but shows everything that the cell shows when it is closed.
+ */
+export const inCell = Facet.define<CellPage, CellPage | null>({
+  combine: (values) => values[0] ?? null,
+})
+/** Draws the text of an open cell, as the preview of its note does. */
+export const cellDrawing = Facet.define<(page: CellPage) => Extension>()
 /**
  * Whether the note shows its Markdown, all of it or around the caret, so that edits go where
  * they are made. `formatting` also has nothing while an input method composes a word.

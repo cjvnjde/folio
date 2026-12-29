@@ -44,3 +44,5 @@ const rules = (message: boolean): Extension => [
 ]
 export const editingRules = rules(false)
 export const messageRules = rules(true)
+/** For a cell of a table, which has no blocks but can have equations. */
+export const cellRules: Extension = [literalTyping, formatKeys, equations, typesEarly]

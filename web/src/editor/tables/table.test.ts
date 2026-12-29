@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { redo, undo } from '@codemirror/commands'
+import { EditorView } from '@codemirror/view'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { commitLayout, sizesFor } from '../render/layout'
 import { redraw } from '../text/reveal'
@@ -20,10 +21,21 @@ function press(target: Element, key: string, init: KeyboardEventInit = {}) {
 }
 const click = (target: Element) =>
   target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-const field = () => document.querySelector<HTMLTextAreaElement>('.fr-cell-editor')
+// What has the focus while a cell is written, and its editor.
+const field = () => document.querySelector<HTMLElement>('.fr-cell-editor .cm-content')
+const editor = () => EditorView.findFromDOM(field()!)!
+const value = () => field() && editor().state.doc.toString()
+const caret = () => editor().state.selection.main.head
 function type(text: string) {
-  field()!.value = text
-  field()!.dispatchEvent(new Event('input', { bubbles: true }))
+  editor().dispatch({
+    changes: { from: 0, to: editor().state.doc.length, insert: text },
+    selection: { anchor: text.length },
+  })
+}
+/** Types these keys one by one, as somebody does. */
+function write(keys: string) {
+  for (const key of keys)
+    editor().dispatch({ ...editor().state.replaceSelection(key), userEvent: 'input.type' })
 }
 
 const standIn = () => document.querySelector<HTMLTextAreaElement>('.fr-cell-stand-in')
@@ -56,8 +68,8 @@ describe('text typed before the table is drawn again', () => {
     keys('Mi')
     await settled()
     expect(standIn()).toBeNull()
-    expect(field()?.value).toBe('Mi')
-    expect(field()?.selectionStart).toBe(2)
+    expect(value()).toBe('Mi')
+    expect(caret()).toBe(2)
     press(field()!, 'Enter')
     expect(text()).toBe(plain.replace('| b | 2 |', '| b | 2 |\n| Mi |  |'))
   })
@@ -69,7 +81,7 @@ describe('text typed before the table is drawn again', () => {
     press(field()!, 'Enter')
     keys('x')
     await settled()
-    expect(field()?.value).toBe('x')
+    expect(value()).toBe('x')
     press(field()!, 'Enter')
     expect(text()).toBe(plain.replace('| a |', '| **bold** |').replace('| b |', '| x |'))
   })
@@ -179,14 +191,13 @@ describe('text typed in a cell', () => {
     const { sync, table, text } = await openTable(plain)
     click(table().rows[1].cells[0])
     type('typed')
-    field()!.setSelectionRange(2, 2)
-    field()!.dispatchEvent(new Event('input', { bubbles: true }))
+    editor().dispatch({ selection: { anchor: 2 } })
     sync(plain.replace(before, after))
     await settled()
     expect(text()).toBe(plain.replace(before, after).replace('| a |', '| typed |'))
     // Typing goes on in the same cell.
-    expect(field()?.value).toBe('typed')
-    expect(field()?.selectionStart).toBe(2)
+    expect(value()).toBe('typed')
+    expect(caret()).toBe(2)
     expect(field()?.closest('td')?.nextElementSibling?.textContent).toBe('1')
   })
 
@@ -204,7 +215,7 @@ describe('text typed in a cell', () => {
     click(table().rows[1].cells[0])
     sync(plain.replace('| a |', '| other |'))
     await settled()
-    expect(field()?.value).toBe('other')
+    expect(value()).toBe('other')
     field()!.blur()
     await settled()
     expect(text()).toBe(plain.replace('| a |', '| other |'))
@@ -261,7 +272,7 @@ describe('text typed in a cell', () => {
     hidden.mockRestore()
     expect(text()).toBe(plain.replace('| a |', '| typed |'))
     await settled()
-    expect(field()?.value).toBe('typed')
+    expect(value()).toBe('typed')
   })
 
   it('is saved before a link in the table opens another page', async () => {
@@ -402,7 +413,7 @@ describe('dragging the edge of a column', () => {
     height.mockReturnValue(0)
     drag(handle, 200)
     expect(cell.style.height).toBe('')
-    expect(field()!.value).toBe('two lines')
+    expect(value()).toBe('two lines')
   })
 
   it('can be undone when a double click made the column fit its text', async () => {
@@ -550,4 +561,98 @@ describe('the keyboard', () => {
     press(document.activeElement!, 'y', { ctrlKey: true })
     expect(text()).toBe(plain.replace('| a |', '| **typed** |'))
   })
+})
+
+describe('the Markdown of an open cell', () => {
+  const formatted = '**bold** [Docs](https://x.com) [[Tools\\|My tools]] `code` a<br>b'
+  const source = `| A |\n| --- |\n| ${formatted} |`
+  // Without the address that a link shows when the caret is in it.
+  const shown = () => field()!.textContent
+
+  it('stays hidden, as in the text of the note', async () => {
+    const { table, text } = await openTable(source)
+    click(table().rows[1].cells[0])
+    expect(value()).toBe(formatted.replace('\\|', '|'))
+    expect(shown()).toBe('bold Docs My tools code ab')
+    expect(field()!.querySelectorAll('br')).toHaveLength(1)
+    press(field()!, 'Enter')
+    expect(text()).toBe(source)
+  })
+
+  it('shows around the caret if the owner wants that', async () => {
+    const { table } = await openTable(source, { revealMarkup: true })
+    click(table().rows[1].cells[0])
+    // The editor learns of its focus a moment later.
+    editor().dispatch({ selection: { anchor: 3 } })
+    await vi.waitUntil(() => shown().includes('**bold**'))
+    expect(shown()).not.toContain('`code`')
+  })
+
+  it('becomes formatting when it is typed, and undo brings it back', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    write(' **x**')
+    expect(shown()).toBe('a x')
+    press(field()!, 'z', { ctrlKey: true })
+    expect(shown()).toBe('a **x**')
+    press(field()!, 'y', { ctrlKey: true })
+    press(field()!, 'Enter')
+    expect(text()).toBe(plain.replace('| a |', '| a **x** |'))
+  })
+
+  it('shows a picture with the text below it', async () => {
+    const { table, text } = await openTable(plain.replace('| a |', '| ![P](p.png) below |'))
+    click(table().rows[1].cells[0])
+    expect(value()).toBe('![P](p.png) below')
+    expect(field()!.querySelectorAll('.folio-cell-part')).toHaveLength(1)
+    // The space between them isn't seen in the cell either.
+    expect(field()!.querySelector('.cm-line')!.lastChild!.textContent).toBe('below')
+    write('!')
+    press(field()!, 'Enter')
+    expect(text()).toContain('| ![P](p.png) below! |')
+  })
+
+  it('has no blocks', async () => {
+    const list = '| A |\n| --- |\n| - 5 |\n| # 1 |\n| > a |'
+    const { table, text } = await openTable(list)
+    for (const [i, words] of ['- 5', '# 1', '> a'].entries()) {
+      click(table().rows[i + 1].cells[0])
+      expect(shown()).toBe(words)
+      press(field()!, 'Escape')
+    }
+    click(table().rows[1].cells[0])
+    editor().dispatch({ changes: { from: 0, to: 3 } })
+    write('# b')
+    expect(value()).toBe('# b')
+    press(field()!, 'Enter')
+    expect(text()).toBe(list.replace('- 5', '# b'))
+  })
+
+  it('stays in one line when several are put in', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    press(field()!, 'Escape')
+    const paste = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), {
+      clipboardData: { types: ['text/plain'], getData: () => 'one\ntwo' },
+    })
+    document.activeElement!.dispatchEvent(paste)
+    expect(value()).toBe('one<br>two')
+    press(field()!, 'Enter')
+    expect(text()).toBe(plain.replace('| a |', '| one<br>two |'))
+  })
+})
+
+it('undoes what was typed in a cell before it goes on with the note', async () => {
+  const { table, text } = await openTable(plain)
+  click(table().rows[1].cells[0])
+  type('first')
+  press(field()!, 'Enter')
+  await settled()
+  click(table().rows[1].cells[0])
+  write('x')
+  press(field()!, 'z', { ctrlKey: true })
+  expect(value()).toBe('first')
+  expect(text()).toContain('| first |')
+  press(field()!, 'z', { ctrlKey: true })
+  expect(text()).toBe(plain)
 })

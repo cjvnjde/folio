@@ -1,4 +1,4 @@
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, language, syntaxTree } from '@codemirror/language'
 import type { ChangeSet, EditorState, StateCommand, Text } from '@codemirror/state'
 import { TreeFragment, type ChangedRange, type Input, type Tree } from '@lezer/common'
 import { markdownSupport } from '../../markdown/grammar'
@@ -57,9 +57,9 @@ export function treeAfter(state: EditorState, tree: Tree, changes: ChangeSet, up
     ranges,
   )
   const doc = changes.apply(state.doc)
-  const parse = markdownSupport.language.parser.startParse(new TextInput(doc), fragments, [
-    { from: 0, to: doc.length },
-  ])
+  // A cell of a table has a grammar of its own.
+  const { parser } = state.facet(language) ?? markdownSupport.language
+  const parse = parser.startParse(new TextInput(doc), fragments, [{ from: 0, to: doc.length }])
   parse.stopAt(Math.min(upto, doc.length))
   for (let step = 0; step < 100_000; step++) {
     const done = parse.advance()

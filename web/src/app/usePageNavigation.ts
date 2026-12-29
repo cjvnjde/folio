@@ -61,7 +61,7 @@ function placeInFile(anchor?: Jump, place?: OpenOptions['place']): FilePlace | u
 // which the browser does not report for a field that is removed.
 function leaveField() {
   const field = document.activeElement
-  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.blur()
+  if (field instanceof HTMLElement && field.closest('input, textarea, .fr-cell-editor')) field.blur()
 }
 
 /** Which page or chat is open, and its address in the browser. */

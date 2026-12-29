@@ -12,7 +12,7 @@ import { countGaps, fillGaps, fits, fromField, readable, toField, withMacros } f
 import { EquationTools } from './EquationTools'
 import type { EquationDescription, Point } from './equationWidget'
 import { formula } from './formula'
-import { openEquation } from '../text/presentation'
+import { inCell, openEquation } from '../text/presentation'
 import { renderNow, unmount } from '../parts/reactWidget'
 import { appBars } from '../parts/toolbar'
 
@@ -421,11 +421,13 @@ export class EquationEditor {
   // in the text does.
   private place(tools: HTMLElement) {
     const { host, kind, view } = this.options
-    const page = view.dom.getBoundingClientRect(),
+    // The field of a cell is much smaller than the page.
+    const note = view.state.facet(inCell)?.note ?? view
+    const page = note.dom.getBoundingClientRect(),
       all = host.getBoundingClientRect(),
       own = (this.field ?? this.box)!.getBoundingClientRect()
     // It goes to the side with more room when it doesn't fit below.
-    const bars = appBars(view)
+    const bars = appBars(note)
     const below = page.bottom - bars.bottom - own.bottom,
       above = own.top - page.top - bars.top
     tools.style.maxHeight = Math.max(below, above) - 8 + 'px'

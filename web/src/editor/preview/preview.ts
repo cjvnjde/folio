@@ -20,11 +20,14 @@ import {
   composing,
   drawnHeader,
   formatting,
+  inCell,
   inMessage,
   openEquation,
   openView,
   takenBlocks,
+  cellDrawing,
   workspace,
+  type CellPage,
 } from '../text/presentation'
 import type { Drawn, Region } from './previewRanges'
 import { PreviewSizes } from '../parts/resize'
@@ -345,6 +348,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
   const field = drawing(props, open, sizes, others, previous)
   return [
     workspace.of({ props, others }),
+    cellDrawing.of((page) => cellPreview(props, others, page)),
     folding(props),
     foldMotion,
     sectionPreview(props, others),
@@ -383,6 +387,23 @@ export function messagePreview(props: () => EditorProps) {
     followView(field),
     symbolClicks,
     keymap.of(blockMotion((state) => state.field(field))),
+    clicks(props, open),
+  ]
+}
+
+/** The same for the open cell of a table, which shows what it shows when it is closed. */
+function cellPreview(props: () => EditorProps, others: OtherNotes, page: CellPage) {
+  const open: EditorProps['onLink'] = (...link) => props().onLink(...link)
+  const field = drawing(props, open, new PreviewSizes('', ''), others)
+  return [
+    inMessage.of(true),
+    inCell.of(page),
+    workspace.of({ props, others }),
+    field,
+    closeSource(field),
+    followView(field),
+    symbolClicks,
+    keymap.of([{ key: 'Mod-Enter', run: openAtCaret(field, props, open) }]),
     clicks(props, open),
   ]
 }

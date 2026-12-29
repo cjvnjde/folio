@@ -25,7 +25,7 @@ import { namedTable, tableInput } from '../charts/liveData'
 import { readFence } from '../text/codeFence'
 import type { PreviewRanges } from './previewRanges'
 import { PropertyTable } from '../properties/PropertyTable'
-import { CalloutIcon, CalloutName, Checkbox, FootnoteNumber, SymbolWidget } from './inlineWidgets'
+import { CalloutIcon, CalloutName, Checkbox, FootnoteNumber, LineBreak, SymbolWidget } from './inlineWidgets'
 
 // How the preview draws each kind of Markdown. A function returns false when what
 // is inside its node is not to be drawn as well.
@@ -168,6 +168,10 @@ const htmlTag: Draw = (page, node) => {
     const html = page.doc.sliceString(from, end)
     page.render(from, end, blockElement.test(html) ? 'html' : 'inlineHtml', html)
   }
+  if (tag === 'br' && page.cell) {
+    if (!page.active(from, to)) page.replace(from, to, new LineBreak())
+    return false
+  }
   if (/^(img|br|hr|wbr)$/.test(tag) || source.endsWith('/>')) {
     render(to)
     return false
@@ -290,7 +294,7 @@ const blank: Draw = (page, node) => {
   const { main } = page.state.selection
   const selected = main.from === from && main.to === to
   // The words of a blank in a template or a saved prompt are ordinary text.
-  const kept = !page.message && keepsBlanks(page.host.props.doc.path)
+  const kept = (!page.message || page.cell) && keepsBlanks(page.host.props.doc.path)
   if (!kept && page.live && (selected || !page.active(from, to)))
     page.replace(from, to, new BlankWidget(blankAt(page.text(node), 0)![1], selected))
   else page.mark(from, to, 'folio-field')
@@ -447,6 +451,28 @@ const inMessages: Record<string, Draw> = {
   TaskShorthand: taskMarker,
   TaskMarker: taskMarker,
 }
+// What a cell of a table shows. A footnote is only its marker there.
+const inCells: Record<string, Draw> = {
+  Image: link,
+  Link: link,
+  URL: address,
+  Autolink: address,
+  Blank: blank,
+  StrongEmphasis: span,
+  Emphasis: span,
+  Strikethrough: span,
+  Underline: span,
+  InlineCode: span,
+  Highlight: span,
+  Escape: escape,
+  WikiEmbed: wikiEmbed,
+  Wiki: wiki,
+  Tag: tag,
+  HTMLTag: htmlTag,
+  InlineMath: math,
+  NoteComment: comment,
+  Comment: comment,
+}
 const inPreview: Record<string, Draw> = {
   ...inMessages,
   ...inSource,
@@ -466,7 +492,7 @@ const inPreview: Record<string, Draw> = {
 }
 
 export function drawNode(page: PreviewRanges, node: SyntaxNode) {
-  if (page.live) return (page.message ? inMessages : inPreview)[node.name]?.(page, node)
+  if (page.live) return (page.cell ? inCells : page.message ? inMessages : inPreview)[node.name]?.(page, node)
   const draw = inSource[node.name]
   return draw ? draw(page, node) : isOwnBlock(node.name) ? false : undefined
 }

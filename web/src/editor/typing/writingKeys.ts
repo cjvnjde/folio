@@ -1,6 +1,6 @@
 import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import type { StateCommand } from '@codemirror/state'
-import type { KeyBinding } from '@codemirror/view'
+import { keymap, type KeyBinding } from '@codemirror/view'
 import { parsedTo } from '../text/syntax'
 import { enterAfter } from './afterBlock'
 import { chooseLanguage, keepSymbols } from './conversion'
@@ -27,3 +27,6 @@ export const writingKeys: KeyBinding[] = [
   { key: 'Tab', run: indentItems, shift: outdentItems },
   { key: 'Tab', run: indentCode, shift: outdentCode },
 ]
+
+/** What Backspace does with symbols that became formatting, in a cell of a table. */
+export const symbolKeys = keymap.of([{ key: 'Backspace', run: keepSymbols }])

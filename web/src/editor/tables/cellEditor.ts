@@ -1,7 +1,23 @@
+import { defaultKeymap, history } from '@codemirror/commands'
+import { ensureSyntaxTree, syntaxHighlighting, syntaxTree } from '@codemirror/language'
+import { EditorState, type StateCommand } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import type { SyntaxNodeRef } from '@lezer/common'
+import { classHighlighter } from '@lezer/highlight'
 import { blankAt } from '../../markdown/blank'
+import { cellLanguage } from '../../markdown/grammar'
+import { editEquation } from '../equations/equationWidget'
+import { blankClicks, filling } from '../insert/blanks'
+import { baseKeys } from '../parts/commandKeys'
+import { cellDrawing, openEquation, workspace } from '../text/presentation'
+import { composition, followContext } from '../typing/composition'
+import { typedSymbols, withFormatting } from '../typing/conversion'
+import { cellRules } from '../typing/editingRules'
+import { edgeTyping } from '../typing/input'
+import { symbolKeys } from '../typing/writingKeys'
 import { markdownOffset } from './cellText'
-import { cellValue } from './tableModel'
-import { cellPoint, preselected } from './tableSelection'
+import { asLine, cellValue } from './tableModel'
+import { cellFields, cellPoint, preselected } from './tableSelection'
 import { cellLabel, typeInto, type Target } from './tableSession'
 
 type Cell = HTMLTableCellElement
@@ -28,65 +44,170 @@ function blankIn(cell: Cell, event: MouseEvent, value: string) {
   }
 }
 
-/** The text of a cell, and what a click in it selects there. */
+// The equation of the cell that was clicked, by its number. One with "$$" isn't part of the text.
+function equationIn(cell: Cell, event: MouseEvent) {
+  const formula = (event.target as Element).closest('.fr-inline')
+  if (!formula) return
+  const index = [...cell.querySelectorAll('.fr-inline')].indexOf(formula)
+  return { equation: { index, point: { x: event.clientX, y: event.clientY } } }
+}
+
+/** The text of a cell, and what a click in it selects or opens there. */
 export function clicked(cell: Cell, event: MouseEvent, row: string[]) {
   const edit = cellValue(row, cell.cellIndex)
   const place = blankIn(cell, event, edit) ?? { caret: caretAt(cell, event, row[cell.cellIndex] ?? '') }
-  return { edit, ...place }
+  return { edit, ...place, ...equationIn(cell, event) }
 }
 
+function nodesOf(state: EditorState, test: (node: SyntaxNodeRef) => boolean) {
+  const found: { from: number; to: number }[] = []
+  const tree = ensureSyntaxTree(state, state.doc.length) ?? syntaxTree(state)
+  tree.iterate({
+    enter(node) {
+      if (test(node)) found.push({ from: node.from, to: node.to })
+    },
+  })
+  return found
+}
+
+// The pictures and files that a cell shows, by their Markdown.
+function drawnIn(cell: Cell, state: EditorState) {
+  const drawn = new Map<string, Element>()
+  const shown = cell.querySelectorAll('.fr-embed:not(.fr-embed .fr-embed)')
+  const nodes = nodesOf(state, ({ name }) => name === 'Image' || name === 'WikiEmbed')
+  if (shown.length !== nodes.length) return drawn
+  for (const [i, { from, to }] of nodes.entries()) {
+    const copy = shown[i].cloneNode(true) as Element
+    for (const tools of copy.querySelectorAll('.fr-block-tools')) tools.remove()
+    drawn.set(state.sliceDoc(from, to), copy)
+  }
+  return drawn
+}
+
+// Enter and Escape are for the table, and nothing here makes a second line.
+const oneLine = EditorState.transactionFilter.of((tr) => (tr.docChanged && tr.newDoc.lines > 1 ? [] : tr))
+const keys = defaultKeymap.filter(({ key }) => !key || !/(?:Enter|Escape)$/.test(key))
+
+const writing = [
+  cellLanguage,
+  syntaxHighlighting(classHighlighter),
+  history(),
+  filling,
+  blankClicks,
+  symbolKeys,
+  edgeTyping,
+  typedSymbols,
+  cellRules,
+  composition,
+  oneLine,
+  baseKeys(keys),
+  EditorView.lineWrapping,
+  EditorView.clipboardInputFilter.of(asLine),
+]
+
 /**
- * Shows an input over a cell, so that a click never changes the column widths.
+ * Shows an editor over a cell, so that a click never changes the column widths. It is written
+ * like the text of the note, and shows as much Markdown as that does.
  * `target` follows what is typed, and `typed` gets the text each time.
  */
-export function cellEditor(cell: Cell, target: Target, original: string, typed: (text: string) => void) {
-  const input = document.createElement('textarea')
-  input.className = 'fr-cell-editor'
-  input.setAttribute('aria-label', cellLabel(target))
-  input.value = target.edit!
+export function cellEditor(
+  cell: Cell,
+  note: EditorView,
+  target: Target,
+  original: string,
+  typed: (text: string) => void,
+) {
+  const doc = asLine(target.edit!)
+  const inside = (pos: number) => Math.min(pos, doc.length)
+  function selection({ caret, end, selectText }: Target) {
+    if (end) return { anchor: inside(caret!), head: inside(end) }
+    if (selectText) return { anchor: 0, head: doc.length }
+    return { anchor: inside(caret ?? doc.length) }
+  }
+  const props = () => note.state.facet(workspace)!.props()
+  const drawn = drawnIn(cell, EditorState.create({ doc, extensions: cellLanguage }))
+  const host = document.createElement('div')
+  host.className = 'fr-cell-editor'
+  const editor = new EditorView({
+    parent: host,
+    state: EditorState.create({
+      doc,
+      selection: selection(target),
+      extensions: [
+        writing,
+        note.state.facet(cellDrawing).map((draw) => draw({ note, drawn })),
+        EditorView.contentAttributes.of({
+          'aria-label': cellLabel(target),
+          autocapitalize: 'sentences',
+          autocorrect: 'on',
+          spellcheck: String(props().spelling !== 'off'),
+        }),
+        EditorView.updateListener.of(({ docChanged, selectionSet, heightChanged, state }) => {
+          const text = state.doc.toString()
+          if (docChanged) typed(text)
+          if (docChanged || selectionSet) {
+            typeInto(target, text, state.selection.main.head)
+            field.dispatchEvent(new Event('select', { bubbles: true }))
+          }
+          if (docChanged || selectionSet || heightChanged) fit()
+        }),
+      ],
+    }),
+    dispatchTransactions: (transactions, view) => view.update(withFormatting(transactions)),
+  })
+  const field = editor.contentDOM
+  followContext(editor)
+  cellFields.set(field, editor)
+  const text = () => editor.state.doc.toString()
 
-  // Lets the row grow with the lines of the text, including pasted Markdown.
+  // Lets the row grow with the lines of the text.
   function fit() {
     cell.style.height = ''
-    // A textarea rounds fractional line heights and includes raw Markdown.
-    // Keep the rendered row untouched until an edit needs another line.
-    if (input.value === original) return
-    const available = input.clientHeight
-    if (input.scrollHeight > available + 1)
-      cell.style.height = `min(${input.scrollHeight + cell.offsetHeight - available}px, 50dvh)`
-  }
-  function select({ caret, end, selectText }: Target) {
-    if (selectText || end) {
-      if (end) input.setSelectionRange(caret!, end)
-      else input.select()
-      preselected.add(input)
-      const release = () => preselected.delete(input)
-      input.addEventListener('keydown', release, { once: true })
-      input.addEventListener('pointerdown', release, { once: true })
-    } else if (caret !== undefined) input.setSelectionRange(caret, caret)
+    const available = editor.scrollDOM.clientHeight
+    if (field.scrollHeight > available + 1)
+      cell.style.height = `min(${field.scrollHeight + cell.offsetHeight - available}px, 50dvh)`
   }
 
-  if (input.value !== original) typed(input.value)
-  input.oninput = () => {
-    typed(input.value)
-    typeInto(target, input)
-    fit()
+  if (doc !== original) typed(doc)
+  if (target.selectText || target.end) {
+    preselected.add(field)
+    const release = () => preselected.delete(field)
+    field.addEventListener('keydown', release, { once: true })
+    field.addEventListener('pointerdown', release, { once: true })
   }
-  cell.append(input)
+  cell.append(host)
   fit()
-  input.focus({ preventScroll: true })
-  select(target)
+  field.focus({ preventScroll: true })
+  const { equation } = target
+  if (equation) {
+    // Only the click opens it, and not the table when it is drawn again.
+    target.equation = undefined
+    const isInline = ({ name, from }: SyntaxNodeRef) =>
+      name === 'InlineMath' && editor.state.sliceDoc(from, from + 2) !== '$$'
+    const span = nodesOf(editor.state, isInline)[equation.index]
+    if (span && !props().revealMarkup) editEquation(editor, span, equation.point)
+  }
   return {
-    input,
+    /** What has the focus while the text is written. */
+    field,
+    get text() {
+      return text()
+    },
     /** Measures the text again, after the column got another width. */
     fit,
     /** Whether the text differs from the one in the note. */
     get changed() {
-      return input.value !== original
+      return text() !== original
     },
+    /** Whether an equation of the cell is open. */
+    get inEquation() {
+      return !!editor.state.facet(openEquation)
+    },
+    run: (command: StateCommand) => command(editor),
     close() {
       cell.style.height = ''
-      input.remove()
+      editor.destroy()
+      host.remove()
     },
   }
 }

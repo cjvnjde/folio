@@ -9,12 +9,21 @@ import { galleryAt, isPicture, type Embedded, type Picture } from '../media/gall
 import { COLUMN, lineMarkers, listColumn, quoteMarks } from '../text/lists'
 import { isLocalTarget, openHint } from '../marks/noteHover'
 import { OpenEquation } from '../equations/equationWidget'
-import { inMessage, type InlineSpan, type Link, type OpenView, type Taken } from '../text/presentation'
+import {
+  inCell,
+  inMessage,
+  type CellPage,
+  type InlineSpan,
+  type Link,
+  type OpenView,
+  type Taken,
+} from '../text/presentation'
 import type { PreviewSizes } from '../parts/resize'
 import type { EditorProps } from '../types'
 import { OpenLink, SourceIcon, SourceName } from './inlineWidgets'
 import type { OtherNotes } from '../views/views'
 import { inText } from '../render/render'
+import { CellPart } from '../tables/cellPart'
 import { Rendered } from './widgets'
 
 // The part of the note that is drawn, and what the way it is drawn depends on.
@@ -67,6 +76,7 @@ export class PreviewRanges {
   readonly live: boolean
   readonly formatted: boolean
   readonly message: boolean
+  readonly cell: CellPage | null
   // Lines that a widget stands for.
   readonly blocks = new Set<number>()
   // How far the frames of collapsible blocks move each line in.
@@ -96,6 +106,7 @@ export class PreviewRanges {
     this.live = !props.source
     this.formatted = this.live && !props.revealMarkup
     this.message = state.facet(inMessage)
+    this.cell = state.facet(inCell)
     this.revealed = region.revealed
     this.view = region.view
     this.insets = this.live && folded ? this.frameInsets() : new Map()
@@ -291,7 +302,7 @@ export class PreviewRanges {
   // A picture, or all pictures beside it as one gallery.
   embed(from: number, to: number, source: string, shows: Embedded) {
     const { target, wiki } = shows
-    const pictures = this.live && galleryAt(this.tree, this.doc, from)
+    const pictures = this.live && !this.cell && galleryAt(this.tree, this.doc, from)
     if (pictures) {
       const end = pictures.at(-1)!.to
       if (this.render(from, end, 'gallery', this.doc.sliceString(from, end), undefined, pictures))
@@ -314,7 +325,18 @@ export class PreviewRanges {
     pictures: Picture[] = [],
     shows?: Embedded,
   ) {
-    const { doc, revealed } = this
+    const { doc, revealed, cell } = this
+    // A picture has its tools as soon as the cell closes.
+    if (cell && !inText(kind) && kind !== 'math') {
+      const shown = this.active(from, to)
+      if (!shown) {
+        // The text after a picture starts a new line, where a space isn't seen.
+        if (kind === 'embed' && doc.sliceString(to, to + 1) === ' ') to++
+        this.replace(from, to, new CellPart(source, cell, this.host.props, this.host.others))
+      }
+      this.covered = to
+      return shown
+    }
     const { main } = this.state.selection
     const explicit = revealed !== null && revealed.from >= from && revealed.from <= to
     if (explicit) this.revealed = { from, to }
@@ -337,7 +359,7 @@ export class PreviewRanges {
     // The toolbar of an open block shows its Markdown, and the caret beside it does not.
     const editing = explicit || (!selected && !open && this.active(from, to))
     if (open) this.view = { kind, from, to, markdown: editing }
-    const block = !inText(kind) && (line.from === from || lead > 0) && doc.lineAt(to).to === to
+    const block = !cell && !inText(kind) && (line.from === from || lead > 0) && doc.lineAt(to).to === to
     const inset = (block && this.insets.get(line.from)) || 0
     const hides = block ? ({ part: 'block' } as const) : undefined
     if (explicit && (kind === 'math' || kind === 'inlineMath')) {

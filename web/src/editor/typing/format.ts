@@ -24,7 +24,7 @@ import { editLink, linkActions, linkEditor, linkTools } from '../marks/linkEdito
 import { shiftChildren, shiftLines, type Shifts } from './listIndent'
 import { markStart } from './listMark'
 import { commandKeys } from '../parts/commandKeys'
-import { drawnHeader, formatting, type InlineSpan } from '../text/presentation'
+import { drawnHeader, formatting, inCell, type InlineSpan } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 import { ownMarkup, singleChange } from '../text/transactions'
 
@@ -1032,6 +1032,7 @@ export const formatKeys = [
         kind,
         (view: EditorView) => {
           if (view.state.readOnly || (kind === 'link' && view.state.selection.main.empty)) return false
+          if (isBlockType(kind) && view.state.facet(inCell)) return false
           view.dispatch(formatSelection(view.state, kind))
           return true
         },

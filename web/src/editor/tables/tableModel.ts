@@ -134,8 +134,11 @@ export function cellValue(row: string[], col: number) {
   return (row[col] ?? '').replaceAll('\\|', '|')
 }
 
+/** Text for a cell, which has no lines of its own in Markdown. */
+export const asLine = (text: string) => text.replace(/\r\n?|\n/g, '<br>')
+
 export function setCell(row: string[], col: number, value: string) {
-  value = value.trim().replace(/\r\n?|\n/g, '<br>')
+  value = asLine(value.trim())
   if (value === cellValue(row, col)) return false
   let encoded = '',
     start = 0

@@ -81,6 +81,19 @@ export class SymbolWidget extends WidgetType {
   }
 }
 
+/** A line that ends inside a cell of a table, where Markdown has no line breaks. */
+export class LineBreak extends WidgetType {
+  override eq() {
+    return true
+  }
+  toDOM() {
+    return document.createElement('br')
+  }
+  override ignoreEvent() {
+    return false
+  }
+}
+
 // Stands for the marker of a callout, and opens the list of its types.
 export class CalloutIcon extends WidgetType {
   constructor(readonly name: string) {

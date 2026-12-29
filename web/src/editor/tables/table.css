@@ -36,7 +36,9 @@
   position: relative;
   min-width: 64px;
   height: 2.6em;
-  padding: 0.5em 0.8em;
+  --cell-above: 0.5em;
+  --cell-beside: 0.8em;
+  padding: var(--cell-above) var(--cell-beside);
   border-color: var(--grid-line);
   user-select: text;
   outline: none;
@@ -109,24 +111,45 @@
 .fr-grid[data-selection='column'] > tbody tr:not(:last-child) [aria-selected='true']::after {
   border-bottom: none;
 }
+/* A cell shows its text like the note does, so that nothing moves when it opens. */
+.fr-widget .fr-grid :is(td, th) :is(strong, b) {
+  font-weight: 620;
+}
+.fr-widget .fr-grid :is(td, th) code {
+  padding: 0.09em 0.36em;
+  background: var(--ed-code);
+  font: 0.88em/1.4 var(--ed-mono);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* The text of an open cell lies exactly over the one that is drawn. */
 .fr-grid .fr-cell-editor {
   position: absolute;
   z-index: 1;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: inherit;
-  font: inherit;
-  outline: none;
   background: var(--bg);
-  resize: none;
-  border: 0;
   border-radius: inherit;
-  text-align: inherit;
   user-select: text;
+}
+.folio-editor .fr-cell-editor > .cm-editor > .cm-scroller {
+  padding: 0;
+  font: inherit;
   scrollbar-width: thin;
-  caret-color: var(--fg);
+}
+.folio-editor .fr-cell-editor > .cm-editor > .cm-scroller > .cm-content {
+  max-width: none;
+  /* A column can be exactly as wide as its text, and a rounded width must not wrap it. */
+  padding: var(--cell-above) calc(var(--cell-beside) - 1px) var(--cell-above) var(--cell-beside);
+}
+.folio-text.is-live .fr-cell-editor > .cm-editor .cm-line.cm-line {
+  line-height: inherit;
+}
+.folio-cell-part > p {
+  display: contents;
+}
+/* It keeps its size, although the text has a pixel more room. */
+.folio-cell-part .fr-embed {
+  margin-right: 1px;
 }
 .fr-cell-stand-in {
   position: fixed;
@@ -216,7 +239,8 @@
     padding-bottom: 3px;
   }
   .fr-widget .fr-grid > :is(thead, tbody) > tr > :is(td, th) {
-    padding: 0.4em 0.55em;
+    --cell-above: 0.4em;
+    --cell-beside: 0.55em;
   }
 }
 @media (hover: none) {

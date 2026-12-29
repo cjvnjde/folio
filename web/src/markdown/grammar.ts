@@ -215,5 +215,31 @@ export const markdownSupport = markdown({
   completeHTMLTags: false,
 })
 
+/**
+ * The Markdown of a cell of a table. It has no blocks: "- " or "# " at its start is only text.
+ */
+export const cellLanguage = new Language(
+  commonmarkLanguage.data,
+  base.configure({
+    remove: [
+      'LinkReference',
+      'IndentedCode',
+      'FencedCode',
+      'Blockquote',
+      'HorizontalRule',
+      'BulletList',
+      'OrderedList',
+      'ATXHeading',
+      'HTMLBlock',
+      'SetextHeading',
+      'Table',
+      'TaskList',
+      'FolioFootnote',
+      'FolioFrame',
+      'FolioBlock',
+    ],
+  }),
+)
+
 // A line that holds only images or embeds, with optional indentation.
 export const mediaLine = /^[ \t]*(?:(?:!\[\[[^\[\]\n]+\]\]|!\[[^\]\n]*\]\([^)\n]*\)|<img\b[^>\n]*>)[ \t]*)+$/i
