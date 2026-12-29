@@ -19,7 +19,7 @@
 .fr-widget
   :is(
     :is(.fr-body, .fr-media:not(.fr-file), .fr-projection, .fr-embed, .fr-inline):empty,
-    :is(.fr-body, .fr-media):has(> .fr-html-preview:not([style])),
+    :is(.fr-body, .fr-media):has(> .fr-measuring),
     .fr-picture:has(> .fr-loading),
     .fr-whiteboard:empty:not(.is-empty)
   ) {
@@ -73,7 +73,7 @@
   }
 }
 /* The page of an HTML preview is in front of its place, and has a background. */
-.fr-widget :is(.fr-body, .fr-media) > .fr-html-preview:not([style]) {
+.fr-widget :is(.fr-body, .fr-media) > .fr-measuring {
   opacity: 0;
 }
 .fr-widget .fr-whiteboard:empty:not(.is-empty) {

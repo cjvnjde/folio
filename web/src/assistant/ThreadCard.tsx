@@ -355,7 +355,11 @@ export function ThreadCard({
             </Collapsible.Trigger>
             {tools}
           </header>
-          <Collapsible.Panel className="ai-thread-panel">
+          <Collapsible.Panel
+            className={({ transitionStatus: at }) =>
+              at === 'starting' || at === 'ending' ? 'ai-thread-panel is-folding' : 'ai-thread-panel'
+            }
+          >
             <div>{conversation}</div>
           </Collapsible.Panel>
         </Collapsible.Root>

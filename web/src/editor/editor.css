@@ -172,7 +172,9 @@
 .folio-editor .folio-passage {
   background-color: color-mix(in srgb, var(--focus) 32%, transparent);
 }
-::highlight(folio-passages) {
+/* Only the cells of tables are marked in this way. Without that limit every element of the app has
+   these styles, and Chrome works each of them out again for any change around it. */
+.fr-grid ::highlight(folio-passages) {
   background-color: color-mix(in srgb, var(--focus) 32%, transparent);
 }
 /* What the chat points at. */
@@ -184,7 +186,7 @@
 .folio-editor .folio-part {
   background-color: var(--part-tint);
 }
-::highlight(folio-part) {
+.fr-grid ::highlight(folio-part) {
   background-color: var(--part-tint);
 }
 .folio-editor .folio-part.is-sent {
@@ -193,13 +195,13 @@
   text-decoration-skip-ink: none;
   text-underline-offset: 4px;
 }
-::highlight(folio-part-sent) {
+.fr-grid ::highlight(folio-part-sent) {
   text-decoration: underline 2px var(--part-line);
 }
 .folio-editor .folio-part.is-lit {
   background-color: var(--part-lit);
 }
-::highlight(folio-part-lit) {
+.fr-grid ::highlight(folio-part-lit) {
   background-color: var(--part-lit);
 }
 .folio-part-layer {
@@ -210,7 +212,7 @@
   text-decoration-skip-ink: none;
   text-underline-offset: 3px;
 }
-::highlight(folio-misspelled) {
+.fr-grid ::highlight(folio-misspelled) {
   text-decoration: underline wavy 1px color-mix(in srgb, var(--danger) 75%, transparent);
 }
 .folio-editor .folio-thread {

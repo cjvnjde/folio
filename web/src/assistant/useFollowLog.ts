@@ -49,24 +49,46 @@ export function useFollowLog(
     // Who opens a comment in the panel reads it from its start.
     following.current = !panel
     let height = el.clientHeight
+    // While it waits for the next frame to show the end, and from where it goes on then.
+    let frame = 0
+    let from = 0
+    // Where it was before it followed a new height, until it scrolls again.
+    let before: number | undefined
     function track() {
       // While the panel unfolds, its own scrolling isn't that of the reader.
-      if (el.clientHeight === height) following.current = below(content!, panel) < 24
+      if (el.clientHeight !== height) return
+      // Safari on a phone takes the scrolling back while its keyboard comes up.
+      const undone = following.current && el.scrollTop === before
+      before = undefined
+      if (undone) showEnd(content!)
+      // What was drawn since the last frame moved the end away, and not the reader.
+      following.current =
+        below(content!, panel) < 24 || (!!frame && following.current && el.scrollTop >= from)
     }
     el.addEventListener('scroll', track, { passive: true })
     // The end stays in view when a keyboard or a swipe makes the panel shorter.
     const observer = new ResizeObserver(() => {
       height = el.clientHeight
-      if (following.current) showEnd(content)
+      if (!following.current) return
+      before = el.scrollTop
+      showEnd(content)
+      if (el.scrollTop === before) before = undefined
     })
     observer.observe(el)
-    // Drawings and pictures of an answer get their height only later.
+    // Drawings and pictures of an answer get their height only later. A long chat has hundreds of
+    // them: to look for the end after each would lay out all of it as often.
     const grown = () => {
-      if (following.current) showEnd(content)
+      if (frame || !following.current) return
+      from = el.scrollTop
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (following.current) showEnd(content)
+      })
     }
     content.addEventListener(drawnEvent, grown)
     content.addEventListener('load', grown, true)
     return () => {
+      cancelAnimationFrame(frame)
       el.removeEventListener('scroll', track)
       content.removeEventListener(drawnEvent, grown)
       content.removeEventListener('load', grown, true)

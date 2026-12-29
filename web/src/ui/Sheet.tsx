@@ -84,6 +84,9 @@ export function Sheet({
 }) {
   const [size, setSize] = useState<number>(half)
   const [popup, setPopup] = useState<HTMLElement | null>(null)
+  // Whether it has come up, and from then on only changes its size.
+  const [up, setUp] = useState(false)
+  if (up && !open) setUp(false)
   // The keyboard leaves too little room for less than all of it.
   const typing = useKeyboardOpen()
   useLayoutEffect(() => (popup?.isConnected ? growAtEnd(popup, () => setSize(full)) : undefined), [popup])
@@ -110,7 +113,7 @@ export function Sheet({
       }}
       onOpenChange={(open, details) => leavesEscape(details) || open || close()}
       onOpenChangeComplete={(open) => {
-        if (open) return
+        if (open) return setUp(true)
         setSize(half)
         onClosed()
       }}
@@ -142,7 +145,7 @@ export function Sheet({
         >
           <Drawer.Popup
             ref={setPopup}
-            className={`context sheet ${className}`}
+            className={`context sheet ${up ? 'is-up ' : ''}${className}`}
             aria-label={label}
             initialFocus={false}
             finalFocus={false}

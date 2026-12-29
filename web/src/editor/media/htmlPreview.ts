@@ -60,8 +60,9 @@ function connect(
   const auto = !frame.style.height
   if (auto) {
     port1.onmessage = ({ data }) => {
-      if (Number.isSafeInteger(data) && data >= 0)
-        frame.style.setProperty('--fr-content-height', `${Math.min(data, 16384)}px`)
+      if (!Number.isSafeInteger(data) || data < 0) return
+      frame.style.setProperty('--fr-content-height', `${Math.min(data, 16384)}px`)
+      frame.classList.remove('fr-measuring')
     }
   }
   // Editing has its own send-only capability in the bootstrap, never shared
@@ -83,7 +84,8 @@ function connect(
 export function htmlPreview(source: string, connectData?: ConnectData, answers = false) {
   const frame = document.createElement('iframe')
   frame.title = 'Interactive HTML preview'
-  frame.className = 'fr-html-preview'
+  // Until the page says how high it is.
+  frame.className = 'fr-html-preview fr-measuring'
   frame.sandbox.add('allow-scripts')
   frame.referrerPolicy = 'no-referrer'
   frame.src = home + 'embed.html'
@@ -114,6 +116,7 @@ export function iframePreview(raw: string, connectData?: ConnectData) {
     if (!size || !/^\d{1,4}$/.test(size)) continue
     frame.style[key] = `${Number(size)}px`
     if (key === 'width') frame.classList.add('fr-has-width')
+    else frame.classList.remove('fr-measuring')
   }
   return frame
 }

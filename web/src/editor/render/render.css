@@ -22,7 +22,8 @@
   position: relative;
   display: block;
 }
-/* Not [style*='width']: inside :has() that makes each change of a style anywhere slow. */
+/* Not [style*='width']: inside :has() that makes each change of a style anywhere slow, such as
+   each step of a swipe. styles.test.ts watches over it. */
 .fr-frame:not(.fr-sized):has(> .fr-body > .fr-html-preview.fr-has-width),
 .fr-frame:not(.fr-sized):has(> .fr-body > .fr-embed:only-child .fr-picture),
 .fr-frame:not(.fr-sized):has(> .fr-body > .fr-diagram:not(.fr-expanded, .fr-filled)),
@@ -246,7 +247,7 @@
    sees there meanwhile is in waiting.css. */
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body:empty),
 .folio-rendered:has(> .fr-widget > .fr-frame :is(.fr-projection, .fr-projection .fr-embed):empty),
-.folio-rendered:has(> .fr-widget > .fr-frame .fr-html-preview:not([style])),
+.folio-rendered:has(> .fr-widget > .fr-frame .fr-measuring),
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child > .fr-media:empty),
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child .fr-loading),
 .folio-rendered:has(> .fr-gallery .fr-loading, > .fr-gallery .fr-media:empty) {

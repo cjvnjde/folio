@@ -597,6 +597,12 @@ dialog::backdrop {
   inherits: true;
   initial-value: 1px;
 }
+/* How far down a sheet is. */
+@property --down {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 @property --outline-open {
   syntax: '<number>';
   inherits: true;
@@ -1484,13 +1490,16 @@ input[role='switch']:checked::before {
   .sheet {
     transition: transform var(--sheet) var(--sheet-ease);
   }
-  .sheet:not([data-swiping]) > .sheet-body {
-    transition:
-      padding var(--sheet) var(--sheet-ease),
-      border-radius var(--sheet) var(--sheet-ease);
-  }
   .sheet:not([data-swiping]) > .sheet-dim {
     transition: opacity var(--sheet) var(--sheet-ease);
+  }
+  /* Between its two sizes, what is in it has to keep up. With an animation of its own, the message
+     field would jump for a frame: the browser moves the sheet apart from the page's layout. */
+  .sheet.is-up {
+    transition: --down var(--sheet) var(--sheet-ease);
+    > .sheet-dim {
+      transition: none;
+    }
   }
 }
 .review-panel {
@@ -1793,7 +1802,7 @@ input[role='switch']:checked::before {
     --sheet-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .context.sheet {
-    /* How far down the sheet is. Below where it rests, it is on its way out. */
+    /* Below where it rests, it is on its way out. */
     --down: calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px));
     --rest: 32dvh; /* The same as in Sheet.tsx. */
     --peek: 68dvh;
@@ -1806,6 +1815,8 @@ input[role='switch']:checked::before {
     outline: none;
     pointer-events: auto;
     transform: translateY(var(--down));
+    /* Or a swipe would paint all of it again with each step. */
+    will-change: transform;
   }
   .context.sheet:is([data-starting-style], [data-ending-style]) {
     transform: translateY(100%);
@@ -1817,17 +1828,21 @@ input[role='switch']:checked::before {
     z-index: -1;
     background: var(--dim);
     opacity: calc(1 - tan(atan2(max(0px, var(--down) - var(--rest)), var(--peek))));
+    will-change: opacity;
   }
   .sheet:is([data-starting-style], [data-ending-style]) > .sheet-dim {
     opacity: 0;
   }
-  /* A mouse pulls the sheet at its top. */
-  .sheet :is(.review-header, .ai-header) {
-    cursor: grab;
-  }
-  .sheet[data-swiping],
-  .sheet[data-swiping] :is(.review-header, .ai-header) {
-    cursor: grabbing;
+  /* A mouse pulls the sheet at its top. All that is in the sheet inherits the cursor, which a
+     phone would only have to work out when a swipe starts and ends. */
+  @media (hover: hover) {
+    .sheet :is(.review-header, .ai-header) {
+      cursor: grab;
+    }
+    .sheet[data-swiping],
+    .sheet[data-swiping] :is(.review-header, .ai-header) {
+      cursor: grabbing;
+    }
   }
   .sheet-body {
     display: flex;
@@ -1837,17 +1852,19 @@ input[role='switch']:checked::before {
     padding: max(0px, env(safe-area-inset-top) - var(--down)) 0
       calc(clamp(0px, var(--down), var(--rest)) + env(safe-area-inset-bottom));
     overflow: clip;
-    border-radius: var(--corner-xl) var(--corner-xl) 0 0;
+    /* Its corners get square as it reaches those of the screen. */
+    border-radius: clamp(0px, var(--down), var(--corner-xl)) clamp(0px, var(--down), var(--corner-xl)) 0 0;
     background: var(--surface);
     box-shadow:
       0 0 0 1px var(--line),
       var(--shadow);
   }
+  /* Or each step of a swipe would style all of a long chat again. */
+  .sheet-body > * {
+    --down: 0px;
+  }
   .chat-panel > .sheet-body {
     background: var(--bg);
-  }
-  .sheet[data-expanded]:not([data-swiping]) > .sheet-body {
-    border-radius: 0;
   }
   .empty > div {
     padding: 0 15px;

@@ -119,6 +119,7 @@ These are the ways that Folio solves something once. Use them instead of a secon
 | Something that is under way | An icon with the class `spinner` of [style.css](../web/src/style.css), and words in an element with `role="status"`, so that screen readers say them. |
 | A part of the app that is large | `lazyPart` for a component and `loadPart` for other code, in [lazyPart.ts](../web/src/lib/lazyPart.ts), so that it loads when it is needed. Both say what to do when it does not download. |
 | Colors, corners, motion | The variables at the top of [style.css](../web/src/style.css), for light and dark. What a script moves takes its timing from [motion.ts](../web/src/ui/motion.ts), which also knows whether the owner wants less motion. |
+| Something that moves with a finger, such as a sheet | One variable for how far it is, from which all that moves together follows, like `--down` in [style.css](../web/src/style.css). Animate that variable, not each part on its own. What is inside sets it back to `0px`, or each step styles all of it again. Never ask for `[style]` or `[data-starting-style]` in `:has()`: that slows down every movement in the app, and [styles.test.ts](../web/src/ui/styles.test.ts) reports it. |
 | A problem that a library solves well | The library. Look into `package.json` and `go.mod` first. |
 
 ### Web app folders

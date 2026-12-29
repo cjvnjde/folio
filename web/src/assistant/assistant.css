@@ -2158,8 +2158,10 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   width: 100%;
   color: var(--muted);
 }
-/* Both start in the same frame, or the row would get smaller before it grows. */
-.ai-card:has(> div > .ai-thread-panel:not([data-starting-style], [data-ending-style])) .ai-thread-preview {
+/* Both start in the same frame, or the row would get smaller before it grows. The attributes of
+   the panel say the same as its class, but every menu and sheet has them too: inside :has() they
+   would make each of those slow to open. */
+.ai-card:has(> div > .ai-thread-panel:not(.is-folding)) .ai-thread-preview {
   grid-template-rows: 0fr;
   opacity: 0;
 }

@@ -21,17 +21,18 @@ function log(...content: HTMLElement[]) {
       disconnect() {}
     },
   )
-  const size = { height: 400, top: 0 }
+  const size = { height: 400, top: 0, content: 1000, moves: 0 }
   const el = document.createElement('div')
   el.append(...content)
-  const most = () => 1000 - size.height
+  const most = () => size.content - size.height
   Object.defineProperties(el, {
     clientHeight: { get: () => size.height },
-    scrollHeight: { get: () => 1000 },
+    scrollHeight: { get: () => size.content },
     scrollTop: {
       get: () => size.top,
       set(top: number) {
         size.top = Math.min(top, most())
+        size.moves++
       },
     },
   })
@@ -50,18 +51,58 @@ it('stays at the end while the panel unfolds', () => {
   expect(el.scrollTop).toBe(700)
 })
 
-it('stays at the end when something in an answer is drawn or loaded', () => {
+const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+
+it('stays at the end when something in an answer is drawn or loaded', async () => {
   const block = document.createElement('p')
   const { el, scrolled } = log(block)
   for (const event of [new Event(drawnEvent, { bubbles: true }), new Event('load')]) {
     el.scrollTop = 580
     block.dispatchEvent(event)
+    await frame()
     expect(el.scrollTop).toBe(600)
   }
   el.scrollTop = 200
   scrolled()
   block.dispatchEvent(new Event(drawnEvent, { bubbles: true }))
+  await frame()
   expect(el.scrollTop).toBe(200)
+})
+
+it('looks for the end once when much is drawn at a time', async () => {
+  const block = document.createElement('p')
+  const { el, size, scrolled } = log(block)
+  size.moves = 0
+  const draw = () => {
+    size.content += 100
+    block.dispatchEvent(new Event(drawnEvent, { bubbles: true }))
+  }
+  for (let i = 0; i < 5; i++) draw()
+  // An earlier scroll is told of only now, with the end already further down.
+  scrolled()
+  await frame()
+  expect(size.moves).toBe(1)
+  expect(el.scrollTop).toBe(1100)
+  // A reader who scrolls up in the meantime stays there.
+  draw()
+  el.scrollTop = 900
+  scrolled()
+  await frame()
+  expect(el.scrollTop).toBe(900)
+})
+
+it('goes to the end again when Safari takes that back for its keyboard', () => {
+  const { el, size, resized, scrolled } = log()
+  size.height = 300
+  resized()
+  el.scrollTop = 600
+  scrolled()
+  expect(el.scrollTop).toBe(700)
+  // Then the same place is one that the reader went to.
+  el.scrollTop = 600
+  scrolled()
+  resized()
+  expect(el.scrollTop).toBe(600)
 })
 
 it('leaves the reader where they scrolled to', () => {

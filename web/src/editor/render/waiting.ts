@@ -4,7 +4,7 @@ import './waiting.css'
 // The places of what is still on its way. The styles have the same list.
 const places = [
   ':is(.fr-body, .fr-media:not(.fr-file), .fr-projection, .fr-embed, .fr-inline):empty',
-  ':is(.fr-body, .fr-media):has(> .fr-html-preview:not([style]))',
+  ':is(.fr-body, .fr-media):has(> .fr-measuring)',
   '.fr-picture:has(> .fr-loading)',
   '.fr-whiteboard:empty:not(.is-empty)',
 ].join()
@@ -72,7 +72,7 @@ export function arriveSoftly(block: HTMLElement, signal: AbortSignal) {
     const changes = new MutationObserver(changed)
     if (!growth) height = block.offsetHeight
     sizes.observe(block)
-    changes.observe(block, { childList: true, subtree: true, attributeFilter: ['class', 'style'] })
+    changes.observe(block, { childList: true, subtree: true, attributeFilter: ['class'] })
     stop = () => {
       sizes.disconnect()
       changes.disconnect()
