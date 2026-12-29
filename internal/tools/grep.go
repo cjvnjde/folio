@@ -281,6 +281,12 @@ func (s *grepper) search(c *Call, name string) error {
 	if name = strings.TrimSpace(name); strings.Trim(name, "./") == "" {
 		return s.folder(c, c.Folder)
 	}
+	if a, inside, err := c.archive(name, true); err != nil {
+		return err
+	} else if a != nil {
+		defer a.Close()
+		return s.zip(c, a, inside)
+	}
 	e, ok := c.entry(strings.TrimSuffix(name, "/"))
 	switch {
 	case !ok || e.Deleted:
@@ -297,10 +303,54 @@ func (s *grepper) search(c *Call, name string) error {
 
 func (s *grepper) folder(c *Call, folder string) error {
 	entries, _ := c.Files.Tree()
+	entries = slices.DeleteFunc(entries, func(e vault.Entry) bool {
+		return e.Deleted || e.Kind == vault.KindFolder || !Inside(folder, e.Path)
+	})
+	return s.all(folder, entries, func(i int) (searched, error) { return c.searchable(s.ctx, entries[i]) })
+}
+
+// zip searches one file in a ZIP, or all below a folder of it.
+func (s *grepper) zip(c *Call, a *archive, name string) error {
+	text := func(f packed) (searched, error) {
+		most := int64(maxSearched)
+		if strings.EqualFold(path.Ext(f.path), ".pdf") {
+			most = pdf.MaxBytes
+		}
+		data, err := f.read(most)
+		if err != nil {
+			return searched{}, err
+		}
+		file := a.unpacked(f, data)
+		if file.entry.Kind == vault.KindNote {
+			doc, err := file.note()
+			return linesOf(doc.Text, true), err
+		}
+		return c.textIn(s.ctx, file.entry, file)
+	}
+	if f, ok := a.file(name); ok {
+		found, err := text(f)
+		if err != nil {
+			return err
+		}
+		return s.in(Fields{"path": a.path + "/" + f.path}, found)
+	}
+	files, err := a.below(name)
+	if err != nil {
+		return err
+	}
+	entries := make([]vault.Entry, len(files))
+	for i, f := range files {
+		entries[i] = a.entry(f)
+	}
+	return s.all(strings.TrimSuffix(a.path+"/"+name, "/"), entries, func(i int) (searched, error) { return text(files[i]) })
+}
+
+// all searches the files of a folder. text reads one of them.
+func (s *grepper) all(folder string, entries []vault.Entry, text func(int) (searched, error)) error {
 	searched, pdfs := 0, 0
-	for _, e := range entries {
-		if e.Deleted || e.Kind == vault.KindFolder || !Inside(folder, e.Path) {
-			continue
+	for i, e := range entries {
+		if s.ctx.Err() != nil {
+			return errSlow
 		}
 		wanted, asked := s.flags.wants(folder, e.Path)
 		isPDF := strings.EqualFold(path.Ext(e.Path), ".pdf")
@@ -313,7 +363,7 @@ func (s *grepper) folder(c *Call, folder string) error {
 		case !isPDF && e.Kind != vault.KindNote && !vault.TextPath(e.Path):
 			continue
 		}
-		text, err := c.searchable(s.ctx, e)
+		text, err := text(i)
 		if err != nil {
 			if s.ctx.Err() != nil {
 				return errSlow
@@ -409,6 +459,11 @@ func (c *Call) searchable(ctx context.Context, e vault.Entry) (searched, error) 
 		return searched{}, err
 	}
 	defer f.Close()
+	return c.textIn(ctx, e, f)
+}
+
+// textIn is the text of an open file that is no note.
+func (c *Call) textIn(ctx context.Context, e vault.Entry, f io.ReaderAt) (searched, error) {
 	head := make([]byte, min(typeBytes, e.Size))
 	if _, err := io.ReadFull(io.NewSectionReader(f, 0, int64(len(head))), head); err != nil {
 		return searched{}, err

@@ -282,7 +282,7 @@ func Take(raw []byte, into any, names ...string) ([]byte, error) {
 
 // describe is a file or folder in an answer.
 func (c *Call) describe(e vault.Entry) any {
-	if !c.Limits.Brief {
+	if !c.Limits.Brief && e.ID != "" {
 		return e
 	}
 	out := Fields{"path": e.Path, "kind": e.Kind}

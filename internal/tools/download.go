@@ -79,7 +79,7 @@ func (c *Call) download(in downloadArgs, title string) (Fields, error) {
 		if ch.Path, err = c.placeFor(file, name, note, cmp.Or(title, file.name)); err != nil {
 			return err
 		}
-		ch.Fetched = true
+		ch.Outside = true
 		if vault.FileKind(ch.Path) == vault.KindAsset {
 			ch.Kind, ch.EntityID, ch.Data = vault.OpKindAsset, newID("asset", ch.OpID), file.data
 			return nil
@@ -87,12 +87,8 @@ func (c *Call) download(in downloadArgs, title string) (Fields, error) {
 		if len(file.data) > vault.MaxNoteBytes {
 			return problem("too_large", "This text is too long for a note.")
 		}
-		// These are the owner's own words for an assistant, and never those of a page.
-		if templates.IsProject(ch.Path) {
-			return problem("invalid_destination", "A project note has the owner's own words. Save this under another name.")
-		}
-		if words, ok := templates.Instructions(string(file.data)); words != "" || !ok {
-			return problem("unsupported", "This text has the property instructions, which is for the owner's own words. Save it as a file that ends in .txt.")
+		if err := foreign(ch.Path, string(file.data)); err != nil {
+			return err
 		}
 		ch.Kind, ch.FileKind, ch.EntityID, ch.Text = vault.OpKindCreate, vault.KindNote, newID("note", ch.OpID), string(file.data)
 		return nil
@@ -110,6 +106,18 @@ func (c *Call) download(in downloadArgs, title string) (Fields, error) {
 		}
 	}
 	return out, nil
+}
+
+// foreign checks a new note whose text comes from outside. A project note and instructions
+// are the owner's own words for an assistant, and never those of a page or of an archive.
+func foreign(name, text string) error {
+	if templates.IsProject(name) {
+		return problem("invalid_destination", "A project note has the owner's own words. Save this under another name.")
+	}
+	if words, ok := templates.Instructions(text); words != "" || !ok {
+		return problem("unsupported", "This text has the property instructions, which is for the owner's own words. Save it as a file that ends in .txt.")
+	}
+	return nil
 }
 
 // errThere is for a file that the owner has already.

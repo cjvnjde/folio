@@ -1,6 +1,8 @@
 package bridge
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/base64"
 	"io"
 	"testing"
@@ -59,4 +61,50 @@ func TestPatchATextFile(t *testing.T) {
 	}
 	hidden := w.entries["Shared2/hidden.md"]
 	call(t, editor, "patch_note", changing(hidden.Revision, "hidden", fields{"id": hidden.ID, "edits": edit("secret", "x")}), "not_found")
+}
+
+func TestAnAgentWorksWithAZip(t *testing.T) {
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for _, one := range [][2]string{{"Trip 1a.md", "[costs](Trip%201a/costs.csv)"}, {"Trip 1a/costs.csv", "bus,12\n"}} {
+		f, err := z.Create(one[0])
+		if err == nil {
+			_, err = f.Write([]byte(one[1]))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	w := newWorkspace(t)
+	editor, reader := w.client(t, "editor"), w.client(t, "reader")
+	raw := base64.StdEncoding.EncodeToString(b.Bytes())
+	file := call(t, editor, "upload_asset", uploadArgs{uploadMeta: uploadMeta{change: change{Key: "zip"}, Path: "Shared/Export.zip"}, Data: raw}, "")
+
+	if list := call(t, reader, "read_asset", fields{"id": file["id"]}, ""); len(list["files"].([]any)) != 2 || list["dataBase64"] != nil {
+		t.Error(list)
+	}
+	if out := call(t, reader, "read_asset", fields{"id": file["id"], "raw": true}, ""); out["dataBase64"] != raw {
+		t.Error(out)
+	}
+	if note := call(t, reader, "read", fields{"id": "Shared/Export.zip/Trip 1a.md"}, ""); note["text"] != "[costs](Trip%201a/costs.csv)" {
+		t.Error(note)
+	}
+	args := fields{"sourceId": "Shared/Export.zip/Trip 1a/costs.csv", "path": "Shared/assets/costs.csv", "expectedRevision": 0, "idempotencyKey": "costs"}
+	call(t, reader, "duplicate_file", args, "insufficient_scope")
+	copied := call(t, editor, "duplicate_file", args, "")
+	if again := call(t, editor, "duplicate_file", args, ""); again["id"] != copied["id"] {
+		t.Error("a retry made another copy")
+	}
+	if out := call(t, reader, "read_asset", fields{"id": copied["id"]}, ""); out["text"] != "bus,12\n" {
+		t.Error(out)
+	}
+	args = fields{"sourceId": "Shared/Export.zip/Trip 1a.md", "path": "Shared/Trip.md", "expectedRevision": 0, "idempotencyKey": "trip"}
+	if out := call(t, editor, "duplicate_file", args, ""); len(out["linksIntoZip"].([]any)) != 1 {
+		t.Error(out)
+	}
+	args = fields{"sourceId": "Shared/Export.zip/Trip 1a.md", "path": "Shared2/Trip.md", "expectedRevision": 0, "idempotencyKey": "outside"}
+	call(t, editor, "duplicate_file", args, "invalid_destination")
 }

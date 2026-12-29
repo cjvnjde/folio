@@ -31,6 +31,9 @@ var list = Define(Tool{
 	Description: "List files and folders with everything in them, and when each was last edited. Every other tool takes the paths and IDs.",
 	Activity:    "Looking at the files…", Did: "Looked at the files", Needs: []Scope{Read},
 }, func(c *Call, in listArgs) (Fields, error) {
+	if out, ok, err := c.contents(in.Folder, "entries", in.Offset); ok {
+		return out, err
+	}
 	folder, err := c.folder(in.Folder)
 	if err != nil {
 		return nil, err
@@ -164,7 +167,16 @@ var read = Define(Tool{
 	Description: "Read the exact Markdown of a note, or a part of it. If nextFrom is in the answer, the text goes on there. All offsets in Folio count UTF-16 code units.",
 	Activity:    "Reading a note…", Did: "Read", Needs: []Scope{Read},
 }, func(c *Call, in readArgs) (Fields, error) {
-	doc, err := c.note(in.ID)
+	file, zipped, err := c.unzipped(in.ID)
+	if err != nil {
+		return nil, err
+	}
+	var doc vault.Document
+	if zipped {
+		doc, err = file.note()
+	} else {
+		doc, err = c.note(in.ID)
+	}
 	if err != nil {
 		return nil, err
 	}

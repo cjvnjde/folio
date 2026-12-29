@@ -37,6 +37,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | What the chat looks up for one question | No limit. In long work, it forgets the pages that it read first and keeps its notes about them |
 | Audio that becomes text | As long as a file may be. It is sent in parts of about 10 minutes, or 24 MiB |
 | A PDF that the chat reads, in your vault or on the web | 64 MiB |
+| A file that the chat reads in a [ZIP](../ai/files.md#work-with-a-zip-file), or copies out of it | 64 MiB unpacked, or `UPLOAD_LIMIT_MIB`. ZIP files with a password can't be read |
 | [Searches for papers](../ai/set-up.md#search-for-papers) | About 100 a day without a key, and then a simpler index |
 | One question | No limit of time, and [1,000 calls to the provider](../ai/set-up.md#limit-how-long-the-assistant-works) |
 | A [question that the chat asks you](../ai/chat.md#when-it-asks-you) | It waits without a limit of time |

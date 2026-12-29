@@ -24,7 +24,7 @@ The answer links to it. Files go to your other attachments, and a web page becom
 
 The assistant can search a file as often as it needs. Only the lines that it finds go to your AI provider, not the whole file. This works in notes, text files, PDFs and web pages, and a page that it opened stays at hand for the rest of the chat. For a page that changes often, say “Load it again”.
 
-It can't save videos, programs and archives such as ZIP files, or what needs a sign-in.
+It can't save videos, programs and archives such as ZIP files, or what needs a sign-in. If you download a ZIP yourself, it can [work with that](files.md#work-with-a-zip-file).
 
 ## Work with YouTube videos
 

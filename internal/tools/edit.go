@@ -306,14 +306,21 @@ type copyArgs struct {
 
 var duplicateFile = Define(Tool{
 	Name:        "duplicate_file",
-	Description: "Copy a note or attachment to a new path.",
+	Description: "Copy a note or attachment to a new path, also out of a ZIP.",
 	Activity:    "Copying a file…", Did: "Made a copy as", Needs: []Scope{Write, Read}, Changes: true,
 }, func(c *Call, in copyArgs) (Fields, error) {
 	to, err := c.destination(in.Path)
 	if err != nil {
 		return nil, err
 	}
-	return c.change("duplicate_file", in, newFile, func(ch *Change) error {
+	var open []packedLink
+	out, err := c.change("duplicate_file", in, newFile, func(ch *Change) error {
+		if file, ok, err := c.unzipped(in.Source); err != nil {
+			return err
+		} else if ok {
+			open, err = c.takeOut(ch, file, to)
+			return err
+		}
 		file, err := c.file(in.Source)
 		if err != nil {
 			return err
@@ -334,6 +341,10 @@ var duplicateFile = Define(Tool{
 		ch.Kind, ch.FileKind, ch.Text = vault.OpKindCreate, vault.KindNote, doc.Text
 		return nil
 	})
+	if len(open) > 0 && err == nil {
+		out["linksIntoZip"] = open
+	}
+	return out, err
 })
 
 type trashArgs struct {

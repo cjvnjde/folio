@@ -1,6 +1,6 @@
 ---
 title: Read and edit files together
-description: Open a PDF, a table, a canvas or a code file over your Folio note, with the chat beside it. Ask about it, highlight, and let AI change it.
+description: Open a PDF, a table, a canvas or a code file over your Folio note, with the chat beside it. Ask about it, highlight, let AI change it, and work with what is in a ZIP file.
 ---
 
 Open a file of a note as large as the page, with the chat beside it. The assistant knows which file and which page you look at.
@@ -57,6 +57,21 @@ Say what you want in the open file:
 The change shows right away, and <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> takes it back. A PDF can't be changed.
 
 The note behind the file changes only when you say so: “Write the main points of this paper into the note.”
+
+## Work with a ZIP file
+
+Drop a ZIP into the chat or into a note, and say what you want from it:
+
+- “What is in this ZIP?”
+- “Compare the tables in the ZIP with what I wrote here.”
+- “Take the pictures of the harbor out, and put them into this note.”
+- “This is an export from another app. Make notes in Travel from the pages about Portugal, with their pictures.”
+
+The assistant looks into the ZIP and reads what it needs: text, tables, PDFs and pictures. The ZIP stays as it is, and only what the assistant opens goes to your AI provider.
+
+What you want to keep, it copies out: a page becomes a note, and other files go to your attachments. It chooses the names and places, so say how you want to have them. Then it corrects the links between the files. For an archive with hundreds of pages, go folder by folder, and look at the result before you go on.
+
+You can't open the files in a ZIP yourself, and a note can only show those that were copied out. See also the [limits](../reference/limits.md#ai).
 
 ## Highlight in a PDF
 

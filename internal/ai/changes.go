@@ -103,8 +103,8 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		}
 		return out, nil
 	}
-	if ch.Fetched {
-		return r.saveFetched(ch)
+	if ch.Outside {
+		return r.saveNow(ch)
 	}
 	switch ch.Kind {
 	case vault.OpKindCreate:
@@ -158,8 +158,9 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 	return nil, problem("unsupported", "This change is not possible here.")
 }
 
-// saveFetched saves a file of the web at once, and for the same reasons as makePicture.
-func (r recorder) saveFetched(ch *tools.Change) (tools.Fields, error) {
+// saveNow saves a file of the web or out of a ZIP at once, and for the same reasons as
+// makePicture. savedNow tells later that it did.
+func (r recorder) saveNow(ch *tools.Change) (tools.Fields, error) {
 	if r.hang == nil {
 		return nil, problem("unsupported", "Files can only be saved in a chat.")
 	}

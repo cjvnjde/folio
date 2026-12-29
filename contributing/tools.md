@@ -11,7 +11,7 @@ Only the place where a change happens. A tool describes a change as an operation
 | | Assistant | MCP |
 | --- | --- | --- |
 | Code | [ai/changes.go](../internal/ai/changes.go) | [bridge/change.go](../internal/bridge/change.go) |
-| A change | Is kept until the run is over. Then [the browser or the server](ai-protocol.md#how-a-change-is-made) makes it. Only what `download` brings is [saved at once](ai-protocol.md#files-from-the-web). | Is saved in the vault at once. |
+| A change | Is kept until the run is over. Then [the browser or the server](ai-protocol.md#how-a-change-is-made) makes it. Only what `download` brings, or `duplicate_file` [out of a ZIP](ai-protocol.md#zip-files), is [saved at once](ai-protocol.md#files-from-the-web). | Is saved in the vault at once. |
 | The open note | Its text in the editor, including what is not saved yet. | Its saved text. |
 | Undo | In the editor when the note was open, or in the version history. | In the version history. |
 | Later calls | See the vault with the changes of the run so far: [ai/staged.go](../internal/ai/staged.go). | See the vault. |

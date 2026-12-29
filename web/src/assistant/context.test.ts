@@ -78,10 +78,11 @@ it('does not send files for emails, partially edited paths, or unavailable entri
   expect([...mentions('@assets/page-icons/current.png', index).ids]).toEqual([])
 })
 
-it('offers large images, texts and PDFs on demand and keeps archives as links', () => {
+it('offers large images, texts, PDFs and archives on demand and keeps other files as links', () => {
   const index = contextFiles(
     [
       file('files/NestJS guide.zip'),
+      file('talk.mp4'),
       file('notes.md', 'note'),
       file('small.pdf'),
       { ...file('big.png'), size: (2 << 20) + 1 },
@@ -93,12 +94,20 @@ it('offers large images, texts and PDFs on demand and keeps archives as links', 
     'current',
   )
   const { ranges } = mentions(
-    '@files/NestJS guide.zip @big.png @notes.md @small.pdf @big.png @book.pdf @scans.pdf @trails.csv @server.log',
+    '@files/NestJS guide.zip @talk.mp4 @big.png @notes.md @small.pdf @big.png @book.pdf @scans.pdf @trails.csv @server.log',
     index,
   )
   const { autoIds, linkIds } = attachments(ranges)
-  expect(autoIds).toEqual(['big.png', 'notes.md', 'small.pdf', 'book.pdf', 'trails.csv', 'server.log'])
-  expect(linkIds).toEqual(['files/NestJS guide.zip', 'scans.pdf'])
+  expect(autoIds).toEqual([
+    'files/NestJS guide.zip',
+    'big.png',
+    'notes.md',
+    'small.pdf',
+    'book.pdf',
+    'trails.csv',
+    'server.log',
+  ])
+  expect(linkIds).toEqual(['talk.mp4', 'scans.pdf'])
 })
 
 it('never takes the label of a part for a file of that name', () => {

@@ -225,7 +225,7 @@ var errNotFound = problem("not_found", "Not found. Use an ID, an exact path from
 func (c *Call) file(ref string) (vault.Entry, error) {
 	e, ok := c.entry(ref)
 	if !ok || e.Deleted || e.Kind == vault.KindFolder {
-		return vault.Entry{}, errNotFound
+		return vault.Entry{}, c.missing(ref)
 	}
 	return e, nil
 }

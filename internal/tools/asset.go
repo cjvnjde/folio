@@ -18,7 +18,7 @@ type assetArgs struct {
 	Expected int64 `json:"expectedRevision,omitempty" jsonschema:"Revision of the first part, to notice changes"`
 	Revision int64 `json:"revision,omitempty" jsonschema:"Older version from history"`
 	pdfArgs
-	Raw bool `json:"raw,omitempty" jsonschema:"For programs: a PDF as bytes in Base64 instead of text"`
+	Raw bool `json:"raw,omitempty" jsonschema:"For programs: the bytes in Base64, also of a PDF or ZIP"`
 }
 
 // The most that one part has of a text, and of the start that tells its type.
@@ -26,27 +26,20 @@ const textPart, typeBytes = 512 << 10, 512
 
 var readAsset = Define(Tool{
 	Name:        "read_asset",
-	Description: "Read an attachment. Pictures are shown to you. PDFs come as text with page numbers, and text files as they are, long ones in parts. Not needed to link a file or show it in a note. Use read_canvas for canvases.",
+	Description: "Read an attachment. Pictures are shown to you. PDFs come as text with page numbers, text files as they are, long ones in parts, and a ZIP as a list of its files. Use read_canvas for canvases.",
 	Activity:    "Reading an attachment…", Did: "Looked at", Needs: []Scope{Read},
 }, func(c *Call, in assetArgs) (Fields, error) {
-	e, err := c.file(in.ID)
-	if err != nil {
-		return nil, err
+	if in.Revision == 0 && !in.Raw {
+		// A program gets the bytes of a file that only has the name of a ZIP.
+		if out, ok, err := c.contents(in.ID, "files", int(in.Offset)); ok && (err == nil || c.Limits.Raw == 0) {
+			return out, err
+		}
 	}
-	if e.Kind != vault.KindAsset {
-		return nil, problem("not_found", "This is a note. Use read.")
-	}
-	f, current, err := c.asset(e.ID, in.Revision)
+	f, e, err := c.attachment(in)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	if in.Revision != 0 {
-		e = current
-	}
-	if current != e || in.Expected != 0 && in.Expected != e.Revision {
-		return nil, problem("stale_revision", "The file changed. Read it from the start.")
-	}
 	out := Fields{"entry": c.describe(e)}
 	part := func(size int64) ([]byte, error) {
 		data := make([]byte, min(size, e.Size-in.Offset))
@@ -129,6 +122,38 @@ var readAsset = Define(Tool{
 	}
 	return out, nil
 })
+
+// attachment opens the file of a call to read_asset, which can also be one in a ZIP.
+func (c *Call) attachment(in assetArgs) (vault.Content, vault.Entry, error) {
+	isNote := problem("not_found", "This is a note. Use read.")
+	if file, ok, err := c.unzipped(in.ID); err != nil {
+		return nil, vault.Entry{}, err
+	} else if ok {
+		if file.entry.Kind != vault.KindAsset {
+			return nil, vault.Entry{}, isNote
+		}
+		return file, file.entry, nil
+	}
+	e, err := c.file(in.ID)
+	if err != nil {
+		return nil, vault.Entry{}, err
+	}
+	if e.Kind != vault.KindAsset {
+		return nil, vault.Entry{}, isNote
+	}
+	f, current, err := c.asset(e.ID, in.Revision)
+	if err != nil {
+		return nil, vault.Entry{}, err
+	}
+	if in.Revision != 0 {
+		e = current
+	}
+	if current != e || in.Expected != 0 && in.Expected != e.Revision {
+		f.Close()
+		return nil, vault.Entry{}, problem("stale_revision", "The file changed. Read it from the start.")
+	}
+	return f, e, nil
+}
 
 // asset opens an attachment, or one of its versions.
 func (c *Call) asset(id string, revision int64) (vault.Content, vault.Entry, error) {

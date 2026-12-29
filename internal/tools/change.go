@@ -44,9 +44,9 @@ type Change struct {
 	// Folds are sections to collapse or open. That changes nothing in the file, so there is
 	// no operation with it.
 	Folds []vault.Fold
-	// Fetched tells that a new file is from the web, which can have another one tomorrow.
-	// So nobody may count on getting it again.
-	Fetched bool
+	// Outside tells that a new file is from the web or out of a ZIP. Only the server has it,
+	// and the web can have another one tomorrow. So it can't wait for a browser to save it.
+	Outside bool
 }
 
 // Span is a part of a text in bytes.
@@ -86,7 +86,7 @@ func (c *Call) Find(t Target) (vault.Document, error) {
 	}
 	e, ok := c.entry(t.Ref)
 	if !ok || e.Deleted != (t.State == InTrash) {
-		return vault.Document{}, errNotFound
+		return vault.Document{}, c.missing(t.Ref)
 	}
 	return vault.Document{Entry: e}, nil
 }

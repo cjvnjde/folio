@@ -611,6 +611,17 @@ What is no text, such as a figure or a scan, the model asks for with `show`. It 
 
 PDFium runs as WebAssembly in [wazero](https://wazero.io), without CGO. Each file gets a sandbox of its own, one file at a time, which takes 40 ms to start and about 10 ms for a page. To make machine code of PDFium takes a second and 300 MB, so that is kept in `cache/pdf`. A new version of the library starts over. The texts of the latest files stay in memory, by their content.
 
+### ZIP files
+
+For the tools that read, a ZIP is like a folder: `assets/Export.zip/Day 1/map.png` is a file in it. [zip.go](../internal/tools/zip.go) finds such paths for `list`, `read`, `read_asset`, `grep` and `duplicate_file`, on both sides. Every other tool answers with `in_zip`. A new tool that reads files gets one with `unzipped` of the `Call`.
+
+**The model decides what becomes of an archive.** Folio knows nothing about the exports of single apps: which files matter, where they go and what they are called is a matter of the request. `duplicate_file` copies one file as it is. For a note, the answer has `linksIntoZip`, so that the model can correct these links without reading the whole text again.
+
+- **What a model has to know** about archives comes as `about` with the list of the files, when it looks into one. So it costs nothing in all other requests.
+- **An attachment that comes out is saved at once**, as with `download`, because no browser can get it out of the ZIP. `Outside` of the change says so. A note is a change like any other.
+- **A new note** can't be a project note and can't have `instructions`, just as one from the web. An archive can be from anybody.
+- **Limits.** One file is unpacked into the memory, up to the limit for uploads. The size that a ZIP names isn't trusted.
+
 ### Research
 
 How to find, read and judge papers, and how to check a draft claim by claim against its sources, is the topic `research` of the [guide](tools.md#the-guide). It is there for agents too. Folio itself checks two things: whether [quoted words are in the source](#sources), and references. Models write a DOI from memory now and then, and it often belongs to another paper. So [references.go](../internal/ai/references.go) notes every DOI and arXiv number that a run got to see. When a change brings another one into a note, its result asks the model to look the paper up by its title, once for each. Such numbers are taken out of the reports of helpers.

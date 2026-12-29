@@ -178,9 +178,7 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		one.Kind, one.Picture = ActivityKindPicture, &found.Picture
 	case t.Changes || t.Name == saveFile.Name:
 		one.Kind = ActivityKindWrite
-		if t.Name == saveFile.Name || t.Name == downloads {
-			one.Saved = found.ID
-		}
+		one.Saved, _ = savedNow(t, r)
 	case one.Query != "":
 		one.Kind = ActivityKindSearch
 	case web:

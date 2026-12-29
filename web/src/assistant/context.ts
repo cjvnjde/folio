@@ -11,11 +11,11 @@ export const contextLimit = 6
 export const serverLimit = 4
 const image = /\.(?:png|jpe?g|gif|webp)$/i
 
-/** Whether the assistant can read a file. It reads a long text in parts, so its size doesn't matter. */
+/** Whether the assistant can read a file. It reads a long text in parts, and single files of a ZIP. */
 export function readable({ path, size, kind }: Entry) {
   if (kind === 'note') return true
   if (pdfPath.test(path)) return size <= largestPdf
-  return [image, canvasPath, textPath, tablePath, htmlPath, /\.svg$/i].some((type) => type.test(path))
+  return [image, canvasPath, textPath, tablePath, htmlPath, /\.(?:svg|zip)$/i].some((type) => type.test(path))
 }
 
 /** What a prompt can name after "@": files by their path, and MCP servers. */

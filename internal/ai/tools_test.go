@@ -21,7 +21,8 @@ func TestModelCanCorrectItsMistakes(t *testing.T) {
 		{"read", `{"id":"Main.md","from":9,"to":5}`, "from has to be before to"},
 		{"read", `{"id":"Missing.md"}`, "not_found"},
 		{"read_asset", `{"id":"Missing.pdf"}`, "not_found"},
-		{"read_asset", `{"id":"Backup.zip"}`, "format is not supported"},
+		{"read_asset", `{"id":"Talk.key"}`, "format is not supported"},
+		{"read_asset", `{"id":"Backup.zip"}`, "This ZIP can't be read"},
 		{"list_threads", `{"id":"Main.md","threadId":"missing"}`, "no such discussion"},
 		{"list_tags", `[]`, "Invalid arguments"},
 		{"create_note", `{"path":"New.md","text":"It was so lo`, "again with less text"},
@@ -43,6 +44,7 @@ func TestModelCanCorrectItsMistakes(t *testing.T) {
 		}
 		sendChunks(w, "done")
 	})
+	addAsset(t, store, "key", "Talk.key", []byte("PK\x03\x04"))
 	addAsset(t, store, "zip", "Backup.zip", []byte("PK\x03\x04"))
 	q := snapshot("mistakes", strings.Repeat("line\n", 6000))
 	if _, e := runEvents(t, mux, q); e.Error != "" || e.Reply != "done" {

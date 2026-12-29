@@ -99,7 +99,7 @@ func TestFilesOfTheWeb(t *testing.T) {
 			}
 			continue
 		}
-		if err != nil || out["path"] != tc.want || !s.last.Fetched {
+		if err != nil || out["path"] != tc.want || !s.last.Outside {
 			t.Errorf("%s: %v, %v", tc.name, out, err)
 			continue
 		}

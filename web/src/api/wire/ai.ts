@@ -659,8 +659,8 @@ export interface Activity {
    */
   picture?: Picture
   /**
-   * Saved is the ID of a file that came from the web or a server. The cleanup keeps it
-   * as long as the chat is there, also when no answer names it.
+   * Saved is the ID of a file that came from the web, a server or a ZIP. The cleanup
+   * keeps it as long as the chat is there, also when no answer names it.
    */
   saved?: string
   /**

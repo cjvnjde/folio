@@ -124,6 +124,19 @@ func ends(t tools.Tool) bool { return t.Changes && t.Name != "edit_canvas" && t.
 // learns only from the result where the file is.
 const downloads = "download"
 
+// savedNow tells whether a call saved a file at once, by its result: every other change
+// has no ID before the run is over. It returns the ID.
+func savedNow(t tools.Tool, r result) (id string, ok bool) {
+	if r.Failed || t.Name != downloads && t.Name != saveFile.Name && t.Name != "duplicate_file" {
+		return "", false
+	}
+	var saved struct {
+		ID string `json:"id"`
+	}
+	err := json.Unmarshal([]byte(r.Content), &saved)
+	return saved.ID, err == nil && saved.ID != ""
+}
+
 // awayFrom tells whether a call works without the vault, on the web alone.
 func awayFrom(t tools.Tool, args []byte) bool {
 	var in struct {
@@ -318,7 +331,7 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		if r.Reply != "" {
 			reply = r.Reply
 		}
-		saves := slices.Contains([]string{makePicture.Name, editImage.Name, saveFile.Name, downloads}, call.Function.Name)
+		saves := slices.Contains([]string{makePicture.Name, editImage.Name, saveFile.Name, downloads, "duplicate_file"}, call.Function.Name)
 		if !ok && (r.Server != nil || len(r.Spent) > 0 || saves || call.Function.Name == askOwner.Name) {
 			// What another server did must not be done twice, nor paid for twice, a file must
 			// not be saved twice, and the owner must not be asked twice.
@@ -418,7 +431,7 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 		// These depend on more than the vault. They could work this time.
 		return r, nil
 	}
-	if t.Changes && t.Name != downloads || t.Name == "guide" {
+	if _, saved := savedNow(t, r); t.Changes && t.Name != downloads && !saved || t.Name == "guide" {
 		if w.journal != nil {
 			w.journal.earlier = r.Canvases
 		}

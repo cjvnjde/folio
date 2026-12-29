@@ -33,6 +33,7 @@ In the text of a note, a small model can also [suggest the next words](../write/
 | [Work with a video](research.md#work-with-youtube-videos) | “What does this talk say about sleep? https://youtu.be/…” |
 | [Check](research.md#check-the-sources) | “Check every claim in this note against its sources.” |
 | [Read a PDF](files.md) | “Explain this figure.” |
+| [Use a ZIP file](files.md#work-with-a-zip-file) | “Take the pictures out of this ZIP, and put them into the note.” |
 | [Point to something](chat.md#point-to-something) | “Does this passage fit this picture?” |
 | Edit a [file](../write/text-files.md) | “Add a column with the walking time to trails.csv.” |
 | Draw | “Draw our weekend in Porto on a [canvas](../write/canvases.md).” |
