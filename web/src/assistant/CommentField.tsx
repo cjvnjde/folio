@@ -66,7 +66,9 @@ export function CommentField({
     servers: asks ? session.ai.servers : undefined,
     limited: asks,
     refuse: (files, named) =>
-      asks && files.length + named.size > contextLimit && `Include at most ${contextLimit} files.`,
+      asks &&
+      files.length + named.size > contextLimit &&
+      `Include at most ${contextLimit} files and folders.`,
     ready: !sendDisabled && !readOnly,
     // A phone gets its keyboard back only for who wants to type.
     back() {

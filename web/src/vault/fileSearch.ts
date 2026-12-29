@@ -12,9 +12,11 @@ export function distance(title: string, typed: string) {
   return at === 0 ? 0 : at > 0 ? 1 : folded(title).includes(query) ? 2 : 3
 }
 
+const kinds: Entry['kind'][] = ['note', 'asset', 'folder']
+
 /**
  * The files with every typed word in their name or folder. A name that starts with what
- * was typed is the closest, and a note is closer than another file.
+ * was typed is the closest. A note is closer than another file, and that is closer than a folder.
  */
 export function matchFiles(files: Entry[], typed: string) {
   const query = folded(typed.trim())
@@ -23,7 +25,7 @@ export function matchFiles(files: Entry[], typed: string) {
     .filter(({ path }) => words.every((word) => folded(path).includes(word)))
     .map((entry) => {
       const { title } = splitTitle(label(entry))
-      return { entry, title, away: 2 * distance(title, query) + Number(entry.kind !== 'note') }
+      return { entry, title, away: 3 * distance(title, query) + kinds.indexOf(entry.kind) }
     })
     .sort((a, b) => a.away - b.away || byName(a.title, b.title))
     .map(({ entry }) => entry)

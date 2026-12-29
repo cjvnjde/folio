@@ -118,6 +118,24 @@ it('offers the notes that were open last behind an "@", with their folder', asyn
   ])
 })
 
+it('names a folder, and goes on with what is in it while its path is typed', async () => {
+  const { host, type, press, offered, draft, options, shared, row } = await prompt({ 'Trips/Oslo.md': '' })
+  options.vault.entries.push(file('Trips', { kind: 'folder' }))
+  await type('Save it in @trips')
+  expect(offered()).toEqual(['Trips', 'Oslo'])
+  await press('Enter')
+  expect(draft().text).toBe('Save it in @Trips/ ')
+  expect(row()).toEqual(['Trips'])
+  expect(host.querySelector('.ai-mention')!.textContent).toBe('@Trips')
+  expect(shared()).toEqual({ autoIds: ['Trips'], linkIds: [], servers: [] })
+
+  await type('or @Trips/')
+  expect(offered()).toEqual(['Trips', 'Oslo'])
+  await press('ArrowDown')
+  await press('Enter')
+  expect(draft().text).toBe('Save it in @Trips/ or @Trips/Oslo.md ')
+})
+
 it('names an MCP server for one message only', async () => {
   const servers = ['Tracker', 'Plants'].map((name) => ({ name, host: name + '.example' }))
   const { host, type, press, offered, draft, submit, shared } = await prompt({}, servers)

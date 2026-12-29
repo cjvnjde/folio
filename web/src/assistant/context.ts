@@ -11,15 +11,19 @@ export const contextLimit = 6
 export const serverLimit = 4
 const image = /\.(?:png|jpe?g|gif|webp)$/i
 
-/** Whether the assistant can read a file. It reads a long text in parts, and single files of a ZIP. */
+/** Whether the assistant can read a file, or look into a folder. It reads a long text in parts, and single files of a ZIP. */
 export function readable({ path, size, kind }: Entry) {
-  if (kind === 'note') return true
+  if (kind !== 'asset') return true
   if (pdfPath.test(path)) return size <= largestPdf
   return [image, canvasPath, textPath, tablePath, htmlPath, /\.(?:svg|zip)$/i].some((type) => type.test(path))
 }
 
-/** What a prompt can name after "@": files by their path, and MCP servers. */
+/** What names a file or a folder after the "@". The slash tells a folder from anything else. */
+export const nameFor = ({ kind, path }: Entry) => (kind === 'folder' ? `${path}/` : path)
+
+/** What a prompt can name after "@": files and folders by their path, and MCP servers. */
 export interface ContextFiles {
+  /** The folders are last. */
   files: Map<string, Entry>
   /** By their name in small letters. */
   servers: Map<string, ServerInfo>
@@ -30,12 +34,19 @@ export function contextFiles(entries: Entry[], id: string, named: ServerInfo[] =
   const files = new Map<string, Entry>()
   const servers = new Map(named.map((server) => [server.name.toLowerCase(), server]))
   let longest = Math.max(0, ...named.map(({ name }) => name.length))
-  for (const entry of entries) {
-    if (entry.deleted || entry.id === id || entry.kind === 'folder') continue
-    if (entry.kind === 'asset' && entry.path.startsWith(`${iconFolder}/`)) continue
-    files.set(entry.path, entry)
-    longest = Math.max(longest, entry.path.length)
+  const folders: Entry[] = []
+  const add = (entry: Entry) => {
+    const name = nameFor(entry)
+    files.set(name, entry)
+    longest = Math.max(longest, name.length)
   }
+  for (const entry of entries) {
+    if (entry.deleted || entry.id === id) continue
+    if (entry.kind !== 'note' && nameFor(entry).startsWith(`${iconFolder}/`)) continue
+    if (entry.kind === 'folder') folders.push(entry)
+    else add(entry)
+  }
+  folders.forEach(add)
   return { files, servers, longest }
 }
 
@@ -50,7 +61,7 @@ export function attachments(ranges: { entry: Entry }[]) {
   return { entries: [...unique.values()], autoIds, linkIds }
 }
 
-/** The files and servers that a text names. In Markdown, one in an example of code is none. */
+/** The files, folders and servers that a text names. In Markdown, one in an example of code is none. */
 export function mentions(text: string, { files, servers: named, longest }: ContextFiles, plain = false) {
   const ranges: { from: number; to: number; entry: Entry }[] = []
   const servers: { from: number; to: number; server: ServerInfo }[] = []

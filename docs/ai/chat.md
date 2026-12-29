@@ -33,7 +33,7 @@ Click a link to a note in an answer, and the note opens **beside the chat**. The
 - **Point to words in several notes:** select them in one note and choose **Chat**, then open the next note and do the same. One message can have all of them.
 - **Close chat** ends it. The open note stays, with the chat of its own.
 
-You can also open notes in any other way, such as from the sidebar. The chat stays, and the note comes into the row.
+Notes that you open in another way, such as from the sidebar, come into the row too.
 
 A message that you sent earlier still means the note that was open then. On a phone, the chat [comes up over the note](../devices/phone.md#panels).
 
@@ -64,19 +64,21 @@ The same numbers are on the page while the chat is there, round for a quote and 
 - **The numbers stay** the same in the whole chat. To name something again later, type `@` and choose it from the list.
 - **The rest is there too.** The assistant also gets the whole picture around a detail, and the page or the file around a passage. Only of a long one it gets the part around your words, and looks up what it needs.
 
-## Point to a note or a file
+## Point to a note, a file or a folder
 
-Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). The **+** left of the field has files too: **From vault** attaches a note or a file, and **From device** adds one to your vault. You can also drop a file into the chat, or paste one, such as a screenshot. Then you can say “Put this picture below the introduction.”
+Type `@` and a name to point to a note, a file, a folder or an [MCP server](mcp-servers.md). The **+** left of the field has files too: **From vault** attaches one, and **From device** adds one to your vault. You can also drop or paste one, such as a screenshot: “Put this picture below the introduction.”
+
+A folder says where something belongs: “Create a packing list in @Norway”. Its [project note](projects.md) counts too. After `@Trips/`, the list shows what is in there.
 
 To talk about a PDF, a table or a canvas, [open it](files.md).
 
 ## Point to another chat
 
-Type `@` to use something from another chat, so that you don't have to repeat it: “Put the films from @Slow films into this note.” The assistant reads what was said there.
+Type `@` to use something from another chat without repeating it: “Put the films from @Slow films into this note.” The assistant reads what was said there.
 
-The list starts with your three latest chats. Type a part of the name of a chat, or of its note, to find an older one. A note or a file comes before a chat that fits as well.
+The list starts with your three latest chats. Type a part of the name of a chat, or of its note, to find an older one.
 
-Rest the mouse on the label to see the latest answer of that chat, or click it to open the chat. Your unsent message stays in the field until you come back. A gray dot in the list marks a chat where the assistant is still at work. You can point to it too, but its next answer is missing then.
+Rest the mouse on the label to see the latest answer of that chat, or click it to open the chat. Your unsent message stays in the field. A gray dot marks a chat where the assistant is still at work. Its next answer is missing then.
 
 ## See what it did
 

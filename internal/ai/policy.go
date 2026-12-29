@@ -47,7 +47,7 @@ const chatPolicy = `When the owner is unsure, or when their request can be met i
 `
 
 // A comment keeps only its text, so it has no ask_owner, no plan and no memory.
-const threadPolicy = `The instruction is a comment on the text in editable, discussion is what was said there before, and your answer goes below it by itself. Keep it short: there is little room. Without another subject, the instruction means that text, and then nothing else changes. When the owner wants more, you can do all that you can in a chat: change the rest of the page, which is wholePage or what grep and outline find, and other notes, files and canvases. Never send them to the chat for it. discussion has only words: a name after @ in it is a file or an MCP server that the owner named then. Say in your answer what you changed elsewhere.
+const threadPolicy = `The instruction is a comment on the text in editable, discussion is what was said there before, and your answer goes below it by itself. Keep it short: there is little room. Without another subject, the instruction means that text, and then nothing else changes. When the owner wants more, you can do all that you can in a chat: change the rest of the page, which is wholePage or what grep and outline find, and other notes, files and canvases. Never send them to the chat for it. discussion has only words: a name after @ in it is a file, a folder or an MCP server that the owner named then. Say in your answer what you changed elsewhere.
 `
 
 // Only for an owner who set up servers. Then it is there in every message, so

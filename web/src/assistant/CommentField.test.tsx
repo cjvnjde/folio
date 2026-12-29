@@ -83,7 +83,7 @@ it('does not send more files than the assistant takes', async () => {
   const names = Array.from({ length: contextLimit + 1 }, (_, i) => `@Plan ${i}.md`)
   await act(async () => book.input(doc.id, id, names.join(' ')))
   expect(host.querySelector('.ai-comment-field [role="status"]')!.textContent).toBe(
-    `Include at most ${contextLimit} files.`,
+    `Include at most ${contextLimit} files and folders.`,
   )
   expect(button('Post comment').disabled).toBe(true)
   await press('Enter')

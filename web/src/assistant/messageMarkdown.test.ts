@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest'
 import { contextFiles } from './context'
-import { linkMentions, renderQuestion } from './messageMarkdown'
+import { labelNames, linkMentions, renderQuestion } from './messageMarkdown'
 import { file } from './testing'
 
 it('draws the marks that the message field shows', () => {
@@ -44,4 +44,24 @@ it('draws a box in front of a task, and no other field', () => {
   ])
   expect([...page.querySelectorAll('li')].map((item) => item.firstElementChild)).toEqual(boxes)
   expect(page.textContent).toContain('<input value="a">')
+})
+
+it('makes a label of a folder, which opens nothing', () => {
+  const page = document.createElement('div')
+  const index = contextFiles([file('Trips/Oslo', { kind: 'folder' })], 'page')
+  page.append(
+    renderQuestion(linkMentions('Save it in @Trips/Oslo/ **now**', undefined, index), {
+      path: 'Note.md',
+      entries: [],
+    })!,
+  )
+  const answer = document.createElement('p')
+  answer.textContent = 'It is in @Trips/Oslo/.'
+  labelNames(answer, index)
+  for (const shown of [page, answer]) {
+    const label = shown.querySelector<HTMLElement>('.ai-server')!
+    expect([label.textContent, label.dataset.preview]).toEqual(['@Oslo', 'Trips/Oslo'])
+    expect(shown.querySelector('a')).toBeNull()
+  }
+  expect(answer.textContent).toBe('It is in @Oslo.')
 })

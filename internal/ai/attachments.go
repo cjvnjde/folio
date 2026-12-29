@@ -57,16 +57,27 @@ func (w *work) showOpen() {
 	w.in.Open = &openFile{f.Path, f.Bytes, f.Markdown, w.Open.Page, w.Open.Selected}
 }
 
+// aboutFolders goes along with a message that names some. In the instructions, it would cost
+// a little in every chat.
+const aboutFolders = "folders are those of the vault that the owner means with @path/ in instruction. What they want created or saved there gets a path in that folder, and is a new file with a free name: never change one that is there instead, unless they mean that one. list shows what is in it. Name one in your answer as @path/ too: it shows as a label."
+
 // attach adds the files of the request: read ones with their contents, the
-// others with only a name and a link.
+// others with only a name and a link. A folder is only named.
 func (w *work) attach() error {
 	seen := map[string]bool{w.noteID(): true}
 	for _, id := range slices.Concat(w.LinkIDs, w.AutoIDs, w.ContextIDs) {
 		entry, ok := w.staged.Lookup(id)
-		if !ok || seen[id] || entry.Deleted || entry.Kind == vault.KindFolder {
+		if !ok || seen[id] || entry.Deleted {
 			return errContext
 		}
 		seen[id] = true
+		if entry.Kind == vault.KindFolder {
+			if !slices.Contains(w.AutoIDs, id) {
+				return errContext
+			}
+			w.in.Folders, w.in.AboutFolders = append(w.in.Folders, entry.Path), aboutFolders
+			continue
+		}
 		f := describeFile(w.in.Document, entry)
 		switch {
 		case slices.Contains(w.LinkIDs, id):

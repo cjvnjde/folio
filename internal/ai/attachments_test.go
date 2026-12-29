@@ -278,3 +278,34 @@ func TestLargePictures(t *testing.T) {
 	}
 	check(shown[0])
 }
+
+// A folder that the owner names goes along by its path, with the projects that hold there.
+func TestAMessageNamesAFolder(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	addNotes(t, store, map[string]string{"Trips/Project.md": "Only by train.", "Trips/Norway/Oslo.md": "one"})
+	tree, _ := store.Tree()
+	at := slices.IndexFunc(tree, func(e vault.Entry) bool { return e.Kind == vault.KindFolder && e.Path == "Trips/Norway" })
+	if at < 0 {
+		t.Fatal("the vault has no entry for the folder")
+	}
+	folder := tree[at].ID
+	projects := []project{{Path: "Trips/Project.md", Text: "Only by train."}}
+	for name, q := range map[string]RunRequest{"in a note": snapshot("ask", "one two"), "in a chat of its own": {ID: "own", Prompt: "Hello"}} {
+		q.AutoIDs = []string{folder, "extra"}
+		in := prepared(t, s, q).in
+		if !slices.Equal(in.Folders, []string{"Trips/Norway"}) || in.AboutFolders == "" || len(in.Files) != 1 || in.Files[0].Path != "Extra.md" {
+			t.Errorf("%s: %+v %+v", name, in.Folders, in.Files)
+		}
+		if !slices.Equal(in.Projects, projects) {
+			t.Errorf("%s: %+v", name, in.Projects)
+		}
+	}
+	q := snapshot("ask", "one two")
+	if in := prepared(t, s, q).in; in.Folders != nil || in.AboutFolders != "" {
+		t.Errorf("without a folder: %+v", in.Folders)
+	}
+	q.ContextIDs = []string{folder}
+	if _, err := s.prepare(q); err != errContext {
+		t.Errorf("a folder has no contents to send: %v", err)
+	}
+}

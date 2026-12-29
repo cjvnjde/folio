@@ -35,6 +35,21 @@ it('puts the names that start with what follows an "@" first', () => {
   ])
 })
 
+it('puts a folder after the files whose name fits as well, and before what is in it', () => {
+  const files = [
+    file('Films', { kind: 'folder' }),
+    file('Films/Oslo.md'),
+    file('Films.pdf', { kind: 'asset' }),
+    file('Films to see.md'),
+  ]
+  expect(paths(fileFinder(files, true)('films', new Set()))).toEqual([
+    'Films to see.md',
+    'Films.pdf',
+    'Films',
+    'Films/Oslo.md',
+  ])
+})
+
 const chat = (title: string, fields: Partial<ChatInfo> = {}): ChatInfo => ({
   id: title,
   title,

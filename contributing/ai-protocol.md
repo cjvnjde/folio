@@ -190,7 +190,7 @@ A note with the name `Project` makes its folder a project: the name is all there
 
 In the file tree, the folder stands for its project note, which has no row of its own: `rowPath` in [tree.ts](../web/src/navigation/tree.ts) says which row an entry has. Only one at the root has a row.
 
-`showProjects` in [projects.go](../internal/ai/projects.go) finds the project notes of **all folders around** the note. They go along with a message as `projects: {path, text?, more?}[]`, with the widest folder first. For a scheduled task it goes by the target, and for a chat without a note by the files that the owner sent along with this message or an earlier one, and always by the root.
+`showProjects` in [projects.go](../internal/ai/projects.go) finds the project notes of **all folders around** the note. They go along with a message as `projects: {path, text?, more?}[]`, with the widest folder first. For a scheduled task it goes by the target, for a message that names [folders](#folders-in-a-message) also by those, and for a chat without a note by the files that the owner sent along with this message or an earlier one, and always by the root.
 
 - They are the owner's words, so `aboutProjects` in [policy.go](../internal/ai/policy.go) tells the model to follow them. They are no request, and the model must not save them as memory: try both after a change of the text.
 - They change often, so they are not in the system message.
@@ -397,7 +397,7 @@ Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. U
 - Optional `model` defaults to the workspace chat model. Optional `reasoningEffort` must be enabled for that model. Disallowed combinations are rejected before contacting the provider. Optional `theme` is `light` or `dark`. Optional `now` is the local time of the device with its offset, such as `2026-12-22T09:05:00+01:00`; the provider receives it, and templates use it. The default is the server's clock.
 - Omit both `selection` and `passages` for the whole page. Otherwise supply a nonempty exact quote and zero-based half-open `[from,to)` offsets in **UTF-16 code units** of raw Markdown. Preserve CRLF and do not split a surrogate pair or CRLF. The same coordinate system applies to returned edits.
 - For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and [its kind](#what-a-message-points-at), and matches a prompt token such as `@quote:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage. A passage with `file` or `note` is [from a file or another note](#what-a-message-points-at) and limits no edit. While no note is open, a chat can have only those.
-- `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures, `onDemand: true` for on-demand reads, and the `hash` of those [whose content goes along](#once-in-a-chat).
+- `autoIds` offers files for on-demand reading, and can name [folders](#folders-in-a-message). `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures, `onDemand: true` for on-demand reads, and the `hash` of those [whose content goes along](#once-in-a-chat).
 - `servers` has the names of up to four [MCP servers](#other-mcp-servers) of `MCP_SERVERS` that the message or the comment mentions. An unknown name gives 400. The model can open the others by itself.
 - The provider can read files that are offered on demand, and any other file of the vault, with its tools. The contents of a file in `linkIds` stay hidden from it, also from its other tools: a search finds the file by the words in its path and never by its text or its tags, its tags and its links are not listed, and a copy of it stays hidden too.
 - For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. Save the message in the thread before you start the run: the endpoint doesn't do it. The reply comes with [the changes](#how-a-change-is-made).
@@ -491,6 +491,17 @@ A chat can stay at the right while the owner opens one note after the other, whe
 - **In the app,** `Book` in [book.ts](../web/src/assistant/book.ts) keeps every chat under where it belongs. [useOwnChat.ts](../web/src/chats/useOwnChat.ts) knows which chat has the whole page or stays at the right, and [useChatNotes.ts](../web/src/chats/useChatNotes.ts) which notes were opened from it.
 
 The owner renames and deletes chats. The assistant has no tool for that. It finds and reads other chats with `search_chats`, in [ai/recall.go](../internal/ai/recall.go), and also what [a summary](#compaction) stands for in its own.
+
+#### Folders in a message
+
+The owner names a folder as `@Trips/Norway/`. The slash at the end tells it from a file, a server and the start of a longer path, and `nameFor` in [context.ts](../web/src/assistant/context.ts) writes it. While the cursor is right behind the slash, it is no label yet, and the list goes on with what is in the folder.
+
+- **In a request,** its ID is in `autoIds` and counts as one of the files. In `linkIds` and `contextIds`, a folder returns `400`.
+- **The model** gets the paths as `folders`, with `aboutFolders` beside them, which says that new things belong there. `files` doesn't have them.
+- **The [project notes](#project-notes)** of the folder go along, also when a note is open. Those of the note come last and count more.
+- **In the list behind the `@`,** a folder comes after the notes and files whose name fits as well.
+
+#### Other chats in a message
 
 **A message can point at another chat.** Its text then has a link with an `@` and the name that the chat had, `@[Slow films](/chat/ID)` or `@[Slow films](/n/NOTE#chat-ID)`. So it needs no field of its own in drafts, requests and the history, and still leads to the right chat after a rename. [links.ts](../web/src/chats/links.ts) writes and reads it, and the field, sent messages and answers show it as a label.
 

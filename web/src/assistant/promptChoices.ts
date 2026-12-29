@@ -4,6 +4,7 @@ import {
   Box,
   Brain,
   FileText,
+  Folder,
   MessageCircle,
   MessageSquarePlus,
   Paperclip,
@@ -60,7 +61,7 @@ type ModelInUse = ReturnType<typeof modelInUse>
 const shownFiles = 50
 
 /**
- * Finds files by path, or all in their order. An "@" in the prompt can start ordinary words
+ * Finds files and folders by path, or all in their order. An "@" in the prompt can start ordinary words
  * too, so what is `typed` there has to be in the path. The search field forgives mistakes.
  * What the owner hid comes last.
  */
@@ -86,7 +87,7 @@ export function fileChoices(
 ): Choice[] {
   return files.map((file) => ({
     id: file.id,
-    icon: file.kind === 'note' ? FileText : Paperclip,
+    icon: { note: FileText, asset: Paperclip, folder: Folder }[file.kind],
     label: label(file),
     hint: dirname(file.path),
     hidden: hides(file),
@@ -129,7 +130,7 @@ export function chatChoices(
 }
 
 /**
- * Files and chats in one list, the closest to what is typed first. A file wins over a chat that is
+ * Files, folders and chats in one list, the closest to what is typed first. A file wins over a chat that is
  * as close, and what the owner hid comes last.
  */
 export const closestFirst = (files: Choice[], chats: Choice[], query: string) =>
@@ -248,7 +249,7 @@ export function commandChoices(
         icon: Paperclip,
         label: 'From vault',
         whole: true,
-        hint: 'Attach an existing note or file',
+        hint: 'Attach an existing note, file or folder',
         submenu: true,
         choose: () => actions.open('files'),
       },

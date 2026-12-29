@@ -32,7 +32,7 @@ import { useDictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
 import { chatMentions } from './chatLabel'
 import { codeAt } from './codeAt'
-import { attachments, contextFiles, contextLimit, mentions, serverLimit } from './context'
+import { attachments, contextFiles, contextLimit, mentions, nameFor, serverLimit } from './context'
 import {
   chatChoices,
   fileChoices,
@@ -61,7 +61,7 @@ interface Props extends Pick<Surface, 'book' | 'doc' | 'options'> {
   readOnly?: boolean
   /** The MCP servers that it can name. */
   servers?: ServerInfo[]
-  /** How a file is named after the "@". Its path, unless something else is said. */
+  /** How a file or folder is named after the "@". By its path, unless something else is said. */
   nameOf?: (file: Entry) => string
   /** The assistant reads it, and takes only so many files and servers. */
   limited?: boolean
@@ -115,7 +115,7 @@ export function useMessageField({
   focused,
   readOnly = false,
   servers: known,
-  nameOf = ({ path }) => path,
+  nameOf = nameFor,
   limited = true,
   refuse,
   choices,
@@ -147,7 +147,14 @@ export function useMessageField({
     () => contextFiles(naming ? [...recentNotes, ...vault.entries] : [], id, known),
     [naming, recentNotes, vault.entries, id, known],
   )
-  const { ranges, ids, servers } = useMemo(() => mentions(text, index), [text, index])
+  const { ranges: all, ids, servers } = useMemo(() => mentions(text, index), [text, index])
+  // Who types "@Plans/" can go on with something in that folder, so it is no label yet.
+  const { from, to, source } = picker.picker ?? {}
+  const entered =
+    source === 'mention'
+      ? all.find((one) => one.entry.kind === 'folder' && one.from === from && one.to === to)
+      : undefined
+  const ranges = useMemo(() => (entered ? all.filter((one) => one !== entered) : all), [all, entered])
   const chats = useMemo(() => chatMentions(text), [text])
   const { entries: files } = useMemo(() => attachments(ranges), [ranges])
   const typed = shown?.source === 'mention'
@@ -163,7 +170,7 @@ export function useMessageField({
   const room = ids.size < contextLimit
   const tooMany =
     limited &&
-    ((ids.size > contextLimit && `Include at most ${contextLimit} files.`) ||
+    ((ids.size > contextLimit && `Include at most ${contextLimit} files and folders.`) ||
       (new Set(servers.map(({ server }) => server.name)).size > serverLimit &&
         `Include at most ${serverLimit} MCP servers.`))
 
@@ -316,7 +323,7 @@ export function useMessageField({
     named: (from) => [...ranges, ...servers, ...chats].some((one) => one.from === from),
     files: (query) =>
       fileChoices(
-        (room && findFiles?.(query, ids)) || [],
+        [...(entered ? [entered.entry] : []), ...((room && findFiles?.(query, ids)) || [])],
         (file) => {
           // Restore the draft before making a single undoable edit in it.
           flushSync(finish)

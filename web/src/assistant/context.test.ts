@@ -133,3 +133,15 @@ it('ignores indented Markdown examples in both file and passage references', () 
   expect(mentions(text, index).ranges).toEqual([])
   expect(partMentions(text, [{ id: 1, from: 0, to: 1, quote: 'x' }])).toEqual([])
 })
+
+it('names a folder with a slash at its end, and nothing in a longer path', () => {
+  const index = contextFiles(
+    [file('Trips', 'folder'), file('Trips/Oslo 2027', 'folder'), file('Trips/Lake.md', 'note')],
+    'current',
+  )
+  const named = (text: string) => mentions(text, index).ranges.map(({ entry }) => entry.path)
+  expect(named('Save it in @Trips/Oslo 2027/, not in @Trips/.')).toEqual(['Trips/Oslo 2027', 'Trips'])
+  expect(named('@Trips/Lake.md')).toEqual(['Trips/Lake.md'])
+  expect(named('@Trips and @Trips/Lak')).toEqual([])
+  expect(attachments(mentions('@Trips/', index).ranges).autoIds).toEqual(['Trips'])
+})

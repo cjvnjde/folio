@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { MessageCircle, Paperclip, X } from 'lucide-react'
+import { Folder, MessageCircle, Paperclip, X } from 'lucide-react'
 import type { Entry, Passage } from '../api'
 import type { ChatLink } from '../chats/links'
 import { detailPicture } from '../editor/media/detailPicture'
@@ -63,7 +63,7 @@ interface Props {
   }
 }
 
-/** What goes along with a message, on one line above it: the parts it points at, files and other chats. */
+/** What goes along with a message, on one line above it: the parts it points at, files, folders and other chats. */
 export function Attached({ parts = [], files, chats: named = [], vault, enlarge, remove }: Props) {
   const chats = [...new Map(named.map((chat) => [chat.address, chat])).values()]
   const count = parts.length + files.length + chats.length
@@ -109,7 +109,7 @@ export function Attached({ parts = [], files, chats: named = [], vault, enlarge,
           <Thumbnail {...{ file, vault }} />
         ) : (
           <>
-            <Paperclip size={14} />
+            {file.kind === 'folder' ? <Folder size={14} /> : <Paperclip size={14} />}
             <span>{basename(file.path)}</span>
           </>
         )

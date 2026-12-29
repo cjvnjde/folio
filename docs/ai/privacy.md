@@ -11,6 +11,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | --- | --- |
 | Ask in the chat | Your message, the open note with its path, all earlier messages of this chat with their pictures or a [summary](chat.md#long-chats) of them, and what the assistant looks up or looked up before in other notes and in your other chats. Of a note over about 24 KB, only a part or its size goes along at first. The date, the time and whether you use light or dark mode go along too |
 | Name a note or a file with `@` | Its name and size. The assistant reads it when it needs it. Of a ZIP, it gets the names of the files in it, and reads single ones |
+| Name a folder with `@` | Its path, and the [project notes](projects.md) that hold there. The assistant looks into the folder when it needs to |
 | Name another chat with `@` | Its name and address. The assistant reads its messages |
 | Write in a chat or a comment, or run a scheduled task | Also your [instructions and what Folio remembers about you](memory.md) |
 | Do that in a [project](projects.md), or in a note with instructions | Also the project notes of all folders around the note, and the [instructions of the note](projects.md#instructions-for-one-note). In a chat they go along once, and again after a change |

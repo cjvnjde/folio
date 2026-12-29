@@ -55,7 +55,8 @@ func (in sentRules) rules() rules {
 }
 
 // showRules adds the project notes of all folders around what the run is about, and the
-// instructions in its note. A chat of its own is about the files that the owner sent along.
+// instructions in its note. A folder that the owner names has its projects too: something can
+// be created there. A chat of its own is about the files that the owner sent along.
 func (w *work) showRules() error {
 	switch {
 	case w.target != nil:
@@ -66,7 +67,8 @@ func (w *work) showRules() error {
 	case w.onPage():
 		// The text is that of the editor, and all of it, also when only a part goes along.
 		w.showNoteWords(w.in.Document, w.Text)
-		return w.showProjects(w.in.Document)
+		// The page comes last, so that its projects count the most.
+		return w.showProjects(append(slices.Clone(w.in.Folders), w.in.Document)...)
 	}
 	return w.showProjects(w.sentAlong()...)
 }
@@ -79,7 +81,7 @@ func (w *work) sentAlong() []string {
 			about = append(about, f.Path)
 		}
 	}
-	return about
+	return append(about, w.in.Folders...)
 }
 
 func (w *work) showNoteWords(name, text string) {

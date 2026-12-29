@@ -18,7 +18,7 @@ import { standalone } from '../vault/projects'
 import { pageTitle } from '../vault/titles'
 import { animateHeight } from './animateHeight'
 import { Attached } from './Attached'
-import { contextLimit } from './context'
+import { contextLimit, nameFor } from './context'
 import { isBlank, type PromptDraft } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { MessageControls } from './MessageControls'
@@ -125,12 +125,15 @@ export function Prompt({
     doc: subject ?? doc,
     servers: ai.servers,
     // A picture is an image of the chat.
-    nameOf: ({ id: file, path }) =>
-      imagePath.test(path) ? labelOf({ from: 0, to: 0, quote: '', file, image: true }) : path,
+    nameOf: (entry) =>
+      entry.kind === 'asset' && imagePath.test(entry.path)
+        ? labelOf({ from: 0, to: 0, quote: '', file: entry.id, image: true })
+        : nameFor(entry),
     refuse(files, named) {
       const pictures = files.filter(({ name }) => imagePath.test(name)).length
       return (
-        (files.length - pictures + named.size > contextLimit && `Include at most ${contextLimit} files.`) ||
+        (files.length - pictures + named.size > contextLimit &&
+          `Include at most ${contextLimit} files and folders.`) ||
         (pictures + parts.length > partLimit && `Include at most ${partLimit} quotes and images.`)
       )
     },

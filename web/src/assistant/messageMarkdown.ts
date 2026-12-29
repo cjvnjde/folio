@@ -68,7 +68,7 @@ function markFile(link: HTMLAnchorElement, { path }: Entry) {
   link.setAttribute('aria-label', path)
 }
 
-/** The label of an MCP server. */
+/** The label of an MCP server, or of something else that a press doesn't open. */
 function serverLabel(text: string) {
   const label = document.createElement('span')
   label.className = 'ai-server'
@@ -76,7 +76,14 @@ function serverLabel(text: string) {
   return label
 }
 
-/** Makes labels of the files and servers that an answer names, as in what the owner sent. */
+/** The label of a folder. It has no page to open. */
+function folderLabel({ path }: Entry) {
+  const label = serverLabel('@' + basename(path))
+  label.dataset.preview = path
+  return label
+}
+
+/** Makes labels of the files, folders and servers that an answer names, as in what the owner sent. */
 export function labelNames(content: Node, named: ContextFiles) {
   labelText(content, (text) => {
     const { ranges, servers } = mentions(text, named, true)
@@ -84,6 +91,7 @@ export function labelNames(content: Node, named: ContextFiles) {
       from,
       to,
       label() {
+        if (entry.kind === 'folder') return folderLabel(entry)
         const link = document.createElement('a')
         link.href = pageAddress(entry)
         link.textContent = '@' + basename(entry.path)
@@ -115,10 +123,11 @@ const questionMarkdown = new Marked({
 
 const partLink = (part: Passage) => `#${partKey(part)}`
 const serverLink = (name: string) => `#server-${name}`
+const folderLink = ({ id }: Entry) => `#folder-${encodeURIComponent(id)}`
 
 const inMarkdown = (name: string) => name.replace(/[\\[\]*_`~<>&|]/g, '\\$&')
 
-/** Makes links of the files, parts, chats and servers a sent prompt refers to, and lists the files. */
+/** Makes links of the files, folders, parts, chats and servers a sent prompt refers to, and lists the files. */
 export function linkMentions(text: string, passages?: Passage[], index?: ContextFiles) {
   const { ranges: files, servers } = index ? mentions(text, index) : { ranges: [], servers: [] }
   let markdown = text
@@ -131,7 +140,8 @@ export function linkMentions(text: string, passages?: Passage[], index?: Context
     else if ('server' in mention) link = `[${text.slice(from, to)}](${serverLink(text.slice(from + 1, to))})`
     else {
       const name = mention.entry.path.split('/').at(-1)!
-      link = `[@${inMarkdown(name)}](${pageAddress(mention.entry)})`
+      const address = mention.entry.kind === 'folder' ? folderLink : pageAddress
+      link = `[@${inMarkdown(name)}](${address(mention.entry)})`
     }
     markdown = markdown.slice(0, from) + link + markdown.slice(to)
   }
@@ -165,6 +175,11 @@ export function renderQuestion(
     }
     if (href.startsWith(serverLink('')) && link.textContent === '@' + href.slice(serverLink('').length)) {
       link.replaceWith(serverLabel(link.textContent))
+      continue
+    }
+    const folder = files.find((one) => one.kind === 'folder' && href === folderLink(one))
+    if (folder && link.textContent === '@' + basename(folder.path)) {
+      link.replaceWith(folderLabel(folder))
       continue
     }
     if (chatAt(href)) {

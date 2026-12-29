@@ -53,7 +53,7 @@ Studies/
 
 Write what counts for everything outside, and only what is special further inside. When two of them disagree, the closer one counts. What you ask for in a message comes first, and a project counts more than your [instructions in the settings](memory.md#write-instructions).
 
-A project note that is in no folder has its own line in the file tree. It counts everywhere, also in [chats without a note](chat.md#chat-without-a-note). Such a chat also knows the projects of the files that you mention with `@`.
+A project note that is in no folder has its own line in the file tree. It counts everywhere, also in [chats without a note](chat.md#chat-without-a-note). Such a chat also knows the projects of the files that you mention with `@`. A folder that you mention brings its projects into every chat.
 
 ## Instructions for one note
 
