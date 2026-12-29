@@ -1,6 +1,7 @@
 import type { ChatInfo, Document, Entry } from '../api'
 import type { BesideChat, ChatPlace, OwnChat } from '../chats/useOwnChat'
 import type { RecentEditors } from '../editor/recent'
+import type { FilePlace } from '../editor/parts/fullView'
 import type { EditorProps, EditorRef } from '../editor/types'
 import type { Quoted, SourceRange } from '../markdown/passages'
 import type { Session } from '../session/session'
@@ -88,7 +89,10 @@ export interface AssistantProps {
   /** Follows one of the chat, which stays beside the note that opens. */
   onChatLink: EditorProps['onLink']
   /** Opens a note or a file beside the chat, and goes to a place in it. */
-  openBeside: (id: string, place?: { anchor?: string | number; to?: number }) => void
+  openBeside: (
+    id: string,
+    at?: { anchor?: string | number; to?: number; place?: Omit<FilePlace, 'page'> },
+  ) => void
   onTag: (name: string) => void
   /** Opens a note that was just made, with its title to fill in. */
   onCreated: (entry: Entry) => void

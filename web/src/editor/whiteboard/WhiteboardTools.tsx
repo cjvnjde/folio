@@ -22,8 +22,7 @@ import { keys } from '../../ui/shortcuts'
 import { Choices } from '../diagrams/CanvasTools'
 import { picture, type Choice } from '../diagrams/diagramShapes'
 import { FullTools, ToolGroup } from '../parts/FullTools'
-import { useNote } from '../full/useNote'
-import type { FullView } from '../parts/fullView'
+import { useFileProps, type FullView } from '../parts/fullView'
 import { ShelfButton, Tool } from '../parts/ToolButtons'
 import { keyTarget } from './whiteboardKeys'
 import { inks, type Width } from './whiteboardInks'
@@ -116,7 +115,7 @@ function read(api: ExcalidrawImperativeAPI): Shown {
   }
 }
 
-/** Draws, and changes how things look, in a drawing that covers the page. */
+/** Draws, and changes how things look, in a drawing at full size. */
 export function WhiteboardTools({ api, view }: { api: ExcalidrawImperativeAPI; view: FullView }) {
   const { element: page, leave } = view
   const [{ mode, style, picked, typing, lost }, setShown] = useState(() => read(api))
@@ -130,15 +129,15 @@ export function WhiteboardTools({ api, view }: { api: ExcalidrawImperativeAPI; v
     return api.onChange(update)
   }, [api])
 
-  // Escape first ends what is going on in the drawing, and then closes it.
+  // Escape first ends what is going on in the drawing, and then goes back to the note.
   useEffect(() => {
     const busy = picked || typing || mode !== 'selection'
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || typing || (!shelf && busy)) return
+      if (event.key !== 'Escape' || typing || (!shelf && (busy || !leave))) return
       event.preventDefault()
       event.stopPropagation()
       if (shelf) setShelf(undefined)
-      else void leave()
+      else void leave!()
     }
     page.addEventListener('keydown', escape, { capture: true })
     return () => page.removeEventListener('keydown', escape, { capture: true })
@@ -158,7 +157,7 @@ export function WhiteboardTools({ api, view }: { api: ExcalidrawImperativeAPI; v
     return () => page.removeEventListener('keydown', share, { capture: true })
   }, [page, typing])
 
-  const { comments, onFilePassage } = useNote(view)
+  const { comments, onFilePassage } = useFileProps(view)
   const { shown: keysOf } = useKeys()
   function ask() {
     const part = pickedShapes(api)

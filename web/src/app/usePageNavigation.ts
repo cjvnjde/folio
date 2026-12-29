@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Entry } from '../api'
 import type { ChatPlace } from '../chats/useOwnChat'
+import type { FilePlace } from '../editor/parts/fullView'
 import type { EditorRef } from '../editor/types'
 import { errorMessage } from '../lib/errors'
 import { keepState, readState } from '../sync/appState'
@@ -34,6 +35,8 @@ export interface OpenOptions {
   anchor?: Jump
   // Selects the text from the anchor up to here.
   to?: number
+  // Where to go in a file. Its page is in the anchor, as browsers know it too: #page=4.
+  place?: Omit<FilePlace, 'page'>
   // Puts the caret into the note. If this is false, one that is open already doesn't get it back.
   focus?: boolean
   // It was just created: the caret goes to what there is to fill in.
@@ -49,6 +52,10 @@ const lastPage = () => {
 }
 const here = () => location.pathname + location.search
 const fragment = () => decodeFragment(location.hash.slice(1)) || undefined
+function placeInFile(anchor?: Jump, place?: OpenOptions['place']): FilePlace | undefined {
+  const page = Number(/^page=(\d+)$/.exec(String(anchor))?.[1]) || undefined
+  return page || place ? { ...place, page } : undefined
+}
 
 // The page title and the fields inside a note save when they lose the focus,
 // which the browser does not report for a field that is removed.
@@ -83,6 +90,7 @@ export function usePageNavigation({
   const [active, setActive] = useState(() => (chat ? '' : route() || lastPage()))
   const [failed, setFailed] = useState('')
   const [fresh, setFresh] = useState('')
+  const [filePlace, setFilePlace] = useState<FilePlace>()
   const turn = useRef(0)
   const opening = useRef(false)
   const ready = useRef(false)
@@ -128,7 +136,10 @@ export function usePageNavigation({
 
   // Tells whether the page is open now. It isn't when a later call was faster.
   const open = useStableCallback(
-    async (page: string, { anchor, to, focus, created, addressed }: OpenOptions = {}): Promise<boolean> => {
+    async (
+      page: string,
+      { anchor, to, place, focus, created, addressed }: OpenOptions = {},
+    ): Promise<boolean> => {
       const intent = ++turn.current
       const found = findPages(page, entries.current)
       const id = found.length === 1 ? found[0].id : page
@@ -166,6 +177,7 @@ export function usePageNavigation({
       keepState('last', id)
       setActive(id)
       setChat(undefined)
+      setFilePlace(placeInFile(anchor, place))
       if (sameNote) {
         if (anchor !== undefined) jumpTo(anchor, to)
         else if (focus !== false) refocus()
@@ -178,8 +190,7 @@ export function usePageNavigation({
   // Tells whether it can.
   function openOver(page: string, anchor?: string, words?: string) {
     const entry = doc && findPage(page, vault.entries)
-    const at = Number(/^page=(\d+)$/.exec(anchor ?? '')?.[1]) || undefined
-    return !!entry && !!editor.current?.openFile(entry.id, { page: at, words })
+    return !!entry && !!editor.current?.openFile(entry.id, placeInFile(anchor, { words }))
   }
 
   // Gives a chat the whole page. Tells whether it is there now. `instead` of another one, it is no
@@ -316,6 +327,8 @@ export function usePageNavigation({
     failed,
     // Whether the open note was just created here.
     fresh: !!doc && fresh === doc.id,
+    // Where to go in the open file, as asked with it.
+    filePlace,
     open,
     openOver,
     // A note without a name starts with its title, and one that has a name with its text.

@@ -246,6 +246,23 @@ it('gives the focus back to a note that is open already, unless something else t
   expect(refocus).toHaveBeenCalledOnce()
 })
 
+it('says where to go in a file, once for each time it is asked', async () => {
+  const { result, settle, back, open } = await start()
+  await act(() => result.current.open(id(2), { anchor: 'page=4', place: { words: 'the harbor' } }))
+  await settle()
+  expect(result.current.filePlace).toEqual({ page: 4, words: 'the harbor' })
+  const before = result.current.filePlace
+  await act(() => result.current.open(id(2), { anchor: 'page=4', place: { words: 'the harbor' } }))
+  expect(result.current.filePlace).not.toBe(before)
+  await open(id(1))
+  expect(result.current.filePlace).toBeUndefined()
+  // The address has the page, and nothing else.
+  await back()
+  await settle()
+  expect(location.hash).toBe('#page%3D4')
+  expect(result.current.filePlace).toEqual({ page: 4 })
+})
+
 it('gives a chat the page, and goes back and forth between it and a note', async () => {
   const { result, settle, back } = await start()
   await act(() => result.current.openChat({ id: 'c-1' }))

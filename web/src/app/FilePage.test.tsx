@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import '../editor/testing/testDom'
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { undoDepth } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../api'
+import { openFileNow, quoteOpenFile, setFullBar } from '../editor/parts/fullView'
 import type { AssetPage, Vault } from '../sync/types'
 import { render } from '../ui/testing'
-import { TextPage } from './TextPage'
+import { FilePage } from './FilePage'
 
 const entry = (path: string, hash = '1'): Entry => ({
   id: path,
@@ -25,24 +26,35 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async () => new Response(stored))
 })
 
+const onSave = () => {}
 function open(file: Entry, vault: Partial<Vault>) {
-  const page = (file: Entry) => (
-    <TextPage entry={file} vault={vault as Vault} dark={false} vimMode={false} onSave={() => {}} />
+  const page = (file: Entry, props: Partial<ComponentProps<typeof FilePage>> = {}) => (
+    <FilePage
+      entry={file}
+      vault={{ ...vault, entries: [file] } as Vault}
+      dark={false}
+      vimMode={false}
+      onSave={onSave}
+      {...props}
+    />
   )
   const { host, rerender, unmount } = render(page(file))
-  return { host, unmount, show: (file: Entry) => rerender(page(file)) }
+  // What is in it goes a moment later.
+  const close = () => act(async () => unmount())
+  onTestFinished(close)
+  return { host, close, show: (...now: Parameters<typeof page>) => rerender(page(...now)) }
 }
 /** Waits for the part that downloads on demand. */
 async function until(check: () => unknown) {
   while (!check()) await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
 }
 
-it('shows a table with its name, and each new version of it in place', async () => {
+it('shows a table, and each new version of it in place', async () => {
   stored = 'Name,Price\nCoffee,3\n'
   const assetURL = async (id: string) => id
   const { host, show } = open(entry('Food/prices.csv'), { assetURL, editAsset: vi.fn() })
   await until(() => host.querySelector('.file-table'))
-  expect(host.querySelector('.fr-actions')!.textContent).toBe('prices.csv · 2.0 KBDownload')
+
   const table = host.querySelector('.file-table')!
   stored = 'Name,Price\nTea,2\n'
   show(entry('Food/prices.csv', '2'))
@@ -54,16 +66,53 @@ it('says that a file is opening until it is there', async () => {
   stored = 'Name,Price\nCoffee,3\n'
   let arrive!: () => void
   const there = new Promise<void>((resolve) => (arrive = resolve))
-  const assetURL = (id: string) => there.then(() => id)
-  const openAsset = () => there.then(() => ({ text: 'a = 1\n', changed() {}, close: async () => '' }))
-  const table = open(entry('prices.csv'), { assetURL }).host
-  const text = open(entry('settings.toml'), { openAsset }).host
-  const wait = (host: HTMLElement) => host.querySelector('.loading.is-late')
-  await until(() => wait(table) && wait(text))
-  expect([wait(table)!.textContent, wait(text)!.textContent]).toEqual(['Opening…', 'Opening…'])
+  const { host } = open(entry('prices.csv'), { assetURL: (id) => there.then(() => id) })
+  const wait = () => host.querySelector('.loading.is-late')
+  expect(wait()!.textContent).toBe('Opening…')
   arrive()
-  await until(() => table.querySelector('.file-table') && text.querySelector('.cm-content'))
-  expect([wait(table), wait(text)]).toEqual([null, null])
+  await until(() => host.querySelector('.file-table'))
+  expect(wait()).toBeNull()
+})
+
+it('has the tools of the file in the header, and no way back to a note', async () => {
+  stored = 'Name,Price\nCoffee,3\n'
+  const bar = document.body.appendChild(document.createElement('div'))
+  setFullBar(bar)
+  const names = () => [...bar.querySelectorAll('button')].map(({ ariaLabel }) => ariaLabel)
+  const file = entry('prices.csv')
+  const assetURL = async (id: string) => id
+  const { host, show, close } = open(file, { assetURL, editAsset: vi.fn() })
+  await until(() => host.querySelector('.file-table'))
+  expect(names()).toEqual(['Undo', 'Redo'])
+  expect(openFileNow()).toEqual({ id: 'prices.csv' })
+  // With a chat beside it, that gets a part of the file.
+  const toChat = vi.fn()
+  await act(async () => show(file, { toChat, place: { place: 'row 1, column Price' } }))
+  expect(names()).toEqual(['Undo', 'Redo', 'Add to chat'])
+  await until(() => openFileNow()!.selected)
+  expect(quoteOpenFile()).toBe(true)
+  expect(toChat).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ quote: '3', file: 'prices.csv', place: 'row 1, column Price' }),
+  )
+  await close()
+  expect(openFileNow()).toBeUndefined()
+  act(() => setFullBar(null))
+  bar.remove()
+})
+
+it('leaves the focus with the chat beside it', async () => {
+  const openAsset = async () => ({ text: 'a = 1\n', changed() {}, close: async () => 'hash' })
+  const alone = open(entry('settings.toml'), { openAsset })
+  await until(() => alone.host.querySelector('.cm-content'))
+  expect(document.activeElement).toBe(alone.host.querySelector('.cm-content'))
+  await alone.close()
+  const { host, show } = open(entry('other.toml'), { openAsset })
+  show(entry('other.toml'), { toChat: vi.fn() })
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  await until(() => host.querySelector('.cm-content'))
+  expect(document.activeElement).toBe(field)
+  field.remove()
 })
 
 it('says why a table does not show', async () => {
@@ -74,14 +123,14 @@ it('says why a table does not show', async () => {
 })
 
 it('changes text, keeps its line ends and saves it when the page closes', async () => {
-  const close = vi.fn(async () => 'hash')
+  const saved = vi.fn(async () => 'hash')
   const changed = vi.fn()
   let page: AssetPage
   const openAsset = vi.fn(async (_: string, opened: AssetPage) => {
     page = opened
-    return { text: 'a = 1\r\nb = 2\r\n', changed, close }
+    return { text: 'a = 1\r\nb = 2\r\n', changed, close: saved }
   })
-  const { host, unmount } = open(entry('settings.toml'), { openAsset })
+  const { host, close } = open(entry('settings.toml'), { openAsset })
   await until(() => host.querySelector('.cm-content'))
   const view = EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!
   expect(host.querySelector('.cm-lineNumbers')).not.toBeNull()
@@ -95,9 +144,9 @@ it('changes text, keeps its line ends and saves it when the page closes', async 
   expect(view.state.doc.toString()).toBe('a = 7\nb = 3\n')
   expect(page!.read()).toBe('a = 7\r\nb = 3\r\n')
   expect(changed).toHaveBeenCalledOnce()
-  expect(close).not.toHaveBeenCalled()
-  unmount()
-  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
+  expect(saved).not.toHaveBeenCalled()
+  await close()
+  expect(saved).toHaveBeenCalled()
 })
 
 it('goes on with the text when the file gets another name', async () => {

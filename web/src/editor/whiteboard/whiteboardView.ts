@@ -54,6 +54,15 @@ export function wholeView({ x, y, width, height }: Box, room: Size): View {
   }
 }
 
+/** Shows all of a drawing on a page of its own, clear of the header and of the tools below it. */
+export function pageView(drawing: Box, { width, height }: Size): View {
+  const top = width > narrow ? 64 : 110
+  const view = wholeView(drawing, { width, height: height - top })
+  return { ...view, y: view.y - top / 2 / view.zoom }
+}
+// Where the tools get a row of their own, see parts/fullView.css.
+const narrow = 860
+
 /** The closest view that shows all of a small drawing, and nothing but the drawing of a larger one. */
 export function bringInView(view: View, drawing: Box, room: Size): View {
   const { zoom } = view

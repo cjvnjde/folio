@@ -192,7 +192,7 @@ export async function asset(
         event.stopPropagation()
         options.expand()
       }
-      await pdf(content, url, name, signal, showPager, !options)
+      await pdf(content, url, name, signal, showPager)
     }
   } catch (error) {
     if (!signal.aborted) showError(content, error)

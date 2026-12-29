@@ -1,15 +1,17 @@
 ---
 title: Read and edit files together
-description: Open a PDF, a table, a canvas or a code file over your Folio note, with the chat beside it. Ask about it, highlight, let AI change it, and work with what is in a ZIP file.
+description: Open a PDF, a table, a canvas or a code file over your Folio note or on its own page, with the chat beside it. Ask about it, highlight, let AI change it, and work with what is in a ZIP file.
 ---
 
-Open a file of a note as large as the page, with the chat beside it. The assistant knows which file and which page you look at.
+Open a file as large as the page, with the chat beside it. The assistant knows which file and which page you look at.
 
 ![A PDF over the note, with a highlighted sentence, and the chat beside it](../images/pdf-chat.webp)
 
 ## Open a file
 
 Rest the mouse on the file in the note, or tap it, and choose **Expand PDF**. For other files, the button is **Expand table**, **Expand canvas**, **Expand file** or **Expand page**. You can also double-click a PDF or a canvas, or follow a link to a file.
+
+Without its note, a file opens on **a page of its own**: click a link to it in a [chat beside your notes](chat.md#work-on-several-notes-from-one-chat), or choose it in the sidebar, where [Show hidden](../organize/files-and-search.md#hide-files-and-folders) brings the attachments. The chat stays beside it if you came from one. All of this page works there too, except [highlights](#highlight-in-a-pdf), which need a note to go into.
 
 | File | What you can do in it |
 | --- | --- |
@@ -19,7 +21,7 @@ Rest the mouse on the file in the note, or tap it, and choose **Expand PDF**. Fo
 | [Text or code](../write/text-files.md#text-and-code) | Write and search |
 | [Web page](../write/interactive-html.md) | Use it with more room |
 
-The tools for the file are at the top, next to its name. <kbd>Escape</kbd> or **Back to the note** closes it. Changes save by themselves. If the chat covers the file, choose **Open chat in right panel**.
+The tools for the file are at the top, next to its name. <kbd>Escape</kbd> or **Back to the note** closes a file that is over a note. Changes save by themselves. If the chat covers the file, choose **Open chat in right panel**.
 
 ## Ask about it
 
@@ -75,7 +77,7 @@ You can't open the files in a ZIP yourself, and a note can only show those that 
 
 ## Highlight in a PDF
 
-Select words in the PDF and choose **Highlight**. They turn yellow, and go into the note as a quote with a link to the page:
+Open the PDF from a note, select words in it and choose **Highlight**. They turn yellow, and go into the note as a quote with a link to the page:
 
 ```markdown
 > Practice tests slow down forgetting.

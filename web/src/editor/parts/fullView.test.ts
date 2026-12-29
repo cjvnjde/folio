@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import { EditorView } from '@codemirror/view'
 import { afterEach, expect, it, vi } from 'vitest'
-import { coverOf, editOpenFile, FullView, openFileNow } from './fullView'
+import {
+  Cover,
+  coverOf,
+  editOpenFile,
+  FullView,
+  leaveOpenFile,
+  openFileNow,
+  quoteOpenFile,
+  type FileProps,
+} from './fullView'
 
 // jsdom has no sizes. The view hears through this when its note is gone.
 const resized = new Set<() => void>()
@@ -23,7 +32,7 @@ afterEach(() => document.body.replaceChildren())
 
 function open(id = 'paper') {
   const note = new EditorView({ parent: document.body })
-  return { note, view: new FullView(note, id, 'PDF') }
+  return { note, view: new Cover(note, id, 'PDF') }
 }
 const escape = (target: Element) => {
   const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
@@ -85,4 +94,56 @@ it('tells what the owner looks at, and how to change it', () => {
   view.edit = async () => {}
   expect(editOpenFile('paper')).toBe(view.edit)
   expect(editOpenFile('other')).toBeUndefined()
+})
+
+it('goes to a place once the file is there', () => {
+  const { view } = open()
+  const goTo = vi.fn()
+  view.show({ page: 2 })
+  view.show({ page: 3 })
+  view.shows(goTo)
+  expect(goTo.mock.calls).toEqual([[{ page: 3 }]])
+  view.show({ page: 4 })
+  expect(goTo).toHaveBeenLastCalledWith({ page: 4 })
+  // A new version of it is on its way.
+  view.shows()
+  view.show({ page: 5 })
+  expect(goTo).toHaveBeenCalledTimes(2)
+  view.shows(goTo)
+  expect(goTo).toHaveBeenLastCalledWith({ page: 5 })
+})
+
+it('is there on a page of its own until that goes, and saves without it', () => {
+  let props = {} as FileProps
+  const page = new FullView('paper', 'PDF', () => props)
+  page.open((element) => document.body.append(element))
+  expect(page.isShown).toBe(true)
+  expect(openFileNow()).toEqual({ id: 'paper' })
+  page.quote = () => true
+  expect(quoteOpenFile()).toBe(true)
+  // There is no note to go back to.
+  leaveOpenFile()
+  escape(page.element)
+  expect(page.isShown).toBe(true)
+  // Who writes in the chat beside it goes on there.
+  expect(page.takesFocus).toBe(true)
+  props = { ...props, onFilePassage() {} }
+  expect(page.takesFocus).toBe(false)
+
+  page.close = vi.fn().mockRejectedValue(new Error('Too large'))
+  page.gone()
+  expect(page.close).toHaveBeenCalledExactlyOnceWith(true)
+  expect(page.element.isConnected).toBe(false)
+  expect(page.signal.aborted).toBe(true)
+  expect([openFileNow(), quoteOpenFile()]).toEqual([undefined, false])
+})
+
+it('leaves the place to the file that has opened since', () => {
+  const props = () => ({}) as FileProps
+  const [first, second] = ['a', 'b'].map((id) => new FullView(id, 'PDF', props))
+  first.open((element) => document.body.append(element))
+  second.open((element) => document.body.append(element))
+  first.gone()
+  expect(openFileNow()).toEqual({ id: 'b' })
+  second.gone()
 })

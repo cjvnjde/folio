@@ -12,11 +12,15 @@ import '@excalidraw/excalidraw/index.css'
 import '../diagrams/diagram.css'
 import './whiteboard.css'
 
-/** A canvas that is open over the page. */
-interface Board {
+/** A canvas that is open at full size. */
+export interface Board {
   scene: Scene
   /** What is in view when it opens. */
   view: View
+  /** The same for another size of the page, as long as nobody has moved around in it. */
+  refit?: () => View
+  /** Whether it takes the focus, and with it the keys. */
+  autoFocus: boolean
   /** Gives the way to show what another device drew, or what can be undone here. */
   ready: (show: (scene: Scene, undoable?: boolean) => void) => void
   change: (drawn: Pick<Scene, 'elements' | 'files'>) => void
@@ -30,6 +34,14 @@ interface Board {
 
 // As many shapes as a message says are picked.
 const mostNamed = 40
+
+const isTiny = (change: number) => Math.abs(change) < 0.001
+/** Where Excalidraw has to scroll for a view. */
+const scrolled = ({ clientWidth, clientHeight }: HTMLElement, { x, y, zoom }: View) => ({
+  zoom: { value: zoom as AppState['zoom']['value'] },
+  scrollX: clientWidth / 2 / zoom - x,
+  scrollY: clientHeight / 2 / zoom - y,
+})
 
 const root = document.documentElement
 const isDark = () => root.dataset.theme === 'dark'
@@ -45,8 +57,7 @@ function WhiteboardPage({ board, page, place }: { board: Board; page: FullView; 
   const dark = useSyncExternalStore(onTheme, isDark)
   // The canvas only starts with these. After that, Excalidraw has them.
   const [initial] = useState(() => {
-    const { scene, view } = board
-    const { elements, files } = scene
+    const { elements, files } = board.scene
     return {
       elements,
       files,
@@ -56,12 +67,23 @@ function WhiteboardPage({ board, page, place }: { board: Board; page: FullView; 
         preferredSelectionTool: { type: 'selection' as const, initialized: true },
         // The page below has the color and the dots.
         viewBackgroundColor: 'transparent',
-        zoom: { value: view.zoom as AppState['zoom']['value'] },
-        scrollX: element.clientWidth / 2 / view.zoom - view.x,
-        scrollY: element.clientHeight / 2 / view.zoom - view.y,
+        ...scrolled(element, board.view),
       },
     }
   })
+  // Where Folio put the view, until someone moves it.
+  const fitted = useRef<Pick<AppState, 'scrollX' | 'scrollY' | 'zoom'>>(board.refit && initial.appState)
+  useEffect(() => {
+    const { refit } = board
+    if (!api || !refit) return
+    const observer = new ResizeObserver(() => {
+      if (!fitted.current) return
+      fitted.current = scrolled(element, refit())
+      api.updateScene({ appState: fitted.current, captureUpdate: CaptureUpdateAction.NEVER })
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [api, board, element])
   // Excalidraw also reports changes of the view. The elements come first as they were in the
   // file, and all others are changes.
   const known = useRef<number>(undefined)
@@ -81,6 +103,9 @@ function WhiteboardPage({ board, page, place }: { board: Board; page: FullView; 
     element.style.setProperty('--zoom', String(zoom))
     element.style.setProperty('--x', scrollX * zoom + 'px')
     element.style.setProperty('--y', scrollY * zoom + 'px')
+    const from = fitted.current
+    if (from && [from.scrollX - scrollX, from.scrollY - scrollY, from.zoom.value - zoom].every(isTiny)) return
+    fitted.current = undefined
     board.move({
       x: element.clientWidth / 2 / zoom - scrollX,
       y: element.clientHeight / 2 / zoom - scrollY,
@@ -94,7 +119,7 @@ function WhiteboardPage({ board, page, place }: { board: Board; page: FullView; 
         initialData={initial}
         theme={dark ? 'dark' : 'light'}
         ui={false}
-        autoFocus
+        autoFocus={board.autoFocus}
         onChange={(elements, appState, files) => {
           const version = hashElementsVersion(elements)
           if (known.current !== undefined && version !== known.current) board.change({ elements, files })
@@ -111,7 +136,7 @@ function WhiteboardPage({ board, page, place }: { board: Board; page: FullView; 
   )
 }
 
-/** Draws a canvas in the view that covers its note. */
+/** Draws a canvas in its view, over a note or on its own page. */
 export function openWhiteboard(page: FullView, board: Board) {
   const { element } = page
   page.close = board.close
@@ -121,6 +146,8 @@ export function openWhiteboard(page: FullView, board: Board) {
     event.preventDefault()
     event.stopPropagation()
   })
-  page.show = (place) => render(element, <WhiteboardPage board={board} page={page} place={place} />)
-  page.show({})
+  const draw = (place: FilePlace) =>
+    render(element, <WhiteboardPage board={board} page={page} place={place} />)
+  draw({})
+  page.shows(draw)
 }

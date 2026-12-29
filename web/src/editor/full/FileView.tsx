@@ -17,7 +17,7 @@ import { OpenTable } from '../files/OpenTable'
 import type { TableFile } from '../files/tableFile'
 import { readText } from '../files/textFile'
 import { htmlPreview } from '../media/htmlPreview'
-import type { FilePlace, FullView } from '../parts/fullView'
+import { useFileProps, type FilePlace, type FullView } from '../parts/fullView'
 import { tooLarge } from '../parts/blockTools'
 import { FullTools, ToolGroup } from '../parts/FullTools'
 import { partMarking } from '../parts/markedParts'
@@ -29,7 +29,7 @@ import { fullKind, type Shown } from './openFile'
 import { PdfView } from './PdfView'
 import { SelectionTools, usePicked } from './SelectionTools'
 import { searchElsewhere, TextSearch } from './TextSearch'
-import { useNote } from './useNote'
+
 import './full.css'
 
 interface Props {
@@ -52,8 +52,8 @@ const History = ({ canUndo, canRedo, back, forward }: Steps) => (
 
 const never = () => () => {}
 
-function TableView({ page, entry, place }: Props & { place?: FilePlace }) {
-  const { assetURL, editAsset, onError, onFilePassage, comments } = useNote(page)
+function TableView({ page, entry }: Props) {
+  const { assetURL, editAsset, onError, onFilePassage, comments } = useFileProps(page)
   const { shown: keysOf } = useKeys()
   const [table, setTable] = useState<TableFile>()
   const follow = table?.subscribe ?? never
@@ -63,8 +63,7 @@ function TableView({ page, entry, place }: Props & { place?: FilePlace }) {
     setTable(table)
     page.edit = (change) => table.replace(change)
     page.close = () => table.finish()
-    page.show = ({ place }) => setShown(cellAt(place, table.table.rows[0].cells))
-    if (place) page.show(place)
+    page.shows(({ place }) => setShown(cellAt(place, table.table.rows[0].cells)))
   }
   const { id } = entry
   const { parts } = usePartMarks()
@@ -150,8 +149,8 @@ function showWords(view: EditorView, { words, place }: FilePlace) {
   view.dispatch({ selection, effects: EditorView.scrollIntoView(selection.main, { y: 'center' }) })
 }
 
-function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
-  const { openAsset, dark, vimMode, onSave, onError, onFilePassage, comments } = useNote(page)
+function TextView({ page, entry }: Props) {
+  const { openAsset, dark, vimMode, onSave, onError, onFilePassage, comments } = useFileProps(page)
   const { shown, titled } = useKeys()
   const area = useRef<HTMLDivElement>(null)
   const [text, setText] = useState<OpenText>()
@@ -175,11 +174,10 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
     changed(text.view)
     page.edit = async (change) => text.change(change)
     page.find = () => void find(text.view)
-    page.show = (place) => showWords(text.view, place)
     page.focus = () => text.view.focus()
     page.close = (gone) => telling(text.close(gone), onError)
-    page.focus()
-    if (place) page.show(place)
+    if (page.takesFocus) page.focus()
+    page.shows((place) => showWords(text.view, place))
   }
   function ask(picked: { quote: string; place: string }) {
     const { state } = text!.view
@@ -257,7 +255,7 @@ function TextView({ page, entry, place }: Props & { place?: FilePlace }) {
 }
 
 function HtmlView({ page, entry, shown }: Props & { shown?: Shown }) {
-  const { assetURL } = useNote(page)
+  const { assetURL } = useFileProps(page)
   const content = useContent(entry)
   const name = basename(entry.path)
   const host = useRef<HTMLDivElement>(null)
@@ -292,18 +290,18 @@ function HtmlView({ page, entry, shown }: Props & { shown?: Shown }) {
   )
 }
 
-function FileView({ page, entry: opened, place, shown }: Props & { place?: FilePlace; shown?: Shown }) {
-  const { entries } = useNote(page)
+function FileView({ page, entry: opened, shown }: Props & { shown?: Shown }) {
+  const { entries } = useFileProps(page)
   // It can get another name or content while it is open.
   const entry = entries.find(({ id }) => id === opened.id) ?? opened
   const props = { page, entry }
   switch (fullKind(opened)) {
     case 'PDF':
-      return <PdfView {...props} place={place} />
+      return <PdfView {...props} />
     case 'table':
-      return <TableView {...props} place={place} />
+      return <TableView {...props} />
     case 'file':
-      return <TextView {...props} place={place} />
+      return <TextView {...props} />
     case 'page':
       return <HtmlView {...props} shown={shown} />
     // A canvas has a view of its own, and other files don't open.
@@ -313,7 +311,7 @@ function FileView({ page, entry: opened, place, shown }: Props & { place?: FileP
   }
 }
 
-/** Shows a file in the view that covers its note. */
-export function showFile(page: FullView, entry: Entry, place?: FilePlace, shown?: Shown) {
-  render(page.element, <FileView page={page} entry={entry} place={place} shown={shown} />)
+/** Shows a file at full size, over a note or on its own page. */
+export function showFile(page: FullView, entry: Entry, shown?: Shown) {
+  render(page.element, <FileView page={page} entry={entry} shown={shown} />)
 }

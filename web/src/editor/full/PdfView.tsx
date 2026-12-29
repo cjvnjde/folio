@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { isolateHistory, undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import {
@@ -20,7 +20,7 @@ import { useContent } from '../../sync/useContent'
 import { useKeys } from '../../ui/commands'
 import { forInputMethod } from '../../ui/inputMethod'
 import { largestPdf } from '../../vault/fileTypes'
-import type { FilePlace, FullView } from '../parts/fullView'
+import { useFileProps, type FullView } from '../parts/fullView'
 import { tooLarge } from '../parts/blockTools'
 import { FileSearch, FullTools, ToolGroup } from '../parts/FullTools'
 import { Opening } from '../parts/Opening'
@@ -31,13 +31,12 @@ import { historyCommand } from '../tables/tableGrid'
 import { openPaper, type Matches, type Paper, type PickedQuote } from './paper'
 import { addQuote, placeOfQuote, quotesFrom, removalOfQuote, type PaperQuote } from './paperQuotes'
 import { SelectionTools, usePicked } from './SelectionTools'
-import { useNote, useNoteText } from './useNote'
-
-/** A PDF of the note, to read, search and quote from. */
-export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; place?: FilePlace }) {
+/** A PDF, to read and search. Over a note, that can quote it. */
+export function PdfView({ page, entry }: { page: FullView; entry: Entry }) {
   const { id } = entry
+  const { note } = page
   const content = useContent(entry)
-  const props = useNote(page)
+  const props = useFileProps(page)
   const { assetURL } = props
   const host = useRef<HTMLDivElement>(null)
   const [paper, setPaper] = useState<Paper>()
@@ -51,7 +50,6 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
     setCurrent(number)
     page.look({ page: number })
   })
-  const start = useRef(place)
   useEffect(() => {
     const ended = new AbortController()
     const { signal } = ended
@@ -71,13 +69,11 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
         failed: (error) => setProblem(errorMessage(error)),
       })
       show(paper.page)
-      if (start.current) paper.go(start.current)
-      start.current = undefined
-      page.show = paper.go
+      page.shows(paper.go)
       setPaper(paper)
-      container.focus({ preventScroll: true })
+      if (page.takesFocus) page.focus()
     }
-    page.show = (place) => (start.current = place)
+    page.shows()
     page.focus = () => container.focus({ preventScroll: true })
     open().catch((error: unknown) => signal.aborted || setProblem(errorMessage(error)))
     return () => {
@@ -88,31 +84,32 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
   }, [page, content, assetURL])
 
   // What the note quotes is marked.
-  const text = useNoteText(page)
+  const text = useSyncExternalStore(page.follow, () => note?.state.doc)
   const { doc, entries } = props
-  const around = useMemo(() => ({ path: doc.path, entries }), [doc.path, entries])
+  const path = doc?.path ?? ''
+  const around = useMemo(() => ({ path, entries }), [path, entries])
   useEffect(() => {
-    if (paper) paper.mark(quotesFrom(page.note.state, id, around))
-  }, [paper, page, id, text, around])
+    if (paper && note) paper.mark(quotesFrom(note.state, id, around))
+  }, [paper, note, id, text, around])
 
   const { shown, titled } = useKeys()
   const added = useRef(0)
-  function quote(words: PickedQuote) {
+  function quote(words: PickedQuote, note: EditorView) {
     const { rect } = picked!
     getSelection()?.removeAllRanges()
     // The note has these words already.
-    if (placeOfQuote(page.note.state, id, words, around)) return setTools({ rect, quote: words })
+    if (placeOfQuote(note.state, id, words, around)) return setTools({ rect, quote: words })
     paper!.choose(words)
-    addQuote(page.note, entry, words, around)
+    addQuote(note, entry, words, around)
     added.current++
     setTools({ rect, quote: words, added: true })
   }
   // What can be done with a quote of the note that is pressed, or that was just added.
   const [tools, setTools] = useState<{ rect: DOMRect; quote: PaperQuote; added?: boolean }>()
-  const removal = tools && !tools.added && removalOfQuote(page.note.state, id, tools.quote, around)
+  const removal = note && tools && !tools.added && removalOfQuote(note.state, id, tools.quote, around)
   function remove() {
     if (!removal) return
-    page.note.dispatch({
+    note.dispatch({
       changes: removal,
       annotations: isolateHistory.of('full'),
       userEvent: 'delete',
@@ -122,13 +119,12 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
   }
   function takeBack() {
     added.current--
-    undo(page.note)
+    undo(note!)
     setTools(undefined)
   }
   async function showQuote(quote: PaperQuote) {
     setTools(undefined)
-    const { note } = page
-    if (!(await page.leave())) return
+    if (!note || !(await page.leave?.())) return
     const place = placeOfQuote(note.state, id, quote, around)
     if (!place) return
     note.dispatch({
@@ -238,7 +234,7 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
     if (historyCommand(event) === undo && added.current) {
       event.preventDefault()
       added.current--
-      undo(page.note)
+      undo(note!)
     }
   })
   useEffect(() => {
@@ -324,11 +320,17 @@ export function PdfView({ page, entry, place }: { page: FullView; entry: Entry; 
           <Tool name="Find in PDF" keys={shown('find')} icon={<Search />} act={find} />
         </ToolGroup>
       </FullTools>
-      {picked && (
+      {picked && (note || asks) && (
         <SelectionTools page={page} rect={picked.rect}>
-          <button type="button" title="Mark it and quote it in the note" onClick={() => quote(picked.what)}>
-            <Highlighter /> Highlight
-          </button>
+          {note && (
+            <button
+              type="button"
+              title="Mark it and quote it in the note"
+              onClick={() => quote(picked.what, note)}
+            >
+              <Highlighter /> Highlight
+            </button>
+          )}
           {asks && (
             <button
               type="button"

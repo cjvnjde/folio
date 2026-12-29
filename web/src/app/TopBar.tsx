@@ -7,8 +7,7 @@ import { leaveOpenFile, setFullBar, useOpenFile } from '../editor/parts/fullView
 import type { EditorRef } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { useKeys } from '../ui/commands'
-import { canvasPath } from '../vault/fileTypes'
-import { label } from '../vault/titles'
+import { headerLabel, label } from '../vault/titles'
 import { PageMenu } from './PageMenu'
 import type { Panels } from './usePanels'
 import type { Screen } from './useScreen'
@@ -86,11 +85,12 @@ export function TopBar({
       title={over ? 'Back to the note' : doc ? 'Edit title' : 'Reveal in tree'}
       onClick={() => (over ? leaveOpenFile() : doc ? editTitle() : reveal(file.path))}
     >
-      {label(file)}
+      {headerLabel(file)}
     </button>
   )
   const menu = file && (
     <PageMenu
+      file={file}
       doc={doc}
       vault={vault}
       editor={editor}
@@ -145,7 +145,7 @@ export function TopBar({
                 <ChevronRight size={13} />
               </span>
               <div className="file-over" title={label(over)}>
-                {label(over).replace(canvasPath, '')}
+                {headerLabel(over)}
               </div>
             </>
           ) : (

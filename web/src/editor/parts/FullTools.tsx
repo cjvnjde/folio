@@ -9,7 +9,7 @@ export const ToolGroup = ({ children }: { children: ReactNode }) => (
   <div className="full-group">{children}</div>
 )
 
-/** The tools of a file that covers the page of its note. They are in the header, and the way back is the last. */
+/** The tools of a file at full size. They are in the header, and the way back to its note is the last. */
 export function FullTools({
   label,
   page,
@@ -29,6 +29,7 @@ export function FullTools({
   search?: ReactNode
 }) {
   const bar = useFullBar(page)
+  const { leave } = page
   if (!bar) return null
   return createPortal(
     <div
@@ -58,9 +59,11 @@ export function FullTools({
           {children}
         </>
       )}
-      <ToolGroup>
-        <Tool name="Back to the note" keys="Esc" icon={<Minimize2 />} act={page.leave} />
-      </ToolGroup>
+      {leave && (
+        <ToolGroup>
+          <Tool name="Back to the note" keys="Esc" icon={<Minimize2 />} act={leave} />
+        </ToolGroup>
+      )}
     </div>,
     bar,
   )

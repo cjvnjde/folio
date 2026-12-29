@@ -162,13 +162,16 @@ export function Composer(props: Props) {
 
   /** Shows a part that is not on this page in its own, with the chat beside it. */
   async function showElsewhere(part: Passage) {
-    const { file, page, quote } = part
+    const { file, page, place, frame, quote } = part
     const { entries, read } = options.vault
     try {
       if (file) {
         if (!entries.some((entry) => entry.id === file && !entry.deleted))
           throw new Error('This file is gone.')
-        return options.openBeside(file, { anchor: page && `page=${page}` })
+        return options.openBeside(file, {
+          anchor: page && `page=${page}`,
+          place: { words: quote || undefined, place, frame },
+        })
       }
       const other = noteOfPart(part, id)!
       const { text } = await read(other)

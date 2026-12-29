@@ -24,7 +24,7 @@ Files have versions too:
 | File | How to go back |
 | --- | --- |
 | A picture, a sound or a video | [Show it as a link](../write/text-files.md#preview-or-link), put the caret in the link and press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>. The file then has a page of its own, with **Version history** in the menu next to its name. **Download** saves a version, and **Restore** goes back to it |
-| A [canvas](../write/canvases.md), a [table, text or code](../write/text-files.md), or a PDF | Ask the [assistant](../ai/chat.md): “Which versions does trails.csv have?”, then “Go back to the one from yesterday” |
+| A [canvas](../write/canvases.md), a [table, text or code](../write/text-files.md), or a PDF | Open it [on a page of its own](../ai/files.md#open-a-file), which has the same menu. Or ask the [assistant](../ai/chat.md): “Which versions does trails.csv have?”, then “Go back to the one from yesterday” |
 
 ## When two devices changed the same words
 

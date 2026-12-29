@@ -1,13 +1,17 @@
 import { useSyncExternalStore } from 'react'
 import type { EditorView } from '@codemirror/view'
-import type { Frame, OpenFile } from '../../api'
+import type { Document, Entry, Frame, OpenFile } from '../../api'
+import type { Quoted } from '../../markdown/passages'
+import type { Vault } from '../../sync/types'
 import { forInputMethod } from '../../ui/inputMethod'
 import { keyboardClosed } from '../../ui/typing'
+import { workspace } from '../text/presentation'
 import { appBars } from './toolbar'
 import './fullView.css'
 
-// A file of a note that covers its page: a canvas, a PDF, a table. All of them open, close and
-// look alike. The chat of the note stays beside them or over them, and knows which one is open.
+// A file at full size: a canvas, a PDF, a table. It covers the page of its note, or has a page of
+// its own. All of them open, close and look alike. The chat stays beside them or over them, and
+// knows which one is open.
 
 /** A place in a file. */
 export interface FilePlace {
@@ -18,6 +22,21 @@ export interface FilePlace {
   place?: string
   /** A detail of the page. */
   frame?: Frame
+}
+
+/** What a file gets from the app, or from the note that it covers. */
+export interface FileProps extends Pick<Vault, 'assetURL' | 'openAsset' | 'editAsset'> {
+  /** The note below it, if there is one. */
+  doc?: Pick<Document, 'path'>
+  entries: Entry[]
+  dark: boolean
+  vimMode: boolean
+  onSave: () => void
+  onError: (message: string) => void
+  // Comments are AI threads. Without AI, hide every way to start one.
+  comments: boolean
+  /** Asks it about a part of the file. */
+  onFilePassage?: (part: Quoted) => void
 }
 
 let current: FullView | undefined
@@ -31,11 +50,17 @@ const watch = (watcher: () => void) => {
   watchers.add(watcher)
   return () => void watchers.delete(watcher)
 }
-/** The file that covers the page of the note, and what the owner looks at in it. */
+/** The file that is open at full size, and what the owner looks at in it. */
 export const openFileNow = () => current?.file
 export const useOpenFile = () => useSyncExternalStore(watch, openFileNow)
 /** Goes back from it to the note. */
-export const leaveOpenFile = () => void current?.leave()
+export const leaveOpenFile = () => void current?.leave?.()
+/** Asks the assistant about what is selected in it, if there is something. */
+export const quoteOpenFile = () => !!current?.quote?.()
+/** Opens the search in it. */
+export const findInOpenFile = () => current?.find?.()
+/** What the app gives it, as it is now. */
+export const useFileProps = (page: FullView) => useSyncExternalStore(page.follow, page.props)
 
 let bar: HTMLElement | null = null
 /** Says where the header of the page has room for the tools of a file. */
@@ -48,22 +73,24 @@ export const useFullBar = (page: FullView) =>
   useSyncExternalStore(watch, () => (current === page ? bar : null))
 
 /** What covers the page of a note. It has the keyboard meanwhile, and the note is out of reach. */
-export const coverOf = (note: EditorView) => (current?.note === note ? current : undefined)
+export const coverOf = (note: EditorView) =>
+  current instanceof Cover && current.note === note ? current : undefined
 
-/** The way to change a file while it covers a note, if its text can be changed there. */
+/** The way to change a file while it is open at full size, if its text can be changed there. */
 export const editOpenFile = (id: string) => (current?.file.id === id ? current.edit : undefined)
 
+/** A file at full size. On a page of its own, it is there until that page goes. */
 export class FullView {
   readonly element = document.createElement('div')
+  /** The note that it covers, if there is one. */
+  readonly note?: EditorView
   file: OpenFile
   /** What is in it takes the focus. */
   focus = () => this.element.focus({ preventScroll: true })
   /** Opens the search in it. */
   find?: () => void
-  /** Asks the assistant about the words that are selected in it, if there are some. */
+  /** Asks the assistant about what is selected in it, if there is something. */
   quote?: () => boolean
-  /** Goes to a place in the file. */
-  show?: (place: FilePlace) => void
   /** Makes a change that the assistant wrote, as a step to undo, and waits until it is saved. */
   edit?: (change: (text: string) => string) => Promise<void>
   /**
@@ -71,16 +98,20 @@ export class FullView {
    * nothing shows the file any more, so nobody can change it until it can be saved.
    */
   close?: (gone?: boolean) => Promise<unknown>
+  /** Goes back to the note below it, if there is one. Tells whether that worked. */
+  leave?: () => Promise<boolean>
 
-  private isOpen = true
+  protected isOpen = true
+  private goTo?: (place: FilePlace) => void
+  private wanted?: FilePlace
   private readonly over = new AbortController()
   private readonly followers = new Set<() => void>()
 
-  /** Covers the page of the note. */
   constructor(
-    readonly note: EditorView,
     id: string,
     label: string,
+    /** The same ones until `changed` is called. */
+    readonly props: () => FileProps,
   ) {
     this.file = { id }
     const { element } = this
@@ -88,31 +119,34 @@ export class FullView {
     element.role = 'group'
     element.ariaLabel = label
     element.tabIndex = -1
-    element.style.setProperty('--bar', appBars(note).top + 'px')
-    // What is open can have an editor of its own, which must not look like the note.
-    const page = note.dom.closest('.folio-editor') ?? note.dom
-    page.after(element)
-    // Nothing can be written into the note while nobody sees it.
-    note.dom.inert = true
-    // What is in it comes first, such as a menu or a search that closes.
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || forInputMethod(event)) return
-      if (!element.contains(event.target as Node)) return
-      event.preventDefault()
-      event.stopPropagation()
-      void this.leave()
-    }
-    element.parentElement!.addEventListener('keydown', escape, { signal: this.signal })
-    // Another note takes the place of this one.
-    const gone = new ResizeObserver(() => {
-      if (note.dom.isConnected) return
-      if (this.isOpen) void this.close?.(true).catch(() => {})
-      this.isOpen = false
-      this.end()
-    })
-    gone.observe(note.dom)
-    this.signal.addEventListener('abort', () => gone.disconnect())
+  }
+
+  /** Takes the page, and the place for tools in its header. */
+  open(put: (element: HTMLElement) => void) {
+    put(this.element)
     setCurrent(this)
+  }
+  /** Whether it is still the one that the owner sees. */
+  get isShown() {
+    return current === this
+  }
+  /** Whether it has the keyboard from the start. Who writes in the chat beside it goes on there. */
+  get takesFocus() {
+    return !this.props().onFilePassage && !keyboardClosed()
+  }
+
+  /** Goes to a place in the file, once that is there. */
+  show(place: FilePlace) {
+    if (this.goTo) this.goTo(place)
+    else this.wanted = place
+  }
+  /** Says how to go to a place. Without that, a place waits. */
+  shows(goTo?: (place: FilePlace) => void) {
+    this.goTo = goTo
+    const { wanted } = this
+    if (!goTo || !wanted) return
+    this.wanted = undefined
+    goTo(wanted)
   }
 
   /** Ends when nothing of it is on the page any more. */
@@ -128,7 +162,7 @@ export class FullView {
     tell()
   }
 
-  /** Calls back when the text of the note, or something else in the vault, has changed. */
+  /** Calls back when what is around the file has changed, such as the text of its note. */
   follow = (follower: () => void) => {
     this.followers.add(follower)
     return () => void this.followers.delete(follower)
@@ -137,8 +171,59 @@ export class FullView {
     this.followers.forEach((follower) => follower())
   }
 
-  /** Goes back to the note. Tells whether that worked. */
-  leave = async () => {
+  /** Its page is gone, so what changed is saved without it. */
+  gone() {
+    if (this.isOpen) void this.close?.(true).catch(() => {})
+    this.isOpen = false
+    this.end()
+  }
+
+  protected forget() {
+    if (current === this) setCurrent()
+  }
+
+  protected end() {
+    this.forget()
+    this.element.remove()
+    this.over.abort()
+  }
+}
+
+/** A file over the page of its note. It has the keyboard meanwhile, and the note is out of reach. */
+export class Cover extends FullView {
+  constructor(
+    override readonly note: EditorView,
+    id: string,
+    label: string,
+  ) {
+    super(id, label, () => note.state.facet(workspace)!.props())
+    const { element } = this
+    element.style.setProperty('--bar', appBars(note).top + 'px')
+    // What is open can have an editor of its own, which must not look like the note.
+    const page = note.dom.closest('.folio-editor') ?? note.dom
+    this.open((element) => page.after(element))
+    // Nothing can be written into the note while nobody sees it.
+    note.dom.inert = true
+    // What is in it comes first, such as a menu or a search that closes.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || forInputMethod(event)) return
+      if (!element.contains(event.target as Node)) return
+      event.preventDefault()
+      event.stopPropagation()
+      void this.leave()
+    }
+    element.parentElement!.addEventListener('keydown', escape, { signal: this.signal })
+    // Another note takes the place of this one.
+    const gone = new ResizeObserver(() => note.dom.isConnected || this.gone())
+    gone.observe(note.dom)
+    this.signal.addEventListener('abort', () => gone.disconnect())
+  }
+
+  override get takesFocus() {
+    return true
+  }
+
+  override leave = async () => {
     if (!this.isOpen) return false
     const { note } = this
     this.isOpen = false
@@ -171,15 +256,5 @@ export class FullView {
     this.end()
     // Another file can have taken its place. A phone would open its keyboard.
     if (!current && !keyboardClosed()) note.focus()
-  }
-
-  private forget() {
-    if (current === this) setCurrent()
-  }
-
-  private end() {
-    this.forget()
-    this.element.remove()
-    this.over.abort()
   }
 }

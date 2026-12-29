@@ -282,7 +282,7 @@ The page has to stay open while the assistant works on a canvas. The browser als
 
 ### An open file
 
-A canvas, a PDF, a table, a text file or a web page can [cover the note](architecture.md#a-file-over-its-note), with the chat of the note beside it. The chat stays the one of the note, and the file only adds to the message what the owner looks at:
+A canvas, a PDF, a table, a text file or a web page can [cover the note](architecture.md#a-file-at-full-size), with the chat of the note beside it, or have its own page beside a chat. The chat stays the same one, and the file only adds to the message what the owner looks at:
 
 - **`open`** has the ID of the file, the page of a PDF, and in `selected` what is picked, up to 4 KiB: a cell as its row and column, or the IDs of the shapes. The provider gets the path and the link of the file with it, but not what is in the file: the model reads that with `read_asset` or `read_canvas`, from the open page on. A file that is gone by then is left out.
 - **What is meant.** While a file is open, "this" is the file, and a selection in the note below it doesn't go along.
@@ -305,7 +305,7 @@ Words, pictures, framed details, cells and shapes are all `passages` of a messag
 
 What a part means often depends on the rest of its file: the reason for a number on page 20 can be on page 2. So [parts.go](../internal/ai/parts.go) sends up to 100 KiB of text of all these files, and only up to 24 KiB around the parts of a longer one. `omissions` tells what is missing. A file that an earlier message of the chat already brought along is not sent again. A part whose file is gone by the time the message goes out keeps its words.
 
-On the page, [partMarks.ts](../web/src/editor/parts/partMarks.ts) knows what is marked and what the mouse is on, for the chat and for each view. Only the other side lights up: the place on the page for the mouse in the chat, and one label or preview for the mouse on the page. A label shows the words only when [its place is out of view](../web/src/editor/parts/partPlaces.ts). Another kind of view draws the marks itself, with `partBox` from [partFrames.ts](../web/src/editor/parts/partFrames.ts), and gives `quote` and `show` to its [page](architecture.md#a-file-over-its-note).
+On the page, [partMarks.ts](../web/src/editor/parts/partMarks.ts) knows what is marked and what the mouse is on, for the chat and for each view. Only the other side lights up: the place on the page for the mouse in the chat, and one label or preview for the mouse on the page. A label shows the words only when [its place is out of view](../web/src/editor/parts/partPlaces.ts). Another kind of view draws the marks itself, with `partBox` from [partFrames.ts](../web/src/editor/parts/partFrames.ts), and gives `quote` and `shows` to its [page](architecture.md#a-file-at-full-size).
 
 ### Suggest emoji
 

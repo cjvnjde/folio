@@ -15,7 +15,9 @@ import {
   Search,
   type LucideIcon,
 } from 'lucide-react'
-import { zipPath, type Document } from '../api'
+import { zipPath, type Document, type Entry } from '../api'
+import { fullKind } from '../editor/full/openFile'
+import { saveAsset } from '../editor/media/asset'
 import type { EditorRef } from '../editor/types'
 import { demo } from '../lib/demo'
 import { errorMessage } from '../lib/errors'
@@ -25,9 +27,11 @@ import { copyText } from '../ui/clipboard'
 import { MenuPopup, MenuRoot } from '../ui/MenuPopup'
 import { useKeys } from '../ui/commands'
 import { notify } from '../ui/Toasts'
+
 import { availableName, basename } from '../vault/paths'
 import { saveNote } from '../vault/saveNote'
 import { isTemplate, relocate, templateFolder } from '../vault/templates'
+
 import { exportPdf } from './exportPdf'
 import { panelTitle, type RightPanel } from './panels'
 import type { Panels } from './usePanels'
@@ -59,6 +63,7 @@ function Toggle({
 
 /** The menu beside the name of the page. */
 export function PageMenu({
+  file,
   doc,
   vault,
   editor,
@@ -70,6 +75,7 @@ export function PageMenu({
   showHistory,
   open,
 }: {
+  file: Entry
   // Null for an attachment.
   doc: Document | null
   vault: Vault
@@ -101,6 +107,16 @@ export function PageMenu({
       // The server makes the archive, so it needs the latest changes first.
       await vault.sync()
       saveFile(basename(path).replace(/\.md$/i, '.zip'), zipPath(id))
+    } catch (error) {
+      notify(errorMessage(error))
+    }
+  }
+
+  async function download() {
+    try {
+      // With what was changed a moment ago.
+      await vault.flush()
+      saveAsset(basename(file.path), await vault.assetURL(file.id))
     } catch (error) {
       notify(errorMessage(error))
     }
@@ -165,9 +181,17 @@ export function PageMenu({
             )}
           </>
         ) : (
-          <Menu.Item onClick={showHistory}>
-            <History /> Version history
-          </Menu.Item>
+          <>
+            <Menu.Item onClick={showHistory}>
+              <History /> Version history
+            </Menu.Item>
+            {/* The page of a picture or a sound has a button for it. */}
+            {fullKind(file) && (
+              <Menu.Item onClick={() => void download()}>
+                <Download /> Download
+              </Menu.Item>
+            )}
+          </>
         )}
       </MenuPopup>
     </MenuRoot>

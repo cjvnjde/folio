@@ -28,7 +28,8 @@ Click a link to a note in an answer, and the note opens **beside the chat**. The
 ![A chat at the right with links to two notes. One of them is open beside it, and a row above has both](../images/chat-notes.webp)
 
 - **“This note” is the open one.** The field shows its name, for example **Work with Packing list**. So you can click a note that the assistant just changed, and say “Make it shorter”.
-- **Go back to a note** in the row above it. It has all notes and files that you opened from this chat. The cross takes one out of the row.
+- **[Files](files.md) open there too**, such as a PDF, a table or a canvas: “Make this box green”.
+- **Go back to a note** in the row above it, which has all that you opened from this chat. The cross takes one out.
 - **Point to words in several notes:** select them in one note and choose **Chat**, then open the next note and do the same. One message can have all of them.
 - **Close chat** ends it. The open note stays, with the chat of its own.
 
@@ -67,7 +68,7 @@ The same numbers are on the page while the chat is there, round for a quote and 
 
 Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). The **+** left of the field has files too: **From vault** attaches a note or a file, and **From device** adds one to your vault. You can also drop a file into the chat, or paste one, such as a screenshot. Then you can say “Put this picture below the introduction.”
 
-To talk about a PDF, a table or a canvas, [open it over the note](files.md).
+To talk about a PDF, a table or a canvas, [open it](files.md).
 
 ## Point to another chat
 

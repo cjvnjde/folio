@@ -61,11 +61,7 @@ export function editorHandle(
       if (/^\uFEFF?---[ \t]*\r?\n/.test(view.state.doc.sliceString(0, 8))) return
       view.dispatch({ effects: [drafting.of(true), EditorView.scrollIntoView(0)] })
     },
-    find() {
-      const cover = coverOf(view)
-      if (cover) cover.find?.()
-      else openSearchPanel(view)
-    },
+    find: () => void openSearchPanel(view),
     inText,
     blockType: () => (inText() ? currentBlock(view.state) : null),
     formats() {
@@ -90,7 +86,6 @@ export function editorHandle(
     getText: () => snapshots.capture(view.state.field(buffer)),
     // Nobody sees what is selected below a file.
     getSelection: () => (coverOf(view) ? null : (selectedCells(view)?.range ?? selection(view.state))),
-    quoteFile: () => !!coverOf(view)?.quote?.(),
     applyLayout: (edits) => applyLayout(view, props(), edits),
     apply(base, patches, sizes, mapped) {
       const changed = change(base, patches, mapped ? 'input.ai.thread' : 'input.ai', sizes)

@@ -167,7 +167,7 @@ div.full-view:focus-visible,
 /* Two fingers zoom there, and turn the pages. */
 @container bar (max-width: 480px) {
   .topbar .full-spare,
-  .topbar:has(.full-search) > :is(.icon, .crumbs) {
+  .topbar:has(.full-search) > :is(.icon, .crumbs, .chat-notes) {
     display: none;
   }
 }

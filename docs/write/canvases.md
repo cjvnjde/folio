@@ -13,6 +13,8 @@ A canvas is a drawing without edges. Put boxes, arrows, text, pen strokes and pi
 - **Add a picture:** copy it and paste it, or drop the file on the open canvas.
 - **Close:** choose **Back to the note**, or press <kbd>Escape</kbd>. If something is selected, press it twice. Changes save by themselves.
 
+Click a link to a canvas in a [chat](../ai/chat.md#work-on-several-notes-from-one-chat), and it opens on a page of its own, beside the chat. You draw there in the same way.
+
 ## In the note
 
 The note shows the canvas as a window. Drag in it to look around, or choose **Fit canvas** to see all of it. Double-click it to draw. Drag the mark at its corner to make the window larger.

@@ -344,6 +344,7 @@ describe('with a chat that stays beside the notes', () => {
   async function open(beside = chatOf(), doc: Document | null = note('hello world')) {
     const { options, vault } = workspace()
     const chatHost = panel()
+    const handle = createRef<AssistantHandle>()
     const element = (doc: Document | null, chat = beside) => {
       // The editor shows it too.
       if (doc) vault.doc = doc
@@ -354,6 +355,7 @@ describe('with a chat that stays beside the notes', () => {
           vault={{ ...options.vault, doc }}
           file={doc ? undefined : 'paper'}
           chatBeside
+          ref={handle}
         />
       )
     }
@@ -361,7 +363,7 @@ describe('with a chat that stays beside the notes', () => {
     vi.mocked(run).mockReset().mockResolvedValue({ reply: 'Done.', done: true })
     const hint = () => chatHost.querySelector('.cm-placeholder')?.textContent
     const show = (doc: Document | null, chat = beside) => update(element(doc, chat))
-    return { host, chatHost, beside, hint, show, options }
+    return { host, chatHost, beside, hint, show, options, handle }
   }
   const budget = note('Costs', { id: 'budget', path: 'Work/Budget.md' })
 
@@ -391,6 +393,15 @@ describe('with a chat that stays beside the notes', () => {
     const { chatHost, show } = await open({ ...chatOf(), fresh: false })
     expect(document.activeElement).toBe(document.body)
     await show(note('hello world'), { ...chatOf(), id: 'd' })
+    expect(document.activeElement).toBe(field(chatHost))
+  })
+
+  it('takes a part of a file that is open beside it', async () => {
+    const { chatHost, handle } = await open(chatOf(), null)
+    await act(async () =>
+      handle.current!.compose({ from: 0, to: 0, quote: 'the harbor', file: 'paper', page: 2 }),
+    )
+    expect(field(chatHost)!.textContent).toContain('@quote 1')
     expect(document.activeElement).toBe(field(chatHost))
   })
 

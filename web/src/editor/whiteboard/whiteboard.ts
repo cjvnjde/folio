@@ -5,39 +5,44 @@ import { loadPart } from '../../lib/lazyPart'
 import { home } from '../../vault/address'
 import { iconButton, unavailable } from '../parts/blockTools'
 import type { Context } from '../render/markup'
-import { coverOf } from '../parts/fullView'
-import { coverNote } from '../parts/Opening'
+import { coverOf, FullView, type FileProps } from '../parts/fullView'
+import { coverNote, drawOpening, openPage } from '../parts/Opening'
 import { pointerDrag } from '../parts/pointerDrag'
 import type { EditorProps } from '../types'
+import type { Board } from './WhiteboardPage'
 import type { Scene } from './whiteboardScene'
 import {
   bringInView,
   firstView,
   keepInView,
+  pageView,
   wheelZoom,
   wholeView,
   zoomAt,
+  type Box,
   type Drawn,
   type View,
 } from './whiteboardView'
 import './whiteboard.css'
 
 // A canvas in the note: a window onto a drawing without edges, which can be moved around in
-// it. It opens over the page for drawing (see WhiteboardPage.tsx).
+// it. It opens over the page for drawing, or on a page of its own (see WhiteboardPage.tsx).
 
 /** What a canvas looked like when it was last on the page, by the ID of its file. */
 const kept = new Map<string, { hash: string; scene: Scene; drawn: Drawn | null }>()
 const views = new Map<string, View>()
-/** Those from the page, which shows more around the same point than the window can. */
+/** Those from over the note, where more is around the same point than the window can show. */
 const larger = new Set<string>()
+/** What was in view on a page of its own. The windows stay where they are. */
+const pageViews = new Map<string, View>()
 /** Draws all windows onto a file again. */
 const windows = new Map<string, Set<() => Promise<void>>>()
 const redrawAll = (id: string) => Promise.allSettled(Array.from(windows.get(id) ?? [], (redraw) => redraw()))
-/** The files that are open over the page. Their windows wait until that ends. */
-const expanded = new Set<string>()
+/** The files that are open at full size. Their windows wait until that ends. */
+const expanded = new Map<string, FullView>()
 /** The same ones, once they can be drawn on. */
 const boards = new Map<string, { scene: Scene; draw: (scene: Scene) => void }>()
-/** A canvas that is open over the page. A change that is drawn there can be undone. */
+/** A canvas that is open at full size. A change that is drawn there can be undone. */
 export const openBoard = (id: string) => boards.get(id)
 
 declare global {
@@ -54,7 +59,10 @@ export function loadScenes() {
   return loadPart(import('./whiteboardScene'))
 }
 
-function forget(id: string) {
+function forget(page: FullView) {
+  const { id } = page.file
+  // It can be open again by now, on another page.
+  if (expanded.get(id) !== page) return
   boards.delete(id)
   expanded.delete(id)
 }
@@ -70,80 +78,124 @@ function moveDots(element: HTMLElement, { x, y, zoom }: View) {
   style.setProperty('--y', clientHeight / 2 - y * zoom + 'px')
 }
 
+type FileAccess = Pick<EditorProps, 'openAsset'> & Partial<Pick<EditorProps, 'onError'>>
+
 /** Opens a canvas over the page of the note. All windows onto it show the change when it closes. */
 export async function openCanvas(
   note: EditorView,
   id: string,
-  { openAsset, onError }: Pick<EditorProps, 'openAsset'> & Partial<Pick<EditorProps, 'onError'>>,
+  props: FileAccess,
   view: View = { x: 0, y: 0, zoom: 1 },
 ) {
   // Another file can be open by now, or another note.
   if (expanded.has(id) || coverOf(note) || !note.dom.isConnected) return
-  expanded.add(id)
   const page = coverNote(note, id, 'Canvas', 'whiteboard-page')
-  page.close = async () => forget(id)
   moveDots(page.element, view)
   try {
-    const [{ readScene, writeScene }, { openWhiteboard }] = await Promise.all([
-      loadScenes(),
-      loadPart(import('./WhiteboardPage')),
-    ])
-    let scene: Scene
-    let update: ((scene: Scene, undoable?: boolean) => void) | undefined
-    const file = await openAsset(id, {
-      read: () => writeScene(scene),
-      show(text) {
-        scene = readScene(text)
-        update?.(scene)
-      },
-    })
-    const opened = (scene = readScene(file.text))
-    if (coverOf(note) !== page) {
-      // It was left before it was there. Someone can have opened it again since.
-      keep(id, await file.close(), scene)
-      return await redrawAll(id)
-    }
-    boards.set(id, {
-      get scene() {
-        return scene
-      },
-      draw(next) {
-        scene = next
-        file.changed()
-        update?.(next, true)
-      },
-    })
-    openWhiteboard(page, {
-      scene,
+    await drawOn(page, props, () => ({
       view,
-      ready(show) {
-        update = show
-        if (scene !== opened) show(scene)
+      autoFocus: true,
+      move(next) {
+        // Text in the note isn't larger than that of the page around it, unless someone
+        // zoomed in there.
+        views.set(id, { ...next, zoom: Math.min(next.zoom, Math.max(1, view.zoom)) })
+        larger.add(id)
       },
-      change(next) {
-        scene = { ...scene, ...next }
-        file.changed()
-      },
-      // Text in the note isn't larger than that of the page around it, unless someone
-      // zoomed in there.
-      move: (next) => views.set(id, { ...next, zoom: Math.min(next.zoom, Math.max(1, view.zoom)) }),
-      async close(gone) {
-        try {
-          keep(id, await file.close(gone), scene)
-          larger.add(id)
-        } catch (error) {
-          // It stays open, unless nothing shows it any more.
-          if (gone) forget(id)
-          onError?.(errorMessage(error))
-          throw error
-        }
-        forget(id)
-        await redrawAll(id)
-      },
-    })
+    }))
   } catch (error) {
-    if (await page.leave()) onError?.(errorMessage(error))
+    if (await page.leave()) props.onError?.(errorMessage(error))
   }
+}
+
+/** Opens a canvas on a page of its own, until that says that it is `gone`. */
+export function openCanvasPage(host: HTMLElement, id: string, props: () => FileProps) {
+  const page = new FullView(id, 'Canvas', props)
+  openPage(page, host, 'whiteboard-page')
+  const start = (box: () => Box | null) => {
+    const { element } = page
+    const whole = () => {
+      const { clientWidth: width, clientHeight: height } = element
+      return pageView(box() ?? { x: 0, y: 0, width: 0, height: 0 }, { width, height })
+    }
+    const last = pageViews.get(id)
+    return {
+      view: last ?? whole(),
+      refit: last ? undefined : whole,
+      autoFocus: page.takesFocus,
+      move: (next: View) => void pageViews.set(id, next),
+    }
+  }
+  drawOn(page, props(), start).catch((error: unknown) => {
+    if (page.isShown) drawOpening(page, errorMessage(error))
+  })
+  return page
+}
+
+async function drawOn(
+  page: FullView,
+  { openAsset, onError }: FileAccess,
+  start: (box: () => Box | null) => Pick<Board, 'view' | 'refit' | 'autoFocus' | 'move'>,
+) {
+  const { id } = page.file
+  expanded.set(id, page)
+  page.close = async () => forget(page)
+  const [{ readScene, writeScene, sceneBox }, { openWhiteboard }] = await Promise.all([
+    loadScenes(),
+    loadPart(import('./WhiteboardPage')),
+  ])
+  let scene: Scene
+  let update: ((scene: Scene, undoable?: boolean) => void) | undefined
+  const file = await openAsset(id, {
+    read: () => writeScene(scene),
+    show(text) {
+      scene = readScene(text)
+      update?.(scene)
+    },
+  })
+  const opened = (scene = readScene(file.text))
+  if (!page.isShown) {
+    // It was left before it was there. Someone can have opened it again since.
+    keep(id, await file.close(), scene)
+    return await redrawAll(id)
+  }
+  boards.set(id, {
+    get scene() {
+      return scene
+    },
+    draw(next) {
+      scene = next
+      file.changed()
+      update?.(next, true)
+    },
+  })
+  openWhiteboard(page, {
+    ...start(() => sceneBox(scene)),
+    scene,
+    ready(show) {
+      update = show
+      if (scene !== opened) show(scene)
+    },
+    change(next) {
+      scene = { ...scene, ...next }
+      file.changed()
+    },
+
+    async close(gone) {
+      try {
+        keep(id, await file.close(gone), scene)
+      } catch (error) {
+        onError?.(errorMessage(error))
+        // It stays open, unless nothing shows it any more.
+        if (gone) {
+          forget(page)
+          void redrawAll(id)
+        }
+        throw error
+      }
+      forget(page)
+      await redrawAll(id)
+    },
+  })
 }
 
 export async function whiteboard(
@@ -209,7 +261,9 @@ export async function whiteboard(
     await redraw()
   }
   async function redraw() {
-    const file = kept.get(id)!
+    const file = kept.get(id)
+    // What was drawn could not be saved.
+    if (!file) return draw()
     const next = await drawScene(file.scene)
     if (signal.aborted) return
     file.drawn = next

@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useRef, type ComponentProps } from 'react'
 import type { Entry } from '../api'
+import { fullKind } from '../editor/full/openFile'
 import { fileTitle, previewAsset } from '../editor/media/asset'
 import type { Vault } from '../sync/types'
 import { useContent } from '../sync/useContent'
-import { textLook } from '../vault/fileTypes'
 import type { VoiceNotes } from '../voice/voiceNotes'
-import { TextPage } from './TextPage'
+import { FilePage } from './FilePage'
 
 interface Props {
   entry: Entry
@@ -13,6 +13,7 @@ interface Props {
   voice: VoiceNotes
 }
 
+/** Says its name and downloads it too. */
 function Preview({ entry, vault, voice }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const content = useContent(entry)
@@ -29,9 +30,11 @@ function Preview({ entry, vault, voice }: Props) {
   )
 }
 
-/** An open file that is not a note. Its page also says its name and downloads it. */
-export function Attachment({ voice, ...page }: Props & ComponentProps<typeof TextPage>) {
+/** An open file that is not a note, such as a picture. */
+export function Attachment({ voice, ...page }: Props & ComponentProps<typeof FilePage>) {
   const { entry, vault } = page
-  if (textLook(entry)) return <TextPage key={entry.id} {...page} />
+  const kind = fullKind(entry)
+  // With another kind of name it opens again.
+  if (kind) return <FilePage key={`${entry.id} ${kind}`} {...page} />
   return <Preview entry={entry} vault={vault} voice={voice} />
 }

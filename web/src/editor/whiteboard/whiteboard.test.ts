@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import '../testing/testDom'
 import { EditorView } from '@codemirror/view'
-import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { OpenedAsset } from '../../sync/types'
-import { coverOf, FullView } from '../parts/fullView'
-import { openBoard, openCanvas } from './whiteboard'
+import { Cover, coverOf, type FileProps } from '../parts/fullView'
+import { openBoard, openCanvas, openCanvasPage } from './whiteboard'
 import { openWhiteboard } from './WhiteboardPage'
 
 // Excalidraw is not what these tests are about. A scene is the text of its file here.
@@ -12,6 +12,7 @@ vi.mock('./WhiteboardPage', () => ({ openWhiteboard: vi.fn() }))
 vi.mock('./whiteboardScene', () => ({
   readScene: (text: string) => text,
   writeScene: (scene: string) => scene,
+  sceneBox: () => ({ x: 0, y: 0, width: 100, height: 100 }),
 }))
 beforeEach(() => vi.mocked(openWhiteboard).mockClear())
 
@@ -54,7 +55,7 @@ it('covers the note at once, and closes its file if it is left before that is th
   expect(coverOf(note)!.file.id).toBe('map')
   await vi.waitFor(() => expect(openAsset).toHaveBeenCalled())
   await coverOf(note)!.leave()
-  const other = new FullView(note, 'paper', 'PDF')
+  const other = new Cover(note, 'paper', 'PDF')
   arrive(file)
   await opening
   expect(openWhiteboard).not.toHaveBeenCalled()
@@ -73,4 +74,49 @@ it('goes back to the note when it can not be read', async () => {
     openAsset: async () => ({ text: 'v1', changed() {}, close: async () => 'hash' }),
   })
   expect(openBoard('old')).toBeDefined()
+})
+
+describe('on a page of its own', () => {
+  const file = (): OpenedAsset => ({ text: 'v1', changed() {}, close: vi.fn(async () => 'hash') })
+  function openPage(id: string, props: Partial<FileProps>) {
+    const host = document.body.appendChild(document.createElement('div'))
+    onTestFinished(() => host.remove())
+    return { host, page: openCanvasPage(host, id, () => props as FileProps) }
+  }
+  const drawn = (times = 1) => vi.waitFor(() => expect(openWhiteboard).toHaveBeenCalledTimes(times))
+
+  it('shows all of the drawing, and later what was in view there', async () => {
+    const openAsset = vi.fn(async () => file())
+    const { page } = openPage('own', { openAsset })
+    await drawn()
+    expect(opened()).toMatchObject({ view: { x: 50 }, autoFocus: true })
+    expect(opened().refit!()).toEqual(opened().view)
+    expect(openBoard('own')).toBeDefined()
+    opened().move({ x: 7, y: 8, zoom: 2 })
+    page.gone()
+    // A chat is beside it now.
+    openPage('own', { openAsset, onFilePassage() {} })
+    await drawn(2)
+    expect(opened()).toMatchObject({ view: { x: 7, y: 8, zoom: 2 }, refit: undefined, autoFocus: false })
+  })
+
+  it('stays open for the page that has it now, although the last one is saved later', async () => {
+    let saved!: () => void
+    const slow = { ...file(), close: () => new Promise<string>((done) => (saved = () => done('hash'))) }
+    const openAsset = vi.fn().mockResolvedValueOnce(slow).mockResolvedValue(file())
+    openPage('twice', { openAsset })
+    await drawn()
+    const closing = opened().close(true)
+    openPage('twice', { openAsset })
+    await drawn(2)
+    saved()
+    await closing
+    expect(openBoard('twice')).toBeDefined()
+  })
+
+  it('says there why it can not be read', async () => {
+    const openAsset = vi.fn().mockRejectedValue(new Error('This file is not on this device yet'))
+    const { host } = openPage('missing', { openAsset })
+    await vi.waitFor(() => expect(host.textContent).toBe('This file is not on this device yet'))
+  })
 })

@@ -25,6 +25,7 @@ const doc: Document = {
 async function open(state: Partial<Vault> = {}, props: Partial<ComponentProps<typeof PageMenu>> = {}) {
   const { host } = render(
     <PageMenu
+      file={doc}
       doc={doc}
       vault={{ entries: [doc], online: true, expired: false, ...state } as Vault}
       editor={{ current: null }}
@@ -90,6 +91,29 @@ it.each([
 ])('offers the archive only while the server can make it: %o', async ({ disabled, ...state }) => {
   const item = await open(state)
   expect(item('Download ZIP')!.hasAttribute('data-disabled')).toBe(disabled)
+})
+
+it.each([
+  ['Plan.excalidraw', true],
+  ['prices.csv', true],
+  ['Paper.pdf', true],
+  // Its page has a button for it.
+  ['harbor.png', false],
+])('downloads a file that has no button for it on its page: %s', async (path, has) => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  onTestFinished(() => click.mockRestore())
+  const file = { ...doc, id: 'file', path, kind: 'asset' } as const
+  const flush = vi.fn(async () => {})
+  const assetURL = vi.fn(async (id: string) => `blob:${id}`)
+  const item = await open({ flush, assetURL }, { file, doc: null })
+  expect(item('Version history')).toBeDefined()
+  expect(!!item('Download')).toBe(has)
+  if (!has) return
+  await act(async () => item('Download')!.click())
+  expect(assetURL).toHaveBeenCalledExactlyOnceWith('file')
+  // It is the file with what was changed a moment ago.
+  expect(flush.mock.invocationCallOrder[0]).toBeLessThan(assetURL.mock.invocationCallOrder[0])
+  expect(click).toHaveBeenCalledOnce()
 })
 
 it('exports what is typed but not saved yet, also without a connection', async () => {

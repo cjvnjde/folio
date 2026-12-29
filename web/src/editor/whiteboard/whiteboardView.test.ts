@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { bringInView, firstView, keepInView, wheelZoom, wholeView, zoomAt } from './whiteboardView'
+import { bringInView, firstView, keepInView, pageView, wheelZoom, wholeView, zoomAt } from './whiteboardView'
 
 const room = { width: 600, height: 300 }
 
@@ -38,6 +38,17 @@ it('fits all of a drawing into the window', () => {
   const far = wholeView({ x: 0, y: 0, width: 56_800, height: 100 }, room)
   expect(far.zoom).toBe(0.01)
   expect(zoomAt(far, 2, { x: 0, y: 0 }).zoom).toBe(0.02)
+})
+
+it('shows all of a drawing on its own page, clear of the header and the tools', () => {
+  const drawing = { x: 0, y: 0, width: 2000, height: 1200 }
+  const top = (size: typeof room) => {
+    const { y, zoom } = pageView(drawing, size)
+    return size.height / 2 - y * zoom
+  }
+  expect(top({ width: 1200, height: 600 })).toBeGreaterThanOrEqual(64)
+  // The tools have a row of their own there.
+  expect(top({ width: 800, height: 400 })).toBeGreaterThanOrEqual(110)
 })
 
 it('zooms around the pointer', () => {

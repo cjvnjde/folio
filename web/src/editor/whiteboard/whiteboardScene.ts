@@ -9,7 +9,7 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { AppState, BinaryFiles } from '@excalidraw/excalidraw/types'
 import DOMPurify from 'dompurify'
 import { placePictures } from './whiteboardPictures'
-import type { Drawn } from './whiteboardView'
+import type { Box, Drawn } from './whiteboardView'
 
 // What is on a canvas, and a picture of it for the note.
 
@@ -41,11 +41,24 @@ export function writeScene({ elements, files, appState }: Scene) {
 
 const padding = 8
 
-/** Draws everything in the light theme. The note changes the colors for the dark one. */
-export async function drawScene({ elements, files }: Scene): Promise<Drawn | null> {
+/** The place that a drawing takes, if there is something. */
+export function sceneBox({ elements }: Pick<Scene, 'elements'>): Box | null {
   const shown = getNonDeletedElements(elements)
   if (!shown.length) return null
   const [left, top, right, bottom] = getCommonBounds(shown)
+  return {
+    x: left - padding,
+    y: top - padding,
+    width: right - left + 2 * padding,
+    height: bottom - top + 2 * padding,
+  }
+}
+
+/** Draws everything in the light theme. The note changes the colors for the dark one. */
+export async function drawScene({ elements, files }: Scene): Promise<Drawn | null> {
+  const shown = getNonDeletedElements(elements)
+  const box = sceneBox({ elements })
+  if (!box) return null
   const picture = await exportScene({
     type: 'svg',
     data: { elements: shown, files },
@@ -59,13 +72,7 @@ export async function drawScene({ elements, files }: Scene): Promise<Drawn | nul
     RETURN_DOM_FRAGMENT: true,
   })?.firstElementChild
   if (!(svg instanceof SVGSVGElement)) throw new Error('Cannot preview this canvas')
-  return {
-    svg,
-    x: left - padding,
-    y: top - padding,
-    width: right - left + 2 * padding,
-    height: bottom - top + 2 * padding,
-  }
+  return { svg, ...box }
 }
 
 /** A picture of everything on a canvas in the light theme, as sharp as it needs to be in this width. */

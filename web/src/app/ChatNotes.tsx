@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
 import type { Entry } from '../api'
 import { useSideways } from '../ui/useSideways'
-import { label } from '../vault/titles'
+import { headerLabel } from '../vault/titles'
 
 /**
  * What was opened from the chat beside the page, in the bar above. The open one has its title and
@@ -29,7 +29,7 @@ export function ChatNotes({
       <div className="sideways" ref={row}>
         {notes.map((entry) => {
           const { id } = entry
-          const name = label(entry)
+          const name = headerLabel(entry)
           const isActive = id === active
           return (
             <div key={id} className="chat-note" aria-current={isActive || undefined}>

@@ -4,7 +4,7 @@ import { EditorView } from '@codemirror/view'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { render } from '../../ui/testing'
 import { FullTools } from './FullTools'
-import { FullView, setFullBar } from './fullView'
+import { Cover, FullView, setFullBar, type FileProps } from './fullView'
 
 Element.prototype.getAnimations = () => []
 vi.stubGlobal(
@@ -20,7 +20,7 @@ function open() {
   const bar = document.body.appendChild(document.createElement('div'))
   setFullBar(bar)
   const note = new EditorView({ parent: document.body })
-  const page = new FullView(note, 'paper', 'PDF')
+  const page = new Cover(note, 'paper', 'PDF')
   render(
     <FullTools label="PDF tools" page={page}>
       <button>Zoom</button>
@@ -66,4 +66,21 @@ it('can not be used while the file is being saved, and again if that fails', asy
   expect(await left).toBe(false)
   expect(bar.inert).toBe(false)
   expect(names()).toEqual(['Zoom', 'Back to the note'])
+})
+
+it('has no way back on a page of its own', () => {
+  const bar = document.body.appendChild(document.createElement('div'))
+  setFullBar(bar)
+  const page = new FullView('paper', 'PDF', () => ({}) as FileProps)
+  page.open((element) => document.body.append(element))
+  render(
+    <FullTools label="PDF tools" page={page}>
+      <button>Zoom</button>
+    </FullTools>,
+  )
+  expect(bar.textContent).toBe('Zoom')
+  act(() => page.gone())
+  expect(bar.childElementCount).toBe(0)
+  act(() => setFullBar(null))
+  document.body.replaceChildren()
 })

@@ -1,11 +1,11 @@
 import type { ReactNode, RefObject } from 'react'
 import type { BlockLayout, Document, Entry, NewPicture, ServerInfo } from '../api'
 import type { Vault } from '../sync/types'
-import type { Patch, Quoted, SourceRange } from '../markdown/passages'
+import type { Patch, SourceRange } from '../markdown/passages'
 import type { SpellChecker } from '../spelling/spellChecker'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import type { CalloutType } from './marks/callouts'
-import type { FilePlace } from './parts/fullView'
+import type { FilePlace, FileProps } from './parts/fullView'
 import type { Place } from './readingPosition'
 
 export type Format =
@@ -95,8 +95,7 @@ export interface EditorHandle {
   apply(base: string, patches: Patch[], sizes?: LayoutEdit[], mapped?: (patches: Patch[]) => void): boolean
   // The same for a change that the owner made elsewhere in the app, such as in a dialog.
   revise(base: string, patches: Patch[]): boolean
-  /** Asks the assistant about the words that are selected in the file over the note, if there are some. */
-  quoteFile(): boolean
+
   /** Opens a file over the note, unless it is of a kind that has only a page of its own. */
   openFile(id: string, place?: FilePlace): boolean
   /** Goes to where the note shows a file, such as a picture, if it does. */
@@ -112,19 +111,13 @@ export type EditorRef = RefObject<EditorHandle | null>
 /** Who checks the spelling: Folio with its dictionaries, the browser, or nobody. */
 export type Spelling = SpellChecker | 'browser' | 'off'
 
-export interface EditorProps {
+export interface EditorProps extends FileProps {
   doc: Document
   source: boolean
   revealMarkup: boolean
   // Show spaces, tabs, line ends and other invisible characters.
   invisibles: boolean
   spelling: Spelling
-  // Comments are AI threads. Without AI, hide every way to start one.
-  comments: boolean
-  dark: boolean
-  vimMode: boolean
-  onSave: () => void
-  entries: Entry[]
   title: ReactNode
   // The title as typed so far.
   pageTitle: () => string
@@ -143,10 +136,6 @@ export interface EditorProps {
   // Changes a note that a dynamic view shows.
   editNote: Vault['editNote']
   createNote: Vault['create']
-  assetURL: Vault['assetURL']
-  openAsset: Vault['openAsset']
-  // Changes a table file that a note shows.
-  editAsset: Vault['editAsset']
   onFiles: (files: File[]) => Promise<string>
   // Has a picture made. Gives its Markdown, or nothing when it is in the note already.
   onPaint: (prompt: string, picture: NewPicture, signal: AbortSignal) => Promise<string | undefined>
@@ -159,9 +148,6 @@ export interface EditorProps {
   nextWords?: (before: string, after: string, signal: AbortSignal) => Promise<string>
   // Recordings and their words. A note that is only shown has none.
   voice?: VoiceNotes
-  // Asks the assistant about words of a file that covers the note.
-  onFilePassage?: (passage: Quoted) => void
   // Without a place when the note is at its top.
   onScroll: (place?: Place) => void
-  onError: (message: string) => void
 }

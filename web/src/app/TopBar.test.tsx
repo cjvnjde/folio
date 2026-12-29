@@ -3,7 +3,7 @@ import { act, type ComponentProps } from 'react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Document, Entry, Thread } from '../api'
 import { EditorView } from '@codemirror/view'
-import { FullView } from '../editor/parts/fullView'
+import { Cover } from '../editor/parts/fullView'
 import type { EditorRef } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
@@ -133,7 +133,7 @@ it('names the file that covers the note, and has no tools of the note meanwhile'
   )
   Element.prototype.getAnimations = () => []
   const view = new EditorView({ parent: document.body })
-  const page = new FullView(view, 'map', 'Canvas')
+  const page = new Cover(view, 'map', 'Canvas')
   onTestFinished(() => {
     view.destroy()
     page.element.remove()

@@ -44,7 +44,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   // Nobody sees what is selected in the note while a file covers it.
   const over = !!useOpenFile()
   const options = over && props.selection ? { ...props, selection: null, rect: null } : props
-  const { vault, selection, rect, commentsHost, chatHost, chatBeside, editor, own, beside } = options
+  const { vault, selection, rect, commentsHost, chatHost, chatBeside, editor, own, beside, file } = options
   const doc = openNote(options)
   const id = doc?.id ?? ''
   const [book] = useState(() => new Book(options))
@@ -168,7 +168,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   // doesn't show alone before.
   const [toWrite, writeIn] = useState<{ note: string; still?: boolean } | null>(null)
   useLayoutEffect(() => {
-    if (!toWrite || toWrite.note !== id || hidden || chatBeside !== !!chatHost) return
+    if (!toWrite || toWrite.note !== (id || file) || hidden || chatBeside !== !!chatHost) return
     writeIn(null)
     unfold(true)
     keepStill(!!toWrite.still)
@@ -176,7 +176,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     // shows only while the chat has the focus.
     if (!touch) input.current?.focus({ preventScroll: true })
     else if (!chatBeside) focusWithoutKeyboard(input.current)
-  }, [toWrite, id, chatHost, chatBeside, hidden, touch])
+  }, [toWrite, id, file, chatHost, chatBeside, hidden, touch])
   // The field of a new chat beside the note is another one.
   const isFresh = !!beside?.fresh
   useEffect(() => {
@@ -279,7 +279,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const showStill = useStableCallback((note: string) => showChatOf(note, true))
   function compose(passage: Quoted | null) {
     if (!enabled) return
-    if (!doc) return input.current?.focus({ preventScroll: true })
+    if (!doc) {
+      // Shapes of a canvas that is open beside the chat.
+      if (passage) insertPart.current?.(passage)
+      return input.current?.focus({ preventScroll: true })
+    }
     // Also when it is a picture that goes into the chat, and words are selected.
     dismiss(selection ?? passage)
     deactivate()

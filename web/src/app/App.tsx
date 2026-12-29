@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -14,10 +15,11 @@ import Assistant from '../assistant/Assistant'
 import { lookAtCanvas } from '../assistant/canvas'
 import { keepLinkInPlace } from '../assistant/openLinks'
 import type { AssistantHandle } from '../assistant/types'
+import type { Quoted } from '../markdown/passages'
 import { forgetNotes, joinNotes, useChatNotes } from '../chats/useChatNotes'
 import { useOwnChat, type ChatPlace } from '../chats/useOwnChat'
 import { fullKind } from '../editor/full/openFile'
-import { showPageInAddress } from '../editor/media/pdf'
+import { findInOpenFile, openFileNow, quoteOpenFile } from '../editor/parts/fullView'
 import { RecentEditors } from '../editor/recent'
 import type { EditorHandle } from '../editor/types'
 import { Versions } from '../history/Versions'
@@ -33,6 +35,7 @@ import { useAppState } from '../sync/useAppState'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
 import { findPage } from '../vault/address'
+import { canvasPath } from '../vault/fileTypes'
 import { standalone } from '../vault/projects'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
@@ -111,8 +114,7 @@ export default function App({
     else if (chat && vault.doc) {
       chats.keepBeside(undefined)
       assistant.current?.showConversation(vault.doc.id, chat)
-    } else if (item?.kind === 'asset') showPageInAddress()
-    else editor.current?.jump(target, to)
+    } else editor.current?.jump(target, to)
   }
   // On a touch screen the focus would bring up a keyboard nobody asked for.
   function refocus() {
@@ -126,6 +128,7 @@ export default function App({
     openChat,
     failed,
     fresh,
+    filePlace,
     open,
     openOver,
     openCreated,
@@ -220,7 +223,11 @@ export default function App({
   }
   // Those of a note stay over it, and so do files that show over a note.
   function followFromChat(page: string, anchor?: string, words?: string) {
-    if (!openOver(page, anchor, words)) void openBeside(findPage(page, vault.entries)?.id ?? page, { anchor })
+    if (openOver(page, anchor, words)) return
+    void openBeside(findPage(page, vault.entries)?.id ?? page, {
+      anchor,
+      place: words ? { words } : undefined,
+    })
   }
   async function leaveNote(id: string) {
     const at = chatNotes.notes.findIndex((entry) => entry.id === id)
@@ -228,10 +235,15 @@ export default function App({
     if (id !== item?.id || !next || (await open(next.id, { focus: false }))) chatNotes.leave(id)
   }
   const goBeside = own && (chatNotes.last?.id ?? own.documentId)
+  // The one that has the page to itself.
+  const file = item && !item.deleted && !doc && fullKind(item) ? item.id : undefined
+
+  const toChat = useCallback((part: Quoted) => assistant.current?.compose(part), [])
 
   const picture = useMemo(() => item && iconPicture(vault.entries, item), [vault.entries, item])
   const named = item && standalone(item)
-  const name = named && (named.icon && !picture ? `${named.icon} ${named.title}` : named.title)
+  const plain = named?.title.replace(canvasPath, '')
+  const name = named?.icon && !picture ? `${named.icon} ${plain}` : plain
   useBrowserTab((chat ? chats.title : name) || session.vaultName, chat ? undefined : picture, vault.assetURL)
 
   // A connected agent has no browser of its own to draw a canvas with.
@@ -286,7 +298,7 @@ export default function App({
     search,
     create: () => nav.current?.create('note'),
     rename: !!doc && editTitle,
-    find: !!doc && (() => editor.current?.find()),
+    find: (!!doc || !!file) && (() => (openFileNow() ? findInOpenFile() : editor.current?.find())),
     save,
     source: !!doc && toggleSource,
     sidebar() {
@@ -296,8 +308,7 @@ export default function App({
     },
     chat:
       (withAI || !!own || !!beside) &&
-      (() =>
-        editor.current?.quoteFile() || assistant.current?.compose(editor.current?.getSelection() ?? null)),
+      (() => quoteOpenFile() || assistant.current?.compose(editor.current?.getSelection() ?? null)),
     comment: prefs.ai.enabled && selection && (() => assistant.current?.comment(selection)),
   })
 
@@ -361,6 +372,8 @@ export default function App({
           dark={dark}
           vimMode={session.vimMode}
           onSave={save}
+          toChat={beside ? toChat : undefined}
+          place={filePlace}
         />
       )
     if (doc?.kind === 'note')
@@ -556,7 +569,7 @@ export default function App({
                   }
                 }
                 beside={beside}
-                file={item && !doc && fullKind(item) ? item.id : undefined}
+                file={file}
                 minimized={prefs.chatMinimized}
                 setMinimized={(chatMinimized) => update({ chatMinimized })}
                 chatBeside={chatBeside}
@@ -579,7 +592,7 @@ export default function App({
                 goToChat={showChat}
                 onLink={followOver}
                 onChatLink={following(followFromChat)}
-                openBeside={(id, place) => void openBeside(id, place)}
+                openBeside={(id, at) => void openBeside(id, at)}
                 onTag={showTag}
                 onCreated={openCreated}
                 onError={notify}

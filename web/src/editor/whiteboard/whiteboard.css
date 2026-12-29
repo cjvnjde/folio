@@ -82,7 +82,10 @@
   }
 }
 
-/* Over the whole page, see parts/fullView.css */
+/* Over the whole page, see parts/fullView.css. What the chat points at can be outside of it. */
+.whiteboard-page {
+  overflow: clip;
+}
 .whiteboard-page .excalidraw.excalidraw {
   --color-selection: var(--focus);
   --color-primary: var(--focus);
