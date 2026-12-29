@@ -2,6 +2,8 @@
 import { act, type ComponentProps } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Document } from '../api'
+import type { EditorRef } from '../editor/types'
+import type { Patch } from '../markdown/passages'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
 import { exportPdf } from './exportPdf'
@@ -32,6 +34,7 @@ async function open(state: Partial<Vault> = {}, props: Partial<ComponentProps<ty
       panels={{} as Panels}
       source={false}
       toggleSource={() => {}}
+      spelling
       comments={false}
       touch={false}
       showHistory={() => {}}
@@ -61,6 +64,24 @@ it.each([
   expect(item.getAttribute('aria-checked')).toBe(checked)
   await act(async () => item.click())
   expect(calls).toEqual([call])
+})
+
+it.each([
+  ['Text', 'true', '---\nspelling: false\n---\nText'],
+  ['---\nspelling: false\n---\nText', 'false', 'Text'],
+])('turns the check of the spelling on and off in the note: %j', async (text, checked, result) => {
+  const revise = vi.fn((_base: string, _patches: Patch[]) => true)
+  const editor = { current: { getText: () => text, revise } } as unknown as EditorRef
+  const item = (await open({}, { editor }))('Check spelling')!
+  expect(item.getAttribute('aria-checked')).toBe(checked)
+  await act(async () => item.click())
+  const [base, [{ from, to, replacement }]] = revise.mock.calls[0]
+  expect(base).toBe(text)
+  expect(text.slice(0, from) + replacement + text.slice(to)).toBe(result)
+})
+
+it('has no switch for the spelling when no note is checked', async () => {
+  expect((await open({}, { spelling: false }))('Check spelling')).toBeUndefined()
 })
 
 it.each([true, false])('has the comments only when the top bar does not: %o', async (comments) => {

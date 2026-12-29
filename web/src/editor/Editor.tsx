@@ -104,7 +104,11 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
     props.invisibles && 'show-invisibles',
   ]
   return (
-    <div className={classes.filter(Boolean).join(' ')}>
+    // Its title and the fields of its blocks are for the browser.
+    <div
+      className={classes.filter(Boolean).join(' ')}
+      spellCheck={props.spelling === 'off' ? false : undefined}
+    >
       <input
         ref={picker}
         type="file"

@@ -8,13 +8,14 @@ import type { Field } from '../../markdown/properties'
 import { containing } from '../../ui/SuggestField'
 import { folded } from '../../lib/text'
 import { promptNotes, templateNotes } from '../../vault/noteFolders'
+import { spelling } from '../../vault/noteSpelling'
 
 /**
  * The properties that mean something to Folio itself. They are offered before any note has them,
  * but only where they do something.
  */
 function special(path: string) {
-  const everywhere = ['tags', 'description', instructions]
+  const everywhere = ['tags', 'description', instructions, spelling]
   if (templateNotes.has(path)) return ['folder', ...everywhere]
   if (promptNotes.has(path)) return ['schedule', 'writes', 'servers', ...everywhere]
   return everywhere
@@ -69,7 +70,9 @@ export function useOtherProperties(view: EditorView) {
       const used = all.map(folded)
       return containing(known, last).filter((one) => !used.includes(folded(one)))
     },
-    typeOf: (name: string) =>
-      name === 'servers' && own.includes(name) ? ('List' as const) : typeOf(notes, name),
+    typeOf(name: string) {
+      if (name === spelling) return 'Checkbox'
+      return name === 'servers' && own.includes(name) ? 'List' : typeOf(notes, name)
+    },
   }
 }

@@ -10,9 +10,24 @@ Folio underlines words that may be wrong. Right-click one and choose the right w
 | Folio to know a name or a special word | Right-click it and choose **Add to dictionary**. It counts for all your devices. **Remove from dictionary** takes it back |
 | Another English, or several languages | Choose them under **Settings → Editor → Languages to check**. A word is right when one of them has it |
 | A language that is not in the list | [Add its dictionary](#add-a-language) |
-| No underlines | Turn off **Settings → Editor → Check spelling** |
+| No underlines in one note | [Turn it off there](#turn-it-off-for-one-note) |
+| No underlines at all | Turn off **Settings → Editor → Check spelling** |
 
 Code, addresses, tags, properties and words in capitals are not checked. On a phone or a tablet, the device itself checks the spelling. Tap an underlined word there.
+
+## Turn it off for one note
+
+A note full of names, codes or special terms can do without underlines. Click the arrow beside its name at the top of the page and take the check mark away from **Check spelling**. Your other notes are still checked. To check it again, click there once more.
+
+The choice counts on all your devices, also for the check of a phone or a tablet. It is in the note itself, as a [property](properties-and-views.md#properties-that-folio-knows):
+
+```markdown
+---
+spelling: false
+---
+```
+
+Put it into a [template](templates.md), and all notes made from it start without underlines.
 
 ## Add a language
 

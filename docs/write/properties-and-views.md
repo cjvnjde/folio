@@ -30,6 +30,7 @@ You can choose any name. These do something in Folio, so the list of names offer
 | `tags` | Any note | [Tags](links-and-tags.md#tags) that are not in the text |
 | `description` | Any note | [Says what it is for](#say-what-a-note-or-folder-is-for) |
 | `instructions` | Any note | [Says how to work with it](#instructions-for-a-note) |
+| `spelling` | Any note | `false` turns off the [spell check](spelling.md#turn-it-off-for-one-note) for the note |
 | `folder` | [Templates](templates.md#for-a-whole-folder) | New notes in this folder start from the template |
 | `schedule`, `writes`, `servers` | [Saved prompts](../ai/scheduled-tasks.md#write-it-by-hand) | Run the prompt by itself |
 

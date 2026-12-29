@@ -34,6 +34,7 @@ function bar(doc: Document, props: Partial<ComponentProps<typeof TopBar>> = {}, 
       panels={{ tree: true, outline: false, side, showSide } as unknown as Panels}
       screen={{ small: false, touch: false } as Screen}
       source={false}
+      spelling
       comments
       unsent={0}
       toggleSource={() => {}}

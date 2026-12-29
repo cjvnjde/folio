@@ -26,6 +26,7 @@ export function TopBar({
   panels,
   screen,
   source,
+  spelling,
   comments,
   unsent,
   toggleSource,
@@ -48,6 +49,8 @@ export function TopBar({
   screen: Screen
   // The note shows its Markdown.
   source: boolean
+  // Notes are checked, unless they say otherwise.
+  spelling: boolean
   // Comments are on.
   comments: boolean
   // How many comments are written and not sent.
@@ -97,6 +100,7 @@ export function TopBar({
       panels={panels}
       source={source}
       toggleSource={toggleSource}
+      spelling={spelling}
       // The button for them is gone, but they can be read and opened again.
       comments={!commentsHere && (threads.length > 0 || waiting > 0)}
       touch={screen.touch}

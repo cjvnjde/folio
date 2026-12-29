@@ -125,7 +125,15 @@ describe('the properties of the other notes', () => {
     const { view, text } = await open('Body')
     view.dispatch({ effects: drafting.of(true) })
     await settled()
-    expect(options()).toEqual(['tags', 'description', 'instructions', 'status', 'countries', 'when'])
+    expect(options()).toEqual([
+      'tags',
+      'description',
+      'instructions',
+      'spelling',
+      'status',
+      'countries',
+      'when',
+    ])
     await type(part(0, 'name'), 'wh')
     expect(options()).toEqual(['when'])
     await press('ArrowDown')
@@ -214,12 +222,12 @@ describe('the properties that Folio itself works with', () => {
     ['prompts/Work/Today.md', ['schedule', 'writes', 'servers']],
   ])('are offered in %s before any note has them', async (path, own) => {
     await add(path)
-    expect(options()).toEqual([...own, 'tags', 'description', 'instructions'])
+    expect(options()).toEqual([...own, 'tags', 'description', 'instructions', 'spelling'])
   })
 
   it('are not offered again to a note that has them, also as YAML that the table leaves out', async () => {
     await add('Note.md', '---\ndescription: A trip\ninstructions: ["Short, please"]\n---\nBody')
-    expect(options()).toEqual(['tags'])
+    expect(options()).toEqual(['tags', 'spelling'])
   })
 
   it('come with their type', async () => {

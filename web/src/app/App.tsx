@@ -525,6 +525,7 @@ export default function App({
             panels={panels}
             screen={screen}
             source={prefs.source}
+            spelling={prefs.spelling}
             comments={prefs.ai.enabled}
             unsent={unsent}
             toggleSource={() => {
