@@ -125,7 +125,7 @@ describe('the properties of the other notes', () => {
     const { view, text } = await open('Body')
     view.dispatch({ effects: drafting.of(true) })
     await settled()
-    expect(options()).toEqual(['status', 'countries', 'when', 'tags'])
+    expect(options()).toEqual(['tags', 'description', 'instructions', 'status', 'countries', 'when'])
     await type(part(0, 'name'), 'wh')
     expect(options()).toEqual(['when'])
     await press('ArrowDown')
@@ -195,6 +195,42 @@ describe('the properties of the other notes', () => {
     expect(part(0, 'value').value).toBe('open')
     expect(text()).toBe(note)
     expect(view.hasFocus).toBe(true)
+  })
+})
+
+describe('the properties that Folio itself works with', () => {
+  const options = () => [...document.querySelectorAll('[role=option]')].map((one) => one.textContent)
+  async function add(path: string, text = '') {
+    const note = await openNote(text, { doc: { id: 'note', path, text, revision: 1, threads: [] } as never })
+    if (text) document.querySelector<HTMLElement>('.add-field')!.click()
+    else note.view.dispatch({ effects: drafting.of(true) })
+    await settled()
+    return note
+  }
+
+  it.each([
+    ['Trips/Crete.md', []],
+    ['Templates/Trip.md', ['folder']],
+    ['prompts/Work/Today.md', ['schedule', 'writes', 'servers']],
+  ])('are offered in %s before any note has them', async (path, own) => {
+    await add(path)
+    expect(options()).toEqual([...own, 'tags', 'description', 'instructions'])
+  })
+
+  it('are not offered again to a note that has them, also as YAML that the table leaves out', async () => {
+    await add('Note.md', '---\ndescription: A trip\ninstructions: ["Short, please"]\n---\nBody')
+    expect(options()).toEqual(['tags'])
+  })
+
+  it('come with their type', async () => {
+    const { text } = await add('Prompts/Today.md')
+    await type(part(0, 'name'), 'serv')
+    await press('ArrowDown')
+    await press('Enter')
+    expect(part(0, 'type').textContent).toBe('List')
+    await type(part(0, 'value'), 'Tracker, English')
+    await press('Enter')
+    expect(text()).toBe('---\nservers: ["Tracker","English"]\n---\n')
   })
 })
 

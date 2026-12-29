@@ -9,7 +9,7 @@ Properties are facts about a note: a status, a date, a budget. Hover over the ti
 
 ![The properties of a note about a hike: status, date, budget and tags](../images/properties.webp)
 
-Each has a name, a type and a value. The names and values of your other notes are offered while you type. Separate the items of a list with commas. In the file, they are YAML at the top, as in Obsidian and many other tools:
+Each has a name, a type and a value. The names and values of your other notes are offered while you type, and so are the [names that Folio knows](#properties-that-folio-knows). Separate the items of a list with commas. In the file, they are YAML at the top, as in Obsidian and many other tools:
 
 ```markdown
 ---
@@ -20,6 +20,18 @@ tags: [trip, hiking]
 ```
 
 A longer text wraps. Press <kbd>Shift</kbd> <kbd>Enter</kbd> for a new line, and <kbd>Enter</kbd> when you are done.
+
+### Properties that Folio knows
+
+You can choose any name. These do something in Folio, so the list of names offers them first, also when no note has them yet:
+
+| Property | In | What it does |
+| --- | --- | --- |
+| `tags` | Any note | [Tags](links-and-tags.md#tags) that are not in the text |
+| `description` | Any note | [Says what it is for](#say-what-a-note-or-folder-is-for) |
+| `instructions` | Any note | [Says how to work with it](#instructions-for-a-note) |
+| `folder` | [Templates](templates.md#for-a-whole-folder) | New notes in this folder start from the template |
+| `schedule`, `writes`, `servers` | [Saved prompts](../ai/scheduled-tasks.md#write-it-by-hand) | Run the prompt by itself |
 
 ### Say what a note or folder is for
 

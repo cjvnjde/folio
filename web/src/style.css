@@ -939,7 +939,8 @@ dialog::backdrop {
 }
 /* What a field offers for the text that is typed in it. */
 .menu.suggestions {
-  width: var(--anchor-width);
+  /* A field for a short name can be narrower than what it offers. */
+  width: max(var(--anchor-width), 160px);
   max-height: min(260px, var(--available-height));
 }
 .suggestions :is(span, small) {

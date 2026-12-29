@@ -3,9 +3,22 @@ import { useEffect, useRef, useState } from 'react'
 import { workspace } from '../text/presentation'
 import { namesOf, offered, typeOf, type Summaries } from '../views/views'
 import { ofNote } from '../views/viewSettings'
+import { instructions } from '../marks/serverNames'
 import type { Field } from '../../markdown/properties'
 import { containing } from '../../ui/SuggestField'
 import { folded } from '../../lib/text'
+import { promptNotes, templateNotes } from '../../vault/noteFolders'
+
+/**
+ * The properties that mean something to Folio itself. They are offered before any note has them,
+ * but only where they do something.
+ */
+function special(path: string) {
+  const everywhere = ['tags', 'description', instructions]
+  if (templateNotes.has(path)) return ['folder', ...everywhere]
+  if (promptNotes.has(path)) return ['schedule', 'writes', 'servers', ...everywhere]
+  return everywhere
+}
 
 /** The values of a list, without the one that is being typed at its end. */
 function listed({ value }: Field, typed: string) {
@@ -18,8 +31,9 @@ function listed({ value }: Field, typed: string) {
 export const withValue = (row: Field, value: string, typed: string) =>
   row.type === 'List' ? [...listed(row, typed).all, value].join(', ') : value
 
-/** What the properties of the other notes offer for those of this one. */
+/** What Folio and the properties of the other notes offer for those of this one. */
 export function useOtherProperties(view: EditorView) {
+  const own = special(view.state.facet(workspace)?.props().doc.path ?? '')
   const [notes, setNotes] = useState<Summaries>(() => new Map())
   const [tags, setTags] = useState<string[]>([])
   const reading = useRef<AbortController>(undefined)
@@ -40,10 +54,10 @@ export function useOtherProperties(view: EditorView) {
       props.tags(signal).then(({ tags }) => setTags(tags.map(({ name }) => name)), failed)
     },
     stop,
-    names(rows: Field[], typed: string) {
-      const names = new Set(namesOf(notes))
-      if (tags.length) names.add('tags')
-      for (const { name } of rows) names.delete(name)
+    /** The names that this note doesn't have yet. Those of Folio come first, so that they are seen. */
+    names(taken: string[], typed: string) {
+      const names = new Set([...own, ...namesOf(notes)])
+      for (const name of taken) names.delete(name)
       return containing([...names], typed)
     },
     values(row: Field, typed: string) {
@@ -55,6 +69,7 @@ export function useOtherProperties(view: EditorView) {
       const used = all.map(folded)
       return containing(known, last).filter((one) => !used.includes(folded(one)))
     },
-    typeOf: (name: string) => typeOf(notes, name),
+    typeOf: (name: string) =>
+      name === 'servers' && own.includes(name) ? ('List' as const) : typeOf(notes, name),
   }
 }

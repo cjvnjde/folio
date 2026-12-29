@@ -242,6 +242,8 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     )
   }
   const names = stored.map((field) => field.name)
+  // Some have a value that only Source can change.
+  const inSource = [...(header?.keys ?? [])].filter((name) => !names.includes(name))
   return (
     <div className="folio-properties" ref={box} onBlur={leave} onKeyDown={key}>
       <Toggle open={open} toggle={toggle} names={names} />
@@ -260,7 +262,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
                 onChange={(name) =>
                   change(i, { name, ...(name === 'tags' && !row.value && !row.was ? { type: 'List' } : {}) })
                 }
-                find={(typed) => others.names(rows, typed)}
+                find={(typed) => others.names([...inSource, ...rows.map(({ name }) => name)], typed)}
                 onChoose={(name) => {
                   // Its value can have another kind of field.
                   flushSync(() => change(i, { name, ...(!row.value && { type: others.typeOf(name) }) }))
