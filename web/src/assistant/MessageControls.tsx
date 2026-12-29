@@ -68,7 +68,12 @@ export function MessageControls({
   }, [controls, view, input, tall, searching, speaking, text])
 
   return (
-    <div className="ai-controls" ref={controls} data-speaking={speech && (text ? 'below' : 'alone')}>
+    <div
+      className="ai-controls"
+      ref={controls}
+      data-speaking={speech && (text ? 'below' : 'alone')}
+      onPasteCapture={field.paste}
+    >
       <input
         hidden
         multiple

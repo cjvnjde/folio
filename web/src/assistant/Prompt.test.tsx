@@ -9,7 +9,7 @@ import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
 import { contextFiles, sharedBy } from './context'
 import { file, note, workspace } from './testing'
-import { press, typeInto } from './testingField'
+import { paste, press, typeInto } from './testingField'
 import { microphone } from '../voice/testing'
 
 vi.mock('../api', async (original) => ({
@@ -468,6 +468,31 @@ it('attaches the other files when one fails, and says which one', async () => {
   expect(draft().text).toBe('@image:1 @image:2 ')
   expect(draft().passages).toMatchObject([{ file: 'cat.png' }, { file: 'dog.png' }])
   expect(options.onError).toHaveBeenCalledExactlyOnceWith('Could not attach bad.png. This file is damaged.')
+})
+
+it('adds a picture from the clipboard where the caret is, like a file of the device', async () => {
+  const { options, draft, field, type } = await prompt()
+  const upload = vi.fn(async (picture: File) => file(picture.name, { kind: 'asset' }))
+  Object.assign(options.vault, { upload })
+  await type('What is this?')
+  const picture = new File(['png'], 'image.png', { type: 'image/png' })
+  await paste([picture])
+  expect(upload).toHaveBeenCalledExactlyOnceWith(picture, expect.anything())
+  expect(draft().text).toBe('What is this? @image:1 ')
+  expect(draft().passages).toMatchObject([{ file: 'image.png' }])
+  expect(field()).toContain('What is this? @image 1')
+})
+
+it('pastes the text of a document, and not the picture of it that some programs copy too', async () => {
+  const { options, draft } = await prompt()
+  const upload = vi.fn()
+  Object.assign(options.vault, { upload })
+  await paste([new File(['png'], 'image.png')], {
+    'text/html': '<p>Two words</p>',
+    'text/plain': 'Two words',
+  })
+  expect(draft().text).toBe('Two words')
+  expect(upload).not.toHaveBeenCalled()
 })
 
 const hello = { from: 0, to: 5, quote: 'hello' }

@@ -238,6 +238,16 @@ function wordless(html: string) {
   return !template.content.textContent?.trim()
 }
 
+/**
+ * The files that a paste is about. A spreadsheet or a text program copies a picture of what is
+ * selected along with its text. Then the text is what was meant.
+ */
+export function pastedFiles(data: DataTransfer) {
+  if (!data.files.length) return []
+  const html = data.getData('text/html')
+  return !html || wordless(html) ? Array.from(data.files) : []
+}
+
 /** Whether text at a position is taken as written, as in code, a formula or the properties. */
 export function takenAsWritten(state: EditorState, pos: number) {
   const tree = treeTo(state, pos)
@@ -312,11 +322,9 @@ export function clipboard(props: () => EditorProps) {
         const data = event.clipboardData
         if (!data) return false
         const { main } = view.state.selection
-        const html = data.getData('text/html')
-        // A spreadsheet or a text program copies a picture of what is selected along with
-        // its text. Then the text is what was meant.
-        if (data.files.length && (!html || wordless(html))) {
-          void upload(view, Array.from(data.files), main)
+        const files = pastedFiles(data)
+        if (files.length) {
+          void upload(view, files, main)
           return true
         }
         if (plainPaste) return false
@@ -329,6 +337,7 @@ export function clipboard(props: () => EditorProps) {
         if (takenAsWritten(view.state, main.from)) return false
         let insert = data.getData('text/markdown')
         if (!insert) {
+          const html = data.getData('text/html')
           if (!html || html.length > LIMIT) return false
           insert = asMarkdown(html)
         }

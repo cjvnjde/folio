@@ -50,7 +50,7 @@ The same numbers are on the page while the chat is there, round for a quote and 
 
 ## Point to a note or a file
 
-Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). The **+** left of the field has files too: **From vault** attaches a note or a file, and **From device** adds one to your vault. You can also drop a file into the chat. Then you can say “Put this picture below the introduction.”
+Type `@` and a name to point to a note, a file or an [MCP server](mcp-servers.md). The **+** left of the field has files too: **From vault** attaches a note or a file, and **From device** adds one to your vault. You can also drop a file into the chat, or paste one, such as a screenshot. Then you can say “Put this picture below the introduction.”
 
 To talk about a PDF, a table or a canvas, [open it over the note](files.md).
 

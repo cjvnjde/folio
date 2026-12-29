@@ -5,7 +5,7 @@ import type { Thread } from '../api'
 import { render } from '../ui/testingDom'
 import { contextLimit } from './context'
 import { file, note, workspace } from './testing'
-import { press, typeInto } from './testingField'
+import { paste, press, typeInto } from './testingField'
 import { Threads } from './Threads'
 
 /** An open comment beside its passage. `saved` has the texts of the saved prompts by path. */
@@ -28,6 +28,7 @@ async function comment(saved: Record<string, string> = {}, plans = 0) {
   await act(async () => field.focus())
   return {
     ...shown,
+    vault,
     submit,
     doc,
     book,
@@ -61,6 +62,13 @@ it('has only the commands that make sense in a comment, and the saved prompts', 
   await type('sho')
   await press('Enter')
   await vi.waitFor(() => expect(draft()).toBe('Say it shorter.'))
+})
+
+it('adds a picture from the clipboard', async () => {
+  const { vault, draft } = await comment()
+  Object.assign(vault, { upload: async ({ name }: File) => file(name, { kind: 'asset' }) })
+  await paste([new File(['png'], 'image.png', { type: 'image/png' })])
+  expect(draft()).toBe('@image.png ')
 })
 
 it('formats a comment while it is typed', async () => {

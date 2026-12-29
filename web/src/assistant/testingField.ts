@@ -17,6 +17,14 @@ export async function typeInto(field: HTMLElement, text: string) {
     })
 }
 
+/** Pastes what was copied where the focus is: its files, and its text by type. */
+export const paste = (files: File[], types: Record<string, string> = {}) =>
+  act(async () => {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    const clipboardData = { files, getData: (type: string) => types[type] ?? '' }
+    document.activeElement!.dispatchEvent(Object.assign(event, { clipboardData }))
+  })
+
 /** Presses a key where the focus is. */
 export const press = (key: string, modifiers: KeyboardEventInit = {}) =>
   act(async () => {

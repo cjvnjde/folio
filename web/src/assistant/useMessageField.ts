@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent,
   type KeyboardEvent,
   type RefObject,
 } from 'react'
@@ -15,6 +16,7 @@ import type { EditorView } from '@codemirror/view'
 import type { ChatInfo, Entry, ServerInfo } from '../api'
 import { linkToChat } from '../chats/links'
 import { confirmBlank, templateEdit } from '../editor/insert/blanks'
+import { pastedFiles } from '../editor/typing/clipboard'
 import { continueBlock } from '../editor/typing/writingKeys'
 import { errorMessage } from '../lib/errors'
 import { startedName } from '../markdown/mentions'
@@ -290,6 +292,15 @@ export function useMessageField({
     [root, locked],
   )
 
+  // Before the editor gets it, which takes only text.
+  function paste(event: ClipboardEvent) {
+    const files = pastedFiles(event.clipboardData)
+    if (!files.length) return
+    event.preventDefault()
+    event.stopPropagation()
+    void uploadFiles(files)
+  }
+
   /** Takes names out of the text, as one step to undo. */
   function removeNames(names: { from: number; to: number }[]) {
     if (picker.picker) flushSync(finish)
@@ -411,6 +422,7 @@ export function useMessageField({
     change,
     insert,
     uploadFiles,
+    paste,
     removeNames,
     removeFile,
     removeChat: (address: string) => removeNames(chats.filter((chat) => chat.address === address)),
