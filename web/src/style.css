@@ -949,12 +949,12 @@ dialog::backdrop {
   border-radius: var(--corner-full);
 }
 .chat-note {
-  position: relative;
   display: flex;
   align-items: center;
   flex: 0 0 auto;
   max-width: 220px;
   border-radius: var(--corner-full);
+  transition: background-color var(--quick);
 }
 .chat-note[aria-current] {
   max-width: 300px;
@@ -972,9 +972,10 @@ dialog::backdrop {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding-right: 4px;
 }
 .chat-note[aria-current] .file-title {
-  padding-right: 4px;
+  padding-right: 9px;
   color: var(--accent);
   font-weight: 500;
 }
@@ -989,17 +990,30 @@ dialog::backdrop {
   width: 13px;
   height: 13px;
 }
-/* The names keep their places while the mouse goes over them, so this covers the end of one. */
+/* An entry lights up as one shape. Its cross has a place of its own, so no name moves or is covered. */
 @media (hover: hover) {
-  .chat-note:not([aria-current]) .chat-note-close {
-    position: absolute;
-    right: 0;
-    opacity: 0;
-    background: linear-gradient(to right, transparent, var(--surface) 35%);
-    transition: opacity var(--quick);
+  .chat-note .icon {
+    width: 24px;
+    height: 24px;
   }
-  .chat-note:not([aria-current]) .file-title:hover {
+  .chat-note .chat-note-close {
+    margin-right: 4px;
+  }
+  .chat-note:not([aria-current]):hover {
+    background: var(--hover);
+  }
+  .chat-note:not([aria-current]):hover .file-title {
     color: var(--fg);
+    background: none;
+  }
+  /* On the gray or the blue of the entry. */
+  .chat-note[aria-current] button:hover,
+  .chat-note .chat-note-close:hover {
+    background: color-mix(in srgb, var(--fg) 10%, transparent);
+  }
+  .chat-note:not([aria-current]) .chat-note-close {
+    opacity: 0;
+    transition: opacity var(--quick);
   }
   .chat-note:is(:hover, :focus-within) .chat-note-close {
     opacity: 1;
@@ -1007,6 +1021,9 @@ dialog::backdrop {
 }
 /* Without a mouse, only the open one has it. */
 @media (hover: none) {
+  .chat-note:not([aria-current]) .file-title {
+    padding-right: 12px;
+  }
   .chat-note:not([aria-current]) .chat-note-close {
     display: none;
   }
