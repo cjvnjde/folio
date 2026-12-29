@@ -109,7 +109,7 @@ When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a na
 
 | Area | What is there | Counts for |
 | --- | --- | --- |
-| **Appearance** | Theme, font size, width of the page | All your devices |
+| **Appearance** | Theme, font size, width of the page, and whether this device has [a view and settings of its own](../devices/offline.md#go-on-with-another-device) | All your devices. **Sync view and settings** counts for this browser |
 | **Editor** | Markdown and invisible characters, [spelling](../write/spelling.md) | All your devices, also [your dictionaries](../write/spelling.md#add-a-language) |
 | **Shortcuts** | [The keys of the commands](../organize/shortcuts.md#change-the-keys). Not on a phone | All your devices |
 | **AI** | [Models](../ai/set-up.md#3-choose-models), [instructions](../ai/memory.md#write-instructions), [what the assistant remembers about you](../ai/memory.md), [Work without asking](../ai/mcp-servers.md#be-asked-first) | All your devices. **Notifications on this device** counts for this browser |

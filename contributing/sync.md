@@ -185,6 +185,7 @@ The app looks the same on the next device: open folders, panels with their sizes
 - **Another device and another tab:** a page follows other devices at once. Two tabs of one browser keep their own folders and panels, and share only the settings. A new tab opens with what was chosen last.
 - **The place in a note or PDF** moves by itself only while the owner is somewhere else: the page is hidden, they did nothing since it came back, or for a minute ([ownerActs.ts](../web/src/lib/ownerActs.ts)). Such a move is not kept as a choice of theirs. The open note never changes to another one.
 - **The first time on a device, or after the server got a backup back:** what the server has counts, and it gets the rest.
+- **A device of its own:** with **Sync view and settings** off, it neither sends nor asks. When it is on again, the device starts like a new one: what the server has counts, and it gets the rest. The switch is only on the device, and signing out turns it on.
 - **What stays on the device:** the sign-in, notifications, messages that are not sent, the heights of drawn blocks, and which panel is open at the right.
 - **Storage:** the local storage of a trusted browser, one item for each key. Without **Keep me signed in** it is only in memory. Signing out removes it here, and the permanent deletion of a file what belongs to it. A value over 64 KiB stays on the device.
 

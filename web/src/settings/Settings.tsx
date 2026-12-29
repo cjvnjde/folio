@@ -31,6 +31,7 @@ import { day } from '../vault/dates'
 import { languages, languagesToCheck } from '../spelling/dictionaries'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import type { Session } from '../session/session'
+import { shareState, stateShared } from '../sync/appState'
 import type { AIPreferences } from '../assistant/types'
 import { Dictionaries } from './Dictionaries'
 import './areas.css'
@@ -69,6 +70,32 @@ interface Own {
   update: (change: Partial<SettingsValues>) => void
 }
 
+/** Whether this device looks like the others. Each device has this switch for itself. */
+function SharedState() {
+  const [shared, setShared] = useState(stateShared)
+  return (
+    <div className="settings-part">
+      <label>
+        Sync view and settings
+        <input
+          type="checkbox"
+          role="switch"
+          checked={shared}
+          onChange={({ target }) => {
+            shareState(target.checked)
+            setShared(stateShared())
+          }}
+        />
+      </label>
+      <small>
+        {shared
+          ? 'Open folders, panels, reading positions and settings are the same as on your other devices.'
+          : 'This device keeps its view and settings to itself. Your notes still sync.'}
+      </small>
+    </div>
+  )
+}
+
 function Appearance({ session, values, update }: Own & { session: Session }) {
   return (
     <>
@@ -92,6 +119,7 @@ function Appearance({ session, values, update }: Own & { session: Session }) {
           onChange={(contentWidth) => update({ contentWidth })}
         />
       </label>
+      {!demo && session.trusted && <SharedState />}
     </>
   )
 }

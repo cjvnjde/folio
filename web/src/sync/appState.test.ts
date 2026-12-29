@@ -8,7 +8,9 @@ import {
   latestState,
   openState,
   readState,
+  shareState,
   stateEntries,
+  stateShared,
   stateWaits,
   watchState,
   whenKept,
@@ -237,6 +239,73 @@ describe('the first exchange of a device', () => {
     server.stateCursor = 1
     await sync()
     expect(onServer()).toEqual({ sort: 'edited', recent: true })
+  })
+})
+
+describe('a device with a state of its own', () => {
+  it('neither changes the others nor follows them, and keeps what is chosen on it', async () => {
+    keepState('sort', 'edited')
+    await sync()
+    shareState(false)
+    const send = vi.fn()
+    const stop = whenKept(send)
+    keepState('sidebar', 'chats')
+    keepState('sort', undefined)
+    server.leave({ name: 'recent', value: 'true' })
+    server.requests.length = 0
+    await sync()
+    expect(server.requests).toEqual([])
+    expect([stateWaits(), send.mock.calls.length]).toEqual([false, 0])
+    expect([readState('sidebar'), readState('sort'), readState('recent')]).toEqual([
+      'chats',
+      undefined,
+      undefined,
+    ])
+    expect(onServer()).toEqual({ sort: 'edited', recent: true })
+    stop()
+  })
+
+  it('takes over what the others have when it joins them again', async () => {
+    keepState('sort', 'edited')
+    keepState('prefs.theme', 'dark')
+    await sync()
+    shareState(false)
+    keepState('sort', 'name')
+    keepState('prefs.theme', undefined)
+    keepState('scroll:trip', { at: 5, gap: 0 })
+    const send = vi.fn()
+    const stop = whenKept(send)
+    shareState(true)
+    expect([stateShared(), send.mock.calls.length]).toEqual([true, 1])
+    await sync()
+    expect([readState('sort'), readState('prefs.theme')]).toEqual(['edited', 'dark'])
+    // Only what no other device has is new to them.
+    expect(onServer()).toEqual({
+      sort: 'edited',
+      'prefs.theme': 'dark',
+      'scroll:trip': { at: 5, gap: 0 },
+    })
+    stop()
+  })
+
+  it('is so in all of its tabs, and until the owner signs out', () => {
+    const heard = vi.fn()
+    const stop = watchState(heard)
+    shareState(false)
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'folio.state.sort',
+        oldValue: null,
+        newValue: '{"value":"edited"}',
+      }),
+    )
+    expect(heard.mock.calls).toEqual([['sort', 'tab']])
+    stop()
+    openState(session('state'))
+    expect(stateShared()).toBe(false)
+    clearState()
+    openState(session('state'))
+    expect(stateShared()).toBe(true)
   })
 })
 

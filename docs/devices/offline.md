@@ -51,6 +51,8 @@ Open Folio on your next device, and it looks as you left it. You see the note th
 - **Each device has its own:** messages that you have not sent, notifications and the sign-in. Every visit starts without a panel at the right.
 - **Two tabs in one browser:** each has its own folders and panels, but both have the same settings.
 
+A device can also go its own way, for example with larger text: turn off **Settings → Appearance → Sync view and settings** on it. Your notes still sync. When you turn it on again, the device takes over what the others have.
+
 ## On someone else's computer
 
 Uncheck **Keep me signed in**. Folio then keeps your notes only in the memory of that tab. What you change there, such as the theme, counts for your own devices too. Wait for **Synced**, sign out and close the window.

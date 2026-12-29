@@ -16,7 +16,9 @@ interface Item {
 
 const itemOf = 'folio.state.'
 const cursorOf = 'folio.stateCursor.'
-const items = new DeviceItems([itemOf, cursorOf])
+// Is there when this device has a state of its own.
+const apart = 'folio.stateApart'
+const items = new DeviceItems([itemOf, cursorOf, apart])
 // As many fit into one request.
 const batch = 200
 // The server refuses longer ones, and all that comes with them. They stay on this device.
@@ -57,10 +59,22 @@ export function whenKept(send: () => void) {
   return () => void senders.delete(send)
 }
 
+/** Whether this device is the same as the others. The owner can let it have a state of its own. */
+export const stateShared = () => items.read(apart) === null
+
 /** Keeps something for all devices. Without a value, there is nothing under the key any more. */
 export function keepState(key: string, value: unknown) {
   if (text(readState(key)) === text(value)) return
-  if (put(key, { value, at: Date.now() })) for (const send of senders) send()
+  if (!stateShared()) put(key, { value })
+  else if (put(key, { value, at: Date.now() })) for (const send of senders) send()
+}
+
+/** Lets this device go its own way, or brings it back to what the others have. */
+export function shareState(share: boolean) {
+  if (!items.write(apart, share ? null : '1') || !share) return
+  // As on a new device: what the others have counts.
+  for (const vaultId of items.names(cursorOf)) items.write(cursorOf + vaultId, null)
+  for (const send of senders) send()
 }
 
 /** Who changed something: another device, or another tab of this browser. */
@@ -75,7 +89,7 @@ function hearTab({ key, oldValue, newValue }: StorageEvent) {
   const [before, now] = [parse(oldValue), parse(newValue)]
   if (text(before.value) === text(now.value)) return
   // What waits for the server was chosen in that tab. It heard of anything else from there.
-  tell(key.slice(itemOf.length), now.at === undefined ? 'device' : 'tab')
+  tell(key.slice(itemOf.length), now.at === undefined && stateShared() ? 'device' : 'tab')
 }
 
 /** Calls back for each key that was changed elsewhere, until the returned function is called. */
@@ -115,8 +129,8 @@ const waiting = () =>
     return at === undefined || !fits(value) ? [] : [{ key, value, at }]
   })
 
-/** Whether something here is not on the server. */
-export const stateWaits = () => waiting().length > 0
+/** Whether something here has to go to the server. */
+export const stateWaits = () => stateShared() && waiting().length > 0
 
 function changeOf({ key, value, at }: ReturnType<typeof waiting>[number]): StateChange {
   const [name, entry] = key.split(':')
@@ -153,6 +167,7 @@ function take(state: KeptState[], first: boolean) {
 }
 
 async function exchange(vaultId: string, signal: AbortSignal) {
+  if (!stateShared()) return
   // First, because the server knows which choice is the latest.
   await send(signal)
   const before = items.read(cursorOf + vaultId) ?? undefined

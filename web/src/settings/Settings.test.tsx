@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { changePersonal, deleteMemory, getPersonal, putMemory, type AIConfig, type Personal } from '../api'
 import type { Session } from '../session/session'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
+import { stateShared } from '../sync/appState'
 import { render } from '../ui/testingDom'
 import { Settings, type SettingsValues } from './Settings'
 
@@ -112,6 +113,29 @@ it('shows one area beside the list of all', async () => {
   expect(page.textContent).toContain('Check spelling')
   expect(page.textContent).not.toContain('Theme')
   expect($('nav [aria-current]').textContent).toBe('Editor')
+})
+
+it('can let this device have a view and settings of its own', async () => {
+  const session = { trusted: true, theme: 'system', ai } as Session
+  const sync = () =>
+    [...page.querySelectorAll('label')]
+      .find(({ textContent }) => textContent === 'Sync view and settings')
+      ?.querySelector('input')
+  const { update } = await open({ session })
+  expect(sync()!.checked).toBe(true)
+  await act(async () => sync()!.click())
+  expect([sync()!.checked, stateShared()]).toEqual([false, false])
+  expect(page.textContent).toContain('Your notes still sync.')
+  await update(null)
+  await open({ session })
+  expect(sync()!.checked).toBe(false)
+  await act(async () => sync()!.click())
+  expect(stateShared()).toBe(true)
+})
+
+it('has nothing to keep apart in a browser that forgets all of it', async () => {
+  await open()
+  expect(page.textContent).not.toContain('Sync view and settings')
 })
 
 it('opens where an update waits', async () => {
