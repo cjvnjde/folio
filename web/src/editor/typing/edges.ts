@@ -8,6 +8,7 @@ import {
   type Line,
   type SelectionRange,
 } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { leaveGap } from '../folding/folds'
 import { goAfter, isAfter } from './afterBlock'
@@ -329,21 +330,36 @@ function guardReplace(tr: Transaction): Filtered {
   }
 }
 
-// Clicking three times on a line also selects its break and the hidden marker in front of it.
-// Text typed over those would join the next block, or lose its own marker.
-function withoutBreak(state: EditorState, { anchor, head, from, to }: SelectionRange) {
-  const below = state.doc.lineAt(to)
-  if (to !== below.from) return null
-  const end = to - 1
-  const single = state.doc.lineAt(from).to === end
-  const start = single ? Math.min(pastPrefix(state, from), end) : from
+// Whether this holds nothing but hidden marks, such as those of a heading or of bold text. What
+// has something drawn in its place can be seen.
+function isUnseen(state: EditorState, from: number, to: number) {
+  state.facet(formatting)?.hidden.between(from, to, (a, b, { spec }) => {
+    if (a <= from && b > from && !spec.widget && !spec.part) from = b
+  })
+  return from >= to
+}
+
+/**
+ * The part of a selection that shows on the page, or null for all of it. Clicking three times on a
+ * line also selects its break, and a drag into the margin or Shift+Home the hidden marker in front
+ * of its text. Text typed over those would join the next block, or lose its own marker. A selection
+ * of nothing but hidden marks is only a caret. Several lines keep the marker of the first one.
+ */
+function seenPart(state: EditorState, { anchor, head, from, to }: SelectionRange, pointer: boolean) {
+  const { doc } = state
+  const end = pointer && to === doc.lineAt(to).from ? to - 1 : to
+  const single = doc.lineAt(from).to >= end
+  // A key moves only the head. Other commands, such as Select all, mean the marker too.
+  const start = single && (pointer || head < anchor) ? Math.min(pastPrefix(state, from), end) : from
+  if (isUnseen(state, start, end)) return EditorSelection.cursor(Math.min(Math.max(anchor, start), end))
+  if (start === from && end === to) return null
   return anchor < head ? EditorSelection.range(start, end) : EditorSelection.range(end, start)
 }
 
 // Keep the caret out of hidden fences, and keep Backspace and Delete from
 // joining text to a block. The caret moves to that block instead, where the
 // next press deletes it as a whole.
-export const blockEdges = EditorState.transactionFilter.of((tr): Filtered => {
+const guard = EditorState.transactionFilter.of((tr): Filtered => {
   const state = tr.startState
   if (!state.facet(formatting) || state.selection.ranges.length !== 1 || tr.annotation(Transaction.remote))
     return tr
@@ -362,7 +378,7 @@ export const blockEdges = EditorState.transactionFilter.of((tr): Filtered => {
     const back = !pointer && head === old - 1 && isAfter(state, old) && !hiddenAt(state, old, 'to')
     const pos = back ? old : leaveFence(state, head, pointer ? null : head >= old)
     if (pos !== head) selection = EditorSelection.cursor(pos, 0, undefined, goalColumn)
-  } else if (pointer) selection = withoutBreak(state, tr.selection.main)
+  } else if (!tr.isUserEvent('select.search')) selection = seenPart(state, tr.selection.main, pointer)
   if (!selection) return tr
   return {
     selection,
@@ -371,6 +387,15 @@ export const blockEdges = EditorState.transactionFilter.of((tr): Filtered => {
     scrollIntoView: tr.scrollIntoView,
   }
 })
+
+// What is selected in Source can be hidden in Live Preview.
+const seenAfterSource = EditorView.updateListener.of(({ view, state, startState }) => {
+  const { main, ranges } = state.selection
+  if (main.empty || ranges.length !== 1 || !state.facet(formatting) || startState.facet(formatting)) return
+  if (isUnseen(state, main.from, main.to)) view.dispatch({ selection: { anchor: main.to } })
+})
+
+export const blockEdges = [guard, seenAfterSource]
 
 const replaced = /^(?:input(?:\.type|\.paste)?|delete\.(?:selection|cut|backward|forward))$/
 const written = /^input(?:\.(?:type|paste|drop|upload|format|complete))?$/

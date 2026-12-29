@@ -88,3 +88,20 @@ it('asks in an empty project note for free text, also after a new name', async (
   expect(shown()).toEqual(['Write, or type / for commands', 1])
   await note.close()
 })
+
+it.each([
+  ['only the marker of a heading', [0, 4], [4, 4]],
+  ['only the marks of bold text', [16, 18], [18, 18]],
+  ['a marker with its text', [0, 9], [0, 9]],
+])('goes from Source to Live Preview with a selection of %s', async (_, [anchor, head], now) => {
+  const note = await openIn([file('Own.md')], '### bluff\n\nsome **bold** text')
+  await note.update({ source: true })
+  await note.do((view) => view.dispatch({ selection: { anchor, head }, userEvent: 'select.pointer' }))
+  const { main } = note.view.state.selection
+  expect([main.anchor, main.head]).toEqual([anchor, head])
+  await note.update({ source: false })
+  const { main: shown } = note.view.state.selection
+  // Nobody could see it if nothing but hidden marks was selected.
+  expect([shown.anchor, shown.head]).toEqual(now)
+  await note.close()
+})

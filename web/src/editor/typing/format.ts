@@ -729,14 +729,33 @@ function move(view: EditorView, right: boolean, extend: boolean) {
   return true
 }
 
-// A step of one word back from the start of an item's text stops in front of its mark too.
-function wordLeft(view: EditorView) {
-  const live = view.state.facet(formatting),
-    { head, empty } = view.state.selection.main
-  const mark = markStart(view.state, view.state.doc.lineAt(head))
-  if (!live || !empty || mark === undefined || head <= mark || head > textBehind(live.hidden, mark))
-    return false
-  return view.textDirectionAt(head) === Direction.LTR && move(view, false, false)
+// A step of one word back from the start of an item's text stops in front of its mark too. From
+// the start of another line it passes the hidden marker, which would hold the caret there.
+function moveWord(view: EditorView, right: boolean, extend: boolean) {
+  const { state } = view,
+    live = state.facet(formatting),
+    { main, ranges } = state.selection
+  const { head } = main
+  const forward = (view.textDirectionAt(head) === Direction.LTR) === right
+  if (!live || forward || ranges.length !== 1 || (!extend && !main.empty)) return false
+  const mark = extend ? undefined : markStart(state, state.doc.lineAt(head))
+  if (mark !== undefined && head > mark && head <= textBehind(live.hidden, mark))
+    return move(view, right, false)
+  let pos = head
+  for (
+    let next = edge(live.hidden, pos, false);
+    next?.guard === 'prefix';
+    next = edge(live.hidden, pos, false)
+  )
+    pos = next.from
+  if (pos === head) return false
+  pos = view.moveByGroup(EditorSelection.cursor(pos), false).head
+  view.dispatch({
+    selection: { anchor: extend ? main.anchor : pos, head: pos },
+    userEvent: 'select',
+    scrollIntoView: true,
+  })
+  return true
 }
 
 // A collapsed delimiter is not a character. Backspace after a link should
@@ -994,7 +1013,18 @@ export const formatKeys = [
   keymap.of([
     { key: 'ArrowLeft', run: (v) => move(v, false, false), shift: (v) => move(v, false, true) },
     { key: 'ArrowRight', run: (v) => move(v, true, false), shift: (v) => move(v, true, true) },
-    { key: 'Ctrl-ArrowLeft', mac: 'Alt-ArrowLeft', run: wordLeft },
+    {
+      key: 'Ctrl-ArrowLeft',
+      mac: 'Alt-ArrowLeft',
+      run: (v) => moveWord(v, false, false),
+      shift: (v) => moveWord(v, false, true),
+    },
+    {
+      key: 'Ctrl-ArrowRight',
+      mac: 'Alt-ArrowRight',
+      run: (v) => moveWord(v, true, false),
+      shift: (v) => moveWord(v, true, true),
+    },
   ]),
   commandKeys(
     Object.fromEntries(

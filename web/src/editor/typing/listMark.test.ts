@@ -13,7 +13,7 @@ async function press(marked: string, ...keys: string[]) {
   for (const name of keys) {
     await editor.do(() => {
       const key = name.split('-').at(-1)!
-      const held = { ctrlKey: name.startsWith('Ctrl-'), shiftKey: name.startsWith('Shift-') }
+      const held = { ctrlKey: name.includes('Ctrl-'), shiftKey: name.includes('Shift-') }
       if (name === 'undo') undo(view)
       else if (key.length === 1) view.setState(write(view.state, key))
       else pressKey(view, key, held)
@@ -68,6 +68,14 @@ describe('the caret in front of the mark of a list item', () => {
       'up on\n‸- [ ] one',
       'up ‸on\n- [ ] one',
     ])
+  })
+
+  it('passes the hidden marker of a heading or a quote when it goes by words', async () => {
+    expect(await last('up on\n# ‸one', 'Ctrl-ArrowLeft')).toBe('up ‸on\n# one')
+    expect(await last('up on\n> ‸one', 'Ctrl-ArrowLeft')).toBe('up ‸on\n> one')
+    expect(await last('up on\n# ‸one', 'Ctrl-Shift-ArrowLeft')).toBe('up ‸on\n# ‸one')
+    expect(await last('# ‸one', 'Ctrl-ArrowLeft')).toBe('# ‸one')
+    expect(await last('# ‸one', 'Ctrl-Shift-ArrowLeft')).toBe('# ‸one')
   })
 
   it('writes behind the mark', async () => {

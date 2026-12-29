@@ -48,6 +48,50 @@ describe('a click that selects a whole line', () => {
   })
 })
 
+describe('a selection of what is hidden', () => {
+  const select = (text: string, anchor: number, head: number, userEvent = 'select.pointer') =>
+    show(apply(editor('‸' + text), { selection: { anchor, head }, userEvent }))
+
+  it('is only a caret when it holds nothing that shows', () => {
+    // From the title over the arrow in the margin, and back.
+    expect(select('### bluff', 4, 0)).toBe('### ‸bluff')
+    expect(select('### bluff', 0, 4)).toBe('### ‸bluff')
+    expect(select('> quote', 2, 0)).toBe('> ‸quote')
+    expect(select('> # title', 4, 2)).toBe('> # ‸title')
+    expect(select('- [ ] task', 6, 0)).toBe('- [ ] ‸task')
+    expect(select('## **bold**', 5, 0)).toBe('## **‸bold**')
+    expect(select('a **bold** b', 10, 8)).toBe('a **bold**‸ b')
+    expect(select('### bluff', 4, 0, 'select')).toBe('### ‸bluff')
+  })
+
+  it('leaves out the marker in front of the text of one line', () => {
+    expect(select('### bluff', 9, 0)).toBe('### ‸bluff‸')
+    expect(select('### bluff', 0, 6)).toBe('### ‸bl‸uff')
+    expect(select('- [ ] task', 10, 0)).toBe('- [ ] ‸task‸')
+    // Shift+Home.
+    expect(select('### bluff', 9, 0, 'select')).toBe('### ‸bluff‸')
+  })
+
+  it('takes the marker with several lines, with everything and for a search', () => {
+    expect(select('up\n### bluff', 7, 1)).toBe('u‸p\n### ‸bluff')
+    expect(select('### bluff', 0, 9, 'select')).toBe('‸### bluff‸')
+    expect(select('### bluff', 0, 4, 'select.search')).toBe('‸### ‸bluff')
+  })
+
+  it('takes what is drawn in place of its Markdown', () => {
+    expect(select('a $x$ b', 5, 2)).toBe('a ‸$x$‸ b')
+    expect(select(`up\n\n${image}`, 4, 15)).toBe(`up\n\n‸${image}‸`)
+  })
+
+  it('takes the marker where the Markdown shows', () => {
+    const state = apply(editor('‸### bluff', true), {
+      selection: { anchor: 4, head: 0 },
+      userEvent: 'select.pointer',
+    })
+    expect(show(state)).toBe('‸### ‸bluff')
+  })
+})
+
 describe('a selection that covers part of a hidden block', () => {
   it('leaves the fences around code in place', () => {
     expect(replace('up\n```js‸\n‸let a\n```\ndown', 'x')).toBe('up\n```js\nx‸let a\n```\ndown')
