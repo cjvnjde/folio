@@ -41,3 +41,23 @@ it('puts footnotes at the end', () => {
     '<p>Calm<sup>1</sup>.</p><footer><dl><dt>1</dt><dd><p>After <em>Berg</em>.</p></dd></dl></footer>',
   )
 })
+
+it.each([
+  [
+    'A claim [Site](https://a.example/x_(y) \\"exact words\\").',
+    '<p>A claim <a href="https://a.example/x_(y)" title="exact words">Site</a>.</p>',
+  ],
+  [
+    '**[A](<My note.md> \\"It says \\"yes\\" (twice)\\") [B](b.md \\"two\\")**',
+    '<p><strong><a href="My%20note.md" title="It says &quot;yes&quot; (twice)">A</a> <a href="b.md" title="two">B</a></strong></p>',
+  ],
+])('reads a source with backslashes before its quotation marks: %s', (text, expected) => {
+  expect(html(text)).toBe(expected)
+})
+
+it('leaves such backslashes in code', () => {
+  const link = '[Site](https://a.example \\"exact words\\")'
+  const shown = link.replaceAll('"', '&quot;')
+  expect(html(`\`${link}\``)).toBe(`<p><code>${shown}</code></p>`)
+  expect(html(`\`\`\`json\n${link}\n\`\`\``)).toContain(shown)
+})

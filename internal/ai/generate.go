@@ -47,6 +47,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	if err != nil {
 		return RunEvent{}, err
 	}
+	reply = links.PlainTitles(reply)
 	w.answered = true
 	w.answeredPlan()
 	w.dropUnproven(ctx)

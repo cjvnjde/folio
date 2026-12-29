@@ -1,6 +1,8 @@
 package links
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark/v2/ast"
@@ -49,3 +51,30 @@ func titleAt(src []byte, link *ast.Link) (from, to int) {
 
 // decoded is a target or a title without the escapes of Markdown.
 func decoded(raw string) string { return string(markdownDecoder.Decode([]byte(raw))) }
+
+var escapedTitle = regexp.MustCompile(`\]\((?:<[^<>\n]*>|(?:[^\s()<]|\([^\s()]*\))+)[ \t]+(\\)"(?:[^"\\\n]|\\[^\n])*?(\\)"[ \t]*\)`)
+
+// PlainTitles takes away the backslashes that a model can put before the quotation marks
+// around the title of a link, as in JSON: [Site](https://a.example \"exact words\"). With
+// them it is no link. Code stays as it is. The browser reads such links in the same way, see
+// web/src/assistant/answerMarkdown.ts.
+func PlainTitles(text string) string {
+	found := escapedTitle.FindAllStringSubmatchIndex(text, -1)
+	if len(found) == 0 {
+		return text
+	}
+	var prose []span
+	ast.Walk(markdown.Parse([]byte(text)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if t, ok := n.(*ast.Text); ok && entering && !t.Value.IsOwned() {
+			at := t.Value.Index()
+			prose = append(prose, span{start: at.Start, end: at.Stop})
+		}
+		return ast.WalkContinue, nil
+	})
+	for _, at := range slices.Backward(found) {
+		if slices.ContainsFunc(prose, func(s span) bool { return s.start <= at[0] && at[0] < s.end }) {
+			text = text[:at[2]] + text[at[3]:at[4]] + text[at[5]:]
+		}
+	}
+	return text
+}

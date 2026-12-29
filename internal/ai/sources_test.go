@@ -205,6 +205,21 @@ func TestSourcesAreChecked(t *testing.T) {
 	call(t, mux, "GET", "/api/ai/icons/127.0.0.2", nil, 404)
 }
 
+// Some models write the title as in JSON, which is no link.
+func TestSourcesWithBackslashes(t *testing.T) {
+	_, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		sendChunks(w, `Calm [note](Films/Slow.md \"Stalker is `, `slow\").`)
+	})
+	addNotes(t, store, map[string]string{"Films/Slow.md": "Stalker is slow."})
+	_, e := runEvents(t, mux, snapshot("cite", "one two"))
+	if e.Reply != `Calm [note](Films/Slow.md "Stalker is slow").` || len(e.Sources) != 1 || e.Sources[0].Check != SourceCheckFound {
+		t.Errorf("%+v", e)
+	}
+	if saved := messagesOf(t, mux)[1]; saved.Text != e.Reply || len(saved.Sources) != 1 {
+		t.Errorf("%+v", saved)
+	}
+}
+
 // Some sites fail at once, while others are still to be asked.
 func TestIconsOfManySites(t *testing.T) {
 	s, _, _ := fixture(t, nil)

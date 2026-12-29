@@ -63,6 +63,10 @@ it.each([
     'Calm [Berg (2019)](a/Berg%20one.pdf#page=1 "At two lakes (B, C), \\"calm\\" [here]") until ten.',
   ],
   [
+    'a source with backslashes',
+    'Calm [Berg (2019)](https://b.org/x \\"At two lakes (B, C), \\"calm\\" [here]\\") until ten, [Lind](a.pdf \\"late\\").',
+  ],
+  [
     'a cell',
     '| Paper | Calm |\n| --- | --- |\n| Berg | early [Berg](a%20b.pdf "At two lakes") |\n| Lind | late |',
   ],

@@ -33,14 +33,33 @@ const latex: TokenizerAndRendererExtension[] = [
   },
 ]
 
-const finished = new Marked(noteSyntax, fences, { extensions: latex })
+// Some models put a backslash before the quotation marks around the words of a source, as in
+// JSON: [Name](address \"words\"). The server does the same in PlainTitles() of
+// internal/links/cited.go, but the text comes here before that, and older answers still have it.
+const escapedTitle: TokenizerAndRendererExtension = {
+  name: 'escapedTitle',
+  level: 'inline',
+  tokenizer(src) {
+    const match =
+      /^(\[(?:\\.|[^[\]\\])*\]\((?:<[^<>\n]*>|(?:[^\s()<]|\([^\s()]*\))+)[ \t]+)\\("(?:[^"\\\n]|\\.)*?)\\("[ \t]*\))/.exec(
+        src,
+      )
+    if (!match || this.lexer.state.inLink) return
+    const [raw, start, title, end] = match
+    const [link] = this.lexer.inlineTokens(start + title + end)
+    if (link.type === 'link') return { ...link, raw }
+  },
+}
+
+const finished = new Marked(noteSyntax, fences, { extensions: [...latex, escapedTitle] })
 
 // The end of an answer that is still being written can be a link without its end:
 // "[Name", "[Name](address" or '[Name](address "words of the source'. An address with
 // spaces or a closing bracket too many can't become one any more.
 const unfinishedName = /(?:[^[\]()\n]|\([^[\]()\n]*(?:\)|$))*/
 const unfinishedAddress = /(?:<[^<>\n]*>?|(?:[^\s()<]|\([^\s()]*(?:\)|$))*)/
-const unfinishedTitle = /(?:\s+(?:"(?:\\.|[^"\\])*\\?(?:"\s*)?)?)?/
+const unfinishedTitle =
+  /(?:\s+(?:"(?:\\.|[^"\\])*\\?(?:"\s*)?|\\(?:"(?:\\(?!"\s*\)).|[^"\\])*(?:\\(?:"\s*)?)?)?)?)?/
 const unfinishedLink = new RegExp(
   `^!?\\[(${unfinishedName.source})(?:\\]\\(${unfinishedAddress.source}${unfinishedTitle.source})?$`,
 )
@@ -107,6 +126,7 @@ const partial = new Marked(
   {
     extensions: [
       unfinished,
+      escapedTitle,
       {
         name: 'wiki',
         renderer: ({ target, alias }) => escape(alias || target),
