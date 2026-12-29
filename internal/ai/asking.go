@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/cenkalti/backoff/v5"
@@ -26,6 +27,11 @@ const (
 	outageLasts = 24 * 60 * 30
 	// An answer that is broken, or never comes, does the same again more often than not.
 	brokenTries = 3
+	// Many models say in a sentence or two what they do next, and then call a tool. That is
+	// no answer, and would show only for a moment. So a text that is shorter than this, in
+	// bytes, waits until it is clear that no call follows, but not longer than remarkTime.
+	longRemark = 400
+	remarkTime = 1500 * time.Millisecond
 )
 
 // trouble is a problem of the provider that can pass.
@@ -53,9 +59,16 @@ func (s *Service) askFor(ctx context.Context, w *work, q completionRequest, stre
 		stream(string(w.said[shown:end]))
 		shown = end
 	}
+	// The next part of a long answer is no remark.
+	canCall := s.remark > 0 && len(q.Tools) > 0 && q.Choice != "none" && w.so.text == ""
+	var mu sync.Mutex // guards all of this, because the wait ends while the model writes
+	held := canCall
+	var wait *time.Timer
 	heard := stream
 	if stream != nil {
 		heard = func(delta string) {
+			mu.Lock()
+			defer mu.Unlock()
 			w.said = append(w.said, delta...)
 			if shown == 0 {
 				if !w.so.begun(string(w.said)) {
@@ -63,12 +76,35 @@ func (s *Service) askFor(ctx context.Context, w *work, q completionRequest, stre
 				}
 				w.said = []byte(w.so.next(string(w.said)))
 			}
-			// The last word goes away when the answer is cut off after it.
-			show(len(w.said) - openWord(string(w.said[max(0, len(w.said)-1024):])))
+			if held && len(w.said) < longRemark {
+				if wait == nil {
+					wait = time.AfterFunc(s.remark, func() {
+						mu.Lock()
+						defer mu.Unlock()
+						if held {
+							held = false
+							show(w.sure())
+						}
+					})
+				}
+				return
+			}
+			held = false
+			show(w.sure())
+		}
+		q.calling = func() {
+			mu.Lock()
+			defer mu.Unlock()
+			held = false // It was a remark, so it never shows.
 		}
 	}
 	out, err := s.complete(ctx, q, heard, func(t trouble) {
-		w.said, shown, w.so.gone = nil, 0, true
+		mu.Lock()
+		defer mu.Unlock()
+		if wait != nil {
+			wait.Stop()
+		}
+		w.said, shown, w.so.gone, held, wait = nil, 0, true, canCall, nil
 		if !t.outage {
 			w.report("The AI provider has a problem. Trying again…")
 			return
@@ -80,16 +116,32 @@ func (s *Service) askFor(ctx context.Context, w *work, q completionRequest, stre
 		clock := func(at time.Time) string { return at.In(w.now.Location()).Format("15:04") }
 		w.report("No answer from the AI provider since " + clock(t.since) + code + ". Next try at " + clock(t.next) + "…")
 	})
+	mu.Lock()
+	defer mu.Unlock()
+	held = false
+	if wait != nil {
+		wait.Stop()
+	}
 	if err == nil {
-		if stream != nil && out.Cut != cutText {
+		if stream != nil && len(out.ToolCalls) == 0 && out.Cut != cutCall {
 			if shown == 0 {
 				w.said = []byte(w.so.next(string(w.said)))
 			}
-			show(len(w.said))
+			if out.Cut == cutText {
+				show(w.sure())
+			} else {
+				show(len(w.said))
+			}
 		}
 		w.said = nil
 	}
 	return out, err
+}
+
+// sure is how much of what the model said stays in any case. The last word goes away when
+// the answer is cut off after it.
+func (w *work) sure() int {
+	return len(w.said) - openWord(string(w.said[max(0, len(w.said)-1024):]))
 }
 
 // complete asks the provider, and asks again while it has a problem that can pass.

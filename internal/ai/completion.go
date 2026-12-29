@@ -37,6 +37,9 @@ type completionRequest struct {
 	// The one who asks can go on after a part of an answer, and can wait for a provider
 	// that is gone for hours.
 	parts, patient bool
+	// calling hears that the model begins to call a tool, which can take a while to write.
+	// No text comes after that.
+	calling func()
 }
 
 type countTokens struct {
@@ -228,7 +231,7 @@ func (p *openAI) complete(ctx context.Context, in completionRequest, stream func
 		})
 		// What comes after the answer is worth only a moment.
 		var begun bool
-		out, err = p.readCompletion(heard, res.Header.Get("Content-Type"), stream, func() {
+		out, err = p.readCompletion(heard, res.Header.Get("Content-Type"), listener{stream, in.calling}, func() {
 			begun = true
 			wordless.Reset(p.wordless)
 		}, func() {
@@ -252,12 +255,12 @@ func (f readerFunc) Read(b []byte) (int, error) { return f(b) }
 
 // readCompletion reads an answer. It calls said when something of it came, and finished
 // when it is whole, and only the number of tokens can follow.
-func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(string), said, finished func()) (completion, error) {
+func (p *openAI) readCompletion(r io.Reader, contentType string, to listener, said, finished func()) (completion, error) {
 	// Bound transport overhead independently of generated text (reasoning
 	// tokens, usage, logprobs).
 	body := io.LimitReader(r, 32<<20)
 	line := p.maxOutput*6 + 128<<10
-	out := assembly{remaining: p.maxOutput, stream: stream, said: said}
+	out := assembly{remaining: p.maxOutput, to: to, said: said}
 	if strings.HasPrefix(contentType, "application/json") {
 		// Some compatible servers ignore stream:true.
 		data, err := io.ReadAll(io.LimitReader(body, int64(line)))
@@ -298,10 +301,17 @@ func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(str
 	return out.completion()
 }
 
+// A listener hears the text of an answer as it comes, and when it ends with a call. Either
+// can be nil.
+type listener struct {
+	text    func(string)
+	calling func()
+}
+
 // An assembly puts an answer together from its chunks.
 type assembly struct {
 	remaining int // bytes left of the output budget
-	stream    func(string)
+	to        listener
 	said      func()
 	finished  bool
 	cut       bool
@@ -359,8 +369,8 @@ func (a *assembly) add(data []byte) error {
 	}
 	if delta.Content != "" {
 		a.text.WriteString(delta.Content)
-		if a.stream != nil && len(a.calls) == 0 {
-			a.stream(delta.Content)
+		if a.to.text != nil && len(a.calls) == 0 {
+			a.to.text(delta.Content)
 		}
 	}
 	switch choice.FinishReason {
@@ -420,7 +430,9 @@ func (a *assembly) addCall(index int, part toolCall) error {
 			a.latest = make(map[int]*pendingCall)
 		}
 		a.latest[index] = call
-		a.calls = append(a.calls, call)
+		if a.calls = append(a.calls, call); len(a.calls) == 1 && a.to.calling != nil {
+			a.to.calling()
+		}
 	}
 	// Some providers repeat these with every fragment of the arguments.
 	call.ID = cmp.Or(part.ID, call.ID)

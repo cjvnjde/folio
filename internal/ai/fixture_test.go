@@ -234,6 +234,7 @@ func modelFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Stor
 		t.Fatal(err)
 	}
 	s.pause = time.Millisecond
+	s.remark = 0 // Text comes at once, so that tests don't have to wait for it.
 	t.Cleanup(s.Close)
 	mux := http.NewServeMux()
 	s.Register(mux)

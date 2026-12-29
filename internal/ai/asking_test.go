@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"math"
 	"net/http"
@@ -319,4 +320,40 @@ func TestAPriceListThatHangs(t *testing.T) {
 	if asked.Load() != 1 {
 		t.Error("asked again within the hour", asked.Load())
 	}
+}
+
+func TestARemarkBeforeACallNeverShows(t *testing.T) {
+	const remark = "I'll read the note first."
+	begins, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"content": remark}}}})
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if in.Messages[len(in.Messages)-1].Role == "tool" {
+			sendChunks(w, "It says ", "nothing.")
+			return
+		}
+		// The arguments of a call can take longer to write than a remark may wait.
+		fmt.Fprintf(w, "data: %s\n\ndata: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"1\",\"type\":\"function\",\"function\":{\"name\":\"read\",\"arguments\":\"\"}}]}}]}\n\n", begins)
+		w.(http.Flusher).Flush()
+		time.Sleep(300 * time.Millisecond)
+		sendTool(w, "1", "read", `{"id":"Extra.md"}`)
+	})
+	s.remark = 100 * time.Millisecond
+	if streamed, e := runEvents(t, mux, inOwnChat("remark", "chat", "What does it say?")); streamed != "It says nothing." || e.Reply != streamed {
+		t.Errorf("%q %+v", streamed, e)
+	}
+}
+
+func TestTextThatIsNoRemark(t *testing.T) {
+	text := ""
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		body, _ := json.Marshal(text)
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%s}}]}\n\n", body)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	})
+	// Both show while the model still writes: a long text at once, and a short one of a slow
+	// model after a while.
+	s.remark, text = time.Hour, strings.Repeat("Many words. ", longRemark/12+1)
+	stopAt(t, s, mux, inOwnChat("long", "one", "Hello"), "Many words. Many")
+	s.remark, text = time.Millisecond, "One moment "
+	stopAt(t, s, mux, inOwnChat("slow", "two", "Hello"), "One")
 }

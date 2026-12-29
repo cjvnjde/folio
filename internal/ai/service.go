@@ -54,6 +54,8 @@ type Service struct {
 	seenTimeout time.Duration
 	// How long to wait before Folio asks the provider again after an error.
 	pause time.Duration
+	// How long a short text waits for the call that can follow it. See longRemark.
+	remark time.Duration
 	// How long a chat goes on as it was sent. See warmTime.
 	warm   time.Duration
 	market market
@@ -116,7 +118,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
 		docs: store, changed: store.Subscribe, web: webOf(cfg, p), pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
-		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
+		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, remark: remarkTime, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
