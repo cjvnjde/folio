@@ -15,7 +15,7 @@ For more of them, press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd>. Before you type, the s
 
 Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 
-![The menu of a note in the tree, with Rename, Duplicate, Copy path, Copy link, Download Markdown and Move to trash](../images/file-menu.webp)
+![The menu of a note in the tree, with Rename, Duplicate, Copy path, Copy link, Download Markdown, Hide and Move to trash](../images/file-menu.webp)
 
 - **Move:** drag it to another folder. On a touchscreen, drag it by its icon. With the keyboard, press <kbd>Alt</kbd> <kbd>M</kbd>.
 - **Rename:** press <kbd>F2</kbd>, or change the title of the note. It saves when you click elsewhere or press <kbd>Enter</kbd>. <kbd>Esc</kbd> leaves it as it was.
@@ -29,6 +29,17 @@ Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 Links in your other notes follow when you move or rename a file, and pictures there keep the size that you gave them.
 
 Names can't have a slash, a backslash, a colon or a dot at the start.
+
+## Hide files and folders
+
+To clear the sidebar of what you rarely need, such as finished work, right-click a file or folder and choose **Hide**. A folder hides everything in it. Nothing moves on the disk, links go on working, and the file is hidden on all your devices.
+
+- **See what is hidden:** choose **Show hidden** in the menu with the three dots above the files. Hidden files are pale then, and the three dots are blue.
+- **Bring something back:** right-click it there and choose **Unhide**. A file in a hidden folder comes back together with that folder.
+- **Search and links** still find hidden notes, after all others. When you choose a hidden folder in the search, **Show hidden** turns on.
+- **The assistant** reads hidden notes like any other.
+
+Folio itself hides folders that only have attachments, usually called `assets`, and [project notes](../ai/projects.md). You see them with **Show hidden** too, and can unhide any of them.
 
 ## Search
 

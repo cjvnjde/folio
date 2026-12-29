@@ -1,6 +1,7 @@
 import { useRef, type RefObject } from 'react'
 import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
+import type { Hiding } from '../sync/hidden'
 import type { Vault } from '../sync/types'
 import { copyText } from '../ui/clipboard'
 import { notify } from '../ui/Toasts'
@@ -10,7 +11,7 @@ import { availableName } from '../vault/paths'
 import { newNote } from '../vault/templates'
 import { download, duplicate } from './files'
 import type { TreeHandle } from './FileTree'
-import { filename, outermost, presentation, type Tree } from './tree'
+import { filename, hidingOf, outermost, presentation, type Tree } from './tree'
 import type { NavigationProps } from './types'
 
 /** What can be done with files from the tree, its menu and the buttons above it. */
@@ -23,6 +24,8 @@ export interface FileActions {
   // Asks for the folder. The keyboard alternative to dragging entries.
   move: (entries: Entry[]) => void
   trash: (entries: Entry[]) => Promise<void>
+  /** Hides them, or shows them again with the folder that they are hidden with. */
+  hide: (entries: Entry[], hide: boolean) => void
   duplicate: (entry: Entry) => Promise<void>
   download: (entry: Entry) => Promise<void>
   copyPaths: (entries: Entry[]) => Promise<void>
@@ -33,6 +36,7 @@ export interface FileActions {
 export function useFileActions({
   vault,
   tree,
+  hiding: { choices, choose },
   treeRef,
   move,
   onOpen,
@@ -42,6 +46,7 @@ export function useFileActions({
 }: {
   vault: Vault
   tree: Tree
+  hiding: Pick<Hiding, 'choices' | 'choose'>
   treeRef: RefObject<TreeHandle | null>
   move: FileActions['move']
 } & Pick<NavigationProps, 'onOpen' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
@@ -105,6 +110,18 @@ export function useFileActions({
           onError(errorMessage(error))
         }
       })
+    },
+    hide(entries, hide) {
+      const all = hide
+        ? outermost(entries.filter(({ id }) => !tree.hidden.has(id)))
+        : [...new Set(entries.map((entry) => tree.hidden.get(entry.id)?.by ?? entry))]
+      const before = all.map(({ id }) => [id, choices.get(id)] as const)
+      choose(hidingOf(tree, all, hide))
+      // A row that only turns pale needs no words.
+      if (!hide || tree.showsHidden) return
+      const what =
+        entries.length > 1 ? `${entries.length} items are` : `“${presentation(entries[0]).title}” is`
+      notify(`${what} hidden`, () => choose(before))
     },
     async duplicate(entry) {
       try {

@@ -1,4 +1,13 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { KeyboardEvent } from 'react'
 import { LoaderCircle, Search, X } from 'lucide-react'
 import { getChats, type ChatInfo, type Entry, type Hit, type Tag } from '../api'
@@ -8,6 +17,7 @@ import type { Vault } from '../sync/types'
 import { WordSearch } from '../sync/wordSearch'
 import { forInputMethod } from '../ui/inputMethod'
 import { Modal } from '../ui/Modal'
+import { hiddenLast } from '../vault/hidden'
 import { basename } from '../vault/paths'
 import { validatePath } from '../vault/validation'
 import { FinderRow } from './FinderRow'
@@ -46,7 +56,13 @@ function byName(files: Entry[], query: string) {
 // What was found in the notes among these files goes with the names. A name with
 // typos is a better guess than a text with typos, but not than one without. Chats come
 // after the notes that were found in the same way.
-function arrange([exact, loose]: Entry[][], found: Matches, files: Entry[], query: string) {
+function arrange(
+  [exact, loose]: Entry[][],
+  found: Matches,
+  files: Entry[],
+  query: string,
+  hidden: (item: Pick<Entry, 'id'>) => boolean,
+) {
   const notes = new Set(files.flatMap(({ kind, id }) => (kind === 'note' ? [id] : [])))
   const hits = found.hits.filter(({ id }) => notes.has(id))
   const [first] = hits
@@ -65,7 +81,10 @@ function arrange([exact, loose]: Entry[][], found: Matches, files: Entry[], quer
     ...(close ? [] : hits),
   ]
   const seen = new Set<string>()
-  return all.filter(({ id }) => !seen.has(id) && seen.add(id))
+  return hiddenLast(
+    all.filter(({ id }) => !seen.has(id) && seen.add(id)),
+    hidden,
+  )
 }
 
 function available(name: string, tree: Tree, entries: Entry[]) {
@@ -125,19 +144,28 @@ export function Finder({
   const listing = typed != null && (!typed || !tags || listed.length > 0)
   const query = listing ? '' : text.trim()
   const files = useMemo(() => {
-    const all = Array.from(tree.byId.values())
+    const folders = new Set(tree.folders)
+    const all = [...tree.byId.values()].filter((entry) => entry.kind === 'note' || folders.has(entry))
     if (!tag) return all
     const ids = new Set(tagged?.hits.map((hit) => hit.id))
     return all.filter((entry) => ids.has(entry.id))
   }, [tree, tag, tagged])
-  const named = useMemo(() => byName(files, query), [files, query])
+  const hidden = useCallback(({ id }: Pick<Entry, 'id'>) => !!tree.hidden.get(id)?.owner, [tree])
+  const named = useMemo(
+    () => byName(files, query).map((entries) => hiddenLast(entries, hidden)),
+    [files, query, hidden],
+  )
   const matches = useMemo((): Result[] => {
     if (listing) return listed
-    if (!query && tagged) return tagged.hits.filter((hit) => tree.byId.has(hit.id))
-    if (!query) return recent
+    if (!query && tagged)
+      return hiddenLast(
+        tagged.hits.filter((hit) => tree.byId.has(hit.id)),
+        hidden,
+      )
+    if (!query) return hiddenLast(recent, hidden)
     if (!found) return named[0]
-    return arrange(named, found, files, query)
-  }, [listing, listed, query, tagged, tree, named, files, recent, found])
+    return arrange(named, found, files, query, hidden)
+  }, [listing, listed, query, tagged, tree, named, files, recent, found, hidden])
   const searched = !!query && !!found && !found.error
   const creatable = useMemo(
     () => searched && !tag && !matches.length && available(query, tree, vault.entries),
@@ -164,7 +192,7 @@ export function Finder({
   })
   const openPending = useRef(false)
   const openFirst = useEffectEvent((result: Matches) => {
-    const [first] = arrange(named, result, files, query)
+    const [first] = arrange(named, result, files, query, hidden)
     if (first) open(first)
     else if (creatable) open({ create: query })
   })

@@ -960,6 +960,11 @@ dialog::backdrop {
   margin-inline-start: auto;
   color: var(--muted);
 }
+/* A file that the owner hid, in a list that still offers it. */
+.file-hidden > *,
+.suggestions [role='option']:has(> .is-hidden) > * {
+  opacity: 0.5;
+}
 .menu :is([role^='menuitem'], [role='option']) {
   display: flex;
   align-items: center;

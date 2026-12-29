@@ -21,7 +21,7 @@ You can also ask: “Make this folder a project. I want to learn Italian until s
 
 ## Open the project note
 
-The note has no line of its own in the file tree, so that it doesn't stand between your other notes. You open it from its folder:
+The note is [hidden](../organize/files-and-search.md#hide-files-and-folders) in the file tree, so that it doesn't stand between your other notes. You open it from its folder:
 
 - Point at the folder and click the small notebook.
 - Or right-click the folder and choose **Open project note**. On a touchscreen, press and hold it.

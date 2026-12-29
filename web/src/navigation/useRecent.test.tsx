@@ -136,3 +136,19 @@ it('forgets when it opened the oldest of very many', () => {
   expect(kept).toContain('n119')
   expect(kept).not.toContain('n20')
 })
+
+it('leaves out what the owner hid, and still keeps the open note where it is', () => {
+  const hides = ({ id }: Entry) => id === 'c'
+  const { result, rerender } = renderHook(
+    ({ active }: { active: string }) => useRecent(entries, active, hides),
+    { active: 'a' },
+  )
+  const ids = () => result.current.recent.map(({ id }) => id)
+  expect(ids()).toEqual(['b', 'a'])
+  rerender({ active: 'c' })
+  expect(ids()).toEqual(['a', 'b'])
+  rerender({ active: 'b' })
+  expect(ids()).toEqual(['a', 'b'])
+  // Search has all of them.
+  expect(result.current.latest.map(({ id }) => id)).toContain('c')
+})

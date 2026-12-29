@@ -67,6 +67,8 @@ export function MoveDialog({
           <Select
             data-focus
             value={folder}
+            // A folder that Folio hides is not offered, but the file can be in one.
+            placeholder={folder}
             options={[
               { value: '', label: 'Vault root' },
               ...tree.folders

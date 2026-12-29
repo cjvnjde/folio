@@ -1,5 +1,14 @@
 import { Menu } from '@base-ui/react/menu'
-import { ArrowDownAZ, ChevronsDownUp, ClockArrowDown, Crosshair, Ellipsis, FolderPlus } from 'lucide-react'
+import {
+  ArrowDownAZ,
+  Check,
+  ChevronsDownUp,
+  ClockArrowDown,
+  Crosshair,
+  Ellipsis,
+  Eye,
+  FolderPlus,
+} from 'lucide-react'
 import { MenuChoice, MenuPopup, MenuRoot } from '../ui/MenuPopup'
 import type { Sort } from './tree'
 
@@ -12,12 +21,16 @@ const sorts = [
 export function TreeMenu({
   sort,
   onSort,
+  showsHidden,
+  showHidden,
   newFolder,
   reveal,
   collapse,
 }: {
   sort: Sort
   onSort: (sort: Sort) => void
+  showsHidden: boolean
+  showHidden: (show: boolean) => void
   newFolder: () => void
   /** Shows the row of the file that is open. */
   reveal?: () => void
@@ -25,7 +38,11 @@ export function TreeMenu({
 }) {
   return (
     <MenuRoot>
-      <Menu.Trigger className="icon" title="File options" aria-label="File options">
+      <Menu.Trigger
+        className={showsHidden ? 'icon is-filtered' : 'icon'}
+        title="File options"
+        aria-label="File options"
+      >
         <Ellipsis size={16} />
       </Menu.Trigger>
       <MenuPopup label="File options" align="end">
@@ -45,6 +62,13 @@ export function TreeMenu({
             </MenuChoice>
           ))}
         </Menu.RadioGroup>
+        <Menu.Separator />
+        <Menu.CheckboxItem checked={showsHidden} onCheckedChange={showHidden} closeOnClick>
+          <Eye size={16} /> Show hidden
+          <Menu.CheckboxItemIndicator>
+            <Check />
+          </Menu.CheckboxItemIndicator>
+        </Menu.CheckboxItem>
         <Menu.Separator />
         <Menu.Item onClick={collapse}>
           <ChevronsDownUp size={16} /> Collapse all

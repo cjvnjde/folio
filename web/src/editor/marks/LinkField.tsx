@@ -9,6 +9,7 @@ import type { Link } from '../text/presentation'
 /** Asks where a link leads: to an address, or to a file that is found while typing. */
 export function LinkField({
   link,
+  hides,
   find,
   onSave,
   onChoose,
@@ -16,6 +17,8 @@ export function LinkField({
   onClose,
 }: {
   link?: Link
+  /** Whether the owner hid a file. */
+  hides: (file: Entry) => boolean
   find: (typed: string) => Entry[]
   onSave: (typed: string) => void
   onChoose: (file: Entry) => void
@@ -54,7 +57,7 @@ export function LinkField({
           return (
             <>
               <BlockIcon name={icon} size={17} />
-              <span>{name}</span>
+              <span className={hides(file) ? 'is-hidden' : undefined}>{name}</span>
               {folder && <small>{folder}</small>}
             </>
           )

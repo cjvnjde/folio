@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createRef, useState } from 'react'
+import { act, createRef, useState, type ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Document, Entry } from '../api'
 import type { Session } from '../session/session'
@@ -8,7 +8,9 @@ import { render, type } from '../ui/testing'
 import { notify } from '../ui/Toasts'
 import Navigation from './Navigation'
 import type { NavigationHandle, NavigationProps } from './types'
-import { keepState } from '../sync/appState'
+import { keepState, readState } from '../sync/appState'
+import { useHidden } from '../sync/hidden'
+import { fromDevice } from '../sync/testing'
 
 vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 const drawn = vi.hoisted(() => vi.fn())
@@ -40,11 +42,15 @@ const vault = {
   online: true,
 } as unknown as Vault
 
+// The sidebar, with the choice of what is hidden as the app keeps it.
+function Sidebar(props: Omit<ComponentProps<typeof Navigation>, 'hiding'>) {
+  return <Navigation {...props} hiding={useHidden(props.vault.entries)} />
+}
 const navigation = (
   vault: Vault,
   props: Partial<Pick<NavigationProps, 'active' | 'onOpen' | 'chats' | 'ref'>> = {},
 ) => (
-  <Navigation
+  <Sidebar
     ref={props.ref}
     session={session}
     vault={vault}
@@ -414,4 +420,93 @@ it('tells what went to the trash before one failed, and can take it back', async
   expect(message).toBe('Moved 2 of 4 items to trash. The storage is full.')
   undo!()
   await vi.waitFor(() => expect(restore.mock.calls).toEqual([['A.md'], ['B.md']]))
+})
+
+describe('hiding files and folders', () => {
+  const folder = (path: string): Entry => ({ ...note(path), kind: 'folder' })
+  const picture: Entry = { ...note('Trips/assets/map.png'), kind: 'asset' }
+  const entries = [
+    folder('Old'),
+    note('Old/Tax.md'),
+    folder('Trips'),
+    folder('Trips/assets'),
+    picture,
+    note('A.md'),
+    note('B.md'),
+  ]
+  const rows = (host: HTMLElement) =>
+    [...host.querySelectorAll<HTMLElement>('[data-entry]')].map(
+      (row) => row.dataset.entry + (row.dataset.hidden ? ' (hidden)' : ''),
+    )
+  const row = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
+  // Chooses something from the menu of a row.
+  async function choose(host: HTMLElement, id: string, name: string) {
+    await act(async () => {
+      row(host, id).dispatchEvent(
+        new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }),
+      )
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    const item = items.find(({ textContent }) => textContent.trim() === name)
+    expect(item, items.map(({ textContent }) => textContent).join()).toBeDefined()
+    await act(async () => item!.click())
+  }
+
+  it('takes a note away, puts the focus on the next one, and can take that back', async () => {
+    const { host } = render(navigation({ ...vault, entries }))
+    act(() => row(host, 'A.md').focus())
+    await choose(host, 'A.md', 'Hide')
+    expect(rows(host)).toEqual(['Old', 'Trips', 'B.md'])
+    await vi.waitFor(() => expect(document.activeElement).toBe(row(host, 'B.md')))
+    const [message, undo] = vi.mocked(notify).mock.lastCall!
+    expect(message).toBe('“A” is hidden')
+    act(() => undo!())
+    expect(rows(host)).toEqual(['Old', 'Trips', 'A.md', 'B.md'])
+    expect(readState('hidden:A.md')).toBeUndefined()
+  })
+
+  it('shows what is hidden on request, and unhides it with the folder around it', async () => {
+    keepState('hidden:Old', true)
+    keepState('showHidden', true)
+    for (const id of ['Old', 'Trips', 'Trips/assets']) keepState(`folder:${id}`, true)
+    const { host } = render(navigation({ ...vault, entries }))
+    expect(rows(host)).toEqual([
+      'Old (hidden)',
+      'Old/Tax.md (hidden)',
+      'Trips',
+      'Trips/assets (hidden)',
+      'Trips/assets/map.png (hidden)',
+      'A.md',
+      'B.md',
+    ])
+    await choose(host, 'Old/Tax.md', 'Unhide “Old”')
+    await choose(host, picture.id, 'Unhide “assets”')
+    expect(rows(host).join()).not.toContain('hidden')
+    expect([readState('hidden:Old'), readState('hidden:Trips/assets')]).toEqual([undefined, false])
+    vi.mocked(notify).mockClear()
+    await choose(host, 'B.md', 'Hide')
+    // It is still there to see.
+    expect(rows(host).at(-1)).toBe('B.md (hidden)')
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('follows another device', async () => {
+    const { host } = render(navigation({ ...vault, entries }))
+    await act(() => fromDevice({ name: 'hidden', entry: 'Trips', value: 'true' }))
+    // It folds away first.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)))
+    expect(rows(host)).toEqual(['Old', 'A.md', 'B.md'])
+  })
+
+  it('shows hidden files when one of them is looked for, and nothing for an attachment', () => {
+    keepState('hidden:Old', true)
+    const ref = createRef<NavigationHandle>()
+    const { host } = render(navigation({ ...vault, entries }, { ref }))
+    act(() => ref.current!.reveal(picture.path))
+    expect(readState('showHidden')).toBeUndefined()
+    act(() => ref.current!.reveal('Old/Tax.md'))
+    expect(document.activeElement).toBe(row(host, 'Old/Tax.md'))
+    expect(readState('showHidden')).toBe(true)
+  })
 })

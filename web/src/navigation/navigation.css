@@ -262,6 +262,10 @@
   flex: 1;
   padding-bottom: 32px;
 }
+/* All that is in a folder. Its height has the space below the last row too, see useFolding.ts. */
+.fn-inside {
+  display: flow-root;
+}
 .fn-item {
   display: flex;
   align-items: center;
@@ -309,6 +313,9 @@
 }
 .fn-item[aria-expanded] {
   font-weight: 500;
+}
+.fn-item[data-hidden] > :is(.fn-arrow, .fn-glyph, .fn-label) {
+  opacity: 0.5;
 }
 .fn-item:is([aria-selected='true'], [aria-current]) {
   background: color-mix(in srgb, var(--fg) 9%, transparent);

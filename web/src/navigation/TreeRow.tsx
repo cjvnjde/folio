@@ -27,6 +27,8 @@ export const TreeRow = memo(function TreeRow({
   project,
   vault,
   open,
+  hidden,
+  gone,
   selected,
   picked,
   tabStop,
@@ -46,6 +48,9 @@ export const TreeRow = memo(function TreeRow({
   project: Entry | undefined
   vault: PictureSource
   open: boolean
+  hidden: boolean
+  // It is only there until it has folded away.
+  gone: boolean
   selected: boolean
   picked: boolean
   tabStop: boolean
@@ -63,7 +68,10 @@ export const TreeRow = memo(function TreeRow({
       data-entry={entry.id}
       title={entry.path}
       aria-label={title}
+      aria-description={hidden ? 'Hidden' : undefined}
       className="fn-item"
+      inert={gone}
+      data-hidden={hidden || undefined}
       data-context={context || undefined}
       data-picked={picked || undefined}
       data-target={target || undefined}

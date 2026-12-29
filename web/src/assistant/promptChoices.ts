@@ -20,6 +20,7 @@ import { rank } from '../editor/insert/slash'
 import type { Quoted } from '../markdown/passages'
 import { day } from '../vault/dates'
 import { distance, matchFiles } from '../vault/fileSearch'
+import { hiddenLast } from '../vault/hidden'
 import { basename, dirname } from '../vault/paths'
 import { folded } from '../lib/text'
 import { standalone } from '../vault/projects'
@@ -48,6 +49,8 @@ export interface Choice {
   hint?: string
   /** The assistant is at work there. */
   works?: boolean
+  /** The owner hid this file. */
+  hidden?: boolean
   selected?: boolean
   submenu?: boolean
   choose: () => void
@@ -60,8 +63,9 @@ const shownFiles = 50
 /**
  * Finds files by path, or all in their order. An "@" in the prompt can start ordinary words
  * too, so what is `typed` there has to be in the path. The search field forgives mistakes.
+ * What the owner hid comes last.
  */
-export function fileFinder(files: Entry[], typed: boolean) {
+export function fileFinder(files: Entry[], typed: boolean, hides: (file: Entry) => boolean = () => false) {
   const fuse = new Fuse(typed ? [] : files, { keys: ['path'], threshold: 0.4, ignoreLocation: true })
   function find(query: string) {
     if (!query) return files
@@ -70,17 +74,23 @@ export function fileFinder(files: Entry[], typed: boolean) {
     return matchFiles(named, query)
   }
   return (query: string, except: Set<string>) =>
-    find(query)
-      .filter((file) => !except.has(file.id))
-      .slice(0, shownFiles)
+    hiddenLast(
+      find(query).filter((file) => !except.has(file.id)),
+      hides,
+    ).slice(0, shownFiles)
 }
 
-export function fileChoices(files: Entry[], choose: (file: Entry) => void): Choice[] {
+export function fileChoices(
+  files: Entry[],
+  choose: (file: Entry) => void,
+  hides: (file: Entry) => boolean = () => false,
+): Choice[] {
   return files.map((file) => ({
     id: file.id,
     icon: file.kind === 'note' ? FileText : Paperclip,
     label: label(file),
     hint: dirname(file.path),
+    hidden: hides(file),
     choose: () => choose(file),
   }))
 }
@@ -119,12 +129,18 @@ export function chatChoices(
     }))
 }
 
-/** Files and chats in one list, the closest to what is typed first. A file wins over a chat that is as close. */
+/**
+ * Files and chats in one list, the closest to what is typed first. A file wins over a chat that is
+ * as close, and what the owner hid comes last.
+ */
 export const closestFirst = (files: Choice[], chats: Choice[], query: string) =>
-  [...files, ...chats]
-    .map((choice) => ({ choice, away: distance(splitTitle(choice.label).title, query) }))
-    .sort((a, b) => a.away - b.away)
-    .map(({ choice }) => choice)
+  hiddenLast(
+    [...files, ...chats]
+      .map((choice) => ({ choice, away: distance(splitTitle(choice.label).title, query) }))
+      .sort((a, b) => a.away - b.away)
+      .map(({ choice }) => choice),
+    ({ hidden }) => !!hidden,
+  )
 
 /** The MCP servers behind an "@", which finds them by a part of their name. */
 export function serverChoices(

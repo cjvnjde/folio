@@ -3,6 +3,8 @@ import {
   ClipboardCopy,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   FilePlus2,
   FileX,
   FolderDot,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react'
 import type { Entry } from '../api'
 import { projectPath } from '../vault/projects'
+import { label } from '../vault/titles'
 import type { Tree } from './tree'
 import type { FileActions } from './useFileActions'
 
@@ -21,21 +24,32 @@ import type { FileActions } from './useFileActions'
 export function EntryMenu({
   entries,
   projects,
+  hidden,
   actions,
-}: { entries: Entry[]; actions: FileActions } & Pick<Tree, 'projects'>) {
-  if (entries.length > 1)
+}: { entries: Entry[]; actions: FileActions } & Pick<Tree, 'projects' | 'hidden'>) {
+  if (entries.length > 1) {
+    const by = [...new Set(entries.map(({ id }) => hidden.get(id)?.by))]
+    const unhide = !by.includes(undefined)
     return (
       <>
         <ContextMenu.Item onClick={() => actions.copyPaths(entries)}>
           <ClipboardCopy size={16} /> Copy paths
         </ContextMenu.Item>
         <ContextMenu.Separator />
+        <ContextMenu.Item onClick={() => actions.hide(entries, !unhide)}>
+          {unhide ? <Eye size={16} /> : <EyeOff size={16} />}
+          {!unhide
+            ? `Hide ${entries.length} items`
+            : `Unhide ${by.length > 1 ? `${by.length} items` : `“${label(by[0]!)}”`}`}
+        </ContextMenu.Item>
         <ContextMenu.Item className="danger" onClick={() => actions.trash(entries)}>
           <Trash2 size={16} /> Move {entries.length} items to trash
         </ContextMenu.Item>
       </>
     )
+  }
   const [entry] = entries
+  const by = hidden.get(entry.id)?.by
   const project = projects.get(entry.path)
   const newProject = entry.kind === 'folder' && !project && projectPath(entry.path)
   return (
@@ -82,7 +96,12 @@ export function EntryMenu({
         </>
       )}
       <ContextMenu.Separator />
-      {/* The note has no row with a menu of its own. */}
+      <ContextMenu.Item onClick={() => actions.hide([entry], !by)}>
+        {by ? <Eye size={16} /> : <EyeOff size={16} />}
+        {/* A file in a hidden folder shows again together with that folder. */}
+        {!by ? 'Hide' : by.id === entry.id ? 'Unhide' : `Unhide “${label(by)}”`}
+      </ContextMenu.Item>
+      {/* The note mostly has no row with a menu of its own. */}
       {project && (
         <ContextMenu.Item className="danger" onClick={() => actions.trash([project])}>
           <FileX size={16} /> Remove project note

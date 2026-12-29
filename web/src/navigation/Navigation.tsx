@@ -13,7 +13,7 @@ import { PurposeCard } from './PurposeCard'
 import { Recent } from './Recent'
 import { SyncButton } from './SyncButton'
 import { TrashDialog } from './TrashDialog'
-import { organize, type Sort } from './tree'
+import { hasRow, organize, placed, type Sort } from './tree'
 import { TreeMenu } from './TreeMenu'
 import { useFileActions } from './useFileActions'
 import { demo } from '../lib/demo'
@@ -34,6 +34,7 @@ export default function Navigation({
   recent,
   latest,
   active,
+  hiding,
   onOpen,
   onCreated,
   onDropNote,
@@ -46,9 +47,11 @@ export default function Navigation({
   footer,
 }: NavigationProps) {
   const [sort, setSort] = useAppState<Sort>('sort', (kept) => (kept === 'edited' ? kept : 'name'))
+  const [showsHidden, showHidden] = useAppState('showHidden', (kept) => kept === true)
+  const { choices } = hiding
   const tree = useMemo(
-    () => organize(vault.entries, session.assets, sort),
-    [vault.entries, session.assets, sort],
+    () => organize(vault.entries, session.assets, { sort, choices, showsHidden }),
+    [vault.entries, session.assets, sort, choices, showsHidden],
   )
   const treeRef = useRef<TreeHandle>(null)
   const files = useRef<HTMLDivElement>(null)
@@ -58,7 +61,7 @@ export default function Navigation({
     kept === 'own' || kept === 'note' ? kept : 'all',
   )
   const [dialog, setDialog] = useState<Dialog>()
-  const activeEntry = tree.byId.get(active)
+  const activeEntry = placed(tree, active)
   // Release the native modal's focus trap before opening a result.
   const close = useCallback(() => flushSync(() => setDialog(undefined)), [])
   const showFiles = useStableCallback(() => {
@@ -69,6 +72,7 @@ export default function Navigation({
   const actions = useFileActions({
     vault,
     tree,
+    hiding,
     treeRef,
     move: (entries) => setDialog({ type: 'move', entries }),
     onOpen,
@@ -84,13 +88,13 @@ export default function Navigation({
   const removeChat = useStableCallback((chat: ChatInfo) => chats?.remove(chat))
   const treeVault = useTreeVault(vault)
 
-  const reveal = useCallback(
-    (path: string) => {
-      showFiles()
-      treeRef.current?.reveal(path)
-    },
-    [showFiles],
-  )
+  const reveal = useStableCallback((path: string) => {
+    const entry = tree.paths.get(path)
+    // Whoever looks for what they hid wants to see it. For the rest, its folder is enough.
+    if (entry && !hasRow(tree, entry) && tree.hidden.get(entry.id)?.owner) showHidden(true)
+    showFiles()
+    treeRef.current?.reveal(path)
+  })
   useImperativeHandle(ref, () => ({ search, create, reveal }), [search, create, reveal])
 
   const { shown, titled } = useKeys()
@@ -151,6 +155,8 @@ export default function Navigation({
               <TreeMenu
                 sort={sort}
                 onSort={setSort}
+                showsHidden={showsHidden}
+                showHidden={showHidden}
                 newFolder={() => void create('folder')}
                 reveal={activeEntry && (() => reveal(activeEntry.path))}
                 collapse={() => treeRef.current?.collapse()}

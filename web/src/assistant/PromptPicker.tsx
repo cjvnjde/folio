@@ -47,10 +47,15 @@ export function PromptPicker({
       {shown.kind === 'effort' && <div className="ai-picker-label">Thinking · {model}</div>}
       <div role="listbox" aria-label="Prompt options" id={listId} ref={list}>
         {choices.map(
-          ({ id, label, icon: Icon, whole, long, hint, works, apart, submenu, selected, choose }, index) => (
+          (
+            { id, label, icon: Icon, whole, long, hint, works, hidden, apart, submenu, selected, choose },
+            index,
+          ) => (
             <button
               key={id ?? label}
-              className={apart && index ? 'is-apart' : undefined}
+              className={
+                [apart && index && 'is-apart', hidden && 'file-hidden'].filter(Boolean).join(' ') || undefined
+              }
               role="option"
               aria-selected={marked === index}
               tabIndex={-1}

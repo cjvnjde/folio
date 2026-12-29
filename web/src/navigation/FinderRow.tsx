@@ -1,4 +1,4 @@
-import { CornerDownLeft, FilePlus2, Hash, MessageCircle } from 'lucide-react'
+import { CornerDownLeft, EyeOff, FilePlus2, Hash, MessageCircle } from 'lucide-react'
 import { pageImage } from '../icons/pageIcons'
 import { snippet } from '../markdown/plain'
 import { noteCount } from '../markdown/tags'
@@ -94,8 +94,13 @@ export function FinderRow({
   if (!entry) return
   const project = tree.projects.get(entry.path)
   const { icon, title, Glyph } = presentation(entry, false, project)
+  const hidden = !!tree.hidden.get(entry.id)?.owner
   return (
-    <div {...option}>
+    <div
+      {...option}
+      className={hidden ? `${option.className} file-hidden` : option.className}
+      aria-description={hidden ? 'Hidden' : undefined}
+    >
       {pageImage(tree.paths, project ?? entry, vault) || icon || <Glyph size={17} />}
       <div>
         <strong>
@@ -108,7 +113,7 @@ export function FinderRow({
           </span>
         )}
       </div>
-      {current && <CornerDownLeft size={15} />}
+      {current ? <CornerDownLeft size={15} /> : hidden && <EyeOff size={15} />}
     </div>
   )
 }

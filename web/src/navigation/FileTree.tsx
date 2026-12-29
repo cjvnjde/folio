@@ -1,5 +1,5 @@
 import { Fragment, memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, MouseEvent, PointerEvent, Ref } from 'react'
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref } from 'react'
 import type { ContextMenu } from '@base-ui/react/context-menu'
 import { DndContext } from '@dnd-kit/core'
 import { ChevronRight, Folder } from 'lucide-react'
@@ -18,13 +18,14 @@ import { EntryMenu } from './EntryMenu'
 import { NameInput } from './NameInput'
 import { readPurpose } from './PurposeCard'
 import { PressedRow, useRowTargets, type PressRow } from './rowDrag'
-import { invalidParent, rowPath, visibleRows, type Tree } from './tree'
+import { hasRow, invalidParent, placed, rowPath, visibleRows, type Tree } from './tree'
 import { DragPreview, RootDrop, useTreeDrag } from './treeDrag'
 import { arrowTarget, findTitle } from './treeKeys'
 import { TreeRow, type RowEvents } from './TreeRow'
 import type { NavigationProps } from './types'
 import { useExpanded } from './useExpanded'
 import type { FileActions } from './useFileActions'
+import { useFolding } from './useFolding'
 import { usePicks } from './usePicks'
 import './tree.css'
 
@@ -100,7 +101,8 @@ export const FileTree = memo(function FileTree({
   const leaveRow = useNextRow(root, 'entry')
   const menuEntries = context ? group(context) : []
   const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
-  const activePath = tree.byId.get(active)?.path
+  const scrolled = useRef(false)
+  const activePath = placed(tree, active)?.path
   // The row of the open note.
   const activeRow = activePath && tree.paths.get(rowPath(tree, activePath))?.id
   const empty = !rows.length && !draft
@@ -120,30 +122,27 @@ export const FileTree = memo(function FileTree({
   }, [activePath])
   useLayoutEffect(() => {
     if (!reveal || !shown) return
-    const index = rows.findIndex((row) => row.entry.path === reveal.path)
-    if (index === -1) {
-      // An attachment never gets a row, nor does a folder that only keeps them, nor the note
-      // of a project. The folder around it is shown in its place.
-      const entry = tree.paths.get(reveal.path)
-      const folder = dirname(reveal.path)
-      if (entry && (!tree.byId.has(entry.id) || rowPath(tree, reveal.path) === folder))
-        setReveal(folder ? { ...reveal, path: folder } : undefined)
-      else expand(folder)
-      return
-    }
-    const item = rowElement(rows[index].entry.id)!
+    // What is hidden has no row, and the folder around it is shown in its place.
+    const path = rowPath(tree, reveal.path)
+    if (!path) return setReveal(undefined)
+    const row = rows.find(({ entry }) => entry.path === path)
+    if (!row) return expand(dirname(path))
+    const item = rowElement(row.entry.id)!
     if (reveal.focus) item.focus({ preventScroll: true })
+    const { top } = item.getBoundingClientRect()
     item.scrollIntoView({ block: 'nearest' })
+    scrolled.current = item.getBoundingClientRect().top !== top
     setReveal(undefined)
   }, [reveal, shown, rows, tree, expand])
+  const going = useFolding(root, tree, expanded, scrolled)
   useImperativeHandle(
     ref,
     () => ({
       reveal(path, focus = true) {
-        const row = rowPath(tree, path)
-        // A folder opens, but not only because its project note is looked for.
-        if (row === path) expand(path)
-        setReveal({ path: row, focus })
+        // A folder opens, also for an attachment in it, but not only because its project note is
+        // looked for.
+        if (tree.paths.get(path)?.kind !== 'note') expand(path)
+        setReveal({ path, focus })
       },
       collapse,
       rename(entry) {
@@ -164,14 +163,22 @@ export const FileTree = memo(function FileTree({
     held.current = row
     if (row) void readPurpose(tree, vault.read, row.id).then((text) => (row.purpose = text))
   }
-  function trash(id: string, entries: Entry[]) {
+  // The focus goes on to another row when this one goes with these entries.
+  function leave(id: string, entries: Entry[]) {
     // The row of a folder stays when only its project note goes.
     if (entries.some((gone) => gone.id === id))
       leaveRow(id, (other) => {
         const { path } = tree.byId.get(other)!
         return !entries.some((gone) => gone.id === other || invalidParent(gone, path))
       })
+  }
+  function trash(id: string, entries: Entry[]) {
+    leave(id, entries)
     return actions.trash(entries)
+  }
+  function hide(id: string, entries: Entry[], hide: boolean) {
+    if (hide && !tree.showsHidden) leave(id, entries)
+    actions.hide(entries, hide)
   }
   function activate(entry: Entry) {
     if (entry.kind === 'folder') toggle(entry)
@@ -276,6 +283,61 @@ export const FileTree = memo(function FileTree({
     )
   }
 
+  // The rows of a folder, with those that are still going.
+  function draw(folder: string, level: number): ReactNode {
+    const entries =
+      tree.children.get(folder)?.filter((entry) => hasRow(tree, entry) || going.rows.has(entry.id)) ?? []
+    const count = entries.filter((entry) => hasRow(tree, entry)).length
+    let position = 0
+    return entries.map((entry) => {
+      const gone = !hasRow(tree, entry)
+      const open = expanded.has(entry.id)
+      const project = entry.kind === 'folder' ? tree.projects.get(entry.path) : undefined
+      return (
+        <Fragment key={entry.id}>
+          <TreeRow
+            entry={entry}
+            level={level}
+            position={gone ? 0 : ++position}
+            count={count}
+            image={pageIcon(tree.paths, project ?? entry)}
+            project={project}
+            vault={vault}
+            open={open}
+            hidden={tree.hidden.has(entry.id)}
+            gone={gone}
+            selected={picked.size ? picked.has(entry.id) : activeRow === entry.id}
+            picked={picked.has(entry.id)}
+            tabStop={tabStop === entry.id}
+            context={context === entry.id}
+            target={drag.target === entry.path}
+            dragging={drag.entry?.id === entry.id}
+            events={events}
+          >
+            {editing === entry.id && (
+              <NameInput
+                entry={entry}
+                parent={dirname(entry.path)}
+                tree={tree}
+                save={(path) => vault.move(entry.id, path)}
+                finish={(restore) => {
+                  setEditing('')
+                  if (restore) rowElement(entry.id)?.focus()
+                }}
+              />
+            )}
+          </TreeRow>
+          {(open || going.folders.has(entry.id)) && (
+            <div role="group" className="fn-inside" data-folder={entry.id} inert={gone || !open}>
+              {open && draft?.parent === entry.path && placeholder(level + 1)}
+              {draw(entry.path, level + 1)}
+            </div>
+          )}
+        </Fragment>
+      )
+    })
+  }
+
   return (
     <DndContext {...dragContext}>
       <PressedRow ref={pressRow} />
@@ -307,7 +369,12 @@ export const FileTree = memo(function FileTree({
                 <EntryMenu
                   entries={menuEntries}
                   projects={tree.projects}
-                  actions={{ ...actions, trash: (entries) => trash(context, entries) }}
+                  hidden={tree.hidden}
+                  actions={{
+                    ...actions,
+                    trash: (entries) => trash(context, entries),
+                    hide: (entries, away) => hide(context, entries, away),
+                  }}
                 />
               </>
             )
@@ -320,45 +387,7 @@ export const FileTree = memo(function FileTree({
         >
           {empty && <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>}
           {draft?.parent === '' && placeholder(1)}
-          {rows.map(({ entry, level, position, count }) => {
-            const open = expanded.has(entry.id)
-            const project = entry.kind === 'folder' ? tree.projects.get(entry.path) : undefined
-            return (
-              <Fragment key={entry.id}>
-                <TreeRow
-                  entry={entry}
-                  level={level}
-                  position={position}
-                  count={count}
-                  image={pageIcon(tree.paths, project ?? entry)}
-                  project={project}
-                  vault={vault}
-                  open={open}
-                  selected={picked.size ? picked.has(entry.id) : activeRow === entry.id}
-                  picked={picked.has(entry.id)}
-                  tabStop={tabStop === entry.id}
-                  context={context === entry.id}
-                  target={drag.target === entry.path}
-                  dragging={drag.entry?.id === entry.id}
-                  events={events}
-                >
-                  {editing === entry.id && (
-                    <NameInput
-                      entry={entry}
-                      parent={dirname(entry.path)}
-                      tree={tree}
-                      save={(path) => vault.move(entry.id, path)}
-                      finish={(restore) => {
-                        setEditing('')
-                        if (restore) rowElement(entry.id)?.focus()
-                      }}
-                    />
-                  )}
-                </TreeRow>
-                {open && draft?.parent === entry.path && placeholder(level + 1)}
-              </Fragment>
-            )
-          })}
+          {draw('', 1)}
         </RowMenu>
         {drag.entry && <RootDrop active={drag.target === ''} />}
       </div>

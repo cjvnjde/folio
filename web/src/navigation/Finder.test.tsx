@@ -24,7 +24,7 @@ function open(
   paths: string[],
   recent = paths,
   onChat?: (chat: ChatInfo) => void,
-  { tag, tagged }: { tag?: string; tagged?: Vault['tagged'] } = {},
+  { tag, tagged, hidden = [] }: { tag?: string; tagged?: Vault['tagged']; hidden?: string[] } = {},
 ) {
   const entries = paths.map(note)
   const vault = {
@@ -37,7 +37,7 @@ function open(
   const actions = { close: vi.fn(), onOpen: vi.fn(), onFolder: vi.fn(), onCreate: vi.fn() }
   render(
     <Finder
-      tree={organize(entries, '')}
+      tree={organize(entries, '', { choices: new Map(hidden.map((id) => [id, true])) })}
       vault={vault as unknown as Vault}
       recent={recent.map(note)}
       tag={tag}
@@ -73,6 +73,22 @@ it('starts with recent notes', async () => {
   expect(finder.results()).toEqual(['C', 'A'])
   finder.press('Enter')
   expect(finder.onOpen).toHaveBeenCalledWith('C.md')
+})
+
+it('has what the owner hid at the end, however well it matches', async () => {
+  const finder = open(['Rome.md', 'Roman food.md', 'Trains.md'], undefined, undefined, {
+    hidden: ['Rome.md'],
+  })
+  expect(finder.results()).toEqual(['Roman food', 'Trains', 'Rome'])
+  search.mockReturnValue([{ id: 'Trains.md', path: 'Trains.md', from: 0, excerpt: 'To Rome' }])
+  await finder.type('rom')
+  expect(finder.results()).toEqual(['Roman food', 'Trains', 'Rome'])
+  const rows = [...document.querySelectorAll('[role=option]')]
+  expect(rows.map((row) => row.ariaDescription ?? row.getAttribute('aria-description'))).toEqual([
+    null,
+    null,
+    'Hidden',
+  ])
 })
 
 it('waits with a tag for its notes, and shows no other ones meanwhile', async () => {

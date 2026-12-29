@@ -7,6 +7,7 @@ import {
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { Entry } from '../../api'
+import { hiddenNow } from '../../sync/hidden'
 import { headings } from '../../markdown/headings'
 import { enclosing, isInert, isRaw } from '../../markdown/nodes'
 import { imagePath, videoPath } from '../../vault/fileTypes'
@@ -39,8 +40,12 @@ export const linkable = (entries: Entry[], doc: Pick<Entry, 'id'>) =>
       !deleted && kind !== 'folder' && id !== doc.id && !path.startsWith(`${iconFolder}/`),
   )
 
+// What the owner hid comes after all others, however well it matches. It looks different, so it
+// needs no title.
+const hiddenFiles = { name: 'Hidden', rank: 1, header: () => document.createElement('span') }
+
 // The start of the name matches best, until a slash asks for a path.
-function suggestFile(entry: Entry, query: string, prefix = ''): Suggestion {
+function suggestFile(entry: Entry, query: string, hidden: boolean, prefix = ''): Suggestion {
   const { name, folder, icon } = describeFile(entry)
   const searched = query.includes('/') ? join(folder, name) : folder ? `${name} ${folder}` : name
   return {
@@ -49,6 +54,7 @@ function suggestFile(entry: Entry, query: string, prefix = ''): Suggestion {
     displayLabel: name,
     detail: folder || undefined,
     icon,
+    ...(hidden && { section: hiddenFiles, className: 'file-hidden' }),
   }
 }
 
@@ -69,9 +75,10 @@ export function noteMentions(context: CompletionContext, path: string, entries: 
   if (match.from && !/[\s([{“‘"']/.test(state.sliceDoc(match.from - 1, match.from))) return null
   if (literal(state, match.from)) return null
   const options: Suggestion[] = []
+  const hides = hiddenNow(entries)
   for (const entry of entries) {
     if (entry.deleted || entry.kind !== 'note' || entry.path === path) continue
-    options.push({ ...suggestFile(entry, match.text, '@'), apply: noteLink(path, entry.path) })
+    options.push({ ...suggestFile(entry, match.text, hides(entry), '@'), apply: noteLink(path, entry.path) })
   }
   return { from: match.from, options, validFor: sameSearch(match.text, /^@[^@\[\]\n`]*$/) }
 }
@@ -91,9 +98,10 @@ export function fileSuggestions(props: () => EditorProps) {
     if (hash === -1) {
       // Links mostly go to notes, and embeds to files.
       const first = context.state.sliceDoc(Math.max(0, match.from - 1), match.from) === '!' ? 'asset' : 'note'
+      const hides = hiddenNow(entries)
       for (const entry of linkable(entries, doc))
         options.push({
-          ...suggestFile(entry, query),
+          ...suggestFile(entry, query, hides(entry)),
           boost: entry.kind === first ? 1 : 0,
           apply: wikiTarget(entry, doc.path, entries) + close,
         })

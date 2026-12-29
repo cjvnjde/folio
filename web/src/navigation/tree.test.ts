@@ -1,6 +1,18 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { moveError, organize, outermost, pathError, presentation, rowPath, visibleRows } from './tree'
+import type { HiddenChoices } from '../vault/hidden'
+import {
+  hidingOf,
+  moveError,
+  organize,
+  outermost,
+  pathError,
+  presentation,
+  rowPath,
+  rowsIn,
+  visibleRows,
+  type Tree,
+} from './tree'
 
 function entry(path: string, kind: Entry['kind'] = 'folder'): Entry {
   return { id: path, path, kind, hash: '', revision: 1, size: 0 }
@@ -19,8 +31,8 @@ it('hides per-note attachment storage without hiding ordinary folders or freeing
     ],
     '',
   )
-  expect(tree.children.get('')).toEqual([entry('assets'), entry('Diagrams'), entry('Notes')])
-  expect(tree.children.has('Notes')).toBe(false)
+  expect(rowsIn(tree, '')).toEqual([entry('assets'), entry('Diagrams'), entry('Notes')])
+  expect(rowsIn(tree, 'Notes')).toEqual([])
   expect(tree.trash.map((item) => item.path)).toEqual(['Notes/assets/Old.md'])
   expect(pathError(tree, 'Notes', 'assets')).toMatch(/taken/)
 })
@@ -32,20 +44,21 @@ it('keeps the path to real notes inside configured storage but omits attachment-
     entry('Library/media/photos'),
     entry('Library/media/photos/day.jpg', 'asset'),
   ]
-  expect(organize(entries, 'Library/media').children.has('')).toBe(false)
+  expect(rowsIn(organize(entries, 'Library/media'), '')).toEqual([])
   const note = entry('Library/media/Index.md', 'note')
   const tree = organize([note, ...entries], 'Library/media')
-  expect(tree.children.get('')).toEqual([entry('Library')])
-  expect(tree.children.get('Library')).toEqual([entry('Library/media')])
-  expect(tree.children.get('Library/media')).toEqual([note])
+  expect(rowsIn(tree, '')).toEqual([entry('Library')])
+  expect(rowsIn(tree, 'Library')).toEqual([entry('Library/media')])
+  expect(rowsIn(tree, 'Library/media')).toEqual([note])
 })
 
 it('keeps icon storage hidden after removal without hiding notes in its parents', () => {
   const folders = [entry('assets'), entry('assets/page-icons')]
   const icon = entry('assets/page-icons/page-id.png', 'asset')
-  expect(organize([...folders, icon], 'Media').children.has('')).toBe(false)
+  // There is no way to show it: moving an icon would take it from its page.
+  expect(organize([...folders, icon], 'Media', { showsHidden: true }).children.has('')).toBe(false)
   const note = entry('assets/Design.md', 'note')
-  const tree = organize([...folders, { ...icon, deleted: true }, note], 'Media')
+  const tree = organize([...folders, { ...icon, deleted: true }, note], 'Media', { showsHidden: true })
   expect(tree.children.get('')).toEqual([folders[0]])
   expect(tree.children.get('assets')).toEqual([note])
   expect(tree.paths.has('assets/page-icons/page-id.png')).toBe(false)
@@ -58,7 +71,7 @@ it('sorts notes by their last edit and keeps folders by name', () => {
   })
   const entries = [note('A.md', 1), note('C.md', 3), entry('Z'), entry('B.md', 'note'), entry('Y')]
   const paths = (sort?: 'edited') =>
-    organize(entries, '', sort)
+    organize(entries, '', { sort })
       .children.get('')!
       .map(({ path }) => path)
   expect(paths()).toEqual(['Y', 'Z', 'A.md', 'B.md', 'C.md'])
@@ -152,4 +165,83 @@ it('shows a project folder with the icon of its project note', () => {
   const { icon, Glyph } = presentation(folder, true, entry('Thesis/Project.md', 'note'))
   expect(icon).toBe('')
   expect(Glyph).not.toBe(presentation(plain, true).Glyph)
+})
+
+describe('hidden files and folders', () => {
+  const files = [
+    entry('Archive'),
+    entry('Archive/2024'),
+    entry('Archive/2024/Tax.md', 'note'),
+    entry('Trips'),
+    entry('Trips/Project.md', 'note'),
+    entry('Trips/Rome.md', 'note'),
+    entry('Trips/assets'),
+    entry('Trips/assets/map.png', 'asset'),
+  ]
+  const all = new Set(files.map(({ id }) => id))
+  const see = (choices: HiddenChoices, showsHidden = false) => organize(files, '', { choices, showsHidden })
+  const paths = (tree: Tree) => visibleRows(tree, all).map(({ entry }) => entry.path)
+
+  it('has no rows for them until they are asked for', () => {
+    const choices = new Map([['Archive', true]])
+    expect(paths(see(choices))).toEqual(['Trips', 'Trips/Rome.md'])
+    const tree = see(choices, true)
+    expect(paths(tree)).toEqual([
+      'Archive',
+      'Archive/2024',
+      'Archive/2024/Tax.md',
+      'Trips',
+      'Trips/assets',
+      'Trips/assets/map.png',
+      'Trips/Project.md',
+      'Trips/Rome.md',
+    ])
+    const why = [...tree.hidden].map(([id, { by, owner }]) => [id, by.path, owner])
+    expect(why).toEqual([
+      ['Archive', 'Archive', true],
+      ['Archive/2024', 'Archive', true],
+      ['Archive/2024/Tax.md', 'Archive', true],
+      ['Trips/Project.md', 'Trips/Project.md', false],
+      ['Trips/assets', 'Trips/assets', false],
+      ['Trips/assets/map.png', 'Trips/assets', false],
+    ])
+  })
+
+  it('shows what Folio hides by itself when the owner says so', () => {
+    const tree = see(
+      new Map([
+        ['Trips/assets', false],
+        ['Trips/Project.md', false],
+      ]),
+    )
+    expect(paths(tree)).toContain('Trips/assets/map.png')
+    expect(rowPath(tree, 'Trips/Project.md')).toBe('Trips/Project.md')
+    // It is still the note of the project.
+    expect(tree.projects.get('Trips')?.path).toBe('Trips/Project.md')
+    expect(tree.folders.map(({ path }) => path)).toContain('Trips/assets')
+  })
+
+  it('offers folders that the owner hid after the others, and never those of attachments', () => {
+    const { folders } = see(new Map([['Archive', true]]))
+    expect(folders.map(({ path }) => path)).toEqual(['Trips', 'Archive', 'Archive/2024'])
+  })
+
+  it('leads to the closest folder that has a row', () => {
+    const tree = see(new Map([['Archive/2024', true]]))
+    expect(rowPath(tree, 'Archive/2024/Tax.md')).toBe('Archive')
+    expect(rowPath(see(new Map([['Archive', true]])), 'Archive/2024/Tax.md')).toBe('')
+  })
+
+  it('keeps a choice only where it differs from what Folio does', () => {
+    const [note, own] = [files[5], files[6]]
+    const tree = see(new Map())
+    expect(hidingOf(tree, [note, own], true)).toEqual([
+      [note.id, true],
+      [own.id, undefined],
+    ])
+    expect(hidingOf(tree, [note, own], false)).toEqual([
+      [note.id, undefined],
+      [own.id, false],
+    ])
+  })
 })

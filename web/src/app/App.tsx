@@ -17,6 +17,7 @@ import type { NavigationHandle } from '../navigation/types'
 import { useRecent } from '../navigation/useRecent'
 import type { Session } from '../session/session'
 import { useGitStatus } from '../settings/useGitStatus'
+import { useHidden } from '../sync/hidden'
 import { useAppState } from '../sync/useAppState'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
@@ -128,7 +129,8 @@ export default function App({
     },
     onChoose: (target) => setDialog({ type: 'link', target }),
   })
-  const { recent: recentNotes, latest } = useRecent(vault.entries, active)
+  const hiding = useHidden(vault.entries)
+  const { recent: recentNotes, latest } = useRecent(vault.entries, active, hiding.hides)
   // The chat of a note is over it, until the owner moves this one to the right.
   const [movedBeside, moveBeside] = useAppState(`beside:${doc?.id ?? ''}`, (kept) => kept === true)
   const chatBeside = small || movedBeside
@@ -387,6 +389,7 @@ export default function App({
             recent={recentNotes}
             latest={latest}
             active={active}
+            hiding={hiding}
             // A touch keyboard would cover the note.
             onOpen={(id, anchor, to) => void open(id, { anchor, to, focus: !touch })}
             onSignOut={logout}

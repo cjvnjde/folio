@@ -92,6 +92,20 @@ it('puts a chat below the files that match as well, and above those that match l
   expect(ranked('film i')).toEqual(['Film ideas'])
 })
 
+it('puts what the owner hid after all other files and chats', () => {
+  const files = [file('Film.md'), file('A slow film.md'), file('Recipes.md')]
+  const hides = ({ path }: { path: string }) => path === 'Film.md'
+  const find = fileFinder(files, true, hides)
+  expect(paths(find('', new Set()))).toEqual(['A slow film.md', 'Recipes.md', 'Film.md'])
+  const found = fileChoices(find('film', new Set()), vi.fn(), hides)
+  const ranked = closestFirst(found, chatChoices([chat('Microfilm')], 'film', files, vi.fn()), 'film')
+  expect(ranked.map(({ label, hidden }) => [label, !!hidden])).toEqual([
+    ['A slow film', false],
+    ['Microfilm', false],
+    ['Film', true],
+  ])
+})
+
 it('does not offer a file for a long sentence that only starts with its path', () => {
   const path = 'Projects/Garden/Vegetables and herbs.md'
   expect(fileFinder([file(path)], true)(path + ' has the plan', new Set())).toEqual([])

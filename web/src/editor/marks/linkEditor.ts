@@ -4,7 +4,9 @@ import { StateEffect, StateField, type EditorState, type TransactionSpec } from 
 import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
 import { createElement } from 'react'
 import { atWords } from '../../markdown/quotes'
+import { hiddenNow } from '../../sync/hidden'
 import { matchFiles } from '../../vault/fileSearch'
+import { hiddenLast } from '../../vault/hidden'
 import { resolve, wikiTarget } from '../../vault/links'
 import { noteLink, relative } from '../../vault/paths'
 import { settle } from '../render/blockElement'
@@ -162,12 +164,13 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
         link!.start === link!.from + 2 ? `[[${path}]]` : `[[${path}|${label}]]`
       const field = createElement(LinkField, {
         link,
+        hides: hiddenNow(vault().entries),
         find(typed) {
           // An address leads out of the vault.
           if (!link?.wiki && (/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(typed) || address(typed) !== typed))
             return []
           const { doc, entries } = vault()
-          return matchFiles(linkable(entries, doc), typed)
+          return hiddenLast(matchFiles(linkable(entries, doc), typed), hiddenNow(entries))
         },
         onSave(typed) {
           if (typed === link?.target) return finish()

@@ -12,7 +12,7 @@ import type { Tree } from './tree'
 export async function readPurpose(tree: Tree, read: Vault['read'], id: string) {
   const entry = tree.byId.get(id)
   const note = entry?.kind === 'folder' ? tree.projects.get(entry.path) : entry
-  if (!note) return ''
+  if (note?.kind !== 'note') return ''
   try {
     return purposeOf(await read(note.id))
   } catch {

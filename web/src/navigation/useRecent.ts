@@ -42,11 +42,11 @@ function reorder(latest: string[], shown: string[], closed: string, opened: stri
 /**
  * The notes that were opened or edited last, on any device.
  *
- * - `recent` has a few for the sidebar, the open one too. Their order changes only
- *   when a note closes, so the list stays still while somebody reads or writes.
+ * - `recent` has a few for the sidebar, the open one too, but none that the owner hid. Their
+ *   order changes only when a note closes, so the list stays still while somebody reads or writes.
  * - `latest` has all notes but the open one, always in the current order.
  */
-export function useRecent(entries: Entry[], active: string) {
+export function useRecent(entries: Entry[], active: string, hides: (entry: Entry) => boolean = () => false) {
   const [opened, setOpened] = useState(visits)
   useEffect(
     () =>
@@ -78,15 +78,20 @@ export function useRecent(entries: Entry[], active: string) {
 
   const [settled, setSettled] = useState({ open: '', order: [] as string[] })
   const recent = useMemo(
-    () => settled.order.flatMap((id) => notes.get(id) ?? []).slice(0, rows),
-    [settled.order, notes],
+    () =>
+      settled.order
+        .flatMap((id) => notes.get(id) ?? [])
+        .filter((entry) => !hides(entry))
+        .slice(0, rows),
+    [settled.order, notes, hides],
   )
+  const listed = useMemo(() => sorted.filter((entry) => !hides(entry)), [sorted, hides])
   // The notes load after the app starts.
-  const starts = !settled.order.length && sorted.length > 0
+  const starts = !settled.order.length && listed.length > 0
   if (starts || settled.open !== open) {
     const ids = (list: Entry[]) => list.map(({ id }) => id)
-    const order =
-      starts || settled.open ? reorder(ids(sorted), ids(recent), settled.open, open) : settled.order
+    const closed = listed.some(({ id }) => id === settled.open) ? settled.open : ''
+    const order = starts || settled.open ? reorder(ids(listed), ids(recent), closed, open) : settled.order
     setSettled({ open, order })
   }
   return { recent, latest }

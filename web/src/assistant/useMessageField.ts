@@ -21,6 +21,7 @@ import { startedName } from '../markdown/mentions'
 import { fileDrop } from '../ui/fileDrop'
 import { forInputMethod } from '../ui/inputMethod'
 import { useStableCallback } from '../ui/useStableCallback'
+import { hiddenNow } from '../sync/hidden'
 import { uploadEach } from '../vault/attachments'
 import { attachmentFolder, noteName } from '../vault/paths'
 import { promptText } from '../vault/prompts'
@@ -150,9 +151,13 @@ export function useMessageField({
   const { entries: files } = useMemo(() => attachments(ranges), [ranges])
   const typed = shown?.source === 'mention'
   const prompts = usePrompts(vault, shown?.kind === 'commands')
+  const hides = useMemo(
+    () => hiddenNow(shown?.kind === 'files' ? vault.entries : []),
+    [shown?.kind, vault.entries],
+  )
   const findFiles = useMemo(
-    () => (shown?.kind === 'files' ? fileFinder([...index.files.values()], typed) : null),
-    [shown?.kind, index, typed],
+    () => (shown?.kind === 'files' ? fileFinder([...index.files.values()], typed, hides) : null),
+    [shown?.kind, index, typed, hides],
   )
   const room = ids.size < contextLimit
   const tooMany =
@@ -309,11 +314,15 @@ export function useMessageField({
     },
     named: (from) => [...ranges, ...servers, ...chats].some((one) => one.from === from),
     files: (query) =>
-      fileChoices((room && findFiles?.(query, ids)) || [], (file) => {
-        // Restore the draft before making a single undoable edit in it.
-        flushSync(finish)
-        insert([nameOf(file)], shown!.from, shown!.to)
-      }),
+      fileChoices(
+        (room && findFiles?.(query, ids)) || [],
+        (file) => {
+          // Restore the draft before making a single undoable edit in it.
+          flushSync(finish)
+          insert([nameOf(file)], shown!.from, shown!.to)
+        },
+        hides,
+      ),
     servers: (query) =>
       serverChoices(index.servers.values(), query, ({ name }) => insert([name], shown!.from, shown!.to)),
     chats: (list, query) =>

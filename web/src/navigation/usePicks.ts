@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Entry } from '../api'
-import type { Row, Tree } from './tree'
+import { hasRow, type Row, type Tree } from './tree'
 
 /** Entries picked with Cmd/Ctrl- or Shift-click, apart from the open note. */
 export function usePicks(tree: Tree, rows: Row[], active: string) {
   const [picks, setPicks] = useState<Set<string>>(() => new Set())
-  const picked = useMemo(() => new Set([...picks].filter((id) => tree.byId.has(id))), [picks, tree])
+  const picked = useMemo(() => new Set([...picks].filter((id) => hasRow(tree, { id }))), [picks, tree])
   // Where a range starts.
   const anchor = useRef('')
   const indexOf = (id: string) => rows.findIndex((row) => row.entry.id === id)
