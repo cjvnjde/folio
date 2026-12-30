@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 const (
@@ -196,22 +197,56 @@ func (b *Box) ensureKeyLocked() ([]byte, error) {
 		return nil, err
 	}
 	if b.autoPath != "" {
-		if err := os.MkdirAll(filepath.Dir(b.autoPath), 0700); err != nil {
+		dir := filepath.Dir(b.autoPath)
+		if err := os.MkdirAll(dir, 0700); err != nil {
 			return nil, err
 		}
 		encoded := []byte(hex.EncodeToString(key) + "\n")
 		tmp := b.autoPath + ".tmp"
-		if err := os.WriteFile(tmp, encoded, 0600); err != nil {
+		if err := writeSyncedFile(tmp, encoded); err != nil {
+			_ = os.Remove(tmp)
 			return nil, err
 		}
 		if err := os.Rename(tmp, b.autoPath); err != nil {
 			_ = os.Remove(tmp)
 			return nil, err
 		}
+		if err := syncDir(dir); err != nil {
+			return nil, err
+		}
 	}
 	b.key = key
 	b.missing = false
 	return b.key, nil
+}
+
+func writeSyncedFile(name string, data []byte) error {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func syncDir(dir string) error {
+	f, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	err = f.Sync()
+	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EBADF) {
+		return nil
+	}
+	return err
 }
 
 func decodeKey(raw string) ([]byte, error) {

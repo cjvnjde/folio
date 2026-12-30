@@ -33,6 +33,13 @@ func TestBoxAutoKeyAndMissingRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	info, err := os.Stat(filepath.Join(dir, keyFileName))
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("expected 0600 key file, got info=%v err=%v", info, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, keyFileName+".tmp")); !os.IsNotExist(err) {
+		t.Fatalf("expected no lingering .tmp file, got err=%v", err)
+	}
 	// Re-open with existing key file.
 	box2, err := Open(Config{StateDir: dir}, func() (bool, error) { return true, nil })
 	if err != nil || box2.KeyMissing() {
