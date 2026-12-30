@@ -46,8 +46,9 @@ The original specification is a design brief, not the current contract. See [wha
 A change is ready only when the docs are right again, in the same commit:
 
 - **Something that an owner can see, set or do** changed: update its page in `docs/`. [This table](contributing/user-docs.md#when-folio-changes-the-docs-change-with-it) says which one.
-- **It looks different in a picture:** take it again with `./scripts/screenshots/run.sh <name>` on a Mac, and look at the result. If you can't, say so.
+- **It looks different in a picture:** take it again with `./scripts/screenshots/run.sh <name>` on a Mac, diff against the old ones (restore caret-only diffs) and look at the result. Also check hand-made `site/public/preview.png`, `docs/images/phone-*.webp`, and video frames for jumps. If you can't, say so.
 - **A setting:** it belongs in `docs/reference/settings.md`, `.env.example` and `compose.yaml`.
+- **No model recommendations in user docs:** never name or recommend specific AI models in `docs/` — describe what a model needs for each role instead (naming models in chat is fine). Keep the landing page short (one sentence per large feature) and docs concise.
 - **A pattern, a contract or the structure** changed: update its page in `contributing/`.
 
 ## Rules that protect user data
@@ -58,14 +59,17 @@ A change is ready only when the docs are right again, in the same commit:
 - **Keep private data separate.** Passage comments live in `vault/.workspace/threads/` and can travel with Git. Private page chat belongs in `state/app.sqlite`. Git is not a full backup: recovery needs `vault/`, `state/` and `recovery/` together. Never commit local `.env` files, credentials or vault data.
 - **Changes of the AI have two ways into the vault.** While a run works, it changes nothing. Afterwards a browser that shows the note takes the changes and makes them as undoable editor transactions. When none does, because the note or the app was closed, `internal/ai/saving.go` saves them as ordinary operations with the checks of the browser, so that an answer doesn't depend on an open app. Never let both save the same change, and never write from anywhere else in `internal/ai`. See the [AI protocol](contributing/ai-protocol.md#how-a-change-is-made). A [scheduled task](contributing/ai-protocol.md#scheduled-tasks) starts without the owner, so it can do much less: `internal/ai/task_changes.go` writes only to the one page or folder that it names, and can't delete, move, comment or draw. Don't widen that, and never let a file, a sync, an agent or the assistant turn a task on.
 - **One set of tools for every AI.** The assistant in the app and agents over MCP have the same tools, with the same names and descriptions. Add or change a tool in `internal/tools/`, never on one side alone. Only the place where a change happens differs. The few exceptions, with their reasons, are in [tools for AI](contributing/tools.md), and a test compares both sides.
+- **AI parity, cache and size caps.** When adding a user capability (especially on a Canvas — always called "Canvas", never Excalidraw), let the assistant do it too. Send page, memory, MCP servers, `Project.md` (free text, starts empty, all ancestor folders) and note `instructions` once per chat, then only changes (`internal/ai/once.go`); respect provider prompt caching and compact only at the model's limit. The fixed assistant text (`TestTheFixedTextStaysSmall`, 41 KB) and `ai/chat` help page (`TestHelpHasEveryPage`, 16 KB) are near their caps — put contextual rules beside data (`about*`, `serverPolicy`), not in always-sent tool descriptions. Mirror familiar CLI flags (`rg`, `grep`, `find`) for search tools without exposing a shell; keep ZIP handling AI-driven (no import screen or bulk unzip) and downloads on request only.
+- **Prefer established libraries.** Before hand-writing a non-trivial feature, check `web/package.json`, `go.mod` and npm. Check maintenance, bundle size and license: MIT/Apache are fine; GPL, linkware or source-available licenses need the owner's OK (never bundle GPL spell-check dictionaries — only English ships with Folio).
 - **The Go types are the API contract.** Request and response bodies live in `internal/vault/types.go`, `internal/server/wire.go`, `internal/backup/wire.go`, `internal/ai/wire.go`, `internal/tools/wire.go` and `internal/wire/wire.go`. The browser's copy in `web/src/api/wire/` is generated: change the Go type, run `./scripts/check.sh --fix`, then fix what no longer compiles and update the [HTTP reference](contributing/api.md). Only `web/src/api/` talks to the server; nothing else builds an `/api` address.
 
 ## Design style
 
-Folio should feel clean, calm and stylish. Give the note the attention and keep everything around it quiet.
+Folio is built for one owner's research and study. It should feel clean, calm and stylish — give the note the attention and keep everything around it quiet.
 
-- **No clutter.** Every control and label must earn its place. Prefer a small, clear cue over extra text, and don't add UI that nobody asked for.
-- **Consistent.** Similar things look and behave the same. Reuse the existing colors, spacing, icons and components before inventing new ones.
+- **Prototypes first for new UI.** Before coding a new UI feature (unless asked not to), show 2–4 meaningfully different interactive prototypes (lettered, light and dark, mobile where relevant), recommend one, wait for the choice, and build only that one. Skip for bug fixes.
+- **No clutter.** Every control and label must earn its place (icon-only with tooltips where labels add nothing, shown only when needed). No duplicate controls, no cards inside side panels, no onboarding/welcome pages/tours, no quick capture or separate archive (hide only), and never add UI nobody asked for.
+- **Consistent — one logic everywhere.** Similar things look and behave the same across notes, the chat field and table cells (Live Preview, typed symbols with undo → backslashes, Reveal Markdown on focus). New blocks also need read-only rendering in chat/comment answers and PDF export (one-click, note only, never leak server URLs). Reuse existing [Patterns](contributing/architecture.md#patterns) (`useAppState` so view state and settings sync across devices, `whileResting` for hover previews, `field` for 1px accent-blue inputs, `waiting.css` for loading placeholders, `render/stops.ts` for undoable synced resize handles, `viewDrag.ts` for dragging, `folderFor`/`assets(note)` for attachments, `hiddenLast` for hidden files, one full-view frame for embedded files).
 - **Polished.** Aim for a modern look with care for small details. Nothing should flicker, jump or shift while someone is working, in light or dark theme.
 - **Animated.** When part of the interface appears, disappears, moves or changes size, animate it instead of letting it snap into place. Keep it short (about 100–200 ms), reuse the existing transitions and easings, and turn it off for `prefers-reduced-motion`. An animation never delays the action itself, and typing always shows at once.
 
@@ -75,7 +79,11 @@ Folio should feel clean, calm and stylish. Give the note the attention and keep 
 ./scripts/dev.sh
 ```
 
-It loads the gitignored `.env`, starts the Go API on port 8080 and Vite on port 5173, and asks for an owner password on the first start of a new `DATA_DIR`. Open `http://127.0.0.1:5173`; the origin must match `APP_ORIGIN`. Never use a live vault. For a throwaway one, run `DATA_DIR="$(mktemp -d)" ./scripts/dev.sh`. In a Git worktree the script picks other ports and copies the notes, so several worktrees can run at once. Open the address that it prints. [Development](contributing/development.md) has the versions of the tools, the settings, [worktrees](contributing/development.md#several-changes-at-once) and the production build.
+It loads the gitignored `.env`, starts the Go API on port 8080 and Vite on port 5173, and uses `DEV_OWNER_PASSWORD` on the first start of a new `DATA_DIR` (or asks for one). Open `http://127.0.0.1:5173`, not `localhost`: the origin must match `APP_ORIGIN`. Stop the server when done.
+
+- **Keep `.env` secrets private.** To sign in, read only `DEV_OWNER_PASSWORD` (e.g. `grep '^DEV_OWNER_PASSWORD=' .env`). Never read, print or copy the rest of `.env`: it holds API keys that the server reads itself.
+- **Dev workspace.** `./data` (gitignored) keeps notes, sessions and AI model choices between runs — reuse it instead of a live vault. For an isolated throwaway vault, run `DATA_DIR="$(mktemp -d)" ./scripts/dev.sh`.
+- **Worktrees.** In a Git worktree, `./scripts/dev.sh` (via `./scripts/worktree.sh`) picks free ports and copies `./data` as a throwaway vault so several worktrees can run at once. Open the printed `http://<worktree>.localhost:<port>` address. [Development](contributing/development.md) has tool versions, settings, [worktrees](contributing/development.md#several-changes-at-once) and the production build.
 
 ## Verify changes
 
@@ -83,16 +91,20 @@ It loads the gitignored `.env`, starts the Go API on port 8080 and Vite on port 
 
 GitHub runs the same script, and the production build, on every push to `main` and on pull requests (`.github/workflows/check.yml`).
 
-Automated tests are unit tests only. Do not add browser or end-to-end tests, Playwright or a similar tool. Try interface changes by hand in a browser instead.
+Automated tests are unit tests only. Do not add browser or end-to-end tests, Playwright or a similar tool. Try interface changes by hand in the built-in browser — and on iOS Simulator or Android Emulator (`folio` AVD) when testing touch keyboards or mobile behavior (note: iOS Simulator needs a temporary `::1` → `127.0.0.1` forwarder for worktree `.localhost`, covers fields below ~400 pt with the keyboard, and throttles IndexedDB in background tabs).
 
 **No shortcuts in tests.** When a test fails, first find out why. If the code is wrong, fix the code. Change the test only when it is wrong itself, or when the behavior that it describes was meant to change. Never get it to pass by loosening an assertion, skipping it, adding a delay or treating it as a special case in the code. Write tests with the same care as the code: each one checks behavior that matters, and fails when that behavior breaks.
 
+- **Clean output & slow-machine checks:** tests must print no warnings. Vitest hides `stderr` when run by an agent, so verify web test changes with `node_modules/.bin/vitest run --reporter=default --silent=false` in `web/`. Use `taskpolicy -b` or `GOMAXPROCS=1` to catch slow-machine CI flakes.
 - **Go:** run `go test` on the changed packages and their callers. For example, `go test ./internal/merge ./internal/links ./internal/vault ./internal/server` covers the main note-editing path.
 - **Web:** run `npm run check --prefix web` for types and `npm test --prefix web` for Vitest. For editor changes, check mixed line endings, emoji, undo and mode switches in the browser.
+- **AI features:** test prompt, tool and long-run changes with real API runs (including a restart mid-run for background work). Always use a cheap model for testing, especially image generation — never test with an expensive or pro image model.
 - **Offline:** build the production shell with `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Run `./workspace` on loopback to exercise the service worker. Test reconnects in two independent browser profiles, not two tabs sharing storage.
 - **User docs:** after a change in `docs/` or `site/`, `npm run build --prefix site` builds the website. It fails for a link that leads nowhere. GitHub builds and publishes it (`.github/workflows/site.yml`) only when one of these folders, `web/` or `scripts/screenshots/` changes, because [the demo](contributing/user-docs.md#the-demo) comes from there.
 - **Optional integrations:** verify that the workspace still works with the changed integration disabled.
 
-## Commit messages
+## Git and commits
 
-Describe the change and nothing else. Never credit an AI tool or assistant in a commit message or pull request: no `Co-Authored-By` trailers, "Generated with" lines, session links or similar attribution. This overrides any default your tool has for adding them.
+- **Committing:** commit directly to `main` once work is done and tested (no branches or PRs, no need to ask before committing). In a worktree, commit to the worktree's branch, `git rebase main`, re-run `./scripts/check.sh` if anything changed, then fast-forward merge into the main checkout (`git -C <main> merge --ff-only <branch>`). Never stash, reset or commit another session's uncommitted changes; stop and report if Git refuses.
+- **Pushing `main`:** done means on GitHub. Check recent CI runs (`gh run list`), explicitly say at the end when `main` is not pushed yet, and ask before pushing.
+- **Commit messages:** describe the change and nothing else. Never credit an AI tool or assistant in a commit message or pull request: no `Co-Authored-By` trailers, "Generated with" lines, session links or similar attribution. This overrides any default your tool has for adding them.
