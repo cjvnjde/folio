@@ -48,7 +48,7 @@ The address ends before `/chat/completions`. Keys stay on your server, and brows
 
 ## 3. Choose models
 
-Open **Settings → AI**. It lists the models that are on, by what they are for.
+Open **Settings → AI → Models**. It lists the models that are on, by what they are for.
 
 ![The AI settings with the models that are on. A search over the models of the provider is open beside Chat, with the price of each one](../images/ai-models.webp)
 
@@ -113,7 +113,7 @@ Open **Worked for …** above an answer. At the end of the list is what each mod
 Folio takes the first price that it finds:
 
 1. **What the provider says.** OpenRouter tells the exact amount.
-2. **Your own price**, in dollars per million tokens. In **Settings → AI**, a click on the name of a chat model shows the fields for it. Use this for a model that only you know by its name.
+2. **Your own price**, in dollars per million tokens. In **Settings → AI → Models**, a click on the name of a chat model shows the fields for it. Use this for a model that only you know by its name.
 3. **The provider's list of models**, if it has prices.
 4. **A public list**, [models.dev](https://models.dev), by the name of the model. So a proxy or a server of your own has prices too, as long as it uses the usual names.
 
@@ -148,4 +148,4 @@ They count for each run of a [scheduled task](scheduled-tasks.md) too. A number 
 | An error after each question | Whether the model can use tools, and whether you have credit |
 | The whole answer at once, at the end | [Buffering in your proxy](../install/server.md#with-another-proxy) |
 | Recordings get no text | Whether the model below **Voice** can write down speech. Many providers don't say which ones can |
-| No chat at all | **Settings → AI → Enable AI features**, and that there is a model below **Chat** |
+| No chat at all | **Settings → AI → Enable AI features**, and that there is a model below **Chat** in **Settings → AI → Models** |

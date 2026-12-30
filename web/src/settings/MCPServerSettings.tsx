@@ -55,7 +55,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
   return (
     <div className="conn-page">
       <div className="conn-head">
-        <span>MCP servers</span>
+        <span>Connected</span>
         {config.canManage && (
           <button
             ref={addButton}

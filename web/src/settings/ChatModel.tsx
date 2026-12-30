@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AvailableModel, ModelPrice, ModelSettings, ProviderInfo } from '../api'
-import { formatModelLabel } from '../lib/modelName'
+import { formatModelLabel, providerNameOf, shortModelName, splitModelRef } from '../lib/modelName'
 import { Select } from '../ui/Select'
 import { effortOf, levelsOf, setEffort, setLevels, setPrice, type Role } from './models'
 
@@ -170,6 +170,18 @@ const texts: Record<Role, { name: string; use: string; none: string }> = {
   cheap: { name: 'Cheap', use: 'Searches and reads', none: 'Same as chat' },
 }
 
+/** Concise model-first label so role dropdowns stay readable even beside a thinking-level picker. */
+function roleModelLabel(id: string, allIds: readonly string[], providers?: readonly ProviderInfo[]) {
+  const short = shortModelName(id)
+  const providerIds = new Set(allIds.map((other) => splitModelRef(other).providerId))
+  const duplicateShort = allIds.filter((other) => shortModelName(other) === short).length > 1
+  if (providerIds.size <= 1 && !duplicateShort) return short
+  const { providerId, model } = splitModelRef(id)
+  const provider = providerNameOf(providerId, providers)
+  const name = duplicateShort && providerIds.size <= 1 ? model : short
+  return provider ? `${name} · ${provider}` : name
+}
+
 /** Which chat model does this kind of work for the default one, and how much it thinks. */
 export function RoleFields({
   role,
@@ -180,6 +192,7 @@ export function RoleFields({
   const { name, use, none } = texts[role]
   const { model, effort } = choices[role] ?? { model: '', effort: '' }
   const levels = model ? choices.models[model] : []
+  const ids = Object.keys(choices.models)
   return (
     <div className="model-role">
       <span>
@@ -192,7 +205,7 @@ export function RoleFields({
         value={model}
         options={[
           { value: '', label: none },
-          ...Object.keys(choices.models).map((id) => ({ value: id, label: formatModelLabel(id, providers) })),
+          ...ids.map((id) => ({ value: id, label: roleModelLabel(id, ids, providers) })),
         ]}
         // It starts with the thinking level that the model has in its row.
         onChange={(id) => change({ ...choices, [role]: { model: id, effort: effortOf(choices, id) } })}

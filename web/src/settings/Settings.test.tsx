@@ -57,6 +57,8 @@ const values: SettingsValues = {
 let small = false
 let page: HTMLElement
 const $ = <T extends HTMLElement>(selector: string) => page.querySelector<T>(selector)!
+const more = (name: string) =>
+  [...page.querySelectorAll<HTMLButtonElement>('.settings-more')].find((b) => b.textContent.startsWith(name))!
 const click = async (name: string) =>
   act(async () =>
     [...page.querySelectorAll('button')]
@@ -204,14 +206,14 @@ it('goes from page to page on a phone, which has no keys, and back with Escape',
   ])
   await click('AI')
   expect(page.querySelector('nav')).toBeNull()
-  expect($('.settings-more').textContent).toContain('2 things')
-  await act(async () => $('.settings-more').click())
+  expect(more('Memory').textContent).toContain('2 things')
+  await act(async () => more('Memory').click())
   expect(title()).toBe('Memory')
   expect(lines()).toEqual(['Likes tea', 'Has a dog'])
   const cancel = () => act(async () => page.dispatchEvent(new Event('cancel', { cancelable: true })))
   await cancel()
   expect(title()).toBe('AI')
-  expect(document.activeElement).toBe($('.settings-more'))
+  expect(document.activeElement).toBe(more('Memory'))
   await cancel()
   expect(document.activeElement?.textContent).toContain('AI')
   expect(props.close).not.toHaveBeenCalled()
@@ -219,10 +221,36 @@ it('goes from page to page on a phone, which has no keys, and back with Escape',
   expect(props.close).toHaveBeenCalled()
 })
 
+it('opens the Models sub-page from AI and restores focus on back', async () => {
+  await open({
+    start: 'AI',
+    session: {
+      trusted: false,
+      theme: 'system',
+      ai: {
+        ...ai,
+        model: 'models/gemini-4-neon',
+        models: { 'models/gemini-4-neon': ['medium'], 'models/gemini-4-carbon': ['high'] },
+        imageModels: ['models/gemini-3-pro-image'],
+      },
+    } as unknown as Session,
+  })
+  const row = more('Models')
+  expect(row.textContent).toContain('gemini-4-neon · 2 chat, 1 picture')
+  expect(row.textContent).toContain('3 enabled')
+  await act(async () => row.click())
+  expect(title()).toBe('Models')
+  expect(page.textContent).toContain('Chat')
+  expect(page.textContent).toContain('Pictures')
+  await act(async () => page.dispatchEvent(new Event('cancel', { cancelable: true })))
+  expect(title()).toBe('AI')
+  expect(document.activeElement).toBe(more('Models'))
+})
+
 it('adds, changes and removes what is remembered', async () => {
   await open()
   await click('AI')
-  await act(async () => $('.settings-more').click())
+  await act(async () => more('Memory').click())
   expect($('nav [aria-current]').textContent).toBe('AI')
   await type($<HTMLInputElement>('[aria-label="Add something to remember"]'), ' Has a car ')
   await click('Add')
@@ -280,7 +308,7 @@ it('saves the instructions by itself, also when the window closes at once', asyn
 
 it('keeps the next line that is written while one is being saved', async () => {
   await open({ start: 'AI' })
-  await act(async () => $('.settings-more').click())
+  await act(async () => more('Memory').click())
   const field = $<HTMLInputElement>('.memory-add input')
   let save!: () => void
   vi.mocked(putMemory).mockImplementationOnce(
@@ -307,7 +335,7 @@ it('shows the instructions as they were written, also before they are saved', as
 it('keeps a longer text with a line of memory', async () => {
   await open()
   await click('AI')
-  await act(async () => $('.settings-more').click())
+  await act(async () => more('Memory').click())
   const add = '.memory-add textarea'
   expect($(add)).toBeNull()
   await type($<HTMLInputElement>('.memory-add input'), 'How I write minutes')
@@ -338,7 +366,7 @@ it('keeps a longer text with a line of memory', async () => {
 it('saves a memory with Enter, and starts a new line with Shift and Enter', async () => {
   await open()
   await click('AI')
-  await act(async () => $('.settings-more').click())
+  await act(async () => more('Memory').click())
   const press = async (key: string, more: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })
     await act(async () => document.activeElement!.dispatchEvent(event))

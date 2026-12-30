@@ -60,23 +60,25 @@ export function ModelGroup({
               <div className="model-row">
                 {more ? (
                   <Collapsible.Trigger className="model-open">
-                    <ModelName id={id} providers={providers} />
                     <ChevronRight size={14} />
+                    <ModelName id={id} providers={providers} />
                   </Collapsible.Trigger>
                 ) : (
                   <ModelName id={id} providers={providers} />
                 )}
                 {use.standard && (
-                  <button
-                    type="button"
-                    className={standard ? 'model-default' : 'icon'}
-                    aria-pressed={standard}
-                    aria-label={`Default: ${id}`}
-                    title={standard ? undefined : 'Make it the default'}
-                    onClick={() => !standard && change(use.standard!.set(choices, id))}
-                  >
-                    {standard ? 'Default' : <Star />}
-                  </button>
+                  <span className="model-default-slot">
+                    <button
+                      type="button"
+                      className={standard ? 'model-default' : 'icon'}
+                      aria-pressed={standard}
+                      aria-label={`Default: ${id}`}
+                      title={standard ? undefined : 'Make it the default'}
+                      onClick={() => !standard && change(use.standard!.set(choices, id))}
+                    >
+                      {standard ? 'Default' : <Star />}
+                    </button>
+                  </span>
                 )}
                 {row?.(id)}
                 <button

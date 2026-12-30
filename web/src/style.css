@@ -1235,8 +1235,9 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 6px 0;
+  gap: 12px;
+  min-height: 36px;
+  padding: 4px 0;
 }
 .settings .select {
   width: 55%;
@@ -1281,10 +1282,11 @@ input[role='switch']:checked::before {
 }
 .settings small {
   display: block;
-  margin-top: 8px;
+  margin-top: 6px;
+  line-height: 1.45;
 }
 .settings label + small {
-  margin: 0 0 6px;
+  margin: 2px 0 0;
 }
 .facts {
   font-size: 13px;
@@ -1708,6 +1710,21 @@ input[role='switch']:checked::before {
 .folio-dialog label .select {
   font-size: 14px;
   color: var(--fg);
+}
+/* Controls inside a raised dialog sit softly on its surface instead of punching to --bg. */
+.folio-dialog input:not([type='checkbox'], [type='radio']),
+.folio-dialog textarea,
+.folio-dialog .select,
+.folio-dialog .field {
+  background: var(--surface);
+}
+.folio-dialog .field > :is(input, textarea) {
+  background: none;
+}
+@media (hover: hover) {
+  .folio-dialog .select:hover:where(:enabled) {
+    border-color: var(--line-hover);
+  }
 }
 .folio-dialog footer {
   display: flex;

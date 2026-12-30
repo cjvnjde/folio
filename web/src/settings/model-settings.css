@@ -4,6 +4,14 @@
   padding: 0;
   border: 0;
 }
+.model-settings > .conn-notice {
+  margin-bottom: 16px;
+}
+.model-settings > .settings-part:first-of-type {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
 .model-head {
   display: flex;
   align-items: center;
@@ -15,16 +23,20 @@
   padding: 0;
   list-style: none;
 }
+.model-group ul:not(:empty) {
+  margin-top: 6px;
+}
 .model-row,
 .model-role {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: 38px;
 }
-/* The provider goes first where there is little room. */
+/* The provider prefix goes first where there is little room. */
 .model-name {
   display: flex;
+  align-items: center;
   min-width: 0;
 }
 .model-name span {
@@ -42,12 +54,13 @@
 }
 .model-open {
   justify-content: flex-start;
-  gap: 5px;
+  gap: 6px;
   margin-inline-start: -6px;
   padding: 5px 6px;
   text-align: start;
 }
 .model-open > svg {
+  flex: none;
   color: var(--muted);
 }
 .model-open[data-panel-open] > svg {
@@ -57,43 +70,60 @@
 .model-row > .icon:last-child {
   margin-inline-end: 0;
 }
+.model-default-slot {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 58px;
+}
 .model-default {
   flex: none;
-  padding: 1px 7px;
+  padding: 2px 7px;
   border-radius: var(--corner-s);
   font-size: 12px;
+  font-weight: 500;
   cursor: default;
 }
 .settings .model-level {
   flex: none;
-  width: 104px;
+  width: 98px;
 }
 .settings :is(.model-row, .model-role) .select {
   padding-block: 4px;
+}
+.model-roles {
+  margin-top: 14px;
 }
 .model-role > span {
   flex: 1;
   min-width: 0;
 }
-.model-role {
-  padding-block: 4px;
+.model-role + .model-role {
+  margin-top: 6px;
 }
 .settings .model-role small {
-  margin: 0;
+  margin: 1px 0 0;
 }
 .settings .model-role .select:not(.model-level) {
-  flex: 0 1 250px;
+  flex: 0 1 220px;
   min-width: 0;
 }
 /* As wide as a model with its level, so that all of them begin at the same place. */
 .settings .model-role .select:not(.model-level, :has(~ .model-level)) {
-  flex-basis: 362px;
+  flex-basis: 326px;
 }
 .model-more > div {
   display: grid;
   gap: 8px;
-  padding: 2px 0 12px;
+  margin: 4px 0 8px 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--panel);
   font-size: 13px;
+}
+.model-group > small {
+  margin-top: 6px;
 }
 .model-fields,
 .model-fields form {
@@ -224,6 +254,7 @@
   }
   .model-row .model-name {
     flex-direction: column;
+    align-items: flex-start;
   }
   .model-row .model-name span {
     white-space: normal;
@@ -231,6 +262,13 @@
   }
   .model-row .model-name > .muted {
     font-size: 12px;
+  }
+  .model-row .model-provider {
+    margin-inline-start: 0;
+    margin-top: 2px;
+  }
+  .model-more > div {
+    margin-left: 0;
   }
   .model-role {
     flex-wrap: wrap;

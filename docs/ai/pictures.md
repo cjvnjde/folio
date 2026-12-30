@@ -8,7 +8,7 @@ description: Make pictures with AI in Folio, change photos, ask what is in a pic
 | Ask about a picture, or have marks drawn on it | A **chat** model that sees images |
 | Make or change a picture | A model for **pictures** as well |
 
-Turn both on in [**Settings → AI**](set-up.md#3-choose-models).
+Turn both on in [**Settings → AI → Models**](set-up.md#3-choose-models).
 
 ## Make a picture
 

@@ -9,8 +9,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 550;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 .conn-row {
   display: flex;
@@ -134,15 +136,15 @@
 }
 .conn-note {
   display: block;
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 20px;
+  padding-top: 20px;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 12.5px;
   line-height: 1.45;
 }
 .conn-empty {
-  padding: 12px 0;
+  padding: 8px 0;
   color: var(--muted);
   font-size: 13px;
 }
@@ -150,12 +152,12 @@
 /* Multi-provider tag on model names & filter pills inside ModelPicker */
 .model-provider {
   flex: none;
-  margin-inline-end: 6px;
-  padding: 0 6px;
+  margin-inline-start: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
   border-radius: var(--corner-s);
-  background: var(--hover);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.5;
 }
 .model-filters {
@@ -177,30 +179,6 @@
   border-color: var(--accent);
   background: var(--tint);
   color: var(--accent);
-}
-.settings-more-group {
-  margin-top: 16px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
-}
-.settings .settings-more-group .settings-more {
-  margin-top: 0;
-  padding: 10px 0;
-  border-top: 0;
-}
-.settings .settings-more-group .settings-more + .settings-more {
-  border-top: 1px solid var(--line);
-}
-.settings-more-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-.settings-more-status.is-warn {
-  color: var(--amber);
 }
 
 @media (max-width: 760px) {

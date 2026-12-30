@@ -1,4 +1,4 @@
-import { useId, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   ChevronRight,
   GitBranch,
@@ -161,51 +161,63 @@ function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: 
   )
   return (
     <>
-      <label>
-        Reveal Markdown on focus
-        <input
-          type="checkbox"
-          role="switch"
-          checked={values.revealMarkup}
-          onChange={(e) => update({ revealMarkup: e.target.checked })}
-        />
-      </label>
-      <small>Show the Markdown around the caret, such as the stars of bold text.</small>
-      <label>
-        Show invisible characters
-        <input
-          type="checkbox"
-          role="switch"
-          checked={values.invisibles}
-          onChange={(e) => update({ invisibles: e.target.checked })}
-        />
-      </label>
-      <small>Mark spaces, tabs, line breaks and non-breaking or zero-width spaces.</small>
-      <label>
-        Check spelling
-        <input
-          type="checkbox"
-          role="switch"
-          checked={values.spelling}
-          onChange={(e) => update({ spelling: e.target.checked })}
-        />
-      </label>
-      {values.spelling && !touch && (
-        <label>
-          Languages to check
-          <SelectSeveral
-            value={spellingLanguages}
-            options={[...languages, ...own.map(({ id, name }) => ({ value: id, label: name }))]}
-            placeholder="Left to the browser"
-            onChange={(spellingLanguages) => update({ spellingLanguages })}
-          />
-        </label>
-      )}
-      <small>
-        Underline words that may be wrong.
-        {!touch && spellingLanguages.length > 0 && ' Right-click one to correct it.'}
-      </small>
-      {values.spelling && !touch && <Dictionaries own={dictionaries} list={own} onAdded={check} />}
+      <div className="settings-part">
+        <div className="settings-item">
+          <label>
+            Reveal Markdown on focus
+            <input
+              type="checkbox"
+              role="switch"
+              checked={values.revealMarkup}
+              onChange={(e) => update({ revealMarkup: e.target.checked })}
+            />
+          </label>
+          <small>Show the Markdown around the caret, such as the stars of bold text.</small>
+        </div>
+        <div className="settings-item">
+          <label>
+            Show invisible characters
+            <input
+              type="checkbox"
+              role="switch"
+              checked={values.invisibles}
+              onChange={(e) => update({ invisibles: e.target.checked })}
+            />
+          </label>
+          <small>Mark spaces, tabs, line breaks and non-breaking or zero-width spaces.</small>
+        </div>
+      </div>
+      <div className="settings-part">
+        <div className="settings-item">
+          <label>
+            Check spelling
+            <input
+              type="checkbox"
+              role="switch"
+              checked={values.spelling}
+              onChange={(e) => update({ spelling: e.target.checked })}
+            />
+          </label>
+          <small>
+            Underline words that may be wrong.
+            {!touch && spellingLanguages.length > 0 && ' Right-click one to correct it.'}
+          </small>
+        </div>
+        {values.spelling && !touch && (
+          <div className="settings-item">
+            <label>
+              Languages to check
+              <SelectSeveral
+                value={spellingLanguages}
+                options={[...languages, ...own.map(({ id, name }) => ({ value: id, label: name }))]}
+                placeholder="Left to the browser"
+                onChange={(spellingLanguages) => update({ spellingLanguages })}
+              />
+            </label>
+          </div>
+        )}
+        {values.spelling && !touch && <Dictionaries own={dictionaries} list={own} onAdded={check} />}
+      </div>
     </>
   )
 }
@@ -246,7 +258,7 @@ function WithoutAsking({
   const [error, setError] = useState('')
   const there = servers.length && names.format(servers)
   return (
-    <div className="settings-part">
+    <div className="settings-item">
       <label>
         Work without asking
         <input
@@ -271,7 +283,7 @@ function WithoutAsking({
   )
 }
 
-type AISubpage = 'Providers' | 'MCP servers' | 'Memory'
+type AISubpage = 'Models' | 'Providers' | 'MCP servers' | 'Memory'
 
 function connectionSummary(items: readonly { status?: string }[]) {
   const issues = items.filter((item) => item.status && item.status !== 'active').length
@@ -281,17 +293,35 @@ function connectionSummary(items: readonly { status?: string }[]) {
   return { text: `${active} active`, warn: false }
 }
 
+function modelSummary(config: Session['ai']) {
+  const chatCount = Object.keys(config.models).length
+  const pictureCount = config.imageModels.length
+  const voiceCount = config.voiceModel ? 1 : 0
+  const wordsCount = config.wordsModel ? 1 : 0
+  const total = chatCount + pictureCount + voiceCount + wordsCount
+  const extras: string[] = []
+  if (chatCount > 1) extras.push(`${chatCount} chat`)
+  if (pictureCount > 0) extras.push(`${pictureCount} ${pictureCount === 1 ? 'picture' : 'pictures'}`)
+  if (voiceCount > 0) extras.push('voice')
+  if (wordsCount > 0) extras.push('words')
+  const subtitle = config.model
+    ? [shortModelName(config.model), extras.join(', ')].filter(Boolean).join(' · ')
+    : total > 0
+      ? extras.join(', ')
+      : 'Chat, pictures, voice and suggested words'
+  const status = total === 0 ? 'None yet' : `${total} enabled`
+  return { subtitle, status }
+}
+
 function AISettings({
   session,
   values: { ai },
   update,
-  onModels,
   state,
   openPage,
   back,
 }: Own & {
   session: Session
-  onModels: (config: Session['ai']) => void
   state: PersonalState
   openPage: (page: AISubpage) => void
   /** The sub-page that the owner just came back from. */
@@ -302,82 +332,109 @@ function AISettings({
   const servers = config.allServers ?? config.servers ?? []
   const providerSummary = connectionSummary(providers)
   const serverSummary = connectionSummary(servers)
+  const models = modelSummary(config)
   const showConnections = config.canManage || providers.length > 0 || servers.length > 0
+  const showSetup = config.configured || showConnections
   return (
     <>
-      <label>
-        Enable AI features
-        <input
-          type="checkbox"
-          role="switch"
-          checked={ai.enabled}
-          onChange={(e) => update({ ai: { enabled: e.target.checked } })}
-        />
-      </label>
-      {!ai.enabled ? (
-        <small>Comments stay in your vault. Nothing is sent to AI.</small>
-      ) : (
+      <div className="settings-item">
+        <label>
+          Enable AI features
+          <input
+            type="checkbox"
+            role="switch"
+            checked={ai.enabled}
+            onChange={(e) => update({ ai: { enabled: e.target.checked } })}
+          />
+        </label>
+        {!ai.enabled && <small>Comments stay in your vault. Nothing is sent to AI.</small>}
+      </div>
+      {ai.enabled && (
         <>
-          {showConnections && (
-            <div className="settings-more-group">
-              <button
-                type="button"
-                className="settings-more"
-                autoFocus={back === 'Providers'}
-                onClick={() => openPage('Providers')}
-              >
-                <span>
-                  Providers
-                  <small>
-                    {providers.length
-                      ? [...new Set(providers.map((p) => p.name))].join(', ')
-                      : 'OpenRouter, AI Studio, local proxies'}
-                  </small>
-                </span>
-                <span className={`settings-more-status${providerSummary.warn ? ' is-warn' : ''}`}>
-                  {providerSummary.warn && <span className="attention" aria-hidden="true" />}
-                  {providerSummary.text}
-                </span>
-                <ChevronRight size={15} />
-              </button>
-              <button
-                type="button"
-                className="settings-more"
-                autoFocus={back === 'MCP servers'}
-                onClick={() => openPage('MCP servers')}
-              >
-                <span>
-                  MCP servers
-                  <small>
-                    {servers.length
-                      ? [...new Set(servers.map((s) => '@' + s.name))].join(', ')
-                      : 'External tools mentioned with @'}
-                  </small>
-                </span>
-                <span className={`settings-more-status${serverSummary.warn ? ' is-warn' : ''}`}>
-                  {serverSummary.warn && <span className="attention" aria-hidden="true" />}
-                  {serverSummary.text}
-                </span>
-                <ChevronRight size={15} />
-              </button>
+          {showSetup && (
+            <div className="settings-part">
+              <div className="settings-caption">Setup</div>
+              {config.configured && (
+                <button
+                  type="button"
+                  className="settings-more"
+                  autoFocus={back === 'Models'}
+                  onClick={() => openPage('Models')}
+                >
+                  <span>
+                    Models
+                    <small>{models.subtitle}</small>
+                  </span>
+                  <span className="settings-more-status">{models.status}</span>
+                  <ChevronRight size={15} />
+                </button>
+              )}
+              {showConnections && (
+                <>
+                  <button
+                    type="button"
+                    className="settings-more"
+                    autoFocus={back === 'Providers'}
+                    onClick={() => openPage('Providers')}
+                  >
+                    <span>
+                      Providers
+                      <small>
+                        {providers.length
+                          ? [...new Set(providers.map((p) => p.name))].join(', ')
+                          : 'OpenRouter, AI Studio, local proxies'}
+                      </small>
+                    </span>
+                    <span className={`settings-more-status${providerSummary.warn ? ' is-warn' : ''}`}>
+                      {providerSummary.warn && <span className="attention" aria-hidden="true" />}
+                      {providerSummary.text}
+                    </span>
+                    <ChevronRight size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="settings-more"
+                    autoFocus={back === 'MCP servers'}
+                    onClick={() => openPage('MCP servers')}
+                  >
+                    <span>
+                      MCP servers
+                      <small>
+                        {servers.length
+                          ? [...new Set(servers.map((s) => '@' + s.name))].join(', ')
+                          : 'External tools mentioned with @'}
+                      </small>
+                    </span>
+                    <span className={`settings-more-status${serverSummary.warn ? ' is-warn' : ''}`}>
+                      {serverSummary.warn && <span className="attention" aria-hidden="true" />}
+                      {serverSummary.text}
+                    </span>
+                    <ChevronRight size={15} />
+                  </button>
+                </>
+              )}
             </div>
           )}
           {config.configured ? (
-            <>
-              <ModelSettings key={providersKey(config)} session={session} onSave={onModels} />
-              <Loaded state={state}>
-                {(personal) => (
-                  <>
-                    <Instructions
-                      text={personal.instructions}
-                      save={(instructions) => state.change({ instructions })}
-                    />
+            <Loaded state={state}>
+              {(personal) => (
+                <>
+                  <div className="settings-part">
+                    <div className="settings-caption">Assistant</div>
+                    <div className="settings-item">
+                      <Instructions
+                        text={personal.instructions}
+                        save={(instructions) => state.change({ instructions })}
+                      />
+                    </div>
                     <WithoutAsking
                       servers={(config.servers ?? []).map(({ name }) => name)}
                       askFirst={personal.askFirst}
                       change={(askFirst) => state.change({ askFirst })}
                     />
                     {session.trusted && <NotificationSettings />}
+                  </div>
+                  <div className="settings-part">
                     <button
                       type="button"
                       className="settings-more"
@@ -388,19 +445,21 @@ function AISettings({
                         Memory
                         <small>What the assistant remembers about you</small>
                       </span>
-                      <small>{memoryState(personal)}</small>
+                      <span className="settings-more-status">{memoryState(personal)}</span>
                       <ChevronRight size={15} />
                     </button>
-                  </>
-                )}
-              </Loaded>
-            </>
+                  </div>
+                </>
+              )}
+            </Loaded>
           ) : (
-            <small>
-              {config.canManage
-                ? 'Add an AI provider above to choose models and use the assistant.'
-                : 'No AI provider is configured on the server.'}
-            </small>
+            <div className="settings-part">
+              <small>
+                {config.canManage
+                  ? 'Add an AI provider above to choose models and use the assistant.'
+                  : 'No AI provider is configured on the server.'}
+              </small>
+            </div>
           )}
         </>
       )}
@@ -484,7 +543,7 @@ export function Settings({
   const state = usePersonal(!demo && configured)
   const [chosen, choose] = useState(start)
   const [left, setLeft] = useState<AreaName | AISubpage>()
-  // Sub-pages of AI: Providers, MCP servers, and Memory.
+  // Sub-pages of AI: Models, Providers, MCP servers, and Memory.
   const [subpage, setSubpage] = useState<AISubpage>()
   const aiAttention = values.ai.enabled && aiNeedsAttention(session.ai)
 
@@ -521,7 +580,9 @@ export function Settings({
       Icon: Sparkles,
       state: !configured ? 'Not set up' : values.ai.enabled ? shortModelName(model) : 'Off',
       page:
-        subpage === 'Providers' ? (
+        subpage === 'Models' ? (
+          <ModelSettings key={providersKey(session.ai)} session={session} onSave={onModels} />
+        ) : subpage === 'Providers' ? (
           <ProviderSettings config={session.ai} onSave={onModels} />
         ) : subpage === 'MCP servers' ? (
           <MCPServerSettings config={session.ai} onSave={onModels} />
@@ -529,9 +590,13 @@ export function Settings({
           <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
         ) : (
           <AISettings
-            {...{ session, values, update, onModels, state }}
+            {...{ session, values, update, state }}
             openPage={setSubpage}
-            back={left === 'Providers' || left === 'MCP servers' || left === 'Memory' ? left : undefined}
+            back={
+              left === 'Models' || left === 'Providers' || left === 'MCP servers' || left === 'Memory'
+                ? left
+                : undefined
+            }
           />
         ),
     })
@@ -560,6 +625,13 @@ export function Settings({
     if (inSubpage) setSubpage(undefined)
     else choose(undefined)
   }
+
+  const pageRef = useRef<HTMLDivElement>(null)
+  const pageKey = inSubpage ?? area?.name
+  useLayoutEffect(() => {
+    const body = pageRef.current?.closest('.dialog-body')
+    if (body) body.scrollTop = 0
+  }, [pageKey])
 
   const list = (
     <nav className={'settings-areas ' + (small ? 'page' : 'side')} aria-label="Settings">
@@ -607,7 +679,7 @@ export function Settings({
       back={inSubpage || (small && area) ? leave : undefined}
     >
       {area ? (
-        <div key={inSubpage ?? area.name} className="settings settings-page">
+        <div key={pageKey} ref={pageRef} className="settings settings-page">
           {area.page}
         </div>
       ) : (

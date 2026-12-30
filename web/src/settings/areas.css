@@ -54,16 +54,34 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.settings .instructions {
-  display: block;
-  margin-top: 16px;
-  padding-top: 14px;
+/* Quiet section label above a group of rows or settings. */
+.settings .settings-caption {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+/* Separated sections keep exact symmetric spacing above and below every divider. */
+.settings .settings-part {
+  margin-top: 20px;
+  padding-top: 20px;
   border-top: 1px solid var(--line);
 }
-.settings .settings-part {
-  margin-top: 16px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+.settings-page > .settings-part:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+/* A setting paired with its description: tight inside, breathing room between siblings. */
+.settings .settings-item + .settings-item {
+  margin-top: 14px;
+}
+.settings .settings-item > label:where(:not(.field)) {
+  min-height: 30px;
+  padding: 0;
+}
+.settings .settings-item > small {
+  margin-top: 3px;
 }
 .settings .settings-row {
   display: flex;
@@ -71,7 +89,7 @@
   justify-content: space-between;
   gap: 16px;
   min-height: 36px;
-  margin-top: 12px;
+  padding: 4px 0;
 }
 .settings .skin-tones {
   display: flex;
@@ -102,46 +120,68 @@
     height: 36px;
   }
 }
+.settings .instructions {
+  display: block;
+}
 .instructions-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 .settings .instructions small {
-  margin: 0;
+  margin: 2px 0 0;
 }
 .instructions textarea {
   display: block;
   width: 100%;
-  min-height: 112px;
+  min-height: 96px;
   max-height: 40dvh;
   margin-top: 8px;
   resize: none;
   field-sizing: content;
 }
-/* Leads to a page of its own. */
+/* Leads to a sub-page of its own. */
 .settings .settings-more {
-  gap: 8px;
-  width: 100%;
-  margin-top: 16px;
-  padding: 14px 0 4px;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
+  gap: 10px;
+  width: calc(100% + 20px);
+  margin-inline: -10px;
+  padding: 9px 10px;
+  border-radius: var(--corner-m);
   text-align: start;
 }
-.settings .settings-more:hover {
-  background: none;
+/* Keep hover padding from adding uneven whitespace beside section dividers. */
+.settings .settings-part > .settings-more:first-child {
+  margin-top: -9px;
+}
+.settings .settings-part > .settings-more:last-child {
+  margin-bottom: -9px;
 }
 .settings .settings-more:hover svg {
   color: var(--fg);
 }
-.settings-more > span {
+.settings-more > span:first-child {
   flex: 1;
   min-width: 0;
 }
 .settings .settings-more small {
   display: block;
-  margin: 0;
+  margin: 1px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-more-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.settings-more-status.is-warn {
+  color: var(--amber);
 }
 .settings-more svg {
   flex: none;

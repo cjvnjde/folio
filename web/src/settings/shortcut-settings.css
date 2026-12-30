@@ -1,8 +1,10 @@
 .shortcut-settings > .field + .settings-part {
-  margin-top: 8px;
+  margin-top: 16px;
+  padding-top: 0;
   border-top: 0;
 }
 .shortcut-group {
+  margin-bottom: 6px;
   font-weight: 550;
 }
 .shortcut-settings ul {

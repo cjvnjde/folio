@@ -876,8 +876,12 @@ export const shots = {
         }).then((answer) => answer.status)`)
       await page.click('.fn-bottom button', 'Settings')
       await page.click('dialog[open] nav button', 'AI')
-      await page.wait(`document.querySelector('dialog[open] .settings-more')`)
-      await page.js(`document.querySelector('dialog[open] .settings-more').scrollIntoView()`)
+      await page.wait(
+        `[...document.querySelectorAll('dialog[open] .settings-more')].some((b) => b.textContent.includes('Memory'))`,
+      )
+      await page.js(
+        `[...document.querySelectorAll('dialog[open] .settings-more')].find((b) => b.textContent.includes('Memory')).scrollIntoView()`,
+      )
       await sleep(300)
       await page.click('dialog[open] .settings-more', 'Memory')
       await page.wait(`document.querySelectorAll('.memory-list li').length === ${lines.length}`)
@@ -919,6 +923,7 @@ export const shots = {
       await open(page, 'Trips/Alpine escape')
       await page.click('.fn-bottom button', 'Settings')
       await page.click('dialog[open] nav button', 'AI')
+      await page.click('dialog[open] .settings-more', 'Models')
       await sleep(700)
       await page.click('dialog[open] .model-head button')
       await page.wait(`document.querySelector('.model-picker [role=option]')`)

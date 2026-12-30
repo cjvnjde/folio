@@ -10,7 +10,7 @@ When you stop writing for a moment, Folio can show in pale letters how the sente
 ## Turn it on
 
 1. [Set up a provider](../ai/set-up.md) if you have none.
-2. Open **Settings → AI**, choose the plus beside **Suggested words**, and then a model.
+2. Open **Settings → AI → Models**, choose the plus beside **Suggested words**, and then a model.
 3. Choose **Save models**.
 
 To turn it off, remove the model again. It counts for all your devices.

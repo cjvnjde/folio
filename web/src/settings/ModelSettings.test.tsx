@@ -178,6 +178,81 @@ it('leaves out what the provider no longer has, once something is changed', asyn
   expect(page.host.textContent).toContain('no longer has')
 })
 
+it('keeps role dropdown labels concise when all chat models share one provider', async () => {
+  const providers = [
+    {
+      id: '',
+      name: 'generativelanguage',
+      host: 'generativelanguage.googleapis.com',
+      source: 'env' as const,
+      status: 'active' as const,
+    },
+    {
+      id: 'p_or',
+      name: 'openrouter',
+      host: 'openrouter.ai',
+      source: 'settings' as const,
+      status: 'active' as const,
+    },
+  ]
+  const page = await open(
+    [
+      model('models/gemini-4-neon', { levels: ['medium'] }),
+      model('models/gemini-4-carbon', { levels: ['high'] }),
+    ],
+    {
+      ...config,
+      providers,
+      model: 'models/gemini-4-neon',
+      models: { 'models/gemini-4-neon': ['medium'], 'models/gemini-4-carbon': ['high'] },
+      advanced: { model: 'models/gemini-4-carbon', effort: 'high' },
+      cheap: { model: 'models/gemini-4-neon', effort: '' },
+    },
+  )
+  expect(page.find('Advanced model')?.textContent).toBe('gemini-4-carbon')
+  expect(page.find('Cheap model')?.textContent).toBe('gemini-4-neon')
+})
+
+it('shows model name before provider in role dropdowns across multiple providers', async () => {
+  const providers = [
+    {
+      id: '',
+      name: 'generativelanguage',
+      host: 'generativelanguage.googleapis.com',
+      source: 'env' as const,
+      status: 'active' as const,
+    },
+    {
+      id: 'p_or',
+      name: 'openrouter',
+      host: 'openrouter.ai',
+      source: 'settings' as const,
+      status: 'active' as const,
+    },
+  ]
+  const page = await open(
+    [
+      model('models/gemini-4-neon', { levels: ['medium'] }),
+      model('models/gemini-4-carbon', { levels: ['high'] }),
+      model('p_or::anthropic/claude-sonnet'),
+    ],
+    {
+      ...config,
+      providers,
+      model: 'models/gemini-4-neon',
+      models: {
+        'models/gemini-4-neon': ['medium'],
+        'models/gemini-4-carbon': ['high'],
+        'p_or::anthropic/claude-sonnet': [],
+      },
+      advanced: { model: 'models/gemini-4-carbon', effort: 'high' },
+      cheap: { model: 'p_or::anthropic/claude-sonnet', effort: '' },
+    },
+  )
+  expect(page.find('Advanced model')?.textContent).toBe('gemini-4-carbon · generativelanguage')
+  expect(page.find('Cheap model')?.textContent).toBe('claude-sonnet · openrouter')
+})
+
 it('says what went wrong, and loads the models again', async () => {
   const page = await open([model('lab/a'), model('lab/b')])
   vi.mocked(saveModels).mockRejectedValueOnce(new Error('Choose available chat models.'))

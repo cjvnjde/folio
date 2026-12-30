@@ -48,7 +48,7 @@ export function ProviderSettings({ config, onSave }: Props) {
   return (
     <div className="conn-page">
       <div className="conn-head">
-        <span>AI providers</span>
+        <span>Connected</span>
         {config.canManage && (
           <button
             ref={addButton}

@@ -17,9 +17,9 @@ export function ModelName({
   const name = model.lastIndexOf('/') + 1
   return (
     <span className="model-name" title={formatModelLabel(id, providers)}>
-      {tag && <span className="model-provider">{tag}</span>}
       {name > 0 && <span className="muted">{model.slice(0, name)}</span>}
       <span>{model.slice(name)}</span>
+      {tag && <span className="model-provider">{tag}</span>}
     </span>
   )
 }

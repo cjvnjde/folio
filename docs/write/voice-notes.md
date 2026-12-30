@@ -72,5 +72,5 @@ If you get no text, click the microphone in the note and choose **Try again**. T
 | **No sound came from the microphone** | Close Folio completely and open it again. On an iPhone this can happen after the installed app was in the background |
 | **A browser only records on a site with HTTPS** | Open Folio [over HTTPS](../install/server.md) |
 | **No sound** while you talk | The microphone is muted, or the browser uses another one |
-| A player instead of text, or no microphone next to the send button | Turn on AI, and add a model below **Voice** in **Settings → AI** |
+| A player instead of text, or no microphone next to the send button | Turn on AI, and add a model below **Voice** in **Settings → AI → Models** |
 | Wrong words, or a language is translated | Try another [voice model](../ai/set-up.md#3-choose-models) |

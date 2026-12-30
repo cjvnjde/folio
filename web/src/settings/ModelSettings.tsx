@@ -64,10 +64,14 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
         row={(id) => <ThinkingLevel {...one(id)} />}
         more={(id) => <ChatModelDetails {...one(id)} />}
       >
-        {chat.on(choices).length > 0 &&
-          roles.map((role) => (
-            <RoleFields key={role} {...{ role, choices, change, providers: session.ai.providers }} />
-          ))}
+        {chat.on(choices).length > 0 && (
+          <div className="model-roles">
+            <div className="settings-caption">Roles</div>
+            {roles.map((role) => (
+              <RoleFields key={role} {...{ role, choices, change, providers: session.ai.providers }} />
+            ))}
+          </div>
+        )}
       </ModelGroup>
       <ModelGroup {...shared} use={pictures} />
       <ModelGroup {...shared} use={voice} />
