@@ -1019,8 +1019,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fr-widget:not(.fr-editing) > .fr-frame:has(.audio-row) > .fr-block-tools {
+.fr-widget:not(.fr-editing) > .fr-frame:has(.audio-row, .audio-pill) > .fr-block-tools {
   display: none;
+}
+:is(.fr-projection, .ai-markdown, .fr-grid, .folio-cell-part) .fr-embed:has(> .fr-media.fr-audio-pill) {
+  display: inline-flex;
+  vertical-align: -4px;
+  margin-inline: 1px;
+  overflow: visible;
+}
+:is(.fr-projection, .ai-markdown, .fr-grid, .folio-cell-part) .fr-media.fr-audio-pill {
+  display: inline-flex;
+  overflow: visible;
 }
 /* How far the text of a recording is, below its player. */
 .fr-widget .fr-transcription {

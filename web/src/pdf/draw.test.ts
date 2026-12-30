@@ -41,9 +41,20 @@ it('starts with the title, without its icon, and has all parts', async () => {
 
 it('has the names of what paper can not show', async () => {
   const embeds = ['interview.mp3', 'trip.mp4', 'loan.html', 'data.zip', 'Nowhere.md']
-  const page = await draw(embeds.map((path) => `<img data-wiki src="${path}">`).join(''))
+  const page = await draw(embeds.map((path) => `<p><img data-wiki src="${path}"></p>`).join(''))
   expect(lines(page)).toEqual(embeds)
   expect(page.querySelector('audio, video, iframe, a, button')).toBeNull()
+})
+
+it('draws inline audio as a compact pill label without extension when unnamed', async () => {
+  const page = await draw(
+    '<p>Say <img data-wiki src="interview.mp3"> here.</p><p><img data-wiki src="interview.mp3"></p>',
+  )
+  const badges = [...page.querySelectorAll('.pdf-name')]
+  expect(badges.map((el) => [el.classList.contains('is-inline'), el.textContent])).toEqual([
+    [true, 'interview'],
+    [false, 'interview.mp3'],
+  ])
 })
 
 it('links to the videos of other sites', async () => {

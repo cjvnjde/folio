@@ -5,6 +5,7 @@ import { settle, type BlockElement } from '../render/blockElement'
 import { deleteBlock, offerMenu, showLink } from '../render/blockMenu'
 import { passage } from '../text/buffer'
 import { isPicture, type Embedded, type Picture } from '../media/gallery'
+import { audioPath, linkedFile } from '../../vault/fileTypes'
 import { commitLayout, widthStops } from '../render/layout'
 import { liveData } from '../charts/liveData'
 import { editView, keepSettings, takeKeys } from '../render/openView'
@@ -94,6 +95,8 @@ interface Description {
   /** The file that an embed shows. */
   shows?: Embedded
 }
+
+const isAudioEmbed = (w: Rendered) => w.kind === 'embed' && audioPath.test(linkedFile(w.target ?? ''))
 
 /** A block of the note as it looks, in place of its Markdown. */
 export class Rendered extends WidgetType {
@@ -332,6 +335,7 @@ export class Rendered extends WidgetType {
         },
       },
       shows: this.shows,
+      inline: !this.block,
       lookups: (this.lookups = new Lookups()),
     })
     redraws.set(host, redraw)
@@ -345,7 +349,7 @@ export class Rendered extends WidgetType {
       if (this.open) this.showCanvas(host, view)
       ends.push(() => releaseDiagram(view, host))
     }
-    if (kind !== 'table' && kind !== 'inlineHtml') {
+    if (kind !== 'table' && kind !== 'inlineHtml' && (this.block || !isAudioEmbed(this))) {
       const saved = ({ from, to } = span()) => sizes.get(from, kind, to)
       const resize = resizable(frame, {
         kind,
@@ -376,6 +380,7 @@ export class Rendered extends WidgetType {
     host.className = block ? 'folio-rendered' : 'folio-inline-rendered'
     if (!block && !editing && kind !== 'inlineMath') {
       if (hasShape(this)) host.classList.add('folio-picture-in-text')
+      else if (isAudioEmbed(this)) host.classList.add('folio-audio-in-text')
       else if (kind === 'embed' || kind === 'gallery') host.classList.add('folio-row-in-text')
     }
     if (indent) {

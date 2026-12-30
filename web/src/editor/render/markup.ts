@@ -33,7 +33,11 @@ export interface Print {
   wait: (task: Promise<unknown>) => void
   /** A picture or a video of another site. */
   web: (host: HTMLElement, url: URL, options: { alt: string; width: number }) => Promise<void>
-  file: (host: HTMLElement, entry: Entry, options: { alt: string; width: number }) => Promise<void>
+  file: (
+    host: HTMLElement,
+    entry: Entry,
+    options: { alt: string; width: number; inline?: boolean },
+  ) => Promise<void>
   /** The HTML of another note, or of the part of it with this heading. */
   note: (text: string, fragment: string) => Promise<string>
   /** What can't be drawn, by its name. */
@@ -70,6 +74,8 @@ export interface Context {
   code?: (host: HTMLElement, info: string, source: string) => Promise<void>
   /** Makes the links, but not those in another note that shows. */
   link?: (target: string, wiki: boolean) => HTMLElement
+  /** Renders audio embeds as compact inline pills instead of full-width rows. */
+  inline?: boolean
   /** Shows all of it, however much that is. */
   whole?: boolean
   print?: Print
@@ -132,6 +138,18 @@ function tagButton(name: string, ctx: Context) {
   return button
 }
 
+function isInlineSlot(slot: HTMLElement) {
+  if (slot.closest('td, th, .folio-cell-part')) return true
+  const parent = slot.parentElement
+  if (!parent) return false
+  for (const child of parent.childNodes) {
+    if (child === slot) continue
+    if (child.nodeType === Node.ELEMENT_NODE) return true
+    if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) return true
+  }
+  return false
+}
+
 /** Shows what an image element points at: a picture, a video, another file or a note. */
 export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const target = node.getAttribute('src')?.trim() ?? ''
@@ -174,13 +192,15 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   }
   const [entry] = matches
   if (entry.kind === 'asset') {
-    if (ctx.print) return ctx.print.file(host, entry, { alt, width })
+    const inline = !!(ctx.inline || isInlineSlot(host))
+    if (ctx.print) return ctx.print.file(host, entry, { alt, width, inline })
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     if (canvasPath.test(entry.path)) return whiteboard(host, entry, ctx)
     if (textLook(entry)) return textFile(host, entry, open, ctx)
     const options = {
       alt,
       width,
+      inline,
       open,
       edit: ctx.editEmbed,
       allowHtml: !ctx.htmlImage && !!ctx.editEmbed,

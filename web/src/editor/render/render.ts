@@ -281,6 +281,8 @@ interface BlockOptions {
   strip?: Gallery
   /** The file that an embed shows. */
   shows?: Embedded
+  /** Renders audio embeds as compact inline pills instead of full-width rows. */
+  inline?: boolean
   /** Takes down which files of the vault the block uses. */
   lookups?: Lookups
   /** What dynamic views know of the other notes. */
@@ -307,6 +309,7 @@ export function renderBlock(
     follow,
     strip,
     shows,
+    inline,
     lookups = new Lookups(),
     others,
     keep,
@@ -323,6 +326,7 @@ export function renderBlock(
       draw: () => interact('draw'),
       asLink: () => interact('link'),
       remove: () => interact('remove'),
+      inline,
     }),
     connectData: () => connect(signal),
     toChat:

@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { Captions, Download, ExternalLink, Ellipsis, Link, MessageSquarePlus, Trash2 } from 'lucide-react'
 import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
-import { AudioPlayer } from '../../voice/AudioPlayer'
+import { AudioPill, AudioPlayer } from '../../voice/AudioPlayer'
 import { useTranscription, type VoiceNotes } from '../../voice/voiceNotes'
 
 interface Actions {
@@ -25,54 +25,76 @@ function Transcribe({ notes, note, asset }: NonNullable<Actions['voice']>) {
   )
 }
 
-/** An audio file in a note: one line to play it, with everything else in a menu. */
-export function AudioRow({ name, url, actions }: { name: string; url: string; actions: Actions }) {
+/** An audio file in a note: one line to play it, or a compact pill inline, with everything else in a menu. */
+export function AudioRow({
+  name,
+  label,
+  url,
+  inline,
+  actions,
+}: {
+  name: string
+  label?: string
+  url: string
+  inline?: boolean
+  actions: Actions
+}) {
   const { voice, comment, asLink, download, open, remove } = actions
   const more = useRef<HTMLButtonElement>(null)
+  const title = (label && label !== name ? label : name.replace(/\.[^.]+$/, '')) || name
+  const menu = (
+    <MenuRoot>
+      <Menu.Trigger
+        ref={more}
+        className={inline ? 'audio-pill-more' : 'icon'}
+        aria-label="Audio actions"
+        title="Audio actions"
+      >
+        <Ellipsis />
+      </Menu.Trigger>
+      {/* A link in place of the player has the caret already. */}
+      <MenuPopup label="Audio actions" align="end" finalFocus={() => !!more.current?.isConnected}>
+        {voice && <Transcribe {...voice} />}
+        {comment && (
+          <Menu.Item onClick={comment}>
+            <MessageSquarePlus /> Comment
+          </Menu.Item>
+        )}
+        {asLink && (
+          <Menu.Item onClick={asLink}>
+            <Link /> Show as link
+          </Menu.Item>
+        )}
+        {open && (
+          <Menu.Item onClick={open}>
+            <ExternalLink /> Open original
+          </Menu.Item>
+        )}
+        <Menu.Item onClick={download}>
+          <Download /> Download
+        </Menu.Item>
+        {remove && (
+          <>
+            <Menu.Separator />
+            <Menu.Item className="danger" onClick={remove}>
+              <Trash2 /> Delete
+            </Menu.Item>
+          </>
+        )}
+      </MenuPopup>
+    </MenuRoot>
+  )
+  if (inline) return <AudioPill url={url} label={title} trailing={menu} />
   return (
     // Safari never focuses a slider, so without this the note would take the focus, and a phone
     // would show its keyboard.
     <span className="audio-row" role="group" aria-label={name} tabIndex={-1}>
       <AudioPlayer url={url}>
         <span className="audio-name" title={name}>
-          {name.replace(/\.[^.]+$/, '')}
+          {title}
         </span>
       </AudioPlayer>
-      <MenuRoot>
-        <Menu.Trigger ref={more} className="icon" aria-label="Audio actions" title="Audio actions">
-          <Ellipsis />
-        </Menu.Trigger>
-        {/* A link in place of the player has the caret already. */}
-        <MenuPopup label="Audio actions" align="end" finalFocus={() => !!more.current?.isConnected}>
-          {voice && <Transcribe {...voice} />}
-          {comment && (
-            <Menu.Item onClick={comment}>
-              <MessageSquarePlus /> Comment
-            </Menu.Item>
-          )}
-          {asLink && (
-            <Menu.Item onClick={asLink}>
-              <Link /> Show as link
-            </Menu.Item>
-          )}
-          {open && (
-            <Menu.Item onClick={open}>
-              <ExternalLink /> Open original
-            </Menu.Item>
-          )}
-          <Menu.Item onClick={download}>
-            <Download /> Download
-          </Menu.Item>
-          {remove && (
-            <>
-              <Menu.Separator />
-              <Menu.Item className="danger" onClick={remove}>
-                <Trash2 /> Delete
-              </Menu.Item>
-            </>
-          )}
-        </MenuPopup>
-      </MenuRoot>
+      {menu}
     </span>
   )
 }

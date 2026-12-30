@@ -47,6 +47,8 @@ export function fileTitle({ path, size }: Pick<Entry, 'path' | 'size'>) {
 }
 
 interface NoteOptions extends ImageOptions {
+  /** Renders audio embeds as compact inline pills instead of full-width rows. */
+  inline?: boolean
   /** Shows these buttons while the mouse is over the file. */
   showTools: ShowTools
   /** Takes a picture to the chat of the note, or a detail of it. */
@@ -158,12 +160,13 @@ export async function asset(
       frame.title = options?.alt || name
       content.replaceChildren(frame)
     } else if (audio) {
-      const { open, comment, asLink, remove } = options ?? {}
+      const { open, comment, asLink, remove, inline, alt } = options ?? {}
       const words = voice?.note && { notes: voice.notes, note: voice.note, asset: entry.id }
       const save = () => saveAsset(name, url)
       const actions = { download: save, open, comment, asLink, remove, voice: words || undefined }
+      if (inline) content.classList.add('fr-audio-pill')
       signal.addEventListener('abort', () => unmount(content), { once: true })
-      render(content, createElement(AudioRow, { name, url, actions }))
+      render(content, createElement(AudioRow, { name, label: alt, url, inline, actions }))
       if (voice) transcription(content, entry, voice.notes, signal, voice.note)
     } else if (video) {
       const player = document.createElement('video')

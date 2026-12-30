@@ -86,9 +86,9 @@ export async function canvasPicture(canvas: HTMLCanvasElement, alt: string, sign
 const small = 600_000
 
 /** One line for what has no place on paper. */
-function line(host: HTMLElement, symbol: IconName, name: string, address?: string) {
+function line(host: HTMLElement, symbol: IconName, name: string, address?: string, inline?: boolean) {
   const row = document.createElement('span')
-  row.className = 'pdf-name'
+  row.className = inline ? 'pdf-name is-inline' : 'pdf-name'
   const text = document.createElement(address ? 'a' : 'span')
   if (text instanceof HTMLAnchorElement) text.href = address!
   text.textContent = name
@@ -132,13 +132,20 @@ function printer(ctx: Context, width: number) {
   async function file(
     entry: Entry,
     host: HTMLElement,
-    { alt, width: chosen }: { alt: string; width: number },
+    { alt, width: chosen, inline }: { alt: string; width: number; inline?: boolean },
   ) {
     const { path } = entry
     const name = basename(path)
     const named = (symbol: IconName) => line(host, symbol, alt || name)
     if (videoPath.test(path)) return named('film')
-    if (audioPath.test(path)) return named('microphone')
+    if (audioPath.test(path))
+      return line(
+        host,
+        'microphone',
+        alt || (inline ? name.replace(/\.[^.]+$/, '') : name),
+        undefined,
+        inline,
+      )
     if (htmlPath.test(path)) return named('fileCode')
     if (imagePath.test(path)) {
       const url = await props.assetURL(entry.id)

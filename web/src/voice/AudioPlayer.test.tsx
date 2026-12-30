@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import { render } from '../ui/testing'
-import { AudioPlayer } from './AudioPlayer'
+import { AudioPill, AudioPlayer } from './AudioPlayer'
 
 /** jsdom plays nothing. A browser stops what plays once it gets an address. */
 function media() {
@@ -51,4 +51,33 @@ it('asks again for a sound that did not come, and forgets that for another one',
   expect(alert()).not.toBeNull()
   rerender(<AudioPlayer url="/files/two" />)
   expect(alert()).toBeNull()
+})
+
+it('plays, shows progress fill, duration, and errors in AudioPill', async () => {
+  const { played } = media()
+  const { host, rerender } = render(<AudioPill url="/files/bonjour.mp3" label="bonjour" />)
+  const audio = host.querySelector('audio')!
+  const play = host.querySelector<HTMLButtonElement>('.audio-pill-main')!
+  const fill = host.querySelector<HTMLElement>('.audio-pill-fill')!
+  expect(play.ariaLabel).toBe('Play bonjour')
+  expect(fill.style.getPropertyValue('--played')).toBe('0')
+
+  await act(async () => play.click())
+  expect(played).toEqual([new URL('/files/bonjour.mp3', location.href).href])
+
+  Object.defineProperty(audio, 'duration', { value: 4, configurable: true })
+  Object.defineProperty(audio, 'currentTime', { value: 1, configurable: true })
+  await act(async () => {
+    audio.dispatchEvent(new Event('play'))
+    audio.dispatchEvent(new Event('durationchange'))
+    audio.dispatchEvent(new Event('timeupdate'))
+  })
+  expect(play.ariaLabel).toBe('Pause bonjour')
+  expect(fill.style.getPropertyValue('--played')).toBe('0.25')
+  expect(host.querySelector('.audio-pill-meta')!.textContent).toBe('· 0:01')
+
+  await act(async () => void audio.dispatchEvent(new Event('error')))
+  expect(host.querySelector('[role=alert]')!.textContent).toBe('Unavailable')
+  rerender(<AudioPill url="/files/merci.mp3" label="merci" />)
+  expect(host.querySelector('[role=alert]')).toBeNull()
 })

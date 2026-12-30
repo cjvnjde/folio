@@ -143,6 +143,10 @@ describe('a picture in its place', () => {
       expect((await drawn(text))!.className).toBe('folio-inline-rendered folio-picture-in-text')
     for (const text of [`- ${row}`, `> ${row}`])
       expect((await drawn(text))!.className).toBe('folio-inline-rendered folio-row-in-text')
+    expect((await drawn('![[Memo.m4a]]'))!.className).toBe('folio-rendered')
+    expect((await drawn('Say ![[Memo.m4a]] here'))!.className).toBe(
+      'folio-inline-rendered folio-audio-in-text',
+    )
   })
 })
 
