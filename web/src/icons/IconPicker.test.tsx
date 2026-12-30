@@ -107,7 +107,7 @@ it('lets the owner choose the part of a picture that is not square', async () =>
 
 it('edits an icon of the owner, and leaves the one before', async () => {
   const { select, vault, click } = await open([own('cat', 'My cat')])
-  const edit = () => act(async () => shown().edit(shown().own[0]))
+  const edit = () => act(async () => shown().edit!(shown().own![0]))
   await edit()
   // Nothing changed, so it is the same one.
   await click('Use icon')
@@ -126,7 +126,8 @@ it('deletes an icon that no note has', async () => {
   const note = { id: 'n', kind: 'note', path: 'Porto.md' } as Entry
   const used = { ...own('dog'), id: 'copy', path: 'assets/page-icons/n.png' }
   const { vault, click, button } = await open([own('cat'), own('dog'), used, note])
-  const edit = (name: string) => act(async () => shown().edit(shown().own.find((one) => one.name === name)!))
+  const edit = (name: string) =>
+    act(async () => shown().edit!(shown().own!.find((one) => one.name === name)!))
   await edit('dog')
   expect(button('Delete from your icons')).toMatchObject({
     disabled: true,

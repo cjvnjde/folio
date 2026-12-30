@@ -11,6 +11,7 @@ import { keyboardClosed } from '../ui/typing'
 import type { Vault } from '../sync/types'
 import { ownIconFolder } from '../vault/paths'
 import { IconEditor } from './IconEditor'
+import { rememberEmoji, useRecentEmoji, type SkinTone } from './emojiState'
 import { iconName, ownIcons, type OwnIcon } from './ownIcons'
 import { iconFile, IconImage, openPicture } from './pageIcons'
 import type { Painter } from './usePainting'
@@ -40,6 +41,7 @@ export function IconPicker({
   uploadLimit,
   onError,
   suggest,
+  skinTone,
   painter,
 }: {
   icon: string
@@ -52,10 +54,12 @@ export function IconPicker({
   onError: (message: string) => void
   /** Whether the chat model can suggest emoji. */
   suggest?: boolean
+  skinTone?: SkinTone
   painter: Painter
 }) {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<{ picture: HTMLImageElement; name: string; own?: OwnIcon }>()
+  const recent = useRecentEmoji()
   const upload = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   // Back from the editor, the caret is in the search again.
@@ -71,6 +75,7 @@ export function IconPicker({
   const label = `${image || icon ? 'Change' : 'Add'} icon`
 
   function choose(value: string | Entry) {
+    if (typeof value === 'string' && value) rememberEmoji(value)
     setOpen(false)
     select(value)
   }
@@ -164,6 +169,8 @@ export function IconPicker({
                     select={choose}
                     edit={(own) => void edit(own)}
                     suggest={suggest}
+                    skinTone={skinTone}
+                    recent={recent}
                     {...painter}
                   />
                 </Suspense>

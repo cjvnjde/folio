@@ -40,11 +40,46 @@
 }
 /* The button that asks AI takes its room from the emoji, so the popup keeps its size. */
 .icon-picker .emoji-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 5px;
   height: 228px;
   min-height: 76px;
+}
+.icon-picker .emoji-tones {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--corner-l);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .icon-picker .emoji-tones {
+    animation: folio-pop var(--quick) var(--ease);
+  }
+}
+.icon-picker .emoji-tones button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--corner-m);
+  font-size: 21px;
+}
+.icon-picker .emoji-tones button[aria-selected='true'] {
+  background: var(--tint);
+}
+@media (hover: hover) {
+  .icon-picker .emoji-tones button:not([aria-selected='true']):hover {
+    background: var(--hover);
+  }
 }
 .icon-picker .emoji-choices {
   display: grid;

@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from 'react'
 import type { BlockLayout, Document, Entry, NewPicture, ServerInfo } from '../api'
+import type { SkinTone } from '../icons/emojiState'
 import type { Vault } from '../sync/types'
 import type { Patch, SourceRange } from '../markdown/passages'
 import type { SpellChecker } from '../spelling/spellChecker'
@@ -30,6 +31,7 @@ export type BlockKind =
   | 'equation'
   | 'footnote'
   | 'inlineCode'
+  | 'emoji'
   | 'image'
   | 'pictures'
   | 'generate'
@@ -142,6 +144,10 @@ export interface EditorProps extends FileProps {
   // Store one file beside the note's other attachments.
   onUpload: (file: File) => Promise<Entry>
   imageModel?: string
+  /** Whether the chat model can suggest emoji in the inline picker. */
+  suggestEmoji?: boolean
+  /** Default skin tone for emoji insertion. */
+  skinTone?: SkinTone
   /** The MCP servers that a note can name for the assistant. See marks/serverNames.ts. */
   servers?: ServerInfo[]
   /** Suggests how the text goes on between two pieces of it. Missing while the owner has that off. */

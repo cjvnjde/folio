@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   ChevronRight,
   GitBranch,
@@ -22,6 +22,7 @@ import { ShortcutSettings } from './ShortcutSettings'
 import { providersKey } from './useCatalog'
 import { gitStuck, type useGitStatus } from './useGitStatus'
 import { usePersonal, type PersonalState } from './usePersonal'
+import { skinTones, type SkinTone } from '../icons/emojiState'
 import { demo } from '../lib/demo'
 import { errorMessage } from '../lib/errors'
 import { shortModelName } from '../lib/modelName'
@@ -44,6 +45,7 @@ export interface SettingsValues {
   theme?: Session['theme']
   fontSize: number
   contentWidth: 'narrow' | 'medium' | 'wide'
+  skinTone: SkinTone
   revealMarkup: boolean
   invisibles: boolean
   spelling: boolean
@@ -101,6 +103,7 @@ function SharedState() {
 }
 
 function Appearance({ session, values, update }: Own & { session: Session }) {
+  const toneLabel = useId()
   return (
     <>
       <label>
@@ -123,6 +126,24 @@ function Appearance({ session, values, update }: Own & { session: Session }) {
           onChange={(contentWidth) => update({ contentWidth })}
         />
       </label>
+      <div className="settings-row">
+        <span id={toneLabel}>Emoji skin tone</span>
+        <div className="skin-tones" role="radiogroup" aria-labelledby={toneLabel}>
+          {skinTones.map(({ value, label, sample }) => (
+            <button
+              key={value || 'default'}
+              type="button"
+              role="radio"
+              aria-checked={values.skinTone === value}
+              aria-label={label}
+              title={label}
+              onClick={() => update({ skinTone: value })}
+            >
+              {sample}
+            </button>
+          ))}
+        </div>
+      </div>
       {!demo && session.trusted && <SharedState />}
     </>
   )

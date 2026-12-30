@@ -5,7 +5,8 @@ description: Format text in Folio with the slash menu, the selection toolbar, sh
 
 ## Four ways to format
 
-- **Type `/`** at the start of a line or after a space, then a few letters: `/h2`, `/todo`, `/table`, `/tip`.
+- **Type `/`** at the start of a line or after a space, then a few letters: `/h2`, `/todo`, `/table`, `/tip`, `/emoji`.
+  - Choose **Emoji** to open the emoji picker at the caret, with your recent choices at the top. Or keep typing after `/emoji `, such as `/emoji rocket`, to pick from recent and matching emoji right in the menu.
 - **Select text** for a toolbar with bold, links and more.
 - **Use shortcuts**, such as <kbd>Ctrl/⌘</kbd> <kbd>B</kbd>. Here are [all of them](../organize/shortcuts.md).
 - **Type Markdown**, such as `**bold**` or `- ` for a list.

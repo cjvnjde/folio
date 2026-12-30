@@ -90,6 +90,7 @@ export function NotePage({
                 ? { suggest: !!ai.model, imageModel: ai.imageModel || undefined }
                 : undefined
             }
+            skinTone={prefs.skinTone}
             vault={vault}
             uploadLimit={session.uploadLimit}
             onError={notify}
@@ -127,6 +128,8 @@ export function NotePage({
       onPaint={(...picture) => paint({ vault, editor }, ...picture)}
       voice={voice}
       imageModel={prefs.ai.enabled ? ai.imageModel : undefined}
+      suggestEmoji={prefs.ai.enabled && ai.configured && !!ai.model}
+      skinTone={prefs.skinTone}
       servers={prefs.ai.enabled && ai.configured ? ai.servers : undefined}
       nextWords={
         prefs.ai.enabled && ai.configured && ai.wordsModel

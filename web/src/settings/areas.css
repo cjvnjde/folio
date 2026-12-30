@@ -65,6 +65,43 @@
   padding-top: 8px;
   border-top: 1px solid var(--line);
 }
+.settings .settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  margin-top: 12px;
+}
+.settings .skin-tones {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.settings .skin-tones button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--corner-m);
+  font-size: 19px;
+}
+.settings .skin-tones button[aria-checked='true'] {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+@media (hover: hover) {
+  .settings .skin-tones button:not([aria-checked='true']):hover {
+    background: var(--hover);
+  }
+}
+@media (pointer: coarse) {
+  .settings .skin-tones button {
+    width: 36px;
+    height: 36px;
+  }
+}
 .instructions-head {
   display: flex;
   align-items: center;

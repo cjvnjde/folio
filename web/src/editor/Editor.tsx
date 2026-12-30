@@ -18,6 +18,7 @@ import { EditorMenu } from './EditorMenu'
 import { editorHandle } from './editorHandle'
 import { pictureTypes } from '../vault/fileTypes'
 import { ImageSlot, type Ask } from './media/ImageSlot'
+import { EmojiPopover } from './insert/EmojiPopover'
 import { insertBlock, newTable } from './insert/insert'
 import { insertCanvas } from './whiteboard/insertCanvas'
 import { mountEditor, updateEditor, type MountedEditor } from './mount'
@@ -46,15 +47,17 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
   const [offer] = useState(() => document.createElement('div'))
   const [scroller, setScroller] = useState<HTMLElement>()
   const [picture, setPicture] = useState<{ host: HTMLElement; ask?: Ask }>()
+  const [emojiPicker, setEmojiPicker] = useState<{ pos: number; query: string }>()
   const pickFiles = useCallback((types = '') => {
     picker.current!.accept = types
     picker.current!.click()
   }, [])
   // Both the insert menu and "/" commands add blocks; those with a file need this component.
   const insert = useCallback(
-    (view: EditorView, kind: BlockKind) => {
+    (view: EditorView, kind: BlockKind, query = '') => {
       if (kind === 'file') pickFiles()
       else if (kind === 'pictures') pickFiles(pictureTypes)
+      else if (kind === 'emoji') setEmojiPicker({ pos: view.state.selection.main.head, query })
       else if (kind === 'image' || kind === 'generate' || kind === 'linked') {
         const host = showImage(view)
         if (host) setPicture({ host, ask: kind === 'image' ? undefined : kind })
@@ -147,6 +150,16 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
           />,
           picture.host,
         )}
+      {emojiPicker && (
+        <EmojiPopover
+          view={view()}
+          pos={emojiPicker.pos}
+          initialQuery={emojiPicker.query}
+          skinTone={props.skinTone}
+          suggest={props.suggestEmoji}
+          close={() => setEmojiPicker(undefined)}
+        />
+      )}
       {scroller && props.voice && <RecorderSlot voice={props.voice} note={doc.id} view={view} />}
       <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
     </div>

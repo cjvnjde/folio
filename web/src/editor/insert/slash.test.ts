@@ -1,13 +1,19 @@
-import { CompletionContext, type Completion } from '@codemirror/autocomplete'
+import { CompletionContext, type Completion, type CompletionResult } from '@codemirror/autocomplete'
 import { history, undo } from '@codemirror/commands'
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { Decoration, type EditorView } from '@codemirror/view'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { Entry } from '../../api'
+import { clearState, keepState } from '../../sync/appState'
+import { readRecentEmoji, rememberEmoji } from '../../icons/emojiState'
 import { formatting } from '../text/presentation'
 import { markdownSupport } from '../../markdown/grammar'
 import { insertBlock } from './insert'
 import { rank, slashCommands } from './slash'
+
+beforeEach(() => {
+  clearState()
+})
 
 const live = formatting.of({
   hidden: Decoration.none,
@@ -24,16 +30,27 @@ function state(text: string, formatted = true) {
   })
 }
 
-function commands(text: string, formatted = true) {
+function commands(text: string, formatted = true): CompletionResult | null {
   const current = state(text, formatted)
   const source = slashCommands(() => {})
-  return source(new CompletionContext(current, current.selection.main.head, false))
+  return source(new CompletionContext(current, current.selection.main.head, false)) as CompletionResult | null
+}
+
+async function asyncCommands(
+  text: string,
+  insert: Parameters<typeof slashCommands>[0] = () => {},
+): Promise<CompletionResult | null> {
+  const current = state(text, true)
+  const source = slashCommands(insert)
+  return await source(new CompletionContext(current, current.selection.main.head, false))
 }
 
 // Picks a command by name.
 function choose(text: string, label: string, insert: Parameters<typeof slashCommands>[0]) {
   let current = state(text)
-  const result = slashCommands(insert)(new CompletionContext(current, current.selection.main.head, false))!
+  const result = slashCommands(insert)(
+    new CompletionContext(current, current.selection.main.head, false),
+  ) as CompletionResult
   const option = result.options.find((option) => option.label === label)!
   const view = {
     get state() {
@@ -92,9 +109,9 @@ describe('slash commands', () => {
         () => {},
         (action) => action !== 'generate' || model,
       )
-      return source(new CompletionContext(current, current.selection.main.head, false))?.options.map(
-        (o) => o.label,
-      )
+      return (
+        source(new CompletionContext(current, current.selection.main.head, false)) as CompletionResult | null
+      )?.options.map((o) => o.label)
     }
     expect(labels('/gen|', true)?.[0]).toBe('Generate image')
     expect(labels('/gen|', false)).not.toContain('Generate image')
@@ -158,6 +175,7 @@ describe('slash commands', () => {
       'Footnote',
       'Inline code',
       'Equation',
+      'Emoji',
     ])
     expect(pick('> [!NOTE] Title /err|\n> text', 'Error')).toBe('> [!ERROR] Title|\n> text')
     expect(pick('> [!NOTE] /err| Title', 'Error')).toBe('> [!ERROR] | Title')
@@ -177,12 +195,103 @@ describe('slash commands', () => {
         () => true,
         { list, insert: async () => {}, preview: () => () => null },
       )
-      return source(new CompletionContext(current, current.selection.main.head, false))?.options.map(
-        (o) => o.label,
-      )
+      return (
+        source(new CompletionContext(current, current.selection.main.head, false)) as CompletionResult | null
+      )?.options.map((o) => o.label)
     }
     expect(labels('/|')?.slice(-3)).toEqual(['Attach files…', 'Trip plan', 'Meeting notes'])
     expect(labels('/template|')).toEqual(['Trip plan', 'Meeting notes'])
     expect(labels('/meet|')?.[0]).toBe('Meeting notes')
+  })
+
+  it('offers Emoji in the slash menu with recent choices previewed, keeping list markers', () => {
+    rememberEmoji('🚀')
+    rememberEmoji('✅')
+    const option = commands('/em|')!.options[0]
+    expect(option.label).toBe('Emoji')
+    expect(option.detail).toBe('✅ 🚀')
+
+    const calls: [string, string | undefined][] = []
+    expect(
+      pick('- item /em|', 'Emoji', (_view, kind, query) => {
+        calls.push([kind, query])
+      }),
+    ).toBe('- item |')
+    expect(calls).toEqual([['emoji', undefined]])
+  })
+
+  it('suggests recent and matching emoji inline after "/emoji "', async () => {
+    // Starter choices when no emoji have been picked yet.
+    const initial = await asyncCommands('Hello /emoji |')
+    expect(initial!.options[0].label).toBe('thumbs up')
+    expect(initial!.options.at(-1)!.label).toBe('Browse all emoji…')
+
+    // Recent choices show first when the query is empty, and rank first when searching.
+    rememberEmoji('🔥')
+    rememberEmoji('✅')
+    const recents = await asyncCommands('Hello /emoji |')
+    expect(recents!.options.slice(0, 2).map((o) => (o as { emoji?: string }).emoji)).toEqual(['✅', '🔥'])
+
+    const found = await asyncCommands('Done /emoji check|')
+    expect((found!.options[0] as { emoji?: string }).emoji).toBe('✅')
+    expect(found!.options[0].detail).toBe('Recent')
+
+    // Applying an inline emoji inserts it, remembers it, and supports undo.
+    let current = state('Shipped /emoji rocket|')
+    const matches = (await slashCommands(() => {})(
+      new CompletionContext(current, current.selection.main.head, false),
+    ))!
+    const rocket = matches.options[0]
+    expect((rocket as { emoji?: string }).emoji).toBe('🚀')
+    const view = {
+      get state() {
+        return current
+      },
+      dispatch(spec: TransactionSpec) {
+        current = current.update(spec).state
+      },
+      focus() {},
+    } as unknown as EditorView
+    ;(rocket.apply as (view: EditorView, completion: Completion, from: number, to: number) => void)(
+      view,
+      rocket,
+      matches.from,
+      matches.to ?? current.selection.main.head,
+    )
+    expect(shown(current)).toBe('Shipped 🚀|')
+    expect(readRecentEmoji()[0]).toBe('🚀')
+    undo({ state: current, dispatch: (tr) => (current = tr.state) })
+    expect(current.sliceDoc()).toBe('Shipped /emoji rocket')
+  })
+
+  it('respects the default skin tone and opens the full picker with the typed query', async () => {
+    keepState('prefs.skinTone', 'medium')
+    const found = await asyncCommands('Hi /emoji waving hand|')
+    expect((found!.options[0] as { emoji?: string }).emoji).toBe('👋🏽')
+
+    const opened: [string, string | undefined][] = []
+    let current = state('Hi /emoji party|')
+    const result = (await slashCommands((_view, kind, query) => {
+      opened.push([kind, query])
+    })(new CompletionContext(current, current.selection.main.head, false)))!
+    const browse = result.options.at(-1)!
+    expect(browse.label).toBe('Browse all emoji…')
+    const view = {
+      get state() {
+        return current
+      },
+      dispatch(spec: TransactionSpec) {
+        current = current.update(spec).state
+      },
+      focus() {},
+    } as unknown as EditorView
+    ;(browse.apply as (view: EditorView, completion: Completion, from: number, to: number) => void)(
+      view,
+      browse,
+      result.from,
+      result.to ?? current.selection.main.head,
+    )
+    expect(shown(current)).toBe('Hi |')
+    expect(opened).toEqual([['emoji', 'party']])
   })
 })

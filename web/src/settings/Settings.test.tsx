@@ -46,6 +46,7 @@ const values: SettingsValues = {
   theme: 'system',
   fontSize: 0,
   contentWidth: 'narrow',
+  skinTone: '',
   revealMarkup: false,
   invisibles: false,
   spelling: true,
@@ -362,4 +363,13 @@ it('saves a memory with Enter, and starts a new line with Shift and Enter', asyn
   expect(first.value).toBe('')
   // The next one can be written right away.
   expect(document.activeElement).toBe(first)
+})
+
+it('changes the default emoji skin tone in Appearance', async () => {
+  const update = vi.fn()
+  await open({ start: 'Appearance', update })
+  const medium = page.querySelector<HTMLElement>('.skin-tones button[aria-label="Medium"]')!
+  expect(medium.getAttribute('aria-checked')).toBe('false')
+  await act(async () => medium.click())
+  expect(update).toHaveBeenCalledWith({ skinTone: 'medium' })
 })

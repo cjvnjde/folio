@@ -1596,6 +1596,13 @@
   flex: none;
   color: var(--muted);
 }
+.cm-tooltip-autocomplete .cm-completionEmoji {
+  flex: none;
+  width: 17px;
+  font-size: 16px;
+  line-height: 1;
+  text-align: center;
+}
 .cm-tooltip-autocomplete .cm-completionLabel {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1632,6 +1639,12 @@
   color: var(--muted);
   font-size: 12px;
   opacity: 1;
+}
+.folio-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > .cm-completionRule {
+  display: block;
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
 }
 @media (max-width: 760px) {
   .folio-editor {

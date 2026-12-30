@@ -86,6 +86,7 @@ const values: SettingsValues = {
   theme: 'system',
   fontSize: 0,
   contentWidth: 'narrow',
+  skinTone: '',
   revealMarkup: false,
   invisibles: false,
   spelling: true,

@@ -8,6 +8,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { Transaction, type EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { readRecentEmoji, readSkinTone, rememberEmoji } from '../../icons/emojiState'
 import { label } from '../../vault/titles'
 import type { Entry } from '../../api'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
@@ -37,9 +38,15 @@ interface Command extends Block<Action> {
 
 const text = new Set<Action>(textBlocks.map((block) => block.action))
 // These go into the line's own text.
-const inline = new Set<Action>(['equation', 'footnote', 'inlineCode'])
+const inline = new Set<Action>(['equation', 'footnote', 'inlineCode', 'emoji'])
 // These ask for something first. What they add stays in the quote or callout around them.
 const asking = new Set<Action>(['image', 'generate', 'linked', 'pictures', 'voice', 'file'])
+
+// Shown after "/emoji " before the owner has picked any emoji yet.
+const starterEmoji = ['👍', '❤️', '🔥', '🎉', '🚀', '✅', '💡', '😀']
+
+let searchModule: Promise<typeof import('../../icons/emojiSearch')> | undefined
+const loadEmojiSearch = () => (searchModule ??= import('../../icons/emojiSearch'))
 
 const texts = textBlocks.map((block): Command => ({ ...block, section: 'Text' }))
 const inserts = insertCommands.map((block): Command => ({ ...block, section: 'Insert' }))
@@ -55,6 +62,19 @@ const sections = {
   Text: { name: 'Text', rank: 0 },
   Insert: { name: 'Insert', rank: 1 },
   Templates: { name: 'Templates', rank: 2 },
+}
+const emojiSections = {
+  Recent: { name: 'Recent', rank: 0 },
+  Emoji: { name: 'Emoji', rank: 1 },
+  More: {
+    name: 'More',
+    rank: 2,
+    header() {
+      const rule = document.createElement('span')
+      rule.className = 'cm-completionRule'
+      return rule
+    },
+  },
 }
 // Notes that can be added to this one, in place of the command between two positions.
 export interface TemplateCommands {
@@ -122,8 +142,109 @@ function changeType(type: CalloutType) {
   }
 }
 
+function insertEmoji(emoji: string) {
+  return (view: EditorView, completion: Completion, from: number, to: number) => {
+    rememberEmoji(emoji)
+    view.dispatch({
+      changes: { from, to, insert: emoji },
+      selection: { anchor: from + emoji.length },
+      annotations: [pickedCompletion.of(completion), isolateHistory.of('full')],
+      userEvent: 'input.complete',
+      scrollIntoView: true,
+    })
+  }
+}
+
+async function emojiSuggestions(
+  context: CompletionContext,
+  from: number,
+  query: string,
+  insert: (view: EditorView, kind: BlockKind, query?: string) => void,
+) {
+  const { baseOf, emojiForTone, findEmoji, searchEmoji } = await loadEmojiSearch()
+  if (context.aborted) return null
+  const recent = readRecentEmoji()
+  const tone = readSkinTone()
+  const trimmed = query.trim()
+  const options: Suggestion[] = []
+
+  if (!trimmed) {
+    if (recent.length) {
+      for (const emoji of recent.slice(0, 8)) {
+        const description = findEmoji(emoji)?.item.description ?? emoji
+        options.push({
+          label: description,
+          emoji,
+          section: emojiSections.Recent,
+          apply: insertEmoji(emoji),
+        })
+      }
+    } else {
+      for (const raw of starterEmoji) {
+        const choice = findEmoji(raw)
+        if (!choice) continue
+        const item = emojiForTone(choice, tone)
+        options.push({
+          label: item.description,
+          emoji: item.emoji,
+          section: emojiSections.Emoji,
+          apply: insertEmoji(item.emoji),
+        })
+      }
+    }
+  } else {
+    const recentByBase = new Map<string, { emoji: string; order: number }>()
+    recent.forEach((emoji, order) => {
+      const base = baseOf(emoji)?.item.emoji ?? emoji
+      if (!recentByBase.has(base)) recentByBase.set(base, { emoji, order })
+    })
+    const matches = searchEmoji(trimmed)
+    const ranked = matches
+      .map((choice, index) => {
+        const hit = choice.variant ? undefined : recentByBase.get(choice.item.emoji)
+        return { choice, hit, index }
+      })
+      .sort((a, b) => {
+        if (a.hit && !b.hit) return -1
+        if (!a.hit && b.hit) return 1
+        if (a.hit && b.hit) return a.hit.order - b.hit.order
+        return a.index - b.index
+      })
+    for (const { choice, hit } of ranked.slice(0, 10)) {
+      const item = choice.variant ? choice.item : emojiForTone(choice, tone)
+      const emoji = hit ? hit.emoji : item.emoji
+      const description = hit
+        ? (findEmoji(hit.emoji)?.item.description ?? item.description)
+        : item.description
+      options.push({
+        label: description,
+        detail: hit ? 'Recent' : undefined,
+        emoji,
+        section: emojiSections.Emoji,
+        apply: insertEmoji(emoji),
+      })
+    }
+  }
+
+  options.push({
+    label: 'Browse all emoji…',
+    icon: 'smile',
+    section: emojiSections.More,
+    apply(view, completion, start, end) {
+      view.dispatch({
+        changes: { from: start, to: end },
+        selection: { anchor: start },
+        annotations: [pickedCompletion.of(completion), Transaction.addToHistory.of(true)],
+        userEvent: 'input.complete',
+      })
+      insert(view, 'emoji', trimmed)
+    },
+  })
+  return { from, to: context.pos, options, filter: false }
+}
+
 export function slashCommands(
-  insert: (view: EditorView, kind: BlockKind) => void,
+  insert: (view: EditorView, kind: BlockKind, query?: string) => void,
   // Some commands need a model that may not be set up.
   available: (action: Action) => boolean = () => true,
   templates?: TemplateCommands,
@@ -157,7 +278,10 @@ export function slashCommands(
         changes,
         selection: { anchor: changes.mapPos(from) },
         // The block and the command that made it are one step to undo.
-        annotations: [pickedCompletion.of(completion), Transaction.addToHistory.of(asks)],
+        annotations: [
+          pickedCompletion.of(completion),
+          Transaction.addToHistory.of(asks || action === 'emoji'),
+        ],
         userEvent: 'input.complete',
       })
       insert(view, action as BlockKind)
@@ -166,8 +290,11 @@ export function slashCommands(
   return (context: CompletionContext) => {
     const match = context.matchBefore(/\/[\p{L}\p{N} -]{0,30}$/u)
     if (!match || /^\/\s|\s\s/.test(match.text) || !opens(context.state, match.from)) return null
+    const emojiQuery = /^\/emoji\s(.*)$/iu.exec(match.text)
+    if (emojiQuery && available('emoji')) return emojiSuggestions(context, match.from, emojiQuery[1], insert)
     const query = match.text.slice(1)
     const titled = !!calloutTitleAt(context.state, match.from)
+    const recentPreview = readRecentEmoji().slice(0, 3).join(' ')
     // The full list keeps its sections; a search lists the best names first.
     const section = (name: keyof typeof sections) => (query.trim() || titled ? undefined : sections[name])
     const commands = titled ? inTitle : query.trim() ? searched : all
@@ -175,10 +302,11 @@ export function slashCommands(
       .filter((command) => available(command.action))
       .map(({ action, label, icon, detail, aliases, section: name }) => {
         const type = isCalloutType(action) ? action : undefined
+        const hint = action === 'emoji' ? recentPreview || undefined : titled ? undefined : detail
         return {
           option: {
             label,
-            detail: titled ? undefined : detail,
+            detail: hint,
             section: section(name),
             apply: titled && type ? changeType(type) : apply(action),
             icon,

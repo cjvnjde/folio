@@ -78,7 +78,7 @@ interface Mount {
   offer: HTMLElement
   props: () => EditorProps
   recent: RecentEditors
-  insert: (view: EditorView, kind: BlockKind) => void
+  insert: (view: EditorView, kind: BlockKind, query?: string) => void
   templates: TemplateCommands
 }
 

@@ -17,7 +17,16 @@ import {
   WandSparkles,
 } from 'lucide-react'
 import { suggestEmoji, type Entry } from '../api'
-import { choices, findEmoji, searchEmoji, type Choice } from './emojiSearch'
+import {
+  baseOf,
+  choices,
+  emojiForTone,
+  findEmoji,
+  searchEmoji,
+  toneChoices,
+  type Choice,
+} from './emojiSearch'
+import type { SkinTone } from './emojiState'
 import { forInputMethod } from '../ui/inputMethod'
 import { keys } from '../ui/shortcuts'
 import { keyboardClosed } from '../ui/typing'
@@ -46,6 +55,8 @@ const keepFocus = (event: MouseEvent) => event.preventDefault()
 const columns = 8
 const batch = columns * 12
 const none: Choice[] = []
+const noOwn: OwnIcon[] = []
+const noRecent: string[] = []
 // More of them would push the emoji away.
 const firstOwn = columns * 3
 const own = 'own'
@@ -55,43 +66,98 @@ type Category = Group | typeof own
 type Suggestions =
   { query: string; list: Choice[] } | { query: string; busy: true } | { query: string; error: string }
 
+interface ToneMenu {
+  choice: Choice
+  options: ReturnType<typeof toneChoices>
+  top: number
+  left: number
+  below: boolean
+  cursor: number
+}
+
+const shownItem = (choice: Choice, skinTone: SkinTone) =>
+  choice.variant ? choice.item : emojiForTone(choice, skinTone)
+
 export function EmojiPicker({
-  icon,
+  icon = '',
   image,
-  own: icons,
+  own: icons = noOwn,
   vault,
   select,
   edit,
   suggest = false,
+  skinTone = '',
+  recent = noRecent,
+  initialQuery = '',
+  placeholder = 'Search icons…',
   paint,
   painting,
 }: {
-  icon: string
+  icon?: string
   image?: Entry
   /** The pictures that the owner has for icons. */
-  own: OwnIcon[]
-  vault: PictureSource
+  own?: OwnIcon[]
+  vault?: PictureSource
   select: (icon: string | Entry) => void
-  edit: (icon: OwnIcon) => void
+  edit?: (icon: OwnIcon) => void
   // The chat model can suggest emoji for a description.
   suggest?: boolean
+  skinTone?: SkinTone
+  /** Recently picked emoji, shown at the top while browsing. */
+  recent?: string[]
+  initialQuery?: string
+  placeholder?: string
 } & Painter) {
   const id = useId()
   const searchInput = useRef<HTMLInputElement>(null)
+  const listBox = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [category, setCategory] = useState<Category>()
   const [limit, setLimit] = useState(batch)
   const [chosen, setCursor] = useState(0)
   const [ai, setAI] = useState<Suggestions>()
+  const [toneMenu, setToneMenu] = useState<ToneMenu | null>(null)
   const asking = useRef<AbortController>(null)
   useEffect(() => () => asking.current?.abort(), [])
+  useEffect(() => {
+    if (!toneMenu) return
+    const close = (event: PointerEvent) => {
+      if (!(event.target as Element | null)?.closest('.emoji-tones')) setToneMenu(null)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation()
+      setToneMenu(null)
+    }
+    document.addEventListener('pointerdown', close, true)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      document.removeEventListener('pointerdown', close, true)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [toneMenu])
+
   // The last of the owner's icons can be deleted while only they show.
   const group = category === own && !icons.length ? undefined : category
   const shownOwn = useMemo(() => {
-    if (group) return group === own ? icons : []
+    if (group) return group === own ? icons : noOwn
     return query.trim() ? searchOwnIcons(query, icons) : icons.slice(0, firstOwn)
   }, [group, query, icons])
+  const shownRecent = useMemo(() => {
+    if (group || query.trim() || !recent.length) return []
+    return recent.map((emoji) => {
+      const found = findEmoji(emoji)
+      const base = baseOf(emoji)
+      return {
+        emoji,
+        description: found?.item.description ?? emoji,
+        base: base?.tones ? base : undefined,
+      }
+    })
+  }, [group, query, recent])
   const suggested = ai && 'list' in ai && ai.query === query.trim() && !group ? ai.list : none
   const results = useMemo(() => {
     if (group === own) return none
@@ -101,7 +167,7 @@ export function EmojiPicker({
     const shown = new Set(suggested)
     return [...suggested, ...found.filter((choice) => !shown.has(choice))]
   }, [group, query, suggested])
-  const count = shownOwn.length + results.length
+  const count = shownOwn.length + shownRecent.length + results.length
   // An icon of the owner can be deleted meanwhile, also the last one.
   const cursor = Math.min(chosen, Math.max(0, count - 1))
   const busy = painting && !painting.error
@@ -110,6 +176,26 @@ export function EmojiPicker({
 
   // The owner can look for something else before AI is done. The cursor stays there then.
   const stillSearches = (text: string) => searchInput.current?.value.trim() === text
+
+  function openToneMenu(choice: Choice, button: HTMLElement) {
+    const options = toneChoices(choice)
+    if (!options.length || !listBox.current) return
+    const host = listBox.current.getBoundingClientRect()
+    const tile = button.getBoundingClientRect()
+    const stripWidth = options.length * 34 + 10
+    const left = Math.max(
+      4,
+      Math.min(host.width - stripWidth - 4, tile.left - host.left + tile.width / 2 - stripWidth / 2),
+    )
+    const above = tile.top - host.top - 44
+    const below = above < 4
+    const top = below ? tile.bottom - host.top + 4 : above
+    const index = Math.max(
+      0,
+      options.findIndex((opt) => opt.tone === skinTone),
+    )
+    setToneMenu({ choice, options, top, left, below, cursor: index })
+  }
 
   async function askAI() {
     const text = query.trim()
@@ -140,15 +226,28 @@ export function EmojiPicker({
     await paint(description)
     if (stillSearches(query.trim())) setCursor(0)
   }
-  // On a touchscreen nothing hovers, so an icon is held for its pencil.
+
+  // On a touchscreen nothing hovers: holding opens the icon editor or one-off skin tones.
   const hold = useHold((target) => {
-    const index = target.closest<HTMLElement>('[data-own]')?.dataset.own
-    if (index) edit(shownOwn[+index])
+    const ownTarget = target.closest<HTMLElement>('[data-own]')
+    if (ownTarget && edit) {
+      const one = shownOwn[+ownTarget.dataset.own!]
+      if (one) edit(one)
+      return
+    }
+    const tile = target.closest<HTMLElement>('[data-tone-place], [data-tone-recent]')
+    if (!tile) return
+    const choice =
+      tile.dataset.toneRecent !== undefined
+        ? shownRecent[+tile.dataset.toneRecent]?.base
+        : results[+tile.dataset.tonePlace!]
+    if (choice?.tones) openToneMenu(choice, tile)
   })
 
   function choose(index: number) {
     if (index < shownOwn.length) select(shownOwn[index].entry)
-    else select(results[index - shownOwn.length].item.emoji)
+    else if (index < shownOwn.length + shownRecent.length) select(shownRecent[index - shownOwn.length].emoji)
+    else select(shownItem(results[index - shownOwn.length - shownRecent.length], skinTone).emoji)
   }
 
   function filter(value: string, category?: Category) {
@@ -156,6 +255,7 @@ export function EmojiPicker({
     setCategory(category)
     setLimit(batch)
     setCursor(0)
+    setToneMenu(null)
     grid.current!.scrollTop = 0
   }
 
@@ -176,17 +276,19 @@ export function EmojiPicker({
         data-current={cursor === index || undefined}
         onClick={() => select(one.entry)}
       >
-        <IconImage asset={one.entry} vault={vault} />
+        {vault && <IconImage asset={one.entry} vault={vault} />}
       </button>
-      <button
-        className="own-edit"
-        tabIndex={cursor === index ? 0 : -1}
-        aria-label={`Edit ${one.name}`}
-        title="Edit icon"
-        onClick={() => edit(one)}
-      >
-        <Pencil size={11} />
-      </button>
+      {edit && (
+        <button
+          className="own-edit"
+          tabIndex={cursor === index ? 0 : -1}
+          aria-label={`Edit ${one.name}`}
+          title="Edit icon"
+          onClick={() => edit(one)}
+        >
+          <Pencil size={11} />
+        </button>
+      )}
     </span>
   )
 
@@ -195,7 +297,7 @@ export function EmojiPicker({
       <input
         ref={searchInput}
         autoFocus={!keyboardClosed()}
-        aria-label="Search icons"
+        aria-label={placeholder.replace(/…$/, '')}
         role="combobox"
         autoComplete="off"
         spellCheck={false}
@@ -203,11 +305,35 @@ export function EmojiPicker({
         aria-expanded={count > 0}
         aria-controls={id}
         aria-activedescendant={count ? `${id}-${cursor}` : undefined}
-        placeholder="Search icons…"
+        placeholder={placeholder}
         value={query}
         onChange={(event) => filter(event.target.value)}
         onKeyDown={(event) => {
           if (forInputMethod(event)) return
+          if (toneMenu) {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              setToneMenu(null)
+              return
+            }
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+              event.preventDefault()
+              const delta = event.key === 'ArrowRight' ? 1 : -1
+              setToneMenu({
+                ...toneMenu,
+                cursor: (toneMenu.cursor + delta + toneMenu.options.length) % toneMenu.options.length,
+              })
+              return
+            }
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              const picked = toneMenu.options[toneMenu.cursor]
+              setToneMenu(null)
+              if (picked) select(picked.item.emoji)
+              return
+            }
+          }
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && suggest) {
             event.preventDefault()
             void askAI()
@@ -228,9 +354,9 @@ export function EmojiPicker({
           )
             return
           event.preventDefault()
-          const next = step(cursor, event.key, [shownOwn.length, results.length], columns)
+          const next = step(cursor, event.key, [shownOwn.length, shownRecent.length, results.length], columns)
           setCursor(next)
-          if (next - shownOwn.length >= limit) setLimit(limit + batch)
+          if (next - shownOwn.length - shownRecent.length >= limit) setLimit(limit + batch)
           requestAnimationFrame(() =>
             grid.current?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' }),
           )
@@ -262,20 +388,22 @@ export function EmojiPicker({
           )
         })}
       </div>
-      <div className="emoji-list">
+      <div className="emoji-list" ref={listBox}>
         <div
           ref={grid}
           className="emoji-choices"
           id={id}
           role="listbox"
           aria-label="Icons"
+          {...hold}
           onScroll={({ currentTarget: el }) => {
+            if (toneMenu) setToneMenu(null)
             if (limit < results.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 160)
               setLimit(limit + batch)
           }}
         >
           {(shownOwn.length > 0 || (busy && !group)) && (
-            <div className="own-icons" role="group" aria-label="Your icons" {...hold}>
+            <div className="own-icons" role="group" aria-label="Your icons">
               {!group && (
                 <h3>
                   Yours
@@ -290,12 +418,48 @@ export function EmojiPicker({
               {shownOwn.map(ownIcon)}
             </div>
           )}
-          {!group && results.length > 0 && (shownOwn.length > 0 || busy) && <h3>Emoji</h3>}
-          {results.slice(0, limit).map(({ item }, place) => {
-            const index = shownOwn.length + place
+          {shownRecent.length > 0 && (
+            <>
+              <h3>Recent</h3>
+              {shownRecent.map((item, place) => {
+                const index = shownOwn.length + place
+                return (
+                  <button
+                    key={`recent-${item.emoji}`}
+                    id={`${id}-${index}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={!image && icon === item.emoji}
+                    aria-label={item.description}
+                    title={item.description}
+                    data-current={cursor === index || undefined}
+                    data-tone-recent={item.base ? place : undefined}
+                    onContextMenu={
+                      item.base
+                        ? (event) => {
+                            event.preventDefault()
+                            openToneMenu(item.base!, event.currentTarget)
+                          }
+                        : undefined
+                    }
+                    onClick={() => select(item.emoji)}
+                  >
+                    {item.emoji}
+                  </button>
+                )
+              })}
+            </>
+          )}
+          {!group && results.length > 0 && (shownOwn.length > 0 || shownRecent.length > 0 || busy) && (
+            <h3>Emoji</h3>
+          )}
+          {results.slice(0, limit).map((choice, place) => {
+            const index = shownOwn.length + shownRecent.length + place
+            const item = shownItem(choice, skinTone)
+            const hasTones = !!choice.tones && !choice.variant
             return (
               <button
-                key={item.emoji}
+                key={choice.item.emoji}
                 id={`${id}-${index}`}
                 role="option"
                 tabIndex={-1}
@@ -304,6 +468,15 @@ export function EmojiPicker({
                 title={place < suggested.length ? `${item.description} · suggested by AI` : item.description}
                 data-current={cursor === index || undefined}
                 data-suggested={place < suggested.length || undefined}
+                data-tone-place={hasTones ? place : undefined}
+                onContextMenu={
+                  hasTones
+                    ? (event) => {
+                        event.preventDefault()
+                        openToneMenu(choice, event.currentTarget)
+                      }
+                    : undefined
+                }
                 onClick={() => select(item.emoji)}
               >
                 {item.emoji}
@@ -316,6 +489,32 @@ export function EmojiPicker({
             </p>
           )}
         </div>
+        {toneMenu && (
+          <div
+            className="emoji-tones"
+            role="listbox"
+            aria-label="Skin tone"
+            style={{ top: toneMenu.top, left: toneMenu.left }}
+            onMouseDown={keepFocus}
+          >
+            {toneMenu.options.map((opt, index) => (
+              <button
+                key={opt.tone || 'default'}
+                type="button"
+                role="option"
+                aria-selected={toneMenu.cursor === index}
+                aria-label={opt.item.description}
+                title={opt.label}
+                onClick={() => {
+                  setToneMenu(null)
+                  select(opt.item.emoji)
+                }}
+              >
+                {opt.item.emoji}
+              </button>
+            ))}
+          </div>
+        )}
         {suggest && query.trim() && !group && (
           <button
             className="emoji-ask"

@@ -35,6 +35,8 @@ Both change the same text, so use the one that you like. Switching never rewrite
 
 Rest the mouse above the title and choose **Add icon**. You can search for an emoji by its name or an idea, such as *budget* or *deadline*, or upload a picture. With AI, **Suggest emoji** finds one that fits, and **Paint** makes a picture of what you typed.
 
+Emoji appear once in your default skin tone from **Settings → Appearance**. Right-click an emoji, or press and hold it on a touchscreen, to pick another tone for that one choice. Emoji you picked recently stay at the top under **Recent**.
+
 The pictures that you upload or have painted stay above the emoji, under **Yours**, so that you can give them to other notes too. To cut out a part of one, turn it or mirror it, rest the mouse on it and choose the pencil. On a touchscreen, press and hold it. The one before stays as well. The trash can in there deletes it, unless a note still has it.
 
 You can also ask the [assistant](../ai/chat.md): “Give this note a beach emoji”, or “Make an icon of a sailing boat for it”.

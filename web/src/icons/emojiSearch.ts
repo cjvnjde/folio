@@ -1,5 +1,6 @@
 import Fuse from 'fuse.js'
 import { getEmojis, type Emoji, type Group } from 'unicode-emoji'
+import { skinTones, type SkinTone, type Toned } from './emojiState'
 import { normalize } from './normalize'
 
 export interface Choice {
@@ -10,33 +11,109 @@ export interface Choice {
   words: string[]
   // The name, its words joined without spaces, then the keywords.
   text: string
-  // A skin tone or hair variation of another emoji.
+  // Skin-tone variants for this emoji, when it supports them.
+  tones?: Partial<Record<Toned, Emoji>>
+  // A skin tone variation of another emoji (excluded from the default grid).
   variant: boolean
 }
 
+const toneModifiers = /[\u{1F3FB}-\u{1F3FF}]/gu
+const toneByModifier = new Map<string, Toned>(
+  skinTones
+    .filter((t): t is Exclude<(typeof skinTones)[number], { value: '' }> => !!t.modifier)
+    .map((t) => [t.modifier, t.value]),
+)
+const stripToneWords = (description: string) =>
+  description.replace(/: (?:light|medium-light|medium|medium-dark|dark) skin tone(?:, )?/, (part) =>
+    part.endsWith(', ') ? ': ' : '',
+  )
+
+// Plain emoji shown in the grid (base emoji plus non-tone hair, beard and family variants).
 export const choices: Choice[] = []
+// Every emoji including skin-tone variations, for pasting, AI suggestions and explicit tone search.
+const allChoices: Choice[] = []
+const baseByEmoji = new Map<string, Choice>()
+
 for (const base of getEmojis()) {
   const words = normalize(`${base.keywords.join(' ')} ${base.subgroup.replace(/-/g, ' ')}`).split(/[\s:,]+/)
-  function add(item: Emoji, variant: boolean) {
+  const byDescription = new Map<string, Choice>()
+  function make(item: Emoji, variant: boolean): Choice {
     const description = normalize(item.description)
     const name = description.split(/[\s:,]+/).filter(Boolean)
-    choices.push({
+    return {
       item,
       group: base.group,
       name,
       words: [...name, ...words],
       text: `${description} ${name.join('')} ${words.join(' ')}`,
       variant,
-    })
+    }
   }
-  add(base, false)
-  base.variations?.forEach((item) => add(item, true))
+  const plain = make(base, false)
+  choices.push(plain)
+  allChoices.push(plain)
+  byDescription.set(base.description, plain)
+  baseByEmoji.set(base.emoji, plain)
+
+  // First pass: non-skin-tone variations (hair, beard, family) stay in the grid as their own tiles.
+  for (const item of base.variations ?? []) {
+    if (toneModifiers.test(item.emoji)) {
+      toneModifiers.lastIndex = 0
+      continue
+    }
+    const entry = make(item, false)
+    choices.push(entry)
+    allChoices.push(entry)
+    byDescription.set(item.description, entry)
+    baseByEmoji.set(item.emoji, entry)
+  }
+
+  // Second pass: attach single-tone variants to their plain tile, and index all variants for lookup.
+  for (const item of base.variations ?? []) {
+    const mods = item.emoji.match(toneModifiers)
+    if (!mods) continue
+    const entry = make(item, true)
+    allChoices.push(entry)
+    const unique = new Set(mods)
+    if (unique.size === 1) {
+      const tone = toneByModifier.get(mods[0])
+      const key = stripToneWords(item.description)
+      const owner = byDescription.get(key) ?? plain
+      if (tone) {
+        owner.tones ??= {}
+        owner.tones[tone] ??= item
+      }
+      baseByEmoji.set(item.emoji, owner)
+    } else {
+      baseByEmoji.set(item.emoji, plain)
+    }
+  }
 }
-const known = new Map(choices.map((choice) => [choice.item.emoji, choice]))
+
+const known = new Map(allChoices.map((choice) => [choice.item.emoji, choice]))
 // Models often omit the emoji presentation selector. Accept either form.
 const bare = (emoji: string) => emoji.replace(/\uFE0F/g, '')
-const knownBare = new Map(choices.map((choice) => [bare(choice.item.emoji), choice]))
+const knownBare = new Map(allChoices.map((choice) => [bare(choice.item.emoji), choice]))
+const baseBare = new Map([...baseByEmoji.entries()].map(([emoji, choice]) => [bare(emoji), choice]))
+
 export const findEmoji = (emoji: string) => known.get(emoji) ?? knownBare.get(bare(emoji))
+/** The plain grid tile an emoji (or any of its skin-tone variants) belongs to. */
+export const baseOf = (emoji: string) => baseByEmoji.get(emoji) ?? baseBare.get(bare(emoji))
+
+/** Returns the emoji rendered in the requested skin tone, or the plain emoji when it has none. */
+export function emojiForTone(choice: Choice, tone: SkinTone): Emoji {
+  if (!tone || !choice.tones) return choice.item
+  return choice.tones[tone] ?? choice.item
+}
+
+/** All six skin-tone options for an emoji, or empty when the emoji does not take skin tones. */
+export function toneChoices(choice: Choice): { tone: SkinTone; label: string; item: Emoji }[] {
+  if (!choice.tones) return []
+  return skinTones.flatMap(({ value, label }) => {
+    const item = value ? choice.tones![value] : choice.item
+    return item ? [{ tone: value, label, item }] : []
+  })
+}
 
 // Ideas people search for that emoji names and keywords rarely contain.
 // Each concept adds phrases to look for in emoji names and keywords.
@@ -471,26 +548,10 @@ function termScore(term: Term, choice: Choice) {
   return Math.max(score, related)
 }
 
-// Rank emoji for a query. Every word must match by name, keyword, a close
-// spelling or a related idea. When nothing matches every word of a longer
-// description, emoji matching the most words come first. Emoji typed or
-// pasted into the search match themselves. Ties keep Unicode order.
-export function searchEmoji(query: string, pool: Choice[] = choices) {
-  const search = normalize(query.trim())
-  if (!search) return pool
-  const typed = findEmoji(query.trim())
-  if (typed) return [typed]
-  const terms: Term[] = search
-    .split(/[\s,]+/)
-    .filter(Boolean)
-    .map((text) => ({
-      text,
-      phrases: concept(text),
-      exact: conceptIndex.has(text),
-      close: closeWords(text),
-      cache: new Map(),
-    }))
-  const tones = /skin|tone|hair|light|dark|medium/.test(search)
+const explicitTone = /\b(?:skin|tone)\b/
+const toneWord = /\b(?:light|dark|medium)\b/
+
+function rank(terms: Term[], search: string, pool: Choice[], tones: boolean) {
   const scored: { choice: Choice; score: number; index: number; last: boolean; matched: number }[] = []
   pool.forEach((choice, index) => {
     let total = 0,
@@ -512,11 +573,46 @@ export function searchEmoji(query: string, pool: Choice[] = choices) {
   })
   const all = scored.filter(({ matched }) => matched === terms.length)
   const shown = all.length || terms.length < 2 ? all : scored
-  // Skin tone and hair variations follow every plain emoji.
-  return shown
-    .sort(
-      (a, b) =>
-        b.matched - a.matched || Number(a.last) - Number(b.last) || b.score - a.score || a.index - b.index,
-    )
-    .map(({ choice }) => choice)
+  // Skin tone variations follow plain emoji unless asked for.
+  return {
+    exact: all.length > 0,
+    list: shown
+      .sort(
+        (a, b) =>
+          b.matched - a.matched || Number(a.last) - Number(b.last) || b.score - a.score || a.index - b.index,
+      )
+      .map(({ choice }) => choice),
+  }
+}
+
+// Rank emoji for a query. Every word must match by name, keyword, a close
+// spelling or a related idea. When nothing matches every word of a longer
+// description, emoji matching the most words come first. Emoji typed or
+// pasted into the search match themselves. Ties keep Unicode order.
+export function searchEmoji(query: string, pool: Choice[] = choices) {
+  const search = normalize(query.trim())
+  if (!search) return pool
+  const typed = findEmoji(query.trim())
+  if (typed) return [typed]
+  const terms: Term[] = search
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((text) => ({
+      text,
+      phrases: concept(text),
+      exact: conceptIndex.has(text),
+      close: closeWords(text),
+      cache: new Map(),
+    }))
+  const defaultPool = pool === choices
+  const asksTone = explicitTone.test(search)
+  if (defaultPool && asksTone) return rank(terms, search, allChoices, true).list
+  const plain = rank(terms, search, pool, false)
+  // "thumbs up dark" names a skin tone without writing "skin": fall back to all variants
+  // only when plain emoji did not match every word.
+  if (defaultPool && !plain.exact && terms.length >= 2 && toneWord.test(search)) {
+    const toned = rank(terms, search, allChoices, true)
+    if (toned.exact) return toned.list
+  }
+  return plain.list
 }

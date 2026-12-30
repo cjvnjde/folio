@@ -568,12 +568,61 @@ export class SectionToggle extends WidgetType {
     button.setAttribute('aria-expanded', String(this.open))
   }
   toDOM(view: EditorView) {
-    const button = iconButton('', 'chevronRight', () => {
+    let lastTouch = 0
+    const flip = () => {
       const line = view.state.doc.lineAt(view.posAtDOM(button)).from
       const shown = shownSections(view.state).find(({ section }) => section.line === line)
       if (shown) toggle(view, shown)
+    }
+    const button = iconButton('', 'chevronRight', () => {
+      if (Date.now() - lastTouch < 500) return
+      flip()
     })
     button.contentEditable = 'false'
+    // A tap inside contentEditable focuses the editor and brings up the touch keyboard
+    // unless touchend handles the tap before the browser commits it.
+    let tap: { id: number; x: number; y: number } | undefined
+    button.addEventListener(
+      'touchstart',
+      (event) => {
+        if (event.touches.length !== 1) {
+          tap = undefined
+          return
+        }
+        const touch = event.touches[0]
+        tap = { id: touch.identifier, x: touch.clientX, y: touch.clientY }
+      },
+      { passive: true },
+    )
+    button.addEventListener(
+      'touchmove',
+      (event) => {
+        if (!tap) return
+        const touch = [...event.changedTouches].find((t) => t.identifier === tap!.id)
+        if (touch && Math.hypot(touch.clientX - tap.x, touch.clientY - tap.y) > 10) tap = undefined
+      },
+      { passive: true },
+    )
+    button.addEventListener('touchcancel', () => {
+      tap = undefined
+    })
+    button.addEventListener(
+      'touchend',
+      (event) => {
+        const start = tap
+        tap = undefined
+        if (!start) return
+        const touch = [...event.changedTouches].find((t) => t.identifier === start.id)
+        if (!touch || Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 10) return
+        const wasFocused = view.hasFocus
+        lastTouch = Date.now()
+        event.preventDefault()
+        event.stopPropagation()
+        flip()
+        if (!wasFocused && document.activeElement === view.contentDOM) view.contentDOM.blur()
+      },
+      { passive: false },
+    )
     this.show(button)
     return button
   }

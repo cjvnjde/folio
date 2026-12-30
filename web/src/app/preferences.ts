@@ -1,3 +1,4 @@
+import { parseSkinTone } from '../icons/emojiState'
 import { demo } from '../lib/demo'
 import type { SettingsValues } from '../settings/Settings'
 import { parseShortcuts } from '../ui/commands'
@@ -38,6 +39,7 @@ export function parsePreferences(stored: unknown, aiConfigured: boolean): Prefer
     theme: oneOf(given.theme, ['light', 'dark', 'system']),
     fontSize: Number.isInteger(fontSize) && fontSize >= 12 && fontSize <= 24 ? fontSize : 0,
     contentWidth: oneOf(given.contentWidth, ['narrow', 'medium', 'wide']) ?? 'narrow',
+    skinTone: parseSkinTone(given.skinTone),
     // A visit starts with the note alone.
     side: null,
     outline: given.outline === true,
@@ -62,6 +64,7 @@ const settings: Record<keyof SettingsValues, true> = {
   theme: true,
   fontSize: true,
   contentWidth: true,
+  skinTone: true,
   revealMarkup: true,
   invisibles: true,
   spelling: true,

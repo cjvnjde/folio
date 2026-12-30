@@ -146,3 +146,40 @@ it('paints what the search says, and tells what became of it', async () => {
   type(field, 'a kite')
   expect(line('Paint “a kite”')).toBeDefined()
 })
+
+it('shows recent emoji at the top and lets Enter pick the first one', async () => {
+  const { select, headings, press, field } = await open({ recent: ['🚀', '🔥'] })
+  expect(headings()).toEqual(['Recent', 'Emoji'])
+  await press('Enter')
+  expect(select).toHaveBeenLastCalledWith('🚀')
+
+  // Searching hides the Recent section.
+  type(field, 'cat')
+  expect(headings()).toEqual([])
+})
+
+it('renders the default skin tone and opens one-off tones on right-click', async () => {
+  const { host, field, select, button } = await open({ skinTone: 'medium' })
+  type(field, 'waving hand')
+  const wave = button('waving hand: medium skin tone')!
+  expect(wave.textContent).toBe('👋🏽')
+
+  // Right-click opens the six-tone strip; Escape closes only the strip.
+  await act(async () =>
+    wave.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  )
+  const strip = host.querySelector('.emoji-tones')!
+  expect(strip.querySelectorAll('button')).toHaveLength(6)
+  await act(async () =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  )
+  expect(host.querySelector('.emoji-tones')).toBeNull()
+
+  // Picking a one-off tone selects that exact variant.
+  await act(async () =>
+    wave.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  )
+  await act(async () => host.querySelector<HTMLElement>('.emoji-tones button[title="Dark"]')!.click())
+  expect(select).toHaveBeenLastCalledWith('👋🏿')
+  expect(host.querySelector('.emoji-tones')).toBeNull()
+})

@@ -56,6 +56,7 @@ const others: Block<BlockKind>[] = [
   { action: 'html', label: 'HTML preview', icon: 'fileCode', aliases: 'embed web page' },
   { action: 'equation', label: 'Equation', icon: 'radical', aliases: 'math formula latex inline' },
   { action: 'math', label: 'Equation block', icon: 'sigma', aliases: 'math formula latex display' },
+  { action: 'emoji', label: 'Emoji', icon: 'smile', aliases: 'smiley icon reaction emoticon' },
   { action: 'file', label: 'Attach files…', icon: 'paperclip', aliases: 'upload attachment pdf' },
 ]
 

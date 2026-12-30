@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, 
 import { flushSync } from 'react-dom'
 import { Clock, ListPlus } from 'lucide-react'
 import { IconPicker } from '../icons/IconPicker'
+import type { SkinTone } from '../icons/emojiState'
 import { iconPicture, placeIcon } from '../icons/pageIcons'
 import { usePainting } from '../icons/usePainting'
 import { copyAsset } from '../sync/copyAsset'
@@ -29,6 +30,7 @@ export default function PageTitle({
   schedule,
   onError,
   ai,
+  skinTone,
 }: {
   entry: Entry
   fresh: boolean
@@ -44,6 +46,7 @@ export default function PageTitle({
   onError: (message: string) => void
   // What AI can do for an icon: suggest emoji with the chat model and paint one with the image model.
   ai?: { suggest: boolean; imageModel?: string }
+  skinTone?: SkinTone
 }) {
   const folder = dirname(entry.path)
   const { title, icon } = splitTitle(label(entry))
@@ -152,6 +155,7 @@ export default function PageTitle({
       uploadLimit={uploadLimit}
       onError={onError}
       suggest={ai?.suggest}
+      skinTone={skinTone}
       painter={painter}
     />
   )

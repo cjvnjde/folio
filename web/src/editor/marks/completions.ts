@@ -18,7 +18,7 @@ import { label } from '../../vault/titles'
 import { icon, type IconName } from '../parts/icons'
 import type { EditorProps } from '../types'
 
-export type Suggestion = Completion & { icon?: IconName; className?: string }
+export type Suggestion = Completion & { icon?: IconName; emoji?: string; className?: string }
 
 /** How a list of files shows one: its name, with the folder beside it. */
 export function describeFile(entry: Entry) {
@@ -139,6 +139,20 @@ export function wikiPicker(props: () => EditorProps, extra: CompletionSource[] =
     activateOnTypingDelay: 65,
     icons: false,
     optionClass: ({ className }: Suggestion) => className ?? '',
-    addToOptions: [{ render: ({ icon: name }: Suggestion) => (name ? icon(name) : null), position: 20 }],
+    addToOptions: [
+      {
+        render: ({ icon: name, emoji }: Suggestion) => {
+          if (emoji) {
+            const glyph = document.createElement('span')
+            glyph.className = 'cm-completionEmoji'
+            glyph.setAttribute('aria-hidden', 'true')
+            glyph.textContent = emoji
+            return glyph
+          }
+          return name ? icon(name) : null
+        },
+        position: 20,
+      },
+    ],
   })
 }

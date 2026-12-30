@@ -54,6 +54,7 @@ import { __iconData as radical } from 'lucide-react/icons/radical'
 import { __iconData as shapes } from 'lucide-react/icons/shapes'
 import { __iconData as sigma } from 'lucide-react/icons/sigma'
 import { __iconData as sliders } from 'lucide-react/icons/sliders-horizontal'
+import { __iconData as smile } from 'lucide-react/icons/face-slightly-smiling'
 import { __iconData as source } from 'lucide-react/icons/code-xml'
 import { __iconData as sparkles } from 'lucide-react/icons/sparkles'
 import { __iconData as frame } from 'lucide-react/icons/square-dashed-mouse-pointer'
@@ -141,6 +142,7 @@ export const icons = {
   shapes,
   sigma,
   sliders,
+  smile,
   source,
   sparkles,
   table,
