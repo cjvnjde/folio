@@ -293,5 +293,12 @@ describe('slash commands', () => {
     )
     expect(shown(current)).toBe('Hi |')
     expect(opened).toEqual([['emoji', 'party']])
+
+    const pasted = state('Hi /emoji 👍|')
+    const matched = await slashCommands(() => {})(
+      new CompletionContext(pasted, pasted.selection.main.head, false),
+    )
+    expect(matched).not.toBeNull()
+    expect((matched!.options[0] as { emoji?: string }).emoji).toBe('👍🏽')
   })
 })

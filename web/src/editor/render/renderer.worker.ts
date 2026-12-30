@@ -103,8 +103,8 @@ const flow: { sides: Sides; layout: LayoutModel | null } = { sides: {}, layout: 
 // Mermaid is large, and only needed by notes with diagrams.
 let loading: Promise<typeof import('mermaid')> | undefined
 const mermaid = () =>
-  (loading ??= Promise.all([import('mermaid'), import('../diagrams/flowLayout')]).then(
-    ([mermaid, { layoutFlowchart }]) => {
+  (loading ??= Promise.all([import('mermaid'), import('../diagrams/flowLayout')])
+    .then(([mermaid, { layoutFlowchart }]) => {
       mermaid.registerLayoutLoaders([
         {
           name: 'folio',
@@ -113,8 +113,11 @@ const mermaid = () =>
         },
       ])
       return mermaid
-    },
-  ))
+    })
+    .catch((error) => {
+      loading = undefined
+      throw error
+    }))
 
 const katex = () => import('katex')
 

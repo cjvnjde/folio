@@ -135,7 +135,7 @@ function findIn({ doc }: EditorState, words?: string, place?: string) {
   if (!words) return
   const line = Number(place?.match(/^line (\d+)$/)?.[1])
   const text = doc.toString()
-  const start = line <= doc.lines ? doc.line(line).from : 0
+  const start = line >= 1 && line <= doc.lines ? doc.line(line).from : 0
   const next = text.indexOf(words, start)
   const at = next < 0 || (start && doc.lineAt(next).number !== line) ? text.indexOf(words) : next
   return at < 0 ? undefined : { from: at, to: at + words.length }

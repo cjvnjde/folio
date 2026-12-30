@@ -9,6 +9,7 @@ import { syntaxTree } from '@codemirror/language'
 import { Transaction, type EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { readRecentEmoji, readSkinTone, rememberEmoji } from '../../icons/emojiState'
+import { loadPart } from '../../lib/lazyPart'
 import { label } from '../../vault/titles'
 import type { Entry } from '../../api'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
@@ -46,7 +47,11 @@ const asking = new Set<Action>(['image', 'generate', 'linked', 'pictures', 'voic
 const starterEmoji = ['👍', '❤️', '🔥', '🎉', '🚀', '✅', '💡', '😀']
 
 let searchModule: Promise<typeof import('../../icons/emojiSearch')> | undefined
-const loadEmojiSearch = () => (searchModule ??= import('../../icons/emojiSearch'))
+const loadEmojiSearch = () =>
+  (searchModule ??= loadPart(import('../../icons/emojiSearch')).catch((error) => {
+    searchModule = undefined
+    throw error
+  }))
 
 const texts = textBlocks.map((block): Command => ({ ...block, section: 'Text' }))
 const inserts = insertCommands.map((block): Command => ({ ...block, section: 'Insert' }))
@@ -288,10 +293,13 @@ export function slashCommands(
     }
   }
   return (context: CompletionContext) => {
+    const emojiMatch = available('emoji') ? context.matchBefore(/\/emoji[ \t][^\n]{0,40}$/iu) : null
+    if (emojiMatch && opens(context.state, emojiMatch.from)) {
+      const emojiQuery = /^\/emoji[ \t](.*)$/iu.exec(emojiMatch.text)
+      if (emojiQuery) return emojiSuggestions(context, emojiMatch.from, emojiQuery[1], insert)
+    }
     const match = context.matchBefore(/\/[\p{L}\p{N} -]{0,30}$/u)
     if (!match || /^\/\s|\s\s/.test(match.text) || !opens(context.state, match.from)) return null
-    const emojiQuery = /^\/emoji\s(.*)$/iu.exec(match.text)
-    if (emojiQuery && available('emoji')) return emojiSuggestions(context, match.from, emojiQuery[1], insert)
     const query = match.text.slice(1)
     const titled = !!calloutTitleAt(context.state, match.from)
     const recentPreview = readRecentEmoji().slice(0, 3).join(' ')

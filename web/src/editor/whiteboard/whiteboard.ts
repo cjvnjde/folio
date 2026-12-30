@@ -148,11 +148,22 @@ async function drawOn(
   const file = await openAsset(id, {
     read: () => writeScene(scene),
     show(text) {
-      scene = readScene(text)
+      try {
+        scene = readScene(text)
+      } catch (error) {
+        onError(error instanceof Error ? error.message : 'The canvas could not be read.')
+        return
+      }
       update?.(scene)
     },
   })
-  const opened = (scene = readScene(file.text))
+  let opened: Scene
+  try {
+    opened = scene = readScene(file.text)
+  } catch (error) {
+    await file.close().catch(() => {})
+    throw error
+  }
   if (!page.isShown) {
     // It was left before it was there. Someone can have opened it again since.
     keep(id, await file.close(), scene)
