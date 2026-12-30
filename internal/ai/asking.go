@@ -63,6 +63,7 @@ func (s *Service) askFor(ctx context.Context, w *work, q completionRequest, stre
 	canCall := s.remark > 0 && len(q.Tools) > 0 && q.Choice != "none" && w.so.text == ""
 	var mu sync.Mutex // guards all of this, because the wait ends while the model writes
 	held := canCall
+	var attempt int
 	var wait *time.Timer
 	heard := stream
 	if stream != nil {
@@ -78,10 +79,11 @@ func (s *Service) askFor(ctx context.Context, w *work, q completionRequest, stre
 			}
 			if held && len(w.said) < longRemark {
 				if wait == nil {
+					gen := attempt
 					wait = time.AfterFunc(s.remark, func() {
 						mu.Lock()
 						defer mu.Unlock()
-						if held {
+						if held && gen == attempt {
 							held = false
 							show(w.sure())
 						}
@@ -104,6 +106,7 @@ func (s *Service) askFor(ctx context.Context, w *work, q completionRequest, stre
 		if wait != nil {
 			wait.Stop()
 		}
+		attempt++
 		w.said, shown, w.so.gone, held, wait = nil, 0, true, canCall, nil
 		if !t.outage {
 			w.report("The AI provider has a problem. Trying again…")
@@ -118,6 +121,7 @@ func (s *Service) askFor(ctx context.Context, w *work, q completionRequest, stre
 	})
 	mu.Lock()
 	defer mu.Unlock()
+	attempt++
 	held = false
 	if wait != nil {
 		wait.Stop()
