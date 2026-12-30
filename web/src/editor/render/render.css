@@ -459,7 +459,10 @@
 .fr-widget :is(.fr-note, .fr-text) > .fr-block-tools {
   top: 36px;
 }
-.cm-content > .folio-rendered:first-child:has(> .fr-embed:not(.fr-editing) :is(.fr-note, .fr-text)) {
+.cm-content > .folio-rendered:first-child:has(> .fr-embed:not(.fr-editing) :is(.fr-note, .fr-text)),
+.cm-content
+  > :is(.cm-line:not(.folio-blank, :has(> br:only-child)), .folio-rendered)
+  + .folio-rendered:has(> .fr-embed:not(.fr-editing) :is(.fr-note, .fr-text)) {
   padding-top: 24px;
 }
 /* A file that shows only its name is lower than its tools. */
@@ -932,6 +935,22 @@
     top: calc(var(--bar-space, 0px) + 42px);
     margin-right: 6px;
     translate: 0 -40px;
+  }
+  /* Keep tools inside the block corner when tight content sits right above it. */
+  .cm-content
+    > :is(.cm-line:not(.folio-blank, :has(> br:only-child)), .folio-rendered)
+    + .folio-rendered
+    > .fr-widget:not(
+      .fr-table,
+      .fr-interactive,
+      .fr-srcdoc,
+      .fr-editing,
+      :has(> .fr-frame > .fr-body > :is(.fr-note, .fr-text))
+    )
+    > .fr-frame
+    > .fr-block-tools {
+    top: calc(var(--bar-space, 0px) + 2px);
+    translate: 0 6px;
   }
   /* A framed page keeps taps to itself and an open source needs a way back.
      Their actions stay, in a row of their own. */

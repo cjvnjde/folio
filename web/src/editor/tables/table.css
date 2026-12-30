@@ -51,9 +51,12 @@
   width: fit-content;
   max-width: 100%;
 }
-/* Reserve the toolbar's clearance below the title when a table is the very
-   first block. Keep it stable as the pointer moves. */
-.cm-content > .folio-rendered:first-child:has(> .fr-table:not(.fr-editing)) {
+/* Reserve the toolbar's clearance below the title or immediately after a
+   non-blank line/block. Keep it stable as the pointer moves. */
+.cm-content > .folio-rendered:first-child:has(> .fr-table:not(.fr-editing)),
+.cm-content
+  > :is(.cm-line:not(.folio-blank, :has(> br:only-child)), .folio-rendered)
+  + .folio-rendered:has(> .fr-table:not(.fr-editing)) {
   padding-top: 24px;
 }
 .fr-table > .fr-frame > .fr-block-tools {
