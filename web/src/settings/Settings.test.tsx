@@ -102,6 +102,20 @@ beforeEach(() => {
   }))
 })
 
+it('names each Settings combobox via aria-labelledby', async () => {
+  await open()
+  const named = (label: string) =>
+    [...page.querySelectorAll('[role="combobox"]')].find((el) => {
+      const id = el.getAttribute('aria-labelledby')
+      return id ? document.getElementById(id)?.textContent === label : false
+    })
+  expect(named('Theme')).toBeTruthy()
+  expect(named('Editor font size')).toBeTruthy()
+  expect(named('Content width')).toBeTruthy()
+  await click('Editor')
+  expect(named('Languages to check')).toBeTruthy()
+})
+
 it('shows one area beside the list of all', async () => {
   await open()
   expect([...page.querySelectorAll('nav button')].map((b) => b.textContent)).toEqual([

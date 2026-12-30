@@ -104,24 +104,34 @@ function SharedState() {
 }
 
 function Appearance({ session, values, update }: Own & { session: Session }) {
+  const themeLabel = useId()
+  const fontSizeLabel = useId()
+  const widthLabel = useId()
   const toneLabel = useId()
   return (
     <>
       <label>
-        Theme
+        <span id={themeLabel}>Theme</span>
         <Select
+          aria-labelledby={themeLabel}
           value={values.theme ?? session.theme}
           options={themes}
           onChange={(theme) => update({ theme })}
         />
       </label>
       <label>
-        Editor font size
-        <Select value={values.fontSize} options={fontSizes} onChange={(fontSize) => update({ fontSize })} />
+        <span id={fontSizeLabel}>Editor font size</span>
+        <Select
+          aria-labelledby={fontSizeLabel}
+          value={values.fontSize}
+          options={fontSizes}
+          onChange={(fontSize) => update({ fontSize })}
+        />
       </label>
       <label>
-        Content width
+        <span id={widthLabel}>Content width</span>
         <Select
+          aria-labelledby={widthLabel}
           value={values.contentWidth}
           options={widths}
           onChange={(contentWidth) => update({ contentWidth })}
@@ -151,6 +161,7 @@ function Appearance({ session, values, update }: Own & { session: Session }) {
 }
 
 function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: OwnDictionaries }) {
+  const spellingLanguagesLabel = useId()
   // Phones and tablets check the spelling themselves, with their keyboard.
   const touch = useTouch()
   const own = useSyncExternalStore(dictionaries.watch, () => dictionaries.list) ?? []
@@ -206,8 +217,9 @@ function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: 
         {values.spelling && !touch && (
           <div className="settings-item">
             <label>
-              Languages to check
+              <span id={spellingLanguagesLabel}>Languages to check</span>
               <SelectSeveral
+                aria-labelledby={spellingLanguagesLabel}
                 value={spellingLanguages}
                 options={[...languages, ...own.map(({ id, name }) => ({ value: id, label: name }))]}
                 placeholder="Left to the browser"
