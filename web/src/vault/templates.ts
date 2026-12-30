@@ -43,12 +43,35 @@ function fill(
   })
 }
 
+// Returns '"' or "'" when `at` sits inside a quoted YAML scalar on its line.
+function enclosingQuote(header: string, at: number) {
+  const lineStart = header.lastIndexOf('\n', at - 1) + 1
+  const colon = header.indexOf(':', lineStart)
+  if (colon < 0 || colon >= at) return ''
+  const val = header.slice(colon + 1, at).replace(/^[ \t]+/, '')
+  const q = val[0]
+  if (q !== '"' && q !== "'") return ''
+  for (let i = 1; i < val.length; i++) {
+    if (q === '"' && val[i] === '\\') {
+      i++
+      continue
+    }
+    if (val[i] === q) {
+      if (q === "'" && val[i + 1] === "'") {
+        i++
+        continue
+      }
+      return ''
+    }
+  }
+  return q
+}
+
 // Properties have no place to select, so a blank there leaves an empty value.
 function fillHeader(header: string, values: Values) {
   const filled = fill(header, values, (title, at, end) => {
-    const before = header[at - 1],
-      quoted = before === '"' || before === "'"
-    if (quoted) return before === '"' ? JSON.stringify(title).slice(1, -1) : title.replaceAll("'", "''")
+    const quoted = enclosingQuote(header, at)
+    if (quoted) return quoted === '"' ? JSON.stringify(title).slice(1, -1) : title.replaceAll("'", "''")
     const whole = /:[ \t]*$/.test(header.slice(0, at)) && /^[ \t]*(?:\r?\n|$)/.test(header.slice(end))
     return whole && !/^\p{L}[\p{L}\p{N} _-]*$/u.test(title) ? JSON.stringify(title) : title
   })

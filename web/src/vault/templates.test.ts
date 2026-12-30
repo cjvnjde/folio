@@ -52,10 +52,12 @@ it('keeps the folder with the template, and writes valid properties', () => {
   expect(fill('---\nfolder: Trips\n---\n\nText')).toEqual({ header: '', body: 'Text' })
   expect(
     fill(
-      '---\nname: {{title}}\nquote: "{{title}}!"\nday: {{date}}\ndue: {{When?}}\nby: "{{Who?}}"\ntags: [a, {{b}}]\n---\n',
-      'A: "b"',
+      '---\nname: {{title}}\nquote: "{{title}}!"\nsummary: "Notes on {{title}}"\nsingle: \'Notes on {{title}}\'\nday: {{date}}\ndue: {{When?}}\nby: "{{Who?}}"\ntags: [a, {{b}}]\n---\n',
+      'A: "b" \'c\'',
     ).header,
-  ).toBe('---\nname: "A: \\"b\\""\nquote: "A: \\"b\\"!"\nday: 2026-12-22\ndue:\nby:\ntags: [a,]\n---')
+  ).toBe(
+    '---\nname: "A: \\"b\\" \'c\'"\nquote: "A: \\"b\\" \'c\'!"\nsummary: "Notes on A: \\"b\\" \'c\'"\nsingle: \'Notes on A: "b" \'\'c\'\'\'\nday: 2026-12-22\ndue:\nby:\ntags: [a,]\n---',
+  )
   expect(fill('---\r\nfolder: Trips\r\nx: 1\r\n---\r\n\r\nText\r\n')).toEqual({
     header: '---\r\nx: 1\r\n---',
     body: '\r\n\r\nText\r\n',

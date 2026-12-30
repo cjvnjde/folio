@@ -191,7 +191,7 @@ func fillWords(text, title string, now time.Time, write func(text, title string,
 // A title in a property must stay valid YAML.
 func quote(header, title string, from, to int) string {
 	encoded, _ := jsontext.AppendQuote(nil, title)
-	switch header[from-1] {
+	switch enclosingQuote(header, from) {
 	case '"':
 		return string(encoded[1 : len(encoded)-1])
 	case '\'':
@@ -201,6 +201,35 @@ func quote(header, title string, from, to int) string {
 		return string(encoded)
 	}
 	return title
+}
+
+// enclosingQuote reports '"' or '\'' when position from sits inside a quoted
+// YAML value on its line, or 0 otherwise.
+func enclosingQuote(header string, from int) byte {
+	lineStart := strings.LastIndexByte(header[:from], '\n') + 1
+	colon := strings.IndexByte(header[lineStart:from], ':')
+	if colon < 0 {
+		return 0
+	}
+	val := strings.TrimLeft(header[lineStart+colon+1:from], " \t")
+	if val == "" || (val[0] != '"' && val[0] != '\'') {
+		return 0
+	}
+	q := val[0]
+	for i := 1; i < len(val); i++ {
+		if q == '"' && val[i] == '\\' {
+			i++
+			continue
+		}
+		if val[i] == q {
+			if q == '\'' && i+1 < len(val) && val[i+1] == '\'' {
+				i++
+				continue
+			}
+			return 0
+		}
+	}
+	return q
 }
 
 // The properties of a header as pairs of keys and values.

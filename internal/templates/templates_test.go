@@ -142,3 +142,13 @@ func TestATemplateForAFolderInAnotherForm(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddedTitleEscapesEnclosingYAMLQuotes(t *testing.T) {
+	now := time.Date(2026, 12, 22, 9, 5, 0, 0, time.UTC)
+	if got := fill("---\nsummary: \"Notes on {{title}}\"\n---\n", "A \"quoted\" title", now); got != "---\nsummary: \"Notes on A \\\"quoted\\\" title\"\n---\n" {
+		t.Fatalf("double-quoted: got %q", got)
+	}
+	if got := fill("---\nsummary: 'Notes on {{title}}'\n---\n", "O'Brien", now); got != "---\nsummary: 'Notes on O''Brien'\n---\n" {
+		t.Fatalf("single-quoted: got %q", got)
+	}
+}
