@@ -10,7 +10,7 @@ import {
   type Line,
   type TransactionSpec,
 } from '@codemirror/state'
-import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
+import { Direction, EditorView, keymap, showTooltip, type DecorationSet } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import type { Span } from '../text/textChanges'
 import type { Format } from '../types'
@@ -996,17 +996,40 @@ const formats = [
   'quote',
 ] satisfies Format[]
 
+// Keep link actions quiet when a note opens or regains focus programmatically,
+// until the user clicks or moves the caret into a link.
+export const armLinkActions = StateEffect.define<boolean>()
+const linkActionsArmed = StateField.define<boolean>({
+  create: () => false,
+  update(armed, tr) {
+    if (tr.selection && !tr.annotation(Transaction.remote)) armed = true
+    for (const effect of tr.effects) if (effect.is(armLinkActions)) armed = effect.value
+    return armed
+  },
+})
+
 export const formatKeys = [
   pending,
   linkEditor,
-  showTooltip.compute([formatting, linkEditor, 'selection'], (state) => {
+  linkActionsArmed,
+  EditorView.focusChangeEffect.of((state, focused) => {
+    if (!focused && !document.hasFocus()) return null
+    return !focused && state.field(linkActionsArmed) ? armLinkActions.of(false) : null
+  }),
+  EditorView.domEventObservers({
+    mousedown(event, view) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey) return
+      if (!view.state.field(linkActionsArmed)) view.dispatch({ effects: armLinkActions.of(true) })
+    },
+  }),
+  showTooltip.compute([formatting, linkEditor, linkActionsArmed, 'selection'], (state) => {
     const live = state.facet(formatting)
     if (!live) return null
     const editing = state.field(linkEditor)
     if (editing) return editing
     const { head, empty } = state.selection.main
-    if (!empty || !live.focused) return null
-    const link = live.links.find((l) => l.from <= head && head <= l.to)
+    if (!empty || !live.focused || !state.field(linkActionsArmed)) return null
+    const link = live.links.find((l) => l.from < head && head < l.to)
     return link ? linkActions(state, live, link) : null
   }),
   EditorState.transactionFilter.of(input),

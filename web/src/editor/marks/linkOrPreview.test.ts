@@ -72,7 +72,7 @@ describe('a preview in place of a link', () => {
     const editor = await open(text)
     await editor.do((view) => {
       view.focus()
-      view.dispatch({ selection: { anchor: text.indexOf(link) + link.length } })
+      view.dispatch({ selection: { anchor: text.indexOf(link) + 2 } })
     })
     const buttons = [...editor.host.querySelectorAll<HTMLElement>('.folio-link-tools button')]
     return { ...editor, button: buttons.find((button) => button.textContent === 'Show preview') }

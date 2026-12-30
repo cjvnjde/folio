@@ -475,8 +475,8 @@ export default function App({
             active={active}
             hiding={hiding}
             pins={pins}
-            // A touch keyboard would cover the note.
-            onOpen={(id, anchor, to) => void open(id, { anchor, to, focus: !touch })}
+            // Sidebar clicks leave the note unfocused; Finder focuses it on desktop.
+            onOpen={(id, anchor, focus) => void open(id, { anchor, focus: !!focus && !touch })}
             onSignOut={logout}
             chats={
               withChats

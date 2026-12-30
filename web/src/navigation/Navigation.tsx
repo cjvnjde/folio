@@ -254,7 +254,7 @@ export default function Navigation({
           {...shared}
           recent={latest}
           tag={dialog.tag}
-          onOpen={onOpen}
+          onOpen={(id, anchor) => onOpen(id, anchor, true)}
           onFolder={reveal}
           onChat={chats?.open}
           onCreate={(name) => void create('note', '', name)}

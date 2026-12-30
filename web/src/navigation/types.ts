@@ -25,7 +25,7 @@ export interface NavigationProps {
   hiding: Pick<Hiding, 'choices' | 'choose'>
   /** What the owner keeps in view above the tree. */
   pins: Pins
-  onOpen: (id: string, anchor?: string | number, to?: number) => void
+  onOpen: (id: string, anchor?: string | number, focus?: boolean) => void
   onCreated: (entry: Entry) => void
   onDropNote: (entry: Entry, x: number, y: number) => void
   onSignOut: () => void

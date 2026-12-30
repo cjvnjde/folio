@@ -11,7 +11,7 @@ import { fillTitle, focusBlank } from './insert/blanks'
 import { buffer, exact, selection } from './text/buffer'
 import { newFirstLine } from './firstLine'
 import { foldMotion, FOLD_MOTION } from './folding/foldMotion'
-import { activeFormats, currentBlock, formatSelection, isBlockType } from './typing/format'
+import { activeFormats, armLinkActions, currentBlock, formatSelection, isBlockType } from './typing/format'
 import type { Patch } from '../markdown/passages'
 import type { MountedEditor } from './mount'
 import { coverOf } from './parts/fullView'
@@ -170,7 +170,7 @@ export function editorHandle(
       const anchor = position(from)
       view.dispatch({
         selection: { anchor, head: position(to ?? from) },
-        effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+        effects: [EditorView.scrollIntoView(anchor, { y: 'center' }), armLinkActions.of(false)],
       })
       view.focus()
     },

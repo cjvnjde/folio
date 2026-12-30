@@ -50,16 +50,16 @@ function Sidebar(props: Omit<ComponentProps<typeof Navigation>, 'hiding' | 'pins
 }
 const navigation = (
   vault: Vault,
-  props: Partial<Pick<NavigationProps, 'active' | 'onOpen' | 'chats' | 'ref'>> = {},
+  props: Partial<Pick<NavigationProps, 'active' | 'latest' | 'onOpen' | 'chats' | 'ref'>> = {},
 ) => (
   <Sidebar
     ref={props.ref}
     session={session}
     vault={vault}
     recent={[]}
-    latest={[]}
+    latest={props.latest ?? []}
     active={props.active ?? 'A.md'}
-    onOpen={(id) => props.onOpen?.(id)}
+    onOpen={(...args) => props.onOpen?.(...args)}
     onCreated={() => {}}
     onDropNote={() => {}}
     onSignOut={() => {}}
@@ -639,4 +639,30 @@ describe('hiding files and folders', () => {
     expect(document.activeElement).toBe(row(host, 'Old/Tax.md'))
     expect(readState('showHidden')).toBe(true)
   })
+})
+
+it('focuses notes opened from search, not from sidebar clicks', () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+  HTMLElement.prototype.showPopover = () => {}
+  Element.prototype.getAnimations = () => []
+  const entries = [note('A.md'), note('B.md')]
+  const onOpen = vi.fn()
+  const ref = createRef<NavigationHandle>()
+  const { host, unmount } = render(
+    navigation({ ...vault, entries }, { active: 'A.md', latest: [entries[1]], onOpen, ref }),
+  )
+  act(() => host.querySelector<HTMLElement>('[data-entry="B.md"]')!.click())
+  expect(onOpen).toHaveBeenLastCalledWith('B.md')
+  act(() => ref.current!.search())
+  const input = document.querySelector<HTMLInputElement>('.fn-query input')!
+  act(() => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })
+  expect(onOpen).toHaveBeenLastCalledWith('B.md', undefined, true)
+  unmount()
 })

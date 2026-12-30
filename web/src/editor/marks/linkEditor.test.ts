@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { undo } from '@codemirror/commands'
 import { act } from 'react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Entry } from '../../api'
 import { type } from '../../ui/testing'
 import { webAddress } from './linkEditor'
+import { formatting } from '../text/presentation'
 import { openEditor } from '../testing/testMount'
 
 const files = new Set(['notes.app', 'report.pdf'])
@@ -151,5 +152,76 @@ describe('the field for a link', () => {
     expect(editor.field.isConnected).toBe(false)
     expect(editor.saved()).toBe('here')
     await editor.close()
+  })
+})
+
+describe('the actions of a link', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const shown = (host: HTMLElement) => !!host.querySelector('.folio-link-tools')
+  const focus = async (editor: Awaited<ReturnType<typeof openEditor>>) => {
+    await editor.do((view) => view.focus())
+    await vi.waitFor(() => expect(editor.view.state.facet(formatting)?.focused).toBe(true))
+  }
+
+  it('stay closed at the outer edges of a link and open inside it', async () => {
+    const link = '[Wildwood](https://example.com)'
+    const editor = await openEditor(`---\ntags: [film]\n---\n\n${link}\n\nNext`, { entries })
+    const start = editor.view.state.doc.toString().indexOf(link)
+    await focus(editor)
+    expect(shown(editor.host)).toBe(false)
+    await editor.do((view) => view.dispatch({ selection: { anchor: start } }))
+    expect(shown(editor.host)).toBe(false)
+    await editor.do((view) => view.dispatch({ selection: { anchor: start + link.length } }))
+    expect(shown(editor.host)).toBe(false)
+    await editor.do((view) => view.dispatch({ selection: { anchor: start + 2 } }))
+    expect(shown(editor.host)).toBe(true)
+    await editor.do((view) => view.dispatch({ selection: { anchor: start } }))
+    expect(shown(editor.host)).toBe(false)
+    await editor.close()
+  })
+
+  it('stay quiet when a note reopens, regains focus or jumps into a link, until clicked', async () => {
+    // jsdom reports document.hasFocus() as false unless stubbed, which makes blur look like a window switch.
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const text = 'See [Alps](Trips/Alps.md) here'
+    const inside = text.indexOf('Alps') + 1
+    const first = await openEditor(text, { entries })
+    await focus(first)
+    await first.do((view) => view.dispatch({ selection: { anchor: inside } }))
+    expect(shown(first.host)).toBe(true)
+
+    // Blurring to another control and refocusing programmatically keeps the actions quiet.
+    const other = document.createElement('button')
+    document.body.append(other)
+    await first.do(() => other.focus())
+    await vi.waitFor(() => expect(shown(first.host)).toBe(false))
+    await focus(first)
+    expect(shown(first.host)).toBe(false)
+    other.remove()
+
+    // Clicking on the link brings the actions back even at the same caret position.
+    vi.spyOn(first.view, 'posAndSideAtCoords').mockReturnValue({ pos: inside, assoc: 1 })
+    await first.do((view) =>
+      view.contentDOM.dispatchEvent(new MouseEvent('mousedown', { button: 0, detail: 1, bubbles: true })),
+    )
+    expect(shown(first.host)).toBe(true)
+
+    // Reopening from the recent cache with the caret inside the link stays quiet on focus.
+    const { recent } = first
+    await first.close()
+    const reopened = await openEditor(text, { entries }, recent)
+    await focus(reopened)
+    expect(reopened.view.state.selection.main.head).toBe(inside)
+    expect(shown(reopened.host)).toBe(false)
+
+    // Jumping into a link stays quiet until the user interacts.
+    await reopened.do(() => reopened.handle.jump(inside))
+    expect(shown(reopened.host)).toBe(false)
+    vi.spyOn(reopened.view, 'posAndSideAtCoords').mockReturnValue({ pos: inside, assoc: 1 })
+    await reopened.do((view) =>
+      view.contentDOM.dispatchEvent(new MouseEvent('mousedown', { button: 0, detail: 1, bubbles: true })),
+    )
+    expect(shown(reopened.host)).toBe(true)
+    await reopened.close()
   })
 })
