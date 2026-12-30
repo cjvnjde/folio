@@ -131,8 +131,8 @@ export function cellEditor(
   const editor = new EditorView({
     parent: host,
     state: EditorState.create({
-      doc,
-      selection: selection(target),
+      doc: doc !== original ? original : doc,
+      selection: doc !== original ? undefined : selection(target),
       extensions: [
         writing,
         note.state.facet(cellDrawing).map((draw) => draw({ note, drawn })),
@@ -168,7 +168,13 @@ export function cellEditor(
       cell.style.height = `min(${field.scrollHeight + cell.offsetHeight - available}px, 50dvh)`
   }
 
-  if (doc !== original) typed(doc)
+  if (doc !== original) {
+    editor.dispatch({
+      changes: { from: 0, to: original.length, insert: doc },
+      selection: selection(target),
+      userEvent: 'input',
+    })
+  }
   if (target.selectText || target.end) {
     preselected.add(field)
     const release = () => preselected.delete(field)

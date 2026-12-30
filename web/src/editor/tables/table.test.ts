@@ -656,3 +656,13 @@ it('undoes what was typed in a cell before it goes on with the note', async () =
   press(field()!, 'z', { ctrlKey: true })
   expect(text()).toBe(plain)
 })
+
+it('undoes overwriting a selected cell by typing back to its original value', async () => {
+  const { table } = await openTable(plain)
+  click(table().rows[1].cells[0])
+  press(field()!, 'Escape')
+  press(document.activeElement!, 'x')
+  expect(value()).toBe('x')
+  press(field()!, 'z', { ctrlKey: true })
+  expect(value()).toBe('a')
+})
