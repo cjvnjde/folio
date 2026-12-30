@@ -12,7 +12,7 @@ Folio needs only two settings to work: its address and your password. Everything
 | Notes on one computer | Docker, or Go and Node | `APP_ORIGIN`, `OWNER_PASSWORD_HASH` | [Quick start](quick-start.md) |
 | Notes on all my devices | A server with a domain and HTTPS | `APP_ORIGIN` with `https://` | [Docker on a server](../install/server.md) |
 | An app on my phone, and to work offline | The server above. HTTPS is required | None | [Install as an app](../devices/install-as-an-app.md) |
-| To ask AI about my notes and have it write | A key of an AI provider | `AI_BASE_URL`, `AI_API_KEY` | [Set up a provider](../ai/set-up.md) |
+| To ask AI about my notes and have it write | A key of an AI provider | **Settings → AI → Providers**, `AI_PROVIDERS`, or `AI_BASE_URL` and `AI_API_KEY` | [Set up a provider](../ai/set-up.md) |
 | AI that makes and edits pictures | A provider with an image model | The same, then choose the model in **Settings** | [AI and pictures](../ai/pictures.md) |
 | To [dictate](../write/voice-notes.md) instead of typing | A provider with a voice model, and HTTPS | The same | [Choose models](../ai/set-up.md#3-choose-models) |
 | AI that does something every morning | A provider, and your time zone | The same, and `TZ` | [Scheduled tasks](../ai/scheduled-tasks.md) |

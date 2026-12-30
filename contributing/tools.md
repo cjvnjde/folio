@@ -31,7 +31,7 @@ The server makes the picture small, and a PNG, in [tools/icon.go](../internal/to
 
 ## Collapsed sections
 
-`fold_sections` collapses and opens headings and collapsible blocks, by their titles. [What is collapsed](sync.md#collapsed-sections) is not in the file, so this is no operation of the vault: a `Change` has `Folds` instead. MCP stores them at once, and the revision of the note stays the same. The assistant sends them to the browser with the action `fold`, after all other changes, and the note shows them at once. When no browser takes the changes, the server stores them. A reply to a comment and a scheduled task don't have the tool, and the chat gets it with the topic `collapse` of [the guide](#the-guide).
+`fold_sections` collapses and opens headings and collapsible blocks, by their titles. [What is collapsed](sync.md#collapsed-sections) is not in the file, so this is no operation of the vault: a `Change` has `Folds` instead. MCP stores them at once, and the revision of the note stays the same. The assistant sends them to the browser with the action `fold`, after all other changes, and the note shows them at once. When no browser takes the changes, the server stores them. Scheduled tasks and helpers don't have the tool, and chats and comments get it with the topic `collapse` of [the guide](#the-guide).
 
 ## Paths and quotes
 

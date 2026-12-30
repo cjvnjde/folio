@@ -3,7 +3,7 @@ title: Set up a provider
 description: Connect Folio to OpenRouter, OpenAI, a local model or any other provider with an OpenAI-compatible API, and choose your models.
 ---
 
-Folio doesn't come with an AI model. You connect a provider that you choose, with your own key. Two settings turn it on, and you choose the models in the app.
+Folio doesn't come with an AI model. You connect one or more providers that you choose, with your own keys, and choose the models in the app.
 
 ## 1. Get a key
 
@@ -138,13 +138,13 @@ They count for each run of a [scheduled task](scheduled-tasks.md) too. A number 
 ## Turn it off
 
 - **In the app:** **Settings → AI → Enable AI features**. This hides comments too, on all your devices. [Scheduled tasks](scheduled-tasks.md#see-how-it-goes) still run on the server until you turn them off.
-- **Everywhere:** remove `AI_BASE_URL` and start Folio again.
+- **Everywhere:** remove `AI_BASE_URL` and `AI_PROVIDERS` from `.env` (and any providers added in **Settings → AI → Providers**) and start Folio again.
 
 ## If it doesn't work
 
 | You see | Check |
 | --- | --- |
-| No models in the search | The address and the key. The server has to reach `AI_BASE_URL/models` |
+| No models in the search | The address and the key. The server has to reach each provider's `/models` address |
 | An error after each question | Whether the model can use tools, and whether you have credit |
 | The whole answer at once, at the end | [Buffering in your proxy](../install/server.md#with-another-proxy) |
 | Recordings get no text | Whether the model below **Voice** can write down speech. Many providers don't say which ones can |

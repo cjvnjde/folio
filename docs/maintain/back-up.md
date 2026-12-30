@@ -10,7 +10,7 @@ A full backup is a copy of the **whole data volume**: your notes, files, comment
 | Notes, files and comments | ✓ | ✓ |
 | Files that look like [keys, databases or logs](git.md#what-is-left-out) | ✓ | – |
 | Versions between two syncs | ✓ | – |
-| Chats, instructions, memory, your dictionaries, sign-ins, AI models, the sizes of pictures and what is collapsed | ✓ | – |
+| Chats, instructions, memory, your dictionaries, sign-ins, AI models, saved AI providers and MCP servers, the sizes of pictures and what is collapsed | ✓ | – |
 | Runs by itself | – | ✓ |
 | Restores all of Folio | ✓ | – |
 
@@ -34,7 +34,7 @@ Without Docker, stop Folio and copy the whole `data` folder, with its hidden fil
 - **Copy the backup to another place.** It doesn't help on a disk that fails.
 - **Encrypt it.** It has all your notes and sign-ins.
 - **Keep several**, such as one for each of the last seven days and one for each month.
-- **Save your `.env` too.** It isn't in the volume.
+- **Save your `.env` (and `SECRETS_KEY_FILE`, if kept outside `/data`) too.** They aren't in the volume, and encrypted Settings providers and MCP servers need that key to decrypt.
 
 > [!WARNING]
 > Don't copy the files while Folio runs, and don't copy only the database. The parts wouldn't match.

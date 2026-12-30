@@ -51,8 +51,10 @@ func (env environment) socket() string {
 
 // loadConfig reads and checks the settings of the server. It turns down what
 // would only fail later, except for the Git remote: notes have to work without
-// it, so its mistakes show up as the sync's own error. For the same reason a
-// mistake in the settings for AI only keeps AI off.
+// it, so its mistakes show up as the sync's own error. Malformed AI_BASE_URL,
+// AI_API_KEY, AI_MAX_CALLS or AI_MAX_OUTPUT_BYTES only keep AI off, while
+// malformed AI_PROVIDERS, LOCAL_HOSTS, MCP_SERVERS or SECRETS_KEY settings
+// fail startup.
 func loadConfig(env environment) (config, error) {
 	cfg := config{
 		listen: env.listen(),

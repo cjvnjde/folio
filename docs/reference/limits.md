@@ -32,7 +32,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | Pictures that the chat has in view | 20 MiB in one chat. Then it forgets the oldest ones, and can look at them again |
 | Pictures that the chat makes for one message | 4 |
 | A text file that the chat reads | As long as a file may be. It reads a long one in parts, and changes files of up to 4 MiB |
-| Files that you mention in one message | 6 |
+| Files and folders that you mention in one message | 6 |
 | Things that you [point to](../ai/chat.md#point-to-something) in one message | 16, with 24 KB of words |
 | What the chat looks up for one question | No limit. In long work, it forgets the pages that it read first and keeps its notes about them |
 | Audio that becomes text | As long as a file may be. It is sent in parts of about 10 minutes, or 24 MiB |

@@ -14,7 +14,7 @@ A comment is about the place that you selected, but the assistant can do nearly 
 - You can [dictate](../write/voice-notes.md#dictate-into-the-chat-or-a-comment) a comment with the microphone next to the send button.
 - While the assistant works in the chat of the note or in another comment, or waits for your answer there, a comment can't go out.
 - Without a connection or a provider, your comment is saved without an answer.
-- If you [turn AI off](set-up.md#turn-it-off) on a device, comments are hidden there.
+- If you [turn AI off](set-up.md#turn-it-off) in **Settings → AI**, comments are hidden on all your devices (unless **Sync view and settings** is off there).
 
 ## Write a comment
 
