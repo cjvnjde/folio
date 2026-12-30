@@ -30,10 +30,10 @@ func ParseLocalHosts(raw string) ([]string, error) {
 			return nil, fmt.Errorf("LOCAL_HOSTS: %q must be host:port", entry)
 		}
 		n, err := strconv.Atoi(port)
-		if err != nil || n < 1 || n > 65535 {
+		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 			return nil, fmt.Errorf("LOCAL_HOSTS: %q has an invalid port", entry)
 		}
-		norm := canonicalHostPort(host, port)
+		norm := canonicalHostPort(host, strconv.Itoa(n))
 		if !slices.Contains(out, norm) {
 			out = append(out, norm)
 		}
@@ -42,7 +42,7 @@ func ParseLocalHosts(raw string) ([]string, error) {
 }
 
 func canonicalHostPort(host, port string) string {
-	host = strings.ToLower(strings.TrimSpace(host))
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
 	if ip, err := netip.ParseAddr(host); err == nil {
 		host = ip.Unmap().String()
 	}
@@ -57,8 +57,22 @@ func urlHostPort(u *url.URL) string {
 		} else if u.Scheme == "http" {
 			port = "80"
 		}
+	} else if n, err := strconv.Atoi(port); err == nil && n >= 1 && n <= 65535 {
+		port = strconv.Itoa(n)
 	}
 	return canonicalHostPort(u.Hostname(), port)
+}
+
+func cleanURL(u *url.URL, allowQuery bool) string {
+	if allowQuery {
+		return u.String()
+	}
+	cp := *u
+	cp.Path = strings.TrimRight(cp.Path, "/")
+	if cp.RawPath != "" {
+		cp.RawPath = strings.TrimRight(cp.RawPath, "/")
+	}
+	return cp.String()
 }
 
 // ValidateURL checks an address entered in Settings. Public HTTPS addresses are
@@ -78,19 +92,19 @@ func ValidateURL(raw string, localHosts []string, allowQuery bool) (cleaned stri
 	}
 	hp := urlHostPort(u)
 	if slices.Contains(localHosts, hp) {
-		return strings.TrimRight(u.String(), "/"), true, nil
+		return cleanURL(u, allowQuery), true, nil
 	}
 	if u.Scheme != "https" {
 		return "", false, localHostError(localHosts)
 	}
-	host := strings.ToLower(u.Hostname())
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || host == "host.docker.internal" {
 		return "", false, localHostError(localHosts)
 	}
 	if ip, err := netip.ParseAddr(host); err == nil && !PublicIP(ip) {
 		return "", false, localHostError(localHosts)
 	}
-	return strings.TrimRight(u.String(), "/"), false, nil
+	return cleanURL(u, allowQuery), false, nil
 }
 
 func localHostError(localHosts []string) error {
@@ -117,14 +131,25 @@ func SafeDialer(localHosts []string) func(ctx context.Context, network, address 
 		if err != nil {
 			return nil, err
 		}
+		var dialErr error
 		for _, ip := range ips {
 			if !PublicIP(ip) {
 				continue
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
 			}
 			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
 			if err == nil {
 				return conn, nil
 			}
+			dialErr = err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if dialErr != nil {
+			return nil, dialErr
 		}
 		return nil, errors.New("address is not a public host or in LOCAL_HOSTS")
 	}

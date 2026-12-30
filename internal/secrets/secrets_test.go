@@ -2,12 +2,15 @@ package secrets
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -132,6 +135,34 @@ func TestParseLocalHostsAndValidateURL(t *testing.T) {
 	}
 	if _, _, err := ValidateURL("https://mcp.example.com/sse?v=1", hosts, true); err != nil {
 		t.Fatalf("query string should pass when allowQuery=true: %v", err)
+	}
+	if cleaned, _, err := ValidateURL("https://mcp.example.com/mcp/", hosts, true); err != nil || cleaned != "https://mcp.example.com/mcp/" {
+		t.Fatalf("MCP trailing slash must be preserved: cleaned=%q err=%v", cleaned, err)
+	}
+	if cleaned, _, err := ValidateURL("https://mcp.example.com/mcp?root=/", hosts, true); err != nil || cleaned != "https://mcp.example.com/mcp?root=/" {
+		t.Fatalf("MCP query trailing slash must be preserved: cleaned=%q err=%v", cleaned, err)
+	}
+	for _, bad := range []string{"https://localhost./v1", "https://foo.localhost./mcp", "https://host.docker.internal./v1", "https://printer.local./v1"} {
+		if _, _, err := ValidateURL(bad, hosts, true); err == nil {
+			t.Errorf("trailing-dot local hostname %q must be rejected", bad)
+		}
+	}
+	for _, bad := range []string{"127.0.0.1:08317", "127.0.0.1:+8317"} {
+		if _, err := ParseLocalHosts(bad); err == nil {
+			t.Errorf("non-canonical port %q must be rejected", bad)
+		}
+	}
+}
+
+func TestSafeDialerPreservesContextAndDialErrors(t *testing.T) {
+	dial := SafeDialer(nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := dial(ctx, "tcp", "1.1.1.1:443"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if _, err := dial(t.Context(), "tcp", "127.0.0.1:1"); err == nil || !strings.Contains(err.Error(), "not a public host") {
+		t.Fatalf("expected non-public host error for loopback, got %v", err)
 	}
 }
 
