@@ -94,6 +94,7 @@ func newOpenAI(baseURL, key, keyFile string, maxOutput int, dialContext func(con
 	}
 	if dialContext != nil {
 		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.Proxy = nil
 		t.DialContext = dialContext
 		client.Transport = t
 	}

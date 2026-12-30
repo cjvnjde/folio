@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -451,6 +452,30 @@ func TestRedirect(t *testing.T) {
 	defer s.Close()
 	if s.Problems["moved"] == "" || slices.Contains(reached, "Bearer synthetic") || len(reached) > 0 {
 		t.Fatal(s.Problems, reached)
+	}
+}
+
+func TestCustomDialerIgnoresEnvProxy(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("request must not use environment proxy when DialContext is set")
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer proxy.Close()
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("HTTPS_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+
+	var dialed atomic.Int32
+	_, _, _ = connect(t.Context(), Server{
+		Name: "custom",
+		URL:  "http://mcp.invalid/mcp",
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			dialed.Add(1)
+			return nil, errUnreachable
+		},
+	})
+	if dialed.Load() == 0 {
+		t.Fatal("expected custom DialContext to be invoked directly")
 	}
 }
 

@@ -255,6 +255,7 @@ func connect(ctx context.Context, server Server) (session *mcp.ClientSession, to
 	base := wires
 	if server.DialContext != nil {
 		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.Proxy = nil
 		t.ResponseHeaderTimeout = callTimeout
 		t.DialContext = server.DialContext
 		base = t

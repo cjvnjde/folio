@@ -2,8 +2,10 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +20,21 @@ import (
 	"folio/internal/secrets"
 	"folio/internal/vault"
 )
+
+func TestCustomDialerIgnoresEnvProxy(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:1")
+	p := newOpenAI("https://api.example.com/v1", "k", "", 0, func(context.Context, string, string) (net.Conn, error) {
+		return nil, io.EOF
+	})
+	tr, ok := p.client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("expected *http.Transport, got %T", p.client.Transport)
+	}
+	if tr.Proxy != nil {
+		t.Fatal("custom dialer transport must disable environment proxies")
+	}
+}
 
 func hostPortOf(t *testing.T, rawURL string) string {
 	t.Helper()
