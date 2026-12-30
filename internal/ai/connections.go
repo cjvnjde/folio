@@ -79,7 +79,7 @@ func qualifyModel(providerID, rawID string) string {
 }
 
 func splitModel(ref string) (providerID, rawID string) {
-	if p, m, ok := strings.Cut(ref, modelSep); ok {
+	if p, m, ok := strings.Cut(ref, modelSep); ok && (strings.HasPrefix(p, "env_") || strings.HasPrefix(p, "p_")) {
 		return p, m
 	}
 	return "", ref
@@ -440,7 +440,18 @@ func (s *Service) hasSearch() bool {
 }
 
 func (s *Service) searchProvider(cfg Config, preferred string) (string, provider, string, bool) {
-	for _, p := range s.activeProviders() {
+	providers := s.activeProviders()
+	if preferred != "" {
+		pid, _ := splitModel(preferred)
+		for _, p := range providers {
+			if p.info.ID == pid && p.client.searches() {
+				if m := s.searchModelFor(p.info.ID, cfg, preferred); m != "" {
+					return p.info.ID, p.client, m, true
+				}
+			}
+		}
+	}
+	for _, p := range providers {
 		if !p.client.searches() {
 			continue
 		}

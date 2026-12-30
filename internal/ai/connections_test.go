@@ -656,3 +656,35 @@ func TestConnectionUpdateGuardsAndCanManage(t *testing.T) {
 		Name: "mcp", URL: "https://mcp2.example.com/mcp", Password: "owner-pass",
 	}, 409)
 }
+
+func TestSplitModelLegacyAndSearchProviderPreference(t *testing.T) {
+	if pid, raw := splitModel("vendor::model"); pid != "" || raw != "vendor::model" {
+		t.Fatalf("legacy model with :: must not split, got pid=%q raw=%q", pid, raw)
+	}
+	if pid, raw := splitModel("p_abc::vendor/model"); pid != "p_abc" || raw != "vendor/model" {
+		t.Fatalf("expected p_abc split, got pid=%q raw=%q", pid, raw)
+	}
+	if pid, raw := splitModel("env_or::vendor/model"); pid != "env_or" || raw != "vendor/model" {
+		t.Fatalf("expected env_or split, got pid=%q raw=%q", pid, raw)
+	}
+
+	s := &Service{
+		config: Config{
+			Providers: []ProviderInfo{
+				{ID: "p_1", Status: ConnectionStatusActive},
+				{ID: "p_2", Status: ConnectionStatusActive},
+			},
+			ModelSettings: ModelSettings{
+				Models: map[string][]string{"p_1::m1": {}, "p_2::m2": {}},
+			},
+		},
+		providers: map[string]*activeProvider{
+			"p_1": {info: ProviderInfo{ID: "p_1", Status: ConnectionStatusActive}, client: &openAI{router: true}},
+			"p_2": {info: ProviderInfo{ID: "p_2", Status: ConnectionStatusActive}, client: &openAI{router: true}},
+		},
+	}
+	pid, _, model, ok := s.searchProvider(s.config, "p_2::m2")
+	if !ok || pid != "p_2" || model != "p_2::m2" {
+		t.Fatalf("expected preferred provider p_2 chosen, got ok=%v pid=%q model=%q", ok, pid, model)
+	}
+}

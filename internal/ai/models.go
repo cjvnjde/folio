@@ -181,6 +181,10 @@ func (s *Service) maybeDefaultVoice(providerID, rawURL string) {
 	if def == "" {
 		return
 	}
+	var saved int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM ai_workspace_models`).Scan(&saved); err != nil || saved > 0 {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.config.VoiceModel == "" {
