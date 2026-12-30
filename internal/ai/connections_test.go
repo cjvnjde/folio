@@ -520,7 +520,15 @@ func TestLoadModelsWhenAllProvidersInactive(t *testing.T) {
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	p2 := cfg.Providers[1].ID
+	var p2 string
+	for _, p := range cfg.Providers {
+		if p.Name == "two" {
+			p2 = p.ID
+		}
+	}
+	if p2 == "" || p2 == p1 {
+		t.Fatalf("expected distinct provider two, got p1=%q p2=%q", p1, p2)
+	}
 	s1.mu.Lock()
 	s1.config.Model = qualifyModel(p1, "m1")
 	s1.config.Models = map[string][]string{qualifyModel(p1, "m1"): {}}
