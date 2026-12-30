@@ -48,6 +48,15 @@ it('writes the capitals that the styles only show', () => {
     'Due',
   )
   expect(after('<span class="callout-name">TIP</span>')).toContain('Tip')
+  const empty = document.createElement('div')
+  empty.innerHTML = '<span class="callout-name"></span>'
+  empty.firstChild!.appendChild(document.createTextNode(''))
+  empty.firstChild!.appendChild(document.createTextNode('NOTE'))
+  expect(() => {
+    const html = document.createElement('div')
+    html.appendChild(empty)
+    after(html.innerHTML)
+  }).not.toThrow()
 })
 
 it('has spaces for tabs in code, up to the next stop', () => {

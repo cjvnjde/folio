@@ -23,7 +23,12 @@ export interface DrawnBlock {
 /** The block that a fence stands for, or nothing when it is ordinary code. */
 export function readBlock(info: string, code: string) {
   const kind = Object.entries(special).find(([, name]) => name === info)?.[0]
-  if (kind) return { kind: kind as keyof typeof special, ...(JSON.parse(code) as DrawnBlock) }
+  if (!kind) return
+  try {
+    return { kind: kind as keyof typeof special, ...(JSON.parse(code) as DrawnBlock) }
+  } catch {
+    return
+  }
 }
 
 const parse = (text: string) => markdownSupport.language.parser.parse(text)

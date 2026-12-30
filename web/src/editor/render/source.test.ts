@@ -28,3 +28,8 @@ it('gives a chart the table that it has in the note', () => {
 it('leaves out comments, and makes small numbers of footnotes', () => {
   expect(part('Before\n\n¦Some %%hidden%% words.[^1]¦\n\n[^1]: Text')).toBe('Some  words.<sup>1</sup>')
 })
+
+it('ignores invalid JSON in drawn-* fences', () => {
+  expect(readBlock('drawn-view', 'not json')).toBeUndefined()
+  expect(readBlock('drawn-chart', '{broken')).toBeUndefined()
+})

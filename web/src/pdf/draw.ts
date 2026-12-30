@@ -175,11 +175,14 @@ function printer(ctx: Context, width: number) {
 
   // A view or a chart. With a mistake in its settings it shows those, as the source does.
   async function block(host: HTMLElement, kind: string, json: string) {
-    const { source, table }: DrawnBlock = JSON.parse(json)
     const inside = document.createElement('div')
     host.className = kind === special.view ? 'fr-view' : 'fr-chart'
     host.append(inside)
+    let source = json
     try {
+      const parsed: DrawnBlock = JSON.parse(json)
+      source = parsed.source
+      const { table } = parsed
       if (kind === special.view) await renderView(inside, source, { ...props, wait: print.wait }, signal)
       else await renderChart(inside, source, signal, (_, changed) => changed(table ?? null))
     } catch {

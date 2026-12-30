@@ -44,7 +44,9 @@ function capitals(page: HTMLElement) {
   for (const element of page.querySelectorAll(
     '.callout-name, .fr-view th, .view-value-name, .view-calendar h3, .view-day-list h3',
   )) {
-    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode() as Text | null
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let text = walker.nextNode() as Text | null
+    while (text && !text.data) text = walker.nextNode() as Text | null
     if (!text) continue
     const rest = text.data.slice(1)
     text.data =
