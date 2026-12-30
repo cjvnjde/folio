@@ -16,7 +16,7 @@ types=web/src/api/wire
 
 web() (cd web && "node_modules/.bin/$1" "${@:2}")
 # The website and the screenshots follow the same style.
-other_code=(--config .prettierrc.json ../site/src ../site/astro.config.mjs ../scripts/screenshots)
+other_code=(--config .prettierrc.json ../site/src ../site/astro.config.mjs ../scripts/screenshots ../scripts/prototype-styles.mjs)
 
 # Writes the browser's types for the API (see tygo.yaml).
 generate() {
