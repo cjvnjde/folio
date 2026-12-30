@@ -7,6 +7,7 @@ import { forInputMethod } from '../ui/inputMethod'
 import { PanelHeader } from '../ui/PanelHeader'
 import { ThreadCard } from './ThreadCard'
 import type { NoteSurface } from './types'
+import { useReferencePreview } from './useReferencePreview'
 import { useStackedCards } from './useStackedCards'
 
 interface Props extends NoteSurface {
@@ -33,6 +34,7 @@ export function Threads({
   close,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
+  const reference = useReferencePreview(host, options.vault, doc.id, doc)
   const drafts = page.drafts.comments
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
@@ -124,13 +126,30 @@ export function Threads({
       <div
         ref={host}
         className={`ai-threads${floating ? ' ai-margin' : ''}`}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && !event.defaultPrevented && !forInputMethod(event)) {
-            event.preventDefault()
-            close()
+        {...reference.events}
+        onClick={(event) => {
+          const file = (event.target as Element).closest<HTMLElement>('button.ai-mention')
+          if (file) {
+            file.focus({ preventScroll: true })
+            reference.show(file)
           }
         }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || event.defaultPrevented || forInputMethod(event)) return
+          const target = event.target instanceof Element ? event.target : null
+          const chip = target?.closest<HTMLElement>('button.ai-mention')
+          if (chip) {
+            event.preventDefault()
+            event.stopPropagation()
+            reference.hide()
+            chip.closest('.ai-comment-field, .ai-thread')?.querySelector<HTMLElement>('[role="textbox"]')?.focus()
+            return
+          }
+          event.preventDefault()
+          close()
+        }}
       >
+        {reference.card}
         {!floating &&
           (!threads.length ? (
             <div className="review-empty">

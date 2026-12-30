@@ -116,3 +116,16 @@ it('shows in the message what it names', async () => {
   const named = [...host.querySelectorAll('.ai-thread-log .ai-mention')].map((one) => one.textContent)
   expect(named).toEqual(['@Trip.md'])
 })
+
+it('shows reference preview when clicking a file chip and returns focus to the comment field on Escape', async () => {
+  const { host, type } = await comment({ 'Trip.md': 'Trip notes' })
+  await type('@Trip.md ')
+  const chip = host.querySelector<HTMLButtonElement>('button.ai-mention')!
+  expect(chip).not.toBeNull()
+  await act(async () => chip.click())
+  expect(document.activeElement).toBe(chip)
+  await act(async () => {
+    chip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  })
+  expect(document.activeElement).toBe(host.querySelector('[role="textbox"]'))
+})

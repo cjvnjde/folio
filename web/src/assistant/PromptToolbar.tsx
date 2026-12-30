@@ -52,7 +52,7 @@ export function PromptToolbar({
       style={{ top: point.top, left: `clamp(min(50%, 88px), ${point.left}px, max(50%, 100% - 88px))` }}
       onMouseDown={(event) => event.preventDefault()}
     >
-      <TextMenu editor={{ current: { format } }} onOpenChange={onMenu} />
+      <TextMenu editor={{ current: { format, focus: () => view.focus() } }} onOpenChange={onMenu} />
       <span className="ai-divider" />
       <FormatButtons kinds={['bold', 'italic', 'link']} format={format} />
     </div>
