@@ -21,6 +21,7 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 	if err != nil {
 		return errImport
 	}
+	defer os.RemoveAll(stage)
 	p, files, err := w.propose(ctx, stage, base, tip)
 	if err != nil {
 		return err

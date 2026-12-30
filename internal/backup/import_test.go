@@ -391,3 +391,27 @@ func TestMaterializeUnchangedFileWithNewManifestID(t *testing.T) {
 		t.Fatalf("expected unchanged note materialized for new manifest ID, got %q err=%v", got, err)
 	}
 }
+
+func TestIntegrateRemovesStagingDir(t *testing.T) {
+	w, remote := twoWay(t)
+	connect(t, w)
+	base := w.Status().Head
+	tip := remote.commit(tree{"fresh.md": remote.blob("hi")})
+	local := w.repo.with("GIT_ALLOW_PROTOCOL=file", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=protocol.file.allow", "GIT_CONFIG_VALUE_0=always")
+	run(t, local, "fetch", "-q", "--no-write-fetch-head", remote.repo.dir, "main")
+	parent := t.TempDir()
+
+	if err := w.integrate(t.Context(), parent, base, tip); err != nil {
+		t.Fatalf("integrate failed: %v", err)
+	}
+	if left, err := os.ReadDir(parent); err != nil || len(left) != 0 {
+		t.Fatalf("expected staging dir removed on success, got entries=%v err=%v", left, err)
+	}
+
+	if err := w.integrate(t.Context(), parent, base, "nonexistent-commit"); err == nil {
+		t.Fatal("expected integrate to fail for unknown tip")
+	}
+	if left, err := os.ReadDir(parent); err != nil || len(left) != 0 {
+		t.Fatalf("expected staging dir removed on error, got entries=%v err=%v", left, err)
+	}
+}
