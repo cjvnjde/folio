@@ -264,7 +264,7 @@ func differs(changes []merge.LineChange) (size int) {
 // without being told: it had all of the page, and wrote all that is new. Otherwise the next
 // message says what is different.
 func (w *work) leftPage() *string {
-	if !w.sendsPage() {
+	if !w.sendsPage() || w.dropped[w.noteID()] {
 		return nil
 	}
 	for _, m := range w.toolHistory {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"folio/internal/links"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -61,6 +62,32 @@ func TestTheWordsOfSourcesInNotesAreThere(t *testing.T) {
 	}
 	if text := patched(t, before+" one", e.Edits); text != before+" and "+dropped {
 		t.Error(text)
+	}
+}
+
+func TestDropUnprovenInvalidatesLeftPageAndInNotesUsesStaged(t *testing.T) {
+	w := &work{
+		RunRequest: RunRequest{DocumentID: "main", Text: "hello"},
+		proofs:     proofs{dropped: map[string]bool{"main": true}},
+	}
+	if got := w.leftPage(); got != nil {
+		t.Fatalf("expected leftPage to return nil after dropUnproven, got %q", *got)
+	}
+	// inNotes must respect staged.linkOnly instead of bypassing it via docs.
+	_, store, _ := fixture(t, func(http.ResponseWriter, *http.Request, providerInput) {})
+	const moved = `[Site](http://127.0.0.1/b "It was there last year")`
+	addNotes(t, store, map[string]string{"Secret.md": moved})
+	s := stage(store)
+	s.linkOnly = map[string]bool{}
+	entries, _ := s.Tree()
+	for _, e := range entries {
+		if e.Path == "Secret.md" {
+			s.linkOnly[e.ID] = true
+		}
+	}
+	w2 := &work{changes: changes{staged: s}}
+	if w2.inNotes(t.Context(), links.Citation{Target: "http://127.0.0.1/b", Quote: "It was there last year"}) {
+		t.Fatal("inNotes must not match a linkOnly note via w.docs")
 	}
 }
 

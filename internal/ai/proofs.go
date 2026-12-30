@@ -19,8 +19,9 @@ import (
 
 // proofs are what became of the words that the run cites in notes.
 type proofs struct {
-	prove  func(ctx context.Context, note string, cited []links.Citation) []Source
-	proven map[proof]SourceCheck
+	prove   func(ctx context.Context, note string, cited []links.Citation) []Source
+	proven  map[proof]SourceCheck
+	dropped map[string]bool
 }
 
 type proof struct{ note, target, quote string }
@@ -122,8 +123,8 @@ func isQuote(title string) bool {
 // inNotes tells whether a note of the owner has the same source with the same words. Then
 // it only comes along with text that is moved or copied.
 func (w *work) inNotes(ctx context.Context, c links.Citation) bool {
-	for _, hit := range w.docs.Find(ctx, c.Quote, "", "") {
-		doc, err := w.docs.Read(hit.ID)
+	for _, hit := range w.staged.Find(ctx, c.Quote, "", "") {
+		doc, err := w.staged.Read(hit.ID)
 		if err == nil && slices.ContainsFunc(links.Citations(doc.Text), func(other links.Citation) bool {
 			return other.Target == c.Target && other.Quote == c.Quote
 		}) {
@@ -168,5 +169,9 @@ func (w *work) dropUnproven(ctx context.Context) {
 	// From the end, so that the places of the others stay right.
 	for _, one := range slices.Backward(lost) {
 		w.drafts[one.note].apply([]tools.Edit{{Span: tools.Span{From: one.From, To: one.To}}})
+		if w.dropped == nil {
+			w.dropped = map[string]bool{}
+		}
+		w.dropped[one.note] = true
 	}
 }
