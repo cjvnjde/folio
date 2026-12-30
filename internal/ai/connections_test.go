@@ -1,0 +1,464 @@
+package ai
+
+import (
+	"bytes"
+	"encoding/json/v2"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"folio/internal/mcpclient"
+	"folio/internal/secrets"
+	"folio/internal/vault"
+)
+
+func hostPortOf(t *testing.T, rawURL string) string {
+	t.Helper()
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Host
+}
+
+func mockPassword(secret string) PasswordCheck {
+	return func(pw string) (int, string) {
+		if pw == "rate-limit" {
+			return http.StatusTooManyRequests, "Too many attempts. Wait a minute."
+		}
+		if pw != secret {
+			return http.StatusUnauthorized, "Incorrect password"
+		}
+		return http.StatusOK, ""
+	}
+}
+
+func TestMultiProviderRoutingAndPartialOutage(t *testing.T) {
+	var hitsA, hitsB atomic.Int32
+	var gotModelA, gotModelB string
+	var downB atomic.Bool
+
+	srvA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer key-a" {
+			w.WriteHeader(401)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/models":
+			io.WriteString(w, `{"data":[{"id":"gemini-flash"},{"id":"gemini-image"}]}`)
+		case "/v1/chat/completions":
+			var req struct {
+				Model string `json:"model"`
+			}
+			_ = json.UnmarshalRead(r.Body, &req)
+			gotModelA = req.Model
+			hitsA.Add(1)
+			w.Header().Set("Content-Type", "text/event-stream")
+			sendChunks(w, "🌞 🌊")
+		case "/v1/images/models", "/v1/audio/transcriptions/models":
+			http.NotFound(w, r)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srvA.Close()
+
+	srvB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if downB.Load() {
+			w.WriteHeader(503)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer key-b" {
+			w.WriteHeader(401)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/models":
+			io.WriteString(w, `{"data":[{"id":"claude-sonnet"}]}`)
+		case "/v1/chat/completions":
+			var req struct {
+				Model string `json:"model"`
+			}
+			_ = json.UnmarshalRead(r.Body, &req)
+			gotModelB = req.Model
+			hitsB.Add(1)
+			w.Header().Set("Content-Type", "text/event-stream")
+			sendChunks(w, "hello from proxy")
+		case "/v1/images/models", "/v1/audio/transcriptions/models":
+			http.NotFound(w, r)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srvB.Close()
+
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	s, err := New(Settings{
+		Providers: []ProviderConfig{
+			{Name: "aistudio", URL: srvA.URL + "/v1", Key: "key-a"},
+			{Name: "proxy", URL: srvB.URL + "/v1", Key: "key-b"},
+		},
+		Secrets:   secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:  32,
+		MaxOutput: 64 << 10,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.pause = time.Millisecond
+	s.remark = 0
+	defer s.Close()
+
+	mux := http.NewServeMux()
+	s.Register(mux)
+
+	// GET /api/ai/models returns models from both providers with qualified IDs.
+	raw := call(t, mux, "GET", "/api/ai/models", nil, 200)
+	var cat ModelCatalog
+	if err := json.Unmarshal(raw, &cat); err != nil {
+		t.Fatal(err)
+	}
+	if len(cat.Models) != 3 || len(cat.Problems) != 0 {
+		t.Fatalf("unexpected catalog: %+v", cat)
+	}
+	if bytes.Contains(raw, []byte("key-a")) || bytes.Contains(raw, []byte("key-b")) {
+		t.Fatalf("API key leaked in catalog: %s", raw)
+	}
+
+	// Enable models from both providers: Default on proxy, Cheap + Words on aistudio.
+	choices := ModelSettings{
+		Model: "env_proxy::claude-sonnet",
+		Models: map[string][]string{
+			"env_proxy::claude-sonnet":   {},
+			"env_aistudio::gemini-flash": {},
+		},
+		Cheap:       ModelChoice{Model: "env_aistudio::gemini-flash"},
+		WordsModel:  "env_aistudio::gemini-flash",
+		ImageModels: []string{},
+	}
+	call(t, mux, "PUT", "/api/ai/models", choices, 200)
+
+	// Emoji uses Cheap (aistudio) and sends raw "gemini-flash".
+	call(t, mux, "POST", "/api/ai/emoji", EmojiRequest{Query: "sun"}, 200)
+	if hitsA.Load() != 1 || gotModelA != "gemini-flash" {
+		t.Fatalf("expected aistudio hit with raw gemini-flash, got hits=%d model=%q", hitsA.Load(), gotModelA)
+	}
+
+	// Direct completion with Default model routes to proxy with raw "claude-sonnet".
+	out, err := s.complete(t.Context(), completionRequest{
+		Model:    "env_proxy::claude-sonnet",
+		Messages: []message{{Role: "user", Content: "hi"}},
+	}, nil, nil)
+	if err != nil || out.Content != "hello from proxy" || hitsB.Load() != 1 || gotModelB != "claude-sonnet" {
+		t.Fatalf("proxy routing failed: out=%q err=%v hitsB=%d modelB=%q", out.Content, err, hitsB.Load(), gotModelB)
+	}
+
+	// Partial outage: srvB goes down -> catalog still returns srvA + problem for proxy.
+	downB.Store(true)
+	raw = call(t, mux, "GET", "/api/ai/models", nil, 200)
+	cat = ModelCatalog{}
+	if err := json.Unmarshal(raw, &cat); err != nil {
+		t.Fatal(err)
+	}
+	if len(cat.Models) != 2 || len(cat.Problems) != 1 || cat.Problems[0].Name != "proxy" {
+		t.Fatalf("expected partial outage report for proxy: %+v", cat)
+	}
+	// Saving models preserves already-enabled model on offline proxy, while rejecting a new unverified model on it.
+	choices.Models["env_aistudio::gemini-image"] = []string{}
+	call(t, mux, "PUT", "/api/ai/models", choices, 200)
+	bad := choices
+	bad.Models = map[string][]string{
+		"env_proxy::claude-sonnet":   {},
+		"env_proxy::invented-model":  {},
+		"env_aistudio::gemini-flash": {},
+	}
+	call(t, mux, "PUT", "/api/ai/models", bad, 400)
+}
+
+func TestSettingsProviderSecurityAndLifecycle(t *testing.T) {
+	srv1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			if r.Header.Get("Authorization") != "Bearer secret-one" {
+				w.WriteHeader(401)
+				return
+			}
+			io.WriteString(w, `{"data":[{"id":"m1"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv1.Close()
+
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			if r.Header.Get("Authorization") != "Bearer secret-two" {
+				w.WriteHeader(401)
+				return
+			}
+			io.WriteString(w, `{"data":[{"id":"m2"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv2.Close()
+
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	localHosts := []string{hostPortOf(t, srv1.URL), hostPortOf(t, srv2.URL)}
+	newSvc := func(extraEnv []ProviderConfig) (*Service, *http.ServeMux) {
+		s, err := New(Settings{
+			Providers:  extraEnv,
+			LocalHosts: localHosts,
+			Secrets:    secrets.Config{StateDir: filepath.Join(dir, "state")},
+			MaxCalls:   32,
+			MaxOutput:  64 << 10,
+		}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.OnCheckPassword(mockPassword("owner-pass"))
+		t.Cleanup(s.Close)
+		mux := http.NewServeMux()
+		s.Register(mux)
+		return s, mux
+	}
+
+	s, mux := newSvc(nil)
+	if cfg := s.Config(); cfg.Configured || !cfg.CanManage {
+		t.Fatalf("expected unconfigured but manageable: %+v", cfg)
+	}
+
+	// Non-allowlisted local URL is rejected.
+	call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "bad", URL: "http://127.0.0.1:6379/v1", Key: "k", Password: "owner-pass",
+	}, 400)
+	// Wrong password rejected (401), throttled returns 429.
+	call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "proxy", URL: srv1.URL + "/v1", Key: "secret-one", Password: "wrong",
+	}, 401)
+	call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "proxy", URL: srv1.URL + "/v1", Key: "secret-one", Password: "rate-limit",
+	}, 429)
+
+	// Valid add succeeds and never returns key.
+	raw := call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "proxy", URL: srv1.URL + "/v1", Key: "secret-one", Password: "owner-pass",
+	}, 200)
+	if bytes.Contains(raw, []byte("secret-one")) {
+		t.Fatalf("secret leaked in response: %s", raw)
+	}
+	var cfg Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Configured || len(cfg.Providers) != 1 || cfg.Providers[0].Name != "proxy" || !cfg.Providers[0].Local {
+		t.Fatalf("unexpected config after add: %+v", cfg)
+	}
+	pid := cfg.Providers[0].ID
+
+	// Duplicate name (case-insensitive) rejected.
+	call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "PROXY", URL: srv2.URL + "/v1", Key: "secret-two", Password: "owner-pass",
+	}, 409)
+
+	// Enable model on proxy.
+	mID := qualifyModel(pid, "m1")
+	call(t, mux, "PUT", "/api/ai/models", ModelSettings{
+		Model: mID, Models: map[string][]string{mID: {}}, ImageModels: []string{},
+	}, 200)
+
+	// Rename works WITHOUT password or key, preserves key decryption and saved models!
+	raw = call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
+		Name: "localcli", URL: srv1.URL + "/v1",
+	}, 200)
+	cfg = Config{}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Providers[0].Name != "localcli" || cfg.Model != mID {
+		t.Fatalf("rename broke provider or models: %+v", cfg)
+	}
+	// Catalog still loads with original key after rename.
+	call(t, mux, "GET", "/api/ai/models", nil, 200)
+
+	// Changing URL without new key fails 400; without password fails 401; with both succeeds and prunes old models.
+	call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
+		Name: "localcli", URL: srv2.URL + "/v1", Password: "owner-pass",
+	}, 400)
+	call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
+		Name: "localcli", URL: srv2.URL + "/v1", Key: "secret-two",
+	}, 401)
+	raw = call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
+		Name: "localcli", URL: srv2.URL + "/v1", Key: "secret-two", Password: "owner-pass",
+	}, 200)
+	cfg = Config{}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Model != "" || len(cfg.Models) != 0 {
+		t.Fatalf("URL change did not prune old models: %+v", cfg.ModelSettings)
+	}
+
+	// Restart with duplicate env provider -> Settings entry is turned off with status=duplicate.
+	sDup, _ := newSvc([]ProviderConfig{{Name: "localcli", URL: srv1.URL + "/v1", Key: "secret-one"}})
+	foundDup := false
+	for _, p := range sDup.Config().Providers {
+		if p.ID == pid && p.Status == ConnectionStatusDuplicate {
+			foundDup = true
+		}
+	}
+	if !foundDup {
+		t.Fatalf("expected Settings provider to be marked duplicate: %+v", sDup.Config().Providers)
+	}
+
+	// Remove state/secrets.key and restart -> must NOT silently regenerate key; provider is key_missing.
+	keyPath := filepath.Join(dir, "state", "secrets.key")
+	if err := os.Remove(keyPath); err != nil {
+		t.Fatal(err)
+	}
+	sMiss, muxMiss := newSvc(nil)
+	if _, err := os.Stat(keyPath); !os.IsNotExist(err) {
+		t.Fatal("startup must not silently regenerate missing secrets.key")
+	}
+	if p := sMiss.Config().Providers[0]; p.Status != ConnectionStatusKeyMissing {
+		t.Fatalf("expected key_missing status, got %+v", p)
+	}
+	// Re-entering the key recovers the provider cleanly.
+	raw = call(t, muxMiss, "PUT", "/api/ai/providers/"+pid, ProviderInput{
+		Name: "localcli", URL: srv2.URL + "/v1", Key: "secret-two",
+	}, 200)
+	cfg = Config{}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Configured || cfg.Providers[0].Status != ConnectionStatusActive {
+		t.Fatalf("expected provider active after key re-entry: %+v", cfg)
+	}
+
+	// Delete removes provider.
+	raw = call(t, muxMiss, "DELETE", "/api/ai/providers/"+pid, nil, 200)
+	cfg = Config{}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Configured || len(cfg.Providers) != 0 {
+		t.Fatalf("expected empty providers after delete: %+v", cfg)
+	}
+}
+
+func TestSettingsMCPServers(t *testing.T) {
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	newSvc := func(envServers []mcpclient.Server) (*Service, *http.ServeMux) {
+		s, err := New(Settings{
+			Servers:    envServers,
+			LocalHosts: []string{"127.0.0.1:9999"},
+			Secrets:    secrets.Config{StateDir: filepath.Join(dir, "state")},
+			MaxCalls:   32,
+			MaxOutput:  64 << 10,
+		}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.OnCheckPassword(mockPassword("owner-pass"))
+		t.Cleanup(s.Close)
+		mux := http.NewServeMux()
+		s.Register(mux)
+		return s, mux
+	}
+
+	_, mux := newSvc([]mcpclient.Server{{Name: "linear", URL: "https://mcp.linear.app/mcp", Token: "env-tok"}})
+
+	// Duplicate with env rejected; non-allowlisted local URL rejected; password required.
+	call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
+		Name: "Linear", URL: "https://other.example/mcp", Password: "owner-pass",
+	}, 409)
+	call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
+		Name: "local", URL: "http://127.0.0.1:8888/mcp", Password: "owner-pass",
+	}, 400)
+	call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
+		Name: "github", URL: "https://api.githubcopilot.com/mcp/", Token: "gh-tok",
+	}, 401)
+
+	// Valid add succeeds, merges with env server, never leaks token.
+	raw := call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
+		Name: "github", URL: "https://api.githubcopilot.com/mcp/", Token: "gh-tok", Allow: []string{"get_issue"}, Password: "owner-pass",
+	}, 200)
+	if bytes.Contains(raw, []byte("gh-tok")) || bytes.Contains(raw, []byte("env-tok")) {
+		t.Fatalf("token leaked: %s", raw)
+	}
+	var cfg Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Servers) != 2 || len(cfg.AllServers) != 2 {
+		t.Fatalf("expected 2 merged servers: %+v", cfg)
+	}
+	var ghID string
+	for _, srv := range cfg.AllServers {
+		if srv.Name == "github" {
+			ghID = srv.ID
+			if !srv.HasKey || len(srv.Allow) != 1 || srv.Allow[0] != "get_issue" {
+				t.Fatalf("unexpected github server info: %+v", srv)
+			}
+		}
+	}
+
+	// Rename works without password; changing allow or URL requires password.
+	call(t, mux, "PUT", "/api/ai/servers/"+ghID, MCPServerInput{
+		Name: "gh", URL: "https://api.githubcopilot.com/mcp/", Allow: []string{"get_issue"},
+	}, 200)
+	call(t, mux, "PUT", "/api/ai/servers/"+ghID, MCPServerInput{
+		Name: "gh", URL: "https://api.githubcopilot.com/mcp/", Allow: []string{"get_issue", "delete_repo"},
+	}, 401)
+	// URL change without new token clears the old token (never reuses it on new URL).
+	raw = call(t, mux, "PUT", "/api/ai/servers/"+ghID, MCPServerInput{
+		Name: "gh", URL: "http://127.0.0.1:9999/mcp", Allow: []string{"get_issue"}, Password: "owner-pass",
+	}, 200)
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, srv := range cfg.AllServers {
+		if srv.ID == ghID && (srv.HasKey || !srv.Local) {
+			t.Fatalf("expected token cleared on URL change and Local=true: %+v", srv)
+		}
+	}
+
+	// Duplicate name appearing in env on restart disables Settings server in active Servers.
+	sDup, _ := newSvc([]mcpclient.Server{{Name: "gh", URL: "https://env.example/mcp"}})
+	dupCfg := sDup.Config()
+	if len(dupCfg.Servers) != 1 || dupCfg.Servers[0].Source != ProviderSourceEnv {
+		t.Fatalf("expected only env server active: %+v", dupCfg.Servers)
+	}
+	if len(dupCfg.AllServers) != 2 || dupCfg.AllServers[1].Status != ConnectionStatusDuplicate || !strings.Contains(dupCfg.AllServers[1].Issue, "gh") {
+		t.Fatalf("expected Settings server marked duplicate: %+v", dupCfg.AllServers)
+	}
+
+	// Delete removes Settings server.
+	call(t, mux, "DELETE", "/api/ai/servers/"+ghID, nil, 200)
+}

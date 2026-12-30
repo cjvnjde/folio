@@ -252,7 +252,14 @@ func connect(ctx context.Context, server Server) (session *mcp.ClientSession, to
 	if err != nil {
 		return nil, nil, err
 	}
-	wire := &transport{name: name, value: value, base: wires}
+	base := wires
+	if server.DialContext != nil {
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.ResponseHeaderTimeout = callTimeout
+		t.DialContext = server.DialContext
+		base = t
+	}
+	wire := &transport{name: name, value: value, base: base}
 	client := mcp.NewClient(&mcp.Implementation{Name: "folio", Title: "Folio", Version: "1"}, &mcp.ClientOptions{
 		// None of the ways in which a server could ask something of the owner's
 		// model or of the owner.

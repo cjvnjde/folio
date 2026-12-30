@@ -13,14 +13,18 @@ import type { GitStatus, Personal } from '../api'
 import { MemorySettings } from '../memory/MemorySettings'
 import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
+import { MCPServerSettings } from './MCPServerSettings'
 import { ModelSettings } from './ModelSettings'
 import { Instructions } from './Instructions'
 import { NotificationSettings } from './NotificationSettings'
+import { ProviderSettings } from './ProviderSettings'
 import { ShortcutSettings } from './ShortcutSettings'
+import { providersKey } from './useCatalog'
 import { gitStuck, type useGitStatus } from './useGitStatus'
 import { usePersonal, type PersonalState } from './usePersonal'
 import { demo } from '../lib/demo'
 import { errorMessage } from '../lib/errors'
+import { shortModelName } from '../lib/modelName'
 import { release } from '../lib/release'
 import type { Shortcuts } from '../ui/commands'
 import { Select, SelectSeveral } from '../ui/Select'
@@ -245,23 +249,38 @@ function WithoutAsking({
   )
 }
 
+type AISubpage = 'Providers' | 'MCP servers' | 'Memory'
+
+function connectionSummary(items: readonly { status?: string }[]) {
+  const issues = items.filter((item) => item.status && item.status !== 'active').length
+  const active = items.length - issues
+  if (issues > 0) return { text: `${issues} needs attention`, warn: true }
+  if (active === 0) return { text: 'None yet', warn: false }
+  return { text: `${active} active`, warn: false }
+}
+
 function AISettings({
   session,
   values: { ai },
   update,
   onModels,
   state,
-  openMemory,
+  openPage,
   back,
 }: Own & {
   session: Session
   onModels: (config: Session['ai']) => void
   state: PersonalState
-  openMemory: () => void
-  /** Whether the owner comes back from the memory. */
-  back: boolean
+  openPage: (page: AISubpage) => void
+  /** The sub-page that the owner just came back from. */
+  back?: AISubpage
 }) {
   const config = session.ai
+  const providers = config.providers ?? []
+  const servers = config.allServers ?? config.servers ?? []
+  const providerSummary = connectionSummary(providers)
+  const serverSummary = connectionSummary(servers)
+  const showConnections = config.canManage || providers.length > 0 || servers.length > 0
   return (
     <>
       <label>
@@ -275,36 +294,93 @@ function AISettings({
       </label>
       {!ai.enabled ? (
         <small>Comments stay in your vault. Nothing is sent to AI.</small>
-      ) : config.configured ? (
-        <>
-          <ModelSettings key={config.endpoint} session={session} onSave={onModels} />
-          <Loaded state={state}>
-            {(personal) => (
-              <>
-                <Instructions
-                  text={personal.instructions}
-                  save={(instructions) => state.change({ instructions })}
-                />
-                <WithoutAsking
-                  servers={(config.servers ?? []).map(({ name }) => name)}
-                  askFirst={personal.askFirst}
-                  change={(askFirst) => state.change({ askFirst })}
-                />
-                {session.trusted && <NotificationSettings />}
-                <button className="settings-more" autoFocus={back} onClick={openMemory}>
-                  <span>
-                    Memory
-                    <small>What the assistant remembers about you</small>
-                  </span>
-                  <small>{memoryState(personal)}</small>
-                  <ChevronRight size={15} />
-                </button>
-              </>
-            )}
-          </Loaded>
-        </>
       ) : (
-        <small>No AI provider is configured on the server.</small>
+        <>
+          {showConnections && (
+            <div className="settings-more-group">
+              <button
+                type="button"
+                className="settings-more"
+                autoFocus={back === 'Providers'}
+                onClick={() => openPage('Providers')}
+              >
+                <span>
+                  Providers
+                  <small>
+                    {providers.length
+                      ? [...new Set(providers.map((p) => p.name))].join(', ')
+                      : 'OpenRouter, AI Studio, local proxies'}
+                  </small>
+                </span>
+                <span className={`settings-more-status${providerSummary.warn ? ' is-warn' : ''}`}>
+                  {providerSummary.warn && <span className="attention" aria-hidden="true" />}
+                  {providerSummary.text}
+                </span>
+                <ChevronRight size={15} />
+              </button>
+              <button
+                type="button"
+                className="settings-more"
+                autoFocus={back === 'MCP servers'}
+                onClick={() => openPage('MCP servers')}
+              >
+                <span>
+                  MCP servers
+                  <small>
+                    {servers.length
+                      ? [...new Set(servers.map((s) => '@' + s.name))].join(', ')
+                      : 'External tools mentioned with @'}
+                  </small>
+                </span>
+                <span className={`settings-more-status${serverSummary.warn ? ' is-warn' : ''}`}>
+                  {serverSummary.warn && <span className="attention" aria-hidden="true" />}
+                  {serverSummary.text}
+                </span>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          )}
+          {config.configured ? (
+            <>
+              <ModelSettings key={providersKey(config)} session={session} onSave={onModels} />
+              <Loaded state={state}>
+                {(personal) => (
+                  <>
+                    <Instructions
+                      text={personal.instructions}
+                      save={(instructions) => state.change({ instructions })}
+                    />
+                    <WithoutAsking
+                      servers={(config.servers ?? []).map(({ name }) => name)}
+                      askFirst={personal.askFirst}
+                      change={(askFirst) => state.change({ askFirst })}
+                    />
+                    {session.trusted && <NotificationSettings />}
+                    <button
+                      type="button"
+                      className="settings-more"
+                      autoFocus={back === 'Memory'}
+                      onClick={() => openPage('Memory')}
+                    >
+                      <span>
+                        Memory
+                        <small>What the assistant remembers about you</small>
+                      </span>
+                      <small>{memoryState(personal)}</small>
+                      <ChevronRight size={15} />
+                    </button>
+                  </>
+                )}
+              </Loaded>
+            </>
+          ) : (
+            <small>
+              {config.canManage
+                ? 'Add an AI provider above to choose models and use the assistant.'
+                : 'No AI provider is configured on the server.'}
+            </small>
+          )}
+        </>
       )}
     </>
   )
@@ -385,9 +461,12 @@ export function Settings({
   const phone = useTouch() && small
   const state = usePersonal(!demo && configured)
   const [chosen, choose] = useState(start)
-  const [left, setLeft] = useState<AreaName | 'Memory'>()
-  // The memory is a page of its own in the area of the AI.
-  const [memory, showMemory] = useState(false)
+  const [left, setLeft] = useState<AreaName | AISubpage>()
+  // Sub-pages of AI: Providers, MCP servers, and Memory.
+  const [subpage, setSubpage] = useState<AISubpage>()
+  const aiAttention =
+    (session.ai.providers ?? []).some((p) => p.status !== 'active') ||
+    (session.ai.allServers ?? []).some((s) => s.status && s.status !== 'active')
 
   const areas: Area[] = [
     {
@@ -420,16 +499,21 @@ export function Settings({
     areas.push({
       name: 'AI',
       Icon: Sparkles,
-      state: !configured ? 'Not set up' : values.ai.enabled ? model.split('/').at(-1) : 'Off',
-      page: memory ? (
-        <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
-      ) : (
-        <AISettings
-          {...{ session, values, update, onModels, state }}
-          openMemory={() => showMemory(true)}
-          back={left === 'Memory'}
-        />
-      ),
+      state: !configured ? 'Not set up' : values.ai.enabled ? shortModelName(model) : 'Off',
+      page:
+        subpage === 'Providers' ? (
+          <ProviderSettings config={session.ai} onSave={onModels} />
+        ) : subpage === 'MCP servers' ? (
+          <MCPServerSettings config={session.ai} onSave={onModels} />
+        ) : subpage === 'Memory' ? (
+          <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
+        ) : (
+          <AISettings
+            {...{ session, values, update, onModels, state }}
+            openPage={setSubpage}
+            back={left === 'Providers' || left === 'MCP servers' || left === 'Memory' ? left : undefined}
+          />
+        ),
     })
   }
   if (git.status)
@@ -450,10 +534,10 @@ export function Settings({
   const first = git.stuck ? 'Git' : deployed ? 'About' : 'Appearance'
   const wanted = chosen ?? (small ? undefined : first)
   const area = wanted && (areas.find(({ name }) => name === wanted) ?? areas[0])
-  const inMemory = memory && area?.name === 'AI'
+  const inSubpage = subpage && area?.name === 'AI' ? subpage : undefined
   function leave() {
-    setLeft(inMemory ? 'Memory' : area?.name)
-    if (inMemory) showMemory(false)
+    setLeft(inSubpage ?? area?.name)
+    if (inSubpage) setSubpage(undefined)
     else choose(undefined)
   }
 
@@ -469,7 +553,7 @@ export function Settings({
           autoFocus={small && name === left}
           onClick={() => {
             setLeft(undefined)
-            showMemory(false)
+            setSubpage(undefined)
             choose(name)
           }}
         >
@@ -478,6 +562,14 @@ export function Settings({
           {small && <small>{state}</small>}
           {name === 'Git' && git.stuck && (
             <span className="attention" role="img" aria-label={gitStuck} title={gitStuck} />
+          )}
+          {name === 'AI' && aiAttention && (
+            <span
+              className="attention"
+              role="img"
+              aria-label="AI connection needs attention"
+              title="AI connection needs attention"
+            />
           )}
           {small && <ChevronRight size={15} />}
           {!small && name === 'About' && deployed && <small>Update</small>}
@@ -489,13 +581,13 @@ export function Settings({
     <Modal
       size="areas"
       label="Settings"
-      title={inMemory ? 'Memory' : (area?.name ?? 'Settings')}
+      title={inSubpage ?? area?.name ?? 'Settings'}
       close={close}
       side={!small && list}
-      back={inMemory || (small && area) ? leave : undefined}
+      back={inSubpage || (small && area) ? leave : undefined}
     >
       {area ? (
-        <div key={inMemory ? 'Memory' : area.name} className="settings settings-page">
+        <div key={inSubpage ?? area.name} className="settings settings-page">
           {area.page}
         </div>
       ) : (

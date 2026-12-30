@@ -96,12 +96,16 @@ func (s *Service) leastEffort(ctx context.Context, model string) string {
 
 // firstLine is the start of an answer. It does not wait for the rest.
 func (s *Service) firstLine(ctx context.Context, model, effort, text string) (string, error) {
+	p, raw, err := s.providerFor(model)
+	if err != nil {
+		return "", err
+	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	var said strings.Builder
 	enough := false
-	_, err := s.provider.complete(ctx, completionRequest{
-		Model:           model,
+	_, err = p.complete(ctx, completionRequest{
+		Model:           raw,
 		ReasoningEffort: effort,
 		Messages:        []message{{Role: "system", Content: wordsPolicy}, {Role: "user", Content: text}},
 	}, func(part string) {

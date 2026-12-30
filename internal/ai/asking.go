@@ -149,9 +149,15 @@ func (w *work) sure() int {
 func (s *Service) complete(ctx context.Context, q completionRequest, stream func(string), again func(trouble)) (completion, error) {
 	begun := false
 	return retry(ctx, s.pause, func() (completion, error) {
-		out, err := s.provider.complete(ctx, q, stream)
+		p, raw, err := s.providerFor(q.Model)
+		if err != nil {
+			return completion{}, err
+		}
+		req := q
+		req.Model = raw
+		out, err := p.complete(ctx, req, stream)
 		if begun = out.begun; err == nil && out.Used == (used{}) {
-			out.Used = guess(q, out)
+			out.Used = guess(req, out)
 		}
 		if err == nil && out.Cut != "" && !q.parts {
 			err = errIncomplete

@@ -188,12 +188,13 @@ func (s *Service) planFor(t templates.Task) (plan, error) {
 	if len(t.Servers) > maxServersInChat {
 		return p, fmt.Errorf("A task can use up to %d servers.", maxServersInChat)
 	}
+	servers := s.activeServers()
 	for _, name := range t.Servers {
-		at := slices.IndexFunc(s.servers, func(server mcpclient.Server) bool { return server.Name == name })
+		at := slices.IndexFunc(servers, func(server mcpclient.Server) bool { return server.Name == name })
 		if at < 0 {
 			return p, fmt.Errorf("The MCP server %s is not set up.", name)
 		}
-		p.servers = append(p.servers, s.servers[at])
+		p.servers = append(p.servers, servers[at])
 	}
 	if s.Config().Model == "" {
 		return p, errors.New("Choose a model in Settings → AI first.")

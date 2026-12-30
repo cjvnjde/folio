@@ -141,7 +141,7 @@ func TestSearchIsThereWithOpenRouter(t *testing.T) {
 		{"https://api.example/v1", "https://search.example/", true},
 	} {
 		p := newProvider(Settings{BaseURL: c.base})
-		web := webOf(Settings{Web: tools.WebConfig{SearchURL: c.search}}, p)
+		web := webOf(Settings{Web: tools.WebConfig{SearchURL: c.search}}, p.searches)
 		if web.SearchEnabled() != c.want {
 			t.Errorf("%s %q", c.base, c.search)
 		}

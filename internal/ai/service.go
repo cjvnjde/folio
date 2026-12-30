@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"net/http"
-	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +13,7 @@ import (
 	"folio/internal/bell"
 	"folio/internal/mcpclient"
 	"folio/internal/pdf"
+	"folio/internal/secrets"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -21,14 +22,23 @@ import (
 const maxActive = 16
 
 type Service struct {
-	docs     library
-	changed  func() (<-chan struct{}, func()) // vault.Store.Subscribe
-	web      *tools.WebAccess
-	pdfs     *pdf.Reader
-	db       *sql.DB
-	provider provider
-	maxCalls int
-	modelKey [32]byte
+	docs          library
+	changed       func() (<-chan struct{}, func()) // vault.Store.Subscribe
+	web           *tools.WebAccess
+	pdfs          *pdf.Reader
+	db            *sql.DB
+	provider      provider // legacy AI_BASE_URL provider (id ""), kept directly for tests
+	legacyBase    string
+	legacyReady   bool
+	maxCalls      int
+	maxOutput     int
+	canManage     bool
+	modelKey      [32]byte
+	envProviders  []ProviderConfig
+	envServers    []mcpclient.Server
+	localHosts    []string
+	box           *secrets.Box
+	checkPassword PasswordCheck
 	// The folder for new attachments, or empty for one beside each note.
 	attachments string
 	// The size of the largest file that may be saved, in bytes.
@@ -60,21 +70,22 @@ type Service struct {
 	warm   time.Duration
 	market market
 
-	saving  sync.Mutex // serializes changes of the model settings
-	keeping sync.Mutex // serializes who saves the changes of a run
-	closing chan struct{}
-	mu      sync.Mutex // guards what follows, never held during I/O
-	config  Config
-	catalog map[string]AvailableModel  // the models of the provider, by ID
-	listed  time.Time                  // when it told them
-	asked   time.Time                  // when an answer last asked for them
-	listing chan struct{}              // closes when they are there, while Folio asks for them
-	abouts  map[string]mcpclient.About // what the MCP servers said about themselves
-	greeted time.Time                  // when they were last asked for that
-	runs    map[string]*run
-	active  map[*run]struct{} // includes synchronous provider requests
-	closed  bool
-	workers sync.WaitGroup
+	saving    sync.Mutex // serializes changes of the model settings
+	keeping   sync.Mutex // serializes who saves the changes of a run
+	closing   chan struct{}
+	mu        sync.Mutex // guards what follows, never held during I/O
+	config    Config
+	providers map[string]*activeProvider // active providers by ID
+	catalog   map[string]AvailableModel  // the models of the provider, by ID
+	listed    time.Time                  // when it told them
+	asked     time.Time                  // when an answer last asked for them
+	listing   chan struct{}              // closes when they are there, while Folio asks for them
+	abouts    map[string]mcpclient.About // what the MCP servers said about themselves
+	greeted   time.Time                  // when they were last asked for that
+	runs      map[string]*run
+	active    map[*run]struct{} // includes synchronous provider requests
+	closed    bool
+	workers   sync.WaitGroup
 
 	thinks sync.Map // the models for suggested words that can't be told not to think
 }
@@ -98,6 +109,12 @@ type Settings struct {
 	BaseURL string
 	Key     string
 	KeyFile string // wins over Key
+	// Providers are additional AI providers configured via AI_PROVIDERS.
+	Providers []ProviderConfig
+	// LocalHosts are host:port entries allowed for Settings-configured AI providers and MCP servers.
+	LocalHosts []string
+	// Secrets configures encryption of Settings-stored credentials.
+	Secrets secrets.Config
 	// The most provider calls in one run, and the most bytes in one answer.
 	MaxCalls, MaxOutput int
 	// PriceList is where the public prices of models come from: marketSchema in
@@ -116,18 +133,17 @@ type Settings struct {
 
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
+	canManage := cfg.MaxCalls > 0 && cfg.MaxOutput > 0
 	s := &Service{
-		docs: store, changed: store.Subscribe, web: webOf(cfg, p), pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
+		docs: store, changed: store.Subscribe, pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(),
+		provider: p, legacyBase: p.endpoint, legacyReady: p.endpoint != "" && p.key != "",
+		maxCalls: cfg.MaxCalls, maxOutput: cfg.MaxOutput, canManage: canManage,
+		envProviders: slices.Clone(cfg.Providers), envServers: slices.Clone(cfg.Servers), localHosts: slices.Clone(cfg.LocalHosts),
+		requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute,
 		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, remark: remarkTime, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
-		runs: make(map[string]*run), active: make(map[*run]struct{}),
+		runs: make(map[string]*run), active: make(map[*run]struct{}), providers: make(map[string]*activeProvider),
 	}
-	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
-		s.config.Endpoint = u.Scheme + "://" + u.Host
-	}
-	s.config.Configured = p.endpoint != "" && p.key != "" && cfg.MaxCalls > 0 && p.maxOutput > 0
-	for _, server := range cfg.Servers {
-		s.config.Servers = append(s.config.Servers, ServerInfo{server.Name, server.Host()})
-	}
+	s.web = webOf(cfg, s.hasSearch)
 	if err := openHistory(s.db); err != nil {
 		return nil, err
 	}
@@ -135,7 +151,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
+	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + connectionsSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
 		return nil, err
 	}
 	if err := openMemory(s.db); err != nil {
@@ -144,9 +160,16 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if err := s.loadMarket(); err != nil {
 		return nil, err
 	}
-	if s.config.Configured {
-		s.modelKey = sha256.Sum256([]byte(p.endpoint))
-		s.config.VoiceModel = voiceModels[s.config.Endpoint]
+	if s.box, err = secrets.Open(cfg.Secrets, s.hasEncryptedSecrets); err != nil {
+		return nil, err
+	}
+	if s.legacyBase != "" {
+		s.modelKey = sha256.Sum256([]byte(s.legacyBase))
+	}
+	if err := s.reloadConnections(); err != nil {
+		return nil, err
+	}
+	if s.Config().Configured {
 		if err := s.loadModels(); err != nil {
 			return nil, err
 		}
@@ -156,10 +179,10 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 
 // webOf is the access to the web. OpenRouter searches when the owner set up nothing
 // else.
-func webOf(cfg Settings, p provider) *tools.WebAccess {
+func webOf(cfg Settings, searches func() bool) *tools.WebAccess {
 	web := tools.NewWebAccess(cfg.Web)
-	if p.searches() && !web.SearchEnabled() && strings.TrimSpace(cfg.Web.SearchURL) != tools.NoSearch {
-		web.SearchElsewhere()
+	if !web.SearchEnabled() && strings.TrimSpace(cfg.Web.SearchURL) != tools.NoSearch {
+		web.SearchElsewhereWhen(searches)
 	}
 	return web
 }

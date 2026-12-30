@@ -1,4 +1,5 @@
 import type { AIConfig, AvailableModel, ModelChoice, ModelPrice, ModelSettings } from '../api'
+import { splitModelRef } from '../lib/modelName'
 import { byName, folded } from '../lib/text'
 
 // The owner's choice of models while it is edited in Settings. A default always belongs to a
@@ -81,8 +82,20 @@ const nobody: ModelChoice = { model: '', effort: '' }
 const first = (ids: string[]) => ids.toSorted(byName).at(0) ?? ''
 
 /** The choices in what the session knows about AI. What was never chosen is empty. */
-export function choicesOf({ configured: _, endpoint: __, servers: ___, ...choices }: AIConfig) {
-  return { defaultEffort: '', efforts: {}, prices: {}, advanced: nobody, cheap: nobody, ...choices }
+export function choicesOf(ai: AIConfig): ModelSettings {
+  return {
+    model: ai.model,
+    defaultEffort: ai.defaultEffort ?? '',
+    efforts: ai.efforts ?? {},
+    models: ai.models,
+    imageModel: ai.imageModel,
+    imageModels: ai.imageModels,
+    voiceModel: ai.voiceModel,
+    wordsModel: ai.wordsModel,
+    prices: ai.prices ?? {},
+    advanced: ai.advanced ?? nobody,
+    cheap: ai.cheap ?? nobody,
+  }
 }
 
 /** Whether two choices are the same. The order of models and levels says nothing. */
@@ -103,16 +116,23 @@ export function lists(models: AvailableModel[], choices: ModelSettings) {
   return uses.every((use) => use.on(choices).every((id) => ids.has(id)))
 }
 
-/** Leaves out what the provider no longer has. Without such a thing, the choices are the same object. */
-export function available(models: AvailableModel[], choices: ModelSettings) {
+/** Leaves out what reachable providers no longer have. Without such a thing, the choices are the same object. */
+export function available(
+  models: AvailableModel[],
+  choices: ModelSettings,
+  unreachable?: ReadonlySet<string>,
+) {
   const offered = new Map(models.map((model) => [model.id, model]))
+  const offline = (id: string) => !!unreachable?.size && unreachable.has(splitModelRef(id).providerId)
   let left = choices
   for (const use of uses)
     for (const id of use.on(choices)) {
+      if (offline(id)) continue
       const model = offered.get(id)
       if (!model || !use.fits(model)) left = use.remove(left, id)
     }
   for (const [id, levels] of Object.entries(left.models)) {
+    if (offline(id)) continue
     const supported = offered.get(id)?.levels
     if (supported && !levels.every((level) => supported.includes(level)))
       left = setLevels(
@@ -124,15 +144,21 @@ export function available(models: AvailableModel[], choices: ModelSettings) {
   return left
 }
 
-/** The models with every typed word in their name. One with exactly this name comes first. */
+/** The models with every typed word in their name or provider. One with exactly this name comes first. */
 export function matching(models: AvailableModel[], typed: string) {
   const name = folded(typed).trim()
   if (!name) return models
   const words = name.split(/\s+/)
-  const found = models.filter(({ id }) => words.every((word) => folded(id).includes(word)))
+  const found = models.filter(({ id, provider }) => {
+    const raw = splitModelRef(id).model
+    const haystack = folded(`${provider ?? ''} ${raw}`)
+    return words.every((word) => haystack.includes(word))
+  })
   // The provider in front of the name can be left out.
-  const isExact = ({ id }: AvailableModel) =>
-    [id, id.slice(id.lastIndexOf('/') + 1)].map(folded).includes(name)
+  const isExact = ({ id }: AvailableModel) => {
+    const raw = splitModelRef(id).model
+    return [raw, raw.slice(raw.lastIndexOf('/') + 1)].map(folded).includes(name)
+  }
   return [...found.filter(isExact), ...found.filter((model) => !isExact(model))]
 }
 

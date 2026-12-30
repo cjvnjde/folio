@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { Combobox } from '@base-ui/react/combobox'
 import { Plus, RefreshCw, Search } from 'lucide-react'
-import type { AvailableModel, ModelPrice } from '../api'
+import type { AvailableModel, ModelPrice, ProviderInfo } from '../api'
+import { splitModelRef } from '../lib/modelName'
 import { BackCloses } from '../ui/BackCloses'
 import { useMenuHost } from '../ui/useMenuHost'
 import { fullDate } from '../vault/dates'
@@ -17,18 +18,20 @@ const dollars = (amount: number) => '$' + String(+amount.toPrecision(3)).replace
 const costs = ({ read, written }: ModelPrice) =>
   read || written ? `${dollars(read)} / ${dollars(written)}` : 'Free'
 
-/** A plus that searches all models of the provider that fit a use, and adds one. */
+/** A plus that searches all models of the configured providers that fit a use, and adds one. */
 export function ModelPicker({
   use,
   taken,
   endpoint,
-  catalog: { models = [], fetched, loading, error, load },
+  providers,
+  catalog: { models = [], problems, fetched, loading, error, load },
   add,
 }: {
   use: ModelUse
   /** The models that are on already. */
   taken: string[]
   endpoint: string
+  providers?: readonly ProviderInfo[]
   catalog: Catalog
   add: (model: AvailableModel) => void
 }) {
@@ -37,10 +40,21 @@ export function ModelPicker({
   const host = useMenuHost(trigger)
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
+  const [selectedProvider, setSelectedProvider] = useState<string | null>(null)
   const [limit, setLimit] = useState(page)
+  const activeProviders = useMemo(() => (providers ?? []).filter((p) => p.status === 'active'), [providers])
+  const multi = activeProviders.length > 1
   const fitting = useMemo(
-    () => (open ? models.filter((model) => use.fits(model) && !taken.includes(model.id)) : []),
-    [open, models, use, taken],
+    () =>
+      open
+        ? models.filter(
+            (model) =>
+              use.fits(model) &&
+              !taken.includes(model.id) &&
+              (selectedProvider === null || splitModelRef(model.id).providerId === selectedProvider),
+          )
+        : [],
+    [open, models, use, taken, selectedProvider],
   )
   const found = useMemo(() => matching(fitting, typed), [fitting, typed])
   // The list keeps its content while it fades.
@@ -48,6 +62,7 @@ export function ModelPicker({
   if (open) last.current = found
   const shown = last.current.slice(0, limit)
   const label = `Add a model: ${use.name}`
+  const sourceLabel = multi ? `${activeProviders.length} providers` : endpoint.replace(/^https?:\/\//, '')
   return (
     <Combobox.Root<AvailableModel>
       items={shown}
@@ -63,9 +78,12 @@ export function ModelPicker({
         if (list.current) list.current.scrollTop = 0
       }}
       open={open}
-      onOpenChange={(open) => {
-        setOpen(open)
-        if (open) setLimit(page)
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) {
+          setLimit(page)
+          setSelectedProvider(null)
+        }
       }}
       autoHighlight
       onItemHighlighted={(model) => {
@@ -106,6 +124,33 @@ export function ModelPicker({
                 <RefreshCw className={loading ? 'is-turning' : undefined} />
               </button>
             </div>
+            {multi && (
+              <div className="model-filters" role="group" aria-label="Filter by provider">
+                <button
+                  type="button"
+                  aria-pressed={selectedProvider === null}
+                  onClick={() => {
+                    setSelectedProvider(null)
+                    setLimit(page)
+                  }}
+                >
+                  All
+                </button>
+                {activeProviders.map((p) => (
+                  <button
+                    key={p.id || 'env-default'}
+                    type="button"
+                    aria-pressed={selectedProvider === p.id}
+                    onClick={() => {
+                      setSelectedProvider(p.id)
+                      setLimit(page)
+                    }}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            )}
             <Combobox.List
               ref={list}
               onScroll={({ currentTarget: { scrollTop, clientHeight, scrollHeight } }) => {
@@ -115,7 +160,11 @@ export function ModelPicker({
             >
               {(model: AvailableModel) => (
                 <Combobox.Item key={model.id} value={model}>
-                  <ModelName id={model.id} />
+                  <ModelName
+                    id={model.id}
+                    providers={providers}
+                    provider={multi ? model.provider : undefined}
+                  />
                   {model.price && <small>{costs(model.price)}</small>}
                 </Combobox.Item>
               )}
@@ -134,8 +183,13 @@ export function ModelPicker({
                 {error}
               </div>
             )}
+            {!!problems?.length && (
+              <small className="model-none" role="status">
+                Could not reach {problems.map((p) => p.name).join(', ')}.
+              </small>
+            )}
             <small className="model-source">
-              <span>{endpoint.replace(/^https?:\/\//, '')}</span>
+              <span>{sourceLabel}</span>
               {fitting.some((model) => model.price) && <span>$ per million tokens: reads / writes</span>}
             </small>
             {open && <BackCloses />}

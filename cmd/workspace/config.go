@@ -17,6 +17,7 @@ import (
 	"folio/internal/backup"
 	"folio/internal/bridge"
 	"folio/internal/mcpclient"
+	"folio/internal/secrets"
 	"folio/internal/server"
 	"folio/internal/tools"
 	"folio/internal/vault"
@@ -58,6 +59,10 @@ func loadConfig(env environment) (config, error) {
 		data:   env.data(),
 		ai: ai.Settings{
 			BaseURL: env("AI_BASE_URL"), Key: env("AI_API_KEY"), KeyFile: env("AI_API_KEY_FILE"),
+			Secrets: secrets.Config{
+				Key: env("SECRETS_KEY"), KeyFile: env("SECRETS_KEY_FILE"),
+				StateDir: filepath.Join(env.data(), "state"),
+			},
 			MaxCalls: env.budget("AI_MAX_CALLS", 1000, 10_000), MaxOutput: env.budget("AI_MAX_OUTPUT_BYTES", 1<<20, 4<<20),
 			Web: tools.WebConfig{
 				SearchURL: env("AI_SEARCH_URL"), SearchKey: env("AI_SEARCH_API_KEY"), PapersKey: env("AI_PAPERS_API_KEY"),
@@ -76,6 +81,12 @@ func loadConfig(env environment) (config, error) {
 	}
 	var err error
 	if cfg.server, err = serverConfig(env); err != nil {
+		return config{}, err
+	}
+	if cfg.ai.Providers, err = ai.ParseProviders(env("AI_PROVIDERS")); err != nil {
+		return config{}, err
+	}
+	if cfg.ai.LocalHosts, err = secrets.ParseLocalHosts(env("LOCAL_HOSTS")); err != nil {
 		return config{}, err
 	}
 	if cfg.ai.Servers, err = mcpclient.Parse(env("MCP_SERVERS")); err != nil {

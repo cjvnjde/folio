@@ -6,6 +6,42 @@ import type * as vault from './vault'
 // source: wire.go
 
 /**
+ * ProviderSource tells whether an AI provider or MCP server came from the server
+ * environment or from Settings.
+ */
+export const ProviderSourceEnv = 'env'
+export const ProviderSourceSettings = 'settings'
+export type ProviderSource = typeof ProviderSourceEnv | typeof ProviderSourceSettings
+/**
+ * ConnectionStatus tells whether an AI provider or MCP server is active or turned
+ * off because of a problem.
+ */
+export const ConnectionStatusActive = 'active'
+export const ConnectionStatusDuplicate = 'duplicate'
+export const ConnectionStatusKeyMissing = 'key_missing'
+export const ConnectionStatusBlocked = 'blocked'
+export type ConnectionStatus =
+  | typeof ConnectionStatusActive
+  | typeof ConnectionStatusDuplicate
+  | typeof ConnectionStatusKeyMissing
+  | typeof ConnectionStatusBlocked
+/**
+ * ProviderInfo describes a configured AI provider without exposing its API key.
+ */
+export interface ProviderInfo {
+  id: string
+  name: string
+  url?: string
+  host: string
+  source: ProviderSource
+  local?: boolean
+  status: ConnectionStatus
+  /**
+   * Issue explains why the provider is turned off when Status is not active.
+   */
+  issue?: string
+}
+/**
  * Config is how the assistant is set up: whether a provider is configured
  * and which of its models the owner turned on.
  */
@@ -16,20 +52,70 @@ export interface Config extends ModelSettings {
    */
   endpoint: string
   /**
-   * Servers are the MCP servers that the assistant can use, and that a message can
-   * mention.
+   * Providers are all configured AI providers from the environment and Settings.
+   */
+  providers?: ProviderInfo[]
+  /**
+   * Servers are the active MCP servers that the assistant can use, and that a
+   * message can mention.
    */
   servers?: ServerInfo[]
+  /**
+   * AllServers lists all MCP servers (including inactive Settings entries) for Settings.
+   */
+  allServers?: ServerInfo[]
+  /**
+   * SecretsProtected reports whether SECRETS_KEY or SECRETS_KEY_FILE encrypts
+   * credentials stored from Settings outside the data folder.
+   */
+  secretsProtected?: boolean
+  /**
+   * LocalHosts are the local host:port addresses allowed for Settings integrations.
+   */
+  localHosts?: string[]
+  /**
+   * CanManage reports whether Settings can add AI providers and MCP servers.
+   */
+  canManage?: boolean
 }
 /**
  * ServerInfo is an MCP server that the owner set up for the assistant.
  */
 export interface ServerInfo {
+  id?: string
   /**
    * Name is what comes after "@" in a message.
    */
   name: string
+  url?: string
   host: string
+  source?: ProviderSource
+  header?: string
+  allow?: string[]
+  hasKey?: boolean
+  local?: boolean
+  status?: ConnectionStatus
+  issue?: string
+}
+/**
+ * ProviderInput is the body of POST /api/ai/providers and PUT /api/ai/providers/{id}.
+ */
+export interface ProviderInput {
+  name: string
+  url: string
+  key?: string
+  password?: string
+}
+/**
+ * MCPServerInput is the body of POST /api/ai/servers and PUT /api/ai/servers/{id}.
+ */
+export interface MCPServerInput {
+  name: string
+  url: string
+  token?: string
+  header?: string
+  allow?: string[]
+  password?: string
 }
 /**
  * ModelSettings are the owner's choices in Settings → AI, and the body of
@@ -144,6 +230,8 @@ export interface ChatCost {
  */
 export interface AvailableModel {
   id: string
+  providerId?: string
+  provider?: string
   chat: boolean
   image: boolean
   voice: boolean
@@ -159,11 +247,20 @@ export interface AvailableModel {
   price?: ModelPrice
 }
 /**
+ * ProviderProblem reports a provider whose model list could not be loaded.
+ */
+export interface ProviderProblem {
+  id: string
+  name: string
+  error: string
+}
+/**
  * ModelCatalog is the answer of GET /api/ai/models.
  */
 export interface ModelCatalog {
   config: Config
   models: AvailableModel[]
+  problems?: ProviderProblem[]
 }
 /**
  * RunRequest is the body of POST /api/ai/runs: one prompt, mostly with the note that it

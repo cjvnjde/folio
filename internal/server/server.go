@@ -102,6 +102,7 @@ func New(cfg Config, services Services) (http.Handler, error) {
 		cfg: cfg, auth: auth, sizes: sizes, state: state, words: words, dictionaries: dictionaries, push: push, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP, screens: cmp.Or(services.Screens, tools.NewScreens()),
 		app: appFiles{services.App}, appPolicy: appPolicy(cfg.Origin),
 	}
+	services.AI.OnCheckPassword(s.verifyPassword)
 	s.open, s.private = s.routes()
 	return s, nil
 }

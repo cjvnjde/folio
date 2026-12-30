@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { AvailableModel, ModelPrice, ModelSettings } from '../api'
+import type { AvailableModel, ModelPrice, ModelSettings, ProviderInfo } from '../api'
+import { formatModelLabel } from '../lib/modelName'
 import { Select } from '../ui/Select'
 import { effortOf, levelsOf, setEffort, setLevels, setPrice, type Role } from './models'
 
@@ -170,7 +171,12 @@ const texts: Record<Role, { name: string; use: string; none: string }> = {
 }
 
 /** Which chat model does this kind of work for the default one, and how much it thinks. */
-export function RoleFields({ role, choices, change }: Omit<Props, 'id' | 'model'> & { role: Role }) {
+export function RoleFields({
+  role,
+  choices,
+  change,
+  providers,
+}: Omit<Props, 'id' | 'model'> & { role: Role; providers?: readonly ProviderInfo[] }) {
   const { name, use, none } = texts[role]
   const { model, effort } = choices[role] ?? { model: '', effort: '' }
   const levels = model ? choices.models[model] : []
@@ -182,9 +188,12 @@ export function RoleFields({ role, choices, change }: Omit<Props, 'id' | 'model'
       </span>
       <Select
         aria-label={`${name} model`}
-        title={model || none}
+        title={model ? formatModelLabel(model, providers) : none}
         value={model}
-        options={[{ value: '', label: none }, ...Object.keys(choices.models)]}
+        options={[
+          { value: '', label: none },
+          ...Object.keys(choices.models).map((id) => ({ value: id, label: formatModelLabel(id, providers) })),
+        ]}
         // It starts with the thinking level that the model has in its row.
         onChange={(id) => change({ ...choices, [role]: { model: id, effort: effortOf(choices, id) } })}
       />

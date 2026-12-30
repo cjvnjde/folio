@@ -118,3 +118,18 @@ func TestGuessingIsSlowedDown(t *testing.T) {
 		t.Fatal("the right password left the count of wrong ones")
 	}
 }
+
+func TestProviderPasswordReauthSharesLoginThrottle(t *testing.T) {
+	a := signedIn(t)
+	logins := &a.handler.(*Server).logins
+	for range 7 {
+		logins.failed(time.Now())
+	}
+	body := `{"name":"openrouter","url":"https://openrouter.ai/api/v1","key":"sk-test","password":"wrong"}`
+	a.call("POST", "/api/ai/providers", body, 401)
+	if w := a.call("POST", "/api/ai/providers", strings.Replace(body, `"wrong"`, `"`+testPassword+`"`, 1), 429); w.Header().Get("Retry-After") != "60" {
+		t.Fatal("provider re-auth did not share the login throttle")
+	}
+	logins.reset()
+	a.call("POST", "/api/ai/providers", strings.Replace(body, `"wrong"`, `"`+testPassword+`"`, 1), 200)
+}

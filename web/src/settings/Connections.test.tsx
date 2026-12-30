@@ -1,0 +1,275 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import {
+  addMCPServer,
+  addProvider,
+  deleteMCPServer,
+  deleteProvider,
+  getModels,
+  getPersonal,
+  updateMCPServer,
+  updateProvider,
+  type AIConfig,
+  type Personal,
+} from '../api'
+import type { Session } from '../session/session'
+import type { OwnDictionaries } from '../spelling/ownDictionaries'
+import { render } from '../ui/testingDom'
+import { Settings, type SettingsValues } from './Settings'
+
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  getPersonal: vi.fn(),
+  getModels: vi.fn(),
+  addProvider: vi.fn(),
+  updateProvider: vi.fn(),
+  deleteProvider: vi.fn(),
+  addMCPServer: vi.fn(),
+  updateMCPServer: vi.fn(),
+  deleteMCPServer: vi.fn(),
+}))
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true
+}
+HTMLElement.prototype.showPopover = () => {}
+HTMLDialogElement.prototype.close = function () {
+  this.open = false
+}
+
+const personal: Personal = { instructions: '', remember: true, askFirst: true, memories: [] }
+const baseAI: AIConfig = {
+  configured: true,
+  canManage: true,
+  endpoint: 'https://openrouter.ai',
+  model: 'anthropic/claude-sonnet',
+  models: { 'anthropic/claude-sonnet': [], 'p_ai::gemini-flash': [] },
+  imageModel: '',
+  imageModels: [],
+  voiceModel: '',
+  wordsModel: '',
+  providers: [
+    {
+      id: '',
+      name: 'openrouter',
+      host: 'openrouter.ai',
+      source: 'env',
+      status: 'active',
+    },
+    {
+      id: 'p_ai',
+      name: 'aistudio',
+      url: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      host: 'generativelanguage.googleapis.com',
+      source: 'settings',
+      status: 'active',
+    },
+  ],
+  servers: [{ id: 'env_linear', name: 'linear', host: 'mcp.linear.app', source: 'env', status: 'active' }],
+  allServers: [
+    { id: 'env_linear', name: 'linear', host: 'mcp.linear.app', source: 'env', status: 'active' },
+    {
+      id: 'm_gh',
+      name: 'github',
+      url: 'https://api.githubcopilot.com/mcp/',
+      host: 'api.githubcopilot.com',
+      source: 'settings',
+      hasKey: true,
+      allow: ['get_issue'],
+      status: 'active',
+    },
+  ],
+  localHosts: ['127.0.0.1:8317'],
+}
+
+const values: SettingsValues = {
+  theme: 'system',
+  fontSize: 0,
+  contentWidth: 'narrow',
+  revealMarkup: false,
+  invisibles: false,
+  spelling: true,
+  shortcuts: {},
+  ai: { enabled: true },
+}
+
+let page: HTMLElement
+const $ = <T extends HTMLElement>(selector: string) => page.querySelector<T>(selector)!
+const clickButton = async (label: string) =>
+  act(async () => {
+    const btn = [...page.querySelectorAll('button')].find((b) =>
+      (b.ariaLabel ?? b.textContent ?? '').includes(label),
+    )
+    expect(btn, `button "${label}"`).toBeTruthy()
+    btn!.click()
+  })
+
+function type(field: HTMLInputElement, text: string) {
+  return act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, text)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+async function open(ai: AIConfig = baseAI, onModels = vi.fn()) {
+  const shown = await render(
+    <Settings
+      session={{ trusted: false, theme: 'system', ai } as Session}
+      values={values}
+      dictionaries={{ watch: () => () => {}, list: [] } as unknown as OwnDictionaries}
+      onModels={onModels}
+      git={{ status: undefined, stuck: false, show: () => {}, refresh: async () => {} }}
+      pending={0}
+      start="AI"
+      update={() => {}}
+      close={vi.fn()}
+    />,
+  )
+  page = document.querySelector('dialog')!
+  return { ...shown, onModels }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(getPersonal).mockResolvedValue(personal)
+  vi.mocked(getModels).mockResolvedValue({
+    config: baseAI,
+    models: [
+      {
+        id: 'anthropic/claude-sonnet',
+        providerId: '',
+        provider: 'openrouter',
+        chat: true,
+        image: false,
+        voice: false,
+      },
+      {
+        id: 'p_ai::gemini-flash',
+        providerId: 'p_ai',
+        provider: 'aistudio',
+        chat: true,
+        image: false,
+        voice: false,
+      },
+    ],
+  })
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+})
+
+it('navigates into Providers sub-page, adds a provider with password, and demands password only on URL change', async () => {
+  const onModels = vi.fn()
+  vi.mocked(addProvider).mockResolvedValue(baseAI)
+  vi.mocked(updateProvider).mockResolvedValue(baseAI)
+  vi.mocked(deleteProvider).mockResolvedValue(baseAI)
+  await open(baseAI, onModels)
+
+  expect(page.textContent).toContain('Providers')
+  expect(page.textContent).toContain('2 active')
+  await clickButton('Providers')
+  expect($('.dialog-body h2').textContent).toBe('Providers')
+  expect(page.textContent).toContain('From server')
+  expect(page.textContent).toContain('SECRETS_KEY_FILE')
+
+  // Add provider form
+  await clickButton('Add AI provider')
+  await type($<HTMLInputElement>('[aria-label="Provider name"]'), 'proxy')
+  await type($<HTMLInputElement>('[aria-label="Provider API key"]'), 'sk-local')
+  await type($<HTMLInputElement>('[aria-label="Provider API address"]'), 'http://127.0.0.1:8317/v1')
+  await type($<HTMLInputElement>('[aria-label="Folio password"]'), 'owner-pw')
+  await act(async () => $('form button[type=submit]').click())
+  expect(addProvider).toHaveBeenCalledWith({
+    name: 'proxy',
+    url: 'http://127.0.0.1:8317/v1',
+    key: 'sk-local',
+    password: 'owner-pw',
+  })
+  expect(onModels).toHaveBeenCalledWith(baseAI)
+
+  // Expand aistudio: renaming needs no password; changing address reveals password field
+  await clickButton('aistudio')
+  expect(page.querySelector('[aria-label="Folio password to update aistudio"]')).toBeNull()
+  await type($<HTMLInputElement>('[aria-label="Name of aistudio"]'), 'google')
+  expect(page.querySelector('[aria-label="Folio password to update aistudio"]')).toBeNull()
+  await type($<HTMLInputElement>('[aria-label="API address of aistudio"]'), 'https://other.example/v1')
+  expect(page.querySelector('[aria-label="Folio password to update aistudio"]')).not.toBeNull()
+  await type($<HTMLInputElement>('[aria-label="API key of aistudio"]'), 'new-key')
+  await type($<HTMLInputElement>('[aria-label="Folio password to update aistudio"]'), 'owner-pw')
+  await act(async () => $('form button[type=submit]').click())
+  expect(updateProvider).toHaveBeenCalledWith('p_ai', {
+    name: 'google',
+    url: 'https://other.example/v1',
+    key: 'new-key',
+    password: 'owner-pw',
+  })
+
+  // Remove provider
+  await clickButton('Remove aistudio')
+  expect(deleteProvider).toHaveBeenCalledWith('p_ai')
+})
+
+it('shows attention state for duplicate or missing-key providers and manages MCP servers', async () => {
+  vi.mocked(addMCPServer).mockResolvedValue(baseAI)
+  vi.mocked(updateMCPServer).mockResolvedValue(baseAI)
+  vi.mocked(deleteMCPServer).mockResolvedValue(baseAI)
+  const brokenAI: AIConfig = {
+    ...baseAI,
+    providers: [
+      ...baseAI.providers!,
+      {
+        id: 'p_dup',
+        name: 'openrouter',
+        url: 'https://openrouter.ai/api/v1',
+        host: 'openrouter.ai',
+        source: 'settings',
+        status: 'duplicate',
+        issue: 'Turned off because the server environment also defines openrouter.',
+      },
+    ],
+  }
+  await open(brokenAI)
+  expect(page.textContent).toContain('1 needs attention')
+  expect(page.querySelector('nav [aria-label="AI connection needs attention"]')).not.toBeNull()
+
+  await clickButton('MCP servers')
+  expect($('.dialog-body h2').textContent).toBe('MCP servers')
+  expect(page.textContent).toContain('@linear')
+  expect(page.textContent).toContain('@github')
+
+  // Add MCP server
+  await clickButton('Add MCP server')
+  await type($<HTMLInputElement>('[aria-label="MCP server name"]'), 'docs')
+  await type($<HTMLInputElement>('[aria-label="MCP server URL"]'), 'https://docs.example/mcp')
+  await type($<HTMLInputElement>('[aria-label="Folio password"]'), 'owner-pw')
+  await act(async () => $('form button[type=submit]').click())
+  expect(addMCPServer).toHaveBeenCalledWith({
+    name: 'docs',
+    url: 'https://docs.example/mcp',
+    token: '',
+    header: '',
+    allow: [],
+    password: 'owner-pw',
+  })
+
+  // Expand github: changing allow list requires password
+  await clickButton('@github')
+  expect(page.querySelector('[aria-label="Folio password to update github"]')).toBeNull()
+  await type($<HTMLInputElement>('[aria-label="Tools allowed for github"]'), 'get_issue, create_pr')
+  expect(page.querySelector('[aria-label="Folio password to update github"]')).not.toBeNull()
+  await type($<HTMLInputElement>('[aria-label="Folio password to update github"]'), 'owner-pw')
+  await act(async () => $('form button[type=submit]').click())
+  expect(updateMCPServer).toHaveBeenCalledWith('m_gh', {
+    name: 'github',
+    url: 'https://api.githubcopilot.com/mcp/',
+    token: '',
+    header: '',
+    allow: ['get_issue', 'create_pr'],
+    password: 'owner-pw',
+  })
+
+  await clickButton('Remove github')
+  expect(deleteMCPServer).toHaveBeenCalledWith('m_gh')
+})

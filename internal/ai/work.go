@@ -161,7 +161,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		},
 	}
 	if w.NewPicture == nil {
-		s.introduce(w, s.servers)
+		s.introduce(w, s.activeServers())
 	}
 	var err error
 	if w.mentioned, err = s.mentioned(q); err != nil {

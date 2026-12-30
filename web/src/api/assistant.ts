@@ -41,6 +41,34 @@ export function saveModels(settings: wire.ModelSettings) {
   return json<wire.Config>('/api/ai/models', sending('PUT', settings))
 }
 
+const provider = (id: string) => `/api/ai/providers/${encodeURIComponent(id)}`
+
+export function addProvider(input: wire.ProviderInput) {
+  return json<wire.Config>('/api/ai/providers', sending('POST', input))
+}
+
+export function updateProvider(id: string, input: wire.ProviderInput) {
+  return json<wire.Config>(provider(id), sending('PUT', input))
+}
+
+export function deleteProvider(id: string) {
+  return json<wire.Config>(provider(id), { method: 'DELETE' })
+}
+
+const mcpServer = (id: string) => `/api/ai/servers/${encodeURIComponent(id)}`
+
+export function addMCPServer(input: wire.MCPServerInput) {
+  return json<wire.Config>('/api/ai/servers', sending('POST', input))
+}
+
+export function updateMCPServer(id: string, input: wire.MCPServerInput) {
+  return json<wire.Config>(mcpServer(id), sending('PUT', input))
+}
+
+export function deleteMCPServer(id: string) {
+  return json<wire.Config>(mcpServer(id), { method: 'DELETE' })
+}
+
 // The owner's instructions for the assistant, and what it remembers.
 export function getPersonal() {
   return json<wire.Personal>('/api/ai/personal')

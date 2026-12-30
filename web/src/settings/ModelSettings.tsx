@@ -21,9 +21,10 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [fields, setFields] = useState<HTMLFieldSetElement | null>(null)
-  const { models } = catalog
-  // The provider refuses what it no longer has, so a change leaves that out.
-  const offered = (choices: Choices) => (models ? available(models, choices) : choices)
+  const { models, problems } = catalog
+  const unreachable = problems?.length ? new Set(problems.map((p) => p.id)) : undefined
+  // Reachable providers refuse what they no longer have; keep models of temporarily offline providers.
+  const offered = (choices: Choices) => (models ? available(models, choices, unreachable) : choices)
   const choices = draft ? offered(draft) : saved
   const changed = !same(choices, saved)
 
@@ -47,10 +48,15 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
     setDraft(next)
     setError('')
   }
-  const shared = { choices, change, catalog, endpoint: session.ai.endpoint }
+  const shared = { choices, change, catalog, endpoint: session.ai.endpoint, providers: session.ai.providers }
   const one = (id: string) => ({ id, choices, change, model: models?.find((model) => model.id === id) })
   return (
     <fieldset className="model-settings" disabled={saving} ref={setFields}>
+      {!!problems?.length && (
+        <div role="status" className="conn-notice is-warn">
+          Could not load models from {problems.map((p) => p.name).join(', ')}. Their saved models are kept.
+        </div>
+      )}
       <ModelGroup
         key={round}
         {...shared}
@@ -59,7 +65,9 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
         more={(id) => <ChatModelDetails {...one(id)} />}
       >
         {chat.on(choices).length > 0 &&
-          roles.map((role) => <RoleFields key={role} {...{ role, choices, change }} />)}
+          roles.map((role) => (
+            <RoleFields key={role} {...{ role, choices, change, providers: session.ai.providers }} />
+          ))}
       </ModelGroup>
       <ModelGroup {...shared} use={pictures} />
       <ModelGroup {...shared} use={voice} />

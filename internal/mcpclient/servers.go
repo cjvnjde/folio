@@ -7,9 +7,11 @@
 package mcpclient
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -19,7 +21,7 @@ import (
 	"strings"
 )
 
-// Server is an entry of MCP_SERVERS.
+// Server is an entry of MCP_SERVERS or a server added in Settings.
 type Server struct {
 	// Name is what the owner writes after "@".
 	Name string `json:"name"`
@@ -33,6 +35,8 @@ type Server struct {
 	// Allow names the tools that may run without asking the owner, if they want to
 	// be asked at all.
 	Allow []string `json:"allow"`
+	// DialContext restricts outbound connections for browser-configured servers.
+	DialContext func(ctx context.Context, network, addr string) (net.Conn, error) `json:"-"`
 }
 
 var (
@@ -41,6 +45,16 @@ var (
 	names    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,23}$`)
 	headers  = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 )
+
+// ValidName reports whether name can be used after "@" for an MCP server.
+func ValidName(name string) bool {
+	return names.MatchString(name) && !slices.Contains(reserved, strings.ToLower(name))
+}
+
+// ValidHeader reports whether header is an allowed HTTP header name.
+func ValidHeader(header string) bool {
+	return headers.MatchString(header)
+}
 
 // Parse reads the setting. Its errors never repeat what is in it, because it can
 // hold tokens.
@@ -55,14 +69,14 @@ func Parse(raw string) ([]Server, error) {
 	seen := map[string]bool{}
 	for i, s := range list {
 		key := strings.ToLower(s.Name)
-		if !names.MatchString(s.Name) || slices.Contains(reserved, key) || seen[key] {
+		if !ValidName(s.Name) || seen[key] {
 			return nil, fmt.Errorf("MCP_SERVERS: entry %d needs a name of its own, up to 24 letters, digits and hyphens that start with a letter", i+1)
 		}
 		seen[key] = true
 		if !address(s.URL) {
 			return nil, fmt.Errorf("MCP_SERVERS: %s needs an HTTPS url without credentials, or HTTP on this machine", s.Name)
 		}
-		if s.Header != "" && !headers.MatchString(s.Header) {
+		if s.Header != "" && !ValidHeader(s.Header) {
 			return nil, fmt.Errorf("MCP_SERVERS: %s has an invalid header", s.Name)
 		}
 	}

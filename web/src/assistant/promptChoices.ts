@@ -22,6 +22,7 @@ import { day } from '../vault/dates'
 import { distance, matchFiles } from '../vault/fileSearch'
 import { hiddenLast } from '../vault/hidden'
 import { basename, dirname } from '../vault/paths'
+import { formatModelLabel } from '../lib/modelName'
 import { folded } from '../lib/text'
 import { standalone } from '../vault/projects'
 import { label, splitTitle } from '../vault/titles'
@@ -200,7 +201,7 @@ export function modelChoices(
 ): Choice[] {
   return Object.entries(ai.models).map(([name, levels]) => ({
     icon: Box,
-    label: name,
+    label: formatModelLabel(name, ai.providers),
     hint: [ai.advanced?.model === name && 'Advanced', ai.cheap?.model === name && 'Cheap']
       .filter(Boolean)
       .join(', '),
@@ -264,7 +265,7 @@ export function commandChoices(
       !!Object.keys(model.ai.models).length && {
         icon: Box,
         label: 'Model',
-        hint: model.use.model,
+        hint: formatModelLabel(model.use.model, model.ai.providers),
         submenu: true,
         choose: () => actions.open('models'),
       },

@@ -375,7 +375,7 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 	if w.mentioned = p.servers; w.owner.AskFirst {
 		s.introduce(w, p.servers)
 	} else {
-		s.introduce(w, s.servers)
+		s.introduce(w, s.activeServers())
 	}
 	w.recall()
 	return w, nil

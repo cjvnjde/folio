@@ -22,28 +22,210 @@ CREATE TABLE IF NOT EXISTS ai_model_settings (
 );`
 
 func (s *Service) loadModels() error {
-	var raw []byte
-	err := s.db.QueryRow(`SELECT settings FROM ai_model_settings WHERE provider=?`, s.modelKey[:]).Scan(&raw)
-	if err == sql.ErrNoRows {
+	var raw, epRaw []byte
+	err := s.db.QueryRow(`SELECT settings, endpoints FROM ai_workspace_models WHERE singleton=1`).Scan(&raw, &epRaw)
+	if err == nil {
+		var choices ModelSettings
+		if err := json.Unmarshal(raw, &choices); err != nil {
+			return err
+		}
+		var endpoints map[string]string
+		_ = json.Unmarshal(epRaw, &endpoints)
+		choices = s.filterByEndpoints(choices, endpoints)
+		s.mu.Lock()
+		s.config.ModelSettings = choices
+		s.mu.Unlock()
 		return nil
 	}
-	if err != nil {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	return json.Unmarshal(raw, &s.config.ModelSettings)
+	// Legacy single-provider row migration / compatibility.
+	if s.legacyBase != "" {
+		err = s.db.QueryRow(`SELECT settings FROM ai_model_settings WHERE provider=?`, s.modelKey[:]).Scan(&raw)
+		if err == nil {
+			var choices ModelSettings
+			if err := json.Unmarshal(raw, &choices); err != nil {
+				return err
+			}
+			s.mu.Lock()
+			s.config.ModelSettings = choices
+			s.mu.Unlock()
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	// Default voice model when OpenRouter is configured and nothing was saved yet.
+	for _, p := range s.activeProviders() {
+		if def := voiceModels[originOfURL(p.url)]; def != "" {
+			s.mu.Lock()
+			s.config.VoiceModel = qualifyModel(p.info.ID, def)
+			s.mu.Unlock()
+			break
+		}
+	}
+	return nil
+}
+
+// filterByEndpoints drops models belonging to providers that no longer exist or whose
+// endpoint URL fingerprint changed since the models were saved.
+func (s *Service) filterByEndpoints(choices ModelSettings, savedEndpoints map[string]string) ModelSettings {
+	known := s.currentEndpoints()
+	keep := func(ref string) bool {
+		if ref == "" {
+			return false
+		}
+		pid, _ := splitModel(ref)
+		curHash, exists := known[pid]
+		if !exists {
+			return false
+		}
+		if prevHash, ok := savedEndpoints[pid]; ok && prevHash != curHash {
+			return false
+		}
+		return true
+	}
+	return pruneModels(choices, keep)
+}
+
+func pruneModels(c ModelSettings, keep func(string) bool) ModelSettings {
+	if c.Models != nil {
+		next := make(map[string][]string, len(c.Models))
+		for id, levels := range c.Models {
+			if keep(id) {
+				next[id] = levels
+			}
+		}
+		c.Models = next
+	}
+	if !keep(c.Model) {
+		c.Model = ""
+		c.DefaultEffort = ""
+		var ids []string
+		for id := range c.Models {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		if len(ids) > 0 {
+			c.Model = ids[0]
+			c.DefaultEffort = c.Efforts[c.Model]
+			delete(c.Efforts, c.Model)
+		}
+	}
+	if c.Efforts != nil {
+		next := make(map[string]string, len(c.Efforts))
+		for id, e := range c.Efforts {
+			if keep(id) && c.Models[id] != nil && id != c.Model {
+				next[id] = e
+			}
+		}
+		c.Efforts = next
+	}
+	if c.Prices != nil {
+		next := make(map[string]ModelPrice, len(c.Prices))
+		for id, p := range c.Prices {
+			if keep(id) && c.Models[id] != nil {
+				next[id] = p
+			}
+		}
+		c.Prices = next
+	}
+	if !keep(c.Advanced.Model) || c.Models[c.Advanced.Model] == nil {
+		c.Advanced = ModelChoice{}
+	}
+	if !keep(c.Cheap.Model) || c.Models[c.Cheap.Model] == nil {
+		c.Cheap = ModelChoice{}
+	}
+	if c.ImageModels != nil {
+		var imgs []string
+		for _, id := range c.ImageModels {
+			if keep(id) {
+				imgs = append(imgs, id)
+			}
+		}
+		c.ImageModels = imgs
+	}
+	if !keep(c.ImageModel) || !slices.Contains(c.ImageModels, c.ImageModel) {
+		c.ImageModel = ""
+		if len(c.ImageModels) > 0 {
+			sorted := slices.Clone(c.ImageModels)
+			slices.Sort(sorted)
+			c.ImageModel = sorted[0]
+		}
+	}
+	if !keep(c.VoiceModel) {
+		c.VoiceModel = ""
+	}
+	if !keep(c.WordsModel) {
+		c.WordsModel = ""
+	}
+	return c
+}
+
+// pruneProviderModels removes all saved models belonging to providerID and persists the change.
+// Caller must hold s.saving.
+func (s *Service) pruneProviderModels(ctx context.Context, providerID string) error {
+	cur := s.Config().ModelSettings
+	next := pruneModels(cur, func(ref string) bool {
+		pid, _ := splitModel(ref)
+		return pid != providerID
+	})
+	_, err := s.saveModelsLocked(ctx, next)
+	return err
+}
+
+func (s *Service) maybeDefaultVoice(providerID, rawURL string) {
+	def := voiceModels[originOfURL(rawURL)]
+	if def == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.config.VoiceModel == "" {
+		s.config.VoiceModel = qualifyModel(providerID, def)
+	}
+}
+
+func (s *Service) currentEndpoints() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]string, len(s.config.Providers))
+	for _, p := range s.config.Providers {
+		if ap, ok := s.providers[p.ID]; ok {
+			out[p.ID] = ap.endpointHash
+		} else if p.URL != "" {
+			out[p.ID] = endpointHash(p.URL)
+		}
+	}
+	return out
 }
 
 func (s *Service) saveModels(ctx context.Context, choices ModelSettings) (Config, error) {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+	return s.saveModelsLocked(ctx, choices)
+}
+
+func (s *Service) saveModelsLocked(ctx context.Context, choices ModelSettings) (Config, error) {
 	raw, err := json.Marshal(choices)
 	if err != nil {
 		return Config{}, err
 	}
-	s.saving.Lock()
-	defer s.saving.Unlock()
-	_, err = s.db.ExecContext(ctx, `INSERT INTO ai_model_settings(provider,settings) VALUES (?,?)
-		ON CONFLICT(provider) DO UPDATE SET settings=excluded.settings`, s.modelKey[:], raw)
+	epRaw, err := json.Marshal(s.currentEndpoints())
 	if err != nil {
 		return Config{}, err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO ai_workspace_models(singleton,settings,endpoints) VALUES (1,?,?)
+		ON CONFLICT(singleton) DO UPDATE SET settings=excluded.settings, endpoints=excluded.endpoints`, raw, epRaw)
+	if err != nil {
+		return Config{}, err
+	}
+	// Keep legacy table updated when legacy single provider is active.
+	if s.legacyBase != "" {
+		_, _ = s.db.ExecContext(ctx, `INSERT INTO ai_model_settings(provider,settings) VALUES (?,?)
+			ON CONFLICT(provider) DO UPDATE SET settings=excluded.settings`, s.modelKey[:], raw)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -52,7 +234,7 @@ func (s *Service) saveModels(ctx context.Context, choices ModelSettings) (Config
 }
 
 func (s *Service) models(w http.ResponseWriter, r *http.Request) {
-	catalog, ok := s.available(w, r)
+	catalog, problems, ok := s.available(w, r)
 	if !ok {
 		return
 	}
@@ -63,7 +245,7 @@ func (s *Service) models(w http.ResponseWriter, r *http.Request) {
 			m.Price = listed.Price.shown()
 		}
 	}
-	wire.Write(w, 200, ModelCatalog{Config: s.Config(), Models: catalog})
+	wire.Write(w, 200, ModelCatalog{Config: s.Config(), Models: catalog, Problems: problems})
 }
 
 func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
@@ -81,12 +263,17 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 400, "Invalid model settings.")
 		return
 	}
-	// Only accept models that the provider offers now.
-	catalog, ok := s.available(w, r)
+	// Only accept models that reachable providers offer now; preserve already-saved
+	// models on providers that are temporarily unreachable.
+	catalog, problems, ok := s.available(w, r)
 	if !ok {
 		return
 	}
-	if err := choices.validate(catalog); err != nil {
+	unreachable := make(map[string]bool, len(problems))
+	for _, p := range problems {
+		unreachable[p.ID] = true
+	}
+	if err := choices.validateWith(catalog, unreachable, now.ModelSettings); err != nil {
 		wire.Fail(w, 400, err.Error())
 		return
 	}
@@ -98,25 +285,25 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, 200, cfg)
 }
 
-// available asks the provider for its models. It answers a request that fails.
-func (s *Service) available(w http.ResponseWriter, r *http.Request) ([]AvailableModel, bool) {
+// available asks every active provider for its models. It answers a request that fails.
+func (s *Service) available(w http.ResponseWriter, r *http.Request) ([]AvailableModel, []ProviderProblem, bool) {
 	if !s.Config().Configured {
 		refuse(w, errDisabled)
-		return nil, false
+		return nil, nil, false
 	}
 	ctx, done, err := s.begin(r)
 	if err != nil {
 		refuse(w, err)
-		return nil, false
+		return nil, nil, false
 	}
 	defer done()
-	catalog, err := s.provider.listModels(ctx)
+	catalog, problems, err := s.listAllModels(ctx)
 	if err != nil {
 		refuseProvider(ctx, w, err)
-		return nil, false
+		return nil, nil, false
 	}
 	s.keepCatalog(catalog)
-	return catalog, true
+	return catalog, problems, true
 }
 
 // effort is the thinking level that a chat model works with when a message chooses none.
@@ -127,12 +314,25 @@ func (c ModelSettings) effort(model string) string {
 	return c.Efforts[model]
 }
 
-func (c ModelSettings) validate(catalog []AvailableModel) error {
+func (c ModelSettings) validateWith(catalog []AvailableModel, unreachable map[string]bool, previous ModelSettings) error {
 	byID := make(map[string]AvailableModel, len(catalog))
 	for _, m := range catalog {
 		byID[m.ID] = m
 	}
+	isUnreachable := func(id string) bool {
+		if len(unreachable) == 0 {
+			return false
+		}
+		pid, _ := splitModel(id)
+		return unreachable[pid]
+	}
 	for id, levels := range c.Models {
+		if isUnreachable(id) && previous.Models[id] != nil {
+			if levels == nil || !validLevels(levels, nil) {
+				return errors.New("Choose distinct thinking levels supported by each enabled chat model.")
+			}
+			continue
+		}
 		m := byID[id]
 		if !m.Chat {
 			return errors.New("Choose available chat models. Reload models if the provider list changed.")
@@ -163,7 +363,8 @@ func (c ModelSettings) validate(catalog []AvailableModel) error {
 	}
 	images := make(map[string]bool, len(c.ImageModels))
 	for _, id := range c.ImageModels {
-		if !byID[id].Image || images[id] {
+		kept := isUnreachable(id) && slices.Contains(previous.ImageModels, id)
+		if (!kept && !byID[id].Image) || images[id] {
 			return errors.New("Choose distinct available image models. Reload models if the provider list changed.")
 		}
 		images[id] = true
@@ -171,10 +372,10 @@ func (c ModelSettings) validate(catalog []AvailableModel) error {
 	if len(images) == 0 && c.ImageModel != "" || len(images) > 0 && !images[c.ImageModel] {
 		return errors.New("Choose an enabled default image model.")
 	}
-	if c.VoiceModel != "" && !byID[c.VoiceModel].Voice {
+	if c.VoiceModel != "" && !(isUnreachable(c.VoiceModel) && previous.VoiceModel == c.VoiceModel) && !byID[c.VoiceModel].Voice {
 		return errors.New("Choose an available voice model. Reload models if the provider list changed.")
 	}
-	if c.WordsModel != "" && !byID[c.WordsModel].Chat {
+	if c.WordsModel != "" && !(isUnreachable(c.WordsModel) && previous.WordsModel == c.WordsModel) && !byID[c.WordsModel].Chat {
 		return errors.New("Choose an available model for suggested words. Reload models if the provider list changed.")
 	}
 	return nil

@@ -14,6 +14,39 @@ import (
 // Some of these types are also what the model sends for a picture. Its JSON
 // Schema is beside the code that handles the call.
 
+// ProviderSource tells whether an AI provider or MCP server came from the server
+// environment or from Settings.
+type ProviderSource string
+
+const (
+	ProviderSourceEnv      ProviderSource = "env"
+	ProviderSourceSettings ProviderSource = "settings"
+)
+
+// ConnectionStatus tells whether an AI provider or MCP server is active or turned
+// off because of a problem.
+type ConnectionStatus string
+
+const (
+	ConnectionStatusActive     ConnectionStatus = "active"
+	ConnectionStatusDuplicate  ConnectionStatus = "duplicate"
+	ConnectionStatusKeyMissing ConnectionStatus = "key_missing"
+	ConnectionStatusBlocked    ConnectionStatus = "blocked"
+)
+
+// ProviderInfo describes a configured AI provider without exposing its API key.
+type ProviderInfo struct {
+	ID     string           `json:"id"`
+	Name   string           `json:"name"`
+	URL    string           `json:"url,omitempty"`
+	Host   string           `json:"host"`
+	Source ProviderSource   `json:"source"`
+	Local  bool             `json:"local,omitzero"`
+	Status ConnectionStatus `json:"status"`
+	// Issue explains why the provider is turned off when Status is not active.
+	Issue string `json:"issue,omitempty"`
+}
+
 // Config is how the assistant is set up: whether a provider is configured
 // and which of its models the owner turned on.
 type Config struct {
@@ -21,16 +54,54 @@ type Config struct {
 	// Endpoint is the provider's origin, to show where prompts go.
 	Endpoint      string `json:"endpoint"`
 	ModelSettings `tstype:",extends"`
-	// Servers are the MCP servers that the assistant can use, and that a message can
-	// mention.
+	// Providers are all configured AI providers from the environment and Settings.
+	Providers []ProviderInfo `json:"providers,omitempty"`
+	// Servers are the active MCP servers that the assistant can use, and that a
+	// message can mention.
 	Servers []ServerInfo `json:"servers,omitempty"`
+	// AllServers lists all MCP servers (including inactive Settings entries) for Settings.
+	AllServers []ServerInfo `json:"allServers,omitempty"`
+	// SecretsProtected reports whether SECRETS_KEY or SECRETS_KEY_FILE encrypts
+	// credentials stored from Settings outside the data folder.
+	SecretsProtected bool `json:"secretsProtected,omitzero"`
+	// LocalHosts are the local host:port addresses allowed for Settings integrations.
+	LocalHosts []string `json:"localHosts,omitempty"`
+	// CanManage reports whether Settings can add AI providers and MCP servers.
+	CanManage bool `json:"canManage,omitzero"`
 }
 
 // ServerInfo is an MCP server that the owner set up for the assistant.
 type ServerInfo struct {
+	ID string `json:"id,omitempty"`
 	// Name is what comes after "@" in a message.
-	Name string `json:"name"`
-	Host string `json:"host"`
+	Name   string           `json:"name"`
+	URL    string           `json:"url,omitempty"`
+	Host   string           `json:"host"`
+	Source ProviderSource   `json:"source,omitempty"`
+	Header string           `json:"header,omitempty"`
+	Allow  []string         `json:"allow,omitempty"`
+	HasKey bool             `json:"hasKey,omitzero"`
+	Local  bool             `json:"local,omitzero"`
+	Status ConnectionStatus `json:"status,omitempty"`
+	Issue  string           `json:"issue,omitempty"`
+}
+
+// ProviderInput is the body of POST /api/ai/providers and PUT /api/ai/providers/{id}.
+type ProviderInput struct {
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	Key      string `json:"key,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+// MCPServerInput is the body of POST /api/ai/servers and PUT /api/ai/servers/{id}.
+type MCPServerInput struct {
+	Name     string   `json:"name"`
+	URL      string   `json:"url"`
+	Token    string   `json:"token,omitempty"`
+	Header   string   `json:"header,omitempty"`
+	Allow    []string `json:"allow,omitempty"`
+	Password string   `json:"password,omitempty"`
 }
 
 // ModelSettings are the owner's choices in Settings → AI, and the body of
@@ -116,10 +187,12 @@ type ChatCost struct {
 
 // AvailableModel is a model the provider offers.
 type AvailableModel struct {
-	ID    string `json:"id"`
-	Chat  bool   `json:"chat"`
-	Image bool   `json:"image"`
-	Voice bool   `json:"voice"`
+	ID         string `json:"id"`
+	ProviderID string `json:"providerId,omitempty"`
+	Provider   string `json:"provider,omitempty"`
+	Chat       bool   `json:"chat"`
+	Image      bool   `json:"image"`
+	Voice      bool   `json:"voice"`
 	// Levels are its thinking levels. Absent when the provider does not say,
 	// empty when the model cannot reason.
 	Levels []string `json:"levels,omitzero"`
@@ -131,10 +204,18 @@ type AvailableModel struct {
 	price  *price
 }
 
+// ProviderProblem reports a provider whose model list could not be loaded.
+type ProviderProblem struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Error string `json:"error"`
+}
+
 // ModelCatalog is the answer of GET /api/ai/models.
 type ModelCatalog struct {
-	Config Config           `json:"config"`
-	Models []AvailableModel `json:"models"`
+	Config   Config            `json:"config"`
+	Models   []AvailableModel  `json:"models"`
+	Problems []ProviderProblem `json:"problems,omitempty"`
 }
 
 // RunRequest is the body of POST /api/ai/runs: one prompt, mostly with the note that it

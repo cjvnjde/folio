@@ -1,8 +1,9 @@
 import type { ChatCost, ModelCost } from '../api'
+import { shortModelName } from '../lib/modelName'
 import { money } from './money'
 
 /** The part of the ID that tells one model from another. */
-const nameOf = (id: string) => id.slice(id.lastIndexOf('/') + 1)
+const nameOf = (id: string) => shortModelName(id)
 
 const helps: Partial<Record<ModelCost['role'], string>> = { advanced: 'advice', cheap: 'helpers' }
 

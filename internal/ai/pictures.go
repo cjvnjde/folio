@@ -62,7 +62,11 @@ func (s *Service) studio() studio {
 	return studio{brush: model, hang: s.addFile, paint: func(ctx context.Context, prompt string, source *picture) (picture, error) {
 		ctx, cancel := context.WithTimeoutCause(ctx, s.requestTimeout, errTimeout)
 		defer cancel()
-		p, err := s.provider.generateImage(ctx, model, prompt, source)
+		prov, raw, err := s.providerFor(model)
+		if err != nil {
+			return picture{}, err
+		}
+		p, err := prov.generateImage(ctx, raw, prompt, source)
 		if err != nil && ctx.Err() != nil {
 			err = context.Cause(ctx)
 		}

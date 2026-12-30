@@ -16,34 +16,42 @@ const (
 	deviceCookie  = "folio_device"
 )
 
+// verifyPassword checks the owner's password under the shared process-wide login throttle.
+func (s *Server) verifyPassword(password string) (status int, msg string) {
+	// One check at a time: each takes 64 MiB and a good part of a second.
+	s.logins.Lock()
+	defer s.logins.Unlock()
+	now := time.Now()
+	if s.logins.tooMany(now) {
+		return http.StatusTooManyRequests, "Too many attempts. Wait a minute."
+	}
+	ok, err := s.auth.checkOwner(password)
+	if err != nil {
+		log.Print("password check: ", err)
+		return http.StatusServiceUnavailable, "Owner unavailable"
+	}
+	if !ok {
+		s.logins.failed(now)
+		return http.StatusUnauthorized, "Incorrect password"
+	}
+	s.logins.reset()
+	return http.StatusOK, ""
+}
+
 // login trades the owner's password for a session.
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in LoginRequest
 	if !wire.Read(w, r, &in, 8192) {
 		return
 	}
-	// One check at a time: each takes 64 MiB and a good part of a second.
-	s.logins.Lock()
-	defer s.logins.Unlock()
-	now := time.Now()
-	if s.logins.tooMany(now) {
-		w.Header().Set("Retry-After", "60")
-		wire.Fail(w, http.StatusTooManyRequests, "Too many attempts. Wait a minute.")
+	if status, msg := s.verifyPassword(in.Password); status != http.StatusOK {
+		if status == http.StatusTooManyRequests {
+			w.Header().Set("Retry-After", "60")
+		}
+		wire.Fail(w, status, msg)
 		return
 	}
-	ok, err := s.auth.checkOwner(in.Password)
-	if err != nil {
-		log.Print("login: ", err)
-		wire.Fail(w, http.StatusServiceUnavailable, "Owner unavailable")
-		return
-	}
-	if !ok {
-		s.logins.failed(now)
-		wire.Fail(w, http.StatusUnauthorized, "Incorrect password")
-		return
-	}
-	s.logins.reset()
-	started, err := s.auth.startSession(cookie(r, sessionCookie), cookie(r, deviceCookie), now)
+	started, err := s.auth.startSession(cookie(r, sessionCookie), cookie(r, deviceCookie), time.Now())
 	if err != nil {
 		log.Print("login: ", err)
 		wire.Fail(w, http.StatusServiceUnavailable, "Session unavailable")

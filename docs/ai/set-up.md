@@ -17,18 +17,31 @@ Any service with an **OpenAI-compatible** API works, if its model can use tools 
 
 ## 2. Add it to Folio
 
-In `.env`, or in the environment of your platform:
+You can add one or more providers either in the app or in `.env` (or mix both):
+
+- **In the app:** open **Settings → AI → Providers**, click **+**, enter a name, the API address, your key and your Folio password. Changing a provider's address later deletes its saved key and asks for your password again.
+- **In `.env` for one provider:**
 
 ```dotenv
 AI_BASE_URL=https://openrouter.ai/api/v1
 AI_API_KEY=sk-...
 ```
 
+- **In `.env` for several providers** (for example OpenRouter, Google AI Studio and a local proxy together):
+
+```dotenv
+AI_PROVIDERS='[{"name":"openrouter","url":"https://openrouter.ai/api/v1","keyFile":"/run/secrets/openrouter"},{"name":"proxy","url":"http://127.0.0.1:8317/v1","key":"local"}]'
+```
+
 ```bash
 docker compose up -d
 ```
 
-The address ends before `/chat/completions`. The key stays on your server, and browsers never see it. To keep it out of the settings, [put it into a file](../install/server.md#keep-secrets-out-of-the-settings) and set `AI_API_KEY_FILE`.
+The address ends before `/chat/completions`. Keys stay on your server, and browsers never see them.
+
+- **Local proxies from Settings:** **Settings → AI → Providers** accepts public `https://` addresses by default. To add a local proxy or server from the browser, list its exact `host:port` in `LOCAL_HOSTS` (for example `LOCAL_HOSTS=127.0.0.1:8317`).
+- **Backups and encryption:** keys added in **Settings** are stored encrypted in `state/app.sqlite`. Without `SECRETS_KEY_FILE` (or `SECRETS_KEY`), Folio keeps an automatic key file in `state/secrets.key`, which travels with full data-folder backups. Set `SECRETS_KEY_FILE` to a 32-byte key file outside your data folder to keep backups free of usable keys.
+- **Duplicate names:** if a provider in `.env` has the same name as one in **Settings**, the one from **Settings** is turned off until you rename or remove it.
 
 > [!NOTE]
 > An address with plain `http://` works too, but then your key and your notes travel without encryption. Use it only on the same machine or in a network that you trust. Inside a Docker container, `127.0.0.1` is the container itself, not the machine that it runs on.

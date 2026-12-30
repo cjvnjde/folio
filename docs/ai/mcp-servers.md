@@ -10,7 +10,7 @@ The assistant can use other services for you: list your issues, look something u
 
 ## Add a server
 
-You need its address and a token. Look for “remote MCP” or “Streamable HTTP” in the docs of the service. Then add a line to `.env`, or to the settings of your platform:
+You need its address and, if it asks for one, a token. Look for “remote MCP” or “Streamable HTTP” in the docs of the service. You can add servers in **Settings → AI → MCP servers** (with your Folio password), or in `.env`:
 
 ```dotenv
 MCP_SERVERS='[{"name":"Tracker","url":"https://tracker.example.com/mcp","token":"..."}]'
@@ -20,7 +20,9 @@ MCP_SERVERS='[{"name":"Tracker","url":"https://tracker.example.com/mcp","token":
 docker compose up -d
 ```
 
-The value is a JSON list, with one entry for each server:
+Servers added in **Settings** accept public `https://` addresses by default; list exact `host:port` entries in `LOCAL_HOSTS` to allow a local server from the browser. Changing a server's address, header or `allow` list requires your password, and changing the address drops any saved token. If a server in `.env` shares a name with one in **Settings**, the Settings entry is turned off until you rename or remove it.
+
+In `.env`, the value is a JSON list, with one entry for each server:
 
 | Field | Meaning |
 | --- | --- |

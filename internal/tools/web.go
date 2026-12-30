@@ -53,7 +53,7 @@ var webSearch = DefineWith(Tool{
 		return nil, problem("unavailable", "The owner set up no search service. Open pages with open_url.")
 	}
 	find := c.Web.find
-	if c.Web.elsewhere {
+	if c.Web.usesElsewhere() {
 		find = c.Search
 	}
 	results, err := find(c.Context, WebSearch{in.Query, in.Since, max(in.Page, 1)})
@@ -85,6 +85,7 @@ var openURL = Define(Tool{
 type WebAccess struct {
 	endpoint, key string
 	elsewhere     bool // the caller has a search of its own: Call.Search
+	elsewhereFn   func() bool
 	pages, search *http.Client
 	pdfs          *pdf.Reader
 	shelf         shelf
@@ -169,10 +170,22 @@ func (t turn) pass(after time.Duration) {
 }
 
 // SearchEnabled tells whether web_search can work.
-func (a *WebAccess) SearchEnabled() bool { return a.endpoint != "" || a.key != "" || a.elsewhere }
+func (a *WebAccess) SearchEnabled() bool {
+	return a.endpoint != "" || a.key != "" || a.usesElsewhere()
+}
+
+func (a *WebAccess) usesElsewhere() bool {
+	if a.endpoint != "" || a.key != "" {
+		return false
+	}
+	return a.elsewhere || a.elsewhereFn != nil && a.elsewhereFn()
+}
 
 // SearchElsewhere makes web_search use the Search of its caller.
 func (a *WebAccess) SearchElsewhere() { a.elsewhere = true }
+
+// SearchElsewhereWhen lets web_search ask its caller dynamically whether it has a search.
+func (a *WebAccess) SearchElsewhereWhen(fn func() bool) { a.elsewhereFn = fn }
 
 func webURL(u *url.URL) bool {
 	if u == nil || u.User != nil || u.Hostname() == "" || len(u.String()) > 4096 || strings.Contains(u.Host, "%") {

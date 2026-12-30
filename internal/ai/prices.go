@@ -150,6 +150,7 @@ var (
 )
 
 func plainName(model string) string {
+	_, model = splitModel(model)
 	name := strings.ToLower(strings.TrimSpace(model))
 	name = thinkingLevel.ReplaceAllString(name, "")
 	name = name[strings.LastIndex(name, "/")+1:]

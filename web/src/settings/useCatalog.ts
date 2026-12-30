@@ -1,26 +1,35 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { getModels, type AIConfig, type AvailableModel } from '../api'
+import { getModels, type AIConfig, type AvailableModel, type ProviderProblem } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Session } from '../session/session'
 import { getPrivate, putPrivate } from '../sync/storage'
 import { useStableCallback } from '../ui/useStableCallback'
 import { lists } from './models'
 
-/** The provider's models as they were last loaded, kept on a trusted device. */
+/** The providers' models as they were last loaded, kept on a trusted device. */
 interface Stored {
   models: AvailableModel[]
+  problems?: ProviderProblem[]
   fetched: number
 }
 export interface Catalog extends Partial<Stored> {
   loading: boolean
   error: string
-  /** Asks the provider again. */
+  /** Asks the providers again. */
   load: () => Promise<void>
 }
 
-/** All models of the provider. They load at once if this device has no list with every model that is on. */
+export function providersKey(ai: AIConfig) {
+  const active = (ai.providers ?? [])
+    .filter((p) => p.status === 'active')
+    .map((p) => `${p.id}:${p.host}`)
+    .join(',')
+  return active || ai.endpoint
+}
+
+/** All models of the configured providers. They load at once if this device has no list with every model that is on. */
 export function useCatalog(session: Session, onConfig: (config: AIConfig) => void): Catalog {
-  const key = 'provider-models:' + session.ai.endpoint
+  const key = 'provider-models:' + providersKey(session.ai)
   const [stored, setStored] = useState<Stored>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -28,10 +37,10 @@ export function useCatalog(session: Session, onConfig: (config: AIConfig) => voi
     setLoading(true)
     setError('')
     try {
-      const { models, config } = await getModels()
-      const next = { models, fetched: Date.now() }
+      const { models, problems, config } = await getModels()
+      const next: Stored = { models, problems, fetched: Date.now() }
       setStored(next)
-      if (session.trusted) void putPrivate(session, key, next).catch(() => {})
+      if (session.trusted && !problems?.length) void putPrivate(session, key, next).catch(() => {})
       onConfig(config)
     } catch (failure) {
       setError(errorMessage(failure))

@@ -10,6 +10,7 @@ import (
 	"folio/internal/backup"
 	"folio/internal/bridge"
 	"folio/internal/mcpclient"
+	"folio/internal/secrets"
 	"folio/internal/server"
 	"folio/internal/tools"
 )
@@ -27,7 +28,7 @@ func TestDefaultConfig(t *testing.T) {
 	want := config{
 		listen: "127.0.0.1:8080",
 		data:   "data",
-		ai:     ai.Settings{MaxCalls: 1000, MaxOutput: 1 << 20, PriceList: "https://models.dev/api.json", UploadLimit: 64 << 20},
+		ai:     ai.Settings{Secrets: secrets.Config{StateDir: filepath.Join("data", "state")}, MaxCalls: 1000, MaxOutput: 1 << 20, PriceList: "https://models.dev/api.json", UploadLimit: 64 << 20},
 		server: server.Config{Origin: "http://127.0.0.1:8080", VaultName: "Folio", Theme: "system", UploadLimit: 64 << 20},
 		mcp:    bridge.Config{Socket: filepath.Join("data", "state", "mcp.sock"), Origin: "http://127.0.0.1:8080", UploadLimit: 64 << 20},
 	}
@@ -46,6 +47,9 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		"GIT_TOKEN": "token", "GIT_TOKEN_FILE": "/run/secrets/git", "GIT_PIN": "sha256//pin", "GIT_CA_FILE": "/run/ca.pem",
 		"GIT_IDLE": "30s", "GIT_INTERVAL": "1h",
 		"AI_BASE_URL": "https://ai.example/v1", "AI_API_KEY": "key", "AI_API_KEY_FILE": "/run/secrets/ai",
+		"AI_PROVIDERS": `[{"name":"aistudio","url":"https://generativelanguage.googleapis.com/v1beta/openai","keyFile":"/run/secrets/gemini"}]`,
+		"LOCAL_HOSTS":  "127.0.0.1:8317,host.docker.internal:11434",
+		"SECRETS_KEY":  "hexkey", "SECRETS_KEY_FILE": "/run/secrets/master",
 		"AI_MAX_CALLS": "128", "AI_MAX_OUTPUT_BYTES": "1", "AI_PRICE_LIST": "off",
 		"AI_SEARCH_URL": "https://search.example/search", "AI_SEARCH_API_KEY": "search", "AI_PAPERS_API_KEY": "papers",
 		"MCP_GRANTS": "[]", "MCP_SOCKET": "/run/mcp.sock", "MCP_ISSUER": "https://login.example",
@@ -65,7 +69,10 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		},
 		ai: ai.Settings{
 			BaseURL: "https://ai.example/v1", Key: "key", KeyFile: "/run/secrets/ai", MaxCalls: 128, MaxOutput: 1,
-			Web: tools.WebConfig{SearchURL: "https://search.example/search", SearchKey: "search", PapersKey: "papers"}, Attachments: "Files/Media", UploadLimit: 512 << 20,
+			Providers:  []ai.ProviderConfig{{Name: "aistudio", URL: "https://generativelanguage.googleapis.com/v1beta/openai", KeyFile: "/run/secrets/gemini"}},
+			LocalHosts: []string{"127.0.0.1:8317", "host.docker.internal:11434"},
+			Secrets:    secrets.Config{Key: "hexkey", KeyFile: "/run/secrets/master", StateDir: filepath.Join("/data", "state")},
+			Web:        tools.WebConfig{SearchURL: "https://search.example/search", SearchKey: "search", PapersKey: "papers"}, Attachments: "Files/Media", UploadLimit: 512 << 20,
 			Servers: []mcpclient.Server{{Name: "tracker", URL: "https://tracker.example/mcp", TokenFile: "/run/secrets/tracker"}},
 		},
 		git: backup.Config{
@@ -93,6 +100,8 @@ func TestInvalidConfig(t *testing.T) {
 		"GIT_IDLE":          {"30", "-1s", "0s"},
 		"GIT_INTERVAL":      {"soon"},
 		"MCP_SERVERS":       {"tracker", `[{"name":"tracker"}]`},
+		"AI_PROVIDERS":      {"bad", `[{"name":"a","url":"ftp://example.com"}]`, `[{"name":"a","url":"https://a.example/v1"},{"name":"A","url":"https://b.example/v1"}]`},
+		"LOCAL_HOSTS":       {"127.0.0.1", "127.0.0.1:99999"},
 	} {
 		for _, value := range values {
 			if _, err := loadConfig(variables(map[string]string{name: value})); err == nil {

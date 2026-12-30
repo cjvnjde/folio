@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { Check } from 'lucide-react'
+import { formatModelLabel, providerNameOf, splitModelRef } from '../lib/modelName'
 import { Popup } from '../ui/Popup'
 import type { PromptDraft } from './drafts'
 import { modelInUse } from './models'
@@ -28,18 +29,21 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
   const use = modelInUse(options, prompt)
   if (!ai.configured || !use.model) return null
   const choose = (values: Partial<PromptDraft>) => book.prompt(doc.id, values)
+  const { providerId, model } = splitModelRef(use.model)
+  const multi = (ai.providers?.length ?? 0) > 1
+  const providerPrefix = multi || providerId ? `${providerNameOf(providerId, ai.providers)} · ` : ''
   // The provider goes first where there is little room.
-  const name = use.model.lastIndexOf('/') + 1
+  const name = model.lastIndexOf('/') + 1
   return (
     <div className="ai-models">
       <Popup
         {...menu}
         label="Change model"
-        title={use.model}
+        title={formatModelLabel(use.model, ai.providers)}
         trigger={
           <>
-            <span className="ai-provider">{use.model.slice(0, name)}</span>
-            <span>{use.model.slice(name)}</span>
+            <span className="ai-provider">{providerPrefix + model.slice(0, name)}</span>
+            <span>{model.slice(name)}</span>
           </>
         }
       >

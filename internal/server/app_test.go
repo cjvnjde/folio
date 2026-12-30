@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"folio/internal/ai"
 	"folio/internal/backup"
+	"folio/internal/secrets"
 	"folio/internal/vault"
 )
 
@@ -50,7 +52,11 @@ func appWith(t *testing.T, checkpoints backup.Config) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assistant, err := ai.New(ai.Settings{}, store)
+	assistant, err := ai.New(ai.Settings{
+		Secrets:   secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:  32,
+		MaxOutput: 64 << 10,
+	}, store)
 	if err != nil {
 		t.Fatal(err)
 	}

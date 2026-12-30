@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -17,6 +19,44 @@ import (
 
 	"folio/internal/tools"
 )
+
+// ProviderConfig is an AI provider from AI_PROVIDERS.
+type ProviderConfig struct {
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	Key     string `json:"key"`
+	KeyFile string `json:"keyFile"`
+}
+
+var providerNames = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,23}$`)
+
+// ValidProviderName reports whether name is a valid provider identifier.
+func ValidProviderName(name string) bool { return providerNames.MatchString(name) }
+
+// ParseProviders reads AI_PROVIDERS. Its errors never repeat what is in it, because
+// it can hold API keys.
+func ParseProviders(raw string) ([]ProviderConfig, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var list []ProviderConfig
+	if json.Unmarshal([]byte(raw), &list, json.RejectUnknownMembers(true)) != nil {
+		return nil, errors.New("AI_PROVIDERS must be a JSON list of providers with name, url, and key or keyFile")
+	}
+	seen := map[string]bool{}
+	for i, p := range list {
+		key := strings.ToLower(p.Name)
+		if !ValidProviderName(p.Name) || seen[key] {
+			return nil, fmt.Errorf("AI_PROVIDERS: entry %d needs a name of its own, up to 24 letters, digits and hyphens that start with a letter", i+1)
+		}
+		seen[key] = true
+		u, err := url.Parse(strings.TrimSpace(p.URL))
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+			return nil, fmt.Errorf("AI_PROVIDERS: %s needs an HTTP or HTTPS url without credentials, query or fragment", p.Name)
+		}
+	}
+	return list, nil
+}
 
 // A provider accepts data, never executable tools or callbacks into the vault.
 type provider interface {
@@ -44,23 +84,33 @@ type openAI struct {
 }
 
 func newProvider(cfg Settings) *openAI {
+	return newOpenAI(cfg.BaseURL, cfg.Key, cfg.KeyFile, cfg.MaxOutput, nil)
+}
+
+func newOpenAI(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *openAI {
+	client := &http.Client{
+		// A redirected POST could disclose both context and credentials.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	if dialContext != nil {
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.DialContext = dialContext
+		client.Transport = t
+	}
 	p := &openAI{
-		key:       strings.TrimSpace(cfg.Key),
-		maxOutput: cfg.MaxOutput,
+		key:       strings.TrimSpace(key),
+		maxOutput: maxOutput,
 		silence:   15 * time.Minute,
 		wordless:  time.Hour,
 		// Each request is bounded by its context. A timeout here would also cut
 		// off an answer that is still streaming.
-		client: &http.Client{
-			// A redirected POST could disclose both context and credentials.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		client: client,
 	}
-	if cfg.KeyFile != "" {
-		key, _ := os.ReadFile(cfg.KeyFile)
-		p.key = strings.TrimSpace(string(key))
+	if keyFile != "" {
+		data, _ := os.ReadFile(keyFile)
+		p.key = strings.TrimSpace(string(data))
 	}
-	base, err := url.Parse(strings.TrimSpace(cfg.BaseURL))
+	base, err := url.Parse(strings.TrimSpace(baseURL))
 	if err == nil && (base.Scheme == "https" || base.Scheme == "http") && base.Hostname() != "" && base.User == nil && base.RawQuery == "" && !base.ForceQuery && base.Fragment == "" {
 		p.endpoint = strings.TrimRight(base.String(), "/")
 		p.router = base.Hostname() == "openrouter.ai"

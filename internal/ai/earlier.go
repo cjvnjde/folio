@@ -270,7 +270,7 @@ func (s *Service) list() <-chan struct{} {
 			s.asked, s.listing = time.Now(), nil
 			close(done)
 		}()
-		if catalog, err := s.provider.listModels(ctx); err == nil {
+		if catalog, _, err := s.listAllModels(ctx); err == nil {
 			s.keepCatalog(catalog)
 		}
 	})

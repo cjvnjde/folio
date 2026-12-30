@@ -55,7 +55,12 @@ func (s *Service) transcribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	text, err := s.provider.transcribe(ctx, cfg.VoiceModel, audio)
+	p, raw, err := s.providerFor(cfg.VoiceModel)
+	if err != nil {
+		refuseProvider(ctx, w, err)
+		return
+	}
+	text, err := p.transcribe(ctx, raw, audio)
 	if err != nil {
 		refuseProvider(ctx, w, err)
 		return

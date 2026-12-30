@@ -113,17 +113,28 @@ func (p *openAI) search(ctx context.Context, model ModelChoice, query string, re
 	return found, tally(answer.Usage), nil
 }
 
-// search is one search of a run, by the cheap model if there is one.
+// search is one search of a run, by the cheap model if there is one on OpenRouter.
 func (s *Service) search(ctx context.Context, w *work, in tools.WebSearch) ([]tools.WebResult, spending, error) {
-	cost := spending{Role: ModelRoleCheap, Model: w.cheap.Model}
-	if cost.Model == "" {
-		cost = spending{Role: ModelRoleDefault, Model: w.Model}
+	cfg := s.Config()
+	preferred := w.cheap.Model
+	if preferred == "" {
+		preferred = w.Model
 	}
+	_, prov, chosen, ok := s.searchProvider(cfg, preferred)
+	if !ok {
+		return nil, spending{}, errSearch
+	}
+	role := ModelRoleCheap
+	if chosen == w.Model && chosen != w.cheap.Model {
+		role = ModelRoleDefault
+	}
+	cost := spending{Role: role, Model: chosen}
 	query := oneLine(in.Query)
 	if from := in.Start(w.now); !from.IsZero() {
 		query += " (published after " + from.Format("2 January 2006") + ")"
 	}
-	model := ModelChoice{cost.Model, quickEffort(s.Config(), cost.Model, "none", "minimal", "low")}
+	_, raw := splitModel(chosen)
+	model := ModelChoice{raw, quickEffort(cfg, chosen, "none", "minimal", "low")}
 	type page struct {
 		results []tools.WebResult
 		used    used
@@ -131,7 +142,7 @@ func (s *Service) search(ctx context.Context, w *work, in tools.WebSearch) ([]to
 	tries := 0
 	out, err := retry(ctx, s.pause, func() (page, error) {
 		tries++
-		results, u, err := s.provider.search(ctx, model, query, in.Page*tools.ResultsPerPage)
+		results, u, err := prov.search(ctx, model, query, in.Page*tools.ResultsPerPage)
 		if err != nil && tries == searchTries {
 			return page{}, errSearch
 		}

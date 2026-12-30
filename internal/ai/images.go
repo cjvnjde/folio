@@ -66,7 +66,12 @@ func (s *Service) image(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	result, err := s.provider.generateImage(ctx, q.Model, q.Prompt, nil)
+	p, raw, err := s.providerFor(q.Model)
+	if err != nil {
+		refuseProvider(ctx, w, err)
+		return
+	}
+	result, err := p.generateImage(ctx, raw, q.Prompt, nil)
 	if err != nil {
 		refuseProvider(ctx, w, err)
 		return

@@ -78,15 +78,16 @@ func (s *Service) mentioned(q RunRequest) (list []mcpclient.Server, err error) {
 	if len(q.Servers) > maxServersInChat {
 		return nil, errRequest
 	}
+	servers := s.activeServers()
 	for i, name := range q.Servers {
-		at := slices.IndexFunc(s.servers, func(server mcpclient.Server) bool { return server.Name == name })
+		at := slices.IndexFunc(servers, func(server mcpclient.Server) bool { return server.Name == name })
 		if at < 0 {
 			return nil, requestError{400, "The MCP server " + name + " is not set up any more. Reload Folio."}
 		}
 		if slices.Contains(q.Servers[:i], name) {
 			return nil, errRequest
 		}
-		list = append(list, s.servers[at])
+		list = append(list, servers[at])
 	}
 	return list, nil
 }
