@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -131,5 +132,27 @@ func TestParseLocalHostsAndValidateURL(t *testing.T) {
 	}
 	if _, _, err := ValidateURL("https://mcp.example.com/sse?v=1", hosts, true); err != nil {
 		t.Fatalf("query string should pass when allowQuery=true: %v", err)
+	}
+}
+
+func TestPublicIPBlocksSpecialRanges(t *testing.T) {
+	for _, raw := range []string{
+		"168.63.129.16",
+		"192.88.99.1",
+		"2001:10::1",
+		"2002:7f00:0001::",
+		"3fff::1",
+		"127.0.0.1",
+		"10.0.0.1",
+		"169.254.169.254",
+	} {
+		if PublicIP(netip.MustParseAddr(raw)) {
+			t.Errorf("expected %s to be blocked as non-public", raw)
+		}
+	}
+	for _, raw := range []string{"1.1.1.1", "2606:4700:4700::1111"} {
+		if !PublicIP(netip.MustParseAddr(raw)) {
+			t.Errorf("expected %s to be allowed as public", raw)
+		}
 	}
 }
