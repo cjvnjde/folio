@@ -19,7 +19,7 @@ Any service with an **OpenAI-compatible** API works, if its model can use tools 
 
 You can add one or more providers either in the app or in `.env` (or mix both):
 
-- **In the app:** open **Settings → AI → Providers**, click **+**, enter a name, the API address, your key and your Folio password. Changing a provider's address later deletes its saved key and asks for your password again.
+- **In the app:** open **Settings → AI → Providers**, click **+**, enter a name, the API address, your key and your Folio password. Changing a provider's address later deletes its saved key and asks for your password again. Use the test button on any row (or **Test** inside the form) to verify connectivity and see how many models are available.
 - **In `.env` for one provider:**
 
 ```dotenv

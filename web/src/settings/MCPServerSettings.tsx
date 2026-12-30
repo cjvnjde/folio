@@ -1,5 +1,12 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { addMCPServer, deleteMCPServer, updateMCPServer, type AIConfig, type ServerInfo } from '../api'
+import {
+  addMCPServer,
+  deleteMCPServer,
+  testMCPServer,
+  updateMCPServer,
+  type AIConfig,
+  type ServerInfo,
+} from '../api'
 import { errorMessage } from '../lib/errors'
 import { notify } from '../ui/Toasts'
 import {
@@ -7,9 +14,12 @@ import {
   ConnectionPage,
   EditableConnectionRow,
   StaticConnectionRow,
+  TestStatusLine,
+  formatTestResult,
   handleFormEscape,
   secretsNote,
   statusBadge,
+  type TestState,
 } from './connections'
 import './connections.css'
 
@@ -36,10 +46,22 @@ export function MCPServerSettings({ config, onSave }: Props) {
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [tests, setTests] = useState<Record<string, TestState>>({})
 
   function closeAdd() {
     setAdding(false)
     addButton.current?.focus()
+  }
+
+  async function runRowTest(s: ServerInfo) {
+    const key = s.id || s.name
+    setTests((prev) => ({ ...prev, [key]: { status: 'testing' } }))
+    try {
+      const res = await testMCPServer({ id: s.id, name: s.name })
+      setTests((prev) => ({ ...prev, [key]: formatTestResult(res, 'tool') }))
+    } catch (failure) {
+      setTests((prev) => ({ ...prev, [key]: { status: 'error', text: errorMessage(failure) } }))
+    }
   }
 
   async function remove(s: ServerInfo) {
@@ -48,6 +70,11 @@ export function MCPServerSettings({ config, onSave }: Props) {
     setError('')
     try {
       onSave(await deleteMCPServer(s.id))
+      setTests((prev) => {
+        const next = { ...prev }
+        delete next[s.id || s.name]
+        return next
+      })
       notify(`Removed @${s.name}`)
       addButton.current?.focus()
     } catch (failure) {
@@ -89,13 +116,18 @@ export function MCPServerSettings({ config, onSave }: Props) {
       }
       note={<>Mention a server with @name in chat. {secretsNote('Tokens', config.secretsProtected)}</>}
     >
-      {servers.map((s) =>
-        s.source !== 'settings' || !s.id ? (
+      {servers.map((s) => {
+        const rowKey = s.id || s.name
+        return s.source !== 'settings' || !s.id ? (
           <StaticConnectionRow
-            key={s.id || s.name}
+            key={rowKey}
             name={`@${s.name}`}
             host={s.host}
             badge={statusBadge(s, 'Token needed')}
+            testState={tests[rowKey]}
+            onTest={() => void runRowTest(s)}
+            testLabel={`Test @${s.name}`}
+            testDisabled={busy || (!!s.status && s.status !== 'active')}
           />
         ) : (
           <EditableServerRow
@@ -103,11 +135,21 @@ export function MCPServerSettings({ config, onSave }: Props) {
             server={s}
             localHosts={config.localHosts}
             disabled={busy}
+            rowTest={tests[rowKey]}
+            onRowTest={() => void runRowTest(s)}
+            onClearRowTest={() =>
+              setTests((prev) => {
+                if (!(rowKey in prev)) return prev
+                const next = { ...prev }
+                delete next[rowKey]
+                return next
+              })
+            }
             onSave={onSave}
             onRemove={() => void remove(s)}
           />
-        ),
-      )}
+        )
+      })}
     </ConnectionPage>
   )
 }
@@ -129,6 +171,28 @@ function AddServerForm({
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [testState, setTestState] = useState<TestState>()
+
+  async function runTest() {
+    if (!url.trim() || !password) {
+      setTestState({ status: 'error', text: 'Enter the server URL and Folio password to test.' })
+      return
+    }
+    setTestState({ status: 'testing' })
+    setError('')
+    try {
+      const res = await testMCPServer({
+        name: name.trim(),
+        url: url.trim(),
+        token: token.trim(),
+        header: header.trim(),
+        password,
+      })
+      setTestState(formatTestResult(res, 'tool'))
+    } catch (failure) {
+      setTestState({ status: 'error', text: errorMessage(failure) })
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -177,7 +241,10 @@ function AddServerForm({
             placeholder="Bearer token"
             autoComplete="new-password"
             value={token}
-            onChange={(e) => setToken(e.target.value)}
+            onChange={(e) => {
+              setToken(e.target.value)
+              setTestState(undefined)
+            }}
           />
         </label>
       </div>
@@ -187,7 +254,10 @@ function AddServerForm({
           aria-label="MCP server URL"
           placeholder="https://mcp.example.org/mcp"
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => {
+            setUrl(e.target.value)
+            setTestState(undefined)
+          }}
           required
         />
         {!!localHosts?.length && <small>Allowed local hosts: {localHosts.join(', ')}</small>}
@@ -199,7 +269,10 @@ function AddServerForm({
             aria-label="Auth header"
             placeholder="X-API-Key (blank: Authorization: Bearer)"
             value={header}
-            onChange={(e) => setHeader(e.target.value)}
+            onChange={(e) => {
+              setHeader(e.target.value)
+              setTestState(undefined)
+            }}
           />
         </label>
         <label className="conn-field">
@@ -220,7 +293,10 @@ function AddServerForm({
           placeholder="Required to add an MCP server"
           autoComplete="current-password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value)
+            setTestState(undefined)
+          }}
           required
         />
       </label>
@@ -229,7 +305,15 @@ function AddServerForm({
           {error}
         </div>
       )}
-      <ConnectionActions saving={saving} saveLabel="Add server" savingLabel="Adding…" onCancel={onCancel} />
+      <TestStatusLine state={testState} />
+      <ConnectionActions
+        saving={saving}
+        saveLabel="Add server"
+        savingLabel="Adding…"
+        onCancel={onCancel}
+        testing={testState?.status === 'testing'}
+        onTest={() => void runTest()}
+      />
     </form>
   )
 }
@@ -238,12 +322,18 @@ function EditableServerRow({
   server,
   localHosts,
   disabled,
+  rowTest,
+  onRowTest,
+  onClearRowTest,
   onSave,
   onRemove,
 }: {
   server: ServerInfo
   localHosts?: string[]
   disabled: boolean
+  rowTest?: TestState
+  onRowTest: () => void
+  onClearRowTest: () => void
   onSave: (config: AIConfig) => void
   onRemove: () => void
 }) {
@@ -256,6 +346,7 @@ function EditableServerRow({
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [formTest, setFormTest] = useState<TestState>()
 
   const savedUrl = (server.url ?? '').replace(/\/+$/, '')
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
@@ -273,6 +364,7 @@ function EditableServerRow({
     setAllow((server.allow ?? []).join(', '))
     setPassword('')
     setError('')
+    setFormTest(undefined)
   }
 
   function reset() {
@@ -282,7 +374,38 @@ function EditableServerRow({
 
   function toggle(next: boolean) {
     if (next) syncFromProps()
+    else setFormTest(undefined)
     setOpen(next)
+  }
+
+  async function runFormTest() {
+    if ((urlChanged || headerChanged) && !password) {
+      setFormTest({ status: 'error', text: 'Enter your Folio password to test URL or header changes.' })
+      return
+    }
+    if (needsToken && !token.trim()) {
+      setFormTest({ status: 'error', text: 'Enter a new token to test.' })
+      return
+    }
+    setFormTest({ status: 'testing' })
+    setError('')
+    try {
+      const payload =
+        !urlChanged && !headerChanged && !token.trim()
+          ? { id: server.id }
+          : {
+              id: server.id,
+              name: name.trim(),
+              url: url.trim(),
+              token: token.trim(),
+              header: header.trim(),
+              password: urlChanged || headerChanged ? password : '',
+            }
+      const res = await testMCPServer(payload)
+      setFormTest(formatTestResult(res, 'tool'))
+    } catch (failure) {
+      setFormTest({ status: 'error', text: errorMessage(failure) })
+    }
   }
 
   async function submit(e: FormEvent) {
@@ -304,9 +427,11 @@ function EditableServerRow({
       setUrl(saved?.url ?? url.trim())
       setHeader(saved?.header ?? header.trim())
       setAllow((saved?.allow ?? allowList).join(', '))
+      onClearRowTest()
       onSave(next)
       setToken('')
       setPassword('')
+      setFormTest(undefined)
       setOpen(false)
       notify(`Saved @${saved?.name ?? name.trim()}`)
     } catch (failure) {
@@ -329,6 +454,10 @@ function EditableServerRow({
       status={server.status}
       issue={server.issue}
       onSubmit={(e) => void submit(e)}
+      testState={rowTest}
+      onTest={onRowTest}
+      testLabel={`Test @${server.name}`}
+      testDisabled={disabled || saving || (!!server.status && server.status !== 'active')}
     >
       <div className="conn-grid">
         <label className="conn-field">
@@ -355,7 +484,10 @@ function EditableServerRow({
                   : '•••••••• (saved)'
             }
             value={token}
-            onChange={(e) => setToken(e.target.value)}
+            onChange={(e) => {
+              setToken(e.target.value)
+              setFormTest(undefined)
+            }}
             required={needsToken}
           />
         </label>
@@ -365,7 +497,10 @@ function EditableServerRow({
         <input
           aria-label={`URL of ${server.name}`}
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => {
+            setUrl(e.target.value)
+            setFormTest(undefined)
+          }}
           required
         />
         {!!localHosts?.length && <small>Allowed local hosts: {localHosts.join(', ')}</small>}
@@ -377,7 +512,10 @@ function EditableServerRow({
             aria-label={`Auth header of ${server.name}`}
             placeholder="X-API-Key (blank: Authorization: Bearer)"
             value={header}
-            onChange={(e) => setHeader(e.target.value)}
+            onChange={(e) => {
+              setHeader(e.target.value)
+              setFormTest(undefined)
+            }}
           />
         </label>
         <label className="conn-field">
@@ -406,7 +544,10 @@ function EditableServerRow({
               autoComplete="current-password"
               placeholder="Required for URL, header, or allow-list changes"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value)
+                setFormTest(undefined)
+              }}
               required
             />
           </label>
@@ -417,7 +558,13 @@ function EditableServerRow({
           {error}
         </div>
       )}
-      <ConnectionActions saving={saving} onCancel={reset} />
+      <TestStatusLine state={formTest} />
+      <ConnectionActions
+        saving={saving}
+        onCancel={reset}
+        testing={formTest?.status === 'testing'}
+        onTest={() => void runFormTest()}
+      />
     </EditableConnectionRow>
   )
 }

@@ -19,6 +19,8 @@ import (
 	"folio/internal/mcpclient"
 	"folio/internal/secrets"
 	"folio/internal/vault"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestCustomDialerIgnoresEnvProxy(t *testing.T) {
@@ -694,5 +696,140 @@ func TestSplitModelLegacyAndSearchProviderPreference(t *testing.T) {
 	pid, _, model, ok := s.searchProvider(s.config, "p_2::m2")
 	if !ok || pid != "p_2" || model != "p_2::m2" {
 		t.Fatalf("expected preferred provider p_2 chosen, got ok=%v pid=%q model=%q", ok, pid, model)
+	}
+}
+
+func TestTestProviderAndMCPServer(t *testing.T) {
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	const apiKey = "super-secret-api-key"
+	const mcpToken = "super-secret-mcp-token"
+
+	modelSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer "+apiKey {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[{"id":"m1"},{"id":"m2"}]}`)
+	}))
+	defer modelSrv.Close()
+	modelHost := strings.TrimPrefix(modelSrv.URL, "http://")
+
+	mcpApp := mcp.NewServer(&mcp.Implementation{Name: "demo", Version: "1"}, nil)
+	mcpApp.AddTool(&mcp.Tool{Name: "ping", InputSchema: map[string]any{"type": "object"}},
+		func(_ context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "pong"}}}, nil
+		})
+	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mcpApp }, nil)
+	mcpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+mcpToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		mcpHandler.ServeHTTP(w, r)
+	}))
+	defer mcpSrv.Close()
+	mcpHost := strings.TrimPrefix(mcpSrv.URL, "http://")
+
+	s, err := New(Settings{
+		Providers:  []ProviderConfig{{Name: "envp", URL: modelSrv.URL + "/v1", Key: apiKey}},
+		Servers:    []mcpclient.Server{{Name: "envm", URL: mcpSrv.URL, Token: mcpToken}},
+		LocalHosts: []string{modelHost, mcpHost},
+		Secrets:    secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:   32,
+		MaxOutput:  64 << 10,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.OnCheckPassword(mockPassword("owner-pass"))
+	mux := http.NewServeMux()
+	s.Register(mux)
+
+	decode := func(raw []byte) ConnectionTestResult {
+		t.Helper()
+		var out ConnectionTestResult
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	// Test env provider.
+	raw := call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{ID: "env_envp"}, 200)
+	if res := decode(raw); !res.OK || res.Count != 2 {
+		t.Fatalf("expected env provider ok with 2 models, got %+v", res)
+	}
+	// Unknown provider returns 404.
+	call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{ID: "p_missing"}, 404)
+	// Draft provider requires password and rejects un-allowlisted local URLs.
+	call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{URL: modelSrv.URL + "/v1", Key: apiKey}, 401)
+	call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{URL: "http://127.0.0.1:1/v1", Key: apiKey, Password: "owner-pass"}, 400)
+	// Draft provider with bad key returns ok=false without leaking the key.
+	raw = call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{URL: modelSrv.URL + "/v1", Key: "bad-key-value", Password: "owner-pass"}, 200)
+	if res := decode(raw); res.OK || strings.Contains(res.Error, "bad-key-value") {
+		t.Fatalf("expected failure without leaking key, got %+v", res)
+	}
+	// Save a provider and test by ID; URL change requires password & new key.
+	raw = call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "saved", URL: modelSrv.URL + "/v1", Key: apiKey, Password: "owner-pass",
+	}, 200)
+	var cfg Config
+	_ = json.Unmarshal(raw, &cfg)
+	var pid string
+	for _, p := range cfg.Providers {
+		if p.Name == "saved" {
+			pid = p.ID
+		}
+	}
+	raw = call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{ID: pid}, 200)
+	if res := decode(raw); !res.OK || res.Count != 2 {
+		t.Fatalf("expected saved provider ok, got %+v", res)
+	}
+	call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{ID: pid, URL: "https://other.example/v1"}, 400)
+	call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{ID: pid, URL: "https://other.example/v1", Key: "k"}, 401)
+
+	// Test env MCP server.
+	raw = call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{ID: "env_envm", Name: "envm"}, 200)
+	if res := decode(raw); !res.OK || res.Count != 1 {
+		t.Fatalf("expected env MCP server ok with 1 tool, got %+v", res)
+	}
+	// Draft MCP server requires password.
+	call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{Name: "draft", URL: mcpSrv.URL, Token: mcpToken}, 401)
+	raw = call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{Name: "draft", URL: mcpSrv.URL, Token: mcpToken, Password: "owner-pass"}, 200)
+	if res := decode(raw); !res.OK || res.Count != 1 {
+		t.Fatalf("expected draft MCP server ok with 1 tool, got %+v", res)
+	}
+	// Save MCP server and verify URL change does not reuse stored token.
+	raw = call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
+		Name: "savedm", URL: mcpSrv.URL, Token: mcpToken, Password: "owner-pass",
+	}, 200)
+	_ = json.Unmarshal(raw, &cfg)
+	var mid string
+	for _, srv := range cfg.AllServers {
+		if srv.Name == "savedm" {
+			mid = srv.ID
+		}
+	}
+	raw = call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{ID: mid}, 200)
+	if res := decode(raw); !res.OK || res.Count != 1 {
+		t.Fatalf("expected saved MCP server ok, got %+v", res)
+	}
+	call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{ID: mid, URL: mcpSrv.URL + "/other"}, 401)
+	// With password and no token, URL change must send no stored token and therefore fail auth.
+	raw = call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{ID: mid, URL: mcpSrv.URL + "/other", Password: "owner-pass"}, 200)
+	if res := decode(raw); res.OK || strings.Contains(res.Error, mcpToken) {
+		t.Fatalf("expected changed-URL MCP test to fail without reusing token, got %+v", res)
 	}
 }

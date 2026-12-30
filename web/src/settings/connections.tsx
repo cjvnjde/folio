@@ -1,8 +1,34 @@
 import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
-import { ChevronRight, Plus, X } from 'lucide-react'
-import type { AIConfig, ConnectionStatus } from '../api'
+import { Activity, ChevronRight, LoaderCircle, Plus, X } from 'lucide-react'
+import type { AIConfig, ConnectionStatus, ConnectionTestResult } from '../api'
 import { forInputMethod } from '../ui/inputMethod'
+
+export type TestState =
+  { status: 'testing' } | { status: 'ok'; text: string } | { status: 'error'; text: string }
+
+/** Formats a connection test response as a quiet single-line status. */
+export function formatTestResult(result: ConnectionTestResult, unit: 'model' | 'tool'): TestState {
+  if (!result.ok) {
+    return { status: 'error', text: result.error || 'Connection failed.' }
+  }
+  const count = result.count ?? 0
+  const label = `${count} ${unit}${count === 1 ? '' : 's'}`
+  const latency = result.latencyMs !== undefined ? ` · ${result.latencyMs} ms` : ''
+  return { status: 'ok', text: `Connected · ${label}${latency}` }
+}
+
+/** Quiet single-line connection test feedback beneath a row or inside a form. */
+export function TestStatusLine({ state, indented }: { state?: TestState; indented?: boolean }) {
+  if (!state) return null
+  const cls = state.status === 'ok' ? 'is-ok' : state.status === 'error' ? 'is-danger' : 'is-testing'
+  return (
+    <div role="status" className={`conn-test-status ${cls}${indented ? ' is-indented' : ''}`}>
+      {state.status === 'testing' && <LoaderCircle size={12} className="conn-spin" aria-hidden="true" />}
+      <span>{state.status === 'testing' ? 'Testing connection…' : state.text}</span>
+    </div>
+  )
+}
 
 interface ConnectionState {
   source?: 'env' | 'settings'
@@ -109,12 +135,21 @@ export function StaticConnectionRow({
   host,
   badge,
   issue,
+  testState,
+  onTest,
+  testLabel,
+  testDisabled,
 }: {
   name: string
   host: string
   badge: ReactNode
   issue?: string
+  testState?: TestState
+  onTest?: () => void
+  testLabel?: string
+  testDisabled?: boolean
 }) {
+  const testing = testState?.status === 'testing'
   return (
     <li>
       <div className="conn-row">
@@ -123,8 +158,21 @@ export function StaticConnectionRow({
           <span className="conn-host">{host}</span>
         </div>
         {badge}
+        {onTest && (
+          <button
+            type="button"
+            className="icon"
+            disabled={testDisabled || testing}
+            aria-label={testLabel ?? `Test ${name}`}
+            title="Test connection"
+            onClick={onTest}
+          >
+            {testing ? <LoaderCircle className="conn-spin" /> : <Activity />}
+          </button>
+        )}
       </div>
       {issue && <div className="conn-notice is-warn">{issue}</div>}
+      <TestStatusLine state={testState} />
     </li>
   )
 }
@@ -142,6 +190,10 @@ export function EditableConnectionRow({
   status,
   issue,
   onSubmit,
+  testState,
+  onTest,
+  testLabel,
+  testDisabled,
   children,
 }: {
   open: boolean
@@ -155,8 +207,13 @@ export function EditableConnectionRow({
   status?: ConnectionStatus
   issue?: string
   onSubmit: (e: FormEvent) => void
+  testState?: TestState
+  onTest?: () => void
+  testLabel?: string
+  testDisabled?: boolean
   children: ReactNode
 }) {
+  const testing = testState?.status === 'testing'
   return (
     <Collapsible.Root render={<li />} open={open} onOpenChange={onOpenChange}>
       <div className="conn-row">
@@ -166,6 +223,18 @@ export function EditableConnectionRow({
           <span className="conn-host">{host}</span>
         </Collapsible.Trigger>
         {badge}
+        {onTest && (
+          <button
+            type="button"
+            className="icon"
+            disabled={testDisabled || testing}
+            aria-label={testLabel ?? `Test ${name}`}
+            title="Test connection"
+            onClick={onTest}
+          >
+            {testing ? <LoaderCircle className="conn-spin" /> : <Activity />}
+          </button>
+        )}
         <button
           type="button"
           className="icon"
@@ -177,6 +246,7 @@ export function EditableConnectionRow({
           <X />
         </button>
       </div>
+      {!open && <TestStatusLine state={testState} indented />}
       <Collapsible.Panel className="settings-fold">
         <form className="conn-form is-fold" onSubmit={onSubmit}>
           {issue && (
@@ -196,15 +266,36 @@ export function ConnectionActions({
   saveLabel = 'Save',
   savingLabel = 'Saving…',
   onCancel,
+  testing,
+  onTest,
+  testDisabled,
 }: {
   hint?: string
   saving: boolean
   saveLabel?: string
   savingLabel?: string
   onCancel: () => void
+  testing?: boolean
+  onTest?: () => void
+  testDisabled?: boolean
 }) {
   return (
     <div className="conn-actions">
+      {onTest && (
+        <button
+          type="button"
+          className="conn-test-btn"
+          disabled={saving || testing || testDisabled}
+          onClick={onTest}
+        >
+          {testing ? (
+            <LoaderCircle size={13} className="conn-spin" aria-hidden="true" />
+          ) : (
+            <Activity size={13} aria-hidden="true" />
+          )}
+          <span>{testing ? 'Testing…' : 'Test'}</span>
+        </button>
+      )}
       {hint && <span className="muted">{hint}</span>}
       <button type="button" disabled={saving} onClick={onCancel}>
         Cancel

@@ -1,5 +1,12 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { addProvider, deleteProvider, updateProvider, type AIConfig, type ProviderInfo } from '../api'
+import {
+  addProvider,
+  deleteProvider,
+  testProvider,
+  updateProvider,
+  type AIConfig,
+  type ProviderInfo,
+} from '../api'
 import { errorMessage } from '../lib/errors'
 import { notify } from '../ui/Toasts'
 import {
@@ -7,9 +14,12 @@ import {
   ConnectionPage,
   EditableConnectionRow,
   StaticConnectionRow,
+  TestStatusLine,
+  formatTestResult,
   handleFormEscape,
   secretsNote,
   statusBadge,
+  type TestState,
 } from './connections'
 import './connections.css'
 
@@ -30,10 +40,22 @@ export function ProviderSettings({ config, onSave }: Props) {
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [tests, setTests] = useState<Record<string, TestState>>({})
 
   function closeAdd() {
     setAdding(false)
     addButton.current?.focus()
+  }
+
+  async function runRowTest(p: ProviderInfo) {
+    const key = p.id || 'env-default'
+    setTests((prev) => ({ ...prev, [key]: { status: 'testing' } }))
+    try {
+      const res = await testProvider({ id: p.id })
+      setTests((prev) => ({ ...prev, [key]: formatTestResult(res, 'model') }))
+    } catch (failure) {
+      setTests((prev) => ({ ...prev, [key]: { status: 'error', text: errorMessage(failure) } }))
+    }
   }
 
   async function remove(p: ProviderInfo) {
@@ -41,6 +63,11 @@ export function ProviderSettings({ config, onSave }: Props) {
     setError('')
     try {
       onSave(await deleteProvider(p.id))
+      setTests((prev) => {
+        const next = { ...prev }
+        delete next[p.id || 'env-default']
+        return next
+      })
       notify(`Removed ${p.name}`)
       addButton.current?.focus()
     } catch (failure) {
@@ -80,14 +107,19 @@ export function ProviderSettings({ config, onSave }: Props) {
       }
       note={secretsNote('API keys', config.secretsProtected)}
     >
-      {providers.map((p) =>
-        p.source === 'env' ? (
+      {providers.map((p) => {
+        const rowKey = p.id || 'env-default'
+        return p.source === 'env' ? (
           <StaticConnectionRow
-            key={p.id || 'env-default'}
+            key={rowKey}
             name={p.name}
             host={p.host}
             badge={statusBadge(p, 'Key needed')}
             issue={p.issue}
+            testState={tests[rowKey]}
+            onTest={() => void runRowTest(p)}
+            testLabel={`Test ${p.name}`}
+            testDisabled={busy || p.status !== 'active'}
           />
         ) : (
           <EditableProviderRow
@@ -95,11 +127,21 @@ export function ProviderSettings({ config, onSave }: Props) {
             provider={p}
             localHosts={config.localHosts}
             disabled={busy}
+            rowTest={tests[rowKey]}
+            onRowTest={() => void runRowTest(p)}
+            onClearRowTest={() =>
+              setTests((prev) => {
+                if (!(rowKey in prev)) return prev
+                const next = { ...prev }
+                delete next[rowKey]
+                return next
+              })
+            }
             onSave={onSave}
             onRemove={() => void remove(p)}
           />
-        ),
-      )}
+        )
+      })}
     </ConnectionPage>
   )
 }
@@ -119,6 +161,25 @@ function AddProviderForm({
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [testState, setTestState] = useState<TestState>()
+
+  async function runTest() {
+    if (!url.trim() || !key.trim() || !password) {
+      setTestState({
+        status: 'error',
+        text: 'Enter the API address, API key, and Folio password to test.',
+      })
+      return
+    }
+    setTestState({ status: 'testing' })
+    setError('')
+    try {
+      const res = await testProvider({ url: url.trim(), key: key.trim(), password })
+      setTestState(formatTestResult(res, 'model'))
+    } catch (failure) {
+      setTestState({ status: 'error', text: errorMessage(failure) })
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -160,7 +221,10 @@ function AddProviderForm({
             placeholder="sk-…"
             autoComplete="new-password"
             value={key}
-            onChange={(e) => setKey(e.target.value)}
+            onChange={(e) => {
+              setKey(e.target.value)
+              setTestState(undefined)
+            }}
             required
           />
         </label>
@@ -171,7 +235,10 @@ function AddProviderForm({
           aria-label="Provider API address"
           placeholder="https://openrouter.ai/api/v1"
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => {
+            setUrl(e.target.value)
+            setTestState(undefined)
+          }}
           required
         />
         <small>{localHint(localHosts)}</small>
@@ -184,7 +251,10 @@ function AddProviderForm({
           placeholder="Required to add a provider"
           autoComplete="current-password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value)
+            setTestState(undefined)
+          }}
           required
         />
       </label>
@@ -193,7 +263,15 @@ function AddProviderForm({
           {error}
         </div>
       )}
-      <ConnectionActions saving={saving} saveLabel="Add provider" savingLabel="Adding…" onCancel={onCancel} />
+      <TestStatusLine state={testState} />
+      <ConnectionActions
+        saving={saving}
+        saveLabel="Add provider"
+        savingLabel="Adding…"
+        onCancel={onCancel}
+        testing={testState?.status === 'testing'}
+        onTest={() => void runTest()}
+      />
     </form>
   )
 }
@@ -202,12 +280,18 @@ function EditableProviderRow({
   provider,
   localHosts,
   disabled,
+  rowTest,
+  onRowTest,
+  onClearRowTest,
   onSave,
   onRemove,
 }: {
   provider: ProviderInfo
   localHosts?: string[]
   disabled: boolean
+  rowTest?: TestState
+  onRowTest: () => void
+  onClearRowTest: () => void
   onSave: (config: AIConfig) => void
   onRemove: () => void
 }) {
@@ -218,6 +302,7 @@ function EditableProviderRow({
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [formTest, setFormTest] = useState<TestState>()
 
   const savedUrl = (provider.url ?? '').replace(/\/+$/, '')
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
@@ -229,6 +314,7 @@ function EditableProviderRow({
     setKey('')
     setPassword('')
     setError('')
+    setFormTest(undefined)
   }
 
   function reset() {
@@ -238,7 +324,34 @@ function EditableProviderRow({
 
   function toggle(next: boolean) {
     if (next) syncFromProps()
+    else setFormTest(undefined)
     setOpen(next)
+  }
+
+  async function runFormTest() {
+    if (urlChanged && (!key.trim() || !password)) {
+      setFormTest({
+        status: 'error',
+        text: 'Enter the new API key and Folio password to test the changed address.',
+      })
+      return
+    }
+    if (!urlChanged && !key.trim() && provider.status === 'key_missing') {
+      setFormTest({ status: 'error', text: 'Enter a new API key to test.' })
+      return
+    }
+    setFormTest({ status: 'testing' })
+    setError('')
+    try {
+      const payload =
+        !urlChanged && !key.trim()
+          ? { id: provider.id }
+          : { id: provider.id, url: url.trim(), key: key.trim(), password: urlChanged ? password : '' }
+      const res = await testProvider(payload)
+      setFormTest(formatTestResult(res, 'model'))
+    } catch (failure) {
+      setFormTest({ status: 'error', text: errorMessage(failure) })
+    }
   }
 
   async function submit(e: FormEvent) {
@@ -255,9 +368,11 @@ function EditableProviderRow({
       const saved = next.providers?.find((p) => p.id === provider.id)
       setName(saved?.name ?? name.trim())
       setUrl(saved?.url ?? url.trim())
+      onClearRowTest()
       onSave(next)
       setKey('')
       setPassword('')
+      setFormTest(undefined)
       setOpen(false)
       notify(`Saved ${saved?.name ?? name.trim()}`)
     } catch (failure) {
@@ -280,6 +395,10 @@ function EditableProviderRow({
       status={provider.status}
       issue={provider.issue}
       onSubmit={(e) => void submit(e)}
+      testState={rowTest}
+      onTest={onRowTest}
+      testLabel={`Test ${provider.name}`}
+      testDisabled={disabled || saving || provider.status !== 'active'}
     >
       <div className="conn-grid">
         <label className="conn-field">
@@ -299,7 +418,10 @@ function EditableProviderRow({
             autoComplete="new-password"
             placeholder={needsKey ? 'Enter new API key' : '•••••••• (saved)'}
             value={key}
-            onChange={(e) => setKey(e.target.value)}
+            onChange={(e) => {
+              setKey(e.target.value)
+              setFormTest(undefined)
+            }}
             required={needsKey}
           />
         </label>
@@ -309,7 +431,10 @@ function EditableProviderRow({
         <input
           aria-label={`API address of ${provider.name}`}
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => {
+            setUrl(e.target.value)
+            setFormTest(undefined)
+          }}
           required
         />
         <small>{localHint(localHosts)}</small>
@@ -327,7 +452,10 @@ function EditableProviderRow({
               autoComplete="current-password"
               placeholder="Required to change the address"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value)
+                setFormTest(undefined)
+              }}
               required
             />
           </label>
@@ -338,10 +466,13 @@ function EditableProviderRow({
           {error}
         </div>
       )}
+      <TestStatusLine state={formTest} />
       <ConnectionActions
         hint={urlChanged ? 'Password required' : 'Renaming keeps your saved key and models'}
         saving={saving}
         onCancel={reset}
+        testing={formTest?.status === 'testing'}
+        onTest={() => void runFormTest()}
       />
     </EditableConnectionRow>
   )

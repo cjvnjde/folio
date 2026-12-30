@@ -104,6 +104,34 @@ type MCPServerInput struct {
 	Password string   `json:"password,omitempty"`
 }
 
+// ProviderTestInput is the body of POST /api/ai/providers/test.
+// When URL is empty, Folio tests the saved or env provider identified by ID.
+type ProviderTestInput struct {
+	ID       string `json:"id,omitempty"`
+	URL      string `json:"url,omitempty"`
+	Key      string `json:"key,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+// MCPServerTestInput is the body of POST /api/ai/servers/test.
+// When URL is empty, Folio tests the saved or env MCP server identified by ID or Name.
+type MCPServerTestInput struct {
+	ID       string `json:"id,omitempty"`
+	Name     string `json:"name,omitempty"`
+	URL      string `json:"url,omitempty"`
+	Token    string `json:"token,omitempty"`
+	Header   string `json:"header,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+// ConnectionTestResult is the response of POST /api/ai/providers/test and POST /api/ai/servers/test.
+type ConnectionTestResult struct {
+	OK        bool   `json:"ok"`
+	Count     int    `json:"count,omitzero"`
+	LatencyMS int    `json:"latencyMs,omitzero"`
+	Error     string `json:"error,omitempty"`
+}
+
 // ModelSettings are the owner's choices in Settings → AI, and the body of
 // PUT /api/ai/models.
 type ModelSettings struct {

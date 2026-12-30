@@ -8,6 +8,8 @@ import {
   deleteProvider,
   getModels,
   getPersonal,
+  testMCPServer,
+  testProvider,
   updateMCPServer,
   updateProvider,
   type AIConfig,
@@ -23,9 +25,11 @@ vi.mock('../api', async (original) => ({
   getPersonal: vi.fn(),
   getModels: vi.fn(),
   addProvider: vi.fn(),
+  testProvider: vi.fn(),
   updateProvider: vi.fn(),
   deleteProvider: vi.fn(),
   addMCPServer: vi.fn(),
+  testMCPServer: vi.fn(),
   updateMCPServer: vi.fn(),
   deleteMCPServer: vi.fn(),
 }))
@@ -314,4 +318,43 @@ it('gates MCP + on canManage and requires token when key_missing', async () => {
   expect(page.querySelector('[aria-label="Add MCP server"]')).toBeNull()
   const tokenInput = $<HTMLInputElement>('[aria-label="Token of broken"]')
   expect(tokenInput.required).toBe(true)
+})
+
+it('tests providers and MCP servers from rows and inside forms, clearing stale status on edit', async () => {
+  vi.mocked(testProvider).mockResolvedValueOnce({ ok: true, count: 42, latencyMs: 280 })
+  vi.mocked(testProvider).mockResolvedValueOnce({ ok: false, error: 'HTTP 401' })
+  vi.mocked(testMCPServer).mockResolvedValueOnce({ ok: true, count: 8, latencyMs: 190 })
+  vi.mocked(testMCPServer).mockResolvedValueOnce({ ok: true, count: 3, latencyMs: 95 })
+
+  await open(baseAI)
+  await clickButton('Providers')
+  await clickButton('Test openrouter')
+  expect(testProvider).toHaveBeenCalledWith({ id: '' })
+  expect(page.textContent).toContain('Connected · 42 models · 280 ms')
+
+  // In-form test in Add provider
+  await clickButton('Add AI provider')
+  await type($<HTMLInputElement>('[aria-label="Provider API address"]'), 'https://api.example/v1')
+  await type($<HTMLInputElement>('[aria-label="Provider API key"]'), 'sk-test')
+  await type($<HTMLInputElement>('[aria-label="Folio password"]'), 'owner-pw')
+  await act(async () => $('.conn-test-btn').click())
+  expect(testProvider).toHaveBeenLastCalledWith({
+    url: 'https://api.example/v1',
+    key: 'sk-test',
+    password: 'owner-pw',
+  })
+  expect(page.textContent).toContain('HTTP 401')
+  await type($<HTMLInputElement>('[aria-label="Provider API key"]'), 'sk-fixed')
+  expect(page.textContent).not.toContain('HTTP 401')
+
+  await clickButton('Back')
+  await clickButton('MCP servers')
+  await clickButton('Test @linear')
+  expect(testMCPServer).toHaveBeenCalledWith({ id: 'env_linear', name: 'linear' })
+  expect(page.textContent).toContain('Connected · 8 tools · 190 ms')
+
+  await clickButton('@github')
+  await act(async () => $('.conn-test-btn').click())
+  expect(testMCPServer).toHaveBeenLastCalledWith({ id: 'm_gh' })
+  expect(page.textContent).toContain('Connected · 3 tools · 95 ms')
 })

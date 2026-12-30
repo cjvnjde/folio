@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -985,4 +986,215 @@ func (s *Service) deleteServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wire.Write(w, 200, s.Config())
+}
+
+func (s *Service) testProvider(w http.ResponseWriter, r *http.Request) {
+	var in ProviderTestInput
+	if !wire.Read(w, r, &in, 32<<10) {
+		return
+	}
+	var client provider
+	if strings.TrimSpace(in.URL) == "" {
+		for _, ap := range s.activeProviders() {
+			if ap.info.ID == in.ID {
+				client = ap.client
+				break
+			}
+		}
+		if client == nil {
+			for _, info := range s.Config().Providers {
+				if info.ID == in.ID {
+					wire.Write(w, 200, ConnectionTestResult{
+						OK:    false,
+						Error: cmp.Or(info.Issue, "Provider is turned off."),
+					})
+					return
+				}
+			}
+			wire.Fail(w, 404, "Provider not found.")
+			return
+		}
+	} else {
+		if !s.canManage {
+			refuse(w, errDisabled)
+			return
+		}
+		cleaned, _, err := secrets.ValidateURL(in.URL, s.localHosts, false)
+		if err != nil {
+			wire.Fail(w, 400, err.Error())
+			return
+		}
+		key := strings.TrimSpace(in.Key)
+		if key != "" && (len(key) > 4096 || strings.IndexFunc(key, unicode.IsControl) != -1) {
+			wire.Fail(w, 400, "Enter a valid API key.")
+			return
+		}
+		if in.ID != "" {
+			var curURL string
+			var curSecret []byte
+			err = s.db.QueryRowContext(r.Context(), `SELECT url, secret FROM ai_providers WHERE id=?`, in.ID).Scan(&curURL, &curSecret)
+			if errors.Is(err, sql.ErrNoRows) {
+				wire.Fail(w, 404, "Provider not found.")
+				return
+			}
+			if err != nil {
+				wire.Fail(w, 500, "Could not read provider.")
+				return
+			}
+			if cleaned != curURL {
+				if key == "" {
+					wire.Fail(w, 400, "Changing the address deletes the stored key. Enter a new API key.")
+					return
+				}
+				if !s.requirePassword(w, in.Password) {
+					return
+				}
+			} else if key == "" {
+				plain, err := s.box.Open(secrets.AAD(secretKindAI, in.ID, curURL), curSecret)
+				if err != nil || strings.TrimSpace(string(plain)) == "" {
+					wire.Fail(w, 400, "The stored key cannot be read. Enter a new API key.")
+					return
+				}
+				key = string(plain)
+			}
+		} else {
+			if key == "" {
+				wire.Fail(w, 400, "Enter a valid API key.")
+				return
+			}
+			if !s.requirePassword(w, in.Password) {
+				return
+			}
+		}
+		client = newOpenAI(cleaned, key, "", s.maxOutput, secrets.SafeDialer(s.localHosts))
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	start := time.Now()
+	models, err := client.listModels(ctx)
+	ms := int(time.Since(start).Milliseconds())
+	if err != nil {
+		wire.Write(w, 200, ConnectionTestResult{OK: false, LatencyMS: ms, Error: err.Error()})
+		return
+	}
+	wire.Write(w, 200, ConnectionTestResult{OK: true, Count: len(models), LatencyMS: ms})
+}
+
+func (s *Service) testServer(w http.ResponseWriter, r *http.Request) {
+	var in MCPServerTestInput
+	if !wire.Read(w, r, &in, 32<<10) {
+		return
+	}
+	var srv mcpclient.Server
+	if strings.TrimSpace(in.URL) == "" {
+		var found *ServerInfo
+		cfg := s.Config()
+		for i := range cfg.AllServers {
+			cand := &cfg.AllServers[i]
+			if (in.ID != "" && cand.ID == in.ID) || (in.ID == "" && in.Name != "" && cand.Name == in.Name) {
+				found = cand
+				break
+			}
+		}
+		if found == nil {
+			wire.Fail(w, 404, "MCP server not found.")
+			return
+		}
+		if found.Status != "" && found.Status != ConnectionStatusActive {
+			wire.Write(w, 200, ConnectionTestResult{
+				OK:    false,
+				Error: cmp.Or(found.Issue, "MCP server is turned off."),
+			})
+			return
+		}
+		ok := false
+		for _, active := range s.activeServers() {
+			if active.Name == found.Name {
+				srv = active
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			wire.Write(w, 200, ConnectionTestResult{OK: false, Error: "MCP server is turned off."})
+			return
+		}
+	} else {
+		if !s.canManage {
+			refuse(w, errDisabled)
+			return
+		}
+		cleaned, _, err := secrets.ValidateURL(in.URL, s.localHosts, true)
+		if err != nil {
+			wire.Fail(w, 400, err.Error())
+			return
+		}
+		header := strings.TrimSpace(in.Header)
+		if header != "" && !mcpclient.ValidHeader(header) {
+			wire.Fail(w, 400, "Enter a valid HTTP header name.")
+			return
+		}
+		token := strings.TrimSpace(in.Token)
+		if len(token) > 4096 || strings.IndexFunc(token, unicode.IsControl) != -1 {
+			wire.Fail(w, 400, "Enter a valid token.")
+			return
+		}
+		if in.ID != "" {
+			var curURL, curHeader string
+			var curSecret []byte
+			err = s.db.QueryRowContext(r.Context(), `SELECT url, header, secret FROM ai_mcp_servers WHERE id=?`, in.ID).
+				Scan(&curURL, &curHeader, &curSecret)
+			if errors.Is(err, sql.ErrNoRows) {
+				wire.Fail(w, 404, "MCP server not found.")
+				return
+			}
+			if err != nil {
+				wire.Fail(w, 500, "Could not read MCP server.")
+				return
+			}
+			urlChanged := cleaned != curURL
+			headerChanged := header != curHeader
+			if urlChanged || headerChanged {
+				if !s.requirePassword(w, in.Password) {
+					return
+				}
+			}
+			if token == "" && !urlChanged && len(curSecret) > 0 {
+				plain, err := s.box.Open(secrets.AAD(secretKindMCP, in.ID, curURL), curSecret)
+				if err != nil {
+					wire.Fail(w, 400, "The stored token cannot be read. Enter a new token.")
+					return
+				}
+				token = string(plain)
+			}
+		} else {
+			if !s.requirePassword(w, in.Password) {
+				return
+			}
+		}
+		srv = mcpclient.Server{
+			Name:        cmp.Or(strings.TrimSpace(in.Name), "test"),
+			URL:         cleaned,
+			Token:       token,
+			Header:      header,
+			DialContext: secrets.SafeDialer(s.localHosts),
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	start := time.Now()
+	sess := mcpclient.Open(ctx, []mcpclient.Server{srv})
+	defer sess.Close()
+	ms := int(time.Since(start).Milliseconds())
+	if about, ok := sess.Abouts[srv.Name]; ok {
+		wire.Write(w, 200, ConnectionTestResult{OK: true, Count: len(about.Tools), LatencyMS: ms})
+		return
+	}
+	wire.Write(w, 200, ConnectionTestResult{
+		OK:        false,
+		LatencyMS: ms,
+		Error:     cmp.Or(sess.Problems[srv.Name], "Could not connect to MCP server."),
+	})
 }

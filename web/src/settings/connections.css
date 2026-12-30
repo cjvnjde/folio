@@ -120,6 +120,46 @@
   margin-inline-end: auto;
   font-size: 12px;
 }
+.conn-test-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-end: auto;
+}
+.conn-test-btn + .muted {
+  margin-inline-end: 0;
+}
+.conn-test-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.conn-test-status.is-indented {
+  padding-inline-start: 20px;
+}
+.conn-test-status.is-ok {
+  color: var(--green);
+}
+.conn-test-status.is-danger {
+  color: var(--danger);
+}
+.conn-test-status.is-testing {
+  color: var(--muted);
+}
+@keyframes conn-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .conn-spin {
+    animation: conn-spin 0.8s linear infinite;
+  }
+}
 .conn-notice {
   padding: 7px 10px;
   border-radius: var(--corner-m);

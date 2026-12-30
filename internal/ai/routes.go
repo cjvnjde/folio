@@ -62,9 +62,11 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/models", s.models)
 	mux.HandleFunc("PUT /api/ai/models", s.putModels)
 	mux.HandleFunc("POST /api/ai/providers", s.addProvider)
+	mux.HandleFunc("POST /api/ai/providers/test", s.testProvider)
 	mux.HandleFunc("PUT /api/ai/providers/{id}", s.updateProvider)
 	mux.HandleFunc("DELETE /api/ai/providers/{id}", s.deleteProvider)
 	mux.HandleFunc("POST /api/ai/servers", s.addServer)
+	mux.HandleFunc("POST /api/ai/servers/test", s.testServer)
 	mux.HandleFunc("PUT /api/ai/servers/{id}", s.updateServer)
 	mux.HandleFunc("DELETE /api/ai/servers/{id}", s.deleteServer)
 

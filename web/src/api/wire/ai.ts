@@ -118,6 +118,37 @@ export interface MCPServerInput {
   password?: string
 }
 /**
+ * ProviderTestInput is the body of POST /api/ai/providers/test.
+ * When URL is empty, Folio tests the saved or env provider identified by ID.
+ */
+export interface ProviderTestInput {
+  id?: string
+  url?: string
+  key?: string
+  password?: string
+}
+/**
+ * MCPServerTestInput is the body of POST /api/ai/servers/test.
+ * When URL is empty, Folio tests the saved or env MCP server identified by ID or Name.
+ */
+export interface MCPServerTestInput {
+  id?: string
+  name?: string
+  url?: string
+  token?: string
+  header?: string
+  password?: string
+}
+/**
+ * ConnectionTestResult is the response of POST /api/ai/providers/test and POST /api/ai/servers/test.
+ */
+export interface ConnectionTestResult {
+  ok: boolean
+  count?: number /* int */
+  latencyMs?: number /* int */
+  error?: string
+}
+/**
  * ModelSettings are the owner's choices in Settings → AI, and the body of
  * PUT /api/ai/models.
  */

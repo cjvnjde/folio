@@ -55,6 +55,10 @@ export function deleteProvider(id: string) {
   return json<wire.Config>(provider(id), { method: 'DELETE' })
 }
 
+export function testProvider(input: wire.ProviderTestInput) {
+  return json<wire.ConnectionTestResult>('/api/ai/providers/test', sending('POST', input))
+}
+
 const mcpServer = (id: string) => `/api/ai/servers/${encodeURIComponent(id)}`
 
 export function addMCPServer(input: wire.MCPServerInput) {
@@ -67,6 +71,10 @@ export function updateMCPServer(id: string, input: wire.MCPServerInput) {
 
 export function deleteMCPServer(id: string) {
   return json<wire.Config>(mcpServer(id), { method: 'DELETE' })
+}
+
+export function testMCPServer(input: wire.MCPServerTestInput) {
+  return json<wire.ConnectionTestResult>('/api/ai/servers/test', sending('POST', input))
 }
 
 // The owner's instructions for the assistant, and what it remembers.
