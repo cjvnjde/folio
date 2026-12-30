@@ -33,6 +33,14 @@ func Prompts(notes Notes) []Prompt {
 	return out
 }
 
+// Description returns the trimmed value of the frontmatter property description,
+// or empty when absent or not a scalar.
+func Description(text string) string {
+	text = strings.TrimPrefix(text, "\uFEFF")
+	start := links.Frontmatter(text)
+	return property(fields(text[:start]), "description")
+}
+
 func prompt(path, text string) Prompt {
 	text = strings.TrimPrefix(text, "\uFEFF")
 	start := links.Frontmatter(text)

@@ -3,18 +3,18 @@ import type { ChatInfo } from '../api'
 import { readStored, store } from '../lib/storage'
 
 /** What it takes to find a chat. */
-export type ChatPlace = Pick<ChatInfo, 'id' | 'documentId'>
+export type ChatPlace = Pick<ChatInfo, 'id' | 'documentId' | 'folder'>
 
 /**
  * A chat that shows somewhere else than with its note: on the whole page, or beside whatever is
- * open. Many have no note.
+ * open. Many have no note, or belong to a folder.
  */
 export interface ApartChat extends ChatPlace {
   /** Whether it was made here and has no message yet. */
   fresh: boolean
-  /** Makes a new chat without a note, in the same place. */
+  /** Makes a new chat in the same place (standalone, or in the same folder). */
   create: () => void
-  /** Another chat of its note takes its place. */
+  /** Another chat of its note or folder takes its place. */
   change: (id: string) => void
   /** Tells what the chat is called, or nothing before its first message. */
   onTitle: (id: string, title: string) => void
@@ -68,6 +68,7 @@ export function useOwnChat({
   const [kept, setKept] = useState<ChatPlace>()
   const [closing, setClosing] = useState(false)
   const draftId = useRef<string | null>(null)
+  const freshFolder = useRef<{ folder: string; id: string } | null>(null)
 
   const readNew = () => (trusted ? readStored(newKey) : draftId.current)
   const writeNew = (id: string | null) => {
@@ -86,16 +87,26 @@ export function useOwnChat({
     writeNew(id)
     return id
   }
+  function freshIn(folder: string) {
+    if (freshFolder.current?.folder === folder) return freshFolder.current.id
+    const id = crypto.randomUUID()
+    freshFolder.current = { folder, id }
+    return id
+  }
   async function open(chat: ChatPlace) {
     if ((await openPage(chat)) && chat.id === page?.id) focus()
   }
   const create = () => open({ id: fresh() })
+  const createInFolder = (folderId: string) =>
+    open({ id: freshIn(folderId), documentId: folderId, folder: true })
   const apart = (chat: ChatPlace) => ({
     ...chat,
-    fresh: !chat.documentId && readNew() === chat.id,
+    fresh:
+      (!chat.documentId && readNew() === chat.id) || (!!chat.folder && freshFolder.current?.id === chat.id),
     onTitle(id: string, title: string) {
       setNamed({ id, title })
       if (title && readNew() === id) writeNew(null)
+      if (title && freshFolder.current?.id === id) freshFolder.current = null
     },
   })
   const own: Omit<OwnChat, 'goBeside'> | undefined =
@@ -104,7 +115,7 @@ export function useOwnChat({
           ...apart(page),
           host,
           bar,
-          create: () => void create(),
+          create: () => void (page.folder && page.documentId ? createInFolder(page.documentId) : create()),
           change: (id) => void openPage({ ...page, id }, true),
         }
       : undefined
@@ -112,7 +123,12 @@ export function useOwnChat({
     enabled && !page && kept
       ? {
           ...apart(kept),
-          create: () => keepBeside({ id: fresh() }),
+          create: () =>
+            keepBeside(
+              kept.folder && kept.documentId
+                ? { id: freshIn(kept.documentId), documentId: kept.documentId, folder: true }
+                : { id: fresh() },
+            ),
           change: (id) => keepBeside({ ...kept, id }),
           close: () => setClosing(true),
         }
@@ -127,6 +143,7 @@ export function useOwnChat({
     title: page && named.id === page.id ? named.title || newChat : own?.fresh ? newChat : '',
     open,
     create,
+    createInFolder,
     setHost,
     setBar,
     news,

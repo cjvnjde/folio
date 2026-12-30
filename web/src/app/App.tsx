@@ -205,9 +205,11 @@ export default function App({
     beside.close()
     if (side === 'Chat') panels.showSide(null)
   }
-  // One of a note opens with it.
-  function showChat({ id, documentId }: ChatPlace) {
-    if (!documentId) return void chats.open({ id })
+  // One of a note opens with it; one of a folder or standalone opens on its own page.
+  function showChat({ id, documentId, folder }: ChatPlace) {
+    const isFolder =
+      !!folder || (!!documentId && vault.entries.find((entry) => entry.id === documentId)?.kind === 'folder')
+    if (!documentId || isFolder) return void chats.open({ id, documentId, folder: isFolder || undefined })
     const opened = open(documentId, { focus: false })
     void opened.then((is) => is && keepBeside(undefined))
     assistant.current?.showConversation(documentId, id, opened)
@@ -224,7 +226,7 @@ export default function App({
     if (!stays || alone) return void open(id, beside ? { ...place, focus: false } : place)
     if (!(await open(id, { ...place, focus: false }))) return
     if (before) joinNotes(chat.id, before)
-    keepBeside({ id: chat.id, documentId: chat.documentId })
+    keepBeside({ id: chat.id, documentId: chat.documentId, folder: chat.folder })
     if (small) return
     panels.showSide('Chat')
     assistant.current?.write(id)
@@ -242,7 +244,7 @@ export default function App({
     const next = chatNotes.notes[at + 1] ?? chatNotes.notes[at - 1]
     if (id !== item?.id || !next || (await open(next.id, { focus: false }))) chatNotes.leave(id)
   }
-  const goBeside = own && (chatNotes.last?.id ?? own.documentId)
+  const goBeside = own && (chatNotes.last?.id ?? (own.folder ? undefined : own.documentId))
   // The one that has the page to itself.
   const file = item && !item.deleted && !doc && fullKind(item) ? item.id : undefined
 
@@ -484,6 +486,7 @@ export default function App({
                     active: chat?.id || noteChat,
                     news: chats.news,
                     create: () => void chats.create(),
+                    createInFolder: (folderId) => void chats.createInFolder(folderId),
                     open: showChat,
                     remove: askToRemove,
                   }
@@ -601,6 +604,7 @@ export default function App({
                 onNews={chats.onNews}
                 workHost={workHost}
                 goToChat={showChat}
+                revealFolder={reveal}
                 onLink={followOver}
                 onChatLink={following(followFromChat)}
                 openBeside={(id, at) => void openBeside(id, at)}

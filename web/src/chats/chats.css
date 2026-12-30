@@ -27,7 +27,7 @@
   padding: 0;
   font-size: inherit;
 }
-.chat-bar .ai-header > :is(.ai-menu-trigger, .ai-title, .chat-name) {
+.chat-bar .ai-header > :is(.ai-menu-trigger, .ai-folder-crumb, .ai-title, .chat-name) {
   flex: 0 1 auto;
   min-width: 0;
   color: var(--fg);

@@ -211,3 +211,82 @@ describe('the places of a chat', () => {
     expect(goBeside).toHaveBeenCalledOnce()
   })
 })
+
+it('shows a folder breadcrumb menu with active projects and folder chats switcher', async () => {
+  const { options, vault, book } = workspace()
+  const folder = {
+    id: 'f-thesis',
+    path: 'Studies/Thesis',
+    kind: 'folder' as const,
+    revision: 1,
+    size: 0,
+    hash: '',
+  }
+  const rootProject = {
+    id: 'p-root',
+    path: 'Project.md',
+    kind: 'note' as const,
+    revision: 1,
+    size: 1,
+    hash: '',
+  }
+  const thesisProject = {
+    id: 'p-thesis',
+    path: 'Studies/Thesis/🎓 Project.md',
+    kind: 'note' as const,
+    revision: 1,
+    size: 1,
+    hash: '',
+  }
+  vault.entries = [folder, rootProject, thesisProject]
+  book.set(folder.id, {
+    conversationId: 'fc1',
+    conversations: [
+      { id: 'fc1', title: 'Literature gaps', messages: [{ id: '1', author: 'user', text: 'Gaps?', at: '' }] },
+    ],
+  })
+  const revealFolder = vi.fn()
+  const openBeside = vi.fn()
+  const create = vi.fn()
+  const own = {
+    id: 'fc1',
+    documentId: folder.id,
+    folder: true,
+    fresh: false,
+    host: null,
+    bar: document.body.appendChild(document.createElement('div')),
+    create,
+    change: vi.fn(),
+    onTitle: vi.fn(),
+  }
+  await render(
+    <ChatHeader
+      book={book}
+      page={book.get(folder.id)}
+      doc={{ id: folder.id, path: folder.path, kind: 'folder' }}
+      options={{ ...options, own, openBeside, revealFolder }}
+      input={createRef()}
+      docked
+      expand={vi.fn()}
+      onMenu={vi.fn()}
+      minimize={vi.fn()}
+      close={vi.fn()}
+    />,
+  )
+  // Folder crumb opens the active Project.md chain + Reveal in tree.
+  await act(async () => own.bar.querySelector<HTMLElement>('[aria-label="Folder Thesis"]')!.click())
+  const folderItems = [...document.querySelectorAll<HTMLElement>('.ai-menu[data-open] [role="menuitem"]')]
+  expect(folderItems.map((el) => el.textContent.trim())).toEqual([
+    'Project.md',
+    'Studies/Thesis/🎓 Project.md',
+    'Reveal in tree',
+  ])
+  await act(async () => folderItems[1].click())
+  expect(openBeside).toHaveBeenCalledWith('p-thesis')
+
+  // Chat title switcher opens folder chats and creates new chats inside the same folder.
+  await act(async () => own.bar.querySelector<HTMLElement>('[aria-label="Chats in Thesis"]')!.click())
+  const chatItems = [...document.querySelectorAll<HTMLElement>('.ai-menu[data-open] [role="menuitem"]')]
+  await act(async () => chatItems[0].click())
+  expect(create).toHaveBeenCalledOnce()
+})

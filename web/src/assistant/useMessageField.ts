@@ -33,6 +33,7 @@ import { spaced } from '../voice/placing'
 import { chatMentions } from './chatLabel'
 import { codeAt } from './codeAt'
 import { attachments, contextFiles, contextLimit, mentions, nameFor, serverLimit } from './context'
+import { sourcePath } from './ownChat'
 import {
   chatChoices,
   fileChoices,
@@ -125,6 +126,7 @@ export function useMessageField({
   otherKey,
 }: Props) {
   const { id, path } = doc
+  const folderPath = sourcePath(doc)
   const { vault, recentNotes, session, revealMarkup, onError } = options
   const [uploading, setUploading] = useState(false)
   const locked = uploading || readOnly
@@ -136,8 +138,8 @@ export function useMessageField({
 
   const onLink = useStableCallback(options.onLink)
   const around = useMemo(
-    () => ({ doc: { id, path }, entries: vault.entries, revealMarkup, onLink }),
-    [id, path, vault.entries, revealMarkup, onLink],
+    () => ({ doc: { id, path: folderPath }, entries: vault.entries, revealMarkup, onLink }),
+    [id, folderPath, vault.entries, revealMarkup, onLink],
   )
 
   // The files of the vault matter only where the text can name one.
@@ -219,7 +221,7 @@ export function useMessageField({
     flushSync(finish)
     const field = view.current!
     const title = pageTitle(splitTitle(noteName(path)).title)
-    field.dispatch(templateEdit(field.state, promptText(prompt, from, path), { title }, chosen))
+    field.dispatch(templateEdit(field.state, promptText(prompt, from, folderPath), { title }, chosen))
   })
   // The text goes into the message, so that the owner sees what is sent, can change
   // it, and finds it there after the note has changed.
@@ -268,7 +270,7 @@ export function useMessageField({
       await uploadEach(
         files,
         async (file) => {
-          const entry = await vault.upload(file, folderFor(file.name, session.assets, path))
+          const entry = await vault.upload(file, folderFor(file.name, session.assets, folderPath))
           attached.push(entry)
           return entry
         },

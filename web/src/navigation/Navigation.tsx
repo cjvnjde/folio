@@ -59,7 +59,7 @@ export default function Navigation({
   const [chosen, show] = useAppState<View>('sidebar', (kept) => (kept === 'chats' ? kept : 'files'))
   const view = chats ? chosen : 'files'
   const [kind, setKind] = useAppState<ChatKind>('chats', (kept) =>
-    kept === 'own' || kept === 'note' ? kept : 'all',
+    kept === 'own' || kept === 'folder' || kept === 'note' ? kept : 'all',
   )
   const [dialog, setDialog] = useState<Dialog>()
   const activeEntry = placed(tree, active)
@@ -77,6 +77,7 @@ export default function Navigation({
     pins,
     treeRef,
     move: (entries) => setDialog({ type: 'move', entries }),
+    onNewChat: chats?.createInFolder,
     onOpen,
     onCreated,
     onShowTree: showFiles,
@@ -219,6 +220,7 @@ export default function Navigation({
               watch={vault.watch}
               notes={tree.byId}
               paths={tree.paths}
+              projects={tree.projects}
               vault={treeVault}
               active={chats.active}
               news={chats.news}

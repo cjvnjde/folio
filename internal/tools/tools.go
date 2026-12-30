@@ -104,6 +104,8 @@ type Call struct {
 	Now time.Time
 	// Folder is the only one that the caller may use, or empty for all.
 	Folder string
+	// Home is the default folder for new files when no note is open, without limiting access.
+	Home string
 	// Since is from when on pages of the web are new enough: a copy that was read after it
 	// is used again. Zero means that each page is loaded.
 	Since time.Time

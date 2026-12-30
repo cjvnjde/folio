@@ -232,3 +232,44 @@ it('renames no chat before its first answer', async () => {
   await act(async () => vi.advanceTimersByTimeAsync(50))
   expect(document.querySelector('[role="menuitem"]')!.ariaDisabled).toBe('true')
 })
+
+it('shows folder chats with the folder icon and name, and filters by folder', async () => {
+  const folder: Entry = {
+    id: 'thesis',
+    path: 'Studies/Thesis',
+    kind: 'folder',
+    revision: 1,
+    size: 0,
+    hash: '',
+  }
+  const project: Entry = {
+    id: 'thesis-proj',
+    path: 'Studies/Thesis/🎓 Project.md',
+    kind: 'note',
+    revision: 1,
+    size: 1,
+    hash: '',
+  }
+  const folderChat: ChatInfo = {
+    id: 'fc',
+    title: 'Literature gaps',
+    at: now.toISOString(),
+    documentId: folder.id,
+    folder: true,
+  }
+  vi.mocked(getChats).mockResolvedValue({ chats: [films, trains, folderChat] })
+  const { row, update } = await list({
+    notes: new Map([
+      [note.id, note],
+      [folder.id, folder],
+    ]),
+    projects: new Map([[folder.path, project]]),
+  })
+  expect(row('fc').querySelector('.fn-glyph')!.textContent).toBe('🎓')
+  expect(row('fc').querySelector('small')!.textContent).toBe('Thesis')
+  vi.mocked(getChats).mockResolvedValue({ chats: [folderChat] })
+  await update({ kind: 'folder' })
+  expect(row('fc')).toBeTruthy()
+  expect(row('films')).toBeNull()
+  expect(row('trains')).toBeNull()
+})

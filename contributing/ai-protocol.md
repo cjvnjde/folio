@@ -57,7 +57,8 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | Request | 12 MiB JSON body; note text required, at most 4 MiB, no NUL; nonblank prompt with no separate length limit |
 | Scope | The current page, a single passage with up to 512 bytes of context on either side, or up to 16 separate passages totaling 24 KiB. With passages, a page of up to 24 KiB goes along as `wholePage`, only to read. Of a longer one the model looks up what is around them. The active color scheme informs HTML generation. |
 | The owner | The [instructions and memory](#instructions-and-memory) of the owner, in chats, comments and scheduled tasks. |
-| Projects | The [project notes](#project-notes) of all folders around the note: up to 8 KiB each and 24 KiB together. A chat has each version [only once](#once-in-a-chat). |
+| Projects | The [project notes](#project-notes) of all folders around the note or chat folder: up to 8 KiB each and 24 KiB together. A chat has each version [only once](#once-in-a-chat). |
+| Folder index | In a [chat in a folder](#chats-in-a-folder), the folder path and up to 80 files inside it (up to 8 KiB, with each note's `description`), sent [once in a chat](#once-in-a-chat). |
 | Instructions of the note | The property [`instructions`](#instructions-of-a-note) of the note that the run is about: up to 8 KiB, also when the text of the note doesn't go along. |
 | Open file | The name of [the file that covers the note](#an-open-file), the page of a PDF and what is selected, but not its contents. |
 | Parts of files | [What the owner points at](#what-a-message-points-at) in a PDF, a picture, a table, a text file or a canvas: up to 16 together with the passages of the page, and 24 KiB of words. The file around them goes along too. |
@@ -124,7 +125,7 @@ Folio saves this transcript with each turn. It is what a later message gets, onc
 | The model's thinking, and what its provider signed | Another model can't use it. |
 | The text of a [topic](tools.md#the-guide) | The instructions have it from the next message on. |
 
-The project notes and the instructions of the note stay in it, because a chat has them [only once](#once-in-a-chat).
+The project notes, the folder index and the instructions of the note stay in it, because a chat has them [only once](#once-in-a-chat).
 
 Turns from before Folio kept transcripts go along with their message and answer.
 
@@ -163,12 +164,13 @@ A chat has each thing once, and a later message has only what changed since. [on
 | Memory | The lines that are new or different, and in `forgottenMemory` the IDs of those that are gone |
 | MCP servers | The whole list |
 | Project notes, and the instructions of the note | All project notes, or the instructions, as they are now. `aboutProjects` or `aboutNoteInstructions` says that they replace the earlier ones, or that none are left |
+| Folder index | All indexed entries of the chat's folder, as they are now (`folderEntries`, optional `folderEntriesMore`), whenever files inside the folder are added, removed, renamed or change `description` |
 | [Files and pictures](#what-a-chat-remembers) that go along | Again, as they are now |
 | Other notes and files that the model read or changed | Only their paths, in `changed` |
 
-What stays in each message is short and only true for it: the time, the look of the app, the path of the page, the open file and the paths of the canvases in the text.
+What stays in each message is short and only true for it: the time, the look of the app, the path of the page, the chat folder, the open file and the paths of the canvases in the text.
 
-**What the model has is read from the messages before**, up to a [summary](#compaction), by `hadBefore`. So it is right for each [version](#versions-of-a-message) of a chat, after a stopped answer, for a run that goes on, and for a cold chat. Its transcripts have project notes and the instructions of the note, but not the page, the memory and the servers, which then go along again. When a copy is missing, all of it goes along.
+**What the model has is read from the messages before**, up to a [summary](#compaction), by `hadBefore`. So it is right for each [version](#versions-of-a-message) of a chat, after a stopped answer, for a run that goes on, and for a cold chat. Its transcripts have project notes, the folder index and the instructions of the note, but not the page, the memory and the servers, which then go along again. When a copy is missing, all of it goes along.
 
 **The model knows what it wrote itself.** `leftPage` keeps the page as an answer left it, in `ai_turns.sent`. The next message says `unchanged` if it still is like that, and otherwise what the owner changed or undid. That works only for tools that change nothing else in the text, such as `patch_note` and `write_note`: others can change the page in their own way, and then the next message has these changes.
 
@@ -190,7 +192,7 @@ A note with the name `Project` makes its folder a project: the name is all there
 
 In the file tree, the folder stands for its project note, which has no row of its own: `rowPath` in [tree.ts](../web/src/navigation/tree.ts) says which row an entry has. Only one at the root has a row.
 
-`showProjects` in [projects.go](../internal/ai/projects.go) finds the project notes of **all folders around** the note. They go along with a message as `projects: {path, text?, more?}[]`, with the widest folder first. For a scheduled task it goes by the target, for a message that names [folders](#folders-in-a-message) also by those, and for a chat without a note by the files that the owner sent along with this message or an earlier one, and always by the root.
+`showProjects` in [projects.go](../internal/ai/projects.go) finds the project notes of **all folders around** the note. They go along with a message as `projects: {path, text?, more?}[]`, with the widest folder first. For a [chat in a folder](#chats-in-a-folder) it goes by the chat's folder (and also by any note open beside it, whose projects come last and count more; closing the note drops the note's projects again). For a scheduled task it goes by the target, for a message that names [folders](#folders-in-a-message) also by those, and for a chat without a note by the files that the owner sent along with this message or an earlier one, and always by the root.
 
 - They are the owner's words, so `aboutProjects` in [policy.go](../internal/ai/policy.go) tells the model to follow them. They are no request, and the model must not save them as memory: try both after a change of the text.
 - They change often, so they are not in the system message.
@@ -344,7 +346,7 @@ Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, n
 
 The chat model makes pictures with its tool `make_picture`: `{prompt, name, source?}`, where `source` is the ID or path of a picture to change. The image model gets the prompt and that picture, and nothing else of the chat. A source that is larger than the limits below, or a GIF or WebP, goes as a smaller JPEG. The tool is available in chats and comments (when not commenting on a picture) with an image model, at most four times for each message.
 
-**The picture is saved at once**, as a new file in the attachment folder of the open note, or in `assets` at the root in a chat without one. It replaces nothing, the owner sees it while the assistant goes on, and a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't pay for it twice. Apart from [files from the web](#files-from-the-web) and [of MCP servers](#other-mcp-servers), a run saves nothing else before its end.
+**The picture is saved at once**, as a new file in the attachment folder of the open note, of the chat's folder, or in `assets` at the root in a chat without one. It replaces nothing, the owner sees it while the assistant goes on, and a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't pay for it twice. Apart from [files from the web](#files-from-the-web) and [of MCP servers](#other-mcp-servers), a run saves nothing else before its end.
 
 The answer lists it in its `activity` with the kind `picture` and `picture: {id, width, height}`. From that, the chat shows it below the answer. The [daily cleanup](sync.md#trash-and-daily-cleanup) keeps it as long as the chat is there.
 
@@ -446,7 +448,7 @@ When a run ends, or waits for the owner, a notification goes to the devices that
 - **One for all.** While a [message waits](#messages-that-wait), nothing is sent. The notification comes after the last answer, also when a browser sent the message. In the browser, a newer one takes the place of the last one for the same chat.
 - **What went wrong** is in it too: a run that can't go on after a restart, or changes that could not be saved.
 - **None** after **Stop**, and none for scheduled tasks.
-- **The address** is `/n/{id}#chat-{conversation}`, `/n/{id}#comment-{thread}` or `/chat/{id}`. When Folio is open, [notifications.js](../web/public/notifications.js) sends it to that page instead of loading it again, because that could lose what is being written.
+- **The address** is `/n/{id}#chat-{conversation}`, `/n/{id}#comment-{thread}`, `/chat/{id}?folder={folderId}` or `/chat/{id}`. When Folio is open, [notifications.js](../web/public/notifications.js) sends it to that page instead of loading it again, because that could lose what is being written.
 - **Devices** belong to a session, so none gets anything after its sign-out. The server also forgets a device when its push service answers 404 or 410.
 
 `notifications.js` is part of the service worker, which only the built app has. To try it, use the built app in the Android emulator: the push service of Google works there without an account. That of Apple doesn't work in the simulator.
@@ -473,18 +475,27 @@ A chat can stand for itself. Then `document_id` of its turns in `ai_turns` is em
 - **To start a run,** leave out `documentId`. Without a note [beside the chat](#a-chat-beside-the-notes), leave out `baseRevision`, `text`, `hash` and everything that points into a text as well. The model doesn't know which note was open before.
 - **Changes** are workspace actions while no note is open, because there is no text that the run belongs to. When an action edits a note that the owner opened meanwhile, [workspace.ts](../web/src/assistant/workspace.ts) puts it through the editor, so that it can be undone and meets what the owner typed meanwhile. The server saves everything itself when no browser takes the changes.
 - **The name** comes from a second, small request with only the first message, which runs beside the answer. When it fails, the chat is called like the start of the message. The names are in `ai_chats`, also those that the owner gives to a chat of a note. A name goes with the last turn of its chat.
-- **The page** is `/chat/{id}`. That of a chat with a note is `/chat/{id}?note={documentId}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
+- **The page** is `/chat/{id}`. That of a chat with a note is `/chat/{id}?note={documentId}`, and that of a folder chat is `/chat/{id}?folder={folderId}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
+
+#### Chats in a folder
+
+A chat can belong to a folder instead of a note. Then `document_id` of its turns in `ai_turns` holds the folder's stable `vault.Entry` ID (`KindFolder`). Renaming or moving the folder keeps its chats attached; trashing hides them; permanently clearing trash removes them through the `vault_purged` trigger.
+
+- **To start a run,** pass the folder's ID as `documentId`. Without a note [beside the chat](#a-chat-beside-the-notes), leave out `baseRevision`, `text`, `hash` and page offsets, just like a chat without a note. Inline comments (`threadId`) and `newPicture` are rejected for folders.
+- **What the model gets:** [folder.go](../internal/ai/folder.go) adds `folder` (its path) and `aboutFolder` on every turn, sends the [project notes](#project-notes) of the folder and all ancestors (never as `editable`), and sends `folderEntries: {path, description?}[]` (up to 80 files / 8 KiB, with `folderEntriesMore` when truncated) [once in a chat](#once-in-a-chat), refreshing only when files in the folder change.
+- **Default placement:** `tools.Call.Home` receives the folder path, so `make_picture`, `download`, `save_file` and chat uploads default to `<folder>/assets/` (or `<folder>/` for saved web pages and Markdown uploads) when no note is open.
+- **History, listing and naming:** `GET /api/files/{id}/chat` accepts live folders (while `chat/edits` and `chat/activity` remain note-only). `GET /api/ai/chats` sets `folder: true` on folder chats and filters them with `kind=folder`. Like standalone chats, folder chats are auto-named from their first message (`untitled` in [chats.go](../internal/ai/chats.go)).
 
 #### A chat beside the notes
 
-A chat can stay at the right while the owner opens one note after the other, whether it has a note of its own or not. So a request names two notes:
+A chat can stay at the right while the owner opens one note after the other, whether it belongs to a note, a folder, or no note. So a request names two items:
 
 | Field | Means | Without it |
 | --- | --- | --- |
-| `documentId` | The note that the chat belongs to. The history, the draft and the queue are found under it | The chat has no note |
-| `pageId` | The note that the message is about, because it is open | It is about the note of the chat, if there is one |
+| `documentId` | The note or folder that the chat belongs to. The history, the draft and the queue are found under it | The chat has no note or folder |
+| `pageId` | The note that the message is about, because it is open | It is about the note of the chat, if `documentId` is a note |
 
-- **`baseRevision`, `text`, `hash` and all offsets** are of the note in `pageId`, or else of the one in `documentId`. `noteID()` in [work.go](../internal/ai/work.go) gives the right one. The model gets this note as `document`, so “this note” means the open one, and the edits of an answer belong to it.
+- **`baseRevision`, `text`, `hash` and all offsets** are of the note in `pageId`, or else of the note in `documentId` (empty for standalone or folder chats without `pageId`). `noteID()` in [work.go](../internal/ai/work.go) gives the right one. The model gets this note as `document`, so “this note” means the open one, and the edits of an answer belong to it.
 - **The message keeps its note,** also in the history and while it waits. What was sent while one note was open is not about another one that opened later, and trying it again asks about the same note. A message about another note than the answer that is under way can't be added to it with **Send now**.
 - **A passage in a third note** has its ID in `note`. It goes along like [a passage of a file](#what-a-message-points-at), and limits no edit.
 - **Who makes the changes:** any page that shows the chat or the note. When the note was closed, [workspace.ts](../web/src/assistant/workspace.ts) changes it without an editor, and keeps the step for undo until the note opens.
@@ -626,7 +637,7 @@ For any address of a YouTube video, `open_url`, `grep` and `download` work with 
 - **Text** is saved in UTF-8. Old files don't say what they are written in, so [chardet](https://github.com/gogs/chardet) guesses. HTML and SVG can have scripts and are not saved as such.
 - **A web page** becomes a note with the text that `open_url` returns, and with `source`, `published` and `saved` as properties. When the address or `path` has the ending of a file but a page comes, the model hears that it is a page.
 
-**Where it goes:** to the attachments of the note in `note`, or of the open one, and a page beside that note. This also holds for a `path` that is only a name, such as `Alien.srt`, except for a page. A `path` with a folder is for a place that the owner wants. An agent has no open note, so for a file that a note shows, it gives `note`.
+**Where it goes:** to the attachments of the note in `note`, of the open note, or of the chat's folder, and a page beside that note or into that folder. This also holds for a `path` that is only a name, such as `Alien.srt`, except for a page. A `path` with a folder is for a place that the owner wants. An agent has no open note, so for a file that a note shows, it gives `note`.
 
 Archives, programs and videos are refused. A file with the same content is used again, unless the model gave a `path`. The file is there at once, so the model can search it with `grep` in the same run. The journal has the result, so a run that goes on after a restart loads nothing twice. The `activity` of the answer has the ID of the file in `saved`, and the [daily cleanup](sync.md#trash-and-daily-cleanup) keeps it as long as the chat is there. Chats and comments can download; scheduled tasks and helpers cannot.
 

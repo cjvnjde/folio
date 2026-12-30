@@ -5,7 +5,7 @@ import { Book } from './book'
 import type { Pending } from './pageState'
 import { waiting } from './pageState'
 import { readPrivate } from './pageStorage'
-import { note, workspace } from './testing'
+import { note, file, workspace } from './testing'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
@@ -189,4 +189,21 @@ it('answers a question with what the owner writes in the chat', async () => {
   await book.send(doc.id)
   expect(answer).not.toHaveBeenCalled()
   expect(waiting(book.get(doc.id))).toHaveLength(1)
+})
+
+it('loads chats of a folder without asking for note edits or comment activity', async () => {
+  const folder = file('Studies/Thesis', { id: 'f-thesis', kind: 'folder' })
+  const { book } = workspace(note('one'), [folder])
+  vi.mocked(getConversations).mockClear()
+  vi.mocked(getEdits).mockClear()
+  vi.mocked(getCommentActivity).mockClear()
+  const chats = [{ id: 'fc1', title: 'Outline', messages: [] }]
+  vi.mocked(getConversations).mockResolvedValueOnce(chats)
+
+  await book.load(folder.id)
+
+  expect(getConversations).toHaveBeenCalledExactlyOnceWith(folder.id, expect.any(AbortSignal))
+  expect(getEdits).not.toHaveBeenCalled()
+  expect(getCommentActivity).not.toHaveBeenCalled()
+  expect(book.get(folder.id).conversations).toEqual(chats)
 })

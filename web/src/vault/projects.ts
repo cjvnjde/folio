@@ -1,4 +1,5 @@
 import type { Entry } from '../api'
+import { oneForm } from '../lib/text'
 import { keepsBlanks } from './noteFolders'
 import { basename, dirname, join } from './paths'
 import { label, splitTitle } from './titles'
@@ -18,6 +19,21 @@ export const isProject = (entry: Pick<Entry, 'kind' | 'path'>) =>
 export function projectPath(folder: string) {
   const path = join(folder, projectNote)
   return keepsBlanks(path) ? undefined : path
+}
+
+/**
+ * The project notes that hold for a folder or file: the root, all folders around it, and
+ * the folder itself, widest first. Matches Projects in internal/templates/projects.go.
+ */
+export function projectsAround(entries: Entry[], target: string) {
+  const inside = `${oneForm(target)}/`
+  return entries
+    .filter((entry) => {
+      if (entry.deleted || !isProject(entry)) return false
+      const folder = dirname(entry.path)
+      return !folder || inside.startsWith(`${oneForm(folder)}/`)
+    })
+    .toSorted((a, b) => a.path.split('/').length - b.path.split('/').length)
 }
 
 /**

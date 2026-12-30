@@ -30,6 +30,7 @@ type input struct {
 	// Forgotten are the IDs of lines of memory that are gone since an earlier message.
 	Forgotten []string `json:"forgottenMemory,omitempty"`
 	sentRules
+	sentFolder
 	// Changed are the paths of files that differ from what the model has: sendChanged.
 	Changed      []string      `json:"changed,omitempty"`
 	Files        []fileLink    `json:"files,omitempty"`
@@ -84,11 +85,14 @@ type work struct {
 	send        func(RunEvent) // events of the run, once it started
 	answered    bool           // the whole answer was sent
 
-	owner Personal // what they want in every chat
-	in    input
-	media []contentPart // pictures, in the order of their names in the input
-	along *alongside    // the files that go along, before withoutRepeats
-	rules rules         // of the owner for this place, before sendOnce
+	owner       Personal // what they want in every chat
+	in          input
+	media       []contentPart // pictures, in the order of their names in the input
+	along       *alongside    // the files that go along, before withoutRepeats
+	rules       rules         // of the owner for this place, before sendOnce
+	folder      vault.Entry   // the owning folder of a folder chat, if any
+	page        string        // the note that this run is about, or empty
+	folderIndex folderState   // the index of folder, before sendOnce
 	// The same for the memory and the MCP servers.
 	reminded []known
 	offers   []offered
@@ -152,11 +156,28 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 			return nil, errRequest
 		}
 	}
+	var folder vault.Entry
+	page := cmp.Or(q.PageID, q.DocumentID)
+	if q.DocumentID != "" {
+		if e, ok := s.docs.Lookup(q.DocumentID); ok && e.Kind == vault.KindFolder {
+			if e.Deleted {
+				return nil, errTrashed
+			}
+			if !q.inChat() {
+				return nil, errRequest
+			}
+			folder, page = e, q.PageID
+			if page == "" && (q.Text != "" || q.BaseRevision != 0 || q.Selection != nil || len(q.inPageFor("", true)) > 0) {
+				return nil, errRequest
+			}
+		}
+	}
 	w := &work{
 		RunRequest: q, web: s.web, pdfs: s.pdfs, now: now, since: time.Now(), attachments: s.attachments, uploadLimit: s.uploadLimit, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
+		folder: folder, page: page,
 		in: input{Instruction: q.Prompt, AboutChats: explainLinks(q.Prompt), Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
 		changes: changes{
-			staged: stage(s.docs), run: q.ID, page: q.noteID(), thread: q.ThreadID,
+			staged: stage(s.docs), run: q.ID, page: page, thread: q.ThreadID,
 			canvases: map[string]*canvas{}, icons: map[string]vault.Icon{},
 		},
 	}
@@ -168,7 +189,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		return nil, err
 	}
 	if w.onPage() {
-		doc, err := s.snapshotOf(q)
+		doc, err := s.snapshotOf(q, w.page)
 		if err != nil {
 			return nil, err
 		}
@@ -181,6 +202,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	if err := w.attach(); err != nil {
 		return nil, err
 	}
+	w.showFolder()
 	if err := w.showParts(); err != nil {
 		return nil, err
 	}
@@ -230,12 +252,18 @@ func (s *Service) begun(chat string, now time.Time) (time.Time, error) {
 	return now.Add(-keptPages), nil
 }
 
-// subject is the note that a message is about, which its text and offsets are of. It is
-// empty for one in a chat of its own, unless a note is open beside it.
-func (q RunRequest) noteID() string { return cmp.Or(q.PageID, q.DocumentID) }
+// noteID is the note that a message is about, which its text and offsets are of. It is
+// empty for a standalone or folder chat unless a note is open beside it.
+func (w *work) noteID() string { return w.page }
 
 // onPage tells whether the run is about a page that it can change.
-func (w *work) onPage() bool { return w.noteID() != "" }
+func (w *work) onPage() bool { return w.page != "" }
+
+// onFolder tells whether the chat belongs to a folder.
+func (w *work) onFolder() bool { return w.folder.ID != "" }
+
+// noteID on a raw request without vault lookup treats DocumentID as the note unless empty.
+func (q RunRequest) noteID() string { return cmp.Or(q.PageID, q.DocumentID) }
 
 // remind gives the run what the owner wrote for all chats, and the memory.
 func (s *Service) remind(w *work) (err error) {
@@ -303,14 +331,14 @@ func chooseModel(q *RunRequest, cfg Config) error {
 
 // snapshotOf reads the note that a request is about. The text of the request
 // can be newer than the note, but must not come from another version of it.
-func (s *Service) snapshotOf(q RunRequest) (vault.Document, error) {
+func (s *Service) snapshotOf(q RunRequest, id string) (vault.Document, error) {
 	if q.Hash != hashOf(q.Text) {
 		return vault.Document{}, errSnapshot
 	}
-	if e, _ := s.docs.Lookup(q.noteID()); e.Kind == vault.KindNote && e.Deleted {
+	if e, _ := s.docs.Lookup(id); e.Kind == vault.KindNote && e.Deleted {
 		return vault.Document{}, errTrashed
 	}
-	doc, err := s.docs.Read(q.noteID())
+	doc, err := s.docs.Read(id)
 	if err != nil || doc.Kind != vault.KindNote {
 		return vault.Document{}, errRequest
 	}

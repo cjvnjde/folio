@@ -64,6 +64,13 @@ func (w *work) showRules() error {
 			w.showNoteWords(w.target.path, w.scope)
 		}
 		return w.showProjects(w.target.path)
+	case w.onFolder() && w.onPage():
+		w.showNoteWords(w.in.Document, w.Text)
+		// The base folder's projects stay active beside any note, and the open note comes last.
+		return w.showProjects(append(append(slices.Clone(w.in.Folders), w.folder.Path), w.in.Document)...)
+	case w.onFolder():
+		// The chat's own folder comes last, so its projects count most.
+		return w.showProjects(append(w.sentAlong(), w.folder.Path)...)
 	case w.onPage():
 		// The text is that of the editor, and all of it, also when only a part goes along.
 		w.showNoteWords(w.in.Document, w.Text)
@@ -136,10 +143,10 @@ func (w *work) showProjects(about ...string) error {
 	return nil
 }
 
-// keepProjects lets a chat of its own keep the projects of the files that came with earlier
-// messages. It is still about them when the next message names no file.
+// keepProjects lets a standalone chat keep the projects of files that came with
+// earlier messages. Note and folder chats already have their own anchor.
 func (w *work) keepProjects() error {
-	if w.onPage() {
+	if w.onPage() || w.onFolder() {
 		return nil
 	}
 	about := []string{""}

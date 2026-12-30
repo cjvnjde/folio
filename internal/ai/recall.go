@@ -10,6 +10,7 @@ import (
 
 	"folio/internal/offset"
 	"folio/internal/tools"
+	"folio/internal/vault"
 )
 
 // The assistant can look up what was said in other chats, and what a summary stands for
@@ -28,7 +29,7 @@ const (
 
 // chatLink matches another chat that a message points at. The owner sees only the name with
 // the "@" (web/src/chats/links.ts writes and reads the same).
-var chatLink = regexp.MustCompile(`@\[((?:\\.|[^\\\[\]])*)\]\((?:/chat/|/n/[\w-]+#chat-)([\w-]+)\)`)
+var chatLink = regexp.MustCompile(`@\[((?:\\.|[^\\\[\]])*)\]\((?:/chat/([\w-]+)(?:\?(?:note|folder)=[\w-]+)?|/n/[\w-]+#chat-([\w-]+))\)`)
 
 // aboutChatLinks goes along with a message that has some. In the instructions, it would cost
 // a little in every chat.
@@ -68,7 +69,9 @@ func (s *Service) recalled(ctx context.Context, w *work, query, chat string, fro
 		if _, id, ok := strings.Cut(chat, "#chat-"); ok {
 			chat = id
 		}
-		return s.readChat(ctx, w, strings.TrimPrefix(chat, "/chat/"), from)
+		chat = strings.TrimPrefix(chat, "/chat/")
+		chat, _, _ = strings.Cut(chat, "?")
+		return s.readChat(ctx, w, chat, from)
 	}
 	list, err := s.chats(ctx, oneLine(query), "")
 	if err != nil {
@@ -80,8 +83,12 @@ func (s *Service) recalled(ctx context.Context, w *work, query, chat string, fro
 			continue
 		}
 		hit := tools.Fields{"id": c.ID, "title": c.Title, "date": c.At.In(w.now.Location()).Format(time.DateOnly)}
-		if note, ok := s.docs.Lookup(c.DocumentID); ok {
-			hit["note"] = note.Path
+		if entry, ok := s.docs.Lookup(c.DocumentID); ok {
+			if entry.Kind == vault.KindFolder {
+				hit["folder"] = entry.Path
+			} else {
+				hit["note"] = entry.Path
+			}
 		}
 		if c.Excerpt != "" {
 			hit["excerpt"] = c.Excerpt

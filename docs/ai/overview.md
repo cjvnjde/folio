@@ -10,6 +10,7 @@ With AI turned on, Folio has an assistant that can read, write and organize your
 | Place | Good for |
 | --- | --- |
 | [The chat of a note](chat.md) | Questions and changes, in this note and all others |
+| [A chat in a folder](projects.md#chat-in-a-folder) | Work across a project or folder, with its project notes and file list |
 | [A chat without a note](chat.md#chat-without-a-note) | Research, and what belongs to no note |
 | [A chat beside your notes](chat.md#work-on-several-notes-from-one-chat) | Several notes one after the other, from one chat |
 | [A file over the note](files.md) | PDFs, tables, canvases and code: ask about what you see, and change it |

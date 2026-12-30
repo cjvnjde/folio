@@ -15,7 +15,7 @@ import { useOpenFile } from '../editor/parts/fullView'
 import { isThere, partKey, type Quoted, type SourceRange } from '../markdown/passages'
 import { imagePath } from '../vault/fileTypes'
 import { standalone } from '../vault/projects'
-import { pageTitle } from '../vault/titles'
+import { label, pageTitle } from '../vault/titles'
 import { animateHeight } from './animateHeight'
 import { Attached } from './Attached'
 import { contextLimit, nameFor } from './context'
@@ -23,7 +23,7 @@ import { isBlank, type PromptDraft } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { MessageControls } from './MessageControls'
 import { dictates, modelInUse, unavailable } from './models'
-import { openNote } from './ownChat'
+import { folderOf, openNote } from './ownChat'
 import { asked, chatPending } from './pageState'
 import { partLabel, partLimit, partMentions } from './parts'
 import { selectedPart } from './partWords'
@@ -88,10 +88,12 @@ export function Prompt({
   const file = useOpenFile()?.id ?? options.file
   const { entries } = vault
   const covering = file && entries.find((entry) => entry.id === file)
+  const folder = folderOf(id, entries)
   const subject = note ?? entries.find((entry) => entry.id === id)
   const about =
     (covering && `this ${fullKind(covering) ?? 'file'}`) ||
-    (subject && (pageTitle(standalone(subject).title) || 'this note'))
+    (note && (pageTitle(standalone(note).title) || 'this note')) ||
+    (!folder && subject && (pageTitle(standalone(subject).title) || 'this note'))
   const { passages: parts = [] } = prompt
   const labels = useMemo(() => partMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
 
@@ -215,7 +217,7 @@ export function Prompt({
             upload: field.browse,
             newChat() {
               picker.finish()
-              if (apart && !apart.documentId) return apart.create()
+              if (apart && (!apart.documentId || apart.folder)) return apart.create()
               book.selectChat(id)
               expand(false)
             },
@@ -276,7 +278,9 @@ export function Prompt({
               ? 'Next message'
               : about
                 ? `Work with ${about}`
-                : 'Ask anything'
+                : folder
+                  ? `Chat in ${label(folder)}`
+                  : 'Ask anything'
         }
         parts={labels}
         tall={writing}

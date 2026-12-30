@@ -19,7 +19,7 @@ For something that belongs to no note, choose **Chats** in the sidebar, then the
 
 ![The list of chats in the sidebar, and a chat without a note beside it](../images/chats.webp)
 
-It can do the same as a chat in a note. While it fills the page, it only doesn't know which note you mean: say its name, type `@` to choose one, or open the note beside it.
+It works like a note chat; say a note's name, type `@` to choose one, or open one beside it. For a [chat in a folder](projects.md#chat-in-a-folder), right-click the folder and choose **New chat**.
 
 ## Work on several notes from one chat
 
@@ -39,10 +39,10 @@ A message that you sent earlier still means the note that was open then. On a ph
 
 ## Find a chat again
 
-**Chats** in the sidebar lists all your chats, with the latest first. Below the name of a chat is the note that it belongs to. A blue dot marks a new answer. The filter above the list shows only chats without a note, or only those in notes.
+**Chats** in the sidebar lists all your chats, latest first, with each chat's note or folder below its name and a blue dot for a new answer. The filter above shows chats without a note, **In folders**, or in notes.
 
 - **Search:** the [search](../organize/files-and-search.md#search) finds chats by their name and by all messages. You can also ask: “What did we say about slow films last week?” Or [point to the chat](#point-to-another-chat).
-- **Rename or delete:** right-click a chat in the list. In a note, open the menu behind the title of its chat, and rest the mouse on one: two icons appear. On a touchscreen, press and hold the chat in either list. A deleted chat is gone for good, but what it changed in your notes stays.
+- **Rename or delete:** right-click a chat in the list, or hover over one in a note's chat menu for its two icons. On a touchscreen, press and hold it. Deleting is permanent; changes in your notes stay.
 
 ## Point to something
 

@@ -303,8 +303,8 @@ export interface RunRequest {
    */
   requestId: string
   /**
-   * DocumentID is the note that the chat or the comment belongs to. A chat of its own
-   * has none.
+   * DocumentID is the note or folder that the chat or comment belongs to. A chat of
+   * its own has none.
    */
   documentId?: string
   /**
@@ -1134,9 +1134,13 @@ export interface ChatInfo {
    */
   title: string
   /**
-   * DocumentID is the note that it belongs to, if it does.
+   * DocumentID is the note or folder that it belongs to, if it does.
    */
   documentId?: string
+  /**
+   * Folder tells that DocumentID is a folder rather than a note.
+   */
+  folder?: boolean
   /**
    * At is the time of the last answer, or of the message that is on its way.
    */

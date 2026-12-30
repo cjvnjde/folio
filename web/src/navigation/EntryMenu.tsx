@@ -10,6 +10,7 @@ import {
   FolderDot,
   FolderPlus,
   Link,
+  MessageSquarePlus,
   NotebookText,
   Pencil,
   Pin,
@@ -80,6 +81,11 @@ export function EntryMenu({
       )}
       {entry.kind === 'folder' && (
         <>
+          {actions.newChat && (
+            <ContextMenu.Item onClick={() => actions.newChat!(entry)}>
+              <MessageSquarePlus size={16} /> New chat
+            </ContextMenu.Item>
+          )}
           <ContextMenu.Item onClick={() => actions.create('note', entry.path)}>
             <FilePlus2 size={16} /> New note
           </ContextMenu.Item>

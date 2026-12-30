@@ -212,7 +212,7 @@ export class Book {
     const { vault } = this.props
     const start = this.get(id)
     const own = chatOf(id)
-    // The chat of a note can show beside another one.
+    // The chat of a note or folder can show beside another note.
     const note = vault.doc?.id === id ? vault.doc : vault.entries.find((entry) => entry.id === id)
     if (!own && (!note?.revision || note.deleted || vault.restoring)) return
     if (!vault.online || vault.expired || start.loading) return
@@ -225,11 +225,13 @@ export class Book {
     try {
       const [chats, edits, did] = own
         ? [[await getChat(own, signal)].filter(({ messages }) => messages.length), {}, {}]
-        : await Promise.all([
-            getConversations(id, signal),
-            getEdits(id, signal),
-            getCommentActivity(id, signal),
-          ])
+        : note?.kind === 'folder'
+          ? [await getConversations(id, signal), {}, {}]
+          : await Promise.all([
+              getConversations(id, signal),
+              getEdits(id, signal),
+              getCommentActivity(id, signal),
+            ])
       const conversations = chats ?? []
       const page = this.get(id)
       if (signal.aborted) return

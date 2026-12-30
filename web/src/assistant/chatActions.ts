@@ -14,7 +14,14 @@ export function chatActions({ book, doc, options }: Omit<Surface, 'page'>) {
     /** Asks first. */
     remove: ({ id, title, messages: [first] }: Conversation) => {
       const documentId = chatOf(doc.id) ? undefined : doc.id
-      options.removeChat({ id, title: title || titleOf(first?.text), at: first?.at ?? '', documentId })
+      const folder = doc.kind === 'folder' || undefined
+      options.removeChat({
+        id,
+        title: title || titleOf(first?.text),
+        at: first?.at ?? '',
+        documentId,
+        folder,
+      })
     },
   }
 }

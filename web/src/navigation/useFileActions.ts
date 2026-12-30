@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from 'react'
+import { useMemo, useRef, type RefObject } from 'react'
 import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Hiding } from '../sync/hidden'
@@ -6,7 +6,7 @@ import type { Pins } from '../sync/pins'
 import type { Vault } from '../sync/types'
 import { copyText } from '../ui/clipboard'
 import { notify } from '../ui/Toasts'
-import { useStableCallbacks } from '../ui/useStableCallback'
+import { useStableCallback, useStableCallbacks } from '../ui/useStableCallback'
 import { pageAddress } from '../vault/address'
 import { availableName } from '../vault/paths'
 import { newNote } from '../vault/templates'
@@ -19,6 +19,8 @@ import type { NavigationProps } from './types'
 export interface FileActions {
   open: (note: Entry) => void
   create: (kind: 'note' | 'folder', parent?: string, name?: string) => Promise<void>
+  /** Starts a new chat anchored to this folder, when AI chats are enabled. */
+  newChat?: (folder: Entry) => void
   /** Creates the note at this path that makes its folder a project. */
   makeProject: (path: string) => Promise<void>
   rename: (entry: Entry) => void
@@ -43,6 +45,7 @@ export function useFileActions({
   pins,
   treeRef,
   move,
+  onNewChat,
   onOpen,
   onCreated,
   onShowTree,
@@ -54,9 +57,10 @@ export function useFileActions({
   pins: Pick<Pins, 'pin'>
   treeRef: RefObject<TreeHandle | null>
   move: FileActions['move']
+  onNewChat?: (folderId: string) => void
 } & Pick<NavigationProps, 'onOpen' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
   const pendingNames = useRef(new Set<string>())
-  return useStableCallbacks<FileActions>({
+  const actions = useStableCallbacks<Omit<FileActions, 'newChat'>>({
     open: (note) => onOpen(note.id),
     async create(kind, parent = '', name = 'Untitled') {
       if (kind === 'folder') {
@@ -159,4 +163,10 @@ export function useFileActions({
       await copyText(href, onError, 'Link copied')
     },
   })
+  const hasChats = !!onNewChat
+  const startChat = useStableCallback((folder: Entry) => onNewChat?.(folder.id))
+  return useMemo(
+    () => (hasChats ? { ...actions, newChat: startChat } : actions),
+    [actions, hasChats, startChat],
+  )
 }

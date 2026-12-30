@@ -69,7 +69,11 @@ export function FinderRow({
       </div>
     )
   if ('title' in item) {
-    const note = item.documentId ? tree.byId.get(item.documentId) : undefined
+    const owner = item.documentId ? tree.byId.get(item.documentId) : undefined
+    const place =
+      owner?.kind === 'folder'
+        ? presentation(owner, false, tree.projects.get(owner.path)).title
+        : owner && standalone(owner).title
     return (
       <div {...option}>
         <MessageCircle size={17} />
@@ -78,7 +82,7 @@ export function FinderRow({
             <Marked text={item.title} pattern={pattern} />
           </strong>
           <small className="chat-line">
-            {note ? `Chat in ${standalone(note).title}` : 'Chat'} · {day(item.at)}
+            {place ? `Chat in ${place}` : 'Chat'} · {day(item.at)}
           </small>
           {item.excerpt && (
             <span>

@@ -82,8 +82,10 @@ export interface AssistantProps {
   onNews: (chats: string[]) => void
   /** The place in the bar above the page for what goes on in the other chats. */
   workHost: HTMLElement | null
-  /** Opens a chat on its page, with its note if it has one. */
-  goToChat: (chat: Pick<ChatInfo, 'id' | 'documentId'>) => void
+  /** Opens a chat on its page, with its note or folder if it has one. */
+  goToChat: (chat: ChatPlace) => void
+  /** Reveals a folder in the file tree. */
+  revealFolder?: (path: string) => void
   /** Follows a link of a comment, or of what is drawn in it. */
   onLink: EditorProps['onLink']
   /** Follows one of the chat, which stays beside the note that opens. */
@@ -98,10 +100,10 @@ export interface AssistantProps {
 }
 
 /**
- * Where a chat belongs: its note, which can be another one than the one that is open. A chat
- * without a note has a key as the ID, and nothing else.
+ * Where a chat belongs: its note or folder, which can be another one than the note that is open.
+ * A chat without a note or folder has a key as the ID, and nothing else.
  */
-export type Subject = Pick<Document, 'id' | 'path'>
+export type Subject = Pick<Document, 'id' | 'path'> & { kind?: Entry['kind'] }
 
 /** What every part of the assistant works with: a chat, or the comments of a note, and their state. */
 export interface Surface {

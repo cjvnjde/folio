@@ -114,3 +114,28 @@ it('writes the draft chat ID to localStorage only in trusted browsers', async ()
   await act(() => trusted.result.current.create())
   expect(localStorage.getItem('new')).toBeTruthy()
 })
+
+it('creates and stays in folder chats, reusing a fresh one until its first message', async () => {
+  const { result, show } = ownChat()
+  await act(() => result.current.createInFolder('f-thesis'))
+  const first = openPage.mock.lastCall![0]
+  expect(first).toMatchObject({ documentId: 'f-thesis', folder: true })
+  await act(() => result.current.createInFolder('f-thesis'))
+  expect(openPage.mock.lastCall![0].id).toBe(first.id)
+
+  show({ page: first })
+  expect(result.current.own).toMatchObject({ documentId: 'f-thesis', folder: true, fresh: true })
+  expect(result.current.title).toBe('New chat')
+
+  act(() => result.current.own!.onTitle(first.id, 'Literature'))
+  expect(result.current.title).toBe('Literature')
+  act(() => result.current.own!.create())
+  expect(openPage.mock.lastCall![0]).toMatchObject({ documentId: 'f-thesis', folder: true })
+  expect(openPage.mock.lastCall![0].id).not.toBe(first.id)
+
+  // Beside a note, creating a new chat keeps the folder too.
+  show({ page: undefined })
+  act(() => result.current.keepBeside({ id: first.id, documentId: 'f-thesis', folder: true }))
+  act(() => result.current.beside!.create())
+  expect(result.current.beside).toMatchObject({ documentId: 'f-thesis', folder: true, fresh: true })
+})

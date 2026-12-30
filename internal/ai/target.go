@@ -38,13 +38,31 @@ type part struct {
 
 // inPage are the passages of the page. The others are from files and from other notes.
 func (q RunRequest) inPage() []Passage {
+	return q.inPageFor(q.noteID(), false)
+}
+
+func (q RunRequest) inPageFor(note string, folder bool) []Passage {
 	var own []Passage
 	for _, p := range q.Passages {
-		if p.File == "" && cmp.Or(p.Note, q.DocumentID) == q.noteID() {
+		if p.File != "" {
+			continue
+		}
+		owner := q.DocumentID
+		if folder {
+			owner = note
+		}
+		if cmp.Or(p.Note, owner) == note {
 			own = append(own, p)
 		}
 	}
 	return own
+}
+
+func (w *work) inPage() []Passage {
+	if !w.onPage() {
+		return nil
+	}
+	return w.RunRequest.inPageFor(w.page, w.onFolder())
 }
 
 // selectTarget narrows the work to the selection of the request, if it has

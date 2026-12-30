@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { ContextMenu } from '@base-ui/react/context-menu'
-import { FileText, MessageCircle, Pencil, Trash2 } from 'lucide-react'
+import { FileText, Folder, FolderDot, MessageCircle, Pencil, Trash2 } from 'lucide-react'
 import { renameChat, type ChatInfo, type ChatKind, type Entry } from '../api'
 import { pageImage, type PictureSource } from '../icons/pageIcons'
 import { telling } from '../lib/errors'
@@ -12,13 +12,19 @@ import { RowMenu } from '../ui/RowMenu'
 import { useNextRow } from '../ui/useNextRow'
 import { period } from '../vault/dates'
 import { standalone } from '../vault/projects'
+import { label, splitTitle } from '../vault/titles'
 import { ChatName } from './ChatName'
 import { useChats } from './useChats'
 import './chats.css'
 
-const none = { all: 'No chats yet', own: 'No chats without a note', note: 'No chats in notes' }
+const none = {
+  all: 'No chats yet',
+  own: 'No chats without a note',
+  folder: 'No chats in folders',
+  note: 'No chats in notes',
+}
 
-/** The chats in the sidebar by day. Those of a note have its icon and its name. */
+/** The chats in the sidebar by day. Those of a note or folder have its icon and its name. */
 export const ChatList = memo(function ChatList({
   kind,
   shown,
@@ -26,6 +32,7 @@ export const ChatList = memo(function ChatList({
   watch,
   notes,
   paths,
+  projects,
   vault,
   active,
   news,
@@ -37,10 +44,12 @@ export const ChatList = memo(function ChatList({
   shown: boolean
   online: boolean
   watch: Vault['watch']
-  /** The notes by their ID, for the names of those that have a chat. */
+  /** The notes and folders by their ID, for the names of those that have a chat. */
   notes: Map<string, Entry>
   /** The files by their path, for the pictures that notes have as icons. */
   paths: Map<string, Entry>
+  /** The project notes by their folder path, for the icons of project folders. */
+  projects?: Map<string, Entry>
   vault: PictureSource
   /** The chat that is open. */
   active: string
@@ -104,12 +113,24 @@ export const ChatList = memo(function ChatList({
 
   function row(chat: ChatInfo) {
     const { id, title, documentId } = chat
-    const entry = documentId && notes.get(documentId)
-    const { title: note, icon } = entry ? standalone(entry) : { title: '', icon: '' }
+    const entry = documentId ? notes.get(documentId) : undefined
+    const isFolder = entry?.kind === 'folder' || !!chat.folder
+    const project = entry?.kind === 'folder' ? projects?.get(entry.path) : undefined
+    const { title: place, icon } =
+      entry?.kind === 'folder'
+        ? { title: label(entry), icon: project ? splitTitle(label(project)).icon : '' }
+        : entry
+          ? standalone(entry)
+          : { title: '', icon: '' }
+    const iconEntry = project ?? (entry?.kind === 'note' ? entry : undefined)
     const glyph = (
       <span className="fn-glyph" aria-hidden="true">
-        {entry ? (
-          pageImage(paths, entry, vault) || icon || <FileText size={16} />
+        {iconEntry ? (
+          pageImage(paths, iconEntry, vault) ||
+          icon ||
+          (isFolder ? <FolderDot size={16} /> : <FileText size={16} />)
+        ) : isFolder ? (
+          <Folder size={16} />
         ) : (
           <MessageCircle size={16} />
         )}
@@ -140,7 +161,7 @@ export const ChatList = memo(function ChatList({
         style={indent(1)}
         data-chat={id}
         data-context={context === id || undefined}
-        title={note ? `${title} · ${note}` : title}
+        title={place ? `${title} · ${place}` : title}
         aria-current={id === active ? 'page' : undefined}
         aria-haspopup="menu"
         tabIndex={id === tabStop ? 0 : -1}
@@ -155,7 +176,7 @@ export const ChatList = memo(function ChatList({
         {glyph}
         <span className="fn-label">
           {title}
-          {note && <small>{note}</small>}
+          {place && <small>{place}</small>}
         </span>
         {(news.includes(id) || chat.asks) && id !== active ? (
           <span

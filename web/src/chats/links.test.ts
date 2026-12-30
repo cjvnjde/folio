@@ -9,17 +9,21 @@ const chat = (fields: Partial<ChatInfo> = {}): ChatInfo => ({
   ...fields,
 })
 
-it('points at a chat by its ID, with or without a note', () => {
-  const text = `See @${linkToChat(chat())} and @${linkToChat(chat({ documentId: 'n-1' }))}.`
-  expect(text).toBe('See @[Slow films](/chat/a1b2) and @[Slow films](/n/n-1#chat-a1b2).')
+it('points at a chat by its ID, with a note, a folder or neither', () => {
+  const text = `See @${linkToChat(chat())}, @${linkToChat(chat({ documentId: 'n-1' }))} and @${linkToChat(chat({ documentId: 'f-1', folder: true }))}.`
+  expect(text).toBe(
+    'See @[Slow films](/chat/a1b2), @[Slow films](/n/n-1#chat-a1b2) and @[Slow films](/chat/a1b2?folder=f-1).',
+  )
   const found = chatLinks(text)
   expect(found.map(({ from, to }) => text.slice(from, to))).toEqual([
     '@[Slow films](/chat/a1b2)',
     '@[Slow films](/n/n-1#chat-a1b2)',
+    '@[Slow films](/chat/a1b2?folder=f-1)',
   ])
   expect(found.map(({ address }) => chatAt(address))).toEqual([
     { id: 'a1b2' },
     { id: 'a1b2', documentId: 'n-1' },
+    { id: 'a1b2', documentId: 'f-1', folder: true },
   ])
 })
 

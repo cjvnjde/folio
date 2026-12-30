@@ -181,8 +181,8 @@ export function reportOutcome(requestId: string, outcome: EditOutcome, signal?: 
   )
 }
 
-/** All chats, only those without a note, or only those of notes. */
-export type ChatKind = 'all' | 'own' | 'note'
+/** All chats, only those without a note, only those in folders, or only those of notes. */
+export type ChatKind = 'all' | 'own' | 'folder' | 'note'
 
 // Chats, the latest first, or those that have the words of a search.
 export function getChats(

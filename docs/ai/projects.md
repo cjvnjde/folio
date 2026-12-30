@@ -1,9 +1,9 @@
 ---
 title: Projects
-description: Turn a folder in Folio into a project. Write once what your work is about and what the rules are, and the assistant knows it in every chat about its notes.
+description: Turn a folder in Folio into a project, write its rules once, and start chats right in the folder.
 ---
 
-A **project** is a folder with a note named **Project**. What you write in this note, the assistant knows in every chat and comment on the notes of the folder. You explain your work only once.
+A **project** is a folder with a note named **Project**. What you write in this note, the assistant knows in every chat in the folder, and in every chat and comment on its notes. You explain your work only once.
 
 ![A project note with a few sentences about a thesis. In the file tree, its folder is marked](../images/project.webp)
 
@@ -31,6 +31,17 @@ While the note is open, its folder is marked. The search finds it like any other
 Rest the mouse on the folder to see what it is for: Folio shows the first sentence of the note. To show something else there, give the note the property [description](../write/properties-and-views.md#say-what-a-note-or-folder-is-for).
 
 To end a project, choose **Remove project note** in the same menu. The note goes to the [trash](../organize/files-and-search.md#trash), and the others stay as they are.
+
+## Chat in a folder
+
+Right-click a folder and choose **New chat**. On a touchscreen, press and hold it. The chat belongs to that folder, fills the page, and names itself after your first message.
+
+- **Knows the folder:** the assistant gets all project notes of this folder and the folders around it, and a list of the files inside with their [descriptions](../write/properties-and-views.md#say-what-a-note-or-folder-is-for). Both go along once, and again only when something changes.
+- **Saves there:** new notes, downloaded pages and attachments go into this folder by default.
+- **Folder menu:** click the folder name in the top bar to open its project notes beside the chat, choose **Make a project** if it has none yet, or **Reveal in tree**. Click the chat title beside it to switch between the chats of this folder or start a new one.
+- **Open notes beside it:** click a link to a note in an answer to [work on notes beside the chat](chat.md#work-on-several-notes-from-one-chat). The folder's project notes stay active while you move between notes.
+
+Chats in a folder stay with it when you rename or move the folder, and appear in **Chats** under the filter **In folders**.
 
 ## Keep it up to date
 

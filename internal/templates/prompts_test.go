@@ -60,3 +60,12 @@ func TestPromptsOfAVault(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+func TestDescription(t *testing.T) {
+	if got := Description("---\ndescription: \" Short: note \"\n---\nBody"); got != "Short: note" {
+		t.Fatalf("Description = %q", got)
+	}
+	if got := Description("---\ndescription: [a, b]\n---\nBody"); got != "" {
+		t.Fatalf("list Description = %q", got)
+	}
+}

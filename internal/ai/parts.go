@@ -93,7 +93,11 @@ func (w *work) showParts() error {
 		if slices.Contains(here, p) {
 			continue
 		}
-		file := cmp.Or(p.File, p.Note, w.DocumentID)
+		owner := w.DocumentID
+		if w.onFolder() {
+			owner = ""
+		}
+		file := cmp.Or(p.File, p.Note, owner)
 		if total += len(p.Quote); total > wholeScopeBytes {
 			return errPassages
 		}

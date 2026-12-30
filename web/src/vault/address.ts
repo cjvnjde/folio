@@ -28,16 +28,21 @@ export function pageIn({ pathname, search }: Pick<URL, 'pathname' | 'search'>) {
   return /^\/n\/([\w-]+)/.exec(pathname)?.[1]
 }
 
-type Chat = Pick<ChatInfo, 'id' | 'documentId'>
+type Chat = Pick<ChatInfo, 'id' | 'documentId' | 'folder'>
 
-/** The address of a chat that has the page to itself. That of a note names it too. */
-export const chatAddress = ({ id, documentId }: Chat) =>
-  `/chat/${encodeURIComponent(id)}` + (documentId ? `?note=${encodeURIComponent(documentId)}` : '')
+/** The address of a chat that has the page to itself. That of a note or folder names it too. */
+export const chatAddress = ({ id, documentId, folder }: Chat) =>
+  `/chat/${encodeURIComponent(id)}` +
+  (documentId ? `?${folder ? 'folder' : 'note'}=${encodeURIComponent(documentId)}` : '')
 
 /** The chat that an address names, if it is one of a chat. */
 export function chatIn({ pathname, search }: Pick<URL, 'pathname' | 'search'>): Chat | undefined {
   const id = /^\/chat\/([\w-]+)$/.exec(pathname)?.[1]
-  return id ? { id, documentId: new URLSearchParams(search).get('note') || undefined } : undefined
+  if (!id) return undefined
+  const params = new URLSearchParams(search)
+  const folder = params.get('folder')
+  if (folder) return { id, documentId: folder, folder: true }
+  return { id, documentId: params.get('note') || undefined }
 }
 
 function code({ id, kind }: Entry) {

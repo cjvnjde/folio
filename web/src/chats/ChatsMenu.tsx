@@ -1,11 +1,12 @@
 import { Menu } from '@base-ui/react/menu'
-import { FileText, ListFilter, MessageCircle, MessagesSquare } from 'lucide-react'
+import { FileText, Folder, ListFilter, MessageCircle, MessagesSquare } from 'lucide-react'
 import type { ChatKind } from '../api'
 import { MenuChoice, MenuPopup, MenuRoot } from '../ui/MenuPopup'
 
 const kinds = [
   { value: 'all', label: 'All chats', Icon: MessagesSquare },
   { value: 'own', label: 'Without a note', Icon: MessageCircle },
+  { value: 'folder', label: 'In folders', Icon: Folder },
   { value: 'note', label: 'In notes', Icon: FileText },
 ] satisfies { value: ChatKind; label: string; Icon: unknown }[]
 

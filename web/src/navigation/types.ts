@@ -40,6 +40,8 @@ export interface NavigationProps {
     news: string[]
     /** Starts one without a note. */
     create: () => void
+    /** Starts one anchored to a folder. */
+    createInFolder: (folderId: string) => void
     open: (chat: ChatInfo) => void
     /** Asks before it deletes one for good. */
     remove: (chat: ChatInfo) => void

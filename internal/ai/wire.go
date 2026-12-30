@@ -251,8 +251,8 @@ type ModelCatalog struct {
 type RunRequest struct {
 	// ID is chosen by the browser, so a repeated POST starts nothing new.
 	ID string `json:"requestId"`
-	// DocumentID is the note that the chat or the comment belongs to. A chat of its own
-	// has none.
+	// DocumentID is the note or folder that the chat or comment belongs to. A chat of
+	// its own has none.
 	DocumentID string `json:"documentId,omitempty"`
 	// PageID is the note that the message is about when that is another one, because the
 	// owner has it open beside the chat. BaseRevision, Hash and Text are those of it.
@@ -840,8 +840,10 @@ type ChatInfo struct {
 	ID string `json:"id"`
 	// Title is its name, or the start of its first message.
 	Title string `json:"title"`
-	// DocumentID is the note that it belongs to, if it does.
+	// DocumentID is the note or folder that it belongs to, if it does.
 	DocumentID string `json:"documentId,omitempty"`
+	// Folder tells that DocumentID is a folder rather than a note.
+	Folder bool `json:"folder,omitzero"`
 	// At is the time of the last answer, or of the message that is on its way.
 	At      time.Time `json:"at"`
 	Running bool      `json:"running,omitzero"`

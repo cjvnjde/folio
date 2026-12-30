@@ -128,10 +128,16 @@ it('keeps the page in the query on the website, which has one file only', async 
   vi.unstubAllEnvs()
 })
 
-it('gives a chat the page, also one of a note', () => {
-  for (const chat of [{ id: 'c-1' }, { id: 'c-1', documentId: 'n-1' }]) {
+it('gives a chat the page, also one of a note or folder', () => {
+  for (const chat of [
+    { id: 'c-1' },
+    { id: 'c-1', documentId: 'n-1' },
+    { id: 'c-1', documentId: 'f-1', folder: true },
+  ]) {
     const address = chatAddress(chat)
-    expect(address).toBe(chat.documentId ? '/chat/c-1?note=n-1' : '/chat/c-1')
+    expect(address).toBe(
+      chat.folder ? '/chat/c-1?folder=f-1' : chat.documentId ? '/chat/c-1?note=n-1' : '/chat/c-1',
+    )
     expect(chatIn(new URL(address, 'http://localhost'))).toEqual({ documentId: undefined, ...chat })
   }
   expect(chatIn(new URL('http://localhost/n/plan'))).toBeUndefined()

@@ -15,6 +15,7 @@ import (
 
 	"folio/internal/links"
 	"folio/internal/offset"
+	"folio/internal/vault"
 	"folio/internal/wire"
 )
 
@@ -61,7 +62,7 @@ func (s *Service) listChats(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	kind := query.Get("kind")
-	if kind != "" && kind != "own" && kind != "note" {
+	if kind != "" && kind != "own" && kind != "folder" && kind != "note" {
 		wire.Fail(w, 400, "Invalid kind of chat.")
 		return
 	}
@@ -76,13 +77,12 @@ func (s *Service) listChats(w http.ResponseWriter, r *http.Request) {
 }
 
 // chats are all chats, the latest first, or those with all words of a search in
-// their name or in one message. The kind own leaves out those of notes, and note leaves
-// out the others.
+// their name or in one message. The kind filters to own, folder or note chats.
 func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT conversation_id,document_id,MAX(finished),
  COALESCE((SELECT title FROM ai_chats WHERE id=t.conversation_id),''),
  (SELECT prompt FROM ai_turns WHERE document_id=t.document_id AND conversation_id=t.conversation_id ORDER BY seq LIMIT 1)
- FROM ai_turns t WHERE conversation_id<>'' AND ?1 IN ('',IIF(document_id='','own','note')) GROUP BY document_id,conversation_id`, kind)
+ FROM ai_turns t WHERE conversation_id<>'' GROUP BY document_id,conversation_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, e
 		return nil, err
 	}
 	for _, r := range runs {
-		if r.ThreadID != "" || r.NewPicture || kind == "own" && r.DocumentID != "" || kind == "note" && r.DocumentID == "" {
+		if r.ThreadID != "" || r.NewPicture {
 			continue
 		}
 		at := slices.IndexFunc(list, func(c ChatInfo) bool { return c.ID == r.ConversationID })
@@ -119,7 +119,7 @@ func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, e
 			list[at].Running, list[at].Asks, list[at].At = true, s.asks(r.ID), r.At
 		}
 	}
-	if list, err = s.found(ctx, list, strings.Fields(strings.ToLower(links.Form(search)))); err != nil {
+	if list, err = s.found(ctx, list, kind, strings.Fields(strings.ToLower(links.Form(search)))); err != nil {
 		return nil, err
 	}
 	slices.SortStableFunc(list, func(a, b ChatInfo) int { return b.At.Compare(a.At) })
@@ -138,9 +138,9 @@ func (s *Service) asks(id string) bool {
 // brackets in it.
 var linkTarget = regexp.MustCompile(`!?\[([^\[\]]*)\]\((?:<[^>]*>|[^()\s]*)\)`)
 
-// found keeps the chats that can be opened and have the words. These are in small
-// letters and in their links.Form.
-func (s *Service) found(ctx context.Context, list []ChatInfo, words []string) ([]ChatInfo, error) {
+// found keeps the chats that can be opened, match the kind filter, and have the words.
+// Words are in small letters and in their links.Form.
+func (s *Service) found(ctx context.Context, list []ChatInfo, kind string, words []string) ([]ChatInfo, error) {
 	has := func(text string) bool {
 		return !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) })
 	}
@@ -171,11 +171,26 @@ func (s *Service) found(ctx context.Context, list []ChatInfo, words []string) ([
 	for _, c := range list {
 		name := c.Title
 		if c.DocumentID != "" {
-			note, ok := s.docs.Lookup(c.DocumentID)
-			if !ok || note.Deleted {
+			entry, ok := s.docs.Lookup(c.DocumentID)
+			if !ok || entry.Deleted {
 				continue
 			}
-			name += " " + note.Path
+			c.Folder = entry.Kind == vault.KindFolder
+			name += " " + entry.Path
+		}
+		switch kind {
+		case "own":
+			if c.DocumentID != "" {
+				continue
+			}
+		case "folder":
+			if !c.Folder {
+				continue
+			}
+		case "note":
+			if c.DocumentID == "" || c.Folder {
+				continue
+			}
 		}
 		if !has(strings.ToLower(links.Form(name))) {
 			if c.Excerpt = said[c.ID]; c.Excerpt == "" {
@@ -362,9 +377,9 @@ func capital(text string) string {
 	return string(unicode.ToUpper(first)) + text[size:]
 }
 
-// untitled tells whether a run starts a chat of its own that has no name.
+// untitled tells whether a run starts a standalone or folder chat that has no name.
 func (s *Service) untitled(job *work) bool {
-	if !job.inChat() || job.DocumentID != "" || job.target != nil || job.parent != "" {
+	if !job.inChat() || (job.DocumentID != "" && !job.onFolder()) || job.target != nil || job.parent != "" {
 		return false
 	}
 	var named bool

@@ -6,7 +6,11 @@ import { useStableCallback } from '../ui/useStableCallback'
 
 const page = 100
 
-const isKind = (chat: ChatInfo, kind: ChatKind) => kind === 'all' || (kind === 'note') === !!chat.documentId
+const isKind = (chat: ChatInfo, kind: ChatKind) =>
+  kind === 'all' ||
+  (kind === 'own' && !chat.documentId) ||
+  (kind === 'folder' && !!chat.documentId && !!chat.folder) ||
+  (kind === 'note' && !!chat.documentId && !chat.folder)
 
 /**
  * The chats of a kind, the latest first. It asks the server only while they are shown, and

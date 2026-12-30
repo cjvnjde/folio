@@ -5,7 +5,7 @@ import { together } from './handover'
 import { keyOf } from './ownChat'
 import { chatPending, conversation, waiting } from './pageState'
 import { follow, run } from './run'
-import { note, workspace } from './testing'
+import { file, note, workspace } from './testing'
 
 // A chat that stays beside the notes that are open one after the other.
 
@@ -197,4 +197,37 @@ it('sends a message again about the note that it was about, whatever is open', a
   await open(a)
   await book.again('a', was, 'Is it bad?', '')
   expect(sent()).toMatchObject({ prompt: 'Is it bad?', pageId: 'b', text: b.text })
+})
+
+it('sends a folder chat without note text on its own, and with pageId beside an open note', async () => {
+  const folder = file('Studies/Thesis', { id: 'f-thesis', kind: 'folder' })
+  const all = workspace(b, [folder, b])
+  const { book, vault, editor } = all
+  vault.doc = null as unknown as typeof b
+  book.chat = folder.id
+  await book.load(folder.id)
+
+  vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'Looked in Thesis.' })
+  book.prompt(folder.id, { text: 'Summarize the thesis folder' })
+  await book.send(folder.id)
+  const alone = vi.mocked(run).mock.lastCall![0]
+  expect(alone.documentId).toBe(folder.id)
+  expect(alone.pageId).toBeUndefined()
+  expect(alone.baseRevision).toBeUndefined()
+  expect(alone.text).toBe('')
+
+  // With a note open beside the folder chat, the run targets the note while keeping folder ownership.
+  vault.doc = b
+  await book.open(b.id)
+  vi.mocked(run).mockResolvedValueOnce(answer)
+  book.prompt(folder.id, { text: 'Capitalize it' })
+  await book.send(folder.id)
+  const withNote = vi.mocked(run).mock.lastCall![0]
+  expect(withNote).toMatchObject({
+    documentId: folder.id,
+    pageId: b.id,
+    baseRevision: 1,
+    text: b.text,
+  })
+  expect(editor.apply).toHaveBeenCalledWith(b.text, [capital], [])
 })

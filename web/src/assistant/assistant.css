@@ -179,6 +179,65 @@
   justify-content: flex-start;
   gap: 4px;
 }
+.ai-folder-crumb {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 1px;
+  margin-right: 4px;
+  justify-self: start;
+  max-width: 100%;
+}
+.ai-folder-crumb-home {
+  display: inline-flex;
+  min-width: 32px;
+  flex: 0 1 auto;
+  max-width: 45%;
+}
+.ai-folder-crumb-home .ai-menu-trigger {
+  flex: 0 1 auto;
+  color: var(--muted);
+  font-weight: 450;
+  gap: 6px;
+  padding-inline: 7px;
+}
+.ai-folder-crumb > .ai-menu-trigger {
+  flex: 0 4 auto;
+  min-width: 44px;
+  padding-inline: 7px;
+}
+.ai-folder-crumb .ai-menu-trigger svg {
+  flex: none;
+}
+.ai-folder-crumb-home .ai-menu-trigger[data-popup-open] {
+  color: var(--fg);
+}
+.ai-folder-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.ai-folder-glyph img {
+  width: 15px;
+  height: 15px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+.ai-crumb-sep {
+  flex: none;
+  color: var(--muted);
+  opacity: 0.65;
+}
+.ai-folder-heading {
+  padding: 5px 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ai-models {
   display: flex;
   min-width: 0;
@@ -411,7 +470,35 @@
 .ai-chat-empty p {
   color: var(--muted);
   font-size: 14px;
-  max-width: 26ch;
+  max-width: 34ch;
+}
+.ai-empty-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  line-height: 1;
+}
+.ai-empty-glyph img {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.ai-inline-link {
+  display: inline;
+  padding: 0;
+  border-radius: 3px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+@media (hover: hover) {
+  .ai-inline-link:hover {
+    background: transparent;
+    text-decoration-color: var(--accent);
+  }
 }
 .ai-prompt {
   position: relative;

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { Entry } from '../api'
 import { titleOf } from '../chats/title'
 import type { ApartChat } from '../chats/useOwnChat'
 import { allChats, type PageState } from './pageState'
@@ -12,14 +13,26 @@ const prefix = 'chat:'
 
 export const keyOf = (chat: string) => prefix + chat
 
-/** The chat that a key is about, or nothing for the ID of a note. */
+/** The chat that a key is about, or nothing for the ID of a note or folder. */
 export const chatOf = (key: string) => (key.startsWith(prefix) ? key.slice(prefix.length) : undefined)
+
+/** The folder that a chat belongs to, if any. */
+export function folderOf(key: string, entries: Entry[]) {
+  if (!key || chatOf(key)) return undefined
+  const entry = entries.find(({ id }) => id === key)
+  return entry?.kind === 'folder' && !entry.deleted ? entry : undefined
+}
+
+/** A path from which relative links resolve: inside the folder for a folder chat. */
+export function sourcePath(doc: Pick<Subject, 'path' | 'kind'>) {
+  return doc.kind === 'folder' && doc.path ? `${doc.path}/` : doc.path
+}
 
 /** The note that is open, with a chat over it or beside it. A chat can have the page to itself. */
 export const openNote = ({ own, vault: { doc } }: Pick<AssistantProps, 'own' | 'vault'>) =>
   !own && doc?.kind === 'note' && !doc.deleted ? doc : undefined
 
-/** Where a message belongs: to its note, or to the chat itself. */
+/** Where a message belongs: to its note or folder, or to the chat itself. */
 export const pageOf = ({
   documentId,
   conversationId = '',
@@ -30,8 +43,10 @@ export const pageOf = ({
 
 /** What the parts of a chat know of where it belongs. */
 export function useSubject(key: string, { vault }: Pick<AssistantProps, 'vault'>) {
-  const path = vault.entries.find(({ id }) => id === key)?.path ?? ''
-  return useMemo<Subject>(() => ({ id: key, path }), [key, path])
+  const entry = vault.entries.find(({ id }) => id === key)
+  const path = entry?.path ?? ''
+  const kind = entry?.kind
+  return useMemo<Subject>(() => ({ id: key, path, kind }), [key, path, kind])
 }
 
 /** Whether nobody has written in a chat without a note yet. Only the server knows that of most. */

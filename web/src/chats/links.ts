@@ -7,7 +7,7 @@ import { chatAddress } from '../vault/address'
 // another name, or shares its name with one. A person sees only "@Slow films". The server reads
 // the same (internal/ai/recall.go).
 
-type Named = Pick<ChatInfo, 'id' | 'documentId'>
+type Named = Pick<ChatInfo, 'id' | 'documentId' | 'folder'>
 
 export interface ChatLink {
   from: number
@@ -16,17 +16,22 @@ export interface ChatLink {
   address: string
 }
 
-const link = /@\[((?:\\.|[^\\[\]\n])*)\]\((\/chat\/[\w-]+|\/n\/[\w-]+#chat-[\w-]+)\)/g
+const link =
+  /@\[((?:\\.|[^\\[\]\n])*)\]\((\/chat\/[\w-]+(?:\?(?:note|folder)=[\w-]+)?|\/n\/[\w-]+#chat-[\w-]+)\)/g
 
-/** Where a chat opens: on a page of its own, or with its note. */
-export const addressOfChat = ({ id, documentId }: Named) =>
-  documentId ? `/n/${encodeURIComponent(documentId)}#chat-${id}` : chatAddress({ id })
+/** Where a chat opens: on a page of its own, in its folder, or with its note. */
+export const addressOfChat = ({ id, documentId, folder }: Named) =>
+  documentId && !folder
+    ? `/n/${encodeURIComponent(documentId)}#chat-${id}`
+    : chatAddress({ id, documentId, folder })
 
-/** The chat that an address leads to, if it is one of a chat. That of a note can have the page to itself. */
+/** The chat that an address leads to, if it is one of a chat. That of a note or folder can have the page to itself. */
 export function chatAt(address: string | null | undefined): Named | undefined {
-  const [, own, home, documentId, id] =
-    /^(?:\/chat\/([\w-]+)(?:\?note=([\w-]+))?|\/n\/([\w-]+)#chat-([\w-]+))$/.exec(address ?? '') ?? []
-  if (own) return home ? { id: own, documentId: home } : { id: own }
+  const [, own, kind, home, documentId, id] =
+    /^(?:\/chat\/([\w-]+)(?:\?(note|folder)=([\w-]+))?|\/n\/([\w-]+)#chat-([\w-]+))$/.exec(address ?? '') ??
+    []
+  if (own)
+    return home ? { id: own, documentId: home, ...(kind === 'folder' && { folder: true }) } : { id: own }
   return id ? { id, documentId } : undefined
 }
 

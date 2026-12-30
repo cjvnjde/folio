@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  ChevronRight,
   Maximize2,
   Minus,
   PanelBottom,
@@ -10,11 +11,13 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { noteName } from '../vault/paths'
+import { label } from '../vault/titles'
 import { ChatOptions } from './ChatOptions'
+import { FolderContextMenu } from './FolderContextMenu'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
 import { NoteChats } from './NoteChats'
-import { chatOf, chatTitle } from './ownChat'
+import { chatOf, chatTitle, folderOf } from './ownChat'
 import { chatPending, conversation, type Pending } from './pageState'
 import type { Surface } from './types'
 import { Step, WorkLine } from './Work'
@@ -45,8 +48,13 @@ export function ChatHeader(props: Props) {
   const { book, page, doc, options, input, docked, read, work, maximize, expand, move, onMenu } = props
   const { own, beside, maximizeChat } = options
   const { id } = doc
+  const folder = folderOf(id, options.vault.entries)
   const pending = chatPending(page)
-  const title = docked && !conversation(page) && !pending ? 'Chat' : chatTitle(page) || noteName(doc.path)
+  const title = folder
+    ? chatTitle(page) || 'New chat'
+    : docked && !conversation(page) && !pending
+      ? 'Chat'
+      : chatTitle(page) || noteName(doc.path)
   const menu = {
     // The field is right below the floating title, and a list would cover it.
     side: docked ? ('bottom' as const) : ('top' as const),
@@ -89,6 +97,25 @@ export function ChatHeader(props: Props) {
         </button>
       ) : apart && chatOf(id) ? (
         <ChatOptions {...{ book, page, doc, options, menu }} chat={apart} />
+      ) : folder ? (
+        <div className="ai-folder-crumb">
+          <FolderContextMenu {...{ folder, options, menu }} />
+          <ChevronRight size={13} className="ai-crumb-sep" aria-hidden="true" />
+          <NoteChats
+            {...{ book, page, doc, options, title, menu }}
+            label={`Chats in ${label(folder)}`}
+            open={(chat) => {
+              if (!chat) {
+                if (apart) return apart.create()
+                book.selectChat(id)
+                expand(false)
+                return
+              }
+              if (chat !== page.conversationId) book.selectChat(id, chat)
+              expand(true)
+            }}
+          />
+        </div>
       ) : (
         <NoteChats
           {...{ book, page, doc, options, title, menu }}

@@ -14,6 +14,7 @@ import { ShowEdits } from './Edits'
 import { growTo } from './growTo'
 import { linkMentions, renderQuestion } from './messageMarkdown'
 import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
+import { sourcePath } from './ownChat'
 import { answerId, type Pending } from './pageState'
 import { Permission } from './Permission'
 import { Plan } from './Plan'
@@ -41,7 +42,7 @@ function Sent({
 }: Setting & { text: string; passages?: Passage[]; page?: string }) {
   const linked = useMemo(() => linkMentions(text, passages, named), [text, passages, named])
   const ref = useRef<HTMLDivElement>(null)
-  const path = (page && vault.entries.find(({ id }) => id === page)?.path) || doc.path
+  const path = (page && vault.entries.find(({ id }) => id === page)?.path) || sourcePath(doc)
   useLayoutEffect(() => {
     const content = renderQuestion(linked, {
       path,
@@ -154,7 +155,10 @@ export function Messages({
                 paths={tasks}
                 tasks={options.tasks}
                 vault={options.vault}
-                open={(path) => options.onLink(relative(doc.path, path), false, doc.path)}
+                open={(path) => {
+                  const from = sourcePath(doc)
+                  options.onLink(relative(from, path), false, from)
+                }}
               />
             )}
             {!!message.remembered?.length && (

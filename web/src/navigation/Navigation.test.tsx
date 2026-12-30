@@ -355,7 +355,14 @@ it('saves a new name when the row is left, not after Escape', async () => {
 })
 
 it('shows either the files or the chats, and remembers which', async () => {
-  const chats = { active: '', news: ['c'], create: vi.fn(), open: vi.fn(), remove: vi.fn() }
+  const chats = {
+    active: '',
+    news: ['c'],
+    create: vi.fn(),
+    createInFolder: vi.fn(),
+    open: vi.fn(),
+    remove: vi.fn(),
+  }
   const offline = { ...vault, online: false }
   const ref = createRef<NavigationHandle>()
   let { host, unmount } = render(navigation(offline, { chats: { ...chats, active: 'c' }, ref }))
@@ -388,6 +395,31 @@ it('has no chats to switch to without an AI', () => {
   const { host, unmount } = render(navigation(vault))
   expect(host.querySelector('[role="tab"]')).toBeNull()
   expect(host.querySelector('[data-entry="A.md"]')).not.toBeNull()
+  unmount()
+})
+
+it('starts a folder chat from the folder context menu when AI chats are enabled', async () => {
+  const folder: Entry = { id: 'f-thesis', path: 'Thesis', kind: 'folder', revision: 1, size: 0, hash: '' }
+  const chats = {
+    active: '',
+    news: [],
+    create: vi.fn(),
+    createInFolder: vi.fn(),
+    open: vi.fn(),
+    remove: vi.fn(),
+  }
+  const { host, unmount } = render(
+    navigation({ ...vault, entries: [folder, note('Thesis/One.md')] }, { chats }),
+  )
+  const row = host.querySelector<HTMLElement>('[data-entry="f-thesis"]')!
+  await act(async () => {
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  })
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  const newChat = items.find((item) => item.textContent.trim() === 'New chat')
+  expect(newChat).toBeTruthy()
+  await act(async () => newChat!.click())
+  expect(chats.createInFolder).toHaveBeenCalledExactlyOnceWith('f-thesis')
   unmount()
 })
 

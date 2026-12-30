@@ -186,21 +186,33 @@ func (s *Service) free(conversation string) error {
 	return err
 }
 
+// subjectOf returns the note ID that a waiting request is about, and whether its
+// owner is a folder.
+func (s *Service) subjectOf(q RunRequest) (note string, folder bool) {
+	if q.DocumentID != "" {
+		if e, ok := s.docs.Lookup(q.DocumentID); ok && e.Kind == vault.KindFolder {
+			return q.PageID, true
+		}
+	}
+	return q.noteID(), false
+}
+
 // refresh puts the note as it is now into a message that waited.
 func (s *Service) refresh(q *RunRequest) error {
 	if sent, err := time.Parse(time.RFC3339, q.Now); err == nil {
 		q.Now = time.Now().In(sent.Location()).Format(time.RFC3339)
 	}
-	if q.noteID() == "" {
+	note, folder := s.subjectOf(*q)
+	if note == "" {
 		q.Hash = hashOf("")
 		return nil
 	}
-	doc, err := s.docs.Read(q.noteID())
+	doc, err := s.docs.Read(note)
 	if err != nil {
 		return err
 	}
 	q.Text, q.BaseRevision, q.Hash = doc.Text, doc.Revision, hashOf(doc.Text)
-	here := q.inPage()
+	here := q.inPageFor(note, folder)
 	for i, p := range q.Passages {
 		if !slices.Contains(here, p) {
 			continue

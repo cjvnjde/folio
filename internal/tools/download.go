@@ -321,12 +321,12 @@ func (c *Call) placeFor(file fetched, name, note, title string) (string, error) 
 	return c.destination(c.unusedIn(folder, title, file.extension))
 }
 
-// besides is the folder of a note, and without one the top.
+// besides is the folder of a note, and without one the default folder or the top.
 func (c *Call) besides(id string) string {
 	if note, ok := c.Files.Lookup(id); ok && id != "" && path.Dir(note.Path) != "." {
 		return path.Dir(note.Path)
 	}
-	return c.Folder
+	return cmp.Or(c.Home, c.Folder)
 }
 
 // assets is where the app keeps the attachments of a note, and without one those of the

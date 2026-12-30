@@ -17,18 +17,21 @@ import { findAgain, findParts, matches, noteOfPart, partKey, type Quoted } from 
 import { forInputMethod } from '../ui/inputMethod'
 import { useTouch } from '../ui/typing'
 import { useExit } from '../ui/useExit'
-import { noteName } from '../vault/paths'
+import { dirname, noteName } from '../vault/paths'
+import { projectPath, projectsAround } from '../vault/projects'
+import { label } from '../vault/titles'
 import { ChatHeader } from './ChatHeader'
 import { NotEdited } from './Edits'
 import { zoom } from '../editor/media/lightbox'
 import { Failure } from './Failure'
+import { folderIcon } from './FolderContextMenu'
 import { isBlank } from './drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { unavailable } from './models'
 import { markOpenLinks } from './openLinks'
-import { chatOf, isNew, openNote } from './ownChat'
+import { chatOf, folderOf, isNew, openNote } from './ownChat'
 import {
   answerId,
   chatEnd,
@@ -137,6 +140,24 @@ export function Composer(props: Props) {
   const begun = items.length > 0 || !!failed
   const over = open && !docked
   const general = !!chatOf(id)
+  const folder = folderOf(id, options.vault.entries)
+  const folderProjects = useMemo(
+    () => (folder ? projectsAround(options.vault.entries, folder.path) : []),
+    [folder, options.vault.entries],
+  )
+  const ownProject = folder && folderProjects.find((entry) => dirname(entry.path) === folder.path)
+  const newProject = folder && !ownProject ? projectPath(folder.path) : undefined
+  const widerCount = folderProjects.length - (ownProject ? 1 : 0)
+
+  async function addProjectNote() {
+    if (!newProject) return
+    try {
+      const created = await options.vault.create(newProject, 'note', '')
+      options.openBeside(created.id)
+    } catch (error) {
+      options.onError(errorMessage(error))
+    }
+  }
 
   // The page shows what the unsent message points at. Once someone has seen the chat, it also shows
   // that of the last message, and a part that was pressed.
@@ -355,6 +376,7 @@ export function Composer(props: Props) {
                 options.maximizeChat!({
                   id: page.conversationId ?? crypto.randomUUID(),
                   documentId: general ? undefined : id,
+                  folder: folder ? true : undefined,
                 })
             : undefined
         }
@@ -376,6 +398,52 @@ export function Composer(props: Props) {
             <div className="ai-chat-empty">
               {general && !isNew(page, apart) ? (
                 <p role="status">{page.historyError || 'Chats need a connection'}</p>
+              ) : folder ? (
+                <>
+                  <span className="ai-empty-glyph" aria-hidden="true">
+                    {folderIcon(folder, options.vault.entries, options.vault, 24)}
+                  </span>
+                  <strong>Chat in {label(folder)}</strong>
+                  <p>
+                    {!options.session.ai.configured ? (
+                      'Connect an AI provider to send messages.'
+                    ) : ownProject ? (
+                      <>
+                        Follows{' '}
+                        <button
+                          type="button"
+                          className="ai-inline-link"
+                          onClick={() => options.openBeside(ownProject.id)}
+                        >
+                          Project.md
+                        </button>
+                        {widerCount > 0 &&
+                          ` and ${widerCount} wider ${widerCount === 1 ? 'project' : 'projects'}`}
+                        . New notes go into {folder.path}/.
+                      </>
+                    ) : (
+                      <>
+                        Works in {folder.path}/
+                        {widerCount > 0
+                          ? ` and follows ${widerCount} wider ${widerCount === 1 ? 'project' : 'projects'}`
+                          : ''}
+                        .{' '}
+                        {newProject && (
+                          <>
+                            <button
+                              type="button"
+                              className="ai-inline-link"
+                              onClick={() => void addProjectNote()}
+                            >
+                              Add a project note
+                            </button>{' '}
+                            for folder instructions.
+                          </>
+                        )}
+                      </>
+                    )}
+                  </p>
+                </>
               ) : (
                 <>
                   <MessageCircle size={24} />

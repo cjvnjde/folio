@@ -3,6 +3,7 @@ import type { Passage, Source } from '../api'
 import { mentions, type ContextFiles } from './context'
 import { DrawnAnswer } from './drawAnswer'
 import { connectFiles } from './messageMarkdown'
+import { sourcePath } from './ownChat'
 import { useSourceCard } from './SourceCard'
 import { connectSources } from './sources'
 import type { AssistantProps, Subject } from './types'
@@ -40,6 +41,8 @@ export function Answer({
   const drawn = useRef<DrawnAnswer>(null)
   const { dark, vault } = options
   const { entries, read, assetURL } = vault
+  const base = sourcePath(doc)
+  const resolved = useMemo(() => (base === doc.path ? doc : { ...doc, path: base }), [doc, base])
   // The handlers can be new with every render, which changes nothing in the answer.
   const follow = useEffectEvent((...to: Parameters<AssistantProps['onLink']>) => options.onLink(...to))
   const tag = useEffectEvent((name: string) => options.onTag(name))
@@ -54,7 +57,7 @@ export function Answer({
   useLayoutEffect(
     () =>
       drawn.current!.follow({
-        doc,
+        doc: resolved,
         dark,
         entries,
         read,
@@ -65,12 +68,12 @@ export function Answer({
         parts: () => known(),
         named: () => index(),
       }),
-    [growing, doc, dark, entries, read, assetURL],
+    [growing, resolved, dark, entries, read, assetURL],
   )
   // Only another text or other names in it may change what is there, so that text in it stays
   // selected while files change.
   useLayoutEffect(() => drawn.current!.show(text, growing), [text, growing, names])
-  useLayoutEffect(() => connectFiles(ref.current!, doc.path, entries), [text, names, doc.path, entries])
+  useLayoutEffect(() => connectFiles(ref.current!, base, entries), [text, names, base, entries])
   useLayoutEffect(() => connectSources(ref.current!, sources), [text, names, sources])
   const { card, events } = useSourceCard(ref, sources)
   return (

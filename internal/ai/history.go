@@ -409,8 +409,19 @@ func (s *Service) noteOf(w http.ResponseWriter, r *http.Request) (id string, ok 
 	return id, true
 }
 
+// ownerOf is the live note or folder in the address of a chat history request.
+func (s *Service) ownerOf(w http.ResponseWriter, r *http.Request) (id string, ok bool) {
+	id = r.PathValue("id")
+	entry, found := s.docs.Lookup(id)
+	if !found || entry.Deleted || (entry.Kind != vault.KindNote && entry.Kind != vault.KindFolder) {
+		wire.Fail(w, 404, "Note not found.")
+		return "", false
+	}
+	return id, true
+}
+
 func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
-	id, ok := s.noteOf(w, r)
+	id, ok := s.ownerOf(w, r)
 	if !ok {
 		return
 	}

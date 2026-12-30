@@ -19,6 +19,7 @@ import (
 // had is what the model has from the messages before.
 type had struct {
 	rules
+	folder  folderState
 	pages   map[string]*string // the texts of pages as the model knows them, by their links
 	on      input              // the last message with a page
 	memory  []known
@@ -90,6 +91,9 @@ func (h *had) read(messages []message) {
 		}
 		if in.NoteInstructions != nil || in.AboutNote != "" {
 			h.note = in.rules().note
+		}
+		if in.AboutFolder != "" || len(in.FolderEntries) > 0 || in.FolderMore > 0 || in.AboutFolderEntries != "" {
+			h.folder = folderState{known: true, entries: in.FolderEntries, more: in.FolderMore}
 		}
 		if len(in.Servers) > 0 {
 			h.servers = in.Servers
@@ -174,6 +178,7 @@ func (w *work) addHash(tool string, out tools.Fields) {
 func (w *work) sendOnce() {
 	before := w.hadBefore()
 	w.sendRules(before.rules)
+	w.sendFolder(before.folder)
 	w.sendMemory(before.memory)
 	w.sendServers(before.servers)
 	w.sendPage(before.pages[w.in.Page])

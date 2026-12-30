@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { isProject, projectPath, standalone } from './projects'
+import { isProject, projectPath, projectsAround, standalone } from './projects'
 
 const entry = (path: string, kind: Entry['kind'] = 'note'): Entry => ({
   id: path,
@@ -34,4 +34,19 @@ it('calls a project note by its folder where the folder does not show', () => {
   expect(standalone(entry('Science/Thesis/🎓 Project.md'))).toEqual({ icon: '🎓', title: 'Thesis' })
   expect(standalone(entry('Project.md'))).toEqual({ icon: '', title: 'Project' })
   expect(standalone(entry('Science/🧪 Results.md'))).toEqual({ icon: '🧪', title: 'Results' })
+})
+
+it('collects ancestor and folder project notes widest first', () => {
+  const entries = [
+    entry('Science/Thesis/🎓 Project.md'),
+    entry('Project.md'),
+    entry('Trips/Project.md'),
+    entry('Science/Project.md'),
+    { ...entry('Science/Thesis/Sub/Project.md'), deleted: true },
+  ]
+  expect(projectsAround(entries, 'Science/Thesis').map(({ path }) => path)).toEqual([
+    'Project.md',
+    'Science/Project.md',
+    'Science/Thesis/🎓 Project.md',
+  ])
 })

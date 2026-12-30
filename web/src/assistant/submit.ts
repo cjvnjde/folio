@@ -309,7 +309,8 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   const prompt = 'thread' in what ? undefined : what
   const thread = comment?.thread
   const own = !!chatOf(id)
-  const about = prompt?.page ?? (own ? undefined : id)
+  const folder = !own && vault.entries.find((entry) => entry.id === id)?.kind === 'folder'
+  const about = prompt?.page ?? (own || folder ? undefined : id)
   // The next message can also go out while another note is open.
   const open = !about ? noNote(id) : editor.current && vault.doc?.id === about ? vault.doc : undefined
   if (page.pending || (thread && !open)) return false
@@ -480,8 +481,8 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     // Nothing that was written may get lost.
     if (failed && prompt && !answered && signal.reason !== left)
       book.back(id, { ...prompt, text: pending.user.text })
-    // A chat without a note may have got its name.
-    await end(book, id, pending, behind || (failed && answered), behind || own)
+    // A standalone or folder chat may have got its name.
+    await end(book, id, pending, behind || (failed && answered), behind || own || folder)
   }
 }
 

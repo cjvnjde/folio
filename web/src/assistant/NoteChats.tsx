@@ -13,16 +13,26 @@ import type { Surface } from './types'
 
 interface Props extends Surface {
   title: string
+  label?: string
   menu: { side: 'top' | 'bottom'; refocus: () => void; onOpenChange: (open: boolean) => void }
   /** Opens one of the chats, or a new one. */
   open: (chat?: string) => void
 }
 
 /**
- * The name of the open chat of a note, and behind it all chats of the note. The one under
+ * The name of the open chat of a note or folder, and behind it all its chats. The one under
  * the mouse has icons to rename and delete it. On a touchscreen, holding it brings them.
  */
-export function NoteChats({ book, page, doc, options, title, menu, open }: Props) {
+export function NoteChats({
+  book,
+  page,
+  doc,
+  options,
+  title,
+  label = 'Chats of this note',
+  menu,
+  open,
+}: Props) {
   const list = useRef<HTMLDivElement>(null)
   const popup = useRef<Menu.Root.Actions>(null)
   const [held, setHeld] = useState('')
@@ -111,7 +121,7 @@ export function NoteChats({ book, page, doc, options, title, menu, open }: Props
 
   return (
     <Popup
-      label="Chats of this note"
+      label={label}
       side={menu.side}
       align="start"
       refocus={menu.refocus}

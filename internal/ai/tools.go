@@ -252,7 +252,7 @@ func (w *work) callFor(ctx context.Context) (*tools.Call, *[]spending) {
 	c := &tools.Call{
 		Context: ctx, Files: w.staged, Web: w.web, PDFs: w.pdfs,
 		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Read: readBytes, Picture: maxMedia, File: w.uploadLimit, Brief: true},
-		Now:    w.now, Since: w.since, Attachments: w.attachments, Author: "ai", Note: w.noteID(),
+		Now:    w.now, Since: w.since, Attachments: w.attachments, Author: "ai", Note: w.noteID(), Home: w.folder.Path,
 		Loaded: append([]string{""}, w.topics...),
 	}
 	c.Search = func(ctx context.Context, in tools.WebSearch) ([]tools.WebResult, error) {

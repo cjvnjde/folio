@@ -11,6 +11,7 @@ import (
 	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/templates"
+	"folio/internal/vault"
 )
 
 // Notice tells the owner on their devices that an answer is there, or that the assistant
@@ -82,6 +83,15 @@ func (s *Service) noticeOf(job *work) Notice {
 		}
 		return n
 	}
+	// The message can be about another note than the one that it belongs to.
+	entry, _ := s.docs.Lookup(job.DocumentID)
+	if entry.Kind == vault.KindFolder {
+		n.Path = "/chat/" + job.ConversationID + "?folder=" + job.DocumentID
+		if err := s.db.QueryRow(`SELECT title FROM ai_chats WHERE id=?`, job.ConversationID).Scan(&n.Title); err != nil || n.Title == "" {
+			n.Title = path.Base(entry.Path)
+		}
+		return n
+	}
 	n.Path = "/n/" + job.DocumentID
 	switch {
 	case job.ThreadID != "":
@@ -89,10 +99,8 @@ func (s *Service) noticeOf(job *work) Notice {
 	case job.ConversationID != "":
 		n.Path += "#chat-" + job.ConversationID
 	}
-	// The message can be about another note than the one that it belongs to.
-	note, _ := s.docs.Lookup(job.DocumentID)
-	n.Title = strings.TrimSuffix(path.Base(note.Path), ".md")
-	if folder := path.Dir(note.Path); folder != "." && templates.IsProject(note.Path) {
+	n.Title = strings.TrimSuffix(path.Base(entry.Path), ".md")
+	if folder := path.Dir(entry.Path); folder != "." && templates.IsProject(entry.Path) {
 		n.Title = path.Base(folder) // Many are called Project.
 	}
 	return n

@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BackCloses } from '../ui/BackCloses'
 import { useSmoothWidth } from '../ui/useSmoothWidth'
 import { standalone } from '../vault/projects'
+import { label } from '../vault/titles'
 import type { Book, ChatElsewhere } from './book'
 import { chatOf, chatTitle } from './ownChat'
 import { chatPending, talk, type PageState } from './pageState'
@@ -17,10 +18,11 @@ type Props = {
   shown: string
 }
 
-/** The note of a chat. One without a note has only its title. */
+/** The note or folder of a chat. One without either has only its title. */
 function noteOf(key: string, { vault }: AssistantProps) {
   const entry = chatOf(key) ? undefined : vault.entries.find(({ id }) => id === key)
-  return entry && standalone(entry).title
+  if (!entry) return undefined
+  return entry.kind === 'folder' ? label(entry) : standalone(entry).title
 }
 
 /**
@@ -55,7 +57,9 @@ function Label({
   useSmoothWidth(button, `${pending ? doing(pending) : ''} ${name}`)
   function go({ key, chat }: ChatElsewhere) {
     list(false)
-    options.goToChat({ id: chat, documentId: chatOf(key) ? undefined : key })
+    const documentId = chatOf(key) ? undefined : key
+    const folder = documentId && options.vault.entries.find(({ id }) => id === documentId)?.kind === 'folder'
+    options.goToChat({ id: chat, documentId, folder: folder || undefined })
   }
   return (
     <Popover.Root open={listed} onOpenChange={(open) => (open && !works ? go(top) : list(open))}>
