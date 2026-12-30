@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -466,7 +467,7 @@ func TestCustomDialerIgnoresEnvProxy(t *testing.T) {
 	t.Setenv("NO_PROXY", "")
 
 	var dialed atomic.Int32
-	_, _, _ = connect(t.Context(), Server{
+	_, _, _, _ = connect(t.Context(), Server{
 		Name: "custom",
 		URL:  "http://mcp.invalid/mcp",
 		DialContext: func(context.Context, string, string) (net.Conn, error) {
@@ -476,6 +477,47 @@ func TestCustomDialerIgnoresEnvProxy(t *testing.T) {
 	})
 	if dialed.Load() == 0 {
 		t.Fatal("expected custom DialContext to be invoked directly")
+	}
+}
+
+func TestBoundedReadExactLimit(t *testing.T) {
+	// Exactly at limit succeeds.
+	exact := &bounded{ReadCloser: io.NopCloser(strings.NewReader("1234")), left: 4}
+	buf := make([]byte, 4)
+	if n, err := exact.Read(buf); err != nil || n != 4 {
+		t.Fatalf("first read: n=%d err=%v", n, err)
+	}
+	if n, err := exact.Read(buf); !errors.Is(err, io.EOF) || n != 0 {
+		t.Fatalf("expected EOF at exact limit, got n=%d err=%v", n, err)
+	}
+	// One byte over limit fails.
+	over := &bounded{ReadCloser: io.NopCloser(strings.NewReader("12345")), left: 4}
+	if n, err := over.Read(buf); err != nil || n != 4 {
+		t.Fatalf("first read over: n=%d err=%v", n, err)
+	}
+	if _, err := over.Read(buf); err == nil || errors.Is(err, io.EOF) {
+		t.Fatalf("expected size error over limit, got %v", err)
+	}
+}
+
+func TestLineDoesNotReconnectAfterClose(t *testing.T) {
+	var dialed atomic.Int32
+	l := &line{
+		server: Server{
+			Name: "closed",
+			URL:  "http://mcp.invalid/mcp",
+			DialContext: func(context.Context, string, string) (net.Conn, error) {
+				dialed.Add(1)
+				return nil, errUnreachable
+			},
+		},
+	}
+	l.close()
+	if _, err := l.current(t.Context(), nil); !errors.Is(err, errUnreachable) {
+		t.Fatalf("expected errUnreachable after close, got %v", err)
+	}
+	if dialed.Load() != 0 {
+		t.Fatalf("must not dial after close, dialed=%d", dialed.Load())
 	}
 }
 

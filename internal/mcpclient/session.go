@@ -89,23 +89,24 @@ func Open(ctx context.Context, servers []Server) *Session {
 // Add connects to more servers.
 func (s *Session) Add(ctx context.Context, servers []Server) {
 	type answer struct {
-		session *mcp.ClientSession
-		tools   []*mcp.Tool
-		err     error
+		session   *mcp.ClientSession
+		tools     []*mcp.Tool
+		closeIdle func()
+		err       error
 	}
 	answers := make([]answer, len(servers))
 	var wait sync.WaitGroup
 	for i, server := range servers {
 		wait.Go(func() {
 			a := &answers[i]
-			a.session, a.tools, a.err = connect(ctx, server)
+			a.session, a.tools, a.closeIdle, a.err = connect(ctx, server)
 		})
 	}
 	wait.Wait()
 	for i, a := range answers {
 		server := servers[i]
-		line := &line{server: server, session: a.session}
-		if a.session != nil {
+		line := &line{server: server, session: a.session, closeIdle: a.closeIdle}
+		if a.session != nil || a.closeIdle != nil {
 			s.open = append(s.open, line)
 		}
 		if a.err != nil {
@@ -177,9 +178,11 @@ func (s *Session) Close() {
 
 // line is the connection to a server, for all its tools.
 type line struct {
-	server  Server
-	mu      sync.Mutex
-	session *mcp.ClientSession
+	server    Server
+	mu        sync.Mutex
+	session   *mcp.ClientSession
+	closeIdle func()
+	closed    bool
 }
 
 // call runs a tool. A server that was started again since doesn't know the session,
@@ -212,17 +215,45 @@ type arrivedKey struct{}
 func (l *line) current(ctx context.Context, lost *mcp.ClientSession) (_ *mcp.ClientSession, err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.closed {
+		return nil, errUnreachable
+	}
 	if l.session == nil || l.session == lost {
-		l.session, _, err = connect(ctx, l.server)
+		oldSession, oldClose := l.session, l.closeIdle
+		var next *mcp.ClientSession
+		var closeIdle func()
+		next, _, closeIdle, err = connect(ctx, l.server)
+		if l.closed {
+			if next != nil {
+				_ = next.Close()
+			}
+			if closeIdle != nil {
+				closeIdle()
+			}
+			return nil, errUnreachable
+		}
+		if oldSession != nil && oldSession != next {
+			_ = oldSession.Close()
+		}
+		if oldClose != nil {
+			oldClose()
+		}
+		l.session, l.closeIdle = next, closeIdle
 	}
 	return l.session, err
 }
 
 func (l *line) close() {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.session != nil {
-		l.session.Close()
+	l.closed = true
+	session, closeIdle := l.session, l.closeIdle
+	l.session, l.closeIdle = nil, nil
+	l.mu.Unlock()
+	if session != nil {
+		session.Close()
+	}
+	if closeIdle != nil {
+		closeIdle()
 	}
 }
 
@@ -243,14 +274,14 @@ func survive(what string, failed func()) {
 	failed()
 }
 
-func connect(ctx context.Context, server Server) (session *mcp.ClientSession, tools []*mcp.Tool, err error) {
+func connect(ctx context.Context, server Server) (session *mcp.ClientSession, tools []*mcp.Tool, closeIdle func(), err error) {
 	// The session stays, so that Close ends it.
 	defer survive("MCP server "+server.Name, func() { tools, err = nil, errUnreachable })
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 	name, value, err := server.signIn()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	base := wires
 	if server.DialContext != nil {
@@ -259,6 +290,7 @@ func connect(ctx context.Context, server Server) (session *mcp.ClientSession, to
 		t.ResponseHeaderTimeout = callTimeout
 		t.DialContext = server.DialContext
 		base = t
+		closeIdle = t.CloseIdleConnections
 	}
 	wire := &transport{name: name, value: value, base: base}
 	client := mcp.NewClient(&mcp.Implementation{Name: "folio", Title: "Folio", Version: "1"}, &mcp.ClientOptions{
@@ -276,20 +308,24 @@ func connect(ctx context.Context, server Server) (session *mcp.ClientSession, to
 		},
 	}, nil)
 	if err != nil {
-		return nil, nil, wire.problem()
+		if closeIdle != nil {
+			closeIdle()
+			closeIdle = nil
+		}
+		return nil, nil, nil, wire.problem()
 	}
 	params := &mcp.ListToolsParams{}
 	for len(tools) <= maxTools { // With one more, the owner learns that some are missing.
 		list, err := session.ListTools(ctx, params)
 		if err != nil {
-			return session, nil, wire.problem()
+			return session, nil, closeIdle, wire.problem()
 		}
 		tools = append(tools, list.Tools...)
 		if params.Cursor = list.NextCursor; params.Cursor == "" {
 			break
 		}
 	}
-	return session, tools, nil
+	return session, tools, closeIdle, nil
 }
 
 // wires are the connections of all sessions. A server that answers with JSON
@@ -350,7 +386,15 @@ type bounded struct {
 
 func (b *bounded) Read(p []byte) (int, error) {
 	if b.left <= 0 {
-		return 0, errors.New("the answer is too long")
+		var extra [1]byte
+		n, err := b.ReadCloser.Read(extra[:])
+		if n > 0 {
+			return 0, errors.New("the answer is too long")
+		}
+		if err != nil {
+			return 0, err
+		}
+		return 0, io.EOF
 	}
 	n, err := b.ReadCloser.Read(p[:min(len(p), b.left)])
 	b.left -= n
