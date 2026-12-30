@@ -27,6 +27,7 @@ it.each([
   '\uFEFFText\r\nMore',
   '---\nstatus: open # now\nextra:\n  a: 1\n---\nText',
   '---\r\ntags: [a, b]\r\n---\r\nText',
+  '---\n\nHello world',
 ])('is turned off and on again without any other change: %j', (text) => {
   const off = set(text, false)
   expect(checksSpelling(off)).toBe(false)

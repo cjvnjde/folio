@@ -73,6 +73,12 @@ it('renames a property in place and lets another field take the freed name', () 
   expect(() => apply(input, [{ ...stored[0], name: 'tags' }, stored[1], stored[2]])).toThrow()
 })
 
+it('treats a note starting with a horizontal rule as having no YAML header', () => {
+  expect(properties('---\n\nHello world')).toMatchObject({ existing: false, error: '' })
+  expect(properties('---\n\nHello\n\n---')).toMatchObject({ existing: false, error: '' })
+  expect(properties('---\n---')).toMatchObject({ existing: true, error: '' })
+})
+
 it('keeps names with a colon that are there, but takes no new ones', () => {
   const input = '---\ndc:creator: Anna\n"a:b": 1\nstatus: idea\n---\n'
   const stored = properties(input).fields

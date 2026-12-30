@@ -2,6 +2,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { openSearchPanel } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
 import { anchorOffset } from '../markdown/headings'
+import { bodyStart, headerLimit } from '../markdown/properties'
 import { dragLink } from '../vault/links'
 import { keepsBlanks } from '../vault/noteFolders'
 import { applyLayout, resized } from './render/applyLayout'
@@ -58,7 +59,7 @@ export function editorHandle(
     fillTitle: (title) => fillTitle(view, title, props()),
     focusBlank: () => !keepsBlanks(props().doc.path) && focusBlank(view, props().source),
     addProperties() {
-      if (/^\uFEFF?---[ \t]*\r?\n/.test(view.state.doc.sliceString(0, 8))) return
+      if (bodyStart(view.state.doc.sliceString(0, headerLimit + 16))) return
       view.dispatch({ effects: [drafting.of(true), EditorView.scrollIntoView(0)] })
     },
     find: () => void openSearchPanel(view),

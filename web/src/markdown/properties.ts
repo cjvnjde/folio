@@ -37,15 +37,18 @@ const isPlain = (value: unknown): value is string | number | boolean | null | un
 // whitespace, comments and the Markdown body survive unrelated property edits.
 export function properties(text: string) {
   const opening = opened.exec(text)
-  const start = opening?.[0].length ?? (text.startsWith('\uFEFF') ? 1 : 0)
-  const newline = opening?.[1] ?? /\r\n?|\n/.exec(text)?.[0] ?? '\n'
-  const close = opening ? closed.exec(text.slice(start, start + headerLimit)) : null
+  const rawStart = opening?.[0].length ?? 0
+  const afterOpen = opening ? text.slice(rawStart, rawStart + headerLimit) : ''
+  const isHeader = !!opening && (yamlStart.test(afterOpen) || /^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.test(afterOpen))
+  const start = isHeader ? rawStart : text.startsWith('\uFEFF') ? 1 : 0
+  const newline = (isHeader ? opening?.[1] : undefined) ?? /\r\n?|\n/.exec(text)?.[0] ?? '\n'
+  const close = isHeader ? closed.exec(afterOpen) : null
   const end = start + (close?.index ?? 0)
   const fields: Stored[] = []
   const keys = new Set<string>()
   const references: { from: number; text: string }[] = []
-  const result = { fields, keys, references, start, end, newline, existing: !!opening, error: '' }
-  if (!opening) return result
+  const result = { fields, keys, references, start, end, newline, existing: isHeader, error: '' }
+  if (!isHeader) return result
   if (!close) return { ...result, error: invalid }
   const body = text.slice(start, end)
   try {
