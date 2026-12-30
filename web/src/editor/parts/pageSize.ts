@@ -49,14 +49,35 @@ function readSize(view: EditorView, heading: HTMLElement) {
 // putting synthetic offsets into the document, selections or undo history.
 export function followPageSize(view: EditorView, heading: HTMLElement) {
   const page = view.dom.closest<HTMLElement>('.page')
+  let lastLeft: string | undefined
+  let lastWidth: string | undefined
+  let lastScrollbar: string | undefined
+  const lastVars = new Map<string, string>()
   const size = {
     read: () => readSize(view, heading),
     write({ left, scrollbar, variables }: ReturnType<typeof readSize>) {
-      page?.style.setProperty('--scrollbar', `${scrollbar}px`)
-      for (const [name, value] of Object.entries(variables))
-        view.scrollDOM.style.setProperty(name, `${value}px`)
-      heading.style.left = `${left}px`
-      heading.style.width = `${variables['--ed-text']}px`
+      const nextScrollbar = `${scrollbar}px`
+      if (nextScrollbar !== lastScrollbar) {
+        lastScrollbar = nextScrollbar
+        page?.style.setProperty('--scrollbar', nextScrollbar)
+      }
+      for (const [name, value] of Object.entries(variables)) {
+        const next = `${value}px`
+        if (lastVars.get(name) !== next) {
+          lastVars.set(name, next)
+          view.scrollDOM.style.setProperty(name, next)
+        }
+      }
+      const nextLeft = `${left}px`
+      if (nextLeft !== lastLeft) {
+        lastLeft = nextLeft
+        heading.style.left = nextLeft
+      }
+      const nextWidth = `${variables['--ed-text']}px`
+      if (nextWidth !== lastWidth) {
+        lastWidth = nextWidth
+        heading.style.width = nextWidth
+      }
     },
   }
   // While a panel slides in, the page has another size in each frame. This comes before the

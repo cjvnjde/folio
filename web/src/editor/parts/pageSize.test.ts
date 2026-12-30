@@ -35,4 +35,8 @@ it('moves the title with the text in the same frame when the page gets another s
   Object.assign(text, { left: 60, width: 640 })
   resized()
   expect(title.style).toMatchObject({ left: '60px', width: '640px' })
+
+  const setProperty = vi.spyOn(view.scrollDOM.style, 'setProperty')
+  resized()
+  expect(setProperty).not.toHaveBeenCalled()
 })

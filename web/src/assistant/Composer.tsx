@@ -115,8 +115,12 @@ export function Composer(props: Props) {
     if (docked) return
     const element = root.current!
     const area = element.closest<HTMLElement>('.document-area')!
+    let lastHeight = -1
     const update = () => {
-      area.style.setProperty('--bottom-space', `${element.offsetHeight + 34}px`)
+      const height = element.offsetHeight
+      if (height === lastHeight) return
+      lastHeight = height
+      area.style.setProperty('--bottom-space', `${height + 34}px`)
     }
     update()
     const observer = new ResizeObserver(update)

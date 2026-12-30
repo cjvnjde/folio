@@ -49,22 +49,48 @@ export function MessageControls({
   useLayoutEffect(() => {
     const parent = controls.current!
     const area = input.current!
-    const size = () => {
+    let lastWidth = -1
+    let lastMultiline: boolean | undefined
+    const size = (force = false) => {
       if (tall || searching || speaking) {
-        parent.classList.toggle('is-multiline', tall)
+        if (lastMultiline !== tall) {
+          lastMultiline = tall
+          parent.classList.toggle('is-multiline', tall)
+        }
         return
       }
-      // Always test wrapping at inline width, not the wider second row.
-      parent.classList.remove('is-multiline')
-      const line = parseFloat(getComputedStyle(view.current!.scrollDOM).lineHeight) || 24
-      if (view.current!.state.doc.lines > 1 || (text && area.scrollHeight > 1.7 * line))
-        parent.classList.add('is-multiline')
+      if (!view.current) return
+      const width = parent.clientWidth
+      if (!force && width === lastWidth) return
+      lastWidth = width
+      let multiline = view.current.state.doc.lines > 1
+      if (!multiline && text) {
+        const had = parent.classList.contains('is-multiline')
+        // Always test wrapping at inline width, not the wider second row.
+        if (had) parent.classList.remove('is-multiline')
+        const line = parseFloat(getComputedStyle(view.current.scrollDOM).lineHeight) || 24
+        multiline = area.scrollHeight > 1.7 * line
+        if (had && multiline) parent.classList.add('is-multiline')
+      }
+      lastMultiline = multiline
+      if (parent.classList.contains('is-multiline') !== multiline)
+        parent.classList.toggle('is-multiline', multiline)
     }
-    size()
-    const observer = new ResizeObserver(size)
+    size(true)
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        size(false)
+      })
+    })
     observer.observe(parent)
     observer.observe(area)
-    return () => observer.disconnect()
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [controls, view, input, tall, searching, speaking, text])
 
   return (
