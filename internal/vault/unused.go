@@ -206,9 +206,10 @@ func pathsWith(heads, trashed map[string]*item) map[string]string {
 // linksOf returns the text of an earlier version with links to where its files
 // are now, and takes those out of the trash that went there unused.
 func (w *work) linksOf(r *item, cursor int64) (string, error) {
+	folder := w.b.Op.RestrictedFolder
 	paths := maps.Clone(w.s.index.paths)
 	for id, h := range w.heads {
-		if h.Deleted && h.Unused {
+		if h.Deleted && h.Unused && (folder == "" || nested(h.Path, folder)) {
 			paths[id] = h.Path
 		}
 	}
@@ -219,7 +220,7 @@ func (w *work) linksOf(r *item, cursor int64) (string, error) {
 	before[r.ID] = r.Path
 	then := links.NewIndex(before)
 	for _, id := range then.Files(r.Text, r.Path) {
-		if h := w.heads[id]; h != nil && h.Deleted && h.Unused {
+		if h := w.heads[id]; h != nil && h.Deleted && h.Unused && (folder == "" || nested(h.Path, folder)) {
 			w.revive(h)
 		}
 	}

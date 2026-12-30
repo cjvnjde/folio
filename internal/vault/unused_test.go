@@ -205,6 +205,24 @@ func TestUnusedFilesOutsideAGrantStay(t *testing.T) {
 	}
 }
 
+func TestRestoreVersionUnderRestrictedFolderSkipsOutsideUnusedAsset(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "outside", "assets/outside.png")
+	create(t, s, "page", "Work/Page.md", "![](../assets/outside.png)")
+	edit(t, s, "page", "Nothing.")
+	sweepAt(t, s, time.Now().Add(day))
+	if !inTrash(t, s, "outside") {
+		t.Fatal("expected outside asset to be in trash")
+	}
+	o := op("page", "restore", "A", 12, 2)
+	o.RestrictedFolder, o.RestoreRevision = "Work", 1
+	apply(t, s, o)
+	if !inTrash(t, s, "outside") {
+		t.Fatal("must not revive unused asset outside RestrictedFolder")
+	}
+}
+
 func TestRestoredVersionFindsFilesThatMoved(t *testing.T) {
 	dir := t.TempDir()
 	s := testStore(t, dir)
