@@ -1,11 +1,16 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Collapsible } from '@base-ui/react/collapsible'
-import { ChevronRight, Plus, X } from 'lucide-react'
+import { useRef, useState, type FormEvent } from 'react'
 import { addMCPServer, deleteMCPServer, updateMCPServer, type AIConfig, type ServerInfo } from '../api'
 import { errorMessage } from '../lib/errors'
-import { forInputMethod } from '../ui/inputMethod'
 import { notify } from '../ui/Toasts'
-import { secretsNote, statusBadge } from './connections'
+import {
+  ConnectionActions,
+  ConnectionPage,
+  EditableConnectionRow,
+  StaticConnectionRow,
+  handleFormEscape,
+  secretsNote,
+  statusBadge,
+} from './connections'
 import './connections.css'
 
 interface Props {
@@ -53,82 +58,57 @@ export function MCPServerSettings({ config, onSave }: Props) {
   }
 
   return (
-    <div className="conn-page">
-      <div className="conn-head">
-        <span>Connected</span>
-        {config.canManage && (
-          <button
-            ref={addButton}
-            type="button"
-            className="icon"
-            aria-label="Add MCP server"
-            title="Add MCP server"
-            disabled={busy}
-            onClick={() => {
-              setAdding((v) => !v)
-              setError('')
+    <ConnectionPage
+      canManage={config.canManage}
+      addLabel="Add MCP server"
+      addButtonRef={addButton}
+      busy={busy}
+      onToggleAdd={() => {
+        setAdding((v) => !v)
+        setError('')
+      }}
+      addForm={
+        adding && (
+          <AddServerForm
+            localHosts={config.localHosts}
+            onCancel={closeAdd}
+            onAdded={(next, name) => {
+              onSave(next)
+              closeAdd()
+              notify(`Added @${name}`)
             }}
-          >
-            <Plus />
-          </button>
-        )}
-      </div>
-
-      {adding && (
-        <AddServerForm
-          localHosts={config.localHosts}
-          onCancel={closeAdd}
-          onAdded={(next, name) => {
-            onSave(next)
-            closeAdd()
-            notify(`Added @${name}`)
-          }}
-        />
+          />
+        )
+      }
+      error={error}
+      empty={servers.length === 0}
+      emptyText={
+        config.canManage
+          ? 'No MCP servers yet. Click + to connect one, or mention it with @ in chat.'
+          : 'No MCP servers configured.'
+      }
+      note={<>Mention a server with @name in chat. {secretsNote('Tokens', config.secretsProtected)}</>}
+    >
+      {servers.map((s) =>
+        s.source !== 'settings' || !s.id ? (
+          <StaticConnectionRow
+            key={s.id || s.name}
+            name={`@${s.name}`}
+            host={s.host}
+            badge={statusBadge(s, 'Token needed')}
+          />
+        ) : (
+          <EditableServerRow
+            key={s.id}
+            server={s}
+            localHosts={config.localHosts}
+            disabled={busy}
+            onSave={onSave}
+            onRemove={() => void remove(s)}
+          />
+        ),
       )}
-
-      {error && (
-        <div role="alert" className="conn-notice is-danger">
-          {error}
-        </div>
-      )}
-
-      {servers.length === 0 ? (
-        <p className="conn-empty">
-          {config.canManage
-            ? 'No MCP servers yet. Click + to connect one, or mention it with @ in chat.'
-            : 'No MCP servers configured.'}
-        </p>
-      ) : (
-        <ul className="conn-list">
-          {servers.map((s) =>
-            s.source !== 'settings' || !s.id ? (
-              <li key={s.id || s.name}>
-                <div className="conn-row">
-                  <div className="conn-static">
-                    <span className="conn-name">@{s.name}</span>
-                    <span className="conn-host">{s.host}</span>
-                  </div>
-                  {statusBadge(s, 'Token needed')}
-                </div>
-              </li>
-            ) : (
-              <EditableServerRow
-                key={s.id}
-                server={s}
-                localHosts={config.localHosts}
-                disabled={busy}
-                onSave={onSave}
-                onRemove={() => void remove(s)}
-              />
-            ),
-          )}
-        </ul>
-      )}
-
-      <small className="conn-note">
-        Mention a server with @name in chat. {secretsNote('Tokens', config.secretsProtected)}
-      </small>
-    </div>
+    </ConnectionPage>
   )
 }
 
@@ -171,15 +151,12 @@ function AddServerForm({
     }
   }
 
-  function escape(e: KeyboardEvent<HTMLFormElement>) {
-    if (e.key !== 'Escape' || forInputMethod(e)) return
-    e.preventDefault()
-    e.stopPropagation()
-    onCancel()
-  }
-
   return (
-    <form className="conn-form is-inline" onSubmit={(e) => void submit(e)} onKeyDown={escape}>
+    <form
+      className="conn-form is-inline"
+      onSubmit={(e) => void submit(e)}
+      onKeyDown={(e) => handleFormEscape(e, onCancel)}
+    >
       <div className="conn-grid">
         <label className="conn-field">
           Name (used after @)
@@ -252,14 +229,7 @@ function AddServerForm({
           {error}
         </div>
       )}
-      <div className="conn-actions">
-        <button type="button" disabled={saving} onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" className="primary" disabled={saving}>
-          {saving ? 'Adding…' : 'Add server'}
-        </button>
-      </div>
+      <ConnectionActions saving={saving} saveLabel="Add server" savingLabel="Adding…" onCancel={onCancel} />
     </form>
   )
 }
@@ -347,133 +317,107 @@ function EditableServerRow({
   }
 
   return (
-    <Collapsible.Root render={<li />} open={open} onOpenChange={toggle}>
-      <div className="conn-row">
-        <Collapsible.Trigger className="conn-open">
-          <ChevronRight size={14} />
-          <span className="conn-name">@{server.name}</span>
-          <span className="conn-host">{server.host}</span>
-        </Collapsible.Trigger>
-        {statusBadge(server, 'Token needed')}
-        <button
-          type="button"
-          className="icon"
-          disabled={disabled || saving}
-          aria-label={`Remove ${server.name}`}
-          title="Remove"
-          onClick={onRemove}
-        >
-          <X />
-        </button>
+    <EditableConnectionRow
+      open={open}
+      onOpenChange={toggle}
+      name={`@${server.name}`}
+      host={server.host}
+      badge={statusBadge(server, 'Token needed')}
+      removeLabel={`Remove ${server.name}`}
+      disabled={disabled || saving}
+      onRemove={onRemove}
+      status={server.status}
+      issue={server.issue}
+      onSubmit={(e) => void submit(e)}
+    >
+      <div className="conn-grid">
+        <label className="conn-field">
+          Name (used after @)
+          <input
+            aria-label={`Name of ${server.name}`}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+        </label>
+        <label className="conn-field">
+          Token{' '}
+          {needsToken ? '(required)' : urlChanged ? '(cleared on address change)' : '(leave blank to keep)'}
+          <input
+            type="password"
+            aria-label={`Token of ${server.name}`}
+            autoComplete="new-password"
+            placeholder={
+              needsToken
+                ? 'Enter new token'
+                : urlChanged || !server.hasKey
+                  ? 'Optional token'
+                  : '•••••••• (saved)'
+            }
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            required={needsToken}
+          />
+        </label>
       </div>
-      <Collapsible.Panel className="settings-fold">
-        <form className="conn-form is-fold" onSubmit={(e) => void submit(e)}>
-          {server.issue && (
-            <div className={`conn-notice ${server.status === 'key_missing' ? 'is-warn' : 'is-danger'}`}>
-              {server.issue}
+      <label className="conn-field">
+        Server URL
+        <input
+          aria-label={`URL of ${server.name}`}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          required
+        />
+        {!!localHosts?.length && <small>Allowed local hosts: {localHosts.join(', ')}</small>}
+      </label>
+      <div className="conn-grid">
+        <label className="conn-field">
+          Auth header (optional)
+          <input
+            aria-label={`Auth header of ${server.name}`}
+            placeholder="X-API-Key (blank: Authorization: Bearer)"
+            value={header}
+            onChange={(e) => setHeader(e.target.value)}
+          />
+        </label>
+        <label className="conn-field">
+          Allow without asking (tools)
+          <input
+            aria-label={`Tools allowed for ${server.name}`}
+            placeholder="tool_a, tool_b"
+            value={allow}
+            onChange={(e) => setAllow(e.target.value)}
+          />
+        </label>
+      </div>
+      {needsPassword && (
+        <>
+          {urlChanged && (
+            <div className="conn-notice is-warn">
+              Changing the address drops any saved token. Enter a token if the new address needs one, plus
+              your Folio password.
             </div>
           )}
-          <div className="conn-grid">
-            <label className="conn-field">
-              Name (used after @)
-              <input
-                aria-label={`Name of ${server.name}`}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </label>
-            <label className="conn-field">
-              Token{' '}
-              {needsToken
-                ? '(required)'
-                : urlChanged
-                  ? '(cleared on address change)'
-                  : '(leave blank to keep)'}
-              <input
-                type="password"
-                aria-label={`Token of ${server.name}`}
-                autoComplete="new-password"
-                placeholder={
-                  needsToken
-                    ? 'Enter new token'
-                    : urlChanged || !server.hasKey
-                      ? 'Optional token'
-                      : '•••••••• (saved)'
-                }
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                required={needsToken}
-              />
-            </label>
-          </div>
           <label className="conn-field">
-            Server URL
+            Folio password
             <input
-              aria-label={`URL of ${server.name}`}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              type="password"
+              aria-label={`Folio password to update ${server.name}`}
+              autoComplete="current-password"
+              placeholder="Required for URL, header, or allow-list changes"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               required
             />
-            {!!localHosts?.length && <small>Allowed local hosts: {localHosts.join(', ')}</small>}
           </label>
-          <div className="conn-grid">
-            <label className="conn-field">
-              Auth header (optional)
-              <input
-                aria-label={`Auth header of ${server.name}`}
-                placeholder="X-API-Key (blank: Authorization: Bearer)"
-                value={header}
-                onChange={(e) => setHeader(e.target.value)}
-              />
-            </label>
-            <label className="conn-field">
-              Allow without asking (tools)
-              <input
-                aria-label={`Tools allowed for ${server.name}`}
-                placeholder="tool_a, tool_b"
-                value={allow}
-                onChange={(e) => setAllow(e.target.value)}
-              />
-            </label>
-          </div>
-          {needsPassword && (
-            <>
-              {urlChanged && (
-                <div className="conn-notice is-warn">
-                  Changing the address drops any saved token. Enter a token if the new address needs one, plus
-                  your Folio password.
-                </div>
-              )}
-              <label className="conn-field">
-                Folio password
-                <input
-                  type="password"
-                  aria-label={`Folio password to update ${server.name}`}
-                  autoComplete="current-password"
-                  placeholder="Required for URL, header, or allow-list changes"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </label>
-            </>
-          )}
-          {error && (
-            <div role="alert" className="conn-notice is-danger">
-              {error}
-            </div>
-          )}
-          <div className="conn-actions">
-            <button type="button" disabled={saving} onClick={reset}>
-              Cancel
-            </button>
-            <button type="submit" className="primary" disabled={saving}>
-              {saving ? 'Saving…' : 'Save'}
-            </button>
-          </div>
-        </form>
-      </Collapsible.Panel>
-    </Collapsible.Root>
+        </>
+      )}
+      {error && (
+        <div role="alert" className="conn-notice is-danger">
+          {error}
+        </div>
+      )}
+      <ConnectionActions saving={saving} onCancel={reset} />
+    </EditableConnectionRow>
   )
 }

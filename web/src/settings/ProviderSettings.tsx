@@ -1,11 +1,16 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Collapsible } from '@base-ui/react/collapsible'
-import { ChevronRight, Plus, X } from 'lucide-react'
+import { useRef, useState, type FormEvent } from 'react'
 import { addProvider, deleteProvider, updateProvider, type AIConfig, type ProviderInfo } from '../api'
 import { errorMessage } from '../lib/errors'
-import { forInputMethod } from '../ui/inputMethod'
 import { notify } from '../ui/Toasts'
-import { secretsNote, statusBadge } from './connections'
+import {
+  ConnectionActions,
+  ConnectionPage,
+  EditableConnectionRow,
+  StaticConnectionRow,
+  handleFormEscape,
+  secretsNote,
+  statusBadge,
+} from './connections'
 import './connections.css'
 
 interface Props {
@@ -46,79 +51,56 @@ export function ProviderSettings({ config, onSave }: Props) {
   }
 
   return (
-    <div className="conn-page">
-      <div className="conn-head">
-        <span>Connected</span>
-        {config.canManage && (
-          <button
-            ref={addButton}
-            type="button"
-            className="icon"
-            aria-label="Add AI provider"
-            title="Add AI provider"
-            disabled={busy}
-            onClick={() => {
-              setAdding((v) => !v)
-              setError('')
+    <ConnectionPage
+      canManage={config.canManage}
+      addLabel="Add AI provider"
+      addButtonRef={addButton}
+      busy={busy}
+      onToggleAdd={() => {
+        setAdding((v) => !v)
+        setError('')
+      }}
+      addForm={
+        adding && (
+          <AddProviderForm
+            localHosts={config.localHosts}
+            onCancel={closeAdd}
+            onAdded={(next, name) => {
+              onSave(next)
+              closeAdd()
+              notify(`Added ${name}`)
             }}
-          >
-            <Plus />
-          </button>
-        )}
-      </div>
-
-      {adding && (
-        <AddProviderForm
-          localHosts={config.localHosts}
-          onCancel={closeAdd}
-          onAdded={(next, name) => {
-            onSave(next)
-            closeAdd()
-            notify(`Added ${name}`)
-          }}
-        />
+          />
+        )
+      }
+      error={error}
+      empty={providers.length === 0}
+      emptyText={
+        config.canManage ? 'No AI providers yet. Click + to add one.' : 'No AI providers configured.'
+      }
+      note={secretsNote('API keys', config.secretsProtected)}
+    >
+      {providers.map((p) =>
+        p.source === 'env' ? (
+          <StaticConnectionRow
+            key={p.id || 'env-default'}
+            name={p.name}
+            host={p.host}
+            badge={statusBadge(p, 'Key needed')}
+            issue={p.issue}
+          />
+        ) : (
+          <EditableProviderRow
+            key={p.id}
+            provider={p}
+            localHosts={config.localHosts}
+            disabled={busy}
+            onSave={onSave}
+            onRemove={() => void remove(p)}
+          />
+        ),
       )}
-
-      {error && (
-        <div role="alert" className="conn-notice is-danger">
-          {error}
-        </div>
-      )}
-
-      {providers.length === 0 ? (
-        <p className="conn-empty">
-          {config.canManage ? 'No AI providers yet. Click + to add one.' : 'No AI providers configured.'}
-        </p>
-      ) : (
-        <ul className="conn-list">
-          {providers.map((p) =>
-            p.source === 'env' ? (
-              <li key={p.id || 'env-default'}>
-                <div className="conn-row">
-                  <div className="conn-static">
-                    <span className="conn-name">{p.name}</span>
-                    <span className="conn-host">{p.host}</span>
-                  </div>
-                  {statusBadge(p, 'Key needed')}
-                </div>
-                {p.issue && <div className="conn-notice is-warn">{p.issue}</div>}
-              </li>
-            ) : (
-              <EditableProviderRow
-                key={p.id}
-                provider={p}
-                localHosts={config.localHosts}
-                disabled={busy}
-                onSave={onSave}
-                onRemove={() => void remove(p)}
-              />
-            ),
-          )}
-        </ul>
-      )}
-
-      <small className="conn-note">{secretsNote('API keys', config.secretsProtected)}</small>
-    </div>
+    </ConnectionPage>
   )
 }
 
@@ -152,15 +134,12 @@ function AddProviderForm({
     }
   }
 
-  function escape(e: KeyboardEvent<HTMLFormElement>) {
-    if (e.key !== 'Escape' || forInputMethod(e)) return
-    e.preventDefault()
-    e.stopPropagation()
-    onCancel()
-  }
-
   return (
-    <form className="conn-form is-inline" onSubmit={(e) => void submit(e)} onKeyDown={escape}>
+    <form
+      className="conn-form is-inline"
+      onSubmit={(e) => void submit(e)}
+      onKeyDown={(e) => handleFormEscape(e, onCancel)}
+    >
       <div className="conn-grid">
         <label className="conn-field">
           Name
@@ -214,14 +193,7 @@ function AddProviderForm({
           {error}
         </div>
       )}
-      <div className="conn-actions">
-        <button type="button" disabled={saving} onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" className="primary" disabled={saving}>
-          {saving ? 'Adding…' : 'Add provider'}
-        </button>
-      </div>
+      <ConnectionActions saving={saving} saveLabel="Add provider" savingLabel="Adding…" onCancel={onCancel} />
     </form>
   )
 }
@@ -296,102 +268,81 @@ function EditableProviderRow({
   }
 
   return (
-    <Collapsible.Root render={<li />} open={open} onOpenChange={toggle}>
-      <div className="conn-row">
-        <Collapsible.Trigger className="conn-open">
-          <ChevronRight size={14} />
-          <span className="conn-name">{provider.name}</span>
-          <span className="conn-host">{provider.host}</span>
-        </Collapsible.Trigger>
-        {statusBadge(provider, 'Key needed')}
-        <button
-          type="button"
-          className="icon"
-          disabled={disabled || saving}
-          aria-label={`Remove ${provider.name}`}
-          title="Remove"
-          onClick={onRemove}
-        >
-          <X />
-        </button>
+    <EditableConnectionRow
+      open={open}
+      onOpenChange={toggle}
+      name={provider.name}
+      host={provider.host}
+      badge={statusBadge(provider, 'Key needed')}
+      removeLabel={`Remove ${provider.name}`}
+      disabled={disabled || saving}
+      onRemove={onRemove}
+      status={provider.status}
+      issue={provider.issue}
+      onSubmit={(e) => void submit(e)}
+    >
+      <div className="conn-grid">
+        <label className="conn-field">
+          Name
+          <input
+            aria-label={`Name of ${provider.name}`}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+        </label>
+        <label className="conn-field">
+          API key {needsKey ? '(required)' : '(leave blank to keep)'}
+          <input
+            type="password"
+            aria-label={`API key of ${provider.name}`}
+            autoComplete="new-password"
+            placeholder={needsKey ? 'Enter new API key' : '•••••••• (saved)'}
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            required={needsKey}
+          />
+        </label>
       </div>
-      <Collapsible.Panel className="settings-fold">
-        <form className="conn-form is-fold" onSubmit={(e) => void submit(e)}>
-          {provider.issue && (
-            <div className={`conn-notice ${provider.status === 'key_missing' ? 'is-warn' : 'is-danger'}`}>
-              {provider.issue}
-            </div>
-          )}
-          <div className="conn-grid">
-            <label className="conn-field">
-              Name
-              <input
-                aria-label={`Name of ${provider.name}`}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </label>
-            <label className="conn-field">
-              API key {needsKey ? '(required)' : '(leave blank to keep)'}
-              <input
-                type="password"
-                aria-label={`API key of ${provider.name}`}
-                autoComplete="new-password"
-                placeholder={needsKey ? 'Enter new API key' : '•••••••• (saved)'}
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                required={needsKey}
-              />
-            </label>
+      <label className="conn-field">
+        API address
+        <input
+          aria-label={`API address of ${provider.name}`}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          required
+        />
+        <small>{localHint(localHosts)}</small>
+      </label>
+      {urlChanged && (
+        <>
+          <div className="conn-notice is-warn">
+            Changing the address deletes the stored API key. Enter the new key and your Folio password.
           </div>
           <label className="conn-field">
-            API address
+            Folio password
             <input
-              aria-label={`API address of ${provider.name}`}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              type="password"
+              aria-label={`Folio password to update ${provider.name}`}
+              autoComplete="current-password"
+              placeholder="Required to change the address"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               required
             />
-            <small>{localHint(localHosts)}</small>
           </label>
-          {urlChanged && (
-            <>
-              <div className="conn-notice is-warn">
-                Changing the address deletes the stored API key. Enter the new key and your Folio password.
-              </div>
-              <label className="conn-field">
-                Folio password
-                <input
-                  type="password"
-                  aria-label={`Folio password to update ${provider.name}`}
-                  autoComplete="current-password"
-                  placeholder="Required to change the address"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </label>
-            </>
-          )}
-          {error && (
-            <div role="alert" className="conn-notice is-danger">
-              {error}
-            </div>
-          )}
-          <div className="conn-actions">
-            <span className="muted">
-              {urlChanged ? 'Password required' : 'Renaming keeps your saved key and models'}
-            </span>
-            <button type="button" disabled={saving} onClick={reset}>
-              Cancel
-            </button>
-            <button type="submit" className="primary" disabled={saving}>
-              {saving ? 'Saving…' : 'Save'}
-            </button>
-          </div>
-        </form>
-      </Collapsible.Panel>
-    </Collapsible.Root>
+        </>
+      )}
+      {error && (
+        <div role="alert" className="conn-notice is-danger">
+          {error}
+        </div>
+      )}
+      <ConnectionActions
+        hint={urlChanged ? 'Password required' : 'Renaming keeps your saved key and models'}
+        saving={saving}
+        onCancel={reset}
+      />
+    </EditableConnectionRow>
   )
 }
