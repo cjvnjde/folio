@@ -294,8 +294,10 @@
   opacity: 0.45;
   pointer-events: none;
 }
-.folio-template-preview > * {
-  animation: folio-fade var(--quick);
+@media (prefers-reduced-motion: no-preference) {
+  .folio-template-preview > * {
+    animation: folio-fade var(--quick);
+  }
 }
 .folio-text .folio-hint {
   pointer-events: none;
@@ -1627,7 +1629,11 @@
   font-size: 0.78em;
   white-space: normal;
   pointer-events: none;
-  animation: folio-fade var(--quick);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-editor .cm-editor .cm-completionInfo {
+    animation: folio-fade var(--quick);
+  }
 }
 .folio-editor .cm-completionInfo:is(.cm-completionInfo-left-narrow, .cm-completionInfo-right-narrow) {
   display: none;

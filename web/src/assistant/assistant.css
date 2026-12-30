@@ -2414,13 +2414,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
 }
 
-@keyframes folio-pop {
-  from {
-    opacity: 0;
-    scale: 0.975;
-    translate: 0 4px;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .ai-composer:not(.is-docked, .is-still) .ai-header {
     transition:

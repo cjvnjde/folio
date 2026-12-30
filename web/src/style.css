@@ -461,6 +461,13 @@ dialog::backdrop {
     opacity: 0;
   }
 }
+@keyframes folio-pop {
+  from {
+    opacity: 0;
+    scale: 0.975;
+    translate: 0 4px;
+  }
+}
 [role='alert'] {
   color: var(--danger);
 }
@@ -495,6 +502,11 @@ dialog::backdrop {
 /* Most of the time it is there too shortly to be read, and would only flash. */
 .is-late {
   animation: folio-fade var(--quick) 300ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-late {
+    animation-duration: 0ms;
+  }
 }
 /* The circle at something that is under way. */
 @media (prefers-reduced-motion: no-preference) {
@@ -941,7 +953,11 @@ dialog::backdrop {
   flex: 0 1 auto;
   min-width: calc(3 * var(--group-size));
   overflow: hidden;
-  animation: folio-fade var(--smooth) var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .topbar .chat-notes {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
 }
 .chat-notes > .sideways {
   display: flex;
