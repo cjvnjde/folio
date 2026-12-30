@@ -136,13 +136,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serveAPI lets a request through to its route only from the app's own
 // origin and, except for signing in, only with a live session.
 func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request) {
-	if origin := r.Header.Get("Origin"); origin != "" && origin != s.cfg.Origin {
+	origins := r.Header.Values("Origin")
+	if len(origins) > 1 || (len(origins) == 1 && origins[0] != "" && origins[0] != s.cfg.Origin) {
 		wire.Fail(w, http.StatusForbidden, "Origin mismatch")
 		return
 	}
 	// A cross-site form cannot set a custom header, and a cross-site script
 	// may not send one without the server's consent.
-	if r.Method != http.MethodGet && r.Method != http.MethodHead && (r.Header.Get("X-Folio") != "1" || r.Header.Get("Origin") != s.cfg.Origin) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && (r.Header.Get("X-Folio") != "1" || len(origins) != 1 || origins[0] != s.cfg.Origin) {
 		wire.Fail(w, http.StatusForbidden, "Missing same-origin authorization")
 		return
 	}

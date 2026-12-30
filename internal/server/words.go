@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"folio/internal/wire"
@@ -72,7 +73,7 @@ func (s *Server) changeWords(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, word := range append(in.Add[:len(in.Add):len(in.Add)], in.Remove...) {
-		if word == "" || utf8.RuneCountInString(word) > longestWord || len(strings.Fields(word)) != 1 {
+		if word == "" || utf8.RuneCountInString(word) > longestWord || strings.IndexFunc(word, unicode.IsSpace) >= 0 {
 			wire.Fail(w, http.StatusUnprocessableEntity, "Not a word")
 			return
 		}

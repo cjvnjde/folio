@@ -28,7 +28,7 @@ func TestOwnWords(t *testing.T) {
 	}
 	a.call("POST", "/api/words", `{"add":["zettel"],"remove":["Folio","unknown"]}`, 200)
 	is("zettel", "м'ята")
-	for _, word := range []string{"", "two words", " ", strings.Repeat("я", 61)} {
+	for _, word := range []string{"", "two words", " ", " hello ", "word\\n", strings.Repeat("я", 61)} {
 		a.call("POST", "/api/words", `{"add":["fine","`+word+`"]}`, 422)
 	}
 	is("zettel", "м'ята")

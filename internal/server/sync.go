@@ -1,7 +1,7 @@
 package server
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -169,9 +169,12 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	const changed, keepalive = "data: {}\n\n", ": keepalive\n\n"
 	msg := changed
 	for {
-		if _, err := io.WriteString(w, msg); err != nil || controller.Flush() != nil {
-			return
+		if msg != "" {
+			if _, err := io.WriteString(w, msg); err != nil || controller.Flush() != nil {
+				return
+			}
 		}
+		msg = ""
 		select {
 		case <-r.Context().Done():
 			return

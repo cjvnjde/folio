@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
 	"strings"
@@ -104,4 +105,17 @@ func TestWebAppFiles(t *testing.T) {
 		}
 	}
 	a.call("GET", "/missing", "", http.StatusNotFound)
+}
+
+func TestDuplicateOriginRejected(t *testing.T) {
+	a := newApp(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/words", strings.NewReader(`{"add":["ok"]}`))
+	req.Header.Add("Origin", testOrigin)
+	req.Header.Add("Origin", "https://evil.example")
+	req.Header.Set("X-Folio", "1")
+	w := httptest.NewRecorder()
+	a.handler.ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for duplicate Origin headers, got %d", w.Code)
+	}
 }
