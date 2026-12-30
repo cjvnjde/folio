@@ -110,7 +110,8 @@ func (w *Worker) Status() Status {
 // writer never pauses. Quiet remotes are also polled to import or retry.
 func (w *Worker) Run(ctx context.Context) {
 	// Sync outlives its caller, so shutdown has to reach it through stop.
-	context.AfterFunc(ctx, w.cancel)
+	stop := context.AfterFunc(ctx, w.cancel)
+	defer stop()
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	var first time.Time

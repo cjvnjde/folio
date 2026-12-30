@@ -34,8 +34,8 @@ func (g git) materialize(ctx context.Context, dir string, a, b tree) (candidates
 	limits := map[string]int64{}
 	// An anchor is relative to its source document, even when only the
 	// comment file changed. Materialize that source for the merge engine.
-	ids := map[string]string{}
-	for _, t := range []tree{a, b} {
+	idsA := map[string]string{}
+	for idx, t := range []tree{a, b} {
 		if obj, ok := t[manifestName]; ok {
 			if _, seen := c.manifests[obj.oid]; seen {
 				continue
@@ -62,13 +62,14 @@ func (g git) materialize(ctx context.Context, dir string, a, b tree) (candidates
 					if e.Kind == vault.KindNote && a[threadName(e.ID)] != b[threadName(e.ID)] {
 						limits[oid] = vault.MaxNoteBytes
 					}
-					if prev, ok := ids[e.Path]; ok && prev != e.ID {
+					if idx == 0 {
+						idsA[e.Path] = e.ID
+					} else if prev, ok := idsA[e.Path]; !ok || prev != e.ID {
 						limits[oid] = 256 << 20
 						if e.Kind == vault.KindNote {
 							limits[oid] = vault.MaxNoteBytes
 						}
 					}
-					ids[e.Path] = e.ID
 				}
 			}
 		}
@@ -128,7 +129,7 @@ func (g git) materialize(ctx context.Context, dir string, a, b tree) (candidates
 		c.hashes[oid] = fmt.Sprintf("%x", h.Sum(nil))
 	}
 	for name, obj := range b {
-		if obj == a[name] || vault.FileKind(name) != vault.KindNote {
+		if _, materialized := c.hashes[obj.oid]; !materialized || vault.FileKind(name) != vault.KindNote {
 			continue
 		}
 		raw, err := c.read(obj)

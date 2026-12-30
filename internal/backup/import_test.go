@@ -369,3 +369,25 @@ func TestTwoFoliosComeToRest(t *testing.T) {
 		}
 	}
 }
+
+func TestMaterializeUnchangedFileWithNewManifestID(t *testing.T) {
+	_, remote := twoWay(t)
+	note := remote.blob("hello world")
+	m := manifest{Version: vault.ManifestVersion, Entries: []vault.Portable{{ID: "id2", Kind: vault.KindNote, Path: "note.md"}}}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mObj := remote.blob(string(raw))
+	a := tree{"note.md": note}
+	b := tree{"note.md": note, manifestName: mObj}
+	stage := t.TempDir()
+	c, err := remote.repo.materialize(t.Context(), stage, a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.read(note)
+	if err != nil || string(got) != "hello world" {
+		t.Fatalf("expected unchanged note materialized for new manifest ID, got %q err=%v", got, err)
+	}
+}
