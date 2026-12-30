@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -677,6 +678,21 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 
 	s.saving.Lock()
 	defer s.saving.Unlock()
+	var lockedURL string
+	var lockedSecret []byte
+	err = s.db.QueryRowContext(r.Context(), `SELECT url, secret FROM ai_providers WHERE id=?`, id).Scan(&lockedURL, &lockedSecret)
+	if errors.Is(err, sql.ErrNoRows) {
+		wire.Fail(w, 404, "Provider not found.")
+		return
+	}
+	if err != nil {
+		wire.Fail(w, 500, "Could not read provider.")
+		return
+	}
+	if lockedURL != curURL || !bytes.Equal(lockedSecret, curSecret) {
+		wire.Fail(w, 409, "This provider changed; try again.")
+		return
+	}
 	if s.providerNameTaken(name, id) {
 		wire.Fail(w, 409, "A provider named "+name+" already exists.")
 		return
@@ -759,6 +775,10 @@ func cleanAllow(in []string) ([]string, bool) {
 }
 
 func (s *Service) addServer(w http.ResponseWriter, r *http.Request) {
+	if !s.canManage {
+		refuse(w, errDisabled)
+		return
+	}
 	var in MCPServerInput
 	if !wire.Read(w, r, &in, 32<<10) {
 		return
@@ -826,6 +846,10 @@ func (s *Service) addServer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) updateServer(w http.ResponseWriter, r *http.Request) {
+	if !s.canManage {
+		refuse(w, errDisabled)
+		return
+	}
 	id := r.PathValue("id")
 	var in MCPServerInput
 	if !wire.Read(w, r, &in, 32<<10) {
@@ -887,6 +911,22 @@ func (s *Service) updateServer(w http.ResponseWriter, r *http.Request) {
 
 	s.saving.Lock()
 	defer s.saving.Unlock()
+	var lockedURL, lockedHeader string
+	var lockedAllowRaw, lockedSecret []byte
+	err = s.db.QueryRowContext(r.Context(), `SELECT url, header, allow, secret FROM ai_mcp_servers WHERE id=?`, id).
+		Scan(&lockedURL, &lockedHeader, &lockedAllowRaw, &lockedSecret)
+	if errors.Is(err, sql.ErrNoRows) {
+		wire.Fail(w, 404, "MCP server not found.")
+		return
+	}
+	if err != nil {
+		wire.Fail(w, 500, "Could not read MCP server.")
+		return
+	}
+	if lockedURL != curURL || lockedHeader != curHeader || !bytes.Equal(lockedAllowRaw, curAllowRaw) || !bytes.Equal(lockedSecret, curSecret) {
+		wire.Fail(w, 409, "This MCP server changed; try again.")
+		return
+	}
 	if s.serverNameTaken(name, id) {
 		wire.Fail(w, 409, "An MCP server named "+name+" already exists.")
 		return

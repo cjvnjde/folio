@@ -594,3 +594,65 @@ func TestReloadConnectionsClearsCachesAndIgnoresInactiveLegacyName(t *testing.T)
 		t.Fatalf("expected caches cleared on reloadConnections: asked=%v abouts=%v greeted=%v", s.asked, s.abouts, s.greeted)
 	}
 }
+
+func TestConnectionUpdateGuardsAndCanManage(t *testing.T) {
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	// canManage=false rejects addServer/updateServer.
+	sOff, err := New(Settings{Secrets: secrets.Config{StateDir: filepath.Join(dir, "state")}}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sOff.Close()
+	muxOff := http.NewServeMux()
+	sOff.Register(muxOff)
+	call(t, muxOff, "POST", "/api/ai/servers", MCPServerInput{Name: "srv", URL: "https://mcp.example.com/mcp"}, 503)
+	call(t, muxOff, "PUT", "/api/ai/servers/m_missing", MCPServerInput{Name: "srv", URL: "https://mcp.example.com/mcp"}, 503)
+
+	// Deleting a row while PUT waits on password check returns 404, not 200.
+	s, err := New(Settings{
+		Secrets:   secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:  32,
+		MaxOutput: 64 << 10,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	mux := http.NewServeMux()
+	s.Register(mux)
+	s.OnCheckPassword(mockPassword("owner-pass"))
+
+	raw := call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "prov", URL: "https://one.example.com/v1", Key: "k1", Password: "owner-pass",
+	}, 200)
+	var cfg Config
+	_ = json.Unmarshal(raw, &cfg)
+	pid := cfg.Providers[0].ID
+	s.OnCheckPassword(func(string) (int, string) {
+		_, _ = s.db.Exec(`DELETE FROM ai_providers WHERE id=?`, pid)
+		return http.StatusOK, ""
+	})
+	call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
+		Name: "prov", URL: "https://two.example.com/v1", Key: "k2", Password: "owner-pass",
+	}, 404)
+
+	s.OnCheckPassword(mockPassword("owner-pass"))
+	raw = call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
+		Name: "mcp", URL: "https://mcp1.example.com/mcp", Password: "owner-pass",
+	}, 200)
+	_ = json.Unmarshal(raw, &cfg)
+	mid := cfg.AllServers[0].ID
+	s.OnCheckPassword(func(string) (int, string) {
+		_, _ = s.db.Exec(`UPDATE ai_mcp_servers SET header='X-Changed' WHERE id=?`, mid)
+		return http.StatusOK, ""
+	})
+	call(t, mux, "PUT", "/api/ai/servers/"+mid, MCPServerInput{
+		Name: "mcp", URL: "https://mcp2.example.com/mcp", Password: "owner-pass",
+	}, 409)
+}
