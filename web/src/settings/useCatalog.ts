@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { getModels, type AIConfig, type AvailableModel, type ProviderProblem } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Session } from '../session/session'
@@ -22,7 +22,7 @@ export interface Catalog extends Partial<Stored> {
 export function providersKey(ai: AIConfig) {
   const active = (ai.providers ?? [])
     .filter((p) => p.status === 'active')
-    .map((p) => `${p.id}:${p.host}`)
+    .map((p) => `${p.id}:${p.name}:${p.url ?? p.host}`)
     .join(',')
   return active || ai.endpoint
 }
@@ -33,19 +33,25 @@ export function useCatalog(session: Session, onConfig: (config: AIConfig) => voi
   const [stored, setStored] = useState<Stored>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const inflight = useRef<AbortController>(undefined)
   const load = useStableCallback(async () => {
+    inflight.current?.abort()
+    const controller = new AbortController()
+    inflight.current = controller
     setLoading(true)
     setError('')
     try {
-      const { models, problems, config } = await getModels()
+      const { models, problems, config } = await getModels(controller.signal)
+      if (controller.signal.aborted) return
       const next: Stored = { models, problems, fetched: Date.now() }
       setStored(next)
       if (session.trusted && !problems?.length) void putPrivate(session, key, next).catch(() => {})
       onConfig(config)
     } catch (failure) {
+      if (controller.signal.aborted) return
       setError(errorMessage(failure))
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
   })
   const start = useEffectEvent(async (isHere: () => boolean) => {
@@ -60,6 +66,7 @@ export function useCatalog(session: Session, onConfig: (config: AIConfig) => voi
     void start(() => here)
     return () => {
       here = false
+      inflight.current?.abort()
     }
   }, [])
   return { ...stored, loading, error, load }

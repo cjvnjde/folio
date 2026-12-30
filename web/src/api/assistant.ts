@@ -33,8 +33,8 @@ export type EditOutcome = wire.EditOutcome['outcome']
 const run = (id: string) => `/api/ai/runs/${encodeURIComponent(id)}`
 
 // The provider's models and the owner's choices among them.
-export function getModels() {
-  return json<wire.ModelCatalog>('/api/ai/models')
+export function getModels(signal?: AbortSignal) {
+  return json<wire.ModelCatalog>('/api/ai/models', { signal })
 }
 
 export function saveModels(settings: wire.ModelSettings) {

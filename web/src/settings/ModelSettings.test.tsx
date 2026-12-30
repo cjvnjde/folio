@@ -6,6 +6,7 @@ import type { Session } from '../session/session'
 import { type } from '../ui/testing'
 import { render } from '../ui/testingDom'
 import { ModelSettings } from './ModelSettings'
+import { providersKey } from './useCatalog'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
@@ -187,4 +188,40 @@ it('says what went wrong, and loads the models again', async () => {
   expect(page.host.querySelector('[role="alert"]')!.textContent).toBe('Choose available chat models.')
   expect(getModels).toHaveBeenCalledOnce()
   expect(page.rows('Chat')).toHaveLength(2)
+})
+
+it('includes provider name and URL path in providersKey', () => {
+  const base: AIConfig = {
+    configured: true,
+    endpoint: 'https://example.org',
+    model: '',
+    models: {},
+    imageModel: '',
+    imageModels: [],
+    voiceModel: '',
+    wordsModel: '',
+    providers: [{ id: 'p_1', name: 'openrouter', host: 'proxy.example', url: 'https://proxy.example/a/v1', source: 'settings', status: 'active' }],
+  }
+  const renamed = { ...base, providers: [{ ...base.providers![0], name: 'or' }] }
+  const moved = { ...base, providers: [{ ...base.providers![0], url: 'https://proxy.example/b/v1' }] }
+  expect(providersKey(renamed)).not.toBe(providersKey(base))
+  expect(providersKey(moved)).not.toBe(providersKey(base))
+})
+
+it('aborts in-flight getModels on unmount and ignores its result', async () => {
+  let resolve!: (value: { models: AvailableModel[]; config: AIConfig }) => void
+  let signal: AbortSignal | undefined
+  vi.mocked(getModels).mockImplementationOnce((s) => {
+    signal = s
+    return new Promise((r) => {
+      resolve = r
+    })
+  })
+  const onSave = vi.fn()
+  const session = { trusted: false, ai: config } as Session
+  const { update } = await render(<ModelSettings session={session} onSave={onSave} />)
+  await update(null)
+  expect(signal?.aborted).toBe(true)
+  await act(async () => resolve({ models: [model('lab/a')], config }))
+  expect(onSave).not.toHaveBeenCalled()
 })
