@@ -12,25 +12,11 @@ import type { Vault } from '../sync/types'
 import { ownIconFolder } from '../vault/paths'
 import { IconEditor } from './IconEditor'
 import { rememberEmoji, useRecentEmoji, type SkinTone } from './emojiState'
+import { LazyEmojiPicker as EmojiPicker, LoadingEmoji } from './lazyEmojiPicker'
 import { iconName, ownIcons, type OwnIcon } from './ownIcons'
 import { iconFile, IconImage, openPicture } from './pageIcons'
 import type { Painter } from './usePainting'
 import './pageIcons.css'
-
-const EmojiPicker = lazyPart(async () => (await import('./EmojiPicker')).EmojiPicker)
-
-// The same parts as in EmojiPicker, so that the popup has its size from the start.
-const LoadingEmoji = () => (
-  <>
-    <input disabled aria-label="Search icons" placeholder="Search icons…" />
-    <div className="emoji-groups" />
-    <div className="emoji-list">
-      <p className="muted" role="status">
-        Loading emoji…
-      </p>
-    </div>
-  </>
-)
 
 export function IconPicker({
   icon,
@@ -160,7 +146,7 @@ export function IconPicker({
           <Popover.Popup className="icon-picker" aria-label="Note icon" initialFocus={false}>
             <div className="icon-list" ref={list} inert={!!editing}>
               <ErrorBoundary>
-                <Suspense fallback={<LoadingEmoji />}>
+                <Suspense fallback={<LoadingEmoji placeholder="Search icons…" />}>
                   <EmojiPicker
                     icon={icon}
                     image={image}

@@ -259,9 +259,13 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
                 data-part="name"
                 eager={!row.name}
                 value={row.name}
-                onChange={(name) =>
-                  change(i, { name, ...(name === 'tags' && !row.value && !row.was ? { type: 'List' } : {}) })
-                }
+                onChange={(name) => {
+                  const typed =
+                    !row.value && !row.was && (name === 'tags' || name === 'spelling' || name === 'servers')
+                      ? { type: name === 'tags' ? ('List' as const) : others.typeOf(name) }
+                      : {}
+                  change(i, { name, ...typed })
+                }}
                 find={(typed) => others.names([...inSource, ...rows.map(({ name }) => name)], typed)}
                 onChoose={(name) => {
                   // Its value can have another kind of field.

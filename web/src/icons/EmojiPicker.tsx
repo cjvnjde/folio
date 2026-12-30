@@ -71,7 +71,6 @@ interface ToneMenu {
   options: ReturnType<typeof toneChoices>
   top: number
   left: number
-  below: boolean
   cursor: number
 }
 
@@ -188,13 +187,12 @@ export function EmojiPicker({
       Math.min(host.width - stripWidth - 4, tile.left - host.left + tile.width / 2 - stripWidth / 2),
     )
     const above = tile.top - host.top - 44
-    const below = above < 4
-    const top = below ? tile.bottom - host.top + 4 : above
+    const top = above < 4 ? tile.bottom - host.top + 4 : above
     const index = Math.max(
       0,
       options.findIndex((opt) => opt.tone === skinTone),
     )
-    setToneMenu({ choice, options, top, left, below, cursor: index })
+    setToneMenu({ choice, options, top, left, cursor: index })
   }
 
   async function askAI() {
@@ -311,12 +309,6 @@ export function EmojiPicker({
         onKeyDown={(event) => {
           if (forInputMethod(event)) return
           if (toneMenu) {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              setToneMenu(null)
-              return
-            }
             if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
               event.preventDefault()
               const delta = event.key === 'ArrowRight' ? 1 : -1
@@ -324,6 +316,10 @@ export function EmojiPicker({
                 ...toneMenu,
                 cursor: (toneMenu.cursor + delta + toneMenu.options.length) % toneMenu.options.length,
               })
+              return
+            }
+            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+              event.preventDefault()
               return
             }
             if (event.key === 'Enter') {

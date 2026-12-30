@@ -1,27 +1,13 @@
-import { Suspense, useMemo } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import type { Entry } from '../../api'
 import { rememberEmoji, useRecentEmoji, type SkinTone } from '../../icons/emojiState'
+import { LazyEmojiPicker as EmojiPicker, LoadingEmoji } from '../../icons/lazyEmojiPicker'
 import '../../icons/pageIcons.css'
-import { lazyPart } from '../../lib/lazyPart'
 import { BackCloses } from '../../ui/BackCloses'
 import { ErrorBoundary } from '../../ui/ErrorBoundary'
-
-const EmojiPicker = lazyPart(async () => (await import('../../icons/EmojiPicker')).EmojiPicker)
-
-const LoadingEmoji = () => (
-  <>
-    <input disabled aria-label="Search emoji" placeholder="Search emoji…" />
-    <div className="emoji-groups" />
-    <div className="emoji-list">
-      <p className="muted" role="status">
-        Loading emoji…
-      </p>
-    </div>
-  </>
-)
 
 /** Picks an emoji right at the caret, showing recent choices first. */
 export function EmojiPopover({
@@ -39,6 +25,7 @@ export function EmojiPopover({
   suggest?: boolean
   close: () => void
 }) {
+  const [open, setOpen] = useState(true)
   const recent = useRecentEmoji()
   const anchor = useMemo(
     () => ({
@@ -63,17 +50,19 @@ export function EmojiPopover({
       userEvent: 'input.complete',
       scrollIntoView: true,
     })
-    close()
+    setOpen(false)
     view.focus()
   }
 
   return (
     <Popover.Root
-      open
-      onOpenChange={(open, details) => {
-        if (open) return
-        close()
-        if (details.reason === 'escape-key') view.focus()
+      open={open}
+      onOpenChange={(next, details) => {
+        setOpen(next)
+        if (!next && details.reason === 'escape-key') view.focus()
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) close()
       }}
     >
       <Popover.Portal>
@@ -92,7 +81,7 @@ export function EmojiPopover({
           >
             <div className="icon-list">
               <ErrorBoundary>
-                <Suspense fallback={<LoadingEmoji />}>
+                <Suspense fallback={<LoadingEmoji placeholder="Search emoji…" />}>
                   <EmojiPicker
                     select={pick}
                     suggest={suggest}

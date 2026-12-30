@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { pageImage } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { presentation } from '../navigation/tree'
@@ -21,7 +22,12 @@ export function LinkDialog({
   close: () => void
 }) {
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const paths = useMemo(() => new Map(vault.entries.map((entry) => [entry.path, entry])), [vault.entries])
   async function create() {
+    if (busy) return
+    setBusy(true)
+    setError('')
     try {
       const title = pageTitle(noteName(path))
       const text = await newNote(path, title, vault.entries, vault.read)
@@ -29,6 +35,8 @@ export function LinkDialog({
       await open(entry.id, { anchor })
     } catch (reason) {
       setError(errorMessage(reason))
+    } finally {
+      setBusy(false)
     }
   }
   return (
@@ -44,7 +52,7 @@ export function LinkDialog({
                 title={entry.path}
                 onClick={() => void open(entry.id, { anchor })}
               >
-                {icon || <Glyph size={17} />}
+                {pageImage(paths, entry, vault) || icon || <Glyph size={17} />}
                 <div>
                   <strong>{title}</strong>
                   <small>{dirname(entry.path)}</small>
@@ -54,7 +62,7 @@ export function LinkDialog({
           })}
         </div>
       ) : (
-        <button className="primary" onClick={() => void create()}>
+        <button className="primary" disabled={busy} onClick={() => void create()}>
           Create {withoutEnding(path)}
         </button>
       )}
