@@ -349,3 +349,14 @@ func TestABrokenConnectionGetsASecondTry(t *testing.T) {
 		}
 	}
 }
+
+func TestSentTextPreservesTruncatedNonASCII(t *testing.T) {
+	// Pure CJK UTF-8 with no ASCII byte, truncated mid-rune at the end.
+	full := "日本語の文章"
+	cut := []byte(full[:len(full)-1])
+	got := string(sent{body: cut, contentType: "text/plain; charset=utf-8", cut: true}.text())
+	want := "日本語の文"
+	if got != want {
+		t.Fatalf("expected %q, got %q", want, got)
+	}
+}

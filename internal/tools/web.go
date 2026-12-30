@@ -569,8 +569,10 @@ func (a *WebAccess) understand(ctx context.Context, got sent) (page source, err 
 func (s sent) text() []byte {
 	body := s.body
 	if s.cut {
-		// Leave no half character behind.
-		body = body[:1+bytes.LastIndexFunc(body[:len(body)-1], func(r rune) bool { return r < utf8.RuneSelf })]
+		// Leave no half UTF-8 character behind without dropping non-ASCII text.
+		if trimmed := wholeText(string(body)); len(trimmed) > 0 {
+			body = []byte(trimmed)
+		}
 	}
 	return toUTF8(body, s.contentType)
 }
