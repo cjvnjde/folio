@@ -128,12 +128,19 @@ export class OpenAsset {
   edit = async (id: string, change: (text: string) => Promise<string>): Promise<void> => {
     await this.flush()
     const { text, base } = await this.read(id)
-    const blob = encode(await change(text), base.marked)
+    const nextText = await change(text)
+    const blob = encode(nextText, base.marked)
     const stored = await this.copy.order(async () => {
       await this.persist()
       // Something else changed it in the meantime.
       if (this.copy.entry(id).hash !== base.hash) return false
-      await this.append({ ...base, id, path: this.copy.entry(id).path }, blob)
+      const target = { ...base, id, path: this.copy.entry(id).path }
+      await this.append(target, blob)
+      if (this.file?.id === id && !this.file.draft) {
+        this.file.hash = target.hash
+        this.file.parentOpId = target.parentOpId
+        this.file.page.show(nextText)
+      }
       return true
     })
     if (!stored) return this.edit(id, change)

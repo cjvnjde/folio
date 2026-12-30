@@ -311,8 +311,7 @@ export function Versions({
         <button
           className="primary"
           disabled={
-            busy ||
-            (!alternative && !item.deleted && item.revision === row.revision && (!isNote || text === current))
+            busy || (!alternative && !item.deleted && item.revision === row.revision && !differs)
           }
           onClick={() => restore(row)}
         >

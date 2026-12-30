@@ -238,3 +238,8 @@ it('brings back the text of a file that lost against another device', async () =
   expect([id, await change('one\n')]).toEqual(['f', 'two\n'])
   expect(history.close).toHaveBeenCalled()
 })
+
+it('enables Restore on the current revision of a file with local pending edits', async () => {
+  const history = await openFile(file, async () => 'local edit\n', fileVersion(3, { text: 'server\n' }))
+  expect(history.button('Restore')!.disabled).toBe(false)
+})

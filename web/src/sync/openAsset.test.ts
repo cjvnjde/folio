@@ -391,3 +391,12 @@ it('changes a file that this device just took out of the trash, but has never do
   await sync()
   expect(server.files.get(name)).toMatchObject({ text: 'v1 and more', deleted: false })
 })
+
+it('refreshes the open page immediately when editAsset updates it', async () => {
+  const server = serve('edit-open')
+  const client = await start(server)
+  const { page } = await canvas(client)
+  await client.snapshot().editAsset(name, async () => 'restored')
+  expect(page.show).toHaveBeenCalledWith('restored')
+  expect(page.text).toBe('restored')
+})
