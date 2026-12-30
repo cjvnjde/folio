@@ -79,6 +79,41 @@ func TestHelpersWorkSideBySide(t *testing.T) {
 	}
 }
 
+func TestHelpersRunAlongsideWebTool(t *testing.T) {
+	var helperCalls, adviserCalls atomic.Int32
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		last := in.Messages[len(in.Messages)-1]
+		if isHelper(in) {
+			helperCalls.Add(1)
+			sendChunks(w, "helper-done")
+			return
+		}
+		if in.Model == "other-model" {
+			adviserCalls.Add(1)
+			sendChunks(w, "adviser-done")
+			return
+		}
+		if last.Role == "user" {
+			var h, a toolCall
+			h.ID, h.Type = "h1", "function"
+			h.Function.Name, h.Function.Arguments = askHelpers.Name, `{"tasks":[{"title":"a","task":"say done"}]}`
+			a.ID, a.Type = "a1", "function"
+			a.Function.Name, a.Function.Arguments = askAdvanced.Name, `{"question":"advise"}`
+			sendCalls(w, []toolCall{h, a})
+			return
+		}
+		sendChunks(w, last.Content)
+	})
+	withRoles(s)
+	_, e := runEvents(t, mux, snapshot("both", "one two"))
+	if e.Error != "" {
+		t.Fatalf("unexpected error: %+v", e)
+	}
+	if helperCalls.Load() != 1 || adviserCalls.Load() != 1 {
+		t.Fatalf("expected both ask_helpers and ask_advanced to execute, helper=%d adviser=%d reply=%q", helperCalls.Load(), adviserCalls.Load(), e.Reply)
+	}
+}
+
 func TestAHelperThatFails(t *testing.T) {
 	all := false
 	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {

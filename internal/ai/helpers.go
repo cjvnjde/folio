@@ -267,7 +267,12 @@ func (w *work) ahead(ctx context.Context, calls []toolCall) {
 		if _, known := w.journal.known(i); known {
 			continue
 		}
-		if t, ok := w.tool(call.Function.Name); ok && !t.Changes && awayFrom(t, []byte(call.Function.Arguments)) {
+		// ask_helpers and ask_advanced only validate args in Run; work.use runs sendOut.
+		name := call.Function.Name
+		if name == askHelpers.Name || name == askAdvanced.Name {
+			continue
+		}
+		if t, ok := w.tool(name); ok && !t.Changes && awayFrom(t, []byte(call.Function.Arguments)) {
 			some = append(some, i)
 		}
 	}
