@@ -310,9 +310,7 @@ export function Versions({
         )}
         <button
           className="primary"
-          disabled={
-            busy || (!alternative && !item.deleted && item.revision === row.revision && !differs)
-          }
+          disabled={busy || (!alternative && !item.deleted && item.revision === row.revision && !differs)}
           onClick={() => restore(row)}
         >
           <RotateCcw size={15} />

@@ -142,7 +142,10 @@ export function Threads({
             event.preventDefault()
             event.stopPropagation()
             reference.hide()
-            chip.closest('.ai-comment-field, .ai-thread')?.querySelector<HTMLElement>('[role="textbox"]')?.focus()
+            chip
+              .closest('.ai-comment-field, .ai-thread')
+              ?.querySelector<HTMLElement>('[role="textbox"]')
+              ?.focus()
             return
           }
           event.preventDefault()

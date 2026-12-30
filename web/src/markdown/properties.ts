@@ -39,7 +39,8 @@ export function properties(text: string) {
   const opening = opened.exec(text)
   const rawStart = opening?.[0].length ?? 0
   const afterOpen = opening ? text.slice(rawStart, rawStart + headerLimit) : ''
-  const isHeader = !!opening && (yamlStart.test(afterOpen) || /^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.test(afterOpen))
+  const isHeader =
+    !!opening && (yamlStart.test(afterOpen) || /^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.test(afterOpen))
   const start = isHeader ? rawStart : text.startsWith('\uFEFF') ? 1 : 0
   const newline = (isHeader ? opening?.[1] : undefined) ?? /\r\n?|\n/.exec(text)?.[0] ?? '\n'
   const close = isHeader ? closed.exec(afterOpen) : null

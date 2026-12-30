@@ -81,7 +81,8 @@ function Item({ item, entries }: { item: Activity; entries: Entry[] }) {
       </li>
     )
   const Icon = icons[kind]
-  const file = path && entries.find((entry) => !entry.deleted && entry.kind !== 'folder' && entry.path === path)
+  const file =
+    path && entries.find((entry) => !entry.deleted && entry.kind !== 'folder' && entry.path === path)
   const note = server ? outcomes[server.status] : item.note
   return (
     <li>

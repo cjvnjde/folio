@@ -275,7 +275,16 @@ it('includes provider name and URL path in providersKey', () => {
     imageModels: [],
     voiceModel: '',
     wordsModel: '',
-    providers: [{ id: 'p_1', name: 'openrouter', host: 'proxy.example', url: 'https://proxy.example/a/v1', source: 'settings', status: 'active' }],
+    providers: [
+      {
+        id: 'p_1',
+        name: 'openrouter',
+        host: 'proxy.example',
+        url: 'https://proxy.example/a/v1',
+        source: 'settings',
+        status: 'active',
+      },
+    ],
   }
   const renamed = { ...base, providers: [{ ...base.providers![0], name: 'or' }] }
   const moved = { ...base, providers: [{ ...base.providers![0], url: 'https://proxy.example/b/v1' }] }

@@ -114,7 +114,13 @@ it('keeps the place of a picture whose file is still on its way', async () => {
 it('does not link folders in activity rows or offer adding pictures to a deleted note', async () => {
   const folder = { id: 'f1', path: 'Projects', kind: 'folder' as const, revision: 1, size: 0, hash: 'h' }
   const { host } = await render(
-    <DidList items={[{ kind: 'read', text: 'Listed', path: 'Projects' }]} entries={[folder]} />,
+    <DidList
+      items={[{ kind: 'read', text: 'Listed', path: 'Projects' }]}
+      label="Worked"
+      entries={[folder]}
+      open
+      toggle={() => {}}
+    />,
   )
   expect(host.querySelector('a')).toBeNull()
   expect(host.textContent).toContain('Projects')

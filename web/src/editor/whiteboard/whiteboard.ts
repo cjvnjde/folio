@@ -151,7 +151,7 @@ async function drawOn(
       try {
         scene = readScene(text)
       } catch (error) {
-        onError(error instanceof Error ? error.message : 'The canvas could not be read.')
+        onError?.(error instanceof Error ? error.message : 'The canvas could not be read.')
         return
       }
       update?.(scene)

@@ -1,7 +1,7 @@
 import type { AIConfig, ConnectionStatus } from '../api'
 
 interface ConnectionState {
-  source: 'env' | 'settings'
+  source?: 'env' | 'settings'
   status?: ConnectionStatus
   local?: boolean
 }

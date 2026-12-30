@@ -203,8 +203,8 @@ func quote(header, title string, from, to int) string {
 	return title
 }
 
-// enclosingQuote reports '"' or '\'' when position from sits inside a quoted
-// YAML value on its line, or 0 otherwise.
+// enclosingQuote reports the double or single quote byte when position from
+// sits inside a quoted YAML value on its line, or 0 otherwise.
 func enclosingQuote(header string, from int) byte {
 	lineStart := strings.LastIndexByte(header[:from], '\n') + 1
 	colon := strings.IndexByte(header[lineStart:from], ':')

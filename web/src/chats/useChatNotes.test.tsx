@@ -61,9 +61,9 @@ it('shows no notes that are gone, and the last ones of many', () => {
 it('does not overwrite last with a stale closure when leaving a note', () => {
   const { show, result } = row('A.md')
   show('B.md')
-  const staleLeave = result.current.leave
+  const stale = result.current
   show('A.md')
-  act(() => staleLeave('B.md'))
+  act(() => stale.leave('B.md'))
   expect(result.current.last!.path).toBe('A.md')
   expect(result.current.notes.map(({ path }) => path)).toEqual(['A.md'])
 })
