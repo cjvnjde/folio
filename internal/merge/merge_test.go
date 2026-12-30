@@ -162,6 +162,19 @@ func TestLongRunOfBackticks(t *testing.T) {
 	}
 }
 
+func TestExtendKeepsSuppressedContenders(t *testing.T) {
+	const base = "a b c"
+	got := replay(t, base,
+		operation{base, "x b c", stamp(9, "a")},
+		operation{base, "middle", stamp(10, "b")},
+		operation{"middle", "middle!", stamp(11, "b")},
+		operation{base, "a b z", stamp(12, "c")},
+	)
+	if got != "x b z!" {
+		t.Fatalf("expected suppressed contender to revive, got %q", got)
+	}
+}
+
 // A long note that one device changed near its start and its end, and another in
 // the middle. Empty lines and other tokens that are there many times must not
 // pair places that have nothing to do with each other.

@@ -122,7 +122,18 @@ func (s State) extend(edits []change) (State, bool) {
 		return State{}, false
 	}
 	old := winners(s.Candidates)
-	combined := make([]change, 0, len(old)+len(edits))
+	var losers []change
+	if len(old) < len(s.Candidates) {
+		wi := 0
+		for _, cand := range s.Candidates {
+			if wi < len(old) && cand == old[wi] {
+				wi++
+			} else {
+				losers = append(losers, cand)
+			}
+		}
+	}
+	combined := make([]change, 0, len(old)+len(edits)+len(losers))
 	offset := 0
 	for _, c := range edits {
 		for len(old) > 0 {
@@ -143,7 +154,12 @@ func (s State) extend(edits []change) (State, bool) {
 		}
 		combined = append(combined, c)
 	}
-	s.Candidates = append(combined, old...)
+	combined = append(combined, old...)
+	if len(losers) > 0 {
+		combined = append(combined, losers...)
+		slices.SortFunc(combined, position)
+	}
+	s.Candidates = combined
 	return s, true
 }
 
