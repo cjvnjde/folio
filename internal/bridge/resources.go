@@ -107,6 +107,9 @@ func (a access) readResource(uri string) (*mcp.ReadResourceResult, error) {
 			return nil, mcp.ResourceNotFoundError(uri)
 		}
 		defer f.Close()
+		if current.Size > resourceMaxBytes {
+			return nil, invalidParams("file is larger than 4 MiB; use the read_asset tool")
+		}
 		data := make([]byte, current.Size)
 		if _, err := io.ReadFull(io.NewSectionReader(f, 0, current.Size), data); err != nil {
 			return nil, err

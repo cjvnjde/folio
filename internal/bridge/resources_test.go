@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -95,5 +96,20 @@ func TestResourcesFollowTheGrant(t *testing.T) {
 	}
 	if _, err := read(relayed, "Shared2/hidden.md"); err == nil {
 		t.Fatal("proxy widened the grant")
+	}
+}
+
+func TestReadResourceRejectsOversizedAsset(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	big := make([]byte, resourceMaxBytes+1)
+	if _, err := w.store.Apply(vault.Operation{
+		OpID: "op-big", DeviceID: "test", DeviceSequence: 1, Kind: vault.OpKindAsset, EntityID: "big-asset",
+		Path: "Shared/big.bin", Data: big,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := editor.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: resourceURI("Shared/big.bin")}); err == nil {
+		t.Fatal("expected oversized asset resource read to be rejected")
 	}
 }
