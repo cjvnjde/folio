@@ -15,6 +15,7 @@ import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
 import { MCPServerSettings } from './MCPServerSettings'
 import { ModelSettings } from './ModelSettings'
+import { aiNeedsAttention } from './connections'
 import { Instructions } from './Instructions'
 import { NotificationSettings } from './NotificationSettings'
 import { ProviderSettings } from './ProviderSettings'
@@ -485,9 +486,7 @@ export function Settings({
   const [left, setLeft] = useState<AreaName | AISubpage>()
   // Sub-pages of AI: Providers, MCP servers, and Memory.
   const [subpage, setSubpage] = useState<AISubpage>()
-  const aiAttention =
-    (session.ai.providers ?? []).some((p) => p.status !== 'active') ||
-    (session.ai.allServers ?? []).some((s) => s.status && s.status !== 'active')
+  const aiAttention = values.ai.enabled && aiNeedsAttention(session.ai)
 
   const areas: Area[] = [
     {

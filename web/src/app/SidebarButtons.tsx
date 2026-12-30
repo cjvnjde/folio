@@ -20,16 +20,25 @@ export function ScheduledButton({ tasks, open }: { tasks: Task[]; open: () => vo
 /** Leads to the settings. The dot is for what the owner has to do there. */
 export function SettingsButton({
   stuck,
+  aiAttention,
   updated,
   open,
 }: {
   /** Git needs the owner. */
   stuck?: boolean
+  /** An AI provider or MCP server needs attention. */
+  aiAttention?: boolean
   /** The server has a newer release than this page. */
   updated: boolean
   open: () => void
 }) {
-  const notices = [stuck && gitStuck, updated && 'Update ready'].filter(Boolean).join(' · ')
+  const notices = [
+    stuck && gitStuck,
+    aiAttention && 'AI connection needs attention',
+    updated && 'Update ready',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <button
       className="fn-settings"

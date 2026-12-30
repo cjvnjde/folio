@@ -1,23 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { ChevronRight, Plus, X } from 'lucide-react'
 import { addProvider, deleteProvider, updateProvider, type AIConfig, type ProviderInfo } from '../api'
 import { errorMessage } from '../lib/errors'
+import { forInputMethod } from '../ui/inputMethod'
 import { notify } from '../ui/Toasts'
+import { secretsNote, statusBadge } from './connections'
 import './connections.css'
 
 interface Props {
   config: AIConfig
   onSave: (config: AIConfig) => void
-}
-
-function statusBadge(p: ProviderInfo) {
-  if (p.status === 'duplicate') return <span className="conn-tag is-danger">Off · duplicate</span>
-  if (p.status === 'key_missing') return <span className="conn-tag is-warn">Key needed</span>
-  if (p.status === 'blocked') return <span className="conn-tag is-danger">Off · blocked</span>
-  if (p.source === 'env') return <span className="conn-tag">From server</span>
-  if (p.local) return <span className="conn-tag is-accent">Local</span>
-  return null
 }
 
 function localHint(hosts?: string[]) {
@@ -28,9 +21,15 @@ function localHint(hosts?: string[]) {
 /** Add, edit or remove AI providers. Env providers are read-only; Settings providers require password on add or address change. */
 export function ProviderSettings({ config, onSave }: Props) {
   const providers = config.providers ?? []
+  const addButton = useRef<HTMLButtonElement>(null)
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  function closeAdd() {
+    setAdding(false)
+    addButton.current?.focus()
+  }
 
   async function remove(p: ProviderInfo) {
     setBusy(true)
@@ -38,6 +37,7 @@ export function ProviderSettings({ config, onSave }: Props) {
     try {
       onSave(await deleteProvider(p.id))
       notify(`Removed ${p.name}`)
+      addButton.current?.focus()
     } catch (failure) {
       setError(errorMessage(failure))
     } finally {
@@ -51,6 +51,7 @@ export function ProviderSettings({ config, onSave }: Props) {
         <span>AI providers</span>
         {config.canManage && (
           <button
+            ref={addButton}
             type="button"
             className="icon"
             aria-label="Add AI provider"
@@ -69,10 +70,10 @@ export function ProviderSettings({ config, onSave }: Props) {
       {adding && (
         <AddProviderForm
           localHosts={config.localHosts}
-          onCancel={() => setAdding(false)}
+          onCancel={closeAdd}
           onAdded={(next, name) => {
             onSave(next)
-            setAdding(false)
+            closeAdd()
             notify(`Added ${name}`)
           }}
         />
@@ -85,7 +86,9 @@ export function ProviderSettings({ config, onSave }: Props) {
       )}
 
       {providers.length === 0 ? (
-        <p className="conn-empty">No AI providers yet. Click + to add one.</p>
+        <p className="conn-empty">
+          {config.canManage ? 'No AI providers yet. Click + to add one.' : 'No AI providers configured.'}
+        </p>
       ) : (
         <ul className="conn-list">
           {providers.map((p) =>
@@ -96,7 +99,7 @@ export function ProviderSettings({ config, onSave }: Props) {
                     <span className="conn-name">{p.name}</span>
                     <span className="conn-host">{p.host}</span>
                   </div>
-                  {statusBadge(p)}
+                  {statusBadge(p, 'Key needed')}
                 </div>
                 {p.issue && <div className="conn-notice is-warn">{p.issue}</div>}
               </li>
@@ -114,11 +117,7 @@ export function ProviderSettings({ config, onSave }: Props) {
         </ul>
       )}
 
-      <small className="conn-note">
-        {config.secretsProtected
-          ? 'API keys added here are encrypted with your server’s secrets key.'
-          : 'API keys added here are stored on your server and included in full data-folder backups unless SECRETS_KEY_FILE is kept outside it.'}
-      </small>
+      <small className="conn-note">{secretsNote('API keys', config.secretsProtected)}</small>
     </div>
   )
 }
@@ -153,12 +152,20 @@ function AddProviderForm({
     }
   }
 
+  function escape(e: KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== 'Escape' || forInputMethod(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    onCancel()
+  }
+
   return (
-    <form className="conn-form is-inline" onSubmit={(e) => void submit(e)}>
+    <form className="conn-form is-inline" onSubmit={(e) => void submit(e)} onKeyDown={escape}>
       <div className="conn-grid">
         <label className="conn-field">
           Name
           <input
+            autoFocus
             aria-label="Provider name"
             placeholder="e.g. openrouter, aistudio"
             value={name}
@@ -244,13 +251,22 @@ function EditableProviderRow({
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
   const needsKey = urlChanged || provider.status === 'key_missing'
 
-  function reset() {
+  function syncFromProps() {
     setName(provider.name)
     setUrl(provider.url ?? '')
     setKey('')
     setPassword('')
     setError('')
+  }
+
+  function reset() {
+    syncFromProps()
     setOpen(false)
+  }
+
+  function toggle(next: boolean) {
+    if (next) syncFromProps()
+    setOpen(next)
   }
 
   async function submit(e: FormEvent) {
@@ -264,11 +280,14 @@ function EditableProviderRow({
         key: key.trim(),
         password: urlChanged ? password : '',
       })
+      const saved = next.providers?.find((p) => p.id === provider.id)
+      setName(saved?.name ?? name.trim())
+      setUrl(saved?.url ?? url.trim())
       onSave(next)
       setKey('')
       setPassword('')
       setOpen(false)
-      notify(`Saved ${name.trim()}`)
+      notify(`Saved ${saved?.name ?? name.trim()}`)
     } catch (failure) {
       setError(errorMessage(failure))
     } finally {
@@ -277,14 +296,14 @@ function EditableProviderRow({
   }
 
   return (
-    <Collapsible.Root render={<li />} open={open} onOpenChange={setOpen}>
+    <Collapsible.Root render={<li />} open={open} onOpenChange={toggle}>
       <div className="conn-row">
         <Collapsible.Trigger className="conn-open">
           <ChevronRight size={14} />
           <span className="conn-name">{provider.name}</span>
           <span className="conn-host">{provider.host}</span>
         </Collapsible.Trigger>
-        {statusBadge(provider)}
+        {statusBadge(provider, 'Key needed')}
         <button
           type="button"
           className="icon"

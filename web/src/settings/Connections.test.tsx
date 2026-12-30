@@ -274,3 +274,44 @@ it('shows attention state for duplicate or missing-key providers and manages MCP
   await clickButton('Remove github')
   expect(deleteMCPServer).toHaveBeenCalledWith('m_gh')
 })
+
+it('closes only the inline add form on Escape', async () => {
+  await open(baseAI)
+  await clickButton('Providers')
+  await clickButton('Add AI provider')
+  expect(page.querySelector('form.is-inline')).not.toBeNull()
+  await act(async () => {
+    page
+      .querySelector('[aria-label="Provider name"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  })
+  expect(page.querySelector('form.is-inline')).toBeNull()
+  expect($('.dialog-body h2').textContent).toBe('Providers')
+})
+
+it('gates MCP + on canManage and requires token when key_missing', async () => {
+  await open({
+    ...baseAI,
+    canManage: false,
+    providers: [],
+    allServers: [
+      {
+        id: 'm_bad',
+        name: 'broken',
+        url: 'https://broken.example/mcp',
+        host: 'broken.example',
+        source: 'settings',
+        hasKey: true,
+        status: 'key_missing',
+      },
+    ],
+  })
+  await clickButton('Providers')
+  expect(page.textContent).toContain('No AI providers configured.')
+  expect(page.textContent).not.toContain('Click +')
+  await clickButton('Back')
+  await clickButton('MCP servers')
+  expect(page.querySelector('[aria-label="Add MCP server"]')).toBeNull()
+  const tokenInput = $<HTMLInputElement>('[aria-label="Token of broken"]')
+  expect(tokenInput.required).toBe(true)
+})

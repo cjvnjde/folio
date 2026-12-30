@@ -55,6 +55,7 @@ import { panelClass, panelTitle, type PagePanel } from './panels'
 import { useDeployedRelease } from './serviceWorker'
 import { Sidebar } from './Sidebar'
 import { ScheduledButton, SettingsButton } from './SidebarButtons'
+import { aiNeedsAttention } from '../settings/connections'
 import { SidePanel } from './SidePanel'
 import { swipeOpen } from './swipeOpen'
 import { TopBar } from './TopBar'
@@ -491,6 +492,7 @@ export default function App({
             footer={
               <SettingsButton
                 stuck={git.stuck}
+                aiAttention={prefs.ai.enabled && aiNeedsAttention(session.ai)}
                 updated={!!deployed}
                 open={() => setDialog({ type: 'settings' })}
               />

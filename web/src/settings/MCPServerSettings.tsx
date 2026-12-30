@@ -1,23 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { ChevronRight, Plus, X } from 'lucide-react'
 import { addMCPServer, deleteMCPServer, updateMCPServer, type AIConfig, type ServerInfo } from '../api'
 import { errorMessage } from '../lib/errors'
+import { forInputMethod } from '../ui/inputMethod'
 import { notify } from '../ui/Toasts'
+import { secretsNote, statusBadge } from './connections'
 import './connections.css'
 
 interface Props {
   config: AIConfig
   onSave: (config: AIConfig) => void
-}
-
-function statusBadge(s: ServerInfo) {
-  if (s.status === 'duplicate') return <span className="conn-tag is-danger">Off · duplicate</span>
-  if (s.status === 'key_missing') return <span className="conn-tag is-warn">Token needed</span>
-  if (s.status === 'blocked') return <span className="conn-tag is-danger">Off · blocked</span>
-  if (s.source === 'env') return <span className="conn-tag">From server</span>
-  if (s.local) return <span className="conn-tag is-accent">Local</span>
-  return null
 }
 
 function parseAllow(raw: string): string[] {
@@ -34,9 +27,15 @@ function sameList(a: string[], b: string[]) {
 /** Add, edit or remove MCP servers that the assistant can connect to. */
 export function MCPServerSettings({ config, onSave }: Props) {
   const servers = config.allServers ?? config.servers ?? []
+  const addButton = useRef<HTMLButtonElement>(null)
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  function closeAdd() {
+    setAdding(false)
+    addButton.current?.focus()
+  }
 
   async function remove(s: ServerInfo) {
     if (!s.id) return
@@ -45,6 +44,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
     try {
       onSave(await deleteMCPServer(s.id))
       notify(`Removed @${s.name}`)
+      addButton.current?.focus()
     } catch (failure) {
       setError(errorMessage(failure))
     } finally {
@@ -56,28 +56,31 @@ export function MCPServerSettings({ config, onSave }: Props) {
     <div className="conn-page">
       <div className="conn-head">
         <span>MCP servers</span>
-        <button
-          type="button"
-          className="icon"
-          aria-label="Add MCP server"
-          title="Add MCP server"
-          disabled={busy}
-          onClick={() => {
-            setAdding((v) => !v)
-            setError('')
-          }}
-        >
-          <Plus />
-        </button>
+        {config.canManage && (
+          <button
+            ref={addButton}
+            type="button"
+            className="icon"
+            aria-label="Add MCP server"
+            title="Add MCP server"
+            disabled={busy}
+            onClick={() => {
+              setAdding((v) => !v)
+              setError('')
+            }}
+          >
+            <Plus />
+          </button>
+        )}
       </div>
 
       {adding && (
         <AddServerForm
           localHosts={config.localHosts}
-          onCancel={() => setAdding(false)}
+          onCancel={closeAdd}
           onAdded={(next, name) => {
             onSave(next)
-            setAdding(false)
+            closeAdd()
             notify(`Added @${name}`)
           }}
         />
@@ -91,7 +94,9 @@ export function MCPServerSettings({ config, onSave }: Props) {
 
       {servers.length === 0 ? (
         <p className="conn-empty">
-          No MCP servers yet. Click + to connect one, or mention it with @ in chat.
+          {config.canManage
+            ? 'No MCP servers yet. Click + to connect one, or mention it with @ in chat.'
+            : 'No MCP servers configured.'}
         </p>
       ) : (
         <ul className="conn-list">
@@ -103,7 +108,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
                     <span className="conn-name">@{s.name}</span>
                     <span className="conn-host">{s.host}</span>
                   </div>
-                  {statusBadge(s)}
+                  {statusBadge(s, 'Token needed')}
                 </div>
               </li>
             ) : (
@@ -121,10 +126,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
       )}
 
       <small className="conn-note">
-        Mention a server with @name in chat.{' '}
-        {config.secretsProtected
-          ? 'Tokens added here are encrypted with your server’s secrets key.'
-          : 'Tokens added here are stored on your server and included in full data-folder backups unless SECRETS_KEY_FILE is kept outside it.'}
+        Mention a server with @name in chat. {secretsNote('Tokens', config.secretsProtected)}
       </small>
     </div>
   )
@@ -169,12 +171,20 @@ function AddServerForm({
     }
   }
 
+  function escape(e: KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== 'Escape' || forInputMethod(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    onCancel()
+  }
+
   return (
-    <form className="conn-form is-inline" onSubmit={(e) => void submit(e)}>
+    <form className="conn-form is-inline" onSubmit={(e) => void submit(e)} onKeyDown={escape}>
       <div className="conn-grid">
         <label className="conn-field">
           Name (used after @)
           <input
+            autoFocus
             aria-label="MCP server name"
             placeholder="e.g. github, linear"
             value={name}
@@ -210,7 +220,7 @@ function AddServerForm({
           Auth header (optional)
           <input
             aria-label="Auth header"
-            placeholder="Authorization: Bearer"
+            placeholder="X-API-Key (blank: Authorization: Bearer)"
             value={header}
             onChange={(e) => setHeader(e.target.value)}
           />
@@ -283,8 +293,9 @@ function EditableServerRow({
   const allowList = parseAllow(allow)
   const allowChanged = !sameList(allowList, server.allow ?? [])
   const needsPassword = urlChanged || headerChanged || allowChanged
+  const needsToken = server.status === 'key_missing' && !urlChanged
 
-  function reset() {
+  function syncFromProps() {
     setName(server.name)
     setUrl(server.url ?? '')
     setToken('')
@@ -292,7 +303,16 @@ function EditableServerRow({
     setAllow((server.allow ?? []).join(', '))
     setPassword('')
     setError('')
+  }
+
+  function reset() {
+    syncFromProps()
     setOpen(false)
+  }
+
+  function toggle(next: boolean) {
+    if (next) syncFromProps()
+    setOpen(next)
   }
 
   async function submit(e: FormEvent) {
@@ -309,11 +329,16 @@ function EditableServerRow({
         allow: allowList,
         password: needsPassword ? password : '',
       })
+      const saved = next.allServers?.find((s) => s.id === server.id)
+      setName(saved?.name ?? name.trim())
+      setUrl(saved?.url ?? url.trim())
+      setHeader(saved?.header ?? header.trim())
+      setAllow((saved?.allow ?? allowList).join(', '))
       onSave(next)
       setToken('')
       setPassword('')
       setOpen(false)
-      notify(`Saved @${name.trim()}`)
+      notify(`Saved @${saved?.name ?? name.trim()}`)
     } catch (failure) {
       setError(errorMessage(failure))
     } finally {
@@ -322,14 +347,14 @@ function EditableServerRow({
   }
 
   return (
-    <Collapsible.Root render={<li />} open={open} onOpenChange={setOpen}>
+    <Collapsible.Root render={<li />} open={open} onOpenChange={toggle}>
       <div className="conn-row">
         <Collapsible.Trigger className="conn-open">
           <ChevronRight size={14} />
           <span className="conn-name">@{server.name}</span>
           <span className="conn-host">{server.host}</span>
         </Collapsible.Trigger>
-        {statusBadge(server)}
+        {statusBadge(server, 'Token needed')}
         <button
           type="button"
           className="icon"
@@ -359,18 +384,26 @@ function EditableServerRow({
               />
             </label>
             <label className="conn-field">
-              Token {urlChanged ? '(cleared on address change)' : '(leave blank to keep)'}
+              Token{' '}
+              {needsToken
+                ? '(required)'
+                : urlChanged
+                  ? '(cleared on address change)'
+                  : '(leave blank to keep)'}
               <input
                 type="password"
                 aria-label={`Token of ${server.name}`}
                 autoComplete="new-password"
                 placeholder={
-                  urlChanged || !server.hasKey || server.status === 'key_missing'
-                    ? 'Optional token'
-                    : '•••••••• (saved)'
+                  needsToken
+                    ? 'Enter new token'
+                    : urlChanged || !server.hasKey
+                      ? 'Optional token'
+                      : '•••••••• (saved)'
                 }
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
+                required={needsToken}
               />
             </label>
           </div>
@@ -389,7 +422,7 @@ function EditableServerRow({
               Auth header (optional)
               <input
                 aria-label={`Auth header of ${server.name}`}
-                placeholder="Authorization: Bearer"
+                placeholder="X-API-Key (blank: Authorization: Bearer)"
                 value={header}
                 onChange={(e) => setHeader(e.target.value)}
               />
