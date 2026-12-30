@@ -317,4 +317,17 @@ describe('what the app asks of the editor', () => {
     expect(editor.saved()).toContain('# Intro')
     await editor.close()
   })
+
+  it('formats an open table cell editor directly without touching the note', async () => {
+    const text = 'Intro\n\n| a |\n| - |\n| hello |\n'
+    const editor = await openEditor(text)
+    await act(settled)
+    await editor.do(() => editor.host.querySelector<HTMLElement>('.fr-grid td')!.click())
+    const cellContent = editor.host.querySelector<HTMLElement>('.fr-cell-editor .cm-content')!
+    expect(document.activeElement).toBe(cellContent)
+    await editor.do(() => editor.handle.format('bold'))
+    expect(document.activeElement).toBe(cellContent)
+    expect(editor.saved()).toBe(text)
+    await editor.close()
+  })
 })

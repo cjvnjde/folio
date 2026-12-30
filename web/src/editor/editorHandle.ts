@@ -19,7 +19,7 @@ import { passageRect } from './passageRect'
 import { drafting } from './properties/PropertyTable'
 import { fullKind, openFile } from './full/openFile'
 import { readingOffset, showPlace, watchReading } from './readingPosition'
-import { selectedCells } from './tables/tableSelection'
+import { cellFields, selectedCells } from './tables/tableSelection'
 import { markPassages } from './marks/threads'
 import type { BlockKind, EditorHandle, EditorProps, LayoutEdit } from './types'
 import { addEmbed, placeIn } from '../voice/placing'
@@ -65,20 +65,31 @@ export function editorHandle(
     inText,
     blockType: () => (inText() ? currentBlock(view.state) : null),
     formats() {
+      const cell = document.activeElement && cellFields.get(document.activeElement)
+      if (cell) return activeFormats(cell.state)
       const cells = selectedCells(view)
       if (!cells) return activeFormats(view.state)
       return cells.single ? activeFormats(view.state.update({ selection: cells.selection }).state) : []
     },
     format(kind) {
+      const cell = document.activeElement && cellFields.get(document.activeElement)
+      if (cell) {
+        if (isBlockType(kind)) return
+        cell.dispatch(formatSelection(cell.state, kind))
+        cell.focus()
+        return
+      }
       if (isBlockType(kind) && !inText()) return
       const cells = selectedCells(view)
       if (cells) {
         if (!cells.single) return
         const state = view.state.update({ selection: cells.selection }).state
+        const spec = formatSelection(state, kind)
+        const ownEffects = spec.effects ? (Array.isArray(spec.effects) ? spec.effects : [spec.effects]) : []
         view.dispatch({
-          ...formatSelection(state, kind),
+          ...spec,
           scrollIntoView: false,
-          effects: view.scrollSnapshot(),
+          effects: [...ownEffects, view.scrollSnapshot()],
         })
       } else view.dispatch(formatSelection(view.state, kind))
       view.focus()
