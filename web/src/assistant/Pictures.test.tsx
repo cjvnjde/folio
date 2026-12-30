@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import type { Activity as Did, ChatMessage, Entry } from '../api'
 import { saveFile } from '../lib/saveFile'
 import { render } from '../ui/testingDom'
+import { Did as DidList } from './Did'
 import { Activity, Messages } from './Messages'
 import { file, note, workspace } from './testing'
 import type { AssistantProps } from './types'
@@ -108,4 +109,18 @@ it('keeps the place of a picture whose file is still on its way', async () => {
   expect(host.querySelector('.ai-picture img')).toBeNull()
   await update(running([fox()]))
   expect(host.querySelector('.ai-picture img')).not.toBeNull()
+})
+
+it('does not link folders in activity rows or offer adding pictures to a deleted note', async () => {
+  const folder = { id: 'f1', path: 'Projects', kind: 'folder' as const, revision: 1, size: 0, hash: 'h' }
+  const { host } = await render(
+    <DidList items={[{ kind: 'read', text: 'Listed', path: 'Projects' }]} entries={[folder]} />,
+  )
+  expect(host.querySelector('a')).toBeNull()
+  expect(host.textContent).toContain('Projects')
+
+  const { chat, options } = studio([fox()])
+  options.vault.doc = { ...options.vault.doc!, deleted: true }
+  const pic = await render(chat())
+  expect(pic.host.querySelector('[aria-label="Add to the note"]')).toBeNull()
 })

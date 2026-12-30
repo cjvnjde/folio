@@ -7,6 +7,7 @@ import { errorMessage } from '../lib/errors'
 import { attachmentLinks } from '../vault/attachments'
 import { useDone } from '../ui/useDone'
 import { basename } from '../vault/paths'
+import { openNote } from './ownChat'
 import type { AssistantProps } from './types'
 import '../editor/parts/blockTools.css'
 
@@ -17,7 +18,7 @@ interface Props {
 }
 
 function PictureOf({ picture, options, arriving }: Props & { picture: Picture }) {
-  const { vault, editor, own, onError } = options
+  const { vault, editor, onError } = options
   const { assetURL, online } = vault
   const image = useRef<HTMLImageElement>(null)
   const [url, setURL] = useState<string>()
@@ -47,7 +48,7 @@ function PictureOf({ picture, options, arriving }: Props & { picture: Picture })
     return <p className="ai-picture-gone">This picture was deleted.</p>
   const name = entry ? basename(entry.path) : ''
   // A chat on a page of its own has no note beside it.
-  const note = own ? null : vault.doc
+  const note = openNote(options)
   function add() {
     const link = attachmentLinks(note!.path, [{ file: { name, type: '' }, path: entry!.path }])
     if (!editor.current?.addEmbed(link)) return onError('The picture could not be added to this note.')
