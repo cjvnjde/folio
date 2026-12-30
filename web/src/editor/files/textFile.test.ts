@@ -4,6 +4,12 @@ import type { Entry } from '../../api'
 import { redraw } from '../text/reveal'
 import { openNote, settled } from '../testing/testNote'
 
+vi.mock('../media/pdf', () => ({
+  pdf: vi.fn((host: HTMLElement) => {
+    host.classList.add('fr-pdf')
+  }),
+}))
+
 const entry = (path: string, kind: Entry['kind'] = 'asset'): Entry => ({
   id: path,
   path,
@@ -34,7 +40,7 @@ async function open(text: string, more: Entry[] = []) {
     onLink,
   })
   const host = note.view.dom
-  await vi.waitUntil(() => host.querySelector('.fr-code, .file-table, [role="alert"], .fr-error'))
+  await vi.waitUntil(() => host.querySelector('.fr-code, .file-table, .fr-pdf, [role="alert"], .fr-error'))
   return { ...note, host, editAsset, onLink, entries }
 }
 
@@ -73,16 +79,20 @@ it.each([
   ['![[prices.csv]]', true],
   ['![a](a.py)', true],
   ['![[Other]]', true],
-  ['![p](page.html)', true],
+  ['![p](page.html)', false],
+  ['![d](board.excalidraw)', false],
+  ['![d](paper.pdf)', false],
   ['![p](one.png)', false],
   ['![s](tone.mp3)', false],
   ['![z](thing.zip)', false],
 ])(
-  'has a line beside what comes from another file, but not beside pictures and sounds: %s',
+  'has a line beside embedded notes, tables and text files, not beside framed files or media: %s',
   async (source, marked) => {
     const { host } = await open(`Before\n\n${source}\n\n![a](a.py)\n`, [
       entry('Other.md', 'note'),
-      ...['page.html', 'one.png', 'tone.mp3', 'thing.zip'].map((path) => entry(path)),
+      ...['page.html', 'board.excalidraw', 'paper.pdf', 'one.png', 'tone.mp3', 'thing.zip'].map((path) =>
+        entry(path),
+      ),
     ])
     expect(!!host.querySelector('.fr-widget')!.querySelector('.fr-preview')).toBe(marked)
   },

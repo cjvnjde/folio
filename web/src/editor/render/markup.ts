@@ -176,10 +176,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   if (entry.kind === 'asset') {
     if (ctx.print) return ctx.print.file(host, entry, { alt, width })
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
-    if (canvasPath.test(entry.path)) {
-      host.classList.add('fr-preview')
-      return whiteboard(host, entry, ctx)
-    }
+    if (canvasPath.test(entry.path)) return whiteboard(host, entry, ctx)
     if (textLook(entry)) return textFile(host, entry, open, ctx)
     const options = {
       alt,

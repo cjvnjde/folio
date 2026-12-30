@@ -694,8 +694,8 @@
 .fr-widget .fr-file:empty {
   display: none;
 }
-/* What comes from another file has a line beside it, so that it doesn't read as a part of the
-   page: a note, a table, text, a PDF, a web page or a canvas. */
+/* What comes from another file and looks like part of the note has a line beside it: another
+   note, a table or a text file. */
 .fr-widget {
   --beside: calc(1em + 3px);
 }
