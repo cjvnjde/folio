@@ -142,14 +142,6 @@ func randomID(prefix string) string {
 	return prefix + hex.EncodeToString(b[:])
 }
 
-func (s *Service) hasEncryptedSecrets() (bool, error) {
-	var n int
-	err := s.db.QueryRow(`SELECT
-		(SELECT COUNT(*) FROM ai_providers WHERE length(secret) > 0) +
-		(SELECT COUNT(*) FROM ai_mcp_servers WHERE length(secret) > 0)`).Scan(&n)
-	return n > 0, err
-}
-
 // reloadConnections rebuilds the active provider and MCP server registries from
 // env configuration plus SQLite Settings rows. Caller must NOT hold s.mu.
 func (s *Service) reloadConnections() error {

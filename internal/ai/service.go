@@ -160,7 +160,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if err := s.loadMarket(); err != nil {
 		return nil, err
 	}
-	if s.box, err = secrets.Open(cfg.Secrets, s.hasEncryptedSecrets); err != nil {
+	if s.box, err = secrets.Open(cfg.Secrets); err != nil {
 		return nil, err
 	}
 	if s.legacyBase != "" {

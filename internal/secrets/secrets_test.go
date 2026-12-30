@@ -16,12 +16,12 @@ import (
 
 func TestBoxAutoKeyAndMissingRecovery(t *testing.T) {
 	dir := t.TempDir()
-	box, err := Open(Config{StateDir: dir}, func() (bool, error) { return false, nil })
+	box, err := Open(Config{StateDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if box.Managed() || box.KeyMissing() {
-		t.Fatalf("unexpected flags: managed=%v missing=%v", box.Managed(), box.KeyMissing())
+	if box.Managed() {
+		t.Fatalf("unexpected managed flag: %v", box.Managed())
 	}
 	// Key file is not created until first Seal.
 	if _, err := os.Stat(filepath.Join(dir, keyFileName)); !os.IsNotExist(err) {
@@ -41,9 +41,9 @@ func TestBoxAutoKeyAndMissingRecovery(t *testing.T) {
 		t.Fatalf("expected no lingering .tmp file, got err=%v", err)
 	}
 	// Re-open with existing key file.
-	box2, err := Open(Config{StateDir: dir}, func() (bool, error) { return true, nil })
-	if err != nil || box2.KeyMissing() {
-		t.Fatalf("reopen failed: err=%v missing=%v", err, box2.KeyMissing())
+	box2, err := Open(Config{StateDir: dir})
+	if err != nil {
+		t.Fatalf("reopen failed: err=%v", err)
 	}
 	pt, err := box2.Open(aad, ct)
 	if err != nil || !bytes.Equal(pt, []byte("sk-secret-1")) {
@@ -58,12 +58,9 @@ func TestBoxAutoKeyAndMissingRecovery(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, keyFileName)); err != nil {
 		t.Fatal(err)
 	}
-	box3, err := Open(Config{StateDir: dir}, func() (bool, error) { return true, nil })
+	box3, err := Open(Config{StateDir: dir})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !box3.KeyMissing() {
-		t.Fatal("expected KeyMissing() when secrets.key is removed with existing encrypted rows")
 	}
 	if _, err := os.Stat(filepath.Join(dir, keyFileName)); !os.IsNotExist(err) {
 		t.Fatal("must not silently regenerate secrets.key on Open")
@@ -90,7 +87,7 @@ func TestBoxManagedKeyHexAndBase64(t *testing.T) {
 	hexKey := hex.EncodeToString(raw)
 	b64Key := base64.StdEncoding.EncodeToString(raw)
 
-	b1, err := Open(Config{Key: hexKey}, nil)
+	b1, err := Open(Config{Key: hexKey})
 	if err != nil || !b1.Managed() {
 		t.Fatalf("hex open failed: err=%v managed=%v", err, b1.Managed())
 	}
@@ -98,7 +95,7 @@ func TestBoxManagedKeyHexAndBase64(t *testing.T) {
 	if err := os.WriteFile(file, []byte(b64Key+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	b2, err := Open(Config{Key: "bad", KeyFile: file}, nil)
+	b2, err := Open(Config{Key: "bad", KeyFile: file})
 	if err != nil || !b2.Managed() {
 		t.Fatalf("keyFile should win over Key: err=%v", err)
 	}

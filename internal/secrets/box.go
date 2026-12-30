@@ -44,14 +44,12 @@ type Box struct {
 	key      []byte
 	managed  bool   // true when SECRETS_KEY or SECRETS_KEY_FILE is configured
 	autoPath string // path to state/secrets.key when !managed
-	missing  bool   // true when encrypted rows exist but automatic secrets.key is absent
 }
 
-// Open initializes a Box. When neither Key nor KeyFile is set and state/secrets.key
-// does not exist, Open calls hasEncrypted: if encrypted rows already exist it refuses
-// to silently generate a new key (leaving Missing=true so callers prompt the owner to
-// restore the key or re-enter credentials).
-func Open(cfg Config, hasEncrypted func() (bool, error)) (*Box, error) {
+// Open initializes a Box. When neither Key nor KeyFile is set, Open reads
+// state/secrets.key if present and never silently generates a new key on startup
+// (Seal creates one lazily so missing keys surface as ErrKeyMissing on Open).
+func Open(cfg Config) (*Box, error) {
 	if cfg.KeyFile != "" {
 		raw, err := os.ReadFile(cfg.KeyFile)
 		if err != nil {
@@ -77,7 +75,6 @@ func Open(cfg Config, hasEncrypted func() (bool, error)) (*Box, error) {
 		if err == nil {
 			key, err := decodeKey(string(raw))
 			if err != nil {
-				b.missing = true
 				return b, nil
 			}
 			b.key = key
@@ -85,15 +82,6 @@ func Open(cfg Config, hasEncrypted func() (bool, error)) (*Box, error) {
 		}
 		if !errors.Is(err, os.ErrNotExist) {
 			return nil, err
-		}
-	}
-	if hasEncrypted != nil {
-		exists, err := hasEncrypted()
-		if err != nil {
-			return nil, err
-		}
-		if exists {
-			b.missing = true
 		}
 	}
 	return b, nil
@@ -107,16 +95,6 @@ func (b *Box) Managed() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.managed
-}
-
-// KeyMissing reports whether encrypted rows existed without a matching key on startup.
-func (b *Box) KeyMissing() bool {
-	if b == nil {
-		return false
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.missing
 }
 
 // AAD binds a secret to its kind, immutable ID and endpoint address, never its mutable display name.
@@ -216,7 +194,6 @@ func (b *Box) ensureKeyLocked() ([]byte, error) {
 		}
 	}
 	b.key = key
-	b.missing = false
 	return b.key, nil
 }
 
