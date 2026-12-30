@@ -47,6 +47,12 @@ export function useChatNotes(chat: string, entries: Entry[], beside: boolean, op
     notes,
     /** The one to go back to. */
     last: find(opened.last) ?? notes.at(-1),
-    leave: (id: string) => keep({ ...opened, ids: opened.ids.filter((other) => other !== id) }),
+    leave(id: string) {
+      const current = parse(readState(keyOf(chat)))
+      keep({
+        ids: current.ids.filter((other) => other !== id),
+        last: current.last === id ? undefined : current.last,
+      })
+    },
   }
 }
