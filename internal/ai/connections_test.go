@@ -479,3 +479,72 @@ func TestSettingsMCPServers(t *testing.T) {
 	// Delete removes Settings server.
 	call(t, mux, "DELETE", "/api/ai/servers/"+ghID, nil, 200)
 }
+
+func TestLoadModelsWhenAllProvidersInactive(t *testing.T) {
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	stateDir := filepath.Join(dir, "state")
+	newSvc := func() (*Service, *http.ServeMux) {
+		s, err := New(Settings{
+			Secrets:   secrets.Config{StateDir: stateDir},
+			MaxCalls:  32,
+			MaxOutput: 64 << 10,
+		}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.OnCheckPassword(mockPassword("owner-pass"))
+		t.Cleanup(s.Close)
+		mux := http.NewServeMux()
+		s.Register(mux)
+		return s, mux
+	}
+
+	s1, mux1 := newSvc()
+	raw := call(t, mux1, "POST", "/api/ai/providers", ProviderInput{
+		Name: "one", URL: "https://one.example.com/v1", Key: "key-one", Password: "owner-pass",
+	}, 200)
+	var cfg Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	p1 := cfg.Providers[0].ID
+	raw = call(t, mux1, "POST", "/api/ai/providers", ProviderInput{
+		Name: "two", URL: "https://two.example.com/v1", Key: "key-two", Password: "owner-pass",
+	}, 200)
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	p2 := cfg.Providers[1].ID
+	s1.mu.Lock()
+	s1.config.Model = qualifyModel(p1, "m1")
+	s1.config.Models = map[string][]string{qualifyModel(p1, "m1"): {}}
+	saved := s1.config.ModelSettings
+	s1.mu.Unlock()
+	if _, err := s1.saveModelsLocked(t.Context(), saved); err != nil {
+		t.Fatal(err)
+	}
+	s1.Close()
+
+	// Remove secrets.key so all providers start as key_missing (Configured=false).
+	if err := os.Remove(filepath.Join(stateDir, "secrets.key")); err != nil {
+		t.Fatal(err)
+	}
+	s2, mux2 := newSvc()
+	if s2.Config().Configured {
+		t.Fatal("expected Configured=false when secrets.key is missing")
+	}
+	if s2.Config().Model != qualifyModel(p1, "m1") {
+		t.Fatalf("expected saved model loaded even when inactive, got %q", s2.Config().Model)
+	}
+	// Deleting provider two must not wipe provider one's saved models.
+	call(t, mux2, "DELETE", "/api/ai/providers/"+p2, nil, 200)
+	if s2.Config().Model != qualifyModel(p1, "m1") {
+		t.Fatalf("expected p1 saved model preserved after deleting p2, got %q", s2.Config().Model)
+	}
+}

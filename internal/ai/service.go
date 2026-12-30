@@ -169,10 +169,8 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if err := s.reloadConnections(); err != nil {
 		return nil, err
 	}
-	if s.Config().Configured {
-		if err := s.loadModels(); err != nil {
-			return nil, err
-		}
+	if err := s.loadModels(); err != nil {
+		return nil, err
 	}
 	return s, nil
 }
