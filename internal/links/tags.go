@@ -114,8 +114,12 @@ func (d document) tags() []Tag {
 func tagLine(text string, at int) string {
 	line := text[strings.LastIndexAny(text[:at], "\r\n")+1 : at]
 	if before := []rune(line); len(before) > 100 {
-		_, rest, _ := strings.Cut(string(before[len(before)-100:]), " ")
-		line = "…" + rest
+		tail := string(before[len(before)-100:])
+		if _, rest, ok := strings.Cut(tail, " "); ok {
+			line = "…" + rest
+		} else {
+			line = "…" + tail
+		}
 	}
 	after := text[at:]
 	if end := strings.IndexAny(after, "\r\n"); end >= 0 {

@@ -91,6 +91,9 @@ func (b *Blocks) At(from, to int) Mark {
 // Find tells where the block with a mark begins, and how many blocks above it have the
 // same. Those are fewer than in the mark when it is the last one that is left.
 func (b *Blocks) Find(mark Mark) (from, nth int, found bool) {
+	if mark.Nth < 0 {
+		return 0, 0, false
+	}
 	like := b.like(mark)
 	if len(like) == 0 {
 		return 0, 0, false

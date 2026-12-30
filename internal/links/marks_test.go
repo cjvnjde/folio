@@ -50,3 +50,11 @@ func show(m Mark) string {
 	text, _ := json.Marshal(m)
 	return string(text)
 }
+
+func TestBlocksFindNegativeNth(t *testing.T) {
+	blocks := NewBlocks("![[a.png]]")
+	file := "a.png"
+	if _, _, ok := blocks.Find(Mark{File: &file, Nth: -1}); ok {
+		t.Fatal("expected negative Nth to return not found")
+	}
+}

@@ -27,6 +27,12 @@ func TestTagExcerptStartsAtAWord(t *testing.T) {
 	if got := tags[0].Excerpt; !strings.HasPrefix(got, "…walking walking") || !strings.Contains(got, "walking #trip walking") || strings.Contains(got, "After") {
 		t.Fatal(got)
 	}
+	// Without an ASCII space in the preceding 100 runes, keep the tail instead of emptying it.
+	noSpace := strings.Repeat("x", 120)
+	got := Read(noSpace + "\t#trip").Tags[0].Excerpt
+	if !strings.HasPrefix(got, "…"+strings.Repeat("x", 99)) {
+		t.Fatalf("expected tail preserved when no space precedes tag, got %q", got)
+	}
 }
 
 func TestHasTag(t *testing.T) {
