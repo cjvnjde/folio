@@ -147,7 +147,7 @@ export function useMessageField({
     () => contextFiles(naming ? [...recentNotes, ...vault.entries] : [], id, known),
     [naming, recentNotes, vault.entries, id, known],
   )
-  const { ranges: all, ids, servers } = useMemo(() => mentions(text, index), [text, index])
+  const { ranges: all, servers } = useMemo(() => mentions(text, index), [text, index])
   // Who types "@Plans/" can go on with something in that folder, so it is no label yet.
   const { from, to, source } = picker.picker ?? {}
   const entered =
@@ -155,6 +155,7 @@ export function useMessageField({
       ? all.find((one) => one.entry.kind === 'folder' && one.from === from && one.to === to)
       : undefined
   const ranges = useMemo(() => (entered ? all.filter((one) => one !== entered) : all), [all, entered])
+  const ids = useMemo(() => new Set(ranges.map(({ entry }) => entry.id)), [ranges])
   const chats = useMemo(() => chatMentions(text), [text])
   const { entries: files } = useMemo(() => attachments(ranges), [ranges])
   const typed = shown?.source === 'mention'
@@ -323,7 +324,10 @@ export function useMessageField({
     named: (from) => [...ranges, ...servers, ...chats].some((one) => one.from === from),
     files: (query) =>
       fileChoices(
-        [...(entered ? [entered.entry] : []), ...((room && findFiles?.(query, ids)) || [])],
+        [
+          ...(entered ? [entered.entry] : []),
+          ...((room && findFiles?.(query, entered ? new Set([...ids, entered.entry.id]) : ids)) || []),
+        ],
         (file) => {
           // Restore the draft before making a single undoable edit in it.
           flushSync(finish)

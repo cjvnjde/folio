@@ -90,6 +90,16 @@ it('does not send more files than the assistant takes', async () => {
   expect(submit).not.toHaveBeenCalled()
 })
 
+it('does not count an active @Folder/ mention toward the file limit', async () => {
+  const plans = { id: 'Plans', path: 'Plans', kind: 'folder' as const, revision: 1, size: 0, hash: 'p' }
+  const { vault, doc, book, id, type, offered } = await comment({}, contextLimit - 1)
+  vault.entries.push(plans, file('Plans/Item.md'))
+  const names = Array.from({ length: contextLimit - 1 }, (_, i) => `@Plan ${i}.md`)
+  await act(async () => book.input(doc.id, id, `${names.join(' ')} `))
+  await type('@Plans/')
+  expect(offered()).toContain('Item')
+})
+
 it('shows in the message what it names', async () => {
   const { doc, options, book } = workspace(note('hello world'), [note('hello world'), file('Trip.md')])
   options.session.ai.servers = [{ name: 'Tracker', host: 'tracker.example.org' }]
