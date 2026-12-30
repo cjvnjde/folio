@@ -97,3 +97,20 @@ it('stays at the right with a new chat that has no note', () => {
   expect(result.current.beside!.id).not.toBe('c')
   expect(openPage).not.toHaveBeenCalled()
 })
+
+it('writes the draft chat ID to localStorage only in trusted browsers', async () => {
+  const untrusted = ownChat()
+  await act(() => untrusted.result.current.create())
+  expect(localStorage.getItem('new')).toBeNull()
+
+  const trusted = renderHook(useOwnChat, {
+    enabled: true,
+    newKey: 'new',
+    trusted: true,
+    page: undefined as ChatPlace | undefined,
+    openPage,
+    focus,
+  })
+  await act(() => trusted.result.current.create())
+  expect(localStorage.getItem('new')).toBeTruthy()
+})

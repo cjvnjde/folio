@@ -33,7 +33,10 @@ const entries = () => items.names(sizesOf)
 /** Says where the sizes are from now on: a browser that isn't trusted has them in memory only. */
 export const openSizes = (trusted: boolean) => items.open(trusted)
 /** Forgets all of them on this device. */
-export const clearSizes = () => items.clear()
+export const clearSizes = () => {
+  items.open(false)
+  items.clear()
+}
 /** Forgets those of notes and files that are gone for good. The server does the same. */
 export function forgetSizes(entries: string[]) {
   for (const entry of entries) items.write(sizesOf + entry, null)

@@ -1,5 +1,6 @@
 import { answerAgent, revokeSession, type AIConfig, type CanvasCall } from '../api'
 import { errorMessage } from '../lib/errors'
+import { store } from '../lib/storage'
 import type { Session } from '../session/session'
 import { availableName, dirname, noteName } from '../vault/paths'
 import { validatePath } from '../vault/validation'
@@ -478,6 +479,7 @@ export class Client {
       clearFolds()
       clearState()
       clearDrawn()
+      store(`folio.${copy.session.vaultId}.new-chat`, null)
       copy.forgotten = true
     })
     copy.announce('forget')

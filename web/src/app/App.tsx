@@ -161,6 +161,7 @@ export default function App({
   const chats = useOwnChat({
     enabled: withChats,
     newKey: `folio.${session.vaultId}.new-chat`,
+    trusted: session.trusted,
     page: chat,
     openPage: (next, instead) => openChat(next, { instead }),
     focus: () => touch || assistant.current?.compose(null),

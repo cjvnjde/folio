@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ChatInfo } from '../api'
 import { readStored, store } from '../lib/storage'
 
@@ -45,12 +45,15 @@ const newChat = 'New chat'
 export function useOwnChat({
   enabled,
   newKey,
+  trusted = false,
   page,
   openPage,
   focus,
 }: {
   enabled: boolean
   newKey: string
+  /** Only trusted browsers may keep the draft chat ID in localStorage. */
+  trusted?: boolean
   /** The chat that the address names. */
   page?: ChatPlace
   /** Gives a chat the whole page. In place of another one, that is no step in the history. */
@@ -64,6 +67,13 @@ export function useOwnChat({
   const [news, onNews] = useState<string[]>([])
   const [kept, setKept] = useState<ChatPlace>()
   const [closing, setClosing] = useState(false)
+  const draftId = useRef<string | null>(null)
+
+  const readNew = () => (trusted ? readStored(newKey) : draftId.current)
+  const writeNew = (id: string | null) => {
+    draftId.current = id
+    if (trusted) store(newKey, id)
+  }
 
   /** Keeps a chat beside the notes that are open from now on, or none any more. */
   function keepBeside(chat?: ChatPlace) {
@@ -72,8 +82,8 @@ export function useOwnChat({
   }
 
   function fresh() {
-    const id = readStored(newKey) ?? crypto.randomUUID()
-    store(newKey, id)
+    const id = readNew() ?? crypto.randomUUID()
+    writeNew(id)
     return id
   }
   async function open(chat: ChatPlace) {
@@ -82,10 +92,10 @@ export function useOwnChat({
   const create = () => open({ id: fresh() })
   const apart = (chat: ChatPlace) => ({
     ...chat,
-    fresh: !chat.documentId && readStored(newKey) === chat.id,
+    fresh: !chat.documentId && readNew() === chat.id,
     onTitle(id: string, title: string) {
       setNamed({ id, title })
-      if (title && readStored(newKey) === id) store(newKey, null)
+      if (title && readNew() === id) writeNew(null)
     },
   })
   const own: Omit<OwnChat, 'goBeside'> | undefined =
