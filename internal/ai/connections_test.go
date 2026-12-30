@@ -548,3 +548,49 @@ func TestLoadModelsWhenAllProvidersInactive(t *testing.T) {
 		t.Fatalf("expected p1 saved model preserved after deleting p2, got %q", s2.Config().Model)
 	}
 }
+
+func TestReloadConnectionsClearsCachesAndIgnoresInactiveLegacyName(t *testing.T) {
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	// Legacy AI_BASE_URL set without key (legacyReady=false).
+	s, err := New(Settings{
+		BaseURL:   "https://openrouter.ai/api/v1",
+		Secrets:   secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:  32,
+		MaxOutput: 64 << 10,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.OnCheckPassword(mockPassword("owner-pass"))
+	defer s.Close()
+	mux := http.NewServeMux()
+	s.Register(mux)
+
+	s.mu.Lock()
+	s.asked = time.Now()
+	s.abouts = map[string]mcpclient.About{"old": {}}
+	s.greeted = time.Now()
+	s.mu.Unlock()
+
+	raw := call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "openrouter", URL: "https://openrouter.ai/api/v1", Key: "key-or", Password: "owner-pass",
+	}, 200)
+	var cfg Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Providers) != 1 || cfg.Providers[0].Status != ConnectionStatusActive {
+		t.Fatalf("expected Settings provider named openrouter to be active, got %+v", cfg.Providers)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.asked.IsZero() || s.abouts != nil || !s.greeted.IsZero() {
+		t.Fatalf("expected caches cleared on reloadConnections: asked=%v abouts=%v greeted=%v", s.asked, s.abouts, s.greeted)
+	}
+}

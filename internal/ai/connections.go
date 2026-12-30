@@ -195,8 +195,8 @@ func (s *Service) reloadConnections() error {
 			ID: "", Name: name, Host: hostOfURL(s.legacyBase),
 			Source: ProviderSourceEnv, Status: ConnectionStatusActive,
 		}
-		envProvNames[strings.ToLower(name)] = name
 		if s.legacyReady && s.canManage {
+			envProvNames[strings.ToLower(name)] = name
 			allProviders = append([]ProviderInfo{info}, allProviders...)
 			activeMap[""] = &activeProvider{info: info, url: s.legacyBase, client: s.provider, endpointHash: endpointHash(s.legacyBase)}
 		}
@@ -371,6 +371,9 @@ func (s *Service) reloadConnections() error {
 	// Drop cached catalog & MCP abouts so removed/edited integrations refresh.
 	s.catalog = nil
 	s.listed = time.Time{}
+	s.asked = time.Time{}
+	s.abouts = nil
+	s.greeted = time.Time{}
 	s.mu.Unlock()
 	return nil
 }
