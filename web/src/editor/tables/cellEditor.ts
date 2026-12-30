@@ -9,6 +9,7 @@ import { cellLanguage } from '../../markdown/grammar'
 import { editEquation } from '../equations/equationWidget'
 import { blankClicks, filling } from '../insert/blanks'
 import { baseKeys } from '../parts/commandKeys'
+import { caretPointFromCoords } from '../parts/caretPoint'
 import { cellDrawing, openEquation, workspace } from '../text/presentation'
 import { composition, followContext } from '../typing/composition'
 import { typedSymbols, withFormatting } from '../typing/conversion'
@@ -24,9 +25,9 @@ type Cell = HTMLTableCellElement
 
 // Where a click in the text of a cell puts the caret in its Markdown.
 function caretAt(cell: Cell, event: MouseEvent, markdown: string) {
-  const point = document.caretPositionFromPoint?.(event.clientX, event.clientY)
-  const place = point && cellPoint(point.offsetNode, point.offset)
-  const inside = place && cell.contains(point.offsetNode)
+  const point = caretPointFromCoords(event.clientX, event.clientY)
+  const place = point && cellPoint(point.node, point.offset)
+  const inside = place && cell.contains(point.node)
   return cellValue([inside ? markdown.slice(0, markdownOffset(markdown, place, true)) : markdown], 0).length
 }
 

@@ -3,6 +3,7 @@ import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
 import { touchMenu } from '../../ui/typing'
 import { relabel } from '../parts/blockTools'
+import { caretPointFromCoords } from '../parts/caretPoint'
 import { buffer, passage } from '../text/buffer'
 import { cellOffset, cellOffsets, shownMarkdown, tableSpan, type CellPoint } from './cellText'
 import { cellRanges } from './tableModel'
@@ -12,11 +13,8 @@ function caret(table: HTMLTableElement, x: number, y: number) {
   const bounds = table.getBoundingClientRect()
   x = Math.max(bounds.left + 2, Math.min(bounds.right - 2, x))
   y = Math.max(bounds.top + 2, Math.min(bounds.bottom - 2, y))
-  const point = document.caretPositionFromPoint?.(x, y)
-  if (point && table.contains(point.offsetNode)) return { node: point.offsetNode, offset: point.offset }
-  const range = document.caretRangeFromPoint?.(x, y)
-  if (range && table.contains(range.startContainer))
-    return { node: range.startContainer, offset: range.startOffset }
+  const point = caretPointFromCoords(x, y)
+  if (point && table.contains(point.node)) return point
 }
 
 // A formula or an embed shows text that isn't in the Markdown of the cell.

@@ -42,6 +42,7 @@ import { usePartMarks } from '../parts/partMarks'
 import '../parts/partMarks.css'
 import { historyCommand } from '../tables/tableGrid'
 import { tableMenu } from '../tables/tableMenu'
+import { caretPointFromCoords } from '../parts/caretPoint'
 import type { Axis } from '../tables/tableModel'
 import './fileTable.css'
 
@@ -55,8 +56,8 @@ const nameOf = (names: string[], column: number) => names[column] || `Column ${c
 
 /** Where a click opens a cell: the place in its text. */
 function clickedText(event: { target: EventTarget; clientX: number; clientY: number }) {
-  const point = document.caretPositionFromPoint?.(event.clientX, event.clientY)
-  const inside = point?.offsetNode instanceof Text && (event.target as Element).contains(point.offsetNode)
+  const point = caretPointFromCoords(event.clientX, event.clientY)
+  const inside = point?.node instanceof Text && (event.target as Element).contains(point.node)
   return inside ? point.offset : undefined
 }
 
