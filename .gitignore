@@ -7,6 +7,7 @@
 /workspace
 *.tsbuildinfo
 /CLAUDE.local.md
+/GEMINI.md
 /site/node_modules/
 /site/dist/
 /site/public/demo/
