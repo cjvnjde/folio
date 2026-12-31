@@ -1160,7 +1160,7 @@
   position: sticky;
   z-index: 1;
 }
-.folio-code-frame.is-open .folio-code-size {
+.folio-code-frame .folio-code-size {
   background: var(--code);
 }
 /* The code ends with the bar, and doesn't go on around the chat bar. */
@@ -1181,6 +1181,7 @@
 @media (hover: hover) {
   .folio-code-size:hover {
     color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 11%, var(--bg));
   }
 }
 @media print {

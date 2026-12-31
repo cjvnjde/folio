@@ -16,7 +16,10 @@ export const FOLD_MOTION = 'folio-fold-motion'
 
 const moved = (y: number) => ({ transform: `translateY(${y}px)` })
 // Arrows and frames reach a little into the margin.
-const clip = (bottom: number, top = 0) => ({ clipPath: `inset(${top}px -40px ${bottom}px -40px)` })
+// Percentages avoid Chromium's Retina bug where composited `inset(...px)` animations clip by half.
+const clip = (bottom: number, total: number, top = 0) => ({
+  clipPath: `inset(${(top / total) * 100}% -100% ${(bottom / total) * 100}% -100%)`,
+})
 
 interface Extent {
   // The line above what can be hidden, such as the heading or title. It is infinitely far up
@@ -193,10 +196,10 @@ class FoldMotion {
         const start = Math.min(1, (rect.top - after.head) / travel),
           end = Math.min(1, (rect.bottom - after.head) / travel)
         animate(element, [
-          { ...clip(rect.height), offset: 0 },
-          { ...clip(rect.height), offset: Math.max(0, start) },
-          { ...clip(end < 1 ? 0 : Math.max(0, rect.bottom - after.head - travel)), offset: end },
-          { ...clip(0), offset: 1 },
+          { ...clip(rect.height, rect.height), offset: 0 },
+          { ...clip(rect.height, rect.height), offset: Math.max(0, start) },
+          { ...clip(end < 1 ? 0 : Math.max(0, rect.bottom - after.head - travel), rect.height), offset: end },
+          { ...clip(0, rect.height), offset: 1 },
         ])
       }
       if (!onScreen(rect, from)) continue
@@ -206,8 +209,14 @@ class FoldMotion {
     }
     if (after.bar && travel < 0) {
       slide(after.bar, -travel)
-      const fade = [{ opacity: 0 }, { opacity: 1 }]
-      this.running.push(after.bar.parentElement!.animate(fade, { ...timing, pseudoElement: '::after' }))
+      const frame = after.bar.parentElement!
+      if (!frame.classList.contains('is-clear')) {
+        const fade = [
+          { ...(Math.abs(travel) >= 1 ? moved(-travel) : {}), opacity: 0 },
+          { ...(Math.abs(travel) >= 1 ? moved(0) : {}), opacity: 1 },
+        ]
+        this.running.push(frame.animate(fade, { ...timing, pseudoElement: '::after' }))
+      }
     } else if (after.bar && reach > 0) {
       // It goes along with the edge, which can go on below it.
       const offset = Math.min(1, reach / travel)
@@ -220,7 +229,7 @@ class FoldMotion {
       this.running.push(after.bar.animate(cover, { ...timing, pseudoElement: '::after' }))
     }
 
-    if (hidden && travel < 0) this.cover(hidden, after, travel, scrolled, back)
+    if (hidden && travel <= -1) this.cover(hidden, after, travel, scrolled, back)
     if (!this.running.length) return
     this.moving = true
     this.place = view.scrollDOM.scrollTop
@@ -258,17 +267,18 @@ class FoldMotion {
     // The lines that are always visible have their place above this.
     const cut = after.head - top
     const height = hidden.height - cut
-    if (height <= 0) return
+    if (height < 1) return
     ghost.style.top = top - screen.top + view.scrollDOM.scrollTop + 'px'
     view.scrollDOM.append(ghost)
     this.ghost = ghost
     if (Math.abs(scrolled) >= 1) this.running.push(ghost.animate([moved(scrolled), moved(0)], timing))
+    const total = ghost.getBoundingClientRect().height || hidden.height
     this.running.push(
       ghost.animate(
         [
-          { ...clip(Math.max(0, height + travel), cut), offset: 0 },
-          { ...clip(Math.max(0, height + travel), cut), offset: Math.max(0, 1 + height / travel) },
-          { ...clip(height, cut), offset: 1 },
+          { ...clip(Math.max(0, height + travel), total, cut), offset: 0 },
+          { ...clip(Math.max(0, height + travel), total, cut), offset: Math.max(0, 1 + height / travel) },
+          { ...clip(height, total, cut), offset: 1 },
         ],
         { ...timing, fill: 'forwards' },
       ),
