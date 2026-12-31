@@ -502,7 +502,7 @@ export class Book {
   compacted(
     id: string,
     conversationId: string | undefined,
-    { messageId, summary, contextUsed, contextLimit }: Compacted,
+    { messageId, summary, contextUsed, contextLimit, cost, soFar }: Compacted,
   ) {
     const conversations = this.get(id).conversations.map((chat) =>
       chat.id === conversationId
@@ -515,6 +515,8 @@ export class Book {
                     summary,
                     ...(contextUsed !== undefined && { contextUsed }),
                     ...(contextLimit !== undefined && { contextLimit }),
+                    ...(cost !== undefined && { cost }),
+                    ...(soFar !== undefined && { soFar }),
                   }
                 : m,
             ),

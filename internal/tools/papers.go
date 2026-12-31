@@ -78,7 +78,8 @@ const (
 	shownCopies        = 4
 	paperTries         = 3
 	openAlexFields     = "id,doi,ids,title,publication_date,type,authorships,primary_location,best_oa_location,locations,cited_by_count,is_retracted,abstract_inverted_index"
-	s2Fields           = "paperId,externalIds,title,authors,year,publicationDate,venue,publicationTypes,citationCount,influentialCitationCount,tldr,abstract,openAccessPdf"
+	s2PaperFields      = "paperId,externalIds,title,authors,year,publicationDate,venue,publicationTypes,citationCount,influentialCitationCount,tldr,abstract,openAccessPdf"
+	s2SearchFields     = "paperId,externalIds,title,authors,year,publicationDate,venue,publicationTypes,citationCount,influentialCitationCount,abstract,openAccessPdf"
 )
 
 var (
@@ -637,9 +638,9 @@ func (a *WebAccess) arxivPaper(ctx context.Context, number string) ([]Paper, err
 }
 
 type s2Paper struct {
-	PaperID     string            `json:"paperId"`
-	ExternalIDs map[string]string `json:"externalIds"`
-	Title       string            `json:"title"`
+	PaperID     string         `json:"paperId"`
+	ExternalIDs map[string]any `json:"externalIds"`
+	Title       string         `json:"title"`
 	Authors     []struct {
 		Name string `json:"name"`
 	} `json:"authors"`
@@ -663,8 +664,8 @@ func (p s2Paper) toPaper() Paper {
 	for i, a := range p.Authors {
 		names[i] = a.Name
 	}
-	doiVal := p.ExternalIDs["DOI"]
-	arxivVal := p.ExternalIDs["ArXiv"]
+	doiVal, _ := p.ExternalIDs["DOI"].(string)
+	arxivVal, _ := p.ExternalIDs["ArXiv"].(string)
 	pageURL := "https://www.semanticscholar.org/paper/" + p.PaperID
 	if doiVal != "" {
 		pageURL = "https://doi.org/" + doiVal
@@ -731,7 +732,7 @@ func (a *WebAccess) s2PaperByRef(ctx context.Context, ref string) (Paper, error)
 		return Paper{}, errNoWork
 	}
 	var one s2Paper
-	status, _, err := a.getJSON(ctx, a.s2API+"/paper/"+url.PathEscape(lookup)+"?fields="+url.QueryEscape(s2Fields), a.s2Headers(), &one)
+	status, _, err := a.getJSON(ctx, a.s2API+"/paper/"+url.PathEscape(lookup)+"?fields="+url.QueryEscape(s2PaperFields), a.s2Headers(), &one)
 	if err != nil {
 		return Paper{}, err
 	}
@@ -758,7 +759,7 @@ func (a *WebAccess) s2Papers(ctx context.Context, in papersArgs) ([]Paper, error
 	q := url.Values{
 		"query":  {in.Query},
 		"limit":  {strconv.Itoa(papersPerPage)},
-		"fields": {s2Fields},
+		"fields": {s2SearchFields},
 	}
 	if in.Page > 1 {
 		q.Set("offset", strconv.Itoa((in.Page-1)*papersPerPage))

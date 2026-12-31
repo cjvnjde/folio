@@ -303,3 +303,57 @@ it('toggles paper search, avoids duplicating active cached model, and triggers r
   })
   expect(saveSearchSettings).toHaveBeenLastCalledWith({ semanticModel: '' })
 })
+
+it('preserves unsaved web search draft fields when saving papers or semantic settings', async () => {
+  vi.mocked(saveSearchSettings).mockResolvedValue({
+    settings: { webBackend: 'auto', papersEnabled: false },
+    index: baseStatus.index,
+  })
+  const { host } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  await act(async () => {})
+
+  // Switch web search backend to SearXNG and type an unsaved endpoint URL.
+  const selectTrigger = host.querySelector<HTMLButtonElement>('[role="combobox"]')!
+  await act(async () => {
+    selectTrigger.click()
+  })
+  await chooseOption('SearXNG')
+  const urlInput = host.querySelector<HTMLInputElement>('[aria-label="SearXNG endpoint URL"]')!
+  type(urlInput, 'https://searx.example.com/search')
+
+  // Toggle Academic papers off — must NOT wipe out the unsaved SearXNG draft!
+  const paperSwitch = host.querySelector<HTMLInputElement>('input[role="switch"]')!
+  await act(async () => {
+    paperSwitch.click()
+  })
+  expect(host.querySelector<HTMLInputElement>('[aria-label="SearXNG endpoint URL"]')?.value).toBe(
+    'https://searx.example.com/search',
+  )
+})
+
+it('ignores a stale search test result after changing the web search address', async () => {
+  let finishTest!: (value: { ok: boolean; count: number; latencyMs: number }) => void
+  vi.mocked(testSearch).mockReturnValueOnce(new Promise((resolve) => (finishTest = resolve)))
+
+  const { host, button } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  await act(async () => {})
+
+  const selectTrigger = host.querySelector<HTMLButtonElement>('[role="combobox"]')!
+  await act(async () => {
+    selectTrigger.click()
+  })
+  await chooseOption('SearXNG')
+  const urlInput = host.querySelector<HTMLInputElement>('[aria-label="SearXNG endpoint URL"]')!
+  type(urlInput, 'https://old.example.com/search')
+  await act(async () => {
+    button('Test').click()
+  })
+  expect(host.textContent).toContain('Testing…')
+
+  // Change URL while test is in flight, then resolve the old test response.
+  type(urlInput, 'https://new.example.com/search')
+  await act(async () => {
+    finishTest({ ok: true, count: 9, latencyMs: 50 })
+  })
+  expect(host.textContent).not.toContain('Connected · 9 results')
+})

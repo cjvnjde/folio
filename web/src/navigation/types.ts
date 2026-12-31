@@ -16,6 +16,8 @@ export interface NavigationProps {
   ref?: Ref<NavigationHandle>
   session: Session
   vault: Vault
+  /** Whether AI features are enabled on this device (also gates semantic search). */
+  aiEnabled?: boolean
   /** The few notes to go back to, in an order that stays while a note is open. */
   recent: Entry[]
   /** All notes, the ones that were open or changed last first, without the one that is open. */

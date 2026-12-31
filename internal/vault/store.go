@@ -106,6 +106,7 @@ type Store struct {
 	pdfExtract     PDFExtractor           // extracts title and per-page text from PDF bytes
 	pdfMu          sync.RWMutex           // guards pdfCache
 	pdfCache       map[string]*indexedPDF // by content hash
+	pdfIndexed     bell.Bell              // notified when PDF text extraction caches a PDF
 	semanticSearch SemanticSearcher       // optional semantic searcher registered by serve.go
 
 	watcher    *fsnotify.Watcher

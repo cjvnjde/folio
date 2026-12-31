@@ -655,6 +655,364 @@ func TestGeminiAsyncBatchAndTaskType(t *testing.T) {
 	}
 }
 
+func TestCancelPausesIndexingAndBrokenBatchDoesNotWedge(t *testing.T) {
+	var batchesCreated, downloads, syncCalls atomic.Int32
+	var failDownload atomic.Bool
+	failDownload.Store(true)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/files":
+			fmt.Fprint(w, `{"id":"file_in_1"}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/batches":
+			batchesCreated.Add(1)
+			fmt.Fprint(w, `{"id":"batch_broken","status":"in_progress"}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/batches/batch_broken":
+			fmt.Fprint(w, `{"id":"batch_broken","status":"completed","output_file_id":"file_out_broken","request_counts":{"total":2,"completed":2,"failed":0}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/files/file_out_broken/content":
+			downloads.Add(1)
+			if failDownload.Load() {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			fmt.Fprint(w, "{\"custom_id\":\"c-0\",\"response\":{\"status_code\":200,\"body\":{\"data\":[{\"index\":0,\"embedding\":[1,0,0]}]}}}\n")
+			fmt.Fprint(w, "{\"custom_id\":\"c-1\",\"response\":{\"status_code\":200,\"body\":{\"data\":[{\"index\":0,\"embedding\":[0,1,0]}]}}}\n")
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/cancel"):
+			fmt.Fprint(w, `{"id":"batch_broken","status":"cancelling"}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/embeddings":
+			syncCalls.Add(1)
+			var req struct {
+				Input []string `json:"input"`
+			}
+			_ = json.UnmarshalRead(r.Body, &req)
+			data := make([]map[string]any, len(req.Input))
+			for i := range req.Input {
+				data[i] = map[string]any{"index": i, "embedding": []float32{1, 0, 0}}
+			}
+			_ = json.MarshalWrite(w, map[string]any{"data": data})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+
+	store, err := vault.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	for i, note := range []struct{ id, path, text string }{
+		{"n1", "Notes/A.md", "Alpha content"},
+		{"n2", "Notes/B.md", "Beta content"},
+	} {
+		op := vault.Operation{Kind: vault.OpKindCreate, OpID: fmt.Sprintf("cb-%d", i), DeviceID: "d", DeviceSequence: int64(i + 1), EntityID: note.id, Path: note.path, Text: note.text}
+		if _, err := store.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	svc, err := New(Settings{MaxCalls: 100, MaxOutput: 1 << 20}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+
+	oa := newOpenAI(srv.URL+"/v1", "sk-test", "", 1<<20, nil)
+	oa.nativeKind = "openai"
+	svc.mu.Lock()
+	svc.providers["p_oa"] = &activeProvider{info: ProviderInfo{ID: "p_oa", Name: "openai", Status: ConnectionStatusActive}, url: srv.URL + "/v1", client: oa}
+	svc.mu.Unlock()
+	svc.indexer.asyncMinChunks = 2
+	svc.indexer.batchPollInterval = 2 * time.Millisecond
+	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small")
+
+	// Part 1: A finished batch whose output file cannot be downloaded (404) must be
+	// cleared from ai_search_batch_jobs instead of wedging indexing forever.
+	svc.IndexSearchNow(t.Context())
+	if svc.SearchIndexStatus().State != "error" {
+		t.Fatalf("expected error state after 404 batch download, got %+v", svc.SearchIndexStatus())
+	}
+	var remaining int
+	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM ai_search_batch_jobs`).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("expected broken batch job row deleted, remaining=%d err=%v", remaining, err)
+	}
+	// Next pass recovers cleanly when downloads succeed.
+	failDownload.Store(false)
+	svc.IndexSearchNow(t.Context())
+	if st := svc.SearchIndexStatus(); st.State != "ready" {
+		t.Fatalf("expected indexing to recover after broken batch cleared, got %+v", st)
+	}
+
+	// Part 2: After CancelSearchReindex, editing notes and running passes must NOT
+	// start any new batch or sync embedding until ReindexSearch is called.
+	svc.CancelSearchReindex()
+	beforeBatches := batchesCreated.Load()
+	beforeSync := syncCalls.Load()
+	if _, err := store.Apply(vault.Operation{Kind: vault.OpKindCreate, OpID: "cb-3", DeviceID: "d", DeviceSequence: 10, EntityID: "n3", Path: "Notes/C.md", Text: "Gamma content"}); err != nil {
+		t.Fatal(err)
+	}
+	// Even re-applying the same model (e.g., from saving an unrelated search setting) stays paused.
+	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small")
+	svc.IndexSearchNow(t.Context())
+	if batchesCreated.Load() != beforeBatches || syncCalls.Load() != beforeSync {
+		t.Fatalf("canceled indexer still spent embeddings: batches %d->%d sync %d->%d", beforeBatches, batchesCreated.Load(), beforeSync, syncCalls.Load())
+	}
+	// Explicit ReindexSearch resumes indexing.
+	svc.ReindexSearch(t.Context(), false)
+	svc.IndexSearchNow(t.Context())
+	if syncCalls.Load() == beforeSync && batchesCreated.Load() == beforeBatches {
+		t.Fatal("expected ReindexSearch to resume indexing")
+	}
+}
+
+func TestSingleLargeNoteUsesSyncBatchNotAsync(t *testing.T) {
+	var asyncBatches, syncCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && (r.URL.Path == "/v1/files" || r.URL.Path == "/v1/batches"):
+			asyncBatches.Add(1)
+			w.WriteHeader(500)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/embeddings":
+			syncCalls.Add(1)
+			var req struct {
+				Input []string `json:"input"`
+			}
+			_ = json.UnmarshalRead(r.Body, &req)
+			data := make([]map[string]any, len(req.Input))
+			for i := range req.Input {
+				data[i] = map[string]any{"index": i, "embedding": []float32{1, 0, 0}}
+			}
+			_ = json.MarshalWrite(w, map[string]any{"data": data})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+
+	store, err := vault.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	var body strings.Builder
+	for i := range 25 {
+		fmt.Fprintf(&body, "## Section %d\n\nParagraph for section %d.\n\n", i+1, i+1)
+	}
+	if _, err := store.Apply(vault.Operation{
+		Kind: vault.OpKindCreate, OpID: "big-1", DeviceID: "d", DeviceSequence: 1,
+		EntityID: "n1", Path: "Big.md", Text: body.String(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	svc, err := New(Settings{MaxCalls: 100, MaxOutput: 1 << 20}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+
+	oa := newOpenAI(srv.URL+"/v1", "sk-test", "", 1<<20, nil)
+	oa.nativeKind = "openai"
+	svc.mu.Lock()
+	svc.providers["p_oa"] = &activeProvider{info: ProviderInfo{ID: "p_oa", Name: "openai", Status: ConnectionStatusActive}, url: srv.URL + "/v1", client: oa}
+	svc.mu.Unlock()
+	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small")
+
+	svc.IndexSearchNow(t.Context())
+	if asyncBatches.Load() != 0 {
+		t.Fatalf("editing 1 note with 25 sections must not start an async batch, got %d", asyncBatches.Load())
+	}
+	if syncCalls.Load() != 1 {
+		t.Fatalf("expected 1 sync embedding call, got %d", syncCalls.Load())
+	}
+}
+
+func TestSplitRunesNeverSkipsTextWithoutSpaces(t *testing.T) {
+	// Space at rune 1205 (195 runes before maxRunes=1400), followed by a long spaceless token.
+	marker := "UNIQUE_MARKER_BETWEEN_CHUNKS"
+	s := strings.Repeat("a", 1204) + " " + marker + strings.Repeat("b", 1500)
+	parts := splitRunes(s, chunkMaxRunes, chunkOverlapRunes)
+	if len(parts) < 2 {
+		t.Fatalf("expected multiple chunks, got %d", len(parts))
+	}
+	found := false
+	for _, p := range parts {
+		if strings.Contains(p.text, marker) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("marker %q was skipped between chunks!", marker)
+	}
+	// Verify every byte offset is covered without gaps.
+	coveredEnd := 0
+	for i, p := range parts {
+		if p.byteOff > coveredEnd {
+			t.Fatalf("gap before chunk %d: byteOff=%d > coveredEnd=%d", i, p.byteOff, coveredEnd)
+		}
+		if end := p.byteOff + len(p.text); end > coveredEnd {
+			coveredEnd = end
+		}
+	}
+	if coveredEnd != len(s) {
+		t.Fatalf("did not cover full string: %d != %d", coveredEnd, len(s))
+	}
+}
+
+func TestConcurrentSearchSettingsSavesDoNotLoseKey(t *testing.T) {
+	store, err := vault.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	svc, err := New(Settings{MaxCalls: 100, MaxOutput: 1 << 20}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+
+	enteredPw := make(chan struct{})
+	releasePw := make(chan struct{})
+	svc.OnCheckPassword(func(password string) (int, string) {
+		if password != "pw" {
+			return 401, "Wrong password"
+		}
+		close(enteredPw)
+		<-releasePw
+		return 200, ""
+	})
+
+	mux := http.NewServeMux()
+	svc.Register(mux)
+
+	// Request A starts saving a Tavily API key (pauses inside password check).
+	doneA := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		doneA <- callJSON(t, mux, "PUT", "/api/ai/search", SearchSettingsInput{
+			WebBackend: SearchBackendTavily, WebKey: "tvly-concurrent", Password: "pw",
+		})
+	}()
+	<-enteredPw
+
+	// Request B toggles papersEnabled off concurrently while A is checking password.
+	off := false
+	recB := callJSON(t, mux, "PUT", "/api/ai/search", SearchSettingsInput{PapersEnabled: &off})
+	if recB.Code != 200 {
+		t.Fatalf("Request B failed: %d %s", recB.Code, recB.Body.String())
+	}
+
+	// Let Request A finish saving the key.
+	close(releasePw)
+	recA := <-doneA
+	if recA.Code != 200 {
+		t.Fatalf("Request A failed: %d %s", recA.Code, recA.Body.String())
+	}
+
+	// Both changes must survive: Tavily key AND papersEnabled=false!
+	cfg := svc.Config()
+	if cfg.Search == nil || cfg.Search.WebBackend != SearchBackendTavily || !cfg.Search.WebHasKey || cfg.Search.PapersEnabled {
+		t.Fatalf("concurrent saves lost an update: %+v", cfg.Search)
+	}
+	if !svc.web.SearchEnabled() || svc.web.PapersEnabled() {
+		t.Fatalf("runtime WebAccess diverged: search=%v papers=%v", svc.web.SearchEnabled(), svc.web.PapersEnabled())
+	}
+}
+
+func TestPDFExtractionTriggersSemanticIndexingAndPurgeRemovesEmbeddings(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/embeddings" {
+			w.WriteHeader(404)
+			return
+		}
+		var req struct {
+			Input []string `json:"input"`
+		}
+		_ = json.UnmarshalRead(r.Body, &req)
+		data := make([]map[string]any, len(req.Input))
+		for i, text := range req.Input {
+			vec := []float32{0, 1, 0}
+			if strings.Contains(strings.ToLower(text), "quantum") {
+				vec = []float32{1, 0, 0}
+			}
+			data[i] = map[string]any{"index": i, "embedding": vec}
+		}
+		_ = json.MarshalWrite(w, map[string]any{"data": data})
+	}))
+	defer srv.Close()
+
+	store, err := vault.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	store.SetPDFExtractor(func(_ context.Context, _ []byte) (string, []string, error) {
+		return "Quantum Paper", []string{"Quantum entanglement teleportation protocol."}, nil
+	})
+
+	svc, err := New(Settings{MaxCalls: 100, MaxOutput: 1 << 20}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+
+	oa := newOpenAI(srv.URL+"/v1", "", "", 1<<20, nil)
+	oa.local = true
+	svc.mu.Lock()
+	svc.providers["p_loc"] = &activeProvider{info: ProviderInfo{ID: "p_loc", Name: "local", Status: ConnectionStatusActive}, url: srv.URL + "/v1", client: oa}
+	svc.mu.Unlock()
+	svc.setDesiredEmbeddingModel("p_loc::embed")
+
+	// Start background semantic indexer before the PDF is uploaded/extracted.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go svc.StartSearchIndexer(ctx)
+
+	// Upload PDF while extractor hasn't run yet -> initial vault event sees no PDF pages yet.
+	if _, err := store.Apply(vault.Operation{
+		Kind: vault.OpKindAsset, OpID: "pdf-sem-1", DeviceID: "d", DeviceSequence: 1,
+		EntityID: "qpdf", Path: "Papers/Quantum.pdf", Data: []byte("%PDF-1.4 quantum"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Wait past initial pass, then extract the PDF (simulating slow PDF extraction).
+	time.Sleep(100 * time.Millisecond)
+	store.IndexPDFsNow(t.Context())
+
+	// StartSearchIndexer should wake on WatchPDFIndex and index the PDF without any further vault edits.
+	deadline := time.Now().Add(6 * time.Second)
+	var hits []vault.Hit
+	for time.Now().Before(deadline) {
+		hits = svc.SemanticSearch(t.Context(), "quantum", "")
+		if len(hits) == 1 && hits[0].ID == "qpdf" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if len(hits) != 1 || hits[0].ID != "qpdf" {
+		t.Fatalf("newly extracted PDF missing from semantic search: %+v", hits)
+	}
+
+	// Permanently deleting the PDF purges its embeddings via the vault_purged trigger.
+	if _, err := store.Apply(vault.Operation{
+		Kind: vault.OpKindTrash, OpID: "pdf-sem-2", DeviceID: "d", DeviceSequence: 2,
+		EntityID: "qpdf", BaseRevision: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ClearTrash(); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM ai_search_embeddings WHERE entry_id='qpdf'`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("purged PDF kept embeddings: count=%d err=%v", count, err)
+	}
+}
+
 func callJSON(t *testing.T, h http.Handler, method, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var buf bytes.Buffer

@@ -85,11 +85,28 @@ func (s *scratchpad) recordHelped(list []helped) {
 		if len(h.Data) == 0 {
 			continue
 		}
-		key := shorten(oneLine(cmp.Or(h.Task.Title, h.Task.Text)), maxFindingKey)
-		if key == "" {
+		base := shorten(oneLine(cmp.Or(h.Task.Title, h.Task.Text)), maxFindingKey)
+		if base == "" {
 			continue
 		}
+		key := s.uniqueKey(base)
 		_, _ = s.pin(finding{Key: key, Data: slices.Clone(h.Data)})
+	}
+}
+
+func (s *scratchpad) uniqueKey(base string) string {
+	taken := func(k string) bool {
+		return slices.ContainsFunc(s.findings, func(f finding) bool { return f.Key == k })
+	}
+	if !taken(base) {
+		return base
+	}
+	for n := 2; ; n++ {
+		suffix := fmt.Sprintf(" (%d)", n)
+		cand := shorten(base, maxFindingKey-len(suffix)) + suffix
+		if !taken(cand) {
+			return cand
+		}
 	}
 }
 

@@ -434,3 +434,44 @@ func TestAToolThatPanicsLeavesTheDesk(t *testing.T) {
 	}
 	w.desk.Unlock()
 }
+
+func TestHelperResolvesSiblingFilesBesideOpenPage(t *testing.T) {
+	var helperRead string
+	s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		last := in.Messages[len(in.Messages)-1]
+		if isHelper(in) {
+			if last.Role == "user" {
+				sendTool(w, "1", "read", `{"id":"Sibling.md"}`)
+				return
+			}
+			helperRead = last.Content
+			sendChunks(w, "Read sibling.")
+			return
+		}
+		if last.Role == "user" {
+			sendTool(w, "h", "ask_helpers", `{"tasks":[{"title":"check","task":"Read Sibling.md"}]}`)
+			return
+		}
+		sendChunks(w, "Done.")
+	})
+	withRoles(s)
+	addNotes(t, store, map[string]string{
+		"Sub/Current.md": "Current note.",
+		"Sub/Sibling.md": "Found beside current.",
+	})
+	doc, err := store.Read("Sub-Current-md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := RunRequest{
+		ID: "helper-sib", DocumentID: doc.ID, Text: doc.Text, Hash: hashOf(doc.Text), BaseRevision: doc.Revision,
+		Prompt: "Ask helper",
+	}
+	_, e := runEvents(t, mux, q)
+	if e.Error != "" || e.Reply != "Done." {
+		t.Fatalf("%+v", e)
+	}
+	if !strings.Contains(helperRead, "Found beside current.") {
+		t.Fatalf("helper failed to resolve sibling file beside open page: %s", helperRead)
+	}
+}

@@ -130,6 +130,12 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 					return "", err
 				}
 				continue
+			} else if partial := w.so.finishEarly(); partial != "" {
+				// The model already produced text that filled the context window; keep it instead of throwing it away.
+				answers = append(answers, partial)
+				whole := strings.Join(answers, between)
+				w.said = []byte(whole)
+				return whole, nil
 			}
 		}
 		if err != nil && w.refusedPictures(err) {

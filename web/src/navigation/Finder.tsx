@@ -126,6 +126,7 @@ function available(name: string, tree: Tree, entries: Entry[]) {
 export function Finder({
   tree,
   vault,
+  aiEnabled = true,
   recent,
   priority = 'files',
   activeChat,
@@ -138,6 +139,7 @@ export function Finder({
 }: {
   tree: Tree
   vault: Vault
+  aiEnabled?: boolean
   // What to show before anything is typed.
   recent: Entry[]
   /** Which sidebar tab opened the search: puts that kind first. */
@@ -238,7 +240,7 @@ export function Finder({
   ])
   const matches = arranged.items
   const semanticEnabled =
-    !tag && !listing && vault.online && !!vault.ai?.search?.semanticModel && query.length >= 3
+    aiEnabled && !tag && !listing && vault.online && !!vault.ai?.search?.semanticModel && query.length >= 3
   const related = useMemo((): Hit[] => {
     if (!semanticEnabled || semantic?.query !== query) return []
     const shownIds = new Set(matches.map(key))
@@ -251,23 +253,24 @@ export function Finder({
     )
     return hiddenLast(fresh, hidden)
   }, [semanticEnabled, semantic, query, matches, files, hidden])
-  const combined = useMemo(
-    (): Result[] => (related.length ? [...matches, ...related] : matches),
-    [matches, related],
+  const searched = !!query && !!found && !found.error
+  const creatable = useMemo(
+    () => searched && !tag && !matches.length && available(query, tree, vault.entries),
+    [searched, tag, matches, query, tree, vault.entries],
   )
+  const combined = useMemo((): Result[] => {
+    const primary: Result[] = creatable ? [{ create: query }] : matches
+    return related.length ? [...primary, ...related] : primary
+  }, [creatable, query, matches, related])
   const headings = useMemo(() => {
     const map = new Map<number, string>()
-    if (arranged.secondaryStart >= 0 && arranged.secondaryLabel)
+    if (!creatable && arranged.secondaryStart >= 0 && arranged.secondaryLabel)
       map.set(arranged.secondaryStart, arranged.secondaryLabel)
-    if (related.length) map.set(matches.length, 'Related')
+    if (related.length) map.set(creatable ? 1 : matches.length, 'Related')
     return map
-  }, [arranged.secondaryStart, arranged.secondaryLabel, related.length, matches.length])
-  const searched = !!query && !!found && !found.error
-  const semanticPending = semanticEnabled && searched && !matches.length && semantic?.query !== query
-  const creatable = useMemo(
-    () => searched && !tag && !combined.length && !semanticPending && available(query, tree, vault.entries),
-    [searched, tag, combined, semanticPending, query, tree, vault.entries],
-  )
+  }, [creatable, arranged.secondaryStart, arranged.secondaryLabel, related.length, matches.length])
+  const semanticPending =
+    semanticEnabled && searched && !matches.length && !creatable && semantic?.query !== query
   // While someone types, what was found for the words before stays until the answer for
   // these is there. A list that empties and fills with each letter is hard to look at.
   const searching = !!query && found?.query !== query
@@ -283,9 +286,7 @@ export function Finder({
   )
   const shownState: { results: Result[]; headings: Map<number, string> } = loading
     ? last.current
-    : creatable
-      ? { results: [{ create: query }], headings: new Map() }
-      : { results: combined, headings }
+    : { results: combined, headings }
   const { results, headings: shownHeadings } = shownState
   useLayoutEffect(() => void (last.current = shownState))
   const current = Math.min(cursor.at, results.length - 1)

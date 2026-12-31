@@ -235,6 +235,96 @@ func (s *Service) getSearch(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Service) planSearchUpdate(cur storedSearchSettings, in SearchSettingsInput) (next storedSearchSettings, needPassword bool, status int, msg string) {
+	next = cur
+	envURL := strings.TrimSpace(s.envWeb.SearchURL)
+	envKey := strings.TrimSpace(s.envWeb.SearchKey)
+	envOA := strings.TrimSpace(s.envWeb.PapersKey)
+	webLocked := envURL != "" || envKey != ""
+
+	// 1. Web search settings (unless overridden by server environment).
+	if !webLocked && in.WebBackend != "" {
+		if !validSearchBackend(in.WebBackend) {
+			return next, false, 400, "Unsupported web search provider."
+		}
+		backendChanged := in.WebBackend != cur.webBackend
+		next.webBackend = in.WebBackend
+
+		webKey := strings.TrimSpace(in.WebKey)
+		if webKey != "" && (len(webKey) > 4096 || strings.IndexFunc(webKey, unicode.IsControl) != -1) {
+			return next, false, 400, "Enter a valid search API key."
+		}
+
+		switch next.webBackend {
+		case SearchBackendSearXNG:
+			cleaned, _, vErr := secrets.ValidateURL(in.WebURL, s.localHosts, true)
+			if vErr != nil {
+				return next, false, 400, vErr.Error()
+			}
+			if cleaned != cur.webURL || backendChanged {
+				needPassword = true
+			}
+			next.webURL = cleaned
+			next.webSecret = nil
+		case SearchBackendBrave, SearchBackendTavily, SearchBackendExa:
+			next.webURL = ""
+			if in.ClearWebKey {
+				next.webSecret = nil
+			} else if webKey != "" {
+				needPassword = true
+			} else if backendChanged || len(cur.webSecret) == 0 {
+				return next, false, 400, "Enter an API key for " + string(next.webBackend) + "."
+			}
+		case SearchBackendOpenRouter:
+			if !validOpenRouterEngine(in.OpenRouterEngine) {
+				return next, false, 400, "OpenRouter engine must be parallel, exa, or native."
+			}
+			if !validOpenRouterMode(in.OpenRouterMode) {
+				return next, false, 400, "OpenRouter mode must be fast or deep."
+			}
+			next.openRouterEngine = in.OpenRouterEngine
+			next.openRouterMode = in.OpenRouterMode
+		case SearchBackendOff, SearchBackendAuto:
+			// Keep stored URL/key clean if switching away only when explicitly cleared.
+		}
+	}
+
+	// 2. Academic papers settings.
+	if in.PapersEnabled != nil {
+		if envURL == tools.NoSearch && *in.PapersEnabled {
+			return next, false, 400, "Search is disabled on the server (AI_SEARCH_URL=off)."
+		}
+		next.papersEnabled = *in.PapersEnabled
+	}
+	oaKey := strings.TrimSpace(in.OpenAlexKey)
+	if oaKey != "" && (len(oaKey) > 4096 || strings.IndexFunc(oaKey, unicode.IsControl) != -1) {
+		return next, false, 400, "Enter a valid OpenAlex API key."
+	}
+	if oaKey != "" && envOA == "" {
+		needPassword = true
+	}
+	s2Key := strings.TrimSpace(in.SemanticScholarKey)
+	if s2Key != "" && (len(s2Key) > 4096 || strings.IndexFunc(s2Key, unicode.IsControl) != -1) {
+		return next, false, 400, "Enter a valid Semantic Scholar API key."
+	}
+	if s2Key != "" {
+		needPassword = true
+	}
+
+	// 3. Semantic vault search model (independent of chat models).
+	if in.SemanticModel != nil {
+		model := strings.TrimSpace(*in.SemanticModel)
+		if model != "" {
+			if _, _, err := s.providerFor(model); err != nil {
+				return next, false, 400, "Selected semantic search provider is not active."
+			}
+		}
+		next.semanticModel = model
+	}
+
+	return next, needPassword, 0, ""
+}
+
 func (s *Service) putSearch(w http.ResponseWriter, r *http.Request) {
 	if !s.canManage {
 		refuse(w, errDisabled)
@@ -251,107 +341,40 @@ func (s *Service) putSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	next := cur
+	_, needPassword, status, msg := s.planSearchUpdate(cur, in)
+	if status != 0 {
+		wire.Fail(w, status, msg)
+		return
+	}
+	if needPassword && !s.requirePassword(w, in.Password) {
+		return
+	}
+
+	s.saving.Lock()
+	defer s.saving.Unlock()
+
+	// Re-read inside the save lock so concurrent updates never clobber keys or toggles.
+	cur, err = s.readStoredSearch(r.Context())
+	if err != nil {
+		wire.Fail(w, 500, "Could not read search settings.")
+		return
+	}
+	next, needPasswordNow, status, msg := s.planSearchUpdate(cur, in)
+	if status != 0 {
+		wire.Fail(w, status, msg)
+		return
+	}
+	if needPasswordNow && !needPassword {
+		wire.Fail(w, 409, "Search settings changed; try again.")
+		return
+	}
+
 	envURL := strings.TrimSpace(s.envWeb.SearchURL)
 	envKey := strings.TrimSpace(s.envWeb.SearchKey)
 	envOA := strings.TrimSpace(s.envWeb.PapersKey)
 	webLocked := envURL != "" || envKey != ""
-
-	needPassword := false
-
-	// 1. Web search settings (unless overridden by server environment).
-	if !webLocked && in.WebBackend != "" {
-		if !validSearchBackend(in.WebBackend) {
-			wire.Fail(w, 400, "Unsupported web search provider.")
-			return
-		}
-		backendChanged := in.WebBackend != cur.webBackend
-		next.webBackend = in.WebBackend
-
-		webKey := strings.TrimSpace(in.WebKey)
-		if webKey != "" && (len(webKey) > 4096 || strings.IndexFunc(webKey, unicode.IsControl) != -1) {
-			wire.Fail(w, 400, "Enter a valid search API key.")
-			return
-		}
-
-		switch next.webBackend {
-		case SearchBackendSearXNG:
-			cleaned, _, vErr := secrets.ValidateURL(in.WebURL, s.localHosts, true)
-			if vErr != nil {
-				wire.Fail(w, 400, vErr.Error())
-				return
-			}
-			if cleaned != cur.webURL || backendChanged {
-				needPassword = true
-			}
-			next.webURL = cleaned
-			next.webSecret = nil
-		case SearchBackendBrave, SearchBackendTavily, SearchBackendExa:
-			next.webURL = ""
-			if in.ClearWebKey {
-				next.webSecret = nil
-			} else if webKey != "" {
-				needPassword = true
-			} else if backendChanged || len(cur.webSecret) == 0 {
-				wire.Fail(w, 400, "Enter an API key for "+string(next.webBackend)+".")
-				return
-			}
-		case SearchBackendOpenRouter:
-			if !validOpenRouterEngine(in.OpenRouterEngine) {
-				wire.Fail(w, 400, "OpenRouter engine must be parallel, exa, or native.")
-				return
-			}
-			if !validOpenRouterMode(in.OpenRouterMode) {
-				wire.Fail(w, 400, "OpenRouter mode must be fast or deep.")
-				return
-			}
-			next.openRouterEngine = in.OpenRouterEngine
-			next.openRouterMode = in.OpenRouterMode
-		case SearchBackendOff, SearchBackendAuto:
-			// Keep stored URL/key clean if switching away only when explicitly cleared.
-		}
-	}
-
-	// 2. Academic papers settings.
-	if in.PapersEnabled != nil {
-		if envURL == tools.NoSearch && *in.PapersEnabled {
-			wire.Fail(w, 400, "Search is disabled on the server (AI_SEARCH_URL=off).")
-			return
-		}
-		next.papersEnabled = *in.PapersEnabled
-	}
 	oaKey := strings.TrimSpace(in.OpenAlexKey)
-	if oaKey != "" && (len(oaKey) > 4096 || strings.IndexFunc(oaKey, unicode.IsControl) != -1) {
-		wire.Fail(w, 400, "Enter a valid OpenAlex API key.")
-		return
-	}
-	if oaKey != "" && envOA == "" {
-		needPassword = true
-	}
 	s2Key := strings.TrimSpace(in.SemanticScholarKey)
-	if s2Key != "" && (len(s2Key) > 4096 || strings.IndexFunc(s2Key, unicode.IsControl) != -1) {
-		wire.Fail(w, 400, "Enter a valid Semantic Scholar API key.")
-		return
-	}
-	if s2Key != "" {
-		needPassword = true
-	}
-
-	// 3. Semantic vault search model (independent of chat models).
-	if in.SemanticModel != nil {
-		model := strings.TrimSpace(*in.SemanticModel)
-		if model != "" {
-			if _, _, err := s.providerFor(model); err != nil {
-				wire.Fail(w, 400, "Selected semantic search provider is not active.")
-				return
-			}
-		}
-		next.semanticModel = model
-	}
-
-	if needPassword && !s.requirePassword(w, in.Password) {
-		return
-	}
 
 	// Seal any newly supplied credentials.
 	if !webLocked && backendNeedsKey(next.webBackend) && strings.TrimSpace(in.WebKey) != "" {
@@ -384,9 +407,6 @@ func (s *Service) putSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		next.s2Secret = sealed
 	}
-
-	s.saving.Lock()
-	defer s.saving.Unlock()
 
 	papersInt := 0
 	if next.papersEnabled {

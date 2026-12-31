@@ -2,9 +2,11 @@ package tools
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
+	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/vault"
 )
@@ -105,21 +107,23 @@ func StripAnchored(formatted string) (string, bool) {
 	return b.String(), true
 }
 
-// cutAnchorPrefix parses a leading "<digits>#<2alnum>|" prefix on a line.
+// cutAnchorPrefix parses a leading "<digits>#<2hash>|" prefix on a line using
+// the exact lowercase anchorAlphabet emitted by FormatAnchored.
 func cutAnchorPrefix(line string) (rest string, lineNum int, hash string, ok bool) {
 	bar := strings.IndexByte(line, '|')
 	if bar < 4 || bar > 16 {
 		return line, 0, "", false
 	}
-	n, h, valid := parseAnchorToken(line[:bar])
+	n, h, valid := parseAnchorToken(line[:bar], true)
 	if !valid {
 		return line, 0, "", false
 	}
 	return line[bar+1:], n, h, true
 }
 
-// parseAnchorToken parses "<digits>#<2chars>" (case-insensitive on hash).
-func parseAnchorToken(s string) (line int, hash string, ok bool) {
+// parseAnchorToken parses "<digits>#<2chars>" using anchorAlphabet.
+// When strictCase is true, hash characters must already be lowercase.
+func parseAnchorToken(s string, strictCase bool) (line int, hash string, ok bool) {
 	numPart, hashPart, found := strings.Cut(s, "#")
 	if !found || len(numPart) == 0 || len(hashPart) != 2 {
 		return 0, "", false
@@ -128,10 +132,11 @@ func parseAnchorToken(s string) (line int, hash string, ok bool) {
 	if err != nil || n < 1 {
 		return 0, "", false
 	}
-	hashPart = strings.ToLower(hashPart)
+	if !strictCase {
+		hashPart = strings.ToLower(hashPart)
+	}
 	for i := 0; i < 2; i++ {
-		c := hashPart[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')) {
+		if strings.IndexByte(anchorAlphabet, hashPart[i]) < 0 {
 			return 0, "", false
 		}
 	}
@@ -145,26 +150,26 @@ func parseAnchor(raw string) (line int, hash string, ok bool) {
 	if before, _, hasBar := strings.Cut(s, "|"); hasBar {
 		s = strings.TrimSpace(before)
 	}
-	return parseAnchorToken(s)
+	return parseAnchorToken(s, false)
 }
 
 // stripLeakedAnchors removes accidentally echoed "<line>#<hash>|" prefixes from
-// replacement or quote text without disturbing legitimate notes about hashlines.
-func stripLeakedAnchors(lines []docLine, text string, targetLines ...int) (string, bool) {
+// replacement or quote text without disturbing legitimate text that looks like an anchor.
+func stripLeakedAnchors(docText string, lines []docLine, text string, targetLines ...int) (string, bool) {
 	if text == "" || !strings.Contains(text, "#") || !strings.Contains(text, "|") {
 		return text, false
 	}
 	type parsedLine struct {
-		raw     string
-		rest    string
-		lineNum int
-		hash    string
-		hasPref bool
-		isEmpty bool
+		raw       string
+		rest      string
+		lineNum   int
+		hash      string
+		hasPref   bool
+		isEmpty   bool
+		realMatch bool
 	}
 	var parsed []parsedLine
-	nonEmpty, prefixed := 0, 0
-	realMatch, targetMatch := false, false
+	nonEmpty, prefixed, realMatches := 0, 0, 0
 	for raw := range strings.Lines(text) {
 		body := strings.TrimRight(raw, "\r\n")
 		pl := parsedLine{raw: raw, isEmpty: strings.TrimSpace(body) == ""}
@@ -176,33 +181,37 @@ func stripLeakedAnchors(lines []docLine, text string, targetLines ...int) (strin
 			if !pl.isEmpty {
 				prefixed++
 			}
-			if n >= 1 && n <= len(lines) && lines[n-1].hash == h {
-				realMatch = true
-			}
-			for _, tn := range targetLines {
-				if tn > 0 && (n == tn || n == tn+1) {
-					targetMatch = true
+			if n >= 1 && n <= len(lines) && lines[n-1].hash == h &&
+				(len(targetLines) == 0 || slices.Contains(targetLines, n)) {
+				orig := docText[lines[n-1].start:lines[n-1].bodyEnd]
+				if n == 1 {
+					orig = strings.TrimPrefix(orig, "\ufeff")
+				}
+				prefix := raw[:len(raw)-len(rest)]
+				if !strings.HasPrefix(orig, prefix) {
+					pl.realMatch = true
+					realMatches++
 				}
 			}
 		}
 		parsed = append(parsed, pl)
 	}
-	if prefixed == 0 {
+	if prefixed == 0 || realMatches == 0 {
 		return text, false
 	}
-	// Strip only when we have strong evidence of leaked anchors:
-	// - every non-empty line carries a prefix AND at least one matches a real doc
-	//   anchor or one of the edited anchor line numbers, OR
-	// - an individual line literally matches a real doc line's (lineNum, hash).
-	stripAll := nonEmpty > 0 && prefixed == nonEmpty && (realMatch || targetMatch)
-	if !stripAll && !realMatch {
+	// Strip all prefixes only when every non-empty line is prefixed and at least
+	// one genuinely matches a real document anchor. For partially prefixed text
+	// (e.g., whole-note rewrites with newly added unprefixed lines), require at
+	// least two real matches and strip only the matched lines.
+	stripAll := nonEmpty > 0 && prefixed == nonEmpty
+	if !stripAll && realMatches < 2 {
 		return text, false
 	}
 	var b strings.Builder
 	b.Grow(len(text))
 	changed := false
 	for _, pl := range parsed {
-		if pl.hasPref && (stripAll || (pl.lineNum >= 1 && pl.lineNum <= len(lines) && lines[pl.lineNum-1].hash == pl.hash)) {
+		if pl.hasPref && (stripAll || pl.realMatch) {
 			b.WriteString(pl.rest)
 			changed = true
 		} else {
@@ -230,11 +239,6 @@ func (c *Call) resolveAnchorRange(doc vault.Document, lines []docLine, startRaw,
 		}
 	}
 	spans := c.Changes.Editable(doc.ID)
-	if endRaw != "" && eLine > sLine && !anchorMatches(lines, sLine, sHash, eLine, eHash) {
-		if ns, ne, ok := uniqueShiftedRange(lines, spans, sLine, sHash, eLine, eHash); ok {
-			sLine, eLine = ns, ne
-		}
-	}
 	if err := verifyAnchor(doc.Text, lines, spans, startRaw, sLine, sHash, eLine-sLine); err != nil {
 		return Edit{}, err
 	}
@@ -243,13 +247,20 @@ func (c *Call) resolveAnchorRange(doc vault.Document, lines []docLine, startRaw,
 			return Edit{}, err
 		}
 	}
+	if c.Limits.Read > 0 {
+		for n := sLine; n <= eLine; n++ {
+			if lines[n-1].end-lines[n-1].start > c.Limits.Read {
+				return Edit{}, problem("line_too_long", fmt.Sprintf("Line %d is longer than one read, so replacing it by line anchor could lose unread text. Read it with from/to (without lines: true) and edit it with expectedText.", n))
+			}
+		}
+	}
 
 	// Build target line list for leak detection.
 	var targets []int
 	for n := sLine; n <= min(eLine, sLine+128); n++ {
 		targets = append(targets, n)
 	}
-	rep, _ := stripLeakedAnchors(lines, replacement, targets...)
+	rep, _ := stripLeakedAnchors(doc.Text, lines, replacement, targets...)
 	if doc.Kind == vault.KindAsset {
 		rep = strings.TrimPrefix(rep, "\ufeff")
 	}
@@ -274,14 +285,13 @@ func (c *Call) resolveAnchorRange(doc vault.Document, lines []docLine, startRaw,
 		return Edit{Span: span, Text: ""}, nil
 	}
 
-	eol := eolOf(doc.Text)
-	rep = withBreaksOf(doc.Text, rep)
 	// Models may or may not include a single trailing newline for the last replaced line.
-	rep = strings.TrimSuffix(rep, eol)
+	rep = trimOneTrailingEOL(rep)
 	span := Span{From: from, To: lines[eLine-1].bodyEnd}
 	if spans != nil && !within(spans, span) {
 		return Edit{}, errOutside
 	}
+	rep = preserveLineEndings(doc.Text[span.From:span.To], rep, lineEOLAt(doc.Text, span.From))
 	return Edit{Span: span, Text: rep}, nil
 }
 
@@ -304,11 +314,6 @@ func (c *Call) resolveAnchoredExpected(doc vault.Document, lines []docLine, star
 		}
 	}
 	spans := c.Changes.Editable(doc.ID)
-	if endRaw != "" && eLine > sLine && !anchorMatches(lines, sLine, sHash, eLine, eHash) {
-		if ns, ne, ok := uniqueShiftedRange(lines, spans, sLine, sHash, eLine, eHash); ok {
-			sLine, eLine = ns, ne
-		}
-	}
 	if err := verifyAnchor(doc.Text, lines, spans, startRaw, sLine, sHash, eLine-sLine); err != nil {
 		return Edit{}, err
 	}
@@ -344,10 +349,12 @@ func (c *Call) resolveAnchoredExpected(doc vault.Document, lines []docLine, star
 	if doc.Kind == vault.KindAsset {
 		expected, replacement = strings.TrimPrefix(expected, "\ufeff"), strings.TrimPrefix(replacement, "\ufeff")
 	}
-	if stripped, changed := stripLeakedAnchors(lines, expected, targets...); changed && stripped != "" {
-		expected = stripped
+	if !strings.Contains(doc.Text[rangeSpan.From:rangeSpan.To], expected) {
+		if stripped, changed := stripLeakedAnchors(doc.Text, lines, expected, targets...); changed && stripped != "" {
+			expected = stripped
+		}
 	}
-	replacement, _ = stripLeakedAnchors(lines, replacement, targets...)
+	replacement, _ = stripLeakedAnchors(doc.Text, lines, replacement, targets...)
 
 	// Trim trailing single newline from expected/replacement if the model matched the
 	// body of lines[sLine..eLine] with a trailing newline while the last line lacks one.
@@ -356,18 +363,15 @@ func (c *Call) resolveAnchoredExpected(doc vault.Document, lines []docLine, star
 	at, err := scoped.Locate(doc, Quote{expected, from})
 	if err != nil {
 		// If expected had a trailing newline that exceeded the end of the file, retry without it.
-		eol := eolOf(doc.Text)
-		if trimmed := strings.TrimSuffix(withBreaksOf(doc.Text, expected), eol); trimmed != "" && trimmed != expected {
+		if trimmed := trimOneTrailingEOL(expected); trimmed != "" && trimmed != expected {
 			if at2, err2 := scoped.Locate(doc, Quote{trimmed, from}); err2 == nil {
-				rep := strings.TrimSuffix(withBreaksOf(doc.Text, replacement), eol)
-				text := doc.Text
-				return Edit{at2, inPlaceOf(text[at2.From:at2.To], trimmed, rep)}, nil
+				rep := trimOneTrailingEOL(replacement)
+				return Edit{at2, replaceInPlace(doc.Text, at2, trimmed, rep)}, nil
 			}
 		}
 		return Edit{}, err
 	}
-	text := doc.Text
-	return Edit{at, inPlaceOf(text[at.From:at.To], withBreaksOf(text, expected), withBreaksOf(text, replacement))}, nil
+	return Edit{at, replaceInPlace(doc.Text, at, expected, replacement)}, nil
 }
 
 type narrowEditable struct {
@@ -383,20 +387,36 @@ func (c *Call) resolveAnchorAfter(doc vault.Document, lines []docLine, afterRaw,
 		return Edit{}, problem("invalid_arguments", "replacement can't be empty with after.")
 	}
 	spans := c.Changes.Editable(doc.ID)
-	eol := eolOf(doc.Text)
 	trimmed := strings.TrimSpace(afterRaw)
 	if trimmed == "0" || strings.EqualFold(trimmed, "top") {
-		rep, _ := stripLeakedAnchors(lines, replacement, 1)
+		at := 0
+		fmNoBreak := false
+		eol := lineEOLAt(doc.Text, 0)
+		if doc.Kind == vault.KindNote {
+			if fm := links.Frontmatter(doc.Text); fm > 0 {
+				switch {
+				case strings.HasPrefix(doc.Text[fm:], "\r\n"):
+					at, eol = fm+2, "\r\n"
+				case strings.HasPrefix(doc.Text[fm:], "\n"):
+					at, eol = fm+1, "\n"
+				default:
+					at, fmNoBreak = fm, true
+				}
+			}
+		} else if doc.Kind == vault.KindAsset && strings.HasPrefix(doc.Text, "\ufeff") {
+			at = len("\ufeff")
+		}
+		targetLine := 1 + strings.Count(doc.Text[:at], "\n")
+		rep, _ := stripLeakedAnchors(doc.Text, lines, replacement, targetLine)
 		if doc.Kind == vault.KindAsset {
 			rep = strings.TrimPrefix(rep, "\ufeff")
 		}
-		rep = strings.TrimSuffix(withBreaksOf(doc.Text, rep), eol)
-		at := 0
-		if doc.Kind == vault.KindAsset && strings.HasPrefix(doc.Text, "\ufeff") {
-			at = len("\ufeff")
-		}
+		rep = withEOL(trimOneTrailingEOL(rep), eol)
 		if spans != nil && !within(spans, Span{at, at}) {
 			return Edit{}, errOutside
+		}
+		if fmNoBreak {
+			return Edit{Span: Span{at, at}, Text: eol + rep}, nil
 		}
 		if doc.Text == "" || (doc.Kind == vault.KindAsset && doc.Text == "\ufeff") {
 			return Edit{Span: Span{at, at}, Text: rep}, nil
@@ -411,13 +431,17 @@ func (c *Call) resolveAnchorAfter(doc vault.Document, lines []docLine, afterRaw,
 	if err := verifyAnchor(doc.Text, lines, spans, afterRaw, aLine, aHash, 0); err != nil {
 		return Edit{}, err
 	}
-	rep, _ := stripLeakedAnchors(lines, replacement, aLine, aLine+1)
+	ln := lines[aLine-1]
+	eol := lineEOLAt(doc.Text, ln.start)
+	if ln.end > ln.bodyEnd {
+		eol = doc.Text[ln.bodyEnd:ln.end]
+	}
+	rep, _ := stripLeakedAnchors(doc.Text, lines, replacement, aLine)
 	if doc.Kind == vault.KindAsset {
 		rep = strings.TrimPrefix(rep, "\ufeff")
 	}
-	rep = strings.TrimSuffix(withBreaksOf(doc.Text, rep), eol)
+	rep = withEOL(trimOneTrailingEOL(rep), eol)
 
-	ln := lines[aLine-1]
 	// Line must be inside editable scope.
 	if spans != nil && !within(spans, Span{ln.start, ln.bodyEnd}) && !within(spans, Span{ln.end, ln.end}) {
 		return Edit{}, errOutside
@@ -438,40 +462,6 @@ func (c *Call) resolveAnchorAfter(doc vault.Document, lines []docLine, afterRaw,
 		return Edit{}, errOutside
 	}
 	return Edit{Span: Span{ln.end, ln.end}, Text: eol + rep}, nil
-}
-
-func anchorMatches(lines []docLine, sLine int, sHash string, eLine int, eHash string) bool {
-	return sLine >= 1 && eLine <= len(lines) && lines[sLine-1].hash == sHash && lines[eLine-1].hash == eHash
-}
-
-// uniqueShiftedRange relocates a multi-line start..end pair when lines above
-// shifted by a constant offset (for example after an earlier turn in the same
-// chat) and exactly one shift within ±50 lines matches both endpoint hashes
-// inside editable spans.
-func uniqueShiftedRange(lines []docLine, spans []Span, sLine int, sHash string, eLine int, eHash string) (int, int, bool) {
-	const maxShift = 50
-	found, foundS, foundE := 0, 0, 0
-	for d := -maxShift; d <= maxShift; d++ {
-		if d == 0 {
-			continue
-		}
-		ns, ne := sLine+d, eLine+d
-		if ns < 1 || ne > len(lines) {
-			continue
-		}
-		if lines[ns-1].hash != sHash || lines[ne-1].hash != eHash {
-			continue
-		}
-		if spans != nil && !within(spans, Span{lines[ns-1].start, lines[ne-1].bodyEnd}) {
-			continue
-		}
-		found++
-		if found > 1 {
-			return 0, 0, false
-		}
-		foundS, foundE = ns, ne
-	}
-	return foundS, foundE, found == 1
 }
 
 // verifyAnchor checks that lineNum has hash and produces actionable recovery

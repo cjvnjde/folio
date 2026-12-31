@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestContextUsageReportedAndPersisted(t *testing.T) {
@@ -66,13 +67,16 @@ func TestManualCompactEndpoint(t *testing.T) {
 			if !strings.Contains(last, "Keep the citations table") {
 				t.Errorf("manual compact did not include owner focus: %s", last)
 			}
+			fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":46000,"completion_tokens":300,"cost":0.12}}`+"\n\n")
 			sendChunks(w, "## Goal\nCitations table kept.")
 			return
 		}
-		fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":45000,"completion_tokens":200}}`+"\n\n")
+		fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":45000,"completion_tokens":200,"cost":0.10}}`+"\n\n")
 		sendChunks(w, "answer")
 	})
 	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 200_000}})
+	// Compact must NOT be killed by the short requestTimeout (3 minutes in prod).
+	s.requestTimeout = 5 * time.Millisecond
 
 	q := snapshot("turn-1", "one two")
 	q.ConversationID, q.Prompt = "chat-manual", "First question"
@@ -98,6 +102,13 @@ func TestManualCompactEndpoint(t *testing.T) {
 	if got.ContextUsed <= 0 || got.ContextLimit != room(200_000) {
 		t.Fatalf("unexpected compacted context counts: %+v", got)
 	}
+	// Compaction cost (0.12) must be merged into turn-2's cost (0.10 -> 0.22) and total soFar (0.32).
+	if len(got.Cost) != 1 || got.Cost[0].Calls != 2 || got.Cost[0].Cost == nil || *got.Cost[0].Cost < 0.219 || *got.Cost[0].Cost > 0.221 {
+		t.Fatalf("compaction cost not merged into Compacted.Cost: %+v", got.Cost)
+	}
+	if got.SoFar == nil || got.SoFar.Cost < 0.319 || got.SoFar.Cost > 0.321 {
+		t.Fatalf("compaction cost not included in Compacted.SoFar: %+v", got.SoFar)
+	}
 
 	// Verify warm prefix match for prompt caching.
 	before, sum := requests[1], requests[2]
@@ -107,11 +118,17 @@ func TestManualCompactEndpoint(t *testing.T) {
 		t.Errorf("manual compact did not preserve warm cache prefix")
 	}
 
-	// Persisted summary and updated contextUsed are reflected in history.
+	// Persisted summary, updated contextUsed, and merged cost are reflected in history.
 	msgs := messagesOf(t, mux)
 	last := msgs[len(msgs)-1]
 	if last.Summary != got.Summary || last.ContextUsed != got.ContextUsed {
 		t.Fatalf("history not updated: %+v", last)
+	}
+	if len(last.Cost) != 1 || last.Cost[0].Calls != 2 || last.Cost[0].Cost == nil || *last.Cost[0].Cost < 0.219 {
+		t.Fatalf("persisted turn cost did not include compaction: %+v", last.Cost)
+	}
+	if last.SoFar == nil || last.SoFar.Cost < 0.319 {
+		t.Fatalf("persisted soFar did not include compaction: %+v", last.SoFar)
 	}
 
 	// Compacting again with no new turns is rejected cleanly.

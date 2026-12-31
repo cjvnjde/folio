@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"log"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -342,8 +343,21 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 	if err := chooseModel(&q, s.Config()); err != nil {
 		return nil, err
 	}
+	page := ""
+	home := ""
+	if p.target.page {
+		if p.target.entry.ID != "" {
+			page = p.target.entry.ID
+		} else if dir := path.Dir(p.target.path); dir != "." {
+			home = dir
+		}
+	} else {
+		home = p.target.path
+	}
 	w := &work{
 		RunRequest: q, web: s.web, pdfs: s.pdfs, uploadLimit: s.uploadLimit, now: now, since: time.Now(), attachments: s.attachments, callsLeft: s.maxCalls, crew: s.crew(), target: &p.target,
+		page:   page,
+		folder: vault.Entry{Path: home},
 		in: input{
 			Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339),
 			Target: &place{Path: p.target.path, Kind: "folder", New: p.target.entry.ID == ""},

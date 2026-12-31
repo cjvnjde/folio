@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 import {
   cancelSearchReindex,
@@ -102,6 +102,8 @@ export function SearchSettings({ session, onSave }: Props) {
   const [savingWeb, setSavingWeb] = useState(false)
   const [webError, setWebError] = useState('')
   const [webTest, setWebTest] = useState<TestState>()
+  const webTestSeq = useRef(0)
+  const webDraftDirty = useRef(false)
 
   // Papers draft fields
   const [papersKeysOpen, setPapersKeysOpen] = useState(false)
@@ -111,19 +113,36 @@ export function SearchSettings({ session, onSave }: Props) {
   const [savingPapers, setSavingPapers] = useState(false)
   const [papersError, setPapersError] = useState('')
   const [papersTest, setPapersTest] = useState<TestState>()
+  const papersTestSeq = useRef(0)
 
   // Vault semantic search state
   const [savingSemantic, setSavingSemantic] = useState(false)
   const [semanticError, setSemanticError] = useState('')
 
+  function clearWebTest() {
+    webTestSeq.current++
+    setWebTest(undefined)
+  }
+
+  function clearPapersTest() {
+    papersTestSeq.current++
+    setPapersTest(undefined)
+  }
+
   const applyResponse = useStableCallback(
-    (res: { settings: SearchSettingsView; index: SearchIndexStatus; config?: AIConfig }) => {
+    (
+      res: { settings: SearchSettingsView; index: SearchIndexStatus; config?: AIConfig },
+      syncWebDraft = false,
+    ) => {
       setSettings(res.settings)
       setIndex(res.index)
-      setWebBackend(res.settings.webBackend)
-      setWebUrl(res.settings.webUrl ?? '')
-      setOrEngine(res.settings.openRouterEngine || 'parallel')
-      setOrMode(res.settings.openRouterMode || 'fast')
+      if (syncWebDraft) {
+        webDraftDirty.current = false
+        setWebBackend(res.settings.webBackend)
+        setWebUrl(res.settings.webUrl ?? '')
+        setOrEngine(res.settings.openRouterEngine || 'parallel')
+        setOrMode(res.settings.openRouterMode || 'fast')
+      }
       if (res.config) onSave(res.config)
     },
   )
@@ -132,7 +151,7 @@ export function SearchSettings({ session, onSave }: Props) {
     const controller = new AbortController()
     getSearchStatus(controller.signal).then(
       (res) => {
-        if (!controller.signal.aborted) applyResponse(res)
+        if (!controller.signal.aborted) applyResponse(res, !webDraftDirty.current)
       },
       (failure) => {
         if (!controller.signal.aborted) setLoadError(errorMessage(failure))
@@ -190,9 +209,10 @@ export function SearchSettings({ session, onSave }: Props) {
         openRouterMode: webIsOR ? orMode : undefined,
         password: webNeedsPassword ? webPassword : undefined,
       })
-      applyResponse(res)
+      applyResponse(res, true)
       setWebKey('')
       setWebPassword('')
+      clearWebTest()
       notify('Saved web search settings')
     } catch (failure) {
       setWebError(errorMessage(failure))
@@ -202,15 +222,16 @@ export function SearchSettings({ session, onSave }: Props) {
   }
 
   async function switchWebBackend(next: SearchBackendKind) {
+    webDraftDirty.current = true
     setWebBackend(next)
     setWebError('')
-    setWebTest(undefined)
+    clearWebTest()
     // Backends without credentials/URL save immediately when picked.
     if (next === 'off' || next === 'auto') {
       setSavingWeb(true)
       try {
         const res = await saveSearchSettings({ webBackend: next })
-        applyResponse(res)
+        applyResponse(res, true)
       } catch (failure) {
         setWebError(errorMessage(failure))
       } finally {
@@ -220,6 +241,7 @@ export function SearchSettings({ session, onSave }: Props) {
   }
 
   async function runWebTest() {
+    const seq = ++webTestSeq.current
     setWebTest({ status: 'testing' })
     setWebError('')
     try {
@@ -232,8 +254,10 @@ export function SearchSettings({ session, onSave }: Props) {
         openRouterMode: webIsOR ? orMode : undefined,
         password: webNeedsPassword ? webPassword : undefined,
       })
+      if (webTestSeq.current !== seq) return
       setWebTest(formatSearchTest(res))
     } catch (failure) {
+      if (webTestSeq.current !== seq) return
       setWebTest({ status: 'error', text: errorMessage(failure) })
     }
   }
@@ -265,6 +289,7 @@ export function SearchSettings({ session, onSave }: Props) {
       setOpenAlexKey('')
       setS2Key('')
       setPapersPassword('')
+      clearPapersTest()
       notify('Saved paper search keys')
     } catch (failure) {
       setPapersError(errorMessage(failure))
@@ -274,6 +299,7 @@ export function SearchSettings({ session, onSave }: Props) {
   }
 
   async function runPapersTest() {
+    const seq = ++papersTestSeq.current
     setPapersTest({ status: 'testing' })
     setPapersError('')
     try {
@@ -282,8 +308,10 @@ export function SearchSettings({ session, onSave }: Props) {
         openAlexKey: openAlexKey.trim() || undefined,
         semanticScholarKey: s2Key.trim() || undefined,
       })
+      if (papersTestSeq.current !== seq) return
       setPapersTest(formatSearchTest(res))
     } catch (failure) {
+      if (papersTestSeq.current !== seq) return
       setPapersTest({ status: 'error', text: errorMessage(failure) })
     }
   }
@@ -392,8 +420,9 @@ export function SearchSettings({ session, onSave }: Props) {
                   placeholder={hasSavedKeyForBackend ? '•••••••• (saved)' : 'Enter API key'}
                   value={webKey}
                   onChange={(e) => {
+                    webDraftDirty.current = true
                     setWebKey(e.target.value)
-                    setWebTest(undefined)
+                    clearWebTest()
                   }}
                   required={!hasSavedKeyForBackend}
                 />
@@ -408,8 +437,9 @@ export function SearchSettings({ session, onSave }: Props) {
                   placeholder="https://search.example.com/search"
                   value={webUrl}
                   onChange={(e) => {
+                    webDraftDirty.current = true
                     setWebUrl(e.target.value)
-                    setWebTest(undefined)
+                    clearWebTest()
                   }}
                   required
                 />
@@ -423,7 +453,11 @@ export function SearchSettings({ session, onSave }: Props) {
                     aria-labelledby={orEngineLabel}
                     value={orEngine}
                     options={OR_ENGINES}
-                    onChange={setOrEngine}
+                    onChange={(v) => {
+                      webDraftDirty.current = true
+                      setOrEngine(v)
+                      clearWebTest()
+                    }}
                   />
                 </label>
                 <label className="conn-field">
@@ -432,7 +466,11 @@ export function SearchSettings({ session, onSave }: Props) {
                     aria-labelledby={orModeLabel}
                     value={orMode}
                     options={OR_MODES}
-                    onChange={setOrMode}
+                    onChange={(v) => {
+                      webDraftDirty.current = true
+                      setOrMode(v)
+                      clearWebTest()
+                    }}
                   />
                 </label>
               </div>
@@ -446,7 +484,10 @@ export function SearchSettings({ session, onSave }: Props) {
                   autoComplete="current-password"
                   placeholder="Required to save key or address changes"
                   value={webPassword}
-                  onChange={(e) => setWebPassword(e.target.value)}
+                  onChange={(e) => {
+                    setWebPassword(e.target.value)
+                    clearWebTest()
+                  }}
                   required
                 />
               </label>
@@ -462,12 +503,15 @@ export function SearchSettings({ session, onSave }: Props) {
               saveLabel="Save"
               savingLabel="Saving…"
               onCancel={() => {
+                webDraftDirty.current = false
                 setWebBackend(settings.webBackend)
                 setWebUrl(settings.webUrl ?? '')
+                setOrEngine(settings.openRouterEngine || 'parallel')
+                setOrMode(settings.openRouterMode || 'fast')
                 setWebKey('')
                 setWebPassword('')
                 setWebError('')
-                setWebTest(undefined)
+                clearWebTest()
               }}
               testing={webTest?.status === 'testing'}
               onTest={() => void runWebTest()}
@@ -541,7 +585,10 @@ export function SearchSettings({ session, onSave }: Props) {
                             : 'Raises limit ~100 → 1,000/day'
                       }
                       value={openAlexKey}
-                      onChange={(e) => setOpenAlexKey(e.target.value)}
+                      onChange={(e) => {
+                        setOpenAlexKey(e.target.value)
+                        clearPapersTest()
+                      }}
                     />
                   </label>
                   <label className="conn-field">
@@ -554,7 +601,10 @@ export function SearchSettings({ session, onSave }: Props) {
                         settings.papersS2Key ? '•••••••• (saved)' : 'Adds TLDRs & fresher preprints'
                       }
                       value={s2Key}
-                      onChange={(e) => setS2Key(e.target.value)}
+                      onChange={(e) => {
+                        setS2Key(e.target.value)
+                        clearPapersTest()
+                      }}
                     />
                   </label>
                 </div>
@@ -587,7 +637,7 @@ export function SearchSettings({ session, onSave }: Props) {
                     setS2Key('')
                     setPapersPassword('')
                     setPapersError('')
-                    setPapersTest(undefined)
+                    clearPapersTest()
                     setPapersKeysOpen(false)
                   }}
                   testing={papersTest?.status === 'testing'}

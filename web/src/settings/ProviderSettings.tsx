@@ -161,6 +161,17 @@ export function ProviderSettings({ config, onSave }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [tests, setTests] = useState<Record<string, TestState>>({})
+  const rowTestSeq = useRef<Record<string, number>>({})
+
+  function clearRowTest(key: string) {
+    rowTestSeq.current[key] = (rowTestSeq.current[key] ?? 0) + 1
+    setTests((prev) => {
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }
 
   function closeAdd() {
     setAdding(false)
@@ -169,11 +180,14 @@ export function ProviderSettings({ config, onSave }: Props) {
 
   async function runRowTest(p: ProviderInfo) {
     const key = p.id || 'env-default'
+    const seq = (rowTestSeq.current[key] = (rowTestSeq.current[key] ?? 0) + 1)
     setTests((prev) => ({ ...prev, [key]: { status: 'testing' } }))
     try {
       const res = await testProvider({ id: p.id })
+      if (rowTestSeq.current[key] !== seq) return
       setTests((prev) => ({ ...prev, [key]: formatTestResult(res, 'model') }))
     } catch (failure) {
+      if (rowTestSeq.current[key] !== seq) return
       setTests((prev) => ({ ...prev, [key]: { status: 'error', text: errorMessage(failure) } }))
     }
   }
@@ -183,11 +197,7 @@ export function ProviderSettings({ config, onSave }: Props) {
     setError('')
     try {
       onSave(await deleteProvider(p.id))
-      setTests((prev) => {
-        const next = { ...prev }
-        delete next[p.id || 'env-default']
-        return next
-      })
+      clearRowTest(p.id || 'env-default')
       notify(`Removed ${p.name}`)
       addButton.current?.focus()
     } catch (failure) {
@@ -251,14 +261,7 @@ export function ProviderSettings({ config, onSave }: Props) {
             disabled={busy}
             rowTest={tests[rowKey]}
             onRowTest={() => void runRowTest(p)}
-            onClearRowTest={() =>
-              setTests((prev) => {
-                if (!(rowKey in prev)) return prev
-                const next = { ...prev }
-                delete next[rowKey]
-                return next
-              })
-            }
+            onClearRowTest={() => clearRowTest(rowKey)}
             onSave={onSave}
             onRemove={() => void remove(p)}
           />
@@ -286,9 +289,16 @@ function AddProviderForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [testState, setTestState] = useState<TestState>()
+  const testSeq = useRef(0)
   const localTarget = isLocalUrl(url, localHosts)
 
+  function clearTest() {
+    testSeq.current++
+    setTestState(undefined)
+  }
+
   async function runTest() {
+    const seq = ++testSeq.current
     if (!url.trim() || (!localTarget && !key.trim()) || !password) {
       setTestState({
         status: 'error',
@@ -307,8 +317,10 @@ function AddProviderForm({
         key: key.trim(),
         password,
       })
+      if (testSeq.current !== seq) return
       setTestState(formatTestResult(res, 'model'))
     } catch (failure) {
+      if (testSeq.current !== seq) return
       setTestState({ status: 'error', text: errorMessage(failure) })
     }
   }
@@ -361,7 +373,7 @@ function AddProviderForm({
             value={key}
             onChange={(e) => {
               setKey(e.target.value)
-              setTestState(undefined)
+              clearTest()
             }}
             required={!localTarget}
           />
@@ -375,7 +387,7 @@ function AddProviderForm({
           value={url}
           onChange={(e) => {
             setUrl(e.target.value)
-            setTestState(undefined)
+            clearTest()
           }}
           required
         />
@@ -389,7 +401,7 @@ function AddProviderForm({
         onToggle={() => setShowProtocol((v) => !v)}
         onChange={(next) => {
           setProtocol(next)
-          setTestState(undefined)
+          clearTest()
         }}
       />
       <label className="conn-field">
@@ -402,7 +414,7 @@ function AddProviderForm({
           value={password}
           onChange={(e) => {
             setPassword(e.target.value)
-            setTestState(undefined)
+            clearTest()
           }}
           required
         />
@@ -455,12 +467,18 @@ function EditableProviderRow({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [formTest, setFormTest] = useState<TestState>()
+  const formTestSeq = useRef(0)
 
   const savedUrl = (provider.url ?? '').replace(/\/+$/, '')
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
   const protocolChanged = protocol !== savedProtocol
   const localTarget = isLocalUrl(url, localHosts)
   const needsKey = !localTarget && (urlChanged || provider.status === 'key_missing')
+
+  function clearFormTest() {
+    formTestSeq.current++
+    setFormTest(undefined)
+  }
 
   function syncFromProps() {
     const nextProt: ProviderProtocol = provider.protocol || 'auto'
@@ -471,7 +489,7 @@ function EditableProviderRow({
     setKey('')
     setPassword('')
     setError('')
-    setFormTest(undefined)
+    clearFormTest()
   }
 
   function reset() {
@@ -481,11 +499,12 @@ function EditableProviderRow({
 
   function toggle(next: boolean) {
     if (next) syncFromProps()
-    else setFormTest(undefined)
+    else clearFormTest()
     setOpen(next)
   }
 
   async function runFormTest() {
+    const seq = ++formTestSeq.current
     if (urlChanged && (!key.trim() || !password)) {
       setFormTest({
         status: 'error',
@@ -511,8 +530,10 @@ function EditableProviderRow({
               password: urlChanged ? password : '',
             }
       const res = await testProvider(payload)
+      if (formTestSeq.current !== seq) return
       setFormTest(formatTestResult(res, 'model'))
     } catch (failure) {
+      if (formTestSeq.current !== seq) return
       setFormTest({ status: 'error', text: errorMessage(failure) })
     }
   }
@@ -539,7 +560,7 @@ function EditableProviderRow({
       onSave(next)
       setKey('')
       setPassword('')
-      setFormTest(undefined)
+      clearFormTest()
       setOpen(false)
       notify(`Saved ${saved?.name ?? name.trim()}`)
     } catch (failure) {
@@ -588,7 +609,7 @@ function EditableProviderRow({
             value={key}
             onChange={(e) => {
               setKey(e.target.value)
-              setFormTest(undefined)
+              clearFormTest()
             }}
             required={needsKey}
           />
@@ -601,7 +622,7 @@ function EditableProviderRow({
           value={url}
           onChange={(e) => {
             setUrl(e.target.value)
-            setFormTest(undefined)
+            clearFormTest()
           }}
           required
         />
@@ -615,7 +636,7 @@ function EditableProviderRow({
         onToggle={() => setShowProtocol((v) => !v)}
         onChange={(next) => {
           setProtocol(next)
-          setFormTest(undefined)
+          clearFormTest()
         }}
       />
       {urlChanged && (
@@ -633,7 +654,7 @@ function EditableProviderRow({
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value)
-                setFormTest(undefined)
+                clearFormTest()
               }}
               required
             />

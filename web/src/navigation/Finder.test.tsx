@@ -30,6 +30,7 @@ function open(
     tagged,
     hidden = [],
     semanticModel,
+    aiEnabled = true,
     priority,
     activeChat,
     online = true,
@@ -38,6 +39,7 @@ function open(
     tagged?: Vault['tagged']
     hidden?: string[]
     semanticModel?: string
+    aiEnabled?: boolean
     priority?: 'files' | 'chats'
     activeChat?: string
     online?: boolean
@@ -58,6 +60,7 @@ function open(
     <Finder
       tree={organize(entries, '', { choices: new Map(hidden.map((id) => [id, true])) })}
       vault={vault as unknown as Vault}
+      aiEnabled={aiEnabled}
       recent={recent.map(note)}
       priority={priority}
       activeChat={activeChat}
@@ -477,7 +480,16 @@ it('waits until scrolled to the bottom before calling semantic search when lexic
   expect(finder.onOpen).toHaveBeenCalledWith('Gamma.md', 0)
 })
 
-it('fetches Related automatically when lexical search has no matches', async () => {
+it('does not call semantic search when AI features are disabled', async () => {
+  const finder = open(['Stars.md', 'Soup.md'], [], undefined, {
+    semanticModel: 'p1::text-embedding-3-small',
+    aiEnabled: false,
+  })
+  await finder.type('astronomy', 600)
+  expect(searchSemantic).not.toHaveBeenCalled()
+})
+
+it('keeps Create note above Related when lexical search has no matches', async () => {
   const finder = open(['Stars.md', 'Soup.md'], [], undefined, {
     semanticModel: 'p1::text-embedding-3-small',
   })
@@ -488,8 +500,18 @@ it('fetches Related automatically when lexical search has no matches', async () 
   await finder.type('astronomy')
   await act(() => vi.advanceTimersByTimeAsync(300))
   expect(searchSemantic).toHaveBeenCalledExactlyOnceWith('astronomy')
-  expect(finder.results()).toEqual(['Stars'])
+  expect(finder.results()).toEqual(['Create “astronomy”', 'Stars'])
   expect(document.querySelector('.fn-section')?.textContent).toBe('Related')
+
+  // Enter creates the new note instead of opening the Related hit.
+  finder.press('Enter')
+  expect(finder.onCreate).toHaveBeenCalledExactlyOnceWith('astronomy')
+  expect(finder.onOpen).not.toHaveBeenCalled()
+
+  // ArrowDown selects the Related hit below Create note.
+  finder.press('ArrowDown')
+  finder.press('Enter')
+  expect(finder.onOpen).toHaveBeenCalledWith('Stars.md', 0)
 
   // When semantic also finds nothing, offers to create the note.
   searchSemantic.mockReturnValue([])

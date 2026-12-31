@@ -165,17 +165,16 @@ func (c *Call) resolveTextEdit(doc vault.Document, e textEdit, getLines func() [
 			expected, rep = strings.TrimPrefix(expected, "\ufeff"), strings.TrimPrefix(rep, "\ufeff")
 		}
 		if !strings.Contains(doc.Text, expected) {
-			if stripped, changed := stripLeakedAnchors(getLines(), expected); changed && stripped != "" {
+			if stripped, changed := stripLeakedAnchors(doc.Text, getLines(), expected); changed && stripped != "" {
 				expected = stripped
 			}
 		}
-		rep, _ = stripLeakedAnchors(getLines(), rep)
+		rep, _ = stripLeakedAnchors(doc.Text, getLines(), rep)
 		at, err := c.Locate(doc, Quote{expected, e.From})
 		if err != nil {
 			return Edit{}, err
 		}
-		text := doc.Text
-		return Edit{at, inPlaceOf(text[at.From:at.To], withBreaksOf(text, expected), withBreaksOf(text, rep))}, nil
+		return Edit{at, replaceInPlace(doc.Text, at, expected, rep)}, nil
 	}
 }
 
@@ -190,7 +189,11 @@ var writeNote = Define(Tool{
 	Activity:    "Writing a note…", Did: "Edited", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in writeArgs) (Fields, error) {
 	return c.change("write_note", in, Target{in.ID, NoteInPlace}, func(ch *Change) error {
-		return c.edit(ch, Difference(ch.Before.Text, in.Text))
+		text, _ := stripLeakedAnchors(ch.Before.Text, splitDocLines(ch.Before.Text), in.Text)
+		if ch.Before.Text != "" && strings.Contains(ch.Before.Text, "\r\n") && !strings.Contains(text, "\r\n") {
+			text = preserveLineEndings(ch.Before.Text, text, eolOf(ch.Before.Text))
+		}
+		return c.edit(ch, Difference(ch.Before.Text, text))
 	})
 })
 
@@ -334,7 +337,7 @@ func codeEnd(text string, at int) int {
 
 // paragraph sets a text apart from what is before and after it.
 func paragraph(note string, at int, text string) string {
-	eol := eolOf(note)
+	eol := lineEOLAt(note, at)
 	gap := func(text string, has func(string, string) bool) string {
 		if text == "" || has(text, eol+eol) {
 			return ""

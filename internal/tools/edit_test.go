@@ -407,32 +407,47 @@ func TestPatchNoteLineHashAnchors(t *testing.T) {
 		}
 	})
 
-	t.Run("multi-line range relocates on unique shift and rejects ambiguous shift", func(t *testing.T) {
+	t.Run("shifted multi-line range fails loudly and never deletes a different section", func(t *testing.T) {
 		shifted := "Top 1\r\nTop 2\r\nTop 3\r\n" + base
 		sdoc := vault.Document{Entry: doc.Entry, Text: shifted}
-		// Lines 4..6 in base shifted to lines 7..9 uniquely.
+		// Lines 4..6 in base shifted to lines 7..9 — must NOT relocate silently.
 		got, err := runPatch(t, sdoc, nil, `{"id":"n1","edits":[{"start":"`+anchor(4)+`","end":"`+anchor(6)+`","replacement":"| Replaced | 1.0 |"}]}`)
-		if err != nil {
-			t.Fatalf("unique multi-line shift failed: %v", err)
-		}
-		if !strings.Contains(got, "| --- | --- |\r\n| Replaced | 1.0 |\r\n") || strings.Contains(got, "| B | — |") {
-			t.Fatalf("unexpected shifted range edit: %q", got)
-		}
-
-		// Two identical blocks shifted -> ambiguous -> must fail loudly with movedTo.
-		dup := "Extra\n| A | — |\n| B | — |\nGap\n| A | — |\n| B | — |\n"
-		dupDoc := vault.Document{Entry: doc.Entry, Text: dup}
-		dupLines := splitDocLines(dup)
-		// Pass old line numbers (1 and 2 instead of 2..3 and 5..6).
-		badStart := "1#" + dupLines[1].hash
-		badEnd := "2#" + dupLines[2].hash
-		_, err = runPatch(t, dupDoc, nil, `{"id":"n1","edits":[{"start":"`+badStart+`","end":"`+badEnd+`","replacement":"X"}]}`)
 		p, ok := AsProblem(err)
 		if !ok || p.Code != "text_mismatch" {
-			t.Fatalf("expected ambiguous shift rejection, got %v", err)
+			t.Fatalf("expected shifted multi-line range rejection, got %v (text=%q)", err, got)
 		}
-		if moved, _ := p.Details["movedTo"].([]string); len(moved) < 2 {
-			t.Fatalf("expected multiple movedTo entries, got %+v", p.Details)
+		if got != shifted {
+			t.Fatalf("note should be untouched after rejected shift")
+		}
+		if moved, _ := p.Details["movedTo"].([]string); len(moved) == 0 || !strings.HasPrefix(moved[0], "7#") {
+			t.Fatalf("expected movedTo hint at line 7, got %+v", p.Details)
+		}
+
+		// Reproducing repeated delete with repeated headings/rules: deleting section 1 once
+		// shifts section 2 into a unique matching shift; repeating the delete MUST fail loudly.
+		note := "## Section\nFirst unique body\n---\n## Section\nSecond body\n---\nKeep me\n"
+		nLines := splitDocLines(note)
+		s1Start := "1#" + nLines[0].hash
+		s1End := "3#" + nLines[2].hash
+		mc := &memChanges{doc: vault.Document{Entry: doc.Entry, Text: note}}
+		c := &Call{Changes: mc}
+		delArgs := `{"id":"n1","edits":[{"start":"` + s1Start + `","end":"` + s1End + `","replacement":""}]}`
+		if _, err := patchNote.Run(c, []byte(delArgs)); err != nil {
+			t.Fatalf("first delete failed: %v", err)
+		}
+		afterFirst := mc.doc.Text
+		if afterFirst != "## Section\nSecond body\n---\nKeep me\n" {
+			t.Fatalf("unexpected text after first delete: %q", afterFirst)
+		}
+		// Now add 1 line above so "## Section".."---" shifts uniquely to lines 2..4 — repeating
+		// the stale anchor 1..3 must still fail loudly instead of silently deleting Section 2.
+		mc.doc.Text = "Header\n" + afterFirst
+		beforeSecond := mc.doc.Text
+		if _, err := patchNote.Run(c, []byte(delArgs)); err == nil {
+			t.Fatalf("expected stale repeated delete to fail loudly, instead got %q", mc.doc.Text)
+		}
+		if mc.doc.Text != beforeSecond {
+			t.Fatalf("stale repeated delete modified the note: %q", mc.doc.Text)
 		}
 	})
 
@@ -585,5 +600,299 @@ func TestReadWithLinesAndLineRanges(t *testing.T) {
 	}
 	if _, ok := StripAnchored(out["text"].(string)); !ok {
 		t.Fatalf("paginated output had malformed anchor: %q", out["text"])
+	}
+}
+
+func TestLongLineReadAndPatchDoNotLoseTail(t *testing.T) {
+	longPara := "START_HEAD " + strings.Repeat("word ", 40) + "IMPORTANT_TAIL"
+	note := longPara + "\nshort line\n"
+	c := &Call{
+		Files:  library{texts: map[string]string{"Long.md": note, "long.txt": note}},
+		Limits: Limits{Read: 64},
+	}
+
+	// Reading a line longer than Limits.Read with lines:true omits anchor prefix and nextLine.
+	out, err := read.Run(c, []byte(`{"id":"Long.md","lines":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text1 := out["text"].(string)
+	if strings.HasPrefix(text1, "1#") {
+		t.Fatalf("clipped long line must not carry an anchor prefix: %q", text1)
+	}
+	if out["nextLine"] != nil {
+		t.Fatalf("clipped long line must omit nextLine to avoid looping: %+v", out)
+	}
+	nextFrom, ok := out["nextFrom"].(int)
+	if !ok || nextFrom <= 0 {
+		t.Fatalf("expected positive nextFrom, got %+v", out)
+	}
+	if out["note"] == nil {
+		t.Fatalf("expected explanatory note for clipped long line: %+v", out)
+	}
+
+	// Continuing with from: nextFrom even with lines:true advances instead of rewinding to 0.
+	out2, err := read.Run(c, []byte(`{"id":"Long.md","from":`+formatInt64(int64(nextFrom))+`,"lines":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(out2["text"].(string), "1#") {
+		t.Fatalf("mid-line continuation must not anchor partial line: %q", out2["text"])
+	}
+	if nf2, ok := out2["nextFrom"].(int); ok && nf2 <= nextFrom {
+		t.Fatalf("mid-line read did not advance: %d -> %d", nextFrom, nf2)
+	}
+
+	// read_asset on a >Limits.Read line also omits anchors and advances cleanly.
+	aOut, err := readAsset.Run(c, []byte(`{"id":"long.txt","lines":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(aOut["text"].(string), "1#") || aOut["note"] == nil {
+		t.Fatalf("read_asset clipped line must omit anchor and explain: %+v", aOut)
+	}
+	nextOff := aOut["nextOffset"].(int64)
+	aOut2, err := readAsset.Run(c, []byte(`{"id":"long.txt","offset":`+formatInt64(nextOff)+`,"lines":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(aOut2["text"].(string), "1#") {
+		t.Fatalf("read_asset mid-line continuation must not emit wrong hash: %q", aOut2["text"])
+	}
+
+	// Defense-in-depth: patch_note refuses anchor-only replacement of a line longer than Limits.Read.
+	lines := splitDocLines(note)
+	a1 := "1#" + lines[0].hash
+	mc := &memChanges{doc: vault.Document{Entry: vault.Entry{ID: "n1", Path: "Long.md", Kind: vault.KindNote}, Text: note}}
+	pc := &Call{Changes: mc, Limits: Limits{Read: 64}}
+	_, err = patchNote.Run(pc, []byte(`{"id":"n1","edits":[{"start":"`+a1+`","replacement":"truncated"}]}`))
+	p, ok := AsProblem(err)
+	if !ok || p.Code != "line_too_long" {
+		t.Fatalf("expected line_too_long error, got %v", err)
+	}
+	if !strings.Contains(mc.doc.Text, "IMPORTANT_TAIL") {
+		t.Fatalf("tail was lost!")
+	}
+	// Editing the long line via expectedText succeeds and preserves the unread tail.
+	if _, err := patchNote.Run(pc, []byte(`{"id":"n1","edits":[{"expectedText":"START_HEAD","replacement":"UPDATED_HEAD"}]}`)); err != nil {
+		t.Fatalf("expectedText edit on long line failed: %v", err)
+	}
+	if !strings.Contains(mc.doc.Text, "UPDATED_HEAD") || !strings.Contains(mc.doc.Text, "IMPORTANT_TAIL") {
+		t.Fatalf("expectedText edit lost head or tail: %q", mc.doc.Text)
+	}
+}
+
+func TestAfterZeroRespectsFrontmatter(t *testing.T) {
+	cases := []struct {
+		name string
+		kind vault.Kind
+		in   string
+		rep  string
+		want string
+	}{
+		{
+			name: "LF frontmatter",
+			kind: vault.KindNote,
+			in:   "---\ntitle: Test\ntags: [a]\n---\nBody\n",
+			rep:  "# Intro",
+			want: "---\ntitle: Test\ntags: [a]\n---\n# Intro\nBody\n",
+		},
+		{
+			name: "CRLF frontmatter",
+			kind: vault.KindNote,
+			in:   "---\r\ntitle: Test\r\n---\r\nBody\r\n",
+			rep:  "# Intro",
+			want: "---\r\ntitle: Test\r\n---\r\n# Intro\r\nBody\r\n",
+		},
+		{
+			name: "frontmatter at EOF without trailing newline",
+			kind: vault.KindNote,
+			in:   "---\ntitle: Test\n---",
+			rep:  "Body",
+			want: "---\ntitle: Test\n---\nBody",
+		},
+		{
+			name: "asset ignores frontmatter syntax",
+			kind: vault.KindAsset,
+			in:   "---\ntitle: Test\n---\nBody\n",
+			rep:  "# Header",
+			want: "# Header\n---\ntitle: Test\n---\nBody\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := vault.Document{Entry: vault.Entry{ID: "d1", Path: "Doc.md", Kind: tc.kind}, Text: tc.in}
+			got, err := runPatch(t, doc, nil, `{"id":"d1","edits":[{"after":"0","replacement":"`+tc.rep+`"}]}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWriteNoteStripsLeakedAnchorsAndRealAnchorTextPreserved(t *testing.T) {
+	orig := "# Notes\nFirst line\nSecond line\n"
+	doc := vault.Document{Entry: vault.Entry{ID: "n1", Path: "Notes.md", Kind: vault.KindNote}, Text: orig}
+	lines := splitDocLines(orig)
+
+	t.Run("write_note strips leaked anchors", func(t *testing.T) {
+		leaked := FormatAnchored(orig, 1) + "4#zz|Fourth line\n"
+		mc := &memChanges{doc: doc}
+		c := &Call{Changes: mc}
+		args := `{"id":"n1","text":` + `"` + strings.ReplaceAll(leaked, "\n", `\n`) + `"` + `}`
+		if _, err := writeNote.Run(c, []byte(args)); err != nil {
+			t.Fatal(err)
+		}
+		want := orig + "Fourth line\n"
+		if mc.doc.Text != want {
+			t.Fatalf("write_note saved anchors: got %q, want %q", mc.doc.Text, want)
+		}
+	})
+
+	t.Run("real text looking like anchor is preserved", func(t *testing.T) {
+		// "1#ok|done" uses 'o' (outside anchorAlphabet); "2#zz|literal" does not match line 2's hash.
+		otherHash := "zz"
+		if lines[1].hash == otherHash {
+			otherHash = "yy"
+		}
+		a2 := "2#" + lines[1].hash
+		got, err := runPatch(t, doc, nil, `{"id":"n1","edits":[{"start":"`+a2+`","replacement":"2#`+otherHash+`|literal text"}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(got, "2#"+otherHash+"|literal text") {
+			t.Fatalf("real anchor-like text was stripped: %q", got)
+		}
+
+		// Non-alphabet words like "1#ok|done" are never stripped even with after: 0.
+		got, err = runPatch(t, doc, nil, `{"id":"n1","edits":[{"after":"0","replacement":"1#ok|done"}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(got, "1#ok|done\n") {
+			t.Fatalf("non-alphabet text was stripped: %q", got)
+		}
+
+		// Editing a note that literally starts with an anchor-like token on that line.
+		docLit := vault.Document{Entry: doc.Entry, Text: "1#a7|example\nSecond\n"}
+		litLines := splitDocLines(docLit.Text)
+		got, err = runPatch(t, docLit, nil, `{"id":"n1","edits":[{"start":"1#`+litLines[0].hash+`","expectedText":"1#a7|example","replacement":"1#a7|updated"}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != "1#a7|updated\nSecond\n" {
+			t.Fatalf("literal anchor text mangled: %q", got)
+		}
+	})
+}
+
+func TestEditsPreserveUntouchedLineEndings(t *testing.T) {
+	mixed := "header\r\nline1\nline2\nline3\r\nline4\n"
+	doc := vault.Document{Entry: vault.Entry{ID: "n1", Path: "Mixed.md", Kind: vault.KindNote}, Text: mixed}
+	lines := splitDocLines(mixed)
+
+	t.Run("expectedText in LF region of mixed-EOL file", func(t *testing.T) {
+		got, err := runPatch(t, doc, nil, `{"id":"n1","edits":[{"expectedText":"line1\nline2","replacement":"line1\nLINE2"}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "header\r\nline1\nLINE2\nline3\r\nline4\n"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("expectedText spanning mixed CRLF and LF", func(t *testing.T) {
+		got, err := runPatch(t, doc, nil, `{"id":"n1","edits":[{"expectedText":"line2\nline3\nline4","replacement":"line2\nLINE3\nline4"}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "header\r\nline1\nline2\nLINE3\r\nline4\n"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("start..end anchor range preserves per-line EOLs", func(t *testing.T) {
+		s := "2#" + lines[1].hash
+		e := "4#" + lines[3].hash
+		got, err := runPatch(t, doc, nil, `{"id":"n1","edits":[{"start":"`+s+`","end":"`+e+`","replacement":"line1\nLINE2\nline3"}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "header\r\nline1\nLINE2\nline3\r\nline4\n"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("after anchor uses local line ending", func(t *testing.T) {
+		a := "2#" + lines[1].hash
+		got, err := runPatch(t, doc, nil, `{"id":"n1","edits":[{"after":"`+a+`","replacement":"inserted"}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "header\r\nline1\ninserted\nline2\nline3\r\nline4\n"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("write_note preserves untouched CRLF lines", func(t *testing.T) {
+		mc := &memChanges{doc: doc}
+		c := &Call{Changes: mc}
+		if _, err := writeNote.Run(c, []byte(`{"id":"n1","text":"header\nline1\nLINE2\nline3\nline4\n"}`)); err != nil {
+			t.Fatal(err)
+		}
+		want := "header\r\nline1\nLINE2\nline3\r\nline4\n"
+		if mc.doc.Text != want {
+			t.Fatalf("got %q, want %q", mc.doc.Text, want)
+		}
+	})
+}
+
+func TestAdjacentEditsInOnePatch(t *testing.T) {
+	text := "one\ntwo\nthree\n"
+	doc := vault.Document{Entry: vault.Entry{ID: "n1", Path: "Adj.md", Kind: vault.KindNote}, Text: text}
+	lines := splitDocLines(text)
+	a1 := "1#" + lines[0].hash
+	a2 := "2#" + lines[1].hash
+
+	// Insert after line 1 AND replace line 2 in the same patch (both share From == len("one\n")).
+	got, err := runPatch(t, doc, nil, `{"id":"n1","edits":[{"after":"`+a1+`","replacement":"between"},{"start":"`+a2+`","replacement":"TWO"}]}`)
+	if err != nil {
+		t.Fatalf("adjacent insert+replace failed: %v", err)
+	}
+	if got != "one\nbetween\nTWO\nthree\n" {
+		t.Fatalf("got %q", got)
+	}
+
+	// Insert at top AND replace line 1 (both share From == 0).
+	got, err = runPatch(t, doc, nil, `{"id":"n1","edits":[{"after":"0","replacement":"zero"},{"start":"`+a1+`","replacement":"ONE"}]}`)
+	if err != nil {
+		t.Fatalf("adjacent top-insert+replace failed: %v", err)
+	}
+	if got != "zero\nONE\ntwo\nthree\n" {
+		t.Fatalf("got %q", got)
+	}
+
+	// Two insertions at the exact same position are still rejected as overlapping.
+	if _, err := runPatch(t, doc, nil, `{"id":"n1","edits":[{"after":"`+a1+`","replacement":"x"},{"after":"`+a1+`","replacement":"y"}]}`); err == nil {
+		t.Fatal("expected two insertions at same offset to be rejected")
+	}
+}
+
+func TestMatchHintsUnsortedSpansDoNotPanic(t *testing.T) {
+	text := "alpha\nrepeat\nmiddle\nrepeat\nomega\n"
+	first := strings.Index(text, "repeat")
+	second := strings.LastIndex(text, "repeat")
+	// Lower passage before higher passage (reverse order).
+	spans := []Span{{second, second + len("repeat")}, {first, first + len("repeat")}}
+	hints, total := matchHints(text, spans, "repeat")
+	if total != 2 || len(hints) != 2 || hints[0].Line != 2 || hints[1].Line != 4 {
+		t.Fatalf("unexpected hints for reverse spans: total=%d hints=%+v", total, hints)
 	}
 }

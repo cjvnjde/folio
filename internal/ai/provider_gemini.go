@@ -66,13 +66,17 @@ func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoic
 	return (&openAI{endpoint: p.endpoint, key: p.key, client: p.client, nativeKind: "gemini"}).searchGemini(ctx, model, query)
 }
 
+func normalizeGeminiModel(model string) string {
+	return gemini.NormalizeModelName(strings.TrimPrefix(strings.TrimSpace(model), "models/"))
+}
+
 func (p *geminiProvider) embed(ctx context.Context, model string, inputs []string, purpose embedPurpose) ([][]float32, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, embedTimeout)
 	defer cancel()
-	rawModel := strings.TrimPrefix(model, "models/")
+	rawModel := normalizeGeminiModel(model)
 	taskType := "RETRIEVAL_DOCUMENT"
 	if purpose == embedQuery {
 		taskType = "RETRIEVAL_QUERY"
@@ -249,6 +253,7 @@ func geminiThinkingLevelsFor(lower string, thinking bool) []string {
 }
 
 func (p *geminiProvider) complete(ctx context.Context, in completionRequest, stream func(string)) (completion, error) {
+	in.Model = normalizeGeminiModel(in.Model)
 	bReq, err := toBifrostChatRequest(schemas.Gemini, in)
 	if err != nil {
 		return completion{}, err
@@ -360,6 +365,9 @@ func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener
 		if json.Unmarshal(data, &resp) != nil {
 			return completion{}, errProvider
 		}
+		if err := geminiFinishError(&resp); err != nil {
+			return completion{}, err
+		}
 		bResp := resp.ToBifrostChatResponse()
 		if err := addNonStreamBifrost(&out, bResp); err != nil {
 			return completion{}, err
@@ -387,6 +395,9 @@ func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener
 		var resp gemini.GenerateContentResponse
 		if json.Unmarshal(data, &resp) != nil {
 			return completion{}, errProvider
+		}
+		if err := geminiFinishError(&resp); err != nil {
+			return completion{}, err
 		}
 		chunks, bifrostErr, isLast := resp.ToBifrostChatCompletionStream(state)
 		if bifrostErr != nil {
@@ -416,6 +427,27 @@ func stripAllCallIDs(calls []*pendingCall) {
 	}
 }
 
+// geminiFinishError inspects the raw Gemini response before bifrost normalizes
+// abnormal finish reasons (such as MALFORMED_FUNCTION_CALL, MALFORMED_RESPONSE,
+// UNEXPECTED_TOOL_CALL, or OTHER) into "stop".
+func geminiFinishError(resp *gemini.GenerateContentResponse) error {
+	if len(resp.Candidates) == 0 {
+		if resp.PromptFeedback != nil && resp.PromptFeedback.BlockReason != "" {
+			return errIncomplete
+		}
+		return nil
+	}
+	if resp.Candidates[0] == nil {
+		return nil
+	}
+	switch resp.Candidates[0].FinishReason {
+	case "", gemini.FinishReasonUnspecified, gemini.FinishReasonStop, gemini.FinishReasonMaxTokens:
+		return nil
+	default:
+		return errIncomplete
+	}
+}
+
 func geminiChunkError(data []byte) error {
 	var env struct {
 		Error *struct {
@@ -436,7 +468,7 @@ func geminiChunkError(data []byte) error {
 }
 
 func (p *geminiProvider) generateImage(ctx context.Context, model, prompt string, source *picture) (picture, error) {
-	model = gemini.NormalizeModelName(model)
+	model = normalizeGeminiModel(model)
 	if schemas.IsImagenModel(model) {
 		if source != nil {
 			return picture{}, errors.New("Imagen models do not support editing images here. Choose a Gemini image model instead.")
@@ -567,7 +599,7 @@ func (p *geminiProvider) generateImagen(ctx context.Context, model, prompt strin
 }
 
 func (p *geminiProvider) transcribe(ctx context.Context, model string, audio sound) (string, error) {
-	model = gemini.NormalizeModelName(model)
+	model = normalizeGeminiModel(model)
 	gReq := gemini.ToGeminiTranscriptionRequest(&schemas.BifrostTranscriptionRequest{
 		Provider: schemas.Gemini,
 		Model:    model,

@@ -350,6 +350,9 @@
   flex: none;
   color: var(--muted);
 }
+.settings-page[hidden] {
+  display: none;
+}
 /* What opens below its row. */
 .settings-fold {
   height: var(--collapsible-panel-height);

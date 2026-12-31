@@ -29,6 +29,7 @@ type Service struct {
 	db                   *sql.DB
 	provider             provider // legacy AI_BASE_URL provider (id ""), kept directly for tests
 	legacyBase           string
+	legacyNormalized     string
 	legacyReady          bool
 	maxCalls             int
 	maxOutput            int
@@ -137,10 +138,14 @@ type Settings struct {
 
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p, endpoint, _ := newProtocolProvider(ProviderProtocolAuto, cfg.BaseURL, cfg.Key, cfg.KeyFile, cfg.MaxOutput, nil)
+	rawBase := ""
+	if endpoint != "" {
+		rawBase = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	}
 	canManage := cfg.MaxCalls > 0 && cfg.MaxOutput > 0
 	s := &Service{
 		docs: store, changed: store.Subscribe, pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(),
-		provider: p, legacyBase: endpoint, legacyReady: endpoint != "" && readKey(cfg.Key, cfg.KeyFile) != "",
+		provider: p, legacyBase: rawBase, legacyNormalized: endpoint, legacyReady: endpoint != "" && readKey(cfg.Key, cfg.KeyFile) != "",
 		maxCalls: cfg.MaxCalls, maxOutput: cfg.MaxOutput, canManage: canManage,
 		envProviders: slices.Clone(cfg.Providers), envServers: slices.Clone(cfg.Servers), envWeb: cfg.Web, localHosts: slices.Clone(cfg.LocalHosts),
 		indexer:        newSearchIndexer(),
@@ -287,12 +292,29 @@ func (s *Service) capacity() error {
 // begin admits a request that is answered directly. Unlike a run it ends with
 // its client connection. The caller must call the returned function.
 func (s *Service) begin(r *http.Request) (context.Context, func(), error) {
+	return s.admit(r, s.requestTimeout)
+}
+
+// beginLong admits a long-running synchronous request (such as manual compaction
+// or chat handoff) without the short requestTimeout, ending on client disconnect
+// or server shutdown.
+func (s *Service) beginLong(r *http.Request) (context.Context, func(), error) {
+	return s.admit(r, 0)
+}
+
+func (s *Service) admit(r *http.Request, timeout time.Duration) (context.Context, func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.capacity(); err != nil {
 		return nil, nil, err
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if timeout > 0 {
+		ctx, cancel = context.WithTimeout(r.Context(), timeout)
+	} else {
+		ctx, cancel = context.WithCancel(r.Context())
+	}
 	job := &run{cancel: func(error) { cancel() }}
 	s.active[job] = struct{}{}
 	s.workers.Add(1)

@@ -119,21 +119,39 @@ func (s *Store) collectBlobs() error {
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	var unreferenced []string
 	for rows.Next() {
 		var digest string
 		if err := rows.Scan(&digest); err != nil {
+			rows.Close()
 			return err
 		}
 		if _, err := hex.DecodeString(digest); err != nil || len(digest) != 64 {
+			rows.Close()
 			return errors.New("invalid recovery object name")
 		}
+		unreferenced = append(unreferenced, digest)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	for _, digest := range unreferenced {
 		if err := s.blobs.Remove(digest); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
+		if _, err := s.db.Exec(`DELETE FROM vault_pdf_text WHERE hash=?`, digest); err != nil {
+			return err
+		}
 	}
-	if err = rows.Err(); err != nil {
-		return err
+	if len(unreferenced) > 0 {
+		s.pdfMu.Lock()
+		for _, digest := range unreferenced {
+			delete(s.pdfCache, digest)
+		}
+		s.pdfMu.Unlock()
 	}
 	if err = syncDir(s.blobs, "."); err != nil {
 		return err

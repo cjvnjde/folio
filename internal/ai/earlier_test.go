@@ -180,7 +180,7 @@ func TestCompactingAChat(t *testing.T) {
 			t.Fatal(turns, err)
 		}
 		w := &work{RunRequest: RunRequest{Model: "synthetic-model"}, earlier: turns}
-		if turns, err = s.compact(t.Context(), w, completionRequest{Model: w.Model}, room(usualWindow), 0); err != nil || len(turns) != 1 || *turns[0].compacted() != want {
+		if turns, err = s.compact(t.Context(), w, completionRequest{Model: w.Model}, room(usualWindow), 0); err != nil || len(turns) != 1 || !reflect.DeepEqual(*turns[0].compacted(), want) {
 			t.Fatal(turns, err)
 		}
 		if turns, _, _, err = s.prior(t.Context(), last(), "synthetic-model", false); err != nil || compactable(turns) {
@@ -487,7 +487,7 @@ func TestAChatThatTheProviderFindsTooLong(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(events, func(e RunEvent) bool {
-		return e.Compacted != nil && *e.Compacted == Compacted{MessageID: "turn-0-ai", Summary: "summary"}
+		return e.Compacted != nil && reflect.DeepEqual(*e.Compacted, Compacted{MessageID: "turn-0-ai", Summary: "summary"})
 	}) {
 		t.Errorf("the browser doesn't know: %+v", events)
 	}

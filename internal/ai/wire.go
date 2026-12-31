@@ -943,10 +943,12 @@ type Remembered struct {
 
 // Compacted tells that a summary took the place of the messages up to an answer.
 type Compacted struct {
-	MessageID    string `json:"messageId"`
-	Summary      string `json:"summary"`
-	ContextUsed  int    `json:"contextUsed,omitzero"`
-	ContextLimit int    `json:"contextLimit,omitzero"`
+	MessageID    string      `json:"messageId"`
+	Summary      string      `json:"summary"`
+	ContextUsed  int         `json:"contextUsed,omitzero"`
+	ContextLimit int         `json:"contextLimit,omitzero"`
+	Cost         []ModelCost `json:"cost,omitempty"`
+	SoFar        *ChatCost   `json:"soFar,omitempty"`
 }
 
 // CompactChatRequest is the body of POST /api/ai/chats/{id}/compact.

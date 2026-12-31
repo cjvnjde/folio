@@ -21,7 +21,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import type { Dictionary, GitStatus, Personal } from '../api'
+import { saveSearchSettings, type Dictionary, type GitStatus, type Personal } from '../api'
 import { MemorySettings } from '../memory/MemorySettings'
 import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
@@ -373,17 +373,21 @@ function AISettings({
   session,
   values: { ai },
   update,
+  onModels,
   state,
   openPage,
   back,
 }: Own & {
   session: Session
+  onModels: (config: Session['ai']) => void
   state: PersonalState
   openPage: (page: AISubpage) => void
   /** The sub-page that the owner just came back from. */
   back?: AISubpage
 }) {
   const config = session.ai
+  const [disablingSemantic, setDisablingSemantic] = useState(false)
+  const [semanticOffError, setSemanticOffError] = useState('')
   const providers = config.providers ?? []
   const servers = config.allServers ?? config.servers ?? []
   const providerSummary = connectionSummary(providers)
@@ -392,6 +396,21 @@ function AISettings({
   const search = searchSummary(config)
   const showConnections = config.canManage || providers.length > 0 || servers.length > 0
   const showSetup = config.configured || showConnections
+  function toggleAI(enabled: boolean) {
+    update({ ai: { enabled } })
+    if (!enabled && config.search?.semanticModel && config.canManage) {
+      setDisablingSemantic(true)
+      setSemanticOffError('')
+      saveSearchSettings({ semanticModel: '' })
+        .then((res) => {
+          if (res.config) onModels(res.config)
+        })
+        .catch((failure) => setSemanticOffError(errorMessage(failure)))
+        .finally(() => setDisablingSemantic(false))
+    } else if (enabled) {
+      setSemanticOffError('')
+    }
+  }
   return (
     <>
       <div className="settings-item" data-setting-id="ai-enabled">
@@ -401,10 +420,23 @@ function AISettings({
             type="checkbox"
             role="switch"
             checked={ai.enabled}
-            onChange={(e) => update({ ai: { enabled: e.target.checked } })}
+            onChange={(e) => toggleAI(e.target.checked)}
           />
         </label>
-        {!ai.enabled && <small>Comments stay in your vault. Nothing is sent to AI.</small>}
+        {!ai.enabled && (
+          <small>
+            {disablingSemantic
+              ? 'Comments stay in your vault. Turning off semantic search indexing…'
+              : config.search?.semanticModel
+                ? 'Comments stay in your vault. Semantic search is still enabled on the server; reconnect and turn it off to stop background indexing.'
+                : 'Comments stay in your vault. Nothing is sent to AI.'}
+          </small>
+        )}
+        {!ai.enabled && semanticOffError && (
+          <div role="alert" className="conn-notice is-danger">
+            {semanticOffError}
+          </div>
+        )}
       </div>
       {ai.enabled && (
         <>
@@ -587,19 +619,18 @@ function MarkedText({ text, pattern }: { text: string; pattern?: RegExp }) {
 
 function SettingsResults({
   query,
-  results,
+  groups,
   activeIndex,
   onPick,
 }: {
   query: string
-  results: readonly SettingItem[]
+  groups: ReturnType<typeof groupSettingsResults>
   activeIndex: number
   onPick: (item: SettingItem, focusControl: boolean) => void
 }) {
   const pattern = useMemo(() => searchWordPattern(query), [query])
-  const groups = useMemo(() => groupSettingsResults(results), [results])
 
-  if (!results.length) {
+  if (!groups.length) {
     return (
       <div className="settings-search-empty" role="status">
         No settings matching “{query.trim()}”
@@ -717,8 +748,13 @@ export function Settings({
     [session, values, ownDictionaries, git.status, git.stuck, deployed, touch, phone, state.personal],
   )
   const results = useMemo(() => (searching ? searchSettings(index, query) : []), [searching, index, query])
-  const matchedAreas = useMemo(() => new Set(results.map((item) => item.area)), [results])
-  const activeIndex = results.length ? Math.min(activeResult, results.length - 1) : 0
+  const resultGroups = useMemo(() => groupSettingsResults(results), [results])
+  const orderedResults = useMemo(
+    () => resultGroups.flatMap((group) => group.items.map(({ item }) => item)),
+    [resultGroups],
+  )
+  const matchedAreas = useMemo(() => new Set(orderedResults.map((item) => item.area)), [orderedResults])
+  const activeIndex = orderedResults.length ? Math.min(activeResult, orderedResults.length - 1) : 0
 
   const areas: Area[] = [
     {
@@ -765,8 +801,11 @@ export function Settings({
           <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
         ) : (
           <AISettings
-            {...{ session, values, update, state }}
-            openPage={setSubpage}
+            {...{ session, values, update, onModels, state }}
+            openPage={(next) => {
+              setHit(undefined)
+              setSubpage(next)
+            }}
             back={
               left === 'Models' ||
               left === 'Providers' ||
@@ -800,38 +839,48 @@ export function Settings({
   const area = wanted && (areas.find(({ name }) => name === wanted) ?? areas[0])
   const inSubpage = subpage && area?.name === 'AI' ? subpage : undefined
   function leave() {
+    setHit(undefined)
     setLeft(inSubpage ?? area?.name)
     if (inSubpage) setSubpage(undefined)
     else choose(undefined)
   }
 
   const pageRef = useRef<HTMLDivElement>(null)
+  const resultsRef = useRef<HTMLDivElement>(null)
   const navRef = useRef<HTMLElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const appliedHitSeq = useRef(0)
+  const hitTimers = useRef<{ focus?: number; cleanup?: number; el?: HTMLElement }>({})
   const pageKey = inSubpage ?? area?.name
 
+  useEffect(() => {
+    const timers = hitTimers.current
+    return () => {
+      window.clearTimeout(timers.focus)
+      window.clearTimeout(timers.cleanup)
+    }
+  }, [])
+
   useLayoutEffect(() => {
-    const body = pageRef.current?.closest('.dialog-body')
+    const body = (searching ? resultsRef.current : pageRef.current)?.closest('.dialog-body')
     if (body) body.scrollTop = 0
   }, [pageKey, searching])
 
   // Keep the keyboard-selected result visible when navigating with arrow keys.
   useEffect(() => {
-    if (!searching || !results.length) return
-    const host = pageRef.current ?? navRef.current
+    if (!searching || !orderedResults.length) return
+    const host = resultsRef.current ?? navRef.current
     host?.querySelector<HTMLElement>(`[data-result-index="${activeIndex}"]`)?.scrollIntoView?.({
       block: 'nearest',
     })
-  }, [searching, activeIndex, results.length])
+  }, [searching, activeIndex, orderedResults.length])
 
-  // Scroll to and highlight a setting jumped to from search, waiting briefly for async sections.
+  // Scroll to and highlight a setting jumped to from search once, waiting briefly for async sections.
   useEffect(() => {
-    if (!hit) return
+    if (!hit || appliedHitSeq.current === hit.seq) return
     const root = pageRef.current
     if (!root) return
     let settled = false
-    let cleanupTimer: number | undefined
-    let focusTimer: number | undefined
     let giveUpTimer: number | undefined
     let observer: MutationObserver | undefined
 
@@ -842,12 +891,17 @@ export function Settings({
 
     const apply = (el: HTMLElement) => {
       settled = true
+      appliedHitSeq.current = hit.seq
       observer?.disconnect()
       window.clearTimeout(giveUpTimer)
+      window.clearTimeout(hitTimers.current.focus)
+      window.clearTimeout(hitTimers.current.cleanup)
+      hitTimers.current.el?.classList.remove('is-setting-hit')
       el.scrollIntoView?.({ behavior: isStill() ? 'instant' : 'smooth', block: 'center' })
       el.classList.remove('is-setting-hit')
       el.getBoundingClientRect()
       el.classList.add('is-setting-hit')
+      hitTimers.current.el = el
       if (hit.focusControl) {
         const control = el.matches('button, input, textarea, select, [role="combobox"], [tabindex]')
           ? el
@@ -855,9 +909,13 @@ export function Settings({
               'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [role="combobox"]:not([aria-disabled="true"]), button:not([disabled])',
             )
         // Defer focus past the Enter keyup so a newly focused button or select trigger doesn't activate.
-        focusTimer = window.setTimeout(() => control?.focus({ preventScroll: true }), 0)
+        hitTimers.current.focus = window.setTimeout(() => control?.focus({ preventScroll: true }), 0)
       }
-      cleanupTimer = window.setTimeout(() => el.classList.remove('is-setting-hit'), 1500)
+      hitTimers.current.cleanup = window.setTimeout(() => {
+        el.classList.remove('is-setting-hit')
+        if (hitTimers.current.el === el) hitTimers.current.el = undefined
+      }, 1500)
+      setHit(undefined)
     }
 
     const find = () => byId(hit.id) ?? (hit.fallbackId ? byId(hit.fallbackId) : undefined)
@@ -871,13 +929,15 @@ export function Settings({
         if (found) apply(found)
       })
       observer.observe(root, { childList: true, subtree: true })
-      giveUpTimer = window.setTimeout(() => observer?.disconnect(), 2000)
+      giveUpTimer = window.setTimeout(() => {
+        observer?.disconnect()
+        appliedHitSeq.current = hit.seq
+        setHit(undefined)
+      }, 2000)
     }
     return () => {
       observer?.disconnect()
       window.clearTimeout(giveUpTimer)
-      window.clearTimeout(focusTimer)
-      window.clearTimeout(cleanupTimer)
     }
   }, [hit, pageKey])
 
@@ -935,15 +995,15 @@ export function Settings({
 
   function onSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (forInputMethod(event)) return
-    if (event.key === 'ArrowDown' && results.length) {
+    if (event.key === 'ArrowDown' && orderedResults.length) {
       event.preventDefault()
-      setActiveResult((current) => (current + 1) % results.length)
-    } else if (event.key === 'ArrowUp' && results.length) {
+      setActiveResult((current) => (current + 1) % orderedResults.length)
+    } else if (event.key === 'ArrowUp' && orderedResults.length) {
       event.preventDefault()
-      setActiveResult((current) => (current - 1 + results.length) % results.length)
-    } else if (event.key === 'Enter' && results.length) {
+      setActiveResult((current) => (current - 1 + orderedResults.length) % orderedResults.length)
+    } else if (event.key === 'Enter' && orderedResults.length) {
       event.preventDefault()
-      jump(results[activeIndex] ?? results[0], true)
+      jump(orderedResults[activeIndex] ?? orderedResults[0], true)
     } else if (event.key === 'Escape' && query) {
       event.preventDefault()
       event.stopPropagation()
@@ -964,6 +1024,7 @@ export function Settings({
         spellCheck={false}
         value={query}
         onChange={(event) => {
+          setHit(undefined)
           setQuery(event.target.value)
           setActiveResult(0)
         }}
@@ -997,7 +1058,7 @@ export function Settings({
       {searchField}
       {small && searching ? (
         <div className="settings settings-mobile-results">
-          <SettingsResults query={query} results={results} activeIndex={activeIndex} onPick={jump} />
+          <SettingsResults query={query} groups={resultGroups} activeIndex={activeIndex} onPick={jump} />
         </div>
       ) : (
         areas.map(({ name, Icon, state }) => (
@@ -1008,6 +1069,7 @@ export function Settings({
             // Back from its page.
             autoFocus={small && name === left}
             onClick={() => {
+              setHit(undefined)
               setQuery('')
               setActiveResult(0)
               setLeft(undefined)
@@ -1048,12 +1110,13 @@ export function Settings({
       side={!small && list}
       back={!searching && (inSubpage || (small && area)) ? leave : undefined}
     >
-      {!small && searching ? (
-        <div key="search" ref={pageRef} className="settings settings-page">
-          <SettingsResults query={query} results={results} activeIndex={activeIndex} onPick={jump} />
+      {!small && searching && (
+        <div ref={resultsRef} className="settings settings-page">
+          <SettingsResults query={query} groups={resultGroups} activeIndex={activeIndex} onPick={jump} />
         </div>
-      ) : area ? (
-        <div key={pageKey} ref={pageRef} className="settings settings-page">
+      )}
+      {area ? (
+        <div key={pageKey} ref={pageRef} className="settings settings-page" hidden={!small && searching}>
           {area.page}
         </div>
       ) : (

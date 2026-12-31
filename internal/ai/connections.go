@@ -687,7 +687,6 @@ func (s *Service) addProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.maybeDefaultVoice(id, cleaned)
-	s.dropEmptyFailedRuns(r.Context())
 	wire.Write(w, 200, s.Config())
 }
 
@@ -804,7 +803,6 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.dropEmptyFailedRuns(r.Context())
 	wire.Write(w, 200, s.Config())
 }
 
@@ -829,7 +827,6 @@ func (s *Service) deleteProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not update saved models.")
 		return
 	}
-	s.dropEmptyFailedRuns(r.Context())
 	wire.Write(w, 200, s.Config())
 }
 

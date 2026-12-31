@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { changePersonal, deleteMemory, getPersonal, putMemory, type AIConfig, type Personal } from '../api'
+import {
+  changePersonal,
+  deleteMemory,
+  getPersonal,
+  putMemory,
+  saveSearchSettings,
+  type AIConfig,
+  type Personal,
+} from '../api'
 import type { Session } from '../session/session'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import { stateShared } from '../sync/appState'
@@ -14,6 +22,7 @@ vi.mock('../api', async (original) => ({
   changePersonal: vi.fn(async (change: object) => ({ ...personal, ...change })),
   putMemory: vi.fn(async (id: string, line: object) => ({ id, ...line, at: new Date().toISOString() })),
   deleteMemory: vi.fn(async () => {}),
+  saveSearchSettings: vi.fn(),
 }))
 vi.mock('../spelling/readDictionary', () => ({
   readDictionary: async () => ({ name: 'Finnish', files: { rules: '', words: '' } }),
@@ -505,4 +514,117 @@ it('searches from the Settings list on a phone and opens the picked page', async
   expect(page.querySelector('[data-setting-id="invisibles"]')?.classList.contains('is-setting-hit')).toBe(
     true,
   )
+})
+
+it('turns off server semantic search when disabling AI features', async () => {
+  const updatedConfig = {
+    ...ai,
+    canManage: true,
+    search: { webBackend: 'auto', papersEnabled: true, semanticModel: '' },
+  } as unknown as AIConfig
+  vi.mocked(saveSearchSettings).mockResolvedValueOnce({
+    settings: { webBackend: 'auto', papersEnabled: true, semanticModel: '' },
+    index: { state: 'idle', offline: { notes: 0, pdfs: 0, pdfPages: 0, pdfPending: 0 } },
+    config: updatedConfig,
+  })
+  const update = vi.fn()
+  const onModels = vi.fn()
+  await open({
+    start: 'AI',
+    update,
+    onModels,
+    session: {
+      trusted: true,
+      theme: 'system',
+      ai: {
+        ...ai,
+        canManage: true,
+        search: { webBackend: 'auto', papersEnabled: true, semanticModel: 'p1::embed' },
+      },
+    } as unknown as Session,
+  })
+  const toggle = page.querySelector<HTMLInputElement>('[data-setting-id="ai-enabled"] input[role="switch"]')!
+  await act(async () => toggle.click())
+  expect(update).toHaveBeenCalledWith({ ai: { enabled: false } })
+  expect(saveSearchSettings).toHaveBeenCalledExactlyOnceWith({ semanticModel: '' })
+  expect(onModels).toHaveBeenCalledExactlyOnceWith(updatedConfig)
+})
+
+it('preserves unsaved form state when searching in Settings', async () => {
+  await open({
+    start: 'AI',
+    session: {
+      trusted: true,
+      theme: 'system',
+      ai: { ...ai, canManage: true, providers: [] },
+    } as unknown as Session,
+  })
+  await act(async () => more('Providers').click())
+  await click('Add AI provider')
+  const keyInput = $<HTMLInputElement>('[aria-label="Provider API key"]')
+  await type(keyInput, 'sk-unsaved-secret')
+
+  const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+  await type(search, 'theme')
+  expect(title()).toBe('Search')
+  await act(async () =>
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })),
+  )
+  expect(title()).toBe('Providers')
+  expect($<HTMLInputElement>('[aria-label="Provider API key"]').value).toBe('sk-unsaved-secret')
+})
+
+it('does not re-highlight or re-focus an old settings search hit when returning later', async () => {
+  vi.useFakeTimers()
+  try {
+    await open()
+    const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+    await type(search, 'invisible')
+    await act(async () =>
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+    )
+    await act(async () => vi.advanceTimersByTime(1600))
+    expect(page.querySelector('[data-setting-id="invisibles"]')?.classList.contains('is-setting-hit')).toBe(
+      false,
+    )
+
+    // Leave Editor and come back later: old hit must not replay.
+    await click('Appearance')
+    await click('Editor')
+    await act(async () => vi.advanceTimersByTime(50))
+    const row = page.querySelector('[data-setting-id="invisibles"]')!
+    expect(row.classList.contains('is-setting-hit')).toBe(false)
+    expect(document.activeElement).not.toBe(row.querySelector('input'))
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('moves through grouped settings results in visual top-to-bottom order with arrow keys', async () => {
+  await open({
+    session: {
+      trusted: true,
+      theme: 'system',
+      ai: {
+        ...ai,
+        canManage: true,
+        providers: [{ id: 'p1', name: 'OpenRouter', host: 'openrouter.ai', status: 'active' }],
+        search: { webBackend: 'auto', papersEnabled: true, semanticModel: 'p1::embed' },
+      },
+    } as unknown as Session,
+  })
+  const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+  await type(search, 'search')
+  const rows = () => [...page.querySelectorAll<HTMLButtonElement>('.settings-result')]
+  expect(rows().length).toBeGreaterThanOrEqual(3)
+  expect(rows().map((r) => Number(r.dataset.resultIndex))).toEqual(rows().map((_, i) => i))
+
+  for (let i = 0; i < Math.min(4, rows().length); i++) {
+    expect(rows()[i].getAttribute('data-active')).toBe('true')
+    await act(async () =>
+      search.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+      ),
+    )
+  }
 })

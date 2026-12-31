@@ -178,6 +178,41 @@ func TestAnthropicListModelsPaginationAndCapabilities(t *testing.T) {
 	if !haiku.Chat || haiku.Image || haiku.Voice || haiku.Window != 200000 || !slices.Equal(haiku.Levels, []string{"none", "low", "medium", "high"}) {
 		t.Errorf("unexpected haiku entry: %+v", haiku)
 	}
+
+	// Real Anthropic /v1/models EffortCapability object format (low/medium/high/xhigh/max).
+	for _, tc := range []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		{
+			name: "opus 4.7 with xhigh and max",
+			raw:  `{"thinking":{"supported":true,"types":{"adaptive":{"supported":true},"enabled":{"supported":false}}},"effort":{"supported":true,"low":{"supported":true},"medium":{"supported":true},"high":{"supported":true},"xhigh":{"supported":true},"max":{"supported":true}}}`,
+			want: []string{"none", "low", "medium", "high", "xhigh", "max"},
+		},
+		{
+			name: "model without max effort",
+			raw:  `{"thinking":{"supported":true,"types":{"adaptive":{"supported":true}}},"effort":{"supported":true,"low":{"supported":true},"medium":{"supported":true},"high":{"supported":true},"xhigh":{"supported":false},"max":{"supported":false}}}`,
+			want: []string{"none", "low", "medium", "high"},
+		},
+		{
+			name: "thinking unsupported",
+			raw:  `{"thinking":{"supported":false},"effort":{"supported":false}}`,
+			want: []string{},
+		},
+		{
+			name: "effort unsupported but budget thinking enabled",
+			raw:  `{"thinking":{"supported":true,"types":{"enabled":{"supported":true}}},"effort":{"supported":false,"max":{"supported":true}}}`,
+			want: []string{"none", "low", "medium", "high"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := parseAnthropicThinkingLevels([]byte(tc.raw))
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("parseAnthropicThinkingLevels = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestAnthropicCompleteStreamToolsCachingAndStrip(t *testing.T) {
@@ -628,6 +663,69 @@ func TestAnthropicAndGeminiMidStreamErrorsAndTruncation(t *testing.T) {
 		}
 	})
 
+	t.Run("anthropic model_context_window_exceeded preserves generated text", func(t *testing.T) {
+		var calls atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if calls.Add(1) == 1 {
+				w.Header().Set("Content-Type", "text/event-stream")
+				io.WriteString(w, ""+
+					"event: message_start\n"+
+					`data: {"type":"message_start","message":{"id":"m","role":"assistant","usage":{"input_tokens":199000,"output_tokens":0}}}`+"\n\n"+
+					"event: content_block_start\n"+
+					`data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`+"\n\n"+
+					"event: content_block_delta\n"+
+					`data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Complete useful answer up to the window limit."}}`+"\n\n"+
+					"event: message_delta\n"+
+					`data: {"type":"message_delta","delta":{"stop_reason":"model_context_window_exceeded"},"usage":{"output_tokens":1000}}`+"\n\n"+
+					"event: message_stop\n"+
+					`data: {"type":"message_stop"}`+"\n\n")
+				return
+			}
+			// Follow-up continuation cannot fit in the full context window.
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 200500 tokens > 200000 maximum"}}`)
+		}))
+		defer srv.Close()
+
+		p := newAnthropic(srv.URL, "k", "", 1<<20, nil)
+		out, err := p.complete(t.Context(), completionRequest{Model: "claude-sonnet-4-6", Messages: []message{{Role: "user", Content: "hi"}}}, nil)
+		if err != nil || out.Cut != cutText || out.Content != "Complete useful answer up to the window limit." {
+			t.Fatalf("expected cutText preserved on model_context_window_exceeded, got out=%+v err=%v", out, err)
+		}
+
+		// End-to-end converse with nothing to clear/compact preserves the full partial answer instead of failing.
+		calls.Store(0)
+		store, err := vault.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		svc, err := New(Settings{MaxCalls: 10, MaxOutput: 1 << 20}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer svc.Close()
+		svc.mu.Lock()
+		svc.providers["p_a"] = &activeProvider{info: ProviderInfo{ID: "p_a", Name: "ant", Status: ConnectionStatusActive}, url: srv.URL, client: p}
+		svc.config.Model = "p_a::claude-sonnet-4-6"
+		svc.config.Models = map[string][]string{"p_a::claude-sonnet-4-6": {}}
+		svc.mu.Unlock()
+		w := &work{
+			RunRequest: RunRequest{ID: "r1", Model: "p_a::claude-sonnet-4-6", Prompt: "Summarize"},
+			web:        svc.web,
+			callsLeft:  5,
+			in:         input{Instruction: "Summarize"},
+			changes:    changes{staged: stage(store), run: "r1", canvases: map[string]*canvas{}, icons: map[string]vault.Icon{}},
+		}
+		reply, err := svc.converse(t.Context(), w, func(string) {})
+		if err != nil {
+			t.Fatalf("expected answer preserved when context window full, got error: %v", err)
+		}
+		if reply != "Complete useful answer up to the window limit." {
+			t.Fatalf("expected full answer preserved (including last word), got %q", reply)
+		}
+	})
+
 	t.Run("gemini mid-stream 429, MAX_TOKENS, and remote image_url blocked", func(t *testing.T) {
 		var mode atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -659,6 +757,55 @@ func TestAnthropicAndGeminiMidStreamErrorsAndTruncation(t *testing.T) {
 		}, nil)
 		if err == nil {
 			t.Fatal("expected remote image_url to be rejected")
+		}
+	})
+
+	t.Run("gemini abnormal finish reasons and models/ prefix", func(t *testing.T) {
+		var gotPath string
+		cases := []struct {
+			name        string
+			contentType string
+			body        string
+		}{
+			{
+				name:        "SSE malformed function call after remark",
+				contentType: "text/event-stream",
+				body: "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"I will now update the note\"}]}}]}\n\n" +
+					"data: {\"candidates\":[{\"finishReason\":\"MALFORMED_FUNCTION_CALL\"}]}\n\n",
+			},
+			{
+				name:        "SSE malformed response",
+				contentType: "text/event-stream",
+				body:        "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"partial\"}]},\"finishReason\":\"MALFORMED_RESPONSE\"}]}\n\n",
+			},
+			{
+				name:        "SSE prompt blocked",
+				contentType: "text/event-stream",
+				body:        "data: {\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}\n\n",
+			},
+			{
+				name:        "non-stream malformed function call",
+				contentType: "application/json",
+				body:        `{"candidates":[{"content":{"role":"model","parts":[{"text":"I will now update the note"}]},"finishReason":"MALFORMED_FUNCTION_CALL"}]}`,
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					gotPath = r.URL.Path
+					w.Header().Set("Content-Type", tc.contentType)
+					io.WriteString(w, tc.body)
+				}))
+				defer srv.Close()
+				p := newGemini(srv.URL+"/v1beta", "k", "", 1<<20, nil)
+				_, err := p.complete(t.Context(), completionRequest{Model: "models/gemini-2.5-flash", Messages: []message{{Role: "user", Content: "hi"}}}, nil)
+				if !errors.Is(err, errIncomplete) {
+					t.Fatalf("expected errIncomplete, got %v", err)
+				}
+				if gotPath != "/v1beta/models/gemini-2.5-flash:streamGenerateContent" {
+					t.Fatalf("models/ prefix not stripped from URL path: %q", gotPath)
+				}
+			})
 		}
 	})
 }

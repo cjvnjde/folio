@@ -127,7 +127,22 @@ func TestArXivDirectFallbackAndSemanticScholar(t *testing.T) {
 				w.WriteHeader(401)
 				return
 			}
-			fmt.Fprint(w, `{"data":[{"paperId":"abc","externalIds":{"ArXiv":"2501.00002"},"title":"S2 Result","authors":[{"name":"Ada"}],"publicationDate":"2025-01-10","venue":"NeurIPS","citationCount":42,"influentialCitationCount":7,"tldr":{"text":"Short summary."},"abstract":"Full abstract."}]}`)
+			if strings.Contains(r.URL.Query().Get("fields"), "tldr") {
+				w.WriteHeader(400)
+				fmt.Fprint(w, `{"error":"Unrecognized or unsupported fields: [tldr]"}`)
+				return
+			}
+			// Real Semantic Scholar responses include integer CorpusId and null optional fields.
+			fmt.Fprint(w, `{"data":[{"paperId":"abc","externalIds":{"CorpusId":215415309,"ArXiv":"2501.00002"},"title":"S2 Result","authors":[{"name":"Ada"}],"year":null,"publicationDate":"2025-01-10","venue":"NeurIPS","publicationTypes":null,"citationCount":42,"influentialCitationCount":7,"abstract":"Full abstract.","openAccessPdf":null}]}`)
+		case strings.HasPrefix(r.URL.Path, "/s2/paper/DOI:"):
+			if r.Header.Get("x-api-key") != "s2-secret" {
+				w.WriteHeader(401)
+				return
+			}
+			if !strings.Contains(r.URL.Query().Get("fields"), "tldr") {
+				t.Errorf("expected /paper/{id} lookup to request tldr, got fields=%q", r.URL.Query().Get("fields"))
+			}
+			fmt.Fprint(w, `{"paperId":"def","externalIds":{"CorpusId":123456,"DOI":"10.1234/s2"},"title":"S2 By DOI","authors":[{"name":"Grace"}],"year":2025,"citationCount":9,"influentialCitationCount":2,"tldr":{"text":"Short summary."},"abstract":"DOI abstract."}`)
 		default:
 			w.WriteHeader(503)
 		}
@@ -143,14 +158,42 @@ func TestArXivDirectFallbackAndSemanticScholar(t *testing.T) {
 		t.Fatalf("unexpected arXiv fallback: %+v", papers)
 	}
 
-	// Semantic Scholar fallback when OpenAlex fails and key is configured.
+	// Semantic Scholar /paper/search fallback when OpenAlex fails (integer CorpusId, no tldr param).
 	c.Web.ConfigureSearch(DynamicSearchConfig{SemanticScholarKey: "s2-secret"})
 	out, err = searchPapers.Run(c, []byte(`{"query":"transformer attention"}`))
 	if err != nil {
 		t.Fatalf("S2 fallback failed: %v", err)
 	}
 	papers = out["results"].([]Paper)
-	if len(papers) != 1 || papers[0].TLDR != "Short summary." || papers[0].InfluentialCitations != 7 || papers[0].Free[0] != "https://arxiv.org/html/2501.00002" {
-		t.Fatalf("unexpected S2 result: %+v", papers)
+	if len(papers) != 1 || papers[0].InfluentialCitations != 7 || papers[0].Free[0] != "https://arxiv.org/html/2501.00002" {
+		t.Fatalf("unexpected S2 search result: %+v", papers)
+	}
+
+	// Semantic Scholar /paper/{id} lookup supports tldr and integer CorpusId.
+	one, err := c.Web.s2PaperByRef(t.Context(), "10.1234/s2")
+	if err != nil {
+		t.Fatalf("S2 by ref failed: %v", err)
+	}
+	if one.Title != "S2 By DOI" || one.TLDR != "Short summary." || one.URL != "https://doi.org/10.1234/s2" {
+		t.Fatalf("unexpected S2 ref result: %+v", one)
+	}
+}
+
+func TestOpenAlexKeyRemovedImmediatelyWithoutRestart(t *testing.T) {
+	a := NewWebAccess(WebConfig{})
+	a.ConfigureSearch(DynamicSearchConfig{OpenAlexKey: "oa-live-key"})
+	if a.papersKey != "oa-live-key" {
+		t.Fatalf("expected OpenAlex key set, got %q", a.papersKey)
+	}
+	a.ConfigureSearch(DynamicSearchConfig{OpenAlexKey: ""})
+	if a.papersKey != "" {
+		t.Fatalf("removed OpenAlex key still retained in memory: %q", a.papersKey)
+	}
+
+	// Server environment OpenAlex key is never cleared by Settings.
+	b := NewWebAccess(WebConfig{PapersKey: "oa-env-key"})
+	b.ConfigureSearch(DynamicSearchConfig{OpenAlexKey: ""})
+	if b.papersKey != "oa-env-key" {
+		t.Fatalf("env OpenAlex key should not be cleared: %q", b.papersKey)
 	}
 }

@@ -149,24 +149,52 @@ func classifyAnthropicModel(item anthropic.AnthropicModel) AvailableModel {
 	return m
 }
 
+type anthropicCapSupport struct {
+	Supported *bool
+}
+
+func (c *anthropicCapSupport) UnmarshalJSON(data []byte) error {
+	var b bool
+	if json.Unmarshal(data, &b) == nil {
+		c.Supported = &b
+		return nil
+	}
+	var obj struct {
+		Supported *bool `json:"supported"`
+	}
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return err
+	}
+	c.Supported = obj.Supported
+	return nil
+}
+
+func (c *anthropicCapSupport) supported() bool {
+	return c != nil && c.Supported != nil && *c.Supported
+}
+
+func (c *anthropicCapSupport) unsupported() bool {
+	return c != nil && c.Supported != nil && !*c.Supported
+}
+
 func parseAnthropicThinkingLevels(raw []byte) []string {
 	var caps struct {
 		Thinking *struct {
 			Supported *bool `json:"supported"`
 			Types     *struct {
-				Disabled *struct {
-					Supported *bool `json:"supported"`
-				} `json:"disabled"`
-				Enabled *struct {
-					Supported *bool `json:"supported"`
-				} `json:"enabled"`
-				Adaptive *struct {
-					Supported *bool `json:"supported"`
-				} `json:"adaptive"`
+				Disabled     *anthropicCapSupport `json:"disabled"`
+				Enabled      *anthropicCapSupport `json:"enabled"`
+				Adaptive     *anthropicCapSupport `json:"adaptive"`
+				BetweenTools *anthropicCapSupport `json:"between_tools"`
 			} `json:"types"`
 		} `json:"thinking"`
 		Effort *struct {
-			Supported *bool `json:"supported"`
+			Supported *bool                `json:"supported"`
+			Low       *anthropicCapSupport `json:"low"`
+			Medium    *anthropicCapSupport `json:"medium"`
+			High      *anthropicCapSupport `json:"high"`
+			XHigh     *anthropicCapSupport `json:"xhigh"`
+			Max       *anthropicCapSupport `json:"max"`
 			Levels    []struct {
 				ID string `json:"id"`
 			} `json:"levels"`
@@ -176,50 +204,62 @@ func parseAnthropicThinkingLevels(raw []byte) []string {
 	if json.Unmarshal(raw, &caps) != nil {
 		return nil
 	}
+	if caps.Thinking != nil && caps.Thinking.Supported != nil && !*caps.Thinking.Supported {
+		return []string{}
+	}
+	canDisable := caps.Thinking == nil || caps.Thinking.Types == nil || !caps.Thinking.Types.Disabled.unsupported()
 	if caps.Effort != nil && (caps.Effort.Supported == nil || *caps.Effort.Supported) {
 		var levels []string
-		for _, v := range caps.Effort.Values {
-			if validName(v, 64) && !slices.Contains(levels, v) {
-				levels = append(levels, v)
+		for _, pair := range []struct {
+			name string
+			cap  *anthropicCapSupport
+		}{
+			{"low", caps.Effort.Low},
+			{"medium", caps.Effort.Medium},
+			{"high", caps.Effort.High},
+			{"xhigh", caps.Effort.XHigh},
+			{"max", caps.Effort.Max},
+		} {
+			if pair.cap.supported() {
+				levels = append(levels, pair.name)
 			}
 		}
-		for _, l := range caps.Effort.Levels {
-			if validName(l.ID, 64) && !slices.Contains(levels, l.ID) {
-				levels = append(levels, l.ID)
+		if len(levels) == 0 {
+			for _, v := range caps.Effort.Values {
+				if validName(v, 64) && !slices.Contains(levels, v) {
+					levels = append(levels, v)
+				}
+			}
+			for _, l := range caps.Effort.Levels {
+				if validName(l.ID, 64) && !slices.Contains(levels, l.ID) {
+					levels = append(levels, l.ID)
+				}
 			}
 		}
 		if len(levels) > 0 {
-			if caps.Thinking != nil && caps.Thinking.Types != nil && caps.Thinking.Types.Disabled != nil && caps.Thinking.Types.Disabled.Supported != nil && *caps.Thinking.Types.Disabled.Supported && !slices.Contains(levels, "none") {
+			if canDisable && !slices.Contains(levels, "none") {
 				levels = append([]string{"none"}, levels...)
 			}
 			return levels
 		}
 	}
-	if caps.Thinking != nil {
-		if caps.Thinking.Supported != nil && !*caps.Thinking.Supported {
-			return []string{}
+	if caps.Thinking != nil && caps.Thinking.Types != nil {
+		if caps.Thinking.Types.Adaptive.supported() {
+			levels := []string{"low", "medium", "high", "max"}
+			if canDisable {
+				levels = append([]string{"none"}, levels...)
+			}
+			return levels
 		}
-		if caps.Thinking.Types != nil {
-			canDisable := caps.Thinking.Types.Disabled != nil && caps.Thinking.Types.Disabled.Supported != nil && *caps.Thinking.Types.Disabled.Supported
-			canAdaptive := caps.Thinking.Types.Adaptive != nil && caps.Thinking.Types.Adaptive.Supported != nil && *caps.Thinking.Types.Adaptive.Supported
-			canEnable := caps.Thinking.Types.Enabled != nil && caps.Thinking.Types.Enabled.Supported != nil && *caps.Thinking.Types.Enabled.Supported
-			if canAdaptive {
-				levels := []string{"low", "medium", "high", "max"}
-				if canDisable {
-					levels = append([]string{"none"}, levels...)
-				}
-				return levels
+		if caps.Thinking.Types.Enabled.supported() {
+			levels := []string{"low", "medium", "high"}
+			if canDisable {
+				levels = append([]string{"none"}, levels...)
 			}
-			if canEnable {
-				levels := []string{"low", "medium", "high"}
-				if canDisable {
-					levels = append([]string{"none"}, levels...)
-				}
-				return levels
-			}
-			if caps.Thinking.Types.Disabled != nil && caps.Thinking.Types.Disabled.Supported != nil && !*caps.Thinking.Types.Disabled.Supported {
-				return []string{"low", "medium", "high"}
-			}
+			return levels
+		}
+		if caps.Thinking.Types.Disabled.unsupported() {
+			return []string{"low", "medium", "high"}
 		}
 	}
 	return nil
@@ -377,7 +417,7 @@ func (p *anthropicProvider) readStream(bctx *schemas.BifrostContext, r io.Reader
 						return completion{}, errIncomplete
 					}
 					out.finished = true
-				case anthropic.AnthropicStopReasonMaxTokens:
+				case anthropic.AnthropicStopReasonMaxTokens, anthropic.AnthropicStopReasonModelContextWindowExceeded:
 					out.finished, out.cut = true, true
 				default:
 					return completion{}, errIncomplete

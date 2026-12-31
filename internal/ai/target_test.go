@@ -149,3 +149,34 @@ func TestLongPromptAndHistory(t *testing.T) {
 		t.Fatal(e.Error)
 	}
 }
+
+func TestReverseOrderedPassagesDoNotPanicOnAmbiguousEdit(t *testing.T) {
+	text := "first word here\nmiddle line\nsecond word here\n"
+	firstAt := strings.Index(text, "first word")
+	secondAt := strings.Index(text, "second word")
+	var gotToolResult string
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		last := in.Messages[len(in.Messages)-1]
+		if last.Role == "user" {
+			// Ambiguous quote "word" inside both passages triggers matchHints over w.spans.
+			sendTool(w, "e1", "patch_note", `{"id":"Main.md","edits":[{"expectedText":"word","replacement":"WORD"}]}`)
+			return
+		}
+		gotToolResult = last.Content
+		sendChunks(w, "Handled ambiguity cleanly.")
+	})
+	q := snapshot("rev-passages", text)
+	q.Prompt = "Compare @quote:1 and @quote:2"
+	// Select lower passage first, then higher passage.
+	q.Passages = []Passage{
+		{ID: 1, From: offset.UTF16(text[:secondAt]), To: offset.UTF16(text[:secondAt+len("second word")]), Quote: "second word"},
+		{ID: 2, From: offset.UTF16(text[:firstAt]), To: offset.UTF16(text[:firstAt+len("first word")]), Quote: "first word"},
+	}
+	_, e := runEvents(t, mux, q)
+	if e.Error != "" || e.Reply != "Handled ambiguity cleanly." {
+		t.Fatalf("reverse-ordered passages failed run: %+v", e)
+	}
+	if !strings.Contains(gotToolResult, `"text_mismatch"`) || !strings.Contains(gotToolResult, `"matches"`) {
+		t.Fatalf("expected clean text_mismatch with matches, got %s", gotToolResult)
+	}
+}

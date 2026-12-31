@@ -467,7 +467,7 @@ export function searchSettings(items: readonly SettingItem[], query: string): Se
   return scored.map(({ item }) => item)
 }
 
-/** Groups ranked results by area / sub-page, keeping the best-matching group first. */
+/** Groups ranked results by area / sub-page, numbering items in visual display order. */
 export function groupSettingsResults(results: readonly SettingItem[]) {
   const grouped: {
     key: string
@@ -476,7 +476,7 @@ export function groupSettingsResults(results: readonly SettingItem[]) {
     items: { item: SettingItem; index: number }[]
   }[] = []
   const byKey = new Map<string, (typeof grouped)[number]>()
-  results.forEach((item, index) => {
+  for (const item of results) {
     const key = item.subpage ? `${item.area} › ${item.subpage}` : item.area
     let group = byKey.get(key)
     if (!group) {
@@ -484,8 +484,14 @@ export function groupSettingsResults(results: readonly SettingItem[]) {
       byKey.set(key, group)
       grouped.push(group)
     }
-    group.items.push({ item, index })
-  })
+    group.items.push({ item, index: 0 })
+  }
+  let visualIndex = 0
+  for (const group of grouped) {
+    for (const entry of group.items) {
+      entry.index = visualIndex++
+    }
+  }
   return grouped
 }
 

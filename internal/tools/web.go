@@ -96,12 +96,12 @@ type WebAccess struct {
 	shelf         shelf
 
 	// The services for papers: papers.go.
-	noPapers                              bool
-	papersOff                             bool // turned off in Settings
-	openAlex, crossref, pubMed, papersKey string
-	arxivAPI, s2API, s2Key                string
-	crossrefTurn, pubMedTurn              turn
-	pause                                 time.Duration // after too many requests
+	noPapers                                            bool
+	papersOff                                           bool // turned off in Settings
+	openAlex, crossref, pubMed, envPapersKey, papersKey string
+	arxivAPI, s2API, s2Key                              string
+	crossrefTurn, pubMedTurn                            turn
+	pause                                               time.Duration // after too many requests
 }
 
 // WebConfig is what the owner set up for the web.
@@ -147,7 +147,8 @@ func NewWebAccess(cfg WebConfig) *WebAccess {
 		key:        searchKey,
 		pdfs:       cfg.PDFs,
 		noPapers:   off, openAlex: openAlex, crossref: crossref, pubMed: pubMed, arxivAPI: arxivAPI, s2API: semanticScholarAPI,
-		papersKey: strings.TrimSpace(cfg.PapersKey), pause: time.Second,
+		envPapersKey: strings.TrimSpace(cfg.PapersKey),
+		papersKey:    strings.TrimSpace(cfg.PapersKey), pause: time.Second,
 		crossrefTurn: make(turn, 1), pubMedTurn: make(turn, 1),
 		pages:  pages,
 		search: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errWeb }},
@@ -224,7 +225,7 @@ func (a *WebAccess) ConfigureSearch(cfg DynamicSearchConfig) {
 		}
 	}
 	a.papersOff = cfg.PapersDisabled
-	if cfg.OpenAlexKey != "" {
+	if a.envPapersKey == "" {
 		a.papersKey = strings.TrimSpace(cfg.OpenAlexKey)
 	}
 	a.s2Key = strings.TrimSpace(cfg.SemanticScholarKey)

@@ -331,7 +331,7 @@ func (p *geminiProvider) startEmbedBatch(ctx context.Context, model string, inpu
 	ctx, cancel := context.WithTimeout(ctx, batchUploadTimeout)
 	defer cancel()
 
-	rawModel := strings.TrimPrefix(model, "models/")
+	rawModel := normalizeGeminiModel(model)
 	type part struct {
 		Text string `json:"text"`
 	}

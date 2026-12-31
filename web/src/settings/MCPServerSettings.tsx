@@ -48,6 +48,17 @@ export function MCPServerSettings({ config, onSave }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [tests, setTests] = useState<Record<string, TestState>>({})
+  const rowTestSeq = useRef<Record<string, number>>({})
+
+  function clearRowTest(key: string) {
+    rowTestSeq.current[key] = (rowTestSeq.current[key] ?? 0) + 1
+    setTests((prev) => {
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }
 
   function closeAdd() {
     setAdding(false)
@@ -56,11 +67,14 @@ export function MCPServerSettings({ config, onSave }: Props) {
 
   async function runRowTest(s: ServerInfo) {
     const key = s.id || s.name
+    const seq = (rowTestSeq.current[key] = (rowTestSeq.current[key] ?? 0) + 1)
     setTests((prev) => ({ ...prev, [key]: { status: 'testing' } }))
     try {
       const res = await testMCPServer({ id: s.id, name: s.name })
+      if (rowTestSeq.current[key] !== seq) return
       setTests((prev) => ({ ...prev, [key]: formatTestResult(res, 'tool') }))
     } catch (failure) {
+      if (rowTestSeq.current[key] !== seq) return
       setTests((prev) => ({ ...prev, [key]: { status: 'error', text: errorMessage(failure) } }))
     }
   }
@@ -71,11 +85,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
     setError('')
     try {
       onSave(await deleteMCPServer(s.id))
-      setTests((prev) => {
-        const next = { ...prev }
-        delete next[s.id || s.name]
-        return next
-      })
+      clearRowTest(s.id || s.name)
       notify(`Removed @${s.name}`)
       addButton.current?.focus()
     } catch (failure) {
@@ -140,14 +150,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
             disabled={busy}
             rowTest={tests[rowKey]}
             onRowTest={() => void runRowTest(s)}
-            onClearRowTest={() =>
-              setTests((prev) => {
-                if (!(rowKey in prev)) return prev
-                const next = { ...prev }
-                delete next[rowKey]
-                return next
-              })
-            }
+            onClearRowTest={() => clearRowTest(rowKey)}
             onSave={onSave}
             onRemove={() => void remove(s)}
           />
@@ -175,8 +178,15 @@ function AddServerForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [testState, setTestState] = useState<TestState>()
+  const testSeq = useRef(0)
+
+  function clearTest() {
+    testSeq.current++
+    setTestState(undefined)
+  }
 
   async function runTest() {
+    const seq = ++testSeq.current
     if (!url.trim() || !password) {
       setTestState({ status: 'error', text: 'Enter the server URL and Folio password to test.' })
       return
@@ -191,8 +201,10 @@ function AddServerForm({
         header: header.trim(),
         password,
       })
+      if (testSeq.current !== seq) return
       setTestState(formatTestResult(res, 'tool'))
     } catch (failure) {
+      if (testSeq.current !== seq) return
       setTestState({ status: 'error', text: errorMessage(failure) })
     }
   }
@@ -246,7 +258,7 @@ function AddServerForm({
             value={token}
             onChange={(e) => {
               setToken(e.target.value)
-              setTestState(undefined)
+              clearTest()
             }}
           />
         </label>
@@ -259,7 +271,7 @@ function AddServerForm({
           value={url}
           onChange={(e) => {
             setUrl(e.target.value)
-            setTestState(undefined)
+            clearTest()
           }}
           required
         />
@@ -274,7 +286,7 @@ function AddServerForm({
             value={header}
             onChange={(e) => {
               setHeader(e.target.value)
-              setTestState(undefined)
+              clearTest()
             }}
           />
         </label>
@@ -298,7 +310,7 @@ function AddServerForm({
           value={password}
           onChange={(e) => {
             setPassword(e.target.value)
-            setTestState(undefined)
+            clearTest()
           }}
           required
         />
@@ -350,6 +362,7 @@ function EditableServerRow({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [formTest, setFormTest] = useState<TestState>()
+  const formTestSeq = useRef(0)
 
   const savedUrl = (server.url ?? '').replace(/\/+$/, '')
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
@@ -359,6 +372,11 @@ function EditableServerRow({
   const needsPassword = urlChanged || headerChanged || allowChanged
   const needsToken = server.status === 'key_missing' && !urlChanged
 
+  function clearFormTest() {
+    formTestSeq.current++
+    setFormTest(undefined)
+  }
+
   function syncFromProps() {
     setName(server.name)
     setUrl(server.url ?? '')
@@ -367,7 +385,7 @@ function EditableServerRow({
     setAllow((server.allow ?? []).join(', '))
     setPassword('')
     setError('')
-    setFormTest(undefined)
+    clearFormTest()
   }
 
   function reset() {
@@ -377,11 +395,12 @@ function EditableServerRow({
 
   function toggle(next: boolean) {
     if (next) syncFromProps()
-    else setFormTest(undefined)
+    else clearFormTest()
     setOpen(next)
   }
 
   async function runFormTest() {
+    const seq = ++formTestSeq.current
     if ((urlChanged || headerChanged) && !password) {
       setFormTest({ status: 'error', text: 'Enter your Folio password to test URL or header changes.' })
       return
@@ -405,8 +424,10 @@ function EditableServerRow({
               password: urlChanged || headerChanged ? password : '',
             }
       const res = await testMCPServer(payload)
+      if (formTestSeq.current !== seq) return
       setFormTest(formatTestResult(res, 'tool'))
     } catch (failure) {
+      if (formTestSeq.current !== seq) return
       setFormTest({ status: 'error', text: errorMessage(failure) })
     }
   }
@@ -434,7 +455,7 @@ function EditableServerRow({
       onSave(next)
       setToken('')
       setPassword('')
-      setFormTest(undefined)
+      clearFormTest()
       setOpen(false)
       notify(`Saved @${saved?.name ?? name.trim()}`)
     } catch (failure) {
@@ -490,7 +511,7 @@ function EditableServerRow({
             value={token}
             onChange={(e) => {
               setToken(e.target.value)
-              setFormTest(undefined)
+              clearFormTest()
             }}
             required={needsToken}
           />
@@ -503,7 +524,7 @@ function EditableServerRow({
           value={url}
           onChange={(e) => {
             setUrl(e.target.value)
-            setFormTest(undefined)
+            clearFormTest()
           }}
           required
         />
@@ -518,7 +539,7 @@ function EditableServerRow({
             value={header}
             onChange={(e) => {
               setHeader(e.target.value)
-              setFormTest(undefined)
+              clearFormTest()
             }}
           />
         </label>
@@ -550,7 +571,7 @@ function EditableServerRow({
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value)
-                setFormTest(undefined)
+                clearFormTest()
               }}
               required
             />

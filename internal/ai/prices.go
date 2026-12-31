@@ -407,8 +407,50 @@ func (c ChatCost) plus(answer []ModelCost) ChatCost {
 	return c
 }
 
-// soFar is what a chat cost with this answer.
-func (s *Service) soFar(ctx context.Context, chat string, answer []ModelCost) (*ChatCost, error) {
+// mergeModelCosts combines two billed cost slices by (Role, Model), preserving
+// exactness and canonical role order.
+func mergeModelCosts(existing, added []ModelCost) []ModelCost {
+	if len(added) == 0 {
+		return existing
+	}
+	out := make([]ModelCost, 0, len(existing)+len(added))
+	for _, line := range existing {
+		cp := line
+		if line.Cost != nil {
+			v := *line.Cost
+			cp.Cost = &v
+		}
+		out = append(out, cp)
+	}
+	for _, add := range added {
+		at := slices.IndexFunc(out, func(l ModelCost) bool { return l.Role == add.Role && l.Model == add.Model })
+		if at < 0 {
+			cp := add
+			if add.Cost != nil {
+				v := *add.Cost
+				cp.Cost = &v
+			}
+			out = append(out, cp)
+			continue
+		}
+		line := &out[at]
+		line.Calls += add.Calls
+		line.Read += add.Read
+		line.Cached += add.Cached
+		line.Written += add.Written
+		line.Exact = line.Exact && add.Exact
+		if line.Cost == nil || add.Cost == nil {
+			line.Cost = nil
+		} else {
+			*line.Cost += *add.Cost
+		}
+	}
+	slices.SortStableFunc(out, func(a, b ModelCost) int { return cmp.Compare(slices.Index(roles, a.Role), slices.Index(roles, b.Role)) })
+	return out
+}
+
+// chatCost sums the persisted cost of every turn currently in chat.
+func (s *Service) chatCost(ctx context.Context, chat string) (*ChatCost, error) {
 	sum := ChatCost{Exact: true}
 	rows, err := s.db.QueryContext(ctx, `SELECT cost FROM ai_turns WHERE conversation_id=?`, chat)
 	if err != nil {
@@ -426,8 +468,17 @@ func (s *Service) soFar(ctx context.Context, chat string, answer []ModelCost) (*
 		}
 		sum = sum.plus(before)
 	}
-	sum = sum.plus(answer)
 	return &sum, rows.Err()
+}
+
+// soFar is what a chat cost with this answer.
+func (s *Service) soFar(ctx context.Context, chat string, answer []ModelCost) (*ChatCost, error) {
+	sum, err := s.chatCost(ctx, chat)
+	if err != nil {
+		return nil, err
+	}
+	total := sum.plus(answer)
+	return &total, nil
 }
 
 // tally reads the tokens and the cost that a provider tells with an answer. It is

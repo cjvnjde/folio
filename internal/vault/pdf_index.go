@@ -33,6 +33,9 @@ type indexedPDF struct {
 	failed bool // remember unreadable/locked/oversized PDFs for this hash so we don't spin
 }
 
+// WatchPDFIndex notifies when a PDF attachment's text is newly extracted or loaded into cache.
+func (s *Store) WatchPDFIndex() (<-chan struct{}, func()) { return s.pdfIndexed.Watch() }
+
 // SetPDFExtractor installs the PDF text extractor used to index PDF attachments offline.
 func (s *Store) SetPDFExtractor(fn PDFExtractor) {
 	s.pdfMu.Lock()
@@ -256,6 +259,7 @@ func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
 		}
 		// Check SQLite first in case a restored/moved PDF already has a cached row.
 		if s.loadOnePDF(j.hash) {
+			s.pdfIndexed.Ring()
 			continue
 		}
 		rc, err := s.Stored(j.hash)
@@ -288,6 +292,7 @@ func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
 		s.pdfMu.Lock()
 		s.pdfCache[j.hash] = buildIndexedPDF(title, pages)
 		s.pdfMu.Unlock()
+		s.pdfIndexed.Ring()
 	}
 }
 

@@ -241,10 +241,12 @@ var read = Define(Tool{
 	}
 
 	var (
-		text      string
-		startUTF  int
-		startLine int
+		text        string
+		startUTF    int
+		startLine   int
+		midLongLine bool
 	)
+	limit := c.Limits.Read
 	if in.FromLine > 0 || in.ToLine > 0 {
 		lines := splitDocLines(doc.Text)
 		if len(lines) == 0 {
@@ -279,11 +281,22 @@ var read = Define(Tool{
 			if !okFrom || !okTo {
 				return nil, problem("invalid_offset", fmt.Sprintf("The note has the offsets 0 to %d. Use those that other tools return.", end))
 			}
-			// Align to complete lines so every returned line matches its document hash.
+			// Align to complete lines so every returned line matches its document hash,
+			// unless the caller is continuing mid-way through a line longer than limit.
 			if byteFrom > 0 && doc.Text[byteFrom-1] != '\n' {
-				byteFrom = strings.LastIndexByte(doc.Text[:byteFrom], '\n') + 1
+				lineStart := strings.LastIndexByte(doc.Text[:byteFrom], '\n') + 1
+				lineEnd := len(doc.Text)
+				if nl := strings.IndexByte(doc.Text[byteFrom:], '\n'); nl >= 0 {
+					lineEnd = byteFrom + nl + 1
+				}
+				if limit > 0 && lineEnd-lineStart > limit {
+					midLongLine = true
+					byteTo = min(byteTo, lineEnd)
+				} else {
+					byteFrom = lineStart
+				}
 			}
-			if byteTo > byteFrom && byteTo < len(doc.Text) && doc.Text[byteTo-1] != '\n' {
+			if !midLongLine && byteTo > byteFrom && byteTo < len(doc.Text) && doc.Text[byteTo-1] != '\n' {
 				if nl := strings.IndexByte(doc.Text[byteTo:], '\n'); nl >= 0 {
 					byteTo += nl + 1
 				} else {
@@ -303,13 +316,29 @@ var read = Define(Tool{
 	}
 
 	out := Fields{"entry": c.describe(doc.Entry)}
-	limit := c.Limits.Read
 	if in.Lines {
-		formatted, rawLen, linesShown, cut := formatAnchoredBounded(text, startLine, limit)
+		if midLongLine {
+			part := text
+			if limit > 0 && len(part) > limit {
+				part = offset.Left(part, limit)
+			}
+			out["text"] = part
+			if len(part) < len(text) || startUTF+offset.UTF16(part) < offset.UTF16(doc.Text) {
+				out["nextFrom"] = startUTF + offset.UTF16(part)
+			}
+			out["note"] = fmt.Sprintf("Line %d is longer than one read, so line anchors were omitted. Edit this line with expectedText.", startLine)
+			return out, nil
+		}
+		formatted, rawLen, linesShown, cut, lineClipped := formatAnchoredBounded(text, startLine, limit)
 		out["text"] = formatted
 		if cut {
-			out["nextFrom"] = startUTF + offset.UTF16(text[:rawLen])
-			out["nextLine"] = startLine + linesShown
+			nextFrom := startUTF + offset.UTF16(text[:rawLen])
+			out["nextFrom"] = nextFrom
+			if lineClipped {
+				out["note"] = fmt.Sprintf("Line %d is longer than one read, so line anchors were omitted. Continue with from: %d (without lines: true) and edit it with expectedText.", startLine, nextFrom)
+			} else {
+				out["nextLine"] = startLine + linesShown
+			}
 		}
 		return out, nil
 	}
@@ -323,12 +352,14 @@ var read = Define(Tool{
 
 // formatAnchoredBounded formats lines with "<line>#<hash>|" prefixes without
 // splitting lines, stopping once the formatted size would exceed limit (if > 0).
-func formatAnchoredBounded(text string, startLine, limit int) (formatted string, rawBytes, linesShown int, truncated bool) {
+// When a single line exceeds limit, anchors are omitted so callers cannot use a
+// full-line hash to replace a line whose tail they have not seen.
+func formatAnchoredBounded(text string, startLine, limit int) (formatted string, rawBytes, linesShown int, truncated, lineClipped bool) {
 	if text == "" {
-		return "", 0, 0, false
+		return "", 0, 0, false, false
 	}
 	if limit <= 0 {
-		return FormatAnchored(text, startLine), len(text), strings.Count(text, "\n") + 1, false
+		return FormatAnchored(text, startLine), len(text), strings.Count(text, "\n") + 1, false, false
 	}
 	var b strings.Builder
 	lineNum := startLine
@@ -340,15 +371,11 @@ func formatAnchoredBounded(text string, startLine, limit int) (formatted string,
 		}
 		prefix := fmt.Sprintf("%d#%s|", lineNum, lineHash(hashed))
 		if b.Len() > 0 && b.Len()+len(prefix)+len(raw) > limit {
-			return b.String(), rawBytes, linesShown, true
+			return b.String(), rawBytes, linesShown, true, false
 		}
-		// If a single line exceeds limit, keep the line anchor intact and clip its body.
-		if b.Len() == 0 && len(prefix)+len(raw) > limit {
-			room := max(0, limit-len(prefix))
-			part := offset.Left(raw, room)
-			b.WriteString(prefix)
-			b.WriteString(part)
-			return b.String(), len(part), 0, true
+		if b.Len() == 0 && len(raw) > limit {
+			part := offset.Left(raw, limit)
+			return part, len(part), 0, true, true
 		}
 		b.WriteString(prefix)
 		b.WriteString(raw)
@@ -356,7 +383,7 @@ func formatAnchoredBounded(text string, startLine, limit int) (formatted string,
 		linesShown++
 		lineNum++
 	}
-	return b.String(), rawBytes, linesShown, false
+	return b.String(), rawBytes, linesShown, false, false
 }
 
 var outline = Define(Tool{

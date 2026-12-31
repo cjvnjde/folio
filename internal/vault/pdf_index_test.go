@@ -110,4 +110,42 @@ func TestPDFIndexingAndSearch(t *testing.T) {
 	if hits := s.SearchContext(t.Context(), "SRAM tiling", ""); len(hits) != 0 {
 		t.Fatalf("expected trashed PDF to be excluded, got %+v", hits)
 	}
+
+	// Permanently deleting the PDF removes its extracted text from vault_pdf_text and cache.
+	if err := s.ClearTrash(); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM vault_pdf_text`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("permanently deleted PDF text remained in vault_pdf_text: rows=%d err=%v", rows, err)
+	}
+	s.pdfMu.RLock()
+	cached := len(s.pdfCache)
+	s.pdfMu.RUnlock()
+	if cached != 0 {
+		t.Fatalf("permanently deleted PDF remained in pdfCache: %d", cached)
+	}
+}
+
+func TestWatchPDFIndexNotifiesOnExtraction(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	s.SetPDFExtractor(func(_ context.Context, _ []byte) (string, []string, error) {
+		return "New PDF", []string{"Extracted content"}, nil
+	})
+	ch, stop := s.WatchPDFIndex()
+	defer stop()
+
+	op := Operation{
+		Kind: OpKindAsset, OpID: "pdf-watch-1", DeviceID: "dev", DeviceSequence: 1,
+		EntityID: "pdfw", Path: "Papers/Watch.pdf", Data: []byte("%PDF-1.4 watch"),
+	}
+	if _, err := s.Apply(op); err != nil {
+		t.Fatal(err)
+	}
+	s.IndexPDFsNow(t.Context())
+	select {
+	case <-ch:
+	default:
+		t.Fatal("expected WatchPDFIndex notification after PDF extraction")
+	}
 }

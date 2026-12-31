@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
@@ -32,6 +33,7 @@ func (s *Service) loadModels() error {
 		var endpoints map[string]string
 		_ = json.Unmarshal(epRaw, &endpoints)
 		choices = s.filterByEndpoints(choices, endpoints)
+		choices = s.normalizeGeminiModelIDs(choices)
 		s.mu.Lock()
 		s.config.ModelSettings = choices
 		s.mu.Unlock()
@@ -43,11 +45,16 @@ func (s *Service) loadModels() error {
 	// Legacy single-provider row migration / compatibility.
 	if s.legacyBase != "" {
 		err = s.db.QueryRow(`SELECT settings FROM ai_model_settings WHERE provider=?`, s.modelKey[:]).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) && s.legacyNormalized != "" && s.legacyNormalized != s.legacyBase {
+			normKey := sha256.Sum256([]byte(s.legacyNormalized))
+			err = s.db.QueryRow(`SELECT settings FROM ai_model_settings WHERE provider=?`, normKey[:]).Scan(&raw)
+		}
 		if err == nil {
 			var choices ModelSettings
 			if err := json.Unmarshal(raw, &choices); err != nil {
 				return err
 			}
+			choices = s.normalizeGeminiModelIDs(choices)
 			s.mu.Lock()
 			s.config.ModelSettings = choices
 			s.mu.Unlock()
@@ -73,6 +80,10 @@ func (s *Service) loadModels() error {
 // endpoint URL fingerprint changed since the models were saved.
 func (s *Service) filterByEndpoints(choices ModelSettings, savedEndpoints map[string]string) ModelSettings {
 	known := s.currentEndpoints()
+	legacyNormHash := ""
+	if s.legacyNormalized != "" && s.legacyNormalized != s.legacyBase {
+		legacyNormHash = endpointHash(s.legacyNormalized)
+	}
 	keep := func(ref string) bool {
 		if ref == "" {
 			return false
@@ -83,11 +94,90 @@ func (s *Service) filterByEndpoints(choices ModelSettings, savedEndpoints map[st
 			return false
 		}
 		if prevHash, ok := savedEndpoints[pid]; ok && prevHash != curHash {
-			return false
+			if !(pid == "" && legacyNormHash != "" && prevHash == legacyNormHash) {
+				return false
+			}
 		}
 		return true
 	}
 	return pruneModels(choices, keep)
+}
+
+// normalizeGeminiModelIDs strips legacy "models/" prefixes from saved Gemini model IDs
+// (carried over from Gemini's OpenAI-compatible /v1beta/openai model list) so they match
+// the native Gemini catalog and remain editable in Settings.
+func (s *Service) normalizeGeminiModelIDs(c ModelSettings) ModelSettings {
+	s.mu.Lock()
+	geminiProvs := make(map[string]bool)
+	for _, p := range s.config.Providers {
+		if p.ResolvedProtocol == ProviderProtocolGemini {
+			geminiProvs[p.ID] = true
+		}
+	}
+	s.mu.Unlock()
+	if len(geminiProvs) == 0 {
+		return c
+	}
+	norm := func(ref string) string {
+		if ref == "" {
+			return ""
+		}
+		pid, raw := splitModel(ref)
+		if !geminiProvs[pid] {
+			return ref
+		}
+		if trimmed, ok := strings.CutPrefix(raw, "models/"); ok && trimmed != "" {
+			return qualifyModel(pid, trimmed)
+		}
+		return ref
+	}
+	if c.Models != nil {
+		next := make(map[string][]string, len(c.Models))
+		for id, levels := range c.Models {
+			nid := norm(id)
+			if _, exists := next[nid]; !exists || nid == id {
+				next[nid] = levels
+			}
+		}
+		c.Models = next
+	}
+	c.Model = norm(c.Model)
+	if c.Efforts != nil {
+		next := make(map[string]string, len(c.Efforts))
+		for id, e := range c.Efforts {
+			nid := norm(id)
+			if _, exists := next[nid]; !exists || nid == id {
+				next[nid] = e
+			}
+		}
+		c.Efforts = next
+	}
+	if c.Prices != nil {
+		next := make(map[string]ModelPrice, len(c.Prices))
+		for id, p := range c.Prices {
+			nid := norm(id)
+			if _, exists := next[nid]; !exists || nid == id {
+				next[nid] = p
+			}
+		}
+		c.Prices = next
+	}
+	c.Advanced.Model = norm(c.Advanced.Model)
+	c.Cheap.Model = norm(c.Cheap.Model)
+	if c.ImageModels != nil {
+		var imgs []string
+		for _, id := range c.ImageModels {
+			nid := norm(id)
+			if !slices.Contains(imgs, nid) {
+				imgs = append(imgs, nid)
+			}
+		}
+		c.ImageModels = imgs
+	}
+	c.ImageModel = norm(c.ImageModel)
+	c.VoiceModel = norm(c.VoiceModel)
+	c.WordsModel = norm(c.WordsModel)
+	return c
 }
 
 func pruneModels(c ModelSettings, keep func(string) bool) ModelSettings {
@@ -286,7 +376,6 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not save model settings.")
 		return
 	}
-	s.dropEmptyFailedRuns(r.Context())
 	wire.Write(w, 200, cfg)
 }
 

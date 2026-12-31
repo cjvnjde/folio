@@ -93,12 +93,14 @@ describe('settingsSearch', () => {
     expect(typoHits.map((i) => i.id)).toContain('spelling')
   })
 
-  it('groups results by area and sub-page in rank order', () => {
+  it('groups results by area and sub-page in rank order with sequential visual indices', () => {
     const items = buildSettingsIndex(makeInput())
     const results = searchSettings(items, 'search')
     const grouped = groupSettingsResults(results)
     expect(grouped.some((g) => g.key === 'AI › Search')).toBe(true)
     expect(grouped.some((g) => g.key === 'Shortcuts')).toBe(true)
+    const flatIndices = grouped.flatMap((g) => g.items.map((e) => e.index))
+    expect(flatIndices).toEqual(results.map((_, i) => i))
   })
 
   it('builds a word highlighting pattern', () => {

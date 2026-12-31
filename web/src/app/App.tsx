@@ -472,6 +472,7 @@ export default function App({
             ref={nav}
             session={session}
             vault={vault}
+            aiEnabled={prefs.ai.enabled}
             recent={recentNotes}
             latest={latest}
             active={active}

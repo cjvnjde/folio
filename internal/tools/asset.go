@@ -80,10 +80,31 @@ var readAsset = Define(Tool{
 		}
 		if utf8.ValidString(text) && !strings.Contains(text, "\x00") {
 			if in.Lines {
+				midLine := false
+				if in.Offset > 0 {
+					var prev [1]byte
+					if n, _ := f.ReadAt(prev[:], in.Offset-1); n == 1 && prev[0] != '\n' {
+						midLine = true
+					}
+				}
+				if midLine {
+					if nl := strings.IndexByte(text, '\n'); nl >= 0 && in.Offset+int64(nl+1) < e.Size {
+						text = text[:nl+1]
+					}
+					out["text"] = text
+					next(len(text))
+					out["note"] = "This chunk continues a line longer than one read, so line anchors were omitted. Edit long lines with expectedText."
+					return out, nil
+				}
 				// Keep each chunk aligned to whole lines so nextOffset starts on a full line.
 				if in.Offset+int64(len(text)) < e.Size {
 					if nl := strings.LastIndexByte(text, '\n'); nl >= 0 {
 						text = text[:nl+1]
+					} else {
+						out["text"] = text
+						next(len(text))
+						out["note"] = "This line is longer than one read, so line anchors were omitted. Continue with offset (without lines: true) and edit it with expectedText."
+						return out, nil
 					}
 				}
 				startLine, err := lineNumberAt(f, in.Offset)

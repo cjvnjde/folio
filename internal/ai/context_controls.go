@@ -208,7 +208,7 @@ func (s *Service) compactChat(w http.ResponseWriter, r *http.Request) {
 		refuse(w, errNoChat)
 		return
 	}
-	ctx, done, err := s.begin(r)
+	ctx, done, err := s.beginLong(r)
 	if err != nil {
 		refuse(w, err)
 		return
@@ -253,10 +253,33 @@ func (s *Service) compactChat(w http.ResponseWriter, r *http.Request) {
 		Tools:    query.Tools,
 	}
 	contextUsed := job.sizeOf(afterQuery)
-	if _, err := s.db.ExecContext(ctx, `UPDATE ai_turns SET summary=?, context_used=?, context_limit=? WHERE request_id=?;
+	compactCost := s.bill(ctx, job.spent)
+	var prevCostRaw string
+	var prevCost []ModelCost
+	if err := s.db.QueryRowContext(ctx, `SELECT cost FROM ai_turns WHERE request_id=?`, last.id).Scan(&prevCostRaw); err != nil {
+		log.Printf("ai compact read cost: %v", err)
+		refuse(w, errHistory)
+		return
+	}
+	if prevCostRaw != "" {
+		_ = json.Unmarshal([]byte(prevCostRaw), &prevCost)
+	}
+	mergedCost := mergeModelCosts(prevCost, compactCost)
+	mergedCostJSON, err := json.Marshal(mergedCost)
+	if err != nil {
+		refuse(w, errHistory)
+		return
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE ai_turns SET summary=?, context_used=?, context_limit=?, cost=? WHERE request_id=?;
  UPDATE ai_turns SET sent=json_set(sent,'$.known',json(topics)) WHERE request_id=? AND sent<>'' AND topics<>''`,
-		summary, contextUsed, limit, last.id, last.id); err != nil {
+		summary, contextUsed, limit, string(mergedCostJSON), last.id, last.id); err != nil {
 		log.Printf("ai compact: %v", err)
+		refuse(w, errHistory)
+		return
+	}
+	soFar, err := s.chatCost(ctx, chatID)
+	if err != nil {
+		log.Printf("ai compact cost total: %v", err)
 		refuse(w, errHistory)
 		return
 	}
@@ -266,6 +289,8 @@ func (s *Service) compactChat(w http.ResponseWriter, r *http.Request) {
 		Summary:      summary,
 		ContextUsed:  contextUsed,
 		ContextLimit: limit,
+		Cost:         mergedCost,
+		SoFar:        soFar,
 	})
 }
 
@@ -317,7 +342,7 @@ func (s *Service) handoffChat(w http.ResponseWriter, r *http.Request) {
 		refuse(w, errNoChat)
 		return
 	}
-	ctx, done, err := s.begin(r)
+	ctx, done, err := s.beginLong(r)
 	if err != nil {
 		refuse(w, err)
 		return

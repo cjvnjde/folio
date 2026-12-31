@@ -2,6 +2,7 @@ package ai
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	"folio/internal/merge"
@@ -196,6 +197,12 @@ func (w *work) showPassages(passages []Passage) error {
 		w.in.Passages = append(w.in.Passages, part{ID: p.reference(), From: p.From, Text: &quote})
 		w.spans = append(w.spans, tools.Span{From: len(before), To: len(before) + len(quote)})
 	}
+	slices.SortFunc(w.spans, func(a, b tools.Span) int {
+		if a.From != b.From {
+			return a.From - b.From
+		}
+		return a.To - b.To
+	})
 	w.in.Selection = true
 	w.scope = ""
 	w.showWholePage()

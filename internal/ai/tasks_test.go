@@ -1172,3 +1172,30 @@ func TestTheChatPreparesATask(t *testing.T) {
 		t.Error("turned on without a note:", all, err)
 	}
 }
+
+func TestScheduledTaskResolvesSiblingFilesBesideTarget(t *testing.T) {
+	var readSibling string
+	s, store, mux, now := taskFixture(t, strings.Replace(taskText, "Today.md", "Journal/Today.md", 1), func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		last := in.Messages[len(in.Messages)-1]
+		if last.Role == "user" {
+			// Refer to sibling file by relative name beside Journal/Today.md.
+			sendTool(w, "1", "read", `{"id":"Notes.md"}`)
+			return
+		}
+		readSibling = last.Content
+		sendChunks(w, "Done.")
+	})
+	addNotes(t, store, map[string]string{
+		"Journal/Today.md": "Today.\n",
+		"Journal/Notes.md": "Sibling content.",
+	})
+	turnOn(t, mux)
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	if last := seen(t, mux).Last; last == nil || last.Failed {
+		t.Fatalf("task failed: %+v", last)
+	}
+	if !strings.Contains(readSibling, "Sibling content.") {
+		t.Fatalf("scheduled task failed to find sibling file beside its target page: %s", readSibling)
+	}
+}

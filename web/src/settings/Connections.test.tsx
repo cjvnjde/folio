@@ -412,3 +412,38 @@ it('auto-detects provider protocol from URL and supports a quiet override', asyn
     password: 'owner-pw',
   })
 })
+
+it('ignores a stale connection test result when the address changes while testing', async () => {
+  let finishProviderTest!: (value: { ok: boolean; count: number; latencyMs: number }) => void
+  vi.mocked(testProvider).mockReturnValueOnce(new Promise((resolve) => (finishProviderTest = resolve)))
+  let finishServerTest!: (value: { ok: boolean; count: number; latencyMs: number }) => void
+  vi.mocked(testMCPServer).mockReturnValueOnce(new Promise((resolve) => (finishServerTest = resolve)))
+
+  await open(baseAI)
+  await clickButton('Providers')
+  await clickButton('Add AI provider')
+  await type($<HTMLInputElement>('[aria-label="Provider API address"]'), 'https://first.example/v1')
+  await type($<HTMLInputElement>('[aria-label="Provider API key"]'), 'sk-1')
+  await type($<HTMLInputElement>('[aria-label="Folio password"]'), 'owner-pw')
+  await act(async () => $('.conn-test-btn').click())
+  expect(page.textContent).toContain('Testing…')
+
+  // Change address while test is in flight, then let old test finish.
+  await type($<HTMLInputElement>('[aria-label="Provider API address"]'), 'https://second.example/v1')
+  await act(async () => {
+    finishProviderTest({ ok: true, count: 12, latencyMs: 40 })
+  })
+  expect(page.textContent).not.toContain('Connected · 12 models')
+
+  await clickButton('Back')
+  await clickButton('MCP servers')
+  await clickButton('Add MCP server')
+  await type($<HTMLInputElement>('[aria-label="MCP server URL"]'), 'https://first-mcp.example/mcp')
+  await type($<HTMLInputElement>('[aria-label="Folio password"]'), 'owner-pw')
+  await act(async () => $('.conn-test-btn').click())
+  await type($<HTMLInputElement>('[aria-label="MCP server URL"]'), 'https://second-mcp.example/mcp')
+  await act(async () => {
+    finishServerTest({ ok: true, count: 5, latencyMs: 30 })
+  })
+  expect(page.textContent).not.toContain('Connected · 5 tools')
+})

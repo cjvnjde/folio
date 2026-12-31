@@ -115,11 +115,16 @@ func (c *Call) edit(ch *Change, edits ...Edit) error {
 	text := ch.Before.Text
 	allowed := c.Changes.Editable(ch.Before.ID)
 	edits = slices.DeleteFunc(edits, func(e Edit) bool { return text[e.From:e.To] == e.Text })
-	slices.SortFunc(edits, func(a, b Edit) int { return a.From - b.From })
+	slices.SortFunc(edits, func(a, b Edit) int {
+		if a.From != b.From {
+			return a.From - b.From
+		}
+		return a.To - b.To
+	})
 	var out strings.Builder
 	at := 0
 	for i, e := range edits {
-		if i > 0 && (e.From < at || e.From == edits[i-1].From) {
+		if i > 0 && (e.From < at || (e.From == e.To && edits[i-1].From == edits[i-1].To && e.From == edits[i-1].From)) {
 			return problem("overlapping_edits", "Two edits change the same text. Join them.")
 		}
 		if allowed != nil && !within(allowed, e.Span) {
@@ -168,7 +173,7 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 		return Span{}, nil
 	}
 	if !strings.Contains(text, q.Text) {
-		if stripped, changed := stripLeakedAnchors(splitDocLines(text), q.Text); changed && stripped != "" {
+		if stripped, changed := stripLeakedAnchors(text, splitDocLines(text), q.Text); changed && stripped != "" {
 			q.Text = stripped
 		}
 	}

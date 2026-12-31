@@ -303,3 +303,21 @@ func TestFindingsAndStructuredHelpersSurviveRestart(t *testing.T) {
 		t.Errorf("unexpected activity: %+v", final.Activity)
 	}
 }
+
+func TestRecordHelpedPreservesDuplicateTitles(t *testing.T) {
+	var pad scratchpad
+	pad.recordHelped([]helped{
+		{Task: task{Title: "Summary", Text: "first"}, Data: []byte(`{"n":1}`)},
+		{Task: task{Title: "Summary", Text: "second"}, Data: []byte(`{"n":2}`)},
+		{Task: task{Title: "Summary", Text: "third"}, Data: []byte(`{"n":3}`)},
+	})
+	if len(pad.findings) != 3 {
+		t.Fatalf("duplicate helper titles overwrote each other: %+v", pad.findings)
+	}
+	if pad.findings[0].Key != "Summary" || pad.findings[1].Key != "Summary (2)" || pad.findings[2].Key != "Summary (3)" {
+		t.Fatalf("unexpected deduplicated keys: %+v", pad.findings)
+	}
+	if string(pad.findings[0].Data) != `{"n":1}` || string(pad.findings[1].Data) != `{"n":2}` || string(pad.findings[2].Data) != `{"n":3}` {
+		t.Fatalf("unexpected finding data: %+v", pad.findings)
+	}
+}

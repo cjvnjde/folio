@@ -2,6 +2,7 @@ package tools
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -41,10 +42,17 @@ func matchHints(text string, spans []Span, target string) ([]matchHint, int) {
 	if target == "" {
 		return nil, 0
 	}
+	ordered := slices.Clone(spans)
+	slices.SortFunc(ordered, func(a, b Span) int {
+		if a.From != b.From {
+			return a.From - b.From
+		}
+		return a.To - b.To
+	})
 	var hints []matchHint
 	total := 0
 	prevByte, prevUTF16, prevLine := 0, 0, 1
-	for _, s := range spans {
+	for _, s := range ordered {
 		part := text[s.From:s.To]
 		rel := 0
 		for rel <= len(part)-len(target) {
@@ -56,6 +64,9 @@ func matchHints(text string, spans []Span, target string) ([]matchHint, int) {
 			abs := s.From + matchRel
 			total++
 			if len(hints) < maxMatchHints {
+				if abs < prevByte {
+					prevByte, prevUTF16, prevLine = 0, 0, 1
+				}
 				delta := text[prevByte:abs]
 				prevLine += strings.Count(delta, "\n")
 				prevUTF16 += offset.UTF16(delta)

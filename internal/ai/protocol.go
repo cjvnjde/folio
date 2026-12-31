@@ -487,9 +487,9 @@ func addBifrostChunkToAssembly(a *assembly, resp *schemas.BifrostChatResponse, s
 				return errIncomplete
 			}
 			a.finished = true
-		case "length", "max_tokens":
+		case "length", "max_tokens", "model_context_window_exceeded":
 			a.finished, a.cut = true, true
-		case "error", "safety", "recitation", "blocklist", "prohibited_content", "spii", "malformed_function_call":
+		case "error", "safety", "recitation", "blocklist", "prohibited_content", "spii":
 			return errProvider
 		default:
 			return errIncomplete
@@ -566,7 +566,7 @@ func addNonStreamBifrost(a *assembly, resp *schemas.BifrostChatResponse) error {
 				return errIncomplete
 			}
 			a.finished = true
-		case "length", "max_tokens":
+		case "length", "max_tokens", "model_context_window_exceeded":
 			a.finished, a.cut = true, true
 		default:
 			return errIncomplete

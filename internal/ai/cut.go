@@ -28,8 +28,9 @@ var afterCut = map[cut]string{
 // pieces are the parts of one answer.
 type pieces struct {
 	text  string
-	count int  // in a row, also of answers that had no text
-	gone  bool // from the browser, which shows what happens in its place
+	tail  string // trimmed openWord from the last cut piece, restored if continuation cannot fit
+	count int    // in a row, also of answers that had no text
+	gone  bool   // from the browser, which shows what happens in its place
 }
 
 // next is what a part adds to the ones before. They end with a space or a new line, so the
@@ -90,6 +91,14 @@ func (p *pieces) all(last string) string {
 	return whole
 }
 
+// finishEarly returns the text gathered so far (including any trimmed trailing word)
+// when a continuation cannot fit in the model's context window.
+func (p *pieces) finishEarly() string {
+	whole := p.text + p.tail
+	*p = pieces{}
+	return whole
+}
+
 // openWord is how many bytes the last word of a text has, with the space after it. A model
 // that is cut off can't tell whether that word was whole, nor what came after it. So Folio
 // takes it back, and the model goes on with it. It is 0 when there is nothing before the
@@ -122,7 +131,9 @@ func (w *work) goesOnAfter(answer completion) (bool, error) {
 		return false, errProvider
 	}
 	if answer.Cut == cutText {
-		answer.Content = answer.Content[:len(answer.Content)-openWord(answer.Content)]
+		cutAt := len(answer.Content) - openWord(answer.Content)
+		so.tail = answer.Content[cutAt:]
+		answer.Content = answer.Content[:cutAt]
 		so.add(answer.Content)
 	} else if answer.Content != "" {
 		// The browser shows this in place of the text, which is no part of the answer.

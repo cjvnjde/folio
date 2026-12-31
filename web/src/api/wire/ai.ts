@@ -1253,6 +1253,8 @@ export interface Compacted {
   summary: string
   contextUsed?: number /* int */
   contextLimit?: number /* int */
+  cost?: ModelCost[]
+  soFar?: ChatCost
 }
 /**
  * CompactChatRequest is the body of POST /api/ai/chats/{id}/compact.

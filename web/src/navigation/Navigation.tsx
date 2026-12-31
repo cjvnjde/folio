@@ -31,6 +31,7 @@ export default function Navigation({
   ref,
   session,
   vault,
+  aiEnabled = true,
   recent,
   latest,
   active,
@@ -254,6 +255,7 @@ export default function Navigation({
       {dialog?.type === 'search' && (
         <Finder
           {...shared}
+          aiEnabled={aiEnabled}
           recent={latest}
           priority={view}
           activeChat={chats?.active}

@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS ai_search_batch_jobs (
  manifest BLOB NOT NULL,
  created_at INTEGER NOT NULL
 );
+CREATE TRIGGER IF NOT EXISTS ai_search_embeddings_purged AFTER INSERT ON vault_purged BEGIN
+ DELETE FROM ai_search_embeddings WHERE entry_id = NEW.id;
+END;
 `
 
 const (
@@ -48,7 +51,8 @@ const (
 	syncBatchMaxRunesRemote  = 48_000
 	syncBatchMaxChunksLocal  = 16
 	syncBatchMaxRunesLocal   = 16_000
-	defaultAsyncMinChunks    = 20
+	defaultAsyncMinChunks    = 64
+	defaultAsyncMinFiles     = 2
 	defaultBatchPollInterval = 5 * time.Second
 	semanticMinCosine        = 0.28
 	semanticMaxHits          = 30
@@ -61,6 +65,10 @@ const (
 type pdfTextStore interface {
 	PDFPages(id string) (title string, pages []string, ok bool)
 	SearchStats() vault.SearchIndexStats
+}
+
+type pdfIndexWatcher interface {
+	WatchPDFIndex() (<-chan struct{}, func())
 }
 
 type searchChunk struct {
@@ -104,12 +112,14 @@ type searchIndexer struct {
 	activeModel       string
 	state             string // "idle" | "indexing" | "ready" | "error"
 	batchMode         bool
+	paused            bool
 	indexedFiles      int
 	totalFiles        int
 	lastError         string
 	cancelRun         context.CancelFunc
 	wake              chan struct{}
 	asyncMinChunks    int
+	asyncMinFiles     int
 	batchPollInterval time.Duration
 
 	qMu        sync.Mutex
@@ -121,6 +131,7 @@ func newSearchIndexer() *searchIndexer {
 		state:             "idle",
 		wake:              make(chan struct{}, 1),
 		asyncMinChunks:    defaultAsyncMinChunks,
+		asyncMinFiles:     defaultAsyncMinFiles,
 		batchPollInterval: defaultBatchPollInterval,
 	}
 }
@@ -150,6 +161,7 @@ func (s *Service) setDesiredEmbeddingModel(model string) {
 		idx.activeModel = ""
 		idx.state = "idle"
 		idx.batchMode = false
+		idx.paused = false
 		idx.indexedFiles = 0
 		idx.totalFiles = 0
 		idx.lastError = ""
@@ -159,11 +171,15 @@ func (s *Service) setDesiredEmbeddingModel(model string) {
 		}
 		return
 	}
-	if changed && idx.cancelRun != nil {
-		idx.cancelRun()
-		idx.cancelRun = nil
-		idx.batchMode = false
+	if changed {
+		idx.paused = false
+		if idx.cancelRun != nil {
+			idx.cancelRun()
+			idx.cancelRun = nil
+			idx.batchMode = false
+		}
 	}
+	shouldWake := !idx.paused
 	idx.lastError = ""
 	// If this model already has cached embeddings in SQLite, activate it immediately
 	// so reverting to a previously tested model is instant.
@@ -175,7 +191,9 @@ func (s *Service) setDesiredEmbeddingModel(model string) {
 	if changed && prevDesired != "" {
 		s.discardBatchJob(prevDesired, true)
 	}
-	idx.notify()
+	if shouldWake {
+		idx.notify()
+	}
 }
 
 // ReindexSearch triggers a background indexing pass for the configured semantic model.
@@ -188,6 +206,7 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) {
 		idx.cancelRun()
 		idx.cancelRun = nil
 	}
+	idx.paused = false
 	idx.batchMode = false
 	idx.lastError = ""
 	idx.mu.Unlock()
@@ -206,8 +225,9 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) {
 	idx.notify()
 }
 
-// CancelSearchReindex stops any in-progress background embedding pass and cancels
-// any remote async batch job.
+// CancelSearchReindex stops any in-progress background embedding pass, cancels
+// any remote async batch job, and pauses automatic indexing until the owner
+// explicitly re-indexes or picks a new model.
 func (s *Service) CancelSearchReindex() {
 	idx := s.indexer
 	idx.mu.Lock()
@@ -216,6 +236,7 @@ func (s *Service) CancelSearchReindex() {
 		idx.cancelRun()
 		idx.cancelRun = nil
 	}
+	idx.paused = true
 	idx.batchMode = false
 	if idx.state == "indexing" {
 		if idx.activeModel != "" {
@@ -298,8 +319,32 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 	events, stop := s.changed()
 	defer stop()
 
+	var pdfEvents <-chan struct{}
+	if watcher, ok := s.docs.(pdfIndexWatcher); ok {
+		var stopPDF func()
+		pdfEvents, stopPDF = watcher.WatchPDFIndex()
+		defer stopPDF()
+	}
+
 	// Run initial pass if a semantic model is already configured.
 	s.runIndexPass(ctx, true)
+
+	coalesceAndRun := func() bool {
+		timer := time.NewTimer(1500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return false
+		case <-s.closing:
+			timer.Stop()
+			return false
+		case <-s.indexer.wake:
+			timer.Stop()
+		case <-timer.C:
+		}
+		s.runIndexPass(ctx, true)
+		return true
+	}
 
 	for {
 		select {
@@ -310,20 +355,13 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 		case <-s.indexer.wake:
 			s.runIndexPass(ctx, true)
 		case <-events:
-			// Coalesce rapid note edits / multi-file syncs before incrementally re-embedding.
-			timer := time.NewTimer(1500 * time.Millisecond)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
+			if !coalesceAndRun() {
 				return
-			case <-s.closing:
-				timer.Stop()
-				return
-			case <-s.indexer.wake:
-				timer.Stop()
-			case <-timer.C:
 			}
-			s.runIndexPass(ctx, true)
+		case <-pdfEvents:
+			if !coalesceAndRun() {
+				return
+			}
 		}
 	}
 }
@@ -339,7 +377,8 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	idx.mu.Lock()
 	model := idx.desiredModel
 	asyncMin := idx.asyncMinChunks
-	if model == "" {
+	asyncFiles := idx.asyncMinFiles
+	if model == "" || idx.paused {
 		idx.mu.Unlock()
 		return
 	}
@@ -511,9 +550,10 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 
 	if len(prepared) > 0 {
 		// Use the asynchronous 50%-off Batch API when the provider supports it and the
-		// workload is large enough to justify async processing (bulk indexing / re-index).
+		// workload spans multiple files with enough chunks (bulk indexing / re-index),
+		// never holding up incremental single-note edits.
 		usedAsync := false
-		if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() && totalChunks >= asyncMin {
+		if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() && len(prepared) >= asyncFiles && totalChunks >= asyncMin {
 			fallback, err := s.runAsyncBatchPass(runCtx, model, rawModel, be, prepared, done, len(jobs), useE5)
 			if err != nil {
 				if runCtx.Err() != nil {
@@ -864,8 +904,8 @@ func (s *Service) awaitAndCommitBatchJob(
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			// Transient network/5xx poll errors retry on the next tick.
-			if se, ok := errors.AsType[statusError](err); ok && se.code >= 400 && se.code < 500 && se.code != http.StatusTooManyRequests {
+			// Transient network/5xx/408/429 poll errors retry on the next tick.
+			if se, ok := errors.AsType[statusError](err); ok && se.code >= 400 && se.code < 500 && se.code != http.StatusTooManyRequests && se.code != http.StatusRequestTimeout {
 				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
 				return err
 			}
@@ -883,12 +923,30 @@ func (s *Service) awaitAndCommitBatchJob(
 				vecs := st.Vectors
 				if len(vecs) == 0 {
 					var dlErr error
-					vecs, dlErr = be.downloadEmbedBatch(ctx, st.OutputFile, len(manifest))
+					for attempt := range 3 {
+						vecs, dlErr = be.downloadEmbedBatch(ctx, st.OutputFile, len(manifest))
+						if dlErr == nil || ctx.Err() != nil || !isTransientBatchError(dlErr) || attempt == 2 {
+							break
+						}
+						timer := time.NewTimer(pollEvery)
+						select {
+						case <-ctx.Done():
+							timer.Stop()
+							return ctx.Err()
+						case <-timer.C:
+						}
+					}
 					if dlErr != nil {
+						if ctx.Err() == nil {
+							_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
+						}
 						return dlErr
 					}
 				}
 				if err := s.commitBatchVectors(ctx, model, manifest, vecs); err != nil {
+					if ctx.Err() == nil {
+						_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
+					}
 					return err
 				}
 				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
@@ -914,6 +972,16 @@ func (s *Service) awaitAndCommitBatchJob(
 		case <-timer.C:
 		}
 	}
+}
+
+func isTransientBatchError(err error) bool {
+	if errors.Is(err, errProvider) {
+		return true
+	}
+	if se, ok := errors.AsType[statusError](err); ok {
+		return se.code == http.StatusRequestTimeout || se.code == http.StatusTooManyRequests || se.code >= 500
+	}
+	return false
 }
 
 func (s *Service) commitBatchVectors(ctx context.Context, model string, manifest []batchChunkMeta, vecs [][]float32) error {
@@ -1289,8 +1357,7 @@ func splitRunes(s string, maxRunes, overlap int) []runeSlice {
 	total := len(offsets) - 1
 
 	var out []runeSlice
-	step := max(maxRunes-overlap, 1)
-	for start := 0; start < total; start += step {
+	for start := 0; start < total; {
 		end := min(start+maxRunes, total)
 		// Prefer breaking on a newline or space near the end of the window.
 		if end < total {
@@ -1307,6 +1374,7 @@ func splitRunes(s string, maxRunes, overlap int) []runeSlice {
 		if end >= total {
 			break
 		}
+		start = max(start+1, end-overlap)
 	}
 	return out
 }

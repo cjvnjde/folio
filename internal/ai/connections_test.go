@@ -3,6 +3,7 @@ package ai
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json/v2"
 	"io"
 	"net"
@@ -835,7 +836,7 @@ func TestTestProviderAndMCPServer(t *testing.T) {
 	}
 }
 
-func TestProviderUpdateClearsEmptyFailedChatRuns(t *testing.T) {
+func TestProviderAndModelUpdatesPreserveFailedChatRuns(t *testing.T) {
 	dir := t.TempDir()
 	store, err := vault.Open(dir)
 	if err != nil {
@@ -877,25 +878,16 @@ func TestProviderUpdateClearsEmptyFailedChatRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seed("empty-chat", RunRequest{ConversationID: "c1", Prompt: "Hi"})
+	seed("empty-chat", RunRequest{ConversationID: "c1", Prompt: "Don't lose my prompt"})
 	seed("stepped-chat", RunRequest{ConversationID: "c2", Prompt: "Research"})
 	if _, err := s.db.Exec(`INSERT INTO ai_steps(request_id,number,step) VALUES ('stepped-chat',1,'{}')`); err != nil {
 		t.Fatal(err)
 	}
 	seed("failed-thread", RunRequest{DocumentID: "doc1", ThreadID: "t1", Prompt: "Check this"})
 
-	heard, stop := s.WatchChats()
-	defer stop()
-
 	call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
 		Name: "prov", URL: "https://one.example.com/v1", Key: "good-key",
 	}, 200)
-
-	select {
-	case <-heard:
-	case <-time.After(time.Second):
-		t.Fatal("expected talked notification after dropping empty failed runs")
-	}
 
 	runs, err := s.unfinished(context.Background())
 	if err != nil {
@@ -905,12 +897,131 @@ func TestProviderUpdateClearsEmptyFailedChatRuns(t *testing.T) {
 	for _, r := range runs {
 		ids = append(ids, r.ID)
 	}
-	if slices.Contains(ids, "empty-chat") {
-		t.Fatalf("expected 0-step failed chat run to be cleared, got %v", ids)
+	if !slices.Contains(ids, "empty-chat") || !slices.Contains(ids, "stepped-chat") || !slices.Contains(ids, "failed-thread") {
+		t.Fatalf("expected all failed runs (including 0-step chat) to be preserved, got %v", ids)
 	}
-	if !slices.Contains(ids, "stepped-chat") || !slices.Contains(ids, "failed-thread") {
-		t.Fatalf("expected stepped chat and thread failed runs to stay, got %v", ids)
+}
+
+func TestUpgradePreservesLegacyBaseURLModelChoices(t *testing.T) {
+	cases := []struct {
+		name    string
+		baseURL string
+		model   string
+	}{
+		{name: "anthropic /v1", baseURL: "https://api.anthropic.com/v1", model: "claude-sonnet-4-6"},
+		{name: "gemini /v1beta/openai", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash"},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Run("ai_model_settings legacy row", func(t *testing.T) {
+				dir := t.TempDir()
+				store, err := vault.Open(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer store.Close()
+
+				// Create schema by opening once, then seed pre-upgrade ai_model_settings keyed by raw BaseURL.
+				initSvc, err := New(Settings{BaseURL: tc.baseURL, Key: "k", MaxCalls: 32, MaxOutput: 64 << 10}, store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				initSvc.Close()
+
+				saved := ModelSettings{Model: tc.model, Models: map[string][]string{tc.model: {}}, ImageModels: []string{}}
+				raw, err := json.Marshal(saved)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rawKey := sha256.Sum256([]byte(tc.baseURL))
+				if _, err := store.DB().Exec(`DELETE FROM ai_workspace_models; INSERT OR REPLACE INTO ai_model_settings(provider, settings) VALUES (?, ?)`, rawKey[:], raw); err != nil {
+					t.Fatal(err)
+				}
+
+				svc, err := New(Settings{BaseURL: tc.baseURL, Key: "k", MaxCalls: 32, MaxOutput: 64 << 10}, store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer svc.Close()
+				if got := svc.Config().Model; got != tc.model {
+					t.Fatalf("lost legacy ai_model_settings model choice: got %q, want %q", got, tc.model)
+				}
+			})
+
+			t.Run("ai_workspace_models pre-upgrade and normalized endpoint hashes", func(t *testing.T) {
+				for _, hashURL := range []string{tc.baseURL, func() string { _, norm := resolveProtocol(ProviderProtocolAuto, tc.baseURL); return norm }()} {
+					dir := t.TempDir()
+					store, err := vault.Open(dir)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer store.Close()
+
+					initSvc, err := New(Settings{BaseURL: tc.baseURL, Key: "k", MaxCalls: 32, MaxOutput: 64 << 10}, store)
+					if err != nil {
+						t.Fatal(err)
+					}
+					initSvc.Close()
+
+					saved := ModelSettings{Model: tc.model, Models: map[string][]string{tc.model: {}}, ImageModels: []string{}}
+					raw, _ := json.Marshal(saved)
+					eps, _ := json.Marshal(map[string]string{"": endpointHash(hashURL)})
+					if _, err := store.DB().Exec(`INSERT OR REPLACE INTO ai_workspace_models(singleton, settings, endpoints) VALUES (1, ?, ?)`, raw, eps); err != nil {
+						t.Fatal(err)
+					}
+
+					svc, err := New(Settings{BaseURL: tc.baseURL, Key: "k", MaxCalls: 32, MaxOutput: 64 << 10}, store)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer svc.Close()
+					if got := svc.Config().Model; got != tc.model {
+						t.Fatalf("lost workspace model choice for hashURL=%q: got %q, want %q", hashURL, got, tc.model)
+					}
+				}
+			})
+		})
+	}
+
+	// Legacy Gemini models saved with a "models/" prefix are normalized on load.
+	t.Run("gemini models/ prefix normalized on load", func(t *testing.T) {
+		dir := t.TempDir()
+		store, err := vault.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+
+		const gemURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+		initSvc, err := New(Settings{BaseURL: gemURL, Key: "k", MaxCalls: 32, MaxOutput: 64 << 10}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		initSvc.Close()
+
+		saved := ModelSettings{
+			Model:       "models/gemini-2.5-flash",
+			Models:      map[string][]string{"models/gemini-2.5-flash": {"low"}},
+			ImageModels: []string{"models/gemini-2.5-flash-image"},
+			ImageModel:  "models/gemini-2.5-flash-image",
+			VoiceModel:  "models/gemini-2.5-flash",
+		}
+		raw, _ := json.Marshal(saved)
+		eps, _ := json.Marshal(map[string]string{"": endpointHash(gemURL)})
+		if _, err := store.DB().Exec(`INSERT OR REPLACE INTO ai_workspace_models(singleton, settings, endpoints) VALUES (1, ?, ?)`, raw, eps); err != nil {
+			t.Fatal(err)
+		}
+
+		svc, err := New(Settings{BaseURL: gemURL, Key: "k", MaxCalls: 32, MaxOutput: 64 << 10}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer svc.Close()
+		cfg := svc.Config()
+		if cfg.Model != "gemini-2.5-flash" || cfg.ImageModel != "gemini-2.5-flash-image" || cfg.VoiceModel != "gemini-2.5-flash" || cfg.Models["gemini-2.5-flash"] == nil {
+			t.Fatalf("expected models/ prefix stripped on load, got %+v", cfg.ModelSettings)
+		}
+	})
 }
 
 func TestContinueFallsBackWhenOriginalModelRemoved(t *testing.T) {

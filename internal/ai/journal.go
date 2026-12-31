@@ -269,25 +269,6 @@ func (s *Service) forget(id string) {
 	}
 }
 
-// dropEmptyFailedRuns removes failed chat runs that never completed a step, so
-// fixing provider credentials or models clears stale errors immediately. Runs
-// with saved progress (steps) and comment-thread runs stay so the owner can
-// continue them.
-func (s *Service) dropEmptyFailedRuns(ctx context.Context) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM ai_runs
- WHERE error<>''
-   AND COALESCE(json_extract(request,'$.threadId'),'')=''
-   AND json_extract(request,'$.newPicture') IS NULL
-   AND NOT EXISTS (SELECT 1 FROM ai_steps WHERE ai_steps.request_id=ai_runs.request_id)`)
-	if err != nil {
-		log.Printf("ai run: %v", err)
-		return
-	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		s.talked.Ring()
-	}
-}
-
 // fail keeps a run with its error in the list, and with its steps. The owner can let
 // it go on, send another message instead or put the error away.
 func (s *Service) fail(id string, reason error) {
