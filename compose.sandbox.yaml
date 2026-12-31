@@ -32,9 +32,12 @@ services:
       retries: 3
 
   workspace:
+    # Folio works without the sandbox, so it never waits for it. Only the order counts: the
+    # sandbox makes the volume with the socket for its own user.
     depends_on:
       sandbox:
-        condition: service_healthy
+        condition: service_started
+        required: false
     environment:
       AI_SANDBOX_URL: ${AI_SANDBOX_URL:-unix:///run/sandbox/sandbox.sock}
     volumes:
