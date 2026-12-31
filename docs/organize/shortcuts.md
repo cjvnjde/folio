@@ -110,6 +110,8 @@ These work in a [PDF, a table, a text file or a canvas](../ai/files.md) that is 
 | Escape | Select none |
 | Shift+F10 | Open the menu |
 
+In **Pinned** and **Recent**, the keys to open, rename, move and delete a file work too.
+
 ## In the list of chats
 
 | Keys | Action |

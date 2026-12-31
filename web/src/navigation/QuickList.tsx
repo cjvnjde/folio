@@ -99,6 +99,10 @@ export const QuickList = memo(function QuickList({
     const index = ids.indexOf(id)
     const next = index + steps[event.key]
     if (event.altKey) {
+      if (event.code === 'KeyM') {
+        actions.move([entries[index]])
+        return true
+      }
       if (!onSort || !(event.key in steps)) return false
       if (next < 0 || next >= ids.length) return true
       moved.current = id
@@ -107,7 +111,11 @@ export const QuickList = memo(function QuickList({
     }
     if (menuKey(event)) return true
     if (event.key === 'F2') setEditing(id)
-    else if (event.key in steps) rowElement(ids[next])?.focus()
+    // Backspace is the delete key of a Mac.
+    else if (event.key === 'Delete' || event.key === 'Backspace') {
+      leaveRow(id)
+      void actions.trash([entries[index]])
+    } else if (event.key in steps) rowElement(ids[next])?.focus()
     else if (event.key === 'Home') rowElement(ids[0])?.focus()
     else if (event.key === 'End') rowElement(ids.at(-1)!)?.focus()
     else return false

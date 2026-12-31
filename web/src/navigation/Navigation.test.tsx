@@ -5,6 +5,7 @@ import type { Document, Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 import { render, type } from '../ui/testing'
+import { giveDialogs } from '../ui/testingDom'
 import { notify } from '../ui/Toasts'
 import Navigation from './Navigation'
 import type { NavigationHandle, NavigationProps } from './types'
@@ -540,6 +541,23 @@ describe('pinning files and folders', () => {
     await choose(pin(host, 'A.md'), 'Unpin')
     expect(pinned(host)).toEqual(['B.md'])
     await vi.waitFor(() => expect(document.activeElement).toBe(pin(host, 'B.md')))
+  })
+
+  it('moves and deletes with the keys of the tree', async () => {
+    giveDialogs()
+    pinAll('A.md', 'B.md')
+    const trash = vi.fn<Vault['trash']>(async () => {})
+    const { host } = render(navigation({ ...vault, entries, trash }))
+    const row = pin(host, 'A.md')
+    act(() => row.focus())
+    act(() => {
+      row.dispatchEvent(new KeyboardEvent('keydown', { key: 'µ', code: 'KeyM', altKey: true, bubbles: true }))
+    })
+    expect(document.querySelector('dialog[open]')?.textContent).toContain('Move')
+    await act(
+      async () => void row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })),
+    )
+    expect(trash).toHaveBeenCalledExactlyOnceWith('A.md')
   })
 
   it('renames in its own row', async () => {
