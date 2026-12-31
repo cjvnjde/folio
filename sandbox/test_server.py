@@ -206,6 +206,23 @@ class SandboxServerTests(unittest.TestCase):
         self.assertTrue(resp["stdoutTruncated"])
         self.assertLessEqual(len(resp["stdout"].encode("utf-8")), server.MAX_STREAM_RETURN_BYTES)
 
+    def test_a_long_stderr_keeps_the_traceback(self) -> None:
+        for lines in (400, 4000):  # over what is returned, and over what is read
+            with self.subTest(lines):
+                resp = self.runner.execute(
+                    {
+                        "code": (
+                            "import sys\n"
+                            f"for i in range({lines}):\n"
+                            "    print('DeprecationWarning: “mean” is old, call', i, file=sys.stderr)\n"
+                            "raise ValueError('the reason')\n"
+                        )
+                    }
+                )
+                self.assertTrue(resp["stderrTruncated"])
+                self.assertTrue(resp["stderr"].endswith("ValueError: the reason\n"), resp["stderr"][-200:])
+                self.assertLessEqual(len(resp["stderr"].encode("utf-8")), server.MAX_STREAM_RETURN_BYTES)
+
     def test_unix_socket_http_and_healthcheck(self) -> None:
         # Use short path for AF_UNIX sun_path limit on macOS.
         with tempfile.TemporaryDirectory(prefix="fsb") as sock_dir:

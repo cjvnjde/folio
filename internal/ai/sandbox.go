@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"folio/internal/offset"
 	"folio/internal/sandbox"
 	"folio/internal/tools"
 )
@@ -211,10 +212,18 @@ func (w *work) pythonActivity(call toolCall, r result) (Activity, bool) {
 			Code:       shorten(args.Code, maxActivityCode),
 			Files:      files,
 			Stdout:     shorten(out.Stdout, maxActivityOutput),
-			Stderr:     shorten(out.Stderr, maxActivityOutput),
+			Stderr:     endOf(out.Stderr, maxActivityOutput),
 			ExitCode:   out.ExitCode,
 			TimedOut:   out.TimedOut,
 			DurationMS: out.DurationMS,
 		},
 	}, true
+}
+
+// endOf shortens an error output, which has its reason in the last lines.
+func endOf(text string, size int) string {
+	if len(text) <= size {
+		return text
+	}
+	return "…" + offset.Right(text, size-len("…"))
 }

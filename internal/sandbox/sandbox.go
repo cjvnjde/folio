@@ -343,7 +343,7 @@ func (c *Client) Execute(ctx context.Context, req Request) (Result, error) {
 
 func validateResult(in wireResponse) Result {
 	stdout, outCut := trimUTF8(in.Stdout, MaxStreamBytes)
-	stderr, errCut := trimUTF8(in.Stderr, MaxStreamBytes)
+	stderr, errCut := endUTF8(in.Stderr, MaxStreamBytes) // where a traceback is
 	out := Result{
 		OK:              in.OK,
 		ExitCode:        in.ExitCode,
@@ -455,4 +455,16 @@ func trimUTF8(s string, maxBytes int) (string, bool) {
 		cut = cut[:len(cut)-1]
 	}
 	return cut, true
+}
+
+// endUTF8 is trimUTF8 from the other side.
+func endUTF8(s string, maxBytes int) (string, bool) {
+	if len(s) <= maxBytes {
+		return s, false
+	}
+	at := len(s) - maxBytes
+	for at < len(s) && !utf8.RuneStart(s[at]) {
+		at++
+	}
+	return s[at:], true
 }

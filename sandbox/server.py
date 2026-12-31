@@ -115,15 +115,13 @@ def validate_rel_path(raw: str) -> str:
     return cleaned
 
 
-def utf8_truncate(data: bytes, limit: int) -> tuple[str, bool]:
-    truncated = len(data) > limit
-    if truncated:
-        data = data[:limit]
-    text = data.decode("utf-8", errors="replace")
-    # Strip trailing incomplete replacement char caused by slicing a multi-byte rune.
-    if truncated and text.endswith("\ufffd"):
-        text = text[:-1]
-    return text, truncated
+def utf8_truncate(data: bytes, limit: int, keep_end: bool) -> tuple[str, bool]:
+    if len(data) <= limit:
+        return data.decode("utf-8", errors="replace"), False
+    # The cut can go through a character, which leaves a replacement character there.
+    if keep_end:
+        return data[-limit:].decode("utf-8", errors="replace").lstrip("\ufffd"), True
+    return data[:limit].decode("utf-8", errors="replace").rstrip("\ufffd"), True
 
 
 def force_rmtree(root: pathlib.Path) -> None:
@@ -204,23 +202,30 @@ def read_regular_nofollow(path: pathlib.Path, max_bytes: int) -> tuple[bytes | N
         os.close(fd)
 
 
-def read_bounded_stream(stream: Any, limit: int) -> tuple[bytes, bool]:
-    chunks: list[bytes] = []
-    total = 0
-    overflow = False
-    while True:
-        chunk = stream.read(8192)
-        if not chunk:
-            break
-        if total < limit:
-            take = min(len(chunk), limit - total)
-            chunks.append(chunk[:take])
-            total += take
-            if take < len(chunk):
-                overflow = True
-        else:
-            overflow = True
-    return b"".join(chunks), overflow
+class Captured:
+    """What a script writes to stdout or stderr: the start, or the end, where a traceback is."""
+
+    def __init__(self, pipe: Any, keep_end: bool) -> None:
+        self.pipe = pipe
+        self.keep_end = keep_end
+        self.data = b""
+        self.cut = False
+        self.thread = threading.Thread(target=self._drain, daemon=True)
+        self.thread.start()
+
+    def _drain(self) -> None:
+        with self.pipe:
+            while chunk := self.pipe.read(8192):
+                data = self.data + chunk
+                if len(data) > MAX_STREAM_READ_BYTES:
+                    self.cut = True
+                    data = data[-MAX_STREAM_READ_BYTES:] if self.keep_end else data[:MAX_STREAM_READ_BYTES]
+                self.data = data
+
+    def text(self) -> tuple[str, bool]:
+        self.thread.join(timeout=2)
+        text, cut = utf8_truncate(self.data, MAX_STREAM_RETURN_BYTES, self.keep_end)
+        return text, cut or self.cut
 
 
 def parse_result(raw: bytes) -> tuple[Any, str | None]:
@@ -472,22 +477,7 @@ class SandboxRunner:
                 preexec_fn=make_preexec(cpu_limit),
             )
 
-            stdout_holder: list[tuple[bytes, bool]] = [(b"", False)]
-            stderr_holder: list[tuple[bytes, bool]] = [(b"", False)]
-
-            def drain(pipe: Any, target: list[tuple[bytes, bool]]) -> None:
-                try:
-                    target[0] = read_bounded_stream(pipe, MAX_STREAM_READ_BYTES)
-                finally:
-                    try:
-                        pipe.close()
-                    except OSError:
-                        pass
-
-            t_out = threading.Thread(target=drain, args=(proc.stdout, stdout_holder), daemon=True)
-            t_err = threading.Thread(target=drain, args=(proc.stderr, stderr_holder), daemon=True)
-            t_out.start()
-            t_err.start()
+            stdout, stderr = Captured(proc.stdout, keep_end=False), Captured(proc.stderr, keep_end=True)
 
             timed_out = left = False
             try:
@@ -508,14 +498,9 @@ class SandboxRunner:
                 raise ClientGone
             timed_out = timed_out or exit_code == -signal.SIGXCPU
 
-            t_out.join(timeout=2)
-            t_err.join(timeout=2)
+            stdout_text, stdout_cut = stdout.text()
+            stderr_text, stderr_cut = stderr.text()
             duration_ms = max(1, int((time.monotonic() - started) * 1000))
-
-            stdout_bytes, out_overflow = stdout_holder[0]
-            stderr_bytes, err_overflow = stderr_holder[0]
-            stdout_text, out_cut = utf8_truncate(stdout_bytes, MAX_STREAM_RETURN_BYTES)
-            stderr_text, err_cut = utf8_truncate(stderr_bytes, MAX_STREAM_RETURN_BYTES)
 
             result_obj, outputs, omitted = collect_outputs(outputs_dir)
 
@@ -526,8 +511,8 @@ class SandboxRunner:
                 "durationMs": duration_ms,
                 "stdout": stdout_text,
                 "stderr": stderr_text,
-                "stdoutTruncated": out_overflow or out_cut,
-                "stderrTruncated": err_overflow or err_cut,
+                "stdoutTruncated": stdout_cut,
+                "stderrTruncated": stderr_cut,
             }
             if result_obj is not None:
                 resp["result"] = result_obj

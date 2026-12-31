@@ -255,7 +255,7 @@ func TestRunPythonRecordsFailedAndRetryRunsSeparately(t *testing.T) {
 	withSandbox(t, s, func(fakeSandboxReq) (int, map[string]any) {
 		attempt++
 		if attempt == 1 {
-			return 200, map[string]any{"ok": false, "exitCode": 1, "durationMs": 55, "stderr": "ZeroDivisionError: division by zero"}
+			return 200, map[string]any{"ok": false, "exitCode": 1, "durationMs": 55, "stderr": strings.Repeat("A warning.\n", 2000) + "ZeroDivisionError: division by zero"}
 		}
 		return 200, map[string]any{"ok": true, "exitCode": 0, "durationMs": 40, "stdout": "2\n"}
 	})
