@@ -16,7 +16,8 @@ import type { Session } from '../session/session'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import { stateShared } from '../sync/appState'
 import { render } from '../ui/testingDom'
-import { Settings, type SettingsValues } from './Settings'
+import { Settings } from './Settings'
+import type { SettingsValues } from './values'
 import { buildSettingsIndex } from './settingsSearch'
 
 vi.mock('../api', async (original) => ({

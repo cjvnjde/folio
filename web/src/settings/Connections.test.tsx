@@ -18,7 +18,8 @@ import {
 import type { Session } from '../session/session'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import { render } from '../ui/testingDom'
-import { Settings, type SettingsValues } from './Settings'
+import { Settings } from './Settings'
+import type { SettingsValues } from './values'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),

@@ -1,6 +1,6 @@
 import { parseSkinTone } from '../icons/emojiState'
 import { demo } from '../lib/demo'
-import type { SettingsValues } from '../settings/Settings'
+import type { SettingsValues } from '../settings/values'
 import { parseShortcuts } from '../ui/commands'
 import type { RightPanel } from './panels'
 

@@ -10,7 +10,7 @@ import { stateShared } from '../sync/appState'
 import { commands, groups, keysOf } from '../ui/commands'
 import { keys } from '../ui/shortcuts'
 import { memoryState, themes, webSearchState, widths } from './choices'
-import type { SettingsValues } from './Settings'
+import type { SettingsValues } from './values'
 
 export type AreaName = 'Appearance' | 'Editor' | 'Shortcuts' | 'AI' | 'Git' | 'About'
 export type AISubpage = 'Models' | 'Providers' | 'MCP servers' | 'Search' | 'Memory'

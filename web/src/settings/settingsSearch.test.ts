@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AIConfig, GitStatus } from '../api'
 import type { Session } from '../session/session'
-import type { SettingsValues } from './Settings'
+import type { SettingsValues } from './values'
 import {
   buildSettingsIndex,
   groupSettingsResults,

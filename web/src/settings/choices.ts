@@ -1,6 +1,6 @@
 import type { SearchBackendKind, SearchSettingsView } from '../api'
 import type { Session } from '../session/session'
-import type { SettingsValues } from './Settings'
+import type { SettingsValues } from './values'
 
 // What choices are called that more than one page of the settings or their search shows.
 
