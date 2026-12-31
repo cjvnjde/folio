@@ -156,10 +156,13 @@ func pptxSlidePaths(z *safeZip) ([]string, error) {
 	return paths, nil
 }
 
+var pptxPicture = regexp.MustCompile(`<(?:\w+:)?pic[\s>]`)
+
 func parsePPTXSlide(data []byte) (title, body string, err error) {
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	var blocks []string
 	cells := 0
+	hidden := false
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -168,12 +171,23 @@ func parsePPTXSlide(data []byte) (title, body string, err error) {
 		if err != nil {
 			return "", "", ErrBroken
 		}
-		if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "spTree" {
+		se, ok := tok.(xml.StartElement)
+		if ok && se.Name.Local == "sld" {
+			show := xmlAttr(se, "show")
+			hidden = show == "0" || show == "false"
+		}
+		if ok && se.Name.Local == "spTree" {
 			if err := readPPTXTree(dec, 1, false, &title, &blocks, &cells); err != nil {
 				return "", "", err
 			}
 			break
 		}
+	}
+	if len(blocks) == 0 && pptxPicture.Match(data) {
+		blocks = append(blocks, "(Only a picture, without text)")
+	}
+	if hidden {
+		blocks = slices.Insert(blocks, 0, "(Hidden slide)")
 	}
 	return title, strings.Join(blocks, "\n\n"), nil
 }
@@ -511,6 +525,7 @@ func readPPTXGraphicFrame(dec *xml.Decoder, depth int, cells *int) (string, erro
 		return "", ErrTooLarge
 	}
 	var tables []string
+	other := ""
 	d := 1
 	for d > 0 {
 		tok, err := dec.Token()
@@ -519,6 +534,14 @@ func readPPTXGraphicFrame(dec *xml.Decoder, depth int, cells *int) (string, erro
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
+			if v.Name.Local == "graphicData" {
+				switch uri := xmlAttr(v, "uri"); {
+				case strings.HasSuffix(uri, "/diagram"):
+					other = "(A diagram, which can't be read)"
+				case strings.Contains(uri, "/chart"):
+					other = "(A chart, which can't be read)"
+				}
+			}
 			if v.Name.Local == "tbl" {
 				md, err := readDrawingMLTable(dec, cells)
 				if err != nil {
@@ -533,6 +556,9 @@ func readPPTXGraphicFrame(dec *xml.Decoder, depth int, cells *int) (string, erro
 		case xml.EndElement:
 			d--
 		}
+	}
+	if len(tables) == 0 {
+		return other, nil
 	}
 	return strings.Join(tables, "\n\n"), nil
 }

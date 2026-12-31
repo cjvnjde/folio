@@ -31,3 +31,23 @@ func TestNumbersAndFormulasOfASlide(t *testing.T) {
 		}
 	}
 }
+
+// Somebody could take a slide for empty, or one that isn't shown for a part of the talk.
+func TestWhatASlideHasBesideText(t *testing.T) {
+	frame := func(kind string) string {
+		return `<p:graphicFrame><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/` + kind + `"/></a:graphic></p:graphicFrame>`
+	}
+	const text = `<p:sp><p:txBody><a:p><a:r><a:t>Hello</a:t></a:r></a:p></p:txBody></p:sp>`
+	for _, tc := range []struct{ attributes, tree, want string }{
+		{"", frame("diagram"), "(A diagram, which can't be read)"},
+		{"", text + frame("chart"), "Hello\n\n(A chart, which can't be read)"},
+		{"", `<p:pic><p:blipFill/></p:pic>`, "(Only a picture, without text)"},
+		{"", text + `<p:pic><p:blipFill/></p:pic>`, "Hello"},
+		{` show="0"`, text, "(Hidden slide)\n\nHello"},
+		{` show="1"`, text, "Hello"},
+	} {
+		if got := slideText(t, tc.attributes, tc.tree); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}
