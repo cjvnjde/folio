@@ -35,7 +35,8 @@ export function NewNote({
       onKeyDown={async (event) => {
         const { currentTarget: field, key } = event
         const name = field.value
-        const isEnter = key === 'Enter' && !forInputMethod(event) && !!name.trim()
+        if (forInputMethod(event)) return
+        const isEnter = key === 'Enter' && !!name.trim()
         if (!isEnter && key !== 'Escape') return
         event.preventDefault()
         event.stopPropagation()

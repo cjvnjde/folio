@@ -13,8 +13,21 @@ function opened(add: (name: string) => Promise<boolean>) {
     act(() => void field.dispatchEvent(event))
     return event
   }
-  return { field, enter }
+  return { host, field, enter }
 }
+
+it('keeps the name when Escape only drops the word that an input method suggests', () => {
+  const { field, host } = opened(vi.fn())
+  type(field, '山')
+  const escape = (init: KeyboardEventInit) =>
+    act(
+      () => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...init })),
+    )
+  escape({ isComposing: true })
+  expect(host.querySelector('input')).toBe(field)
+  escape({})
+  expect(host.querySelector('input')).toBeNull()
+})
 
 it('makes one note for each name, however long that takes', async () => {
   const answers: ((worked: boolean) => void)[] = []
