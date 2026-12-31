@@ -80,6 +80,11 @@ function type(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
     field.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+const press = (target: Element, key: string) =>
+  act(
+    async () =>
+      void target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })),
+  )
 const title = () => page.querySelector('.dialog-body h2')!.textContent
 const lines = () => [...page.querySelectorAll('.memory-list li .memory-text')].map((line) => line.textContent)
 
@@ -423,6 +428,24 @@ it('changes the default emoji skin tone in Appearance', async () => {
   expect(medium.getAttribute('aria-checked')).toBe('false')
   await act(async () => medium.click())
   expect(update).toHaveBeenCalledWith({ skinTone: 'medium' })
+})
+
+it('goes through the skin tones with the arrow keys, from the one that is chosen', async () => {
+  const update = vi.fn()
+  await open({ update, values: { ...values, skinTone: 'medium' } })
+  const tones = [...page.querySelectorAll<HTMLElement>('.skin-tones [role=radio]')]
+  expect(tones.filter((tone) => tone.tabIndex === 0).map((tone) => tone.ariaLabel)).toEqual(['Medium'])
+
+  // The search leads to the chosen one as well.
+  const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+  await type(search, 'skin tone')
+  await press(search, 'Enter')
+  await act(async () => new Promise((done) => setTimeout(done)))
+  expect(document.activeElement!.ariaLabel).toBe('Medium')
+
+  await press(document.activeElement!, 'ArrowRight')
+  expect(document.activeElement!.ariaLabel).toBe('Medium-dark')
+  expect(update).toHaveBeenCalledExactlyOnceWith({ skinTone: 'medium-dark' })
 })
 
 it('searches settings from the sidebar and jumps straight to a nested AI sub-page', async () => {

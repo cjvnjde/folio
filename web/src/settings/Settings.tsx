@@ -9,6 +9,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
+import { Radio } from '@base-ui/react/radio'
+import { RadioGroup } from '@base-ui/react/radio-group'
 import {
   ChevronRight,
   GitBranch,
@@ -164,21 +166,25 @@ function Appearance({ session, values, update }: Own & { session: Session }) {
       </label>
       <div className="settings-row" data-setting-id="skinTone">
         <span id={toneLabel}>Emoji skin tone</span>
-        <div className="skin-tones" role="radiogroup" aria-labelledby={toneLabel}>
+        <RadioGroup
+          className="skin-tones"
+          aria-labelledby={toneLabel}
+          value={values.skinTone}
+          onValueChange={(skinTone) => update({ skinTone })}
+        >
           {skinTones.map(({ value, label, sample }) => (
-            <button
+            <Radio.Root
               key={value || 'default'}
-              type="button"
-              role="radio"
-              aria-checked={values.skinTone === value}
+              value={value}
+              nativeButton
+              render={<button type="button" />}
               aria-label={label}
               title={label}
-              onClick={() => update({ skinTone: value })}
             >
               {sample}
-            </button>
+            </Radio.Root>
           ))}
-        </div>
+        </RadioGroup>
       </div>
       {!demo && session.trusted && <SharedState />}
     </>
@@ -905,8 +911,8 @@ export function Settings({
       if (hit.focusControl) {
         const control = el.matches('button, input, textarea, select, [role="combobox"], [tabindex]')
           ? el
-          : el.querySelector<HTMLElement>(
-              'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [role="combobox"]:not([aria-disabled="true"]), button:not([disabled])',
+          : [...el.querySelectorAll<HTMLElement>('input, textarea, select, [role="combobox"], button')].find(
+              (it) => it.tabIndex >= 0 && !it.matches(':disabled, [aria-disabled="true"]'),
             )
         // Defer focus past the Enter keyup so a newly focused button or select trigger doesn't activate.
         hitTimers.current.focus = window.setTimeout(() => control?.focus({ preventScroll: true }), 0)
