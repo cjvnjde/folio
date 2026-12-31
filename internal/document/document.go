@@ -192,17 +192,6 @@ func ReadXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, err
 	return parseXLSX(ctx, data, opts)
 }
 
-// ExtractText extracts clean Markdown text from any supported document format.
-// Suitable as a single hook for full-text vault indexing.
-func ExtractText(ctx context.Context, name string, data []byte) (string, error) {
-	doc, err := defaultReader.Read(ctx, name, data)
-	if err != nil {
-		return "", err
-	}
-	text, _ := doc.Joined()
-	return text, nil
-}
-
 // ExtractSections extracts the title and per-section text for vault and semantic indexing.
 func ExtractSections(ctx context.Context, name string, data []byte) (string, []string, error) {
 	doc, err := defaultReader.Read(ctx, name, data)

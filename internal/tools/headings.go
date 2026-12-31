@@ -1,27 +1,22 @@
 package tools
 
 import (
-	"regexp"
 	"strings"
 
 	"folio/internal/links"
 	"folio/internal/offset"
 )
 
-var setextUnderline = regexp.MustCompile(`^ {0,3}(?:=+|-+)[ \t]*$`)
-
 // docHeading maps a Markdown heading to its 1-based line range and UTF-16 offset.
 type docHeading struct {
-	level        int
-	text         string
-	fromUTF16    int
-	line         int // 1-based line number of headingStart
-	endLine      int // 1-based last line of section
-	headingStart int // byte offset of first byte of heading line
-	headingEnd   int // byte offset right before heading's line break
+	level     int
+	text      string
+	fromUTF16 int
+	line      int // 1-based line number of its first line
+	endLine   int // 1-based last line of section
 }
 
-// docHeadings computes exact byte and line spans for every heading in note.
+// docHeadings are the headings of a note, with their lines.
 func docHeadings(text string) []docHeading {
 	raw := links.Headings(text)
 	if len(raw) == 0 {
@@ -46,35 +41,11 @@ func docHeadings(text string) []docHeading {
 			prevLine = 1 + strings.Count(text[:titleByte], "\n")
 		}
 		prevByte, prevUTF16 = titleByte, h.From
-
-		hStart := strings.LastIndexByte(text[:titleByte], '\n') + 1
-		hEnd := lineEndAt(text, titleByte)
-		// Setext headings span the title line(s) plus the underline line.
-		if !headingLine.MatchString(text[hStart:hEnd]) {
-			pos := hEnd
-			for pos < len(text) {
-				nextStart := pos + 1
-				if strings.HasPrefix(text[pos:], "\r\n") {
-					nextStart = pos + 2
-				}
-				if nextStart > len(text) {
-					break
-				}
-				nextEnd := lineEndAt(text, nextStart)
-				if setextUnderline.MatchString(text[nextStart:nextEnd]) {
-					hEnd = nextEnd
-					break
-				}
-				pos = nextEnd
-			}
-		}
 		out[i] = docHeading{
-			level:        h.Level,
-			text:         h.Text,
-			fromUTF16:    h.From,
-			line:         prevLine,
-			headingStart: hStart,
-			headingEnd:   hEnd,
+			level:     h.Level,
+			text:      h.Text,
+			fromUTF16: h.From,
+			line:      prevLine,
 		}
 	}
 	totalLines := 1 + strings.Count(strings.TrimSuffix(text, "\n"), "\n")
@@ -92,15 +63,4 @@ func docHeadings(text string) []docHeading {
 		out[i].endLine = endLine
 	}
 	return out
-}
-
-func lineEndAt(text string, at int) int {
-	if nl := strings.IndexByte(text[at:], '\n'); nl >= 0 {
-		end := at + nl
-		if end > at && text[end-1] == '\r' {
-			end--
-		}
-		return end
-	}
-	return len(text)
 }

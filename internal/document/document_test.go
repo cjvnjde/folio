@@ -355,7 +355,7 @@ func TestSecurityLimitsAndMalformedFiles(t *testing.T) {
 	}
 }
 
-func TestExtractTextAndCache(t *testing.T) {
+func TestExtractSectionsAndCache(t *testing.T) {
 	r := document.NewReader()
 	docx := doctest.DOCX("Cached Doc")
 	d1, err := r.Read(t.Context(), "a.docx", docx)
@@ -366,12 +366,8 @@ func TestExtractTextAndCache(t *testing.T) {
 	if err != nil || d1.Title != d2.Title {
 		t.Fatalf("cache hit failed: %v %+v", err, d2)
 	}
-	txt, err := document.ExtractText(t.Context(), "a.docx", docx)
-	if err != nil || !strings.Contains(txt, "94.2%") {
-		t.Fatalf("ExtractText failed: %v %q", err, txt)
-	}
 	title, secs, err := document.ExtractSections(t.Context(), "a.docx", docx)
-	if err != nil || title != "Cached Doc" || len(secs) < 2 {
+	if err != nil || title != "Cached Doc" || len(secs) < 2 || !strings.Contains(strings.Join(secs, "\n"), "94.2%") {
 		t.Fatalf("ExtractSections failed: %v title=%q secs=%d", err, title, len(secs))
 	}
 }
