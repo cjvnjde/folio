@@ -260,7 +260,6 @@ export default function App({
     keepState(besideKey(noteId), false)
     keepBeside(undefined)
     if (prefs.chatMinimized) update({ chatMinimized: false })
-    if (side === 'Chat') update({ side: null })
     const opened = open(noteId, { focus: false })
     assistant.current?.showConversation(noteId, chatId, opened)
   }
