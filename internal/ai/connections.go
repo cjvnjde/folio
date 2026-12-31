@@ -255,7 +255,7 @@ func (s *Service) reloadConnections() error {
 
 	// 3. Settings AI providers from SQLite
 	dialer := secrets.SafeDialer(s.localHosts)
-	rows, err := s.db.Query(`SELECT id, name, url, protocol, secret FROM ai_providers ORDER BY created_at, id`)
+	rows, err := s.db.Query(`SELECT id, name, url, protocol, secret FROM ai_providers ORDER BY created_at, rowid`)
 	if err != nil {
 		return err
 	}
@@ -345,7 +345,7 @@ func (s *Service) reloadConnections() error {
 	}
 
 	// 5. Settings MCP servers from SQLite
-	srows, err := s.db.Query(`SELECT id, name, url, header, allow, secret FROM ai_mcp_servers ORDER BY created_at, id`)
+	srows, err := s.db.Query(`SELECT id, name, url, header, allow, secret FROM ai_mcp_servers ORDER BY created_at, rowid`)
 	if err != nil {
 		return err
 	}
