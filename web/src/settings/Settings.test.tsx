@@ -558,7 +558,7 @@ it('shows an empty message when nothing matches and clears search when clicking 
   await open()
   const search = $<HTMLInputElement>('[aria-label="Search settings"]')
   await type(search, 'zzzznothingmatches')
-  expect(page.querySelector('.settings-search-empty')?.textContent).toContain('zzzznothingmatches')
+  expect(page.querySelector('.settings-search-empty')?.textContent).toBe('No matching settings')
   await click('Editor')
   expect(search.value).toBe('')
   expect(title()).toBe('Editor')

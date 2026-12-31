@@ -642,7 +642,7 @@ function SettingsResults({
   if (!groups.length) {
     return (
       <div className="settings-search-empty" role="status">
-        No settings matching “{query.trim()}”
+        No matching settings
       </div>
     )
   }
