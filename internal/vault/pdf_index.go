@@ -416,7 +416,10 @@ func (s *Store) hasContent(hash string) bool {
 	return false
 }
 
+// loadOnePDF reads a stored text. Like savePDFText it holds off a purge until it is done.
 func (s *Store) loadOnePDF(hash string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	var title string
 	var raw []byte
 	if err := s.db.QueryRow(`SELECT title, pages FROM vault_pdf_text WHERE hash=?`, hash).Scan(&title, &raw); err != nil {
