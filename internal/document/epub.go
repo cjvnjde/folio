@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -53,7 +54,7 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 	}
 
 	totalBytes := 0
-	chapterNum := 0
+	chapterNum, readable := 0, 0
 	for _, cp := range spinePaths {
 		if err := ctx.Err(); err != nil {
 			return Document{}, err
@@ -65,15 +66,16 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 		if err != nil {
 			return Document{}, err
 		}
-		chTitle, md, err := convertHTML(raw)
-		if err != nil {
-			if errors.Is(err, ErrTooLarge) {
-				return Document{}, ErrTooLarge
-			}
-			continue
+		chTitle, md, err := convertHTML(withEndTags(raw))
+		if errors.Is(err, ErrTooLarge) {
+			return Document{}, ErrTooLarge
 		}
-		if md == "" {
-			continue
+		if err != nil {
+			md = "(This chapter is damaged, so it can't be read.)"
+		} else if md == "" {
+			continue // a cover, or a page with pictures only
+		} else {
+			readable++
 		}
 		chapterNum++
 		label := fmt.Sprintf("Chapter %d", chapterNum)
@@ -90,13 +92,32 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 			Text:  md,
 		})
 	}
-	if len(doc.Sections) == 0 {
+	if readable == 0 {
 		if hasDRM {
 			return Document{}, ErrLocked
 		}
 		return Document{}, ErrBroken
 	}
 	return doc, nil
+}
+
+// Comments and CDATA have no tags. An attribute has quotes in XHTML: in HTML, the slash of
+// <a href=x/> belongs to the address.
+var selfClosing = regexp.MustCompile(`(?s)<!--.*?-->|<!\[CDATA\[.*?\]\]>|<([A-Za-z][\w:.-]*)((?:[^<>"'=]|=\s*"[^"]*"|=\s*'[^']*')*)/>`)
+
+// Elements that have no end tag in HTML either.
+var voidElements = []string{"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+
+// withEndTags writes the empty elements of XHTML as HTML knows them. <title/> is a start tag
+// there, and takes the whole chapter for the title.
+func withEndTags(xhtml []byte) []byte {
+	return selfClosing.ReplaceAllFunc(xhtml, func(tag []byte) []byte {
+		parts := selfClosing.FindSubmatch(tag)
+		if len(parts[1]) == 0 || slices.Contains(voidElements, strings.ToLower(string(parts[1]))) {
+			return tag
+		}
+		return fmt.Appendf(nil, "<%s%s></%s>", parts[1], parts[2], parts[1])
+	})
 }
 
 // epubHasContentDRM checks META-INF/encryption.xml for real content DRM while
