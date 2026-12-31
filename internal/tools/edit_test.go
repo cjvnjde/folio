@@ -3,6 +3,7 @@ package tools
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -244,7 +245,7 @@ func TestFormatAndStripAnchoredRoundTrip(t *testing.T) {
 		"\ufeffTrail;Km\r\nPeneda;12\r\n",
 	}
 	for _, raw := range cases {
-		formatted := FormatAnchored(raw, 1)
+		formatted := FormatAnchored(raw, 0, len(raw))
 		got, ok := StripAnchored(formatted)
 		if !ok || got != raw {
 			t.Errorf("round-trip failed for %q -> %q -> (%q, %v)", raw, formatted, got, ok)
@@ -292,7 +293,8 @@ func TestPatchNoteLineHashAnchors(t *testing.T) {
 	const base = "# Data\r\n| Model | Score |\r\n| --- | --- |\r\n| A | — |\r\n| B | — |\r\n| C | — |\r\n"
 	lines := splitDocLines(base)
 	anchor := func(n int) string {
-		return string([]byte(FormatAnchored(base[lines[n-1].start:lines[n-1].end], n)))[:strings.IndexByte(FormatAnchored(base[lines[n-1].start:lines[n-1].end], n), '|')]
+		tagged, _, _ := strings.Cut(FormatAnchored(base, lines[n-1].start, lines[n-1].end), "|")
+		return tagged
 	}
 	doc := vault.Document{Entry: vault.Entry{ID: "n1", Path: "Data.md", Kind: vault.KindNote}, Text: base}
 
@@ -739,7 +741,7 @@ func TestWriteNoteStripsLeakedAnchorsAndRealAnchorTextPreserved(t *testing.T) {
 	lines := splitDocLines(orig)
 
 	t.Run("write_note strips leaked anchors", func(t *testing.T) {
-		leaked := FormatAnchored(orig, 1) + "4#zz|Fourth line\n"
+		leaked := FormatAnchored(orig, 0, len(orig)) + "4#zz|Fourth line\n"
 		mc := &memChanges{doc: doc}
 		c := &Call{Changes: mc}
 		args := `{"id":"n1","text":` + `"` + strings.ReplaceAll(leaked, "\n", `\n`) + `"` + `}`
@@ -852,6 +854,96 @@ func TestEditsPreserveUntouchedLineEndings(t *testing.T) {
 			t.Fatalf("got %q, want %q", mc.doc.Text, want)
 		}
 	})
+}
+
+// Blank lines and closing braces look the same everywhere. After an edit above, another one
+// has the number of an old anchor.
+func TestAnOldAnchorNeverHitsAnotherLineThatLooksTheSame(t *testing.T) {
+	const code = "func a() {\n\treturn\n}\n\nfunc b() {\n\treturn\n}\n\nfunc c() {\n\treturn\n}\n"
+	anchor := func(text string, n int) string { return fmt.Sprintf("%d#%s", n, splitDocLines(text)[n-1].hash) }
+	for name, tc := range map[string]struct{ text, first, second string }{
+		"blank line": {"Alpha\n\nBeta\n\nGamma\n\nDelta\n", `{"after":"%s","replacement":"New\n"}`, `{"after":"%s","replacement":"After Gamma"}`},
+		"brace":      {code, `{"start":"%s","end":"%s","replacement":""}`, `{"start":"%s","replacement":"\tpanic(1)"}`},
+	} {
+		doc := vault.Document{Entry: vault.Entry{ID: "n1", Path: "Code.md", Kind: vault.KindNote}, Text: tc.text}
+		first, second := fmt.Sprintf(tc.first, anchor(tc.text, 2)), fmt.Sprintf(tc.second, anchor(tc.text, 6))
+		if name == "brace" {
+			first = fmt.Sprintf(tc.first, anchor(tc.text, 1), anchor(tc.text, 4))
+		}
+		if want, err := runPatch(t, doc, nil, `{"id":"n1","edits":[`+second+`]}`); err != nil {
+			t.Fatalf("%s: a fresh anchor doesn't work: %v %q", name, err, want)
+		}
+		after, err := runPatch(t, doc, nil, `{"id":"n1","edits":[`+first+`]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc.Text = after
+		got, err := runPatch(t, doc, nil, `{"id":"n1","edits":[`+second+`]}`)
+		p, ok := AsProblem(err)
+		if !ok || p.Code != "text_mismatch" || got != after {
+			t.Fatalf("%s: changed the wrong place: %v\n%s", name, err, got)
+		}
+		if p.Details["nearby"] == nil {
+			t.Errorf("%s: no way on: %+v", name, p.Details)
+		}
+	}
+}
+
+// A model that isn't sure whether it did something does it again.
+func TestDeletingALineTwiceWithOneAnchorFails(t *testing.T) {
+	for _, text := range []string{"- x\n- x\n- x\n", "Top\n- x\n- x\n- y\n", "## A\nOne\n## A\nTwo\n## A\nThree\n"} {
+		for i := range strings.Count(text, "\n") {
+			lines := splitDocLines(text)
+			doc := vault.Document{Entry: vault.Entry{ID: "n1", Path: "List.md", Kind: vault.KindNote}, Text: text}
+			call := fmt.Sprintf(`{"id":"n1","edits":[{"start":"%d#%s","replacement":""}]}`, i+1, lines[i].hash)
+			once, err := runPatch(t, doc, nil, call)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc.Text = once
+			if twice, err := runPatch(t, doc, nil, call); err == nil {
+				t.Errorf("deleted line %d of %q twice: %q", i+1, text, twice)
+			}
+		}
+	}
+}
+
+// A line that is there only once keeps its anchor when something above it changes in place.
+func TestAnAnchorOutlivesAnEditThatMovesNothing(t *testing.T) {
+	const before = "# Title\n\nOne\n\nTwo\n\nThree\n"
+	after := strings.Replace(before, "One", "1", 1)
+	a, b := splitDocLines(before), splitDocLines(after)
+	for _, n := range []int{1, 5, 6, 7} {
+		if a[n-1].hash != b[n-1].hash {
+			t.Errorf("line %d has another anchor", n)
+		}
+	}
+	if a[1].hash == b[1].hash || a[3].hash == b[3].hash {
+		t.Error("a blank line beside the edit has the same anchor")
+	}
+}
+
+// Chats that began before 2027 still have anchors with the hash of the line alone.
+func TestAnchorsOfOlderChats(t *testing.T) {
+	const text = "Alpha\n\nBeta\n\nGamma\n"
+	old := func(n int) string {
+		return fmt.Sprintf("%d#%s", n, shortHash(hashOn(hashStart, strings.Split(text, "\n")[n-1])))
+	}
+	doc := vault.Document{Entry: vault.Entry{ID: "n1", Path: "Old.md", Kind: vault.KindNote}, Text: text}
+	for n := 1; n <= 5; n++ {
+		got, err := runPatch(t, doc, nil, `{"id":"n1","edits":[{"start":"`+old(n)+`","replacement":"x"}]}`)
+		if p, ok := AsProblem(err); !ok || p.Code != "text_mismatch" || p.Details["nearby"] == nil || got != text {
+			t.Errorf("line %d: %v %q", n, err, got)
+		}
+	}
+	// A model that repeats them in the text must not write them into the note.
+	var tagged strings.Builder
+	for n, line := range strings.SplitAfter(strings.TrimSuffix(text, "\n"), "\n") {
+		tagged.WriteString(old(n+1) + "|" + line)
+	}
+	if got, changed := stripLeakedAnchors(text, splitDocLines(text), tagged.String()); !changed || got+"\n" != text {
+		t.Errorf("%v %q", changed, got)
+	}
 }
 
 func TestAdjacentEditsInOnePatch(t *testing.T) {

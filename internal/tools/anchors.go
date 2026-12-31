@@ -14,7 +14,7 @@ import (
 // Unambiguous 32-character lowercase alphabet (10 bits per 2-char hash -> 1,024 buckets).
 const anchorAlphabet = "0123456789abcdefghjkmnpqrstvwxyz"
 
-// docLine holds byte boundaries and the 2-char content hash of one 1-based line.
+// docLine holds byte boundaries and the 2-char hash of one 1-based line.
 type docLine struct {
 	start   int // first byte of the line
 	bodyEnd int // byte before \r\n or \n (or EOF)
@@ -22,68 +22,91 @@ type docLine struct {
 	hash    string
 }
 
-// lineHash returns a deterministic 2-character content hash for a line body
-// (without its line ending).
-func lineHash(body string) string {
-	var h uint32 = 2166136261
-	for i := 0; i < len(body); i++ {
-		h ^= uint32(body[i])
+const hashStart uint32 = 2166136261
+
+// hashOn goes on with the hash of a text (FNV-1a).
+func hashOn(h uint32, text string) uint32 {
+	for i := 0; i < len(text); i++ {
+		h ^= uint32(text[i])
 		h *= 16777619
 	}
+	return h
+}
+
+// shortHash returns a hash as 2 characters.
+func shortHash(h uint32) string {
 	v := (h ^ (h >> 10) ^ (h >> 20)) & 0x3ff
 	return string([]byte{anchorAlphabet[v>>5], anchorAlphabet[v&31]})
 }
 
 // splitDocLines indexes all lines of text with their byte spans and hashes.
 // For line 1, a leading UTF-8 BOM is excluded from the hash so asset edits match.
+//
+// Blank lines, "}" or "---" are there many times. After an edit, another one can have the
+// number that a model remembers. So the hash of a line that is not the only one of its kind
+// has all lines from the closest one above that is, to the closest one below.
 func splitDocLines(text string) []docLine {
 	if text == "" {
 		return nil
 	}
 	var out []docLine
+	var bodies []string
+	times := map[string]int{}
 	at := 0
 	for raw := range strings.Lines(text) {
 		body := strings.TrimRight(raw, "\r\n")
-		hashed := body
-		if len(out) == 0 {
-			hashed = strings.TrimPrefix(hashed, "\ufeff")
+		out = append(out, docLine{start: at, bodyEnd: at + len(body), end: at + len(raw)})
+		if at == 0 {
+			body = strings.TrimPrefix(body, "\ufeff")
 		}
-		out = append(out, docLine{
-			start:   at,
-			bodyEnd: at + len(body),
-			end:     at + len(raw),
-			hash:    lineHash(hashed),
-		})
+		bodies = append(bodies, body)
+		times[body]++
 		at += len(raw)
+	}
+	// on adds a line to the hash of its neighbors, or starts again with one that is there once.
+	on := func(h uint32, body string) uint32 {
+		if times[body] == 1 {
+			h = hashStart
+		}
+		return hashOn(hashOn(h, body), "\n")
+	}
+	above := make([]uint32, len(out)) // with the line itself
+	h := hashStart
+	for i, body := range bodies {
+		h = on(h, body)
+		above[i] = h
+	}
+	h = hashStart
+	for i, body := range slices.Backward(bodies) {
+		if times[body] > 1 {
+			above[i] = hashOn(above[i], strconv.Itoa(int(h)))
+		}
+		out[i].hash = shortHash(above[i])
+		h = on(h, body)
 	}
 	return out
 }
 
-// FormatAnchored prefixes every line in text with "<line>#<hash>|", starting
-// line numbering at startLine (1-based). Line endings and trailing-newline
-// presence are preserved verbatim so StripAnchored round-trips losslessly.
-func FormatAnchored(text string, startLine int) string {
-	if text == "" {
-		return ""
-	}
-	if startLine < 1 {
-		startLine = 1
-	}
+// FormatAnchored prefixes every line of text[from:to] with "<line>#<hash>|". The part has
+// to start with a line. Line endings and trailing-newline presence are preserved verbatim
+// so StripAnchored round-trips losslessly.
+func FormatAnchored(text string, from, to int) string {
+	before := strings.Count(text[:from], "\n")
+	return tagLines(text[from:to], splitDocLines(text)[before:], before+1)
+}
+
+// tagLines prefixes the lines of a part, which have these hashes and are numbered from startLine.
+func tagLines(part string, lines []docLine, startLine int) string {
 	var b strings.Builder
-	b.Grow(len(text) + 8*(1+strings.Count(text, "\n")))
-	lineNum := startLine
-	for raw := range strings.Lines(text) {
-		body := strings.TrimRight(raw, "\r\n")
-		hashed := body
-		if lineNum == 1 {
-			hashed = strings.TrimPrefix(hashed, "\ufeff")
-		}
-		b.WriteString(strconv.Itoa(lineNum))
+	b.Grow(len(part) + 8*(1+strings.Count(part, "\n")))
+	i := 0
+	for raw := range strings.Lines(part) {
+		b.WriteString(strconv.Itoa(startLine + i))
 		b.WriteByte('#')
-		b.WriteString(lineHash(hashed))
+		b.WriteString(lines[i].hash)
 		b.WriteByte('|')
 		b.WriteString(raw)
-		lineNum++
+		i++
 	}
 	return b.String()
 }
@@ -181,14 +204,15 @@ func stripLeakedAnchors(docText string, lines []docLine, text string, targetLine
 			if !pl.isEmpty {
 				prefixed++
 			}
-			if n >= 1 && n <= len(lines) && lines[n-1].hash == h &&
-				(len(targetLines) == 0 || slices.Contains(targetLines, n)) {
+			if n >= 1 && n <= len(lines) && (len(targetLines) == 0 || slices.Contains(targetLines, n)) {
 				orig := docText[lines[n-1].start:lines[n-1].bodyEnd]
 				if n == 1 {
 					orig = strings.TrimPrefix(orig, "\ufeff")
 				}
 				prefix := raw[:len(raw)-len(rest)]
-				if !strings.HasPrefix(orig, prefix) {
+				// Chats from before 2027 have hashes of the line alone. They lead nowhere any
+				// more, but must not get into a note either.
+				if (lines[n-1].hash == h || shortHash(hashOn(hashStart, orig)) == h) && !strings.HasPrefix(orig, prefix) {
 					pl.realMatch = true
 					realMatches++
 				}

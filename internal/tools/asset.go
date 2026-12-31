@@ -113,11 +113,20 @@ var readAsset = Define(Tool{
 						return out, nil
 					}
 				}
-				startLine, err := lineNumberAt(f, in.Offset)
-				if err != nil {
-					return nil, err
+				if e.Size <= vault.MaxNoteBytes {
+					// patch_note knows the lines of the whole file.
+					whole := make([]byte, e.Size)
+					if _, err := io.ReadFull(io.NewSectionReader(f, 0, e.Size), whole); err != nil {
+						return nil, err
+					}
+					out["text"] = FormatAnchored(string(whole), int(in.Offset), int(in.Offset)+len(text))
+				} else {
+					startLine, err := lineNumberAt(f, in.Offset)
+					if err != nil {
+						return nil, err
+					}
+					out["text"] = tagLines(text, splitDocLines(text), startLine)
 				}
-				out["text"] = FormatAnchored(text, startLine)
 				next(len(text))
 				return out, nil
 			}

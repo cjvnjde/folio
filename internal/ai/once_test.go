@@ -44,7 +44,7 @@ func plainPart(t *testing.T, p *part) string {
 func (in providerInput) wantsPage(t *testing.T, when string, want part) {
 	t.Helper()
 	if want.Text != nil && *want.Text != "" && !in.Selection {
-		formatted := tools.FormatAnchored(*want.Text, 1)
+		formatted := tools.FormatAnchored(*want.Text, 0, len(*want.Text))
 		want.Text, want.Anchored = &formatted, true
 	}
 	if in.Editable == nil || !reflect.DeepEqual(*in.Editable, want) {

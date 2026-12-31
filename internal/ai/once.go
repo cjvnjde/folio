@@ -268,7 +268,7 @@ func (w *work) sendPage(before *string) {
 	if !w.sendsPage() {
 		return
 	}
-	page := anchoredPart(w.Text, 1)
+	page := anchoredPart(w.Text, 0, len(w.Text))
 	if before != nil {
 		if *before == w.Text {
 			page = &part{Unchanged: true}

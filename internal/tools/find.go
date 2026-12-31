@@ -329,7 +329,7 @@ var read = Define(Tool{
 			out["note"] = fmt.Sprintf("Line %d is longer than one read, so line anchors were omitted. Edit this line with expectedText.", startLine)
 			return out, nil
 		}
-		formatted, rawLen, linesShown, cut, lineClipped := formatAnchoredBounded(text, startLine, limit)
+		formatted, rawLen, linesShown, cut, lineClipped := formatAnchoredBounded(text, splitDocLines(doc.Text), startLine, limit)
 		out["text"] = formatted
 		if cut {
 			nextFrom := startUTF + offset.UTF16(text[:rawLen])
@@ -354,22 +354,17 @@ var read = Define(Tool{
 // splitting lines, stopping once the formatted size would exceed limit (if > 0).
 // When a single line exceeds limit, anchors are omitted so callers cannot use a
 // full-line hash to replace a line whose tail they have not seen.
-func formatAnchoredBounded(text string, startLine, limit int) (formatted string, rawBytes, linesShown int, truncated, lineClipped bool) {
+func formatAnchoredBounded(text string, lines []docLine, startLine, limit int) (formatted string, rawBytes, linesShown int, truncated, lineClipped bool) {
 	if text == "" {
 		return "", 0, 0, false, false
 	}
 	if limit <= 0 {
-		return FormatAnchored(text, startLine), len(text), strings.Count(text, "\n") + 1, false, false
+		return tagLines(text, lines[startLine-1:], startLine), len(text), strings.Count(text, "\n") + 1, false, false
 	}
 	var b strings.Builder
 	lineNum := startLine
 	for raw := range strings.Lines(text) {
-		body := strings.TrimRight(raw, "\r\n")
-		hashed := body
-		if lineNum == 1 {
-			hashed = strings.TrimPrefix(hashed, "\ufeff")
-		}
-		prefix := fmt.Sprintf("%d#%s|", lineNum, lineHash(hashed))
+		prefix := fmt.Sprintf("%d#%s|", lineNum, lines[lineNum-1].hash)
 		if b.Len() > 0 && b.Len()+len(prefix)+len(raw) > limit {
 			return b.String(), rawBytes, linesShown, true, false
 		}

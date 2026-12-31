@@ -42,24 +42,21 @@ type part struct {
 	Changes   []merge.LineChange `json:"changes,omitempty"`
 }
 
-func anchoredPart(text string, startLine int) *part {
-	if text == "" {
-		return &part{Text: &text}
+// anchoredPart is text[from:to], which starts with a line.
+func anchoredPart(text string, from, to int) *part {
+	if from == to {
+		return &part{Text: new(string)}
 	}
-	formatted := tools.FormatAnchored(text, startLine)
+	formatted := tools.FormatAnchored(text, from, to)
 	return &part{Text: &formatted, Anchored: true}
 }
 
-// lineSpanAnchor reports whether [fromByte, toByte) aligns with full line
-// boundaries of fullText, returning the 1-based start line if so.
-func lineSpanAnchor(fullText string, fromByte, toByte int) (int, bool) {
+// wholeLines reports whether [fromByte, toByte) aligns with full line boundaries of fullText.
+func wholeLines(fullText string, fromByte, toByte int) bool {
 	if fromByte > 0 && fullText[fromByte-1] != '\n' {
-		return 0, false
+		return false
 	}
-	if toByte < len(fullText) && fullText[toByte] != '\n' && fullText[toByte] != '\r' && (toByte == 0 || fullText[toByte-1] != '\n') {
-		return 0, false
-	}
-	return 1 + strings.Count(fullText[:fromByte], "\n"), true
+	return toByte >= len(fullText) || fullText[toByte] == '\n' || fullText[toByte] == '\r' || toByte > 0 && fullText[toByte-1] == '\n'
 }
 
 // inPage are the passages of the page. The others are from files and from other notes.
@@ -151,8 +148,8 @@ func (w *work) showTarget() error {
 	}
 	if w.Selection != nil {
 		if len(w.spans) == 1 {
-			if startLine, ok := lineSpanAnchor(w.Text, w.spans[0].From, w.spans[0].To); ok && w.scope != "" {
-				w.in.Editable = anchoredPart(w.scope, startLine)
+			if at := w.spans[0]; wholeLines(w.Text, at.From, at.To) && w.scope != "" {
+				w.in.Editable = anchoredPart(w.Text, at.From, at.To)
 				w.in.Editable.From = w.Selection.From
 				w.in.AboutAnchors = aboutAnchors
 				return nil
@@ -161,7 +158,7 @@ func (w *work) showTarget() error {
 		w.in.Editable = &part{From: w.Selection.From, Text: &w.scope}
 		return nil
 	}
-	w.in.Editable = anchoredPart(w.scope, 1)
+	w.in.Editable = anchoredPart(w.scope, 0, len(w.scope)) // without a selection, all of the page
 	if w.in.Editable.Anchored {
 		w.in.AboutAnchors = aboutAnchors
 	}
@@ -172,7 +169,7 @@ func (w *work) showTarget() error {
 // its tools.
 func (w *work) showWholePage() {
 	if len(w.Text) <= wholeScopeBytes && w.scope != w.Text {
-		w.in.Whole = anchoredPart(w.Text, 1)
+		w.in.Whole = anchoredPart(w.Text, 0, len(w.Text))
 		if w.in.Whole.Anchored {
 			w.in.AboutAnchors = aboutAnchors
 		}
