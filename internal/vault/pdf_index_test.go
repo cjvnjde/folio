@@ -2,6 +2,7 @@ package vault
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,6 +19,18 @@ func TestSearchBM25RanksTitleAndShortNoteAboveLongBody(t *testing.T) {
 	}
 	if hits[0].ID != "focused" {
 		t.Fatalf("expected title/heading match first despite alphabetical path, got %+v", hits)
+	}
+}
+
+func TestSearchRanksWordsWithSigns(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	for i, word := range []string{"node.js", "c++", "don't", "2026-12-31", "हिन्दी", "Fu\u0308\u0301lle"} {
+		id := strconv.Itoa(i)
+		create(t, s, "once"+id, "A"+id+".md", strings.Repeat("Other things. ", 100)+word)
+		create(t, s, "topic"+id, "Z"+id+".md", "# "+word+"\n\n"+strings.Repeat(word+" is the topic. ", 10))
+		if hits := s.SearchContext(t.Context(), word, ""); len(hits) != 2 || hits[0].ID != "topic"+id {
+			t.Errorf("%s: a note about it is not first: %+v", word, hits)
+		}
 	}
 }
 

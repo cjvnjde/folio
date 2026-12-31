@@ -163,12 +163,13 @@ func isHeadingLine(trimmed string) bool {
 	return i > 0 && i < len(trimmed) && (trimmed[i] == ' ' || trimmed[i] == '\t')
 }
 
-// wordsOf yields contiguous runs of Unicode letters and digits from s.
+// wordsOf yields contiguous runs of Unicode letters and digits from s, each letter with
+// its marks. Many scripts write vowels as marks.
 func wordsOf(s string) func(func(string) bool) {
 	return func(yield func(string) bool) {
 		start := -1
 		for i, r := range s {
-			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) || start >= 0 && unicode.IsMark(r) {
 				if start < 0 {
 					start = i
 				}
@@ -200,6 +201,9 @@ func tokenizeSimple(text string) map[string]int {
 // form of their accents, because everything is compared by its links.Form.
 type wordSearch struct {
 	words []searchWord
+	// What the relevance counts: the words in the parts that the index has, so "node.js" is
+	// "node" and "js".
+	terms []string
 	// The words as they were written, and any of them, each in a group of its own.
 	phrase, any *regexp.Regexp
 }
@@ -232,6 +236,13 @@ func compileWords(query string) *wordSearch {
 			seen[key] = true
 			each = append(each, "("+quoted[i]+")")
 			q.words = append(q.words, compileWord(text, quoted[i]))
+		}
+	}
+	for _, field := range fields {
+		for part := range wordsOf(field) {
+			if term := links.Fold(part); !slices.Contains(q.terms, term) {
+				q.terms = append(q.terms, term)
+			}
 		}
 	}
 	q.phrase = regexp.MustCompile("(?i)" + strings.Join(quoted, `[ \t\r\n]+`))
@@ -401,8 +412,7 @@ func bm25Score(q *wordSearch, title string, doc searchable, df map[string]int, t
 	titleTerms := tokenizeSimple(title)
 	dl := float64(max(doc.tokens, 1))
 	score := 0.0
-	for _, w := range q.words {
-		term := links.Fold(w.text)
+	for _, term := range q.terms {
 		docFreq := df[term]
 		idf := math.Log(1.0 + (float64(totalDocs-docFreq)+0.5)/(float64(docFreq)+0.5))
 
@@ -519,16 +529,12 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 	s.mu.RUnlock()
 
 	// Compute corpus document frequencies and average length for BM25.
-	queryTerms := make([]string, len(q.words))
-	df := make(map[string]int, len(q.words))
-	for i, w := range q.words {
-		queryTerms[i] = links.Fold(w.text)
-	}
+	df := make(map[string]int, len(q.terms))
 	totalDocs := len(notes) + len(docs)
 	totalTokens := 0
 	for _, c := range notes {
 		totalTokens += max(c.known.tokens, 1)
-		for _, term := range queryTerms {
+		for _, term := range q.terms {
 			if c.known.terms[term] > 0 {
 				df[term]++
 			}
@@ -536,10 +542,10 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 	}
 	for _, c := range docs {
 		docTokens := 0
-		seen := make(map[string]bool, len(queryTerms))
+		seen := make(map[string]bool, len(q.terms))
 		for _, ps := range c.doc.search {
 			docTokens += ps.tokens
-			for _, term := range queryTerms {
+			for _, term := range q.terms {
 				if !seen[term] && ps.terms[term] > 0 {
 					seen[term] = true
 					df[term]++
