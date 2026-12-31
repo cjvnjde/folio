@@ -73,7 +73,7 @@ Each agent gets a **grant**: a list of what it may do.
 | `read` | Read and search notes and files, with their versions |
 | `write` | Create, change, move and delete notes and files. Deleted ones go to the trash |
 | `comment` | Write, resolve and delete comments. A deleted comment is gone for good |
-| `web` | Open web pages and search for papers through your server, and search the web if you [set up Brave or SearXNG](../ai/set-up.md#add-web-search) |
+| `web` | Open web pages and search for papers through your server, and search the web if you [set up Brave, SearXNG, Tavily or Exa](../ai/set-up.md#add-web-search) |
 | `purge` | Empty the trash for good |
 | `git` | Start a [Git sync](../maintain/git.md) |
 

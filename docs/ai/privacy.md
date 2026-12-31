@@ -3,7 +3,7 @@ title: What the AI can see
 description: Which parts of your notes Folio sends to an AI provider, when it does, and how to keep notes away from it.
 ---
 
-**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a recording, or a request for a picture or icon. Two things send something by themselves while they are on: a [scheduled task](scheduled-tasks.md) at each run, and [suggested words](../write/suggested-words.md) whenever you pause while you write. Neither is there before you ask for it.
+**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a recording, or a request for a picture or icon. Three things send something by themselves while they are on: a [scheduled task](scheduled-tasks.md) at each run, [suggested words](../write/suggested-words.md) whenever you pause while you write, and [semantic search](set-up.md#vault-search-and-semantic-indexing) when a note or file is new or has changed. None of them is on before you ask for it.
 
 ## What goes to the provider
 
@@ -26,6 +26,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Dictate into a note, the chat or a comment, or choose **Transcribe** | Only the sound. Not the note, and not the name of the file |
 | Turn on a scheduled task | At each run: the prompt, the note that it writes to, and what the assistant looks up in other notes |
 | Turn on [suggested words](../write/suggested-words.md) | Each time you pause: the title of the note and up to about 2,500 characters around the caret, without the properties |
+| Choose a model for [semantic search](set-up.md#vault-search-and-semantic-indexing) | The text and the names of **all your notes** and of your PDF, Office, EPUB and Jupyter files, once, and later what is new or has changed. Also the words of a search, when you or the assistant look for related notes. What comes back is stored on your server |
 | Generate a picture or icon in a note | Only your description |
 | Ask for a picture in the chat | The image model gets a description that the assistant writes, and the picture that it changes |
 | Ask for an emoji | Only the words that you typed |
@@ -35,8 +36,8 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 ## Other places
 
-- **Web search:** the search words go to your SearXNG server, to Brave, or to OpenRouter and [Parallel](https://parallel.ai), the search service behind it.
-- **Papers:** the words of a search for papers go to [OpenAlex](https://openalex.org), or to [Crossref](https://www.crossref.org) when that can't answer. They see the address of your server, but not that it is Folio.
+- **Web search:** the search words go to the service that you chose in **Settings → AI → Search**: your SearXNG server, Brave, Tavily or Exa. With **Auto**, your AI provider searches itself. With OpenRouter, that is [Parallel](https://parallel.ai) or another search service behind it.
+- **Papers:** the words of a search for papers go to [OpenAlex](https://openalex.org), or to [Crossref](https://www.crossref.org) when that can't answer. If you gave Folio a key for [Semantic Scholar](https://www.semanticscholar.org), they can go there too. arXiv and PubMed get the number of a paper that the assistant looks up or reads. All of them see the address of your server, but not that it is Folio.
 - **Web pages:** your server opens them, not your browser. The page sees the address of your server, and none of your sign-ins. Folio also opens a page to check a [source](research.md#check-the-sources) that an answer names, and gets the icon of its site.
 - **YouTube videos:** your server asks YouTube for the captions, without an account. YouTube sees the address of your server and which video it is.
 - **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added: when the assistant uses one, it gets what the model writes into a call, and that can be text from your notes. The provider gets the answers. With each chat message and each run of a task, it also gets the names of your servers and their tools, and what they are for.
@@ -56,11 +57,12 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 There is no setting for single notes. You can:
 
-- Turn AI off in **Settings → AI** (applies on all your devices unless **Sync view and settings** is off there). Your scheduled tasks still run on the server, so [turn them off](scheduled-tasks.md#see-how-it-goes) too.
+- Turn AI off in **Settings → AI** (applies on all your devices unless **Sync view and settings** is off there). Your scheduled tasks and semantic search still run on the server, so turn off [the tasks](scheduled-tasks.md#see-how-it-goes) and the model for semantic search too.
 - Not set up a provider, and use only [comments and notes](../write/first-note.md) without answers.
 - Run a [model of your own](set-up.md#1-get-a-key), so that nothing leaves your machines.
 - Keep your voice on your server: remove the model below **Voice** in **Settings → AI → Models**. You can still record into a note, without the text.
 - Send nothing while you write: leave **Suggested words** in **Settings → AI → Models** without a model.
+- Keep your notes out of semantic search: leave **Semantic search** in **Settings → AI → Search** off, or choose a model on your own machine. **Clear** deletes what is stored for a model.
 - Give an outside [agent](../agents/connect.md#permissions) only one folder.
 
 A chat keeps its own copy of the pictures that the assistant saw. When you delete a picture for good, delete the chat too.
