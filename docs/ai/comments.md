@@ -21,7 +21,7 @@ A comment is about the place that you selected, but the assistant can do nearly 
 The field works like the one of the chat. Your text gets its [formatting](../write/formatting.md) while you write, <kbd>Enter</kbd> sends it, and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line.
 
 - **`@`** names a note, a file, a folder or an MCP server.
-- **`/`** or the plus shows your [saved prompts](saved-prompts.md), and adds a file from your vault or your device. You can also drop or paste files.
+- **`/`** or the plus shows your [skills](skills.md), and adds a file from your vault or your device. You can also drop or paste files.
 
 Use the chat for longer work. Only there, you can choose another model, point to several places, change a message or ask again, and send the next message while the assistant still works. It also makes a plan there, asks you questions and [remembers](memory.md) things.
 

@@ -1,5 +1,5 @@
 import type { Entry } from '../api'
-import { promptNotes } from '../vault/noteFolders'
+import { automationNotes, skillNotes } from '../vault/noteFolders'
 import { entryAt, withoutEnding } from '../vault/paths'
 
 const live = (entries: Entry[], path: string, kind: Entry['kind']) => entryAt(entries, path)?.kind === kind
@@ -20,17 +20,20 @@ export function readTarget(typed: string, entries: Entry[]) {
 /** The other way round, for the field. */
 export const writeTarget = (path: string) => path && (/\.md$/i.test(path) ? withoutEnding(path) : path + '/')
 
-/** What the field suggests. Prompts can't be written to. */
+const protectedTarget = (path: string) => automationNotes.has(path + '/') || skillNotes.has(path + '/')
+
+/** What the field suggests. Automations and skills can't be written to. */
 export const targets = (entries: Entry[]) =>
   entries
-    .filter(({ kind, deleted, path }) => !deleted && kind !== 'asset' && !promptNotes.has(path + '/'))
+    .filter(({ kind, deleted, path }) => !deleted && kind !== 'asset' && !protectedTarget(path))
     .map(({ path }) => writeTarget(path))
     .sort((a, b) => a.localeCompare(b))
 
 /** Tells the owner what can change. */
 export function explainTarget(path: string, entries: Entry[]) {
   if (!path) return ''
-  if (promptNotes.has(path + '/')) return 'A task can’t write to saved prompts.'
+  if (automationNotes.has(path + '/')) return 'An automation can’t write to automations.'
+  if (skillNotes.has(path + '/')) return 'An automation can’t write to skills.'
   if (/\.md$/i.test(path))
     return live(entries, path, 'note')
       ? 'A run can change this note and nothing else.'

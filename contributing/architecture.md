@@ -136,7 +136,7 @@ A folder of `web/src` may import only from the folders above it in this table. A
 | [api](../web/src/api/) | Every request to the server and the types of its bodies. Nothing else builds an `/api` address. |
 | [ui](../web/src/ui/) | Reusable interface parts: dialogs, menus, toasts, shortcuts, theme. They import only `lib`. |
 | [markdown](../web/src/markdown/) | What Markdown text means, without an editor or a page: grammar, properties, headings, tags, passages. |
-| [vault](../web/src/vault/) | Rules about files: paths, addresses, titles, link lookup, name checks, templates, saved prompts, project notes, descriptions, hidden files. No requests and no storage. |
+| [vault](../web/src/vault/) | Rules about files: paths, addresses, titles, link lookup, name checks, templates, skills, automations, project notes, descriptions, hidden files. No requests and no storage. |
 | [session](../web/src/session/) | Who is signed in on this device, and the sign-in form. |
 | [sync](../web/src/sync/) | The device's copy of the vault: outbox, cache, exchange with the server, local search. `client.ts` ties the parts together. The rest of the app sees only the `Vault` of `types.ts`, and every change to a file goes through its actions. The exception is what a feature keeps about itself on the device, like a chat or a recording that is not a file yet: `getPrivate`, `putPrivate`, `listPrivate` and `dropPrivate` of `storage.ts`. |
 | [icons](../web/src/icons/) | Page icons: the picker with emoji and the owner's icons, painting one, and cutting it out. |

@@ -25,7 +25,7 @@ These need `read`. `guide` and `help` work with every grant.
 
 | Tool | Fields | Returns |
 | --- | --- | --- |
-| `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, `widgets` about interactive HTML, `comments` about working with comments, `views` about lists, boards and calendars of other notes, `charts` about charts of a table, `schedule` about scheduled tasks, `research` about finding and checking sources, `icons` about icons of notes, and `collapse` about collapsing sections |
+| `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, `widgets` about interactive HTML, `comments` about working with comments, `views` about lists, boards and calendars of other notes, `charts` about charts of a table, `schedule` about automations, `skills` about creating and editing skills, `research` about finding and checking sources, `icons` about icons of notes, and `collapse` about collapsing sections |
 | `help` | `page?` | These docs, for questions about how to use Folio or set it up. Without a page: the list of pages |
 | `list` | `folder?, offset?` | Folders, notes and files, or what is in a [ZIP](#zip-files) |
 | `lookup` | `path` | One entry with its ID and revision |
@@ -34,6 +34,7 @@ These need `read`. `guide` and `help` work with every grant.
 | `list_tags` | `folder?, offset?` | Tags and how many notes have each |
 | `list_templates` | `offset?` | [Templates](../write/templates.md) with their blanks |
 | `fill_template` | `path, template?, now?` | The text for a new note at `path`. Pass it to `create_note` |
+| `use_skill` | `name?` | Loads a [skill](../ai/skills.md) from `Skills/` with its companion files, or lists available skills when `name` is omitted |
 | `read` | `id, from?, to?, fromLine?, toLine?, lines?, revision?` | The Markdown, or a part (by UTF-16 `from`/`to` or 1-based `fromLine`/`toLine`) or an older version of it. Set `lines: true` to prefix lines with `line#hash|` anchors for `patch_note` |
 | `outline` | `id, offset?` | Headings (with `line` and `endLine`) and [collapsible blocks](../write/formatting.md#collapsible-text), and which of them are `collapsed` |
 | `backlinks` | `id, offset?` | Notes that link here |
@@ -136,7 +137,7 @@ Notes and files are MCP resources too, with addresses such as `folio://vault/Not
 
 ## Commands
 
-Your [saved prompts](../ai/saved-prompts.md) are MCP prompts, which many clients show as commands. In Claude Code, type `/` and a part of the name. Their blanks are the arguments. One that you leave out stays in the text as `{{Who reads it?}}`. This needs `read`.
+Your [skills](../ai/skills.md) are MCP prompts too, which many clients show as commands. In Claude Code, type `/` and a part of the name. Any blanks are arguments. This needs `read`.
 
 ## Errors
 

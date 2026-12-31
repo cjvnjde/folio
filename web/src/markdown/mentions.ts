@@ -16,23 +16,25 @@ interface Named<T> {
 
 /**
  * The names in a text that stand for something. The longest one counts, up to a length of
- * `longest`. Where `skip` says so, an "@" is not the start of a name.
+ * `longest`. Where `skip` says so, a sigil ("@" or "/") is not the start of a name.
  */
 export function namesIn<T>(
   text: string,
   longest: number,
   find: (name: string) => T | undefined,
   skip: (at: number) => boolean = () => false,
+  sigil = '@',
 ) {
   const found: Named<T>[] = []
-  if (!longest || !text.includes('@')) return found
-  const start = new RegExp(`${opening}(?:[*~]+|<u>)?@`, 'gu')
+  if (!longest || !text.includes(sigil)) return found
+  const mark = sigil.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const start = new RegExp(`${opening}(?:[*~]+|<u>)?${mark}`, 'gu')
   while (start.exec(text)) {
-    const from = start.lastIndex - 1
+    const from = start.lastIndex - sigil.length
     if (skip(from)) continue
-    const limit = Math.min(text.length, from + 1 + longest)
+    const limit = Math.min(text.length, from + sigil.length + longest)
     let match: Named<T> | undefined
-    for (let end = from + 2; end <= limit; end++) {
+    for (let end = from + sigil.length + 1; end <= limit; end++) {
       const next = text[end]
       if (
         next &&
@@ -41,7 +43,7 @@ export function namesIn<T>(
         !text.startsWith('</u>', end)
       )
         continue
-      const named = find(text.slice(from + 1, end))
+      const named = find(text.slice(from + sigil.length, end))
       if (named !== undefined) match = { from, to: end, named }
       if (next === '\n') break
     }

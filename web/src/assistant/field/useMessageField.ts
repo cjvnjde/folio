@@ -15,7 +15,7 @@ import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { ChatInfo, Entry, ServerInfo } from '../../api'
 import { linkToChat } from '../../chats/links'
-import { confirmBlank, templateEdit } from '../../editor/insert/blanks'
+import { confirmBlank } from '../../editor/insert/blanks'
 import { pastedFiles } from '../../editor/typing/clipboard'
 import { continueBlock } from '../../editor/typing/writingKeys'
 import { errorMessage } from '../../lib/errors'
@@ -25,26 +25,34 @@ import { forInputMethod } from '../../ui/inputMethod'
 import { useStableCallback } from '../../ui/useStableCallback'
 import { hiddenNow } from '../../sync/hidden'
 import { uploadEach } from '../../vault/attachments'
-import { folderFor, noteName } from '../../vault/paths'
-import { promptText } from '../../vault/prompts'
-import { pageTitle, splitTitle } from '../../vault/titles'
+import { folderFor } from '../../vault/paths'
+import type { SkillEntry } from '../../vault/skills'
 import { useDictation } from '../../voice/dictation'
 import { spaced } from '../../voice/placing'
 import { chatMentions } from '../message/chatLabel'
 import { codeAt } from '../message/codeAt'
-import { attachments, contextFiles, contextLimit, mentions, nameFor, serverLimit } from '../message/context'
+import {
+  attachments,
+  contextFiles,
+  contextLimit,
+  mentions,
+  nameFor,
+  serverLimit,
+  skillLimit,
+  skillMentions,
+} from '../message/context'
 import { sourcePath } from '../state/ownChat'
 import {
   chatChoices,
   fileChoices,
   fileFinder,
-  promptChoices,
   serverChoices,
+  skillChoices,
   type Choice,
 } from './promptChoices'
 import type { Surface } from '../state/types'
 import { usePromptPicker, type Picker } from './usePromptPicker'
-import { usePrompts } from './usePrompts'
+import { useSkills } from './useSkills'
 
 interface Props extends Pick<Surface, 'book' | 'doc' | 'options'> {
   /** The name of the field, for its cursor, its undo history and what is said into it. */
@@ -95,8 +103,8 @@ export interface MessageField {
   files: (query: string) => Choice[]
   servers: (query: string) => Choice[]
   chats: (chats: ChatInfo[], query: string) => Choice[]
-  /** The saved prompts. */
-  prompts: (query: string) => Choice[]
+  /** The skills from the Skills folder. */
+  skills: (query: string) => Choice[]
 }
 
 /**
@@ -142,14 +150,15 @@ export function useMessageField({
     [id, folderPath, vault.entries, revealMarkup, onLink],
   )
 
-  // The files of the vault matter only where the text can name one.
+  // The files and skills of the vault matter only where the text can name one.
   const listed = shown?.kind
-  const naming = text.includes('@') || listed === 'files' || listed === 'commands'
+  const naming = text.includes('@') || text.includes('/') || listed === 'files' || listed === 'commands'
   const index = useMemo(
     () => contextFiles(naming ? [...recentNotes, ...vault.entries] : [], id, known),
     [naming, recentNotes, vault.entries, id, known],
   )
   const { ranges: all, servers } = useMemo(() => mentions(text, index), [text, index])
+  const invoked = useMemo(() => skillMentions(text, index), [text, index])
   // Who types "@Plans/" can go on with something in that folder, so it is no label yet.
   const { from, to, source } = picker.picker ?? {}
   const entered =
@@ -161,7 +170,7 @@ export function useMessageField({
   const chats = useMemo(() => chatMentions(text), [text])
   const { entries: files } = useMemo(() => attachments(ranges), [ranges])
   const typed = shown?.source === 'mention'
-  const prompts = usePrompts(vault, shown?.kind === 'commands')
+  const listedSkills = useSkills(vault, shown?.kind === 'commands')
   const hides = useMemo(
     () => hiddenNow(shown?.kind === 'files' ? vault.entries : []),
     [shown?.kind, vault.entries],
@@ -175,7 +184,9 @@ export function useMessageField({
     limited &&
     ((ids.size > contextLimit && `Include at most ${contextLimit} files and folders.`) ||
       (new Set(servers.map(({ server }) => server.name)).size > serverLimit &&
-        `Include at most ${serverLimit} MCP servers.`))
+        `Include at most ${serverLimit} MCP servers.`) ||
+      (new Set(invoked.map(({ skill }) => skill.name)).size > skillLimit &&
+        `Include at most ${skillLimit} skills.`))
 
   function change(value: string, state: EditorState, changed: boolean) {
     if (searching) {
@@ -192,8 +203,8 @@ export function useMessageField({
     if (changed) write(value)
   }
 
-  // Puts "@" and each name in place of a stretch of the text, as one step to undo.
-  function insert(names: string[], from: number, to: number) {
+  // Puts sigil ("@" or "/") and each name in place of a stretch of the text, as one step to undo.
+  function insertWith(sigil: '@' | '/', names: string[], from: number, to: number) {
     const text = read()
     // A file dropped while writing an unfinished code sample still belongs
     // to the message, not the example. Keep the Markdown opening line intact.
@@ -202,7 +213,7 @@ export function useMessageField({
     if (inCode) from = to = 0
     const before = text.slice(0, from)
     const prefix = before && !/\s$/.test(before) ? ' ' : ''
-    const added = prefix + names.map((name) => `@${name}`).join(' ') + (inCode ? '\n' : ' ')
+    const added = prefix + names.map((name) => `${sigil}${name}`).join(' ') + (inCode ? '\n' : ' ')
     if (!inCode && text[to] === ' ') to++
     if (!view.current) return write(before + added + text.slice(to))
     view.current.dispatch({
@@ -213,24 +224,12 @@ export function useMessageField({
     })
     picker.close()
   }
+  const insert = (names: string[], from: number, to: number) => insertWith('@', names, from, to)
 
-  const insertPrompt = useStableCallback((chosen: Picker, from: string, prompt: string) => {
-    // The list was closed, or something else is typed in it by now.
+  function addSkill(chosen: Picker, skill: SkillEntry) {
     if (locked || picker.picker !== chosen) return
-    // Restore the draft before making a single undoable edit in it.
     flushSync(finish)
-    const field = view.current!
-    const title = pageTitle(splitTitle(noteName(path)).title)
-    field.dispatch(templateEdit(field.state, promptText(prompt, from, folderPath), { title }, chosen))
-  })
-  // The text goes into the message, so that the owner sees what is sent, can change
-  // it, and finds it there after the note has changed.
-  async function addPrompt(chosen: Picker, { id: prompt, path: from }: Entry) {
-    try {
-      insertPrompt(chosen, from, (await vault.read(prompt)).text)
-    } catch (error) {
-      onError(errorMessage(error))
-    }
+    insertWith('/', [skill.name], chosen.from, chosen.to)
   }
 
   const { dictation } = book
@@ -323,7 +322,7 @@ export function useMessageField({
       finish()
       upload.current?.click()
     },
-    named: (from) => [...ranges, ...servers, ...chats].some((one) => one.from === from),
+    named: (from) => [...ranges, ...servers, ...chats, ...invoked].some((one) => one.from === from),
     files: (query) =>
       fileChoices(
         [
@@ -341,7 +340,10 @@ export function useMessageField({
       serverChoices(index.servers.values(), query, ({ name }) => insert([name], shown!.from, shown!.to)),
     chats: (list, query) =>
       chatChoices(list, query, vault.entries, (chat) => insert([linkToChat(chat)], shown!.from, shown!.to)),
-    prompts: (query) => promptChoices(prompts, query, (prompt) => void addPrompt(shown!, prompt)),
+    skills: (query) =>
+      skillChoices(listedSkills, query, [path, folderPath].filter(Boolean), (skill) =>
+        addSkill(shown!, skill),
+      ),
   }
   const items = shown ? choices(field, shown) : []
   const marked = items[picker.active(items.length)]
@@ -406,6 +408,8 @@ export function useMessageField({
     /** The files that the text names, each once. */
     attached: files,
     mentioned: servers,
+    /** The skills invoked with "/". */
+    invoked,
     /** The other chats that the text points at. */
     pointed: chats,
     tooMany,

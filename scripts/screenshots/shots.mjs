@@ -4,7 +4,7 @@ import { chosen } from './app.mjs'
 import { sleep } from './rig.mjs'
 import { reading, tasks, thesis } from './vault.mjs'
 
-const folders = ['Journal', 'Photography', 'Plans', 'Prompts', 'Templates', 'Thesis', 'Trips']
+const folders = ['Automations', 'Journal', 'Photography', 'Plans', 'Skills', 'Templates', 'Thesis', 'Trips']
 
 /** A microphone, which this window has not got. It hears something like speech: a tone that
     gets louder and softer. */
@@ -691,14 +691,12 @@ export const shots = {
       await sleep(600)
     },
   },
-  prompts: {
+  skills: {
     size: small,
     async take(page) {
       await open(page, 'Trips/Getting there', { chat: true, tree: false })
       await page.click(chatBox)
       await page.type('/')
-      await sleep(400)
-      await page.type('prompt')
       await sleep(900)
       await park(page)
     },
@@ -735,8 +733,14 @@ export const shots = {
   'scheduled-task': {
     size: [1040, 760],
     async take(page) {
-      await schedule(page, ['Prompts/Open tasks.md'])
-      await open(page, 'Prompts/Open tasks')
+      await open(page, 'Trips/Getting there')
+      await schedule(page, ['Automations/Open tasks.md'])
+      await page.wait(`document.querySelector('[aria-label^="Automations · "]')`)
+      await page.click('[aria-label^="Automations"]')
+      await page.wait(`document.querySelector('.task-name')`)
+      await page.click('.task-name', 'Open tasks')
+      await page.wait(`document.querySelector('.task-strip')`)
+      await sleep(500)
       await page.click('.task-strip button', 'Run now')
       await answered(page, 'Listed 9 open tasks')
       await sleep(900)
@@ -746,8 +750,14 @@ export const shots = {
   },
   'scheduled-tasks': {
     async take(page) {
+      await open(page, 'Trips/Getting there')
       await schedule(page, Object.keys(tasks))
-      await open(page, 'Prompts/Open tasks')
+      await page.wait(`document.querySelector('[aria-label^="Automations · "]')`)
+      await page.click('[aria-label^="Automations"]')
+      await page.wait(`document.querySelectorAll('.task-name').length === 3`)
+      await page.click('.task-name', 'Open tasks')
+      await page.wait(`document.querySelector('.task-strip')`)
+      await sleep(500)
       await page.click('.task-strip button', 'Run now')
       await answered(page, 'Listed 9 open tasks')
       // The assistant changes one, and the owner turned another off.
@@ -762,8 +772,8 @@ export const shots = {
         if (!saved.ok) throw new Error(await saved.text())
         const off = await fetch('/api/ai/tasks/' + task('Trail').id, { method: 'PUT', headers, body: JSON.stringify({ on: false, hash: '' }) })
         if (!off.ok) throw new Error(await off.text())`)
-      await page.wait(`document.querySelector('[aria-label="Scheduled · 1 paused"]')`)
-      await page.click('[aria-label^="Scheduled"]')
+      await page.wait(`document.querySelector('[aria-label="Automations · 1 paused"]')`)
+      await page.click('[aria-label^="Automations"]')
       await page.wait(`document.querySelectorAll('.task-row').length === 3`)
       await sleep(900)
       await page.blur()

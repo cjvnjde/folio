@@ -17,8 +17,10 @@ const entries = [
   entry('Trips'),
   entry('Trips.md'),
   entry('Old', { deleted: true }),
-  entry('Prompts'),
-  entry('Prompts/Open.md'),
+  entry('Automations'),
+  entry('Automations/Open.md'),
+  entry('Skills'),
+  entry('Skills/Review.md'),
   entry('photo.png', { kind: 'asset' }),
 ]
 
@@ -53,7 +55,7 @@ describe('the note or folder of a task', () => {
     }
   })
 
-  it('suggests everything but prompts, files and the trash', () => {
+  it('suggests everything but automations, skills, files and the trash', () => {
     expect(targets(entries)).toEqual(['Journal/', 'Today', 'Trips', 'Trips/'])
   })
 
@@ -61,7 +63,9 @@ describe('the note or folder of a task', () => {
     expect(explainTarget('Today.md', entries)).toContain('nothing else')
     expect(explainTarget('New.md', entries)).toContain('first run makes')
     expect(explainTarget('Journal', entries)).toContain('add notes')
-    expect(explainTarget('Prompts/Open.md', entries)).toContain('can’t write')
-    expect(explainTarget('Prompts', entries)).toContain('can’t write')
+    expect(explainTarget('Automations/Open.md', entries)).toContain('can’t write')
+    expect(explainTarget('Automations', entries)).toContain('can’t write')
+    expect(explainTarget('Skills/Review.md', entries)).toContain('can’t write')
+    expect(explainTarget('Skills', entries)).toContain('can’t write')
   })
 })

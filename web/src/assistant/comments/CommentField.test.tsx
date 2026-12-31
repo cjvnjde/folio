@@ -55,13 +55,13 @@ it('names files and MCP servers behind an "@", like the chat', async () => {
   expect(submit.mock.calls[0][1].thread.id).toBe(id)
 })
 
-it('has only the commands that make sense in a comment, and the saved prompts', async () => {
-  const { type, offered, draft } = await comment({ 'Prompts/Shorter.md': 'Say it shorter.' })
+it('has only the commands that make sense in a comment, and the skills', async () => {
+  const { type, offered, draft } = await comment({ 'Skills/Shorter.md': 'Say it shorter.' })
   await type('/')
   expect(offered()).toEqual(['From vault', 'From device', 'Shorter'])
   await type('sho')
   await press('Enter')
-  await vi.waitFor(() => expect(draft()).toBe('Say it shorter.'))
+  await vi.waitFor(() => expect(draft()).toBe('/Shorter '))
 })
 
 it('adds a picture from the clipboard', async () => {

@@ -7,8 +7,9 @@ import { instructions } from '../marks/serverNames'
 import type { Field } from '../../markdown/properties'
 import { containing } from '../../ui/SuggestField'
 import { folded } from '../../lib/text'
-import { promptNotes, templateNotes } from '../../vault/noteFolders'
+import { automationNotes, keepsBlanks, skillNotes, templateNotes } from '../../vault/noteFolders'
 import { spelling } from '../../vault/noteSpelling'
+import { iconFolder } from '../../vault/paths'
 
 /**
  * The properties that mean something to Folio itself. They are offered before any note has them,
@@ -17,7 +18,8 @@ import { spelling } from '../../vault/noteSpelling'
 function special(path: string) {
   const everywhere = ['tags', 'description', instructions, spelling]
   if (templateNotes.has(path)) return ['folder', ...everywhere]
-  if (promptNotes.has(path)) return ['schedule', 'writes', 'servers', ...everywhere]
+  if (skillNotes.has(path)) return ['folder', 'manual', 'servers', ...everywhere]
+  if (automationNotes.has(path)) return ['schedule', 'writes', 'servers', ...everywhere]
   return everywhere
 }
 
@@ -63,6 +65,35 @@ export function useOtherProperties(view: EditorView) {
     },
     values(row: Field, typed: string) {
       const { name, type, value } = row
+      if (name === 'folder' && own.includes('folder')) {
+        const entries = view.state.facet(workspace)?.props().entries ?? []
+        const folders = [
+          '/',
+          ...entries
+            .filter(
+              (entry) =>
+                !entry.deleted &&
+                entry.kind === 'folder' &&
+                !keepsBlanks(entry.path + '/') &&
+                entry.path !== 'assets' &&
+                !entry.path.endsWith('/assets') &&
+                !entry.path.includes('/assets/') &&
+                entry.path !== iconFolder &&
+                !entry.path.startsWith(`${iconFolder}/`),
+            )
+            .map((entry) => entry.path)
+            .sort((a, b) => a.localeCompare(b)),
+        ]
+        const { all, last } = type === 'List' ? listed(row, typed) : { all: [], last: typed }
+        const used = all.map(folded)
+        return containing(folders, last).filter((one) => !used.includes(folded(one)))
+      }
+      if (name === 'servers' && own.includes('servers')) {
+        const servers = (view.state.facet(workspace)?.props().servers ?? []).map(({ name }) => name)
+        const { all, last } = type === 'List' ? listed(row, typed) : { all: [], last: typed }
+        const used = all.map(folded)
+        return containing(servers, last).filter((one) => !used.includes(folded(one)))
+      }
       if (!ofNote(name)) return []
       const known = name === 'tags' ? tags : offered(notes, name, type)
       if (type !== 'List') return containing(known, typed).filter((one) => one !== value)
@@ -71,8 +102,15 @@ export function useOtherProperties(view: EditorView) {
       return containing(known, last).filter((one) => !used.includes(folded(one)))
     },
     typeOf(name: string) {
-      if (name === spelling) return 'Checkbox'
-      return name === 'servers' && own.includes(name) ? 'List' : typeOf(notes, name)
+      if (name === spelling || (name === 'manual' && own.includes('manual'))) return 'Checkbox'
+      if (name === 'servers' && own.includes('servers')) return 'List'
+      if (
+        name === 'folder' &&
+        own.includes('folder') &&
+        skillNotes.has(view.state.facet(workspace)?.props().doc.path ?? '')
+      )
+        return 'List'
+      return typeOf(notes, name)
     },
   }
 }

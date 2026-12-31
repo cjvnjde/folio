@@ -15,6 +15,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Name another chat with `@` | Its name and address. The assistant reads its messages |
 | Write in a chat or a comment, or run a scheduled task | Also your [instructions and what Folio remembers about you](memory.md) |
 | Do that in a [project](projects.md), or in a note with instructions | Also the project notes of all folders around the note, and the [instructions of the note](projects.md#instructions-for-one-note). In a chat they go along once, and again after a change |
+| Have [skills](skills.md) in scope, or invoke one with `/` | The names and descriptions of matching skills once per chat, plus the body of any skill you invoke with `/` or that the assistant loads |
 | Start a [chat without a note](chat.md#chat-without-a-note) | Your message, once more by itself, to find a name for the chat. The assistant reads notes when it needs them |
 | Start a [chat in a folder](projects.md#chat-in-a-folder) | The folder path, its project notes and those of folders around it, the paths and descriptions of up to 80 files in it (once, and again when they change), and your first message once more to find a name for the chat |
 | Ask while another note is [open beside the chat](chat.md#work-on-several-notes-from-one-chat) | That note with its path, in place of the note that the chat belongs to |

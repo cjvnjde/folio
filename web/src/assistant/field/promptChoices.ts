@@ -1,6 +1,5 @@
 import Fuse from 'fuse.js'
 import {
-  Bookmark,
   Box,
   Brain,
   FileText,
@@ -12,6 +11,7 @@ import {
   Image,
   Quote,
   ScanText,
+  Sparkles,
   Upload,
   type LucideIcon,
 } from 'lucide-react'
@@ -26,6 +26,7 @@ import { basename, dirname } from '../../vault/paths'
 import { formatModelLabel } from '../../lib/modelName'
 import { folded } from '../../lib/text'
 import { standalone } from '../../vault/projects'
+import { skillAppliesTo, type SkillEntry } from '../../vault/skills'
 import { label, splitTitle } from '../../vault/titles'
 import type { PromptDraft } from '../message/drafts'
 import type { modelInUse } from '../state/models'
@@ -33,7 +34,7 @@ import { partName } from '../message/parts'
 import { partWords } from '../message/partWords'
 import type { MessageField } from './useMessageField'
 import type { Picker } from './usePromptPicker'
-import type { SavedPrompt } from './usePrompts'
+import type { ListedSkill } from './useSkills'
 
 // What the lists above the prompt offer. usePromptPicker keeps which list is
 // open, and PromptPicker shows it.
@@ -304,29 +305,40 @@ export function commandChoices(
 }
 
 /**
- * The saved prompts with these names, the best one first. "/prompt" finds all of them.
- * They follow the commands, which win when both have the same name.
+ * The skills matching the query after "/", in-scope and global ones first.
+ * They follow the chat commands, with no separate /skills prefix command.
  */
-export function promptChoices(
-  prompts: SavedPrompt[],
+export function skillChoices(
+  skills: ListedSkill[],
   query: string,
-  insert: (prompt: Entry) => void,
+  activePaths: string[],
+  insert: (skill: SkillEntry) => void,
 ): Choice[] {
-  return prompts
-    .map(({ entry, description }) => {
-      const name = label(entry)
+  const needle = query.trim()
+  return skills
+    .map(({ skill, meta }) => {
+      const inScope = skillAppliesTo(meta.folders, activePaths)
+      const folderHint =
+        meta.folders.length && !meta.folders.includes('/') ? meta.folders.join(', ') : undefined
+      const subfolder = skill.name.includes('/')
+        ? skill.name.slice(0, skill.name.lastIndexOf('/'))
+        : undefined
       const choice: Choice = {
-        id: entry.id,
-        icon: Bookmark,
-        label: name,
-        // Its subfolder tells two prompts with the same name apart.
-        hint: description || entry.path.split('/').slice(1, -1).join('/') || undefined,
-        choose: () => insert(entry),
+        id: skill.entry.id,
+        icon: Sparkles,
+        label: skill.title,
+        hint: meta.description || folderHint || subfolder,
+        choose: () => insert(skill),
       }
-      return { choice, score: rank({ label: name, aliases: 'prompts' }, query) }
+      const score = Math.max(
+        rank({ label: skill.title }, query),
+        rank({ label: skill.name }, query),
+        needle && meta.description && folded(meta.description).includes(folded(needle)) ? 2 : 0,
+      )
+      return { choice, score, inScope }
     })
-    .filter(({ score }) => score > (query.trim() ? 1 : 0)) // One is for letters that are only in order.
-    .sort((a, b) => b.score - a.score)
+    .filter(({ score }) => score > (needle ? 1 : 0))
+    .sort((a, b) => Number(b.inScope) - Number(a.inScope) || b.score - a.score)
     .map(({ choice }, index) => ({ ...choice, apart: !index }))
 }
 

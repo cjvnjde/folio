@@ -11,6 +11,7 @@ import {
   Pencil,
   Plug,
   Search,
+  Sparkles,
   Terminal,
   type LucideIcon,
 } from 'lucide-react'
@@ -34,6 +35,7 @@ const icons: Record<ActivityKind, LucideIcon> = {
   plan: ListChecks,
   question: MessageCircleQuestionMark,
   code: Terminal,
+  skill: Sparkles,
 }
 const outcomes: Partial<Record<ServerCall['status'], string>> = {
   declined: 'Not allowed',
@@ -186,6 +188,24 @@ function Item({ item, entries }: { item: Activity; entries: Entry[] }) {
   const Icon = icons[kind]
   const file =
     path && entries.find((entry) => !entry.deleted && entry.kind !== 'folder' && entry.path === path)
+  if (kind === 'skill') {
+    const label = item.note || path
+    return (
+      <li>
+        <Icon size={14} />
+        <span>
+          {text}{' '}
+          {file ? (
+            <a href={addressOf(file.id)} data-preview={path}>
+              {label}
+            </a>
+          ) : (
+            label
+          )}
+        </span>
+      </li>
+    )
+  }
   const note = server ? outcomes[server.status] : item.note
   return (
     <li>

@@ -60,6 +60,9 @@ func (s *Service) stillAgreed(id string) bool {
 		if own, err := s.ownProjects(t, s.projectsOf(t), a.Projects); err != nil || !own {
 			return false
 		}
+		if own, err := s.ownSkills(s.skillsOf(), a.Skills); err != nil || !own {
+			return false
+		}
 		if note := s.noteOfTask(t); note.Words != a.Note.Words {
 			if own, err := s.ownNote(note, a.Note); err != nil || !own {
 				return false

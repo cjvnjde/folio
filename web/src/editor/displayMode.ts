@@ -1,6 +1,7 @@
 import { Compartment, type StateEffect } from '@codemirror/state'
 import { EditorView, lineNumbers, placeholder } from '@codemirror/view'
 import type { Entry } from '../api'
+import { automationNotes, skillNotes } from '../vault/noteFolders'
 import { isProject } from '../vault/projects'
 import { invisibles } from './preview/invisibles'
 import { redraw } from './text/reveal'
@@ -18,6 +19,8 @@ const themeExtension = (dark: boolean) => (dark ? darkTheme : [])
 /** What an empty note says. A project note is free text, so this is all that explains it. */
 function emptyHint({ source, doc }: EditorProps) {
   if (isProject(doc)) return 'Write what the assistant should always know here'
+  if (skillNotes.has(doc.path)) return 'Write what the assistant should do when this skill applies'
+  if (automationNotes.has(doc.path)) return 'Write what the assistant should do on each run'
   // "/" is an ordinary character in Source.
   return source ? 'Start writing…' : 'Write, or type / for commands'
 }

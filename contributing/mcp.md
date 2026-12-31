@@ -38,7 +38,7 @@ Live notes and attachments visible to a grant with `read` are also listed as MCP
 
 ## Prompts
 
-The [saved prompts](../docs/ai/saved-prompts.md) that a grant with `read` can see are MCP prompts. Clients show them as commands for the person, not as something the model can call. [prompts.go](../internal/bridge/prompts.go) answers `prompts/list` and `prompts/get` from the live vault on each call, because the list differs between grants. The name is the path below `Prompts` without `.md`. Each blank is an optional argument, and an empty one stays a blank. The result is one user message with the text of the note, without its properties, and with today's date. An agent whose client has no prompts can still read the note when it is asked to use one: the [guide](tools.md#the-guide) says how.
+The [skills](../docs/ai/skills.md) that a grant with `read` can see are exposed both through the shared `use_skill` tool and as MCP prompts. Clients show MCP prompts as commands for the person, not as something the model can call. [prompts.go](../internal/bridge/prompts.go) answers `prompts/list` and `prompts/get` from the live vault on each call, because the list differs between grants. The name is the path below `Skills` without `.md` (or the folder path below `Skills` for a `Skill.md` folder skill). Each blank is an optional argument, and an empty one stays a blank. The result is one user message with the text of the note, without its properties, and with today's date. An agent can also discover and load skills on demand with `use_skill`: the [guide](tools.md#the-guide) says how.
 
 ## Try it with a script
 

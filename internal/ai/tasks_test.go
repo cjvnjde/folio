@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	taskNote = "Prompts/Open.md"
-	taskID   = "Prompts-Open-md"
+	taskNote = "Automations/Open.md"
+	taskID   = "Automations-Open-md"
 	taskText = "---\nschedule: every day at 8:00\nwrites: Today.md\n---\nList my open tasks.\n"
 )
 
@@ -111,7 +111,7 @@ func textOf(t *testing.T, store *vault.Store, path string) string {
 func TestATaskRunsOnlyAfterTheOwnerTurnedItOn(t *testing.T) {
 	asked := 0
 	s, store, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
-		if asked++; in.Target == nil || in.Target.Path != "Today.md" || !in.Target.New || !strings.Contains(in.Messages[0].Content, "This is a scheduled task") {
+		if asked++; in.Target == nil || in.Target.Path != "Today.md" || !in.Target.New || !strings.Contains(in.Messages[0].Content, "This is an automation") {
 			t.Errorf("wrong input: %+v", in.input)
 		}
 		if in.Instruction != "List my open tasks." || in.offers("trash") || in.offers("edit_canvas") || in.offers("resize_block") || !in.offers("search") {
@@ -401,7 +401,7 @@ func TestATaskChangesOnlyItsTarget(t *testing.T) {
 		"Journal": {[]string{
 			`create_note {"path":"Journalism/x.md","text":"x"}`,
 			`create_note {"path":"Journal/../x.md","text":"x"}`,
-			`create_note {"path":"Prompts/x.md","text":"x"}`,
+			`create_note {"path":"Automations/x.md","text":"x"}`,
 			`write_note {"id":"Journalism/Two.md","text":"x"}`,
 			`write_note {"id":"Journal.md","text":"x"}`,
 			`attach_file {"id":"Today.md","fileId":"Main.md"}`,
@@ -969,8 +969,10 @@ func TestTasksThatCannotRun(t *testing.T) {
 	for text, want := range map[string]string{
 		"---\nschedule: every day at 8:00\n---\nGo.":                                      "which note or folder",
 		"---\nschedule: sometimes\nwrites: Today.md\n---\nGo.":                            "can't read this schedule",
-		"---\nschedule: every day at 8:00\nwrites: Prompts/Other.md\n---\nGo.":            "can't write to saved prompts",
-		"---\nschedule: every day at 8:00\nwrites: prompts\n---\nGo.":                     "can't write to saved prompts",
+		"---\nschedule: every day at 8:00\nwrites: Automations/Other.md\n---\nGo.":        "can't write to automations",
+		"---\nschedule: every day at 8:00\nwrites: automations\n---\nGo.":                 "can't write to automations",
+		"---\nschedule: every day at 8:00\nwrites: Skills/Other.md\n---\nGo.":             "can't write to skills",
+		"---\nschedule: every day at 8:00\nwrites: skills\n---\nGo.":                      "can't write to skills",
 		"---\nschedule: every day at 8:00\nwrites: Trips/Project.md\n---\nGo.":            "can't write to a project note",
 		"---\nschedule: every day at 8:00\nwrites: ../Today.md\n---\nGo.":                 "not a path",
 		"---\nschedule: every day at 8:00\nwrites: /\n---\nGo.":                           "which note or folder",

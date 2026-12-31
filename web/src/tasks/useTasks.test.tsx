@@ -13,10 +13,10 @@ vi.mock('../api', async (original) => ({
   switchTask: vi.fn(async () => {}),
 }))
 
-const task = { id: 'p', path: 'Prompts/P.md' } as Task
+const task = { id: 'p', path: 'Automations/P.md' } as Task
 const prompt = (hash: string): Entry => ({
   id: 'p',
-  path: 'Prompts/P.md',
+  path: 'Automations/P.md',
   kind: 'note',
   revision: 1,
   size: 1,
@@ -54,7 +54,7 @@ beforeEach(() => {
   vi.mocked(getTasks).mockResolvedValue({ tasks: [task], zone: 'Mars', now: '2026-03-01T08:00:00Z' })
 })
 
-it('asks the server again when a prompt or a task changed', async () => {
+it('asks the server again when an automation or a task changed', async () => {
   const { vault, hear } = fakeVault()
   const { result, update } = await show(vault)
   expect(result.current.list).toEqual([task])

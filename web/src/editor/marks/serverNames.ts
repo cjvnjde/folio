@@ -11,15 +11,15 @@ import {
 import type { ServerInfo } from '../../api'
 import { namesIn, startedName } from '../../markdown/mentions'
 import { headerLimit, properties } from '../../markdown/properties'
-import { promptNotes } from '../../vault/noteFolders'
+import { automationNotes, skillNotes } from '../../vault/noteFolders'
 import { isProject } from '../../vault/projects'
 import { redraw } from '../text/reveal'
 import type { EditorProps } from '../types'
 import { literal, type Suggestion } from './completions'
 
 // MCP servers that a note names for the assistant, as in "Look up new words in @English". A name
-// means one only where the assistant follows the text: in a project note, in a saved prompt and
-// in the property `instructions` of any note.
+// means one only where the assistant follows the text: in a project note, in a skill or
+// automation, and in the property `instructions` of any note.
 
 /** The property with the owner's words about how to work on one note. */
 export const instructions = 'instructions'
@@ -52,7 +52,7 @@ const label = ({ host }: ServerInfo) =>
 
 /** Tells for a place in a note whether the assistant follows what is there. */
 function followed(state: EditorState, doc: EditorProps['doc']) {
-  const all = isProject(doc) || promptNotes.has(doc.path)
+  const all = isProject(doc) || skillNotes.has(doc.path) || automationNotes.has(doc.path)
   const header = state.sliceDoc(0, 3) === '---' ? properties(state.sliceDoc(0, headerLimit + 8)) : undefined
   const words = header?.fields.find(({ name }) => name === instructions)
   return (at: number) => (!!words && words.from <= at && at <= words.to) || (all && !literal(state, at))

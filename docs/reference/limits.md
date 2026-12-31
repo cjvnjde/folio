@@ -49,7 +49,8 @@ What is larger still works as a file. It shows as source or as a link instead of
 | Its [memory](../ai/memory.md#longer-things) | 200 lines of 300 characters, each with up to 4,000 characters of details |
 | [Project notes](../ai/projects.md) that a chat gets by itself | 8 KB of each and 24 KB of all, the closest ones first. The assistant can read the rest |
 | [Instructions of a note](../ai/projects.md#instructions-for-one-note) that a chat gets by itself | 8 KB. The assistant can read the rest |
-| [Scheduled tasks](../ai/scheduled-tasks.md#costs-and-limits) | At least 15 minutes between two runs, and 2 tasks at the same time |
+| [Skills](../ai/skills.md) | Up to 64 descriptions (8 KiB) in scope per chat; up to 16 skills invoked with `/` per message (16 KiB each, 32 KiB together) |
+| [Automations](../ai/scheduled-tasks.md#costs-and-limits) | At least 15 minutes between two runs, and 2 runs at the same time |
 | [Python sandbox](../install/docker.md#python-sandbox-for-data-analysis) (when enabled) | 30 seconds per run, up to 16 input files (16 MiB total), 16 KiB stdout/stderr, up to 4 PNG/JPEG plots and 4 CSV/TSV/JSON/TXT output files |
 
 In a long note, the assistant searches for the part that it needs. Name a heading or select a passage to help it. [MCP servers](../ai/mcp-servers.md#limits) have limits of their own.

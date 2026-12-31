@@ -1,9 +1,11 @@
 ---
-title: Scheduled tasks
-description: Let the assistant in Folio do something again and again by itself, such as a list of open tasks every weekday at 8.
+title: Automations
+description: Let the assistant in Folio run instructions on a schedule, such as collecting open tasks every weekday at 8.
 ---
 
-A scheduled task is a [saved prompt](saved-prompts.md) with a schedule. Your server runs it, also when no browser is open: to collect your open tasks each morning, sum up the week on Friday, or [look something up on the web](set-up.md#add-web-search) once a month.
+An **automation** is a scheduled instruction in Folio's hidden `Automations` folder. Your server runs it even when no browser is open: to collect open tasks each morning, sum up the week on Friday, or [look something up on the web](set-up.md#add-web-search) once a month.
+
+Click the **Automations** clock icon at the bottom of the sidebar to view, toggle or create automations.
 
 ## Ask for one
 
@@ -19,18 +21,18 @@ If you want to look at a task before it runs, turn off **Settings → AI → Wor
 
 ## Make one yourself
 
-1. Open a note in the folder `Prompts`, or [make a new one](saved-prompts.md#save-one). Write what the assistant should do.
+1. Click the **Automations** clock icon at the bottom of the sidebar and choose **New automation** (or create a note in the hidden `Automations` folder). Write what the assistant should do.
 2. Choose **Schedule** above the title. If you don't see it, point at the title.
 3. Choose when it runs, and the note or folder that it **Writes to**. That can be a new one.
 4. Choose **Save and turn on**, or **Save** to turn it on later.
 
-Nobody answers questions during a run, so the prompt has to say everything. Say also what happens to the text of the last run:
+Nobody answers questions during a run, so the instruction has to say everything. Say also what happens to the text of the last run:
 
 - “Replace the list from the last run.”
 - “Add a heading with the date, and the news below it.”
 - “Make a new note for each week”, with a folder in **Writes to**
 
-`{{date}}` and `{{time}}` work in the text. Other [blanks](saved-prompts.md#write-one) don't.
+`{{date}}` and `{{time}}` work in the text. An automation can also load your [skills](skills.md) during a run. Other blanks don't work.
 
 > [!TIP]
 > Turn it on and try it with **Run now**. If you don't like the result, [undo it](#undo-a-run), change the prompt and run it again.
@@ -45,15 +47,15 @@ At the top of the prompt you see when it runs, what it writes to, and how the la
 - **Run now** starts it at once. The next run on the schedule stays.
 - The switch turns the task off, also while it runs. Then this run changes nothing in your notes.
 
-The clock at the bottom of the sidebar, **Scheduled**, lists all of them. It shows only when you have one.
+The clock at the bottom of the sidebar, **Automations**, lists all of them and lets you create new ones.
 
-![The list Scheduled with three tasks: one is paused and offers Review, one is on, and one is off](../images/scheduled-tasks.webp)
+![The list Automations with three tasks: one is paused and offers Review, one is on, and one is off](../images/scheduled-tasks.webp)
 
-To delete a task, move its note to the trash. If you restore it, turn it on again.
+To delete an automation, move its note to the trash. If you restore it, turn it on again.
 
 ## What a run can change
 
-A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or change your saved prompts, your [project notes](projects.md) and the [instructions of a note](projects.md#instructions-for-one-note). Folio itself makes sure of that.
+A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or change your [skills](skills.md), your automations, your [project notes](projects.md) and the [instructions of a note](projects.md#instructions-for-one-note). Folio itself makes sure of that.
 
 - **If a run fails,** your notes stay as they were, because it saves its changes only at the end. If something goes wrong just then, some can be there already, and the task says so.
 - **If you write at the same time,** Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).
@@ -69,7 +71,7 @@ Open the note, choose **Version history** and go back to the version before the 
 
 A task pauses, and a dot at the clock in the sidebar tells you, when
 
-- **something else changed it:** an agent, Git or another program changed the prompt, a [project note](projects.md) that it follows, or the [instructions](projects.md#instructions-for-one-note) of the note that it writes to. The assistant counts too, if it doesn't [work without asking](#ask-for-one).
+- **something else changed it:** an agent, Git or another program changed the automation, a [skill](skills.md), a [project note](projects.md) that it follows, or the [instructions](projects.md#instructions-for-one-note) of the note that it writes to. The assistant counts too, if it doesn't [work without asking](#ask-for-one).
 - **it failed** three times in a row.
 
 The task shows the reason. Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.

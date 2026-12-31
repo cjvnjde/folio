@@ -221,7 +221,7 @@ export function Prompt({
         )
         return [
           ...matching(selected ? [selected, ...commands] : commands, query, true),
-          ...field.prompts(query),
+          ...field.skills(query),
         ]
       }
     }

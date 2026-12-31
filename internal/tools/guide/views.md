@@ -17,7 +17,7 @@ Before you write one
 Settings
 - source: notes or tasks. Tasks are checkboxes, each with the note that it is in.
 - layout: table, list, board, cards or calendar.
-- folder: one folder with everything in it. Without it, the view has all notes but templates and saved prompts.
+- folder: one folder with everything in it. Without it, the view has all notes but templates, skills and automations.
 - columns: up to 20 properties of the notes, or note, edited (the day of the last edit), folder and path, and for tasks also task and done. The default is [note, status, tags], or [task, note, done] for tasks. A board and cards show them below the name of the note.
 - filters: a value for each property that a note needs, such as {done: false, status: active}. tags also finds a #tag in the text, and trip finds #trip/hiking.
 - sort: one column, or -column for the other direction.

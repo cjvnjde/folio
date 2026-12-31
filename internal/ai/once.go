@@ -20,6 +20,7 @@ import (
 type had struct {
 	rules
 	folder  folderState
+	skills  []offeredSkill
 	pages   map[string]*string // the texts of pages as the model knows them, by their links
 	on      input              // the last message with a page
 	memory  []known
@@ -95,6 +96,14 @@ func (h *had) read(messages []message) {
 		if in.AboutFolder != "" || len(in.FolderEntries) > 0 || in.FolderMore > 0 || in.AboutFolderEntries != "" {
 			h.folder = folderState{known: true, entries: in.FolderEntries, more: in.FolderMore}
 		}
+		if len(in.Skills) > 0 || in.AboutSkills != "" {
+			h.skills = in.Skills
+		}
+		for _, sk := range in.ActiveSkills {
+			if sk.Hash != "" {
+				h.knows(sk.Path, sk.Hash)
+			}
+		}
 		if len(in.Servers) > 0 {
 			h.servers = in.Servers
 		}
@@ -148,7 +157,7 @@ func (h *had) read(messages []message) {
 
 // The tools whose results have the hash of a file: those that show the model its content,
 // or change it only as the model says.
-var withHash = []string{"read", "read_asset", "create_note", "patch_note", "write_note"}
+var withHash = []string{"read", "read_asset", "use_skill", "create_note", "patch_note", "write_note"}
 
 // shortHash is enough of one to see that a file is not the same any more.
 func shortHash(hash string) string { return hash[:min(len(hash), 8)] }
@@ -199,6 +208,7 @@ func (w *work) addHash(tool string, out tools.Fields) {
 func (w *work) sendOnce() {
 	before := w.hadBefore()
 	w.sendRules(before.rules)
+	w.sendSkills(before.skills)
 	w.sendFolder(before.folder)
 	w.sendMemory(before.memory)
 	w.sendServers(before.servers)

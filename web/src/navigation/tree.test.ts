@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
 import type { HiddenChoices } from '../vault/hidden'
 import {
+  hasRow,
   hidingOf,
   moveError,
   organize,
@@ -243,5 +244,64 @@ describe('hidden files and folders', () => {
       [note.id, undefined],
       [own.id, false],
     ])
+  })
+
+  it('hides root Skills and Automations folders by default, but leaves nested ones visible', () => {
+    const extra = [
+      ...files,
+      entry('Skills', 'folder'),
+      entry('Skills/Review.md', 'note'),
+      entry('Automations', 'folder'),
+      entry('Automations/Daily.md', 'note'),
+      entry('Trips/Skills', 'folder'),
+      entry('Trips/Skills/Packing.md', 'note'),
+    ]
+    const hiddenTree = organize(extra, '')
+    expect(
+      hasRow(
+        hiddenTree,
+        extra.find((e) => e.path === 'Skills')!,
+      ),
+    ).toBe(false)
+    expect(
+      hasRow(
+        hiddenTree,
+        extra.find((e) => e.path === 'Skills/Review.md')!,
+      ),
+    ).toBe(false)
+    expect(
+      hasRow(
+        hiddenTree,
+        extra.find((e) => e.path === 'Automations')!,
+      ),
+    ).toBe(false)
+    expect(
+      hasRow(
+        hiddenTree,
+        extra.find((e) => e.path === 'Automations/Daily.md')!,
+      ),
+    ).toBe(false)
+    expect(
+      hasRow(
+        hiddenTree,
+        extra.find((e) => e.path === 'Trips/Skills')!,
+      ),
+    ).toBe(true)
+    expect(hiddenTree.folders.map(({ path }) => path)).not.toContain('Skills')
+    expect(hiddenTree.folders.map(({ path }) => path)).not.toContain('Automations')
+
+    const shownTree = organize(extra, '', { showsHidden: true })
+    expect(
+      hasRow(
+        shownTree,
+        extra.find((e) => e.path === 'Skills')!,
+      ),
+    ).toBe(true)
+    expect(
+      hasRow(
+        shownTree,
+        extra.find((e) => e.path === 'Automations')!,
+      ),
+    ).toBe(true)
   })
 })

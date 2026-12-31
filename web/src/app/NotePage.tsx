@@ -11,7 +11,7 @@ import { PageSchedule } from '../tasks/TaskStrip'
 import type { Tasks } from '../tasks/useTasks'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import { notify } from '../ui/Toasts'
-import { promptNotes } from '../vault/noteFolders'
+import { automationNotes } from '../vault/noteFolders'
 import { checksSpelling } from '../vault/noteSpelling'
 import { label, pageTitle, splitTitle } from '../vault/titles'
 import { nextWordsFor } from './nextWords'
@@ -55,7 +55,7 @@ export function NotePage({
   const checked = useMemo(() => checksSpelling(doc.text), [doc.text])
   const task = tasks.list.find(({ id }) => id === doc.id)
   const [scheduling, setScheduling] = useState(false)
-  const canSchedule = prefs.ai.enabled && ai.configured && promptNotes.has(doc.path)
+  const canSchedule = prefs.ai.enabled && ai.configured && automationNotes.has(doc.path)
   return (
     <Editor
       {...events}

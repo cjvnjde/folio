@@ -171,7 +171,7 @@ it('shows only the latest summary, after the message up to which it goes', async
 
 it('shows a scheduled task once, below the last answer that changed it', async () => {
   const { doc, options } = workspace()
-  const path = 'Prompts/Open tasks.md'
+  const path = 'Automations/Open tasks.md'
   Object.assign(options.tasks, { list: [{ id: 't', path, when: 'Every day at 8:00', writes: 'A.md' }] })
   Object.assign(options.vault, { at: () => undefined })
   const said = (id: string, tasks?: string[]): ChatMessage => ({ id, author: 'ai', text: id, tasks, at: '' })
@@ -488,6 +488,34 @@ it('tells in one line what an answer is based on, and all of it after a click', 
   expect(addresses(list)).toEqual(['https://www.bfi.org.uk/lists/1', '/n/seen'])
 })
 
+it('shows loaded and used skills in the thinking block and links /skill pills in messages', async () => {
+  const skill = file('Skills/Meeting notes.md', { id: 'sk-1' })
+  const { doc, options } = workspace(note('hello'), [skill])
+  const activity: Activity[] = [
+    { kind: 'skill', text: 'Used skill', note: 'Meeting notes', path: 'Skills/Meeting notes.md' },
+    {
+      kind: 'skill',
+      text: 'Loaded skill',
+      note: 'Literature review',
+      path: 'Skills/Literature review/SKILL.md',
+    },
+  ]
+  const items: ChatMessage[] = [
+    { id: 'q', author: 'user', text: '/Meeting notes focus on budget', at: '2026-01-01T00:00:00Z' },
+    { id: 'a', author: 'ai', text: 'Done.', activity, at: '2026-01-01T00:00:05Z' },
+  ]
+  const folds = { open: { a: true }, toggle: vi.fn() }
+  const { host } = await render(<Messages chat {...{ doc, options, items, folds }} />)
+  const pill = host.querySelector<HTMLAnchorElement>('.ai-user a.ai-mention')!
+  expect(pill.textContent).toBe('/Meeting notes')
+  expect(pill.getAttribute('href')).toBe('/n/sk-1')
+  const steps = [...host.querySelectorAll('.ai-did li')].map((li) =>
+    li.textContent.replace(/\s+/g, ' ').trim(),
+  )
+  expect(steps).toEqual(['Used skill Meeting notes', 'Loaded skill Literature review'])
+  expect(host.querySelector('.ai-did a')!.getAttribute('href')).toBe('/n/sk-1')
+})
+
 it('shows sandbox Python runs with auditable inputs, copyable code, and output', async () => {
   const { doc, options } = workspace(note('hello'), [file('Seen.md', { id: 'seen' })])
   const writeText = vi.fn(async () => {})
@@ -580,13 +608,7 @@ it('has the icons and the arrows between versions under a message', async () => 
   const { host, update } = await render(chat())
   const [question, answer] = [...host.querySelectorAll('.ai-tools')]
   const names = (tools: Element) => [...tools.querySelectorAll('button')].map((b) => b.ariaLabel)
-  expect(names(question)).toEqual([
-    'Previous version',
-    'Next version',
-    'Copy',
-    'Edit message',
-    'Save as prompt',
-  ])
+  expect(names(question)).toEqual(['Previous version', 'Next version', 'Copy', 'Edit message'])
   expect(names(answer)).toEqual(['Copy', 'Try again'])
   expect(question.textContent).toBe('2 of 2')
   const press = (tools: Element, name: string) =>

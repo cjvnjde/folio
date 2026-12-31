@@ -112,6 +112,21 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 	if t.Name == runPython.Name {
 		return w.pythonActivity(call, r)
 	}
+	if t.Name == "use_skill" {
+		if r.Failed {
+			return Activity{}, false
+		}
+		var loaded struct {
+			Name  string `json:"name"`
+			Title string `json:"title"`
+			Path  string `json:"path"`
+		}
+		_ = json.Unmarshal([]byte(r.Content), &loaded)
+		if loaded.Path == "" {
+			return Activity{Kind: ActivityKindRead, Text: "Looked at the skills"}, true
+		}
+		return Activity{Kind: ActivityKindSkill, Text: t.Did, Note: cmp.Or(loaded.Title, loaded.Name), Path: loaded.Path}, true
+	}
 	if t.Name == readMemory.Name {
 		var line struct {
 			Text string `json:"text"`
@@ -242,6 +257,12 @@ func doing(t tools.Tool, call toolCall) string {
 		URL     string `json:"url"`
 		Source  string `json:"source"`
 		Purpose string `json:"purpose"`
+		Name    string `json:"name"`
+	}
+	if t.Name == "use_skill" && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
+		if name := strings.TrimPrefix(strings.TrimSpace(args.Name), "/"); name != "" {
+			return "Loading skill " + shorten(name, 60) + "…"
+		}
 	}
 	if t.Name == runPython.Name && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
 		if purpose := strings.TrimSpace(args.Purpose); purpose != "" {

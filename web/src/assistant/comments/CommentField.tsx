@@ -101,7 +101,7 @@ export function CommentField({
       { room: field.room, files: field.more },
       { open: field.picker.open, upload: field.browse },
     )
-    return [...matching(commands, wanted, true), ...(asks ? field.prompts(wanted) : [])]
+    return [...matching(commands, wanted, true), ...(asks ? field.skills(wanted) : [])]
   }
 
   return (

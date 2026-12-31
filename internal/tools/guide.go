@@ -53,6 +53,8 @@ var (
 	chartGuide string
 	//go:embed guide/schedule.md
 	scheduleGuide string
+	//go:embed guide/skills.md
+	skillsGuide string
 	//go:embed guide/research.md
 	researchGuide string
 	//go:embed guide/icons.md
@@ -111,12 +113,21 @@ var Topics = []Topic{{
 	Signs: []string{"folio-chart"},
 }, {
 	Name: "schedule",
-	Description: "Scheduled tasks: what Folio does by itself at certain times, such as a summary every Friday. " +
-		"ALWAYS load this when the owner wants something done regularly or later; never say that you can't. " +
-		"Not for dates that they only write down.",
+	Description: "Automations: what Folio runs on a schedule, such as a Friday summary. " +
+		"ALWAYS load this when the owner wants something done regularly or automatically; never say you can't. " +
+		"Not for dates they only write down.",
 	Text:  scheduleGuide,
-	Words: []string{"schedule*", "recurring", "every day", "every morning", "every evening", "every weekday", "every week", "every month", "every hour"},
-	Signs: []string{"\nschedule: "},
+	Words: []string{"schedule*", "recurring", "automation*", "every day", "every morning", "every evening", "every weekday", "every week", "every month", "every hour"},
+	Signs: []string{"\nschedule: ", "automations/"},
+}, {
+	Name: "skills",
+	Description: "Skills: reusable instructions in the Skills folder loaded automatically or with /. " +
+		"ALWAYS load this before creating, editing or debugging a skill, or turning a chat workflow into one. " +
+		"Do not edit files in Skills directly; load this first. " +
+		"Not for running a skill (use use_skill), Project.md, templates or automations.",
+	Text:  skillsGuide,
+	Words: []string{"skill", "skills"},
+	Signs: []string{"skills/"},
 }, {
 	Name: "research",
 	Description: "Thorough research: what science or many sources say about a question, with every claim checked. " +
@@ -215,7 +226,7 @@ func guideDescription() string {
 	for _, t := range Topics {
 		b.WriteString("- " + t.Name + ": " + t.Description + "\n")
 	}
-	b.WriteString("Without a topic you get the basics of what Folio adds to Markdown: links, collapsed text, tags, templates, saved prompts and lists of notes. Read them before you write or change a note, unless your instructions have them already.")
+	b.WriteString("Without a topic you get the basics of what Folio adds to Markdown: links, collapsed text, tags, templates, skills and lists of notes. Read them before you write or change a note, unless your instructions have them already.")
 	return b.String()
 }
 

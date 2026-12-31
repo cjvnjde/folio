@@ -31,8 +31,9 @@ You can choose any name. These do something in Folio, so the list of names offer
 | `description` | Any note | [Says what it is for](#say-what-a-note-or-folder-is-for) |
 | `instructions` | Any note | [Says how to work with it](#instructions-for-a-note) |
 | `spelling` | Any note | `false` turns off the [spell check](spelling.md#turn-it-off-for-one-note) for the note |
-| `folder` | [Templates](templates.md#for-a-whole-folder) | New notes in this folder start from the template |
-| `schedule`, `writes`, `servers` | [Saved prompts](../ai/scheduled-tasks.md#write-it-by-hand) | Run the prompt by itself |
+| `folder` | [Templates](templates.md#for-a-whole-folder) and [skills](../ai/skills.md#properties) | Sets which folders start from the template or auto-load the skill |
+| `manual`, `servers` | [Skills](../ai/skills.md#properties) | Keep a skill slash-only or declare its MCP servers |
+| `schedule`, `writes`, `servers` | [Automations](../ai/scheduled-tasks.md#write-it-by-hand) | Run an automation on a schedule |
 
 ### Say what a note or folder is for
 
@@ -64,7 +65,7 @@ A [template](templates.md) can have it as well. Then each note made from it star
 
 ## Views
 
-A view lists other notes, or the tasks in them. Type `/view`. It is always up to date, and works offline with the notes on your device. It leaves out your [templates](templates.md) and [saved prompts](../ai/saved-prompts.md), unless you choose their folder.
+A view lists other notes, or the tasks in them. Type `/view`. It is always up to date, and works offline with the notes on your device. It leaves out your [templates](templates.md), [skills](../ai/skills.md) and [automations](../ai/scheduled-tasks.md), unless you choose their folder.
 
 ![A table of trips with date, status and budget, and the toolbar of the view](../images/dynamic-view.webp)
 

@@ -15,7 +15,7 @@ With AI turned on, Folio has an assistant that can read, write and organize your
 | [A chat beside your notes](chat.md#work-on-several-notes-from-one-chat) | Several notes one after the other, from one chat |
 | [A file over the note](files.md) | PDFs, Office files, e-books, tables, canvases and code: ask about what you see, and change what can be changed |
 | [A comment](comments.md) | One passage, table, diagram or picture |
-| [A scheduled task](scheduled-tasks.md) | Work that comes back every day, week or month |
+| [An automation](scheduled-tasks.md) | Work that comes back every day, week or month |
 
 You can type or [dictate](../write/voice-notes.md#dictate-into-the-chat-or-a-comment).
 
@@ -56,7 +56,7 @@ The last one works because the assistant can read these docs, for the version of
 | What a larger piece of work is about, and how to do it | A [project](projects.md) |
 | How it should always answer | [Instructions](memory.md#write-instructions) |
 | Facts about you | [Memory](memory.md) |
-| A request that you make often | A [saved prompt](saved-prompts.md) |
+| A workflow or procedure to reuse on demand | A [skill](skills.md) |
 
 ## Stay in control
 

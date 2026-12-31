@@ -39,6 +39,7 @@ import { useTasks } from '../tasks/useTasks'
 import { findPage } from '../vault/address'
 import { canvasPath } from '../vault/fileTypes'
 import { standalone } from '../vault/projects'
+import { automationEntries, skillEntries } from '../vault/skills'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { leavesEscape } from '../ui/leavesEscape'
@@ -55,7 +56,7 @@ import { clickedPage } from './pageLink'
 import { panelClass, panelTitle, type PagePanel } from './panels'
 import { useDeployedRelease } from './serviceWorker'
 import { Sidebar } from './Sidebar'
-import { ScheduledButton, SettingsButton } from './SidebarButtons'
+import { ScheduledButton, SettingsButton, SkillsButton } from './SidebarButtons'
 import { aiNeedsAttention } from '../settings/connections'
 import { SidePanel } from './SidePanel'
 import { swipeOpen } from './swipeOpen'
@@ -527,7 +528,25 @@ export default function App({
                   }
                 : undefined
             }
-            scheduled={<ScheduledButton tasks={tasks.list} open={() => setDialog({ type: 'tasks' })} />}
+            skills={
+              <SkillsButton
+                count={skillEntries(vault.entries).length}
+                available={prefs.ai.enabled}
+                open={() => setDialog({ type: 'skills' })}
+              />
+            }
+            scheduled={
+              <ScheduledButton
+                tasks={tasks.list}
+                drafts={
+                  automationEntries(vault.entries).filter(
+                    ({ id }) => !tasks.list.some((task) => task.id === id),
+                  ).length
+                }
+                available={prefs.ai.enabled}
+                open={() => setDialog({ type: 'tasks' })}
+              />
+            }
             footer={
               <SettingsButton
                 stuck={git.stuck}
@@ -706,6 +725,7 @@ export default function App({
         item={item}
         dark={dark}
         open={open}
+        onCreated={openCreated}
         onLink={follow}
         onTag={showTag}
         removeChat={removeChat}

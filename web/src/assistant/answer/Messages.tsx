@@ -28,7 +28,7 @@ import { hasThumbnail } from '../message/Thumbnail'
 function useNamed(texts: (string | undefined)[], { options }: Pick<Setting, 'options'>) {
   const { entries } = options.vault
   const { servers } = options.session.ai
-  const naming = texts.some((text) => text?.includes('@'))
+  const naming = texts.some((text) => text?.includes('@') || text?.includes('/'))
   return useMemo(() => (naming ? contextFiles(entries, '', servers) : undefined), [naming, entries, servers])
 }
 

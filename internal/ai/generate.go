@@ -16,6 +16,11 @@ import (
 // generate runs a prepared request to its last event.
 func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (RunEvent, error) {
 	w.send = send
+	for i := range w.activity {
+		if w.activity[i].Kind == ActivityKindSkill {
+			send(RunEvent{Did: &w.activity[i]})
+		}
+	}
 	w.help = func(ctx context.Context, role ModelRole, t task, calls int) helped {
 		return s.help(ctx, w, role, t, calls)
 	}

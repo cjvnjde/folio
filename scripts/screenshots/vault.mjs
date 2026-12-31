@@ -333,25 +333,25 @@ ${fence}
 
 Back to [Morning light](../Journal/Morning%20light.md).
 `,
-  'Prompts/Meeting minutes.md': `---
+  'Skills/Meeting minutes.md': `---
 description: Decisions, and who does what
 ---
 
-Turn this note into minutes for {{Who reads it?}}. Start with the decisions. Then list the tasks with a name and a date. Today is {{date}}.
+Turn this note into minutes. Start with the decisions. Then list the tasks with a name and a date. Today is {{date}}.
 `,
-  'Prompts/Pack for this.md': `---
+  'Skills/Pack for this.md': `---
 description: What is missing for the weather and the plan
 ---
 
-Read this note and @Photography/Camera bag.md. What do we still need for {{How many days?}} days?
+Read this note and @Photography/Camera bag.md. List what is still needed for the trip.
 `,
-  'Prompts/Tell a friend.md': `---
+  'Skills/Tell a friend.md': `---
 description: Three sentences for someone who was not there
 ---
 
-Tell {{Whom?}} about this note in three sentences.
+Summarize this note in three friendly sentences for someone who was not there.
 `,
-  'Prompts/Weekly review.md': `---
+  'Skills/Weekly review.md': `---
 description: What is done, and what is next
 ---
 
@@ -583,9 +583,9 @@ There are no measurements in winter, and none at a large lake.
   'Thesis/assets/Moreau 2022.pdf': { from: join(import.meta.dirname, 'art/photographers-study.pdf') },
 }
 
-/** Scheduled tasks. Only their own pictures have them, because they show in the sidebar. */
+/** Automations. Only their own pictures have them, because they show in the sidebar. */
 export const tasks = {
-  'Prompts/Open tasks.md': `---
+  'Automations/Open tasks.md': `---
 description: What is open today
 schedule: every weekday at 8:00
 writes: Today.md
@@ -593,7 +593,7 @@ writes: Today.md
 
 Collect the open tasks from all notes. Replace the list in the note, most urgent first, and link each to its note.
 `,
-  'Prompts/Trail conditions.md': `---
+  'Automations/Trail conditions.md': `---
 description: Weather and closed paths, before each weekend
 schedule: every Friday at 17:00
 writes: Trips
@@ -601,7 +601,7 @@ writes: Trips
 
 Look up the weather and closed paths around the lake for the weekend. Write a note for each week.
 `,
-  'Prompts/Issues of the week.md': `---
+  'Automations/Issues of the week.md': `---
 description: What the tracker says
 schedule: every Monday at 9:00
 writes: Plans/Issues.md

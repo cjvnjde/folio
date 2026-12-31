@@ -10,19 +10,19 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Saved prompts are also prompts of MCP, which a client shows as commands (for
+// Skills in Skills/ are also prompts of MCP, which a client shows as commands (for
 // example /mcp__folio__summary in Claude Code). Only the owner of the client can
 // choose one, never its model.
 
 // The SDK tells clients about tools and resources by itself. It doesn't know about
-// the prompts, which come and go with the notes and differ between grants.
+// the prompts, which come and go with the skills and differ between grants.
 var capabilities = &mcp.ServerCapabilities{Prompts: &mcp.PromptCapabilities{}}
 
 func (a access) prompts() *mcp.ListPromptsResult {
 	out := &mcp.ListPromptsResult{Prompts: []*mcp.Prompt{}, Cacheable: private}
-	for _, p := range templates.Prompts(a.files()) {
-		prompt := &mcp.Prompt{Name: p.Name, Title: path.Base(p.Name), Description: p.Description}
-		for _, words := range p.Blanks {
+	for _, s := range templates.Skills(a.files()) {
+		prompt := &mcp.Prompt{Name: s.Name, Title: path.Base(s.Name), Description: s.Description}
+		for _, words := range s.Blanks {
 			prompt.Arguments = append(prompt.Arguments, &mcp.PromptArgument{Name: words})
 		}
 		out.Prompts = append(out.Prompts, prompt)
@@ -32,13 +32,13 @@ func (a access) prompts() *mcp.ListPromptsResult {
 
 func (a access) prompt(name string, values map[string]string) (*mcp.GetPromptResult, error) {
 	files := a.files()
-	for _, p := range templates.Prompts(files) {
-		if p.Name != name {
+	for _, s := range templates.Skills(files) {
+		if s.Name != name {
 			continue
 		}
-		text := &mcp.TextContent{Text: p.Text(files, values, time.Now())}
+		text := &mcp.TextContent{Text: s.Text(files, "", "", values, time.Now())}
 		return &mcp.GetPromptResult{
-			Description: p.Description, Messages: []*mcp.PromptMessage{{Role: "user", Content: text}},
+			Description: s.Description, Messages: []*mcp.PromptMessage{{Role: "user", Content: text}},
 		}, nil
 	}
 	return nil, unknownPrompt()

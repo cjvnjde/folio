@@ -49,7 +49,7 @@ To clear the sidebar of what you rarely need, such as finished work, right-click
 - **Search and links** still find hidden notes, after all others. When you choose a hidden folder in the search, **Show hidden** turns on.
 - **The assistant** reads hidden notes like any other.
 
-Folio itself hides folders that only have attachments, usually called `assets`, and [project notes](../ai/projects.md). You see them with **Show hidden** too, and can unhide any of them.
+Folio itself hides folders that only have attachments, usually called `assets`, [project notes](../ai/projects.md), and the root `Skills` and `Automations` folders. You see them with **Show hidden** too, and can unhide any of them.
 
 ## Search
 

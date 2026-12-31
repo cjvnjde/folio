@@ -2,6 +2,7 @@ import { File, FileText, Film, Folder, FolderDot, FolderOpen, Image } from 'luci
 import { imagePath, videoPath } from '../vault/fileTypes'
 import type { HiddenChoices } from '../vault/hidden'
 import { splitTitle, label } from '../vault/titles'
+import { automationNotes, skillNotes } from '../vault/noteFolders'
 import { isProject } from '../vault/projects'
 import { iconFolder, basename, dirname, join, ownIconFolder } from '../vault/paths'
 import { byName, oneForm } from '../lib/text'
@@ -140,8 +141,12 @@ export function organize(
       const usual =
         entry.kind === 'note'
           ? projects.get(folder) === entry
-          : // What is in a folder of attachments goes with it.
-            !kept && (entry.kind === 'asset' || storage.live.has(entry.path))
+          : entry.kind === 'folder' &&
+              !folder &&
+              (skillNotes.is(entry.path) || automationNotes.is(entry.path))
+            ? true
+            : // What is in a folder of attachments goes with it.
+              !kept && (entry.kind === 'asset' || storage.live.has(entry.path))
       if (usual) tucked.add(entry.id)
       const choice = choices.get(entry.id)
       const reason = around ?? ((choice ?? usual) ? { by: entry, owner: !!choice } : undefined)

@@ -82,6 +82,6 @@ In other notes that the assistant reads on the way, `instructions` are only text
 - **[Scheduled tasks](scheduled-tasks.md)** know the projects around the note or folder that they write to. If they write to one note, they follow its instructions too. They never change either, and [pause](scheduled-tasks.md#when-it-pauses) when an agent or another program did.
 - **[Agents](../agents/connect.md)** that you connect are told to read project notes and the instructions of a note, if they may read them.
 - **Be careful who can write there.** The assistant follows a project note and the instructions of a note like your own words, also when another program changed them.
-- A note named **Project** in the folder **Templates** or **Prompts** is an ordinary [template](../write/templates.md) or [prompt](saved-prompts.md).
+- A note named **Project** in the folder **Templates**, **Skills** or **Automations** is an ordinary [template](../write/templates.md), [skill](skills.md) or [automation](scheduled-tasks.md).
 
 What counts everywhere and is not about your notes belongs in the [instructions](memory.md#write-instructions).

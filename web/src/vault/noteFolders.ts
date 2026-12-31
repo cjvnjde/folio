@@ -4,9 +4,13 @@ import { label } from './titles'
 
 /** A folder at the root of the vault whose notes have a purpose of their own. */
 function noteFolder(name: string) {
-  const start = name.toLowerCase() + '/'
+  const lower = name.toLowerCase()
+  const start = lower + '/'
   const has = (path: string) => path.toLowerCase().startsWith(start)
+  const is = (path: string) => path.toLowerCase() === lower
   return {
+    name,
+    is,
     has,
     /** Its notes by name, also those in its subfolders. */
     notes: (entries: Entry[]) =>
@@ -22,10 +26,12 @@ function noteFolder(name: string) {
 }
 
 export const templateNotes = noteFolder('Templates')
-export const promptNotes = noteFolder('Prompts')
+export const skillNotes = noteFolder('Skills')
+export const automationNotes = noteFolder('Automations')
 
 /**
  * Whether the {{blanks}} and dates in a note are its own text. They are filled in
  * where the note is used, never in the note itself.
  */
-export const keepsBlanks = (path: string) => templateNotes.has(path) || promptNotes.has(path)
+export const keepsBlanks = (path: string) =>
+  templateNotes.has(path) || skillNotes.has(path) || automationNotes.has(path)

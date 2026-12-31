@@ -21,24 +21,27 @@ describe('the MCP servers in a note', () => {
     return { ...editor, shown }
   }
 
-  it.each(['Words/Project.md', 'Prompts/New word.md'])('have labels in %s', async (path) => {
-    const {
-      shown,
-      do: act,
-      close,
-    } = await labels(
-      path,
-      'Look it up in @english, then ask **@Tracker**. Not `@English`, @Englishman or me@English.\n\n    @English\n',
-    )
-    const both = [
-      ['@english', 'MCP server english.example'],
-      ['@Tracker', 'MCP server tracker.example'],
-    ]
-    expect(shown()).toEqual(both)
-    await act((view) => view.dispatch({ changes: { from: 0, insert: '@Tracker or ' } }))
-    expect(shown()).toEqual([both[1], ...both])
-    await close()
-  })
+  it.each(['Words/Project.md', 'Skills/New word.md', 'Automations/New word.md'])(
+    'have labels in %s',
+    async (path) => {
+      const {
+        shown,
+        do: act,
+        close,
+      } = await labels(
+        path,
+        'Look it up in @english, then ask **@Tracker**. Not `@English`, @Englishman or me@English.\n\n    @English\n',
+      )
+      const both = [
+        ['@english', 'MCP server english.example'],
+        ['@Tracker', 'MCP server tracker.example'],
+      ]
+      expect(shown()).toEqual(both)
+      await act((view) => view.dispatch({ changes: { from: 0, insert: '@Tracker or ' } }))
+      expect(shown()).toEqual([both[1], ...both])
+      await close()
+    },
+  )
 
   it('have labels in the instructions of any note, and nowhere else in it', async () => {
     const text = '---\ninstructions: |\n  Use @English.\nsource: "@Tracker"\n---\nAsk @English'
@@ -71,7 +74,8 @@ describe('an "@"', () => {
   it('offers the servers where the assistant follows the text', () => {
     expect(offered('Project.md', 'Use @|')).toEqual(['Use @English', 'Use @Tracker'])
     expect(offered('Words/Project.md', 'Use @TR|')).toEqual(['Use @Tracker'])
-    expect(offered('Prompts/A.md', 'Use (@glish|')).toEqual(['Use (@English'])
+    expect(offered('Skills/A.md', 'Use (@glish|')).toEqual(['Use (@English'])
+    expect(offered('Automations/A.md', 'Use (@glish|')).toEqual(['Use (@English'])
     const header = '---\ninstructions: Use '
     expect(offered('A.md', header + '@en|\n---\n')).toEqual([header + '@English'])
   })

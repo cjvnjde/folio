@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getTasks, runTask, switchTask, type ServerTool, type Task, type TaskList } from '../api'
 import { sha256 } from '../lib/sha256'
 import type { Vault } from '../sync/types'
-import { savedPrompts } from '../vault/prompts'
+import { automationEntries } from '../vault/skills'
 
 /** The scheduled tasks of the vault, as the server knows them. */
 export interface Tasks {
@@ -39,10 +39,10 @@ export function useTasks(vault: Vault, configured: boolean): Tasks {
     return list
   }, [])
 
-  // The server reads the tasks from their notes, so every new version of one counts.
+  // The server reads the automations from their notes, so every new version of one counts.
   const notes = useMemo(
     () =>
-      savedPrompts(entries)
+      automationEntries(entries)
         .map(({ path, hash }) => path + hash)
         .join('\n'),
     [entries],
@@ -78,7 +78,7 @@ export function useTasks(vault: Vault, configured: boolean): Tasks {
           const { text } = await read(id)
           // What arrived just now is nothing that they agreed to.
           if (text !== seen.text)
-            throw new Error('This prompt just changed. Look at it again before you turn it on.')
+            throw new Error('This automation just changed. Look at it again before you turn it on.')
           await switchTask(id, { on: true, hash: await sha256(text), allow })
         }),
       turnOff: ({ id }) => change(() => switchTask(id, { on: false })),

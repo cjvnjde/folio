@@ -62,7 +62,7 @@ func in(folder, name string) bool {
 
 // The blanks and dates in these notes are their own text. They are filled in
 // where the note is used.
-func keepsBlanks(name string) bool { return Is(name) || in(promptFolder, name) }
+func keepsBlanks(name string) bool { return Is(name) || IsSkill(name) || IsAutomation(name) }
 
 // Folder is where templates are, also before there is one.
 func Folder(notes Notes) string {

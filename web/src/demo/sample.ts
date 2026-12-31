@@ -8,8 +8,8 @@ import welcome from './Welcome.md?raw'
 /** The note that the demo opens with. */
 export const firstNote = 'Welcome.md'
 
-// Saved prompts are for the assistant.
-const usable = (path: string) => !path.startsWith('Prompts/')
+// Skills and automations are for the assistant.
+const usable = (path: string) => !path.startsWith('Skills/') && !path.startsWith('Automations/')
 
 // The sample trips are around this month. Here they are around the one of the visit, so
 // that the calendar has something to show.

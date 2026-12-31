@@ -339,7 +339,7 @@ type place struct {
 // prepareTask makes a run of a saved prompt. It has no open page, no chat and
 // nobody who answers, and the same limits as a message of the owner.
 func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work, error) {
-	q := RunRequest{ID: "task-" + rand.Text(), Prompt: p.Text(s.docs, nil, now), Servers: p.Servers, DocumentID: p.target.entry.ID}
+	q := RunRequest{ID: "task-" + rand.Text(), Prompt: p.Text(s.docs, now), Servers: p.Servers, DocumentID: p.target.entry.ID}
 	if err := chooseModel(&q, s.Config()); err != nil {
 		return nil, err
 	}
@@ -379,6 +379,7 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 	if err := w.showRules(); err != nil {
 		return nil, err
 	}
+	w.showSkills()
 	if err := s.remind(w); err != nil {
 		return nil, err
 	}

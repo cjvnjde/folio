@@ -45,4 +45,4 @@ The other properties go into the new note. If the note has some already, it keep
 
 The [assistant](../ai/chat.md) can also make templates, and start notes from them: “Create a note for our weekend in Porto from the trip template.”
 
-For requests to the assistant that you make often, there are [saved prompts](../ai/saved-prompts.md). They have the same blanks.
+For reusable assistant instructions and workflows, see [skills](../ai/skills.md).

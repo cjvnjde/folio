@@ -2,6 +2,7 @@ import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { Passage, ServerInfo } from '../../api'
 import type { ChatLink } from '../../chats/links'
+import type { SkillEntry } from '../../vault/skills'
 import { chatLabel } from '../message/chatLabel'
 import { partButton } from '../message/parts'
 
@@ -21,6 +22,28 @@ class FileWidget extends WidgetType {
     button.dataset.preview = this.path
     button.setAttribute('aria-label', 'Show path for ' + this.path)
     button.textContent = '@' + this.path.split('/').at(-1)
+    return button
+  }
+}
+
+/** A skill invoked with "/". The draft keeps "/Name". */
+class SkillWidget extends WidgetType {
+  constructor(
+    readonly name: string,
+    readonly path: string,
+  ) {
+    super()
+  }
+  override eq(other: SkillWidget) {
+    return this.name === other.name && this.path === other.path
+  }
+  toDOM() {
+    const button = document.createElement('button')
+    button.className = 'ai-mention'
+    button.type = 'button'
+    button.dataset.preview = this.path
+    button.setAttribute('aria-label', 'Show path for ' + this.path)
+    button.textContent = '/' + this.name
     return button
   }
 }
@@ -58,6 +81,7 @@ interface Place {
 export type FileMention = Place & { entry: { path: string } }
 export type PartMention = Place & { passage: Passage }
 export type ServerMention = Place & { server: ServerInfo }
+export type SkillMention = Place & { skill: SkillEntry }
 
 // Marks for what the prompt refers to. Prompt finds these places in the text
 // and sets them after each edit, which removes the old ones.
@@ -92,6 +116,9 @@ const servers = referenceMarks<ServerMention>(({ server }) =>
     attributes: { 'data-preview': `MCP server ${server.host}`, spellcheck: 'false' },
   }),
 )
+const skills = referenceMarks<SkillMention>(({ skill }) =>
+  Decoration.replace({ widget: new SkillWidget(skill.name, skill.entry.path) }),
+)
 
 /** What a message refers to, by its place in the text. */
 interface References {
@@ -99,14 +126,16 @@ interface References {
   parts: PartMention[]
   chats: ChatLink[]
   servers: ServerMention[]
+  skills: SkillMention[]
 }
 
-/** Shows files, parts, chats and servers as units that are moved over and deleted whole. */
-export const references = [files.field, parts.field, chats.field, servers.field]
+/** Shows files, parts, chats, servers and skills as units that are moved over and deleted whole. */
+export const references = [files.field, parts.field, chats.field, servers.field, skills.field]
 export const hasReferences = (state: EditorState) => references.some((field) => state.field(field).size > 0)
 export const setReferences = (named: References) => [
   files.set.of(named.files),
   parts.set.of(named.parts),
   chats.set.of(named.chats),
   servers.set.of(named.servers),
+  skills.set.of(named.skills),
 ]

@@ -125,7 +125,7 @@ export function EditMessage({
       { room: field.room, files: field.more },
       { open: field.picker.open, upload: field.browse },
     )
-    return [...matching(commands, wanted, true), ...field.prompts(wanted)]
+    return [...matching(commands, wanted, true), ...field.skills(wanted)]
   }
   const insert = (names: string[], from: number, to: number) => field.insert(names, from, to)
 

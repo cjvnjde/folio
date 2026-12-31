@@ -32,6 +32,7 @@ type input struct {
 	// Forgotten are the IDs of lines of memory that are gone since an earlier message.
 	Forgotten []string `json:"forgottenMemory,omitempty"`
 	sentRules
+	sentSkills
 	sentFolder
 	// Changed are the paths of files that differ from what the model has: sendChanged.
 	Changed      []string       `json:"changed,omitempty"`
@@ -92,12 +93,13 @@ type work struct {
 
 	owner       Personal // what they want in every chat
 	in          input
-	media       []contentPart // pictures, in the order of their names in the input
-	along       *alongside    // the files that go along, before withoutRepeats
-	rules       rules         // of the owner for this place, before sendOnce
-	folder      vault.Entry   // the owning folder of a folder chat, if any
-	page        string        // the note that this run is about, or empty
-	folderIndex folderState   // the index of folder, before sendOnce
+	media       []contentPart  // pictures, in the order of their names in the input
+	along       *alongside     // the files that go along, before withoutRepeats
+	rules       rules          // of the owner for this place, before sendOnce
+	skills      []offeredSkill // skills in scope for this place, before sendOnce
+	folder      vault.Entry    // the owning folder of a folder chat, if any
+	page        string         // the note that this run is about, or empty
+	folderIndex folderState    // the index of folder, before sendOnce
 	// The same for the memory and the MCP servers.
 	reminded []known
 	offers   []offered
@@ -231,6 +233,10 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	if err := w.showRules(); err != nil {
 		return nil, err
 	}
+	if w.NewPicture == nil {
+		w.showSkills()
+		w.preloadSkills(s)
+	}
 	if err := s.remind(w); err != nil {
 		return nil, err
 	}
@@ -304,7 +310,7 @@ func validRequest(q RunRequest) bool {
 	if len(q.Text) > vault.MaxNoteBytes || strings.ContainsRune(q.Text, 0) || !validJoined(q) {
 		return false
 	}
-	if len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > maxFiles || q.Theme != "" && q.Theme != ThemeLight && q.Theme != ThemeDark {
+	if len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > maxFiles || len(q.Skills) > 16 || q.Theme != "" && q.Theme != ThemeLight && q.Theme != ThemeDark {
 		return false
 	}
 	if o := q.Open; o != nil && (!vault.ValidID(o.ID) || o.Page < 0 || len(o.Selected) > maxSelected || !utf8.ValidString(o.Selected)) {

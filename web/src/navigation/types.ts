@@ -49,7 +49,9 @@ export interface NavigationProps {
     /** Asks before it deletes one for good. */
     remove: (chat: ChatInfo) => void
   }
-  /** Leads to the scheduled tasks, if there are any. */
+  /** Leads to the skills. */
+  skills?: ReactNode
+  /** Leads to the automations. */
   scheduled?: ReactNode
   footer?: ReactNode
 }

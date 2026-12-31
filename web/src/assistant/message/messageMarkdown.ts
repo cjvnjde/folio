@@ -5,9 +5,10 @@ import { chatAt } from '../../chats/links'
 import { highlight } from '../../markdown/noteSyntax'
 import { findPage } from '../../vault/address'
 import { resolve } from '../../vault/links'
+import { skillNotes } from '../../vault/noteFolders'
 import { basename } from '../../vault/paths'
 import { chatLabel, chatMentions } from './chatLabel'
-import { attachments, mentions, type ContextFiles } from './context'
+import { attachments, mentions, skillMentions, type ContextFiles } from './context'
 import { partKey } from '../../markdown/passages'
 import { labelText, partButton, partMentions, partName } from './parts'
 
@@ -127,17 +128,20 @@ const folderLink = ({ id }: Entry) => `#folder-${encodeURIComponent(id)}`
 
 const inMarkdown = (name: string) => name.replace(/[\\[\]*_`~<>&|]/g, '\\$&')
 
-/** Makes links of the files, folders, parts, chats and servers a sent prompt refers to, and lists the files. */
+/** Makes links of the files, folders, parts, chats, servers and skills a sent prompt refers to, and lists the files. */
 export function linkMentions(text: string, passages?: Passage[], index?: ContextFiles) {
   const { ranges: files, servers } = index ? mentions(text, index) : { ranges: [], servers: [] }
+  const skills = index ? skillMentions(text, index) : []
   let markdown = text
-  const all = [...files, ...servers, ...chatMentions(text), ...partMentions(text, passages)]
+  const all = [...files, ...servers, ...skills, ...chatMentions(text), ...partMentions(text, passages)]
   for (const mention of all.sort((a, b) => b.from - a.from)) {
     const { from, to } = mention
     let link: string
     if ('passage' in mention) link = `[${partName(mention.passage)}](${partLink(mention.passage)})`
     else if ('address' in mention) link = `[@${inMarkdown(mention.title)}](${mention.address})`
     else if ('server' in mention) link = `[${text.slice(from, to)}](${serverLink(text.slice(from + 1, to))})`
+    else if ('skill' in mention)
+      link = `[/${inMarkdown(mention.skill.name)}](${pageAddress(mention.skill.entry)})`
     else {
       const name = mention.entry.path.split('/').at(-1)!
       const address = mention.entry.kind === 'folder' ? folderLink : pageAddress
@@ -191,6 +195,10 @@ export function renderQuestion(
       (f) => href === pageAddress(f) && link.textContent === '@' + f.path.split('/').at(-1),
     )
     if (file) markFile(link, file)
+    else if (href.startsWith('/n/') && link.textContent?.startsWith('/')) {
+      const entry = findPage(href.slice(3), entries)
+      if (entry && !entry.deleted && skillNotes.has(entry.path)) markFile(link, entry)
+    }
     if (!/^(https?:\/\/|mailto:|\/n\/)/i.test(href)) {
       const [entry] = resolve(href, false, path, entries)
       if (entry) link.href = fileAddress(entry, href)

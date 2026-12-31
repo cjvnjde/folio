@@ -8,7 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestSavedPromptsAreCommandsWithinTheGrant(t *testing.T) {
+func TestSkillsAreCommandsWithinTheGrant(t *testing.T) {
 	w := newWorkspace(t)
 	add := func(path, text string) {
 		t.Helper()
@@ -35,8 +35,8 @@ func TestSavedPromptsAreCommandsWithinTheGrant(t *testing.T) {
 	if got := list(operator); len(got) != 0 {
 		t.Fatal(got)
 	}
-	add("Prompts/Work/Trip plan.md", "---\ndescription: For a weekend\n---\nPlan a weekend in {{Where to?}}.")
-	add("Shared/Prompts/Mine.md", "Not a prompt")
+	add("Skills/Work/Trip plan.md", "---\ndescription: For a weekend\n---\nPlan a weekend in {{Where to?}}.")
+	add("Shared/Skills/Mine.md", "Not a skill")
 
 	check := func(c *mcp.ClientSession) {
 		t.Helper()

@@ -272,6 +272,7 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 	if err == nil && job.inChat() {
 		if err = s.continueChat(ctx, job); err == nil {
 			err = job.keepProjects()
+			job.keepSkills()
 		}
 		job.withoutRepeats()
 	}

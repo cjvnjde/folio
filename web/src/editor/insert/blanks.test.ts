@@ -150,10 +150,11 @@ describe('filling in blanks', () => {
     expect(run(view)).toBe(false)
   })
 
-  it('writes a title that comes later, but not into a template or a prompt', () => {
+  it('writes a title that comes later, but not into a template, skill or automation', () => {
     const view = editor(create('# {{title}}\n\n`{{title}}` {{ Title }} {{x}}'))
     fillTitle(view, 'Porto', { doc: { path: 'Templates/A.md' } } as EditorProps)
-    fillTitle(view, 'Porto', { doc: { path: 'Prompts/A.md' } } as EditorProps)
+    fillTitle(view, 'Porto', { doc: { path: 'Skills/A.md' } } as EditorProps)
+    fillTitle(view, 'Porto', { doc: { path: 'Automations/A.md' } } as EditorProps)
     expect(view.state.doc.toString()).toContain('# {{title}}')
     fillTitle(view, 'Porto', props)
     expect(view.state.doc.toString()).toBe('# Porto\n\n`{{title}}` Porto {{x}}')

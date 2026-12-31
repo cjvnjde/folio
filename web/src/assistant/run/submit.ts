@@ -76,6 +76,8 @@ interface Request {
   linkIds?: string[]
   /** MCP servers that the message mentions. Only this message can use them. */
   servers?: string[]
+  /** Skills explicitly invoked with "/" in this message. */
+  skills?: string[]
   /** A comment belongs to a thread, a prompt to a conversation. */
   thread?: Thread
   conversationId?: string
@@ -134,10 +136,10 @@ async function ask(
   progress: (update: Progress) => void,
 ): Promise<RunEvent | undefined> {
   const { key, doc, about, thread, question, open, image, signal } = request
-  const { autoIds = [], linkIds = [], servers } = request
+  const { autoIds = [], linkIds = [], servers, skills } = request
   const { vault } = book.props
   signal.throwIfAborted()
-  if (thread || open || autoIds.length || linkIds.length || !doc.revision) {
+  if (thread || open || autoIds.length || linkIds.length || skills?.length || !doc.revision) {
     await abortable(vault.flush(), signal)
     await abortable(vault.sync(), signal)
   }
@@ -161,6 +163,7 @@ async function ask(
       autoIds,
       linkIds,
       servers: servers?.length ? servers : undefined,
+      skills: skills?.length ? skills : undefined,
       conversationId: request.conversationId,
       joined: request.joined,
       threadId: thread?.id,

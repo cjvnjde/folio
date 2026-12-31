@@ -64,7 +64,7 @@ The line above the answer, such as **Worked for 12 s**, opens a list of what the
 
 The assistant looks at the pictures, if its model can see. It saves only a file that you want, or that belongs into a note, beside your other attachments. Other pictures stay in the chat, where you can still ask for one later.
 
-A [saved prompt](saved-prompts.md) and a [scheduled task](scheduled-tasks.md#use-mcp-servers) can use servers too.
+A [skill](skills.md) and an [automation](scheduled-tasks.md#use-mcp-servers) can use servers too.
 
 ## Be asked first
 

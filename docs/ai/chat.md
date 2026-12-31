@@ -157,7 +157,6 @@ The icons are under each message. They show when you point at it, or tap it on a
 | **Copy** | Copies the message as Markdown |
 | **Edit message** | Lets you change your message, with all tools of a new one, and send it again |
 | **Try again** | Gives you another answer to the same message |
-| **Save as prompt** | Keeps your message as a [saved prompt](saved-prompts.md) |
 
 Nothing gets lost. The arrows beside “2 of 2” switch between the versions, each with the messages that followed it. The assistant knows only the version that you see. What an earlier answer changed in your notes stays until you undo it.
 
@@ -165,7 +164,7 @@ Nothing gets lost. The arrows beside “2 of 2” switch between the versions, e
 
 Click the model in the header to change it or its thinking level for your next messages. Beside a note, the choice counts for all chats of this note. [Comments](comments.md) always use the default model. The list has the models that you [turned on](set-up.md#3-choose-models).
 
-Type `/` for commands and your [saved prompts](saved-prompts.md):
+Type `/` for commands and your [skills](skills.md):
 
 | Command | What it does |
 | --- | --- |

@@ -22,7 +22,7 @@ vi.mock('../api', async (original) => ({
 
 const task = (fields: Partial<Task> = {}): Task => ({
   id: 'open',
-  path: 'Prompts/Open tasks.md',
+  path: 'Automations/Open tasks.md',
   hash: 'h1',
   schedule: 'every day at 8:00',
   when: 'Every day at 8:00',
@@ -105,6 +105,9 @@ it('says why a task waits, and goes on when the owner agrees', async () => {
 
   const project = await strip(tasksOf(task({ on: true, paused: 'project' })))
   expect(project.host.querySelector('.task-warning')!.textContent).toMatch(/changed a project note/)
+
+  const skill = await strip(tasksOf(task({ on: true, paused: 'skill' })))
+  expect(skill.host.querySelector('.task-warning')!.textContent).toMatch(/changed a skill/)
 
   const last = { at: new Date().toISOString(), text: 'The model is gone.', failed: true }
   const failed = await strip(tasksOf(task({ on: true, paused: 'failed', last })))
@@ -250,9 +253,9 @@ it('links the pages that the last run wrote, but not the page of the task again'
 })
 
 it('shows below an answer the tasks that it wrote', async () => {
-  const tasks = tasksOf(task(), task({ id: 'other', path: 'Prompts/Other.md' }))
+  const tasks = tasksOf(task(), task({ id: 'other', path: 'Automations/Other.md' }))
   const { host, press } = await show(
-    <TaskCards {...{ tasks, vault }} paths={['Prompts/Open tasks.md']} open={vi.fn()} />,
+    <TaskCards {...{ tasks, vault }} paths={['Automations/Open tasks.md']} open={vi.fn()} />,
   )
   expect(host.querySelectorAll('.task-card')).toHaveLength(1)
   await press('Turn on')
@@ -262,24 +265,24 @@ it('shows below an answer the tasks that it wrote', async () => {
     <TaskCards
       {...{ vault }}
       tasks={tasksOf(task({ on: true }))}
-      paths={['Prompts/Open tasks.md']}
+      paths={['Automations/Open tasks.md']}
       open={vi.fn()}
     />,
   )
   expect(on.button('Turn on')).toBeUndefined()
 })
 
-it('says below an answer why a task is paused, and shows the prompt before it goes on', async () => {
+it('says below an answer why an automation is paused, and shows it before it goes on', async () => {
   const open = vi.fn()
   const card = async (fields: Partial<Task>) => {
     const tasks = tasksOf(task({ on: true, ...fields }))
-    return show(<TaskCards {...{ tasks, vault, open }} paths={['Prompts/Open tasks.md']} />)
+    return show(<TaskCards {...{ tasks, vault, open }} paths={['Automations/Open tasks.md']} />)
   }
   const changed = await card({ paused: 'changed' })
-  expect(changed.host.textContent).toContain('something other than you changed this task')
+  expect(changed.host.textContent).toContain('something other than you changed this automation')
   expect(changed.button('Turn on')).toBeUndefined()
   await changed.press('Review')
-  expect(open).toHaveBeenCalledWith('Prompts/Open tasks.md')
+  expect(open).toHaveBeenCalledWith('Automations/Open tasks.md')
 
   const failed = await card({ paused: 'failed', last: { at: '', text: 'No credit.', failed: true } })
   expect(failed.host.querySelector('.task-warning')!.textContent).toBe(

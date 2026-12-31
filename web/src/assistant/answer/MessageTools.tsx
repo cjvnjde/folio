@@ -2,7 +2,6 @@ import { Check, ChevronLeft, ChevronRight, Copy, Pencil, RotateCw } from 'lucide
 import type { ChatMessage } from '../../api'
 import { copyText } from '../../ui/clipboard'
 import { useDone } from '../../ui/useDone'
-import { SavePrompt } from '../field/SavePrompt'
 import type { Written } from '../message/drafts'
 import type { Book } from '../run/book'
 import type { Editing } from '../state/pageState'
@@ -51,7 +50,7 @@ export function MessageTools({
   options: AssistantProps
   actions: ChatActions
 }) {
-  const { again, change, edit, onMenu, show } = actions
+  const { again, change, edit, show } = actions
   const versions = actions.versions.get(message.id)
   const mine = message.author === 'user'
   return (
@@ -87,7 +86,6 @@ export function MessageTools({
           <Pencil size={15} />
         </button>
       )}
-      {mine && <SavePrompt {...{ message, options, onMenu }} />}
       {!mine && again && (
         <button aria-label="Try again" title="Try again" onClick={() => again(message)}>
           <RotateCw size={15} />

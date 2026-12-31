@@ -421,6 +421,8 @@ type RunRequest struct {
 	// Servers are the names of the MCP servers that the message mentions. The
 	// assistant has their tools from the start, and opens others when it needs them.
 	Servers []string `json:"servers,omitempty"`
+	// Skills are the names of skills explicitly invoked with "/" in this message.
+	Skills []string `json:"skills,omitempty"`
 	// ThreadID makes the run a reply in a comment thread. Otherwise it is a
 	// turn of the chat ConversationID, or of a new chat.
 	ThreadID       string `json:"threadId,omitempty"`
@@ -730,6 +732,8 @@ const (
 	ActivityKindQuestion ActivityKind = "question"
 	// The assistant ran code in the computation sandbox.
 	ActivityKindCode ActivityKind = "code"
+	// The assistant loaded or used a skill from the Skills folder.
+	ActivityKindSkill ActivityKind = "skill"
 )
 
 // Activity is one thing that the assistant did for an answer. The owner reads it like
@@ -1228,6 +1232,8 @@ const (
 	TaskPauseProject TaskPause = "project"
 	// Someone else changed the instructions in the note that it writes to.
 	TaskPauseNote TaskPause = "note"
+	// Something other than the owner changed a skill that the task can follow.
+	TaskPauseSkill TaskPause = "skill"
 	// It failed several times in a row.
 	TaskPauseFailed TaskPause = "failed"
 )

@@ -11,8 +11,8 @@ func TestTheNameMakesANoteAProject(t *testing.T) {
 	for name, want := range map[string]bool{
 		"Thesis/Project.md": true, "Thesis/project.md": true, "Thesis/🎓 Project.md": true, "Project.md": true,
 		"Thesis/Project plan.md": false, "Project/Notes.md": false, "Thesis/Projects.md": false,
-		// These are what other notes and messages start from.
-		"Templates/Project.md": false, "prompts/Work/Project.md": false,
+		// These are what other notes, skills and automations start from.
+		"Templates/Project.md": false, "skills/Work/Project.md": false, "automations/Project.md": false,
 	} {
 		if IsProject(name) != want {
 			t.Errorf("%s: %v", name, !want)

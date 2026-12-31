@@ -220,7 +220,8 @@ describe('the properties that Folio itself works with', () => {
   it.each([
     ['Trips/Crete.md', []],
     ['Templates/Trip.md', ['folder']],
-    ['prompts/Work/Today.md', ['schedule', 'writes', 'servers']],
+    ['skills/Work/Review.md', ['folder', 'manual', 'servers']],
+    ['automations/Work/Today.md', ['schedule', 'writes', 'servers']],
   ])('are offered in %s before any note has them', async (path, own) => {
     await add(path)
     expect(options()).toEqual([...own, 'tags', 'description', 'instructions', 'spelling'])
@@ -232,7 +233,7 @@ describe('the properties that Folio itself works with', () => {
   })
 
   it('come with their type', async () => {
-    const { text } = await add('Prompts/Today.md')
+    const { text } = await add('Automations/Today.md')
     await type(part(0, 'name'), 'serv')
     await press('ArrowDown')
     await press('Enter')
@@ -240,6 +241,16 @@ describe('the properties that Folio itself works with', () => {
     await type(part(0, 'value'), 'Tracker, English')
     await press('Enter')
     expect(text()).toBe('---\nservers: ["Tracker","English"]\n---\n')
+  })
+
+  it('offer manual as a Checkbox and folder as a List in Skills/', async () => {
+    const { text } = await add('Skills/Review.md')
+    await type(part(0, 'name'), 'man')
+    await press('ArrowDown')
+    await press('Enter')
+    expect(part(0, 'type').textContent).toBe('Checkbox')
+    await press('Enter')
+    expect(text()).toBe('---\nmanual: false\n---\n')
   })
 })
 

@@ -103,6 +103,7 @@ it('names a file that is chosen after an "@" and sends it along', async () => {
     autoIds: ['Plan.md'],
     linkIds: [],
     servers: [],
+    skills: [],
   })
 })
 
@@ -127,7 +128,7 @@ it('names a folder, and goes on with what is in it while its path is typed', asy
   expect(draft().text).toBe('Save it in @Trips/ ')
   expect(row()).toEqual(['Trips'])
   expect(host.querySelector('.ai-mention')!.textContent).toBe('@Trips')
-  expect(shared()).toEqual({ autoIds: ['Trips'], linkIds: [], servers: [] })
+  expect(shared()).toEqual({ autoIds: ['Trips'], linkIds: [], servers: [], skills: [] })
 
   await type('or @Trips/')
   expect(offered()).toEqual(['Trips', 'Oslo'])
@@ -146,7 +147,7 @@ it('names an MCP server for one message only', async () => {
   expect(draft().text).toBe('Ask @Plants and @tracker, not `@Tracker` or @Tracker.md')
   expect([...host.querySelectorAll('.ai-server')].map((s) => s.textContent)).toEqual(['@Plants', '@tracker'])
   await press('Enter')
-  const sent = { autoIds: [], linkIds: [], servers: ['Plants', 'Tracker'] }
+  const sent = { autoIds: [], linkIds: [], servers: ['Plants', 'Tracker'], skills: [] }
   expect(submit).toHaveBeenCalled()
   expect(shared()).toEqual(sent)
 })
@@ -275,11 +276,11 @@ it('takes a "/" inside a word as text', async () => {
   expect(offered()).toEqual([])
 })
 
-const mail = '---\ndescription: Short and kind\n---\n\nReply in {{Language}} to {{Whom}}, see @Plan.md.\n'
+const mail = '---\ndescription: Short and kind\n---\n\nReply clearly.\n'
 
-it('puts a saved prompt into the message, fills it in with the keyboard and sends its text', async () => {
-  const { type, press, offered, host, draft, blank, submit, shared } = await prompt({
-    'Prompts/Mail.md': mail,
+it('inserts a skill pill after "/", sends it in skills, and allows trailing words', async () => {
+  const { type, press, offered, host, draft, submit, shared } = await prompt({
+    'Skills/Mail.md': mail,
   })
   await type('Please. ')
   await type('/')
@@ -288,65 +289,42 @@ it('puts a saved prompt into the message, fills it in with the keyboard and send
   expect(offered()).toEqual(['Mail'])
   expect(host.querySelector('[role="option"] small')!.textContent).toBe('Short and kind')
   await press('Enter')
-  expect(draft().text).toBe('Please. Reply in {{Language}} to {{Whom}}, see @Plan.md.')
-  expect(blank()).toBe('Language')
-  await type('Dutch')
+  expect(draft().text).toBe('Please. /Mail ')
+  expect(host.querySelector('.ai-mention')!.textContent).toBe('/Mail')
+  await type('to Ann about @Plan.md')
   await press('Enter')
-  expect(submit).not.toHaveBeenCalled()
-  expect(blank()).toBe('Whom')
-  await type('Ann')
-  await press('Enter')
-  expect(draft().text).toBe('Please. Reply in Dutch to Ann, see @Plan.md.')
   expect(submit).toHaveBeenCalled()
   expect(shared()).toEqual({
     autoIds: ['Plan.md'],
     linkIds: [],
     servers: [],
+    skills: ['Mail'],
   })
 })
 
-it('goes between the blanks with Tab', async () => {
-  const { type, press, draft, blank } = await prompt({ 'Prompts/Mail.md': mail })
-  await type('/')
-  await type('mail')
-  await press('Enter')
-  await press('Tab')
-  expect(blank()).toBe('Whom')
-  await press('Tab', { shiftKey: true })
-  expect(blank()).toBe('Language')
-  await press('Tab')
-  await type('Ann')
-  // The first one was skipped.
-  await press('Tab')
-  expect(blank()).toBe('Language')
-  await type('Dutch')
-  await press('Tab')
-  expect(blank()).toBeNull()
-  await type(', please')
-  expect(draft().text).toBe('Reply in Dutch, please to Ann, see @Plan.md.')
-})
-
-it('undoes a saved prompt in one step', async () => {
-  const { type, press, draft } = await prompt({ 'Prompts/Mail.md': mail })
+it('undoes an inserted skill in one step', async () => {
+  const { type, press, draft } = await prompt({ 'Skills/Mail.md': mail })
   await type('Please. ')
   await type('/')
   await type('mail')
   await press('Enter')
+  expect(draft().text).toBe('Please. /Mail ')
   await press('z', { ctrlKey: true })
   expect(draft().text).toBe('Please. ')
 })
 
-it('sends a blank that is left as it is', async () => {
-  const { type, press, submit } = await prompt({ 'Prompts/Mail.md': 'Reply to {{Whom}}' })
+it('sends a message with only a skill pill', async () => {
+  const { type, press, submit, shared } = await prompt({ 'Skills/Mail.md': mail })
   await type('/')
   await type('mail')
   await press('Enter')
   await press('Enter')
   expect(submit).toHaveBeenCalled()
+  expect(shared().skills).toEqual(['Mail'])
 })
 
-it('prefers a command to a prompt with the same name', async () => {
-  const { type, press, offered, draft } = await prompt({ 'Prompts/Model.md': 'Which model is this?' })
+it('prefers a command to a skill with the same name', async () => {
+  const { type, press, offered, draft } = await prompt({ 'Skills/Model.md': 'Which model is this?' })
   await type('/')
   await type('model')
   expect(offered()).toEqual(['Model', 'Model'])
@@ -357,14 +335,14 @@ it('prefers a command to a prompt with the same name', async () => {
   await type('model')
   await press('ArrowDown')
   await press('Enter')
-  expect(draft().text).toBe('Which model is this?')
+  expect(draft().text).toBe('/Model ')
 })
 
-it('offers nothing about prompts while none is saved', async () => {
+it('has no /skills command wrapper when none is saved', async () => {
   const { type, offered } = await prompt()
   await type('/')
   expect(offered()).toEqual(['From vault', 'From device', 'Model', 'Effort', 'New chat'])
-  await type('prompt')
+  await type('skills')
   expect(offered()).toEqual([])
 })
 

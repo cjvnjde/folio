@@ -194,10 +194,14 @@ describe('what the notes have to choose from', () => {
     ])
   })
 
-  it('leaves out templates and prompts, unless the view is about their folder', async () => {
-    const entries = ['A.md', 'Templates/Trip.md', 'Prompts/Work/Week.md', 'Trips/Prompts/B.md'].map((path) =>
-      entry(path),
-    )
+  it('leaves out templates, skills and automations, unless the view is about their folder', async () => {
+    const entries = [
+      'A.md',
+      'Templates/Trip.md',
+      'Skills/Work/Week.md',
+      'Automations/Daily.md',
+      'Trips/Skills/B.md',
+    ].map((path) => entry(path))
     const props = { doc: { id: 'open' }, entries, read: async () => ({ text: '' }) }
     const read = async (folder: string) => {
       const found = await new OtherNotes().read(
@@ -207,9 +211,10 @@ describe('what the notes have to choose from', () => {
       )
       return [...found.notes.keys()].map(({ path }) => path)
     }
-    expect(await read('')).toEqual(['A.md', 'Trips/Prompts/B.md'])
+    expect(await read('')).toEqual(['A.md', 'Trips/Skills/B.md'])
     expect(await read('Templates')).toEqual(['Templates/Trip.md'])
-    expect(await read('Prompts/Work')).toEqual(['Prompts/Work/Week.md'])
+    expect(await read('Skills/Work')).toEqual(['Skills/Work/Week.md'])
+    expect(await read('Automations')).toEqual(['Automations/Daily.md'])
   })
 
   it('finds its folder and its tags in another form of their accents', async () => {

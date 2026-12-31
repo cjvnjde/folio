@@ -144,8 +144,8 @@ const answers = [
     {
       tool: 'create_note',
       args: {
-        path: 'Prompts/Open tasks.md',
-        text: tasks['Prompts/Open tasks.md'],
+        path: 'Automations/Open tasks.md',
+        text: tasks['Automations/Open tasks.md'],
         finalReply:
           'Every weekday at 8:00, a task now lists what is open in the note **Today**, most urgent first.',
       },

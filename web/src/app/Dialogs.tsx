@@ -7,12 +7,14 @@ import type { Vault } from '../sync/types'
 import { TaskList } from '../tasks/TaskList'
 import type { Tasks } from '../tasks/useTasks'
 import { LinkDialog } from './LinkDialog'
+import { SkillList } from './SkillList'
 import type { LinkTarget, OpenOptions } from './usePageNavigation'
 
 /** A dialog of the app and what it is about. The sidebar and the page have others of their own. */
 export type Dialog =
   | { type: 'history' }
   | { type: 'settings'; area?: 'AI' }
+  | { type: 'skills' }
   | { type: 'tasks' }
   | { type: 'delete-chat'; chat: ChatInfo }
   | { type: 'link'; target: LinkTarget }
@@ -27,6 +29,7 @@ export function Dialogs({
   item,
   dark,
   open,
+  onCreated,
   onLink,
   onTag,
   removeChat,
@@ -40,6 +43,7 @@ export function Dialogs({
   item?: Entry
   dark: boolean
   open: (id: string, options?: OpenOptions) => Promise<boolean>
+  onCreated: (entry: Entry) => void
   removeChat: (chat: ChatInfo) => Promise<void>
 } & Pick<ComponentProps<typeof Versions>, 'onLink' | 'onTag'>) {
   switch (dialog?.type) {
@@ -55,15 +59,29 @@ export function Dialogs({
           close={close}
         />
       )
-    case 'tasks':
+    case 'skills':
       return (
-        <TaskList
-          tasks={tasks}
+        <SkillList
           vault={vault}
           open={(id) => {
             close()
             void open(id)
           }}
+          onCreated={onCreated}
+          close={close}
+        />
+      )
+    case 'tasks':
+      return (
+        <TaskList
+          tasks={tasks}
+          vault={vault}
+          configured={settings.session.ai.configured}
+          open={(id) => {
+            close()
+            void open(id)
+          }}
+          onCreated={onCreated}
           close={close}
         />
       )

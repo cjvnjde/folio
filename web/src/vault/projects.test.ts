@@ -18,16 +18,18 @@ it('knows a project note by its name, with or without an icon', () => {
     'Thesis/Project plan.md',
     'Project/Notes.md',
     'Templates/Project.md',
-    'prompts/Work/Project.md',
+    'skills/Work/Project.md',
+    'automations/Project.md',
   ])
     expect(isProject(entry(path)), path).toBe(false)
   expect(isProject(entry('Thesis/Project', 'folder'))).toBe(false)
 })
 
-it('makes no projects of templates and prompts', () => {
+it('makes no projects of templates, skills and automations', () => {
   expect(projectPath('Science/Thesis')).toBe('Science/Thesis/Project.md')
   expect(projectPath('Templates')).toBeUndefined()
-  expect(projectPath('Prompts/Work')).toBeUndefined()
+  expect(projectPath('Skills/Work')).toBeUndefined()
+  expect(projectPath('Automations')).toBeUndefined()
 })
 
 it('calls a project note by its folder where the folder does not show', () => {

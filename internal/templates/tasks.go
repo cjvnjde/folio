@@ -7,16 +7,24 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"folio/internal/links"
 	"go.yaml.in/yaml/v4"
 )
 
-// Task is a saved prompt that Folio runs by itself, because its note has a
-// schedule. The note never says whether the task is turned on: files come from
-// anywhere, and only the owner may turn one on, in the app.
+const automationFolder = "Automations"
+
+// Task is an automation in the Automations folder at the root of the vault that
+// Folio runs by itself, because its note has a schedule. The note never says
+// whether the automation is turned on: files come from anywhere, and only the
+// owner may turn one on, in the app.
 type Task struct {
-	Prompt
+	// Name is the path below Automations without the extension.
+	Name        string
+	Description string
+	// Blanks are {{blank}} placeholders in the body, which an unattended run can't fill.
+	Blanks []string
 	// ID is that of the note.
 	ID   string
 	Path string
@@ -27,12 +35,14 @@ type Task struct {
 	Writes string
 	// Servers are the MCP servers that a run may use.
 	Servers []string
+
+	text string
 }
 
-// Tasks returns the scheduled prompts by path.
+// Tasks returns the scheduled automations by path.
 func Tasks(notes Notes) []Task {
 	var out []Task
-	for _, doc := range documents(notes, promptFolder) {
+	for _, doc := range documents(notes, automationFolder) {
 		if t, ok := TaskIn(doc.Path, doc.Text); ok {
 			t.ID = doc.ID
 			out = append(out, t)
@@ -41,33 +51,57 @@ func Tasks(notes Notes) []Task {
 	return out
 }
 
-// TaskIn reads a version of a note. It is a task if it is in the folder for
-// prompts and has a schedule.
+// TaskIn reads a version of a note. It is a task if it is in the Automations
+// folder and has a schedule.
 func TaskIn(name, text string) (Task, bool) {
-	if !IsPrompt(name) {
+	if !IsAutomation(name) {
 		return Task{}, false
 	}
-	t := Task{Prompt: prompt(name, text), Path: name}
-	// With the blanks, which have no place here: the owner has to hear of them.
-	raw := t.text[:links.Frontmatter(t.text)]
+	text = strings.TrimPrefix(text, "\uFEFF")
+	start := links.Frontmatter(text)
+	raw := text[:start]
 	header := pairs(raw)
 	if header == nil {
 		header = fields(raw)
 	}
-	t.Schedule = property(header, "schedule")
-	t.Writes = strings.Trim(property(header, "writes"), "/")
-	t.Servers = servers(header)
+	t := Task{
+		Name:        strings.TrimSuffix(name[len(automationFolder)+1:], ".md"),
+		Description: property(header, "description"),
+		Path:        name,
+		Schedule:    property(header, "schedule"),
+		Writes:      strings.Trim(property(header, "writes"), "/"),
+		Servers:     servers(header),
+		text:        text,
+	}
+	for _, match := range blank.FindAllStringSubmatch(text[start:], -1) {
+		known := automatic.MatchString(match[0]) && !strings.EqualFold(match[1], "title")
+		if !known && !slices.Contains(t.Blanks, match[1]) {
+			t.Blanks = append(t.Blanks, match[1])
+		}
+	}
 	return t, t.Schedule != ""
 }
 
-// IsPrompt tells whether a note is a saved prompt.
-func IsPrompt(name string) bool { return in(promptFolder, name) }
+// IsAutomation tells whether a note is in the Automations folder.
+func IsAutomation(name string) bool { return in(automationFolder, name) }
 
-// HoldsPrompts tells whether a page or folder has to do with saved prompts.
-func HoldsPrompts(name string) bool { return strings.EqualFold(name, promptFolder) || IsPrompt(name) }
+// HoldsAutomations tells whether a page or folder has to do with automations.
+func HoldsAutomations(name string) bool {
+	return strings.EqualFold(name, automationFolder) || IsAutomation(name)
+}
+
+// AutomationFolder returns the Automations folder name as it exists in the vault, or "Automations".
+func AutomationFolder(notes Notes) string { return rootFolder(notes, automationFolder) }
 
 // IsPage tells whether a run writes to one page, and not to a folder.
 func (t Task) IsPage() bool { return strings.EqualFold(path.Ext(t.Writes), ".md") }
+
+// Text is the automation instruction with relative links anchored at the vault root
+// and {{date}}/{{time}} filled in.
+func (t Task) Text(notes Notes, now time.Time) string {
+	text := notes.Relocate(t.text, t.Path, "Message.md")
+	return strings.TrimSpace(fillWords(text[links.Frontmatter(text):], "", now, nil))
+}
 
 // servers is a list, or text with commas between the names.
 func servers(fields []*yaml.Node) []string {

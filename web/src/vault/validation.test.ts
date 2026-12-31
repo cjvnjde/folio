@@ -13,8 +13,8 @@ const entry = (path: string, kind: Entry['kind'] = 'folder'): Entry => ({
 const refused = nameProblems.blank
 
 it('refuses a name that the server can’t read: half of a character', () => {
-  expect(() => validatePath([], 'Prompts/Plan 👍.md', 'note')).not.toThrow()
-  expect(() => validatePath([], 'Prompts/Plan \ud83d.md', 'note')).toThrow(nameProblems.characters)
+  expect(() => validatePath([], 'Skills/Plan 👍.md', 'note')).not.toThrow()
+  expect(() => validatePath([], 'Skills/Plan \ud83d.md', 'note')).toThrow(nameProblems.characters)
 })
 
 it.each([

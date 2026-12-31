@@ -47,6 +47,7 @@ export default function Navigation({
   onClose,
   onError,
   chats,
+  skills,
   scheduled,
   footer,
 }: NavigationProps) {
@@ -239,6 +240,7 @@ export default function Navigation({
       <footer>
         <div className="fn-bottom">
           {footer}
+          {skills}
           {scheduled}
           <button
             className="icon"

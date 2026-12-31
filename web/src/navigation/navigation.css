@@ -480,12 +480,14 @@
 }
 .fn-settings {
   flex: 1 1 auto;
+  gap: 8px;
+  padding: 0 8px;
 }
 .fn-settings .fn-label {
   flex: 0 1 auto;
 }
 .fn-bottom .icon {
-  width: var(--button-l);
+  width: var(--button-m);
   height: var(--button-l);
 }
 .fn-cloud {
@@ -683,7 +685,7 @@ button.fn-result {
   animation: folio-fade var(--quick) 250ms both;
 }
 
-@container (max-width: 240px) {
+@container (max-width: 238px) {
   .fn-settings .fn-label {
     display: none;
   }

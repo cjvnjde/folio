@@ -21,6 +21,7 @@ import {
   type FileMention,
   type PartMention,
   type ServerMention,
+  type SkillMention,
 } from './promptDecorations'
 import { PromptToolbar } from './PromptToolbar'
 
@@ -61,6 +62,7 @@ interface Props {
   labels: PartMention[]
   chats: ChatLink[]
   servers: ServerMention[]
+  skills: SkillMention[]
   /** What to find in a list, typed here in place of the prompt. `hint` says which list. */
   query?: string
   hint?: string
@@ -91,6 +93,7 @@ export function PromptEditor({
   labels,
   chats,
   servers,
+  skills,
   query = '',
   hint,
   empty,
@@ -209,10 +212,10 @@ export function PromptEditor({
   useLayoutEffect(() => {
     if (hint) return
     const editor = view.current!
-    const named = { files: mentions, parts: labels, chats, servers }
+    const named = { files: mentions, parts: labels, chats, servers, skills }
     if (Object.values(named).some((list) => list.length) || hasReferences(editor.state))
       editor.dispatch({ effects: setReferences(named) })
-  }, [view, mentions, labels, chats, servers, hint])
+  }, [view, mentions, labels, chats, servers, skills, hint])
   useLayoutEffect(() => {
     page.current = around
     view.current!.dispatch({ effects: redraw.of(null) })

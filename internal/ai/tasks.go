@@ -52,6 +52,8 @@ type agreement struct {
 	// Projects are the project notes that the task follows, by ID, with the version up to
 	// which nobody else changed them.
 	Projects map[string]int64 `json:"projects,omitempty"`
+	// Skills are the skill notes in Skills/ up to whose versions nobody else changed them.
+	Skills map[string]int64 `json:"skills,omitempty"`
 	// Note is the page that the task writes to, with the instructions in it.
 	Note     agreedNote   `json:"note,omitzero"`
 	Schedule string       `json:"schedule"`
@@ -182,7 +184,7 @@ func (s *Service) planFor(t templates.Task) (plan, error) {
 	if len(t.Blanks) > 0 {
 		return p, fmt.Errorf("Fill in {{%s}} in the prompt. Nobody is there to ask when the task runs.", t.Blanks[0])
 	}
-	if t.Text(s.docs, nil, s.tasks.now()) == "" {
+	if t.Text(s.docs, s.tasks.now()) == "" {
 		return p, errors.New("Write below the properties what the assistant should do.")
 	}
 	if len(t.Servers) > maxServersInChat {
@@ -210,11 +212,14 @@ func (s *Service) targetOf(t templates.Task) (target, error) {
 		return on, errors.New("Say which note or folder the task writes to.")
 	case !vault.ValidPath(t.Writes):
 		return on, fmt.Errorf("%s is not a path in this workspace.", t.Writes)
-	case templates.HoldsPrompts(t.Writes):
-		// Or a run could write what the next one, or the owner, asks for.
-		return on, errors.New("A task can't write to saved prompts.")
+	case templates.HoldsAutomations(t.Writes):
+		// Or a run could write what the next one runs.
+		return on, errors.New("An automation can't write to automations.")
+	case templates.HoldsSkills(t.Writes):
+		// Or a run could write instructions that later runs or the assistant follow.
+		return on, errors.New("An automation can't write to skills.")
 	case templates.IsProject(t.Writes):
-		return on, errors.New("A task can't write to a project note, because the next run would follow what it says.")
+		return on, errors.New("An automation can't write to a project note, because the next run would follow what it says.")
 	}
 	if strings.Contains(t.Writes, "{{") {
 		return on, errors.New("The note or folder can't have a {{blank}} in its name. Name a folder, and say in the prompt what its notes are called.")
@@ -243,13 +248,13 @@ func (s *Service) targetOf(t templates.Task) (target, error) {
 // agreed tells whether the owner agrees to a task as it is now, or else why it has to wait.
 // It brings the agreement up to date with what they changed themselves.
 func (s *Service) agreed(t templates.Task, doc vault.Document, a *agreement) (TaskPause, error) {
-	terms, projects := t.Terms(), s.projectsOf(t)
-	same, note := maps.Equal(projects, a.Projects), s.noteOfTask(t)
+	terms, projects, skills := t.Terms(), s.projectsOf(t), s.skillsOf()
+	same, sameSkills, note := maps.Equal(projects, a.Projects), maps.Equal(skills, a.Skills), s.noteOfTask(t)
 	sameWords := note.Words == a.Note.Words
 	if sameWords {
 		a.Note = note // Saved with the next change of the agreement. The task itself writes there.
 	}
-	if terms == a.Terms && doc.Revision == a.Revision && same && sameWords {
+	if terms == a.Terms && doc.Revision == a.Revision && same && sameSkills && sameWords {
 		return "", nil
 	}
 	if terms != a.Terms {
@@ -262,12 +267,17 @@ func (s *Service) agreed(t templates.Task, doc vault.Document, a *agreement) (Ta
 			return TaskPauseProject, err
 		}
 	}
+	if !sameSkills {
+		if own, err := s.ownSkills(skills, a.Skills); err != nil || !own {
+			return TaskPauseSkill, err
+		}
+	}
 	if !sameWords {
 		if own, err := s.ownNote(note, a.Note); err != nil || !own {
 			return TaskPauseNote, err
 		}
 	}
-	a.Terms, a.Revision, a.Projects, a.Note = terms, doc.Revision, projects, note
+	a.Terms, a.Revision, a.Projects, a.Skills, a.Note = terms, doc.Revision, projects, skills, note
 	if t.Schedule != a.Schedule {
 		// The new times count from when they were written, not those before.
 		a.Schedule, a.Handled = t.Schedule, doc.EditedAt
@@ -349,6 +359,51 @@ func (s *Service) ownProjects(t templates.Task, now, since map[string]int64) (bo
 		})
 		if errors.Is(err, vault.ErrNotFound) {
 			return false, nil // Deleted for good, so nobody knows by whom.
+		}
+		if err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// skillsOf are all live notes in Skills/ with their revisions.
+func (s *Service) skillsOf() map[string]int64 {
+	tree, _ := s.docs.Tree()
+	found := map[string]int64{}
+	for _, e := range tree {
+		if e.Kind == vault.KindNote && !e.Deleted && templates.IsSkill(e.Path) {
+			found[e.ID] = e.Revision
+		}
+	}
+	return found
+}
+
+// ownSkills tells whether the owner made all changes to skill notes since some versions.
+func (s *Service) ownSkills(now, since map[string]int64) (bool, error) {
+	own, err := s.ownSources()
+	if err != nil {
+		return false, err
+	}
+	all := maps.Clone(since)
+	if all == nil {
+		all = map[string]int64{}
+	}
+	for id := range now {
+		all[id] = since[id]
+	}
+	for id, revision := range all {
+		if now[id] == revision {
+			continue
+		}
+		ok, err := s.onlyBy(own, id, revision, func(r vault.Revision) string {
+			if r.Deleted || !templates.IsSkill(r.Path) {
+				return ""
+			}
+			return strings.TrimSpace(r.Text)
+		})
+		if errors.Is(err, vault.ErrNotFound) {
+			return false, nil
 		}
 		if err != nil || !ok {
 			return false, err
@@ -555,7 +610,7 @@ func (s *Service) agree(id string, q TaskSwitch, a *agreement) error {
 		a.Allow = append(a.Allow, ServerTool{Server: tool.Server, Tool: tool.Tool})
 	}
 	a.On, a.Paused, a.Failures = true, "", 0
-	a.Terms, a.Revision, a.Projects, a.Note = t.Terms(), doc.Revision, s.projectsOf(t), s.noteOfTask(t)
+	a.Terms, a.Revision, a.Projects, a.Skills, a.Note = t.Terms(), doc.Revision, s.projectsOf(t), s.skillsOf(), s.noteOfTask(t)
 	a.Schedule, a.Handled = t.Schedule, s.tasks.now()
 	return nil
 }

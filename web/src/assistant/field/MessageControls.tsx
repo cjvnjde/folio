@@ -134,6 +134,7 @@ export function MessageControls({
         labels={parts}
         chats={field.pointed}
         servers={field.mentioned}
+        skills={field.invoked}
         query={searching?.query}
         hint={searching ? `${searchLabels[searching.kind]}…` : undefined}
         empty={empty}

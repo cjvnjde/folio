@@ -7,10 +7,11 @@ import {
   fileChoices,
   fileFinder,
   matching,
-  promptChoices,
+  skillChoices,
 } from './promptChoices'
 import { modelInUse } from '../state/models'
 import { file, workspace } from '../testing'
+import type { ListedSkill } from './useSkills'
 
 const paths = (files: { path: string }[]) => files.map((f) => f.path)
 
@@ -164,26 +165,41 @@ it('finds a command by its name or by the start of its hint', () => {
   expect(labels('open')).toEqual([])
 })
 
-it('finds saved prompts by their name, and all of them with "/prompt"', () => {
-  const saved = (path: string, description = '') => ({ entry: file(path), description })
-  const prompts = [
-    saved('Prompts/Mail reply.md', 'Short and kind'),
-    saved('Prompts/Review.md'),
-    saved('Prompts/Work/Review.md'),
-    saved('Prompts/Weekly review.md'),
+it('finds skills directly under "/" without a /skills command, ranking in-scope skills first', () => {
+  const skill = (
+    path: string,
+    { description = '', folders = [] as string[], manual = false } = {},
+  ): ListedSkill => {
+    const isFolder = /\/skill\.md$/i.test(path)
+    const dir = isFolder ? path.slice(0, path.lastIndexOf('/')) : ''
+    const name = isFolder ? dir.slice('Skills/'.length) : path.slice('Skills/'.length).replace(/\.md$/i, '')
+    const title = name.split('/').at(-1)!
+    return {
+      skill: { entry: file(path), name, title, dir, files: [] },
+      meta: { description, folders, manual, servers: [] },
+    }
+  }
+  const skills = [
+    skill('Skills/Mail reply.md', { description: 'Short and kind', folders: ['Personal'] }),
+    skill('Skills/Review.md'),
+    skill('Skills/Work/Review.md', { folders: ['Work'] }),
+    skill('Skills/Weekly review.md', { description: 'Friday wrap-up' }),
   ]
   const insert = vi.fn()
-  const find = (query: string) => promptChoices(prompts, query, insert)
+  const find = (query: string, active: string[] = ['Work/Notes.md']) =>
+    skillChoices(skills, query, active, insert)
   const labels = (query: string) => find(query).map((c) => c.label)
-  expect(labels('')).toEqual(['Mail reply', 'Review', 'Review', 'Weekly review'])
-  expect(labels('PROMPT')).toHaveLength(4)
+  // In-scope and global skills come before out-of-scope folder skills.
+  expect(labels('')).toEqual(['Review', 'Review', 'Weekly review', 'Mail reply'])
+  // No synthetic /skills command alias.
+  expect(labels('skills')).toEqual([])
   expect(labels('review')).toEqual(['Review', 'Review', 'Weekly review'])
   expect(labels('mail reply')).toEqual(['Mail reply'])
+  expect(labels('wrap-up')).toEqual(['Weekly review'])
   expect(labels('mlrp')).toEqual([])
-  // Its subfolder tells the second review from the first.
-  expect(find('').map((c) => c.hint)).toEqual(['Short and kind', undefined, 'Work', undefined])
-  // A line sets them apart from the commands above.
+  expect(find('').map((c) => c.hint)).toEqual([undefined, 'Work', 'Friday wrap-up', 'Short and kind'])
+  // A line sets skills apart from the commands above.
   expect(find('review').map((c) => c.apart)).toEqual([true, false, false])
   find('review')[1].choose()
-  expect(insert).toHaveBeenCalledWith(prompts[2].entry)
+  expect(insert).toHaveBeenCalledWith(skills[2].skill)
 })

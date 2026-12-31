@@ -516,6 +516,10 @@ export interface RunRequest {
    */
   servers?: string[]
   /**
+   * Skills are the names of skills explicitly invoked with "/" in this message.
+   */
+  skills?: string[]
+  /**
    * ThreadID makes the run a reply in a comment thread. Otherwise it is a
    * turn of the chat ConversationID, or of a new chat.
    */
@@ -954,6 +958,10 @@ export const ActivityKindQuestion = 'question'
  * The assistant ran code in the computation sandbox.
  */
 export const ActivityKindCode = 'code'
+/**
+ * The assistant loaded or used a skill from the Skills folder.
+ */
+export const ActivityKindSkill = 'skill'
 export type ActivityKind =
   | typeof ActivityKindSearch
   | typeof ActivityKindWeb
@@ -965,6 +973,7 @@ export type ActivityKind =
   | typeof ActivityKindPlan
   | typeof ActivityKindQuestion
   | typeof ActivityKindCode
+  | typeof ActivityKindSkill
 /**
  * Activity is one thing that the assistant did for an answer. The owner reads it like
  * this: Searched the web for “slow films”, 8 results.
@@ -1637,11 +1646,19 @@ export const TaskPauseProject = 'project'
  */
 export const TaskPauseNote = 'note'
 /**
+ * Something other than the owner changed a skill that the task can follow.
+ */
+export const TaskPauseSkill = 'skill'
+/**
  * It failed several times in a row.
  */
 export const TaskPauseFailed = 'failed'
 export type TaskPause =
-  typeof TaskPauseChanged | typeof TaskPauseProject | typeof TaskPauseNote | typeof TaskPauseFailed
+  | typeof TaskPauseChanged
+  | typeof TaskPauseProject
+  | typeof TaskPauseNote
+  | typeof TaskPauseSkill
+  | typeof TaskPauseFailed
 /**
  * TaskResult is how the last run of a task went.
  */

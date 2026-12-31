@@ -36,8 +36,8 @@ var Shared = []Tool{
 	guide, help,
 	// Looking around: find.go, and grep.go inside of files
 	list, search, grep, listTags, lookup, read, outline, backlinks, outboundLinks, history, listTrash,
-	// Templates: templates.go
-	listTemplates, fillTemplate,
+	// Templates and skills: templates.go, skills.go
+	listTemplates, fillTemplate, useSkill,
 	// Changing files: edit.go, and icon.go for icons
 	createNote, createFolder, patchNote, writeNote, attachFile, moveEntry, setIcon, duplicateFile, trash, restore, restoreVersion,
 	// What is collapsed in notes: folds.go
