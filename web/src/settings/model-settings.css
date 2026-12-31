@@ -197,6 +197,7 @@
 }
 .model-search {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
   margin-bottom: 5px;
@@ -227,6 +228,7 @@
   color: var(--accent);
 }
 .model-off-row {
+  flex: none;
   margin-bottom: 4px;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--line);
@@ -251,6 +253,7 @@
   font-size: 11px;
 }
 .model-none {
+  flex: none;
   padding: 6px 9px;
 }
 .model-picker .model-source {
