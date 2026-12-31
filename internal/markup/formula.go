@@ -96,6 +96,8 @@ func (m MathML) Line() string {
 			text += part(i)
 		}
 		return text + m.close
+	case "apply": // of a function or a sum to what follows
+		return m.all(" ")
 	case "mtable":
 		return m.all("; ")
 	case "mtr":

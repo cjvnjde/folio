@@ -1,6 +1,7 @@
 package document_test
 
 import (
+	"strings"
 	"testing"
 
 	"folio/internal/document"
@@ -76,5 +77,43 @@ func TestAStyleMakesAList(t *testing.T) {
 		line("Plain", "", "No list")+line("ListBullet", `<w:numPr><w:numId w:val="0"/></w:numPr>`, "Nor this"))
 	if want := "# Tools\n\n- Hammer\n  - Small one\n1. Take it\n\nNo list\n\nNor this"; got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Numbers above the line, and formulas. 10^9 is not 109, and a/b is not ab.
+func TestNumbersAndFormulasOfWord(t *testing.T) {
+	run := func(position, text string) string {
+		return `<w:r><w:rPr><w:b/><w:vertAlign w:val="` + position + `"/></w:rPr><w:t xml:space="preserve">` + text + `</w:t></w:r>`
+	}
+	r := func(text string) string { return `<m:r><m:t>` + text + `</m:t></m:r>` }
+	in := func(name, content string) string { return `<m:` + name + `>` + content + `</m:` + name + `>` }
+	property := func(name string, values ...string) string {
+		out := `<m:` + name + `>`
+		for i := 0; i < len(values); i += 2 {
+			out += `<m:` + values[i] + ` m:val="` + values[i+1] + `"/>`
+		}
+		return out + `</m:` + name + `>`
+	}
+	for _, tc := range []struct{ body, want string }{
+		{run("baseline", "10") + run("superscript", "-") + run("superscript", "9") + run("baseline", " m, H") + run("subscript", "2") + run("baseline", "O"), "10^-9 m, H2O"},
+		{run("baseline", "the 1") + run("superscript", "st") + run("baseline", " of May 2023") + run("superscript", "4"), "the 1st of May 2023^4"},
+		{run("baseline", "in 2023") + `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="4"/></w:r>`, "in 2023[^4]"},
+		{`<w:r><w:t>10</w:t></w:r><w:hyperlink r:id="none">` + run("superscript", "6") + `</w:hyperlink><w:r><w:t> cells</w:t></w:r>`, "10^6 cells"},
+		{r("E=m") + in("sSup", in("e", r("c"))+in("sup", r("2"))), "E=mc^2"},
+		{in("f", in("num", r("a+b"))+in("den", r("8"))) + in("sSubSup", in("e", r("x"))+in("sub", r("i"))+in("sup", r("10"))), "(a+b)/8x_i^{10}"},
+		{in("rad", property("radPr", "degHide", "1")+in("deg", "")+in("e", r("2"))) + r("+") + in("rad", in("deg", r("3"))+in("e", r("y"))), "√(2)+root3(y)"},
+		{in("nary", property("naryPr", "chr", "∑")+in("sub", r("i=1"))+in("sup", r("n"))+in("e", in("sSub", in("e", r("x"))+in("sub", r("i"))))), "∑_{i=1}^n x_i"},
+		{in("nary", in("sub", "")+in("sup", "")+in("e", r("f"))), "∫ f"},
+		{in("func", in("fName", in("limLow", in("e", r("lim"))+in("lim", r("x→0"))))+in("e", in("d", property("dPr", "begChr", "[", "endChr", "")+in("e", r("a"))+in("e", r("b"))))), "lim_{x→0} [a|b"},
+		{in("d", in("e", in("m", in("mr", in("e", r("1"))+in("e", r("0")))+in("mr", in("e", r("0"))+in("e", r("1")))))), "(1, 0; 0, 1)"},
+		{in("sPre", in("sub", r("6"))+in("sup", r("14"))+in("e", r("C"))) + `<w:del><m:r><m:t>gone</m:t></m:r></w:del>`, "_6^{14}C"},
+	} {
+		body := tc.body
+		if strings.Contains(body, "<m:") {
+			body = `<m:oMathPara><m:oMath>` + body + `</m:oMath></m:oMathPara>`
+		}
+		if got := wordText(t, nil, `<w:p xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">`+body+`</w:p>`); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
 	}
 }

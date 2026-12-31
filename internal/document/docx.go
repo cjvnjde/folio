@@ -504,7 +504,7 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 		hasNumPr   bool
 		numID      string
 		ilvl       int
-		inline     bytes.Buffer
+		inline     lineText
 		extras     []docxBlock // text boxes inside drawings
 	)
 	// All text counts before it is written: a few bytes can ask for a long link again and again.
@@ -512,7 +512,7 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 		if err := s.addBytes(len(text)); err != nil {
 			return err
 		}
-		inline.WriteString(text)
+		inline.add(text)
 		return nil
 	}
 	// put is for the elements that stand for a sign or a number.
@@ -543,8 +543,28 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 					if err := readPPr(dec, &styleID, &outlineLvl, &hasNumPr, &numID, &ilvl); err != nil {
 						return err
 					}
-				case "del", "moveFrom", "instrText", "fldData", "delText", "rPr", "bookmarkStart", "bookmarkEnd", "proofErr":
+				case "del", "moveFrom", "instrText", "fldData", "delText", "bookmarkStart", "bookmarkEnd", "proofErr":
 					if err := skipElement(dec); err != nil {
+						return err
+					}
+				case "r":
+					inline.above = false
+					if err := walkInline(curDepth+1, insideLink); err != nil {
+						return err
+					}
+					inline.above = false
+				case "rPr":
+					above, err := readRPr(dec)
+					if err != nil {
+						return err
+					}
+					inline.above = above
+				case "oMath":
+					formula, err := readFormula(dec)
+					if err != nil {
+						return err
+					}
+					if err := write(formula); err != nil {
 						return err
 					}
 				case "t":
@@ -581,10 +601,12 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 				case "hyperlink":
 					rID := xmlRelID(v)
 					href := s.hyperlinks[rID]
+					inline.settle()
 					before := inline.Len()
 					if err := walkInline(curDepth+1, true); err != nil {
 						return err
 					}
+					inline.settle()
 					if href != "" && !insideLink {
 						raw := string(inline.Bytes()[before:])
 						label := strings.TrimSpace(raw)
@@ -653,6 +675,7 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 	if err := walkInline(depth, false); err != nil {
 		return nil, err
 	}
+	inline.settle()
 
 	var out []docxBlock
 	text := strings.TrimSpace(inline.String())
@@ -688,6 +711,26 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 	}
 	out = append(out, extras...)
 	return out, nil
+}
+
+// readRPr tells whether a run stands above the line.
+func readRPr(dec *xml.Decoder) (above bool, err error) {
+	for depth := 1; depth > 0; {
+		tok, err := dec.Token()
+		if err != nil {
+			return false, ErrBroken
+		}
+		switch v := tok.(type) {
+		case xml.StartElement:
+			depth++
+			if v.Name.Local == "vertAlign" {
+				above = xmlAttr(v, "val") == "superscript"
+			}
+		case xml.EndElement:
+			depth--
+		}
+	}
+	return above, nil
 }
 
 func readPPr(dec *xml.Decoder, styleID *string, outlineLvl *int, hasNumPr *bool, numID *string, ilvl *int) error {

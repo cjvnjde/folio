@@ -68,6 +68,7 @@ func TestASmallFileCantFillTheMemory(t *testing.T) {
 		"row.xlsx":      xlsxOf(shared, wide),
 		"sheets.xlsx":   xlsxOf(shared, rows, rows, wide),
 		"links.docx":    docxOf(link, `<w:p>`+strings.Repeat(`<w:hyperlink r:id="a"><w:r><w:t>ab</w:t></w:r></w:hyperlink>`, 200)+`</w:p>`),
+		"formula.docx":  docxOf(nil, `<w:p><m:oMath>`+strings.Repeat(`<m:r/>`, 4*million)+`</m:oMath></w:p>`),
 		"table.docx":    docxOf(nil, `<w:tbl><w:tr>`+strings.Repeat(`<w:tc/>`, 200)+`</w:tr>`+strings.Repeat(`<w:tr><w:tc/></w:tr>`, 90_000)+`</w:tbl>`),
 	} {
 		var doc document.Document

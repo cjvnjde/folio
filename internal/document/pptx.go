@@ -415,7 +415,8 @@ func readDrawingMLParagraph(dec *xml.Decoder, allowBullets bool) (string, error)
 	buNone := false
 	buAutoNum := false
 	buExplicit := false
-	var text strings.Builder
+	hasChoice := false
+	var text lineText
 	depth := 1
 	for depth > 0 {
 		tok, err := dec.Token()
@@ -444,19 +445,40 @@ func readDrawingMLParagraph(dec *xml.Decoder, allowBullets bool) (string, error)
 				if err != nil {
 					return "", err
 				}
-				text.WriteString(txt)
+				text.add(txt)
 			case "br":
-				text.WriteByte('\n')
+				text.add("\n")
 				if err := skipElement(dec); err != nil {
 					return "", err
 				}
 			case "tab":
-				text.WriteByte('\t')
+				text.add("\t")
 				if err := skipElement(dec); err != nil {
 					return "", err
 				}
+			case "r":
+				text.above = false
+				depth++
 			case "endParaRPr", "rPr":
+				baseline, _ := strconv.Atoi(strings.TrimSuffix(xmlAttr(v, "baseline"), "%"))
+				text.above = baseline > 0
 				if err := skipElement(dec); err != nil {
+					return "", err
+				}
+			case "oMath":
+				formula, err := readFormula(dec)
+				if err != nil {
+					return "", err
+				}
+				text.above = false
+				text.add(formula)
+			case "Choice":
+				hasChoice = true
+				depth++
+			case "Fallback":
+				if !hasChoice {
+					depth++
+				} else if err := skipElement(dec); err != nil {
 					return "", err
 				}
 			default:
@@ -466,6 +488,7 @@ func readDrawingMLParagraph(dec *xml.Decoder, allowBullets bool) (string, error)
 			depth--
 		}
 	}
+	text.settle()
 	s := strings.TrimSpace(text.String())
 	if s == "" {
 		return "", nil
