@@ -2,7 +2,7 @@ import type { Quoted } from '../../markdown/passages'
 import type { Document, Entry } from '../../api'
 import { htmlImages } from '../../markdown/htmlImages'
 import { atWords, isQuote, plainQuote } from '../../markdown/quotes'
-import { canvasPath, textLook, videoPath } from '../../vault/fileTypes'
+import { audioPath, canvasPath, textLook, videoPath } from '../../vault/fileTypes'
 import { isDictated } from '../../vault/dictated'
 import { decodeFragment, missing, nameFor } from '../../vault/links'
 import { noteName } from '../../vault/paths'
@@ -146,16 +146,19 @@ function tagButton(name: string, ctx: Context) {
   return button
 }
 
+/** Whether a file is in a line of text. On a line of its own, a recording is a row as in the note. */
 function isInlineSlot(slot: HTMLElement) {
   if (slot.closest('td, th, .folio-cell-part')) return true
-  const parent = slot.parentElement
-  if (!parent) return false
-  for (const child of parent.childNodes) {
-    if (child === slot) continue
-    if (child.nodeType === Node.ELEMENT_NODE) return true
-    if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) return true
+  // Behind the marker of a list or a quote, it is a row only without any other lines.
+  const marked = !!slot.closest('li, blockquote')
+  const sharesLine = (side: 'previousSibling' | 'nextSibling') => {
+    for (let node = slot[side]; node; node = node[side]) {
+      if (node instanceof HTMLBRElement && !marked) return false
+      if (node instanceof Element || node.textContent?.trim()) return true
+    }
+    return false
   }
-  return false
+  return sharesLine('previousSibling') || sharesLine('nextSibling')
 }
 
 /** Shows what an image element points at: a picture, a video, another file or a note. */
@@ -201,6 +204,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const [entry] = matches
   if (entry.kind === 'asset') {
     const inline = !!(ctx.inline || isInlineSlot(host))
+    host.classList.toggle('fr-audio-line', !inline && audioPath.test(entry.path))
     if (ctx.print) return ctx.print.file(host, entry, { alt, width, inline })
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     if (canvasPath.test(entry.path)) return whiteboard(host, entry, ctx)

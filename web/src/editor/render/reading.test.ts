@@ -121,3 +121,27 @@ it.each([
   const shown = view.dom.querySelector('.fr-projection')!
   expect(shown.textContent.replace(/\s+/g, ' ').trim()).toBe(expected)
 })
+
+it('shows a recording on a line of its own as the note does, and a small one in a line of text', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  const text = [
+    '![[a.mp3]]\n![[a.mp3]]',
+    'words\n![[a.mp3]]\nwords',
+    'words ![[a.mp3]]\nwords',
+    '![[a.mp3]] ![[a.mp3]]',
+  ].join('\n\n')
+  const shown = async (markdown: string) => {
+    const { view } = await openNote(`${markdown}\n\nafter`, {
+      entries: [{ ...note('a.mp3'), kind: 'asset' }, note('Heard.md')],
+      assetURL: async () => 'blob:a',
+      read: async (id) => ({ ...note(id), text, threads: [] }),
+    })
+    const players = () => [...view.dom.querySelectorAll('.audio-row, .audio-pill')]
+    await vi.waitUntil(() => players().length === 6)
+    return players().map((player) => player.className.split(' ')[0])
+  }
+  const looks = ['audio-row', 'audio-row', 'audio-row', 'audio-pill', 'audio-pill', 'audio-pill']
+  expect(await shown(text)).toEqual(looks)
+  expect(await shown('![[Heard]]')).toEqual(looks)
+})

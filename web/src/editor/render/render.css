@@ -1052,6 +1052,10 @@
   display: inline-flex;
   overflow: visible;
 }
+/* The player ends its line itself. */
+.fr-audio-line + br {
+  display: none;
+}
 /* How far the text of a recording is, below its player. */
 .fr-widget .fr-transcription {
   display: flex;
