@@ -4,6 +4,7 @@ import type { ChatPlace } from '../chats/useOwnChat'
 import type { FilePlace } from '../editor/parts/fullView'
 import type { EditorRef } from '../editor/types'
 import { errorMessage } from '../lib/errors'
+import { leaveFields } from '../lib/leaving'
 import { keepState, readState } from '../sync/appState'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
@@ -282,7 +283,14 @@ export function usePageNavigation({
   useEffect(() => {
     const events = new AbortController()
     const { signal } = events
-    window.addEventListener('popstate', ({ state }) => goBack(state), { signal })
+    window.addEventListener(
+      'popstate',
+      ({ state }) => {
+        leaveFields()
+        goBack(state)
+      },
+      { signal },
+    )
     navigator.serviceWorker?.addEventListener(
       'message',
       ({ data }: MessageEvent<{ open?: string } | undefined>) => data?.open && goTo(data.open),

@@ -3,6 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Document, Entry } from '../api'
 import type { EditorHandle } from '../editor/types'
+import { onLeave } from '../lib/leaving'
 import type { Vault } from '../sync/types'
 import { renderHook } from '../ui/testing'
 import { usePageNavigation } from './usePageNavigation'
@@ -113,6 +114,19 @@ it('opens the page of the address and gives each page its own', async () => {
   await back()
   expect(location.pathname).toBe(address.alpha)
   expect(result.current.doc?.path).toBe('Alpha.md')
+})
+
+it('saves an open field of the note before Back opens another one', async () => {
+  const { back, open } = await start()
+  await open(id(2))
+  const field = new AbortController()
+  const opened: number[] = []
+  const before = vault.open.mock.calls.length
+  onLeave(() => opened.push(vault.open.mock.calls.length - before), field.signal)
+  await back()
+  field.abort()
+  expect(opened).toEqual([0])
+  expect(vault.open).toHaveBeenCalledTimes(before + 1)
 })
 
 it('starts with the page of the last visit', async () => {

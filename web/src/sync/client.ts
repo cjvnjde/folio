@@ -1,5 +1,6 @@
 import { answerAgent, revokeSession, type AIConfig, type CanvasCall } from '../api'
 import { errorMessage } from '../lib/errors'
+import { leaveFields } from '../lib/leaving'
 import { store } from '../lib/storage'
 import { newChatKey, type Session } from '../session/session'
 import { availableName, dirname, noteName } from '../vault/paths'
@@ -213,12 +214,12 @@ export class Client {
     window.addEventListener('focus', scheduler.attempt, { signal })
     window.addEventListener('offline', health.disconnected, { signal })
     window.addEventListener('beforeunload', this.warn, { signal })
-    window.addEventListener('pagehide', this.save, { signal })
+    window.addEventListener('pagehide', () => this.keepTyped(), { signal })
     document.addEventListener(
       'visibilitychange',
       () => {
         if (document.hidden) {
-          this.save()
+          this.keepTyped(true)
           if (stateWaits()) this.shareState()
         } else {
           // The owner can come from another device. The connection can still seem to be there.
@@ -282,6 +283,8 @@ export class Client {
   }
 
   private warn = (event: BeforeUnloadEvent) => {
+    // It is under way while the browser asks.
+    this.keepTyped()
     if (!this.unsaved && (this.copy.session.trusted || !this.pending)) return
     event.preventDefault()
     event.returnValue = true
@@ -290,6 +293,12 @@ export class Client {
   private save = () => {
     this.note.save()
     this.asset.save()
+  }
+
+  /** The page goes away, or only out of sight. */
+  private keepTyped(hidden = false) {
+    leaveFields(hidden)
+    this.save()
   }
 
   private flush = async () => {

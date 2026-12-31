@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Entry } from '../../api'
+import { leaveFields } from '../../lib/leaving'
 import { drafting } from './PropertyTable'
 import { openNote, settled } from '../testing/testNote'
 import { keepState } from '../../sync/appState'
@@ -49,13 +50,13 @@ describe('the properties of a note', () => {
     expect(text()).toBe('---\nstatus: "waiting"\nowner: you\n---\nBody')
   })
 
-  it('are saved before the app handles Back or the end of the page', async () => {
+  it('are saved when the note is left or out of sight', async () => {
     const { text } = await openNote('---\nstatus: open\n---\nBody')
     await type(part(0, 'value'), 'waiting')
-    window.dispatchEvent(new Event('popstate'))
+    leaveFields()
     expect(text()).toBe('---\nstatus: "waiting"\n---\nBody')
     await type(part(0, 'value'), 'closed')
-    window.dispatchEvent(new Event('pagehide'))
+    leaveFields(true)
     expect(text()).toBe('---\nstatus: "closed"\n---\nBody')
   })
 

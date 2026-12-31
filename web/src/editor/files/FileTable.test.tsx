@@ -2,6 +2,7 @@
 import '../testing/testDom'
 import { act } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { leaveFields } from '../../lib/leaving'
 import { render } from '../../ui/testing'
 import { FileTable } from './FileTable'
 import { TableFile } from './tableFile'
@@ -194,14 +195,17 @@ it('keeps the name of a column that is being typed in its place', async () => {
   expect(text()).toBe('Name,x,Costs\nCoffee,x,3\nTea,x,2\n')
 })
 
-it.each(['popstate', 'pagehide'])('saves what is typed when the page is left (%s)', async (event) => {
-  const { cell, click, field, text, type } = open()
-  await click(cell(2, 1))
-  await type('77')
-  await act(async () => void window.dispatchEvent(new Event(event)))
-  expect(text()).toBe('Name,Price\nCoffee,3\nTea,77\n')
-  expect(field()!.value).toBe('77')
-})
+it.each([true, false])(
+  'saves what is typed when the page is left (only out of sight: %s)',
+  async (hidden) => {
+    const { cell, click, field, text, type } = open()
+    await click(cell(2, 1))
+    await type('77')
+    await act(async () => leaveFields(hidden))
+    expect(text()).toBe('Name,Price\nCoffee,3\nTea,77\n')
+    expect(field()!.value).toBe('77')
+  },
+)
 
 it('has the menus of rows and columns', async () => {
   const { cell, click, host, press, text } = open()

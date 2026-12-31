@@ -2,6 +2,7 @@
 import { undo } from '@codemirror/commands'
 import type { EditorState } from '@codemirror/state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { leaveFields } from '../../lib/leaving'
 import { footnoteMarkers } from '../../markdown/footnotes'
 import { editFootnote } from './footnoteBox'
 import { changeFootnote } from './footnotes'
@@ -136,14 +137,14 @@ describe('the box of a footnote', () => {
     expect(box()).toBeNull()
     expect(text()).toBe('A[^1] b\n\n[^1]: one\n    2')
   })
-  it('saves before the app handles Back or the end of the page', async () => {
-    for (const event of ['popstate', 'pagehide']) {
-      const { add, text } = await open('A word‸ b')
-      await add()
-      box()!.value = 'new'
-      window.dispatchEvent(new Event(event))
-      expect(text()).toBe('A word[^1] b\n\n[^1]: new')
-    }
+  it('saves when the note is left, and stays open while the page is only out of sight', async () => {
+    const { add, text } = await open('A word‸ b')
+    await add()
+    box()!.value = 'new'
+    leaveFields(true)
+    expect(box()!.value).toBe('new')
+    leaveFields()
+    expect(text()).toBe('A word[^1] b\n\n[^1]: new')
   })
 
   it('keeps what is written while the note changes elsewhere', async () => {

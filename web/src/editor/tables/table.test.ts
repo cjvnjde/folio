@@ -4,6 +4,7 @@ import { redo, undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../../api'
+import { leaveFields } from '../../lib/leaving'
 import { commitLayout, sizesFor } from '../render/layout'
 import { redraw } from '../text/reveal'
 import render from '../render/render.css?raw'
@@ -256,25 +257,19 @@ describe('text typed in a cell', () => {
     expect(text()).toBe(plain.replace('| a |', '| typed |'))
   })
 
-  it.each(['pagehide', 'beforeunload', 'popstate'])('is saved before the app handles %s', async (event) => {
+  it('is saved when the note is left', async () => {
     const { table, text } = await openTable(plain)
-    let saved = ''
-    const listener = () => (saved = text())
-    window.addEventListener(event, listener)
     click(table().rows[1].cells[0])
     type('typed')
-    window.dispatchEvent(new Event(event))
-    window.removeEventListener(event, listener)
-    expect(saved).toBe(plain.replace('| a |', '| typed |'))
+    leaveFields()
+    expect(text()).toBe(plain.replace('| a |', '| typed |'))
   })
 
   it('is saved when the app goes to the background, and the cell stays open', async () => {
     const { table, text } = await openTable(plain)
     click(table().rows[1].cells[0])
     type('typed')
-    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
-    document.dispatchEvent(new Event('visibilitychange'))
-    hidden.mockRestore()
+    leaveFields(true)
     expect(text()).toBe(plain.replace('| a |', '| typed |'))
     await settled()
     expect(value()).toBe('typed')
@@ -295,7 +290,7 @@ describe('text typed in a cell', () => {
     click(table().rows[1].cells[0])
     type('typed')
     press(field()!, 'Escape')
-    window.dispatchEvent(new Event('pagehide'))
+    leaveFields()
     expect(text()).toBe(plain)
     expect(field()).toBeNull()
   })

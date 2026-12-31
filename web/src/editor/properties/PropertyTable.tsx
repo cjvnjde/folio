@@ -30,8 +30,8 @@ import { useOtherProperties, withValue } from './otherProperties'
 import { blankRow, fits, mergeRows, rowsFor } from './propertyRows'
 import { ServerMarks } from './ServerMarks'
 import { errorMessage } from '../../lib/errors'
+import { onLeave } from '../../lib/leaving'
 import { useAppState } from '../../sync/useAppState'
-import { onLeave } from '../parts/leaving'
 import { render, unmount } from '../parts/reactWidget'
 
 type Header = ReturnType<typeof properties>

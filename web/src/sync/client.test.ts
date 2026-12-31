@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Operation, Thread } from '../api'
+import { onLeave } from '../lib/leaving'
 import { readStored, store } from '../lib/storage'
 import { newChatKey } from '../session/session'
 import { clearState, keepState, openState, readState } from './appState'
@@ -750,6 +751,27 @@ it('saves the open note before another one opens', async () => {
   const { pending } = await repo.start(server.session)
   expect(pending.map((op) => [op.entityId, op.text])).toEqual([['A.md', 'one more']])
 })
+
+// The field came after the client, and Chrome tells the first one first.
+it.each(['beforeunload', 'pagehide'])(
+  'saves an open field of the note when the page ends (%s)',
+  async (type) => {
+    const server = new FakeServer(session('leaving'), { 'A.md': 'one' })
+    const client = await writing(server, 'A.md')
+    const append = vi.spyOn(Repository.prototype, 'append')
+    const field = new AbortController()
+    onLeave(() => client.snapshot().edit('A.md', 'one cell'), field.signal)
+    const event = new Event(type, { cancelable: true })
+    window.dispatchEvent(event)
+    field.abort()
+    expect(event.defaultPrevented).toBe(type === 'beforeunload')
+    // At once: the page is gone before a timer ends.
+    await vi.waitFor(() => expect(append).toHaveBeenCalled(), { interval: 1, timeout: 100 })
+    await client.snapshot().flush()
+    const { pending } = await new Repository().start(server.session)
+    expect(pending.map((op) => op.text)).toEqual(['one cell'])
+  },
+)
 
 it('goes on from the saved text when typing continues during a save', async () => {
   const server = new FakeServer(session('typing'), { 'A.md': 'one' })
