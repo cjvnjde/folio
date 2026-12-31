@@ -351,7 +351,7 @@ function searchSummary(config: Session['ai']) {
 function connectionSummary(items: readonly { status?: string }[]) {
   const issues = items.filter((item) => item.status && item.status !== 'active').length
   const active = items.length - issues
-  if (issues > 0) return { text: `${issues} needs attention`, warn: true }
+  if (issues > 0) return { text: `${issues} ${issues === 1 ? 'needs' : 'need'} attention`, warn: true }
   if (active === 0) return { text: 'None yet', warn: false }
   return { text: `${active} active`, warn: false }
 }

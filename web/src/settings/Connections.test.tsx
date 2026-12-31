@@ -295,6 +295,17 @@ it('closes only the inline add form on Escape', async () => {
   expect($('.dialog-body h2').textContent).toBe('Providers')
 })
 
+it.each([
+  [1, '1 needs attention'],
+  [2, '2 need attention'],
+])('says how many providers need attention (%i)', async (count, text) => {
+  const broken = { ...baseAI.providers![1], status: 'key_missing' as const }
+  const providers = Array.from({ length: count }, (_, i) => ({ ...broken, id: `p${i}` }))
+  await open({ ...baseAI, providers })
+  const row = [...page.querySelectorAll('.settings-more')].find((b) => b.textContent.startsWith('Providers'))!
+  expect(row.querySelector('.settings-more-status')!.textContent).toBe(text)
+})
+
 it('leaves out how to add the first one while its form is open', async () => {
   await open({ ...baseAI, providers: [], servers: [], allServers: [] })
   for (const [area, add] of [
