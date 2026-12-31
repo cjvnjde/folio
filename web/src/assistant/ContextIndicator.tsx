@@ -196,6 +196,7 @@ export function ContextDetails({ book, page, doc, options, usage, close }: Detai
       <input
         type="text"
         className="field ai-context-focus"
+        data-choice={!busy || undefined}
         aria-label="What to keep when summarizing"
         placeholder="Optional: what to keep (tables, citations…)"
         value={focus}
@@ -207,6 +208,7 @@ export function ContextDetails({ book, page, doc, options, usage, close }: Detai
         <button
           type="button"
           className="ai-context-action"
+          data-choice={canCompact || undefined}
           disabled={!canCompact}
           onClick={() => void start('compact')}
         >
@@ -223,6 +225,7 @@ export function ContextDetails({ book, page, doc, options, usage, close }: Detai
         <button
           type="button"
           className="ai-context-action"
+          data-choice={canHandoff || undefined}
           disabled={!canHandoff}
           onClick={() => void start('handoff')}
         >

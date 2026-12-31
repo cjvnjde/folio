@@ -18,6 +18,7 @@ async function menus(session: object = {}) {
     return document.querySelector<HTMLElement>('.ai-model-menu')!
   }
   return {
+    open,
     shown: () => [...host.querySelectorAll('button')].map((b) => b.textContent),
     draft: () => book.get(doc.id).drafts.prompt,
     write: (text: string) => act(async () => book.prompt(doc.id, { text })),
@@ -62,4 +63,30 @@ it('changes model and thinking level from one popover and keeps the draft text',
 it('shows nothing without a model', async () => {
   const { shown } = await menus({ ai: { configured: true, model: '', models: {} } })
   expect(shown()).toEqual([])
+})
+
+it('goes through the popover with the arrow keys, as through a menu', async () => {
+  const { open } = await menus()
+  const popup = await open()
+  const press = (key: string) =>
+    act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      )
+    })
+  const at = () => document.activeElement!.textContent
+  await act(async () => popup.querySelector('button')!.focus())
+  expect(at()).toBe('server')
+  await press('ArrowDown')
+  expect(at()).toBe('other')
+  await press('ArrowDown')
+  await press('ArrowDown')
+  expect(at()).toBe('Default')
+  // The levels stand side by side.
+  await press('ArrowRight')
+  expect(at()).toBe('low')
+  await press('ArrowDown')
+  expect(at()).toBe('server')
+  await press('ArrowUp')
+  expect(at()).toBe('low')
 })

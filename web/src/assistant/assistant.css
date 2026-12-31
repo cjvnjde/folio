@@ -2900,6 +2900,15 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   border-color: transparent;
   font-weight: 550;
 }
+/* As tall as the rows of a menu. */
+@media (max-width: 760px), (pointer: coarse) {
+  .ai-pop-item {
+    min-height: 42px;
+  }
+  .ai-effort-row button {
+    height: var(--button-touch);
+  }
+}
 .ai-context-section {
   display: flex;
   flex-direction: column;

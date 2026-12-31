@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
+import { Toggle } from '@base-ui/react/toggle'
+import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Check, LoaderCircle } from 'lucide-react'
+import { arrowKeys } from '../editor/parts/ViewMenu'
 import { formatModelLabel, providerNameOf, splitModelRef } from '../lib/modelName'
 import { BackCloses } from '../ui/BackCloses'
 import { isLeft } from '../ui/takeFocus'
@@ -100,6 +103,7 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
               className="menu ai-model-menu"
               aria-label="Model, effort, and context"
               finalFocus={false}
+              onKeyDown={arrowKeys}
             >
               <div className="ai-pop-sec">Model</div>
               <div className="ai-model-list" role="group" aria-label="Change model">
@@ -108,6 +112,7 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
                     key={label}
                     type="button"
                     className="ai-pop-item"
+                    data-choice
                     aria-pressed={selected || undefined}
                     onClick={() => {
                       pick()
@@ -124,19 +129,23 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
                 <>
                   <div className="ai-context-sep" />
                   <div className="ai-pop-sec">Effort</div>
-                  <div className="ai-effort-row" role="group" aria-label="Change effort">
-                    {efforts.map(({ label, hint, selected, choose: pick }) => (
-                      <button
+                  <ToggleGroup
+                    className="ai-effort-row"
+                    aria-label="Change effort"
+                    value={efforts.filter(({ selected }) => selected).map(({ label }) => label)}
+                    onValueChange={([next]) => efforts.find(({ label }) => label === next)?.choose()}
+                  >
+                    {efforts.map(({ label, hint }) => (
+                      <Toggle
                         key={label}
-                        type="button"
-                        aria-pressed={selected}
+                        value={label}
+                        data-choice
                         title={hint ? `Default (${hint})` : undefined}
-                        onClick={pick}
                       >
                         {label}
-                      </button>
+                      </Toggle>
                     ))}
-                  </div>
+                  </ToggleGroup>
                 </>
               )}
               {usage && (
