@@ -149,7 +149,35 @@ func (idx *searchIndexer) notify() {
 	}
 }
 
-// setDesiredModel updates the target semantic embedding model without blocking.
+// due sets the status for a pass that is about to start, so that the answer to the
+// owner's click shows it already. The caller holds idx.mu, and wakes the indexer after.
+func (idx *searchIndexer) due() {
+	idx.state = "indexing"
+	idx.batchMode = false
+	idx.indexedFiles = 0
+	idx.totalFiles = 0
+	idx.lastError = ""
+}
+
+// report sets the status from inside a pass. It does nothing after a cancel: whoever
+// canceled the pass has set the status already.
+func (idx *searchIndexer) report(ctx context.Context, set func()) {
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	if ctx.Err() == nil {
+		set()
+	}
+}
+
+func (idx *searchIndexer) fail(ctx context.Context, message string) {
+	idx.report(ctx, func() {
+		idx.state = "error"
+		idx.batchMode = false
+		idx.lastError = message
+	})
+}
+
+// setDesiredEmbeddingModel updates the target semantic embedding model without blocking.
 // If the new model already has cached vectors, it activates immediately; otherwise
 // the previous activeModel stays live while the new model indexes in the background.
 func (s *Service) setDesiredEmbeddingModel(model string) {
@@ -177,29 +205,26 @@ func (s *Service) setDesiredEmbeddingModel(model string) {
 		}
 		return
 	}
-	if changed {
-		idx.paused = false
-		if idx.cancelRun != nil {
-			idx.cancelRun()
-			idx.cancelRun = nil
-			idx.batchMode = false
-		}
+	if !changed {
+		idx.mu.Unlock()
+		return
 	}
-	shouldWake := !idx.paused
-	idx.lastError = ""
+	idx.paused = false
+	if idx.cancelRun != nil {
+		idx.cancelRun()
+		idx.cancelRun = nil
+	}
 	// If this model already has cached embeddings in SQLite, activate it immediately
 	// so reverting to a previously tested model is instant.
 	if s.cachedChunkCount(model) > 0 {
 		idx.activeModel = model
-		idx.state = "ready"
 	}
+	idx.due()
 	idx.mu.Unlock()
-	if changed && prevDesired != "" {
+	if prevDesired != "" {
 		s.discardBatchJob(prevDesired, true)
 	}
-	if shouldWake {
-		idx.notify()
-	}
+	idx.notify()
 }
 
 // ReindexSearch triggers a background indexing pass for the configured semantic model.
@@ -213,20 +238,18 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) {
 		idx.cancelRun = nil
 	}
 	idx.paused = false
-	idx.batchMode = false
-	idx.lastError = ""
-	idx.mu.Unlock()
 	if model == "" {
+		idx.mu.Unlock()
 		return
 	}
+	if force && idx.activeModel == model {
+		idx.activeModel = ""
+	}
+	idx.due()
+	idx.mu.Unlock()
 	if force {
 		s.discardBatchJob(model, true)
 		_, _ = s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=?`, model)
-		idx.mu.Lock()
-		if idx.activeModel == model {
-			idx.activeModel = ""
-		}
-		idx.mu.Unlock()
 	}
 	idx.notify()
 }
@@ -268,12 +291,10 @@ func (s *Service) ClearSearchIndex(ctx context.Context, modelKey string) error {
 			idx.cancelRun = nil
 		}
 		idx.batchMode = false
+		idx.state = "idle"
 	}
 	if modelKey == "" || modelKey == idx.activeModel {
 		idx.activeModel = ""
-		if idx.desiredModel == "" || idx.desiredModel == modelKey {
-			idx.state = "idle"
-		}
 	}
 	idx.mu.Unlock()
 
@@ -402,12 +423,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 
 	prov, rawModel, err := s.providerFor(model)
 	if err != nil {
-		idx.mu.Lock()
-		if idx.desiredModel == model {
-			idx.state = "error"
-			idx.lastError = "Selected embedding provider is unavailable."
-		}
-		idx.mu.Unlock()
+		idx.fail(runCtx, "Selected embedding provider is unavailable.")
 		return
 	}
 
@@ -415,15 +431,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	// restart), finish polling and saving it before deciding what still needs indexing.
 	if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() {
 		if err := s.resumePendingBatchJob(runCtx, model, be); err != nil {
-			if runCtx.Err() != nil {
-				return
-			}
-			idx.mu.Lock()
-			if idx.desiredModel == model {
-				idx.state = "error"
-				idx.lastError = "Batch embedding failed: " + err.Error()
-			}
-			idx.mu.Unlock()
+			idx.fail(runCtx, "Batch embedding failed: "+err.Error())
 			return
 		}
 	}
@@ -472,6 +480,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	existing := make(map[string]string)
 	rows, err := s.db.QueryContext(runCtx, `SELECT DISTINCT entry_id, content_hash FROM ai_search_embeddings WHERE model_key=?`, model)
 	if err != nil {
+		idx.fail(runCtx, "Could not read the stored embeddings.")
 		return
 	}
 	for rows.Next() {
@@ -499,31 +508,26 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		todo = append(todo, j)
 	}
 
-	if len(todo) == 0 {
-		idx.mu.Lock()
-		if idx.desiredModel == model {
+	finish := func() {
+		idx.report(runCtx, func() {
 			idx.activeModel = model
 			idx.state = "ready"
 			idx.batchMode = false
 			idx.indexedFiles = len(jobs)
 			idx.totalFiles = len(jobs)
 			idx.lastError = ""
-		}
-		idx.mu.Unlock()
+		})
+	}
+	if len(todo) == 0 {
+		finish()
 		return
 	}
 
-	idx.mu.Lock()
-	if idx.desiredModel != model {
-		idx.mu.Unlock()
-		return
-	}
-	idx.state = "indexing"
-	idx.batchMode = false
-	idx.indexedFiles = upToDate
-	idx.totalFiles = len(jobs)
-	idx.lastError = ""
-	idx.mu.Unlock()
+	idx.report(runCtx, func() {
+		idx.due()
+		idx.indexedFiles = upToDate
+		idx.totalFiles = len(jobs)
+	})
 
 	// Chunk all pending documents up front so we can batch across files.
 	done := upToDate
@@ -578,16 +582,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() && len(prepared) >= asyncFiles && totalChunks >= asyncMin {
 			fallback, err := s.runAsyncBatchPass(runCtx, model, rawModel, be, prepared, done, len(jobs), useE5)
 			if err != nil {
-				if runCtx.Err() != nil {
-					return
-				}
-				idx.mu.Lock()
-				if idx.desiredModel == model {
-					idx.state = "error"
-					idx.batchMode = false
-					idx.lastError = "Batch embedding failed: " + err.Error()
-				}
-				idx.mu.Unlock()
+				idx.fail(runCtx, "Batch embedding failed: "+err.Error())
 				return
 			}
 			usedAsync = !fallback
@@ -597,30 +592,13 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		// providers without an async Batch API, or when the batch API endpoint is unsupported.
 		if !usedAsync {
 			if err := s.runSyncBatchPass(runCtx, model, rawModel, prov, prepared, done, useE5, isLocal, pace); err != nil {
-				if runCtx.Err() != nil {
-					return
-				}
-				idx.mu.Lock()
-				if idx.desiredModel == model {
-					idx.state = "error"
-					idx.lastError = "Embedding failed: " + err.Error()
-				}
-				idx.mu.Unlock()
+				idx.fail(runCtx, "Embedding failed: "+err.Error())
 				return
 			}
 		}
 	}
 
-	idx.mu.Lock()
-	if idx.desiredModel == model {
-		idx.activeModel = model
-		idx.state = "ready"
-		idx.batchMode = false
-		idx.indexedFiles = len(jobs)
-		idx.totalFiles = len(jobs)
-		idx.lastError = ""
-	}
-	idx.mu.Unlock()
+	finish()
 }
 
 // runSyncBatchPass packs chunks across multiple files into batched POST /embeddings
