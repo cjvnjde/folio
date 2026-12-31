@@ -142,10 +142,15 @@ it('leaves Ctrl to the fields of a Mac, where it moves the caret', () => {
   unmount()
 })
 
-it('only closes things with Escape while something covers the page', () => {
+it('leaves the page alone while something covers it', () => {
   const run = { ...actions(), covered: () => true }
   const { unmount } = renderHook(useShortcuts, run)
-  expect(press('k')).toBe(true)
+  for (const key of ['f', 's', 'e']) expect(press(key)).toBe(true)
+  for (const key of ['k', '.']) expect(press(key)).toBe(false)
+  expect(press('O', { ctrlKey: true, shiftKey: true })).toBe(false)
+  expect(run.search).toHaveBeenCalledTimes(1)
+  expect(run.create).toHaveBeenCalledTimes(1)
+  expect(run.sidebar).toHaveBeenCalledTimes(1)
   press('Escape', {})
   expect(run.escape).toHaveBeenCalledTimes(1)
   document.body.innerHTML = '<div role="menu"><button></button></div>'
