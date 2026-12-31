@@ -54,6 +54,28 @@ func TestTavilyAndExaBackends(t *testing.T) {
 	}
 }
 
+func TestASearchServiceThatRefuses(t *testing.T) {
+	status := http.StatusForbidden
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte("<html>"))
+	}))
+	defer srv.Close()
+	for name, backend := range map[string]SearchBackend{
+		"Brave":   &braveBackend{client: srv.Client(), endpoint: srv.URL, key: "wrong"},
+		"SearXNG": &searxngBackend{client: srv.Client(), endpoint: srv.URL},
+		"Tavily":  &tavilyBackend{client: srv.Client(), endpoint: srv.URL, key: "wrong"},
+		"Exa":     &exaBackend{client: srv.Client(), endpoint: srv.URL, key: "wrong"},
+	} {
+		for code, want := range map[int]string{403: name + " answered with 403", 200: name + " answered without results that Folio can read"} {
+			status = code
+			if _, err := backend.Search(t.Context(), WebSearch{Query: "x"}); err == nil || err.Error() != want {
+				t.Errorf("%d: %v, want %q", code, err, want)
+			}
+		}
+	}
+}
+
 func TestKillSwitchBlocksDynamicSearchOverrides(t *testing.T) {
 	a := NewWebAccess(WebConfig{SearchURL: NoSearch})
 	a.ConfigureSearch(DynamicSearchConfig{Backend: "brave", Key: "secret", PapersDisabled: false})

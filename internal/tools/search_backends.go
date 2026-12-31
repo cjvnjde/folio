@@ -107,7 +107,7 @@ func (b *braveBackend) Search(ctx context.Context, in WebSearch) ([]WebResult, e
 	req.URL.RawQuery = q.Encode()
 	req.Header.Set("X-Subscription-Token", b.key)
 	req.Header.Set("Accept", "application/json")
-	return doJSONSearch(b.client, req)
+	return doJSONSearch(b.client, req, "Brave")
 }
 
 type searxngBackend struct {
@@ -131,10 +131,10 @@ func (s *searxngBackend) Search(ctx context.Context, in WebSearch) ([]WebResult,
 	}
 	req.URL.RawQuery = q.Encode()
 	req.Header.Set("Accept", "application/json")
-	return doJSONSearch(s.client, req)
+	return doJSONSearch(s.client, req, "SearXNG")
 }
 
-func doJSONSearch(client *http.Client, req *http.Request) ([]WebResult, error) {
+func doJSONSearch(client *http.Client, req *http.Request, service string) ([]WebResult, error) {
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -155,7 +155,7 @@ func doJSONSearch(client *http.Client, req *http.Request) ([]WebResult, error) {
 		} `json:"web"`
 	}
 	if res.StatusCode != http.StatusOK || readJSON(io.LimitReader(res.Body, 2<<20), &data) != nil {
-		return nil, errWeb
+		return nil, noResults(service, res)
 	}
 	results := []WebResult{}
 	for _, it := range append(data.Results, data.Web.Results...) {
@@ -165,6 +165,14 @@ func doJSONSearch(client *http.Client, req *http.Request) ([]WebResult, error) {
 		}
 	}
 	return results, nil
+}
+
+// noResults says what a service answered instead, for the test in Settings.
+func noResults(service string, res *http.Response) error {
+	if res.StatusCode == http.StatusOK {
+		return fmt.Errorf("%s answered without results that Folio can read", service)
+	}
+	return fmt.Errorf("%s answered with %d", service, res.StatusCode)
 }
 
 type tavilyBackend struct {
@@ -211,7 +219,7 @@ func (t *tavilyBackend) Search(ctx context.Context, in WebSearch) ([]WebResult, 
 		} `json:"results"`
 	}
 	if res.StatusCode != http.StatusOK || readJSON(io.LimitReader(res.Body, 2<<20), &data) != nil {
-		return nil, fmt.Errorf("Tavily answered with %d", res.StatusCode)
+		return nil, noResults("Tavily", res)
 	}
 	all := make([]WebResult, 0, len(data.Results))
 	for _, it := range data.Results {
@@ -279,7 +287,7 @@ func (e *exaBackend) Search(ctx context.Context, in WebSearch) ([]WebResult, err
 		} `json:"results"`
 	}
 	if res.StatusCode != http.StatusOK || readJSON(io.LimitReader(res.Body, 2<<20), &data) != nil {
-		return nil, fmt.Errorf("Exa answered with %d", res.StatusCode)
+		return nil, noResults("Exa", res)
 	}
 	all := make([]WebResult, 0, len(data.Results))
 	for _, it := range data.Results {
