@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -117,6 +118,69 @@ func TestFoldersWithEitherFormOfAnAccent(t *testing.T) {
 		if got, err := c.destination(wrong); err == nil {
 			t.Errorf("%q goes to %q", wrong, got)
 		}
+	}
+}
+
+func TestSearchToolSemanticOptIn(t *testing.T) {
+	store, err := vault.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	for i, n := range []struct{ id, path, text string }{
+		{"lex", "Notes/Exact.md", "Attention layers #ml"},
+		{"rel", "Notes/Concept.md", "Transformer self-focus #ml"},
+		{"other", "Notes/Food.md", "Pasta sauce #cooking"},
+	} {
+		_, err := store.Apply(vault.Operation{
+			Kind: vault.OpKindCreate, OpID: "op-" + n.id, DeviceID: "d", DeviceSequence: int64(i + 1),
+			EntityID: n.id, Path: n.path, Text: n.text,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	semCalls := 0
+	store.SetSemanticSearch(func(_ context.Context, query, _ string) []vault.Hit {
+		semCalls++
+		return []vault.Hit{
+			{ID: "lex", Path: "Notes/Exact.md", Excerpt: "Attention layers", Semantic: true},
+			{ID: "rel", Path: "Notes/Concept.md", Excerpt: "Transformer self-focus", Semantic: true},
+			{ID: "other", Path: "Notes/Food.md", Excerpt: "Pasta sauce", Semantic: true},
+		}
+	})
+
+	call := &Call{Context: t.Context(), Files: store, Limits: Limits{Brief: true}}
+
+	// Default search is purely lexical and does not invoke semantic search.
+	out, err := search.run(call, []byte(`{"query":"attention"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if semCalls != 0 {
+		t.Fatalf("expected 0 semantic calls by default, got %d", semCalls)
+	}
+	hits := out["hits"].([]any)
+	if len(hits) != 1 || hits[0].(Fields)["path"] != "Notes/Exact.md" {
+		t.Fatalf("unexpected lexical hits: %+v", hits)
+	}
+
+	// Opt-in semantic: true appends deduplicated semantic hits and respects tag filtering.
+	out, err = search.run(call, []byte(`{"query":"attention","tag":"ml","semantic":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if semCalls != 1 {
+		t.Fatalf("expected 1 semantic call with semantic=true, got %d", semCalls)
+	}
+	hits = out["hits"].([]any)
+	if len(hits) != 2 {
+		t.Fatalf("expected 2 hits (1 lexical + 1 tagged semantic), got %+v", hits)
+	}
+	if hits[0].(Fields)["path"] != "Notes/Exact.md" || hits[1].(Fields)["path"] != "Notes/Concept.md" || hits[1].(Fields)["semantic"] != true {
+		t.Fatalf("unexpected opt-in semantic hits: %+v", hits)
 	}
 }
 

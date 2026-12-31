@@ -464,8 +464,7 @@ func sortScoredHits(list []scoredHit) []Hit {
 
 // SearchContext finds the notes and indexed PDFs with all words of the query.
 // Exact-phrase matches come first, then all-word matches ranked by BM25 + title/heading
-// relevance, then small typos. When optional semantic search is configured, results are
-// merged using Reciprocal Rank Fusion. It stops without a result when the context ends.
+// relevance, then small typos. It stops without a result when the context ends.
 func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 	out := []Hit{}
 	q := compileWords(query)
@@ -478,9 +477,6 @@ func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 	}
 	for _, hits := range ranked {
 		out = append(out, hits...)
-	}
-	if hybrid := s.hybridSearcher(); hybrid != nil {
-		out = hybrid(ctx, query, folder, out)
 	}
 	return out
 }

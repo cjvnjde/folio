@@ -113,6 +113,7 @@ export interface VaultActions {
   thread: (thread: Thread, editMessageId?: string) => Promise<void>
   deleteThread: (thread: Thread) => Promise<void>
   search: (query: string, folder: string, signal?: AbortSignal) => Promise<Found>
+  searchSemantic: (query: string, folder: string, signal?: AbortSignal) => Promise<Hit[]>
   tags: (signal?: AbortSignal) => Promise<{ tags: Tag[]; partial: boolean }>
   /** The first use in every note of a tag or one nested below it. */
   tagged: (name: string, signal?: AbortSignal) => Promise<Found>

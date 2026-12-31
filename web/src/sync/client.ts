@@ -129,6 +129,7 @@ export class Client {
       readAsset: asset.text,
       editAsset: asset.edit,
       search: queries.search,
+      searchSemantic: queries.searchSemantic,
       tags: queries.tags,
       tagged: queries.tagged,
       links: queries.links,

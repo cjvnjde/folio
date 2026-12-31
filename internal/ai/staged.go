@@ -240,6 +240,18 @@ func (s *staged) Find(ctx context.Context, query, folder, tag string) []vault.Hi
 	return append(s.named(query, folder, tag), hits...)
 }
 
+// SemanticSearch finds conceptually related saved notes, keeping link-only files private.
+func (s *staged) SemanticSearch(ctx context.Context, query, folder string) []vault.Hit {
+	within := folder
+	if s.moved {
+		within = ""
+	}
+	found := slices.DeleteFunc(s.docs.SemanticSearch(ctx, query, within), func(h vault.Hit) bool { return s.linkOnly[h.ID] })
+	return slices.DeleteFunc(s.hits(found), func(h vault.Hit) bool {
+		return !tools.Inside(folder, h.Path)
+	})
+}
+
 // named finds the files that the owner shared by name only: those with all words
 // of the query in their path. Whether one is found must not tell what is in it,
 // so its text counts for nothing, and no tag finds it.

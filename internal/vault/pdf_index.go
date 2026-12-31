@@ -13,9 +13,9 @@ import (
 // Injected from cmd/workspace so vault stays independent of internal/pdf.
 type PDFExtractor func(ctx context.Context, data []byte) (title string, pages []string, err error)
 
-// HybridSearcher optionally merges semantic search results with lexical hits.
+// SemanticSearcher finds notes and indexed PDFs by meaning using stored embeddings.
 // Injected from cmd/workspace when semantic search is configured.
-type HybridSearcher func(ctx context.Context, query, folder string, lexical []Hit) []Hit
+type SemanticSearcher func(ctx context.Context, query, folder string) []Hit
 
 const pdfSchema = `
 CREATE TABLE IF NOT EXISTS vault_pdf_text(
@@ -40,18 +40,40 @@ func (s *Store) SetPDFExtractor(fn PDFExtractor) {
 	s.pdfMu.Unlock()
 }
 
-// SetHybridSearch installs an optional hybrid semantic ranker applied after lexical search.
-func (s *Store) SetHybridSearch(fn HybridSearcher) {
+// SetSemanticSearch installs an optional semantic searcher for /api/search/semantic
+// and opt-in AI/MCP semantic search.
+func (s *Store) SetSemanticSearch(fn SemanticSearcher) {
 	s.pdfMu.Lock()
-	s.hybridSearch = fn
+	s.semanticSearch = fn
 	s.pdfMu.Unlock()
 }
 
-func (s *Store) hybridSearcher() HybridSearcher {
+// SemanticSearch finds conceptually related notes and indexed PDFs when semantic
+// search is configured and ready. Always returns a non-nil slice.
+func (s *Store) SemanticSearch(ctx context.Context, query, folder string) []Hit {
+	query = strings.TrimSpace(query)
+	if query == "" || len(query) > 4096 {
+		return []Hit{}
+	}
+	folder = strings.Trim(folder, "/")
+	if folder != "" {
+		s.mu.RLock()
+		if h := s.items[folder]; h != nil && h.Kind == KindFolder {
+			folder = h.Path
+		}
+		s.mu.RUnlock()
+	}
 	s.pdfMu.RLock()
-	fn := s.hybridSearch
+	fn := s.semanticSearch
 	s.pdfMu.RUnlock()
-	return fn
+	if fn == nil {
+		return []Hit{}
+	}
+	hits := fn(ctx, query, folder)
+	if hits == nil {
+		return []Hit{}
+	}
+	return hits
 }
 
 // IsPDF reports whether a vault path names a PDF attachment.

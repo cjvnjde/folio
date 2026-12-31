@@ -60,13 +60,14 @@ func (c *Call) describeAll(entries []vault.Entry) []any {
 
 type searchArgs struct {
 	listArgs
-	Query string `json:"query,omitempty" jsonschema:"Words to find, at most 4096 bytes. Required without a tag"`
-	Tag   string `json:"tag,omitempty" jsonschema:"Tag without #, such as trip or trip/hiking"`
+	Query    string `json:"query,omitempty" jsonschema:"Words to find, up to 4096 bytes. Required without tag"`
+	Tag      string `json:"tag,omitempty" jsonschema:"Tag without #, such as trip or trip/hiking"`
+	Semantic bool   `json:"semantic,omitempty" jsonschema:"Include meaning matches"`
 }
 
 var search = Define(Tool{
 	Name:        "search",
-	Description: "Find the notes, files and folders with all words of the query in their text or path, in any order. Those with the exact phrase come first, those with small typos last. Fewer words find more. Set tag to keep only notes with that tag or one nested in it, also without a query. For a pattern, or inside a file, use grep.",
+	Description: "Find notes, files and folders with all query words in text or path, any order (exact phrase first, small typos last; fewer words find more). Filter by tag (including nested), or set semantic for meaning matches. Use grep for patterns.",
 	Activity:    "Searching notes…", Did: "Searched for", Needs: []Scope{Read},
 }, func(c *Call, in searchArgs) (Fields, error) {
 	folder, err := c.folder(in.Folder)
@@ -76,7 +77,38 @@ var search = Define(Tool{
 	if strings.TrimSpace(in.Query) == "" && strings.TrimSpace(in.Tag) == "" || len(in.Query) > 4096 {
 		return nil, problem("invalid_query", "Give a query of up to 4096 bytes, a tag, or both. Use list to see all files.")
 	}
-	return c.hits(c.Files.Find(c.Context, in.Query, folder, in.Tag), in.Offset)
+	found := c.Files.Find(c.Context, in.Query, folder, in.Tag)
+	if in.Semantic && strings.TrimSpace(in.Query) != "" {
+		sem := c.Files.SemanticSearch(c.Context, in.Query, folder)
+		if len(sem) > 0 {
+			seen := make(map[string]bool, len(found))
+			for _, h := range found {
+				seen[h.ID] = true
+			}
+			var tagged map[string]bool
+			if tag := strings.TrimPrefix(strings.TrimSpace(in.Tag), "#"); tag != "" {
+				tagged = make(map[string]bool)
+				for _, t := range c.Files.Tags() {
+					if strings.EqualFold(t.Name, tag) || (len(t.Name) > len(tag) && strings.EqualFold(t.Name[:len(tag)], tag) && t.Name[len(tag)] == '/') {
+						for _, id := range t.Notes {
+							tagged[id] = true
+						}
+					}
+				}
+			}
+			for _, h := range sem {
+				if seen[h.ID] {
+					continue
+				}
+				if tagged != nil && !tagged[h.ID] {
+					continue
+				}
+				seen[h.ID] = true
+				found = append(found, h)
+			}
+		}
+	}
+	return c.hits(found, in.Offset)
 })
 
 // hits shows each file by the path that it has now.

@@ -664,7 +664,8 @@ export function SearchSettings({ session, onSave }: Props) {
                 </div>
                 <div className="search-progress-meta">
                   <span>
-                    Indexing · {index.indexedFiles} / {index.totalFiles} files
+                    {index.batchMode ? 'Batch indexing (50% off)' : 'Indexing'} · {index.indexedFiles} /{' '}
+                    {index.totalFiles} files
                     {index.activeModel && index.activeModel !== index.desiredModel
                       ? ' · previous index active'
                       : ''}

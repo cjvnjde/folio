@@ -169,6 +169,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, http.StatusOK, s.store.SearchContext(r.Context(), q.Get("q"), q.Get("folder")))
 }
 
+func (s *Server) semanticSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	wire.Write(w, http.StatusOK, s.store.SemanticSearch(r.Context(), q.Get("q"), q.Get("folder")))
+}
+
 func (s *Server) tags(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, http.StatusOK, s.store.Tags())
 }

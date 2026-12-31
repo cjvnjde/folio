@@ -44,7 +44,7 @@ func serve(ctx context.Context, cfg config) error {
 		return err
 	}
 	defer assistant.Close()
-	store.SetHybridSearch(assistant.HybridSearch)
+	store.SetSemanticSearch(assistant.SemanticSearch)
 	mcpWeb := tools.NewWebAccess(cfg.mcp.Web)
 	assistant.OnSearchChange(mcpWeb.ConfigureSearch)
 	cfg.mcp.WebAccess = mcpWeb

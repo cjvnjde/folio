@@ -66,13 +66,17 @@ func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoic
 	return (&openAI{endpoint: p.endpoint, key: p.key, client: p.client, nativeKind: "gemini"}).searchGemini(ctx, model, query)
 }
 
-func (p *geminiProvider) embed(ctx context.Context, model string, inputs []string) ([][]float32, error) {
+func (p *geminiProvider) embed(ctx context.Context, model string, inputs []string, purpose embedPurpose) ([][]float32, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, embedTimeout)
 	defer cancel()
 	rawModel := strings.TrimPrefix(model, "models/")
+	taskType := "RETRIEVAL_DOCUMENT"
+	if purpose == embedQuery {
+		taskType = "RETRIEVAL_QUERY"
+	}
 	type part struct {
 		Text string `json:"text"`
 	}
@@ -80,16 +84,18 @@ func (p *geminiProvider) embed(ctx context.Context, model string, inputs []strin
 		Parts []part `json:"parts"`
 	}
 	type reqItem struct {
-		Model   string  `json:"model"`
-		Content content `json:"content"`
+		Model    string  `json:"model"`
+		Content  content `json:"content"`
+		TaskType string  `json:"taskType,omitempty"`
 	}
 	batch := struct {
 		Requests []reqItem `json:"requests"`
 	}{Requests: make([]reqItem, len(inputs))}
 	for i, text := range inputs {
 		batch.Requests[i] = reqItem{
-			Model:   "models/" + rawModel,
-			Content: content{Parts: []part{{Text: text}}},
+			Model:    "models/" + rawModel,
+			Content:  content{Parts: []part{{Text: text}}},
+			TaskType: taskType,
 		}
 	}
 	u := fmt.Sprintf("%s/models/%s:batchEmbedContents", p.endpoint, url.PathEscape(rawModel))

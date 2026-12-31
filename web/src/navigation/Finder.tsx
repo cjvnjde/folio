@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -132,6 +133,9 @@ export function Finder({
   const [cursor, setCursor] = useState({ at: 0, scroll: true })
   const [limit, setLimit] = useState(50)
   const [found, setFound] = useState<Matches>()
+  const [relatedWanted, setRelatedWanted] = useState<{ query: string; immediate: boolean }>()
+  const [semantic, setSemantic] = useState<{ query: string; hits: Hit[] }>()
+  const [semanticLoading, setSemanticLoading] = useState(false)
   // The tag to search in, and the notes that have it.
   const [tag, setTag] = useState(initial)
   const [tagged, setTagged] = useState<Matches>()
@@ -172,23 +176,43 @@ export function Finder({
     if (!found) return named[0]
     return arrange(named, found, files, query, hidden)
   }, [listing, listed, query, tagged, tree, named, files, recent, found, hidden])
+  const semanticEnabled =
+    !tag && !listing && vault.online && !!vault.ai?.search?.semanticModel && query.length >= 3
+  const related = useMemo((): Hit[] => {
+    if (!semanticEnabled || semantic?.query !== query) return []
+    const shownIds = new Set(matches.map(key))
+    const searchable = new Set(
+      files.flatMap((entry) => (entry.kind === 'note' || isPdf(entry) ? [entry.id] : [])),
+    )
+    const seen = new Set<string>()
+    const fresh = semantic.hits.filter(
+      (hit) => searchable.has(hit.id) && !shownIds.has(hit.id) && !seen.has(hit.id) && seen.add(hit.id),
+    )
+    return hiddenLast(fresh, hidden)
+  }, [semanticEnabled, semantic, query, matches, files, hidden])
+  const combined = useMemo(
+    (): Result[] => (related.length ? [...matches, ...related] : matches),
+    [matches, related],
+  )
   const searched = !!query && !!found && !found.error
+  const semanticPending = semanticEnabled && searched && !matches.length && semantic?.query !== query
   const creatable = useMemo(
-    () => searched && !tag && !matches.length && available(query, tree, vault.entries),
-    [searched, tag, matches, query, tree, vault.entries],
+    () => searched && !tag && !combined.length && !semanticPending && available(query, tree, vault.entries),
+    [searched, tag, combined, semanticPending, query, tree, vault.entries],
   )
   // While someone types, what was found for the words before stays until the answer for
   // these is there. A list that empties and fills with each letter is hard to look at.
   const searching = !!query && found?.query !== query
   // The list stays as it is until there is something else to show.
-  const loading = listing ? !tags : (!!tag && !tagged) || (searching && !matches.length && !creatable)
+  const loading = listing ? !tags : (!!tag && !tagged) || (searching && !combined.length && !creatable)
   // With a tag, the recent notes were never there.
-  const last = useRef(initial ? [] : matches)
-  const results = loading ? last.current : creatable ? [{ create: query }] : matches
+  const last = useRef(initial ? [] : combined)
+  const results = loading ? last.current : creatable ? [{ create: query }] : combined
   useLayoutEffect(() => void (last.current = results))
   const current = Math.min(cursor.at, results.length - 1)
   const shown = Math.max(limit, current + 1)
   const visible = shown >= results.length ? results : results.slice(0, shown)
+  const relatedStart = !loading && !creatable && related.length ? matches.length : -1
   const pattern = useMemo(() => (query ? wordPattern(query) : undefined), [query])
   const search = useEffectEvent(async (q: string, signal: AbortSignal): Promise<Matches> => {
     // Only the server has the chats. Notes are there without it too.
@@ -203,7 +227,13 @@ export function Finder({
     else if (creatable) open({ create: query })
   })
   useEffect(() => {
-    if (!query) return setFound(undefined)
+    if (!query) {
+      setFound(undefined)
+      setRelatedWanted(undefined)
+      setSemantic(undefined)
+      setSemanticLoading(false)
+      return
+    }
     const controller = new AbortController()
     let cancelled = false
     const timer = setTimeout(async () => {
@@ -227,6 +257,50 @@ export function Finder({
       clearTimeout(timer)
     }
   }, [query, vault.online])
+  // Trigger lazy "Related" semantic search automatically once lexical results finish if
+  // there are no lexical matches or they don't fill the scroll container (so Related is in view).
+  useLayoutEffect(() => {
+    if (!semanticEnabled || found?.query !== query || found.error || relatedWanted?.query === query) return
+    const el = list.current
+    if (!matches.length || !el || (shown >= matches.length && el.scrollHeight <= el.clientHeight + 24)) {
+      setRelatedWanted({ query, immediate: false })
+    }
+  }, [semanticEnabled, found, query, relatedWanted, matches.length, shown])
+  // Frontend-debounced lazy semantic search: only runs once relatedWanted matches query.
+  const searchRelated = useEffectEvent((q: string, signal: AbortSignal) =>
+    vault.searchSemantic ? vault.searchSemantic(q, '', signal) : Promise.resolve([]),
+  )
+  useEffect(() => {
+    if (!semanticEnabled || relatedWanted?.query !== query) {
+      setSemantic(undefined)
+      setSemanticLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    let cancelled = false
+    setSemanticLoading(true)
+    const run = async () => {
+      try {
+        const hits = await searchRelated(query, controller.signal)
+        if (cancelled) return
+        setSemantic({ query, hits })
+      } catch {
+        if (cancelled) return
+        setSemantic({ query, hits: [] })
+      } finally {
+        if (!cancelled) setSemanticLoading(false)
+      }
+    }
+    // Explicit scroll-to-bottom fetches immediately; auto-trigger after typing waits an
+    // extra 240 ms (400 ms total after the last keystroke) so partial words aren't embedded.
+    const timer = relatedWanted.immediate ? undefined : setTimeout(() => void run(), 240)
+    if (relatedWanted.immediate) void run()
+    return () => {
+      cancelled = true
+      controller.abort()
+      if (timer) clearTimeout(timer)
+    }
+  }, [semanticEnabled, relatedWanted, query])
   const { tagged: notesWith, tags: allTags } = vault
   useEffect(() => {
     if (!tag) return
@@ -246,8 +320,9 @@ export function Finder({
     return () => controller.abort()
   }, [tagging, vault.online, allTags])
   useLayoutEffect(() => {
-    if (cursor.scroll) list.current?.children[current]?.scrollIntoView({ block: 'nearest' })
-  }, [cursor, current, query, found])
+    if (cursor.scroll)
+      list.current?.querySelectorAll('[role="option"]')[current]?.scrollIntoView({ block: 'nearest' })
+  }, [cursor, current, query, found, related.length])
 
   function type(value: string) {
     openPending.current = false
@@ -351,25 +426,47 @@ export function Finder({
           const el = event.currentTarget
           if (shown < results.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 200)
             setLimit(shown + 50)
+          if (
+            semanticEnabled &&
+            found?.query === query &&
+            !found.error &&
+            relatedWanted?.query !== query &&
+            shown >= results.length &&
+            el.scrollTop + el.clientHeight >= el.scrollHeight - 120
+          ) {
+            setRelatedWanted({ query, immediate: true })
+          }
         }}
       >
         {visible.map((item, index) => (
-          <FinderRow
-            key={key(item)}
-            id={`${listId}-${index}`}
-            item={item}
-            index={index}
-            count={results.length}
-            current={index === current}
-            pattern={pattern}
-            tree={tree}
-            vault={vault}
-            onPoint={() => index !== current && setCursor({ at: index, scroll: false })}
-            onClick={() => open(item)}
-          />
+          <Fragment key={key(item)}>
+            {index === relatedStart && (
+              <div className="fn-section" role="presentation">
+                Related
+              </div>
+            )}
+            <FinderRow
+              id={`${listId}-${index}`}
+              item={item}
+              index={index}
+              count={results.length}
+              current={index === current}
+              pattern={pattern}
+              tree={tree}
+              vault={vault}
+              onPoint={() => index !== current && setCursor({ at: index, scroll: false })}
+              onClick={() => open(item)}
+            />
+          </Fragment>
         ))}
+        {semanticEnabled && semanticLoading && relatedWanted?.query === query && (
+          <div className="fn-section fn-section-loading" role="status">
+            <LoaderCircle size={13} className="spinner" />
+            <span>Finding related…</span>
+          </div>
+        )}
       </div>
-      {!results.length && !loading && !error && (
+      {!results.length && !loading && !semanticPending && !error && (
         <p className="fn-empty" role="status">
           {listing ? 'No tags yet' : query || tag ? 'No matches' : 'No other notes yet'}
         </p>

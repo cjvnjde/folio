@@ -69,7 +69,7 @@ func (p *anthropicProvider) searchWithOptions(ctx context.Context, model ModelCh
 	return (&openAI{endpoint: p.endpoint, key: p.key, client: p.client, nativeKind: "anthropic"}).searchAnthropic(ctx, model, query)
 }
 
-func (p *anthropicProvider) embed(context.Context, string, []string) ([][]float32, error) {
+func (p *anthropicProvider) embed(context.Context, string, []string, embedPurpose) ([][]float32, error) {
 	return nil, errors.New("Anthropic does not support embeddings.")
 }
 

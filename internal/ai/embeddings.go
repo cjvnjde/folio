@@ -1,9 +1,12 @@
 package ai
 
 import (
-	"cmp"
 	"context"
+	"database/sql"
+	"encoding/json/v2"
+	"errors"
 	"maps"
+	"net/http"
 	"path"
 	"slices"
 	"strings"
@@ -29,17 +32,28 @@ CREATE TABLE IF NOT EXISTS ai_search_embeddings (
  PRIMARY KEY (model_key, entry_id, chunk_idx)
 );
 CREATE INDEX IF NOT EXISTS ai_search_embeddings_model ON ai_search_embeddings(model_key);
+CREATE TABLE IF NOT EXISTS ai_search_batch_jobs (
+ model_key TEXT PRIMARY KEY,
+ job_id TEXT NOT NULL,
+ input_file TEXT NOT NULL DEFAULT '',
+ manifest BLOB NOT NULL,
+ created_at INTEGER NOT NULL
+);
 `
 
 const (
-	chunkMaxRunes     = 1400
-	chunkOverlapRunes = 160
-	embedBatchSize    = 8
-	semanticMinCosine = 0.28
-	semanticMaxHits   = 30
-	hybridMaxHits     = 100
-	queryCacheCap     = 64
-	queryEmbedTimeout = 4 * time.Second
+	chunkMaxRunes            = 1400
+	chunkOverlapRunes        = 160
+	syncBatchMaxChunksRemote = 64
+	syncBatchMaxRunesRemote  = 48_000
+	syncBatchMaxChunksLocal  = 16
+	syncBatchMaxRunesLocal   = 16_000
+	defaultAsyncMinChunks    = 20
+	defaultBatchPollInterval = 5 * time.Second
+	semanticMinCosine        = 0.28
+	semanticMaxHits          = 30
+	queryCacheCap            = 64
+	queryEmbedTimeout        = 4 * time.Second
 )
 
 // pdfTextStore is the optional interface on *vault.Store providing cached PDF pages
@@ -56,6 +70,23 @@ type searchChunk struct {
 	excerpt string
 }
 
+type preparedDoc struct {
+	id     string
+	hash   string
+	chunks []searchChunk
+}
+
+// batchChunkMeta is persisted in ai_search_batch_jobs.manifest so an in-flight async
+// batch job can be resumed after a server restart.
+type batchChunkMeta struct {
+	EntryID     string `json:"e"`
+	ContentHash string `json:"h"`
+	ChunkIdx    int    `json:"c"`
+	Page        int    `json:"p,omitzero"`
+	FromOff     int    `json:"f,omitzero"`
+	Excerpt     string `json:"x,omitempty"`
+}
+
 type semanticCandidate struct {
 	hit vault.Hit
 	sim float32
@@ -68,15 +99,18 @@ type cachedQueryVec struct {
 }
 
 type searchIndexer struct {
-	mu           sync.Mutex
-	desiredModel string
-	activeModel  string
-	state        string // "idle" | "indexing" | "ready" | "error"
-	indexedFiles int
-	totalFiles   int
-	lastError    string
-	cancelRun    context.CancelFunc
-	wake         chan struct{}
+	mu                sync.Mutex
+	desiredModel      string
+	activeModel       string
+	state             string // "idle" | "indexing" | "ready" | "error"
+	batchMode         bool
+	indexedFiles      int
+	totalFiles        int
+	lastError         string
+	cancelRun         context.CancelFunc
+	wake              chan struct{}
+	asyncMinChunks    int
+	batchPollInterval time.Duration
 
 	qMu        sync.Mutex
 	queryCache []cachedQueryVec
@@ -84,8 +118,10 @@ type searchIndexer struct {
 
 func newSearchIndexer() *searchIndexer {
 	return &searchIndexer{
-		state: "idle",
-		wake:  make(chan struct{}, 1),
+		state:             "idle",
+		wake:              make(chan struct{}, 1),
+		asyncMinChunks:    defaultAsyncMinChunks,
+		batchPollInterval: defaultBatchPollInterval,
 	}
 }
 
@@ -103,7 +139,8 @@ func (s *Service) setDesiredEmbeddingModel(model string) {
 	model = strings.TrimSpace(model)
 	idx := s.indexer
 	idx.mu.Lock()
-	changed := idx.desiredModel != model
+	prevDesired := idx.desiredModel
+	changed := prevDesired != model
 	idx.desiredModel = model
 	if model == "" {
 		if idx.cancelRun != nil {
@@ -112,15 +149,20 @@ func (s *Service) setDesiredEmbeddingModel(model string) {
 		}
 		idx.activeModel = ""
 		idx.state = "idle"
+		idx.batchMode = false
 		idx.indexedFiles = 0
 		idx.totalFiles = 0
 		idx.lastError = ""
 		idx.mu.Unlock()
+		if prevDesired != "" {
+			s.discardBatchJob(prevDesired, true)
+		}
 		return
 	}
 	if changed && idx.cancelRun != nil {
 		idx.cancelRun()
 		idx.cancelRun = nil
+		idx.batchMode = false
 	}
 	idx.lastError = ""
 	// If this model already has cached embeddings in SQLite, activate it immediately
@@ -130,6 +172,9 @@ func (s *Service) setDesiredEmbeddingModel(model string) {
 		idx.state = "ready"
 	}
 	idx.mu.Unlock()
+	if changed && prevDesired != "" {
+		s.discardBatchJob(prevDesired, true)
+	}
 	idx.notify()
 }
 
@@ -143,12 +188,14 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) {
 		idx.cancelRun()
 		idx.cancelRun = nil
 	}
+	idx.batchMode = false
 	idx.lastError = ""
 	idx.mu.Unlock()
 	if model == "" {
 		return
 	}
 	if force {
+		s.discardBatchJob(model, true)
 		_, _ = s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=?`, model)
 		idx.mu.Lock()
 		if idx.activeModel == model {
@@ -159,14 +206,17 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) {
 	idx.notify()
 }
 
-// CancelSearchReindex stops any in-progress background embedding pass.
+// CancelSearchReindex stops any in-progress background embedding pass and cancels
+// any remote async batch job.
 func (s *Service) CancelSearchReindex() {
 	idx := s.indexer
 	idx.mu.Lock()
+	model := idx.desiredModel
 	if idx.cancelRun != nil {
 		idx.cancelRun()
 		idx.cancelRun = nil
 	}
+	idx.batchMode = false
 	if idx.state == "indexing" {
 		if idx.activeModel != "" {
 			idx.state = "ready"
@@ -175,6 +225,9 @@ func (s *Service) CancelSearchReindex() {
 		}
 	}
 	idx.mu.Unlock()
+	if model != "" {
+		s.discardBatchJob(model, true)
+	}
 }
 
 // ClearSearchIndex deletes stored derived embeddings for modelKey (or all models if empty).
@@ -187,6 +240,7 @@ func (s *Service) ClearSearchIndex(ctx context.Context, modelKey string) error {
 			idx.cancelRun()
 			idx.cancelRun = nil
 		}
+		idx.batchMode = false
 	}
 	if modelKey == "" || modelKey == idx.activeModel {
 		idx.activeModel = ""
@@ -197,11 +251,46 @@ func (s *Service) ClearSearchIndex(ctx context.Context, modelKey string) error {
 	idx.mu.Unlock()
 
 	if modelKey == "" {
+		s.discardAllBatchJobs(true)
 		_, err := s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings`)
 		return err
 	}
+	s.discardBatchJob(modelKey, true)
 	_, err := s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=?`, modelKey)
 	return err
+}
+
+func (s *Service) discardBatchJob(modelKey string, cancelRemote bool) {
+	var job batchEmbedJob
+	err := s.db.QueryRow(`SELECT job_id, input_file FROM ai_search_batch_jobs WHERE model_key=?`, modelKey).Scan(&job.ID, &job.InputFile)
+	_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, modelKey)
+	if err == nil && cancelRemote && job.ID != "" {
+		if prov, _, pErr := s.providerFor(modelKey); pErr == nil {
+			if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() {
+				go func() {
+					_ = be.cancelEmbedBatch(context.Background(), job)
+				}()
+			}
+		}
+	}
+}
+
+func (s *Service) discardAllBatchJobs(cancelRemote bool) {
+	rows, err := s.db.Query(`SELECT model_key FROM ai_search_batch_jobs`)
+	if err != nil {
+		return
+	}
+	var models []string
+	for rows.Next() {
+		var m string
+		if rows.Scan(&m) == nil {
+			models = append(models, m)
+		}
+	}
+	rows.Close()
+	for _, m := range models {
+		s.discardBatchJob(m, cancelRemote)
+	}
 }
 
 // StartSearchIndexer runs the background semantic embedding indexer until ctx ends.
@@ -221,7 +310,7 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 		case <-s.indexer.wake:
 			s.runIndexPass(ctx, true)
 		case <-events:
-			// Debounce rapid note edits before incrementally re-embedding changed files.
+			// Coalesce rapid note edits / multi-file syncs before incrementally re-embedding.
 			timer := time.NewTimer(1500 * time.Millisecond)
 			select {
 			case <-ctx.Done():
@@ -249,6 +338,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	idx := s.indexer
 	idx.mu.Lock()
 	model := idx.desiredModel
+	asyncMin := idx.asyncMinChunks
 	if model == "" {
 		idx.mu.Unlock()
 		return
@@ -261,6 +351,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		cancel()
 		idx.mu.Lock()
 		idx.cancelRun = nil
+		idx.batchMode = false
 		idx.mu.Unlock()
 	}()
 
@@ -273,6 +364,23 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		}
 		idx.mu.Unlock()
 		return
+	}
+
+	// 1. If an async batch job for this model was left running (e.g. across a server
+	// restart), finish polling and saving it before deciding what still needs indexing.
+	if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() {
+		if err := s.resumePendingBatchJob(runCtx, model, be); err != nil {
+			if runCtx.Err() != nil {
+				return
+			}
+			idx.mu.Lock()
+			if idx.desiredModel == model {
+				idx.state = "error"
+				idx.lastError = "Batch embedding failed: " + err.Error()
+			}
+			idx.mu.Unlock()
+			return
+		}
 	}
 
 	isLocal := false
@@ -344,6 +452,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		if idx.desiredModel == model {
 			idx.activeModel = model
 			idx.state = "ready"
+			idx.batchMode = false
 			idx.indexedFiles = len(jobs)
 			idx.totalFiles = len(jobs)
 			idx.lastError = ""
@@ -358,29 +467,20 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		return
 	}
 	idx.state = "indexing"
+	idx.batchMode = false
 	idx.indexedFiles = upToDate
 	idx.totalFiles = len(jobs)
 	idx.lastError = ""
 	idx.mu.Unlock()
 
-	useE5 := isE5Model(rawModel)
-	batchDelay := 20 * time.Millisecond
-	if isLocal {
-		batchDelay = 120 * time.Millisecond
-	}
-
+	// Chunk all pending documents up front so we can batch across files.
 	done := upToDate
+	prepared := make([]preparedDoc, 0, len(todo))
+	totalChunks := 0
 	for _, j := range todo {
 		if runCtx.Err() != nil {
 			return
 		}
-		if pace {
-			s.waitForQuietRuns(runCtx)
-			if runCtx.Err() != nil {
-				return
-			}
-		}
-
 		var chunks []searchChunk
 		if j.isPDF {
 			title, pages, ok := pdfStore.PDFPages(j.id)
@@ -395,7 +495,6 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 			}
 			chunks = chunkNote(j.path, doc.Text)
 		}
-
 		if len(chunks) == 0 {
 			_, _ = s.db.ExecContext(runCtx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, j.id)
 			done++
@@ -404,23 +503,38 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 			idx.mu.Unlock()
 			continue
 		}
+		prepared = append(prepared, preparedDoc{id: j.id, hash: j.hash, chunks: chunks})
+		totalChunks += len(chunks)
+	}
 
-		vectors := make([][]float32, 0, len(chunks))
-		for start := 0; start < len(chunks); start += embedBatchSize {
-			if runCtx.Err() != nil {
+	useE5 := isE5Model(rawModel)
+
+	if len(prepared) > 0 {
+		// Use the asynchronous 50%-off Batch API when the provider supports it and the
+		// workload is large enough to justify async processing (bulk indexing / re-index).
+		usedAsync := false
+		if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() && totalChunks >= asyncMin {
+			fallback, err := s.runAsyncBatchPass(runCtx, model, rawModel, be, prepared, done, len(jobs), useE5)
+			if err != nil {
+				if runCtx.Err() != nil {
+					return
+				}
+				idx.mu.Lock()
+				if idx.desiredModel == model {
+					idx.state = "error"
+					idx.batchMode = false
+					idx.lastError = "Batch embedding failed: " + err.Error()
+				}
+				idx.mu.Unlock()
 				return
 			}
-			end := min(start+embedBatchSize, len(chunks))
-			inputs := make([]string, end-start)
-			for i, ch := range chunks[start:end] {
-				if useE5 {
-					inputs[i] = "passage: " + ch.text
-				} else {
-					inputs[i] = ch.text
-				}
-			}
-			vecs, err := prov.embed(runCtx, rawModel, inputs)
-			if err != nil {
+			usedAsync = !fallback
+		}
+
+		// Fast cross-file synchronous batching for incremental edits, local models,
+		// providers without an async Batch API, or when the batch API endpoint is unsupported.
+		if !usedAsync {
+			if err := s.runSyncBatchPass(runCtx, model, rawModel, prov, prepared, done, useE5, isLocal, pace); err != nil {
 				if runCtx.Err() != nil {
 					return
 				}
@@ -432,58 +546,6 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 				idx.mu.Unlock()
 				return
 			}
-			vectors = append(vectors, vecs...)
-			if pace && end < len(chunks) {
-				timer := time.NewTimer(batchDelay)
-				select {
-				case <-runCtx.Done():
-					timer.Stop()
-					return
-				case <-timer.C:
-				}
-			}
-		}
-
-		tx, err := s.db.BeginTx(runCtx, nil)
-		if err != nil {
-			return
-		}
-		if _, err := tx.ExecContext(runCtx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, j.id); err != nil {
-			tx.Rollback()
-			return
-		}
-		stmt, err := tx.PrepareContext(runCtx,
-			`INSERT INTO ai_search_embeddings(model_key, entry_id, chunk_idx, content_hash, page, from_off, excerpt, dims, vec) VALUES (?,?,?,?,?,?,?,?,?)`)
-		if err != nil {
-			tx.Rollback()
-			return
-		}
-		for ci, ch := range chunks {
-			vec := vectors[ci]
-			if _, err := stmt.ExecContext(runCtx, model, j.id, ci, j.hash, ch.page, ch.fromOff, ch.excerpt, len(vec), encodeVec(vec)); err != nil {
-				stmt.Close()
-				tx.Rollback()
-				return
-			}
-		}
-		stmt.Close()
-		if err := tx.Commit(); err != nil {
-			return
-		}
-
-		done++
-		idx.mu.Lock()
-		idx.indexedFiles = done
-		idx.mu.Unlock()
-
-		if pace {
-			timer := time.NewTimer(batchDelay)
-			select {
-			case <-runCtx.Done():
-				timer.Stop()
-				return
-			case <-timer.C:
-			}
 		}
 	}
 
@@ -491,11 +553,411 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	if idx.desiredModel == model {
 		idx.activeModel = model
 		idx.state = "ready"
+		idx.batchMode = false
 		idx.indexedFiles = len(jobs)
 		idx.totalFiles = len(jobs)
 		idx.lastError = ""
 	}
 	idx.mu.Unlock()
+}
+
+// runSyncBatchPass packs chunks across multiple files into batched POST /embeddings
+// (or Gemini :batchEmbedContents) calls and commits completed files per batch.
+func (s *Service) runSyncBatchPass(
+	ctx context.Context,
+	model, rawModel string,
+	prov provider,
+	docs []preparedDoc,
+	done int,
+	useE5, isLocal, pace bool,
+) error {
+	maxChunks := syncBatchMaxChunksRemote
+	maxRunes := syncBatchMaxRunesRemote
+	batchDelay := 20 * time.Millisecond
+	if isLocal {
+		maxChunks = syncBatchMaxChunksLocal
+		maxRunes = syncBatchMaxRunesLocal
+		batchDelay = 120 * time.Millisecond
+	}
+
+	type pendingItem struct {
+		docIdx   int
+		chunkIdx int
+		text     string
+		runes    int
+	}
+	all := make([]pendingItem, 0, len(docs)*2)
+	docVecs := make([][][]float32, len(docs))
+	docRemaining := make([]int, len(docs))
+	for di, d := range docs {
+		docVecs[di] = make([][]float32, len(d.chunks))
+		docRemaining[di] = len(d.chunks)
+		for ci, ch := range d.chunks {
+			txt := ch.text
+			if useE5 {
+				txt = "passage: " + txt
+			}
+			all = append(all, pendingItem{
+				docIdx:   di,
+				chunkIdx: ci,
+				text:     txt,
+				runes:    utf8.RuneCountInString(txt),
+			})
+		}
+	}
+
+	for start := 0; start < len(all); {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if pace {
+			s.waitForQuietRuns(ctx)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+		}
+
+		end := start
+		batchRunes := 0
+		for end < len(all) && end-start < maxChunks {
+			if end > start && batchRunes+all[end].runes > maxRunes {
+				break
+			}
+			batchRunes += all[end].runes
+			end++
+		}
+
+		inputs := make([]string, end-start)
+		for i, item := range all[start:end] {
+			inputs[i] = item.text
+		}
+
+		vecs, err := prov.embed(ctx, rawModel, inputs, embedDocument)
+		if err != nil {
+			return err
+		}
+
+		var completedDocs []int
+		for i, item := range all[start:end] {
+			docVecs[item.docIdx][item.chunkIdx] = vecs[i]
+			docRemaining[item.docIdx]--
+			if docRemaining[item.docIdx] == 0 {
+				completedDocs = append(completedDocs, item.docIdx)
+			}
+		}
+
+		if len(completedDocs) > 0 {
+			if err := s.saveDocEmbeddings(ctx, model, docs, docVecs, completedDocs); err != nil {
+				return err
+			}
+			for _, di := range completedDocs {
+				docVecs[di] = nil // release memory as soon as committed
+			}
+			done += len(completedDocs)
+			s.indexer.mu.Lock()
+			s.indexer.indexedFiles = done
+			s.indexer.mu.Unlock()
+		}
+
+		start = end
+		if pace && start < len(all) {
+			timer := time.NewTimer(batchDelay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Service) saveDocEmbeddings(ctx context.Context, model string, docs []preparedDoc, docVecs [][][]float32, completed []int) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	delStmt, err := tx.PrepareContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	insStmt, err := tx.PrepareContext(ctx,
+		`INSERT INTO ai_search_embeddings(model_key, entry_id, chunk_idx, content_hash, page, from_off, excerpt, dims, vec) VALUES (?,?,?,?,?,?,?,?,?)`)
+	if err != nil {
+		delStmt.Close()
+		tx.Rollback()
+		return err
+	}
+	for _, di := range completed {
+		d := docs[di]
+		if _, err := delStmt.ExecContext(ctx, model, d.id); err != nil {
+			insStmt.Close()
+			delStmt.Close()
+			tx.Rollback()
+			return err
+		}
+		for ci, ch := range d.chunks {
+			vec := docVecs[di][ci]
+			if _, err := insStmt.ExecContext(ctx, model, d.id, ci, d.hash, ch.page, ch.fromOff, ch.excerpt, len(vec), encodeVec(vec)); err != nil {
+				insStmt.Close()
+				delStmt.Close()
+				tx.Rollback()
+				return err
+			}
+		}
+	}
+	insStmt.Close()
+	delStmt.Close()
+	return tx.Commit()
+}
+
+// runAsyncBatchPass submits chunks in one or more asynchronous 50%-off batch jobs,
+// persisting each in-flight job to SQLite so a server restart can resume polling without
+// re-submitting. Returns fallback=true if the provider endpoint does not implement the Batch API.
+func (s *Service) runAsyncBatchPass(
+	ctx context.Context,
+	model, rawModel string,
+	be batchEmbedder,
+	docs []preparedDoc,
+	done, totalFiles int,
+	useE5 bool,
+) (fallback bool, err error) {
+	maxItems := max(be.maxAsyncBatchItems(), 1)
+
+	// Group whole documents into async batch slices so every completed batch commits
+	// complete files atomically.
+	for startDoc := 0; startDoc < len(docs); {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		var inputs []string
+		var manifest []batchChunkMeta
+		endDoc := startDoc
+		for endDoc < len(docs) {
+			d := docs[endDoc]
+			if endDoc > startDoc && len(inputs)+len(d.chunks) > maxItems {
+				break
+			}
+			for ci, ch := range d.chunks {
+				txt := ch.text
+				if useE5 {
+					txt = "passage: " + txt
+				}
+				inputs = append(inputs, txt)
+				manifest = append(manifest, batchChunkMeta{
+					EntryID:     d.id,
+					ContentHash: d.hash,
+					ChunkIdx:    ci,
+					Page:        ch.page,
+					FromOff:     ch.fromOff,
+					Excerpt:     ch.excerpt,
+				})
+			}
+			endDoc++
+		}
+
+		s.indexer.mu.Lock()
+		s.indexer.batchMode = true
+		s.indexer.totalFiles = totalFiles
+		s.indexer.indexedFiles = done
+		s.indexer.mu.Unlock()
+
+		job, err := be.startEmbedBatch(ctx, rawModel, inputs)
+		if err != nil {
+			if startDoc == 0 && isBatchUnsupported(err) {
+				s.indexer.mu.Lock()
+				s.indexer.batchMode = false
+				s.indexer.mu.Unlock()
+				return true, nil
+			}
+			return false, err
+		}
+
+		if err := s.persistBatchJob(ctx, model, job, manifest); err != nil {
+			return false, err
+		}
+
+		if err := s.awaitAndCommitBatchJob(ctx, model, be, job, manifest, done, endDoc-startDoc); err != nil {
+			return false, err
+		}
+
+		done += endDoc - startDoc
+		s.indexer.mu.Lock()
+		s.indexer.indexedFiles = done
+		s.indexer.mu.Unlock()
+		startDoc = endDoc
+	}
+	return false, nil
+}
+
+func (s *Service) persistBatchJob(ctx context.Context, model string, job batchEmbedJob, manifest []batchChunkMeta) error {
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
+		`INSERT INTO ai_search_batch_jobs(model_key, job_id, input_file, manifest, created_at) VALUES (?,?,?,?,?)
+		 ON CONFLICT(model_key) DO UPDATE SET job_id=excluded.job_id, input_file=excluded.input_file, manifest=excluded.manifest, created_at=excluded.created_at`,
+		model, job.ID, job.InputFile, raw, time.Now().UnixMilli(),
+	)
+	return err
+}
+
+func (s *Service) resumePendingBatchJob(ctx context.Context, model string, be batchEmbedder) error {
+	var job batchEmbedJob
+	var raw []byte
+	err := s.db.QueryRowContext(ctx, `SELECT job_id, input_file, manifest FROM ai_search_batch_jobs WHERE model_key=?`, model).Scan(&job.ID, &job.InputFile, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var manifest []batchChunkMeta
+	if json.Unmarshal(raw, &manifest) != nil || len(manifest) == 0 {
+		_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
+		return nil
+	}
+
+	batchFiles := make(map[string]bool)
+	for _, m := range manifest {
+		batchFiles[m.EntryID] = true
+	}
+	s.indexer.mu.Lock()
+	if s.indexer.desiredModel == model {
+		s.indexer.state = "indexing"
+		s.indexer.batchMode = true
+		s.indexer.totalFiles = max(s.indexer.totalFiles, len(batchFiles))
+	}
+	s.indexer.mu.Unlock()
+
+	return s.awaitAndCommitBatchJob(ctx, model, be, job, manifest, 0, len(batchFiles))
+}
+
+func (s *Service) awaitAndCommitBatchJob(
+	ctx context.Context,
+	model string,
+	be batchEmbedder,
+	job batchEmbedJob,
+	manifest []batchChunkMeta,
+	baseDone, batchFileCount int,
+) error {
+	s.indexer.mu.Lock()
+	pollEvery := s.indexer.batchPollInterval
+	s.indexer.mu.Unlock()
+	if pollEvery <= 0 {
+		pollEvery = defaultBatchPollInterval
+	}
+
+	for {
+		if ctx.Err() != nil {
+			// Context ended (shutdown or cancellation). Do not delete the DB row here:
+			// explicit CancelSearchReindex/ClearSearchIndex deletes it, whereas a server
+			// restart preserves it so polling resumes automatically on boot.
+			return ctx.Err()
+		}
+
+		st, err := be.pollEmbedBatch(ctx, job, len(manifest))
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			// Transient network/5xx poll errors retry on the next tick.
+			if se, ok := errors.AsType[statusError](err); ok && se.code >= 400 && se.code < 500 && se.code != http.StatusTooManyRequests {
+				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
+				return err
+			}
+		} else {
+			if st.Total > 0 && st.Completed > 0 && batchFileCount > 0 {
+				approx := baseDone + (st.Completed*batchFileCount)/st.Total
+				s.indexer.mu.Lock()
+				if approx > s.indexer.indexedFiles && approx <= baseDone+batchFileCount {
+					s.indexer.indexedFiles = approx
+				}
+				s.indexer.mu.Unlock()
+			}
+			switch st.State {
+			case "succeeded":
+				vecs := st.Vectors
+				if len(vecs) == 0 {
+					var dlErr error
+					vecs, dlErr = be.downloadEmbedBatch(ctx, st.OutputFile, len(manifest))
+					if dlErr != nil {
+						return dlErr
+					}
+				}
+				if err := s.commitBatchVectors(ctx, model, manifest, vecs); err != nil {
+					return err
+				}
+				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
+				return nil
+			case "failed":
+				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
+				msg := st.Error
+				if msg == "" {
+					msg = "batch job failed"
+				}
+				return errors.New(msg)
+			case "cancelled":
+				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
+				return context.Canceled
+			}
+		}
+
+		timer := time.NewTimer(pollEvery)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func (s *Service) commitBatchVectors(ctx context.Context, model string, manifest []batchChunkMeta, vecs [][]float32) error {
+	if len(vecs) != len(manifest) {
+		return errors.New("batch embedding count mismatch")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	delStmt, err := tx.PrepareContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	insStmt, err := tx.PrepareContext(ctx,
+		`INSERT INTO ai_search_embeddings(model_key, entry_id, chunk_idx, content_hash, page, from_off, excerpt, dims, vec) VALUES (?,?,?,?,?,?,?,?,?)`)
+	if err != nil {
+		delStmt.Close()
+		tx.Rollback()
+		return err
+	}
+	cleared := make(map[string]bool)
+	for i, m := range manifest {
+		if !cleared[m.EntryID] {
+			if _, err := delStmt.ExecContext(ctx, model, m.EntryID); err != nil {
+				insStmt.Close()
+				delStmt.Close()
+				tx.Rollback()
+				return err
+			}
+			cleared[m.EntryID] = true
+		}
+		vec := vecs[i]
+		if _, err := insStmt.ExecContext(ctx, model, m.EntryID, m.ChunkIdx, m.ContentHash, m.Page, m.FromOff, m.Excerpt, len(vec), encodeVec(vec)); err != nil {
+			insStmt.Close()
+			delStmt.Close()
+			tx.Rollback()
+			return err
+		}
+	}
+	insStmt.Close()
+	delStmt.Close()
+	return tx.Commit()
 }
 
 // waitForQuietRuns yields politely while an AI chat response is actively streaming so
@@ -536,6 +998,7 @@ func (s *Service) SearchIndexStatus() SearchIndexStatus {
 	status := SearchIndexStatus{
 		Offline:      offline,
 		State:        idx.state,
+		BatchMode:    idx.batchMode,
 		DesiredModel: idx.desiredModel,
 		ActiveModel:  idx.activeModel,
 		IndexedFiles: idx.indexedFiles,
@@ -561,29 +1024,28 @@ func (s *Service) SearchIndexStatus() SearchIndexStatus {
 	return status
 }
 
-// HybridSearch merges offline lexical hits with semantic vector hits via Reciprocal Rank
-// Fusion (RRF). Falls back transparently to lexical when semantic search is off, unready,
-// or unreachable.
-func (s *Service) HybridSearch(ctx context.Context, query, folder string, lexical []vault.Hit) []vault.Hit {
+// SemanticSearch finds conceptually related notes and indexed PDFs using stored vector
+// embeddings. Returns nil/empty when semantic search is off, unready, or unreachable.
+func (s *Service) SemanticSearch(ctx context.Context, query, folder string) []vault.Hit {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return lexical
+		return []vault.Hit{}
 	}
 	idx := s.indexer
 	idx.mu.Lock()
 	model := idx.activeModel
 	idx.mu.Unlock()
 	if model == "" {
-		return lexical
+		return []vault.Hit{}
 	}
 	prov, rawModel, err := s.providerFor(model)
 	if err != nil {
-		return lexical
+		return []vault.Hit{}
 	}
 
 	qVec, err := s.embedQuery(ctx, model, prov, rawModel, query)
 	if err != nil || len(qVec) == 0 {
-		return lexical
+		return []vault.Hit{}
 	}
 
 	// Build allowed entry set within folder.
@@ -600,20 +1062,20 @@ func (s *Service) HybridSearch(ctx context.Context, query, folder string, lexica
 		allowed[e.ID] = e
 	}
 	if len(allowed) == 0 {
-		return lexical
+		return []vault.Hit{}
 	}
 
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT entry_id, page, from_off, excerpt, dims, vec FROM ai_search_embeddings WHERE model_key=?`, model)
 	if err != nil {
-		return lexical
+		return []vault.Hit{}
 	}
 	defer rows.Close()
 
 	bestByEntry := make(map[string]semanticCandidate)
 	for rows.Next() {
 		if ctx.Err() != nil {
-			return lexical
+			return []vault.Hit{}
 		}
 		var entryID, excerpt string
 		var page, fromOff, dims int
@@ -648,7 +1110,7 @@ func (s *Service) HybridSearch(ctx context.Context, query, folder string, lexica
 		}
 	}
 	if len(bestByEntry) == 0 {
-		return lexical
+		return []vault.Hit{}
 	}
 
 	semList := slices.Collect(maps.Values(bestByEntry))
@@ -665,51 +1127,9 @@ func (s *Service) HybridSearch(ctx context.Context, query, folder string, lexica
 		semList = semList[:semanticMaxHits]
 	}
 
-	return fuseRRF(lexical, semList)
-}
-
-func fuseRRF(lexical []vault.Hit, semantic []semanticCandidate) []vault.Hit {
-	const rrfK = 60.0
-	type merged struct {
-		hit   vault.Hit
-		score float64
-		order int
-	}
-	byID := make(map[string]*merged, len(lexical)+len(semantic))
-	for i, h := range lexical {
-		// Keep lexical hits slightly boosted so exact title/phrase matches stay on top.
-		score := 1.15 / (rrfK + float64(i+1))
-		byID[h.ID] = &merged{hit: h, score: score, order: i}
-	}
-	for j, s := range semantic {
-		// Scale semantic contribution modestly when similarity is strong.
-		weight := 1.0
-		if s.sim < 0.35 {
-			weight = 0.65
-		}
-		score := weight / (rrfK + float64(j+1))
-		if m, exists := byID[s.hit.ID]; exists {
-			m.score += score
-		} else {
-			byID[s.hit.ID] = &merged{hit: s.hit, score: score, order: len(lexical) + j}
-		}
-	}
-	list := slices.Collect(maps.Values(byID))
-	slices.SortFunc(list, func(a, b *merged) int {
-		if a.score != b.score {
-			if a.score > b.score {
-				return -1
-			}
-			return 1
-		}
-		return cmp.Compare(a.order, b.order)
-	})
-	if len(list) > hybridMaxHits {
-		list = list[:hybridMaxHits]
-	}
-	out := make([]vault.Hit, len(list))
-	for i, m := range list {
-		out[i] = m.hit
+	out := make([]vault.Hit, len(semList))
+	for i, c := range semList {
+		out[i] = c.hit
 	}
 	return out
 }
@@ -731,7 +1151,7 @@ func (s *Service) embedQuery(ctx context.Context, modelKey string, prov provider
 	}
 	qCtx, cancel := context.WithTimeout(ctx, queryEmbedTimeout)
 	defer cancel()
-	vecs, err := prov.embed(qCtx, rawModel, []string{input})
+	vecs, err := prov.embed(qCtx, rawModel, []string{input}, embedQuery)
 	if err != nil || len(vecs) == 0 {
 		return nil, err
 	}

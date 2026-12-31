@@ -110,7 +110,6 @@ export function FinderRow({
         <strong className="fn-hit-title">
           <Marked text={title} pattern={pattern} />
           {'page' in item && item.page ? <span className="fn-hit-page">p. {item.page}</span> : null}
-          {'semantic' in item && item.semantic ? <span className="fn-hit-semantic">Related</span> : null}
         </strong>
         <small>{dirname(entry.path)}</small>
         {'excerpt' in item && item.excerpt && (

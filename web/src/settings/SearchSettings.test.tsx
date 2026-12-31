@@ -251,6 +251,7 @@ it('toggles paper search, avoids duplicating active cached model, and triggers r
   vi.mocked(reindexSearch).mockResolvedValue({
     offline: { notes: 12, pdfs: 2, pdfPages: 18, pdfPending: 0 },
     state: 'indexing',
+    batchMode: true,
     desiredModel: 'p_local::multilingual-e5-small',
     indexedFiles: 5,
     totalFiles: 14,
@@ -285,7 +286,7 @@ it('toggles paper search, avoids duplicating active cached model, and triggers r
     button('Re-index').click()
   })
   expect(reindexSearch).toHaveBeenCalledWith(true)
-  expect(host.textContent).toContain('Indexing · 5 / 14 files')
+  expect(host.textContent).toContain('Batch indexing (50% off) · 5 / 14 files')
 
   await act(async () => {
     button('Cancel').click()

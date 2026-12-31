@@ -60,11 +60,6 @@ func (s *Store) Find(ctx context.Context, query, folder, tag string) []Hit {
 	for _, part := range ranked {
 		hits = append(hits, part...)
 	}
-	if tag == "" {
-		if hybrid := s.hybridSearcher(); hybrid != nil {
-			hits = hybrid(ctx, query, folder, hits)
-		}
-	}
 	if tag != "" {
 		hits = slices.DeleteFunc(hits, func(h Hit) bool { return !tagged[h.ID] })
 	}

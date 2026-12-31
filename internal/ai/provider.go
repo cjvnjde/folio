@@ -72,9 +72,16 @@ type provider interface {
 	searches() bool
 	search(ctx context.Context, model ModelChoice, query string, results int) ([]tools.WebResult, used, error)
 	searchWithOptions(ctx context.Context, model ModelChoice, query string, results int, engine, mode string) ([]tools.WebResult, used, error)
-	// embed returns L2-normalized embedding vectors for inputs using POST /embeddings.
-	embed(ctx context.Context, model string, inputs []string) ([][]float32, error)
+	// embed returns L2-normalized embedding vectors for inputs.
+	embed(ctx context.Context, model string, inputs []string, purpose embedPurpose) ([][]float32, error)
 }
+
+type embedPurpose int
+
+const (
+	embedDocument embedPurpose = iota
+	embedQuery
+)
 
 type openAI struct {
 	endpoint, key string

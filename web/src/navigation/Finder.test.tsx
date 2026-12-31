@@ -19,18 +19,26 @@ vi.mock('../api', async (original) => ({ ...(await original<object>()), getChats
 const note = (path: string): Entry => ({ id: path, path, kind: 'note', revision: 1, size: 1, hash: '' })
 type Found = Awaited<ReturnType<Vault['tagged']>>
 const search = vi.fn<(query: string) => Hit[]>(() => [])
+const searchSemantic = vi.fn<(query: string) => Hit[]>(() => [])
 
 function open(
   paths: string[],
   recent = paths,
   onChat?: (chat: ChatInfo) => void,
-  { tag, tagged, hidden = [] }: { tag?: string; tagged?: Vault['tagged']; hidden?: string[] } = {},
+  {
+    tag,
+    tagged,
+    hidden = [],
+    semanticModel,
+  }: { tag?: string; tagged?: Vault['tagged']; hidden?: string[]; semanticModel?: string } = {},
 ) {
   const entries = paths.map(note)
   const vault = {
+    ai: semanticModel ? { search: { webBackend: 'auto', papersEnabled: true, semanticModel } } : undefined,
     entries,
     online: true,
     search: async (query: string) => ({ hits: search(query), partial: false }),
+    searchSemantic: async (query: string) => searchSemantic(query),
     tags: () => Promise.reject(new Error('The disk is broken')),
     tagged,
   }
@@ -63,6 +71,7 @@ function open(
 beforeEach(() => {
   vi.useFakeTimers()
   search.mockReset().mockReturnValue([])
+  searchSemantic.mockReset().mockReturnValue([])
   vi.mocked(getChats).mockReset().mockResolvedValue({ chats: [] })
   Element.prototype.scrollIntoView = () => {}
 })
@@ -272,4 +281,67 @@ it('says why it has no tags to show', async () => {
   await finder.type('#')
   expect(document.querySelector('[role=alert]')?.textContent).toBe('The disk is broken')
   expect(document.body.textContent).not.toContain('No tags yet')
+})
+
+it('does not call semantic search when semantic model is off', async () => {
+  const finder = open(['Alpha.md', 'Beta.md'])
+  await finder.type('astronomy', 600)
+  expect(searchSemantic).not.toHaveBeenCalled()
+})
+
+it('waits until scrolled to the bottom before calling semantic search when lexical results overflow', async () => {
+  const finder = open(['Alpha.md', 'Beta.md', 'Gamma.md'], [], undefined, {
+    semanticModel: 'p1::text-embedding-3-small',
+  })
+  const list = document.querySelector<HTMLElement>('[role=listbox]')!
+  vi.spyOn(list, 'scrollHeight', 'get').mockReturnValue(800)
+  vi.spyOn(list, 'clientHeight', 'get').mockReturnValue(300)
+  let scrollTop = 0
+  vi.spyOn(list, 'scrollTop', 'get').mockImplementation(() => scrollTop)
+
+  search.mockReturnValue([{ id: 'Alpha.md', path: 'Alpha.md', from: 0, excerpt: 'Focus here' }])
+  searchSemantic.mockReturnValue([
+    { id: 'Alpha.md', path: 'Alpha.md', from: 0, excerpt: 'Duplicate lexical', semantic: true },
+    { id: 'Gamma.md', path: 'Gamma.md', from: 0, excerpt: 'Related concept', semantic: true },
+  ])
+
+  await finder.type('focus')
+  await act(() => vi.advanceTimersByTimeAsync(400))
+  expect(finder.results()).toEqual(['Alpha'])
+  expect(searchSemantic).not.toHaveBeenCalled()
+
+  // Scroll to the bottom -> triggers semantic search immediately.
+  scrollTop = 500
+  await act(async () => {
+    list.dispatchEvent(new Event('scroll'))
+  })
+  expect(searchSemantic).toHaveBeenCalledExactlyOnceWith('focus')
+  expect(finder.results()).toEqual(['Alpha', 'Gamma'])
+  expect(document.querySelector('.fn-section')?.textContent).toBe('Related')
+
+  // Keyboard navigation moves smoothly into the Related section.
+  finder.press('ArrowDown')
+  finder.press('Enter')
+  expect(finder.onOpen).toHaveBeenCalledWith('Gamma.md', 0)
+})
+
+it('fetches Related automatically when lexical search has no matches', async () => {
+  const finder = open(['Stars.md', 'Soup.md'], [], undefined, {
+    semanticModel: 'p1::text-embedding-3-small',
+  })
+  searchSemantic.mockReturnValue([
+    { id: 'Stars.md', path: 'Stars.md', from: 0, excerpt: 'Orion telescope', semantic: true },
+  ])
+
+  await finder.type('astronomy')
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  expect(searchSemantic).toHaveBeenCalledExactlyOnceWith('astronomy')
+  expect(finder.results()).toEqual(['Stars'])
+  expect(document.querySelector('.fn-section')?.textContent).toBe('Related')
+
+  // When semantic also finds nothing, offers to create the note.
+  searchSemantic.mockReturnValue([])
+  await finder.type('Paella')
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  expect(finder.results()).toEqual(['Create “Paella”'])
 })

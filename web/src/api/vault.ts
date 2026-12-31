@@ -50,6 +50,10 @@ export function searchNotes(query: string, folder: string, signal?: AbortSignal)
   return get<Hit[]>(`/api/search?${new URLSearchParams({ q: query, folder })}`, signal)
 }
 
+export function searchSemantic(query: string, folder: string, signal?: AbortSignal) {
+  return get<Hit[]>(`/api/search/semantic?${new URLSearchParams({ q: query, folder })}`, signal)
+}
+
 export function getTags(signal?: AbortSignal) {
   return get<Tag[]>('/api/tags', signal)
 }

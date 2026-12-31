@@ -103,10 +103,10 @@ type Store struct {
 	sizesMoved  func()    // tells the devices, see OnSizes
 	folded      bell.Bell // for the devices, see WatchFolds
 
-	pdfExtract   PDFExtractor           // extracts title and per-page text from PDF bytes
-	pdfMu        sync.RWMutex           // guards pdfCache
-	pdfCache     map[string]*indexedPDF // by content hash
-	hybridSearch HybridSearcher         // optional semantic/hybrid ranker registered by serve.go
+	pdfExtract     PDFExtractor           // extracts title and per-page text from PDF bytes
+	pdfMu          sync.RWMutex           // guards pdfCache
+	pdfCache       map[string]*indexedPDF // by content hash
+	semanticSearch SemanticSearcher       // optional semantic searcher registered by serve.go
 
 	watcher    *fsnotify.Watcher
 	stop, done chan struct{}

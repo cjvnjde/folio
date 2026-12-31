@@ -1,4 +1,4 @@
-import { getLinks, getTagged, getTags, searchNotes, type Entry, type Hit } from '../api'
+import { getLinks, getTagged, getTags, searchNotes, searchSemantic, type Entry, type Hit } from '../api'
 import { byName } from '../lib/text'
 import { groupTags, withoutNotes } from '../markdown/tags'
 import type { Health } from './health'
@@ -29,6 +29,11 @@ export class Queries {
       ({ hits, loose = [] }, others) => [...hits, ...others, ...loose],
       signal,
     )
+
+  searchSemantic = async (query: string, folder: string, signal?: AbortSignal): Promise<Hit[]> => {
+    const hits = await this.ask(() => searchSemantic(query, folder, signal), signal)
+    return hits ?? []
+  }
 
   tagged = (name: string, signal?: AbortSignal) =>
     this.hits(

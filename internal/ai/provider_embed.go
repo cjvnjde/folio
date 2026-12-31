@@ -16,7 +16,7 @@ const embedTimeout = 45 * time.Second
 // embed calls the OpenAI-compatible POST /embeddings endpoint and returns L2-normalized
 // float32 vectors in input order. Works with OpenRouter, OpenAI, Google AI Studio,
 // Ollama, and llama-server.
-func (p *openAI) embed(ctx context.Context, model string, inputs []string) ([][]float32, error) {
+func (p *openAI) embed(ctx context.Context, model string, inputs []string, _ embedPurpose) ([][]float32, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}
