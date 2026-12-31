@@ -183,3 +183,10 @@ it('renders the default skin tone and opens one-off tones on right-click', async
   expect(select).toHaveBeenLastCalledWith('👋🏿')
   expect(host.querySelector('.emoji-tones')).toBeNull()
 })
+
+it.each(['icons', 'emoji'] as const)('says that no %s match', async (things) => {
+  const { host, field } = await open({ things })
+  expect(field.placeholder).toBe(`Search ${things}…`)
+  type(field, 'zzzznothing')
+  expect(host.querySelector('[role=status]')!.textContent).toBe(`No matching ${things}`)
+})

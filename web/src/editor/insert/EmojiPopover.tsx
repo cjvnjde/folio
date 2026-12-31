@@ -88,7 +88,7 @@ export function EmojiPopover({
                     skinTone={skinTone}
                     recent={recent}
                     initialQuery={initialQuery}
-                    placeholder="Search emoji…"
+                    things="emoji"
                   />
                 </Suspense>
               </ErrorBoundary>

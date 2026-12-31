@@ -88,7 +88,7 @@ export function EmojiPicker({
   skinTone = '',
   recent = noRecent,
   initialQuery = '',
-  placeholder = 'Search icons…',
+  things = 'icons',
   paint,
   painting,
 }: {
@@ -105,7 +105,8 @@ export function EmojiPicker({
   /** Recently picked emoji, shown at the top while browsing. */
   recent?: string[]
   initialQuery?: string
-  placeholder?: string
+  /** What the owner calls the choices here. */
+  things?: 'icons' | 'emoji'
 } & Painter) {
   const id = useId()
   const searchInput = useRef<HTMLInputElement>(null)
@@ -295,7 +296,7 @@ export function EmojiPicker({
       <input
         ref={searchInput}
         autoFocus={!keyboardClosed()}
-        aria-label={placeholder.replace(/…$/, '')}
+        aria-label={`Search ${things}`}
         role="combobox"
         autoComplete="off"
         spellCheck={false}
@@ -303,7 +304,7 @@ export function EmojiPicker({
         aria-expanded={count > 0}
         aria-controls={id}
         aria-activedescendant={count ? `${id}-${cursor}` : undefined}
-        placeholder={placeholder}
+        placeholder={`Search ${things}…`}
         value={query}
         onChange={(event) => filter(event.target.value)}
         onKeyDown={(event) => {
@@ -481,7 +482,7 @@ export function EmojiPicker({
           })}
           {!count && !busy && (
             <p className="muted" role="status">
-              No matching icons
+              No matching {things}
             </p>
           )}
         </div>
