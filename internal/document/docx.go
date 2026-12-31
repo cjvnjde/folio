@@ -356,6 +356,7 @@ type docxBlock struct {
 	isList bool
 }
 
+// addBytes counts text, so that the limit is known before the memory is full.
 func (s *docxState) addBytes(n int) error {
 	s.emitted += n
 	if s.emitted > textLimit {
@@ -491,9 +492,24 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 		hasNumPr   bool
 		numID      string
 		ilvl       int
-		inline     strings.Builder
+		inline     bytes.Buffer
 		extras     []docxBlock // text boxes inside drawings
 	)
+	// All text counts before it is written: a few bytes can ask for a long link again and again.
+	write := func(text string) error {
+		if err := s.addBytes(len(text)); err != nil {
+			return err
+		}
+		inline.WriteString(text)
+		return nil
+	}
+	// put is for the elements that stand for a sign or a number.
+	put := func(text string) error {
+		if err := write(text); err != nil {
+			return err
+		}
+		return skipElement(dec)
+	}
 
 	var walkInline func(curDepth int, insideLink bool) error
 	walkInline = func(curDepth int, insideLink bool) error {
@@ -501,6 +517,9 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 			return ErrTooLarge
 		}
 		for {
+			if err := s.ctx.Err(); err != nil {
+				return err
+			}
 			tok, err := dec.Token()
 			if err != nil {
 				return ErrBroken
@@ -521,34 +540,30 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 					if err != nil {
 						return err
 					}
-					inline.WriteString(txt)
+					if err := write(txt); err != nil {
+						return err
+					}
 				case "tab":
-					inline.WriteByte('\t')
-					if err := skipElement(dec); err != nil {
+					if err := put("\t"); err != nil {
 						return err
 					}
 				case "br", "cr":
-					inline.WriteByte('\n')
-					if err := skipElement(dec); err != nil {
+					if err := put("\n"); err != nil {
 						return err
 					}
 				case "noBreakHyphen":
-					inline.WriteByte('-')
-					if err := skipElement(dec); err != nil {
+					if err := put("-"); err != nil {
 						return err
 					}
-				case "footnoteReference":
+				case "footnoteReference", "endnoteReference":
+					mark := ""
 					if id := xmlAttr(v, "id"); id != "" && id != "0" && id != "-1" {
-						fmt.Fprintf(&inline, "[^%s]", id)
+						mark = "[^" + id + "]"
+						if v.Name.Local == "endnoteReference" {
+							mark = "[^e" + id + "]"
+						}
 					}
-					if err := skipElement(dec); err != nil {
-						return err
-					}
-				case "endnoteReference":
-					if id := xmlAttr(v, "id"); id != "" && id != "0" && id != "-1" {
-						fmt.Fprintf(&inline, "[^e%s]", id)
-					}
-					if err := skipElement(dec); err != nil {
+					if err := put(mark); err != nil {
 						return err
 					}
 				case "hyperlink":
@@ -559,17 +574,16 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 						return err
 					}
 					if href != "" && !insideLink {
-						raw := inline.String()[before:]
+						raw := string(inline.Bytes()[before:])
 						label := strings.TrimSpace(raw)
 						if label != "" && label != href {
+							if err := s.addBytes(len(href) + 4); err != nil {
+								return err
+							}
 							lead := raw[:len(raw)-len(strings.TrimLeft(raw, " \t"))]
 							trail := raw[len(strings.TrimRight(raw, " \t")):]
-							full := inline.String()
-							inline.Reset()
-							inline.WriteString(full[:before])
-							inline.WriteString(lead)
-							fmt.Fprintf(&inline, "[%s](%s)", label, href)
-							inline.WriteString(trail)
+							inline.Truncate(before)
+							inline.WriteString(lead + "[" + label + "](" + href + ")" + trail)
 						}
 					}
 				case "txbxContent":
@@ -655,7 +669,7 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 		default:
 			block.text = text
 		}
-		if err := s.addBytes(len(block.text) + 2); err != nil {
+		if err := s.addBytes(len(block.text) - len(text) + 2); err != nil {
 			return nil, err
 		}
 		out = append(out, block)
@@ -736,13 +750,11 @@ func (s *docxState) readTable(dec *xml.Decoder, depth int) (docxBlock, error) {
 				}
 			}
 		case xml.EndElement:
-			md := formatMarkdownTable(rows)
-			if md != "" {
-				if err := s.addBytes(len(md) + 2); err != nil {
-					return docxBlock{}, err
-				}
+			// The text of the cells counts already.
+			if err := s.addBytes(tableMarks(rows)); err != nil {
+				return docxBlock{}, err
 			}
-			return docxBlock{text: md}, nil
+			return docxBlock{text: formatMarkdownTable(rows)}, nil
 		}
 	}
 }

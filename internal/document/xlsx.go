@@ -23,6 +23,8 @@ const (
 	maxXLSXCol        = 16384
 	maxXLSXRow        = 1_048_576
 	maxXLSXRenderCols = 200
+	// With less room than this, a sheet isn't worth to be started.
+	leastXLSXText = 1024
 )
 
 type xlsxSheetInfo struct {
@@ -96,6 +98,9 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 	if len(sheets) == 0 {
 		return Document{}, ErrBroken
 	}
+	if len(sheets) > maxZipEntries {
+		return Document{}, ErrTooLarge // Each one is a file of the archive.
+	}
 
 	sheetNames := make([]string, len(sheets))
 	for i, sh := range sheets {
@@ -155,10 +160,21 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 			return Document{}, err
 		}
 		sh := sheets[idx]
+		label := fmt.Sprintf("Sheet %d: %s", idx+1, sh.name)
+		left := textLimit - totalText - len(label) - 16
+		if left < leastXLSXText {
+			doc.Sections = append(doc.Sections, Section{
+				Label: label,
+				Name:  sh.name,
+				Text:  "… (left out, as the sheets before it are too long; use sheet in read_asset to read it)",
+			})
+			continue
+		}
 		wsXML, err := z.read(sh.target)
 		if errors.Is(err, errMissingEntry) {
+			totalText += len(label) + 32
 			doc.Sections = append(doc.Sections, Section{
-				Label: fmt.Sprintf("Sheet %d: %s", idx+1, sh.name),
+				Label: label,
 				Name:  sh.name,
 				Text:  "(Empty sheet)",
 			})
@@ -171,12 +187,7 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 		if err != nil {
 			return Document{}, err
 		}
-		budget := textLimit - totalText
-		if budget < 1024 {
-			budget = 0
-		}
-		rendered := renderXLSXSheet(rows, totalSheetRows, rng, opts.Formulas, budget)
-		label := fmt.Sprintf("Sheet %d: %s", idx+1, sh.name)
+		rendered := renderXLSXSheet(rows, totalSheetRows, rng, opts.Formulas, left)
 		totalText += len(label) + len(rendered) + 16
 		doc.Sections = append(doc.Sections, Section{
 			Label: label,
@@ -687,6 +698,8 @@ func formatXLSXNumber(raw string) string {
 	return strconv.FormatFloat(f, 'g', 12, 64)
 }
 
+// renderXLSXSheet writes the rows as a table, up to budget bytes. Many cells can share one
+// long text, so it looks at the size of a row before it writes it.
 func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, rng *cellRange, showFormulas bool, budget int) string {
 	if len(rows) == 0 {
 		return "(Empty sheet)"
@@ -734,46 +747,51 @@ func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, rng *cellRange, showFor
 	var b strings.Builder
 	fmt.Fprintf(&b, "(%d rows × %d cols, %s)\n\n", len(rows), len(cols), rangeLabel)
 
-	writeRow := func(r xlsxRow) string {
+	// writeRow writes nothing if there is no room for the row.
+	writeRow := func(r xlsxRow) bool {
 		vals := make([]string, len(cols))
+		left := budget - b.Len() - 3*len(cols) - 2
 		for _, c := range r.cells {
 			idx, ok := colIndex[c.col]
 			if !ok {
 				continue
 			}
-			vals[idx] = formatCellDisplay(c, showFormulas)
+			if len(c.value)+len(c.formula) > left {
+				return false
+			}
+			vals[idx] = escapeTableCell(formatCellDisplay(c, showFormulas))
+			left -= len(vals[idx])
 		}
-		var line strings.Builder
-		line.WriteByte('|')
+		if left < 0 {
+			return false
+		}
+		b.WriteByte('|')
 		for _, v := range vals {
-			line.WriteByte(' ')
-			line.WriteString(escapeTableCell(v))
-			line.WriteString(" |")
+			b.WriteByte(' ')
+			b.WriteString(v)
+			b.WriteString(" |")
 		}
-		line.WriteByte('\n')
-		return line.String()
+		b.WriteByte('\n')
+		return true
 	}
 
-	b.WriteString(writeRow(rows[0]))
-	b.WriteByte('|')
-	for range cols {
-		b.WriteString(" --- |")
-	}
-	b.WriteByte('\n')
-
-	truncatedAt := 0
-	for i := 1; i < len(rows); i++ {
-		line := writeRow(rows[i])
-		if budget > 0 && b.Len()+len(line) > budget {
-			truncatedAt = rows[i-1].num
-			break
+	shown := 0
+	for shown < len(rows) && writeRow(rows[shown]) {
+		if shown++; shown == 1 {
+			b.WriteByte('|')
+			for range cols {
+				b.WriteString(" --- |")
+			}
+			b.WriteByte('\n')
 		}
-		b.WriteString(line)
 	}
 
 	var notes []string
-	if truncatedAt > 0 {
-		notes = append(notes, fmt.Sprintf("truncated at row %d of %d; use sheet and range in read_asset to read specific cells", truncatedAt, max(totalSheetRows, lastRow)))
+	switch {
+	case shown == 0:
+		notes = append(notes, fmt.Sprintf("row %d is too long to show; use sheet and range in read_asset to read specific cells", firstRow))
+	case shown < len(rows):
+		notes = append(notes, fmt.Sprintf("truncated at row %d of %d; use sheet and range in read_asset to read specific cells", rows[shown-1].num, max(totalSheetRows, lastRow)))
 	}
 	if clippedCols > 0 {
 		notes = append(notes, fmt.Sprintf("%d more columns omitted; pass range to inspect them", clippedCols))

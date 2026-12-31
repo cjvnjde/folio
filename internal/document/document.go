@@ -348,17 +348,20 @@ func cleanTitle(s string) string {
 	return s
 }
 
+func widestRow(rows [][]string) (cols int) {
+	for _, r := range rows {
+		cols = max(cols, len(r))
+	}
+	return cols
+}
+
+// tableMarks is about how much formatMarkdownTable adds to the text of the cells. Every row
+// gets as many cells as the widest one, so a small file can ask for far more than it has.
+func tableMarks(rows [][]string) int { return 3 * (len(rows) + 1) * widestRow(rows) }
+
 // formatMarkdownTable formats rows as a GFM Markdown table.
 func formatMarkdownTable(rows [][]string) string {
-	if len(rows) == 0 {
-		return ""
-	}
-	cols := 0
-	for _, r := range rows {
-		if len(r) > cols {
-			cols = len(r)
-		}
-	}
+	cols := widestRow(rows)
 	if cols == 0 {
 		return ""
 	}
