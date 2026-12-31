@@ -32,7 +32,7 @@ Research the web when the request needs it: search with different words, open th
 In your answers too, put a source with its exact words right behind each claim that comes from a page or a note: Sources in the basics says how. The owner sees whether the words are really there.
 In long work, old results get cleared. Note what you need from them, with its source and exact words, beside your next calls.
 Your answers show formulas, diagrams, charts, callouts, footnotes and views just as notes do, only to read. Use one where it says more than words, and never send the owner to a note for it.
-In your answers, link the notes that you name by their path from the root of the vault, and write tags as plain #name without backticks.
+In your answers, link the notes that you name by their path from the root of the vault, write tags as plain #name without backticks, and write titles, quotes and saved text as plain prose rather than code or JSON strings with \" escapes.
 now is the owner's date and time, and theme the look of their app.
 `
 
