@@ -54,8 +54,15 @@ Clean, calm and stylish — give the note attention and keep everything around i
 
 Run `./scripts/dev.sh` as a background daemon with port binding allowed (run `npm ci --prefix web` if Vite misses imports; or use `.claude/launch.json` `folio-dev`). Open `http://127.0.0.1:5173` (not `localhost` — must match `APP_ORIGIN`). Stop the server when done. Reuse `./data` (gitignored) rather than a live vault, or `DATA_DIR="$(mktemp -d)" ./scripts/dev.sh` for a throwaway vault.
 
-- **Keep `.env` secrets private.** To sign in, read only `DEV_OWNER_PASSWORD` (`grep '^DEV_OWNER_PASSWORD=' .env`, or from `$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.env` in a worktree). Never read, print or copy the rest of `.env`, and never print `DEV_OWNER_PASSWORD` in chat. It applies only on the first start of a `DATA_DIR`; to change it later, stop the server and pipe a new password into `go run ./cmd/workspace reset-password` with the same `DATA_DIR`.
 - **Worktrees and site.** In a worktree, `./scripts/worktree.sh` (called by `dev.sh`; run it before `folio-dev`) writes free ports to `.env.worktree`, copies `./data` and updates `.claude/launch.json`; open the printed `http://<worktree>.localhost:<port>`. Preview the website with `npm run dev --prefix site -- --host 127.0.0.1 --port 4321` (or `preview` on `4322` after `build`). See [development.md](contributing/development.md) for details.
+
+### Secrets and testing keys (`.env`)
+
+We use `.env` (gitignored) to share AI provider API keys, MCP server URLs/tokens, search keys, `DEV_OWNER_PASSWORD`, and other sensitive config needed for local development and testing.
+
+- **Read `.env` when testing.** Whenever you need keys, tokens, MCP credentials, or the dev password to test or configure something, read `.env` directly and use them (`./scripts/dev.sh` also loads `.env` automatically). In a worktree, read the main checkout's `.env` at `$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.env` unless the worktree has its own.
+- **Keep secrets out of chat and Git.** Never print secret values in chat, and never commit `.env` or copy secrets into tracked files.
+- **Dev password behavior.** `DEV_OWNER_PASSWORD` applies only on the first start of a `DATA_DIR`; to change it later, stop the server and pipe a new password into `go run ./cmd/workspace reset-password` with the same `DATA_DIR`.
 
 ## Verify changes
 
