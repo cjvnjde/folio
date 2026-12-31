@@ -434,3 +434,26 @@ it('saves keys for papers only when there is one', async () => {
   type(host.querySelector<HTMLInputElement>('[aria-label="OpenAlex API key"]')!, 'key')
   expect(button('Save keys').disabled).toBe(false)
 })
+
+it('closes its forms with Escape, which leaves the page only without one', async () => {
+  const { host, button } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  const left = vi.fn()
+  document.body.addEventListener('keydown', left)
+  const escape = (from: Element) =>
+    act(async () => void from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  const provider = host.querySelector<HTMLButtonElement>('[role="combobox"]')!
+  await act(async () => provider.click())
+  await chooseOption('Brave Search')
+  await escape(host.querySelector('[aria-label="Web search API key"]')!)
+  expect([provider.textContent, document.activeElement]).toEqual(['Auto (AI provider)', provider])
+
+  await act(async () => button('Configure').click())
+  await escape(host.querySelector('[aria-label="OpenAlex API key"]')!)
+  expect(host.querySelector('[aria-label="OpenAlex API key"]')).toBeNull()
+  expect(document.activeElement).toBe(button('Configure'))
+  expect(left).not.toHaveBeenCalled()
+
+  await escape(button('Configure'))
+  expect(left).toHaveBeenCalledOnce()
+  document.body.removeEventListener('keydown', left)
+})

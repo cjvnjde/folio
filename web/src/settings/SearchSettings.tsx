@@ -20,7 +20,13 @@ import { PasswordInput } from '../ui/PasswordInput'
 import { Select } from '../ui/Select'
 import { notify } from '../ui/Toasts'
 import { useStableCallback } from '../ui/useStableCallback'
-import { ConnectionActions, formatTestResult, TestStatusLine, type TestState } from './connections'
+import {
+  ConnectionActions,
+  formatTestResult,
+  handleFormEscape,
+  TestStatusLine,
+  type TestState,
+} from './connections'
 import { ModelName } from './ModelName'
 import { ModelPicker } from './ModelPicker'
 import { useCatalog } from './useCatalog'
@@ -97,6 +103,7 @@ export function SearchSettings({ session, onSave }: Props) {
   const [webTest, setWebTest] = useState<TestState>()
   const webTestSeq = useRef(0)
   const webDraftDirty = useRef(false)
+  const webRow = useRef<HTMLDivElement>(null)
 
   // Papers draft fields
   const [papersKeysOpen, setPapersKeysOpen] = useState(false)
@@ -107,6 +114,7 @@ export function SearchSettings({ session, onSave }: Props) {
   const [papersError, setPapersError] = useState('')
   const [papersTest, setPapersTest] = useState<TestState>()
   const papersTestSeq = useRef(0)
+  const papersOpener = useRef<HTMLButtonElement>(null)
 
   // Vault semantic search state
   const [savingSemantic, setSavingSemantic] = useState(false)
@@ -243,6 +251,22 @@ export function SearchSettings({ session, onSave }: Props) {
     setWebPassword('')
     setWebError('')
     clearWebTest()
+  }
+
+  // The form can be gone then, and the focus with it.
+  function cancelWeb() {
+    discardWeb()
+    webRow.current?.querySelector('button')?.focus()
+  }
+
+  function cancelPapers() {
+    setOpenAlexKey('')
+    setS2Key('')
+    setPapersPassword('')
+    setPapersError('')
+    clearPapersTest()
+    setPapersKeysOpen(false)
+    papersOpener.current?.focus()
   }
 
   async function switchWebBackend(next: SearchBackendKind) {
@@ -405,7 +429,7 @@ export function SearchSettings({ session, onSave }: Props) {
       <div className="settings-part" data-setting-id="search-web">
         <div className="settings-caption">Web search</div>
         <div className="settings-item">
-          <div className="search-inline-row">
+          <div className="search-inline-row" ref={webRow}>
             <span id={webLabel}>Web search provider</span>
             {webLocked ? (
               <span className="conn-tag">From server · {settings.webEnvLabel}</span>
@@ -437,7 +461,12 @@ export function SearchSettings({ session, onSave }: Props) {
         </div>
 
         {webForm ? (
-          <form className="search-subfields" onSubmit={(e) => void saveWeb(e)}>
+          <form
+            className="search-subfields"
+            onSubmit={(e) => void saveWeb(e)}
+            // With nothing to discard, Escape leaves the page as everywhere else.
+            onKeyDown={(e) => webDraftDirty.current && handleFormEscape(e, cancelWeb)}
+          >
             {webNeedsKey && (
               <label className="conn-field">
                 API key {hasSavedKeyForBackend ? '(leave blank to keep)' : ''}
@@ -526,7 +555,7 @@ export function SearchSettings({ session, onSave }: Props) {
               saving={savingWeb}
               saveLabel="Save"
               savingLabel="Saving…"
-              onCancel={discardWeb}
+              onCancel={cancelWeb}
               testing={webTest?.status === 'testing'}
               onTest={() => void runWebTest()}
             />
@@ -581,12 +610,21 @@ export function SearchSettings({ session, onSave }: Props) {
                 {settings.papersOpenAlexEnv || settings.papersOpenAlexKey ? ' · OpenAlex set' : ''}
                 {settings.papersS2Key ? ' · Semantic Scholar set' : ''}
               </small>
-              <button type="button" className="search-link-btn" onClick={() => setPapersKeysOpen((v) => !v)}>
+              <button
+                ref={papersOpener}
+                type="button"
+                className="search-link-btn"
+                onClick={() => setPapersKeysOpen((v) => !v)}
+              >
                 {papersKeysOpen ? 'Hide' : 'Configure'}
               </button>
             </div>
             {papersForm && (
-              <form className="search-subfields" onSubmit={(e) => void savePaperKeys(e)}>
+              <form
+                className="search-subfields"
+                onSubmit={(e) => void savePaperKeys(e)}
+                onKeyDown={(e) => handleFormEscape(e, cancelPapers)}
+              >
                 <div className="conn-grid">
                   <label className="conn-field">
                     OpenAlex API key {settings.papersOpenAlexEnv ? '(from server)' : '(optional)'}
@@ -647,14 +685,7 @@ export function SearchSettings({ session, onSave }: Props) {
                   saveDisabled={!papersKeyTyped}
                   saveLabel="Save keys"
                   savingLabel="Saving…"
-                  onCancel={() => {
-                    setOpenAlexKey('')
-                    setS2Key('')
-                    setPapersPassword('')
-                    setPapersError('')
-                    clearPapersTest()
-                    setPapersKeysOpen(false)
-                  }}
+                  onCancel={cancelPapers}
                   testing={papersTest?.status === 'testing'}
                   onTest={() => void runPapersTest()}
                 />
