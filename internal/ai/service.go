@@ -199,8 +199,8 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	return s, nil
 }
 
-// webOf is the access to the web. OpenRouter searches when the owner set up nothing
-// else.
+// webOf is the access to the web. A provider with a web search of its own searches when
+// neither the server environment nor Settings → AI → Search names a service.
 func webOf(cfg Settings, searches func() bool) *tools.WebAccess {
 	web := tools.NewWebAccess(cfg.Web)
 	if !web.SearchEnabled() && strings.TrimSpace(cfg.Web.SearchURL) != tools.NoSearch {

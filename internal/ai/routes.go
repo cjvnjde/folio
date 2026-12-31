@@ -16,7 +16,8 @@
 //   - earlier.go adds the chat before it, and compacts one that is too long
 //   - generate.go asks the model until it answers, and policy.go instructs it.
 //     talk.go has what the owner adds meanwhile, asking.go asks again after an
-//     error, and room.go makes room in a long run
+//     error, and room.go makes room in a long run. findings.go keeps what must not
+//     get lost by that
 //   - tools.go runs the tools that it calls. Most are those of internal/tools,
 //     which MCP clients get too
 //   - staged.go is the vault as these tools see it, with the changes so far
@@ -24,15 +25,16 @@
 //   - activity.go lists what the assistant did, and sources.go looks for the
 //     quotes of the answer in what they come from. proofs.go does it for those that
 //     it writes into notes
-//   - history.go saves the turn
+//   - history.go saves the turn, or attempts.go what was done for an answer that
+//     failed or was stopped
 //   - saving.go makes the changes when no browser takes them
 //   - next.go starts the message that waited, or notices.go tells the owner
 //
 // Tools that only the assistant has are in files of their own: helpers.go sends out
 // other models, plan.go shows the steps of long work, question.go asks the owner,
 // recall.go looks up what was said in other chats, pictures.go makes pictures,
-// layout.go changes the size of a block, and servers.go brings the tools of the MCP
-// servers that the owner set up.
+// layout.go changes the size of a block, sandbox.go runs Python, and servers.go brings
+// the tools of the MCP servers that the owner set up.
 // canvas.go shows the model what the browser drew, and references.go asks about
 // papers that a run did not see.
 //
@@ -41,10 +43,16 @@
 //
 // Beside the runs there are the list of chats in chats.go, scheduled tasks in tasks.go
 // and task_*.go, dictation in voice.go, icons in emoji.go, suggested
-// words in words.go, pictures without a chat in images.go, and the settings in models.go.
+// words in words.go, and pictures without a chat in images.go. context_controls.go
+// compacts a chat when the owner asks for it, or goes on in a new one.
 //
-// provider*.go and completion.go speak the provider's protocol, and prices.go knows
-// what the models cost. wire.go has the JSON that the browser exchanges with the
+// The settings are in models.go, those of providers and MCP servers in connections.go,
+// and those of the web and paper search in search_settings.go. The search by meaning has
+// its index in embeddings.go, with the requests in provider_embed.go and, for many
+// texts at once, in provider_batch.go.
+//
+// The other provider*.go and completion.go speak the provider's protocol, which
+// protocol.go chooses, and prices.go knows what the models cost. wire.go has the JSON that the browser exchanges with the
 // routes below. errors.go has the errors that the owner reads, and keeps a panic from
 // ending the server, and the package bell tells those who wait that something changed.
 package ai
