@@ -204,3 +204,24 @@ it('opens the chat sidebar immediately on load when the note saved it beside, an
   expect(narrow.result.current).toMatchObject({ tree: true, side: null })
   narrow.unmount()
 })
+
+it('keeps the tree that was opened in a narrow window while the owner goes through notes', () => {
+  const beside = { ...wide, narrow: true, chatBeside: true }
+  const { result, rerender, unmount } = open({ ...beside, docId: 'a' })
+  act(() => result.current.showTree(true))
+  for (const docId of ['b', 'c', 'a']) {
+    rerender({ ...beside, docId })
+    expect(result.current).toMatchObject({ tree: true, side: null })
+  }
+  // With more room, both are there.
+  rerender({ ...beside, narrow: false, docId: 'a' })
+  expect(result.current).toMatchObject({ tree: true, side: 'Chat' })
+  rerender({ ...beside, docId: 'a' })
+  act(() => result.current.showSide('Chat'))
+  expect(result.current).toMatchObject({ tree: false, side: 'Chat' })
+  act(() => result.current.showTree(true))
+  act(() => result.current.showTree(false))
+  rerender({ ...beside, docId: 'b' })
+  expect(result.current).toMatchObject({ tree: false, side: 'Chat' })
+  unmount()
+})

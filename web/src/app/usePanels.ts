@@ -51,6 +51,9 @@ export function usePanels({
   const [sheet, setSheet] = useState(false)
   // Remembers when the user explicitly closed the docked chat for the current note.
   const [chatClosedFor, setChatClosedFor] = useState<string | null>(null)
+  // A narrow window has room for the tree or a panel. Once the owner chose the tree, the chat
+  // of the next note doesn't take its place.
+  const [treeFirst, setTreeFirst] = useState(false)
   const noteId = doc?.id ?? null
   if (chatClosedFor && chatClosedFor !== noteId) setChatClosedFor(null)
   // The chat that is open beside one note doesn't open beside the next one by itself.
@@ -66,7 +69,8 @@ export function usePanels({
     prefs.ai.enabled &&
     !prefs.chatMinimized &&
     prefs.side === null &&
-    chatClosedFor !== noteId
+    chatClosedFor !== noteId &&
+    !(narrow && prefs.left && treeFirst)
   const side = hasSide && !drawer && !elsewhere ? (autoChat ? 'Chat' : prefs.side) : null
   const outline = doc?.kind === 'note' && (sheet || (!small && prefs.outline)) && !drawer
   const showSide = (kind: RightPanel | null) => {
@@ -74,6 +78,7 @@ export function usePanels({
       setDrawer(false)
       // A small screen shows one panel at a time.
       if (small && kind) setSheet(false)
+      if (kind) setTreeFirst(false)
       if (kind === 'Chat') setChatClosedFor(null)
       else if (kind === null && side === 'Chat') setChatClosedFor(noteId)
       update({ side: kind })
@@ -100,7 +105,7 @@ export function usePanels({
         // Android takes the focus back to a caret, which it draws over the drawer.
         getSelection()?.removeAllRanges()
       } else if (value && narrow) {
-        if (side === 'Chat') setChatClosedFor(noteId)
+        setTreeFirst(true)
         update({ left: true, side: null })
       } else {
         update({ left: value })
