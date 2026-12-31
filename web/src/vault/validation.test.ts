@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { validatePath } from './validation'
+import { nameProblems, validatePath } from './validation'
 
 const entry = (path: string, kind: Entry['kind'] = 'folder'): Entry => ({
   id: path,
@@ -10,11 +10,24 @@ const entry = (path: string, kind: Entry['kind'] = 'folder'): Entry => ({
   size: 1,
   hash: '',
 })
-const refused = 'Use a visible filename'
+const refused = nameProblems.blank
 
 it('refuses a name that the server can’t read: half of a character', () => {
   expect(() => validatePath([], 'Prompts/Plan 👍.md', 'note')).not.toThrow()
-  expect(() => validatePath([], 'Prompts/Plan \ud83d.md', 'note')).toThrow(refused)
+  expect(() => validatePath([], 'Prompts/Plan \ud83d.md', 'note')).toThrow(nameProblems.characters)
+})
+
+it.each([
+  ['Rome: a trip.md', 'colon'],
+  ['a\\b.md', 'colon'],
+  ['a\tb.md', 'characters'],
+  ['a%2Fb.md', 'characters'],
+  ['.hidden.md', 'dot'],
+  ['%2e.md', 'dot'],
+  ['Trips//a.md', 'empty'],
+  [`${'ü'.repeat(127)}.md`, 'long'],
+] as const)('says what is wrong with the name %j', (path, problem) => {
+  expect(() => validatePath([], path, 'note')).toThrow(nameProblems[problem])
 })
 
 it('gives nobody a name with a blank at its start or end, but works with one that is there', () => {

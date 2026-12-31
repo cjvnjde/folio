@@ -12,7 +12,13 @@ export const largestText = 4 * 1024 ** 2
 
 /** What a field says about a name. Some of them look at it before `validatePath` does. */
 export const nameProblems = {
+  empty: 'Enter a name.',
   slash: 'Enter a name without slashes.',
+  colon: 'Enter a name without colons or backslashes.',
+  dot: 'Enter a name that does not start with a dot.',
+  blank: 'Enter a name without spaces at its start or end.',
+  long: 'This name is too long. Choose a shorter one.',
+  characters: 'This name has characters that a file name cannot have.',
   taken: 'This name is already taken. Choose a different name.',
   inside: 'Cannot move a folder into itself.',
 }
@@ -38,15 +44,12 @@ export function validatePath(entries: Entry[], path: string, kind: Entry['kind']
         (e.path === folder || (e.id === id && i === parts.length - 1 && basename(e.path) === name)),
     )
   }
-  if (
-    parts.some(
-      (p, i) => !p || /^(?:\.|%2e)/i.test(p) || (blankEnd.test(p) && !there(p, i)) || bytes(p) > 255,
-    ) ||
-    bytes(path) > 4095 ||
-    /[\p{Cc}:\\\ud800-\udfff]|%2f|%5c/iu.test(path)
-  ) {
-    throw new Error('Use a visible filename without reserved characters or empty path segments.')
-  }
+  if (parts.some((p) => !p)) throw new Error(nameProblems.empty)
+  if (/[:\\]/.test(path)) throw new Error(nameProblems.colon)
+  if (/[\p{Cc}\ud800-\udfff]|%2f|%5c/iu.test(path)) throw new Error(nameProblems.characters)
+  if (parts.some((p) => /^(?:\.|%2e)/i.test(p))) throw new Error(nameProblems.dot)
+  if (parts.some((p, i) => blankEnd.test(p) && !there(p, i))) throw new Error(nameProblems.blank)
+  if (parts.some((p) => bytes(p) > 255) || bytes(path) > 4095) throw new Error(nameProblems.long)
   if (kind !== 'folder' && /\.md$/i.test(path) !== (kind === 'note'))
     throw new Error('Only notes can have a .md extension.')
   const form = oneForm(path)
