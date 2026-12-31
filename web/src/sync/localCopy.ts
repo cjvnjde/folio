@@ -4,6 +4,7 @@ import { editTime } from '../vault/dates'
 import type { Health } from './health'
 import { inTurn } from './inTurn'
 import { keepSame, project } from './model'
+import { putBackTyped, SafetyCopy } from './safetyCopy'
 import { bytesKey, namespace, Repository, type Draft, type Queued, type Snapshot } from './storage'
 
 type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
@@ -28,6 +29,7 @@ interface Events {
  */
 export class LocalCopy {
   readonly repo = new Repository()
+  readonly safety = new SafetyCopy()
   /** The state at the last sync, and the changes that wait to be sent. */
   data: Snapshot = { entries: [], cursor: -1, pending: [], offset: 0 }
   /** The entries with those changes applied. */
@@ -52,6 +54,7 @@ export class LocalCopy {
 
   start() {
     this.controller = new AbortController()
+    this.safety.start(this.session, this.signal)
     if (!this.session.trusted || typeof BroadcastChannel === 'undefined') return
     this.channel = new BroadcastChannel(namespace(this.session))
     this.channel.onmessage = ({ data }: MessageEvent<Message>) => {
@@ -72,7 +75,7 @@ export class LocalCopy {
   }
 
   load() {
-    return (this.loaded ??= this.repo.start(this.session).then(
+    return (this.loaded ??= this.read().then(
       (data) => {
         this.show(data)
         this.health.saved()
@@ -87,6 +90,19 @@ export class LocalCopy {
         throw error
       },
     ))
+  }
+
+  private async read() {
+    const { repo, session } = this
+    const data = await repo.start(session)
+    try {
+      await putBackTyped(session, repo)
+    } catch (error) {
+      // It stays where it is, for the next start.
+      console.error(error)
+      return data
+    }
+    return repo.snapshot()
   }
 
   // Only serialize local work. Never put network I/O in front of a keystroke.
@@ -153,14 +169,19 @@ export class LocalCopy {
    * Stores a change, so that it reaches the server even if the page closes now. The next
    * edit of a note or version of a file can take the place of the one that it builds on.
    */
-  async append(intent: Intent, blob?: Blob, editedAt = new Date().toISOString()) {
+  async append(
+    intent: Intent,
+    blob?: Blob,
+    editedAt = new Date().toISOString(),
+    opId: string = crypto.randomUUID(),
+  ) {
     const last = intent.kind === 'edit' || intent.file ? this.lastChange(intent.entityId) : undefined
     const before = last?.opId === intent.parentOpId ? last : undefined
     const draft: Draft = {
       ...intent,
       editedAt,
       deviceId: this.session.deviceId,
-      opId: crypto.randomUUID(),
+      opId,
       clockOffsetMs: this.data.offset,
     }
     let op: Queued

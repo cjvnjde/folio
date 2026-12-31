@@ -1,4 +1,5 @@
 import type { Session } from '../session/session'
+import { putBackTyped } from './safetyCopy'
 import { namespace, Repository } from './storage'
 
 /**
@@ -14,7 +15,9 @@ export async function clearDevice(session: Session, held?: (device: Session) => 
   if (!databases.some((database) => database.name === name)) return
   const repo = new Repository()
   const device = { ...session, trusted: true }
-  const { pending } = await repo.start(device)
+  await repo.start(device)
+  await putBackTyped(device, repo)
+  const { pending } = await repo.snapshot()
   if (pending.length)
     throw new Error(
       'This device has changes that did not sync yet. Choose “Keep me signed in” to send them, then sign out.',

@@ -3,6 +3,7 @@ import { sha256 } from '../lib/sha256'
 import { decode, encode } from '../lib/text'
 import type { Health } from './health'
 import type { LocalCopy } from './localCopy'
+import type { Unstored } from './safetyCopy'
 import type { AssetPage, OpenedAsset } from './types'
 
 interface Events {
@@ -26,8 +27,17 @@ interface Open extends Base {
   path: string
   page: AssetPage
   /** The last change that is not saved on this device. */
-  draft?: { at: string }
+  draft?: { at: string; opId: string }
 }
+
+const version = ({ id, path, revision, parentOpId }: Base & { id: string; path: string }) => ({
+  kind: 'asset' as const,
+  fileKind: 'asset' as const,
+  entityId: id,
+  path,
+  baseRevision: revision,
+  parentOpId,
+})
 
 const idle = 300
 const longest = 5000
@@ -151,7 +161,7 @@ export class OpenAsset {
   private changed(file: Open) {
     if (this.file !== file) return
     const first = !file.draft
-    file.draft = { at: new Date().toISOString() }
+    file.draft = { at: new Date().toISOString(), opId: crypto.randomUUID() }
     clearTimeout(this.timer)
     this.timer = setTimeout(this.save, idle)
     this.deadline ??= setTimeout(this.save, longest)
@@ -170,31 +180,33 @@ export class OpenAsset {
     const { file } = this
     if (!file?.draft) return
     const { draft } = file
-    await this.append(this.relocated(file), encode(file.page.read(), file.marked), draft.at)
+    await this.append(this.relocated(file), encode(file.page.read(), file.marked), draft)
     // More can have changed in the meantime.
     if (file.draft === draft) file.draft = undefined
     this.health.saved()
     this.events.changed()
   }
 
-  private async append(file: Base & { id: string; path: string }, blob: Blob, at?: string) {
+  /** What is not stored yet, if the page can keep it and the server would take it. */
+  unstored(): Unstored[] {
+    const { file } = this
+    if (!file?.draft) return []
+    const { at: editedAt, opId } = file.draft
+    const content = { text: file.page.read(), marked: file.marked, before: file.hash }
+    if (content.text.length > this.copy.session.uploadLimit) return []
+    return [{ ...version(this.relocated(file)), content, editedAt, opId }]
+  }
+
+  private async append(file: Base & { id: string; path: string }, blob: Blob, draft?: Open['draft']) {
     const { copy } = this
-    const { id, path } = file
-    if (blob.size > copy.session.uploadLimit) throw new TooLarge(`${path} exceeds the upload limit.`)
+    if (blob.size > copy.session.uploadLimit) throw new TooLarge(`${file.path} exceeds the upload limit.`)
     const hash = await sha256(await blob.arrayBuffer())
     if (hash === file.hash) return
     const op = await copy.append(
-      {
-        kind: 'asset',
-        fileKind: 'asset',
-        entityId: id,
-        path,
-        baseRevision: file.revision,
-        parentOpId: file.parentOpId,
-        file: { hash, size: blob.size },
-      },
+      { ...version(file), file: { hash, size: blob.size } },
       blob,
-      at,
+      draft?.at,
+      draft?.opId,
     )
     file.hash = hash
     file.parentOpId = op.opId

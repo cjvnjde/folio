@@ -143,6 +143,8 @@ interface Edits {
   unsent: string[]
   /** The last edits and versions of files whose place a later one took, with what they built on. */
   replaced: { opId: string; by: string; on: Start; assisted?: boolean }[]
+  /** The last edits and versions that were stored, also those that are gone since. */
+  stored?: string[]
 }
 const noEdits = (): Edits => ({ unsent: [], replaced: [] })
 
@@ -190,6 +192,7 @@ function place(draft: Draft, before: Queued | undefined, queue: Draft[], edits: 
           { opId: old.opId, by: op.opId, on: { baseRevision, parentOpId }, assisted },
         ]
       : edits.replaced,
+    stored: op.kind === 'edit' || op.file ? [...(edits.stored ?? []).slice(-49), op.opId] : edits.stored,
   }
   return { op, old, edits: next }
 }
@@ -275,12 +278,19 @@ export class Repository {
     const [deviceSequence] = await Promise.all([
       outbox.add(op),
       attachment && blobs.put(attachment, bytesKey(op)),
-      (op.kind === 'edit' || old) && known.put(edits, 'edits'),
+      (op.kind === 'edit' || op.file) && known.put(edits, 'edits'),
       old && outbox.delete(old.deviceSequence),
       old?.file && blobs.delete(bytesKey(old)),
       tx.done,
     ])
     return { ...op, deviceSequence }
+  }
+
+  /** Whether an edit or version of a file was stored here, wherever it is now. */
+  async knows(opId: string) {
+    const db = await this.database()
+    const edits = db ? ((await db.get('private', 'edits')) as Edits | undefined) : this.edits
+    return !!edits?.stored?.includes(opId)
   }
 
   /**

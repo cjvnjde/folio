@@ -1,6 +1,6 @@
 import { answerAgent, revokeSession, type AIConfig, type CanvasCall } from '../api'
 import { errorMessage } from '../lib/errors'
-import { leaveFields } from '../lib/leaving'
+import { leaveFields, openText } from '../lib/leaving'
 import { store } from '../lib/storage'
 import { newChatKey, type Session } from '../session/session'
 import { availableName, dirname, noteName } from '../vault/paths'
@@ -22,6 +22,7 @@ import { OpenNote } from './openNote'
 import type { Review } from './push'
 import { Queries } from './queries'
 import { saveExport } from './saveExport'
+import { forgetTyped } from './safetyCopy'
 import { Scheduler } from './scheduler'
 import { namespace, recoverable, type Snapshot } from './storage'
 import type { CanvasReader, Look, News, Vault, VaultActions, VaultState } from './types'
@@ -222,6 +223,7 @@ export class Client {
           this.keepTyped(true)
           if (stateWaits()) this.shareState()
         } else {
+          this.keepSafe(false)
           // The owner can come from another device. The connection can still seem to be there.
           this.outdated.add('state')
           scheduler.attempt()
@@ -298,7 +300,21 @@ export class Client {
   /** The page goes away, or only out of sight. */
   private keepTyped(hidden = false) {
     leaveFields(hidden)
+    // It can be over before the storage answers.
+    this.keepSafe(true)
     this.save()
+    void this.flush().then(
+      () => this.keepSafe(document.hidden),
+      () => {},
+    )
+  }
+
+  // Someone who looks at the page types on, and an old copy must never come back. Out of sight,
+  // only what is not stored yet is in it, with the text of a field that stays open.
+  private keepSafe(leaving: boolean) {
+    const { copy, note, asset } = this
+    if (copy.forgotten) return
+    copy.safety.keep(leaving ? [...note.unstored(openText()), ...asset.unstored()] : [])
   }
 
   private flush = async () => {
@@ -494,6 +510,7 @@ export class Client {
       clearFolds()
       clearState()
       clearDrawn()
+      forgetTyped(copy.session)
       store(newChatKey(copy.session), null)
       copy.forgotten = true
     })

@@ -30,7 +30,7 @@ Folio is for **one owner**. A valid session can read and change everything, incl
 
 ## Shared and trusted browsers
 
-Without **Keep me signed in**, the cookie lasts for the session, and the cache and the outbox stay in memory. With it, IndexedDB holds the vault, scoped by origin, owner and vault. The service worker keeps the editor and its parts and the dictionaries of the chosen languages, not a general cache of API responses. Dictionaries that the owner uploaded are in IndexedDB. Offline data can be read without asking the server, and **revoking a session can't erase a profile that is offline**. An API logout alone revokes the session; it doesn't clear the databases of the browser.
+Without **Keep me signed in**, the cookie lasts for the session, and the cache and the outbox stay in memory. With it, IndexedDB holds the vault, scoped by origin, owner and vault, and local storage for a moment what was typed right before the page closed. The service worker keeps the editor and its parts and the dictionaries of the chosen languages, not a general cache of API responses. Dictionaries that the owner uploaded are in IndexedDB. Offline data can be read without asking the server, and **revoking a session can't erase a profile that is offline**. An API logout alone revokes the session; it doesn't clear the databases of the browser.
 
 ## Untrusted documents and integrations
 

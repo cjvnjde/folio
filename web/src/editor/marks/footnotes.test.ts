@@ -2,7 +2,7 @@
 import { undo } from '@codemirror/commands'
 import type { EditorState } from '@codemirror/state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { leaveFields } from '../../lib/leaving'
+import { leaveFields, openText } from '../../lib/leaving'
 import { footnoteMarkers } from '../../markdown/footnotes'
 import { editFootnote } from './footnoteBox'
 import { changeFootnote } from './footnotes'
@@ -143,7 +143,10 @@ describe('the box of a footnote', () => {
     box()!.value = 'new'
     leaveFields(true)
     expect(box()!.value).toBe('new')
+    expect(openText()).toBe('A word[^1] b\n\n[^1]: new')
+    expect(text()).toBe('A word b')
     leaveFields()
+    expect(openText()).toBeUndefined()
     expect(text()).toBe('A word[^1] b\n\n[^1]: new')
   })
 

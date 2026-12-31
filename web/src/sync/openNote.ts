@@ -4,6 +4,7 @@ import type { Health } from './health'
 import type { LocalCopy } from './localCopy'
 import { mapThreads, rebaseDraft, refresh, withThread, type View } from './model'
 import type { NoteReader } from './noteReader'
+import type { Unstored } from './safetyCopy'
 
 interface Events {
   changed: () => void
@@ -11,12 +12,22 @@ interface Events {
   typed: () => void
 }
 
+const edit = ({ id, path }: View, text: string, base: View) => ({
+  kind: 'edit' as const,
+  entityId: id,
+  path,
+  text,
+  baseRevision: base.revision,
+  parentOpId: base.parentOpId,
+  baseText: base.parentOpId ? undefined : base.text,
+})
+
 /** The note on the page, with every keystroke, and its way into the local copy. */
 export class OpenNote {
   view: View | null = null
   // What was typed since the last save: the state it started from, and when. It is
   // assisted if the assistant wrote any of it.
-  private draft?: { base: View; at: string; assisted?: boolean }
+  private draft?: { base: View; at: string; opId: string; assisted?: boolean }
   private turn = 0
   private timer?: number
   private deadline?: number
@@ -82,6 +93,7 @@ export class OpenNote {
     this.draft = {
       base: this.draft?.base ?? doc,
       at: new Date().toISOString(),
+      opId: crypto.randomUUID(),
       assisted: assisted || this.draft?.assisted || undefined,
     }
     this.view = { ...doc, text, threads: mapThreads(doc.threads, doc.text, text) }
@@ -103,7 +115,6 @@ export class OpenNote {
     this.stop()
     const { view, draft } = this
     if (!view || !draft) return
-    const { base } = draft
     try {
       validateText(view.text)
     } catch (error) {
@@ -111,18 +122,10 @@ export class OpenNote {
       throw error
     }
     const op = await this.copy.append(
-      {
-        kind: 'edit',
-        entityId: view.id,
-        path: view.path,
-        text: view.text,
-        baseRevision: base.revision,
-        parentOpId: base.parentOpId,
-        baseText: base.parentOpId ? undefined : base.text,
-        assisted: draft.assisted,
-      },
+      { ...edit(view, view.text, draft.base), assisted: draft.assisted },
       undefined,
       draft.at,
+      draft.opId,
     )
     // A keystroke can arrive while IndexedDB commits. Advance that draft's
     // parent, never replace it with the snapshot we just saved.
@@ -133,6 +136,29 @@ export class OpenNote {
     } else if (this.draft) this.draft.base = saved
     this.health.saved()
     this.events.changed()
+  }
+
+  /**
+   * What is not stored yet, in this order. `typed` is the text with what a field holds that
+   * stays open.
+   */
+  unstored(typed?: string): Unstored[] {
+    const { view, draft } = this
+    if (!view) return []
+    const changes: Unstored[] = []
+    let base = view
+    if (draft) {
+      const { at: editedAt, opId, assisted } = draft
+      changes.push({ ...edit(view, view.text, draft.base), editedAt, opId, assisted })
+      base = { ...view, parentOpId: opId }
+    }
+    if (typed !== undefined && typed !== view.text)
+      changes.push({
+        ...edit(view, typed, base),
+        editedAt: new Date().toISOString(),
+        opId: crypto.randomUUID(),
+      })
+    return changes
   }
 
   /** Shows an earlier version of the note that was just stored as its new text. */

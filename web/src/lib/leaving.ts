@@ -3,16 +3,18 @@
 
 interface Field {
   save: () => void
-  hidden: boolean
+  /** The note as it would be with the text of a field that stays open. */
+  text?: () => string | undefined
 }
 const fields = new Set<Field>()
 
 /**
- * Saves such a text while the page or the note can still be left. `hidden` also counts a page
- * that is out of sight, because a phone can end it there without another event.
+ * Saves such a text while the page or the note can still be left. This also counts a page that is
+ * out of sight, because a phone can end it there without another event. A field that has to stay
+ * open there gives the text of the note with its own instead, for the safety copy.
  */
-export function onLeave(save: () => void, signal: AbortSignal, hidden = true) {
-  const field = { save, hidden }
+export function onLeave(save: () => void, signal: AbortSignal, text?: Field['text']) {
+  const field = { save, text }
   fields.add(field)
   signal.addEventListener('abort', () => fields.delete(field), { once: true })
 }
@@ -24,12 +26,20 @@ export function onLeave(save: () => void, signal: AbortSignal, hidden = true) {
  */
 export function leaveFields(hidden = false) {
   for (const field of [...fields]) {
-    if (hidden && !field.hidden) continue
+    if (hidden && field.text) continue
     try {
       field.save()
     } catch (error) {
       // The others and the note are saved nevertheless.
       console.error(error)
     }
+  }
+}
+
+/** The note with what is typed in a field that stays open while the page is out of sight. */
+export function openText() {
+  for (const { text } of fields) {
+    const typed = text?.()
+    if (typed !== undefined) return typed
   }
 }

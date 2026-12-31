@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Operation, Thread } from '../api'
 import { onLeave } from '../lib/leaving'
-import { readStored, store } from '../lib/storage'
+import { readStored, store, storedKeys } from '../lib/storage'
 import { newChatKey } from '../session/session'
 import { clearState, keepState, openState, readState } from './appState'
 import { clearSizes, keepSizes, readSizes } from './blockSizes'
@@ -788,6 +788,128 @@ it.each(['beforeunload', 'pagehide'])(
     expect(pending.map((op) => op.text)).toEqual(['one cell'])
   },
 )
+
+describe('the copy of what was typed last', () => {
+  const hide = (hidden: boolean) => {
+    Object.assign(document, { hidden })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  const copies = () => storedKeys('folio:').filter((key) => key.includes(':typed:'))
+  beforeEach(() => {
+    const methods = {
+      getItem(this: Record<string, string>, key: string) {
+        return this[key] ?? null
+      },
+      setItem(this: Record<string, string>, key: string, value: string) {
+        this[key] = value
+      },
+      removeItem(this: Record<string, string>, key: string) {
+        delete this[key]
+      },
+    }
+    vi.stubGlobal('localStorage', Object.create(methods))
+  })
+  /** The browser ends the page before IndexedDB has stored anything. */
+  async function killed(server: FakeServer, id: string, type: (client: Client) => void) {
+    const client = await writing(server, id)
+    const append = vi.spyOn(Repository.prototype, 'append').mockReturnValue(new Promise(() => {}))
+    type(client)
+    hide(true)
+    append.mockRestore()
+    client.stop()
+    hide(false)
+  }
+
+  it('comes back when a phone ended the page before the storage had it', async () => {
+    const server = new FakeServer(session('killed'), { 'A.md': 'one' })
+    await killed(server, 'A.md', (client) => client.snapshot().edit('A.md', 'one more'))
+    expect(copies()).toHaveLength(1)
+    const next = open(server.session)
+    await vi.waitFor(() => expect(server.files.get('A.md')?.text).toBe('one more'))
+    await status(next, 'Synced')
+    expect(copies()).toEqual([])
+  })
+
+  it('merges with what another device did since', async () => {
+    const server = new FakeServer(session('killed-late'), { 'A.md': 'one' })
+    await killed(server, 'A.md', (client) => client.snapshot().edit('A.md', 'one more'))
+    server.write('A.md', 'other')
+    const next = open(server.session)
+    await status(next, 'Synced')
+    expect(server.stored.at(-1)).toMatchObject({ baseRevision: 1, baseText: 'one', text: 'one more' })
+  })
+
+  it('is not stored twice when the page ended right after it was stored', async () => {
+    const server = new FakeServer(session('killed-after'), { 'A.md': 'one' })
+    const client = await writing(server, 'A.md')
+    client.snapshot().edit('A.md', 'one more')
+    hide(true)
+    const [copy] = copies()
+    const kept = readStored(copy)
+    expect(kept).toContain('one more')
+    await client.snapshot().sync()
+    expect(copies()).toEqual([])
+    client.stop()
+    store(copy, kept)
+    const sent = server.stored.length
+    const next = open(server.session)
+    await status(next, 'Synced')
+    expect(server.stored).toHaveLength(sent)
+    expect(copies()).toEqual([])
+  })
+
+  it('has the text of a field that stays open, until somebody looks at it again', async () => {
+    const server = new FakeServer(session('killed-field'), { 'A.md': 'one' })
+    const client = await writing(server, 'A.md')
+    const field = new AbortController()
+    onLeave(
+      () => {},
+      field.signal,
+      () => 'one more, and a footnote',
+    )
+    client.snapshot().edit('A.md', 'one more')
+    hide(true)
+    await client.snapshot().sync()
+    expect(server.files.get('A.md')?.text).toBe('one more')
+    // The tab is still there, so the text is not for another one.
+    const other = open(server.session)
+    await status(other, 'Synced')
+    expect(copies()).toHaveLength(1)
+    other.stop()
+    hide(false)
+    expect(copies()).toEqual([])
+
+    hide(true)
+    await client.snapshot().flush()
+    client.stop()
+    field.abort()
+    await status(open(server.session), 'Synced')
+    expect(server.files.get('A.md')?.text).toBe('one more, and a footnote')
+  })
+
+  it('has the changes of an open file', async () => {
+    const server = new FakeServer(session('killed-file'))
+    server.attach('Plan.csv', 'a,b')
+    const client = open(server.session)
+    await status(client, 'Synced')
+    const append = vi.spyOn(Repository.prototype, 'append').mockReturnValue(new Promise(() => {}))
+    const file = await client.snapshot().openAsset('Plan.csv', { read: () => 'a,c', show: () => {} })
+    file.changed()
+    hide(true)
+    append.mockRestore()
+    client.stop()
+    const next = open(server.session)
+    await vi.waitFor(async () => expect(await next.snapshot().readAsset('Plan.csv')).toBe('a,c'))
+    await status(next, 'Synced')
+    expect(server.stored.at(-1)).toMatchObject({ kind: 'asset', entityId: 'Plan.csv', baseRevision: 1 })
+  })
+
+  it('is not made for someone who does not stay signed in', async () => {
+    const server = new FakeServer(session('killed-shared', false), { 'A.md': 'one' })
+    await killed(server, 'A.md', (client) => client.snapshot().edit('A.md', 'one more'))
+    expect(copies()).toEqual([])
+  })
+})
 
 it('goes on from the saved text when typing continues during a save', async () => {
   const server = new FakeServer(session('typing'), { 'A.md': 'one' })

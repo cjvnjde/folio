@@ -11,6 +11,7 @@ import { leaveEquation } from '../equations/equation'
 import { addFootnote, changeFootnote, newLabel, readFootnote, type Place } from './footnotes'
 import { FootnoteNumber } from '../preview/inlineWidgets'
 import { lineMarkers } from '../text/lists'
+import { buffer } from '../text/buffer'
 import { formatting } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 import './footnoteBox.css'
@@ -64,17 +65,19 @@ function openBox(view: EditorView, at: Box['at'], isNew: boolean) {
     input.enterKeyHint = 'done'
     dom.append(input)
 
-    function close(save: boolean, back: boolean) {
+    function shown() {
       const box = view.state.field(footnoteBox)
-      if (box?.tooltip.create !== create) return
-      const { state } = view
+      return box?.tooltip.create === create ? box : null
+    }
+    function typed({ at }: Box) {
       const text = input.value.trim()
-      const edit =
-        !save || text === before
-          ? null
-          : isNew
-            ? addFootnote(state, box.at, text)
-            : changeFootnote(state, box.at, text)
+      if (text === before) return null
+      return isNew ? addFootnote(view.state, at, text) : changeFootnote(view.state, at, text)
+    }
+    function close(save: boolean, back: boolean) {
+      const box = shown()
+      if (!box) return
+      const edit = save ? typed(box) : null
       view.dispatch({
         effects: setBox.of(null),
         ...(edit && {
@@ -101,7 +104,15 @@ function openBox(view: EditorView, at: Box['at'], isNew: boolean) {
       })
     // Out of sight it stays open: someone may be looking for what to write.
     const left = new AbortController()
-    onLeave(() => close(true, false), left.signal, false)
+    onLeave(
+      () => close(true, false),
+      left.signal,
+      () => {
+        const box = shown()
+        const edit = box && typed(box)
+        return edit ? view.state.update({ changes: edit.changes }).state.field(buffer).text : undefined
+      },
+    )
     return {
       dom,
       offset: { x: 0, y: 5 },
