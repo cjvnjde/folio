@@ -3,7 +3,7 @@ import { diffLines } from 'diff'
 import type { TextChange } from '../api'
 
 /** A piece of a changed passage. Without a kind it is in both texts. */
-export interface Part {
+interface Part {
   text: string
   kind?: 'removed' | 'added'
 }

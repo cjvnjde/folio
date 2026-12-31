@@ -127,7 +127,7 @@ export function carry(view: EditorView, down: PointerEvent, { start, over, end, 
 }
 
 /** The gap between two lines that is closest to the pointer, and whether it is over the upper one. */
-export function gapAt(view: EditorView, y: number) {
+function gapAt(view: EditorView, y: number) {
   const { doc } = view.state
   const at = y - view.documentTop
   const { from, to, top, bottom } = view.lineBlockAtHeight(at)

@@ -6,17 +6,17 @@ import { cleanSvg } from '../parts/svgImage'
 // an image of its own that can move. Nothing of Mermaid's SVG goes into the page: the
 // images are cleaned, and the arrows are only numbers and colors.
 
-export type { Point, Side, Size }
+export type { Point }
 export interface Rect extends Point, Size {}
-export interface Part extends Rect {
+interface Part extends Rect {
   src: string
 }
-export interface GroupPart extends Part {
+interface GroupPart extends Part {
   /** The middle of its title. */
   title: Point
 }
 /** A line of an arrow, or its head. */
-export interface Stroke {
+interface Stroke {
   tag: 'path' | 'circle' | 'line' | 'polyline' | 'polygon'
   head: boolean
   attributes: Record<string, string>

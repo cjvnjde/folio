@@ -5,7 +5,7 @@ import { either, isPlain, readYaml, unusual, YamlEditing, type Plain } from '../
 // changes them there, and leaves everything else in the YAML as it was written.
 
 export type FilterValue = Plain
-export const layouts = ['table', 'list', 'board', 'cards', 'calendar'] as const
+const layouts = ['table', 'list', 'board', 'cards', 'calendar'] as const
 export type Layout = (typeof layouts)[number]
 
 export interface ViewSettings {

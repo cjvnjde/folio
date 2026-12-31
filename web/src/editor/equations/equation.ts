@@ -14,7 +14,7 @@ import type { Filtered } from '../text/transactions'
 export const missing = '\\square'
 const boxes = /\\square(?![a-zA-Z])/g
 
-export interface Equation extends Span {
+interface Equation extends Span {
   /** Where its LaTeX is in the note, and what it is. */
   source: string
   /** Larger and on its own, `$$x$$`, and not part of a sentence. */

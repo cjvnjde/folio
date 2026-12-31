@@ -7,7 +7,7 @@ import type { Span } from '../text/textChanges'
  * could follow it: the name of the file that it shows, or else what it starts with, and how many
  * blocks above it have the same.
  */
-export interface Mark {
+interface Mark {
   file?: string
   start?: string
   nth: number

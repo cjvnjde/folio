@@ -94,7 +94,7 @@ const servers = referenceMarks<ServerMention>(({ server }) =>
 )
 
 /** What a message refers to, by its place in the text. */
-export interface References {
+interface References {
   files: FileMention[]
   parts: PartMention[]
   chats: ChatLink[]

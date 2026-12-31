@@ -21,14 +21,14 @@ export type Shape = keyof typeof shapes
 
 export type Direction = 'TB' | 'BT' | 'LR' | 'RL'
 export type Line = 'normal' | 'dotted' | 'thick' | 'invisible'
-export type Head = 'open' | 'point' | 'circle' | 'cross'
+type Head = 'open' | 'point' | 'circle' | 'cross'
 
-export interface Point {
+interface Point {
   x: number
   y: number
 }
 
-export interface Box {
+interface Box {
   id: string
   label: string
   /** One of `shapes`, or another one that only the code can choose. */
@@ -135,7 +135,7 @@ interface Content {
 const signs: Record<string, string> = { '#': '35', '"': 'quot', '<': 'lt', '>': 'gt', '&': 'amp' }
 
 /** Writes text as a label, in quotes when Mermaid needs them. */
-export function written(text: string, quoted = false) {
+function written(text: string, quoted = false) {
   const clean = text.trim().replace(/[ \t]*\r?\n[ \t]*/g, '\n')
   const simple = /^[\p{L}\p{N}](?:[\p{L}\p{N} ,.'’!?+-]*[\p{L}\p{N},.'’!?+])?$/u.test(clean)
   if (!quoted && simple && !/--|\bend\b/i.test(clean)) return clean

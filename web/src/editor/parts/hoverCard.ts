@@ -5,7 +5,7 @@ import { appBars } from './toolbar'
 const GAP = 8
 
 /** The line that a card is for, and where the card should start. */
-export interface Beside {
+interface Beside {
   left: number
   top: number
   bottom: number

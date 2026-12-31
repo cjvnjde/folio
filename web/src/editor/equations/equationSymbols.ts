@@ -5,7 +5,7 @@ export interface Part {
   latex: string
   name: string
 }
-export interface Group {
+interface Group {
   name: string
   parts: Part[]
 }

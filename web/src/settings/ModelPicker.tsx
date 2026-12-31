@@ -49,7 +49,7 @@ interface SelectProps extends SharedProps {
   onSelect: (id: string) => void
 }
 
-export type ModelPickerProps = AddProps | SelectProps
+type ModelPickerProps = AddProps | SelectProps
 
 /** Searches all models of the configured providers that fit a use, as a + trigger or a select trigger. */
 export function ModelPicker(props: ModelPickerProps) {

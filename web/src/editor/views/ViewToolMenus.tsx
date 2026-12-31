@@ -32,7 +32,7 @@ import {
 
 // The menus in the toolbar of a dynamic view.
 
-export interface MenuProps {
+interface MenuProps {
   settings: ViewSettings
   notes: Summaries
   change: (wanted: Partial<ViewSettings>) => void

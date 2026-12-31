@@ -24,7 +24,7 @@ MathfieldElement.soundsDirectory = null
 export type Resize = 'addRowAfter' | 'addColumnAfter' | 'removeRow' | 'removeColumn'
 
 /** What the toolbar shows. */
-export interface ToolState {
+interface ToolState {
   /** Whether the equation is being written as LaTeX. */
   latex: boolean
   /** Whether the field can show it as a formula. */

@@ -10,7 +10,7 @@ import { codeAt } from './codeAt'
 export const partWords = ({ quote, place = '', file }: Quoted) =>
   (file ? quote || place : plainText(quote).trim() || quote).replace(/\s+/g, ' ').trim()
 
-export interface PartBlock {
+interface PartBlock {
   text: string
   look?: 'heading' | 'item' | 'code'
 }

@@ -66,7 +66,7 @@ function Sent({
 }
 
 /** Which lists of what the assistant did are open. */
-export interface Folds {
+interface Folds {
   open: Record<string, boolean>
   toggle: (answer: string, open: boolean) => void
 }

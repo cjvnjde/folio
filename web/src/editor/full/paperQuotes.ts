@@ -20,7 +20,7 @@ export interface PaperQuote {
 }
 
 /** The note, and the files that its links can lead to. */
-export interface Around {
+interface Around {
   path: string
   entries: Entry[]
 }

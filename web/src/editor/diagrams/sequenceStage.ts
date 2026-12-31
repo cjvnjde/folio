@@ -39,7 +39,7 @@ export interface Hit {
   border?: Border
 }
 /** A place on the line of someone, for the circle that a new message starts from. */
-export interface Dot {
+interface Dot {
   id: string
   slot: number
 }

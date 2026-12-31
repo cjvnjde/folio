@@ -29,7 +29,7 @@ export const withNames = (text: string) =>
   text.replace(labels, (_, kind: string, id: string) => partName(named(kind, id)))
 
 /** The labels in some text that stand for one of these parts. The last one with a label counts. */
-export function labelsIn(text: string, parts: Passage[]) {
+function labelsIn(text: string, parts: Passage[]) {
   const found: { from: number; to: number; passage: Passage }[] = []
   if (!parts.length || !text.includes('@')) return found
   for (const match of text.matchAll(labels)) {

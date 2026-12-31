@@ -13,7 +13,7 @@ import { linkAddress } from '../../markdown/references'
 import { whileResting } from '../../ui/rest'
 import { OtherNotes } from '../views/views'
 
-export interface SourcePreview {
+interface SourcePreview {
   from: number
   to: number
   kind: Block

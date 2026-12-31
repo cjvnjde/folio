@@ -47,7 +47,7 @@ const drawings = new WeakMap<HTMLElement, Drawing>()
 const names = { column: 'Column', bar: 'Bar', line: 'Line', area: 'Area', donut: 'Donut' }
 
 /** What a chart shows, for someone who doesn't see it. */
-export function describe({ type }: ChartSettings, { by, labels, series }: ChartData) {
+function describe({ type }: ChartSettings, { by, labels, series }: ChartData) {
   const values = labels
     .slice(0, 20)
     .map((label, i) => {

@@ -14,7 +14,7 @@ import { rowOn, type Row } from './pictureRows'
 // The pictures of a row are really rearranged, inside the element of that row.
 
 /** Where a copy shows: in front of a picture of a row, or between two lines. */
-export type Spot = { row: Row; index: number } | { place: Place; spacing: Spacing }
+type Spot = { row: Row; index: number } | { place: Place; spacing: Spacing }
 
 /** What is dragged, as it looks in the note. */
 export interface Load {

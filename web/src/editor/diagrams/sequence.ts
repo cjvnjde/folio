@@ -5,7 +5,7 @@ import { OnlyCode, plain } from './diagramCode'
 // or move while all other lines stay as they are.
 
 /** What writes a message, by its line and its ends. */
-export const signs = {
+const signs = {
   solid: { arrow: '->>', async: '-)', both: '<<->>', line: '->', cross: '-x' },
   dotted: { arrow: '-->>', async: '--)', both: '<<-->>', line: '-->', cross: '--x' },
 } as const

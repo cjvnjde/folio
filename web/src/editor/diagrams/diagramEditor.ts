@@ -48,7 +48,7 @@ interface Moving {
   guides: Partial<Point>
 }
 
-export interface DiagramState extends CanvasState {
+interface DiagramState extends CanvasState {
   /** Nothing while its code has a mistake, or when it can only be changed there. */
   flow: Flowchart | null
   /** The last good picture. */

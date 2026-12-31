@@ -37,7 +37,7 @@ const widest = 880
 const [smallest, largest] = [0.25, 5]
 
 /** Something that is marked on a page: a quote of the note, a part of the chat, or what a link leads to. */
-export interface Mark {
+interface Mark {
   boxes: Frame[]
   quote?: PaperQuote
   part?: PartMark

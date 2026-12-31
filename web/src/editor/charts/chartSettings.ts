@@ -8,7 +8,7 @@ const chartTypes = ['column', 'bar', 'line', 'area', 'donut'] as const
 type ChartType = (typeof chartTypes)[number]
 
 /** What becomes of the rows of a table that have the same label. */
-export const combinations = ['sum', 'average', 'count'] as const
+const combinations = ['sum', 'average', 'count'] as const
 export type Combination = (typeof combinations)[number]
 
 export interface ChartSettings {

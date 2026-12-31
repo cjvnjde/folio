@@ -26,7 +26,7 @@ const writing =
   /^(Enter|Tab|Escape|Space|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow(Left|Right|Up|Down))$/
 const another = onMac ? 'Hold ⌘ or ⌃ as well.' : 'Hold Ctrl or Alt as well.'
 
-export interface Wish {
+interface Wish {
   /** The keys, such as "Mod-Shift-z". */
   combo: string
   /** Other names of the same keys, that Folio would find first. */

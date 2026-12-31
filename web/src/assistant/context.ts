@@ -20,7 +20,7 @@ export const serverLimit = 4
 const image = /\.(?:png|jpe?g|gif|webp)$/i
 
 /** Whether the assistant can read a file, or look into a folder. It reads a long text in parts, and single files of a ZIP. */
-export function readable({ path, size, kind }: Entry) {
+function readable({ path, size, kind }: Entry) {
   if (kind !== 'asset') return true
   if (pdfPath.test(path) || documentPath.test(path)) return size <= largestPdf
   return [image, canvasPath, textPath, tablePath, htmlPath, /\.(?:svg|zip)$/i].some((type) => type.test(path))

@@ -57,7 +57,7 @@ const hides = (own: boolean) =>
   )
 
 /** A word of the note. */
-export interface Word {
+interface Word {
   from: number
   to: number
   text: string

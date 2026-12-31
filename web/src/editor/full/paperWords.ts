@@ -7,9 +7,9 @@ const lettersOf = (text: string) =>
   Array.from(text.normalize('NFKD').toLowerCase()).filter((letter) => sign.test(letter))
 
 /** A place in the text: a piece of it and an offset there. */
-export type Place = [piece: number, offset: number]
+type Place = [piece: number, offset: number]
 
-export interface Letters {
+interface Letters {
   text: string
   /** Where each letter comes from. */
   places: Place[]

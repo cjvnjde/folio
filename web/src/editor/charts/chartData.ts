@@ -13,7 +13,7 @@ export interface TableCells {
 }
 
 /** The numbers of one column. A cell without one is null. */
-export interface Numbers {
+interface Numbers {
   values: (number | null)[]
   /** What all numbers have in front or behind, such as “€” or “ km”. */
   before: string
@@ -146,7 +146,7 @@ export function columnsOf(table: TableCells): Column[] {
 }
 
 /** Which columns a chart shows, also where its settings leave that open. */
-export interface Choice {
+interface Choice {
   labels: Column
   values: Column[]
   combine: Combination

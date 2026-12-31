@@ -6,7 +6,7 @@ import { imagePath, linkedFile } from '../../vault/fileTypes'
 import { linkTarget, resolve } from '../../vault/links'
 
 /** A picture in the vault, or one on the web. */
-export type Picture = { entry: Entry; address?: undefined } | { address: string; entry?: undefined }
+type Picture = { entry: Entry; address?: undefined } | { address: string; entry?: undefined }
 
 /** The first picture that a note shows. Those that are missing don't count, and neither do videos. */
 export function firstPicture(text: string, path: string, entries: Entry[]) {

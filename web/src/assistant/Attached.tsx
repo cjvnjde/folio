@@ -13,7 +13,7 @@ import { hasThumbnail, Thumbnail } from './Thumbnail'
 import '../editor/parts/partMarks.css'
 
 /** The number of a part, as it stands beside it everywhere. */
-export const PartNumber = ({ id }: { id: number }) => <span className="part-number">{id}</span>
+const PartNumber = ({ id }: { id: number }) => <span className="part-number">{id}</span>
 
 /** A picture of a part that is one, or a detail of one or of a page. */
 export function PartPicture({ part, file, vault }: { part: Passage; file: Entry; vault: Vault }) {

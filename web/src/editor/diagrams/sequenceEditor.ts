@@ -29,7 +29,7 @@ export interface Typing extends Picked {
   next?: Picked[]
 }
 
-export interface SequenceState extends CanvasState {
+interface SequenceState extends CanvasState {
   /** Nothing while its code has a mistake, or when it can only be changed there. */
   seq: Sequence | null
   /** The last good picture. */

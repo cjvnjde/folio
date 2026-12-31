@@ -67,7 +67,7 @@ export function Segments<T extends string>({
   )
 }
 
-export interface Item<T> {
+interface Item<T> {
   value: T
   label: string
   detail?: ReactNode

@@ -63,7 +63,7 @@ export interface Picture {
   height: number
 }
 
-export interface Changed {
+interface Changed {
   /** Everything on the canvas, also what was removed now. */
   elements: ExcalidrawElement[]
   /** The IDs of what was added or changed. */

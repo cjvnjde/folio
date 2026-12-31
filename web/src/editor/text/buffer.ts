@@ -138,7 +138,7 @@ export function selection(state: EditorState): SourceRange | null {
   return main.empty ? null : passage(state, main.from, main.to)
 }
 
-export function normalize(text: string) {
+function normalize(text: string) {
   return text.replace(/\r\n?/g, '\n')
 }
 
