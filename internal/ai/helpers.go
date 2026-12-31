@@ -228,7 +228,7 @@ func (w *work) advised() bool {
 func helperTool(t tools.Tool) bool {
 	_, ofTopic := tools.TopicOf(t.Name)
 	switch t.Name {
-	case "guide", "help", "read_canvas", readMemory.Name, openServer.Name, saveFile.Name, makePicture.Name, searchChats.Name, askHelpers.Name, askAdvanced.Name, updatePlan.Name, askOwner.Name, pinFinding.Name:
+	case "guide", "help", "read_canvas", readMemory.Name, openServer.Name, saveFile.Name, runPython.Name, makePicture.Name, searchChats.Name, askHelpers.Name, askAdvanced.Name, updatePlan.Name, askOwner.Name, pinFinding.Name:
 		return false
 	}
 	return !t.Changes && !ofTopic
@@ -490,7 +490,7 @@ func canParallelTool(t tools.Tool) bool {
 		return false
 	}
 	switch t.Name {
-	case "guide", "read_canvas", openServer.Name, saveFile.Name, makePicture.Name,
+	case "guide", "read_canvas", openServer.Name, saveFile.Name, runPython.Name, makePicture.Name,
 		askHelpers.Name, askAdvanced.Name, updatePlan.Name, askOwner.Name, pinFinding.Name:
 		return false
 	}

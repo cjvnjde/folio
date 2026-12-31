@@ -64,6 +64,13 @@ const freePolicy = `The owner doesn't want to be asked before a call: look thing
 const askPolicy = `Folio asks the owner before a tool may change something, so call it without asking first. When they decline, don't try it in another way, and say what is not done.
 `
 
+// Only when AI_SANDBOX_URL is configured. Keeps the fixed-text budget at zero when disabled.
+const sandboxPolicy = `
+# Python sandbox
+run_python runs stateless Python 3 offline with numpy, scipy, pandas, sympy, statsmodels, matplotlib and openpyxl. Use it instead of mental math for non-trivial calculations, statistics, regressions, symbolic checks, CSV/XLSX analysis and data plots.
+Mounted vault files live read-only under inputs/<path> (never pass linkOnly files). Save plots to outputs/<name>.png (up to 4; visually inspect them before saving), generated data files to outputs/<name>.csv, .tsv, .json or .txt, and optional structured results to outputs/result.json. Persist outputs the owner wants to keep with save_file, and embed them in notes with attach_file.
+`
+
 // What the owner wrote in the settings.
 const ownerPolicy = `
 # What the owner always wants
@@ -131,14 +138,14 @@ func (w *work) instructions() string {
 			}
 		}
 	case w.inChat():
-		b.WriteString(policy + chatPolicy + w.aboutServers())
+		b.WriteString(policy + chatPolicy + w.aboutServers() + w.aboutSandbox())
 		if w.remembering() {
 			b.WriteString(rememberPolicy)
 		} else {
 			b.WriteString(noMemoryPolicy)
 		}
 	default:
-		b.WriteString(policy + threadPolicy + w.aboutServers())
+		b.WriteString(policy + threadPolicy + w.aboutServers() + w.aboutSandbox())
 		if w.about != nil {
 			b.WriteString(picturePolicy)
 		}
@@ -164,6 +171,14 @@ func (w *work) aboutServers() string {
 		return serverPolicy + askPolicy
 	}
 	return serverPolicy + freePolicy
+}
+
+// aboutSandbox explains run_python when the optional computation sidecar is enabled.
+func (w *work) aboutSandbox() string {
+	if w.sandbox == nil || w.target != nil || w.about != nil {
+		return ""
+	}
+	return sandboxPolicy
 }
 
 // recall loads the topics that the run obviously needs, so that the model

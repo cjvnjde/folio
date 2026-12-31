@@ -482,6 +482,67 @@ it('tells in one line what an answer is based on, and all of it after a click', 
   expect(addresses(list)).toEqual(['https://www.bfi.org.uk/lists/1', '/n/seen'])
 })
 
+it('shows sandbox Python runs with auditable inputs, copyable code, and output', async () => {
+  const { doc, options } = workspace(note('hello'), [file('Seen.md', { id: 'seen' })])
+  const writeText = vi.fn(async () => {})
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  const activity: Activity[] = [
+    {
+      kind: 'code',
+      text: 'Ran Python',
+      query: 'Paired t-test on data.csv',
+      code: {
+        code: 'import pandas as pd\nprint("p=0.0007")',
+        files: ['Seen.md', 'Lab/data.csv'],
+        stdout: 'p=0.0007\n',
+        durationMs: 420,
+      },
+    },
+    {
+      kind: 'code',
+      text: 'Ran Python',
+      query: 'Curve fit',
+      code: {
+        code: '1 / 0',
+        stderr: 'ZeroDivisionError: division by zero',
+        exitCode: 1,
+        durationMs: 85,
+      },
+    },
+  ]
+  const items: ChatMessage[] = [
+    { id: 'q', author: 'user', text: 'Run stats', at: '2026-01-01T00:00:00Z' },
+    { id: 'a', author: 'ai', text: 'Significant.', activity, at: '2026-01-01T00:00:04Z' },
+  ]
+  const folds = { open: { a: true }, toggle: vi.fn() }
+  const { host } = await render(<Messages chat {...{ doc, options, items, folds }} />)
+  const runs = [...host.querySelectorAll<HTMLDetailsElement>('.ai-code-row')]
+  expect(runs).toHaveLength(2)
+  expect(runs[0].querySelector('summary')!.textContent.replace(/\s+/g, ' ').trim()).toBe(
+    'Ran Python “Paired t-test on data.csv” 0.4 s',
+  )
+  expect(runs[0].querySelector('.ai-code-files a')!.getAttribute('href')).toBe('/n/seen')
+  expect(runs[0].querySelector('.ai-code-block pre')!.textContent).toBe(
+    'import pandas as pd\nprint("p=0.0007")',
+  )
+  expect(runs[0].querySelector<HTMLDetailsElement>('.ai-code-sub')!.open).toBe(false)
+  const copyBtn = runs[0].querySelector<HTMLButtonElement>('.ai-code-copy')!
+  await act(async () => {
+    copyBtn.click()
+  })
+  expect(writeText).toHaveBeenCalledWith('import pandas as pd\nprint("p=0.0007")')
+  expect(copyBtn.ariaLabel).toBe('Copied Python code')
+
+  expect(runs[1].querySelector('summary')!.textContent.replace(/\s+/g, ' ').trim()).toBe(
+    'Ran Python “Curve fit” Exit 1 · 85 ms',
+  )
+  expect(runs[1].querySelector('.ai-code-err')!.textContent).toBe('Exit 1')
+  const errSub = runs[1].querySelector<HTMLDetailsElement>('.ai-code-sub')!
+  expect(errSub.open).toBe(true)
+  expect(errSub.querySelector('summary')!.textContent.trim()).toBe('Error output')
+  expect(errSub.querySelector('pre')!.textContent).toBe('ZeroDivisionError: division by zero')
+})
+
 it('has the icons and the arrows between versions under a message', async () => {
   const { doc, options } = workspace()
   const items: ChatMessage[] = [

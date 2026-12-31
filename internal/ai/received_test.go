@@ -308,7 +308,7 @@ func TestTooManyPicturesFromServers(t *testing.T) {
 	w.unseen = cannotSee
 	third := receivedBytes / 3
 	for _, id := range []string{"a", "b", "c", "a", "d"} {
-		w.receive([]received{{id, make([]byte, third)}})
+		w.receive([]received{{ID: id, Data: make([]byte, third)}})
 	}
 	var left []string
 	for _, p := range w.received {

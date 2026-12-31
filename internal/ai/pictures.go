@@ -46,7 +46,7 @@ type pictureArgs struct {
 type studio struct {
 	paint   func(ctx context.Context, prompt string, source *picture) (picture, error)
 	hang    func(name string, data []byte) (vault.Entry, error) // saves one, or another file
-	given   func(id string) ([]byte, bool)                      // finds one that a server sent
+	given   func(id string) (received, bool)                    // finds one that a server or sandbox sent
 	painted int                                                 // calls so far
 	brush   string                                              // the image model
 	paid    []spending                                          // by the current call

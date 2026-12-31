@@ -1648,6 +1648,111 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-changes .ai-helped[open] > summary svg {
   rotate: 90deg;
 }
+/* Auditable sandbox Python runs inside Worked for. */
+.ai-did .ai-code-row {
+  flex: 1;
+}
+.ai-did .ai-code-meta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ai-did .ai-code-err {
+  color: var(--danger);
+}
+.ai-code-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+.ai-code-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ai-code-block {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--surface);
+}
+.ai-code-block pre {
+  margin: 0;
+  padding: 9px 34px 9px 11px;
+  max-height: 14rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg);
+  white-space: pre;
+  tab-size: 4;
+  user-select: text;
+}
+.ai-code-block.is-output pre {
+  max-height: 8.5rem;
+  padding-right: 11px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-code-block.is-stderr pre {
+  color: var(--danger);
+}
+.ai-code-copy {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--corner-s);
+  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  opacity: 0.72;
+  transition:
+    opacity var(--quick) var(--ease),
+    color var(--quick) var(--ease),
+    background var(--quick) var(--ease);
+}
+.ai-code-copy:focus-visible {
+  opacity: 1;
+  color: var(--fg);
+  background: var(--hover);
+}
+@media (hover: hover) {
+  .ai-code-copy:hover {
+    opacity: 1;
+    color: var(--fg);
+    background: var(--hover);
+  }
+}
+.ai-code-sub > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+.ai-code-sub > summary::-webkit-details-marker {
+  display: none;
+}
+.ai-code-sub[open] > summary svg {
+  rotate: 90deg;
+}
+.ai-code-sub > .ai-code-block {
+  margin-top: 5px;
+}
 /* Always there, and as high as its line. */
 .ai-did .ai-show-edits {
   position: relative;

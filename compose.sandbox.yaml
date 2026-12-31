@@ -1,0 +1,44 @@
+# Optional hardened scientific Python sandbox sidecar.
+# Enable alongside compose.yaml:
+#   COMPOSE_FILE=compose.yaml:compose.sandbox.yaml docker compose up -d --build
+services:
+  sandbox:
+    build:
+      context: ./sandbox
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    pids_limit: 64
+    environment:
+      SANDBOX_SOCKET: /run/sandbox/sandbox.sock
+      SANDBOX_WORK_DIR: /work
+      SANDBOX_TIMEOUT: ${SANDBOX_TIMEOUT:-30}
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+      - /work:size=128m,noexec,nosuid,nodev,uid=10002,gid=10001,mode=0700
+    volumes:
+      - sandbox_sock:/run/sandbox
+    healthcheck:
+      test: ["CMD", "python3", "/opt/sandbox/server.py", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  workspace:
+    depends_on:
+      sandbox:
+        condition: service_healthy
+    environment:
+      AI_SANDBOX_URL: ${AI_SANDBOX_URL:-unix:///run/sandbox/sandbox.sock}
+    volumes:
+      - sandbox_sock:/run/sandbox
+
+volumes:
+  sandbox_sock:

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"folio/internal/pdf"
+	"folio/internal/sandbox"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -80,6 +81,7 @@ type work struct {
 	changes     // and with them the vault as the run sees it
 	web         *tools.WebAccess
 	pdfs        *pdf.Reader
+	sandbox     *sandbox.Client
 	lookBack    func(ctx context.Context, query, chat string, from int) (tools.Fields, error)
 	now         time.Time      // on the owner's clock
 	since       time.Time      // copies of web pages from then on are new enough
@@ -177,7 +179,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		}
 	}
 	w := &work{
-		RunRequest: q, web: s.web, pdfs: s.pdfs, now: now, since: time.Now(), attachments: s.attachments, uploadLimit: s.uploadLimit, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
+		RunRequest: q, web: s.web, pdfs: s.pdfs, sandbox: s.sandbox, now: now, since: time.Now(), attachments: s.attachments, uploadLimit: s.uploadLimit, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
 		folder: folder, page: page,
 		in: input{Instruction: q.Prompt, AboutChats: explainLinks(q.Prompt), Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
 		changes: changes{

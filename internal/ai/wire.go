@@ -700,6 +700,8 @@ const (
 	ActivityKindPlan ActivityKind = "plan"
 	// It asked the owner something. Query is the question, and Note the answer.
 	ActivityKindQuestion ActivityKind = "question"
+	// The assistant ran code in the computation sandbox.
+	ActivityKindCode ActivityKind = "code"
 )
 
 // Activity is one thing that the assistant did for an answer. The owner reads it like
@@ -713,9 +715,11 @@ type Activity struct {
 	// Note is the title of a page, or how much was found.
 	Note   string      `json:"note,omitempty"`
 	Server *ServerCall `json:"server,omitempty"`
+	// Code is a sandboxed Python script that the assistant ran.
+	Code *CodeRun `json:"code,omitempty"`
 	// Picture is the one that was made. It shows below the answer.
 	Picture *Picture `json:"picture,omitempty"`
-	// Saved is the ID of a file that came from the web, a server or a ZIP. The cleanup
+	// Saved is the ID of a file that came from the web, a server, a ZIP or the sandbox. The cleanup
 	// keeps it as long as the chat is there, also when no answer names it.
 	Saved string `json:"saved,omitempty"`
 	// Did is what a helper did. Query is the title of its task.
@@ -729,6 +733,18 @@ type Activity struct {
 	Changes []TextChange `json:"changes,omitempty"`
 
 	file string // ID of the one whose text the call changed
+}
+
+// CodeRun is one execution in the computation sandbox, kept so the owner can audit
+// the exact code, inputs and output behind a calculation.
+type CodeRun struct {
+	Code       string   `json:"code"`
+	Files      []string `json:"files,omitempty"`
+	Stdout     string   `json:"stdout,omitempty"`
+	Stderr     string   `json:"stderr,omitempty"`
+	ExitCode   int      `json:"exitCode,omitzero"`
+	TimedOut   bool     `json:"timedOut,omitzero"`
+	DurationMS int      `json:"durationMs,omitzero"`
 }
 
 // TextChange is a passage before and after an answer, in whole lines.

@@ -10,6 +10,7 @@ import (
 	"folio/internal/backup"
 	"folio/internal/bridge"
 	"folio/internal/mcpclient"
+	"folio/internal/sandbox"
 	"folio/internal/secrets"
 	"folio/internal/server"
 	"folio/internal/tools"
@@ -54,7 +55,8 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		"AI_SEARCH_URL": "https://search.example/search", "AI_SEARCH_API_KEY": "search", "AI_PAPERS_API_KEY": "papers",
 		"MCP_GRANTS": "[]", "MCP_SOCKET": "/run/mcp.sock", "MCP_ISSUER": "https://login.example",
 		"MCP_CLIENT_ID": "folio", "MCP_CLIENT_SECRET": "secret",
-		"MCP_SERVERS": `[{"name":"tracker","url":"https://tracker.example/mcp","tokenFile":"/run/secrets/tracker"}]`,
+		"MCP_SERVERS":    `[{"name":"tracker","url":"https://tracker.example/mcp","tokenFile":"/run/secrets/tracker"}]`,
+		"AI_SANDBOX_URL": "unix:///run/sandbox/sandbox.sock",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -74,6 +76,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 			Secrets:    secrets.Config{Key: "hexkey", KeyFile: "/run/secrets/master", StateDir: filepath.Join("/data", "state")},
 			Web:        tools.WebConfig{SearchURL: "https://search.example/search", SearchKey: "search", PapersKey: "papers"}, Attachments: "Files/Media", UploadLimit: 512 << 20,
 			Servers: []mcpclient.Server{{Name: "tracker", URL: "https://tracker.example/mcp", TokenFile: "/run/secrets/tracker"}},
+			Sandbox: sandbox.Config{URL: "unix:///run/sandbox/sandbox.sock"},
 		},
 		git: backup.Config{
 			Mode: backup.ModeTwoWay, URL: "https://git.example/notes.git", Branch: "main", Username: "folio",
@@ -102,6 +105,7 @@ func TestInvalidConfig(t *testing.T) {
 		"MCP_SERVERS":       {"tracker", `[{"name":"tracker"}]`},
 		"AI_PROVIDERS":      {"bad", `[{"name":"a","url":"ftp://example.com"}]`, `[{"name":"a","url":"https://a.example/v1"},{"name":"A","url":"https://b.example/v1"}]`},
 		"LOCAL_HOSTS":       {"127.0.0.1", "127.0.0.1:99999"},
+		"AI_SANDBOX_URL":    {"ftp://127.0.0.1:8090", "unix://relative.sock", "http://127.0.0.1:8090/execute"},
 	} {
 		for _, value := range values {
 			if _, err := loadConfig(variables(map[string]string{name: value})); err == nil {

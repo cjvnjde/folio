@@ -13,6 +13,7 @@ import (
 	"folio/internal/bell"
 	"folio/internal/mcpclient"
 	"folio/internal/pdf"
+	"folio/internal/sandbox"
 	"folio/internal/secrets"
 	"folio/internal/tools"
 	"folio/internal/vault"
@@ -26,6 +27,7 @@ type Service struct {
 	changed              func() (<-chan struct{}, func()) // vault.Store.Subscribe
 	web                  *tools.WebAccess
 	pdfs                 *pdf.Reader
+	sandbox              *sandbox.Client
 	db                   *sql.DB
 	provider             provider // legacy AI_BASE_URL provider (id ""), kept directly for tests
 	legacyBase           string
@@ -134,9 +136,15 @@ type Settings struct {
 	UploadLimit int64
 	// Servers are the MCP servers that the assistant can use.
 	Servers []mcpclient.Server
+	// Sandbox locates the optional scientific Python computation sidecar.
+	Sandbox sandbox.Config
 }
 
 func New(cfg Settings, store *vault.Store) (*Service, error) {
+	sb, err := sandbox.New(cfg.Sandbox)
+	if err != nil {
+		return nil, err
+	}
 	p, endpoint, _ := newProtocolProvider(ProviderProtocolAuto, cfg.BaseURL, cfg.Key, cfg.KeyFile, cfg.MaxOutput, nil)
 	rawBase := ""
 	if endpoint != "" {
@@ -144,7 +152,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	}
 	canManage := cfg.MaxCalls > 0 && cfg.MaxOutput > 0
 	s := &Service{
-		docs: store, changed: store.Subscribe, pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(),
+		docs: store, changed: store.Subscribe, pdfs: cfg.Web.PDFs, sandbox: sb, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(),
 		provider: p, legacyBase: rawBase, legacyNormalized: endpoint, legacyReady: endpoint != "" && readKey(cfg.Key, cfg.KeyFile) != "",
 		maxCalls: cfg.MaxCalls, maxOutput: cfg.MaxOutput, canManage: canManage,
 		envProviders: slices.Clone(cfg.Providers), envServers: slices.Clone(cfg.Servers), envWeb: cfg.Web, localHosts: slices.Clone(cfg.LocalHosts),
@@ -157,7 +165,6 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if err := openHistory(s.db); err != nil {
 		return nil, err
 	}
-	var err error
 	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
@@ -252,6 +259,7 @@ func (s *Service) Close() {
 	}
 	s.mu.Unlock()
 	s.workers.Wait()
+	s.sandbox.Close()
 }
 
 // aside does something that no request has to wait for, until the service closes. It is

@@ -17,6 +17,7 @@ import (
 	"folio/internal/backup"
 	"folio/internal/bridge"
 	"folio/internal/mcpclient"
+	"folio/internal/sandbox"
 	"folio/internal/secrets"
 	"folio/internal/server"
 	"folio/internal/tools"
@@ -92,6 +93,9 @@ func loadConfig(env environment) (config, error) {
 		return config{}, err
 	}
 	if cfg.ai.Servers, err = mcpclient.Parse(env("MCP_SERVERS")); err != nil {
+		return config{}, err
+	}
+	if cfg.ai.Sandbox, err = sandbox.ParseURL(env("AI_SANDBOX_URL")); err != nil {
 		return config{}, err
 	}
 	if cfg.git.Idle, err = env.duration("GIT_IDLE"); err != nil {

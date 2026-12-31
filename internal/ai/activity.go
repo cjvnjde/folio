@@ -58,7 +58,7 @@ func (w *work) tell(one Activity) {
 	}
 	// A long page or note comes in several parts, and a note can be edited often.
 	same := func(other Activity) bool {
-		return one.Server == nil && one.Kind != ActivityKindHelper && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did && one.Text != "Read a chat" || other.Note == one.Note)
+		return one.Server == nil && one.Kind != ActivityKindHelper && one.Kind != ActivityKindCode && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did && one.Text != "Read a chat" || other.Note == one.Note)
 	}
 	if !question && slices.ContainsFunc(w.activity, same) {
 		return
@@ -108,6 +108,9 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 	// Helpers that went out are there already. A call for them that is wrong comes again.
 	if !ok || t.Did == "" || t.Name == askHelpers.Name || t.Name == askAdvanced.Name {
 		return Activity{}, false
+	}
+	if t.Name == runPython.Name {
+		return w.pythonActivity(call, r)
 	}
 	if t.Name == readMemory.Name {
 		var line struct {
@@ -236,8 +239,14 @@ func (w *work) fileOf(ref string) (path, id string) {
 // doing is what the owner sees while a call runs.
 func doing(t tools.Tool, call toolCall) string {
 	var args struct {
-		URL    string `json:"url"`
-		Source string `json:"source"`
+		URL     string `json:"url"`
+		Source  string `json:"source"`
+		Purpose string `json:"purpose"`
+	}
+	if t.Name == runPython.Name && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
+		if purpose := strings.TrimSpace(args.Purpose); purpose != "" {
+			return "Running Python: " + shorten(purpose, 60) + "…"
+		}
 	}
 	if t.Name == makePicture.Name && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil && args.Source != "" {
 		return "Changing a picture…"

@@ -42,12 +42,13 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 - **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added: when the assistant uses one, it gets what the model writes into a call, and that can be text from your notes. The provider gets the answers. With each chat message and each run of a task, it also gets the names of your servers and their tools, and what they are for.
 - **Notifications**, if you [turn them on](chat.md#get-a-notification): they reach your device through the service of its browser, from Apple, Google, Microsoft or Mozilla. It can't read them, because your server encrypts them for your device. It sees when one comes, and the address of your server.
 - **Prices of models:** your server downloads a public list from models.dev at most once a day, unless you [turn that off](set-up.md#see-what-an-answer-costs). It sends nothing about you or your models.
+- **[Python sandbox](../install/docker.md#python-sandbox-for-data-analysis)**, if you enable it: scripts run locally in an isolated container with no internet or local-network access and no direct access to your notes. Folio copies only the files a run asks for (never files shared as link-only) and shows the exact code and output under **Worked for …**. Generated plots and outputs go back to your provider in that chat.
 
 ## What it can't do
 
 - It can't change anything without a message or a comment from you. You can undo what it did, in the note or with the [version history](../organize/version-history.md).
 - A [scheduled task](scheduled-tasks.md#what-a-run-can-change) works by itself, but writes only to the note or folder that you named, and only for a task that you asked for or turned on. You can undo that too.
-- It can't run programs on your server.
+- It can't run programs on your server, apart from isolated offline scripts when you enable the optional [Python sandbox](../install/docker.md#python-sandbox-for-data-analysis) (never in scheduled tasks).
 - It can't use other services than the web and the MCP servers that you added. It changes things in a server without asking, and Folio can't undo that. If you want to be asked, turn off [Work without asking](mcp-servers.md#be-asked-first).
 - It can't see your password, your keys or your settings, apart from your [instructions](memory.md).
 

@@ -52,6 +52,7 @@ Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
 | `AI_MAX_CALLS` | `1000` | Calls to the provider for one question, from 1 to 10000 |
 | `AI_MAX_OUTPUT_BYTES` | `1048576` | Text that one call can write, up to 4194304 |
 | `AI_PRICE_LIST` | `https://models.dev/api.json` | A public list with the [prices of models](../ai/set-up.md#see-what-an-answer-costs), or `off` |
+| `AI_SANDBOX_URL` | – | Address of the optional offline [Python sandbox](../install/docker.md#python-sandbox-for-data-analysis) (`unix:///path/to/sandbox.sock` or `http://host:port`). Set automatically when using `compose.sandbox.yaml` |
 | `MCP_SERVERS` | – | A JSON list of [other MCP servers](../ai/mcp-servers.md#add-a-server) that the assistant can use. Not for agents that connect to Folio |
 
 With a number outside of its range, AI stays off.

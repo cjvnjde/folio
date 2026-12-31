@@ -20,7 +20,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, saveFile, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner, pinFinding}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, saveFile, runPython, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner, pinFinding}
 
 // The arguments that only the assistant's tools have.
 var finalReply = map[string]*jsonschema.Schema{
@@ -74,7 +74,9 @@ func (w *work) tools() []tools.Tool {
 			return len(w.servers) == 0 || w.target != nil && len(w.servers) == len(w.mentioned)
 		case saveFile.Name:
 			// It stays for the cache too. A scheduled task writes only to its page or folder.
-			return len(w.servers) == 0 || w.target != nil
+			return (len(w.servers) == 0 && w.sandbox == nil) || w.target != nil
+		case runPython.Name:
+			return w.sandbox == nil || w.target != nil || w.about != nil
 		}
 		if w.target != nil {
 			return !taskTool(t)
@@ -247,6 +249,10 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	if f, ok := fields["finding"].(findingArgs); ok && err == nil && t.Name == pinFinding.Name {
 		fields, err = w.applyFinding(f)
 	}
+	var got []received
+	if py, ok := fields["python"].(pythonArgs); ok && err == nil && t.Name == runPython.Name {
+		fields, got, err = w.runPython(ctx, c, py)
+	}
 	if tasks, ok := fields["tasks"].([]task); ok {
 		switch t.Name {
 		case askHelpers.Name:
@@ -255,7 +261,7 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 			fields, err = w.sendOut(ctx, ModelRoleAdvanced, tasks)
 		}
 	}
-	return answered{fields: fields, media: c.Media, reply: strings.TrimSpace(last.Reply)}, err
+	return answered{fields: fields, media: c.Media, received: got, reply: strings.TrimSpace(last.Reply)}, err
 }
 
 // How much of a note or a text file the model gets at once. Each part is a step of its own,
@@ -365,7 +371,7 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		if r.Reply != "" {
 			reply = r.Reply
 		}
-		saves := slices.Contains([]string{makePicture.Name, editImage.Name, saveFile.Name, downloads, "duplicate_file"}, call.Function.Name)
+		saves := slices.Contains([]string{makePicture.Name, editImage.Name, saveFile.Name, runPython.Name, downloads, "duplicate_file"}, call.Function.Name)
 		if !ok && (r.Server != nil || len(r.Spent) > 0 || saves || call.Function.Name == askOwner.Name) {
 			// What another server did must not be done twice, nor paid for twice, a file must
 			// not be saved twice, and the owner must not be asked twice.

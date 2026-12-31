@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Unit and security tests for sandbox/server.py."""
+
+from __future__ import annotations
+
+import base64
+import http.client
+import json
+import os
+import pathlib
+import tempfile
+import threading
+import unittest
+
+import server
+
+
+PNG_1X1 = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
+
+
+class SandboxServerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp_path = pathlib.Path(self.tmp.name)
+        self.work_dir = self.tmp_path / "work"
+        self.runner = server.SandboxRunner(work_dir=self.work_dir, mpl_cache_dir=None, default_timeout=5.0)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_basic_math_and_result_json(self) -> None:
+        resp = self.runner.execute(
+            {
+                "code": (
+                    "import json, math\n"
+                    "print('hello', round(math.pi, 4))\n"
+                    "with open('outputs/result.json', 'w') as f:\n"
+                    "    json.dump({'sum': 2 + 2}, f)\n"
+                )
+            }
+        )
+        self.assertTrue(resp["ok"])
+        self.assertEqual(resp["exitCode"], 0)
+        self.assertFalse(resp["timedOut"])
+        self.assertEqual(resp["stdout"].strip(), "hello 3.1416")
+        self.assertEqual(resp["result"], {"sum": 4})
+
+    def test_readonly_inputs_and_outputs(self) -> None:
+        csv_bytes = b"x,y\n1,10\n2,20\n"
+        resp = self.runner.execute(
+            {
+                "files": [
+                    {
+                        "path": "Lab/data.csv",
+                        "data": base64.b64encode(csv_bytes).decode("ascii"),
+                    }
+                ],
+                "code": (
+                    "import csv\n"
+                    "with open('inputs/Lab/data.csv') as f:\n"
+                    "    rows = list(csv.DictReader(f))\n"
+                    "total = sum(int(r['y']) for r in rows)\n"
+                    "print('total=', total)\n"
+                    "# Verify inputs are read-only.\n"
+                    "try:\n"
+                    "    open('inputs/Lab/data.csv', 'w').write('hacked')\n"
+                    "    raise SystemExit(99)\n"
+                    "except PermissionError:\n"
+                    "    print('readonly-ok')\n"
+                    "with open('outputs/summary.csv', 'w') as f:\n"
+                    "    f.write(f'total\\n{total}\\n')\n"
+                    f"open('outputs/plot.png', 'wb').write({PNG_1X1!r})\n"
+                ),
+            }
+        )
+        self.assertTrue(resp["ok"], resp)
+        self.assertIn("total= 30", resp["stdout"])
+        self.assertIn("readonly-ok", resp["stdout"])
+        names = [o["name"] for o in resp["outputs"]]
+        self.assertEqual(names, ["plot.png", "summary.csv"])
+        by_name = {o["name"]: o for o in resp["outputs"]}
+        self.assertEqual(by_name["plot.png"]["mimeType"], "image/png")
+        self.assertEqual(base64.b64decode(by_name["plot.png"]["data"]), PNG_1X1)
+        self.assertEqual(by_name["summary.csv"]["mimeType"], "text/csv")
+        self.assertEqual(base64.b64decode(by_name["summary.csv"]["data"]), b"total\n30\n")
+        # Work dir must be wiped clean after execution.
+        self.assertEqual(list(self.work_dir.iterdir()), [])
+
+    def test_rejects_path_traversal_and_invalid_inputs(self) -> None:
+        for bad in ("../etc/passwd", "/etc/passwd", "a/../b.csv", "a\\b.csv", "a//b.csv", ""):
+            with self.assertRaises(ValueError):
+                self.runner.execute({"code": "print(1)", "files": [{"path": bad, "data": ""}]})
+
+    def test_blocks_symlink_escape_and_forged_png_in_outputs(self) -> None:
+        secret = self.tmp_path / "secret.txt"
+        secret.write_text("TOP_SECRET", encoding="utf-8")
+        resp = self.runner.execute(
+            {
+                "code": (
+                    "import os\n"
+                    f"os.symlink({str(secret)!r}, 'outputs/leak.txt')\n"
+                    "open('outputs/fake.png', 'wb').write(b'not a png')\n"
+                    "open('outputs/evil.sh', 'w').write('echo hi')\n"
+                )
+            }
+        )
+        self.assertTrue(resp["ok"])
+        self.assertNotIn("outputs", resp)
+        omitted = "\n".join(resp.get("omittedOutputs", []))
+        self.assertIn("leak.txt", omitted)
+        self.assertIn("fake.png", omitted)
+        self.assertIn("evil.sh", omitted)
+
+    def test_timeout_kills_process_group(self) -> None:
+        resp = self.runner.execute(
+            {
+                "timeoutMs": 1000,
+                "code": (
+                    "import subprocess, sys, time\n"
+                    "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                    "while True:\n"
+                    "    time.sleep(0.1)\n"
+                ),
+            }
+        )
+        self.assertFalse(resp["ok"])
+        self.assertTrue(resp["timedOut"])
+
+    def test_runtime_exception_returns_stderr(self) -> None:
+        resp = self.runner.execute({"code": "1 / 0"})
+        self.assertFalse(resp["ok"])
+        self.assertFalse(resp["timedOut"])
+        self.assertNotEqual(resp["exitCode"], 0)
+        self.assertIn("ZeroDivisionError", resp["stderr"])
+
+    def test_stdout_truncation(self) -> None:
+        resp = self.runner.execute({"code": "print('a' * 100000)"})
+        self.assertTrue(resp["ok"])
+        self.assertTrue(resp["stdoutTruncated"])
+        self.assertLessEqual(len(resp["stdout"].encode("utf-8")), server.MAX_STREAM_RETURN_BYTES)
+
+    def test_unix_socket_http_and_healthcheck(self) -> None:
+        # Use short path for AF_UNIX sun_path limit on macOS.
+        with tempfile.TemporaryDirectory(prefix="fsb") as sock_dir:
+            sock_path = os.path.join(sock_dir, "s.sock")
+            srv = server.create_server(sock_path, "", self.runner, packages=["numpy"])
+            thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+            thread.start()
+            try:
+                self.assertEqual(server.run_healthcheck(sock_path, ""), 0)
+                conn = server.UnixHTTPConnection(sock_path, timeout=5.0)
+                body = json.dumps({"code": "print(6 * 7)"}).encode("utf-8")
+                conn.request("POST", "/execute", body=body, headers={"Content-Type": "application/json"})
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read())
+                conn.close()
+                self.assertTrue(data["ok"])
+                self.assertEqual(data["stdout"].strip(), "42")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_tcp_http_server(self) -> None:
+        srv = server.create_server("", "127.0.0.1:0", self.runner, packages=[])
+        port = srv.server_address[1]
+        thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        thread.start()
+        try:
+            self.assertEqual(server.run_healthcheck("", f"127.0.0.1:{port}"), 0)
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5.0)
+            body = json.dumps({"code": "print('tcp-ok')"}).encode("utf-8")
+            conn.request("POST", "/execute", body=body, headers={"Content-Type": "application/json"})
+            resp = conn.getresponse()
+            self.assertEqual(resp.status, 200)
+            data = json.loads(resp.read())
+            conn.close()
+            self.assertEqual(data["stdout"].strip(), "tcp-ok")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

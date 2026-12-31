@@ -904,6 +904,10 @@ export const ActivityKindPlan = 'plan'
  * It asked the owner something. Query is the question, and Note the answer.
  */
 export const ActivityKindQuestion = 'question'
+/**
+ * The assistant ran code in the computation sandbox.
+ */
+export const ActivityKindCode = 'code'
 export type ActivityKind =
   | typeof ActivityKindSearch
   | typeof ActivityKindWeb
@@ -914,6 +918,7 @@ export type ActivityKind =
   | typeof ActivityKindHelper
   | typeof ActivityKindPlan
   | typeof ActivityKindQuestion
+  | typeof ActivityKindCode
 /**
  * Activity is one thing that the assistant did for an answer. The owner reads it like
  * this: Searched the web for “slow films”, 8 results.
@@ -930,11 +935,15 @@ export interface Activity {
   note?: string
   server?: ServerCall
   /**
+   * Code is a sandboxed Python script that the assistant ran.
+   */
+  code?: CodeRun
+  /**
    * Picture is the one that was made. It shows below the answer.
    */
   picture?: Picture
   /**
-   * Saved is the ID of a file that came from the web, a server or a ZIP. The cleanup
+   * Saved is the ID of a file that came from the web, a server, a ZIP or the sandbox. The cleanup
    * keeps it as long as the chat is there, also when no answer names it.
    */
   saved?: string
@@ -955,6 +964,19 @@ export interface Activity {
    * there once the answer is done and its changes are made.
    */
   changes?: TextChange[]
+}
+/**
+ * CodeRun is one execution in the computation sandbox, kept so the owner can audit
+ * the exact code, inputs and output behind a calculation.
+ */
+export interface CodeRun {
+  code: string
+  files?: string[]
+  stdout?: string
+  stderr?: string
+  exitCode?: number /* int */
+  timedOut?: boolean
+  durationMs?: number /* int */
 }
 /**
  * TextChange is a passage before and after an answer, in whole lines.

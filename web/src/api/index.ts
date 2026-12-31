@@ -70,6 +70,7 @@ export type {
   ChatMessage,
   ChangesClaim,
   ChangesSaved,
+  CodeRun,
   Compacted,
   CompactChatRequest,
   Config as AIConfig,

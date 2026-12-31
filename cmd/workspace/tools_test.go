@@ -25,6 +25,7 @@ import (
 	"folio/internal/backup"
 	"folio/internal/bridge"
 	"folio/internal/mcpclient"
+	"folio/internal/sandbox"
 	"folio/internal/tools"
 	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -34,7 +35,7 @@ import (
 // how to add a tool. Don't make this list longer to get a test to pass: what
 // one AI can do, the other one should be able to do too.
 var (
-	onlyAssistant = []string{"resize_block", "remember", "read_memory", "open_server", "save_file", "make_picture", "edit_image", "draw_on_image", "search_chats", "ask_helpers", "ask_advanced", "update_plan", "ask_owner", "pin_finding"}
+	onlyAssistant = []string{"resize_block", "remember", "read_memory", "open_server", "save_file", "run_python", "make_picture", "edit_image", "draw_on_image", "search_chats", "ask_helpers", "ask_advanced", "update_plan", "ask_owner", "pin_finding"}
 	onlyMCP       = []string{"upload_asset", "clear_trash", "git_status", "git_sync"}
 	extra         = []string{"finalReply", "expectedRevision", "idempotencyKey"}
 )
@@ -166,7 +167,7 @@ func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	defer provider.Close()
-	s, err := ai.New(ai.Settings{BaseURL: provider.URL, Key: "key", MaxCalls: 1, MaxOutput: 1 << 10, Web: tools.WebConfig{SearchKey: "key"}, Servers: []mcpclient.Server{{Name: "Tracker", URL: "http://127.0.0.1:1/mcp"}}}, store)
+	s, err := ai.New(ai.Settings{BaseURL: provider.URL, Key: "key", MaxCalls: 1, MaxOutput: 1 << 10, Web: tools.WebConfig{SearchKey: "key"}, Servers: []mcpclient.Server{{Name: "Tracker", URL: "http://127.0.0.1:1/mcp"}}, Sandbox: sandbox.Config{URL: "http://127.0.0.1:1"}}, store)
 	if err != nil {
 		t.Fatal(err)
 	}

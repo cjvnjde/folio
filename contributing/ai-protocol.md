@@ -466,7 +466,7 @@ When a run ends, or waits for the owner, a notification goes to the devices that
 ]}]
 ```
 
-An answer has `activity` when it looked something up or changed something: `{kind, text, query?, url?, path?, note?, server?, picture?, changes?}[]`, where `kind` is `search`, `web`, `read`, `write`, `server`, `picture`, `helper`, `plan` or `question` and `text` starts the line that the owner reads. A run sends each one as `{"did":{…}}` when it is done, and all of them with the last event. It has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
+An answer has `activity` when it looked something up or changed something: `{kind, text, query?, url?, path?, note?, server?, code?, picture?, changes?}[]`, where `kind` is `search`, `web`, `read`, `write`, `server`, `picture`, `helper`, `plan`, `question` or `code` and `text` starts the line that the owner reads. A run sends each one as `{"did":{…}}` when it is done, and all of them with the last event. It has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
 
 #### Chats without a note
 
@@ -763,6 +763,16 @@ The owner sets up servers with [`MCP_SERVERS`](../docs/ai/mcp-servers.md) or **S
 - **A call that a server turns down** with a JSON-RPC error for a request that it did not carry out (`-32700`, `-32600`, `-32601` or `-32602`, for example because an argument is missing) is `failed`, like a result with `isError`. The model gets the server's message and can correct the call. After a time-out, a lost connection or any other error it is `unknown`, and the model is told not to repeat a call that changes something.
 
 To try it without a real service, start the server of the pictures with `node scripts/screenshots/tracker.mjs 9123` and set `MCP_SERVERS='[{"name":"Tracker","url":"http://127.0.0.1:9123/mcp"}]'`.
+
+### Python sandbox
+
+When `AI_SANDBOX_URL` is configured (typically `unix:///run/sandbox/sandbox.sock` via [compose.sandbox.yaml](../compose.sandbox.yaml), or a local `http://` address in development), chats and text comments gain the assistant-only `run_python` tool ([internal/ai/sandbox.go](../internal/ai/sandbox.go)) and `save_file` is enabled even without MCP servers. When `AI_SANDBOX_URL` is empty, neither the tool nor `sandboxPolicy` is sent (zero bytes added to the fixed-text budget).
+
+- **Transport and client.** [internal/sandbox](../internal/sandbox/sandbox.go) talks HTTP over a Unix domain socket or local TCP endpoint (never following redirects), capping responses to 32 MiB and validating returned image dimensions and UTF-8 text outputs.
+- **Stateless execution.** [sandbox/server.py](../sandbox/server.py) serializes runs for predictable memory use on a Raspberry Pi 5 and runs each call in a fresh isolated `python3 -I -B -u` subprocess with a sanitized environment, `MPLBACKEND=Agg` with a pre-warmed font cache, `RLIMIT_CPU`/`RLIMIT_FSIZE`/`RLIMIT_NOFILE`, and a 30-second process-group `SIGKILL` timeout.
+- **Read-only vault inputs.** `files` resolves up to 16 live notes, attachments or ZIP entries (16 MiB total) through `Call.ReadFileBytes` against `staged` (including unsaved editor text and staged edits) and blocks `linkOnly` files before contacting the sidecar. Mounted files are made read-only under `inputs/<path>` and wiped after each call.
+- **Validated outputs.** `outputs/result.json` (up to 32 KiB) returns inline as `result`; up to 4 PNG/JPEG plots (8 MiB each) return via `received` as vision images so the model inspects its own plots before persisting them with `save_file`; up to 4 UTF-8 data files (`.csv`, `.tsv`, `.json`, `.txt`, 4 MiB each) are also saveable with `save_file`. Symlinks in `outputs/` are rejected via `O_NOFOLLOW`.
+- **Replay and audit.** Each finished `run_python` step flushes to `ai_steps` so restarts replay the saved result and outputs without re-running Python. `activity` records every execution as `kind: "code"` with a `CodeRun` payload (`code`, `files`, `stdout`, `stderr`, `exitCode`, `timedOut`, `durationMs`) displayed as an inline collapsible disclosure in [Did.tsx](../web/src/assistant/Did.tsx). Scheduled tasks and helpers never receive `run_python`.
 
 ### Scheduled tasks
 

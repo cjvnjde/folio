@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 
@@ -11,15 +12,50 @@ import (
 	"folio/internal/tools"
 )
 
-// Pictures of MCP servers. The model sees the pictures, and they stay in the chat
-// like every other picture. One becomes a file only when the model saves it: a search can
-// bring many, and most of them belong into no note. Many servers give only an address, and
-// always for a sound. The model gets such a file with download.
+// Pictures and generated files from MCP servers and the Python sandbox. The model
+// sees pictures, and they stay in the chat like every other picture. One becomes a
+// file in the vault only when the model saves it with save_file: a search or
+// computation can produce intermediate outputs that belong into no note. Many
+// servers give only an address, and always for a sound. The model gets such a file
+// with download.
 
-// received is a picture as a server sent it.
+// received is a picture or generated data file returned by a server or sandbox.
 type received struct {
 	ID   string `json:"id"`
 	Data []byte `json:"data"`
+	// Name and Type are set for sandbox outputs (such as plots or CSV/JSON/TXT files).
+	// Empty Type means a server picture whose MIME type is detected from Data.
+	Name string `json:"name,omitempty"`
+	Type string `json:"type,omitempty"`
+}
+
+func (p received) isImage() bool {
+	return p.Type == "" || strings.HasPrefix(p.Type, "image/")
+}
+
+func (p received) extension() string {
+	switch p.Type {
+	case "image/png":
+		return "png"
+	case "image/jpeg":
+		return "jpeg"
+	case "text/csv":
+		return "csv"
+	case "text/tab-separated-values":
+		return "tsv"
+	case "application/json":
+		return "json"
+	case "text/plain":
+		return "txt"
+	}
+	if p.isImage() {
+		return strings.TrimPrefix(http.DetectContentType(p.Data), "image/")
+	}
+	switch ext := strings.TrimPrefix(strings.ToLower(path.Ext(p.Name)), "."); ext {
+	case "csv", "tsv", "json", "txt":
+		return ext
+	}
+	return "txt"
 }
 
 // So much of them is there to be saved, for one message.
@@ -38,7 +74,7 @@ func (w *work) lookAt(sent []mcpclient.Picture, fields tools.Fields) (list []rec
 	}
 	var about []tools.Fields
 	for _, p := range sent {
-		list = append(list, received{p.ID, p.Data})
+		list = append(list, received{ID: p.ID, Data: p.Data})
 		about = append(about, tools.Fields{"picture": p.ID, "width": p.Size.X, "height": p.Size.Y})
 	}
 	if _, ok := w.tool(saveFile.Name); ok {
@@ -47,11 +83,12 @@ func (w *work) lookAt(sent []mcpclient.Picture, fields tools.Fields) (list []rec
 	return list
 }
 
-// receive keeps the pictures of a result, and returns what the model sees of them.
+// receive keeps the pictures and generated files of a result, and returns the
+// images that the model sees of them.
 func (w *work) receive(list []received) (media []tools.Media) {
 	for _, p := range list {
 		w.received = append(slices.DeleteFunc(w.received, func(old received) bool { return old.ID == p.ID }), p)
-		if w.unseen != "" {
+		if !p.isImage() || w.unseen != "" {
 			continue
 		}
 		one := tools.Media{Path: shownAs(p.ID), Type: http.DetectContentType(p.Data), Data: p.Data}
@@ -74,12 +111,12 @@ func (w *work) receive(list []received) (media []tools.Media) {
 	return media
 }
 
-// sent finds a picture of a server, also from an earlier message of the chat. There it is
-// as the model saw it.
-func (w *work) sent(id string) ([]byte, bool) {
+// sent finds a picture or generated file from a server or sandbox, including
+// pictures from an earlier message of the chat (as the model saw them).
+func (w *work) sent(id string) (received, bool) {
 	for _, p := range w.received {
 		if p.ID == id {
-			return p.Data, true
+			return p, true
 		}
 	}
 	for _, m := range slices.Backward(w.seen()) {
@@ -88,19 +125,19 @@ func (w *work) sent(id string) ([]byte, bool) {
 		}
 		_, encoded, _ := strings.Cut(m.pictures()[0], ";base64,")
 		data, err := base64.StdEncoding.DecodeString(encoded)
-		return data, err == nil
+		return received{ID: id, Data: data}, err == nil
 	}
-	return nil, false
+	return received{}, false
 }
 
 // saveFile makes a file of one, at once and for the same reasons as makePicture.
 var saveFile = tools.Define(tools.Tool{
 	Name: "save_file",
-	Description: "Save a picture that a tool of a server returned as a new file, if it belongs into a note or the owner wants to have it. When the server gave an address, use download. " +
+	Description: "Save a picture or generated file returned by a server or run_python as a new file, if it belongs into a note or the owner wants to have it. When a server gave an address, use download. " +
 		"The owner sees it only when you show it: in a note with attach_file and embed, or with its path in the text that you write.",
 	Activity: "Saving a file…", Did: "Saved", Needs: []tools.Scope{tools.Write},
 }, func(c *tools.Call, in struct {
-	From string `json:"from" jsonschema:"A picture from pictures of the result"`
+	From string `json:"from" jsonschema:"An ID from pictures or files of the result"`
 	Name string `json:"name" jsonschema:"A few words for the file name"`
 }) (tools.Fields, error) {
 	r, ok := c.Changes.(recorder)
@@ -115,17 +152,37 @@ func (r recorder) saveFile(c *tools.Call, from, name string) (tools.Fields, erro
 		// Before there was download, this took addresses. Saved prompts can still say so.
 		return c.Download(from, "", name)
 	}
-	data, ok := r.given(strings.TrimSpace(strings.TrimPrefix(from, "Picture ")))
+	id := strings.TrimSpace(from)
+	id = strings.TrimSpace(strings.TrimPrefix(id, "Picture "))
+	id = strings.TrimSpace(strings.TrimPrefix(id, "File "))
+	item, ok := r.given(id)
 	if !ok {
-		return nil, problem("not_found", "There is no such picture any more. The IDs are in pictures of a result. Call the tool of the server again to get it.")
+		return nil, problem("not_found", "There is no such file any more. The IDs are in pictures or files of a result. Run the tool again to get it.")
 	}
-	e, ok := c.SameFile(data)
+	e, ok := c.SameFile(item.Data)
 	if !ok {
+		ext := item.extension()
+		title := stripMatchingExt(name, ext)
+		if title == "" && item.Name != "" {
+			title = stripMatchingExt(item.Name, ext)
+		}
 		var err error
-		if e, err = r.hang(c.Unused(name, strings.TrimPrefix(http.DetectContentType(data), "image/")), data); err != nil {
+		if e, err = r.hang(c.Unused(title, ext), item.Data); err != nil {
 			return nil, err
 		}
 		r.put(e)
 	}
 	return tools.Fields{"id": e.ID, "path": e.Path}, nil
+}
+
+func stripMatchingExt(name, ext string) string {
+	trimmed := strings.TrimSpace(name)
+	dot := "." + ext
+	if len(trimmed) > len(dot) && strings.EqualFold(trimmed[len(trimmed)-len(dot):], dot) {
+		return trimmed[:len(trimmed)-len(dot)]
+	}
+	if ext == "jpeg" && len(trimmed) > 4 && strings.EqualFold(trimmed[len(trimmed)-4:], ".jpg") {
+		return trimmed[:len(trimmed)-4]
+	}
+	return trimmed
 }

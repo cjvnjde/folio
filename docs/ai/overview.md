@@ -38,6 +38,7 @@ In the text of a note, a small model can also [suggest the next words](../write/
 | [Use a ZIP file](files.md#work-with-a-zip-file) | “Take the pictures out of this ZIP, and put them into the note.” |
 | [Point to something](chat.md#point-to-something) | “Does this passage fit this picture?” |
 | Edit a [file](../write/text-files.md) | “Add a column with the walking time to trails.csv.” |
+| Analyze data ([Python sandbox](../install/docker.md#python-sandbox-for-data-analysis)) | “Run a paired t-test on experiment.csv and plot the comparison.” |
 | Draw | “Draw our weekend in Porto on a [canvas](../write/canvases.md).” |
 | [Make a picture](pictures.md) | “Make a watercolor of a fox in the snow.” |
 | Build a [small tool](../write/interactive-html.md) | “Add a slider that shows my walking time for 6 km.” |

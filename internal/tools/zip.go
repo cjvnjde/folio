@@ -231,6 +231,54 @@ func (c *Call) unzipped(ref string) (file unpacked, ok bool, err error) {
 	return a.unpacked(f, data), true, nil
 }
 
+// ReadFileBytes reads the raw bytes of a live note, attachment, or file inside a ZIP,
+// honoring linkOnly restrictions, staged edits, and maxBytes.
+func (c *Call) ReadFileBytes(ref string, maxBytes int64) (string, []byte, error) {
+	if file, inside, err := c.unzipped(ref); inside {
+		if err != nil {
+			return "", nil, err
+		}
+		if maxBytes > 0 && int64(len(file.data)) > maxBytes {
+			return "", nil, problem("too_large", fmt.Sprintf("%s exceeds the size limit.", file.entry.Path))
+		}
+		return file.entry.Path, file.data, nil
+	}
+	doc, err := c.Find(Target{Ref: ref, State: InPlace})
+	if err != nil {
+		return "", nil, err
+	}
+	if doc.Kind == vault.KindFolder {
+		return "", nil, problem("is_folder", "Pass file paths, not folders.")
+	}
+	if doc.Kind == vault.KindNote {
+		note, err := c.Files.Read(doc.ID)
+		if err != nil {
+			return "", nil, err
+		}
+		if maxBytes > 0 && int64(len(note.Text)) > maxBytes {
+			return "", nil, problem("too_large", fmt.Sprintf("%s exceeds the size limit.", note.Path))
+		}
+		return note.Path, []byte(note.Text), nil
+	}
+	f, e, err := c.Files.Asset(doc.ID)
+	if err != nil {
+		return "", nil, err
+	}
+	defer f.Close()
+	if maxBytes > 0 && e.Size > maxBytes {
+		return "", nil, problem("too_large", fmt.Sprintf("%s exceeds the size limit.", e.Path))
+	}
+	limit := e.Size
+	if maxBytes > 0 && limit > maxBytes {
+		limit = maxBytes
+	}
+	data := make([]byte, limit)
+	if _, err := io.ReadFull(io.NewSectionReader(f, 0, limit), data); err != nil {
+		return "", nil, err
+	}
+	return e.Path, data, nil
+}
+
 // unpacked is a file out of a ZIP, which is a vault.Content.
 type unpacked struct {
 	*bytes.Reader
