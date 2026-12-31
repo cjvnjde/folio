@@ -184,6 +184,9 @@
     animation: conn-spin 0.8s linear infinite;
   }
 }
+.conn-page > .conn-notice {
+  margin-bottom: 16px;
+}
 .conn-notice {
   padding: 7px 10px;
   border-radius: var(--corner-m);

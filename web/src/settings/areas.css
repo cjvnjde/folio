@@ -149,12 +149,14 @@
   text-align: center;
 }
 .settings [data-setting-id] {
-  border-radius: var(--corner-m);
   scroll-margin-top: 68px;
 }
 .settings [data-setting-id].is-setting-hit {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.settings [data-setting-id]:not(.settings-part).is-setting-hit {
+  border-radius: var(--corner-m);
 }
 @media (prefers-reduced-motion: no-preference) {
   .settings [data-setting-id].is-setting-hit {
@@ -227,7 +229,8 @@
   padding-top: 20px;
   border-top: 1px solid var(--line);
 }
-.settings-page > .settings-part:first-child {
+.settings .settings-part:first-child,
+.settings .conn-notice + .settings-part {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
