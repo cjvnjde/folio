@@ -7,14 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MPLBACKEND=Agg \
     MPLCONFIGDIR=/opt/sandbox/mplcache
 
-RUN pip install --no-cache-dir \
-    numpy \
-    scipy \
-    pandas \
-    sympy \
-    statsmodels \
-    matplotlib \
-    openpyxl \
+COPY requirements.txt /opt/sandbox/requirements.txt
+
+RUN pip install --no-cache-dir -r /opt/sandbox/requirements.txt \
  && mkdir -p /opt/sandbox/mplcache \
  && python3 -c "import matplotlib.font_manager; matplotlib.font_manager._load_fontmanager(try_read_cache=False)" \
  && groupadd -g 10001 folio \

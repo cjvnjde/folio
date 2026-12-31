@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import ctypes
 import errno
 import http.client
 import http.server
@@ -18,7 +19,6 @@ import json
 import os
 import pathlib
 import posixpath
-import resource
 import select
 import shutil
 import signal
@@ -66,6 +66,24 @@ DATA_EXTS = {
 
 EXEC_LOCK = threading.Lock()
 POLL_SEC = 0.1
+LEFTOVERS_SEC = 5.0
+PR_SET_CHILD_SUBREAPER = 36  # linux/prctl.h
+
+# Sets the limits of a script in its own process, and becomes the script. preexec_fn would do it
+# in a copy of this server, which can hang because the server has threads.
+LAUNCH = """
+import os, resource, sys
+def limit(kind, soft, hard):
+    most = resource.getrlimit(kind)[1]
+    if most != resource.RLIM_INFINITY:
+        soft, hard = min(soft, most), min(hard, most)
+    resource.setrlimit(kind, (soft, hard))
+cpu, size, files = map(int, sys.argv[1:])
+limit(resource.RLIMIT_CPU, cpu, cpu + 1)  # the hard limit kills without a reason, so SIGXCPU comes first
+limit(resource.RLIMIT_FSIZE, size, size)
+limit(resource.RLIMIT_NOFILE, files, files)
+os.execv(sys.executable, [sys.executable, "-I", "-B", "-u", "script.py"])
+"""
 
 
 class ClientGone(Exception):
@@ -318,26 +336,45 @@ def collect_outputs(outputs_dir: pathlib.Path) -> tuple[Any, list[dict[str, Any]
     return result_obj, artifacts, omitted
 
 
-def make_preexec(cpu_seconds: int) -> Any:
-    def apply_limits() -> None:
-        os.setsid()
-        try:
-            # The hard limit kills without a reason, so SIGXCPU comes before it.
-            resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
-        except (OSError, ValueError):
-            pass
-        try:
-            resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE_WRITE_BYTES, MAX_FILE_WRITE_BYTES))
-        except (OSError, ValueError):
-            pass
-        try:
-            soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
-            target = min(MAX_OPEN_FILES, hard) if hard != resource.RLIM_INFINITY else MAX_OPEN_FILES
-            resource.setrlimit(resource.RLIMIT_NOFILE, (target, target))
-        except (OSError, ValueError):
-            pass
+def adopt_orphans() -> None:
+    """Makes a process whose parent ended a child of this server, so that end_leftovers finds it."""
+    if sys.platform == "linux":
+        ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
 
-    return apply_limits
+
+def running_processes() -> dict[int, int]:
+    """All processes that can be seen, with their parents. Only Linux tells them."""
+    parents: dict[int, int] = {}
+    for entry in pathlib.Path("/proc").glob("[0-9]*/stat"):
+        try:
+            # The name before these fields can have any characters.
+            fields = entry.read_bytes().rpartition(b")")[2].split()
+        except OSError:
+            continue  # it just ended
+        parents[int(entry.parent.name)] = int(fields[1])
+    return parents
+
+
+def descendants(root: int, parents: dict[int, int]) -> list[int]:
+    found = [root]
+    for pid in found:
+        found += [child for child, parent in parents.items() if parent == pid]
+    return found[1:]
+
+
+def end_leftovers() -> None:
+    """Ends what a script started in a session of its own, so that it can't touch the next script."""
+    give_up = time.monotonic() + LEFTOVERS_SEC
+    while pids := descendants(os.getpid(), running_processes()):
+        if time.monotonic() > give_up:
+            os._exit(1)  # the container starts again without them
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, os.WNOHANG)
+            except (ProcessLookupError, ChildProcessError):
+                pass
+        time.sleep(0.01)
 
 
 class SandboxRunner:
@@ -345,6 +382,7 @@ class SandboxRunner:
         self.work_dir = work_dir
         self.mpl_cache_dir = mpl_cache_dir
         self.default_timeout = max(MIN_TIMEOUT_SEC, min(MAX_TIMEOUT_SEC, default_timeout))
+        adopt_orphans()
 
     def execute(self, payload: dict[str, Any], gone: Callable[[], bool] = lambda: False) -> dict[str, Any]:
         if not isinstance(payload, dict):
@@ -450,14 +488,14 @@ class SandboxRunner:
             cpu_limit = MAX_THREADS * int(timeout_sec) + 2
             started = time.monotonic()
             proc = subprocess.Popen(
-                [sys.executable, "-I", "-B", "-u", "script.py"],
+                [sys.executable, "-I", "-S", "-c", LAUNCH, *map(str, (cpu_limit, MAX_FILE_WRITE_BYTES, MAX_OPEN_FILES))],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 cwd=str(run_root),
                 env=env,
                 close_fds=True,
-                preexec_fn=make_preexec(cpu_limit),
+                start_new_session=True,
             )
 
             stdout, stderr = Captured(proc.stdout, keep_end=False), Captured(proc.stderr, keep_end=True)
@@ -477,6 +515,7 @@ class SandboxRunner:
                 except ProcessLookupError:
                     pass
             exit_code = proc.wait(timeout=5)
+            end_leftovers()
             if left:
                 raise ClientGone
             timed_out = timed_out or exit_code == -signal.SIGXCPU
@@ -537,6 +576,11 @@ def make_handler(runner: SandboxRunner) -> type[http.server.BaseHTTPRequestHandl
         def do_POST(self) -> None:
             if self.path != "/execute":
                 self._send_json(404, {"error": "not found"})
+                return
+            # A web page in a browser on the same computer can send a request here, but not as JSON
+            # without asking first, and its request names the page.
+            if self.headers.get("Origin") is not None or self.headers.get_content_type() != "application/json":
+                self._send_json(403, {"error": "only Folio may run scripts"})
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))

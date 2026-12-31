@@ -1,0 +1,28 @@
+# The packages for the scripts of the assistant, with all that they need. The versions are fixed,
+# so that the same build gives the same sandbox. contributing/development.md says how to raise them.
+numpy==2.5.5
+scipy==1.18.1
+pandas==3.1.2
+sympy==1.14.0
+statsmodels==0.15.0
+matplotlib==3.11.2
+openpyxl==3.1.5
+
+# Needed by those above.
+contourpy==1.4.0
+cycler==0.12.1
+et-xmlfile==2.0.0
+fonttools==4.69.1
+formulaic==1.2.2
+interface-meta==2.0.1
+kiwisolver==1.5.1
+mpmath==1.3.0
+narwhals==2.31.0
+packaging==26.4
+patsy==1.0.3
+pillow==13.0.0
+pyparsing==3.3.4
+python-dateutil==4.0.0
+typing-extensions==4.16.0
+tzdata==2026.6
+wrapt==2.5.2

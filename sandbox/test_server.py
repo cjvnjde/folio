@@ -8,6 +8,7 @@ import http.client
 import json
 import os
 import pathlib
+import sys
 import tempfile
 import threading
 import time
@@ -181,7 +182,8 @@ class SandboxServerTests(unittest.TestCase):
 
         def send(code: str) -> http.client.HTTPConnection:
             conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10.0)
-            conn.request("POST", "/execute", body=json.dumps({"code": code, "timeoutMs": 60_000}).encode("utf-8"))
+            body = json.dumps({"code": code, "timeoutMs": 60_000}).encode("utf-8")
+            conn.request("POST", "/execute", body=body, headers={"Content-Type": "application/json"})
             return conn
 
         try:
@@ -225,6 +227,45 @@ class SandboxServerTests(unittest.TestCase):
         )
         self.assertTrue(resp["ok"])
         self.assertEqual((resp["stdout"], resp["stderr"]), ("important\n", "a warning\n"))
+
+    @unittest.skipUnless(sys.platform == "linux", "only Linux tells which process started which")
+    def test_a_process_that_got_away_ends_with_its_script(self) -> None:
+        resp = self.runner.execute(
+            {
+                "code": (
+                    "import subprocess, sys\n"
+                    "child = 'import subprocess, sys, time; '\\\n"
+                    "    'print(subprocess.Popen(sys.argv[1:], start_new_session=True).pid, flush=True); time.sleep(60)'\n"
+                    "sleep = [sys.executable, '-c', 'import time; time.sleep(60)']\n"
+                    "first = subprocess.Popen([sys.executable, '-c', child, *sleep], start_new_session=True, stdout=subprocess.PIPE)\n"
+                    "print(first.pid, first.stdout.readline().decode())\n"
+                )
+            }
+        )
+        pids = [int(pid) for pid in resp["stdout"].split()]
+        self.assertEqual(len(pids), 2, resp)
+        for pid in pids:
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
+
+    def test_finds_the_whole_family_of_a_process(self) -> None:
+        parents = {1: 0, 5: 1, 9: 1, 12: 5, 13: 12, 14: 13, 20: 9, 7: 5}
+        self.assertEqual(sorted(server.descendants(5, parents)), [7, 12, 13, 14])
+        self.assertEqual(server.descendants(14, parents), [])
+
+    def test_a_script_has_its_limits(self) -> None:
+        resp = self.runner.execute(
+            {
+                "timeoutMs": 3000,
+                "code": (
+                    "import os, resource as r\n"
+                    "print(*[r.getrlimit(k)[0] for k in (r.RLIMIT_CPU, r.RLIMIT_FSIZE, r.RLIMIT_NOFILE)])\n"
+                    "print(os.getsid(0) == os.getpid())\n"
+                ),
+            }
+        )
+        cpu = server.MAX_THREADS * 3 + 2
+        self.assertEqual(resp["stdout"], f"{cpu} {server.MAX_FILE_WRITE_BYTES} {server.MAX_OPEN_FILES}\nTrue\n")
 
     def test_a_long_stderr_keeps_the_traceback(self) -> None:
         for lines in (400, 4000):  # over what is returned, and over what is read
@@ -280,6 +321,17 @@ class SandboxServerTests(unittest.TestCase):
             data = json.loads(resp.read())
             conn.close()
             self.assertEqual(data["stdout"].strip(), "tcp-ok")
+            for headers in (
+                {"Content-Type": "application/json", "Origin": "https://example.org"},
+                {"Content-Type": "application/json", "Origin": "null"},
+                {"Content-Type": "text/plain"},
+                {},
+            ):
+                with self.subTest(headers):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5.0)
+                    conn.request("POST", "/execute", body=body, headers=headers)
+                    self.assertEqual(conn.getresponse().status, 403)
+                    conn.close()
         finally:
             srv.shutdown()
             srv.server_close()
