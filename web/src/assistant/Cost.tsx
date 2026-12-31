@@ -1,5 +1,6 @@
 import type { ChatCost, ModelCost } from '../api'
 import { shortModelName } from '../lib/modelName'
+import { count } from '../lib/text'
 import { money } from './money'
 
 /** The part of the ID that tells one model from another. */
@@ -8,7 +9,6 @@ const nameOf = (id: string) => shortModelName(id)
 const helps: Partial<Record<ModelCost['role'], string>> = { advanced: 'advice', cheap: 'helpers' }
 
 function details({ calls, read, cached, written }: ModelCost) {
-  const count = (n: number) => n.toLocaleString()
   const again = read && cached ? `, ${Math.round((100 * cached) / read)}% of it from the cache` : ''
   return `${count(calls)} ${calls === 1 ? 'call' : 'calls'}, read ${count(read)} tokens${again}, wrote ${count(written)}`
 }

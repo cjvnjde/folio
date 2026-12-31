@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Shrink } from 'lucide-react'
 import type { ChatMessage, Conversation, ModelCost } from '../api'
+import { count } from '../lib/text'
 import { modelInUse, modelSettings, unavailable } from './models'
 import { chatEnd, chatPending, conversation, type Summary } from './pageState'
 import { summarize } from './summarize'
@@ -22,8 +23,6 @@ function contextRoom(window: number) {
 }
 
 const ringStroke = 1.8
-
-const count = (n: number) => n.toLocaleString('en-US')
 
 function cacheRate(models?: ModelCost[]) {
   if (!models?.length) return 0

@@ -17,6 +17,9 @@ export function decode(bytes: ArrayBuffer) {
 
 export const encode = (text: string, marked: boolean) => new Blob([marked ? mark : '', text])
 
+/** A number with the marks between its thousands that the owner is used to. */
+export const count = (number: number) => number.toLocaleString()
+
 /** The size of a file as people read it. */
 export function fileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`

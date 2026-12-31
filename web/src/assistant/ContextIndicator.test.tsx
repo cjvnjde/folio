@@ -2,6 +2,7 @@
 import { act, useSyncExternalStore } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { compactChat, handoffChat, type Conversation } from '../api'
+import { count } from '../lib/text'
 import { type } from '../ui/testing'
 import { offer } from '../ui/Toasts'
 import { render } from '../ui/testingDom'
@@ -95,7 +96,7 @@ describe('ContextIndicator inside ModelMenus', () => {
     expect(midRing).toBeTruthy()
     expect(midRing.classList.contains('is-warm')).toBe(false)
     expect(midBtn.getAttribute('aria-label')).toContain(
-      '62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached',
+      `${count(62_400)} / ${count(150_000)} tokens (42%) · ${count(200_000)} window · 84% cached`,
     )
 
     const high = await mount(chatWith(126_000, 150_000))
@@ -122,7 +123,9 @@ describe('ContextIndicator inside ModelMenus', () => {
     const ring = host.querySelector<SVGSVGElement>('.ai-context-ring')!
     expect(ring).toBeTruthy()
     expect(ring.classList.contains('is-warm')).toBe(true)
-    expect(btn.getAttribute('aria-label')).toContain('90,000 / 96,000 tokens (94%) · 128,000 window')
+    expect(btn.getAttribute('aria-label')).toContain(
+      `${count(90_000)} / ${count(96_000)} tokens (94%) · ${count(128_000)} window`,
+    )
   })
 
   it('compacts in place with an optional focus note and updates book state', async () => {
@@ -138,8 +141,8 @@ describe('ContextIndicator inside ModelMenus', () => {
     const popup = document.querySelector<HTMLElement>('.ai-model-menu')!
     expect(popup).toBeTruthy()
     expect(popup.textContent).toContain('60%')
-    expect(popup.textContent).toContain('90,000 / 150,000 tokens')
-    expect(popup.textContent).toContain('Model window: 200,000 tokens')
+    expect(popup.textContent).toContain(`${count(90_000)} / ${count(150_000)} tokens`)
+    expect(popup.textContent).toContain(`Model window: ${count(200_000)} tokens`)
     expect(popup.textContent).toContain('84% cached')
 
     const input = popup.querySelector<HTMLInputElement>('.ai-context-focus')!
