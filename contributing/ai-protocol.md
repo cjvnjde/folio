@@ -103,7 +103,7 @@ A provider reads what it has seen before for a tenth of the price or less, but o
 - Every request is written with its fields in the same order.
 - The instructions and the list of tools stay the same in a chat. What changes, such as the time, is in the message. A change of the page, the memory or a project note comes [with the next message](#once-in-a-chat), and the old text stays where it was.
 - For an hour, a chat goes on **as it was sent**, with old pages, results, pictures and thinking. `ai_turns.sent` has that. After that, or with another model, the [transcripts](#what-a-chat-remembers) take over for good: they are shorter.
-- OpenRouter gets `session_id`, so that a chat stays with one provider, and for Claude `cache_control`.
+- OpenRouter gets `session_id` so a chat stays with one provider, and other endpoints get `prompt_cache_key` (hashed if over 64 bytes). Claude models get top-level `cache_control` on any provider or proxy. If a strict endpoint rejects any of those optional fields with HTTP 4xx, Folio strips it, remembers that for the endpoint/model, and retries.
 
 `TestTheNextMessageStartsLikeTheLast`, `TestPicturesStayInTheChat` and `TestASummaryIsTheNextMessageOfTheChat` watch over it.
 
@@ -215,7 +215,7 @@ Agents get nothing by themselves. The [basics of the guide](tools.md#the-guide) 
 
 #### Compaction
 
-When a chat gets too long, a summary takes the place of older messages, for the model only. This happens by itself before a message, and there is no command for it:
+When a chat gets too long, a summary takes the place of older messages, for the model only. This happens by itself before a message. Once a chat fills at least 15% of the model's compaction limit (`room(window)`), a quiet ring beside the model picker shows the usage (`contextUsed` / `contextLimit`, turning amber at 80%+) and lets the owner manually trigger in-place compaction (`POST /api/ai/chats/{id}/compact`, with an optional focus instruction) or start a fresh chat seeded with a distilled brief (`POST /api/ai/chats/{id}/handoff`, leaving the original chat intact):
 
 | When | What stays word for word |
 | --- | --- |

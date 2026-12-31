@@ -629,6 +629,14 @@ export interface RunEvent {
    * SoFar is what the chat cost with this answer.
    */
   soFar?: ChatCost
+  /**
+   * ContextUsed is how many tokens the model's context held after this answer.
+   */
+  contextUsed?: number /* int */
+  /**
+   * ContextLimit is how many tokens fit before Folio compacts the chat.
+   */
+  contextLimit?: number /* int */
 }
 /**
  * SourceCheck tells whether the words of a source are there.
@@ -1036,6 +1044,14 @@ export interface ChatMessage extends vault.Message {
    * SoFar is what the chat cost with this answer.
    */
   soFar?: ChatCost
+  /**
+   * ContextUsed is how many tokens the model's context held after this answer.
+   */
+  contextUsed?: number /* int */
+  /**
+   * ContextLimit is how many tokens fit before Folio compacts the chat.
+   */
+  contextLimit?: number /* int */
 }
 /**
  * Personal is what the assistant has of the owner for every message.
@@ -1111,6 +1127,45 @@ export interface Remembered {
 export interface Compacted {
   messageId: string
   summary: string
+  contextUsed?: number /* int */
+  contextLimit?: number /* int */
+}
+/**
+ * CompactChatRequest is the body of POST /api/ai/chats/{id}/compact.
+ */
+export interface CompactChatRequest {
+  /**
+   * Focus is an optional short instruction telling the summary what to preserve.
+   */
+  focus?: string
+  /**
+   * After is the answer ID (or request ID) ending the shown version of the chat.
+   * Empty compacts up to the latest turn.
+   */
+  after?: string
+  model?: string
+  reasoningEffort?: string
+}
+/**
+ * HandoffChatRequest is the body of POST /api/ai/chats/{id}/handoff.
+ */
+export interface HandoffChatRequest {
+  /**
+   * Focus is an optional short instruction telling the handoff brief what to emphasize.
+   */
+  focus?: string
+  after?: string
+  model?: string
+  reasoningEffort?: string
+}
+/**
+ * HandoffChatResult is the answer of POST /api/ai/chats/{id}/handoff:
+ * a new chat seeded with a distilled brief from the original conversation.
+ */
+export interface HandoffChatResult {
+  conversation: Conversation
+  documentId?: string
+  folder?: boolean
 }
 /**
  * Conversation is one chat. GET /api/files/{id}/chat lists those of a note, and

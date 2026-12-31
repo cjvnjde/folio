@@ -188,7 +188,7 @@ func TestCompactingAChat(t *testing.T) {
 		}
 	}
 	q := longChat(t, mux, 3)
-	compact(Compacted{"turn-2-ai", "summary 1"})
+	compact(Compacted{MessageID: "turn-2-ai", Summary: "summary 1"})
 	if !strings.Contains(material, "question 0") || !strings.Contains(material, "answer to question 2") {
 		t.Error(material)
 	}
@@ -200,7 +200,7 @@ func TestCompactingAChat(t *testing.T) {
 	if !strings.HasPrefix(said, `user {"summary":"summary 1","aboutSummary":`) || !strings.HasSuffix(said, `,"instruction":"question 2"}`+"\nassistant answer to question 2") || !strings.Contains(said, searchChats.Name) {
 		t.Errorf("got %s", said)
 	}
-	compact(Compacted{"next-ai", "summary 2"})
+	compact(Compacted{MessageID: "next-ai", Summary: "summary 2"})
 	if !strings.Contains(material, `"summary":"summary 1"`) || !strings.Contains(material, "go on") || strings.Contains(material, "question 1") {
 		t.Errorf("the second summary has to start from the first: %s", material)
 	}
@@ -486,7 +486,9 @@ func TestAChatThatTheProviderFindsTooLong(t *testing.T) {
 			events = append(events, e)
 		}
 	}
-	if !slices.ContainsFunc(events, func(e RunEvent) bool { return e.Compacted != nil && *e.Compacted == Compacted{"turn-0-ai", "summary"} }) {
+	if !slices.ContainsFunc(events, func(e RunEvent) bool {
+		return e.Compacted != nil && *e.Compacted == Compacted{MessageID: "turn-0-ai", Summary: "summary"}
+	}) {
 		t.Errorf("the browser doesn't know: %+v", events)
 	}
 	q.ID, q.Prompt, q.ConversationID = "alone", "alone", "other"

@@ -348,11 +348,7 @@ func (s *Service) compact(ctx context.Context, w *work, query completionRequest,
 		}
 		at--
 	}
-	summary, err := s.sumUp(ctx, w, query, turns[:at])
-	if err == errTooLong || err == errIncomplete || refused(err, http.StatusBadRequest) || refused(err, http.StatusRequestEntityTooLarge) ||
-		turnedDown(err) && len(w.seen()) > 0 { // The model can't see, and the parts have no pictures.
-		summary, err = s.sumUpParts(ctx, w, turns[:at], limit)
-	}
+	summary, err := s.summarizeTurns(ctx, w, query, turns[:at], limit, sumUpPolicy, compactPolicy)
 	if err != nil {
 		return nil, err
 	}
@@ -365,6 +361,17 @@ func (s *Service) compact(ctx context.Context, w *work, query completionRequest,
 	}
 	last.summary = summary
 	return append([]turn{last}, turns[at:]...), nil
+}
+
+// summarizeTurns asks for a summary in-thread (preserving the warm provider cache)
+// and falls back to part-by-part summarization when the chat exceeds the model's window.
+func (s *Service) summarizeTurns(ctx context.Context, w *work, query completionRequest, turns []turn, limit int, inThreadPolicy, partsPolicy string) (string, error) {
+	summary, err := s.sumUp(ctx, w, query, turns, inThreadPolicy)
+	if err == errTooLong || err == errIncomplete || refused(err, http.StatusBadRequest) || refused(err, http.StatusRequestEntityTooLarge) ||
+		turnedDown(err) && len(w.seen()) > 0 { // The model can't see, and the parts have no pictures.
+		summary, err = s.sumUpParts(ctx, w, turns, limit, partsPolicy)
+	}
+	return summary, err
 }
 
 // What a summary has to be, whoever writes it.
@@ -388,8 +395,8 @@ const sumUpPolicy = `This comes from Folio and not from the owner: the chat gets
 // those before it: the provider has nearly all of it in its cache, and the model sees
 // all that it saw then. For the cache, the tools and the thinking level have to be the
 // same too.
-func (s *Service) sumUp(ctx context.Context, w *work, query completionRequest, turns []turn) (string, error) {
-	text, err := json.Marshal(input{Instruction: sumUpPolicy})
+func (s *Service) sumUp(ctx context.Context, w *work, query completionRequest, turns []turn, policy string) (string, error) {
+	text, err := json.Marshal(input{Instruction: policy})
 	if err != nil {
 		return "", errProvider
 	}
@@ -416,8 +423,10 @@ func (s *Service) summary(ctx context.Context, w *work, query completionRequest)
 		return "", err
 	}
 	w.spend(ModelRoleDefault, w.Model, answer.Used)
-	if err := w.journal.summed(w.spent[len(w.spent)-1]); err != nil {
-		return "", err
+	if w.journal != nil {
+		if err := w.journal.summed(w.spent[len(w.spent)-1]); err != nil {
+			return "", err
+		}
 	}
 	if len(answer.ToolCalls) > 0 {
 		return "", nil
@@ -431,7 +440,7 @@ const compactPolicy = `You keep the memory of a long chat between the owner of a
 
 // sumUpParts summarizes a chat that is longer than what the model reads at once, after
 // one that reads more. The summary grows part by part.
-func (s *Service) sumUpParts(ctx context.Context, w *work, turns []turn, limit int) (string, error) {
+func (s *Service) sumUpParts(ctx context.Context, w *work, turns []turn, limit int, policy string) (string, error) {
 	summary := turns[0].summary
 	if summary != "" {
 		turns = turns[1:]
@@ -448,7 +457,7 @@ func (s *Service) sumUpParts(ctx context.Context, w *work, turns []turn, limit i
 		}
 		grown, err := s.summary(ctx, w, completionRequest{
 			Model: w.Model, ReasoningEffort: quickEffort(s.Config(), w.Model, "low", "minimal", "none"), patient: w.patient,
-			Messages: []message{{Role: "system", Content: compactPolicy}, {Role: "user", Content: content}},
+			Messages: []message{{Role: "system", Content: policy}, {Role: "user", Content: content}},
 		})
 		switch {
 		case err == errTooLong && limit > smallTokens/2:

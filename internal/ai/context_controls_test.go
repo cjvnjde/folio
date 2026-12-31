@@ -1,0 +1,190 @@
+package ai
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestContextUsageReportedAndPersisted(t *testing.T) {
+	step := 0
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		step++
+		if step == 1 {
+			fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":12000,"completion_tokens":100}}`+"\n\n")
+			sendTool(w, "1", "list_tags", `{}`)
+			return
+		}
+		// Second step of the same run has higher prompt_tokens: contextUsed should reflect
+		// this final call's Read+Written (18_000 + 500 = 18_500), not the sum across steps.
+		fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":18000,"completion_tokens":500,"prompt_tokens_details":{"cached_tokens":11000}}}`+"\n\n")
+		sendChunks(w, "Done.")
+	})
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 200_000}})
+
+	q := snapshot("ctx-1", "one two")
+	q.ConversationID = "chat-ctx"
+	_, final := runEvents(t, mux, q)
+	if final.Error != "" {
+		t.Fatalf("unexpected error: %s", final.Error)
+	}
+	wantUsed, wantLimit := 18_500, room(200_000)
+	if final.ContextUsed != wantUsed || final.ContextLimit != wantLimit {
+		t.Fatalf("RunEvent context = (%d, %d), want (%d, %d)", final.ContextUsed, final.ContextLimit, wantUsed, wantLimit)
+	}
+
+	var chats []Conversation
+	if err := json.Unmarshal(call(t, mux, "GET", "/api/files/main/chat", nil, 200), &chats); err != nil || len(chats) != 1 {
+		t.Fatalf("get chat: %v %+v", err, chats)
+	}
+	aiMsg := chats[0].Messages[len(chats[0].Messages)-1]
+	if aiMsg.ContextUsed != wantUsed || aiMsg.ContextLimit != wantLimit {
+		t.Fatalf("persisted ChatMessage context = (%d, %d), want (%d, %d)", aiMsg.ContextUsed, aiMsg.ContextLimit, wantUsed, wantLimit)
+	}
+}
+
+func TestManualCompactEndpoint(t *testing.T) {
+	type sentRequest struct {
+		Messages []jsontext.Value `json:"messages"`
+		Tools    jsontext.Value   `json:"tools"`
+	}
+	var requests []sentRequest
+	s, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var in sentRequest
+		if err := json.UnmarshalRead(r.Body, &in); err != nil {
+			t.Error(err)
+		}
+		requests = append(requests, in)
+		w.Header().Set("Content-Type", "text/event-stream")
+		last := string(in.Messages[len(in.Messages)-1])
+		if strings.Contains(last, "This comes from Folio") {
+			if !strings.Contains(last, "Keep the citations table") {
+				t.Errorf("manual compact did not include owner focus: %s", last)
+			}
+			sendChunks(w, "## Goal\nCitations table kept.")
+			return
+		}
+		fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":45000,"completion_tokens":200}}`+"\n\n")
+		sendChunks(w, "answer")
+	})
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 200_000}})
+
+	q := snapshot("turn-1", "one two")
+	q.ConversationID, q.Prompt = "chat-manual", "First question"
+	runEvents(t, mux, q)
+	q.ID, q.Prompt = "turn-2", "Second question"
+	runEvents(t, mux, q)
+
+	if len(requests) != 2 {
+		t.Fatalf("expected 2 requests before compact, got %d", len(requests))
+	}
+
+	raw := call(t, mux, "POST", "/api/ai/chats/chat-manual/compact", CompactChatRequest{
+		Focus: "Keep the citations table",
+		After: "turn-2-ai",
+	}, 200)
+	var got Compacted
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.MessageID != "turn-2-ai" || got.Summary != "## Goal\nCitations table kept." {
+		t.Fatalf("unexpected compacted payload: %+v", got)
+	}
+	if got.ContextUsed <= 0 || got.ContextLimit != room(200_000) {
+		t.Fatalf("unexpected compacted context counts: %+v", got)
+	}
+
+	// Verify warm prefix match for prompt caching.
+	before, sum := requests[1], requests[2]
+	n := len(before.Messages)
+	if len(sum.Messages) != n+2 || !bytes.Equal(before.Tools, sum.Tools) ||
+		!slices.EqualFunc(before.Messages, sum.Messages[:n], func(a, b jsontext.Value) bool { return bytes.Equal(a, b) }) {
+		t.Errorf("manual compact did not preserve warm cache prefix")
+	}
+
+	// Persisted summary and updated contextUsed are reflected in history.
+	msgs := messagesOf(t, mux)
+	last := msgs[len(msgs)-1]
+	if last.Summary != got.Summary || last.ContextUsed != got.ContextUsed {
+		t.Fatalf("history not updated: %+v", last)
+	}
+
+	// Compacting again with no new turns is rejected cleanly.
+	call(t, mux, "POST", "/api/ai/chats/chat-manual/compact", CompactChatRequest{}, 409)
+	// Invalid focus and unknown chat return 400 / 404.
+	call(t, mux, "POST", "/api/ai/chats/chat-manual/compact", CompactChatRequest{Focus: strings.Repeat("a", maxFocusChars+1)}, 400)
+	call(t, mux, "POST", "/api/ai/chats/missing-chat/compact", CompactChatRequest{}, 404)
+}
+
+func TestChatHandoffEndpoint(t *testing.T) {
+	wantFocus := "Focus on methodology"
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if strings.Contains(in.Instruction, "fresh chat with a clean context window") {
+			if wantFocus != "" && !strings.Contains(in.Instruction, wantFocus) {
+				t.Errorf("handoff missing focus %q: %s", wantFocus, in.Instruction)
+			}
+			sendChunks(w, "## Goal\nContinue methodology analysis.\n\n## Referenced Notes & Files\n- Main.md")
+			return
+		}
+		fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":30000,"completion_tokens":200}}`+"\n\n")
+		sendChunks(w, "Noted.")
+	})
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 200_000}})
+
+	// 1. Note chat handoff
+	q := snapshot("h1", "one two")
+	q.ConversationID, q.Prompt = "orig-note-chat", "Analyze methodology"
+	runEvents(t, mux, q)
+
+	raw := call(t, mux, "POST", "/api/ai/chats/orig-note-chat/handoff", HandoffChatRequest{
+		Focus: "Focus on methodology",
+	}, 200)
+	var res HandoffChatResult
+	if err := json.Unmarshal(raw, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.DocumentID != "main" || res.Folder || res.Conversation.ID == "" || res.Conversation.ID == "orig-note-chat" {
+		t.Fatalf("unexpected handoff metadata: %+v", res)
+	}
+	if len(res.Conversation.Messages) != 2 {
+		t.Fatalf("expected 2 seed messages, got %+v", res.Conversation.Messages)
+	}
+	seedUser, seedAI := res.Conversation.Messages[0], res.Conversation.Messages[1]
+	if !strings.Contains(seedUser.Text, "(/n/main#chat-orig-note-chat)") || !strings.Contains(seedUser.Text, "Focus on methodology") {
+		t.Errorf("unexpected seed prompt: %q", seedUser.Text)
+	}
+	if !strings.Contains(seedAI.Text, "Continue methodology analysis.") || seedAI.ContextUsed <= 0 || seedAI.ContextLimit != room(200_000) {
+		t.Errorf("unexpected seed answer: %+v", seedAI)
+	}
+
+	// Original chat must remain intact alongside the new handoff chat.
+	var chats []Conversation
+	if err := json.Unmarshal(call(t, mux, "GET", "/api/files/main/chat", nil, 200), &chats); err != nil {
+		t.Fatal(err)
+	}
+	if len(chats) != 2 {
+		t.Fatalf("expected 2 conversations (handoff + original), got %d", len(chats))
+	}
+	origIdx := slices.IndexFunc(chats, func(c Conversation) bool { return c.ID == "orig-note-chat" })
+	if origIdx < 0 || len(chats[origIdx].Messages) != 2 || chats[origIdx].Messages[1].Summary != "" {
+		t.Fatalf("original chat was modified: %+v", chats)
+	}
+
+	// 2. Standalone chat handoff
+	wantFocus = ""
+	ownReq := inOwnChat("own-1", "orig-own-chat", "Research topic")
+	runEvents(t, mux, ownReq)
+	ownRaw := call(t, mux, "POST", "/api/ai/chats/orig-own-chat/handoff", HandoffChatRequest{}, 200)
+	var ownRes HandoffChatResult
+	if err := json.Unmarshal(ownRaw, &ownRes); err != nil {
+		t.Fatal(err)
+	}
+	if ownRes.DocumentID != "" || !strings.Contains(ownRes.Conversation.Messages[0].Text, "(/chat/orig-own-chat)") {
+		t.Fatalf("unexpected standalone handoff: %+v", ownRes)
+	}
+}

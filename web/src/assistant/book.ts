@@ -497,14 +497,38 @@ export class Book {
     this.persist('chat', id, next)
   }
   /** Keeps a new summary with the last message that it stands for. */
-  compacted(id: string, conversationId: string | undefined, { messageId, summary }: Compacted) {
+  compacted(
+    id: string,
+    conversationId: string | undefined,
+    { messageId, summary, contextUsed, contextLimit }: Compacted,
+  ) {
     const conversations = this.get(id).conversations.map((chat) =>
       chat.id === conversationId
-        ? { ...chat, messages: chat.messages.map((m) => (m.id === messageId ? { ...m, summary } : m)) }
+        ? {
+            ...chat,
+            messages: chat.messages.map((m) =>
+              m.id === messageId
+                ? {
+                    ...m,
+                    summary,
+                    ...(contextUsed !== undefined && { contextUsed }),
+                    ...(contextLimit !== undefined && { contextLimit }),
+                  }
+                : m,
+            ),
+          }
         : chat,
     )
     this.set(id, { conversations })
     this.persist('chat', id, conversations)
+  }
+  /** Adds a server-created conversation (such as a handoff chat) and selects it. */
+  adoptConversation(id: string, chat: Conversation) {
+    const { conversations } = this.get(id)
+    const next = [chat, ...conversations.filter((other) => other.id !== chat.id)]
+    this.set(id, { conversations: next })
+    this.selectChat(id, chat.id)
+    this.persist('chat', id, next)
   }
   /** Shows the new name of a chat before the server is asked for it again. */
   named(id: string, conversationId: string, title: string) {

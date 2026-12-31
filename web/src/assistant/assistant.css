@@ -2501,6 +2501,141 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
 }
 
+/* Whisper-quiet context window usage ring and compaction popover. */
+.ai-context-trigger {
+  color: var(--muted);
+}
+.ai-context-ring {
+  display: block;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+.ai-context-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+.ai-context-fill {
+  fill: none;
+  stroke: color-mix(in srgb, var(--muted) 68%, transparent);
+  stroke-linecap: round;
+}
+.ai-context-trigger:is(:hover, [data-popup-open]) .ai-context-fill {
+  stroke: var(--fg);
+}
+.ai-context-trigger.is-warm .ai-context-track {
+  stroke: color-mix(in srgb, var(--amber) 24%, transparent);
+}
+.ai-context-trigger.is-warm .ai-context-fill {
+  stroke: var(--amber);
+}
+.menu.ai-context-menu {
+  width: min(286px, calc(100vw - 24px));
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ai-context-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ai-context-head strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.ai-context-head strong.is-warm {
+  color: var(--amber);
+}
+.ai-context-bar {
+  height: 4px;
+  border-radius: var(--corner-full);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  overflow: hidden;
+}
+.ai-context-bar-fill {
+  height: 100%;
+  border-radius: var(--corner-full);
+  background: color-mix(in srgb, var(--fg) 42%, transparent);
+}
+.ai-context-bar-fill.is-warm {
+  background: var(--amber);
+}
+.ai-context-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ai-context-cache-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  margin-right: 4px;
+  vertical-align: 1px;
+}
+.ai-context-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 0 -12px;
+}
+.ai-context-focus {
+  width: 100%;
+  font-size: 12.5px;
+  padding: 6px 9px;
+}
+.ai-context-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: -2px -4px -4px;
+}
+.ai-context-action {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  padding: 7px 8px;
+  border-radius: var(--corner-m);
+  color: var(--fg);
+  font-size: 13px;
+  text-align: left;
+}
+.ai-context-action > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.ai-context-action > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: normal;
+}
+.ai-context-action small {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.3;
+  white-space: normal;
+}
+@media (hover: hover) {
+  .ai-context-action:enabled:hover {
+    background: var(--hover);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .ai-composer:not(.is-docked, .is-still) .ai-header {
     transition:
@@ -2514,6 +2649,16 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .ai-changes summary svg,
   .ai-work-line svg {
     transition: rotate var(--smooth) var(--ease);
+  }
+  .ai-context-fill {
+    transition:
+      stroke-dashoffset var(--smooth) var(--ease),
+      stroke var(--quick) var(--ease);
+  }
+  .ai-context-bar-fill {
+    transition:
+      width var(--smooth) var(--ease),
+      background var(--quick) var(--ease);
   }
   .ai-header.is-working > * {
     animation: folio-fade var(--quick) var(--ease);

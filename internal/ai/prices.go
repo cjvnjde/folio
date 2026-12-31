@@ -434,19 +434,35 @@ func (s *Service) soFar(ctx context.Context, chat string, answer []ModelCost) (*
 // nothing when it tells something else there.
 func tally(raw jsontext.Value) used {
 	var u struct {
-		Prompt  int      `json:"prompt_tokens"`
-		Output  int      `json:"completion_tokens"`
-		Cost    *float64 `json:"cost"`
-		Details struct {
+		Prompt        int      `json:"prompt_tokens"`
+		Output        int      `json:"completion_tokens"`
+		Input         int      `json:"input_tokens"`
+		Out           int      `json:"output_tokens"`
+		Cost          *float64 `json:"cost"`
+		CacheRead     int      `json:"cache_read_input_tokens"`
+		CacheWrite    int      `json:"cache_creation_input_tokens"`
+		CacheHit      int      `json:"prompt_cache_hit_tokens"`
+		CachedContent int      `json:"cached_content_token_count"`
+		Details       struct {
 			Cached  int `json:"cached_tokens"`
 			Written int `json:"cache_write_tokens"`
+			Created int `json:"cache_creation_tokens"`
 		} `json:"prompt_tokens_details"`
 	}
-	if raw.Kind() != '{' || json.Unmarshal(raw, &u) != nil || u.Prompt < 0 || u.Output < 0 {
+	if raw.Kind() != '{' || json.Unmarshal(raw, &u) != nil || u.Prompt < 0 || u.Output < 0 || u.Input < 0 || u.Out < 0 {
 		return used{}
 	}
-	out := used{Read: u.Prompt, Cached: min(max(0, u.Details.Cached), u.Prompt), Written: u.Output}
-	out.Kept = min(max(0, u.Details.Written), u.Prompt-out.Cached)
+	cached := max(0, cmp.Or(u.Details.Cached, u.CacheRead, u.CacheHit, u.CachedContent))
+	kept := max(0, cmp.Or(u.Details.Written, u.Details.Created, u.CacheWrite))
+	read, written := u.Prompt, u.Output
+	anthropicSplit := u.CacheRead > 0 || u.CacheWrite > 0
+	if read == 0 && (u.Input > 0 || u.Out > 0 || anthropicSplit) {
+		read, written = u.Input+cached+kept, cmp.Or(u.Output, u.Out)
+	} else if anthropicSplit && read < cached+kept {
+		read += cached + kept
+	}
+	out := used{Read: read, Cached: min(cached, read), Written: written}
+	out.Kept = min(kept, read-out.Cached)
 	if u.Cost != nil && *u.Cost >= 0 {
 		out.Cost, out.Billed = *u.Cost, true
 	}

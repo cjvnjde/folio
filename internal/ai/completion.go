@@ -5,12 +5,15 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"io"
 	"maps"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -32,6 +35,9 @@ type completionRequest struct {
 	// Session keeps the requests of a chat at the one of OpenRouter's providers that
 	// has the messages before in its cache.
 	Session string `json:"session_id,omitempty"`
+	// CacheKey lets OpenAI and compatible endpoints route requests of a chat to the
+	// machine that has the prefix in its cache.
+	CacheKey string `json:"prompt_cache_key,omitempty"`
 
 	chat string // that this belongs to
 	// The one who asks can go on after a part of an answer, and can wait for a provider
@@ -196,7 +202,19 @@ type completionChunk struct {
 	Error any            `json:"error"`
 }
 
-var errUncounted = errors.New("The AI endpoint does not count tokens.")
+// isClaudeModel reports whether model looks like an Anthropic Claude model ID.
+func isClaudeModel(model string) bool {
+	return strings.Contains(strings.ToLower(model), "claude")
+}
+
+// cacheKey returns a deterministic prompt_cache_key of at most 64 bytes (OpenAI's limit).
+func cacheKey(chat string) string {
+	if len(chat) <= 64 {
+		return chat
+	}
+	sum := sha256.Sum256([]byte(chat))
+	return hex.EncodeToString(sum[:])
+}
 
 func (p *openAI) complete(ctx context.Context, in completionRequest, stream func(string)) (completion, error) {
 	in.Stream = true
@@ -205,7 +223,13 @@ func (p *openAI) complete(ctx context.Context, in completionRequest, stream func
 	}
 	if p.router {
 		in.Session = in.chat
-		if strings.Contains(in.Model, "claude") {
+	} else if in.chat != "" {
+		if _, skip := p.uncacheKey.Load(in.Model); !skip {
+			in.CacheKey = cacheKey(in.chat)
+		}
+	}
+	if isClaudeModel(in.Model) {
+		if _, skip := p.uncached.Load(in.Model); !skip {
 			in.Cache = &cacheControl{"ephemeral"}
 		}
 	}
@@ -215,11 +239,44 @@ func (p *openAI) complete(ctx context.Context, in completionRequest, stream func
 	defer silent.Stop()
 	wordless := time.AfterFunc(p.wordless, func() { stop(errTimeout) })
 	defer wordless.Stop()
-	res, err := p.post(ctx, "/chat/completions", "text/event-stream", in)
-	if err == errUncounted {
-		p.uncount.Store(true)
-		in.Count = nil
+	var res *http.Response
+	var err error
+	var strippedKey, strippedCache bool
+	for {
 		res, err = p.post(ctx, "/chat/completions", "text/event-stream", in)
+		rejected, ok := errors.AsType[rejectedFieldError](err)
+		if !ok {
+			break
+		}
+		switch {
+		case rejected.field == "stream_options" && in.Count != nil:
+			p.uncount.Store(true)
+			in.Count = nil
+		case rejected.field == "prompt_cache_key" && in.CacheKey != "":
+			p.uncacheKey.Store(in.Model, struct{}{})
+			in.CacheKey = ""
+		case rejected.field == "cache_control" && in.Cache != nil:
+			p.uncached.Store(in.Model, struct{}{})
+			in.Cache = nil
+		case rejected.field == "" && in.CacheKey != "":
+			strippedKey = true
+			in.CacheKey = ""
+		case rejected.field == "" && in.Cache != nil:
+			strippedCache = true
+			in.Cache = nil
+		default:
+			err = rejected.status
+			goto done
+		}
+	}
+done:
+	if err == nil {
+		if strippedKey {
+			p.uncacheKey.Store(in.Model, struct{}{})
+		}
+		if strippedCache {
+			p.uncached.Store(in.Model, struct{}{})
+		}
 	}
 	var out completion
 	if err == nil {

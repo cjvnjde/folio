@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -78,9 +79,11 @@ type openAI struct {
 	silence time.Duration
 	// How long it may do nothing but say that it still works. OpenRouter does that for as
 	// long as the connection is open, also when nobody works on the answer any more.
-	wordless time.Duration
-	router   bool        // the provider is OpenRouter, which has fields of its own
-	uncount  atomic.Bool // it turned down to be asked for the number of tokens
+	wordless   time.Duration
+	router     bool        // the provider is OpenRouter, which has fields of its own
+	uncount    atomic.Bool // it turned down to be asked for the number of tokens
+	uncacheKey sync.Map    // models for which it turned down prompt_cache_key
+	uncached   sync.Map    // models for which it turned down cache_control
 }
 
 func newProvider(cfg Settings) *openAI {
@@ -158,6 +161,32 @@ func reported(problem any) error {
 	return statusError{code: code}
 }
 
+// rejectedFieldError is a 4xx refusal that appears to be caused by an optional request field.
+// It unwraps to statusError so callers checking HTTP status codes still see the status.
+type rejectedFieldError struct {
+	status statusError
+	field  string // "stream_options", "prompt_cache_key", "cache_control", or ""
+}
+
+func (e rejectedFieldError) Error() string { return e.status.Error() }
+func (e rejectedFieldError) Unwrap() error { return e.status }
+
+// unknownField reports whether a 4xx error body looks like a schema rejection of an extra field.
+func unknownField(reason []byte) bool {
+	lower := bytes.ToLower(reason)
+	for _, words := range []string{
+		"unknown field", "unknown parameter", "unknown name",
+		"unrecognized request argument", "unrecognized field",
+		"extra inputs are not permitted", "extra_forbidden",
+		"additional properties are not allowed", "unexpected field",
+	} {
+		if bytes.Contains(lower, []byte(words)) {
+			return true
+		}
+	}
+	return false
+}
+
 // refused tells whether an error is this status.
 func refused(err error, code int) bool {
 	e, ok := errors.AsType[statusError](err)
@@ -188,13 +217,22 @@ func (p *openAI) postBody(ctx context.Context, path, accept, contentType string,
 	if res.StatusCode != http.StatusOK {
 		defer res.Body.Close()
 		reason, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
-		switch {
-		case res.StatusCode < 500 && tooLong(reason):
-			return nil, errTooLong
-		case res.StatusCode < 500 && bytes.Contains(reason, []byte("stream_options")):
-			return nil, errUncounted
+		status := statusError{res.StatusCode, retryAfter(res.Header)}
+		if res.StatusCode < 500 {
+			switch {
+			case tooLong(reason):
+				return nil, errTooLong
+			case bytes.Contains(reason, []byte("stream_options")):
+				return nil, rejectedFieldError{status, "stream_options"}
+			case bytes.Contains(reason, []byte("prompt_cache_key")):
+				return nil, rejectedFieldError{status, "prompt_cache_key"}
+			case bytes.Contains(reason, []byte("cache_control")):
+				return nil, rejectedFieldError{status, "cache_control"}
+			case unknownField(reason):
+				return nil, rejectedFieldError{status, ""}
+			}
 		}
-		return nil, statusError{res.StatusCode, retryAfter(res.Header)}
+		return nil, status
 	}
 	return res, nil
 }

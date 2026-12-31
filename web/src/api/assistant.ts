@@ -214,6 +214,16 @@ export async function deleteChat(id: string) {
   await request(chat(id), { method: 'DELETE' })
 }
 
+// Manually summarizes earlier messages of a chat in place while its cache is warm.
+export function compactChat(id: string, body: wire.CompactChatRequest = {}, signal?: AbortSignal) {
+  return json<wire.Compacted>(`${chat(id)}/compact`, sending('POST', body, signal))
+}
+
+// Starts a fresh chat seeded with a distilled brief from this conversation.
+export function handoffChat(id: string, body: wire.HandoffChatRequest = {}, signal?: AbortSignal) {
+  return json<wire.HandoffChatResult>(`${chat(id)}/handoff`, sending('POST', body, signal))
+}
+
 // A note's chats.
 export function getConversations(documentId: string, signal?: AbortSignal) {
   return json<wire.Conversation[]>(`/api/files/${encodeURIComponent(documentId)}/chat`, { signal })

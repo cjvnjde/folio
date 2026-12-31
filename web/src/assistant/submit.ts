@@ -436,6 +436,8 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       sources: result.sources,
       cost: result.cost,
       soFar: result.soFar,
+      contextUsed: result.contextUsed,
+      contextLimit: result.contextLimit,
     }
     noteRemembered(result.remembered)
     // What can be compared later. In a chat that is in the activity. A picture or a size

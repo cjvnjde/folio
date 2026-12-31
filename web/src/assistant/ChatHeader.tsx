@@ -13,6 +13,7 @@ import {
 import { noteName } from '../vault/paths'
 import { label } from '../vault/titles'
 import { ChatOptions } from './ChatOptions'
+import { ContextIndicator } from './ContextIndicator'
 import { FolderContextMenu } from './FolderContextMenu'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
@@ -126,6 +127,7 @@ export function ChatHeader(props: Props) {
         />
       )}
       <ModelMenus {...{ book, page, doc, options, menu }} />
+      <ContextIndicator {...{ book, page, doc, options, menu }} />
       {places.map(
         (place) => place && <Button key={place[0]} label={place[0]} Icon={place[1]} go={place[2]} />,
       )}

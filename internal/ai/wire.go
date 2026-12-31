@@ -481,6 +481,10 @@ type RunEvent struct {
 	Cost []ModelCost `json:"cost,omitempty"`
 	// SoFar is what the chat cost with this answer.
 	SoFar *ChatCost `json:"soFar,omitzero"`
+	// ContextUsed is how many tokens the model's context held after this answer.
+	ContextUsed int `json:"contextUsed,omitzero"`
+	// ContextLimit is how many tokens fit before Folio compacts the chat.
+	ContextLimit int `json:"contextLimit,omitzero"`
 }
 
 // SourceCheck tells whether the words of a source are there.
@@ -771,6 +775,10 @@ type ChatMessage struct {
 	Cost []ModelCost `json:"cost,omitempty"`
 	// SoFar is what the chat cost with this answer.
 	SoFar *ChatCost `json:"soFar,omitzero"`
+	// ContextUsed is how many tokens the model's context held after this answer.
+	ContextUsed int `json:"contextUsed,omitzero"`
+	// ContextLimit is how many tokens fit before Folio compacts the chat.
+	ContextLimit int `json:"contextLimit,omitzero"`
 }
 
 // Personal is what the assistant has of the owner for every message.
@@ -822,8 +830,38 @@ type Remembered struct {
 
 // Compacted tells that a summary took the place of the messages up to an answer.
 type Compacted struct {
-	MessageID string `json:"messageId"`
-	Summary   string `json:"summary"`
+	MessageID    string `json:"messageId"`
+	Summary      string `json:"summary"`
+	ContextUsed  int    `json:"contextUsed,omitzero"`
+	ContextLimit int    `json:"contextLimit,omitzero"`
+}
+
+// CompactChatRequest is the body of POST /api/ai/chats/{id}/compact.
+type CompactChatRequest struct {
+	// Focus is an optional short instruction telling the summary what to preserve.
+	Focus string `json:"focus,omitempty"`
+	// After is the answer ID (or request ID) ending the shown version of the chat.
+	// Empty compacts up to the latest turn.
+	After           string `json:"after,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+}
+
+// HandoffChatRequest is the body of POST /api/ai/chats/{id}/handoff.
+type HandoffChatRequest struct {
+	// Focus is an optional short instruction telling the handoff brief what to emphasize.
+	Focus           string `json:"focus,omitempty"`
+	After           string `json:"after,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+}
+
+// HandoffChatResult is the answer of POST /api/ai/chats/{id}/handoff:
+// a new chat seeded with a distilled brief from the original conversation.
+type HandoffChatResult struct {
+	Conversation Conversation `json:"conversation"`
+	DocumentID   string       `json:"documentId,omitempty"`
+	Folder       bool         `json:"folder,omitzero"`
 }
 
 // Conversation is one chat. GET /api/files/{id}/chat lists those of a note, and

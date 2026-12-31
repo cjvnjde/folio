@@ -98,11 +98,13 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/tasks/{id}/tools", s.taskTools)
 	mux.HandleFunc("POST /api/ai/tasks/{id}/run", s.runNow)
 
-	// All chats, and those without a note: chats.go
+	// All chats, and those without a note: chats.go and context_controls.go
 	mux.HandleFunc("GET /api/ai/chats", s.listChats)
 	mux.HandleFunc("GET /api/ai/chats/{id}", s.ownChat)
 	mux.HandleFunc("PUT /api/ai/chats/{id}", s.renameChat)
 	mux.HandleFunc("DELETE /api/ai/chats/{id}", s.deleteChat)
+	mux.HandleFunc("POST /api/ai/chats/{id}/compact", s.compactChat)
+	mux.HandleFunc("POST /api/ai/chats/{id}/handoff", s.handoffChat)
 
 	// A note's chats, and what became of the changes a turn proposed: history.go
 	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)
