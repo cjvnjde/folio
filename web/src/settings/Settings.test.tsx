@@ -515,6 +515,28 @@ it('supports keyboard navigation, Escape to clear search first, and / shortcut t
   )
 })
 
+it('tells a screen reader which result of the search is selected', async () => {
+  await open()
+  const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+  expect(search.role).toBe('combobox')
+  expect(search.ariaExpanded).toBe('false')
+  await type(search, 'spelling')
+  expect(search.ariaExpanded).toBe('true')
+  const list = document.getElementById(search.getAttribute('aria-controls')!)!
+  expect(list.role).toBe('listbox')
+  const options = [...list.querySelectorAll<HTMLElement>('[role=option]')]
+  expect(options.length).toBeGreaterThan(1)
+  const selected = () => options.filter((option) => option.ariaSelected === 'true')
+  for (const key of ['ArrowDown', 'ArrowUp']) {
+    await press(search, key)
+    expect(selected().map((option) => option.id)).toEqual([search.getAttribute('aria-activedescendant')])
+    expect(selected()[0]).toBe(options[key === 'ArrowDown' ? 1 : 0])
+  }
+  await type(search, 'zzzznothingmatches')
+  expect(search.ariaExpanded).toBe('false')
+  expect(search.hasAttribute('aria-activedescendant')).toBe(false)
+})
+
 it('shows an empty message when nothing matches and clears search when clicking an area', async () => {
   await open()
   const search = $<HTMLInputElement>('[aria-label="Search settings"]')

@@ -624,11 +624,13 @@ function MarkedText({ text, pattern }: { text: string; pattern?: RegExp }) {
 }
 
 function SettingsResults({
+  id,
   query,
   groups,
   activeIndex,
   onPick,
 }: {
+  id: string
   query: string
   groups: ReturnType<typeof groupSettingsResults>
   activeIndex: number
@@ -645,12 +647,12 @@ function SettingsResults({
   }
 
   return (
-    <div className="settings-results" role="region" aria-label="Search results">
+    <div className="settings-results" role="listbox" aria-label="Search results" id={id}>
       {groups.map((group) => {
         const Icon = areaIcons[group.area]
         return (
-          <section key={group.key} className="settings-results-group" aria-label={group.key}>
-            <div className="settings-results-heading">
+          <div key={group.key} className="settings-results-group" role="group" aria-label={group.key}>
+            <div className="settings-results-heading" role="presentation">
               <Icon size={13} aria-hidden="true" />
               <span>{group.key}</span>
             </div>
@@ -658,6 +660,11 @@ function SettingsResults({
               <button
                 key={item.id}
                 type="button"
+                role="option"
+                aria-selected={index === activeIndex}
+                id={`${id}-${index}`}
+                // The arrow keys of the search field go through the results.
+                tabIndex={-1}
                 className="settings-result"
                 data-result-index={index}
                 data-active={index === activeIndex || undefined}
@@ -675,7 +682,7 @@ function SettingsResults({
                 <ChevronRight size={15} aria-hidden="true" />
               </button>
             ))}
-          </section>
+          </div>
         )
       })}
     </div>
@@ -733,6 +740,7 @@ export function Settings({
   const [subpage, setSubpage] = useState<AISubpage>()
   const [query, setQuery] = useState('')
   const [activeResult, setActiveResult] = useState(0)
+  const resultsId = useId()
   const [hit, setHit] = useState<{ id: string; fallbackId?: string; focusControl: boolean }>()
   const aiAttention = values.ai.enabled && aiNeedsAttention(session.ai)
 
@@ -1019,7 +1027,11 @@ export function Settings({
       <input
         ref={searchRef}
         type="text"
+        role="combobox"
         aria-label="Search settings"
+        aria-expanded={orderedResults.length > 0}
+        aria-controls={resultsId}
+        aria-activedescendant={orderedResults.length ? `${resultsId}-${activeIndex}` : undefined}
         placeholder={small ? 'Search settings…' : 'Search…'}
         autoComplete="off"
         spellCheck={false}
@@ -1059,7 +1071,13 @@ export function Settings({
       {searchField}
       {small && searching ? (
         <div className="settings settings-mobile-results">
-          <SettingsResults query={query} groups={resultGroups} activeIndex={activeIndex} onPick={jump} />
+          <SettingsResults
+            id={resultsId}
+            query={query}
+            groups={resultGroups}
+            activeIndex={activeIndex}
+            onPick={jump}
+          />
         </div>
       ) : (
         areas.map(({ name, Icon, state }) => (
@@ -1113,7 +1131,13 @@ export function Settings({
     >
       {!small && searching && (
         <div ref={resultsRef} className="settings settings-page">
-          <SettingsResults query={query} groups={resultGroups} activeIndex={activeIndex} onPick={jump} />
+          <SettingsResults
+            id={resultsId}
+            query={query}
+            groups={resultGroups}
+            activeIndex={activeIndex}
+            onPick={jump}
+          />
         </div>
       )}
       {area ? (
