@@ -113,28 +113,30 @@ func isIndexedAsset(p string) bool {
 }
 
 // loadPDFCache reads previously extracted PDF and document texts for active entries.
+// Texts of files that no entry has any more are removed.
 func (s *Store) loadPDFCache() error {
-	hashes := make(map[string]bool)
+	active := make(map[string]bool) // by content hash, false for one in the trash
 	for _, h := range s.items {
-		if !h.Deleted && h.Kind == KindAsset && isIndexedAsset(h.Path) && h.Hash != "" {
-			hashes[h.Hash] = true
+		if h.Kind == KindAsset && isIndexedAsset(h.Path) && h.Hash != "" {
+			active[h.Hash] = active[h.Hash] || !h.Deleted
 		}
-	}
-	if len(hashes) == 0 {
-		return nil
 	}
 	rows, err := s.db.Query(`SELECT hash, title, pages FROM vault_pdf_text`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	var orphans []string
 	for rows.Next() {
 		var h, title string
 		var raw []byte
 		if err := rows.Scan(&h, &title, &raw); err != nil {
 			return err
 		}
-		if !hashes[h] {
+		if found, known := active[h]; !known {
+			orphans = append(orphans, h)
+			continue
+		} else if !found {
 			continue
 		}
 		var pages []string
@@ -143,7 +145,15 @@ func (s *Store) loadPDFCache() error {
 		}
 		s.pdfCache[h] = buildIndexedPDF(title, pages)
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, h := range orphans {
+		if _, err := s.db.Exec(`DELETE FROM vault_pdf_text WHERE hash=?`, h); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func buildIndexedPDF(title string, pages []string) *indexedPDF {
@@ -365,20 +375,45 @@ func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
 			s.markPDFFailed(j.hash)
 			continue
 		}
-		raw, err := json.Marshal(pages)
-		if err != nil {
-			continue
+		if s.savePDFText(ctx, j.hash, title, pages) {
+			s.pdfIndexed.Ring()
 		}
-		_, _ = s.db.ExecContext(ctx,
-			`INSERT INTO vault_pdf_text(hash, title, pages, updated_at) VALUES (?,?,?,?)
-			 ON CONFLICT(hash) DO UPDATE SET title=excluded.title, pages=excluded.pages, updated_at=excluded.updated_at`,
-			j.hash, title, raw, time.Now().UnixMilli(),
-		)
-		s.pdfMu.Lock()
-		s.pdfCache[j.hash] = buildIndexedPDF(title, pages)
-		s.pdfMu.Unlock()
-		s.pdfIndexed.Ring()
 	}
+}
+
+// savePDFText keeps an extracted text, unless the file was deleted for good or
+// replaced while it was read. The lock holds off a purge until the text is there for
+// it to remove.
+func (s *Store) savePDFText(ctx context.Context, hash, title string, pages []string) bool {
+	raw, err := json.Marshal(pages)
+	if err != nil {
+		return false
+	}
+	built := buildIndexedPDF(title, pages)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if !s.hasContent(hash) {
+		return false
+	}
+	_, _ = s.db.ExecContext(ctx,
+		`INSERT INTO vault_pdf_text(hash, title, pages, updated_at) VALUES (?,?,?,?)
+		 ON CONFLICT(hash) DO UPDATE SET title=excluded.title, pages=excluded.pages, updated_at=excluded.updated_at`,
+		hash, title, raw, time.Now().UnixMilli(),
+	)
+	s.pdfMu.Lock()
+	s.pdfCache[hash] = built
+	s.pdfMu.Unlock()
+	return true
+}
+
+// hasContent tells whether an entry has this content now, also one in the trash.
+func (s *Store) hasContent(hash string) bool {
+	for _, h := range s.items {
+		if h.Kind == KindAsset && h.Hash == hash {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) loadOnePDF(hash string) bool {

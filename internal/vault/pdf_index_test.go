@@ -127,6 +127,75 @@ func TestPDFIndexingAndSearch(t *testing.T) {
 	}
 }
 
+func TestTextOfAPDFThatIsDeletedWhileItIsRead(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetPDFExtractor(func(context.Context, []byte) (string, []string, error) {
+		apply(t, s, op("secret", OpKindTrash, "A", 8, 1))
+		if err := s.ClearTrash(); err != nil {
+			t.Error(err)
+		}
+		return "Secret title", []string{"Secret words"}, nil
+	})
+	add := op("secret", OpKindAsset, "A", 7, 0)
+	add.Path, add.Data = "Secret.pdf", []byte("%PDF-1.4 secret")
+	apply(t, s, add)
+	s.IndexPDFsNow(t.Context())
+	texts := func(s *Store) (n int) {
+		t.Helper()
+		if err := s.DB().QueryRow(`SELECT COUNT(*) FROM vault_pdf_text`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := texts(s); n != 0 || len(s.pdfCache) != 0 {
+		t.Errorf("the text of a file that was deleted for good is still there: %d, %d", n, len(s.pdfCache))
+	}
+
+	// Earlier versions left such texts behind.
+	if _, err := s.DB().Exec(`INSERT INTO vault_pdf_text VALUES('0123', 'Secret title', '["Secret words"]', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if n := texts(testStore(t, dir)); n != 0 {
+		t.Errorf("%d texts without a file after a restart", n)
+	}
+}
+
+func TestTextOfAPDFInTheTrashStays(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	extract := func(context.Context, []byte) (string, []string, error) {
+		read++
+		return "Paper", []string{"Words"}, nil
+	}
+	s.SetPDFExtractor(extract)
+	add := op("paper", OpKindAsset, "A", 7, 0)
+	add.Path, add.Data = "Paper.pdf", []byte("%PDF-1.4 paper")
+	apply(t, s, add)
+	s.IndexPDFsNow(t.Context())
+	apply(t, s, op("paper", OpKindTrash, "A", 8, 1))
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = testStore(t, dir)
+	s.SetPDFExtractor(extract)
+	apply(t, s, op("paper", OpKindRestore, "A", 9, 2))
+	s.IndexPDFsNow(t.Context())
+	if hits := s.SearchContext(t.Context(), "words", ""); len(hits) != 1 || read != 1 {
+		t.Fatalf("restored: %+v, read %d times", hits, read)
+	}
+}
+
 func TestWatchPDFIndexNotifiesOnExtraction(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	s.SetPDFExtractor(func(_ context.Context, _ []byte) (string, []string, error) {
