@@ -323,6 +323,23 @@ it('leaves out how to add the first one while its form is open', async () => {
   }
 })
 
+it('has the focus on the button for a new one after a provider or server is removed', async () => {
+  await open()
+  for (const [area, remove, add, request] of [
+    ['Providers', 'Remove aistudio', 'Add AI provider', deleteProvider],
+    ['MCP servers', 'Remove github', 'Add MCP server', deleteMCPServer],
+  ] as const) {
+    let answer!: (config: AIConfig) => void
+    vi.mocked(request).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await clickButton(area)
+    await clickButton(remove)
+    expect($<HTMLButtonElement>(`[aria-label="${add}"]`).disabled).toBe(true)
+    await act(async () => answer(baseAI))
+    expect(document.activeElement!.ariaLabel).toBe(add)
+    await clickButton('Back')
+  }
+})
+
 it('closes only an opened provider or server on Escape, and drops what was typed', async () => {
   await open(baseAI)
   for (const [area, row, name] of [

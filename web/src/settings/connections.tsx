@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { Activity, ChevronRight, LoaderCircle, Plus, X } from 'lucide-react'
 import type { AIConfig, ConnectionStatus, ConnectionTestResult } from '../api'
@@ -120,6 +121,8 @@ export function useConnections(unit: 'model' | 'tool', onSave: (config: AIConfig
       onSave(await run())
       clearTest(key)
       notify(`Removed ${name}`)
+      // The button can't take the focus while it is disabled.
+      flushSync(() => setBusy(false))
       addButton.current?.focus()
     } catch (failure) {
       setError(errorMessage(failure))
