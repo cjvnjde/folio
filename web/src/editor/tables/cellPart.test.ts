@@ -26,3 +26,22 @@ it.each([
   expect([...editor.contentDOM.querySelectorAll('.folio-cell-part')]).toHaveLength(1)
   expect(editor.contentDOM.querySelector('.cm-line')!.lastChild!.textContent).toBe(text)
 })
+
+it('ends what a file needs together with it, also after the text around it got a format', async () => {
+  const { editor } = await openCell('')
+  // Close to the edge of what changes, CodeMirror keeps the element for the next widget.
+  editor.dispatch({ changes: { from: 0, insert: 'a ![[a.mp3]] b' }, selection: { anchor: 14 } })
+  const player = editor.contentDOM.querySelector('.folio-cell-part')
+  const signal = vi.mocked(renderPart).mock.lastCall![3]
+  editor.dispatch({
+    changes: [
+      { from: 0, insert: '**' },
+      { from: 14, insert: '**' },
+    ],
+    selection: { anchor: 18 },
+  })
+  expect(editor.contentDOM.querySelector('.folio-cell-part')).toBe(player)
+  expect(signal.aborted).toBe(false)
+  editor.dispatch({ changes: { from: 0, to: editor.state.doc.length } })
+  expect(signal.aborted).toBe(true)
+})

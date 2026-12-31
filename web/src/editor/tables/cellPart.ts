@@ -4,10 +4,11 @@ import type { CellPage } from '../text/presentation'
 import type { EditorProps } from '../types'
 import type { OtherNotes } from '../views/views'
 
+// What ends each file. Its element can go on with a later widget like the one that drew it.
+const endings = new WeakMap<HTMLElement, AbortController>()
+
 /** A picture or another file in the open cell of a table, as the cell shows it. */
 export class CellPart extends WidgetType {
-  private readonly closing = new AbortController()
-
   constructor(
     readonly source: string,
     readonly page: CellPage,
@@ -25,13 +26,16 @@ export class CellPart extends WidgetType {
     // It is on the page already, and must not flicker when the cell opens.
     const drawn = this.page.drawn.get(this.source)
     if (drawn) host.append(drawn.cloneNode(true))
-    else
-      renderPart(host, this.source, this.props, this.closing.signal, this.others).catch(() => {
-        if (!this.closing.signal.aborted) host.textContent = this.source
+    else {
+      const closing = new AbortController()
+      endings.set(host, closing)
+      renderPart(host, this.source, this.props, closing.signal, this.others).catch(() => {
+        if (!closing.signal.aborted) host.textContent = this.source
       })
+    }
     return host
   }
-  override destroy() {
-    this.closing.abort()
+  override destroy(host: HTMLElement) {
+    endings.get(host)?.abort()
   }
 }
