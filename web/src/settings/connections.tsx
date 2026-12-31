@@ -27,7 +27,7 @@ export function TestStatusLine({ state, indented }: { state?: TestState; indente
   const cls = state.status === 'ok' ? 'is-ok' : state.status === 'error' ? 'is-danger' : 'is-testing'
   return (
     <div role="status" className={`conn-test-status ${cls}${indented ? ' is-indented' : ''}`}>
-      {state.status === 'testing' && <LoaderCircle size={12} className="conn-spin" aria-hidden="true" />}
+      {state.status === 'testing' && <LoaderCircle size={12} className="spinner" aria-hidden="true" />}
       <span>{state.status === 'testing' ? 'Testing connection…' : state.text}</span>
     </div>
   )
@@ -240,7 +240,7 @@ export function StaticConnectionRow({
             title="Test connection"
             onClick={onTest}
           >
-            {testing ? <LoaderCircle className="conn-spin" /> : <Activity />}
+            {testing ? <LoaderCircle className="spinner" /> : <Activity />}
           </button>
         )}
       </div>
@@ -317,7 +317,7 @@ export function EditableConnectionRow({
             title="Test connection"
             onClick={onTest}
           >
-            {testing ? <LoaderCircle className="conn-spin" /> : <Activity />}
+            {testing ? <LoaderCircle className="spinner" /> : <Activity />}
           </button>
         )}
         <button
@@ -374,7 +374,7 @@ export function ConnectionActions({
           onClick={onTest}
         >
           {testing ? (
-            <LoaderCircle size={13} className="conn-spin" aria-hidden="true" />
+            <LoaderCircle size={13} className="spinner" aria-hidden="true" />
           ) : (
             <Activity size={13} aria-hidden="true" />
           )}

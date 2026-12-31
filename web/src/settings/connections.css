@@ -158,16 +158,6 @@
 .conn-test-status.is-testing {
   color: var(--muted);
 }
-@keyframes conn-spin {
-  to {
-    rotate: 360deg;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .conn-spin {
-    animation: conn-spin 0.8s linear infinite;
-  }
-}
 .conn-page > .conn-notice {
   margin-bottom: 16px;
 }
