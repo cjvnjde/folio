@@ -53,3 +53,28 @@ func TestTheFirstNoteCanHaveTheNumberZero(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+// A list needs no numbers of its own when its style has them, as in what python-docx writes.
+func TestAStyleMakesAList(t *testing.T) {
+	style := func(id, name, more string) string {
+		return `<w:style w:type="paragraph" w:styleId="` + id + `"><w:name w:val="` + name + `"/>` + more + `</w:style>`
+	}
+	list := func(id string) string { return `<w:pPr><w:numPr><w:numId w:val="` + id + `"/></w:numPr></w:pPr>` }
+	level := func(n, kind string) string {
+		return `<w:lvl w:ilvl="` + n + `"><w:numFmt w:val="` + kind + `"/></w:lvl>`
+	}
+	parts := map[string]string{
+		"word/styles.xml": `<w:styles ` + wordNS + `>` + style("ListBullet", "List Bullet", list("1")) + style("Mine", "Mine", `<w:basedOn w:val="ListBullet"/>`) +
+			style("ListNumber", "List Number", list("2")) + style("Heading1", "heading 1", list("2")) + style("Plain", "Plain", `<w:basedOn w:val="ListBullet"/>`+list("0")) + `</w:styles>`,
+		"word/numbering.xml": `<w:numbering ` + wordNS + `><w:abstractNum w:abstractNumId="0">` + level("0", "bullet") + level("1", "bullet") + `</w:abstractNum><w:abstractNum w:abstractNumId="1">` + level("0", "decimal") + `</w:abstractNum>` +
+			`<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
+	}
+	line := func(style, more, text string) string {
+		return `<w:p><w:pPr><w:pStyle w:val="` + style + `"/>` + more + `</w:pPr><w:r><w:t>` + text + `</w:t></w:r></w:p>`
+	}
+	got := wordText(t, parts, line("Heading1", "", "Tools")+line("ListBullet", "", "Hammer")+line("Mine", `<w:numPr><w:ilvl w:val="1"/></w:numPr>`, "Small one")+line("ListNumber", "", "Take it")+
+		line("Plain", "", "No list")+line("ListBullet", `<w:numPr><w:numId w:val="0"/></w:numPr>`, "Nor this"))
+	if want := "# Tools\n\n- Hammer\n  - Small one\n1. Take it\n\nNo list\n\nNor this"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}

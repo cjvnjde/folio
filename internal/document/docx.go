@@ -2,6 +2,7 @@ package document
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -150,14 +151,21 @@ func docxMainPath(z *safeZip) (string, error) {
 }
 
 type docxStyleInfo struct {
-	name       string
-	basedOn    string
-	outlineLvl int // 1..6, or 0 if unset
+	name    string
+	basedOn string
+	docxStyle
+}
+
+// docxStyle is what a paragraph gets from its style.
+type docxStyle struct {
+	heading int    // 1..6, or 0 for other text
+	numID   string // of its list, such as that of "List Bullet"
+	ilvl    int
 }
 
 var headingStyleRe = regexp.MustCompile(`(?i)^heading\s*([1-6])$`)
 
-func parseDOCXStyles(z *safeZip, stylesPath string) (map[string]int, error) {
+func parseDOCXStyles(z *safeZip, stylesPath string) (map[string]docxStyle, error) {
 	data, err := z.read(stylesPath)
 	if errors.Is(err, errMissingEntry) {
 		return nil, nil
@@ -197,8 +205,12 @@ func parseDOCXStyles(z *safeZip, stylesPath string) (map[string]int, error) {
 					info.basedOn = xmlAttr(v, "val")
 				case "outlineLvl":
 					if n, err := strconv.Atoi(xmlAttr(v, "val")); err == nil && n >= 0 && n <= 5 {
-						info.outlineLvl = n + 1
+						info.heading = n + 1
 					}
+				case "numId":
+					info.numID = xmlAttr(v, "val")
+				case "ilvl":
+					info.ilvl, _ = strconv.Atoi(xmlAttr(v, "val"))
 				}
 			case xml.EndElement:
 				depth--
@@ -207,37 +219,36 @@ func parseDOCXStyles(z *safeZip, stylesPath string) (map[string]int, error) {
 		raw[id] = info
 	}
 
-	levels := make(map[string]int, len(raw))
-	var resolve func(id string, seen map[string]bool) int
-	resolve = func(id string, seen map[string]bool) int {
-		if lvl, ok := levels[id]; ok {
-			return lvl
+	styles := make(map[string]docxStyle, len(raw))
+	var resolve func(id string, seen map[string]bool) docxStyle
+	resolve = func(id string, seen map[string]bool) docxStyle {
+		if style, ok := styles[id]; ok {
+			return style
 		}
 		if seen[id] {
-			return 0
+			return docxStyle{}
 		}
 		seen[id] = true
 		info, ok := raw[id]
 		if !ok {
-			return headingLevelFromName(id)
+			return docxStyle{heading: headingLevelFromName(id)}
 		}
-		lvl := info.outlineLvl
-		if lvl == 0 {
-			lvl = headingLevelFromName(info.name)
+		style := info.docxStyle
+		style.heading = cmp.Or(style.heading, headingLevelFromName(info.name), headingLevelFromName(id))
+		if info.basedOn != "" && (style.heading == 0 || style.numID == "") {
+			base := resolve(info.basedOn, seen)
+			style.heading = cmp.Or(style.heading, base.heading)
+			if style.numID == "" {
+				style.numID, style.ilvl = base.numID, cmp.Or(style.ilvl, base.ilvl)
+			}
 		}
-		if lvl == 0 {
-			lvl = headingLevelFromName(id)
-		}
-		if lvl == 0 && info.basedOn != "" {
-			lvl = resolve(info.basedOn, seen)
-		}
-		levels[id] = lvl
-		return lvl
+		styles[id] = style
+		return style
 	}
 	for id := range raw {
 		resolve(id, map[string]bool{})
 	}
-	return levels, nil
+	return styles, nil
 }
 
 func headingLevelFromName(name string) int {
@@ -345,7 +356,7 @@ func parseDOCXNumbering(z *safeZip, numPath string) (docxNumbering, error) {
 
 type docxState struct {
 	ctx        context.Context
-	styles     map[string]int
+	styles     map[string]docxStyle
 	numbering  docxNumbering
 	hyperlinks map[string]string
 	emitted    int
@@ -646,20 +657,20 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 	var out []docxBlock
 	text := strings.TrimSpace(inline.String())
 	if text != "" {
-		heading := outlineLvl
-		if heading == 0 && styleID != "" {
-			if lvl, ok := s.styles[styleID]; ok {
-				heading = lvl
-			} else {
-				heading = headingLevelFromName(styleID)
-			}
+		style, ok := s.styles[styleID]
+		if !ok {
+			style.heading = headingLevelFromName(styleID)
+		}
+		heading := cmp.Or(outlineLvl, style.heading)
+		if numID == "" {
+			numID, ilvl = style.numID, cmp.Or(ilvl, style.ilvl)
 		}
 		block := docxBlock{}
 		switch {
 		case heading >= 1 && heading <= 6:
 			singleLine := strings.Join(strings.Fields(text), " ")
 			block.text = strings.Repeat("#", heading) + " " + singleLine
-		case hasNumPr && numID != "0":
+		case (hasNumPr || numID != "") && numID != "0":
 			indent := strings.Repeat("  ", min(max(ilvl, 0), 6))
 			marker := "- "
 			if lvls, ok := s.numbering[numID]; ok && lvls[ilvl] {
