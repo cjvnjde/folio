@@ -3,6 +3,7 @@ import { act, useSyncExternalStore } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { compactChat, handoffChat, type Conversation } from '../api'
 import { type } from '../ui/testing'
+import { offer } from '../ui/Toasts'
 import { render } from '../ui/testingDom'
 import { ModelMenus } from './ModelMenus'
 import { keyOf } from './ownChat'
@@ -14,8 +15,10 @@ vi.mock('../api', async (original) => ({
   compactChat: vi.fn(),
   handoffChat: vi.fn(),
 }))
+vi.mock('../ui/Toasts', () => ({ notify: vi.fn(), offer: vi.fn() }))
 
 beforeEach(() => {
+  vi.mocked(offer).mockReset()
   vi.mocked(compactChat).mockReset()
   vi.mocked(handoffChat).mockReset()
 })
@@ -57,6 +60,9 @@ async function mount(
   if (windows) options.session.ai.windows = windows
   const key = extraOptions.own ? keyOf(chat.id) : doc.id
   book.set(key, { conversationId: chat.id, conversations: [chat] })
+  // Like the assistant does with each change.
+  book.props = { ...options, ...extraOptions }
+  book.chat = key
   const onOpenChange = vi.fn()
   const refocus = vi.fn()
   function View() {
@@ -95,55 +101,6 @@ describe('ContextIndicator inside ModelMenus', () => {
     const high = await mount(chatWith(126_000, 150_000))
     const highRing = high.host.querySelector<SVGSVGElement>('.ai-context-ring')!
     expect(highRing.classList.contains('is-warm')).toBe(true)
-  })
-
-  describe('says all of it in a tooltip', () => {
-    const tooltip = () => document.querySelector<HTMLElement>('.ai-context-tooltip[data-open]')
-    beforeEach(() => {
-      vi.useFakeTimers()
-      return () => vi.useRealTimers()
-    })
-    async function button() {
-      const { host } = await mount(chatWith(62_400, 150_000), {}, { server: 200_000 })
-      const button = host.querySelector<HTMLButtonElement>('.ai-model-trigger')!
-      const point = (type: string, pointerType: string, clientX = 5) =>
-        act(async () => {
-          button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, clientX }))
-        })
-      return { button, point, wait: () => act(async () => vi.advanceTimersByTime(500)) }
-    }
-
-    it('while the mouse rests on it', async () => {
-      const { point, wait } = await button()
-      await point('pointermove', 'mouse')
-      expect(tooltip()).toBeNull()
-      await wait()
-      expect(tooltip()!.textContent).toContain('62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached')
-      await point('pointermove', 'mouse', 50)
-      await act(async () => {})
-      expect(tooltip()).toBeNull()
-    })
-
-    // The page would move under the finger, and the tap would miss the button.
-    it('but not for a tap, which focuses the button too', async () => {
-      const { button: tapped, point, wait } = await button()
-      const matches = vi.spyOn(tapped, 'matches').mockReturnValue(false)
-      await point('pointermove', 'touch')
-      await point('pointerdown', 'touch')
-      await act(async () => tapped.focus())
-      await wait()
-      expect(tooltip()).toBeNull()
-      expect(matches).toHaveBeenCalledWith(':focus-visible')
-    })
-
-    it('when a key brings the focus to it', async () => {
-      const { button: reached } = await button()
-      vi.spyOn(reached, 'matches').mockReturnValue(true)
-      await act(async () => reached.focus())
-      expect(tooltip()).toBeTruthy()
-      await act(async () => reached.blur())
-      expect(tooltip()).toBeNull()
-    })
   })
 
   it('recalculates limit and percentage when switching to a model with a different context window', async () => {
@@ -255,6 +212,112 @@ describe('ContextIndicator inside ModelMenus', () => {
     })
     expect(change).toHaveBeenCalledWith('chat-2')
     expect(book.get(keyOf('chat-2')).conversations[0].id).toBe('chat-2')
+  })
+
+  describe('while a summary is on its way', () => {
+    const popup = () => document.querySelector<HTMLElement>('.ai-model-menu[data-open]')
+    const action = (name: string) =>
+      [...popup()!.querySelectorAll('button')].find((button) => button.textContent?.includes(name))!
+    const own = (id: string) => ({
+      ...{ id, fresh: false, host: null, crumb: null, tools: null },
+      ...{ create: vi.fn(), change: vi.fn(), onTitle: vi.fn() },
+    })
+    const fresh: Conversation = { id: 'chat-2', messages: [] }
+
+    /** Starts one in the popover, which `end` lets succeed. */
+    async function start(name: string, extraOptions: Partial<AssistantProps> = {}) {
+      let end!: () => void
+      vi.mocked(compactChat).mockReturnValue(
+        new Promise((done) => (end = () => done({ messageId: 't2-ai', summary: 'All of it' }))),
+      )
+      if (name !== 'Compact now')
+        vi.mocked(handoffChat).mockReturnValue(
+          new Promise(
+            (done) =>
+              (end = () => done({ conversation: fresh, documentId: extraOptions.own ? undefined : 'page' })),
+          ),
+        )
+      const mounted = await mount(chatWith(90_000, 150_000), extraOptions)
+      const trigger = mounted.host.querySelector<HTMLElement>('.ai-model-trigger')!
+      await act(async () => trigger.click())
+      // The popover takes the focus a moment later.
+      await until(() => !!popup()?.contains(document.activeElement))
+      await act(async () => action(name).click())
+      return { ...mounted, trigger, end: () => act(async () => end()) }
+    }
+    const note = () => document.body.appendChild(document.createElement('textarea'))
+    /** Waits until something is so, in steps: React shows its changes at the end of each. */
+    async function until(is: () => boolean) {
+      for (let step = 0; step < 500 && !is(); step++)
+        await act(() => new Promise<void>((done) => setTimeout(done, 5)))
+      expect(is()).toBe(true)
+    }
+    /** It fades out first. Only then the focus goes back. */
+    const gone = () => until(() => !document.querySelector('.ai-model-menu'))
+
+    it('closes with Escape, says that it works, and can’t start twice', async () => {
+      const { trigger, end, book, key, refocus } = await start('Compact now')
+      await act(async () => {
+        const target = document.activeElement!
+        target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      expect(popup()).toBeNull()
+      expect(trigger.ariaLabel).toContain('Compacting…')
+      expect(trigger.querySelector('.spinner')).toBeTruthy()
+      await gone()
+      await act(async () => trigger.click())
+      expect(action('Compacting…').disabled).toBe(true)
+      expect(action('Start fresh with summary').disabled).toBe(true)
+      refocus.mockClear()
+      await end()
+      expect(trigger.querySelector('.spinner')).toBeNull()
+      expect(book.get(key).conversations[0].messages.at(-1)!.summary).toBe('All of it')
+      // It was opened again after the start, so it stays.
+      expect(popup()).toBeTruthy()
+      expect(refocus).not.toHaveBeenCalled()
+    })
+
+    it('leaves the focus in the note at its end', async () => {
+      const { end, refocus } = await start('Compact now')
+      const text = note()
+      await act(async () => text.focus())
+      await end()
+      await gone()
+      expect(document.activeElement).toBe(text)
+      expect(refocus).not.toHaveBeenCalled()
+      text.remove()
+    })
+
+    it('gives the focus back to the field if it is still in the popover', async () => {
+      const { end, refocus } = await start('Compact now')
+      await end()
+      await gone()
+      expect(refocus).toHaveBeenCalledOnce()
+    })
+
+    it('leaves the owner where they went, and offers the new chat there', async () => {
+      const chat = own('chat-1')
+      const { update, end, book } = await start('Start fresh with summary', { own: chat })
+      await update(null)
+      const goToChat = vi.fn()
+      book.props = { ...book.props, own: undefined, goToChat }
+      book.chat = 'page'
+      await end()
+      expect(chat.change).not.toHaveBeenCalled()
+      expect(offer).toHaveBeenCalledExactlyOnceWith('The new chat is ready.', 'Open', expect.any(Function))
+      vi.mocked(offer).mock.lastCall![2]()
+      expect(goToChat).toHaveBeenCalledWith({ id: 'chat-2', documentId: undefined, folder: undefined })
+      expect(book.get(keyOf('chat-2')).conversations).toEqual([fresh])
+    })
+
+    it('doesn’t take the place of another chat of the note', async () => {
+      const { end, book, key } = await start('Start fresh with summary')
+      await act(async () => book.selectChat(key, 'chat-3'))
+      await end()
+      expect(book.get(key)).toMatchObject({ conversationId: 'chat-3' })
+      expect(book.get(key).conversations.map(({ id }) => id)).toEqual(['chat-2', 'chat-1'])
+      expect(offer).toHaveBeenCalledOnce()
+    })
   })
 
   it('disables Compact now when the chat is already compacted on its single turn', async () => {

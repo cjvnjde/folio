@@ -267,7 +267,7 @@
   max-width: 100%;
   min-width: 0;
 }
-.ai-models .ai-model-trigger > .ai-context-ring {
+.ai-models .ai-model-trigger > :is(.ai-context-ring, .ai-context-busy) {
   flex: none;
   margin-right: 5px;
 }

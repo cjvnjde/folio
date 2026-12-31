@@ -21,6 +21,15 @@ export function returnFocus({ relatedTarget }: { relatedTarget: EventTarget | nu
   if (!keys && relatedTarget instanceof HTMLElement) relatedTarget.focus({ preventScroll: true })
 }
 
+/**
+ * Whether the focus is still with a menu that has closed, or nowhere, so that something else can
+ * take it. A click can have put it into the note, or into the next menu.
+ */
+export function isLeft(button: Element | null, menu: string) {
+  const focus = document.activeElement
+  return !focus || focus === document.body || focus === button || !!focus.closest(`${menu}:not([data-open])`)
+}
+
 /** Moves the focus out of a text. Safari can go on showing the caret there. */
 export function leaveText(element: HTMLElement | null) {
   if (!element) return

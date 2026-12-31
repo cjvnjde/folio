@@ -104,7 +104,7 @@
   padding: 0 10px;
   font-size: 13px;
 }
-.topbar .chat-tools .ai-context-ring {
+.topbar .chat-tools :is(.ai-context-ring, .ai-context-busy) {
   width: 13px;
   height: 13px;
 }

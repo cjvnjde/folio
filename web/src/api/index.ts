@@ -65,6 +65,7 @@ export type {
   ChangesClaim,
   ChangesSaved,
   CodeRun,
+  CompactChatRequest,
   Compacted,
   Config as AIConfig,
   ConnectionStatus,

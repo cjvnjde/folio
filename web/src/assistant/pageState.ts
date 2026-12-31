@@ -41,6 +41,9 @@ export interface Pending {
   question?: AskedPermission | AskedOwner
 }
 
+/** What a summary of a chat is for: to take the place of its older messages, or to start a new chat. */
+export type Summary = 'compact' | 'handoff'
+
 /** The ID that the answer to a message gets, here and on the server. */
 export const answerId = ({ user }: Pending) => user.id.replace(/user$/, 'ai')
 
@@ -70,6 +73,8 @@ export interface PageState {
   unread: string[]
   /** Runs that can go on after an error. */
   failed: RunInfo[]
+  /** By chat, the summary that is being written of it. */
+  summarizing: Record<string, Summary | undefined>
   /** By thread or conversation. */
   errors: Record<string, string>
   /** What answers to comments changed in the note. In a chat, that is in the activity. */
@@ -99,6 +104,7 @@ export const emptyPage: PageState = {
   unfolded: {},
   unread: [],
   failed: [],
+  summarizing: {},
   errors: {},
   edits: {},
   did: {},

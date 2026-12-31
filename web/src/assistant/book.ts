@@ -526,12 +526,11 @@ export class Book {
     this.set(id, { conversations })
     this.persist('chat', id, conversations)
   }
-  /** Adds a server-created conversation (such as a handoff chat) and selects it. */
-  adoptConversation(id: string, chat: Conversation) {
+  /** Adds a chat that the server has made. */
+  addChat(id: string, chat: Conversation) {
     const { conversations } = this.get(id)
     const next = [chat, ...conversations.filter((other) => other.id !== chat.id)]
     this.set(id, { conversations: next })
-    this.selectChat(id, chat.id)
     this.persist('chat', id, next)
   }
   /** Shows the new name of a chat before the server is asked for it again. */

@@ -1,11 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Shrink } from 'lucide-react'
-import { compactChat, handoffChat, type ChatMessage, type Conversation, type ModelCost } from '../api'
-import { errorMessage } from '../lib/errors'
-import { notify } from '../ui/Toasts'
+import type { ChatMessage, Conversation, ModelCost } from '../api'
 import { modelInUse, modelSettings, unavailable } from './models'
-import { pageOf } from './ownChat'
-import { chatEnd, chatPending, conversation } from './pageState'
+import { chatEnd, chatPending, conversation, type Summary } from './pageState'
+import { summarize } from './summarize'
 import type { Surface } from './types'
 import { shownChat } from './versions'
 
@@ -135,65 +133,42 @@ export function ContextRing({
 
 interface DetailsProps extends Surface {
   usage: ContextUsage
-  busy: 'compact' | 'handoff' | null
-  setBusy: (busy: 'compact' | 'handoff' | null) => void
   close: () => void
+}
+
+export const summaryNames: Record<Summary, string> = {
+  compact: 'Compacting…',
+  handoff: 'Starting fresh chat…',
 }
 
 /**
  * Context window breakdown, optional focus note, manual compaction, and fresh-chat handoff.
  * Rendered inside the unified model popover once a chat has token usage.
  */
-export function ContextDetails({ book, page, doc, options, usage, busy, setBusy, close }: DetailsProps) {
+export function ContextDetails({ book, page, doc, options, usage, close }: DetailsProps) {
   const [focus, setFocus] = useState('')
   const { chat, latest, pct, clampedPct, warm, cached, tokenRatio, modelWindow, alreadyCompacted } = usage
+  const busy = page.summarizing[chat.id]
   const pending = !!chatPending(page)
   const offline = !!unavailable(options)
   const canCompact = !busy && !pending && !offline && !alreadyCompacted
   const canHandoff = !busy && !pending && !offline
 
-  async function onCompact() {
-    if (!canCompact) return
-    setBusy('compact')
-    try {
-      const result = await compactChat(chat.id, {
-        focus: focus.trim() || undefined,
-        after: latest.id,
-        ...modelSettings(options, page.drafts.prompt),
-      })
-      book.compacted(doc.id, chat.id, result)
-      setFocus('')
-      close()
-      notify('Chat compacted.')
-    } catch (error) {
-      options.onError(errorMessage(error))
-    } finally {
-      setBusy(null)
+  // Only the popover where it was started closes at the end.
+  const there = useRef(false)
+  useEffect(() => {
+    there.current = true
+    return () => {
+      there.current = false
     }
-  }
-
-  async function onHandoff() {
-    if (!canHandoff) return
-    setBusy('handoff')
-    try {
-      const result = await handoffChat(chat.id, {
-        focus: focus.trim() || undefined,
-        after: latest.id,
-        ...modelSettings(options, page.drafts.prompt),
-      })
-      const apart = options.own ?? options.beside
-      const targetKey = apart
-        ? pageOf({ documentId: result.documentId, conversationId: result.conversation.id })
-        : doc.id
-      book.adoptConversation(targetKey, result.conversation)
-      apart?.change(result.conversation.id)
-      setFocus('')
-      close()
-    } catch (error) {
-      options.onError(errorMessage(error))
-    } finally {
-      setBusy(null)
-    }
+  }, [])
+  async function start(summary: Summary) {
+    const done = await summarize(book, doc.id, chat.id, summary, {
+      focus: focus.trim() || undefined,
+      after: latest.id,
+      ...modelSettings(options, page.drafts.prompt),
+    })
+    if (done && there.current) close()
   }
 
   return (
@@ -233,11 +208,11 @@ export function ContextDetails({ book, page, doc, options, usage, busy, setBusy,
           type="button"
           className="ai-context-action"
           disabled={!canCompact}
-          onClick={() => void onCompact()}
+          onClick={() => void start('compact')}
         >
           <Shrink size={15} />
           <span>
-            <span>{busy === 'compact' ? 'Compacting…' : 'Compact now'}</span>
+            <span>{busy === 'compact' ? summaryNames.compact : 'Compact now'}</span>
             <small>
               {alreadyCompacted
                 ? 'Already compacted'
@@ -249,11 +224,11 @@ export function ContextDetails({ book, page, doc, options, usage, busy, setBusy,
           type="button"
           className="ai-context-action"
           disabled={!canHandoff}
-          onClick={() => void onHandoff()}
+          onClick={() => void start('handoff')}
         >
           <ArrowUpRight size={15} />
           <span>
-            <span>{busy === 'handoff' ? 'Starting fresh chat…' : 'Start fresh with summary'}</span>
+            <span>{busy === 'handoff' ? summaryNames.handoff : 'Start fresh with summary'}</span>
             <small>New chat with a clean brief; keeps this chat intact</small>
           </span>
         </button>
