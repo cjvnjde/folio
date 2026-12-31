@@ -15,6 +15,9 @@ export class Lookups {
   // The last list of files in which everything was the same.
   private checked?: Entry[]
   private readonly followed = new Map<string, () => void>()
+  // The files that the views in the block show, and what draws them again.
+  private listed?: Entry[]
+  private readonly views = new Set<(entries: Entry[]) => void>()
   // Until the block is drawn, nobody knows what it needs.
   complete = false
 
@@ -32,9 +35,14 @@ export class Lookups {
   follow(id: string, show: () => void) {
     this.followed.set(id, show)
   }
+  /** A view in the block can show any file, so it is drawn again after each change. */
+  followAll(entries: Entry[], show: (entries: Entry[]) => void) {
+    this.listed = entries
+    this.views.add(show)
+  }
   /** Whether only files changed that are followed. It then shows them. */
   followedTo(entries: Entry[]) {
-    if (!this.complete || !this.followed.size) return false
+    if (!this.complete || !(this.followed.size || this.views.size)) return false
     const changed = new Set<() => void>()
     const made = this.made.map((lookup) => ({
       ...lookup,
@@ -56,11 +64,13 @@ export class Lookups {
     this.made = made
     this.checked = entries
     for (const show of changed) show()
+    if (this.listed !== entries) for (const show of this.views) show(entries)
+    this.listed = entries
     return true
   }
   /** Whether every file is still the same. Other files may have changed. */
   current(entries: Entry[]) {
-    if (!this.complete) return false
+    if (!this.complete || (this.views.size && this.listed !== entries)) return false
     if (this.checked === entries) return true
     const unchanged = this.made.every(({ target, wiki, path, found }) => {
       const now = resolve(target, wiki, path, entries)

@@ -26,7 +26,7 @@ import {
 } from '../vault/fileTypes'
 import { basename } from '../vault/paths'
 import { splitTitle, label } from '../vault/titles'
-import { named, printed } from './source'
+import { named, printed, printedPart } from './source'
 import '../editor/render/render.css'
 
 /** Where the notes and files come from. */
@@ -181,17 +181,18 @@ function printer(ctx: Context, width: number) {
   }
 
   // A view or a chart. With a mistake in its settings it shows those, as the source does.
-  async function block(host: HTMLElement, kind: string, json: string) {
-    const inside = document.createElement('div')
+  async function block(host: HTMLElement, kind: string, json: string, inside: Context['inside']) {
+    const body = document.createElement('div')
     host.className = kind === special.view ? 'fr-view' : 'fr-chart'
-    host.append(inside)
+    host.append(body)
     let source = json
     try {
       const parsed: DrawnBlock = JSON.parse(json)
       source = parsed.source
       const { table } = parsed
-      if (kind === special.view) await renderView(inside, source, { ...props, wait: print.wait }, signal)
-      else await renderChart(inside, source, signal, (_, changed) => changed(table ?? null))
+      const doc = { ...props.doc, ...inside }
+      if (kind === special.view) await renderView(body, source, { ...props, doc, wait: print.wait }, signal)
+      else await renderChart(body, source, signal, (_, changed) => changed(table ?? null))
     } catch {
       signal.throwIfAborted()
       host.className = ''
@@ -199,16 +200,17 @@ function printer(ctx: Context, width: number) {
     }
   }
 
-  async function code(host: HTMLElement, info: string, source: string) {
+  async function code(host: HTMLElement, info: string, source: string, { inside }: Context) {
     if (info === named) return line(host, 'fileCode', source)
-    if (info === special.view || info === special.chart) return block(host, info, source)
+    if (info === special.view || info === special.chart) return block(host, info, source, inside)
     host.replaceChildren(await coloredBlock(source, info))
   }
 
   const print: Print = {
     wait: (task) => void tasks.push(task),
     async note(text, fragment) {
-      return (await compilePrint(printed(text), signal, fragment)).join('')
+      const part = printedPart(text, fragment)
+      return (await compilePrint(part.source, signal, part.fragment)).join('')
     },
     async web(host, url, { alt, width }) {
       const video = videoPath.test(url.pathname) || hostedVideo(url.href)

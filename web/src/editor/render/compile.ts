@@ -3,6 +3,7 @@ import { bodyStart } from '../../markdown/properties'
 import type { Sides } from '../diagrams/sides'
 import type { FlowJob, FlowResult, Job, PrintJob, SequenceJob, SequenceResult } from './renderer.worker'
 import type { Change } from '../diagrams/sequence'
+import { readOnly } from './source'
 
 // The longest source of each kind of block that is worth a preview.
 export const limits = {
@@ -144,9 +145,8 @@ export async function compile(
   dark: boolean,
   fragment = '',
 ) {
-  // The last property would become a heading.
-  if (kind === 'note') source = source.slice(bodyStart(source))
-  if (source.length > limits[kind]) throw new Error('Source is too large to preview')
+  // The size of a note counts without what its charts and footnotes add: see compileNote().
+  if (kind !== 'note' && source.length > limits[kind]) throw new Error('Source is too large to preview')
   let key = previewKey(kind, source, dark)
   if (!key) {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
@@ -163,6 +163,13 @@ export async function compile(
     keep(key, output)
     return output
   })
+}
+
+/** Turns a note, or the part of it that a link leads to, into HTML for where nobody can edit it. */
+export async function compileNote(note: string, signal: AbortSignal, dark: boolean, link = '') {
+  if (note.length - bodyStart(note) > limits.note) throw new Error('Source is too large to preview')
+  const { source, fragment } = readOnly(note, link)
+  return compile('note', source, signal, dark, fragment)
 }
 
 /**

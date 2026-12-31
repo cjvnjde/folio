@@ -1,6 +1,6 @@
 import { keyboardClosed } from '../../ui/typing'
 import { blockTools, iconButton, showError } from '../parts/blockTools'
-import { compile, compiled, limits } from './compile'
+import { compile, compiled, compileNote, limits } from './compile'
 import { diagram } from '../diagrams/diagram'
 import { renderChart, type FollowTable } from '../charts/drawChart'
 import { renderView } from '../views/drawView'
@@ -9,6 +9,7 @@ import { htmlPreview, iframePreview } from '../media/htmlPreview'
 import { Lookups } from './lookups'
 import type { Point } from '../equations/equationWidget'
 import { embed, graphic, markup, type Context } from './markup'
+import { reading } from './renderPart'
 import { reel, showPicture } from '../media/reel'
 import type { Span } from '../text/textChanges'
 import type { EditorProps } from '../types'
@@ -83,22 +84,10 @@ export function renderVersion(host: HTMLElement, props: Context['props']) {
   const { signal } = controller
   const { doc } = props
   host.replaceChildren()
-  void compile('note', doc.text, signal, props.dark)
+  void compileNote(doc.text, signal, props.dark)
     .then((content) => {
       signal.throwIfAborted()
-      markup(
-        host,
-        content,
-        {
-          props,
-          path: doc.path,
-          lookups: new Lookups(),
-          signal,
-          trail: [doc.id + '#'],
-          remaining: { notes: 12, media: 24, formulas: 64 },
-        },
-        true,
-      )
+      markup(host, content, reading(props, signal), true)
     })
     .catch(() => {
       if (signal.aborted) return
@@ -338,6 +327,7 @@ export function renderBlock(
     expand,
     path: props.doc.path,
     lookups,
+    others,
     signal,
     trail: [`${props.doc.id}#`],
     remaining: { notes: 12, media: Math.max(24, strip?.pictures.length ?? 0), formulas: 64 },

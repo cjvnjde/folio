@@ -1,5 +1,4 @@
-import { bodyStart } from '../markdown/properties'
-import { withBlocks, withFootnotes, type WritePage } from '../editor/render/source'
+import { readOnly, type WritePage } from '../editor/render/source'
 
 /** What the fence of a web page says in a PDF, which has only its name. */
 export const named = 'pdf-name'
@@ -22,11 +21,8 @@ const literal = (text: string) =>
 const nameOnly: WritePage = (source, isFrame) =>
   `<span data-fence="${named}">${literal(isFrame ? frameName(source) : pageName(source))}</span>`
 
-/**
- * The Markdown of a note as a PDF shows it: without its properties and comments, and with the
- * footnotes at its end.
- */
-export function printed(note: string) {
-  const lines = note.replace(/\r\n?/g, '\n')
-  return withFootnotes(withBlocks(lines.slice(bodyStart(lines)), nameOnly))
-}
+/** The Markdown of a part of a note as a PDF shows it, and what finds the part in it. */
+export const printedPart = (note: string, fragment: string) => readOnly(note, fragment, nameOnly)
+
+/** The Markdown of a note as a PDF shows it. */
+export const printed = (note: string) => printedPart(note, '').source

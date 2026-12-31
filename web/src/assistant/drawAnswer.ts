@@ -4,7 +4,7 @@ import { colored, coloredBlock } from '../editor/files/codeText'
 import { blockTools, copyButton, showTools } from '../editor/parts/blockTools'
 import { Lookups } from '../editor/render/lookups'
 import { place, type Context, type Slot } from '../editor/render/markup'
-import { blockClasses, drawBlock } from '../editor/render/renderPart'
+import { blockClasses, drawBlock } from '../editor/render/drawCode'
 import { readBlock } from '../editor/render/source'
 import { OtherNotes } from '../editor/views/views'
 import { answerHTML, making } from './answerMarkdown'
@@ -170,6 +170,7 @@ export class DrawnAnswer {
       remaining: { notes: 12, media: 24, formulas: 64 },
       whole: true,
       link,
+      others: this.others,
       code: (host, info, code) => this.block(host, info, code, signal),
     }
   }

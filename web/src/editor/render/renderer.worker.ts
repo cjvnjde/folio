@@ -48,7 +48,7 @@ export interface SequenceResult {
 }
 
 const parser = new Marked(noteSyntax)
-// A PDF has the colors of the code, and draws some of it (see source.ts).
+// Where a note shows without the editor, its code has colors, and some of it is drawn (see source.ts).
 const printer = new Marked(noteSyntax, fences)
 
 // The headings of the note, also those in quotes and lists, each with the blocks
@@ -93,6 +93,23 @@ function section(tokens: Token[], fragment: string): Token[] {
     (block, i) => i > index && block.type === 'heading' && (block as Tokens.Heading).depth <= heading.depth,
   )
   return blocks.slice(index, end < 0 ? undefined : end)
+}
+
+/** The note, or a part of it together with the footnotes that it has the numbers of. */
+function read(source: string, fragment: string) {
+  const all = lex(printer, source)
+  if (!fragment) return { tokens: all, footnotes: '' }
+  // withFootnotes() in source.ts has put them there.
+  const end = all.findLastIndex(({ raw }) => raw.startsWith('<footer data-footnotes>'))
+  if (end < 0) return { tokens: section(all, fragment), footnotes: '' }
+  const tokens = section(all.slice(0, end), fragment)
+  const text = tokens.map(({ raw }) => raw).join('')
+  const footnotes = printer
+    .parser(all.slice(end))
+    .replace(/<dt>(.*)<\/dt>\n<dd>[^]*?<\/dd>\n/g, (note, label: string) =>
+      text.includes(` data-footnote="${label.toLowerCase()}"`) ? note : '',
+    )
+  return { tokens, footnotes: footnotes.includes('<dt>') ? footnotes : '' }
 }
 
 const maxOutput = 512 * 1024
@@ -195,7 +212,8 @@ function print({ source, fragment }: PrintJob) {
   // How many elements are open whose content is Markdown again. They stay in one part.
   let open = 0
   const end = () => part.length && parts.push(printer.parser(part))
-  for (const token of section(lex(printer, source), fragment)) {
+  const { tokens, footnotes } = read(source, fragment)
+  for (const token of tokens) {
     part.push(token)
     size += token.raw.length
     if (token.type === 'html')
@@ -206,6 +224,7 @@ function print({ source, fragment }: PrintJob) {
     size = 0
   }
   end()
+  if (footnotes) parts.push(footnotes)
   return parts
 }
 
@@ -222,9 +241,12 @@ async function render({ kind, source, dark, fragment }: Job) {
       maxSize: 20,
     })
   }
+  if (kind === 'note') {
+    const { tokens, footnotes } = read(source, fragment)
+    return printer.parser(tokens) + footnotes
+  }
   // The rows of a table in a quote or a list still have its marks and spaces.
-  if (kind === 'table') source = source.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*/gm, '')
-  return parser.parser(section(lex(parser, source), fragment))
+  return parser.parser(lex(parser, source.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*/gm, '')))
 }
 
 const messageOf = (reason: unknown) =>

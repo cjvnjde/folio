@@ -93,3 +93,14 @@ it('has the lines of a view with a mistake', async () => {
   const page = await draw(`<span data-fence="drawn-view">${json.replaceAll('"', '&quot;')}</span>`)
   expect(page.querySelector('pre')!.textContent).toBe('source: nothing')
 })
+
+it('leaves the note of a view out of its rows, also where that note is part of another one', async () => {
+  const json = JSON.stringify({ source: 'layout: list' }).replaceAll('"', '&quot;')
+  vi.mocked(compilePrint).mockImplementation(async () => [`<span data-fence="drawn-view">${json}</span>`])
+  const plan = { ...entry('Work/🏔 Plan.md'), id: doc.id }
+  const page = document.createElement('article')
+  vi.mocked(compilePrint).mockResolvedValueOnce(['<img data-wiki src="Other">'])
+  const source = { entries: [...entries, plan], read, assetURL: async (id: string) => id }
+  await drawNote(page, doc, source, new AbortController().signal)
+  expect([...page.querySelectorAll('.view-rows li')].map((row) => row.textContent)).toEqual(['🏔 Plan'])
+})

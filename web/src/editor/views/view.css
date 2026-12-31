@@ -9,7 +9,7 @@
   display: none;
 }
 @media (hover: hover) {
-  .is-live .folio-rendered:not(.folio-view-open) .fr-view .fr-body {
+  .is-live .folio-rendered:not(.folio-view-open) > .fr-view .fr-body {
     cursor: pointer;
   }
 }

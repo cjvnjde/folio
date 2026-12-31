@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import { redraw } from '../text/reveal'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { Entry } from '../../api'
+import { renderChart } from '../charts/drawChart'
+import { previewTemplate } from '../insert/templateCommands'
+import { openNote, settled } from '../testing/testNote'
+import type { EditorProps } from '../types'
+import { renderVersion } from './render'
+
+vi.mock('../charts/drawChart', () => ({ renderChart: vi.fn() }))
+
+const note = (path: string, revision = 1) =>
+  ({ id: path, path, kind: 'note', size: 1, hash: `${path} ${revision}`, revision }) as unknown as Entry
+const block = (info: string, code: string) => `\`\`\`${info}\n${code}\n\`\`\``
+
+const chart = `| A | B |\n| --- | --- |\n| x | 1 |\n\n${block('folio-chart', 'type: bar')}`
+const page = '<p id="out"></p><script>out.textContent = 1</script>'
+const all = [
+  '---\nstatus: open\n---',
+  'Seen %%hidden%% words.[^1]',
+  chart,
+  block('folio-view', 'layout: list\nfolder: Trips'),
+  block('html-embed', page),
+  block('ts', 'const a = 1'),
+  '[^1]: What it says',
+].join('\n\n')
+
+const texts: Record<string, string> = {
+  'Trips/Plan.md': all,
+  'Trips/Lake.md': 'A lake.',
+  'Trips/Hill.md': 'A hill.',
+  'Parts.md':
+    '# One %%not yet%%\n\nFirst.[^a] 10<sup>2</sup>\n\n# Two[^2]\n\nSecond.\n\n[^a]: Text A\n\n[^2]: Text 2',
+}
+const entries = [note('Trips/Plan.md'), note('Trips/Lake.md'), note('Parts.md')]
+const read = async (id: string) => ({ ...note(id), text: texts[id], threads: [] })
+const props = { entries, read, editNote: vi.fn() } as unknown as Partial<EditorProps>
+
+beforeEach(() => {
+  vi.mocked(renderChart)
+    .mockReset()
+    .mockImplementation(async (host, _source, signal, follow) =>
+      follow!(
+        () => '',
+        (table) => host.replaceChildren(JSON.stringify(table)),
+        signal,
+      ),
+    )
+})
+
+const rows = (host: Element) =>
+  [...host.querySelectorAll('.fr-view li .fr-link')].map((row) => row.textContent)
+
+/** What there is of a note with everything in it, once its view is there. */
+async function parts(host: Element) {
+  await vi.waitUntil(() => rows(host).length)
+  const text = (selector: string) =>
+    [...host.querySelectorAll(selector)].map((one) => one.textContent.replace(/\s+/g, ' ').trim())
+  return {
+    text: text('p, sup, footer'),
+    chart: text('.fr-chart'),
+    view: rows(host),
+    code: text('pre'),
+    // A page doesn't run there, and nothing changes another note.
+    active: host.querySelectorAll('iframe, .fr-view :is(input, .view-new)').length,
+  }
+}
+const drawn = {
+  text: ['Seen words.1', '1', '1 What it says', 'What it says'],
+  chart: ['{"headers":["A","B"],"rows":[["x","1"]]}'],
+  view: ['Lake'],
+  code: [page, 'const a = 1'],
+  active: 0,
+}
+
+it('draws in a note that another one shows what that note draws itself', async () => {
+  const { view } = await openNote('![[Plan]]', props)
+  expect(await parts(view.dom.querySelector('.fr-projection')!)).toEqual(drawn)
+})
+
+it('draws the same in an old version and in the preview of a template', async () => {
+  const doc = { ...note('Trips/Plan.md'), text: all, threads: [] }
+  const rest = {
+    ...props,
+    dark: false,
+    pageTitle: () => '',
+    onLink() {},
+    onTag() {},
+  } as unknown as EditorProps
+  const host = document.createElement('div')
+  const stop = renderVersion(host, { ...rest, doc })
+  expect(await parts(host)).toEqual(drawn)
+  stop()
+
+  const preview = document.createElement('div')
+  const end = previewTemplate(preview, note('Trips/Plan.md'), { ...rest, doc: { ...doc, id: 'new' } })
+  // It is about the note that the text would go to.
+  expect(await parts(preview)).toEqual({ ...drawn, view: ['Lake', 'Plan'] })
+  end()
+})
+
+it('keeps a view in an embedded note up to date, and leaves the rest of it alone', async () => {
+  const { view, update } = await openNote('![[Plan]]', props)
+  const shown = view.dom.querySelector('.fr-projection')!
+  await vi.waitFor(() => expect(rows(shown)).toEqual(['Lake']))
+  const [paragraph] = shown.children
+  update({ entries: [...entries, note('Trips/Hill.md')] })
+  view.dispatch({ effects: redraw.of(null) })
+  await vi.waitFor(() => expect(rows(shown)).toEqual(['Hill', 'Lake']))
+  expect(shown.children[0]).toBe(paragraph)
+  expect(shown.isConnected).toBe(true)
+})
+
+it.each([
+  ['one-not-yet', 'One First.a 102 a Text A'],
+  ['two2', 'Two2 Second. 2 Text 2'],
+])('shows a part of a note with the footnotes that it names, by the anchor %s', async (anchor, expected) => {
+  const { view } = await openNote(`![[Parts#${anchor}]]`, props)
+  await settled()
+  const shown = view.dom.querySelector('.fr-projection')!
+  expect(shown.textContent.replace(/\s+/g, ' ').trim()).toBe(expected)
+})

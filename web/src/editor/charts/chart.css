@@ -114,7 +114,7 @@
   font-variant-numeric: tabular-nums;
 }
 @media (hover: hover) {
-  .is-live .folio-rendered:not(.folio-view-open) .fr-chart .fr-body {
+  .is-live .folio-rendered:not(.folio-view-open) > .fr-chart .fr-body {
     cursor: pointer;
   }
 }

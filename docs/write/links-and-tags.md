@@ -51,7 +51,7 @@ If two notes have the same name, `[[Launch]]` opens the one at the top of the va
 
 ## Show a note in another note
 
-Put an exclamation mark before a wiki link: `![[Launch]]` shows the whole note, and `![[Launch#Next steps]]` one section. It follows the original. A line at its left side tells it apart from the note around it, as with [CSV, text and code files](text-files.md).
+Put an exclamation mark before a wiki link: `![[Launch]]` shows the whole note with its [charts](charts.md) and [views](properties-and-views.md), and `![[Launch#Next steps]]` one section. It follows the original, and you change it there. A line at its left side tells it apart from the note around it, as with [CSV, text and code files](text-files.md).
 
 Rest the mouse on it, or tap it, for its buttons. **Open original** opens the note, where you can change it, and **Show as link** leaves only a link. To go back, put the caret in the link and choose **Show preview**.
 

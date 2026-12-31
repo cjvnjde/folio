@@ -38,6 +38,7 @@ Drop an HTML file into a note, or write `![Ridge loop](assets/elevation.html)`. 
 
 - Each piece runs on its own and can't read your notes, use the network or change the note. Only a table that you share is visible to it.
 - It starts over when you open the note again.
+- It only runs in its own note. In a note that embeds that one, and in an old version, you see its code.
 - It follows your theme if you use `var(--folio-bg)`, `var(--folio-fg)`, `var(--folio-accent)` and `var(--folio-line)`.
 - A file can have up to 2 MiB.
 

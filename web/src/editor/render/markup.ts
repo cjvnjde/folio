@@ -10,8 +10,9 @@ import { asset } from '../media/asset'
 import { action, fileButtons, showError, showTools, tooLarge, type ShowTools } from '../parts/blockTools'
 import { calloutMark } from '../../markdown/callouts'
 import { calloutStyle } from '../marks/callouts'
-import { compile, limits } from './compile'
+import { compile, compileNote, limits } from './compile'
 import { diagram } from '../diagrams/diagram'
+import { drawCode } from './drawCode'
 import { formula } from '../equations/formula'
 import { isPicture, showGalleries } from '../media/gallery'
 import { hostedVideo } from '../media/hosted'
@@ -21,6 +22,7 @@ import type { Lookups } from './lookups'
 import { picture } from '../media/picture'
 import { textFile } from '../files/textFile'
 import type { EditorProps } from '../types'
+import type { OtherNotes } from '../views/views'
 import { expand, fullKind } from '../full/openFile'
 import { whiteboard } from '../whiteboard/whiteboard'
 
@@ -71,7 +73,13 @@ export interface Context {
   remaining: { notes: number; media: number; formulas: number }
   signal: AbortSignal
   /** Draws a block of code. Without it, the code is only text. */
-  code?: (host: HTMLElement, info: string, source: string) => Promise<void>
+  code?: (host: HTMLElement, info: string, source: string, ctx: Context) => Promise<void>
+  /** Whether interactive HTML runs. In a note that another one shows it is only code. */
+  runs?: boolean
+  /** What dynamic views know of the other notes. */
+  others?: OtherNotes
+  /** The note that the text is from, if the one of `props` shows it. */
+  inside?: Pick<Entry, 'id' | 'path'>
   /** Makes the links, but not those in another note that shows. */
   link?: (target: string, wiki: boolean) => HTMLElement
   /** Renders audio embeds as compact inline pills instead of full-width rows. */
@@ -244,7 +252,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
     signal.throwIfAborted()
     const content = await (ctx.print
       ? ctx.print.note(doc.text, fragment)
-      : compile('note', doc.text, signal, props.dark, fragment))
+      : compileNote(doc.text, signal, props.dark, fragment))
     markup(
       body,
       content,
@@ -260,6 +268,9 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
         remove: undefined,
         htmlImage: undefined,
         link: undefined,
+        runs: undefined,
+        code: ctx.print ? ctx.code : drawCode,
+        inside: { id: entry.id, path: entry.path },
         path: entry.path,
         trail: [...ctx.trail, key],
       },
@@ -398,7 +409,7 @@ export function place(host: HTMLElement, source: string, ctx: Context, markdown:
         element: slot,
         kind: 'code',
         node,
-        draw: (ctx) => ctx.code!(slot, info, node.textContent),
+        draw: (ctx) => ctx.code!(slot, info, node.textContent, ctx),
       })
       return
     }

@@ -2,7 +2,9 @@ import { Text } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { footnoteMarkers, footnoteTexts } from '../../markdown/footnotes'
 import { markdownSupport } from '../../markdown/grammar'
+import { anchorOffset, headings } from '../../markdown/headings'
 import { escape } from '../../markdown/noteSyntax'
+import { bodyStart } from '../../markdown/properties'
 import type { ChartTable } from '../charts/chartData'
 import { readChart } from '../charts/chartSettings'
 import { chartTable, tableOfChart, tableValues } from '../charts/liveData'
@@ -115,8 +117,11 @@ export function partOf(doc: Text, tree: Tree, part: Span) {
   return [withFootnotes(applyChanges(text, changes)), ...addresses].join('\n\n')
 }
 
-/** Makes small numbers of the markers of footnotes. What they lead to goes to the end. */
-export function withFootnotes(text: string) {
+/**
+ * Makes small numbers of the markers of footnotes. What they lead to goes to the end. The renderer
+ * worker can tell which of them a part of the note needs if they are `named`.
+ */
+export function withFootnotes(text: string, named = false) {
   if (!text.includes('[^')) return text
   const doc = Text.of(text.split('\n'))
   const tree = parse(text)
@@ -126,7 +131,8 @@ export function withFootnotes(text: string) {
   const body = applyChanges(text, [
     ...markers.map(({ label, from, to }, i) => {
       const next = markers[i - 1]?.to === from
-      return { from, to, insert: `<sup>${next ? ', ' : ''}${escape(label)}</sup>` }
+      const name = named ? ` data-footnote="${escape(label.toLowerCase())}"` : ''
+      return { from, to, insert: `<sup${name}>${next ? ', ' : ''}${escape(label)}</sup>` }
     }),
     ...texts.map(({ from, to }) => ({ from, to, insert: '' })),
   ])
@@ -135,5 +141,26 @@ export function withFootnotes(text: string) {
     ({ label, lines }) =>
       `<dt>${escape(label)}</dt>\n<dd>\n\n${lines.map((line) => line.text).join('\n')}\n\n</dd>`,
   )
-  return `${body.trimEnd()}\n\n<footer>\n<dl>\n${notes.join('\n')}\n</dl>\n</footer>\n`
+  const footer = named ? '<footer data-footnotes>' : '<footer>'
+  return `${body.trimEnd()}\n\n${footer}\n<dl>\n${notes.join('\n')}\n</dl>\n</footer>\n`
+}
+
+// The anchor of a heading after the text of the note was changed, also the one of the heading.
+function anchorIn(before: string, after: string, anchor: string) {
+  if (before === after || !anchor || anchor.startsWith('^')) return anchor
+  const at = anchorOffset(before, anchor)
+  const index = headings(before).findIndex(({ from }) => from === at)
+  return headings(after)[index]?.slug ?? anchor
+}
+
+/**
+ * The Markdown of a whole note for where nobody can edit it: without its properties and comments,
+ * and with its footnotes at the end. With the `fragment` of a link comes the one that finds the
+ * same part in it.
+ */
+export function readOnly(note: string, fragment = '', page = drawnPage) {
+  const lines = note.replace(/\r\n?/g, '\n')
+  const body = lines.slice(bodyStart(lines))
+  const source = withFootnotes(withBlocks(body, page), !!fragment)
+  return { source, fragment: anchorIn(body, source, fragment) }
 }
