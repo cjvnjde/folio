@@ -243,6 +243,13 @@ func TestPublicIPBlocksSpecialRanges(t *testing.T) {
 		"127.0.0.1",
 		"10.0.0.1",
 		"169.254.169.254",
+		"100.64.0.1",
+		"224.1.1.1",
+		"::1",
+		"fd00::1",
+		"::ffff:192.168.0.1",
+		"64:ff9b::a00:1",
+		"2001:db8::1",
 	} {
 		if PublicIP(netip.MustParseAddr(raw)) {
 			t.Errorf("expected %s to be blocked as non-public", raw)

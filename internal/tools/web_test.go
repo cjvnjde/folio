@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"reflect"
 	"strings"
@@ -16,9 +15,9 @@ import (
 )
 
 func TestWebToolsAndOutboundBoundaries(t *testing.T) {
-	for _, ip := range []string{"127.0.0.1", "10.0.0.2", "::1", "100.64.0.1", "169.254.169.254", "fd00::1", "::ffff:192.168.0.1", "64:ff9b::a00:1", "224.1.1.1", "2001:db8::1"} {
-		if publicIP(netip.MustParseAddr(ip)) {
-			t.Error(ip)
+	for _, address := range []string{"127.0.0.1:80", "10.0.0.2:443", "[::1]:80", "[::ffff:192.168.0.1]:443", "169.254.169.254:80", "1.1.1.1:8080", "1.1.1.1"} {
+		if _, err := dialPublic(t.Context(), "tcp", address); err != errWeb {
+			t.Error(address, err)
 		}
 	}
 	for _, raw := range []string{"file:///etc/hosts", "https://user@site.test/", "https://example.com:8080"} {

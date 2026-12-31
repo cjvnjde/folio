@@ -13,7 +13,6 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"path"
 	"regexp"
@@ -269,32 +268,20 @@ func webURL(u *url.URL) bool {
 	return u.Scheme == "http" && (u.Port() == "" || u.Port() == "80") || u.Scheme == "https" && (u.Port() == "" || u.Port() == "443")
 }
 
-func publicIP(ip netip.Addr) bool {
-	return secrets.PublicIP(ip)
-}
+var dialSafely = secrets.SafeDialer(nil)
 
-// Validate the address actually dialed, including each redirect. Never use
+// dialPublic checks the address actually dialed, including each redirect. Never use
 // environment proxies, cookies, or a second resolution of the hostname.
 func dialPublic(ctx context.Context, network, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
+	_, port, err := net.SplitHostPort(address)
 	if err != nil || port != "80" && port != "443" {
 		return nil, errWeb
 	}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	conn, err := dialSafely(ctx, network, address)
 	if err != nil {
 		return nil, errWeb
 	}
-	dialer := net.Dialer{Timeout: 5 * time.Second}
-	for _, ip := range ips {
-		if !publicIP(ip) {
-			continue
-		}
-		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-		if err == nil {
-			return conn, nil
-		}
-	}
-	return nil, errWeb
+	return conn, nil
 }
 
 // The model learns only that a source failed, not how: the reason can describe
