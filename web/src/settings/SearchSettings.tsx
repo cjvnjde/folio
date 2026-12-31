@@ -54,6 +54,8 @@ function backendNeedsKey(kind: SearchBackendKind) {
 
 const fitsEmbedding = (model: AvailableModel) => !!model.embedding
 
+const inChunks = (count: number) => `${count} ${count === 1 ? 'chunk' : 'chunks'}`
+
 function Failed({ error }: { error: string }) {
   if (!error) return
   return (
@@ -748,9 +750,9 @@ export function SearchSettings({ session, onSave }: Props) {
                 <span>
                   {isPaused ? 'Paused · ' : ''}
                   {isReady
-                    ? `${index.chunks ?? 0} chunks · ${fileSize(index.bytes ?? 0)}`
+                    ? `${inChunks(index.chunks ?? 0)} · ${fileSize(index.bytes ?? 0)}`
                     : cached
-                      ? `${cached.chunks} chunks · ${fileSize(cached.bytes)}`
+                      ? `${inChunks(cached.chunks)} · ${fileSize(cached.bytes)}`
                       : 'Not indexed yet'}
                   {index.partialFiles ? (
                     <span title="The model refused some of their text, for example because it is too long.">
@@ -786,7 +788,7 @@ export function SearchSettings({ session, onSave }: Props) {
                   <span className="search-cache-name">
                     <ModelName id={cm.model} providers={config.providers} />
                     <span>
-                      · {cm.chunks} chunks ({fileSize(cm.bytes)})
+                      · {inChunks(cm.chunks)} ({fileSize(cm.bytes)})
                     </span>
                   </span>
                   <button
