@@ -44,11 +44,6 @@ func (p *openAI) searches() bool {
 	return p.router || p.nativeKind != ""
 }
 
-// search finds public pages using default options.
-func (p *openAI) search(ctx context.Context, model ModelChoice, query string, results int) ([]tools.WebResult, used, error) {
-	return p.searchWithOptions(ctx, model, query, results, "", "")
-}
-
 // searchWithOptions finds public pages, honoring OpenRouter engine/mode when configured.
 func (p *openAI) searchWithOptions(ctx context.Context, model ModelChoice, query string, results int, engine, mode string) ([]tools.WebResult, used, error) {
 	switch {

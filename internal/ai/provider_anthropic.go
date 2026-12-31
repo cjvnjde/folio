@@ -61,10 +61,6 @@ func (p *anthropicProvider) searches() bool {
 	return err == nil && strings.EqualFold(u.Hostname(), "api.anthropic.com")
 }
 
-func (p *anthropicProvider) search(ctx context.Context, model ModelChoice, query string, results int) ([]tools.WebResult, used, error) {
-	return p.searchWithOptions(ctx, model, query, results, "", "")
-}
-
 func (p *anthropicProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
 	return (&openAI{endpoint: p.endpoint, key: p.key, client: p.client, nativeKind: "anthropic"}).searchAnthropic(ctx, model, query)
 }

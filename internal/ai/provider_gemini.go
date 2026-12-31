@@ -58,10 +58,6 @@ func (p *geminiProvider) searches() bool {
 	return err == nil && strings.EqualFold(u.Hostname(), "generativelanguage.googleapis.com")
 }
 
-func (p *geminiProvider) search(ctx context.Context, model ModelChoice, query string, results int) ([]tools.WebResult, used, error) {
-	return p.searchWithOptions(ctx, model, query, results, "", "")
-}
-
 func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
 	return (&openAI{endpoint: p.endpoint, key: p.key, client: p.client, nativeKind: "gemini"}).searchGemini(ctx, model, query)
 }

@@ -68,9 +68,9 @@ type provider interface {
 	complete(context.Context, completionRequest, func(string)) (completion, error)
 	generateImage(ctx context.Context, model, prompt string, source *picture) (picture, error)
 	transcribe(ctx context.Context, model string, audio sound) (string, error)
-	// searches tells whether it has a web search, and search uses it.
+	// searches tells whether it has a web search, and searchWithOptions uses it. Only
+	// OpenRouter has an engine and a mode to choose.
 	searches() bool
-	search(ctx context.Context, model ModelChoice, query string, results int) ([]tools.WebResult, used, error)
 	searchWithOptions(ctx context.Context, model ModelChoice, query string, results int, engine, mode string) ([]tools.WebResult, used, error)
 	// embed returns L2-normalized embedding vectors for inputs.
 	embed(ctx context.Context, model string, inputs []string, purpose embedPurpose) ([][]float32, error)
