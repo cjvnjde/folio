@@ -1,8 +1,10 @@
-import { useRef, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { Activity, ChevronRight, LoaderCircle, Plus, X } from 'lucide-react'
 import type { AIConfig, ConnectionStatus, ConnectionTestResult } from '../api'
+import { errorMessage } from '../lib/errors'
 import { forInputMethod } from '../ui/inputMethod'
+import { notify } from '../ui/Toasts'
 
 export type TestState =
   { status: 'testing' } | { status: 'ok'; text: string } | { status: 'error'; text: string }
@@ -67,6 +69,66 @@ export function handleFormEscape(e: KeyboardEvent, onCancel: () => void) {
   e.preventDefault()
   e.stopPropagation()
   onCancel()
+}
+
+/** What the pages for AI providers and MCP servers do alike: opening the form for a new one, testing and removing one. */
+export function useConnections(unit: 'model' | 'tool', onSave: (config: AIConfig) => void) {
+  const addButton = useRef<HTMLButtonElement>(null)
+  const [adding, setAdding] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [tests, setTests] = useState<Record<string, TestState>>({})
+  const testSeq = useRef<Record<string, number>>({})
+
+  function toggleAdd() {
+    setAdding((v) => !v)
+    setError('')
+  }
+
+  function closeAdd() {
+    setAdding(false)
+    addButton.current?.focus()
+  }
+
+  function clearTest(key: string) {
+    testSeq.current[key] = (testSeq.current[key] ?? 0) + 1
+    setTests((prev) => {
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }
+
+  async function test(key: string, run: () => Promise<ConnectionTestResult>) {
+    const seq = (testSeq.current[key] = (testSeq.current[key] ?? 0) + 1)
+    setTests((prev) => ({ ...prev, [key]: { status: 'testing' } }))
+    try {
+      const res = await run()
+      if (testSeq.current[key] !== seq) return
+      setTests((prev) => ({ ...prev, [key]: formatTestResult(res, unit) }))
+    } catch (failure) {
+      if (testSeq.current[key] !== seq) return
+      setTests((prev) => ({ ...prev, [key]: { status: 'error', text: errorMessage(failure) } }))
+    }
+  }
+
+  async function remove(key: string, name: string, run: () => Promise<AIConfig>) {
+    setBusy(true)
+    setError('')
+    try {
+      onSave(await run())
+      clearTest(key)
+      notify(`Removed ${name}`)
+      addButton.current?.focus()
+    } catch (failure) {
+      setError(errorMessage(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return { addButton, adding, busy, error, tests, toggleAdd, closeAdd, clearTest, test, remove }
 }
 
 /** Shared page layout for AI Providers and MCP Servers settings sub-pages. */

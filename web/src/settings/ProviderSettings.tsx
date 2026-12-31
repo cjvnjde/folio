@@ -22,6 +22,7 @@ import {
   handleFormEscape,
   secretsNote,
   statusBadge,
+  useConnections,
   type TestState,
 } from './connections'
 import './connections.css'
@@ -160,56 +161,8 @@ function ProtocolRow({
 /** Add, edit or remove AI providers. Env providers are read-only; Settings providers require password on add or address change. */
 export function ProviderSettings({ config, onSave }: Props) {
   const providers = config.providers ?? []
-  const addButton = useRef<HTMLButtonElement>(null)
-  const [adding, setAdding] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [tests, setTests] = useState<Record<string, TestState>>({})
-  const rowTestSeq = useRef<Record<string, number>>({})
-
-  function clearRowTest(key: string) {
-    rowTestSeq.current[key] = (rowTestSeq.current[key] ?? 0) + 1
-    setTests((prev) => {
-      if (!(key in prev)) return prev
-      const next = { ...prev }
-      delete next[key]
-      return next
-    })
-  }
-
-  function closeAdd() {
-    setAdding(false)
-    addButton.current?.focus()
-  }
-
-  async function runRowTest(p: ProviderInfo) {
-    const key = p.id || 'env-default'
-    const seq = (rowTestSeq.current[key] = (rowTestSeq.current[key] ?? 0) + 1)
-    setTests((prev) => ({ ...prev, [key]: { status: 'testing' } }))
-    try {
-      const res = await testProvider({ id: p.id })
-      if (rowTestSeq.current[key] !== seq) return
-      setTests((prev) => ({ ...prev, [key]: formatTestResult(res, 'model') }))
-    } catch (failure) {
-      if (rowTestSeq.current[key] !== seq) return
-      setTests((prev) => ({ ...prev, [key]: { status: 'error', text: errorMessage(failure) } }))
-    }
-  }
-
-  async function remove(p: ProviderInfo) {
-    setBusy(true)
-    setError('')
-    try {
-      onSave(await deleteProvider(p.id))
-      clearRowTest(p.id || 'env-default')
-      notify(`Removed ${p.name}`)
-      addButton.current?.focus()
-    } catch (failure) {
-      setError(errorMessage(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { addButton, adding, busy, error, tests, toggleAdd, closeAdd, clearTest, test, remove } =
+    useConnections('model', onSave)
 
   return (
     <ConnectionPage
@@ -218,10 +171,7 @@ export function ProviderSettings({ config, onSave }: Props) {
       addLabel="Add AI provider"
       addButtonRef={addButton}
       busy={busy}
-      onToggleAdd={() => {
-        setAdding((v) => !v)
-        setError('')
-      }}
+      onToggleAdd={toggleAdd}
       addForm={
         adding && (
           <AddProviderForm
@@ -244,6 +194,7 @@ export function ProviderSettings({ config, onSave }: Props) {
     >
       {providers.map((p) => {
         const rowKey = p.id || 'env-default'
+        const testRow = () => void test(rowKey, () => testProvider({ id: p.id }))
         return p.source === 'env' ? (
           <StaticConnectionRow
             key={rowKey}
@@ -253,7 +204,7 @@ export function ProviderSettings({ config, onSave }: Props) {
             badge={providerBadges(p)}
             issue={p.issue}
             testState={tests[rowKey]}
-            onTest={() => void runRowTest(p)}
+            onTest={testRow}
             testLabel={`Test ${p.name}`}
             testDisabled={busy || p.status !== 'active'}
           />
@@ -264,10 +215,10 @@ export function ProviderSettings({ config, onSave }: Props) {
             localHosts={config.localHosts}
             disabled={busy}
             rowTest={tests[rowKey]}
-            onRowTest={() => void runRowTest(p)}
-            onClearRowTest={() => clearRowTest(rowKey)}
+            onRowTest={testRow}
+            onClearRowTest={() => clearTest(rowKey)}
             onSave={onSave}
-            onRemove={() => void remove(p)}
+            onRemove={() => void remove(rowKey, p.name, () => deleteProvider(p.id))}
           />
         )
       })}

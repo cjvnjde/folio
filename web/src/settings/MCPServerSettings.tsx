@@ -20,6 +20,7 @@ import {
   handleFormEscape,
   secretsNote,
   statusBadge,
+  useConnections,
   type TestState,
 } from './connections'
 import './connections.css'
@@ -43,57 +44,8 @@ function sameList(a: string[], b: string[]) {
 /** Add, edit or remove MCP servers that the assistant can connect to. */
 export function MCPServerSettings({ config, onSave }: Props) {
   const servers = config.allServers ?? config.servers ?? []
-  const addButton = useRef<HTMLButtonElement>(null)
-  const [adding, setAdding] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [tests, setTests] = useState<Record<string, TestState>>({})
-  const rowTestSeq = useRef<Record<string, number>>({})
-
-  function clearRowTest(key: string) {
-    rowTestSeq.current[key] = (rowTestSeq.current[key] ?? 0) + 1
-    setTests((prev) => {
-      if (!(key in prev)) return prev
-      const next = { ...prev }
-      delete next[key]
-      return next
-    })
-  }
-
-  function closeAdd() {
-    setAdding(false)
-    addButton.current?.focus()
-  }
-
-  async function runRowTest(s: ServerInfo) {
-    const key = s.id || s.name
-    const seq = (rowTestSeq.current[key] = (rowTestSeq.current[key] ?? 0) + 1)
-    setTests((prev) => ({ ...prev, [key]: { status: 'testing' } }))
-    try {
-      const res = await testMCPServer({ id: s.id, name: s.name })
-      if (rowTestSeq.current[key] !== seq) return
-      setTests((prev) => ({ ...prev, [key]: formatTestResult(res, 'tool') }))
-    } catch (failure) {
-      if (rowTestSeq.current[key] !== seq) return
-      setTests((prev) => ({ ...prev, [key]: { status: 'error', text: errorMessage(failure) } }))
-    }
-  }
-
-  async function remove(s: ServerInfo) {
-    if (!s.id) return
-    setBusy(true)
-    setError('')
-    try {
-      onSave(await deleteMCPServer(s.id))
-      clearRowTest(s.id || s.name)
-      notify(`Removed @${s.name}`)
-      addButton.current?.focus()
-    } catch (failure) {
-      setError(errorMessage(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { addButton, adding, busy, error, tests, toggleAdd, closeAdd, clearTest, test, remove } =
+    useConnections('tool', onSave)
 
   return (
     <ConnectionPage
@@ -102,10 +54,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
       addLabel="Add MCP server"
       addButtonRef={addButton}
       busy={busy}
-      onToggleAdd={() => {
-        setAdding((v) => !v)
-        setError('')
-      }}
+      onToggleAdd={toggleAdd}
       addForm={
         adding && (
           <AddServerForm
@@ -129,8 +78,10 @@ export function MCPServerSettings({ config, onSave }: Props) {
       note={<>Mention a server with @name in chat. {secretsNote('Tokens', config.secretsProtected)}</>}
     >
       {servers.map((s) => {
-        const rowKey = s.id || s.name
-        return s.source !== 'settings' || !s.id ? (
+        const { id } = s
+        const rowKey = id || s.name
+        const testRow = () => void test(rowKey, () => testMCPServer({ id, name: s.name }))
+        return s.source !== 'settings' || !id ? (
           <StaticConnectionRow
             key={rowKey}
             settingId={`mcp-${rowKey}`}
@@ -138,21 +89,21 @@ export function MCPServerSettings({ config, onSave }: Props) {
             host={s.host}
             badge={statusBadge(s, 'Token needed')}
             testState={tests[rowKey]}
-            onTest={() => void runRowTest(s)}
+            onTest={testRow}
             testLabel={`Test @${s.name}`}
             testDisabled={busy || (!!s.status && s.status !== 'active')}
           />
         ) : (
           <EditableServerRow
-            key={s.id}
+            key={id}
             server={s}
             localHosts={config.localHosts}
             disabled={busy}
             rowTest={tests[rowKey]}
-            onRowTest={() => void runRowTest(s)}
-            onClearRowTest={() => clearRowTest(rowKey)}
+            onRowTest={testRow}
+            onClearRowTest={() => clearTest(rowKey)}
             onSave={onSave}
-            onRemove={() => void remove(s)}
+            onRemove={() => void remove(rowKey, '@' + s.name, () => deleteMCPServer(id))}
           />
         )
       })}
