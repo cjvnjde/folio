@@ -1118,9 +1118,9 @@
   }
 }
 .folio-code-foot {
-  position: relative;
   flex: none;
-  /* Clear of the chat bar, as long as the end of the code is below the screen. */
+  /* Clear of the chat bar, as long as the end of the code is below the screen. It only counts
+     while the code is open and the bar sticks: a closed one is where the code ends. */
   bottom: calc(var(--bottom-space, 96px) - 10px);
   /* It never gets closer to the first line than this. */
   margin: 90px -16px -12px;
