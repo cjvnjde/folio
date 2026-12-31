@@ -260,7 +260,8 @@ export interface Hit {
   excerpt: string
   from: number /* int */
   /**
-   * Page is the 1-indexed page number for a PDF search hit.
+   * Page is the page of a PDF, or the slide, chapter, sheet, cell or section of another
+   * document, from 1. A note has none.
    */
   page?: number /* int */
   /**

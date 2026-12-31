@@ -262,3 +262,58 @@ export interface GitSyncRequest {
    */
   confirm?: boolean
 }
+/**
+ * DocumentView is an Office file or an e-book to look at.
+ */
+export interface DocumentView {
+  format: 'docx' | 'xlsx' | 'pptx' | 'epub'
+  title?: string
+  parts: DocumentPart[]
+}
+/**
+ * DocumentPart is a slide, a chapter, a sheet, or what is below a heading of a Word file. Its
+ * place in the list is the page of a search hit.
+ */
+export interface DocumentPart {
+  name?: string
+  /**
+   * Level is that of the heading in a Word file, from 1.
+   */
+  level?: number /* int */
+  /**
+   * HTML has only plain elements. The source of a picture is its name in the document. A
+   * slide has its title only in the name, and its pictures beside.
+   */
+  html?: string
+  pictures?: DocumentPicture[]
+  /**
+   * Notes are those of the speaker, as HTML.
+   */
+  notes?: string
+  hidden?: boolean
+  /**
+   * Columns are the letters of the columns of a sheet.
+   */
+  columns?: string[]
+  rows?: SheetRow[]
+  /**
+   * More says that the sheet has more than its rows and columns here.
+   */
+  more?: boolean
+}
+/**
+ * DocumentPicture is a picture of a slide, with its size there in pixels.
+ */
+export interface DocumentPicture {
+  name: string
+  alt?: string
+  width: number /* int */
+  height: number /* int */
+}
+/**
+ * SheetRow is a row of a sheet that has something in it. The empty cells at its end are left out.
+ */
+export interface SheetRow {
+  number: number /* int */
+  cells: string[]
+}

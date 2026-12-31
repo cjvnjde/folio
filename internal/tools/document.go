@@ -304,10 +304,11 @@ func (v docView) places(passages []passage, find func(p passage, text string) []
 	return found, 0
 }
 
-// TextOfDocument returns the extracted Markdown text of a structured document as read_asset returns it.
-func TextOfDocument(ctx context.Context, name string, data []byte) (string, error) {
+// TextOfDocument returns the extracted Markdown text of a structured document as read_asset
+// returns it, and where each slide, chapter, sheet or cell of it begins.
+func TextOfDocument(ctx context.Context, name string, data []byte) (text string, starts []int, err error) {
 	v, err := readDocument(ctx, name, data)
-	return v.text, err
+	return v.text, v.starts, err
 }
 
 // QuotedInDocument verifies whether a quote appears in a structured document attachment.

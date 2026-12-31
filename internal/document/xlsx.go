@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"path"
 	"regexp"
@@ -57,20 +58,26 @@ type cellRange struct {
 }
 
 func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, error) {
+	doc, _, err := readXLSX(ctx, data, opts, false)
+	return doc, err
+}
+
+// readXLSX reads a workbook, and with look also the rows of its sheets.
+func readXLSX(ctx context.Context, data []byte, opts XLSXOptions, look bool) (Document, []Part, error) {
 	z, err := openSafeZip(data)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	wbPath, err := xlsxWorkbookPath(z)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	wbXML, err := z.read(wbPath)
 	if err != nil {
 		if errors.Is(err, errMissingEntry) {
-			return Document{}, ErrBroken
+			return Document{}, nil, ErrBroken
 		}
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	wbDir := path.Dir(wbPath)
 	if wbDir == "." {
@@ -78,7 +85,7 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 	}
 	rels, err := z.readRels(relsPathFor(wbPath))
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	relTarget := make(map[string]string, len(rels))
 	relType := make(map[string]string, len(rels))
@@ -98,13 +105,13 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 
 	sheets, date1904, err := parseXLSXWorkbook(wbXML, relTarget, relType, z)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	if len(sheets) == 0 {
-		return Document{}, ErrBroken
+		return Document{}, nil, ErrBroken
 	}
 	if len(sheets) > maxZipEntries {
-		return Document{}, ErrTooLarge // Each one is a file of the archive.
+		return Document{}, nil, ErrTooLarge // Each one is a file of the archive.
 	}
 
 	sheetNames := make([]string, len(sheets))
@@ -117,12 +124,12 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 	if strings.TrimSpace(opts.Range) != "" {
 		parsed, err := parseA1Range(opts.Range)
 		if err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
 		rng = &parsed
 		if parsed.sheet != "" {
 			if selectedSheet != "" && !strings.EqualFold(norm.NFC.String(selectedSheet), norm.NFC.String(parsed.sheet)) {
-				return Document{}, fmt.Errorf("%w: sheet %q does not match range sheet %q", ErrBadRange, selectedSheet, parsed.sheet)
+				return Document{}, nil, fmt.Errorf("%w: sheet %q does not match range sheet %q", ErrBadRange, selectedSheet, parsed.sheet)
 			}
 			selectedSheet = parsed.sheet
 		}
@@ -133,7 +140,7 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 	if selectedSheet != "" {
 		idx := findSheetIndex(sheets, selectedSheet)
 		if idx < 0 {
-			return Document{}, fmt.Errorf("%w: %q (available sheets: %s)", ErrNoSheet, selectedSheet, strings.Join(sheetNames, ", "))
+			return Document{}, nil, fmt.Errorf("%w: %q (available sheets: %s)", ErrNoSheet, selectedSheet, strings.Join(sheetNames, ", "))
 		}
 		indices = append(indices, idx)
 	} else {
@@ -144,11 +151,11 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 
 	sharedStrings, err := parseXLSXSharedStrings(z, sharedStringsPath)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	dateStyles, err := parseXLSXDateStyles(z, stylesPath)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 
 	doc := Document{
@@ -159,12 +166,15 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 	}
 
 	reader := &xlsxReader{sharedStrings: sharedStrings, dateStyles: dateStyles, date1904: date1904, rng: rng, formulas: opts.Formulas}
+	var parts []Part
+	places := maxLookPlaces
 	totalText := 0
 	for _, idx := range indices {
 		if err := ctx.Err(); err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
 		sh := sheets[idx]
+		part := Part{Name: sh.name, Hidden: sh.hidden}
 		label := fmt.Sprintf("Sheet %d: %s", idx+1, sh.name)
 		left := textLimit - totalText - len(label) - 16
 		if left < leastXLSXText {
@@ -173,6 +183,7 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 				Name:  sh.name,
 				Text:  "… (left out, as the sheets before it are too long; use sheet in read_asset to read it)",
 			})
+			parts = append(parts, Part{Name: sh.name, Hidden: sh.hidden, More: true})
 			continue
 		}
 		wsXML, err := z.read(sh.target)
@@ -183,14 +194,15 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 				Name:  sh.name,
 				Text:  "(Empty sheet)",
 			})
+			parts = append(parts, part)
 			continue
 		}
 		if err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
 		rows, totalSheetRows, err := reader.sheet(ctx, wsXML)
 		if err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
 		rendered := renderXLSXSheet(rows, totalSheetRows, sh.hidden, opts.Formulas, left)
 		totalText += len(label) + len(rendered) + 16
@@ -199,9 +211,47 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 			Name:  sh.name,
 			Text:  rendered,
 		})
+		if look {
+			part.showRows(rows, &places)
+		}
+		parts = append(parts, part)
 	}
 
-	return doc, nil
+	return doc, parts, nil
+}
+
+// maxLookPlaces is how many places for cells, also empty ones, all sheets together show.
+const maxLookPlaces = 600_000
+
+// showRows takes the rows of a sheet as long as there are places left.
+func (p *Part) showRows(rows []xlsxRow, places *int) {
+	cols, clipped := columnsOf(rows)
+	p.More = clipped > 0
+	index := make(map[int]int, len(cols))
+	for i, col := range cols {
+		index[col] = i
+		p.Columns = append(p.Columns, colName(col))
+	}
+	for _, row := range rows {
+		shown := Row{Number: row.num}
+		for _, c := range row.cells {
+			i, ok := index[c.col]
+			if !ok {
+				continue
+			}
+			for len(shown.Cells) <= i {
+				shown.Cells = append(shown.Cells, "")
+			}
+			shown.Cells[i] = formatCellDisplay(c, false)
+		}
+		if *places -= len(shown.Cells); *places < 0 {
+			p.More = true
+			return
+		}
+		if len(shown.Cells) > 0 {
+			p.Rows = append(p.Rows, shown)
+		}
+	}
 }
 
 func xlsxWorkbookPath(z *safeZip) (string, error) {
@@ -774,14 +824,9 @@ func formatXLSXNumber(raw string) string {
 	return strconv.FormatFloat(f, 'g', 15, 64)
 }
 
-// renderXLSXSheet writes the rows as a table, up to budget bytes. Many cells can share one
-// long text, so it looks at the size of a row before it writes it. With formulas, the table
-// has the numbers of its rows and the letters of its columns, which the formulas name.
-func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, hidden, showFormulas bool, budget int) string {
-	if len(rows) == 0 {
-		return "(Empty sheet)"
-	}
-	// Collect active columns so a stray cell at XFD1 never allocates 16,384 empty columns.
+// columnsOf are the columns to show of these rows, and how many more there are. A stray cell at
+// XFD1 does not bring 16,384 empty ones along.
+func columnsOf(rows []xlsxRow) (cols []int, clipped int) {
 	colSet := make(map[int]bool)
 	minCol, maxCol := maxXLSXCol, -1
 	for _, r := range rows {
@@ -792,26 +837,32 @@ func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, hidden, showFormulas bo
 		}
 	}
 	if maxCol < 0 {
-		return "(Empty sheet)"
+		return nil, 0
 	}
-
-	var cols []int
-	clippedCols := 0
 	if maxCol-minCol+1 <= maxXLSXRenderCols {
-		cols = make([]int, 0, maxCol-minCol+1)
 		for c := minCol; c <= maxCol; c++ {
 			cols = append(cols, c)
 		}
-	} else {
-		cols = make([]int, 0, len(colSet))
-		for c := range colSet {
-			cols = append(cols, c)
-		}
-		slices.Sort(cols)
-		if len(cols) > maxXLSXRenderCols {
-			clippedCols = len(cols) - maxXLSXRenderCols
-			cols = cols[:maxXLSXRenderCols]
-		}
+		return cols, 0
+	}
+	cols = slices.Sorted(maps.Keys(colSet))
+	if len(cols) > maxXLSXRenderCols {
+		clipped = len(cols) - maxXLSXRenderCols
+		cols = cols[:maxXLSXRenderCols]
+	}
+	return cols, clipped
+}
+
+// renderXLSXSheet writes the rows as a table, up to budget bytes. Many cells can share one
+// long text, so it looks at the size of a row before it writes it. With formulas, the table
+// has the numbers of its rows and the letters of its columns, which the formulas name.
+func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, hidden, showFormulas bool, budget int) string {
+	if len(rows) == 0 {
+		return "(Empty sheet)"
+	}
+	cols, clippedCols := columnsOf(rows)
+	if len(cols) == 0 {
+		return "(Empty sheet)"
 	}
 	colIndex := make(map[int]int, len(cols))
 	for i, c := range cols {

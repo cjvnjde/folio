@@ -163,11 +163,11 @@ func (w *work) showAround(entry vault.Entry, parts []Passage, room int) (int, er
 	case tools.IsPicture(mime):
 		return 0, w.showDetails(entry, mime, data, parts)
 	case document.Supported(entry.Path):
-		text, err := tools.TextOfDocument(context.Background(), entry.Path, data)
+		text, starts, err := tools.TextOfDocument(context.Background(), entry.Path, data)
 		if err != nil {
 			return 0, err
 		}
-		return w.includeAround(entry.Path, text, parts, room), nil
+		return w.includeAround(entry.Path, text, parts, room, starts...), nil
 	case tools.TextFile(entry.Path, mime) && utf8.Valid(data) && bytes.IndexByte(data, 0) < 0:
 		return w.includeAround(entry.Path, string(data), parts, room), nil
 	}
@@ -261,15 +261,15 @@ func (w *work) includePages(name string, pages []string, parts []Passage, room i
 }
 
 // includeAround adds a text file, or only what is around its parts.
-func (w *work) includeAround(name, text string, parts []Passage, room int) int {
+func (w *work) includeAround(name, text string, parts []Passage, room int, starts ...int) int {
 	if len(text) <= room {
 		w.in.ReadOnly = append(w.in.ReadOnly, fragment{File: name, Text: text})
 		return len(text)
 	}
 	used, size := 0, min(room, aroundPart)/len(parts)
 	for _, p := range parts {
-		at := strings.Index(text, p.Quote)
-		if p.Quote == "" || at < 0 {
+		at := placeOf(p, text, starts)
+		if at < 0 {
 			continue
 		}
 		before := offset.Right(text[:at], size/2)
@@ -279,6 +279,23 @@ func (w *work) includeAround(name, text string, parts []Passage, room int) int {
 	}
 	w.in.Omissions = append(w.in.Omissions, "Only the text of "+name+" around its parts was included.")
 	return used
+}
+
+// placeOf finds the words of a part in a text, or gives -1. In a document, the slide or chapter
+// that they are in begins at one of the starts. The owner sees it without the signs of Markdown,
+// so words of more than one line are found by their first one.
+func placeOf(p Passage, text string, starts []int) int {
+	from := -1
+	if p.Page > 0 && p.Page <= len(starts) {
+		from = starts[p.Page-1]
+	}
+	first, _, _ := strings.Cut(p.Quote, "\n")
+	for _, words := range []string{p.Quote, first} {
+		if at := strings.Index(text[max(from, 0):], words); words != "" && at >= 0 {
+			return max(from, 0) + at
+		}
+	}
+	return from
 }
 
 // Text below this goes along again, although the chat has it already.

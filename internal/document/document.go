@@ -192,7 +192,8 @@ func ReadXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, err
 	return parseXLSX(ctx, data, opts)
 }
 
-// ExtractSections extracts the title and per-section text for vault and semantic indexing.
+// ExtractSections extracts the title and per-section text for vault and semantic indexing. An
+// empty section keeps its place, as the search tells the number of the one that it found.
 func ExtractSections(ctx context.Context, name string, data []byte) (string, []string, error) {
 	doc, err := defaultReader.Read(ctx, name, data)
 	if err != nil {
@@ -205,10 +206,7 @@ func ExtractSections(ctx context.Context, name string, data []byte) (string, []s
 		sections = make([]string, 0, len(doc.Sections))
 		for _, s := range doc.Sections {
 			body := strings.TrimSpace(s.Text)
-			if body == "" {
-				continue
-			}
-			if s.Label != "" {
+			if body != "" && s.Label != "" {
 				sections = append(sections, "["+s.Label+"]\n"+body)
 			} else {
 				sections = append(sections, body)
@@ -406,18 +404,21 @@ func splitDOCXSections(text string) []string {
 		cur.Reset()
 	}
 	for line := range strings.SplitAfterSeq(text, "\n") {
-		trimmed := strings.TrimLeft(line, " \t")
-		if strings.HasPrefix(trimmed, "#") && cur.Len() > 0 {
-			hashes := 0
-			for hashes < len(trimmed) && hashes < 6 && trimmed[hashes] == '#' {
-				hashes++
-			}
-			if hashes > 0 && hashes < len(trimmed) && (trimmed[hashes] == ' ' || trimmed[hashes] == '\t') {
-				flush()
-			}
+		if headingLevel(line) > 0 && cur.Len() > 0 {
+			flush()
 		}
 		cur.WriteString(line)
 	}
 	flush()
 	return out
+}
+
+// headingLevel is 1 to 6 for a line that is a heading in Markdown, or 0.
+func headingLevel(line string) int {
+	line = strings.TrimLeft(line, " \t")
+	text := strings.TrimLeft(line, "#")
+	if level := len(line) - len(text); level > 0 && level <= 6 && text != "" && (text[0] == ' ' || text[0] == '\t') {
+		return level
+	}
+	return 0
 }

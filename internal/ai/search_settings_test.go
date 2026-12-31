@@ -1142,8 +1142,8 @@ func TestSemanticIndexerIndexesRichDocuments(t *testing.T) {
 	svc.IndexSearchNow(t.Context())
 
 	hits, _ := svc.SemanticSearch(t.Context(), "phonon", "")
-	if len(hits) != 1 || hits[0].ID != "deck1" || hits[0].Page != 0 {
-		t.Fatalf("expected semantic hit for PPTX with Page=0, got %+v", hits)
+	if len(hits) != 1 || hits[0].ID != "deck1" || hits[0].Page != 1 {
+		t.Fatalf("expected semantic hit for the first slide, got %+v", hits)
 	}
 }
 

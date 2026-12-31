@@ -209,3 +209,44 @@ type GitSyncRequest struct {
 	// Confirm accepts the previewed remote changes that need the owner's approval.
 	Confirm bool `json:"confirm,omitzero"`
 }
+
+// DocumentView is an Office file or an e-book to look at.
+type DocumentView struct {
+	Format string         `json:"format" tstype:"'docx' | 'xlsx' | 'pptx' | 'epub'"`
+	Title  string         `json:"title,omitzero"`
+	Parts  []DocumentPart `json:"parts"`
+}
+
+// DocumentPart is a slide, a chapter, a sheet, or what is below a heading of a Word file. Its
+// place in the list is the page of a search hit.
+type DocumentPart struct {
+	Name string `json:"name,omitzero"`
+	// Level is that of the heading in a Word file, from 1.
+	Level int `json:"level,omitzero"`
+	// HTML has only plain elements. The source of a picture is its name in the document. A
+	// slide has its title only in the name, and its pictures beside.
+	HTML     string            `json:"html,omitzero"`
+	Pictures []DocumentPicture `json:"pictures,omitzero"`
+	// Notes are those of the speaker, as HTML.
+	Notes  string `json:"notes,omitzero"`
+	Hidden bool   `json:"hidden,omitzero"`
+	// Columns are the letters of the columns of a sheet.
+	Columns []string   `json:"columns,omitzero"`
+	Rows    []SheetRow `json:"rows,omitzero"`
+	// More says that the sheet has more than its rows and columns here.
+	More bool `json:"more,omitzero"`
+}
+
+// DocumentPicture is a picture of a slide, with its size there in pixels.
+type DocumentPicture struct {
+	Name   string `json:"name"`
+	Alt    string `json:"alt,omitzero"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+// SheetRow is a row of a sheet that has something in it. The empty cells at its end are left out.
+type SheetRow struct {
+	Number int      `json:"number"`
+	Cells  []string `json:"cells"`
+}

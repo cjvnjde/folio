@@ -110,17 +110,13 @@ func chunkNote(notePath, text string) []searchChunk {
 
 // chunkDocument splits extracted PDF pages or document sections into overlapping chunks,
 // preserving 1-indexed page numbers for PDFs.
-func chunkDocument(docPath, docTitle string, sections []string, isPDF bool) []searchChunk {
+func chunkDocument(docPath, docTitle string, sections []string) []searchChunk {
 	label := documentTitle(docPath, docTitle)
 	var chunks []searchChunk
 	for i, secText := range sections {
 		trimmed := strings.TrimSpace(secText)
 		if trimmed == "" {
 			continue
-		}
-		page := 0
-		if isPDF {
-			page = i + 1
 		}
 		parts := splitRunes(trimmed, chunkMaxRunes, chunkOverlapRunes)
 		for _, part := range parts {
@@ -130,7 +126,7 @@ func chunkDocument(docPath, docTitle string, sections []string, isPDF bool) []se
 			}
 			chunks = append(chunks, searchChunk{
 				text:    label + "\n\n" + partText,
-				page:    page,
+				page:    i + 1,
 				excerpt: makeExcerpt(partText),
 			})
 		}

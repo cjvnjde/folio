@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"folio/internal/document"
+	"folio/internal/document/doctest"
 	"folio/internal/vault"
 )
 
@@ -320,6 +322,40 @@ func TestANewNameThatLooksLikeAnother(t *testing.T) {
 	} {
 		if err := Free(files, tc.name, vault.FileKind(tc.name), tc.own); (err == nil) != tc.free {
 			t.Errorf("%q: %v", tc.name, err)
+		}
+	}
+}
+
+// read_asset takes the number of a slide, but a Word file is one long text for it.
+func TestAFoundPlaceInADocumentCanBeRead(t *testing.T) {
+	store, err := vault.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	store.SetDocumentExtractor(document.Supported, document.ExtractSections)
+	for i, f := range []struct {
+		id, path string
+		data     []byte
+	}{{"deck", "Deck.pptx", doctest.PPTX("Talk")}, {"grant", "Grant.docx", doctest.DOCX("Draft")}} {
+		op := vault.Operation{Kind: vault.OpKindAsset, OpID: "op-" + f.id, DeviceID: "d", DeviceSequence: int64(i + 1), EntityID: f.id, Path: f.path, Data: f.data}
+		if _, err := store.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store.IndexPDFsNow(t.Context())
+	call := &Call{Context: t.Context(), Files: store, Limits: Limits{Brief: true}}
+	for query, hasPage := range map[string]bool{"phonon": true, "independent folds": false} {
+		out, err := search.run(call, []byte(`{"query":"`+query+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hits := out["hits"].([]any)
+		if len(hits) != 1 {
+			t.Fatalf("%s: %+v", query, hits)
+		}
+		if _, ok := hits[0].(Fields)["page"]; ok != hasPage {
+			t.Errorf("%s: %+v", query, hits[0])
 		}
 	}
 }

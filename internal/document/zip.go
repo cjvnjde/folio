@@ -28,10 +28,15 @@ func openSafeZip(data []byte) (*safeZip, error) {
 	if len(data) > MaxBytes {
 		return nil, ErrTooLarge
 	}
-	if len(data) >= len(ole2Magic) && bytes.Equal(data[:len(ole2Magic)], ole2Magic) {
+	return safeZipOf(bytes.NewReader(data), int64(len(data)))
+}
+
+func safeZipOf(file io.ReaderAt, size int64) (*safeZip, error) {
+	magic := make([]byte, len(ole2Magic))
+	if n, _ := file.ReadAt(magic, 0); n == len(magic) && bytes.Equal(magic, ole2Magic) {
 		return nil, ErrLocked
 	}
-	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	r, err := zip.NewReader(file, size)
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		return nil, ErrBroken
 	}

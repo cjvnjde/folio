@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"folio/internal/document"
 	"folio/internal/links"
 	"folio/internal/merge"
 	"folio/internal/offset"
@@ -126,6 +127,10 @@ func (c *Call) hits(found []vault.Hit, offset int) (Fields, error) {
 			continue
 		}
 		h.Path = e.Path
+		// read_asset has no pages for a file that is one long text.
+		if document.FormatOf(e.Path) == document.FormatDOCX {
+			h.Page = 0
+		}
 		if !c.Limits.Brief {
 			hits = append(hits, h)
 			continue

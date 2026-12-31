@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"errors"
+	"strings"
 
 	"folio/internal/markup"
 )
@@ -14,15 +15,56 @@ type lineText struct {
 	bytes.Buffer
 	above bool // What comes now stands above the line.
 	start int  // where that began, counted from 1
+
+	// look is the same line as HTML, if somebody wants to look at it.
+	look     *bytes.Buffer
+	marks    marks
+	pictures int
 }
 
+// format says how the text looks that comes now.
+func (t *lineText) format(m marks) { t.marks, t.above = m, m.raised }
+
 func (t *lineText) add(text string) {
+	t.addAs(text, "")
+}
+
+// addAs adds a text that looks different, such as the sign for a footnote.
+func (t *lineText) addAs(text, look string) {
+	if t.look != nil {
+		if look == "" {
+			look = lookOf(text, t.marks)
+		}
+		t.look.WriteString(look)
+	}
 	if !t.above {
 		t.settle()
 	} else if t.start == 0 && text != "" {
 		t.start = t.Len() + 1
 	}
 	t.WriteString(text)
+}
+
+// addPicture adds what has no text.
+func (t *lineText) addPicture(look string) {
+	t.look.WriteString(look)
+	t.pictures++
+}
+
+// sameMarks are the ends of a mark where it begins again. A word can have many pieces.
+var sameMarks = strings.NewReplacer("</strong><strong>", "", "</em><em>", "", "</u><u>", "", "</s><s>", "", "</sup><sup>", "", "</sub><sub>", "")
+
+// html is the line to look at.
+func (t *lineText) html() string {
+	if t.look == nil {
+		return ""
+	}
+	look := t.look.String()
+	// A mark inside another one meets its like only after that one has.
+	for range 3 {
+		look = sameMarks.Replace(look)
+	}
+	return strings.TrimSpace(look)
 }
 
 // settle ends what stands above the line.

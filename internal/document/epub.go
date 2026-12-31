@@ -2,10 +2,12 @@ package document
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"path"
 	"regexp"
@@ -13,45 +15,54 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
+
+	"folio/internal/markup"
 )
 
 func parseEPUB(ctx context.Context, data []byte) (Document, error) {
+	doc, _, err := readEPUB(ctx, data, false)
+	return doc, err
+}
+
+// readEPUB reads a book, and with look also what its chapters look like.
+func readEPUB(ctx context.Context, data []byte, look bool) (Document, []Part, error) {
 	z, err := openSafeZip(data)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	encrypted := epubEncrypted(z)
 
 	opfPath, err := epubOPFPath(z)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	opfXML, err := z.read(opfPath)
 	if err != nil {
 		if errors.Is(err, errMissingEntry) {
-			return Document{}, ErrBroken
+			return Document{}, nil, ErrBroken
 		}
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	opfDir := path.Dir(opfPath)
 	if opfDir == "." {
 		opfDir = ""
 	}
 
-	title, spinePaths, err := parseEPUBOPF(opfXML, opfDir, z)
+	title, spinePaths, contents, err := parseEPUBOPF(opfXML, opfDir, z)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	if len(spinePaths) == 0 {
 		if len(encrypted) > 0 {
-			return Document{}, ErrLocked
+			return Document{}, nil, ErrLocked
 		}
-		return Document{}, ErrBroken
+		return Document{}, nil, ErrBroken
 	}
 	// The bytes of an encrypted chapter would come out as text without a meaning.
 	if slices.ContainsFunc(spinePaths, func(p string) bool { return encrypted[strings.ToLower(p)] }) {
-		return Document{}, ErrLocked
+		return Document{}, nil, ErrLocked
 	}
 
 	doc := Document{
@@ -60,27 +71,40 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 		Unit:   "chapter",
 	}
 
-	totalBytes := 0
+	var parts []Part
+	var names map[string]string
+	var album *album
+	if look {
+		album = albumOf(z)
+		names = epubContents(z, contents)
+	}
+	plates := "" // Pages with pictures only have no number. They go along with the next chapter.
+
+	totalBytes, looks := 0, 0
 	chapterNum, readable := 0, 0
 	for _, cp := range spinePaths {
 		if err := ctx.Err(); err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
 		raw, err := z.read(cp)
 		if errors.Is(err, errMissingEntry) {
 			continue
 		}
 		if err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
-		chTitle, md, err := convertHTML(withEndTags(asUTF8(raw)))
+		page := withEndTags(asUTF8(raw))
+		chTitle, md, err := convertHTML(page)
 		if errors.Is(err, ErrTooLarge) {
-			return Document{}, ErrTooLarge
+			return Document{}, nil, ErrTooLarge
 		}
 		if err != nil {
 			md = "(This chapter is damaged, so it can't be read.)"
 		} else if md == "" {
-			continue // a cover, or a page with pictures only
+			if look { // a cover, or a page with pictures only
+				plates += chapterLook(page, path.Dir(cp), album).HTML
+			}
+			continue
 		} else {
 			readable++
 		}
@@ -88,7 +112,7 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 		label := fmt.Sprintf("Chapter %d", chapterNum)
 		totalBytes += len(label) + len(md) + 16
 		if totalBytes > textLimit {
-			return Document{}, ErrTooLarge
+			return Document{}, nil, ErrTooLarge
 		}
 		if doc.Title == "" && chTitle != "" {
 			doc.Title = cleanTitle(chTitle)
@@ -98,14 +122,33 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 			Name:  cleanTitle(chTitle),
 			Text:  md,
 		})
+		if look {
+			part := Part{HTML: "<p><em>" + html.EscapeString(md) + "</em></p>"}
+			if err == nil {
+				part = chapterLook(page, path.Dir(cp), album)
+			}
+			part.HTML = plates + part.HTML
+			plates = ""
+			// Many books give all chapters the title of the book.
+			if part.Name = cmp.Or(names[cp], part.Name); part.Name == "" && cleanTitle(chTitle) != doc.Title {
+				part.Name = cleanTitle(chTitle)
+			}
+			if looks += len(part.HTML); looks > maxUnpackedBytes {
+				return Document{}, nil, ErrTooLarge
+			}
+			parts = append(parts, part)
+		}
+	}
+	if look && len(parts) > 0 {
+		parts[len(parts)-1].HTML += plates
 	}
 	if readable == 0 {
 		if len(encrypted) > 0 {
-			return Document{}, ErrLocked
+			return Document{}, nil, ErrLocked
 		}
-		return Document{}, ErrBroken
+		return Document{}, nil, ErrBroken
 	}
-	return doc, nil
+	return doc, parts, nil
 }
 
 var xmlEncoding = regexp.MustCompile(`^\s*<\?xml[^>]*?\sencoding=["']([\w.:-]+)["']`)
@@ -222,7 +265,62 @@ type opfItem struct {
 	mediaType string
 }
 
-func parseEPUBOPF(data []byte, opfDir string, z *safeZip) (title string, spinePaths []string, err error) {
+// epubContents reads the names of the chapters in the table of contents of a book.
+func epubContents(z *safeZip, file string) map[string]string {
+	data, err := z.read(file)
+	if err != nil {
+		return nil
+	}
+	names := map[string]string{}
+	dir := path.Dir(file)
+	add := func(href, name string) {
+		chapter := resolveRelPath(dir, href)
+		if name = cleanTitle(name); name != "" && names[chapter] == "" {
+			names[chapter] = name
+		}
+	}
+	if strings.EqualFold(path.Ext(file), ".ncx") {
+		dec := xml.NewDecoder(bytes.NewReader(data))
+		dec.CharsetReader = charset.NewReaderLabel
+		name := ""
+		for {
+			tok, err := dec.Token()
+			if err != nil {
+				return names
+			}
+			se, ok := tok.(xml.StartElement)
+			switch {
+			case ok && se.Name.Local == "text":
+				name, _ = readCharData(dec)
+			case ok && se.Name.Local == "content":
+				add(xmlAttr(se, "src"), name)
+			}
+		}
+	}
+	page := withEndTags(asUTF8(data))
+	if markup.Tangled(page) {
+		return nil
+	}
+	doc, err := xhtml.Parse(bytes.NewReader(page))
+	if err != nil {
+		return nil
+	}
+	for n := range doc.Descendants() {
+		// There can be others, such as a list of the pictures.
+		if n.Type == xhtml.ElementNode && n.Data == "nav" && markup.Attr(n, "epub:type") == "toc" {
+			for link := range n.Descendants() {
+				if link.Type == xhtml.ElementNode && link.Data == "a" {
+					add(markup.Attr(link, "href"), markup.TextOf(link))
+				}
+			}
+		}
+	}
+	return names
+}
+
+// parseEPUBOPF reads which chapters a book has, in which order, and which file has its table of
+// contents.
+func parseEPUBOPF(data []byte, opfDir string, z *safeZip) (title string, spinePaths []string, contents string, err error) {
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	dec.CharsetReader = charset.NewReaderLabel
 	manifest := make(map[string]opfItem)
@@ -234,7 +332,7 @@ func parseEPUBOPF(data []byte, opfDir string, z *safeZip) (title string, spinePa
 			break
 		}
 		if err != nil {
-			return "", nil, ErrBroken
+			return "", nil, "", ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
@@ -252,7 +350,13 @@ func parseEPUBOPF(data []byte, opfDir string, z *safeZip) (title string, spinePa
 				href := xmlAttr(v, "href")
 				mt := strings.ToLower(strings.TrimSpace(xmlAttr(v, "media-type")))
 				if id != "" && href != "" {
-					manifest[id] = opfItem{href: resolveRelPath(opfDir, href), mediaType: mt}
+					item := opfItem{href: resolveRelPath(opfDir, href), mediaType: mt}
+					manifest[id] = item
+					// Older readers get another kind of it.
+					isNew := slices.Contains(strings.Fields(xmlAttr(v, "properties")), "nav")
+					if isNew || contents == "" && mt == "application/x-dtbncx+xml" {
+						contents = item.href
+					}
 				}
 			case "itemref":
 				if idref := xmlAttr(v, "idref"); idref != "" {
@@ -284,7 +388,7 @@ func parseEPUBOPF(data []byte, opfDir string, z *safeZip) (title string, spinePa
 		}
 		slices.Sort(spinePaths)
 	}
-	return title, spinePaths, nil
+	return title, spinePaths, contents, nil
 }
 
 func isEPUBContentDoc(item opfItem) bool {

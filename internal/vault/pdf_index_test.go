@@ -352,14 +352,17 @@ func TestRichDocumentIndexingAndSearch(t *testing.T) {
 		t.Fatalf("unexpected stats after indexing: %+v", st)
 	}
 
-	// Lexical search finds DOCX, XLSX, and IPYNB with Page == 0 (non-PDF).
-	for _, tc := range []struct{ query, wantID, wantExcerpt string }{
-		{"five folds", "doc1", "five folds"},
-		{"Catalyst-A", "xls1", "Catalyst-A"},
-		{"Peak frequency", "nb1", "Peak frequency"},
+	// Lexical search finds DOCX, XLSX, and IPYNB, with the number of the section.
+	for _, tc := range []struct {
+		query, wantID, wantExcerpt string
+		wantPage                   int
+	}{
+		{"five folds", "doc1", "five folds", 2},
+		{"Catalyst-A", "xls1", "Catalyst-A", 2},
+		{"Peak frequency", "nb1", "Peak frequency", 1},
 	} {
 		hits := s.SearchContext(t.Context(), tc.query, "")
-		if len(hits) != 1 || hits[0].ID != tc.wantID || hits[0].Page != 0 || !strings.Contains(hits[0].Excerpt, tc.wantExcerpt) {
+		if len(hits) != 1 || hits[0].ID != tc.wantID || hits[0].Page != tc.wantPage || !strings.Contains(hits[0].Excerpt, tc.wantExcerpt) {
 			t.Fatalf("query %q: got %+v", tc.query, hits)
 		}
 	}

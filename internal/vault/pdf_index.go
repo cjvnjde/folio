@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS vault_pdf_text(
 // update, and searches the old text until it has the new one.
 const (
 	pdfTextVersion      = 0
-	documentTextVersion = 1
+	documentTextVersion = 2
 )
 
 func textVersion(isPDF bool) int {

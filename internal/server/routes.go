@@ -40,6 +40,10 @@ func (s *Server) routes() (open, private *http.ServeMux) {
 	private.HandleFunc("POST /api/assets", s.upload)
 	private.HandleFunc("GET /api/assets/{id}", s.asset)
 
+	// What is in Office files and e-books: documents.go
+	private.HandleFunc("GET /api/assets/{id}/document", s.documentView)
+	private.HandleFunc("GET /api/assets/{id}/picture", s.documentPicture)
+
 	// How large the owner made the blocks of notes: sizes.go
 	private.HandleFunc("GET /api/sizes", s.blockSizes)
 	private.HandleFunc("POST /api/sizes", s.changeSizes)

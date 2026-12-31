@@ -12,7 +12,7 @@ import (
 
 // chunkRules counts the ways in which files are cut into chunks. Raise it with such a
 // change, so that every file is cut again. Only the chunks that differ are embedded.
-const chunkRules = 1
+const chunkRules = 2
 
 // indexFile is a note or document that belongs in the index.
 type indexFile struct {
@@ -99,7 +99,7 @@ func (s *Service) prepareFile(ctx context.Context, model string, f indexFile) (d
 		if !ok {
 			return d, false
 		}
-		d.chunks, kept = chunkDocument(f.path, text.Title, text.Sections, text.IsPDF), text.IsPDF
+		d.chunks, kept = chunkDocument(f.path, text.Title, text.Sections), text.IsPDF
 	} else {
 		doc, err := s.docs.Read(f.id)
 		if err != nil {

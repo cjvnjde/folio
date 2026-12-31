@@ -596,22 +596,18 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 			if rank < bestRank || (rank == bestRank && score > bestScore) {
 				bestRank = rank
 				bestScore = score
-				page := 0
-				if c.isPDF {
-					page = i + 1
-				}
 				bestHit = Hit{
 					ID:      h.ID,
 					Path:    h.Path,
 					Excerpt: around(pageText, from, to),
-					Page:    page,
+					Page:    i + 1,
 				}
 			}
 		}
 		// Multi-word fallback across sections/pages of the same document: if every word
 		// appears somewhere in the document, surface the section with the most words.
 		if bestRank == len(buckets) && len(q.words) > 1 {
-			if hit, score, ok := matchDocCrossPage(q, h, title, c.doc, c.isPDF, df, totalDocs, avgDL); ok {
+			if hit, score, ok := matchDocCrossPage(q, h, title, c.doc, df, totalDocs, avgDL); ok {
 				bestRank = 1
 				bestScore = score * 0.85
 				bestHit = hit
@@ -632,7 +628,7 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 
 // matchDocCrossPage matches a multi-word query whose words appear across different pages
 // or sections of a document, returning the section with the highest query coverage.
-func matchDocCrossPage(q *wordSearch, h *item, title string, doc *indexedPDF, isPDF bool, df map[string]int, totalDocs int, avgDL float64) (Hit, float64, bool) {
+func matchDocCrossPage(q *wordSearch, h *item, title string, doc *indexedPDF, df map[string]int, totalDocs int, avgDL float64) (Hit, float64, bool) {
 	foundWord := make([]bool, len(q.words))
 	foldedTitle := links.Form(title)
 	for wi, w := range q.words {
@@ -680,14 +676,10 @@ func matchDocCrossPage(q *wordSearch, h *item, title string, doc *indexedPDF, is
 		bestFrom, bestTo = links.Written(pageText, bestFrom, bestTo)
 	}
 	score := bm25Score(q, title, doc.search[bestPage], df, totalDocs, avgDL, bestFrom, bestTo)
-	page := 0
-	if isPDF {
-		page = bestPage + 1
-	}
 	return Hit{
 		ID:      h.ID,
 		Path:    h.Path,
 		Excerpt: around(pageText, bestFrom, bestTo),
-		Page:    page,
+		Page:    bestPage + 1,
 	}, score, true
 }

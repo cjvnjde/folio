@@ -2,10 +2,12 @@ package document
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"path"
 	"regexp"
@@ -20,16 +22,26 @@ const (
 )
 
 func parsePPTX(ctx context.Context, data []byte) (Document, error) {
+	doc, _, err := readPPTX(ctx, data, false)
+	return doc, err
+}
+
+// readPPTX reads a presentation, and with look also what its slides look like.
+func readPPTX(ctx context.Context, data []byte, look bool) (Document, []Part, error) {
 	z, err := openSafeZip(data)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	slidePaths, err := pptxSlidePaths(z)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	if len(slidePaths) == 0 {
-		return Document{}, ErrBroken
+		return Document{}, nil, ErrBroken
+	}
+	var album *album
+	if look {
+		album = albumOf(z)
 	}
 
 	doc := Document{
@@ -38,29 +50,35 @@ func parsePPTX(ctx context.Context, data []byte) (Document, error) {
 		Unit:   "slide",
 	}
 
+	var parts []Part
 	totalBytes := 0
 	for i, sp := range slidePaths {
 		if err := ctx.Err(); err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
 		slideXML, err := z.read(sp)
 		if errors.Is(err, errMissingEntry) {
 			continue
 		}
 		if err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
-		slideTitle, body, err := parsePPTXSlide(slideXML)
+		rels, err := z.readRels(relsPathFor(sp))
 		if err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
-		if i == 0 && doc.Title == "" && slideTitle != "" {
-			doc.Title = cleanTitle(slideTitle)
+		slide := pptxSlide{album: album, dir: path.Dir(sp), rels: rels}
+		body, err := slide.read(slideXML)
+		if err != nil {
+			return Document{}, nil, err
+		}
+		if i == 0 && doc.Title == "" && slide.title != "" {
+			doc.Title = cleanTitle(slide.title)
 		}
 
-		notes, err := parsePPTXNotesForSlide(z, sp)
+		notes, err := slide.readNotes(z)
 		if err != nil {
-			return Document{}, err
+			return Document{}, nil, err
 		}
 		if notes != "" {
 			if body != "" {
@@ -74,18 +92,30 @@ func parsePPTX(ctx context.Context, data []byte) (Document, error) {
 		label := fmt.Sprintf("Slide %d", i+1)
 		totalBytes += len(label) + len(text) + 16
 		if totalBytes > textLimit {
-			return Document{}, ErrTooLarge
+			return Document{}, nil, ErrTooLarge
 		}
 		doc.Sections = append(doc.Sections, Section{
 			Label: label,
-			Name:  cleanTitle(slideTitle),
+			Name:  cleanTitle(slide.title),
 			Text:  text,
 		})
+		if look {
+			part := Part{
+				Name:     slide.title,
+				HTML:     htmlOf(slide.looks),
+				Pictures: slide.pictures,
+				Hidden:   slide.hidden,
+			}
+			if notes != "" {
+				part.Notes = "<p>" + strings.ReplaceAll(lookOf(notes, marks{}), "<br><br>", "</p><p>") + "</p>"
+			}
+			parts = append(parts, part)
+		}
 	}
 	if len(doc.Sections) == 0 {
-		return Document{}, ErrBroken
+		return Document{}, nil, ErrBroken
 	}
-	return doc, nil
+	return doc, parts, nil
 }
 
 var numberedSlideRe = regexp.MustCompile(`(?i)^ppt/slides/slide(\d+)\.xml$`)
@@ -158,51 +188,59 @@ func pptxSlidePaths(z *safeZip) ([]string, error) {
 
 var pptxPicture = regexp.MustCompile(`<(?:\w+:)?pic[\s>]`)
 
-func parsePPTXSlide(data []byte) (title, body string, err error) {
+// pptxSlide is what is on a slide, or on the page with the notes about it.
+type pptxSlide struct {
+	isNotes bool
+	hidden  bool
+	title   string
+	blocks  []string
+	cells   int
+
+	// For somebody who looks at it.
+	album    *album
+	dir      string
+	rels     []relationship
+	looks    []lookBlock
+	pictures []Picture
+}
+
+func (s *pptxSlide) read(data []byte) (body string, err error) {
 	dec := xml.NewDecoder(bytes.NewReader(data))
-	var blocks []string
-	cells := 0
-	hidden := false
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return "", "", ErrBroken
+			return "", ErrBroken
 		}
 		se, ok := tok.(xml.StartElement)
 		if ok && se.Name.Local == "sld" {
 			show := xmlAttr(se, "show")
-			hidden = show == "0" || show == "false"
+			s.hidden = show == "0" || show == "false"
 		}
 		if ok && se.Name.Local == "spTree" {
-			if err := readPPTXTree(dec, 1, false, &title, &blocks, &cells); err != nil {
-				return "", "", err
+			if err := s.readTree(dec, 1); err != nil {
+				return "", err
 			}
 			break
 		}
 	}
-	if len(blocks) == 0 && pptxPicture.Match(data) {
-		blocks = append(blocks, "(Only a picture, without text)")
+	if len(s.blocks) == 0 && pptxPicture.Match(data) {
+		s.blocks = append(s.blocks, "(Only a picture, without text)")
 	}
-	if hidden {
-		blocks = slices.Insert(blocks, 0, "(Hidden slide)")
+	if s.hidden {
+		s.blocks = slices.Insert(s.blocks, 0, "(Hidden slide)")
 	}
-	return title, strings.Join(blocks, "\n\n"), nil
+	return strings.Join(s.blocks, "\n\n"), nil
 }
 
-func parsePPTXNotesForSlide(z *safeZip, slidePath string) (string, error) {
-	slideDir := path.Dir(slidePath)
-	rels, err := z.readRels(relsPathFor(slidePath))
-	if err != nil {
-		return "", err
-	}
-	for _, r := range rels {
+func (s *pptxSlide) readNotes(z *safeZip) (string, error) {
+	for _, r := range s.rels {
 		if !strings.HasSuffix(r.Type, "/notesSlide") || r.Target == "" {
 			continue
 		}
-		notesPath := resolveRelPath(slideDir, r.Target)
+		notesPath := resolveRelPath(s.dir, r.Target)
 		notesXML, err := z.read(notesPath)
 		if errors.Is(err, errMissingEntry) {
 			return "", nil
@@ -211,9 +249,7 @@ func parsePPTXNotesForSlide(z *safeZip, slidePath string) (string, error) {
 			return "", err
 		}
 		dec := xml.NewDecoder(bytes.NewReader(notesXML))
-		var blocks []string
-		var unusedTitle string
-		cells := 0
+		notes := pptxSlide{isNotes: true}
 		for {
 			tok, err := dec.Token()
 			if errors.Is(err, io.EOF) {
@@ -223,18 +259,18 @@ func parsePPTXNotesForSlide(z *safeZip, slidePath string) (string, error) {
 				return "", nil
 			}
 			if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "spTree" {
-				if err := readPPTXTree(dec, 1, true, &unusedTitle, &blocks, &cells); err != nil {
+				if err := notes.readTree(dec, 1); err != nil {
 					return "", err
 				}
 				break
 			}
 		}
-		return tidyText(strings.Join(blocks, "\n\n")), nil
+		return tidyText(strings.Join(notes.blocks, "\n\n")), nil
 	}
 	return "", nil
 }
 
-func readPPTXTree(dec *xml.Decoder, depth int, isNotes bool, title *string, blocks *[]string, cells *int) error {
+func (s *pptxSlide) readTree(dec *xml.Decoder, depth int) error {
 	if depth > maxXMLDepth {
 		return ErrTooLarge
 	}
@@ -250,20 +286,21 @@ func readPPTXTree(dec *xml.Decoder, depth int, isNotes bool, title *string, bloc
 		case xml.StartElement:
 			switch v.Name.Local {
 			case "sp":
-				phType, text, err := readPPTXShape(dec, depth+1, isNotes)
+				shape, err := s.readShape(dec, depth+1)
 				if err != nil {
 					return err
 				}
+				phType, text := shape.kind, shape.text
 				if text == "" {
 					continue
 				}
-				if isNotes {
+				if s.isNotes {
 					// Skip slide image/number/header/footer placeholders on notes pages.
 					switch phType {
 					case "sldImg", "sldNum", "hdr", "ftr", "dt":
 						continue
 					}
-					*blocks = append(*blocks, text)
+					s.blocks = append(s.blocks, text)
 					continue
 				}
 				switch phType {
@@ -271,27 +308,36 @@ func readPPTXTree(dec *xml.Decoder, depth int, isNotes bool, title *string, bloc
 					continue
 				case "title", "ctrTitle":
 					single := strings.Join(strings.Fields(text), " ")
-					if *title == "" {
-						*title = single
+					if s.title == "" {
+						s.title = single
+					} else {
+						s.looks = append(s.looks, lookBlock{html: "<h2>" + html.EscapeString(single) + "</h2>"})
 					}
-					*blocks = append(*blocks, "# "+single)
+					s.blocks = append(s.blocks, "# "+single)
 				case "subTitle":
 					single := strings.Join(strings.Fields(text), " ")
-					*blocks = append(*blocks, "## "+single)
+					s.blocks = append(s.blocks, "## "+single)
+					s.looks = append(s.looks, lookBlock{html: "<h2>" + html.EscapeString(single) + "</h2>"})
 				default:
-					*blocks = append(*blocks, text)
+					s.blocks = append(s.blocks, text)
+					s.looks = append(s.looks, shape.looks...)
+				}
+			case "pic":
+				if err := s.readPicture(dec); err != nil {
+					return err
 				}
 			case "grpSp":
-				if err := readPPTXTree(dec, depth+1, isNotes, title, blocks, cells); err != nil {
+				if err := s.readTree(dec, depth+1); err != nil {
 					return err
 				}
 			case "graphicFrame":
-				tblMD, err := readPPTXGraphicFrame(dec, depth+1, cells)
+				tables, look, err := s.readGraphicFrame(dec, depth+1)
 				if err != nil {
 					return err
 				}
-				if tblMD != "" {
-					*blocks = append(*blocks, tblMD)
+				if tables != "" {
+					s.blocks = append(s.blocks, tables)
+					s.looks = append(s.looks, look...)
 				}
 			case "AlternateContent":
 				hasChoice := false
@@ -306,7 +352,7 @@ func readPPTXTree(dec *xml.Decoder, depth int, isNotes bool, title *string, bloc
 						switch av.Name.Local {
 						case "Choice":
 							hasChoice = true
-							if err := readPPTXTree(dec, depth+1, isNotes, title, blocks, cells); err != nil {
+							if err := s.readTree(dec, depth+1); err != nil {
 								return err
 							}
 						case "Fallback":
@@ -314,7 +360,7 @@ func readPPTXTree(dec *xml.Decoder, depth int, isNotes bool, title *string, bloc
 								if err := skipElement(dec); err != nil {
 									return err
 								}
-							} else if err := readPPTXTree(dec, depth+1, isNotes, title, blocks, cells); err != nil {
+							} else if err := s.readTree(dec, depth+1); err != nil {
 								return err
 							}
 						default:
@@ -337,41 +383,107 @@ func readPPTXTree(dec *xml.Decoder, depth int, isNotes bool, title *string, bloc
 	}
 }
 
-func readPPTXShape(dec *xml.Decoder, depth int, isNotes bool) (phType, text string, err error) {
-	if depth > maxXMLDepth {
-		return "", "", ErrTooLarge
+// readPicture keeps a picture for somebody who looks at the slide. It has no text.
+func (s *pptxSlide) readPicture(dec *xml.Decoder) error {
+	if s.album == nil {
+		return skipElement(dec)
 	}
-	var paras []string
+	name, alt := "", ""
+	width, height := 0, 0
+	for depth := 1; depth > 0; {
+		tok, err := dec.Token()
+		if err != nil {
+			return ErrBroken
+		}
+		switch v := tok.(type) {
+		case xml.StartElement:
+			depth++
+			switch v.Name.Local {
+			case "cNvPr":
+				alt = xmlAttr(v, "descr")
+			case "blip":
+				id := xmlAttr(v, "embed")
+				for _, r := range s.rels {
+					if r.ID == id && id != "" && !strings.EqualFold(r.TargetMode, "External") {
+						name = resolveRelPath(s.dir, r.Target)
+					}
+				}
+			case "ext":
+				if cx, err := strconv.Atoi(xmlAttr(v, "cx")); err == nil {
+					cy, _ := strconv.Atoi(xmlAttr(v, "cy"))
+					width, height = cx/emuPerPixel, cy/emuPerPixel
+				}
+			}
+		case xml.EndElement:
+			depth--
+		}
+	}
+	if picture, ok := s.album.picture(name, alt, width, height); ok {
+		s.pictures = append(s.pictures, picture)
+	} else {
+		s.looks = append(s.looks, lookBlock{html: "<p>" + noPicture + "</p>"})
+	}
+	return nil
+}
+
+type pptxShape struct {
+	kind  string
+	text  string
+	looks []lookBlock
+}
+
+func (s *pptxSlide) readShape(dec *xml.Decoder, depth int) (shape pptxShape, err error) {
+	if depth > maxXMLDepth {
+		return shape, ErrTooLarge
+	}
+	var lines []pptxLine
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", "", ErrBroken
+			return shape, ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
 			switch v.Name.Local {
 			case "nvSpPr":
-				phType, err = readPPTXPlaceholderType(dec)
+				shape.kind, err = readPPTXPlaceholderType(dec)
 				if err != nil {
-					return "", "", err
+					return shape, err
 				}
 			case "txBody":
-				asBullets := !isNotes && phType != "title" && phType != "ctrTitle" && phType != "subTitle"
-				ps, err := readPPTXTxBody(dec, asBullets)
+				asBullets := !s.isNotes && shape.kind != "title" && shape.kind != "ctrTitle" && shape.kind != "subTitle"
+				more, err := readPPTXTxBody(dec, asBullets, s.album != nil)
 				if err != nil {
-					return "", "", err
+					return shape, err
 				}
-				paras = append(paras, ps...)
+				lines = append(lines, more...)
 			default:
 				if err := skipElement(dec); err != nil {
-					return "", "", err
+					return shape, err
 				}
 			}
 		case xml.EndElement:
-			return phType, strings.Join(paras, "\n"), nil
+			shape.text = joinLines(lines)
+			// The main text of a slide has points, which only its layout says. A single line is
+			// hardly one.
+			points := (shape.kind == "body" || shape.kind == mainText) && len(lines) > 1
+			for _, line := range lines {
+				look := line.look
+				if points && !line.plain {
+					look.isPoint = true
+				}
+				if !look.isPoint {
+					look.html = "<p>" + look.html + "</p>"
+				}
+				shape.looks = append(shape.looks, look)
+			}
+			return shape, nil
 		}
 	}
 }
+
+// mainText is the place for the text of a slide, which has no type in the file.
+const mainText = "obj"
 
 func readPPTXPlaceholderType(dec *xml.Decoder) (string, error) {
 	phType := ""
@@ -385,9 +497,7 @@ func readPPTXPlaceholderType(dec *xml.Decoder) (string, error) {
 		case xml.StartElement:
 			depth++
 			if v.Name.Local == "ph" {
-				if t := xmlAttr(v, "type"); t != "" {
-					phType = t
-				}
+				phType = cmp.Or(xmlAttr(v, "type"), phType, mainText)
 			}
 		case xml.EndElement:
 			depth--
@@ -396,8 +506,23 @@ func readPPTXPlaceholderType(dec *xml.Decoder) (string, error) {
 	return phType, nil
 }
 
-func readPPTXTxBody(dec *xml.Decoder, allowBullets bool) ([]string, error) {
-	var out []string
+// pptxLine is a paragraph of a slide.
+type pptxLine struct {
+	text  string
+	look  lookBlock
+	plain bool // It says itself that it is no point of a list.
+}
+
+func joinLines(lines []pptxLine) string {
+	texts := make([]string, len(lines))
+	for i, line := range lines {
+		texts[i] = line.text
+	}
+	return strings.Join(texts, "\n")
+}
+
+func readPPTXTxBody(dec *xml.Decoder, allowBullets, look bool) ([]pptxLine, error) {
+	var out []pptxLine
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -406,11 +531,11 @@ func readPPTXTxBody(dec *xml.Decoder, allowBullets bool) ([]string, error) {
 		switch v := tok.(type) {
 		case xml.StartElement:
 			if v.Name.Local == "p" {
-				line, err := readDrawingMLParagraph(dec, allowBullets)
+				line, err := readDrawingMLParagraph(dec, allowBullets, look)
 				if err != nil {
 					return nil, err
 				}
-				if line != "" {
+				if line.text != "" {
 					out = append(out, line)
 				}
 			} else {
@@ -424,18 +549,21 @@ func readPPTXTxBody(dec *xml.Decoder, allowBullets bool) ([]string, error) {
 	}
 }
 
-func readDrawingMLParagraph(dec *xml.Decoder, allowBullets bool) (string, error) {
+func readDrawingMLParagraph(dec *xml.Decoder, allowBullets, look bool) (pptxLine, error) {
 	lvl := 0
 	buNone := false
 	buAutoNum := false
 	buExplicit := false
 	hasChoice := false
 	var text lineText
+	if look {
+		text.look = &bytes.Buffer{}
+	}
 	depth := 1
 	for depth > 0 {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", ErrBroken
+			return pptxLine{}, ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
@@ -457,34 +585,41 @@ func readDrawingMLParagraph(dec *xml.Decoder, allowBullets bool) (string, error)
 			case "t":
 				txt, err := readCharData(dec)
 				if err != nil {
-					return "", err
+					return pptxLine{}, err
 				}
 				text.add(txt)
 			case "br":
 				text.add("\n")
 				if err := skipElement(dec); err != nil {
-					return "", err
+					return pptxLine{}, err
 				}
 			case "tab":
 				text.add("\t")
 				if err := skipElement(dec); err != nil {
-					return "", err
+					return pptxLine{}, err
 				}
 			case "r":
-				text.above = false
+				text.format(marks{})
 				depth++
 			case "endParaRPr", "rPr":
 				baseline, _ := strconv.Atoi(strings.TrimSuffix(xmlAttr(v, "baseline"), "%"))
-				text.above = baseline > 0
+				isOn := func(name string) bool {
+					value := xmlAttr(v, name)
+					return value != "" && value != "0" && value != "false" && value != "none" && value != "noStrike"
+				}
+				text.format(marks{
+					bold: isOn("b"), italic: isOn("i"), under: isOn("u"), struck: isOn("strike"),
+					raised: baseline > 0, lowered: baseline < 0,
+				})
 				if err := skipElement(dec); err != nil {
-					return "", err
+					return pptxLine{}, err
 				}
 			case "oMath":
 				formula, err := readFormula(dec)
 				if err != nil {
-					return "", err
+					return pptxLine{}, err
 				}
-				text.above = false
+				text.format(marks{})
 				text.add(formula)
 			case "Choice":
 				hasChoice = true
@@ -493,7 +628,7 @@ func readDrawingMLParagraph(dec *xml.Decoder, allowBullets bool) (string, error)
 				if !hasChoice {
 					depth++
 				} else if err := skipElement(dec); err != nil {
-					return "", err
+					return pptxLine{}, err
 				}
 			default:
 				depth++
@@ -504,33 +639,34 @@ func readDrawingMLParagraph(dec *xml.Decoder, allowBullets bool) (string, error)
 	}
 	text.settle()
 	s := strings.TrimSpace(text.String())
-	if s == "" {
-		return "", nil
-	}
-	if !allowBullets {
-		return s, nil
+	line := pptxLine{text: s, look: lookBlock{html: text.html(), level: lvl}, plain: buNone}
+	if s == "" || !allowBullets {
+		return line, nil
 	}
 	switch {
 	case buAutoNum:
-		return strings.Repeat("  ", lvl) + "1. " + s, nil
+		line.text = strings.Repeat("  ", lvl) + "1. " + s
+		line.look.isPoint, line.look.ordered = true, true
 	case !buNone && (buExplicit || lvl > 0):
-		return strings.Repeat("  ", lvl) + "- " + s, nil
-	default:
-		return s, nil
+		line.text = strings.Repeat("  ", lvl) + "- " + s
+		line.look.isPoint = true
 	}
+	return line, nil
 }
 
-func readPPTXGraphicFrame(dec *xml.Decoder, depth int, cells *int) (string, error) {
+// readGraphicFrame reads a table. What else has such a frame, it only names.
+func (s *pptxSlide) readGraphicFrame(dec *xml.Decoder, depth int) (string, []lookBlock, error) {
 	if depth > maxXMLDepth {
-		return "", ErrTooLarge
+		return "", nil, ErrTooLarge
 	}
 	var tables []string
+	var looks []lookBlock
 	other := ""
 	d := 1
 	for d > 0 {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", ErrBroken
+			return "", nil, ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
@@ -543,12 +679,12 @@ func readPPTXGraphicFrame(dec *xml.Decoder, depth int, cells *int) (string, erro
 				}
 			}
 			if v.Name.Local == "tbl" {
-				md, err := readDrawingMLTable(dec, cells)
+				table, look, err := s.readTable(dec)
 				if err != nil {
-					return "", err
+					return "", nil, err
 				}
-				if md != "" {
-					tables = append(tables, md)
+				if table != "" {
+					tables, looks = append(tables, table), append(looks, lookBlock{html: look})
 				}
 			} else {
 				d++
@@ -558,44 +694,46 @@ func readPPTXGraphicFrame(dec *xml.Decoder, depth int, cells *int) (string, erro
 		}
 	}
 	if len(tables) == 0 {
-		return other, nil
+		return other, []lookBlock{{html: "<p><em>" + other + "</em></p>"}}, nil
 	}
-	return strings.Join(tables, "\n\n"), nil
+	return strings.Join(tables, "\n\n"), looks, nil
 }
 
-func readDrawingMLTable(dec *xml.Decoder, cellCount *int) (string, error) {
+func (s *pptxSlide) readTable(dec *xml.Decoder) (text, look string, err error) {
 	var rows [][]string
+	var looks [][]lookCell
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", ErrBroken
+			return "", "", ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
 			if v.Name.Local == "tr" {
 				var row []string
+				var look []lookCell
 				for {
 					rt, err := dec.Token()
 					if err != nil {
-						return "", ErrBroken
+						return "", "", ErrBroken
 					}
 					switch rv := rt.(type) {
 					case xml.StartElement:
 						if rv.Name.Local == "tc" {
-							cell, err := readDrawingMLTableCell(dec)
+							cell, cellLook, err := readDrawingMLTableCell(dec, s.album != nil)
 							if err != nil {
-								return "", err
+								return "", "", err
 							}
 							if len(row) < maxPPTXTableCols {
-								row = append(row, cell)
-								*cellCount++
-								if *cellCount > maxPPTXTableCells {
-									return "", ErrTooLarge
+								row, look = append(row, cell), append(look, lookCell{html: cellLook})
+								s.cells++
+								if s.cells > maxPPTXTableCells {
+									return "", "", ErrTooLarge
 								}
 							}
 						} else {
 							if err := skipElement(dec); err != nil {
-								return "", err
+								return "", "", err
 							}
 						}
 					case xml.EndElement:
@@ -604,41 +742,45 @@ func readDrawingMLTable(dec *xml.Decoder, cellCount *int) (string, error) {
 				}
 			rowDone:
 				if len(row) > 0 {
-					rows = append(rows, row)
+					rows, looks = append(rows, row), append(looks, look)
 				}
 			} else {
 				if err := skipElement(dec); err != nil {
-					return "", err
+					return "", "", err
 				}
 			}
 		case xml.EndElement:
-			return formatMarkdownTable(rows), nil
+			return formatMarkdownTable(rows), tableHTML(looks), nil
 		}
 	}
 }
 
-func readDrawingMLTableCell(dec *xml.Decoder) (string, error) {
-	var paras []string
+func readDrawingMLTableCell(dec *xml.Decoder, look bool) (text, html string, err error) {
+	var lines []pptxLine
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", ErrBroken
+			return "", "", ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
 			if v.Name.Local == "txBody" {
-				ps, err := readPPTXTxBody(dec, false)
+				more, err := readPPTXTxBody(dec, false, look)
 				if err != nil {
-					return "", err
+					return "", "", err
 				}
-				paras = append(paras, ps...)
+				lines = append(lines, more...)
 			} else {
 				if err := skipElement(dec); err != nil {
-					return "", err
+					return "", "", err
 				}
 			}
 		case xml.EndElement:
-			return strings.Join(paras, "\n"), nil
+			looks := make([]string, len(lines))
+			for i, line := range lines {
+				looks[i] = line.look.html
+			}
+			return joinLines(lines), strings.Join(looks, "<br>"), nil
 		}
 	}
 }

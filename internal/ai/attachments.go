@@ -147,7 +147,7 @@ func (w *work) loadAsset(name string, data []byte, excerpt int) error {
 		w.include(name, text, excerpt)
 	default:
 		if document.Supported(name) {
-			text, err := tools.TextOfDocument(context.Background(), name, data)
+			text, _, err := tools.TextOfDocument(context.Background(), name, data)
 			if problem, ok := tools.AsProblem(err); ok {
 				w.in.Omissions = append(w.in.Omissions, name+" was left out: "+problem.Message)
 				return nil

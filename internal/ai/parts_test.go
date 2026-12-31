@@ -192,6 +192,27 @@ func TestPartsOfLongFiles(t *testing.T) {
 	}
 }
 
+// The owner points at what a slide or chapter shows, which is not always its text word for word.
+func TestThePlaceOfAPartInADocument(t *testing.T) {
+	const text = "[Slide 1]\n# Plan\n\nThe plan\n\n[Slide 2]\n**The** plan\n- One\n- Two"
+	starts := []int{0, strings.Index(text, "[Slide 2]")}
+	for name, c := range map[string]struct {
+		part Passage
+		want int
+	}{
+		"its words":                       {Passage{Page: 1, Quote: "The plan"}, strings.Index(text, "The plan")},
+		"words that are also before":      {Passage{Page: 2, Quote: "plan"}, strings.LastIndex(text, "plan")},
+		"only the first line is the same": {Passage{Page: 2, Quote: "One\nTwo"}, strings.Index(text, "One")},
+		"words with signs in between":     {Passage{Page: 2, Quote: "The plan"}, starts[1]},
+		"a slide that is gone":            {Passage{Page: 9, Quote: "Nothing"}, -1},
+		"a part without words":            {Passage{Page: 2}, starts[1]},
+	} {
+		if got := placeOf(c.part, text, starts); got != c.want {
+			t.Errorf("%s: at %d, want %d", name, got, c.want)
+		}
+	}
+}
+
 func TestACanvasIsReadWithItsTools(t *testing.T) {
 	s, store, _ := fixture(t, nil)
 	addAsset(t, store, "board", "Plan.excalidraw", []byte(`{"type":"excalidraw","elements":[]}`))

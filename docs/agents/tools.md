@@ -29,7 +29,7 @@ These need `read`. `guide` and `help` work with every grant.
 | `help` | `page?` | These docs, for questions about how to use Folio or set it up. Without a page: the list of pages |
 | `list` | `folder?, offset?` | Folders, notes and files, or what is in a [ZIP](#zip-files) |
 | `lookup` | `path` | One entry with its ID and revision |
-| `search` | `query?, tag?, folder?, semantic?, offset?` | Notes, indexed PDFs (with `page`), indexed documents (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.ipynb`), files and folders ranked by relevance, or notes with the tag. Set `semantic: true` to append related hits by meaning when configured |
+| `search` | `query?, tag?, folder?, semantic?, offset?` | Notes, indexed PDFs and documents (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.ipynb`), files and folders ranked by relevance, or notes with the tag. Except in a Word file, a hit has the `page` that `read_asset` takes. Set `semantic: true` to append related hits by meaning when configured |
 | `grep` | `pattern, path?, flags?, offset?` | Lines that match a regular expression, in one file, a folder, everything or a web page. See [Search with grep](#search-with-grep) |
 | `list_tags` | `folder?, offset?` | Tags and how many notes have each |
 | `list_templates` | `offset?` | [Templates](../write/templates.md) with their blanks |

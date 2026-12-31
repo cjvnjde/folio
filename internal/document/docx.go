@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"path"
 	"regexp"
@@ -21,23 +22,29 @@ const (
 )
 
 func parseDOCX(ctx context.Context, data []byte) (Document, error) {
+	doc, _, err := readDOCX(ctx, data, false)
+	return doc, err
+}
+
+// readDOCX reads a Word file, and with look also what it looks like.
+func readDOCX(ctx context.Context, data []byte, look bool) (Document, []Part, error) {
 	z, err := openSafeZip(data)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	docPath, err := docxMainPath(z)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	docXML, err := z.read(docPath)
 	if err != nil {
 		if errors.Is(err, errMissingEntry) {
-			return Document{}, ErrBroken
+			return Document{}, nil, ErrBroken
 		}
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 
 	docDir := path.Dir(docPath)
@@ -46,9 +53,10 @@ func parseDOCX(ctx context.Context, data []byte) (Document, error) {
 	}
 	rels, err := z.readRels(relsPathFor(docPath))
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	hyperlinks := make(map[string]string)
+	pictures := make(map[string]string)
 	stylesPath := resolveRelPath(docDir, "styles.xml")
 	numberingPath := resolveRelPath(docDir, "numbering.xml")
 	footnotesPath := resolveRelPath(docDir, "footnotes.xml")
@@ -58,6 +66,8 @@ func parseDOCX(ctx context.Context, data []byte) (Document, error) {
 		switch {
 		case strings.HasSuffix(r.Type, "/hyperlink") && strings.EqualFold(r.TargetMode, "External"):
 			hyperlinks[r.ID] = r.Target
+		case strings.HasSuffix(r.Type, "/image") && !strings.EqualFold(r.TargetMode, "External"):
+			pictures[r.ID] = resolveRelPath(docDir, r.Target)
 		case strings.HasSuffix(r.Type, "/styles"):
 			stylesPath = resolveRelPath(docDir, r.Target)
 		case strings.HasSuffix(r.Type, "/numbering"):
@@ -73,11 +83,11 @@ func parseDOCX(ctx context.Context, data []byte) (Document, error) {
 
 	styles, err := parseDOCXStyles(z, stylesPath)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 	numbering, err := parseDOCXNumbering(z, numberingPath)
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
 
 	state := &docxState{
@@ -85,36 +95,45 @@ func parseDOCX(ctx context.Context, data []byte) (Document, error) {
 		styles:     styles,
 		numbering:  numbering,
 		hyperlinks: hyperlinks,
+		pictures:   pictures,
+	}
+	if look {
+		state.album = albumOf(z)
 	}
 
 	bodyBlocks, err := state.parseBlocks(docXML, "body")
 	if err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
+	parts := docxParts{}
+	parts.add(bodyBlocks)
 	var sections []string
 	if mainText := joinDOCXBlocks(bodyBlocks); mainText != "" {
 		sections = append(sections, mainText)
 	}
 
 	if footnotes, err := state.parseNotes(z, footnotesPath, "footnote", ""); err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	} else if len(footnotes) > 0 {
-		sections = append(sections, "## Footnotes\n\n"+strings.Join(footnotes, "\n"))
+		sections = append(sections, "## Footnotes\n\n"+textOf(footnotes, "\n"))
+		parts.list("Footnotes", footnotes)
 	}
 	if endnotes, err := state.parseNotes(z, endnotesPath, "endnote", "e"); err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	} else if len(endnotes) > 0 {
-		sections = append(sections, "## Endnotes\n\n"+strings.Join(endnotes, "\n"))
+		sections = append(sections, "## Endnotes\n\n"+textOf(endnotes, "\n"))
+		parts.list("Endnotes", endnotes)
 	}
 	if comments, err := state.parseComments(z, commentsPath); err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	} else if len(comments) > 0 {
-		sections = append(sections, "## Comments\n\n"+strings.Join(comments, "\n"))
+		sections = append(sections, "## Comments\n\n"+textOf(comments, "\n"))
+		parts.list("Comments", comments)
 	}
 
 	fullText := tidyText(strings.Join(sections, "\n\n"))
 	if len(fullText) > textLimit {
-		return Document{}, ErrTooLarge
+		return Document{}, nil, ErrTooLarge
 	}
 
 	title := z.readCoreTitle()
@@ -128,7 +147,68 @@ func parseDOCX(ctx context.Context, data []byte) (Document, error) {
 		Sections: []Section{
 			{Text: fullText},
 		},
-	}, nil
+	}, parts.done(look), nil
+}
+
+// docxParts groups the blocks of a Word file as splitDOCXSections cuts their text.
+type docxParts struct {
+	parts  []Part
+	blocks []lookBlock // of the last part
+	begun  bool        // There is text before the next block.
+}
+
+func (p *docxParts) add(blocks []docxBlock) {
+	for _, b := range blocks {
+		first := true
+		for line := range strings.SplitSeq(b.text, "\n") {
+			level := headingLevel(line)
+			if level > 0 && p.begun || len(p.parts) == 0 {
+				p.close()
+				p.parts = append(p.parts, Part{})
+			}
+			if level > 0 {
+				last := &p.parts[len(p.parts)-1]
+				last.Level, last.Name = level, cleanTitle(strings.TrimLeft(line, "# \t"))
+			}
+			p.begun = p.begun || strings.TrimSpace(line) != ""
+			// A line inside a paragraph can look like a heading, but the paragraph stays whole.
+			if first {
+				p.blocks = append(p.blocks, b.look)
+				first = false
+			}
+		}
+	}
+}
+
+// list adds what Word keeps apart from the text, below a heading of its own.
+func (p *docxParts) list(name string, blocks []docxBlock) {
+	p.add([]docxBlock{{text: "## " + name, look: lookBlock{html: "<h2>" + name + "</h2>"}}})
+	for _, b := range blocks {
+		p.blocks = append(p.blocks, b.look)
+	}
+}
+
+func (p *docxParts) close() {
+	if len(p.parts) > 0 {
+		p.parts[len(p.parts)-1].HTML = htmlOf(p.blocks)
+	}
+	p.blocks = nil
+}
+
+func (p *docxParts) done(look bool) []Part {
+	if !look {
+		return nil
+	}
+	p.close()
+	return p.parts
+}
+
+func textOf(blocks []docxBlock, between string) string {
+	texts := make([]string, len(blocks))
+	for i, b := range blocks {
+		texts[i] = b.text
+	}
+	return strings.Join(texts, between)
 }
 
 func docxMainPath(z *safeZip) (string, error) {
@@ -359,6 +439,8 @@ type docxState struct {
 	styles     map[string]docxStyle
 	numbering  docxNumbering
 	hyperlinks map[string]string
+	pictures   map[string]string // the files of the pictures
+	album      *album            // for somebody who looks at it
 	emitted    int
 	tableCells int
 }
@@ -366,6 +448,7 @@ type docxState struct {
 type docxBlock struct {
 	text   string
 	isList bool
+	look   lookBlock
 }
 
 // addBytes counts text, so that the limit is known before the memory is full.
@@ -424,7 +507,7 @@ func (s *docxState) readContainerBlocks(dec *xml.Decoder, depth int) ([]docxBloc
 				if err != nil {
 					return nil, err
 				}
-				if tblBlock.text != "" {
+				if tblBlock.text != "" || tblBlock.look.html != "" {
 					blocks = append(blocks, tblBlock)
 				}
 			case "sdt", "sdtContent", "customXml", "smartTag", "ins":
@@ -506,7 +589,11 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 		ilvl       int
 		inline     lineText
 		extras     []docxBlock // text boxes inside drawings
+		drawn      Picture     // what a drawing says about its picture before that comes
 	)
+	if s.album != nil {
+		inline.look = &bytes.Buffer{}
+	}
 	// All text counts before it is written: a few bytes can ask for a long link again and again.
 	write := func(text string) error {
 		if err := s.addBytes(len(text)); err != nil {
@@ -548,17 +635,17 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 						return err
 					}
 				case "r":
-					inline.above = false
+					inline.format(marks{})
 					if err := walkInline(curDepth+1, insideLink); err != nil {
 						return err
 					}
-					inline.above = false
+					inline.format(marks{})
 				case "rPr":
-					above, err := readRPr(dec)
+					format, err := readRPr(dec)
 					if err != nil {
 						return err
 					}
-					inline.above = above
+					inline.format(format)
 				case "oMath":
 					formula, err := readFormula(dec)
 					if err != nil {
@@ -595,18 +682,44 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 							mark = "[^e" + id + "]"
 						}
 					}
-					if err := put(mark); err != nil {
+					if err := s.addBytes(len(mark)); err != nil {
+						return err
+					}
+					if mark != "" {
+						inline.addAs(mark, "<sup>"+html.EscapeString(strings.Trim(mark, "[^]"))+"</sup>")
+					}
+					if err := skipElement(dec); err != nil {
+						return err
+					}
+				case "extent", "docPr", "blip", "imagedata":
+					if s.album != nil {
+						if err := s.readDrawing(v, &drawn, &inline); err != nil {
+							return err
+						}
+					}
+					if err := walkInline(curDepth+1, insideLink); err != nil {
 						return err
 					}
 				case "hyperlink":
 					rID := xmlRelID(v)
 					href := s.hyperlinks[rID]
 					inline.settle()
-					before := inline.Len()
+					before, lookBefore := inline.Len(), 0
+					if inline.look != nil {
+						lookBefore = inline.look.Len()
+					}
 					if err := walkInline(curDepth+1, true); err != nil {
 						return err
 					}
 					inline.settle()
+					if inline.look != nil && !insideLink && isWebAddress(href) && inline.look.Len() > lookBefore {
+						if err := s.addBytes(len(href)); err != nil {
+							return err
+						}
+						content := string(inline.look.Bytes()[lookBefore:])
+						inline.look.Truncate(lookBefore)
+						inline.look.WriteString(`<a href="` + html.EscapeString(href) + `">` + content + `</a>`)
+					}
 					if href != "" && !insideLink {
 						raw := string(inline.Bytes()[before:])
 						label := strings.TrimSpace(raw)
@@ -693,6 +806,7 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 		case heading >= 1 && heading <= 6:
 			singleLine := strings.Join(strings.Fields(text), " ")
 			block.text = strings.Repeat("#", heading) + " " + singleLine
+			block.look.html = fmt.Sprintf("<h%d>%s</h%d>", heading, inline.html(), heading)
 		case (hasNumPr || numID != "") && numID != "0":
 			indent := strings.Repeat("  ", min(max(ilvl, 0), 6))
 			marker := "- "
@@ -701,36 +815,86 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 			}
 			block.text = indent + marker + text
 			block.isList = true
+			block.look = lookBlock{html: inline.html(), isPoint: true, level: min(max(ilvl, 0), 6), ordered: marker == "1. ", list: numID}
 		default:
 			block.text = text
+			block.look.html = "<p>" + inline.html() + "</p>"
 		}
 		if err := s.addBytes(len(block.text) - len(text) + 2); err != nil {
 			return nil, err
 		}
 		out = append(out, block)
+	} else if inline.pictures > 0 {
+		out = append(out, docxBlock{look: lookBlock{html: "<p>" + inline.html() + "</p>"}})
 	}
 	out = append(out, extras...)
 	return out, nil
 }
 
-// readRPr tells whether a run stands above the line.
-func readRPr(dec *xml.Decoder) (above bool, err error) {
+// readDrawing takes a picture into the line. Its size and what it shows come before it.
+func (s *docxState) readDrawing(v xml.StartElement, drawn *Picture, inline *lineText) error {
+	pixels := func(name string) int {
+		n, _ := strconv.Atoi(xmlAttr(v, name))
+		return n / emuPerPixel
+	}
+	id := ""
+	switch v.Name.Local {
+	case "extent":
+		*drawn = Picture{Width: pixels("cx"), Height: pixels("cy")}
+		return nil
+	case "docPr":
+		drawn.Alt = xmlAttr(v, "descr")
+		return nil
+	case "blip":
+		id = xmlAttr(v, "embed")
+	case "imagedata": // as older versions of Word write it
+		*drawn = Picture{Alt: xmlAttr(v, "title")}
+		id = xmlRelID(v)
+	}
+	name := s.pictures[id]
+	if name == "" {
+		return nil
+	}
+	look := noPicture
+	if picture, ok := s.album.picture(name, drawn.Alt, drawn.Width, drawn.Height); ok {
+		look = picture.html()
+	}
+	inline.addPicture(look)
+	return s.addBytes(len(look))
+}
+
+// readRPr tells how a run looks, and whether it stands above the line.
+func readRPr(dec *xml.Decoder) (format marks, err error) {
 	for depth := 1; depth > 0; {
 		tok, err := dec.Token()
 		if err != nil {
-			return false, ErrBroken
+			return marks{}, ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
 			depth++
-			if v.Name.Local == "vertAlign" {
-				above = xmlAttr(v, "val") == "superscript"
+			value := xmlAttr(v, "val")
+			on := value != "0" && value != "false" && value != "none" && value != "off"
+			switch v.Name.Local {
+			case "rStyle":
+				format.bold = format.bold || strings.EqualFold(value, "Strong")
+				format.italic = format.italic || strings.EqualFold(value, "Emphasis")
+			case "b":
+				format.bold = on
+			case "i":
+				format.italic = on
+			case "u":
+				format.under = on
+			case "strike", "dstrike":
+				format.struck = on
+			case "vertAlign":
+				format.raised, format.lowered = value == "superscript", value == "subscript"
 			}
 		case xml.EndElement:
 			depth--
 		}
 	}
-	return above, nil
+	return format, nil
 }
 
 func readPPr(dec *xml.Decoder, styleID *string, outlineLvl *int, hasNumPr *bool, numID *string, ilvl *int) error {
@@ -779,22 +943,35 @@ func (s *docxState) readTable(dec *xml.Decoder, depth int) (docxBlock, error) {
 	if depth > maxXMLDepth {
 		return docxBlock{}, ErrTooLarge
 	}
-	var rows [][]string
+	var rows []docxRow
 	if err := s.readTableRows(dec, depth, &rows); err != nil {
 		return docxBlock{}, err
 	}
+	texts, looks := make([][]string, len(rows)), make([][]lookCell, len(rows))
+	for i, row := range rows {
+		texts[i], looks[i] = row.cells, row.looks
+	}
 	// The text of the cells counts already.
-	if err := s.addBytes(tableMarks(rows)); err != nil {
+	if err := s.addBytes(tableMarks(texts)); err != nil {
 		return docxBlock{}, err
 	}
-	return docxBlock{text: formatMarkdownTable(rows)}, nil
+	block := docxBlock{text: formatMarkdownTable(texts)}
+	if s.album != nil {
+		block.look.html = tableHTML(looks)
+	}
+	return block, nil
+}
+
+type docxRow struct {
+	cells []string
+	looks []lookCell
 }
 
 // aroundRows are elements that Word puts around rows and cells of a table: those of a form,
 // of a list that repeats itself, and what somebody inserted.
 var aroundRows = []string{"sdt", "sdtContent", "customXml", "ins"}
 
-func (s *docxState) readTableRows(dec *xml.Decoder, depth int, rows *[][]string) error {
+func (s *docxState) readTableRows(dec *xml.Decoder, depth int, rows *[]docxRow) error {
 	if depth > maxXMLDepth {
 		return ErrTooLarge
 	}
@@ -810,11 +987,11 @@ func (s *docxState) readTableRows(dec *xml.Decoder, depth int, rows *[][]string)
 		case xml.StartElement:
 			switch {
 			case v.Name.Local == "tr":
-				var row []string
+				var row docxRow
 				if err := s.readTableRow(dec, depth+1, &row); err != nil {
 					return err
 				}
-				if len(row) > 0 {
+				if len(row.cells) > 0 {
 					*rows = append(*rows, row)
 				}
 			case slices.Contains(aroundRows, v.Name.Local):
@@ -832,7 +1009,7 @@ func (s *docxState) readTableRows(dec *xml.Decoder, depth int, rows *[][]string)
 	}
 }
 
-func (s *docxState) readTableRow(dec *xml.Decoder, depth int, cells *[]string) error {
+func (s *docxState) readTableRow(dec *xml.Decoder, depth int, row *docxRow) error {
 	if depth > maxXMLDepth {
 		return ErrTooLarge
 	}
@@ -845,23 +1022,24 @@ func (s *docxState) readTableRow(dec *xml.Decoder, depth int, cells *[]string) e
 		case xml.StartElement:
 			switch {
 			case v.Name.Local == "tc":
-				cellText, span, err := s.readTableCell(dec, depth+1)
+				cellText, look, err := s.readTableCell(dec, depth+1)
 				if err != nil {
 					return err
 				}
-				if len(*cells) < maxDOCXTableCols {
-					*cells = append(*cells, cellText)
+				if len(row.cells) < maxDOCXTableCols {
+					row.cells = append(row.cells, cellText)
 					s.tableCells++
-					for i := 1; i < span && len(*cells) < maxDOCXTableCols; i++ {
-						*cells = append(*cells, "")
+					for i := 1; i < look.span && len(row.cells) < maxDOCXTableCols; i++ {
+						row.cells = append(row.cells, "")
 						s.tableCells++
 					}
+					row.looks = append(row.looks, look)
 					if s.tableCells > maxDOCXTableCells {
 						return ErrTooLarge
 					}
 				}
 			case slices.Contains(aroundRows, v.Name.Local):
-				if err := s.readTableRow(dec, depth+1, cells); err != nil {
+				if err := s.readTableRow(dec, depth+1, row); err != nil {
 					return err
 				}
 			default:
@@ -875,13 +1053,22 @@ func (s *docxState) readTableRow(dec *xml.Decoder, depth int, cells *[]string) e
 	}
 }
 
-func (s *docxState) readTableCell(dec *xml.Decoder, depth int) (string, int, error) {
-	span := 1
+func (s *docxState) readTableCell(dec *xml.Decoder, depth int) (string, lookCell, error) {
+	look := lookCell{span: 1}
 	var parts []string
+	var looks []lookBlock
+	add := func(blocks []docxBlock) {
+		for _, b := range blocks {
+			if t := strings.TrimSpace(b.text); t != "" {
+				parts = append(parts, t)
+			}
+			looks = append(looks, b.look)
+		}
+	}
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", 1, ErrBroken
+			return "", look, ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
@@ -891,14 +1078,14 @@ func (s *docxState) readTableCell(dec *xml.Decoder, depth int) (string, int, err
 				for d > 0 {
 					t, err := dec.Token()
 					if err != nil {
-						return "", 1, ErrBroken
+						return "", look, ErrBroken
 					}
 					switch tv := t.(type) {
 					case xml.StartElement:
 						d++
 						if tv.Name.Local == "gridSpan" {
 							if n, err := strconv.Atoi(xmlAttr(tv, "val")); err == nil && n > 1 {
-								span = min(n, maxDOCXTableCols)
+								look.span = min(n, maxDOCXTableCols)
 							}
 						}
 					case xml.EndElement:
@@ -906,46 +1093,41 @@ func (s *docxState) readTableCell(dec *xml.Decoder, depth int) (string, int, err
 					}
 				}
 			case "p":
-				pBlocks, err := s.readParagraph(dec, depth+1)
+				blocks, err := s.readParagraph(dec, depth+1)
 				if err != nil {
-					return "", 1, err
+					return "", look, err
 				}
-				for _, b := range pBlocks {
-					if t := strings.TrimSpace(b.text); t != "" {
-						parts = append(parts, t)
-					}
-				}
+				add(blocks)
 			case "tbl":
-				// Flatten nested table text cleanly inside cell.
+				// The text has a table in a cell as lines of it.
 				sub, err := s.readTable(dec, depth+1)
 				if err != nil {
-					return "", 1, err
+					return "", look, err
 				}
-				if sub.text != "" {
-					parts = append(parts, sub.text)
-				}
+				add([]docxBlock{sub})
 			case "sdt", "sdtContent":
-				sub, err := s.readContainerBlocks(dec, depth+1)
+				blocks, err := s.readContainerBlocks(dec, depth+1)
 				if err != nil {
-					return "", 1, err
+					return "", look, err
 				}
-				for _, b := range sub {
-					if t := strings.TrimSpace(b.text); t != "" {
-						parts = append(parts, t)
-					}
-				}
+				add(blocks)
 			default:
 				if err := skipElement(dec); err != nil {
-					return "", 1, err
+					return "", look, err
 				}
 			}
 		case xml.EndElement:
-			return strings.Join(parts, "\n"), span, nil
+			// A cell with one line is no paragraph.
+			if len(looks) == 1 && strings.HasPrefix(looks[0].html, "<p>") {
+				looks[0].html = strings.TrimSuffix(strings.TrimPrefix(looks[0].html, "<p>"), "</p>")
+			}
+			look.html = htmlOf(looks)
+			return strings.Join(parts, "\n"), look, nil
 		}
 	}
 }
 
-func (s *docxState) parseNotes(z *safeZip, notePath, elemName, prefix string) ([]string, error) {
+func (s *docxState) parseNotes(z *safeZip, notePath, elemName, prefix string) ([]docxBlock, error) {
 	data, err := z.read(notePath)
 	if errors.Is(err, errMissingEntry) {
 		return nil, nil
@@ -954,7 +1136,7 @@ func (s *docxState) parseNotes(z *safeZip, notePath, elemName, prefix string) ([
 		return nil, err
 	}
 	dec := xml.NewDecoder(bytes.NewReader(data))
-	var out []string
+	var out []docxBlock
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -981,13 +1163,15 @@ func (s *docxState) parseNotes(z *safeZip, notePath, elemName, prefix string) ([
 		}
 		txt := strings.TrimSpace(joinDOCXBlocks(blocks))
 		if txt != "" {
-			line := fmt.Sprintf("[^%s%s]: %s", prefix, id, strings.ReplaceAll(txt, "\n\n", " "))
-			out = append(out, line)
+			out = append(out, docxBlock{
+				text: fmt.Sprintf("[^%s%s]: %s", prefix, id, strings.ReplaceAll(txt, "\n\n", " ")),
+				look: lookBlock{html: "<p><sup>" + html.EscapeString(prefix+id) + "</sup> " + linesOf(blocks) + "</p>"},
+			})
 		}
 	}
 }
 
-func (s *docxState) parseComments(z *safeZip, commentsPath string) ([]string, error) {
+func (s *docxState) parseComments(z *safeZip, commentsPath string) ([]docxBlock, error) {
 	data, err := z.read(commentsPath)
 	if errors.Is(err, errMissingEntry) {
 		return nil, nil
@@ -996,7 +1180,7 @@ func (s *docxState) parseComments(z *safeZip, commentsPath string) ([]string, er
 		return nil, err
 	}
 	dec := xml.NewDecoder(bytes.NewReader(data))
-	var out []string
+	var out []docxBlock
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -1022,14 +1206,31 @@ func (s *docxState) parseComments(z *safeZip, commentsPath string) ([]string, er
 		if txt == "" {
 			continue
 		}
-		header := "Comment"
+		header, look := "Comment", "Comment"
 		if author != "" && date != "" {
 			header = fmt.Sprintf("**%s** (%s)", author, date)
+			look = fmt.Sprintf("<strong>%s</strong> (%s)", html.EscapeString(author), html.EscapeString(date))
 		} else if author != "" {
 			header = fmt.Sprintf("**%s**", author)
+			look = fmt.Sprintf("<strong>%s</strong>", html.EscapeString(author))
 		}
-		out = append(out, fmt.Sprintf("- %s: %s", header, strings.ReplaceAll(txt, "\n\n", " ")))
+		out = append(out, docxBlock{
+			text: fmt.Sprintf("- %s: %s", header, strings.ReplaceAll(txt, "\n\n", " ")),
+			look: lookBlock{html: look + ": " + linesOf(blocks), isPoint: true},
+		})
 	}
+}
+
+// linesOf shows paragraphs as the lines of one.
+func linesOf(blocks []docxBlock) string {
+	var lines []string
+	for _, b := range blocks {
+		line := strings.TrimSuffix(strings.TrimPrefix(b.look.html, "<p>"), "</p>")
+		if line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "<br>")
 }
 
 func joinDOCXBlocks(blocks []docxBlock) string {
