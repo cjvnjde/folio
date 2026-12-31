@@ -16,6 +16,7 @@ require (
 	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
 	github.com/klippa-app/go-pdfium v1.22.0
 	github.com/mattn/go-sqlite3 v1.14.55
+	github.com/maximhq/bifrost/core v1.22.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/sergi/go-diff v1.4.5
 	github.com/spf13/pflag v1.1.0
@@ -73,7 +74,6 @@ require (
 	github.com/mark3labs/mcp-go v1.10.0 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/maximhq/bifrost/core v1.22.0 // indirect
 	github.com/molecule-man/go-brrr v1.0.1 // indirect
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	github.com/rs/zerolog v1.34.0 // indirect
