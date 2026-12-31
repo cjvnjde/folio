@@ -558,7 +558,7 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 					}
 				case "footnoteReference", "endnoteReference":
 					mark := ""
-					if id := xmlAttr(v, "id"); id != "" && id != "0" && id != "-1" {
+					if id := xmlAttr(v, "id"); id != "" {
 						mark = "[^" + id + "]"
 						if v.Name.Local == "endnoteReference" {
 							mark = "[^e" + id + "]"
@@ -915,7 +915,9 @@ func (s *docxState) parseNotes(z *safeZip, notePath, elemName, prefix string) ([
 		}
 		noteType := xmlAttr(se, "type")
 		id := xmlAttr(se, "id")
-		if noteType == "separator" || noteType == "continuationSeparator" || id == "" || id == "0" || id == "-1" {
+		// The lines above the notes are notes too. Their type tells it, and not the ID: some
+		// programs give the first real note a 0.
+		if noteType != "" && noteType != "normal" || id == "" {
 			_ = skipElement(dec)
 			continue
 		}
