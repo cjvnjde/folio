@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -333,4 +334,79 @@ func TestOpenURLAndDownloadDocuments(t *testing.T) {
 func jsonInt(n int) string {
 	b, _ := json.Marshal(n)
 	return string(b)
+}
+
+// A sheet can have thousands of rows, and a chapter of a book a hundred pages.
+func TestFindGoesThroughALongPartOfADocument(t *testing.T) {
+	text := strings.Builder{}
+	fmt.Fprint(&text, "[Sheet 1: Data]\n| Place | Name |\n| --- | --- |\n")
+	for i := range 2000 {
+		name := "Meier"
+		if i%40 == 7 {
+			name = "Zoë Miller"
+		}
+		fmt.Fprintf(&text, "| Row %d | %s |\n", i, name)
+	}
+	second := text.Len()
+	fmt.Fprint(&text, "[Sheet 2: More]\n"+strings.Repeat("word ", 1700)+"zoë miller"+strings.Repeat(" word", 1700))
+	v := docView{unit: "sheet", text: text.String(), starts: []int{0, second}, labels: []string{"Data", "More"}}
+	find := func(words string, page, offset int) ([]docPlace, int) {
+		out := Fields{}
+		if err := v.part(&Call{}, pdfArgs{Find: words, Page: page}, offset, out); err != nil {
+			t.Fatal(err)
+		}
+		next, _ := out["nextOffset"].(int)
+		return out["found"].([]docPlace), next
+	}
+	rows, next := map[string]bool{}, 0
+	for calls := 1; ; calls++ {
+		var found []docPlace
+		found, next = find("zoë miller", 0, next)
+		for _, place := range found {
+			line, _, _ := strings.Cut(v.text[place.Offset:], "\n")
+			rows[line] = true
+			if place.Page == 1 && (!strings.HasSuffix(line, "| Zoë Miller |") || !strings.Contains(place.Text, line)) || place.Page == 2 && !strings.Contains(place.Text, "zoë miller") {
+				t.Fatalf("%+v is at %.100q", place, line)
+			}
+		}
+		if next == 0 {
+			if calls != 3 {
+				t.Errorf("%d calls", calls)
+			}
+			break
+		}
+	}
+	if len(rows) != 51 {
+		t.Errorf("found %d of 51 places", len(rows))
+	}
+	if found, next := find("miller", 2, 0); len(found) != 1 || found[0].Page != 2 || next != 0 {
+		t.Errorf("from the second sheet: %+v %d", found, next)
+	}
+	// The words of one row, and those that are only somewhere in the sheet.
+	if found, _ := find("miller 1967", 0, 0); len(found) != 1 || !strings.HasPrefix(v.text[found[0].Offset:], "| Row 1967 |") {
+		t.Errorf("in a row: %+v", found)
+	}
+	if found, _ := find("meier 1967", 0, 0); len(found) == 0 || found[0].Page != 1 {
+		t.Errorf("in a sheet: %+v", found)
+	}
+}
+
+func TestFindGoesThroughAWholeDocument(t *testing.T) {
+	text := strings.Builder{}
+	for i := range 30 {
+		fmt.Fprintf(&text, "## Day %d\n\nWe saw a heron.\n\n", i)
+	}
+	v := docView{text: text.String()}
+	first, second := Fields{}, Fields{}
+	if err := v.part(&Call{}, pdfArgs{Find: "heron"}, 0, first); err != nil {
+		t.Fatal(err)
+	}
+	next, _ := first["nextOffset"].(int)
+	if err := v.part(&Call{}, pdfArgs{Find: "heron"}, next, second); err != nil {
+		t.Fatal(err)
+	}
+	places := append(first["found"].([]docPlace), second["found"].([]docPlace)...)
+	if len(places) != 30 || places[29].Label != "Day 29" || second["nextOffset"] != nil {
+		t.Errorf("%d places, %v, %v", len(places), next, second)
+	}
 }
