@@ -178,6 +178,8 @@ func (s *Service) applySearchSettings(st storedSearchSettings) {
 		if backendNeedsKey(st.webBackend) && len(st.webSecret) > 0 {
 			if plain, err := s.box.Open(secrets.AAD(secretKindSearchWeb, string(st.webBackend), st.webURL), st.webSecret); err == nil {
 				dyn.Key = strings.TrimSpace(string(plain))
+			} else {
+				view.WebIssue = issueKeyMissing
 			}
 		}
 	}
@@ -185,11 +187,15 @@ func (s *Service) applySearchSettings(st storedSearchSettings) {
 	if envOA == "" && len(st.openAlexSecret) > 0 {
 		if plain, err := s.box.Open(secrets.AAD(secretKindSearchOA, "papers", ""), st.openAlexSecret); err == nil {
 			dyn.OpenAlexKey = strings.TrimSpace(string(plain))
+		} else {
+			view.PapersIssue = issueKeyMissing
 		}
 	}
 	if len(st.s2Secret) > 0 {
 		if plain, err := s.box.Open(secrets.AAD(secretKindSearchS2, "papers", ""), st.s2Secret); err == nil {
 			dyn.SemanticScholarKey = strings.TrimSpace(string(plain))
+		} else {
+			view.PapersIssue = issueKeyMissing
 		}
 	}
 

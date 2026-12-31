@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS ai_workspace_models (
  endpoints BLOB NOT NULL
 );`
 
+const issueKeyMissing = "The server encryption key changed or went missing. Restore the key file or re-enter the API key."
+
 func ensureConnectionsSchema(db *sql.DB) error {
 	if _, err := db.Exec(connectionsSchema); err != nil {
 		return err
@@ -305,14 +307,14 @@ func (s *Service) reloadConnections() error {
 			keyBytes, dErr := s.box.Open(secrets.AAD(secretKindAI, r.id, r.url), r.secret)
 			if dErr != nil || (!local && strings.TrimSpace(string(keyBytes)) == "") {
 				info.Status = ConnectionStatusKeyMissing
-				info.Issue = "The server encryption key changed or went missing. Restore the key file or re-enter the API key."
+				info.Issue = issueKeyMissing
 				off(info, r.url)
 				continue
 			}
 			keyStr = strings.TrimSpace(string(keyBytes))
 		} else if !local {
 			info.Status = ConnectionStatusKeyMissing
-			info.Issue = "The server encryption key changed or went missing. Restore the key file or re-enter the API key."
+			info.Issue = issueKeyMissing
 			off(info, r.url)
 			continue
 		}

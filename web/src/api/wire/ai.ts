@@ -195,6 +195,10 @@ export interface SearchSettingsView {
   webBackend: SearchBackendKind
   webUrl?: string
   webHasKey?: boolean
+  /**
+   * WebIssue explains why the saved key of the web search can't be used.
+   */
+  webIssue?: string
   webFromEnv?: boolean
   webEnvLabel?: string
   webKillSwitch?: boolean
@@ -205,6 +209,10 @@ export interface SearchSettingsView {
   papersOpenAlexKey?: boolean
   papersOpenAlexEnv?: boolean
   papersS2Key?: boolean
+  /**
+   * PapersIssue is the same for the keys of the paper search, which goes on without them.
+   */
+  papersIssue?: string
   semanticModel?: string
 }
 /**

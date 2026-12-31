@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,6 +18,7 @@ import (
 
 	"folio/internal/document"
 	"folio/internal/document/doctest"
+	"folio/internal/secrets"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -254,6 +256,53 @@ func TestSearchSettingsCRUDAndEnvPrecedence(t *testing.T) {
 	}
 	if cfg := svcOff.Config(); cfg.Search == nil || !cfg.Search.WebKillSwitch || cfg.Search.PapersEnabled {
 		t.Fatalf("unexpected kill-switch view: %+v", cfg.Search)
+	}
+}
+
+func TestSearchKeysThatCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	start := func(key string) (*Service, http.Handler) {
+		t.Helper()
+		svc, err := New(Settings{MaxCalls: 100, MaxOutput: 1 << 20, Secrets: secrets.Config{StateDir: filepath.Join(dir, "state"), Key: key}}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(svc.Close)
+		svc.OnCheckPassword(func(string) (int, string) { return 200, "" })
+		mux := http.NewServeMux()
+		svc.Register(mux)
+		return svc, mux
+	}
+	settings := func(h http.Handler, method string, in any) SearchSettingsView {
+		t.Helper()
+		var out SearchStatusResponse
+		rec := callJSON(t, h, method, "/api/ai/search", in)
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != 200 {
+			t.Fatalf("%d %s, %v", rec.Code, rec.Body, err)
+		}
+		return out.Settings
+	}
+
+	_, h := start("")
+	keys := SearchSettingsInput{
+		WebBackend: SearchBackendTavily, WebKey: "web", OpenAlexKey: "papers", SemanticScholarKey: "papers", Password: "pw",
+	}
+	if got := settings(h, "PUT", keys); got.WebIssue != "" || got.PapersIssue != "" {
+		t.Fatalf("%+v", got)
+	}
+
+	// The owner sets SECRETS_KEY later.
+	svc, h := start(strings.Repeat("ab", 32))
+	if got := settings(h, "GET", nil); got.WebIssue != issueKeyMissing || got.PapersIssue != issueKeyMissing || svc.web.SearchEnabled() {
+		t.Fatalf("%+v", got)
+	}
+	if got := settings(h, "PUT", keys); got.WebIssue != "" || got.PapersIssue != "" || !svc.web.SearchEnabled() {
+		t.Fatalf("%+v", got)
 	}
 }
 

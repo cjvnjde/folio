@@ -169,20 +169,24 @@ const (
 
 // SearchSettingsView is the public state of Settings → AI → Search (without secrets).
 type SearchSettingsView struct {
-	WebBackend        SearchBackendKind `json:"webBackend"`
-	WebURL            string            `json:"webUrl,omitempty"`
-	WebHasKey         bool              `json:"webHasKey,omitzero"`
-	WebFromEnv        bool              `json:"webFromEnv,omitzero"`
-	WebEnvLabel       string            `json:"webEnvLabel,omitempty"`
-	WebKillSwitch     bool              `json:"webKillSwitch,omitzero"`
-	WebLocal          bool              `json:"webLocal,omitzero"`
-	OpenRouterEngine  string            `json:"openRouterEngine,omitempty"`
-	OpenRouterMode    string            `json:"openRouterMode,omitempty"`
-	PapersEnabled     bool              `json:"papersEnabled"`
-	PapersOpenAlexKey bool              `json:"papersOpenAlexKey,omitzero"`
-	PapersOpenAlexEnv bool              `json:"papersOpenAlexEnv,omitzero"`
-	PapersS2Key       bool              `json:"papersS2Key,omitzero"`
-	SemanticModel     string            `json:"semanticModel,omitempty"`
+	WebBackend SearchBackendKind `json:"webBackend"`
+	WebURL     string            `json:"webUrl,omitempty"`
+	WebHasKey  bool              `json:"webHasKey,omitzero"`
+	// WebIssue explains why the saved key of the web search can't be used.
+	WebIssue          string `json:"webIssue,omitempty"`
+	WebFromEnv        bool   `json:"webFromEnv,omitzero"`
+	WebEnvLabel       string `json:"webEnvLabel,omitempty"`
+	WebKillSwitch     bool   `json:"webKillSwitch,omitzero"`
+	WebLocal          bool   `json:"webLocal,omitzero"`
+	OpenRouterEngine  string `json:"openRouterEngine,omitempty"`
+	OpenRouterMode    string `json:"openRouterMode,omitempty"`
+	PapersEnabled     bool   `json:"papersEnabled"`
+	PapersOpenAlexKey bool   `json:"papersOpenAlexKey,omitzero"`
+	PapersOpenAlexEnv bool   `json:"papersOpenAlexEnv,omitzero"`
+	PapersS2Key       bool   `json:"papersS2Key,omitzero"`
+	// PapersIssue is the same for the keys of the paper search, which goes on without them.
+	PapersIssue   string `json:"papersIssue,omitempty"`
+	SemanticModel string `json:"semanticModel,omitempty"`
 }
 
 // SearchSettingsInput is the body of PUT /api/ai/search.
