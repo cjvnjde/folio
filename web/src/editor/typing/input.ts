@@ -138,11 +138,14 @@ export const besideBlocks = EditorState.transactionFilter.of((tr) => {
   const move = beside(state, change.from, change.insert)
   // A line break on that side already keeps the text apart.
   if (!move || (move.after ? /^\r?\n/ : /\n[ \t>]*$/).test(change.insert)) return tr
-  if (event === 'input.paste' && move.after && isPictureLine(change.insert.split('\n', 1)[0])) {
-    const joined = placeMedia(state, change.from, change.to, change.insert.trim())
+  const [first, ...below] = change.insert.split('\n')
+  if (event === 'input.paste' && move.after && isPictureLine(first)) {
+    const { changes } = placeMedia(state, change.from, change.to, first.trim())
+    // The lines below stay in the quote or the item already (see pastedLines).
+    const insert = [changes.insert, ...below].join('\n')
     return {
-      changes: joined.changes,
-      selection: { anchor: joined.anchor },
+      changes: { ...changes, insert },
+      selection: { anchor: changes.from + insert.length },
       effects: tr.effects,
       userEvent: event,
       scrollIntoView: tr.scrollIntoView,

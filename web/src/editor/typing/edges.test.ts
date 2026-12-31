@@ -328,6 +328,17 @@ describe('writing next to a block', () => {
     expect(insert(`${image}‸`, 'new', 'input.paste', true)).toBe(`${image}new‸`)
   })
 
+  it('adds a pasted picture to the one before it, and keeps the lines below in the same block', () => {
+    const other = '![b](b.png)'
+    expect(insert(`${image}‸`, other, 'input.paste')).toBe(`${image} ${other}‸`)
+    expect(insert(`${image}‸`, `${other}\ntext\n`, 'input.paste')).toBe(`${image} ${other}\ntext\n‸`)
+    expect(insert(`> ${image}‸`, `${other}\ntext`, 'input.paste')).toBe(`> ${image} ${other}\n> text‸`)
+    expect(insert(`- ${image}‸\n- b`, `${other}\n${other}`, 'input.paste')).toBe(
+      `- ${image} ${other}\n  ${other}‸\n- b`,
+    )
+    expect(insert(`1. ${image}‸`, `${other}\n\ntext`, 'input.paste')).toBe(`1. ${image} ${other}\n\n   text‸`)
+  })
+
   it('leaves the line of an item or a quote to the text in front of its picture', () => {
     expect(insert(`- [ ] ‸${image}`, 'x')).toBe(`- [ ] x‸\n  ${image}`)
     expect(insert(`1. ‸${image} ${image}`, 'x')).toBe(`1. x‸\n   ${image} ${image}`)
