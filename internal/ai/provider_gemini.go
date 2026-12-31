@@ -53,10 +53,77 @@ func (p *geminiProvider) headers(accept string) map[string]string {
 	}
 }
 
-func (p *geminiProvider) searches() bool { return false }
+func (p *geminiProvider) searches() bool {
+	u, err := url.Parse(p.endpoint)
+	return err == nil && strings.EqualFold(u.Hostname(), "generativelanguage.googleapis.com")
+}
 
-func (p *geminiProvider) search(context.Context, ModelChoice, string, int) ([]tools.WebResult, used, error) {
-	return nil, used{}, errSearch
+func (p *geminiProvider) search(ctx context.Context, model ModelChoice, query string, results int) ([]tools.WebResult, used, error) {
+	return p.searchWithOptions(ctx, model, query, results, "", "")
+}
+
+func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
+	return (&openAI{endpoint: p.endpoint, key: p.key, client: p.client, nativeKind: "gemini"}).searchGemini(ctx, model, query)
+}
+
+func (p *geminiProvider) embed(ctx context.Context, model string, inputs []string) ([][]float32, error) {
+	if len(inputs) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, embedTimeout)
+	defer cancel()
+	rawModel := strings.TrimPrefix(model, "models/")
+	type part struct {
+		Text string `json:"text"`
+	}
+	type content struct {
+		Parts []part `json:"parts"`
+	}
+	type reqItem struct {
+		Model   string  `json:"model"`
+		Content content `json:"content"`
+	}
+	batch := struct {
+		Requests []reqItem `json:"requests"`
+	}{Requests: make([]reqItem, len(inputs))}
+	for i, text := range inputs {
+		batch.Requests[i] = reqItem{
+			Model:   "models/" + rawModel,
+			Content: content{Parts: []part{{Text: text}}},
+		}
+	}
+	u := fmt.Sprintf("%s/models/%s:batchEmbedContents", p.endpoint, url.PathEscape(rawModel))
+	payload, err := json.Marshal(batch)
+	if err != nil {
+		return nil, errProvider
+	}
+	res, err := doJSONRequest(ctx, p.client, http.MethodPost, u, "application/json", payload, p.headers("application/json"))
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	var answer struct {
+		Embeddings []struct {
+			Values []float32 `json:"values"`
+		} `json:"embeddings"`
+	}
+	if json.UnmarshalRead(io.LimitReader(res.Body, 16<<20), &answer) != nil || len(answer.Embeddings) != len(inputs) {
+		return nil, errProvider
+	}
+	out := make([][]float32, len(inputs))
+	dims := 0
+	for i, item := range answer.Embeddings {
+		if len(item.Values) == 0 || (dims > 0 && len(item.Values) != dims) {
+			return nil, errors.New("invalid embedding dimensions")
+		}
+		dims = len(item.Values)
+		vec, ok := normalizeVec(item.Values)
+		if !ok {
+			return nil, errors.New("invalid embedding vector")
+		}
+		out[i] = vec
+	}
+	return out, nil
 }
 
 func (p *geminiProvider) listModels(ctx context.Context) ([]AvailableModel, error) {
@@ -127,12 +194,16 @@ func classifyGeminiModel(item gemini.GeminiModel) AvailableModel {
 	}
 	canGenerate := hasMethod("generateContent")
 	canPredict := hasMethod("predict")
+	canEmbed := hasMethod("embedContent")
 
 	switch {
 	case schemas.IsImagenModel(lower) || (canPredict && !canGenerate && strings.Contains(lower, "imagen")):
 		m.Image = true
 		m.Levels = []string{}
-	case strings.Contains(lower, "embedding") || strings.HasPrefix(lower, "aqa") ||
+	case canEmbed || strings.Contains(lower, "embedding"):
+		m.Embedding = true
+		m.Levels = []string{}
+	case strings.HasPrefix(lower, "aqa") ||
 		strings.Contains(lower, "veo-") || strings.Contains(lower, "lyria-") ||
 		strings.Contains(lower, "-tts") || strings.Contains(lower, "robotics") ||
 		strings.Contains(lower, "native-audio") || strings.Contains(lower, "live-"):

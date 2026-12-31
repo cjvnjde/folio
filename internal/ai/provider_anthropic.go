@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,10 +56,21 @@ func (p *anthropicProvider) headers(accept string) map[string]string {
 	}
 }
 
-func (p *anthropicProvider) searches() bool { return false }
+func (p *anthropicProvider) searches() bool {
+	u, err := url.Parse(p.endpoint)
+	return err == nil && strings.EqualFold(u.Hostname(), "api.anthropic.com")
+}
 
-func (p *anthropicProvider) search(context.Context, ModelChoice, string, int) ([]tools.WebResult, used, error) {
-	return nil, used{}, errSearch
+func (p *anthropicProvider) search(ctx context.Context, model ModelChoice, query string, results int) ([]tools.WebResult, used, error) {
+	return p.searchWithOptions(ctx, model, query, results, "", "")
+}
+
+func (p *anthropicProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
+	return (&openAI{endpoint: p.endpoint, key: p.key, client: p.client, nativeKind: "anthropic"}).searchAnthropic(ctx, model, query)
+}
+
+func (p *anthropicProvider) embed(context.Context, string, []string) ([][]float32, error) {
+	return nil, errors.New("Anthropic does not support embeddings.")
 }
 
 func (p *anthropicProvider) generateImage(context.Context, string, string, *picture) (picture, error) {

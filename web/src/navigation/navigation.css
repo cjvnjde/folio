@@ -679,6 +679,27 @@ button.fn-result {
   margin-right: 5px;
   animation: folio-fade var(--quick) 700ms both;
 }
+.fn-hit-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fn-hit-page {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--corner-s);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.fn-hit-semantic {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 450;
+}
 
 @container (max-width: 240px) {
   .fn-settings .fn-label {

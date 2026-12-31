@@ -91,7 +91,20 @@ function providerBadges(p: ProviderInfo) {
 
 function localHint(hosts?: string[]) {
   if (!hosts?.length) return 'Public HTTPS address (OpenRouter, OpenAI, Anthropic, Gemini, or /v1).'
-  return `HTTPS address. Allowed local hosts: ${hosts.join(', ')}.`
+  return `HTTPS address. Allowed local hosts: ${hosts.join(', ')} (API key optional).`
+}
+
+function isLocalUrl(raw: string, hosts?: string[]) {
+  if (!hosts?.length) return false
+  try {
+    const u = new URL(raw.trim())
+    const port = u.port || (u.protocol === 'https:' ? '443' : '80')
+    const host = u.hostname.toLowerCase().replace(/\.$/, '')
+    const hp = host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`
+    return hosts.includes(hp)
+  } catch {
+    return false
+  }
 }
 
 function ProtocolRow({
@@ -270,12 +283,15 @@ function AddProviderForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [testState, setTestState] = useState<TestState>()
+  const localTarget = isLocalUrl(url, localHosts)
 
   async function runTest() {
-    if (!url.trim() || !key.trim() || !password) {
+    if (!url.trim() || (!localTarget && !key.trim()) || !password) {
       setTestState({
         status: 'error',
-        text: 'Enter the API address, API key, and Folio password to test.',
+        text: localTarget
+          ? 'Enter the API address and Folio password to test.'
+          : 'Enter the API address, API key, and Folio password to test.',
       })
       return
     }
@@ -333,18 +349,18 @@ function AddProviderForm({
           />
         </label>
         <label className="conn-field">
-          API key
+          {localTarget ? 'API key (optional for local)' : 'API key'}
           <input
             type="password"
             aria-label="Provider API key"
-            placeholder="sk-…"
+            placeholder={localTarget ? 'Optional for local server' : 'sk-…'}
             autoComplete="new-password"
             value={key}
             onChange={(e) => {
               setKey(e.target.value)
               setTestState(undefined)
             }}
-            required
+            required={!localTarget}
           />
         </label>
       </div>
@@ -440,7 +456,8 @@ function EditableProviderRow({
   const savedUrl = (provider.url ?? '').replace(/\/+$/, '')
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
   const protocolChanged = protocol !== savedProtocol
-  const needsKey = urlChanged || provider.status === 'key_missing'
+  const localTarget = isLocalUrl(url, localHosts)
+  const needsKey = !localTarget && (urlChanged || provider.status === 'key_missing')
 
   function syncFromProps() {
     const nextProt: ProviderProtocol = provider.protocol || 'auto'

@@ -3,6 +3,7 @@ package tools
 import (
 	"cmp"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"html"
@@ -44,38 +45,46 @@ var searchPapers = Define(Tool{
 		return nil, problem("invalid_query", "Use a query of at most 512 bytes.")
 	case in.Page < 0 || in.Page > 100:
 		return nil, problem("invalid_arguments", "Use a page from 1 to 100.")
+	case !c.Web.PapersEnabled():
+		return nil, problem("unavailable", "Paper search is turned off in Settings.")
 	}
 	return c.Web.papers(c.Context, in)
 })
 
 // A Paper is one as a model gets it.
 type Paper struct {
-	Title     string   `json:"title"`
-	Authors   string   `json:"authors,omitempty"`
-	Date      string   `json:"date,omitempty"`
-	Venue     string   `json:"venue,omitempty"`
-	Type      string   `json:"type,omitempty"`
-	URL       string   `json:"url"`
-	Free      []string `json:"free,omitempty"`
-	Citations int      `json:"citations"`
-	Retracted bool     `json:"retracted,omitzero"`
-	Abstract  string   `json:"abstract,omitempty"`
+	Title                string   `json:"title"`
+	Authors              string   `json:"authors,omitempty"`
+	Date                 string   `json:"date,omitempty"`
+	Venue                string   `json:"venue,omitempty"`
+	Type                 string   `json:"type,omitempty"`
+	URL                  string   `json:"url"`
+	Free                 []string `json:"free,omitempty"`
+	Citations            int      `json:"citations"`
+	InfluentialCitations int      `json:"influentialCitations,omitzero"`
+	Retracted            bool     `json:"retracted,omitzero"`
+	TLDR                 string   `json:"tldr,omitempty"`
+	Abstract             string   `json:"abstract,omitempty"`
 }
 
 const (
-	openAlex       = "https://api.openalex.org"
-	crossref       = "https://api.crossref.org"
-	papersPerPage  = 10
-	abstractBytes  = 1500
-	shownAuthors   = 4
-	shownCopies    = 4
-	paperTries     = 3
-	openAlexFields = "id,doi,ids,title,publication_date,type,authorships,primary_location,best_oa_location,locations,cited_by_count,is_retracted,abstract_inverted_index"
+	openAlex           = "https://api.openalex.org"
+	crossref           = "https://api.crossref.org"
+	arxivAPI           = "https://export.arxiv.org/api/query"
+	semanticScholarAPI = "https://api.semanticscholar.org/graph/v1"
+	papersPerPage      = 10
+	abstractBytes      = 1500
+	shownAuthors       = 4
+	shownCopies        = 4
+	paperTries         = 3
+	openAlexFields     = "id,doi,ids,title,publication_date,type,authorships,primary_location,best_oa_location,locations,cited_by_count,is_retracted,abstract_inverted_index"
+	s2Fields           = "paperId,externalIds,title,authors,year,publicationDate,venue,publicationTypes,citationCount,influentialCitationCount,tldr,abstract,openAccessPdf"
 )
 
 var (
 	doi       = regexp.MustCompile(`(?i)^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)?(10\.\d{4,9}/\S+)$`)
 	arXiv     = regexp.MustCompile(`(?i)^(?:https?://(?:www\.|export\.)?arxiv\.org/(?:abs|pdf|html)/|arxiv:\s*|10\.48550/arxiv\.)?(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?(?:\.pdf)?$`)
+	arXivHTML = regexp.MustCompile(`(?i)^https?://(?:www\.)?arxiv\.org/html/(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?/?$`)
 	alexWork  = regexp.MustCompile(`(?i)^(?:https?://(?:api\.)?openalex\.org/(?:works/)?)?(w\d+)$`)
 	markupTag = regexp.MustCompile(`<[^>]*>`)
 	// The same somewhere in a text. A DOI can have brackets, and be in brackets.
@@ -136,9 +145,26 @@ func PapersSeen(text string) []string {
 	return slices.Compact(names)
 }
 
+// arxivHTMLFallback turns an arXiv HTML URL into its PDF fallback URL when HTML is absent (404).
+func arxivHTMLFallback(address string) (string, bool) {
+	if m := arXivHTML.FindStringSubmatch(strings.TrimSpace(address)); m != nil {
+		return "https://arxiv.org/pdf/" + m[1], true
+	}
+	return "", false
+}
+
 func (a *WebAccess) papers(ctx context.Context, in papersArgs) (Fields, error) {
 	out := Fields{}
 	list, err := a.openAlexPapers(ctx, in, out)
+	// Brand-new arXiv preprints may not be in OpenAlex yet; fall back to arXiv API directly.
+	if err == errNoWork && in.Citing == "" && in.CitedBy == "" {
+		if number, isArXiv := strings.CutPrefix(workID(in.Query), "arxiv:"); isArXiv {
+			if preprints, aErr := a.arxivPaper(ctx, number); aErr == nil && len(preprints) > 0 {
+				list, err = preprints, nil
+				out["note"] = "From arXiv directly (preprint not yet indexed in OpenAlex)."
+			}
+		}
+	}
 	if _, ok := AsProblem(err); ok {
 		return nil, err
 	}
@@ -146,18 +172,44 @@ func (a *WebAccess) papers(ctx context.Context, in papersArgs) (Fields, error) {
 		if in.Citing != "" || in.CitedBy != "" {
 			return nil, problem("source_unavailable", "The index of citations can't be asked now. Search with other words, or go on without it and say so.")
 		}
-		if doi, isDOI := strings.CutPrefix(workID(in.Query), "doi:"); isDOI {
-			list, err = a.crossrefPaper(ctx, doi)
-		} else if workID(in.Query) == "" { // It would find other papers with another number.
-			list, err = a.crossrefPapers(ctx, in)
+		// Try direct arXiv API for arXiv IDs when OpenAlex is unavailable.
+		if number, isArXiv := strings.CutPrefix(workID(in.Query), "arxiv:"); isArXiv {
+			if preprints, aErr := a.arxivPaper(ctx, number); aErr == nil && len(preprints) > 0 {
+				list, err = preprints, nil
+				out["note"] = "From arXiv directly, because OpenAlex is currently unavailable."
+			}
 		}
-		if _, ok := AsProblem(err); ok {
-			return nil, err
+		// Try Semantic Scholar when a key is configured (adds TLDRs, influential citations, and OA links).
+		if err != nil && a.semanticScholarKey() != "" {
+			if s2List, s2Err := a.s2Papers(ctx, in); s2Err == nil && len(s2List) > 0 {
+				list, err = s2List, nil
+				out["note"] = "From Semantic Scholar, because OpenAlex is currently unavailable."
+			}
 		}
 		if err != nil {
-			return nil, problem("source_unavailable", "The index of papers didn't answer. Use web_search, or go on without it and say so.")
+			if doi, isDOI := strings.CutPrefix(workID(in.Query), "doi:"); isDOI {
+				list, err = a.crossrefPaper(ctx, doi)
+			} else if workID(in.Query) == "" { // It would find other papers with another number.
+				list, err = a.crossrefPapers(ctx, in)
+			}
+			if _, ok := AsProblem(err); ok {
+				return nil, err
+			}
+			if err != nil {
+				return nil, problem("source_unavailable", "The index of papers didn't answer. Use web_search, or go on without it and say so.")
+			}
+			out["note"] = "From Crossref, because the usual index can't be asked now. Free copies are missing here: look for them with web_search."
 		}
-		out["note"] = "From Crossref, because the usual index can't be asked now. Free copies are missing here: look for them with web_search."
+	} else if a.semanticScholarKey() != "" && len(list) == 1 && in.Citing == "" && in.CitedBy == "" {
+		// Enrich single-paper lookup with Semantic Scholar TLDR & influential citations when a key is configured.
+		if enriched, s2Err := a.s2PaperByRef(ctx, in.Query); s2Err == nil {
+			if enriched.TLDR != "" {
+				list[0].TLDR = enriched.TLDR
+			}
+			if enriched.InfluentialCitations > 0 {
+				list[0].InfluentialCitations = enriched.InfluentialCitations
+			}
+		}
 	}
 	var found []WebResult
 	for _, one := range list {
@@ -217,15 +269,23 @@ func (p alexPaper) paper() Paper {
 	if p.Primary != nil && p.Primary.Source != nil {
 		out.Venue = p.Primary.Source.Name
 	}
-	add := func(address string) {
-		if number, ok := strings.CutPrefix(workID(address), "arxiv:"); ok {
-			address = "https://arxiv.org/pdf/" + number
-		} else if entry, ok := pubMedAddress(address); ok {
-			address = entry.page
-		}
+	addRaw := func(address string) {
 		if address != "" && len(out.Free) < shownCopies && !slices.Contains(out.Free, address) {
 			out.Free = append(out.Free, address)
 		}
+	}
+	add := func(address string) {
+		if number, ok := strings.CutPrefix(workID(address), "arxiv:"); ok {
+			// Prefer arXiv HTML (LaTeX/MathML formulas & tables parse cleanly via formula.go),
+			// with PDF right behind it as automatic fallback.
+			addRaw("https://arxiv.org/html/" + number)
+			addRaw("https://arxiv.org/pdf/" + number)
+			return
+		}
+		if entry, ok := pubMedAddress(address); ok {
+			address = entry.page
+		}
+		addRaw(address)
 	}
 	// Publishers often turn programs away. These two don't.
 	add(p.IDs.ArXiv)
@@ -329,10 +389,24 @@ func (a *WebAccess) work(ctx context.Context, id string) (alexPaper, error) {
 	return one, err
 }
 
+func (a *WebAccess) openAlexKey() string {
+	a.mu.RLock()
+	k := a.papersKey
+	a.mu.RUnlock()
+	return k
+}
+
+func (a *WebAccess) semanticScholarKey() string {
+	a.mu.RLock()
+	k := a.s2Key
+	a.mu.RUnlock()
+	return k
+}
+
 func (a *WebAccess) askOpenAlex(ctx context.Context, path string, into any) error {
 	header := http.Header{}
-	if a.papersKey != "" {
-		header.Set("Authorization", "Bearer "+a.papersKey)
+	if key := a.openAlexKey(); key != "" {
+		header.Set("Authorization", "Bearer "+key)
 	}
 	for try := 1; ; try++ {
 		status, limits, err := a.getJSON(ctx, a.openAlex+path, header, into)
@@ -499,4 +573,241 @@ func shortened(text string, size int) string {
 		return text
 	}
 	return offset.Left(text, size-len("…")) + "…"
+}
+
+// arxivPaper queries the public arXiv Atom API directly for a single arXiv ID so brand-new
+// preprints not yet indexed in OpenAlex are still discoverable.
+func (a *WebAccess) arxivPaper(ctx context.Context, number string) ([]Paper, error) {
+	if a.arxivAPI == "" {
+		return nil, errors.New("arXiv API disabled")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.arxivAPI+"?id_list="+url.QueryEscape(number), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	res, err := a.search.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("arXiv API answered with %d", res.StatusCode)
+	}
+	var feed struct {
+		Entries []struct {
+			ID        string `xml:"id"`
+			Title     string `xml:"title"`
+			Summary   string `xml:"summary"`
+			Published string `xml:"published"`
+			DOI       string `xml:"doi"`
+			Authors   []struct {
+				Name string `xml:"name"`
+			} `xml:"author"`
+		} `xml:"entry"`
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
+	if err != nil || xml.Unmarshal(body, &feed) != nil || len(feed.Entries) == 0 {
+		return nil, errNoWork
+	}
+	entry := feed.Entries[0]
+	title := strings.Join(strings.Fields(entry.Title), " ")
+	if title == "" {
+		return nil, errNoWork
+	}
+	names := make([]string, len(entry.Authors))
+	for i, auth := range entry.Authors {
+		names[i] = strings.TrimSpace(auth.Name)
+	}
+	date, _, _ := strings.Cut(entry.Published, "T")
+	pageURL := "https://arxiv.org/abs/" + number
+	if strings.TrimSpace(entry.DOI) != "" {
+		pageURL = "https://doi.org/" + strings.TrimSpace(entry.DOI)
+	}
+	return []Paper{{
+		Title:    title,
+		Authors:  someNames(names),
+		Date:     date,
+		Venue:    "arXiv",
+		Type:     "preprint",
+		URL:      pageURL,
+		Free:     []string{"https://arxiv.org/html/" + number, "https://arxiv.org/pdf/" + number},
+		Abstract: shortened(strings.Join(strings.Fields(entry.Summary), " "), abstractBytes),
+	}}, nil
+}
+
+type s2Paper struct {
+	PaperID     string            `json:"paperId"`
+	ExternalIDs map[string]string `json:"externalIds"`
+	Title       string            `json:"title"`
+	Authors     []struct {
+		Name string `json:"name"`
+	} `json:"authors"`
+	Year        int      `json:"year"`
+	PubDate     string   `json:"publicationDate"`
+	Venue       string   `json:"venue"`
+	Types       []string `json:"publicationTypes"`
+	Citations   int      `json:"citationCount"`
+	Influential int      `json:"influentialCitationCount"`
+	TLDR        *struct {
+		Text string `json:"text"`
+	} `json:"tldr"`
+	Abstract      string `json:"abstract"`
+	OpenAccessPDF *struct {
+		URL string `json:"url"`
+	} `json:"openAccessPdf"`
+}
+
+func (p s2Paper) toPaper() Paper {
+	names := make([]string, len(p.Authors))
+	for i, a := range p.Authors {
+		names[i] = a.Name
+	}
+	doiVal := p.ExternalIDs["DOI"]
+	arxivVal := p.ExternalIDs["ArXiv"]
+	pageURL := "https://www.semanticscholar.org/paper/" + p.PaperID
+	if doiVal != "" {
+		pageURL = "https://doi.org/" + doiVal
+	} else if arxivVal != "" {
+		pageURL = "https://arxiv.org/abs/" + arxivVal
+	}
+	date := p.PubDate
+	if date == "" && p.Year > 0 {
+		date = strconv.Itoa(p.Year)
+	}
+	var free []string
+	addFree := func(u string) {
+		if u != "" && len(free) < shownCopies && !slices.Contains(free, u) {
+			free = append(free, u)
+		}
+	}
+	if arxivVal != "" {
+		addFree("https://arxiv.org/html/" + arxivVal)
+		addFree("https://arxiv.org/pdf/" + arxivVal)
+	}
+	if p.OpenAccessPDF != nil {
+		addFree(p.OpenAccessPDF.URL)
+	}
+	out := Paper{
+		Title:                unmarked(p.Title),
+		Authors:              someNames(names),
+		Date:                 date,
+		Venue:                p.Venue,
+		URL:                  pageURL,
+		Free:                 free,
+		Citations:            p.Citations,
+		InfluentialCitations: p.Influential,
+		Abstract:             shortened(unmarked(p.Abstract), abstractBytes),
+	}
+	if len(p.Types) > 0 {
+		out.Type = strings.ToLower(p.Types[0])
+	}
+	if p.TLDR != nil {
+		out.TLDR = shortened(unmarked(p.TLDR.Text), 400)
+	}
+	return out
+}
+
+func (a *WebAccess) s2Headers() http.Header {
+	h := http.Header{}
+	if key := a.semanticScholarKey(); key != "" {
+		h.Set("x-api-key", key)
+	}
+	return h
+}
+
+func (a *WebAccess) s2PaperByRef(ctx context.Context, ref string) (Paper, error) {
+	if a.s2API == "" {
+		return Paper{}, errors.New("Semantic Scholar disabled")
+	}
+	id := workID(ref)
+	var lookup string
+	switch {
+	case strings.HasPrefix(id, "doi:"):
+		lookup = "DOI:" + strings.TrimPrefix(id, "doi:")
+	case strings.HasPrefix(id, "arxiv:"):
+		lookup = "ARXIV:" + strings.TrimPrefix(id, "arxiv:")
+	default:
+		return Paper{}, errNoWork
+	}
+	var one s2Paper
+	status, _, err := a.getJSON(ctx, a.s2API+"/paper/"+url.PathEscape(lookup)+"?fields="+url.QueryEscape(s2Fields), a.s2Headers(), &one)
+	if err != nil {
+		return Paper{}, err
+	}
+	if status == http.StatusNotFound {
+		return Paper{}, errNoWork
+	}
+	if status != http.StatusOK || one.Title == "" {
+		return Paper{}, fmt.Errorf("Semantic Scholar answered with %d", status)
+	}
+	return one.toPaper(), nil
+}
+
+func (a *WebAccess) s2Papers(ctx context.Context, in papersArgs) ([]Paper, error) {
+	if a.s2API == "" {
+		return nil, errors.New("Semantic Scholar disabled")
+	}
+	if id := workID(in.Query); strings.HasPrefix(id, "doi:") || strings.HasPrefix(id, "arxiv:") {
+		one, err := a.s2PaperByRef(ctx, in.Query)
+		if err != nil {
+			return nil, err
+		}
+		return []Paper{one}, nil
+	}
+	q := url.Values{
+		"query":  {in.Query},
+		"limit":  {strconv.Itoa(papersPerPage)},
+		"fields": {s2Fields},
+	}
+	if in.Page > 1 {
+		q.Set("offset", strconv.Itoa((in.Page-1)*papersPerPage))
+	}
+	if in.SinceYear > 0 {
+		q.Set("year", fmt.Sprintf("%d-", in.SinceYear))
+	}
+	var found struct {
+		Data []s2Paper `json:"data"`
+	}
+	status, _, err := a.getJSON(ctx, a.s2API+"/paper/search?"+q.Encode(), a.s2Headers(), &found)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("Semantic Scholar answered with %d", status)
+	}
+	list := make([]Paper, 0, len(found.Data))
+	for _, one := range found.Data {
+		if one.Title != "" {
+			list = append(list, one.toPaper())
+		}
+	}
+	return list, nil
+}
+
+// TestPapersAccess verifies OpenAlex (and optionally Semantic Scholar) credentials with one cheap query.
+func (a *WebAccess) TestPapersAccess(ctx context.Context, openAlexKey, s2Key string) (int, error) {
+	clone := &WebAccess{
+		openAlex:     a.openAlex,
+		crossref:     a.crossref,
+		arxivAPI:     a.arxivAPI,
+		s2API:        a.s2API,
+		papersKey:    strings.TrimSpace(openAlexKey),
+		s2Key:        strings.TrimSpace(s2Key),
+		pause:        time.Millisecond,
+		crossrefTurn: make(turn, 1),
+		pubMedTurn:   make(turn, 1),
+		search:       a.search,
+	}
+	out := Fields{}
+	list, err := clone.openAlexPapers(ctx, papersArgs{Query: "attention is all you need"}, out)
+	if err != nil {
+		return 0, err
+	}
+	if clone.s2Key != "" {
+		if _, err := clone.s2Papers(ctx, papersArgs{Query: "attention is all you need"}); err != nil {
+			return 0, err
+		}
+	}
+	return len(list), nil
 }

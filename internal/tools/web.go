@@ -17,8 +17,8 @@ import (
 	"net/url"
 	"path"
 	"regexp"
-	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -84,8 +84,12 @@ var openURL = Define(Tool{
 
 // WebAccess opens public pages, and asks a search service if there is one.
 type WebAccess struct {
-	endpoint, key string
-	elsewhere     bool // the caller has a search of its own: Call.Search
+	mu            sync.RWMutex
+	killSwitch    bool          // true when AI_SEARCH_URL=off; cannot be overridden by Settings
+	endpoint, key string        // server env defaults (or test overrides)
+	customBackend SearchBackend // runtime backend configured via Settings
+	webOff        bool          // explicitly turned off in Settings
+	elsewhere     bool          // the caller has a search of its own: Call.Search
 	elsewhereFn   func() bool
 	pages, search *http.Client
 	pdfs          *pdf.Reader
@@ -93,7 +97,9 @@ type WebAccess struct {
 
 	// The services for papers: papers.go.
 	noPapers                              bool
+	papersOff                             bool // turned off in Settings
 	openAlex, crossref, pubMed, papersKey string
+	arxivAPI, s2API, s2Key                string
 	crossrefTurn, pubMedTurn              turn
 	pause                                 time.Duration // after too many requests
 }
@@ -136,10 +142,12 @@ func NewWebAccess(cfg WebConfig) *WebAccess {
 		return nil
 	}
 	return &WebAccess{
-		endpoint: searchURL,
-		key:      searchKey,
-		pdfs:     cfg.PDFs,
-		noPapers: off, openAlex: openAlex, crossref: crossref, pubMed: pubMed, papersKey: strings.TrimSpace(cfg.PapersKey), pause: time.Second,
+		killSwitch: off,
+		endpoint:   searchURL,
+		key:        searchKey,
+		pdfs:       cfg.PDFs,
+		noPapers:   off, openAlex: openAlex, crossref: crossref, pubMed: pubMed, arxivAPI: arxivAPI, s2API: semanticScholarAPI,
+		papersKey: strings.TrimSpace(cfg.PapersKey), pause: time.Second,
 		crossrefTurn: make(turn, 1), pubMedTurn: make(turn, 1),
 		pages:  pages,
 		search: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errWeb }},
@@ -172,21 +180,86 @@ func (t turn) pass(after time.Duration) {
 
 // SearchEnabled tells whether web_search can work.
 func (a *WebAccess) SearchEnabled() bool {
-	return a.endpoint != "" || a.key != "" || a.usesElsewhere()
+	a.mu.RLock()
+	kill, off, custom, ep, key := a.killSwitch, a.webOff, a.customBackend, a.endpoint, a.key
+	elsewhere := a.elsewhere
+	a.mu.RUnlock()
+	if elsewhere {
+		return true
+	}
+	if kill || off {
+		return false
+	}
+	return custom != nil || ep != "" || key != "" || a.usesElsewhere()
+}
+
+// PapersEnabled tells whether search_papers is enabled.
+func (a *WebAccess) PapersEnabled() bool {
+	a.mu.RLock()
+	kill, no, off := a.killSwitch, a.noPapers, a.papersOff
+	a.mu.RUnlock()
+	return !kill && !no && !off
+}
+
+// ConfigureSearch applies runtime search and paper settings from Settings → AI → Search.
+// Server environment AI_SEARCH_URL=off always wins as a hard kill-switch.
+func (a *WebAccess) ConfigureSearch(cfg DynamicSearchConfig) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.killSwitch {
+		return
+	}
+	// Env AI_SEARCH_URL / AI_SEARCH_API_KEY take precedence over Settings for web search.
+	if a.endpoint == "" && a.key == "" {
+		switch strings.ToLower(strings.TrimSpace(cfg.Backend)) {
+		case "off":
+			a.webOff = true
+			a.customBackend = nil
+		case "", "auto", "openrouter":
+			a.webOff = false
+			a.customBackend = nil
+		default:
+			a.webOff = false
+			a.customBackend = buildSearchBackend(cfg.Backend, cfg.URL, cfg.Key, newSearchClient(cfg.DialContext))
+		}
+	}
+	a.papersOff = cfg.PapersDisabled
+	if cfg.OpenAlexKey != "" {
+		a.papersKey = strings.TrimSpace(cfg.OpenAlexKey)
+	}
+	a.s2Key = strings.TrimSpace(cfg.SemanticScholarKey)
 }
 
 func (a *WebAccess) usesElsewhere() bool {
-	if a.endpoint != "" || a.key != "" {
+	a.mu.RLock()
+	kill, off, custom, ep, key := a.killSwitch, a.webOff, a.customBackend, a.endpoint, a.key
+	elsewhere, fn := a.elsewhere, a.elsewhereFn
+	a.mu.RUnlock()
+	if custom != nil || ep != "" || key != "" {
 		return false
 	}
-	return a.elsewhere || a.elsewhereFn != nil && a.elsewhereFn()
+	if elsewhere {
+		return true
+	}
+	if kill || off {
+		return false
+	}
+	return fn != nil && fn()
 }
 
 // SearchElsewhere makes web_search use the Search of its caller.
-func (a *WebAccess) SearchElsewhere() { a.elsewhere = true }
+func (a *WebAccess) SearchElsewhere() {
+	a.mu.Lock()
+	a.elsewhere = true
+	a.mu.Unlock()
+}
 
 // SearchElsewhereWhen lets web_search ask its caller dynamically whether it has a search.
-func (a *WebAccess) SearchElsewhereWhen(fn func() bool) { a.elsewhereFn = fn }
+func (a *WebAccess) SearchElsewhereWhen(fn func() bool) {
+	a.mu.Lock()
+	a.elsewhereFn = fn
+	a.mu.Unlock()
+}
 
 func webURL(u *url.URL) bool {
 	if u == nil || u.User != nil || u.Hostname() == "" || len(u.String()) > 4096 || strings.Contains(u.Host, "%") {
@@ -231,65 +304,16 @@ var errSource = problem("source_unavailable", "Source unavailable. Only public w
 const ResultsPerPage = 10
 
 func (a *WebAccess) find(ctx context.Context, in WebSearch) ([]WebResult, error) {
-	endpoint := cmp.Or(a.endpoint, "https://api.search.brave.com/res/v1/web/search")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
+	a.mu.RLock()
+	custom, ep, key, client := a.customBackend, a.endpoint, a.key, a.search
+	a.mu.RUnlock()
+	if custom != nil {
+		return custom.Search(ctx, in)
 	}
-	q := req.URL.Query()
-	q.Set("q", in.Query)
-	if a.endpoint == "" {
-		req.Header.Set("X-Subscription-Token", a.key)
-		q.Set("count", strconv.Itoa(ResultsPerPage))
-		q.Set("text_decorations", "false")
-		if in.Page > 1 {
-			q.Set("offset", strconv.Itoa(in.Page-1))
-		}
-		if in.Since != "" {
-			q.Set("freshness", "p"+in.Since[:1])
-		}
-	} else {
-		// SearXNG
-		q.Set("format", "json")
-		if in.Page > 1 {
-			q.Set("pageno", strconv.Itoa(in.Page))
-		}
-		if in.Since != "" {
-			q.Set("time_range", in.Since)
-		}
+	if ep != "" {
+		return (&searxngBackend{client: client, endpoint: ep}).Search(ctx, in)
 	}
-	req.Header.Set("Accept", "application/json")
-	req.URL.RawQuery = q.Encode()
-	res, err := a.search.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	type item struct {
-		Title       string `json:"title"`
-		URL         string `json:"url"`
-		Content     string `json:"content"`
-		Description string `json:"description"`
-		Published   string `json:"publishedDate"`
-		Age         string `json:"page_age"`
-	}
-	var data struct {
-		Results []item `json:"results"`
-		Web     struct {
-			Results []item `json:"results"`
-		} `json:"web"`
-	}
-	if res.StatusCode != 200 || readJSON(io.LimitReader(res.Body, 2<<20), &data) != nil {
-		return nil, errWeb
-	}
-	results := []WebResult{}
-	for _, it := range append(data.Results, data.Web.Results...) {
-		date, _, _ := strings.Cut(it.Published+it.Age, "T")
-		if r, ok := NewWebResult(it.Title, it.URL, it.Description+it.Content, date); ok && len(results) < ResultsPerPage {
-			results = append(results, r)
-		}
-	}
-	return results, nil
+	return (&braveBackend{client: client, endpoint: "https://api.search.brave.com/res/v1/web/search", key: key}).Search(ctx, in)
 }
 
 // readJSON reads the answer of a service. Texts can come cut in the middle of a
@@ -521,7 +545,7 @@ func isText(kind string) bool {
 }
 
 func (a *WebAccess) load(ctx context.Context, address string) (source, error) {
-	got, err := a.receive(ctx, address, "text/html, text/*;q=0.9, application/pdf;q=0.8, image/*;q=0.8, */*;q=0.1", func(kind string) int64 {
+	most := func(kind string) int64 {
 		switch {
 		case kind == "application/pdf":
 			return maxPDF
@@ -529,7 +553,15 @@ func (a *WebAccess) load(ctx context.Context, address string) (source, error) {
 			return maxPicture
 		}
 		return maxPage
-	})
+	}
+	accept := "text/html, text/*;q=0.9, application/pdf;q=0.8, image/*;q=0.8, */*;q=0.1"
+	got, err := a.receive(ctx, address, accept, most)
+	// Older arXiv papers have no HTML build; fall back transparently to the PDF.
+	if err != nil {
+		if pdfFallback, ok := arxivHTMLFallback(address); ok && strings.Contains(err.Error(), "404") {
+			got, err = a.receive(ctx, pdfFallback, accept, most)
+		}
+	}
 	if err != nil {
 		return source{}, err
 	}

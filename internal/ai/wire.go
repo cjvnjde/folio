@@ -84,6 +84,8 @@ type Config struct {
 	CanManage bool `json:"canManage,omitzero"`
 	// Windows maps enabled chat model IDs to their context window in tokens, when known.
 	Windows map[string]int `json:"windows,omitempty"`
+	// Search is the current summary of web, paper, and semantic vault search settings.
+	Search *SearchSettingsView `json:"search,omitempty"`
 }
 
 // ServerInfo is an MCP server that the owner set up for the assistant.
@@ -142,12 +144,103 @@ type MCPServerTestInput struct {
 	Password string `json:"password,omitempty"`
 }
 
-// ConnectionTestResult is the response of POST /api/ai/providers/test and POST /api/ai/servers/test.
+// ConnectionTestResult is the response of POST /api/ai/providers/test, POST /api/ai/servers/test,
+// and POST /api/ai/search/test.
 type ConnectionTestResult struct {
 	OK        bool   `json:"ok"`
 	Count     int    `json:"count,omitzero"`
 	LatencyMS int    `json:"latencyMs,omitzero"`
 	Error     string `json:"error,omitempty"`
+}
+
+// SearchBackendKind names the configured web search backend.
+type SearchBackendKind string
+
+const (
+	SearchBackendOff        SearchBackendKind = "off"
+	SearchBackendAuto       SearchBackendKind = "auto"
+	SearchBackendBrave      SearchBackendKind = "brave"
+	SearchBackendSearXNG    SearchBackendKind = "searxng"
+	SearchBackendTavily     SearchBackendKind = "tavily"
+	SearchBackendExa        SearchBackendKind = "exa"
+	SearchBackendOpenRouter SearchBackendKind = "openrouter"
+)
+
+// SearchSettingsView is the public state of Settings → AI → Search (without secrets).
+type SearchSettingsView struct {
+	WebBackend        SearchBackendKind `json:"webBackend"`
+	WebURL            string            `json:"webUrl,omitempty"`
+	WebHasKey         bool              `json:"webHasKey,omitzero"`
+	WebFromEnv        bool              `json:"webFromEnv,omitzero"`
+	WebEnvLabel       string            `json:"webEnvLabel,omitempty"`
+	WebKillSwitch     bool              `json:"webKillSwitch,omitzero"`
+	WebLocal          bool              `json:"webLocal,omitzero"`
+	OpenRouterEngine  string            `json:"openRouterEngine,omitempty"`
+	OpenRouterMode    string            `json:"openRouterMode,omitempty"`
+	PapersEnabled     bool              `json:"papersEnabled"`
+	PapersOpenAlexKey bool              `json:"papersOpenAlexKey,omitzero"`
+	PapersOpenAlexEnv bool              `json:"papersOpenAlexEnv,omitzero"`
+	PapersS2Key       bool              `json:"papersS2Key,omitzero"`
+	SemanticModel     string            `json:"semanticModel,omitempty"`
+}
+
+// SearchSettingsInput is the body of PUT /api/ai/search.
+type SearchSettingsInput struct {
+	WebBackend         SearchBackendKind `json:"webBackend,omitempty"`
+	WebURL             string            `json:"webUrl,omitempty"`
+	WebKey             string            `json:"webKey,omitempty"`
+	ClearWebKey        bool              `json:"clearWebKey,omitzero"`
+	OpenRouterEngine   string            `json:"openRouterEngine,omitempty"`
+	OpenRouterMode     string            `json:"openRouterMode,omitempty"`
+	PapersEnabled      *bool             `json:"papersEnabled,omitempty"`
+	OpenAlexKey        string            `json:"openAlexKey,omitempty"`
+	ClearOpenAlexKey   bool              `json:"clearOpenAlexKey,omitzero"`
+	SemanticScholarKey string            `json:"semanticScholarKey,omitempty"`
+	ClearS2Key         bool              `json:"clearS2Key,omitzero"`
+	SemanticModel      *string           `json:"semanticModel,omitempty"`
+	Password           string            `json:"password,omitempty"`
+}
+
+// SearchTestInput is the body of POST /api/ai/search/test.
+type SearchTestInput struct {
+	Kind               string            `json:"kind"` // "web" or "papers"
+	WebBackend         SearchBackendKind `json:"webBackend,omitempty"`
+	WebURL             string            `json:"webUrl,omitempty"`
+	WebKey             string            `json:"webKey,omitempty"`
+	OpenRouterEngine   string            `json:"openRouterEngine,omitempty"`
+	OpenRouterMode     string            `json:"openRouterMode,omitempty"`
+	OpenAlexKey        string            `json:"openAlexKey,omitempty"`
+	SemanticScholarKey string            `json:"semanticScholarKey,omitempty"`
+	Password           string            `json:"password,omitempty"`
+}
+
+// CachedEmbeddingModel summarizes a model's derived vectors stored in state/app.sqlite.
+type CachedEmbeddingModel struct {
+	Model  string `json:"model"`
+	Files  int    `json:"files"`
+	Chunks int    `json:"chunks"`
+	Bytes  int64  `json:"bytes"`
+}
+
+// SearchIndexStatus reports offline lexical + PDF coverage and optional semantic index progress.
+type SearchIndexStatus struct {
+	Offline      vault.SearchIndexStats `json:"offline"`
+	State        string                 `json:"state"` // "idle" | "indexing" | "ready" | "error"
+	DesiredModel string                 `json:"desiredModel,omitempty"`
+	ActiveModel  string                 `json:"activeModel,omitempty"`
+	IndexedFiles int                    `json:"indexedFiles,omitzero"`
+	TotalFiles   int                    `json:"totalFiles,omitzero"`
+	Chunks       int                    `json:"chunks,omitzero"`
+	Bytes        int64                  `json:"bytes,omitzero"`
+	Error        string                 `json:"error,omitempty"`
+	CachedModels []CachedEmbeddingModel `json:"cachedModels,omitempty"`
+}
+
+// SearchStatusResponse is the response of GET /api/ai/search and PUT /api/ai/search.
+type SearchStatusResponse struct {
+	Settings SearchSettingsView `json:"settings"`
+	Index    SearchIndexStatus  `json:"index"`
+	Config   *Config            `json:"config,omitempty"`
 }
 
 // ModelSettings are the owner's choices in Settings → AI, and the body of
@@ -239,6 +332,7 @@ type AvailableModel struct {
 	Chat       bool   `json:"chat"`
 	Image      bool   `json:"image"`
 	Voice      bool   `json:"voice"`
+	Embedding  bool   `json:"embedding,omitzero"`
 	// Levels are its thinking levels. Absent when the provider does not say,
 	// empty when the model cannot reason.
 	Levels []string `json:"levels,omitzero"`

@@ -53,7 +53,7 @@ var Shared = []Tool{
 // For are the shared tools that work with this access to the web.
 func For(web *WebAccess) []Tool {
 	return slices.DeleteFunc(slices.Clone(Shared), func(t Tool) bool {
-		return t.Name == webSearch.Name && !web.SearchEnabled() || t.Name == searchPapers.Name && web.noPapers
+		return t.Name == webSearch.Name && !web.SearchEnabled() || t.Name == searchPapers.Name && !web.PapersEnabled()
 	})
 }
 

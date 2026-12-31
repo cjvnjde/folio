@@ -69,6 +69,12 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/servers/test", s.testServer)
 	mux.HandleFunc("PUT /api/ai/servers/{id}", s.updateServer)
 	mux.HandleFunc("DELETE /api/ai/servers/{id}", s.deleteServer)
+	mux.HandleFunc("GET /api/ai/search", s.getSearch)
+	mux.HandleFunc("PUT /api/ai/search", s.putSearch)
+	mux.HandleFunc("POST /api/ai/search/test", s.testSearch)
+	mux.HandleFunc("POST /api/ai/search/reindex", s.postSearchReindex)
+	mux.HandleFunc("DELETE /api/ai/search/reindex", s.deleteSearchReindex)
+	mux.HandleFunc("DELETE /api/ai/search/index", s.deleteSearchIndex)
 
 	// What the assistant has of the owner for every message: memory.go
 	mux.HandleFunc("GET /api/ai/personal", s.getPersonal)

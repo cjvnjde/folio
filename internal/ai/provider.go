@@ -71,6 +71,9 @@ type provider interface {
 	// searches tells whether it has a web search, and search uses it.
 	searches() bool
 	search(ctx context.Context, model ModelChoice, query string, results int) ([]tools.WebResult, used, error)
+	searchWithOptions(ctx context.Context, model ModelChoice, query string, results int, engine, mode string) ([]tools.WebResult, used, error)
+	// embed returns L2-normalized embedding vectors for inputs using POST /embeddings.
+	embed(ctx context.Context, model string, inputs []string) ([][]float32, error)
 }
 
 type openAI struct {
@@ -84,6 +87,8 @@ type openAI struct {
 	// long as the connection is open, also when nobody works on the answer any more.
 	wordless   time.Duration
 	router     bool        // the provider is OpenRouter, which has fields of its own
+	nativeKind string      // "", "openrouter", "openai", "gemini", "anthropic"
+	local      bool        // allowlisted local host (e.g. Ollama, llama-server), where an API key is optional
 	uncount    atomic.Bool // it turned down to be asked for the number of tokens
 	uncacheKey sync.Map    // models for which it turned down prompt_cache_key
 	uncached   sync.Map    // models for which it turned down cache_control
@@ -113,6 +118,20 @@ func newOpenAIWithRouter(baseURL, key, keyFile string, maxOutput int, dialContex
 	base, err := url.Parse(strings.TrimSpace(baseURL))
 	if err == nil && (base.Scheme == "https" || base.Scheme == "http") && base.Hostname() != "" && base.User == nil && base.RawQuery == "" && !base.ForceQuery && base.Fragment == "" {
 		p.endpoint = strings.TrimRight(base.String(), "/")
+		host := strings.ToLower(base.Hostname())
+		if router || host == "openrouter.ai" {
+			p.router = true
+		}
+		switch host {
+		case "openrouter.ai":
+			p.nativeKind = "openrouter"
+		case "api.openai.com":
+			p.nativeKind = "openai"
+		case "generativelanguage.googleapis.com":
+			p.nativeKind = "gemini"
+		case "api.anthropic.com":
+			p.nativeKind = "anthropic"
+		}
 	}
 	return p
 }
@@ -203,7 +222,9 @@ func (p *openAI) postBody(ctx context.Context, path, accept, contentType string,
 		return nil, errProvider
 	}
 	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("Authorization", "Bearer "+p.key)
+	if p.key != "" {
+		req.Header.Set("Authorization", "Bearer "+p.key)
+	}
 	req.Header.Set("Accept", accept)
 	res, err := p.client.Do(req)
 	if err != nil {

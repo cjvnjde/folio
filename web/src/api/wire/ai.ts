@@ -98,6 +98,10 @@ export interface Config extends ModelSettings {
    * Windows maps enabled chat model IDs to their context window in tokens, when known.
    */
   windows?: { [key: string]: number /* int */ }
+  /**
+   * Search is the current summary of web, paper, and semantic vault search settings.
+   */
+  search?: SearchSettingsView
 }
 /**
  * ServerInfo is an MCP server that the owner set up for the assistant.
@@ -163,13 +167,108 @@ export interface MCPServerTestInput {
   password?: string
 }
 /**
- * ConnectionTestResult is the response of POST /api/ai/providers/test and POST /api/ai/servers/test.
+ * ConnectionTestResult is the response of POST /api/ai/providers/test, POST /api/ai/servers/test,
+ * and POST /api/ai/search/test.
  */
 export interface ConnectionTestResult {
   ok: boolean
   count?: number /* int */
   latencyMs?: number /* int */
   error?: string
+}
+/**
+ * SearchBackendKind names the configured web search backend.
+ */
+export type SearchBackendKind = string
+export const SearchBackendOff: SearchBackendKind = 'off'
+export const SearchBackendAuto: SearchBackendKind = 'auto'
+export const SearchBackendBrave: SearchBackendKind = 'brave'
+export const SearchBackendSearXNG: SearchBackendKind = 'searxng'
+export const SearchBackendTavily: SearchBackendKind = 'tavily'
+export const SearchBackendExa: SearchBackendKind = 'exa'
+export const SearchBackendOpenRouter: SearchBackendKind = 'openrouter'
+/**
+ * SearchSettingsView is the public state of Settings → AI → Search (without secrets).
+ */
+export interface SearchSettingsView {
+  webBackend: SearchBackendKind
+  webUrl?: string
+  webHasKey?: boolean
+  webFromEnv?: boolean
+  webEnvLabel?: string
+  webKillSwitch?: boolean
+  webLocal?: boolean
+  openRouterEngine?: string
+  openRouterMode?: string
+  papersEnabled: boolean
+  papersOpenAlexKey?: boolean
+  papersOpenAlexEnv?: boolean
+  papersS2Key?: boolean
+  semanticModel?: string
+}
+/**
+ * SearchSettingsInput is the body of PUT /api/ai/search.
+ */
+export interface SearchSettingsInput {
+  webBackend?: SearchBackendKind
+  webUrl?: string
+  webKey?: string
+  clearWebKey?: boolean
+  openRouterEngine?: string
+  openRouterMode?: string
+  papersEnabled?: boolean
+  openAlexKey?: string
+  clearOpenAlexKey?: boolean
+  semanticScholarKey?: string
+  clearS2Key?: boolean
+  semanticModel?: string
+  password?: string
+}
+/**
+ * SearchTestInput is the body of POST /api/ai/search/test.
+ */
+export interface SearchTestInput {
+  kind: string // "web" or "papers"
+  webBackend?: SearchBackendKind
+  webUrl?: string
+  webKey?: string
+  openRouterEngine?: string
+  openRouterMode?: string
+  openAlexKey?: string
+  semanticScholarKey?: string
+  password?: string
+}
+/**
+ * CachedEmbeddingModel summarizes a model's derived vectors stored in state/app.sqlite.
+ */
+export interface CachedEmbeddingModel {
+  model: string
+  files: number /* int */
+  chunks: number /* int */
+  bytes: number /* int64 */
+}
+/**
+ * SearchIndexStatus reports offline lexical + PDF coverage and optional semantic index progress.
+ */
+export interface SearchIndexStatus {
+  offline: vault.SearchIndexStats
+  state: string // "idle" | "indexing" | "ready" | "error"
+  desiredModel?: string
+  activeModel?: string
+  indexedFiles?: number /* int */
+  totalFiles?: number /* int */
+  chunks?: number /* int */
+  bytes?: number /* int64 */
+  error?: string
+  cachedModels?: CachedEmbeddingModel[]
+}
+/**
+ * SearchStatusResponse is the response of GET /api/ai/search and PUT /api/ai/search.
+ */
+export interface SearchStatusResponse {
+  settings: SearchSettingsView
+  index: SearchIndexStatus
+  config?: Config
 }
 /**
  * ModelSettings are the owner's choices in Settings → AI, and the body of
@@ -289,6 +388,7 @@ export interface AvailableModel {
   chat: boolean
   image: boolean
   voice: boolean
+  embedding?: boolean
   /**
    * Levels are its thinking levels. Absent when the provider does not say,
    * empty when the model cannot reason.

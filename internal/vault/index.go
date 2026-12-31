@@ -118,7 +118,7 @@ func (s *Store) Tagged(name string) []Hit {
 	for id, n := range s.index.notes {
 		for _, t := range n.Tags {
 			if links.HasTag(t.Name, name) {
-				out = append(out, Hit{id, s.index.paths[id], t.Excerpt, t.From})
+				out = append(out, Hit{ID: id, Path: s.index.paths[id], Excerpt: t.Excerpt, From: t.From})
 				break
 			}
 		}
@@ -140,14 +140,14 @@ func (s *Store) Links(id string) References {
 	for src := range s.index.inbound[id] {
 		for _, r := range s.index.notes[src].refs {
 			if r.ID == id && !r.Tag {
-				out.Inbound = append(out.Inbound, Hit{src, s.index.paths[src], r.Excerpt, r.From})
+				out.Inbound = append(out.Inbound, Hit{ID: src, Path: s.index.paths[src], Excerpt: r.Excerpt, From: r.From})
 			}
 		}
 	}
 	sortHits(out.Inbound)
 	for _, r := range s.index.notes[id].refs {
 		if !r.Tag {
-			out.Outbound = append(out.Outbound, Hit{r.ID, s.index.paths[r.ID], r.Excerpt, r.From})
+			out.Outbound = append(out.Outbound, Hit{ID: r.ID, Path: s.index.paths[r.ID], Excerpt: r.Excerpt, From: r.From})
 		}
 	}
 	return out

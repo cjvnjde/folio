@@ -1,0 +1,85 @@
+/* Settings → AI → Search (Prototype A — stacked sections). */
+.search-inline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+}
+.search-inline-row > span:first-child {
+  font-size: 14px;
+}
+.search-subfields {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.search-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.search-link-btn {
+  padding: 2px 6px;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+.search-link-btn.is-danger {
+  color: var(--danger);
+}
+.search-progress-wrap {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.search-progress-bar {
+  height: 4px;
+  border-radius: var(--corner-full);
+  background: var(--hover);
+  overflow: hidden;
+}
+.search-progress-fill {
+  height: 100%;
+  border-radius: var(--corner-full);
+  background: var(--accent);
+}
+.search-progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.search-cache-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.search-cache-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.search-cache-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-progress-fill {
+    transition: width var(--smooth) var(--ease);
+  }
+}

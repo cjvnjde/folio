@@ -208,12 +208,17 @@ type Revision struct {
 	Text string `json:"text,omitempty"`
 }
 
-// Hit is a place in a note that a search, tag or link points to.
+// Hit is a place in a note or indexed PDF that a search, tag or link points to.
 type Hit struct {
 	ID      string `json:"id"`
 	Path    string `json:"path"`
 	Excerpt string `json:"excerpt"`
 	From    int    `json:"from"`
+	// Page is the 1-indexed page number for a PDF search hit.
+	Page int `json:"page,omitzero"`
+	// Semantic reports that a hit was surfaced by semantic similarity rather than
+	// matching every word literally.
+	Semantic bool `json:"semantic,omitzero"`
 }
 
 // Tag is a tag as most notes spell it, with the notes that use it.
@@ -226,4 +231,12 @@ type Tag struct {
 type References struct {
 	Inbound  []Hit `json:"inbound"`
 	Outbound []Hit `json:"outbound"`
+}
+
+// SearchIndexStats reports offline lexical index counts for notes and PDFs.
+type SearchIndexStats struct {
+	Notes      int `json:"notes"`
+	PDFs       int `json:"pdfs"`
+	PDFPages   int `json:"pdfPages"`
+	PDFPending int `json:"pdfPending"`
 }

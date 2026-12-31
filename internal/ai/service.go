@@ -22,23 +22,27 @@ import (
 const maxActive = 16
 
 type Service struct {
-	docs          library
-	changed       func() (<-chan struct{}, func()) // vault.Store.Subscribe
-	web           *tools.WebAccess
-	pdfs          *pdf.Reader
-	db            *sql.DB
-	provider      provider // legacy AI_BASE_URL provider (id ""), kept directly for tests
-	legacyBase    string
-	legacyReady   bool
-	maxCalls      int
-	maxOutput     int
-	canManage     bool
-	modelKey      [32]byte
-	envProviders  []ProviderConfig
-	envServers    []mcpclient.Server
-	localHosts    []string
-	box           *secrets.Box
-	checkPassword PasswordCheck
+	docs                 library
+	changed              func() (<-chan struct{}, func()) // vault.Store.Subscribe
+	web                  *tools.WebAccess
+	pdfs                 *pdf.Reader
+	db                   *sql.DB
+	provider             provider // legacy AI_BASE_URL provider (id ""), kept directly for tests
+	legacyBase           string
+	legacyReady          bool
+	maxCalls             int
+	maxOutput            int
+	canManage            bool
+	modelKey             [32]byte
+	envProviders         []ProviderConfig
+	envServers           []mcpclient.Server
+	envWeb               tools.WebConfig
+	localHosts           []string
+	box                  *secrets.Box
+	checkPassword        PasswordCheck
+	indexer              *searchIndexer
+	onSearchChange       func(tools.DynamicSearchConfig)
+	currentDynamicSearch tools.DynamicSearchConfig
 	// The folder for new attachments, or empty for one beside each note.
 	attachments string
 	// The size of the largest file that may be saved, in bytes.
@@ -138,12 +142,13 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 		docs: store, changed: store.Subscribe, pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(),
 		provider: p, legacyBase: endpoint, legacyReady: endpoint != "" && readKey(cfg.Key, cfg.KeyFile) != "",
 		maxCalls: cfg.MaxCalls, maxOutput: cfg.MaxOutput, canManage: canManage,
-		envProviders: slices.Clone(cfg.Providers), envServers: slices.Clone(cfg.Servers), localHosts: slices.Clone(cfg.LocalHosts),
+		envProviders: slices.Clone(cfg.Providers), envServers: slices.Clone(cfg.Servers), envWeb: cfg.Web, localHosts: slices.Clone(cfg.LocalHosts),
+		indexer:        newSearchIndexer(),
 		requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute,
 		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, remark: remarkTime, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
 		runs: make(map[string]*run), active: make(map[*run]struct{}), providers: make(map[string]*activeProvider),
 	}
-	s.web = webOf(cfg, s.hasSearch)
+	s.web = webOf(cfg, s.hasActiveNativeSearch)
 	if err := openHistory(s.db); err != nil {
 		return nil, err
 	}
@@ -151,7 +156,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
+	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + searchSettingsSchema + embeddingsSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
 		return nil, err
 	}
 	if err := ensureConnectionsSchema(s.db); err != nil {
@@ -173,6 +178,9 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 		return nil, err
 	}
 	if err := s.loadModels(); err != nil {
+		return nil, err
+	}
+	if err := s.loadSearchSettings(); err != nil {
 		return nil, err
 	}
 	return s, nil

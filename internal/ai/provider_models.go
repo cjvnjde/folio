@@ -39,6 +39,11 @@ func (p *openAI) listModels(ctx context.Context) ([]AvailableModel, error) {
 			models[i].Voice = true
 		}
 	}
+	if p.router {
+		if embeds, err := p.modelsAt(ctx, "/embeddings/models"); err == nil {
+			models = able(models, embeds, func(m *AvailableModel) *bool { return &m.Embedding })
+		}
+	}
 	return models, nil
 }
 
@@ -65,7 +70,9 @@ func (p *openAI) modelsAt(ctx context.Context, path string) ([]AvailableModel, e
 	if err != nil {
 		return nil, errProvider
 	}
-	req.Header.Set("Authorization", "Bearer "+p.key)
+	if p.key != "" {
+		req.Header.Set("Authorization", "Bearer "+p.key)
+	}
 	req.Header.Set("Accept", "application/json")
 	res, err := p.client.Do(req)
 	if err != nil {

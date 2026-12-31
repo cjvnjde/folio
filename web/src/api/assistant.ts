@@ -77,6 +77,31 @@ export function testMCPServer(input: wire.MCPServerTestInput) {
   return json<wire.ConnectionTestResult>('/api/ai/servers/test', sending('POST', input))
 }
 
+export function getSearchStatus(signal?: AbortSignal) {
+  return json<wire.SearchStatusResponse>('/api/ai/search', { signal })
+}
+
+export function saveSearchSettings(input: wire.SearchSettingsInput) {
+  return json<wire.SearchStatusResponse>('/api/ai/search', sending('PUT', input))
+}
+
+export function testSearch(input: wire.SearchTestInput) {
+  return json<wire.ConnectionTestResult>('/api/ai/search/test', sending('POST', input))
+}
+
+export function reindexSearch(force = false) {
+  return json<wire.SearchIndexStatus>(`/api/ai/search/reindex${force ? '?force=1' : ''}`, { method: 'POST' })
+}
+
+export function cancelSearchReindex() {
+  return json<wire.SearchIndexStatus>('/api/ai/search/reindex', { method: 'DELETE' })
+}
+
+export function clearSearchIndex(model?: string) {
+  const qs = model ? `?model=${encodeURIComponent(model)}` : ''
+  return json<wire.SearchIndexStatus>(`/api/ai/search/index${qs}`, { method: 'DELETE' })
+}
+
 // The owner's instructions for the assistant, and what it remembers.
 export function getPersonal() {
   return json<wire.Personal>('/api/ai/personal')

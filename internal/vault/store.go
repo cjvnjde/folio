@@ -103,6 +103,11 @@ type Store struct {
 	sizesMoved  func()    // tells the devices, see OnSizes
 	folded      bell.Bell // for the devices, see WatchFolds
 
+	pdfExtract   PDFExtractor           // extracts title and per-page text from PDF bytes
+	pdfMu        sync.RWMutex           // guards pdfCache
+	pdfCache     map[string]*indexedPDF // by content hash
+	hybridSearch HybridSearcher         // optional semantic/hybrid ranker registered by serve.go
+
 	watcher    *fsnotify.Watcher
 	stop, done chan struct{}
 }
@@ -136,7 +141,7 @@ CREATE TABLE IF NOT EXISTS vault_gc(hash TEXT PRIMARY KEY NOT NULL CHECK(hash<>'
 CREATE TABLE IF NOT EXISTS vault_retention(id TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_schedule(singleton INTEGER PRIMARY KEY CHECK(singleton=1), next_sweep INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_leftovers(path TEXT PRIMARY KEY NOT NULL);
-` + foldSchema
+` + foldSchema + pdfSchema
 
 // Open opens the vault in a data folder, or makes one. It finishes a change that
 // was interrupted and takes over what happened to the files meanwhile.
@@ -145,7 +150,7 @@ func Open(dataDir string) (_ *Store, err error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{items: make(map[string]*item), left: make(map[string]string), subscribers: make(map[chan struct{}]struct{}), sizesMoved: func() {}, stop: make(chan struct{}), done: make(chan struct{})}
+	s := &Store{items: make(map[string]*item), left: make(map[string]string), subscribers: make(map[chan struct{}]struct{}), sizesMoved: func() {}, pdfCache: make(map[string]*indexedPDF), stop: make(chan struct{}), done: make(chan struct{})}
 	defer func() {
 		if err != nil {
 			s.release()
@@ -293,6 +298,9 @@ func (s *Store) load() error {
 		return err
 	}
 	s.index = newIndex(s.items, s.index)
+	if err = s.loadPDFCache(); err != nil {
+		return err
+	}
 	if err = s.loadLeft(); err != nil {
 		return err
 	}

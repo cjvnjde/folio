@@ -95,7 +95,15 @@ func (c *Call) hits(found []vault.Hit, offset int) (Fields, error) {
 		hit := Fields{"path": h.Path, "kind": e.Kind}
 		// A match in the path alone has nothing to quote.
 		if h.Excerpt != h.Path {
-			hit["excerpt"], hit["from"] = h.Excerpt, h.From
+			hit["excerpt"] = h.Excerpt
+			if h.Page > 0 {
+				hit["page"] = h.Page
+			} else {
+				hit["from"] = h.From
+			}
+		}
+		if h.Semantic {
+			hit["semantic"] = true
 		}
 		hits = append(hits, hit)
 	}

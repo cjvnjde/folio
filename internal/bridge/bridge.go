@@ -43,6 +43,9 @@ type Config struct {
 	Attachments string
 	// Web is the one of the assistant.
 	Web tools.WebConfig
+	// WebAccess optionally supplies a shared runtime-configurable WebAccess (without
+	// assistant-only provider search).
+	WebAccess *tools.WebAccess
 	// Screens are the browsers that can draw canvases.
 	Screens *tools.Screens
 }

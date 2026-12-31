@@ -252,13 +252,22 @@ export interface Revision extends Entry {
   text?: string
 }
 /**
- * Hit is a place in a note that a search, tag or link points to.
+ * Hit is a place in a note or indexed PDF that a search, tag or link points to.
  */
 export interface Hit {
   id: string
   path: string
   excerpt: string
   from: number /* int */
+  /**
+   * Page is the 1-indexed page number for a PDF search hit.
+   */
+  page?: number /* int */
+  /**
+   * Semantic reports that a hit was surfaced by semantic similarity rather than
+   * matching every word literally.
+   */
+  semantic?: boolean
 }
 /**
  * Tag is a tag as most notes spell it, with the notes that use it.
@@ -273,4 +282,13 @@ export interface Tag {
 export interface References {
   inbound: Hit[]
   outbound: Hit[]
+}
+/**
+ * SearchIndexStats reports offline lexical index counts for notes and PDFs.
+ */
+export interface SearchIndexStats {
+  notes: number /* int */
+  pdfs: number /* int */
+  pdfPages: number /* int */
+  pdfPending: number /* int */
 }

@@ -31,12 +31,23 @@ func serve(ctx context.Context, cfg config) error {
 	}
 	defer store.Close()
 	pdfs := pdf.NewReader(filepath.Join(cfg.data, "cache", "pdf"))
+	store.SetPDFExtractor(func(ctx context.Context, data []byte) (string, []string, error) {
+		doc, err := pdfs.Read(ctx, data)
+		if err != nil {
+			return "", nil, err
+		}
+		return doc.Title, doc.Pages, nil
+	})
 	cfg.ai.Web.PDFs, cfg.mcp.Web.PDFs = pdfs, pdfs
 	assistant, err := ai.New(cfg.ai, store)
 	if err != nil {
 		return err
 	}
 	defer assistant.Close()
+	store.SetHybridSearch(assistant.HybridSearch)
+	mcpWeb := tools.NewWebAccess(cfg.mcp.Web)
+	assistant.OnSearchChange(mcpWeb.ConfigureSearch)
+	cfg.mcp.WebAccess = mcpWeb
 	git, err := backup.New(cfg.data, store, cfg.git)
 	if err != nil {
 		return err
@@ -57,6 +68,8 @@ func serve(ctx context.Context, cfg config) error {
 		return err
 	}
 	go store.RunRetention(ctx)
+	go store.RunPDFIndexer(ctx)
+	go assistant.StartSearchIndexer(ctx)
 	go git.Run(ctx)
 	// Before the first request, so that a browser finds the answers that go on.
 	if err := assistant.Resume(); err != nil {

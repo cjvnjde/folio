@@ -1,9 +1,12 @@
 package vault
 
 import (
+	"cmp"
 	"context"
+	"math"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -103,21 +106,94 @@ func (f *pairFilter) possible(q string, limit int) bool {
 	return missing <= limit*2
 }
 
-// searchable is what the index keeps of a text to search it faster. The zero value
-// is right for a text that is in its links.Form.
+// searchable is what the index keeps of a text to search it faster and score
+// relevance with BM25. The zero value is right for a text that is in its links.Form.
 type searchable struct {
-	pairs *pairFilter
-	form  string // the links.Form of the text, if it is another one
+	pairs    *pairFilter
+	form     string         // the links.Form of the text, if it is another one
+	terms    map[string]int // folded Unicode token counts in the text
+	headings map[string]int // folded Unicode token counts in Markdown headings
+	tokens   int            // total token count
 }
 
 func newSearchable(text string) searchable {
-	pairs := indexPairs(text)
-	if pairs == nil { // Only ASCII has a filter, and just one form.
+	s := searchable{pairs: indexPairs(text)}
+	if s.pairs == nil { // Only ASCII has a filter, and just one form.
 		if form := links.Form(text); form != text {
-			return searchable{form: form}
+			s.form = form
 		}
 	}
-	return searchable{pairs: pairs}
+	s.terms, s.headings, s.tokens = tokenizeText(text)
+	return s
+}
+
+// tokenizeText extracts folded Unicode word frequencies and heading token counts
+// for BM25 relevance scoring across multilingual text (English, Ukrainian, etc.).
+func tokenizeText(text string) (terms, headings map[string]int, total int) {
+	if text == "" {
+		return nil, nil, 0
+	}
+	terms = make(map[string]int)
+	for line := range strings.SplitSeq(text, "\n") {
+		trimmed := strings.TrimLeft(line, " \t")
+		inHeading := isHeadingLine(trimmed)
+		for tok := range wordsOf(line) {
+			folded := links.Fold(tok)
+			terms[folded]++
+			total++
+			if inHeading {
+				if headings == nil {
+					headings = make(map[string]int)
+				}
+				headings[folded]++
+			}
+		}
+	}
+	return terms, headings, total
+}
+
+func isHeadingLine(trimmed string) bool {
+	if !strings.HasPrefix(trimmed, "#") {
+		return false
+	}
+	i := 0
+	for i < len(trimmed) && i < 6 && trimmed[i] == '#' {
+		i++
+	}
+	return i > 0 && i < len(trimmed) && (trimmed[i] == ' ' || trimmed[i] == '\t')
+}
+
+// wordsOf yields contiguous runs of Unicode letters and digits from s.
+func wordsOf(s string) func(func(string) bool) {
+	return func(yield func(string) bool) {
+		start := -1
+		for i, r := range s {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				if start < 0 {
+					start = i
+				}
+			} else if start >= 0 {
+				if !yield(s[start:i]) {
+					return
+				}
+				start = -1
+			}
+		}
+		if start >= 0 {
+			yield(s[start:])
+		}
+	}
+}
+
+func tokenizeSimple(text string) map[string]int {
+	if text == "" {
+		return nil
+	}
+	terms := make(map[string]int)
+	for tok := range wordsOf(text) {
+		terms[links.Fold(tok)]++
+	}
+	return terms
 }
 
 // The words of a query can be anywhere in a note, in any order. They are found in either
@@ -298,10 +374,98 @@ func noteTitle(p string) string {
 	return name
 }
 
-// SearchContext finds the notes with all words of the query. At least one is in
-// the text, and others can be in the title. Notes with the words as they were
-// written come first, then those with all of them, then those with a few letters
-// missing, added or different. It stops without a result when the context ends.
+func pdfTitle(p string) string {
+	name := path.Base(p)
+	if strings.EqualFold(path.Ext(name), ".pdf") {
+		name = name[:len(name)-4]
+	}
+	return name
+}
+
+// scoredHit pairs a Hit with its BM25 + structural relevance score within its rank tier.
+type scoredHit struct {
+	hit   Hit
+	score float64
+}
+
+// bm25Score computes a BM25 + title/heading/proximity relevance score for a matched document.
+func bm25Score(q *wordSearch, title string, doc searchable, df map[string]int, totalDocs int, avgDL float64, from, to int) float64 {
+	const k1 = 1.2
+	const b = 0.75
+	if totalDocs < 1 {
+		totalDocs = 1
+	}
+	if avgDL < 1 {
+		avgDL = 1
+	}
+	titleTerms := tokenizeSimple(title)
+	dl := float64(max(doc.tokens, 1))
+	score := 0.0
+	for _, w := range q.words {
+		term := links.Fold(w.text)
+		docFreq := df[term]
+		idf := math.Log(1.0 + (float64(totalDocs-docFreq)+0.5)/(float64(docFreq)+0.5))
+
+		// Body term frequency (exact token match, or substring fallback at 0.7x).
+		tf := float64(doc.terms[term])
+		if tf == 0 && len(term) >= 2 {
+			for k, count := range doc.terms {
+				if strings.Contains(k, term) {
+					tf += float64(count) * 0.7
+				}
+			}
+		}
+		if tf > 0 {
+			score += idf * (tf * (k1 + 1)) / (tf + k1*(1-b+b*dl/avgDL))
+		}
+		// Title match boost (strongest structural signal).
+		if titleTerms[term] > 0 {
+			score += 3.0 * idf
+		} else if len(term) >= 2 {
+			for k := range titleTerms {
+				if strings.Contains(k, term) {
+					score += 1.8 * idf
+					break
+				}
+			}
+		}
+		// Heading match boost.
+		if doc.headings[term] > 0 {
+			score += 1.5 * idf
+		}
+	}
+	// Exact phrase in title bonus.
+	if len(q.words) > 1 && q.phrase.MatchString(title) {
+		score += 4.0
+	}
+	// Tight proximity bonus in body.
+	if len(q.words) > 1 && from >= 0 && to > from && to-from <= 120 {
+		score += 0.8
+	}
+	return score
+}
+
+func sortScoredHits(list []scoredHit) []Hit {
+	slices.SortFunc(list, func(a, b scoredHit) int {
+		if a.score != b.score {
+			if a.score > b.score {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(natural(a.hit.Path, b.hit.Path), strings.Compare(a.hit.Path, b.hit.Path), cmp.Compare(a.hit.From, b.hit.From), cmp.Compare(a.hit.Page, b.hit.Page))
+	})
+	out := make([]Hit, len(list))
+	for i, s := range list {
+		out[i] = s.hit
+	}
+	return out
+}
+
+// SearchContext finds the notes and indexed PDFs with all words of the query.
+// Exact-phrase matches come first, then all-word matches ranked by BM25 + title/heading
+// relevance, then small typos. When optional semantic search is configured, results are
+// merged using Reciprocal Rank Fusion. It stops without a result when the context ends.
 func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 	out := []Hit{}
 	q := compileWords(query)
@@ -315,41 +479,203 @@ func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 	for _, hits := range ranked {
 		out = append(out, hits...)
 	}
+	if hybrid := s.hybridSearcher(); hybrid != nil {
+		out = hybrid(ctx, query, folder, out)
+	}
 	return out
 }
 
-// search returns the notes with a word in their text, by rank.
+// search returns the notes and indexed PDFs with a word in their text, by rank tier
+// and sorted by BM25 + structural relevance within each tier.
 func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name func(path string) string) (ranked [2 + maxTypos][]Hit) {
 	folder = strings.TrimSuffix(folder, "/")
 	// Store heads are immutable after publication. Writers don't wait for the scan.
-	type candidate struct {
+	type noteCandidate struct {
 		head  *item
 		known searchable
 	}
+	type pdfCandidate struct {
+		head *item
+		doc  *indexedPDF
+	}
 	s.mu.RLock()
-	candidates := make([]candidate, 0, len(s.items))
+	notes := make([]noteCandidate, 0, len(s.items))
+	var pdfs []pdfCandidate
 	if h := s.items[folder]; h != nil && h.Kind == KindFolder {
 		folder = h.Path
 	}
+	s.pdfMu.RLock()
 	for id, h := range s.items {
-		if h.Kind != KindNote || h.Deleted || !nested(h.Path, folder) {
+		if h.Deleted || !nested(h.Path, folder) {
 			continue
 		}
-		candidates = append(candidates, candidate{h, s.index.notes[id].search})
+		switch {
+		case h.Kind == KindNote:
+			notes = append(notes, noteCandidate{h, s.index.notes[id].search})
+		case h.Kind == KindAsset && IsPDF(h.Path) && h.Hash != "":
+			if cached := s.pdfCache[h.Hash]; cached != nil && !cached.failed && len(cached.pages) > 0 {
+				pdfs = append(pdfs, pdfCandidate{h, cached})
+			}
+		}
 	}
+	s.pdfMu.RUnlock()
 	s.mu.RUnlock()
-	for _, c := range candidates {
+
+	// Compute corpus document frequencies and average length for BM25.
+	queryTerms := make([]string, len(q.words))
+	df := make(map[string]int, len(q.words))
+	for i, w := range q.words {
+		queryTerms[i] = links.Fold(w.text)
+	}
+	totalDocs := len(notes) + len(pdfs)
+	totalTokens := 0
+	for _, c := range notes {
+		totalTokens += max(c.known.tokens, 1)
+		for _, term := range queryTerms {
+			if c.known.terms[term] > 0 {
+				df[term]++
+			}
+		}
+	}
+	for _, c := range pdfs {
+		docTokens := 0
+		seen := make(map[string]bool, len(queryTerms))
+		for _, ps := range c.doc.search {
+			docTokens += ps.tokens
+			for _, term := range queryTerms {
+				if !seen[term] && ps.terms[term] > 0 {
+					seen[term] = true
+					df[term]++
+				}
+			}
+		}
+		totalTokens += max(docTokens, 1)
+	}
+	avgDL := float64(totalTokens) / float64(max(totalDocs, 1))
+
+	var buckets [2 + maxTypos][]scoredHit
+	for _, c := range notes {
 		if ctx.Err() != nil {
 			return ranked
 		}
 		h := c.head
-		rank, from, to, ok := q.match(name(h.Path), h.Text, c.known)
+		title := name(h.Path)
+		rank, from, to, ok := q.match(title, h.Text, c.known)
 		if ok && from >= 0 {
-			ranked[rank] = append(ranked[rank], Hit{h.ID, h.Path, around(h.Text, from, to), offset.UTF16(h.Text[:from])})
+			score := bm25Score(q, title, c.known, df, totalDocs, avgDL, from, to)
+			buckets[rank] = append(buckets[rank], scoredHit{
+				hit:   Hit{ID: h.ID, Path: h.Path, Excerpt: around(h.Text, from, to), From: offset.UTF16(h.Text[:from])},
+				score: score,
+			})
 		}
 	}
-	for _, hits := range ranked {
-		sortHits(hits)
+
+	for _, c := range pdfs {
+		if ctx.Err() != nil {
+			return ranked
+		}
+		h := c.head
+		title := strings.TrimSpace(c.doc.title + " " + pdfTitle(h.Path))
+		bestRank := len(buckets)
+		bestScore := -1.0
+		var bestHit Hit
+		for i, pageText := range c.doc.pages {
+			if pageText == "" {
+				continue
+			}
+			ps := c.doc.search[i]
+			rank, from, to, ok := q.match(title, pageText, ps)
+			if !ok || from < 0 {
+				continue
+			}
+			score := bm25Score(q, title, ps, df, totalDocs, avgDL, from, to)
+			if rank < bestRank || (rank == bestRank && score > bestScore) {
+				bestRank = rank
+				bestScore = score
+				bestHit = Hit{
+					ID:      h.ID,
+					Path:    h.Path,
+					Excerpt: around(pageText, from, to),
+					Page:    i + 1,
+				}
+			}
+		}
+		// Multi-word fallback across pages of the same PDF: if every word appears
+		// somewhere in the PDF (title or pages), surface the page with the most words.
+		if bestRank == len(buckets) && len(q.words) > 1 {
+			if hit, score, ok := matchPDFCrossPage(q, h, title, c.doc, df, totalDocs, avgDL); ok {
+				bestRank = 1
+				bestScore = score * 0.85
+				bestHit = hit
+			}
+		}
+		if bestRank < len(buckets) {
+			buckets[bestRank] = append(buckets[bestRank], scoredHit{hit: bestHit, score: bestScore})
+		}
+	}
+
+	for i, list := range buckets {
+		if len(list) > 0 {
+			ranked[i] = sortScoredHits(list)
+		}
 	}
 	return ranked
+}
+
+// matchPDFCrossPage matches a multi-word query whose words appear across different pages
+// (or title + body page) of a PDF, returning the page with the highest query coverage.
+func matchPDFCrossPage(q *wordSearch, h *item, title string, doc *indexedPDF, df map[string]int, totalDocs int, avgDL float64) (Hit, float64, bool) {
+	foundWord := make([]bool, len(q.words))
+	foldedTitle := links.Form(title)
+	for wi, w := range q.words {
+		if w.exact.MatchString(foldedTitle) {
+			foundWord[wi] = true
+		}
+	}
+	bestPage, bestCount, bestFrom, bestTo := -1, 0, -1, 0
+	for pi, pageText := range doc.pages {
+		if pageText == "" {
+			continue
+		}
+		ps := doc.search[pi]
+		textForm := pageText
+		if ps.form != "" {
+			textForm = ps.form
+		}
+		pageHits, firstFrom, firstTo := 0, -1, 0
+		for wi, w := range q.words {
+			if w.ascii && !ps.pairs.possible(w.text, 0) {
+				continue
+			}
+			if at := w.exact.FindStringIndex(textForm); at != nil {
+				foundWord[wi] = true
+				pageHits++
+				if firstFrom < 0 {
+					firstFrom, firstTo = at[0], at[1]
+				}
+			}
+		}
+		if pageHits > bestCount {
+			bestCount, bestPage, bestFrom, bestTo = pageHits, pi, firstFrom, firstTo
+		}
+	}
+	if bestPage < 0 {
+		return Hit{}, 0, false
+	}
+	for _, ok := range foundWord {
+		if !ok {
+			return Hit{}, 0, false
+		}
+	}
+	pageText := doc.pages[bestPage]
+	if doc.search[bestPage].form != "" {
+		bestFrom, bestTo = links.Written(pageText, bestFrom, bestTo)
+	}
+	score := bm25Score(q, title, doc.search[bestPage], df, totalDocs, avgDL, bestFrom, bestTo)
+	return Hit{
+		ID:      h.ID,
+		Path:    h.Path,
+		Excerpt: around(pageText, bestFrom, bestTo),
+		Page:    bestPage + 1,
+	}, score, true
 }

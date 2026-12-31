@@ -53,8 +53,10 @@ function byName(files: Entry[], query: string) {
   return typos < 0 ? [entries, []] : [entries.slice(0, typos), entries.slice(typos)]
 }
 
-// What was found in the notes among these files goes with the names. A name with
-// typos is a better guess than a text with typos, but not than one without. Chats come
+const isPdf = (entry: Entry) => entry.kind === 'asset' && entry.path.toLowerCase().endsWith('.pdf')
+
+// What was found in the notes and indexed PDFs among these files goes with the names. A name
+// with typos is a better guess than a text with typos, but not than one without. Chats come
 // after the notes that were found in the same way.
 function arrange(
   [exact, loose]: Entry[][],
@@ -63,8 +65,10 @@ function arrange(
   query: string,
   hidden: (item: Pick<Entry, 'id'>) => boolean,
 ) {
-  const notes = new Set(files.flatMap(({ kind, id }) => (kind === 'note' ? [id] : [])))
-  const hits = found.hits.filter(({ id }) => notes.has(id))
+  const searchable = new Set(
+    files.flatMap((entry) => (entry.kind === 'note' || isPdf(entry) ? [entry.id] : [])),
+  )
+  const hits = found.hits.filter(({ id }) => searchable.has(id))
   const [first] = hits
   // A chat is also found by the name of its note, which is no better than by its messages.
   const words = new WordSearch(query)
@@ -145,7 +149,9 @@ export function Finder({
   const query = listing ? '' : text.trim()
   const files = useMemo(() => {
     const folders = new Set(tree.folders)
-    const all = [...tree.byId.values()].filter((entry) => entry.kind === 'note' || folders.has(entry))
+    const all = [...tree.byId.values()].filter(
+      (entry) => entry.kind === 'note' || folders.has(entry) || (!tag && isPdf(entry)),
+    )
     if (!tag) return all
     const ids = new Set(tagged?.hits.map((hit) => hit.id))
     return all.filter((entry) => ids.has(entry.id))
@@ -262,6 +268,7 @@ export function Finder({
     if ('create' in item) onCreate(item.create)
     // Approximate hits provide a useful jump position, not an exact selection.
     else if ('title' in item) onChat?.(item)
+    else if ('page' in item && item.page) onOpen(item.id, `page=${item.page}`)
     else if ('from' in item) onOpen(item.id, item.from)
     else if (item.kind === 'folder') onFolder(item.path)
     else onOpen(item.id)

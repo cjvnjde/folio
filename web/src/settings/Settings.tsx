@@ -19,6 +19,7 @@ import { aiNeedsAttention } from './connections'
 import { Instructions } from './Instructions'
 import { NotificationSettings } from './NotificationSettings'
 import { ProviderSettings } from './ProviderSettings'
+import { SearchSettings } from './SearchSettings'
 import { ShortcutSettings } from './ShortcutSettings'
 import { providersKey } from './useCatalog'
 import { gitStuck, type useGitStatus } from './useGitStatus'
@@ -295,7 +296,28 @@ function WithoutAsking({
   )
 }
 
-type AISubpage = 'Models' | 'Providers' | 'MCP servers' | 'Memory'
+type AISubpage = 'Models' | 'Providers' | 'MCP servers' | 'Search' | 'Memory'
+
+function searchSummary(config: Session['ai']) {
+  const s = config.search
+  if (!s) return { subtitle: 'Web, papers and vault semantic search', status: 'Auto' }
+  const labels: Record<string, string> = {
+    off: 'Off',
+    auto: 'Auto',
+    brave: 'Brave',
+    searxng: 'SearXNG',
+    tavily: 'Tavily',
+    exa: 'Exa',
+    openrouter: 'OpenRouter',
+  }
+  const web = s.webKillSwitch ? 'Off' : s.webEnvLabel || labels[s.webBackend] || s.webBackend
+  const parts: string[] = []
+  parts.push(`Web: ${web}`)
+  if (s.papersEnabled) parts.push('Papers')
+  if (s.semanticModel) parts.push('Semantic')
+  const status = s.semanticModel ? 'Hybrid' : web
+  return { subtitle: parts.join(' · '), status }
+}
 
 function connectionSummary(items: readonly { status?: string }[]) {
   const issues = items.filter((item) => item.status && item.status !== 'active').length
@@ -345,6 +367,7 @@ function AISettings({
   const providerSummary = connectionSummary(providers)
   const serverSummary = connectionSummary(servers)
   const models = modelSummary(config)
+  const search = searchSummary(config)
   const showConnections = config.canManage || providers.length > 0 || servers.length > 0
   const showSetup = config.configured || showConnections
   return (
@@ -421,6 +444,19 @@ function AISettings({
                       {serverSummary.warn && <span className="attention" aria-hidden="true" />}
                       {serverSummary.text}
                     </span>
+                    <ChevronRight size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="settings-more"
+                    autoFocus={back === 'Search'}
+                    onClick={() => openPage('Search')}
+                  >
+                    <span>
+                      Search
+                      <small>{search.subtitle}</small>
+                    </span>
+                    <span className="settings-more-status">{search.status}</span>
                     <ChevronRight size={15} />
                   </button>
                 </>
@@ -598,6 +634,8 @@ export function Settings({
           <ProviderSettings config={session.ai} onSave={onModels} />
         ) : subpage === 'MCP servers' ? (
           <MCPServerSettings config={session.ai} onSave={onModels} />
+        ) : subpage === 'Search' ? (
+          <SearchSettings session={session} onSave={onModels} />
         ) : subpage === 'Memory' ? (
           <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
         ) : (
@@ -605,7 +643,11 @@ export function Settings({
             {...{ session, values, update, state }}
             openPage={setSubpage}
             back={
-              left === 'Models' || left === 'Providers' || left === 'MCP servers' || left === 'Memory'
+              left === 'Models' ||
+              left === 'Providers' ||
+              left === 'MCP servers' ||
+              left === 'Search' ||
+              left === 'Memory'
                 ? left
                 : undefined
             }

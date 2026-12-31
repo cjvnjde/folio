@@ -39,6 +39,7 @@ type Session = {
     localHosts?: string[]
     canManage?: boolean
     windows?: Record<string, number>
+    search?: SearchSettingsView
   }
 }
 type ServerInfo = {
@@ -62,7 +63,7 @@ type Entry = {
   deleted?: boolean; trashGroup?: string; deletedAt?: string
 }
 type Document = Entry & { text: string; threads: Thread[] }
-type Hit = { id: string; path: string; excerpt: string; from: number }
+type Hit = { id: string; path: string; excerpt: string; from: number; page?: number; semantic?: boolean }
 type Tag = { name: string; notes: string[] }
 type Message = { id: string; author: string; text: string; at: string }
 type Thread = {
@@ -85,7 +86,7 @@ type Page = { receipts: Receipt[]; cursor: number }
 | `/api/files/{id}` | `Document` for a live entry. Folders and assets have empty text; use the asset route for bytes. Missing or deleted → `404`. |
 | `/api/files/{id}/threads` | `Thread[]` for a live entry, including resolved and detached threads. |
 | `/api/files/{id}/history?before=N&compact=1` | `Revision[]`, newest first, including history for trashed items. Omit `before` or use `0` for newest; otherwise only revisions **below** `N`. Continue with the last `revision` until `[]`. At most 30 rows and 16 MiB of combined text and alternatives per page. An attachment that is [text by its name](../internal/vault/text.go) has a `text` too, without a byte order mark. It is missing if the file is not valid UTF-8, holds a NUL or is over 4 MiB. For other bytes, use the asset route with a `revision`. A present `alternative` holds the text of a note or text attachment, including `""` when a competing edit cleared it. A restore records `branchFrom`, the revision chosen as its parent. Other revisions continue the previous revision. With `compact=1` the answer is `Version[]`, which is much smaller for a long text: `text` is only what differs from the text above it in the answer. The whole text is the first `sharedStart` code units of the text above, then `text`, then the last `sharedEnd` code units of the text above. Without these two numbers `text` is complete, as it always is in the first row. |
-| `/api/search?q=term&folder=dir` | `Hit[]`. One hit per live note that has all words of the query, in any order and case: at least one in the text, the others there or in the name. Notes with the words as they were written come first, then those with all of them, then approximate matches by distance, and equal ones by path. A word of 4–32 characters can differ in a third of them, and all words together in three. The hit is the first place with the most words close to each other. The browser ranks names separately, and searches [by the same rules](../web/src/sync/wordSearch.cases.json) offline. Optional folder ID or path includes its subtree. Blank or over 4,096 bytes after trimming → `[]`. |
+| `/api/search?q=term&folder=dir` | `Hit[]`. One hit per live note or indexed PDF (with 1-indexed `page`) ranked by match tier and BM25 + title/heading relevance, optionally fused via Reciprocal Rank Fusion with semantic hits (`semantic: true`) when an embedding model is configured. The browser searches notes offline [by the same word rules](../web/src/sync/wordSearch.cases.json). Optional folder ID or path includes its subtree. Blank or over 4,096 bytes after trimming → `[]`. |
 | `/api/tags` | `Tag[]`. Every tag in the text or the `tags` property of live notes, by name, with the IDs of the notes that use it. Tags that differ in case or in the [form of an accent](sync.md#names-and-texts-in-another-unicode-form) are one, with the most common spelling. A tag such as `trip/hiking` is listed as written; its notes are not repeated under `trip`. |
 | `/api/tags/{name}` | `Hit[]`, by path: the first use in each live note of this tag or one nested in it, so `trip` includes `trip/hiking`. Send the name without `#` and keep its slashes. A tag from the properties points at the first line of text. An unknown name → `[]`. |
 | `/api/files/{id}/links` | `{inbound: Hit[], outbound: Hit[]}`. Inbound hits identify the referring note; outbound hits identify the target. Excerpt and offset refer to the link in its **source**. An unknown ID can yield empty arrays. |
@@ -243,6 +244,12 @@ See [AI runs and chat](ai-protocol.md) for exact request fields, event frames, r
 | `POST /api/ai/servers/test` | `{id?, name?, url?, token?, header?, password?}`: test an existing MCP server (when `url` is empty, by `id` or `name`) or a draft/edited server via initialize and `tools/list` (password required when changing `url`/`header` or adding; never reuses stored token on a changed `url`) → `{ok: boolean, count?: number, latencyMs?: number, error?: string}`. |
 | `PUT /api/ai/servers/{id}` | `{name, url, token?, header?, allow?, password?}`: edit a Settings MCP server. Changing `url`, `header`, or `allow` requires the owner `password`; changing `url` never reuses the previous token → `Session.ai`. |
 | `DELETE /api/ai/servers/{id}` | Remove a Settings MCP server → `Session.ai`. |
+| `GET /api/ai/search` | Current web, paper, and vault semantic search settings plus offline/semantic index status → `{settings: SearchSettingsView, index: SearchIndexStatus}`. |
+| `PUT /api/ai/search` | Update web search provider/URL/key/OpenRouter options, paper search toggle/keys, or semantic embedding model (owner password required when adding/changing search keys or URLs; env vars take precedence and `AI_SEARCH_URL=off` stays a hard kill-switch) → `{settings, index, config}`. |
+| `POST /api/ai/search/test` | `{kind: 'web' | 'papers', ...}`: run one cheap verification query against the saved or draft web/paper search backend → `{ok, count?, latencyMs?, error?}`. |
+| `POST /api/ai/search/reindex` | Start background semantic indexing (`?force=1` clears existing vectors for the configured model first) → `SearchIndexStatus`. |
+| `DELETE /api/ai/search/reindex` | Cancel an in-progress semantic re-indexing run → `SearchIndexStatus`. |
+| `DELETE /api/ai/search/index` | Clear stored derived embeddings for `?model=...` (or all models if omitted) → `SearchIndexStatus`. |
 | `GET /api/ai/personal` | The [instructions and memory](ai-protocol.md#instructions-and-memory) of the owner → `{instructions: string, remember: boolean, askFirst: boolean, memories: {id: string, text: string, details?: string, at: string}[]}`, the oldest line first. |
 | `PUT /api/ai/personal` | `{instructions?: string, remember?: boolean, askFirst?: boolean}`; what is left out stays → like `GET`. With `askFirst`, the assistant [asks before a change in an MCP server](ai-protocol.md#other-mcp-servers), and only the owner turns on tasks. Instructions over 4,000 characters return 400. |
 | `PUT /api/ai/memories/{id}` | `{text: string, details?: string}`, up to 300 and 4,000 characters, adds a line with an ID of your choice or changes it → `{id, text, details?, at}`. Details that are left out stay as they are, and empty ones are removed. Returns 409 when there are 200 lines. |

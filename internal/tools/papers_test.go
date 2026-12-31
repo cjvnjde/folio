@@ -46,7 +46,7 @@ func index(t *testing.T, answer func(w http.ResponseWriter, r *http.Request)) (*
 	}))
 	t.Cleanup(server.Close)
 	a := NewWebAccess(WebConfig{PapersKey: " papers "})
-	a.openAlex, a.crossref, a.pause = server.URL+"/alex", server.URL+"/crossref", 0
+	a.openAlex, a.crossref, a.arxivAPI, a.s2API, a.pause = server.URL+"/alex", server.URL+"/crossref", server.URL+"/arxiv", server.URL+"/s2", 0
 	return &Call{Context: t.Context(), Web: a}, asked
 }
 
@@ -74,7 +74,7 @@ func TestPapers(t *testing.T) {
 	})
 	first := Paper{
 		Title: "Precise Zero-Shot Retrieval & more", Authors: "A, B, C and 2 more", Date: "2023-01-01", Venue: "ACL", Type: "conference-paper",
-		URL: "https://doi.org/10.1000/hyde", Free: []string{"https://arxiv.org/pdf/2212.10496", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6206141/", "https://publisher.example/a.pdf", "https://library.example/a.pdf"}, Citations: 1500, Abstract: "It works well, it does.",
+		URL: "https://doi.org/10.1000/hyde", Free: []string{"https://arxiv.org/html/2212.10496", "https://arxiv.org/pdf/2212.10496", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6206141/", "https://publisher.example/a.pdf"}, Citations: 1500, Abstract: "It works well, it does.",
 	}
 	second := Paper{Title: "Old", Date: "1999-05-01", URL: "https://openalex.org/W2", Citations: 2, Retracted: true}
 	for _, tc := range []struct {
@@ -166,7 +166,7 @@ func TestAPaperByItsNumberWithoutTheIndex(t *testing.T) {
 		t.Error(out, err)
 	}
 	before := len(*asked)
-	if out, err := searchPapers.Run(c, []byte(`{"query":"arXiv:1706.03762"}`)); err == nil || err == errNoWork || len(*asked) != before+1 {
+	if out, err := searchPapers.Run(c, []byte(`{"query":"arXiv:1706.03762"}`)); err == nil || err == errNoWork || len(*asked) != before+2 {
 		t.Error(out, err, *asked)
 	}
 }

@@ -282,9 +282,17 @@ func (s *Service) reloadConnections() error {
 			allProviders = append(allProviders, info)
 			continue
 		}
-		keyBytes, dErr := s.box.Open(secrets.AAD(secretKindAI, r.id, r.url), r.secret)
-		keyStr := strings.TrimSpace(string(keyBytes))
-		if dErr != nil || keyStr == "" {
+		var keyStr string
+		if len(r.secret) > 0 {
+			keyBytes, dErr := s.box.Open(secrets.AAD(secretKindAI, r.id, r.url), r.secret)
+			if dErr != nil || (!local && strings.TrimSpace(string(keyBytes)) == "") {
+				info.Status = ConnectionStatusKeyMissing
+				info.Issue = "The server encryption key changed or went missing. Restore the key file or re-enter the API key."
+				allProviders = append(allProviders, info)
+				continue
+			}
+			keyStr = strings.TrimSpace(string(keyBytes))
+		} else if !local {
 			info.Status = ConnectionStatusKeyMissing
 			info.Issue = "The server encryption key changed or went missing. Restore the key file or re-enter the API key."
 			allProviders = append(allProviders, info)
@@ -292,7 +300,10 @@ func (s *Service) reloadConnections() error {
 		}
 		client, endpoint, resolved := newProtocolProvider(prot, cleaned, keyStr, "", s.maxOutput, dialer)
 		info.ResolvedProtocol = resolved
-		if !s.canManage || endpoint == "" || keyStr == "" {
+		if oa, ok := client.(*openAI); ok {
+			oa.local = local
+		}
+		if !s.canManage || endpoint == "" || (keyStr == "" && !local) {
 			info.Status = ConnectionStatusBlocked
 			info.Issue = "AI is disabled by server budget limits."
 			allProviders = append(allProviders, info)
@@ -632,7 +643,7 @@ func (s *Service) addProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 409, "A provider named "+name+" already exists.")
 		return
 	}
-	cleaned, _, err := secrets.ValidateURL(in.URL, s.localHosts, false)
+	cleaned, local, err := secrets.ValidateURL(in.URL, s.localHosts, false)
 	if err != nil {
 		wire.Fail(w, 400, err.Error())
 		return
@@ -642,7 +653,7 @@ func (s *Service) addProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.TrimSpace(in.Key)
-	if key == "" || len(key) > 4096 || strings.IndexFunc(key, unicode.IsControl) != -1 {
+	if (!local && key == "") || len(key) > 4096 || strings.IndexFunc(key, unicode.IsControl) != -1 {
 		wire.Fail(w, 400, "Enter a valid API key.")
 		return
 	}
@@ -657,10 +668,13 @@ func (s *Service) addProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := randomID("p_")
-	sealed, err := s.box.Seal(secrets.AAD(secretKindAI, id, cleaned), []byte(key))
-	if err != nil {
-		wire.Fail(w, 500, "Could not encrypt the API key.")
-		return
+	sealed := []byte{}
+	if key != "" {
+		sealed, err = s.box.Seal(secrets.AAD(secretKindAI, id, cleaned), []byte(key))
+		if err != nil {
+			wire.Fail(w, 500, "Could not encrypt the API key.")
+			return
+		}
 	}
 	_, err = s.db.ExecContext(r.Context(), `INSERT INTO ai_providers(id,name,url,protocol,secret,created_at) VALUES (?,?,?,?,?,?)`,
 		id, name, cleaned, string(in.Protocol), sealed, time.Now().UnixMilli())
@@ -691,7 +705,7 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 400, "Use 1–24 letters, digits or hyphens starting with a letter.")
 		return
 	}
-	cleaned, _, err := secrets.ValidateURL(in.URL, s.localHosts, false)
+	cleaned, local, err := secrets.ValidateURL(in.URL, s.localHosts, false)
 	if err != nil {
 		wire.Fail(w, 400, err.Error())
 		return
@@ -720,7 +734,7 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 	urlChanged := cleaned != curURL
 	key := strings.TrimSpace(in.Key)
 	if urlChanged {
-		if key == "" {
+		if (!local || len(curSecret) > 0) && key == "" {
 			wire.Fail(w, 400, "Changing the address deletes the stored key. Enter a new API key.")
 			return
 		}
@@ -761,12 +775,17 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 			wire.Fail(w, 500, "Could not encrypt the API key.")
 			return
 		}
-	} else {
+	} else if urlChanged && local {
+		nextSecret = []byte{}
+	} else if len(curSecret) > 0 {
 		// Ensure existing secret still decrypts when keeping it.
 		if _, err := s.box.Open(secrets.AAD(secretKindAI, id, cleaned), curSecret); err != nil {
 			wire.Fail(w, 400, "The stored key cannot be read. Enter a new API key.")
 			return
 		}
+	} else if !local {
+		wire.Fail(w, 400, "The stored key cannot be read. Enter a new API key.")
+		return
 	}
 	_, err = s.db.ExecContext(r.Context(), `UPDATE ai_providers SET name=?, url=?, protocol=?, secret=? WHERE id=?`,
 		name, cleaned, string(in.Protocol), nextSecret, id)
@@ -1072,7 +1091,7 @@ func (s *Service) testProvider(w http.ResponseWriter, r *http.Request) {
 			refuse(w, errDisabled)
 			return
 		}
-		cleaned, _, err := secrets.ValidateURL(in.URL, s.localHosts, false)
+		cleaned, local, err := secrets.ValidateURL(in.URL, s.localHosts, false)
 		if err != nil {
 			wire.Fail(w, 400, err.Error())
 			return
@@ -1099,23 +1118,26 @@ func (s *Service) testProvider(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if cleaned != curURL {
-				if key == "" {
+				if (!local || len(curSecret) > 0) && key == "" {
 					wire.Fail(w, 400, "Changing the address deletes the stored key. Enter a new API key.")
 					return
 				}
 				if !s.requirePassword(w, in.Password) {
 					return
 				}
-			} else if key == "" {
+			} else if key == "" && len(curSecret) > 0 {
 				plain, err := s.box.Open(secrets.AAD(secretKindAI, in.ID, curURL), curSecret)
-				if err != nil || strings.TrimSpace(string(plain)) == "" {
+				if err != nil || (!local && strings.TrimSpace(string(plain)) == "") {
 					wire.Fail(w, 400, "The stored key cannot be read. Enter a new API key.")
 					return
 				}
 				key = string(plain)
+			} else if key == "" && !local {
+				wire.Fail(w, 400, "The stored key cannot be read. Enter a new API key.")
+				return
 			}
 		} else {
-			if key == "" {
+			if !local && key == "" {
 				wire.Fail(w, 400, "Enter a valid API key.")
 				return
 			}
@@ -1124,6 +1146,9 @@ func (s *Service) testProvider(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		client, _, _ = newProtocolProvider(in.Protocol, cleaned, key, "", s.maxOutput, secrets.SafeDialer(s.localHosts))
+		if oa, ok := client.(*openAI); ok {
+			oa.local = local
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)

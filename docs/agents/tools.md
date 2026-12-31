@@ -29,7 +29,7 @@ These need `read`. `guide` and `help` work with every grant.
 | `help` | `page?` | These docs, for questions about how to use Folio or set it up. Without a page: the list of pages |
 | `list` | `folder?, offset?` | Folders, notes and files, or what is in a [ZIP](#zip-files) |
 | `lookup` | `path` | One entry with its ID and revision |
-| `search` | `query?, tag?, folder?, offset?` | Notes, files and folders with all the words in their text or path, in any order, or the notes with the tag |
+| `search` | `query?, tag?, folder?, offset?` | Notes, indexed PDFs (with `page`), files and folders ranked by relevance, or notes with the tag. Blends semantic matches when configured |
 | `grep` | `pattern, path?, flags?, offset?` | Lines that match a regular expression, in one file, a folder, everything or a web page. See [Search with grep](#search-with-grep) |
 | `list_tags` | `folder?, offset?` | Tags and how many notes have each |
 | `list_templates` | `offset?` | [Templates](../write/templates.md) with their blanks |
@@ -49,8 +49,8 @@ With the scope `web`:
 | Tool | Fields | Returns |
 | --- | --- | --- |
 | `open_url` | `url`, `offset?`, `fresh?`, `page?`, `find?`, `show?` | A public page as Markdown, with its title, date, main `picture`, links and pictures. A long page comes in parts: pass `nextOffset` as `offset` to read on. A page that was opened in the last 15 minutes comes from a copy, and `read` says from when. `fresh` loads it again. A picture is shown to the agent, a [PDF](#pdfs) comes as text, and a YouTube video as its captions with times. For captions in another language, add `&lang=de` to its address |
-| `search_papers` | `query?`, `citing?`, `citedBy?`, `sinceYear?`, `page?` | Up to ten scientific papers a page, with abstract, number of citations and up to four `free` copies. `citing` finds the papers that cite one, `citedBy` those that it cites. Name it by its URL, DOI or arXiv number. Not there with `AI_SEARCH_URL=off` |
-| `web_search` | `query`, `since?`, `page?` | Up to ten results a page. `since` is `day`, `week`, `month` or `year`. Only with [Brave or SearXNG](../ai/set-up.md#add-web-search) |
+| `search_papers` | `query?`, `citing?`, `citedBy?`, `sinceYear?`, `page?` | Up to ten scientific papers a page, with abstract, citations, optional TLDR, and up to four `free` copies (arXiv HTML-first). `citing` finds papers that cite one, `citedBy` those it cites. Name it by URL, DOI or arXiv number. Hidden when disabled in Settings or with `AI_SEARCH_URL=off` |
+| `web_search` | `query`, `since?`, `page?` | Up to ten results a page. `since` is `day`, `week`, `month` or `year`. Available when an external search backend (Brave, SearXNG, Tavily, or Exa) is configured |
 
 ### PDFs
 

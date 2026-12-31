@@ -45,10 +45,10 @@ Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
 | `AI_PROVIDERS` | – | A JSON list of multiple AI providers (`name`, `url`, optional `protocol`, `key` or `keyFile`). `protocol` may be `auto`, `openai`, `openrouter`, `anthropic` or `gemini`. You can also add providers in **Settings → AI → Providers** |
 | `SECRETS_KEY` | – | A 32-byte hex or base64 key that encrypts API keys and MCP tokens saved from **Settings** outside your data folder |
 | `SECRETS_KEY_FILE` | – | The path of a file with that encryption key instead. Recommended for backups |
-| `LOCAL_HOSTS` | – | Comma-separated `host:port` addresses (such as `127.0.0.1:8317`) that **Settings** may connect to for local AI proxies or MCP servers |
-| `AI_SEARCH_API_KEY` | – | A key for the Brave Search API, for web search. Without it and `AI_SEARCH_URL`, [OpenRouter searches](../ai/set-up.md#add-web-search) if it is the provider |
-| `AI_SEARCH_URL` | – | The address of a SearXNG server, for web search. Wins over Brave. Or `off` for no search at all, also not for papers |
-| `AI_PAPERS_API_KEY` | – | A free key for [OpenAlex](../ai/set-up.md#search-for-papers), to search for papers more often |
+| `LOCAL_HOSTS` | – | Comma-separated `host:port` addresses (such as `127.0.0.1:8317,127.0.0.1:11434`) that **Settings** may connect to for local AI/embedding servers, SearXNG, or MCP servers |
+| `AI_SEARCH_API_KEY` | – | A key for the Brave Search API, overriding web search in **Settings → AI → Search** |
+| `AI_SEARCH_URL` | – | The address of a SearXNG server, overriding web search in **Settings → AI → Search**. Wins over Brave. Or `off` for no web or paper search at all |
+| `AI_PAPERS_API_KEY` | – | A free key for [OpenAlex](../ai/set-up.md#search-for-papers), overriding the key in **Settings → AI → Search** |
 | `AI_MAX_CALLS` | `1000` | Calls to the provider for one question, from 1 to 10000 |
 | `AI_MAX_OUTPUT_BYTES` | `1048576` | Text that one call can write, up to 4194304 |
 | `AI_PRICE_LIST` | `https://models.dev/api.json` | A public list with the [prices of models](../ai/set-up.md#see-what-an-answer-costs), or `off` |
@@ -116,6 +116,6 @@ When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a na
 | **Appearance** | Theme, font size, width of the page, default emoji skin tone, and whether this device has [a view and settings of its own](../devices/offline.md#go-on-with-another-device) | All your devices. **Sync view and settings** counts for this browser |
 | **Editor** | Markdown and invisible characters, [spelling](../write/spelling.md) | All your devices, also [your dictionaries](../write/spelling.md#add-a-language) |
 | **Shortcuts** | [The keys of the commands](../organize/shortcuts.md#change-the-keys). Not on a phone | All your devices |
-| **AI** | [Providers](../ai/set-up.md#2-add-it-to-folio), [MCP servers](../ai/mcp-servers.md#add-a-server), [models](../ai/set-up.md#3-choose-models), [instructions](../ai/memory.md#write-instructions), [what the assistant remembers about you](../ai/memory.md), [Work without asking](../ai/mcp-servers.md#be-asked-first) | All your devices. **Notifications on this device** counts for this browser |
+| **AI** | [Providers](../ai/set-up.md#2-add-it-to-folio), [MCP servers](../ai/mcp-servers.md#add-a-server), [Search](../ai/set-up.md#add-web-search), [models](../ai/set-up.md#3-choose-models), [instructions](../ai/memory.md#write-instructions), [what the assistant remembers about you](../ai/memory.md), [Work without asking](../ai/mcp-servers.md#be-asked-first) | All your devices. **Notifications on this device** counts for this browser |
 | **Git** | [The last record or sync](../maintain/git.md) | Your server |
 | **About** | The version, and whether a [newer one](../install/update.md#in-the-browser) is ready | This browser |

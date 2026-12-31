@@ -85,10 +85,10 @@ func TestSearchFindsAllWordsInAnyOrder(t *testing.T) {
 	for _, h := range hits {
 		ids = append(ids, h.ID)
 	}
-	if got := strings.Join(ids, " "); got != "phrase apart titled typo" {
+	if got := strings.Join(ids, " "); got != "phrase titled apart typo" {
 		t.Fatal(got)
 	}
-	if want := "The risotto with lemon."; !strings.Contains(hits[1].Excerpt, want) {
-		t.Fatalf("%q without %q", hits[1].Excerpt, want)
+	if want := "The risotto with lemon."; !strings.Contains(hits[2].Excerpt, want) {
+		t.Fatalf("%q without %q", hits[2].Excerpt, want)
 	}
 }

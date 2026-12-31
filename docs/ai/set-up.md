@@ -41,7 +41,7 @@ docker compose up -d
 
 Folio automatically detects OpenRouter, Anthropic and Google Gemini from their standard hosts (including existing Google AI Studio `/v1beta/openai` addresses when no `protocol` is set). For custom proxies speaking a native protocol, set `"protocol"` to `"anthropic"`, `"gemini"`, `"openrouter"` or `"openai"` in `AI_PROVIDERS`. The address ends before `/chat/completions`, `/v1/messages` or `/models`. Keys stay on your server, and browsers never see them.
 
-- **Local proxies from Settings:** **Settings → AI → Providers** accepts public `https://` addresses by default. To add a local proxy or server from the browser, list its exact `host:port` in `LOCAL_HOSTS` (for example `LOCAL_HOSTS=127.0.0.1:8317`).
+- **Local proxies from Settings:** **Settings → AI → Providers** accepts public `https://` addresses by default. To add a local proxy or embedding server (such as Ollama or llama-server) from the browser, list its exact `host:port` in `LOCAL_HOSTS` (for example `LOCAL_HOSTS=127.0.0.1:11434`). Local providers don't require an API key.
 - **Backups and encryption:** keys added in **Settings** are stored encrypted in `state/app.sqlite`. Without `SECRETS_KEY_FILE` (or `SECRETS_KEY`), Folio keeps an automatic key file in `state/secrets.key`, which travels with full data-folder backups. Set `SECRETS_KEY_FILE` to a 32-byte key file outside your data folder to keep backups free of usable keys.
 - **Duplicate names:** if a provider in `.env` has the same name as one in **Settings**, the one from **Settings** is turned off until you rename or remove it.
 
@@ -88,21 +88,20 @@ Open a note, press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd> and ask: “What is this not
 
 ## Add web search
 
-The assistant can open a web page that you give it without any setup. To let it **search**:
+The assistant can open a web page that you give it without any setup. To configure **web search**, **scientific papers**, or **optional semantic vault search**, open **Settings → AI → Search**:
 
-| You have | Set |
-| --- | --- |
-| [OpenRouter](https://openrouter.ai) as your provider | Nothing. It searches for you, for about $0.0015 a search |
-| A key for the [Brave Search API](https://brave.com/search/api/) | `AI_SEARCH_API_KEY=...` |
-| Your own [SearXNG](https://docs.searxng.org) with JSON turned on | `AI_SEARCH_URL=https://search.example.org/search` |
-
-If you have more than one, Folio takes SearXNG first, then Brave, then OpenRouter. `AI_SEARCH_URL=off` turns all searching off.
+- **Web search provider:** choose **Off**, **Auto (AI provider)** (uses native web search on OpenRouter, OpenAI, Google AI Studio, or Anthropic when configured), **Brave Search**, **SearXNG** (supports `LOCAL_HOSTS`), **Tavily**, **Exa**, or **OpenRouter** (with custom engine and speed). Use **Test search** to verify credentials.
+- **Environment overrides:** `AI_SEARCH_URL` (SearXNG) and `AI_SEARCH_API_KEY` (Brave) in `.env` take precedence over Settings. `AI_SEARCH_URL=off` turns all web and paper searching off.
 
 ### Search for papers
 
-The assistant finds [scientific papers](research.md#work-with-papers) in [OpenAlex](https://openalex.org), an open index of all fields. This works without any setup, for about 100 searches a day. After that it uses [Crossref](https://www.crossref.org) until the next day, which knows fewer abstracts and no citations.
+The assistant finds [scientific papers](research.md#work-with-papers) in [OpenAlex](https://openalex.org), with automatic fallbacks to direct arXiv lookup (HTML-first with automatic PDF fallback) and [Crossref](https://www.crossref.org). This works without keys for about 100 searches a day.
 
-If you need more, create an account at OpenAlex, copy the free key from its settings, and set `AI_PAPERS_API_KEY`. That is enough for about 1,000 searches a day.
+In **Settings → AI → Search**, you can turn paper search on or off, or add optional keys for **OpenAlex** (about 1,000 searches a day; also settable via `AI_PAPERS_API_KEY`) and **Semantic Scholar** (adds short summaries, influential citations, and fallback coverage).
+
+### Vault search and semantic indexing
+
+Notes and PDF attachments are indexed offline with relevance ranking so searching finds matching notes and PDF pages without any AI configured. In **Settings → AI → Search**, you can optionally choose an embedding model from any configured cloud or local provider to blend meaning-based matches with offline search. Embeddings are stored only in rebuildable server state, stay independent of your chat model, and re-index in the background when switched.
 
 ## Add other services
 
