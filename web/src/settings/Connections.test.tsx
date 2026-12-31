@@ -347,7 +347,7 @@ it('closes only an opened provider or server on Escape, and drops what was typed
     ['MCP servers', '@github', 'Name of github'],
   ]) {
     await clickButton(area)
-    const trigger = [...page.querySelectorAll<HTMLElement>('.conn-open')].find((b) =>
+    const trigger = [...page.querySelectorAll<HTMLElement>('.settings-unfold')].find((b) =>
       b.textContent.startsWith(row),
     )!
     await act(async () => trigger.click())

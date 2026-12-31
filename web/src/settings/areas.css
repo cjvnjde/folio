@@ -353,6 +353,23 @@
 .settings-page[hidden] {
   display: none;
 }
+/* The row that opens what is below it. */
+.settings-unfold {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 6px;
+  margin-inline-start: -6px;
+  padding: 5px 6px;
+  text-align: start;
+}
+.settings-unfold > svg {
+  flex: none;
+  color: var(--muted);
+}
+.settings-unfold[data-panel-open] > svg {
+  rotate: 90deg;
+}
 /* What opens below its row. */
 .settings-fold {
   height: var(--collapsible-panel-height);
@@ -366,6 +383,9 @@
   .settings-page,
   .instructions-head small {
     animation: folio-fade var(--quick) var(--ease);
+  }
+  .settings-unfold > svg {
+    transition: rotate var(--smooth) var(--ease);
   }
   .settings-fold {
     transition:

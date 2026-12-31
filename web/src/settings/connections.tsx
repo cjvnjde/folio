@@ -302,7 +302,7 @@ export function EditableConnectionRow({
       onKeyDown={open ? (e) => handleFormEscape(e, closeForm) : undefined}
     >
       <div className="conn-row">
-        <Collapsible.Trigger ref={trigger} className="conn-open">
+        <Collapsible.Trigger ref={trigger} className="settings-unfold">
           <ChevronRight size={14} />
           <span className="conn-name">{name}</span>
           <span className="conn-host">{host}</span>

@@ -28,22 +28,6 @@
   gap: 8px;
   padding: 5px 0;
 }
-.conn-open {
-  flex: 1;
-  min-width: 0;
-  justify-content: flex-start;
-  gap: 6px;
-  margin-inline-start: -6px;
-  padding: 5px 6px;
-  text-align: start;
-}
-.conn-open > svg {
-  flex: none;
-  color: var(--muted);
-}
-.conn-open[data-panel-open] > svg {
-  rotate: 90deg;
-}
 .conn-name {
   font-weight: 500;
   white-space: nowrap;
@@ -262,9 +246,6 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .conn-open > svg {
-    transition: rotate var(--smooth) var(--ease);
-  }
   .conn-form.is-inline {
     animation: folio-fade var(--smooth) var(--ease);
   }

@@ -66,7 +66,7 @@ export function ModelGroup({
             <Collapsible.Root key={id} render={<li />}>
               <div className="model-row">
                 {more ? (
-                  <Collapsible.Trigger className="model-open">
+                  <Collapsible.Trigger className="settings-unfold">
                     <ChevronRight size={14} />
                     <ModelName id={id} providers={providers} />
                   </Collapsible.Trigger>

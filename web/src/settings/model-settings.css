@@ -47,24 +47,9 @@
 .model-name > .muted {
   flex-shrink: 1000;
 }
-.model-row > .model-name,
-.model-open {
+.model-row > .model-name {
   flex: 1;
   min-width: 0;
-}
-.model-open {
-  justify-content: flex-start;
-  gap: 6px;
-  margin-inline-start: -6px;
-  padding: 5px 6px;
-  text-align: start;
-}
-.model-open > svg {
-  flex: none;
-  color: var(--muted);
-}
-.model-open[data-panel-open] > svg {
-  rotate: 90deg;
 }
 /* Everything in a row that is only an icon stands in one column. */
 .model-row > .icon:last-child {
@@ -314,9 +299,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .model-group li {
     animation: folio-fade var(--smooth) var(--ease);
-  }
-  .model-open > svg {
-    transition: rotate var(--smooth) var(--ease);
   }
   .model-save {
     transition:
