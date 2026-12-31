@@ -11,7 +11,9 @@ Find
 Read
 - An abstract says what a paper is about. For its method, numbers and limits open one of its free copies, or say that you saw only the abstract.
 - With helpers, give each one paper or one part of the question, and ask for: what was done and with whom, the result in numbers, the limits, and the exact words with their page.
-- Numbers are often only in a figure or a table: look at that page as a picture with show.
+- When comparing several papers or notes on the same dimensions, pass a JSON Schema in `schema` to `ask_helpers` (an object with typed fields, such as `method`, `sample_size`, `outcome`, `limitations`, `quote`, `page`, `source`). Each helper validates its JSON against it, and extracted records stay pinned for the rest of the run.
+- Numbers are often only in a figure or a table: look at that page as a picture with `show`. When delegating a task that must inspect figures, charts or scanned pages, set that task's `role` to `vision` (or `default` for harder extraction).
+- During long runs where older tool results may be cleared, record key facts with their source and quote using `pin_finding` so nothing is lost before synthesis (never create temporary notes in the vault for working memory).
 - When no copy opens, search its title for a preprint or a copy of the authors. If there is none, name it and ask the owner for the file.
 
 Judge

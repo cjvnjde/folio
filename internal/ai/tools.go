@@ -20,7 +20,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, saveFile, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, saveFile, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner, pinFinding}
 
 // The arguments that only the assistant's tools have.
 var finalReply = map[string]*jsonschema.Schema{
@@ -64,6 +64,8 @@ func (w *work) tools() []tools.Tool {
 		case updatePlan.Name, askOwner.Name:
 			// A comment is short, and has no place for them.
 			return !w.inChat() || w.target != nil
+		case pinFinding.Name:
+			return !w.inChat() || !slices.Contains(w.topics, "research")
 		case readMemory.Name:
 			return !w.hasDetails()
 		case openServer.Name:
@@ -167,8 +169,9 @@ type answered struct {
 	fields   tools.Fields
 	media    []tools.Media
 	received []received // from an MCP server
-	reply    string     // the last answer to the owner, if the call has one
-	err      error      // of a call that ran ahead
+	server   *ServerCall
+	reply    string // the last answer to the owner, if the call has one
+	err      error  // of a call that ran ahead
 	paid     []spending
 }
 
@@ -178,6 +181,14 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	if w.writtenBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments); w.writtenBytes > writtenBytes {
 		return answered{}, errCalls
 	}
+	if ran, ok := w.ready[at]; ok {
+		out := ran()
+		w.paid = append(w.paid, out.paid...)
+		if out.server != nil {
+			w.calls = append(w.calls, *out.server)
+		}
+		return out, out.err
+	}
 	if t, ok := w.session.Find(call.Function.Name); ok {
 		return w.callServer(ctx, t, call.Function.Arguments)
 	}
@@ -186,6 +197,9 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	if !ok {
 		if topic, ok := tools.TopicOf(call.Function.Name); ok && !slices.Contains(w.topics, topic.Name) {
 			return answered{}, problem("guide_first", "Load the topic "+topic.Name+" with guide first. This tool comes with it.")
+		}
+		if call.Function.Name == pinFinding.Name && w.inChat() && !slices.Contains(w.topics, "research") {
+			return answered{}, problem("guide_first", "Load the topic research with guide first. This tool comes with it.")
 		}
 		if server, _, ok := strings.Cut(call.Function.Name, "__"); ok && len(w.servers) > 0 {
 			return answered{}, problem("open_first", "There is no such tool now. Those of a server come with open_server. Is "+server+" one of servers, and open?")
@@ -202,16 +216,15 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 			return answered{}, err
 		}
 	}
-	if ran, ok := w.ready[at]; ok {
-		out := ran()
-		w.paid = append(w.paid, out.paid...)
-		return out, out.err
-	}
 	w.report(doing(t, call))
 	c, paid := w.callFor(ctx)
 	standUp := func() {}
 	if !awayFrom(t, args) {
-		standUp = w.sitDown()
+		if t.Changes || slices.Contains(t.Needs, tools.Write) {
+			standUp = w.sitDown()
+		} else {
+			standUp = w.readDesk()
+		}
 	}
 	fields, err := func() (tools.Fields, error) {
 		defer standUp() // also after a mistake, or all others would wait for good
@@ -230,6 +243,9 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	}
 	if q, ok := fields["asked"].(OwnerQuestion); ok && err == nil && t.Name == askOwner.Name {
 		fields, err = w.put(ctx, q)
+	}
+	if f, ok := fields["finding"].(findingArgs); ok && err == nil && t.Name == pinFinding.Name {
+		fields, err = w.applyFinding(f)
 	}
 	if tasks, ok := fields["tasks"].([]task); ok {
 		switch t.Name {
@@ -284,7 +300,13 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 	if err := w.journal.answered(answer); err != nil {
 		return "", err
 	}
-	w.ahead(ctx, answer.ToolCalls)
+	w.ready = nil
+	var finishBatch func()
+	defer func() {
+		if finishBatch != nil {
+			finishBatch()
+		}
+	}()
 	var media []tools.Media
 	reply, failed := "", false
 	for i, call := range answer.ToolCalls {
@@ -301,6 +323,13 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		if ok {
 			r, err = w.repeat(ctx, call, r)
 		} else {
+			if w.ready[i] == nil {
+				if finishBatch != nil {
+					finishBatch()
+					finishBatch = nil
+				}
+				finishBatch = w.startBatch(ctx, answer.ToolCalls, i)
+			}
 			r, err = w.resultOf(ctx, i, call)
 		}
 		if err != nil {
@@ -322,10 +351,14 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		for _, h := range r.Helped {
 			w.spent = append(w.spent, h.Spent...)
 		}
+		if len(r.Helped) > 0 {
+			w.recordHelped(r.Helped)
+		}
 		w.saw(r.Content)
 		w.journal.done(i, r)
 		w.did(call, r)
-		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later, dear: len(r.Helped) > 0 || call.Function.Name == askOwner.Name})
+		pinned := call.Function.Name == pinFinding.Name || hasStructuredHelped(r.Helped)
+		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later, dear: len(r.Helped) > 0 || call.Function.Name == askOwner.Name, pinned: pinned})
 		media = append(media, r.Media...)
 		media = append(media, w.receive(r.Received)...)
 		failed = failed || r.Failed
@@ -458,6 +491,10 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 	switch t.Name {
 	case makePicture.Name:
 		w.painted++
+	case pinFinding.Name:
+		if !r.Failed {
+			w.replayFinding(call.Function.Arguments)
+		}
 	case openServer.Name:
 		var was struct {
 			Server string `json:"server"`

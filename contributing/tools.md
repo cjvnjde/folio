@@ -64,6 +64,7 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | Assistant | `ask_helpers`, and `ask_advanced` outside of scheduled tasks | They send a question to [another model of the owner](ai-protocol.md#helpers), which costs money and only reads. An agent has helpers of its own. |
 | Assistant, in the chat | `update_plan` | It shows the [steps of long work](ai-protocol.md#the-plan) in the chat. An agent has a chat and a plan of its own. |
 | Assistant, in the chat | `ask_owner` | It [asks the owner](ai-protocol.md#questions-to-the-owner) and waits for the answer in the chat. An agent asks in its own chat. |
+| Assistant, with topic `research` | `pin_finding` | Keeps compact [run-scoped findings](ai-protocol.md#helpers) in working memory while Folio clears older tool results during long research. An agent manages its own context window. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
 The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) are not on this list. They come from outside, and only the assistant gets them.

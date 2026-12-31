@@ -6,6 +6,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"folio/internal/links"
 	"folio/internal/offset"
@@ -16,7 +17,11 @@ import (
 // staged is the vault as a run leaves it: the files from when it started, the
 // open page with text that is not saved yet, and the changes of the run so far.
 // The tools read from it, and nothing of it is ever written here.
+//
+// Concurrent reads are safe: mu protects entries (never held across docs I/O),
+// while work.desk (an RWMutex) serializes mutations against concurrent reads.
 type staged struct {
+	mu      sync.RWMutex
 	docs    library
 	entries map[string]vault.Entry // by ID. One without a revision is new.
 	drafts  map[string]*draft      // notes and text files that differ from what is saved
@@ -58,7 +63,19 @@ func (s *staged) open(doc vault.Document, text string) {
 	doc.Threads = vault.FollowThreads(doc.Threads, doc.Text, text, doc.Revision)
 	doc.Text, doc.Size = text, int64(len(text))
 	s.drafts[doc.ID] = newDraft(doc)
-	s.entries[doc.ID] = doc.Entry
+	s.setEntry(doc.Entry)
+}
+
+func (s *staged) setEntry(e vault.Entry) {
+	s.mu.Lock()
+	s.entries[e.ID] = e
+	s.mu.Unlock()
+}
+
+func (s *staged) deleteEntry(id string) {
+	s.mu.Lock()
+	delete(s.entries, id)
+	s.mu.Unlock()
 }
 
 func problem(code, message string) error { return &tools.Problem{Code: code, Message: message} }
@@ -77,16 +94,20 @@ func (s *staged) readable(id string) error {
 }
 
 func (s *staged) Tree() ([]vault.Entry, int64) {
+	s.mu.RLock()
 	entries := make([]vault.Entry, 0, len(s.entries))
 	for _, e := range s.entries {
 		entries = append(entries, e)
 	}
+	s.mu.RUnlock()
 	vault.SortEntries(entries)
 	return entries, 0
 }
 
 // paths are those of all files, by their IDs.
 func (s *staged) paths() map[string]string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	paths := map[string]string{}
 	for id, e := range s.entries {
 		if !e.Deleted && e.Kind != vault.KindFolder {
@@ -97,12 +118,16 @@ func (s *staged) paths() map[string]string {
 }
 
 func (s *staged) Lookup(id string) (vault.Entry, bool) {
+	s.mu.RLock()
 	e, ok := s.entries[id]
+	s.mu.RUnlock()
 	return e, ok
 }
 
 func (s *staged) Read(id string) (vault.Document, error) {
+	s.mu.RLock()
 	e, ok := s.entries[id]
+	s.mu.RUnlock()
 	if !ok || e.Deleted {
 		return vault.Document{}, vault.ErrNotFound
 	}
@@ -123,7 +148,14 @@ func (s *staged) Read(id string) (vault.Document, error) {
 	}
 	// It can have changed since the run started.
 	doc.Path, doc.Deleted, doc.TrashGroup = e.Path, false, ""
-	s.entries[id] = doc.Entry
+	if doc.Entry != e {
+		s.mu.Lock()
+		if cur, ok := s.entries[id]; ok && !cur.Deleted && s.drafts[id] == nil {
+			doc.Path = cur.Path
+			s.entries[id] = doc.Entry
+		}
+		s.mu.Unlock()
+	}
 	return doc, nil
 }
 
@@ -156,7 +188,9 @@ func (v version) open(docs library) (vault.Content, vault.Entry, error) {
 }
 
 func (s *staged) Asset(id string) (vault.Content, vault.Entry, error) {
+	s.mu.RLock()
 	e, ok := s.entries[id]
+	s.mu.RUnlock()
 	if !ok || e.Deleted {
 		return nil, vault.Entry{}, vault.ErrNotFound
 	}
@@ -176,7 +210,13 @@ func (s *staged) Asset(id string) (vault.Content, vault.Entry, error) {
 		if from.id != id {
 			e.Revision = 0
 		}
-		s.entries[id] = e
+		s.mu.Lock()
+		if cur, ok := s.entries[id]; ok && !cur.Deleted && s.drafts[id] == nil {
+			cur.Hash, cur.Size, cur.Revision = e.Hash, e.Size, e.Revision
+			s.entries[id] = cur
+			e = cur
+		}
+		s.mu.Unlock()
 	}
 	return f, e, nil
 }
@@ -209,6 +249,7 @@ func (s *staged) named(query, folder, tag string) []vault.Hit {
 	}
 	words := strings.Fields(strings.ToLower(links.Form(query)))
 	var hits []vault.Hit
+	s.mu.RLock()
 	for id := range s.linkOnly {
 		e, ok := s.entries[id]
 		name := strings.ToLower(links.Form(e.Path))
@@ -217,12 +258,15 @@ func (s *staged) named(query, folder, tag string) []vault.Hit {
 		}
 		hits = append(hits, vault.Hit{ID: id, Path: e.Path, Excerpt: e.Path})
 	}
+	s.mu.RUnlock()
 	slices.SortFunc(hits, func(a, b vault.Hit) int { return strings.Compare(a.Path, b.Path) })
 	return hits
 }
 
 func (s *staged) hits(found []vault.Hit) []vault.Hit {
 	var hits []vault.Hit
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	for _, h := range found {
 		e, ok := s.entries[h.ID]
 		if !ok || e.Deleted {
@@ -309,6 +353,8 @@ func (s *staged) draft(id string) (*draft, error) {
 
 // at is what is at a path.
 func (s *staged) at(name string) (vault.Entry, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	for _, e := range s.entries {
 		if !e.Deleted && e.Path == name {
 			return e, true
@@ -319,8 +365,17 @@ func (s *staged) at(name string) (vault.Entry, bool) {
 
 // put sets an entry and makes the folders above it.
 func (s *staged) put(e vault.Entry) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for parent := path.Dir(e.Path); parent != "."; parent = path.Dir(parent) {
-		if _, ok := s.at(parent); ok {
+		exists := false
+		for _, cur := range s.entries {
+			if !cur.Deleted && cur.Path == parent {
+				exists = true
+				break
+			}
+		}
+		if exists {
 			break
 		}
 		id := "folder:" + parent
@@ -334,6 +389,7 @@ func (s *staged) change(e vault.Entry, change func(*vault.Entry)) {
 	next := e
 	change(&next)
 	if e.Kind == vault.KindFolder {
+		s.mu.Lock()
 		for id, child := range s.entries {
 			rest, inside := strings.CutPrefix(child.Path, e.Path+"/")
 			// Another folder can have been trashed from the same path before.
@@ -346,6 +402,7 @@ func (s *staged) change(e vault.Entry, change func(*vault.Entry)) {
 				s.returns(id, e.ID)
 			}
 		}
+		s.mu.Unlock()
 	}
 	s.put(next)
 	if e.Deleted && !next.Deleted {

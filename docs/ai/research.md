@@ -53,7 +53,7 @@ It can't get behind a paywall. If you have such a paper, add the PDF to a note a
 
 ## Follow the work
 
-For work with several stages, the assistant makes **a plan** and shows which steps are done. When there is much to read, it sends out up to eight **helpers** at once, each with a task of its own.
+For work with several stages, the assistant makes **a plan** and shows which steps are done. Independent reads across your notes, attachments, web pages and read-only services run in parallel. When there is much to read, the assistant sends out up to eight **helpers** at once — each with a task of its own, optional structured fields for consistent comparison tables, and automatic step-up to a capable model when inspecting figures or charts. Key findings stay pinned in working memory during long runs without cluttering your notes.
 
 ![The list of what the assistant did: a finished plan, three helpers that each read a paper, and the cost of each model](../images/research-steps.webp)
 

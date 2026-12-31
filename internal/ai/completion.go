@@ -77,10 +77,11 @@ type message struct {
 	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	reasoning
-	view  *view  // what this message shows
-	later string // what stands here in the messages that follow, if it is something else
-	dear  bool   // it cost much to get this result
-	piece bool   // of an answer that was cut off, which the reply has as a whole
+	view   *view  // what this message shows
+	later  string // what stands here in the messages that follow, if it is something else
+	dear   bool   // it cost much to get this result
+	pinned bool   // structured finding or scratchpad record that survives ordinary pruning
+	piece  bool   // of an answer that was cut off, which the reply has as a whole
 }
 
 // A contentPart is one of several things in a message.

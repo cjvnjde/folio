@@ -95,33 +95,40 @@ func (w *work) clear(much, steps int) bool {
 	for i := range last {
 		old = append(old, &w.toolHistory[i])
 	}
-	last = len(old)
-	// What helpers brought costs much to get again, so it goes only when there is
-	// nothing else.
-	for i := range 2 * last {
-		if free <= 0 || i == last && cleared {
+	// Pass 0 clears ordinary tool results; pass 1 clears unstructured dear results
+	// (prose helper reports); pass 2 clears pinned findings only as a last resort so
+	// a run can never deadlock on a full context window.
+	for pass := range 3 {
+		if free <= 0 || pass > 0 && cleared {
 			break
 		}
-		m := old[i%last]
-		if m.dear && i < last {
-			continue
-		}
-		// A topic of the guide holds for the whole chat.
-		if text, ok := m.Content.(string); ok && m.Role == "tool" && m.later == "" && len(text) > keptResult {
-			free -= len(text)
-			m.Content, cleared = `{"cleared":"`+clearedNote+`"}`, true
-		}
-		// What the owner sent along stays.
-		if text := m.text(); len(m.pictures()) > 0 && !jsontext.Value(text).IsValid() {
-			free -= tokens(*m) * tokenBytes
-			cleared = m.unsee(toMakeRoom)
-		}
-		for j := range m.ToolCalls {
-			// The text of a long note that was written.
-			call := &m.ToolCalls[j].Function
-			if len(call.Arguments) > 4*keptResult {
-				free -= len(call.Arguments)
-				call.Arguments, cleared = `{"cleared":"This was long. It is done."}`, true
+		for _, m := range old {
+			if free <= 0 {
+				break
+			}
+			if pass == 0 && (m.dear || m.pinned) || pass == 1 && m.pinned {
+				continue
+			}
+			// A topic of the guide holds for the whole chat.
+			if text, ok := m.Content.(string); ok && m.Role == "tool" && m.later == "" && len(text) > keptResult {
+				free -= len(text)
+				m.Content, cleared = `{"cleared":"`+clearedNote+`"}`, true
+			}
+			// What the owner sent along stays.
+			if text := m.text(); len(m.pictures()) > 0 && !jsontext.Value(text).IsValid() {
+				free -= tokens(*m) * tokenBytes
+				cleared = m.unsee(toMakeRoom)
+			}
+			for j := range m.ToolCalls {
+				// The text of a long note that was written. Keep pinned findings intact until last resort.
+				call := &m.ToolCalls[j].Function
+				if pass < 2 && call.Name == pinFinding.Name {
+					continue
+				}
+				if len(call.Arguments) > 4*keptResult {
+					free -= len(call.Arguments)
+					call.Arguments, cleared = `{"cleared":"This was long. It is done."}`, true
+				}
 			}
 		}
 	}

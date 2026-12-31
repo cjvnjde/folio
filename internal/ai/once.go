@@ -152,7 +152,25 @@ func (s *staged) hash(id string) string {
 	if d := s.drafts[id]; d != nil {
 		return shortHash(hashOf(d.Text))
 	}
-	return shortHash(s.entries[id].Hash)
+	s.mu.RLock()
+	h := s.entries[id].Hash
+	s.mu.RUnlock()
+	return shortHash(h)
+}
+
+// hashAt returns the short hash of a live file at path, safe under concurrent reads.
+func (s *staged) hashAt(filePath string) (string, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for id, e := range s.entries {
+		if e.Path == filePath && !e.Deleted {
+			if d := s.drafts[id]; d != nil {
+				return shortHash(hashOf(d.Text)), true
+			}
+			return shortHash(e.Hash), true
+		}
+	}
+	return "", false
 }
 
 // addHash puts the hash of a file in the result of a tool. So a later message can tell
@@ -165,11 +183,8 @@ func (w *work) addHash(tool string, out tools.Fields) {
 	if entry, ok := out["entry"].(tools.Fields); ok {
 		path, _ = entry["path"].(string)
 	}
-	for id, e := range w.entries {
-		if e.Path == path && !e.Deleted {
-			out["hash"] = w.hash(id)
-			break
-		}
+	if h, ok := w.staged.hashAt(path); ok {
+		out["hash"] = h
 	}
 }
 
@@ -191,11 +206,17 @@ func (w *work) sendChanged(before map[string]string) {
 	if w.found == nil {
 		// Without what the run changes itself, when it is called again.
 		w.found = map[string]string{}
+		w.staged.mu.RLock()
 		for id, e := range w.entries {
 			if !e.Deleted && e.Kind != vault.KindFolder {
-				w.found[e.Path] = w.hash(id)
+				if d := w.drafts[id]; d != nil {
+					w.found[e.Path] = shortHash(hashOf(d.Text))
+				} else {
+					w.found[e.Path] = shortHash(e.Hash)
+				}
 			}
 		}
+		w.staged.mu.RUnlock()
 	}
 	there := slices.Collect(maps.Values(w.found))
 	w.in.Changed = nil

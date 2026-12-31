@@ -74,6 +74,8 @@ type Tool struct {
 	Schema             jsontext.Value
 	// Asks tells whether the owner has to agree to each call.
 	Asks bool
+	// ReadOnly tells whether the tool only reads and can run alongside other reads.
+	ReadOnly bool
 
 	line *line
 }
@@ -421,10 +423,11 @@ func (s Server) tool(t *mcp.Tool) (Tool, bool) {
 	if len(about) > noteBytes {
 		about = offset.Left(about, noteBytes) + "…"
 	}
+	readOnly := onlyReads(t)
 	return Tool{
 		Name: modelName(s.Name, t.Name), Server: s.Name, Own: t.Name, Schema: schema,
 		About: about, Description: "Tool of the MCP server " + s.Name + ". " + about,
-		Asks: !slices.Contains(s.Allow, t.Name) && !onlyReads(t),
+		Asks: !slices.Contains(s.Allow, t.Name) && !readOnly, ReadOnly: readOnly,
 	}, true
 }
 

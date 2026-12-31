@@ -113,6 +113,9 @@ const taskAskPolicy = `Tools that only read always work. Of those that may chang
 func (w *work) instructions() string {
 	switch w.role {
 	case ModelRoleCheap:
+		if len(w.in.Schema) > 0 {
+			return helperPolicy + structuredHelperPolicy
+		}
 		return helperPolicy
 	case ModelRoleAdvanced:
 		return adviserPolicy

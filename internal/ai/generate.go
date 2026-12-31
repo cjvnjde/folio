@@ -28,7 +28,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	w.prove = func(ctx context.Context, note string, cited []links.Citation) []Source {
 		return s.prove(ctx, w, note, cited)
 	}
-	w.desk = new(sync.Mutex)
+	w.desk = new(sync.RWMutex)
 	w.connect(ctx)
 	defer func() { w.session.Close() }() // It can open later.
 	if len(w.attempt.messages) > 0 {

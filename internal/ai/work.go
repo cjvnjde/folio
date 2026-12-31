@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json/jsontext"
 	"slices"
 	"strings"
 	"time"
@@ -32,34 +33,35 @@ type input struct {
 	sentRules
 	sentFolder
 	// Changed are the paths of files that differ from what the model has: sendChanged.
-	Changed      []string      `json:"changed,omitempty"`
-	Files        []fileLink    `json:"files,omitempty"`
-	Folders      []string      `json:"folders,omitempty"`
-	AboutFolders string        `json:"aboutFolders,omitempty"`
-	Instruction  string        `json:"instruction"`
-	AboutChats   string        `json:"aboutChats,omitempty"`
-	Now          string        `json:"now,omitempty"`
-	Theme        Theme         `json:"theme,omitempty"`
-	Document     string        `json:"document,omitempty"`
-	Page         string        `json:"page,omitempty"`
-	History      []Remark      `json:"discussion,omitempty"`
-	ReadOnly     []fragment    `json:"readOnly,omitempty"`
-	Images       []string      `json:"imageNames,omitempty"`
-	Repeated     []string      `json:"imagesInEarlierMessages,omitempty"`
-	Selection    bool          `json:"selection,omitzero"`
-	Before       string        `json:"readOnlyBefore,omitempty"`
-	After        string        `json:"readOnlyAfter,omitempty"`
-	Whole        *part         `json:"wholePage,omitempty"`
-	Passages     []part        `json:"passages,omitempty"`
-	Editable     *part         `json:"editable,omitempty"`
-	Open         *openFile     `json:"open,omitempty"`
-	Parts        []pointedPart `json:"parts,omitempty"`
-	Canvases     []string      `json:"canvases,omitempty"`
-	Picture      *seenPicture  `json:"picture,omitempty"`
-	Servers      []offered     `json:"servers,omitempty"`
-	AskFirst     bool          `json:"askFirst,omitzero"`
-	Target       *place        `json:"target,omitempty"`
-	Omissions    []string      `json:"omissions,omitempty"`
+	Changed      []string       `json:"changed,omitempty"`
+	Files        []fileLink     `json:"files,omitempty"`
+	Folders      []string       `json:"folders,omitempty"`
+	AboutFolders string         `json:"aboutFolders,omitempty"`
+	Instruction  string         `json:"instruction"`
+	AboutChats   string         `json:"aboutChats,omitempty"`
+	Now          string         `json:"now,omitempty"`
+	Theme        Theme          `json:"theme,omitempty"`
+	Document     string         `json:"document,omitempty"`
+	Page         string         `json:"page,omitempty"`
+	History      []Remark       `json:"discussion,omitempty"`
+	ReadOnly     []fragment     `json:"readOnly,omitempty"`
+	Images       []string       `json:"imageNames,omitempty"`
+	Repeated     []string       `json:"imagesInEarlierMessages,omitempty"`
+	Selection    bool           `json:"selection,omitzero"`
+	Before       string         `json:"readOnlyBefore,omitempty"`
+	After        string         `json:"readOnlyAfter,omitempty"`
+	Whole        *part          `json:"wholePage,omitempty"`
+	Passages     []part         `json:"passages,omitempty"`
+	Editable     *part          `json:"editable,omitempty"`
+	Open         *openFile      `json:"open,omitempty"`
+	Parts        []pointedPart  `json:"parts,omitempty"`
+	Canvases     []string       `json:"canvases,omitempty"`
+	Picture      *seenPicture   `json:"picture,omitempty"`
+	Servers      []offered      `json:"servers,omitempty"`
+	AskFirst     bool           `json:"askFirst,omitzero"`
+	Target       *place         `json:"target,omitempty"`
+	Schema       jsontext.Value `json:"schema,omitempty"`
+	Omissions    []string       `json:"omissions,omitempty"`
 }
 
 // known is a line of memory.
@@ -112,6 +114,7 @@ type work struct {
 	hearing
 	asking
 	crew
+	scratchpad
 	journal     *journal   // what is saved of the run, or nil for a task
 	added       []Addition // to the message, before the server started again
 	resumed     bool       // it was admitted before the server started again

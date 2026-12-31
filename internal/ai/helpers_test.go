@@ -333,8 +333,18 @@ func TestTheWebIsReadSideBySide(t *testing.T) {
 	if len(w.activity) != 3 || w.activity[2].Query != "b" {
 		t.Errorf("%+v", w.activity)
 	}
-	// One line for both, or the owner sees lines that change too fast to read.
-	if n := slices.Index(said, "Searching the web…"); n != 0 || slices.Contains(said[1:], said[0]) {
+	// All three read-only calls run in one batch with one quiet progress line.
+	if !slices.Equal(said, []string{"Reading 3 sources…"}) {
+		t.Errorf("said %q", said)
+	}
+	// Identical tools in a batch share their single progress line.
+	said = nil
+	together.Add(2)
+	calls = []toolCall{toolCallOf("1", "web_search", `{"query":"a"}`), toolCallOf("2", "web_search", `{"query":"b"}`)}
+	if _, err := w.addResults(t.Context(), completion{ToolCalls: calls}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(said, []string{"Searching the web…"}) {
 		t.Errorf("said %q", said)
 	}
 	said = nil
@@ -404,7 +414,7 @@ func TestAHelperAsksForACanvas(t *testing.T) {
 
 // A mistake in a tool keeps nobody else from the vault.
 func TestAToolThatPanicsLeavesTheDesk(t *testing.T) {
-	w := &work{crew: crew{desk: new(sync.Mutex)}}
+	w := &work{crew: crew{desk: new(sync.RWMutex)}}
 	func() {
 		defer func() { _ = recover() }()
 		defer w.sitDown()()
@@ -413,4 +423,14 @@ func TestAToolThatPanicsLeavesTheDesk(t *testing.T) {
 	if !w.desk.TryLock() {
 		t.Error("the others wait for good")
 	}
+	w.desk.Unlock()
+	func() {
+		defer func() { _ = recover() }()
+		defer w.readDesk()()
+		panic("a read mistake")
+	}()
+	if !w.desk.TryLock() {
+		t.Error("a panicked reader held the desk")
+	}
+	w.desk.Unlock()
 }

@@ -225,6 +225,37 @@ func (w *work) serverSpecs() []toolSpec {
 	return list
 }
 
+// runServerReadOnly executes a read-only MCP tool without touching shared run state.
+// The caller records the returned ServerCall in deterministic order on the main goroutine.
+func (w *work) runServerReadOnly(ctx context.Context, t mcpclient.Tool, raw string) (answered, error) {
+	args := jsontext.Value(bytes.TrimSpace([]byte(raw)))
+	if len(args) == 0 {
+		args = jsontext.Value("{}")
+	}
+	if !args.IsValid() || args.Kind() != '{' || args.Compact() != nil {
+		return answered{}, problem("invalid_arguments", "The arguments have to be a JSON object.")
+	}
+	call := ServerCall{Server: t.Server, Tool: t.Own, Arguments: shorten(string(args), shownCallBytes)}
+	result, err := t.Call(ctx, args)
+	if err != nil {
+		call.Status = CallStatusUnknown
+		if ctx.Err() != nil {
+			return answered{server: &call}, ctx.Err()
+		}
+		return answered{server: &call}, problem("no_answer", "The server did not answer. The call can have been done all the same, so don't repeat one that changes something.")
+	}
+	if result.Failed {
+		call.Status = CallStatusFailed
+		return answered{server: &call}, problem("tool_failed", result.Text)
+	}
+	call.Status = CallStatusDone
+	fields := tools.Fields{"server": t.Server, "result": result.Text}
+	if result.Cut {
+		fields["truncated"] = true
+	}
+	return answered{fields: fields, received: w.lookAt(result.Pictures, fields), server: &call}, nil
+}
+
 // callServer makes a call, after the owner agreed if they want to be asked.
 func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (answered, error) {
 	args := jsontext.Value(bytes.TrimSpace([]byte(raw)))

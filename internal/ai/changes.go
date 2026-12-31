@@ -224,7 +224,7 @@ func (r recorder) write(ch *tools.Change) error {
 	d.apply(ch.Edits)
 	delete(r.older, e.ID) // The draft has more than the older version now.
 	e.Size = d.Size
-	r.entries[e.ID] = e
+	r.setEntry(e)
 	return nil
 }
 
@@ -248,9 +248,10 @@ func (r recorder) copy(ch *tools.Change) error {
 		return problem("not_saved", "This file is new. It can be copied in the next request.")
 	}
 	r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCopy, Path: ch.Path, Entry: &original, Revision: source.revision})
-	e := r.entries[ch.EntityID]
+	e, _ := r.Lookup(ch.EntityID)
 	e.Hash, e.Size = ch.Copy.Hash, ch.Copy.Size
-	r.entries[e.ID], r.sources[e.ID] = e, source
+	r.setEntry(e)
+	r.sources[e.ID] = source
 	if d := r.drafts[ch.Copy.ID]; d != nil {
 		same := newDraft(vault.Document{Entry: e, Text: d.Text})
 		same.saved, same.edits = d.saved, slices.Clone(d.edits)
@@ -319,7 +320,7 @@ func (c *changes) trash(e vault.Entry, group string) error {
 	if made := c.made(e); made != nil && e.Kind != vault.KindFolder {
 		// Nobody has seen it yet.
 		c.steps = slices.DeleteFunc(c.steps, func(s *step) bool { return s.id == e.ID })
-		delete(c.entries, e.ID)
+		c.deleteEntry(e.ID)
 		delete(c.drafts, e.ID)
 		return nil
 	}
@@ -381,7 +382,7 @@ func (r recorder) goBack(e vault.Entry, revision int64) error {
 	} else {
 		r.drafts[e.ID], e.Size = d, d.Size
 	}
-	r.entries[e.ID] = e
+	r.setEntry(e)
 	delete(r.canvases, e.ID)
 	if delete(r.older, e.ID); then.Hash != back.Entry.Hash {
 		r.older[e.ID] = back

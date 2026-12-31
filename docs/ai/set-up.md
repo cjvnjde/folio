@@ -80,7 +80,7 @@ One chat model is enough. With two or three, each does what it is best at. All o
 
 Without an advanced model, the assistant works alone. Without a cheap one, the default model does that work too.
 
-When there is much to read, the assistant sends out up to eight **helpers** at once. They use the cheap model, search and read the web and your notes, and report back with quotes and sources. They can't change anything. This is faster and costs less.
+When there is much to read, the assistant sends out up to eight **helpers** at once. They use the cheap model by default (stepping up to the default model for visual inspection of figures or harder extraction), search and read the web and your notes, and report back with quotes and sources or consistent structured fields. They can't change anything. This is faster and costs less.
 
 ## 4. Try it
 

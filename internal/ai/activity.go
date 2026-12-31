@@ -43,7 +43,7 @@ func (w *work) did(call toolCall, r result) {
 		return
 	}
 	one, ok := func() (Activity, bool) {
-		defer w.sitDown()()
+		defer w.readDesk()()
 		return w.activityOf(call, r)
 	}()
 	if ok {
