@@ -39,6 +39,7 @@ A `.csv` or `.tsv` file shows as a table. You can change it in the note and when
 | Change a cell | Click it and type |
 | Go to the next cell, or the one below | <kbd>Tab</kbd> or <kbd>Enter</kbd>. <kbd>Tab</kbd> in the last cell adds a row |
 | Leave a cell as it was | <kbd>Escape</kbd>. Then the arrow keys go from cell to cell |
+| Fill many cells at once | Copy cells in a spreadsheet and paste them into the first cell. The table grows if it has to |
 | Rename a column | Click its name and type |
 | Add, move or delete a row or column | Click the number of the row, or the arrow beside the name of the column |
 | Make a column wider | Drag its border |

@@ -21,6 +21,8 @@ import {
   cellValue,
   changeSource,
   changeTable,
+  fillCells,
+  parseTable,
   setCell,
   tableChanges,
   type Axis,
@@ -30,6 +32,7 @@ import {
 import { cellMarkers, tableSelection } from './tableSelection'
 import { keepInside, type OpenCell, type Session, type TableSessions, type Target } from './tableSession'
 import type { EditorProps } from '../types'
+import { pastedCells } from '../typing/pastedCells'
 
 type Cell = HTMLTableCellElement
 
@@ -223,17 +226,13 @@ export class TableGrid {
   // Puts a format into the note while the cell stays open: the toolbar of a selection is only for
   // text that is there. What was typed `before` it is a step of its own to undo.
   private keep(before: string) {
-    const { current, events, model, session, view } = this
+    const { current, events, model, view } = this
     const editor = this.editor!
+    this.store(before)
+    this.store(editor.text)
+    editor.saved()
     const { row, col } = position(current)
     const cells = model.rows[row]
-    for (const text of [before, editor.text]) {
-      if (!setCell(cells, col, text)) continue
-      const change = cellChange(session.source, row, col, cells)
-      session.source = applied(session.source, change)
-      this.change([change], true)
-    }
-    editor.saved()
     const text = cells[col]
     const { props, others } = view.state.facet(workspace)!
     const host = document.createElement('div')
@@ -247,6 +246,26 @@ export class TableGrid {
         this.show(current, ...nodes)
         for (const mark of view.state.facet(cellMarkers)) mark(view)
       })
+  }
+  // Puts the text of the open cell into the note, as a step of its own.
+  private store(text: string) {
+    const { model, session } = this
+    const { row, col } = position(this.current)
+    if (!setCell(model.rows[row], col, text)) return
+    const change = cellChange(session.source, row, col, model.rows[row])
+    session.source = applied(session.source, change)
+    this.change([change], true)
+  }
+  // Puts copied cells into the current one and those after it.
+  private fill(copied: string[][]) {
+    const { row, col } = position(this.current)
+    // Undo brings back what was typed there.
+    if (this.editor) this.store(this.editor.text)
+    const source = fillCells(this.session.source, row, col, copied)
+    const widths = this.columns.widths?.slice()
+    const { length } = parseTable(source)!.rules
+    while (widths && widths.length < length) widths.push(widths.at(-1)!)
+    this.rewrite(source, { row, col, reveal: true }, widths)
   }
   private show(cell: Cell, ...content: (Node | string)[]) {
     // The field would lose the focus if it was put back.
@@ -443,6 +462,21 @@ export class TableGrid {
       if (event.target !== current && event.target !== editor?.field) return
       if (editor ? this.typingKey(event, editor) : this.cellKey(event)) event.preventDefault()
     })
+    // Before the editor of an open cell takes them for text.
+    table.addEventListener(
+      'paste',
+      (event) => {
+        const { current, editor } = this
+        const { clipboardData, target } = event
+        const isOpen = editor && !editor.inEquation && editor.field.contains(target as Node)
+        const copied = clipboardData && (isOpen || target === current) && pastedCells(clipboardData)
+        if (!copied) return
+        event.preventDefault()
+        event.stopPropagation()
+        this.fill(copied)
+      },
+      { capture: true, signal },
+    )
     on('paste', (event) => {
       if (event.target !== this.current || !event.clipboardData?.types.includes('text/plain')) return
       event.preventDefault()

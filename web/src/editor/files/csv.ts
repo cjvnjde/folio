@@ -183,6 +183,43 @@ export function setCell(table: Table, index: number, column: number, value: stri
   return [{ ...range, text: written(table, [value], text[range.from] === '"') }]
 }
 
+/**
+ * Puts copied cells into a table, from one of its cells on. The table grows for those that are
+ * beyond its end.
+ */
+export function fillCells(table: Table, index: number, column: number, copied: string[][]): Change[] {
+  const { delimiter, tabs, text } = table
+  const width = column + Math.max(...copied.map((cells) => cells.length))
+  let wide = table
+  while (wide.width < width)
+    wide = split(applyChanges(wide.text, addColumn(wide, wide.width)), delimiter, tabs)
+  const { rows } = wide
+  const changes = copied.slice(0, rows.length - index).flatMap((values, i) => {
+    const row = rows[index + i]
+    const { cells, to } = row
+    const filled = Array.from({ length: Math.max(cells.length, column + values.length) }, (_, at) =>
+      at < column ? (cells[at] ?? '') : (values[at - column] ?? cells[at]),
+    )
+    if (!cellRanges(wide, row)) return [rewritten(wide, row, filled)]
+    // A row that is too short gets the rest at its end.
+    const beyond = filled.slice(cells.length)
+    return [
+      ...cells.flatMap((_, at) => setCell(wide, index + i, at, filled[at])),
+      ...(beyond.length ? [{ from: to, to, text: delimiter + written(wide, beyond) }] : []),
+    ]
+  })
+  const { to, end } = rows.at(-1)!
+  const added = copied.slice(rows.length - index).map((values) => {
+    const line = written(
+      wide,
+      Array.from({ length: wide.width }, (_, at) => values[at - column] ?? ''),
+    )
+    return end > to ? line + lineBreak(wide) : lineBreak(wide) + line
+  })
+  if (added.length) changes.push({ from: end, to: end, text: added.join('') })
+  return wide === table ? changes : changesBetween(text, applyChanges(wide.text, changes))
+}
+
 /** Adds an empty row before the one with this index, or at the end. */
 export function addRow(table: Table, index: number): Change[] {
   const { delimiter, rows, width } = table

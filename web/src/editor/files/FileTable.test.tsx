@@ -245,6 +245,30 @@ it('copies or cuts a cell and pastes into another', async () => {
   expect(document.activeElement).toBe(cell(2, 1))
 })
 
+it('fills the cells from one on with copied ones, as one step', async () => {
+  const { cell, click, field, file, host, press, text, type } = open()
+  const paste = (data: string) =>
+    act(async () => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      const clipboardData = { getData: (type: string) => (type === 'text/plain' ? data : '') }
+      document.activeElement!.dispatchEvent(Object.assign(event, { clipboardData }))
+    })
+  await click(cell(2, 1))
+  await type('typed')
+  await paste('4\tnew\nMilk\t"1,5"')
+  expect(field()).toBeNull()
+  expect(text()).toBe('Name,Price,\nCoffee,3,\nTea,4,new\n,Milk,"1,5"\n')
+  expect(document.activeElement).toBe(cell(2, 1))
+  await act(async () => file.undo())
+  expect(text()).toBe('Name,Price\nCoffee,3\nTea,typed\n')
+  await click(host.querySelector('.file-table-name')!)
+  await paste('Drink\tCost\nMate\t5\n')
+  expect(text()).toBe('Drink,Cost\nMate,5\nTea,typed\n')
+  await press('ArrowDown')
+  await paste('one\ntwo')
+  expect(text()).toBe('Drink,Cost\n"one\ntwo",5\nTea,typed\n')
+})
+
 it('starts a table that has only names', async () => {
   const { click, field, host, press, text, type } = open('Name,Price\n')
   await click(host.querySelector('.file-table-add')!)

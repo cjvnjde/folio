@@ -105,7 +105,7 @@ markdown.escape = (text) =>
 
 // How much HTML becomes Markdown, which takes about a second for this much. Google Docs
 // writes 25 times as much HTML as there is text.
-const LIMIT = 5_000_000
+export const longestHtml = 5_000_000
 
 const blocks =
   'address,article,aside,blockquote,dd,div,dl,dt,figcaption,figure,footer,h1,h2,h3,h4,h5,h6,header,li,ol,p,pre,section,table,td,th,ul'
@@ -338,7 +338,7 @@ export function clipboard(props: () => EditorProps) {
         let insert = data.getData('text/markdown')
         if (!insert) {
           const html = data.getData('text/html')
-          if (!html || html.length > LIMIT) return false
+          if (!html || html.length > longestHtml) return false
           insert = asMarkdown(html)
         }
         if (!insert) return false

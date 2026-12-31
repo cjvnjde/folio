@@ -75,6 +75,11 @@ export class TableFile {
     this.settle()
   }
 
+  /** Saves and closes the open cell. */
+  leave() {
+    this.leaveCell?.()
+  }
+
   /** Saves what is typed in an open cell too, and waits until all is saved. */
   finish() {
     this.leaveCell?.()()

@@ -24,6 +24,7 @@ import 'react-data-grid/lib/styles.css'
 import {
   addColumn,
   addRow,
+  fillCells,
   follow,
   moveColumnRight,
   moveRowDown,
@@ -42,6 +43,7 @@ import { usePartMarks } from '../parts/partMarks'
 import '../parts/partMarks.css'
 import { historyCommand } from '../tables/tableGrid'
 import { tableMenu } from '../tables/tableMenu'
+import { pastedCells } from '../typing/pastedCells'
 import { caretPointFromCoords } from '../parts/caretPoint'
 import type { Axis } from '../tables/tableModel'
 import './fileTable.css'
@@ -457,6 +459,24 @@ export function FileTable({
           if (key === ' ') menuAt(rowIdx, idx, 'column')
           else setNaming({ column: idx - 1, value: names[idx - 1] ?? '' })
         }
+      }}
+      // The grid and an open cell take only one.
+      onPasteCapture={(event) => {
+        const cell = (event.target as Element).closest('[role="gridcell"], [role="columnheader"]')
+        const column = Number(cell?.getAttribute('aria-colindex')) - 2
+        const copied = editable && column >= 0 && pastedCells(event.clipboardData, true)
+        if (!copied) return
+        event.preventDefault()
+        event.stopPropagation()
+        const index = Number(cell!.closest('[role="row"]')!.getAttribute('aria-rowindex')) - 1
+        flushSync(() => {
+          // Undo brings back what was typed there.
+          file.leave()
+          file.change(fillCells(file.table, index, column, copied))
+        })
+        flushSync(() => focus(index - 1, column + 1))
+        // The grid does it only for a cell that was not the active one.
+        grid.current!.element!.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
       }}
       // The grid knows only copying and pasting.
       onCut={(event) => {

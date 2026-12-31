@@ -640,6 +640,41 @@ describe('the Markdown of an open cell', () => {
     press(field()!, 'Enter')
     expect(text()).toBe(plain.replace('| a |', '| one<br>two |'))
   })
+  describe('of copied cells', () => {
+    const paste = (target: Element, text: string) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      const clipboardData = {
+        types: ['text/plain'],
+        files: [],
+        getData: (type: string) => (type === 'text/plain' ? text : ''),
+      }
+      target.dispatchEvent(Object.assign(event, { clipboardData }))
+    }
+    const filled = '| Name | N |  |\n| --- | --- | --- |\n| a | 1 |  |\n| b | x | y |\n|  | z | 3 |\n\nafter'
+
+    it('fills the table from the selected cell on, as one step', async () => {
+      const { table, text, view } = await openTable(plain)
+      click(table().rows[2].cells[1])
+      press(field()!, 'Escape')
+      paste(document.activeElement!, 'x\ty\r\nz\t3\r\n')
+      await settled()
+      expect(text()).toBe(filled)
+      expect(field()).toBeNull()
+      expect(document.activeElement).toBe(table().rows[2].cells[1])
+      undo(view)
+      expect(text()).toBe(plain)
+    })
+    it('fills it from an open cell on, and undo brings back what was typed there', async () => {
+      const { table, text, view } = await openTable(plain)
+      click(table().rows[2].cells[1])
+      type('typed')
+      paste(field()!, 'x\ty\nz\t3')
+      await settled()
+      expect(text()).toBe(filled)
+      undo(view)
+      expect(text()).toBe(plain.replace('| 2 |', '| typed |'))
+    })
+  })
   it('gets no empty line from what a spreadsheet copies', async () => {
     const { table, text } = await openTable(plain)
     click(table().rows[1].cells[0])

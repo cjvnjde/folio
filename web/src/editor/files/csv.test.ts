@@ -3,6 +3,7 @@ import {
   addColumn,
   addRow,
   applyChanges,
+  fillCells,
   inverse,
   keepSeparator,
   moveChanges,
@@ -110,6 +111,38 @@ describe('changing a cell', () => {
     expect(set('a,b\n"x"y,2\n3,4\n', 0, 0, 'c')).toBe('c,b\n"x"y,2\n3,4\n')
     const odd = 'a,b\n"x" "y",2\n'
     expect(cells(set(odd, 1, 0, 'z'))[1][0]).toBe('z')
+  })
+})
+
+describe('copied cells', () => {
+  const fill = (text: string, row: number, column: number, copied: string[][]) =>
+    after(text, (table) => fillCells(table, row, column, copied))
+
+  it('fill the cells from one on, and leave the rest as it was written', () => {
+    expect(fill('a,"b"\r\n1, 2\r\n3,4\r\n', 1, 1, [['x'], ['y,z']])).toBe('a,"b"\r\n1,x\r\n3,"y,z"\r\n')
+    expect(fill('a,b,c\n1\n\n', 1, 1, [['x', 'y'], ['z']])).toBe('a,b,c\n1,x,y\n,z\n')
+    expect(cells(fill('a,b\n"x" "y",2\n', 1, 1, [['z']]))[1][1]).toBe('z')
+  })
+
+  it('add the rows and columns that are missing', () => {
+    expect(
+      fill('a,b\n1,2\n', 1, 1, [
+        ['x', 'y'],
+        ['z', ''],
+      ]),
+    ).toBe('a,b,\n1,x,y\n,z,\n')
+    expect(fill('a,b\r\n1,2', 2 - 1, 0, [['x'], ['y'], ['z']])).toBe('a,b\r\nx,2\r\ny,\r\nz,')
+    expect(
+      cells(
+        fill('', 0, 0, [
+          ['Name', 'Price'],
+          ['Tea', '1,50'],
+        ]),
+      ),
+    ).toEqual([
+      ['Name', 'Price'],
+      ['Tea', '1,50'],
+    ])
   })
 })
 

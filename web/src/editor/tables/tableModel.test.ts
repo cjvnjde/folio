@@ -6,6 +6,7 @@ import {
   cellValue,
   changeSource,
   changeTable,
+  fillCells,
   parseTable,
   serializeTable,
   setCell,
@@ -16,6 +17,31 @@ import {
 function rendered(model: TableModel) {
   return marked.lexer(serializeTable(model))[0] as Tokens.Table
 }
+
+describe('copied cells in a table', () => {
+  const source = 'A | B\n:-- | ---\n1 |  2\n3 | 4'
+  it('fill the cells from one on, and leave the rest as it was written', () => {
+    expect(fillCells(source, 2, 0, [['x', 'y|z']])).toBe('A | B\n:-- | ---\n1 |  2\nx | y\\|z')
+    expect(fillCells(source, 0, 1, [['C'], ['two\nlines']])).toBe(
+      'A | C\n:-- | ---\n1 |  two<br>lines\n3 | 4',
+    )
+  })
+  it('add the rows and columns that are missing', () => {
+    const after = parseTable(fillCells(source, 2, 1, [['a', 'b'], ['c', 'd'], ['e']]))!
+    expect(after.rows).toEqual([
+      ['A', 'B', ''],
+      ['1', '2', ''],
+      ['3', 'a', 'b'],
+      ['', 'c', 'd'],
+      ['', 'e', ''],
+    ])
+    expect(after.rules).toEqual([':--', '---', '---'])
+  })
+  it('keep the place of a table in a list', () => {
+    const inList = '| A |\n  | --- |\n  | 1 |'
+    expect(fillCells(inList, 1, 0, [['x'], ['y']])).toBe('| A |\n  | --- |\n  | x |\n  | y |')
+  })
+})
 
 describe('the difference between two versions of a table', () => {
   const source = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |'

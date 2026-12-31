@@ -157,6 +157,28 @@ export function setCell(row: string[], col: number, value: string) {
   return true
 }
 
+/**
+ * Puts copied cells into a table, from one of its cells on. The table grows for those that are
+ * beyond its end. The rest stays as it was written.
+ */
+export function fillCells(source: string, row: number, col: number, copied: string[][]) {
+  const width = col + Math.max(...copied.map((cells) => cells.length))
+  const { rules, indent } = parseTable(source)!
+  for (let count = rules.length; count < width; count++)
+    source = changeSource(source, 'column', count - 1, 'after')
+  const lines = source.split('\n')
+  const empty = indent + rowLine(Array<string>(Math.max(rules.length, width)).fill(''))
+  for (const [i, values] of copied.entries()) {
+    // The rules are below the first row.
+    const at = row + i && row + i + 1
+    const cells = splitRow((lines[at] ??= empty))
+    for (const [j, value] of values.entries())
+      if (setCell(cells, col + j, value))
+        lines[at] = applied(lines[at], cellChange(lines[at], 0, col + j, cells))
+  }
+  return lines.join('\n')
+}
+
 export function changeTable(
   { rows, rules }: TableModel,
   axis: Axis,
