@@ -225,17 +225,48 @@ func TestListsOfWhatModelsDo(t *testing.T) {
 		}
 		return string(raw)
 	}
-	if got := list(); got != `[{"id":"writer","chat":true,"image":false,"voice":false},{"id":"both","chat":true,"image":false,"voice":true},{"id":"scribe","chat":false,"image":false,"voice":true,"levels":[]}]` {
+	if got := list(); got != `[{"id":"writer","chat":true,"image":false,"voice":false,"embedding":true},{"id":"both","chat":true,"image":false,"voice":true,"embedding":true},{"id":"scribe","chat":false,"image":false,"voice":true,"embedding":true,"levels":[]}]` {
 		t.Error(got)
 	}
 	// Without a list, the owner knows better than Folio.
 	voices = `not found`
-	if got := list(); got != `[{"id":"writer","chat":true,"image":false,"voice":true},{"id":"both","chat":true,"image":false,"voice":true}]` {
+	if got := list(); got != `[{"id":"writer","chat":true,"image":false,"voice":true,"embedding":true},{"id":"both","chat":true,"image":false,"voice":true,"embedding":true}]` {
 		t.Error(got)
 	}
 	voices, images = `{"data":[{"id":"scribe"}]}`, `{"data":[{"id":"both"},{"id":"painter"}]}`
-	if got := list(); got != `[{"id":"writer","chat":true,"image":false,"voice":false},{"id":"both","chat":true,"image":true,"voice":false},{"id":"painter","chat":false,"image":true,"voice":false,"levels":[]},{"id":"scribe","chat":false,"image":false,"voice":true,"levels":[]}]` {
+	if got := list(); got != `[{"id":"writer","chat":true,"image":false,"voice":false,"embedding":true},{"id":"both","chat":true,"image":true,"voice":false,"embedding":true},{"id":"painter","chat":false,"image":true,"voice":false,"embedding":true,"levels":[]},{"id":"scribe","chat":false,"image":false,"voice":true,"embedding":true,"levels":[]}]` {
 		t.Error(got)
+	}
+}
+
+func TestOpenRouterEmbeddingListPreservesPrice(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			io.WriteString(w, `{"data":[{"id":"chat-only"}]}`)
+		case imageList, voiceList:
+			io.WriteString(w, `{"data":[{"id":"chat-only"}]}`)
+		case "/v1/embeddings/models":
+			io.WriteString(w, `{"data":[{"id":"openai/text-embedding-3-small","context_length":8192,"pricing":{"prompt":"0.00000002","completion":"0"}}]}`)
+		}
+	}))
+	t.Cleanup(server.Close)
+	p := &openAI{endpoint: server.URL + "/v1", key: "synthetic", client: server.Client(), router: true}
+	models, err := p.listModels(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var embed *AvailableModel
+	for i := range models {
+		if models[i].ID == "chat-only" && models[i].Embedding {
+			t.Fatalf("chat-only should not have embedding=true: %+v", models[i])
+		}
+		if models[i].ID == "openai/text-embedding-3-small" {
+			embed = &models[i]
+		}
+	}
+	if embed == nil || !embed.Embedding || embed.Window != 8192 || embed.price == nil || embed.price.Read != 0.02 {
+		t.Fatalf("unexpected embedding model entry: %+v", embed)
 	}
 }
 

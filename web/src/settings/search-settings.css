@@ -1,4 +1,19 @@
-/* Settings → AI → Search (Prototype A — stacked sections). */
+/* Settings → AI → Search. */
+.search-caption-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.settings .search-caption-row .settings-caption {
+  margin: 0;
+}
+.search-caption-meta {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .search-inline-row {
   display: flex;
   align-items: center;
@@ -8,6 +23,19 @@
 }
 .search-inline-row > span:first-child {
   font-size: 14px;
+}
+.search-model-wrap {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  width: 55%;
+  min-width: 0;
+}
+.settings .search-model-wrap .select {
+  flex: 1;
+  width: auto;
+  min-width: 0;
 }
 .search-subfields {
   display: grid;
@@ -29,6 +57,12 @@
 }
 .search-link-btn.is-danger {
   color: var(--danger);
+}
+.search-status-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
 .search-progress-wrap {
   display: grid;
@@ -57,6 +91,9 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.search-progress-wrap .search-progress-meta {
+  margin-top: 0;
+}
 .search-cache-list {
   display: grid;
   gap: 4px;
@@ -73,10 +110,23 @@
   color: var(--muted);
 }
 .search-cache-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.search-cache-name > span:last-child {
+  flex: none;
   white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .search-inline-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .search-model-wrap {
+    width: 100%;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .search-progress-fill {

@@ -760,7 +760,7 @@ export function Settings({
         ) : subpage === 'MCP servers' ? (
           <MCPServerSettings config={session.ai} onSave={onModels} />
         ) : subpage === 'Search' ? (
-          <SearchSettings session={session} onSave={onModels} />
+          <SearchSettings key={providersKey(session.ai)} session={session} onSave={onModels} />
         ) : subpage === 'Memory' ? (
           <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
         ) : (

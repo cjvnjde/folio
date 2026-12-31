@@ -43,6 +43,10 @@ func (p *openAI) listModels(ctx context.Context) ([]AvailableModel, error) {
 		if embeds, err := p.modelsAt(ctx, "/embeddings/models"); err == nil {
 			models = able(models, embeds, func(m *AvailableModel) *bool { return &m.Embedding })
 		}
+	} else {
+		for i := range models {
+			models[i].Embedding = true
+		}
 	}
 	return models, nil
 }
@@ -58,7 +62,14 @@ func able(models, list []AvailableModel, can func(*AvailableModel) *bool) []Avai
 		i, ok := at[m.ID]
 		if !ok {
 			i = len(models)
-			models = append(models, AvailableModel{ID: m.ID, Levels: []string{}})
+			models = append(models, AvailableModel{ID: m.ID, Levels: []string{}, Window: m.Window, price: m.price})
+		} else {
+			if models[i].price == nil && m.price != nil {
+				models[i].price = m.price
+			}
+			if models[i].Window == 0 && m.Window > 0 {
+				models[i].Window = m.Window
+			}
 		}
 		*can(&models[i]) = true
 	}

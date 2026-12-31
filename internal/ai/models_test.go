@@ -44,10 +44,10 @@ func TestModelSettings(t *testing.T) {
 		Models []AvailableModel `json:"models"`
 	}
 	want := []AvailableModel{
-		{ID: "draft", Chat: true, Voice: true, Levels: []string{"low", "high"}},
-		{ID: "studio/v2", Chat: true, Image: true, Voice: true},
-		{ID: "palette", Image: true, Voice: true},
-		{ID: "fast", Chat: true, Image: true, Voice: true, Levels: []string{}},
+		{ID: "draft", Chat: true, Voice: true, Embedding: true, Levels: []string{"low", "high"}},
+		{ID: "studio/v2", Chat: true, Image: true, Voice: true, Embedding: true},
+		{ID: "palette", Image: true, Voice: true, Embedding: true},
+		{ID: "fast", Chat: true, Image: true, Voice: true, Embedding: true, Levels: []string{}},
 	}
 	if json.Unmarshal(raw, &result) != nil || !result.Config.Configured || !reflect.DeepEqual(result.Models, want) || bytes.Contains(raw, []byte("synthetic")) || lookups.Load() != 1 {
 		t.Fatalf("incorrect or unsafe catalog: %s", raw)

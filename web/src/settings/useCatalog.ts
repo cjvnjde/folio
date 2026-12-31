@@ -29,7 +29,7 @@ export function providersKey(ai: AIConfig) {
 
 /** All models of the configured providers. They load at once if this device has no list with every model that is on. */
 export function useCatalog(session: Session, onConfig: (config: AIConfig) => void): Catalog {
-  const key = 'provider-models:' + providersKey(session.ai)
+  const key = 'provider-models-v2:' + providersKey(session.ai)
   const [stored, setStored] = useState<Stored>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

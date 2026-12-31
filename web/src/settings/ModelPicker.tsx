@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Combobox } from '@base-ui/react/combobox'
-import { Plus, RefreshCw, Search } from 'lucide-react'
+import { Check, ChevronDown, Plus, RefreshCw, Search } from 'lucide-react'
 import type { AvailableModel, ModelPrice, ProviderInfo } from '../api'
 import { splitModelRef } from '../lib/modelName'
 import { BackCloses } from '../ui/BackCloses'
@@ -9,6 +9,8 @@ import { fullDate } from '../vault/dates'
 import { ModelName } from './ModelName'
 import { matching, type ModelUse } from './models'
 import type { Catalog } from './useCatalog'
+import './connections.css'
+import './model-settings.css'
 
 // More are drawn while someone scrolls. Providers have hundreds.
 const page = 40
@@ -18,23 +20,49 @@ const dollars = (amount: number) => '$' + String(+amount.toPrecision(3)).replace
 const costs = ({ read, written }: ModelPrice) =>
   read || written ? `${dollars(read)} / ${dollars(written)}` : 'Free'
 
-/** A plus that searches all models of the configured providers that fit a use, and adds one. */
-export function ModelPicker({
-  use,
-  taken,
-  endpoint,
-  providers,
-  catalog: { models = [], problems, fetched, loading, error, load },
-  add,
-}: {
-  use: ModelUse
-  /** The models that are on already. */
-  taken: string[]
+interface SharedProps {
   endpoint: string
   providers?: readonly ProviderInfo[]
   catalog: Catalog
+}
+
+interface AddProps extends SharedProps {
+  use: ModelUse
+  /** The models that are on already. */
+  taken: string[]
   add: (model: AvailableModel) => void
-}) {
+}
+
+interface SelectProps extends SharedProps {
+  /** Accessible name for the picker popup (and trigger when aria-labelledby is omitted). */
+  label: string
+  'aria-labelledby'?: string
+  /** Which catalog models fit this picker. */
+  fits: (model: AvailableModel) => boolean
+  /** Currently selected model ID, or '' when off/unset. */
+  value: string
+  /** Shown in the trigger when value is empty. */
+  placeholder?: string
+  /** When set, offers a one-click option at the top of the list to clear the selection. */
+  offLabel?: string
+  disabled?: boolean
+  onSelect: (id: string) => void
+}
+
+export type ModelPickerProps = AddProps | SelectProps
+
+/** Searches all models of the configured providers that fit a use, as a + trigger or a select trigger. */
+export function ModelPicker(props: ModelPickerProps) {
+  const {
+    endpoint,
+    providers,
+    catalog: { models = [], problems, fetched, loading, error, load },
+  } = props
+  const isSelect = 'onSelect' in props
+  const fits = isSelect ? props.fits : props.use.fits
+  const taken = isSelect ? undefined : props.taken
+  const current = isSelect ? props.value : ''
+
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const host = useMenuHost(trigger)
@@ -42,33 +70,47 @@ export function ModelPicker({
   const [typed, setTyped] = useState('')
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null)
   const [limit, setLimit] = useState(page)
+
   const activeProviders = useMemo(() => (providers ?? []).filter((p) => p.status === 'active'), [providers])
-  const multi = activeProviders.length > 1
+  const allFitting = useMemo(
+    () => (open ? models.filter((model) => fits(model) && (!taken || !taken.includes(model.id))) : []),
+    [open, models, fits, taken],
+  )
+  const fittingProviders = useMemo(() => {
+    const ids = new Set(allFitting.map((m) => splitModelRef(m.id).providerId))
+    return activeProviders.filter((p) => ids.has(p.id))
+  }, [activeProviders, allFitting])
+  const multi = fittingProviders.length > 1
   const fitting = useMemo(
     () =>
-      open
-        ? models.filter(
-            (model) =>
-              use.fits(model) &&
-              !taken.includes(model.id) &&
-              (selectedProvider === null || splitModelRef(model.id).providerId === selectedProvider),
-          )
-        : [],
-    [open, models, use, taken, selectedProvider],
+      selectedProvider === null
+        ? allFitting
+        : allFitting.filter((model) => splitModelRef(model.id).providerId === selectedProvider),
+    [allFitting, selectedProvider],
   )
   const found = useMemo(() => matching(fitting, typed), [fitting, typed])
   // The list keeps its content while it fades.
   const last = useRef(found)
   if (open) last.current = found
   const shown = last.current.slice(0, limit)
-  const label = `Add a model: ${use.name}`
-  const sourceLabel = multi ? `${activeProviders.length} providers` : endpoint.replace(/^https?:\/\//, '')
+  const label = isSelect ? props.label : `Add a model: ${props.use.name}`
+  const sourceLabel = multi
+    ? `${fittingProviders.length} providers`
+    : (fittingProviders[0]?.name ??
+      (activeProviders.length > 1
+        ? `${activeProviders.length} providers`
+        : endpoint.replace(/^https?:\/\//, '')))
+
   return (
     <Combobox.Root<AvailableModel>
       items={shown}
       filter={null}
       value={null}
-      onValueChange={(model) => model && add(model)}
+      onValueChange={(model) => {
+        if (!model) return
+        if (isSelect) props.onSelect(model.id)
+        else props.add(model)
+      }}
       itemToStringLabel={(model) => model.id}
       isItemEqualToValue={(a, b) => a.id === b.id}
       inputValue={typed}
@@ -81,6 +123,7 @@ export function ModelPicker({
       onOpenChange={(next) => {
         setOpen(next)
         if (next) {
+          setTyped('')
           setLimit(page)
           setSelectedProvider(null)
         }
@@ -91,9 +134,28 @@ export function ModelPicker({
         if (model && shown.indexOf(model) >= limit - 3) setLimit(limit + page)
       }}
     >
-      <Combobox.Trigger ref={trigger} className="icon" aria-label={label} title={label}>
-        <Plus />
-      </Combobox.Trigger>
+      {isSelect ? (
+        <Combobox.Trigger
+          ref={trigger}
+          className="select model-select-trigger"
+          aria-label={props['aria-labelledby'] ? undefined : label}
+          aria-labelledby={props['aria-labelledby']}
+          disabled={props.disabled}
+        >
+          {current ? (
+            <ModelName id={current} providers={providers} />
+          ) : (
+            <span className="muted">{props.placeholder ?? 'Off'}</span>
+          )}
+          <span aria-hidden="true">
+            <ChevronDown size={15} />
+          </span>
+        </Combobox.Trigger>
+      ) : (
+        <Combobox.Trigger ref={trigger} className="icon" aria-label={label} title={label}>
+          <Plus />
+        </Combobox.Trigger>
+      )}
       <Combobox.Portal container={host} className="contents">
         <Combobox.Positioner
           className="z-50"
@@ -136,7 +198,7 @@ export function ModelPicker({
                 >
                   All
                 </button>
-                {activeProviders.map((p) => (
+                {fittingProviders.map((p) => (
                   <button
                     key={p.id || 'env-default'}
                     type="button"
@@ -149,6 +211,20 @@ export function ModelPicker({
                     {p.name}
                   </button>
                 ))}
+              </div>
+            )}
+            {isSelect && props.offLabel && current && !typed.trim() && selectedProvider === null && (
+              <div className="model-off-row">
+                <button
+                  type="button"
+                  className="model-off-btn"
+                  onClick={() => {
+                    props.onSelect('')
+                    setOpen(false)
+                  }}
+                >
+                  <span className="muted">{props.offLabel}</span>
+                </button>
               </div>
             )}
             <Combobox.List
@@ -166,6 +242,7 @@ export function ModelPicker({
                     provider={multi ? model.provider : undefined}
                   />
                   {model.price && <small>{costs(model.price)}</small>}
+                  {isSelect && model.id === current && <Check size={15} className="model-picked" />}
                 </Combobox.Item>
               )}
             </Combobox.List>

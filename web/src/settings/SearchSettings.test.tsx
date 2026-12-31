@@ -13,6 +13,7 @@ import {
   type SearchStatusResponse,
 } from '../api'
 import type { Session } from '../session/session'
+import { type } from '../ui/testing'
 import { render } from '../ui/testingDom'
 import { SearchSettings } from './SearchSettings'
 
@@ -45,6 +46,22 @@ const baseConfig: AIConfig = {
       host: '127.0.0.1:11434',
       source: 'settings',
       local: true,
+      status: 'active',
+    },
+    {
+      id: 'p_or',
+      name: 'openrouter',
+      url: 'https://openrouter.ai/api/v1',
+      host: 'openrouter.ai',
+      source: 'settings',
+      status: 'active',
+    },
+    {
+      id: 'p_ant',
+      name: 'anthropic',
+      url: 'https://api.anthropic.com',
+      host: 'api.anthropic.com',
+      source: 'settings',
       status: 'active',
     },
   ],
@@ -82,10 +99,39 @@ beforeEach(() => {
         voice: false,
         embedding: true,
       },
+      {
+        id: 'p_or::openai/text-embedding-3-small',
+        providerId: 'p_or',
+        provider: 'openrouter',
+        chat: false,
+        image: false,
+        voice: false,
+        embedding: true,
+        price: { read: 0.02, written: 0 },
+      },
+      {
+        id: 'p_ant::claude-sonnet-4',
+        providerId: 'p_ant',
+        provider: 'anthropic',
+        chat: true,
+        image: false,
+        voice: false,
+        embedding: false,
+      },
     ],
   })
   vi.mocked(getSearchStatus).mockResolvedValue(baseStatus)
 })
+
+async function chooseOption(prefix: string) {
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+  const option = options.find((o) => o.textContent.includes(prefix))
+  expect(option, `option containing "${prefix}"`).toBeTruthy()
+  await act(async () => {
+    for (const event of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+      option!.dispatchEvent(new MouseEvent(event, { bubbles: true }))
+  })
+}
 
 it('renders stacked Web, Academic papers, and Vault search sections and tests search', async () => {
   vi.mocked(testSearch).mockResolvedValue({ ok: true, count: 5, latencyMs: 120 })
@@ -96,7 +142,8 @@ it('renders stacked Web, Academic papers, and Vault search sections and tests se
   expect(host.textContent).toContain('Web search')
   expect(host.textContent).toContain('Academic papers')
   expect(host.textContent).toContain('Vault search')
-  expect(host.textContent).toContain('12 notes and 2 PDFs (18 pages) indexed locally')
+  expect(host.textContent).toContain('12 notes · 2 PDFs indexed')
+  expect(host.textContent).not.toContain('stored encrypted')
 
   await act(async () => {
     button('Test search').click()
@@ -105,7 +152,68 @@ it('renders stacked Web, Academic papers, and Vault search sections and tests se
   expect(host.textContent).toContain('Connected · 5 results · 120 ms')
 })
 
-it('toggles paper search and triggers semantic re-index / cancel', async () => {
+it('filters and searches semantic models with ModelPicker and excludes providers without embeddings', async () => {
+  vi.mocked(saveSearchSettings).mockResolvedValue({
+    settings: {
+      webBackend: 'auto',
+      papersEnabled: true,
+      semanticModel: 'p_or::openai/text-embedding-3-small',
+    },
+    index: {
+      offline: { notes: 12, pdfs: 2, pdfPages: 18, pdfPending: 0 },
+      state: 'idle',
+      desiredModel: 'p_or::openai/text-embedding-3-small',
+    },
+  })
+
+  const { host } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  await act(async () => {})
+
+  const trigger = host.querySelector<HTMLButtonElement>('.model-select-trigger')!
+  expect(trigger.textContent).toContain('Off')
+  await act(async () => {
+    trigger.click()
+  })
+
+  // Provider filter pills show only providers with embedding models (not anthropic)
+  const filterButtons = [...document.querySelectorAll('.model-filters button')].map((b) => b.textContent)
+  expect(filterButtons).toEqual(['All', 'ollama', 'openrouter'])
+
+  // Non-embedding Anthropic model is excluded; OpenRouter price is shown
+  const initialOptions = [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)
+  expect(initialOptions).toEqual([
+    'multilingual-e5-smallollama',
+    'openai/text-embedding-3-smallopenrouter$0.02 / $0',
+  ])
+
+  // Filter by provider
+  await act(async () => {
+    const orFilter = [...document.querySelectorAll<HTMLButtonElement>('.model-filters button')].find(
+      (b) => b.textContent === 'openrouter',
+    )!
+    orFilter.click()
+  })
+  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual([
+    'openai/text-embedding-3-smallopenrouter$0.02 / $0',
+  ])
+
+  // Reset to All and search by name
+  await act(async () => {
+    const allFilter = [...document.querySelectorAll<HTMLButtonElement>('.model-filters button')].find(
+      (b) => b.textContent === 'All',
+    )!
+    allFilter.click()
+  })
+  type(document.querySelector<HTMLInputElement>('[aria-label="Search models"]')!, 'text-embedding')
+  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual([
+    'openai/text-embedding-3-smallopenrouter$0.02 / $0',
+  ])
+
+  await chooseOption('text-embedding-3-small')
+  expect(saveSearchSettings).toHaveBeenCalledWith({ semanticModel: 'p_or::openai/text-embedding-3-small' })
+})
+
+it('toggles paper search, avoids duplicating active cached model, and triggers re-index / cancel / clear', async () => {
   vi.mocked(saveSearchSettings).mockResolvedValue({
     settings: { webBackend: 'auto', papersEnabled: false, semanticModel: 'p_local::multilingual-e5-small' },
     index: {
@@ -115,7 +223,10 @@ it('toggles paper search and triggers semantic re-index / cancel', async () => {
       activeModel: 'p_local::multilingual-e5-small',
       chunks: 45,
       bytes: 72000,
-      cachedModels: [{ model: 'p_local::multilingual-e5-small', files: 14, chunks: 45, bytes: 72000 }],
+      cachedModels: [
+        { model: 'p_local::multilingual-e5-small', files: 14, chunks: 45, bytes: 72000 },
+        { model: 'p_or::openai/text-embedding-3-small', files: 14, chunks: 45, bytes: 142000 },
+      ],
     },
     config: {
       ...baseConfig,
@@ -131,7 +242,10 @@ it('toggles paper search and triggers semantic re-index / cancel', async () => {
       activeModel: 'p_local::multilingual-e5-small',
       chunks: 45,
       bytes: 72000,
-      cachedModels: [{ model: 'p_local::multilingual-e5-small', files: 14, chunks: 45, bytes: 72000 }],
+      cachedModels: [
+        { model: 'p_local::multilingual-e5-small', files: 14, chunks: 45, bytes: 72000 },
+        { model: 'p_or::openai/text-embedding-3-small', files: 14, chunks: 45, bytes: 142000 },
+      ],
     },
   })
   vi.mocked(reindexSearch).mockResolvedValue({
@@ -154,6 +268,12 @@ it('toggles paper search and triggers semantic re-index / cancel', async () => {
   const { host, button } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
   await act(async () => {})
 
+  // Active model is shown once in status line; only the other cached model is in .search-cache-list
+  expect(host.textContent).toContain('45 chunks · 70.3 KB')
+  const cacheRows = [...host.querySelectorAll('.search-cache-row')]
+  expect(cacheRows).toHaveLength(1)
+  expect(cacheRows[0].textContent).toContain('text-embedding-3-small')
+
   const paperSwitch = host.querySelector<HTMLInputElement>('input[role="switch"]')
   expect(paperSwitch?.checked).toBe(true)
   await act(async () => {
@@ -165,10 +285,20 @@ it('toggles paper search and triggers semantic re-index / cancel', async () => {
     button('Re-index').click()
   })
   expect(reindexSearch).toHaveBeenCalledWith(true)
-  expect(host.textContent).toContain('Indexing in background · 5 / 14 files')
+  expect(host.textContent).toContain('Indexing · 5 / 14 files')
 
   await act(async () => {
     button('Cancel').click()
   })
   expect(cancelSearchReindex).toHaveBeenCalled()
+
+  // Turn off button clears semanticModel
+  vi.mocked(saveSearchSettings).mockResolvedValueOnce({
+    settings: { webBackend: 'auto', papersEnabled: false, semanticModel: '' },
+    index: { offline: { notes: 12, pdfs: 2, pdfPages: 18, pdfPending: 0 }, state: 'idle' },
+  })
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[aria-label="Turn off semantic search"]')!.click()
+  })
+  expect(saveSearchSettings).toHaveBeenLastCalledWith({ semanticModel: '' })
 })

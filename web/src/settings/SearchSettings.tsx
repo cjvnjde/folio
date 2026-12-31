@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
+import { X } from 'lucide-react'
 import {
   cancelSearchReindex,
   clearSearchIndex,
@@ -7,17 +8,19 @@ import {
   saveSearchSettings,
   testSearch,
   type AIConfig,
+  type AvailableModel,
   type SearchBackendKind,
   type SearchIndexStatus,
   type SearchSettingsView,
 } from '../api'
 import { errorMessage } from '../lib/errors'
-import { shortModelName } from '../lib/modelName'
 import type { Session } from '../session/session'
 import { Select } from '../ui/Select'
 import { notify } from '../ui/Toasts'
 import { useStableCallback } from '../ui/useStableCallback'
-import { ConnectionActions, TestStatusLine, secretsNote, type TestState } from './connections'
+import { ConnectionActions, TestStatusLine, type TestState } from './connections'
+import { ModelName } from './ModelName'
+import { ModelPicker } from './ModelPicker'
 import { useCatalog } from './useCatalog'
 import './connections.css'
 import './search-settings.css'
@@ -66,25 +69,14 @@ function formatSearchTest(res: {
   return { status: 'ok', text: `Connected · ${label}${latency}` }
 }
 
-function labelForModel(ref: string, providerNames: Map<string, string>) {
-  if (!ref) return 'Off (offline lexical only)'
-  const sep = ref.indexOf('::')
-  if (sep > 0) {
-    const pid = ref.slice(0, sep)
-    const raw = ref.slice(sep + 2)
-    const pname = providerNames.get(pid)
-    if (pname) return `${pname} · ${shortModelName(raw)}`
-    return shortModelName(raw)
-  }
-  return shortModelName(ref)
-}
+const fitsEmbedding = (model: AvailableModel) => !!model.embedding
 
 interface Props {
   session: Session
   onSave: (config: AIConfig) => void
 }
 
-/** Stacked sections for Web search, Academic papers, and Vault semantic search (Prototype A). */
+/** Stacked sections for Web search, Academic papers, and Vault search. */
 export function SearchSettings({ session, onSave }: Props) {
   const config = session.ai
   const catalog = useCatalog(session, onSave)
@@ -160,27 +152,20 @@ export function SearchSettings({ session, onSave }: Props) {
     return () => clearInterval(timer)
   }, [isIndexing])
 
-  const providerNames = new Map((config.providers ?? []).map((p) => [p.id, p.name]))
-  // Providers with an explicit /embeddings/models catalog (e.g. OpenRouter) tag those models
-  // with embedding=true; for providers without a separate embedding list (OpenAI, Ollama,
-  // llama-server), any listed model may be selected.
-  const modelsList = catalog.models ?? []
-  const explicitEmbedProviders = new Set(modelsList.filter((m) => m.embedding).map((m) => m.providerId ?? ''))
-  const embedOptions: { value: string; label: string }[] = [
-    { value: '', label: 'Off (offline lexical only)' },
-  ]
-  const seenModels = new Set<string>()
-  for (const m of modelsList) {
-    const pid = m.providerId ?? ''
-    if (explicitEmbedProviders.has(pid) && !m.embedding) continue
-    if (seenModels.has(m.id)) continue
-    seenModels.add(m.id)
-    embedOptions.push({ value: m.id, label: labelForModel(m.id, providerNames) })
-  }
   const currentSemantic = settings.semanticModel ?? ''
-  if (currentSemantic && !seenModels.has(currentSemantic)) {
-    embedOptions.push({ value: currentSemantic, label: labelForModel(currentSemantic, providerNames) })
-  }
+  const offlineSummary = !index
+    ? ''
+    : index.offline.pdfPending > 0
+      ? `Indexing ${index.offline.pdfPending} ${index.offline.pdfPending === 1 ? 'PDF' : 'PDFs'}…`
+      : [
+          `${index.offline.notes} ${index.offline.notes === 1 ? 'note' : 'notes'}`,
+          index.offline.pdfs > 0 ? `${index.offline.pdfs} ${index.offline.pdfs === 1 ? 'PDF' : 'PDFs'}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ') + ' indexed'
+  const otherCached = (index?.cachedModels ?? []).filter((cm) => cm.model !== currentSemantic)
+  const activeCached =
+    index?.state === 'ready' || !!index?.cachedModels?.some((cm) => cm.model === currentSemantic)
 
   const webLocked = !!settings.webFromEnv
   const webNeedsKey = backendNeedsKey(webBackend)
@@ -615,41 +600,43 @@ export function SearchSettings({ session, onSave }: Props) {
 
       {/* Section 3: Vault search */}
       <div className="settings-part" data-setting-id="search-vault">
-        <div className="settings-caption">Vault search</div>
-        <div className="settings-item">
-          <div className="search-inline-row">
-            <span>Offline vault index</span>
-            <span className="conn-tag">
-              {index
-                ? index.offline.pdfPending > 0
-                  ? `Indexing ${index.offline.pdfPending} PDFs…`
-                  : 'Notes + PDFs · Ready'
-                : 'Loading…'}
-            </span>
-          </div>
-          <small>
-            {index
-              ? `${index.offline.notes} ${index.offline.notes === 1 ? 'note' : 'notes'} and ${index.offline.pdfs} ${index.offline.pdfs === 1 ? 'PDF' : 'PDFs'} (${index.offline.pdfPages} ${index.offline.pdfPages === 1 ? 'page' : 'pages'}) indexed locally. Works 100% offline.`
-              : 'Notes and PDFs are indexed locally for offline search.'}
-          </small>
+        <div className="search-caption-row">
+          <div className="settings-caption">Vault search</div>
+          {offlineSummary && <span className="search-caption-meta">{offlineSummary}</span>}
         </div>
 
         <div className="settings-item">
           <div className="search-inline-row">
-            <span id={semanticLabel}>Semantic search model</span>
-            <Select
-              aria-labelledby={semanticLabel}
-              value={currentSemantic}
-              options={embedOptions}
-              disabled={!config.canManage || savingSemantic}
-              onChange={(v) => void changeSemanticModel(v)}
-            />
+            <span id={semanticLabel}>Semantic search</span>
+            <div className="search-model-wrap">
+              <ModelPicker
+                label="Semantic search model"
+                aria-labelledby={semanticLabel}
+                fits={fitsEmbedding}
+                value={currentSemantic}
+                placeholder="Off"
+                offLabel="Off (keyword search only)"
+                disabled={!config.canManage || savingSemantic}
+                endpoint={config.endpoint}
+                providers={config.providers}
+                catalog={catalog}
+                onSelect={(model) => void changeSemanticModel(model)}
+              />
+              {currentSemantic && config.canManage && (
+                <button
+                  type="button"
+                  className="icon"
+                  disabled={savingSemantic}
+                  aria-label="Turn off semantic search"
+                  title="Turn off"
+                  onClick={() => void changeSemanticModel('')}
+                >
+                  <X />
+                </button>
+              )}
+            </div>
           </div>
-          <small>
-            Independent of chat models. Works with any cloud or local OpenAI-compatible provider (e.g.
-            OpenRouter, Ollama, or llama-server via LOCAL_HOSTS). Vectors live only in rebuildable server
-            state.
-          </small>
+          <small>Optional. Finds notes by meaning alongside keyword search.</small>
 
           {semanticError && (
             <div role="alert" className="conn-notice is-danger">
@@ -677,9 +664,9 @@ export function SearchSettings({ session, onSave }: Props) {
                 </div>
                 <div className="search-progress-meta">
                   <span>
-                    Indexing in background · {index.indexedFiles} / {index.totalFiles} files
+                    Indexing · {index.indexedFiles} / {index.totalFiles} files
                     {index.activeModel && index.activeModel !== index.desiredModel
-                      ? ' · previous index stays active'
+                      ? ' · previous index active'
                       : ''}
                   </span>
                   <button
@@ -695,23 +682,35 @@ export function SearchSettings({ session, onSave }: Props) {
               <div className="search-progress-meta">
                 <span>
                   {index.state === 'ready'
-                    ? `Indexed · ${index.chunks ?? 0} chunks (${formatBytes(index.bytes ?? 0)})`
+                    ? `${index.chunks ?? 0} chunks · ${formatBytes(index.bytes ?? 0)}`
                     : 'Not indexed yet'}
                 </span>
-                <span>
+                <span className="search-status-actions">
                   <button type="button" className="search-link-btn" onClick={() => void triggerReindex(true)}>
                     Re-index
                   </button>
+                  {activeCached && (
+                    <button
+                      type="button"
+                      className="search-link-btn is-danger"
+                      onClick={() => void dropCachedModel(currentSemantic)}
+                    >
+                      Clear
+                    </button>
+                  )}
                 </span>
               </div>
             ))}
 
-          {index?.cachedModels && index.cachedModels.length > 0 && (
+          {otherCached.length > 0 && (
             <div className="search-cache-list">
-              {index.cachedModels.map((cm) => (
+              {otherCached.map((cm) => (
                 <div key={cm.model} className="search-cache-row">
-                  <span className="search-cache-name" title={cm.model}>
-                    {labelForModel(cm.model, providerNames)} · {cm.chunks} chunks ({formatBytes(cm.bytes)})
+                  <span className="search-cache-name">
+                    <ModelName id={cm.model} providers={config.providers} />
+                    <span>
+                      · {cm.chunks} chunks ({formatBytes(cm.bytes)})
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -726,11 +725,6 @@ export function SearchSettings({ session, onSave }: Props) {
           )}
         </div>
       </div>
-
-      <small className="conn-note">
-        {secretsNote('Search API keys', config.secretsProtected)} Switching chat models never re-indexes your
-        vault.
-      </small>
     </div>
   )
 }
