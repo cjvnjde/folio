@@ -54,6 +54,12 @@ it('finds the next title that starts with what was typed', () => {
   expect(findTitle(rows, at('Alpha.md'), 'zzz')).toBe(at('Alpha.md'))
 })
 
+it('finds a title from a Mac, which can have its accents apart from the letters', () => {
+  const rows = visibleRows(organize([entry('Alpha.md'), entry('U\u0308bung.md')], ''), new Set())
+  expect(findTitle(rows, 0, '\u00fc')).toBe(1)
+  expect(findTitle(rows, 0, '\u00dcb')).toBe(1)
+})
+
 it('goes to the next title with one letter, and stays while more letters still fit', () => {
   const rows = visibleRows(
     organize([entry('Meals.md'), entry('Meeting.md'), entry('Mentor.md')], ''),

@@ -1,3 +1,4 @@
+import { folded } from '../lib/text'
 import { dirname } from '../vault/paths'
 import { presentation, type Row } from './tree'
 
@@ -30,10 +31,10 @@ export function arrowTarget(key: string, rows: Row[], index: number, expanded: S
  * to another row. With more of them, the row that the first ones found can still be right.
  */
 export function findTitle(rows: Row[], index: number, text: string) {
-  const start = text.toLocaleLowerCase()
+  const start = folded(text)
   for (let step = text.length > 1 ? 0 : 1; step <= rows.length; step++) {
     const next = (index + step) % rows.length
-    if (presentation(rows[next].entry).title.toLocaleLowerCase().startsWith(start)) return next
+    if (folded(presentation(rows[next].entry).title).startsWith(start)) return next
   }
   return index
 }
