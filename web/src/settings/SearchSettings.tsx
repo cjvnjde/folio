@@ -758,6 +758,11 @@ export function SearchSettings({ session, onSave }: Props) {
                     : cached
                       ? `${cached.chunks} chunks · ${formatBytes(cached.bytes)}`
                       : 'Not indexed yet'}
+                  {index.partialFiles ? (
+                    <span title="The model refused some of their text, for example because it is too long.">
+                      {` · ${index.partialFiles} ${index.partialFiles === 1 ? 'file' : 'files'} incomplete`}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="search-status-actions">
                   <button

@@ -367,6 +367,7 @@ it.each<[Partial<SearchIndexStatus>, string, string, boolean]>([
   [{ state: 'error', error: 'It broke.', cachedModels }, '45 chunks', 'Try again', false],
   [{ state: 'paused' }, 'Not indexed yet', 'Index now', false],
   [{ state: 'ready', chunks: 45, bytes: 72000, cachedModels }, '45 chunks', 'Re-index', true],
+  [{ state: 'ready', chunks: 45, partialFiles: 2, cachedModels }, '2 files incomplete', 'Re-index', true],
 ])('goes on with an index that is not complete: %o', async (index, says, action, force) => {
   vi.mocked(getSearchStatus).mockResolvedValue({
     settings: { ...baseStatus.settings, semanticModel: embedModel },

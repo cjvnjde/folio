@@ -236,6 +236,8 @@ type SearchIndexStatus struct {
 	ActiveModel  string                 `json:"activeModel,omitempty"`
 	IndexedFiles int                    `json:"indexedFiles,omitzero"`
 	TotalFiles   int                    `json:"totalFiles,omitzero"`
+	// PartialFiles have a text that the model refused since the server started.
+	PartialFiles int                    `json:"partialFiles,omitzero"`
 	Chunks       int                    `json:"chunks,omitzero"`
 	Bytes        int64                  `json:"bytes,omitzero"`
 	Error        string                 `json:"error,omitempty"`

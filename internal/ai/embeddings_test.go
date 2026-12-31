@@ -444,3 +444,62 @@ func TestAKeyWithoutBatchesStillGetsAnIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestATextThatTheModelRefusesKeepsNothingElseOut(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	for i := range 20 {
+		writeNote(t, store, fmt.Sprintf("note-%d", i), "Some words")
+	}
+	writeNote(t, store, "partly", "## Fine\n\nSome words\n\n## Not fine\n\nTOO LONG")
+	writeNote(t, store, "refused", "TOO LONG")
+	svc := provider.indexed(t, store)
+	tooLong := func(texts []string) int {
+		if strings.Contains(strings.Join(texts, "\n"), "TOO LONG") {
+			return http.StatusBadRequest
+		}
+		return 0
+	}
+	provider.answer(tooLong)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	svc.IndexSearchNow(t.Context())
+	wantState(t, svc, "with a text that is refused", "ready")
+	if st := svc.SearchIndexStatus(); st.Chunks != 21 || st.PartialFiles != 2 {
+		t.Errorf("%d parts are indexed, want 21, and %d files have a refused text, want 2", st.Chunks, st.PartialFiles)
+	}
+
+	// It is not sent again before it changes.
+	provider.take()
+	svc.IndexSearchNow(t.Context())
+	writeNote(t, store, "partly", "## Fine\n\nOther words\n\n## Not fine\n\nTOO LONG")
+	svc.IndexSearchNow(t.Context())
+	if sent := provider.take(); len(sent) != 1 || !strings.Contains(sent[0], "Other words") {
+		t.Errorf("sent %q again", sent)
+	}
+	writeNote(t, store, "refused", "Short")
+	svc.IndexSearchNow(t.Context())
+	if st := svc.SearchIndexStatus(); st.Chunks != 22 || st.PartialFiles != 1 {
+		t.Errorf("after it became shorter: %d parts, %d files with a refused text", st.Chunks, st.PartialFiles)
+	}
+
+	doc, err := store.Read("partly")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Apply(vault.Operation{Kind: vault.OpKindTrash, OpID: "trash", DeviceID: "test-trash", DeviceSequence: 1, EntityID: "partly", BaseRevision: doc.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	svc.IndexSearchNow(t.Context())
+	if st := svc.SearchIndexStatus(); st.PartialFiles != 0 {
+		t.Errorf("a file in the trash still counts: %d", st.PartialFiles)
+	}
+
+	// A model that refuses everything has an error, after few requests.
+	svc.ReindexSearch(t.Context(), true)
+	requests := 0
+	provider.answer(func([]string) int { requests++; return http.StatusBadRequest })
+	svc.IndexSearchNow(t.Context())
+	wantState(t, svc, "with a model that refuses everything", "error")
+	if requests > 10 {
+		t.Errorf("it took %d requests to find out", requests)
+	}
+}

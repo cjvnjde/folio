@@ -267,6 +267,10 @@ export interface SearchIndexStatus {
   activeModel?: string
   indexedFiles?: number /* int */
   totalFiles?: number /* int */
+  /**
+   * PartialFiles have a text that the model refused since the server started.
+   */
+  partialFiles?: number /* int */
   chunks?: number /* int */
   bytes?: number /* int64 */
   error?: string

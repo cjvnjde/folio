@@ -92,13 +92,16 @@ type preparedDoc struct {
 	id     string
 	hash   string
 	chunks []searchChunk
-	vecs   [][]float32 // one for each chunk, once they are there
+	// vecs has one for each chunk, once they are there. It is empty and not nil for a text
+	// that the provider refused.
+	vecs [][]float32
 }
 
 // embeddedFile tells which texts the stored vectors of a file belong to.
 type embeddedFile struct {
-	hash   string // of the file's content, as it is stored with the vectors
-	chunks [][sha256.Size]byte
+	hash    string // of the file's content, as it is stored with the vectors
+	chunks  [][sha256.Size]byte
+	refused map[[sha256.Size]byte]bool // by the provider, so they have no vectors
 }
 
 // batchChunkMeta is persisted in ai_search_batch_jobs.manifest so an in-flight async
@@ -293,8 +296,11 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) error {
 		idx.mu.Unlock()
 		return nil
 	}
-	if force && idx.activeModel == model {
-		idx.activeModel = ""
+	if force {
+		idx.embedded = nil
+		if idx.activeModel == model {
+			idx.activeModel = ""
+		}
 	}
 	idx.due()
 	idx.mu.Unlock()
@@ -579,9 +585,6 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 	for id := range existing {
 		if !activeIDs[id] {
 			_, _ = s.db.ExecContext(runCtx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, id)
-			idx.mu.Lock()
-			delete(idx.embedded, id)
-			idx.mu.Unlock()
 		}
 	}
 
@@ -589,10 +592,20 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 	upToDate := 0
 	idx.mu.Lock()
 	since, resting := idx.resting, make(map[string]time.Time)
+	refused := make(map[string]string) // files of which nothing is stored
+	for id, file := range idx.embedded {
+		if !activeIDs[id] {
+			delete(idx.embedded, id)
+			continue
+		}
+		if len(file.refused) > 0 && existing[id] == "" {
+			refused[id] = file.hash
+		}
+	}
 	idx.mu.Unlock()
 	now := time.Now()
 	for _, j := range jobs {
-		if existing[j.id] == j.hash {
+		if existing[j.id] == j.hash || refused[j.id] == j.hash {
 			upToDate++
 			continue
 		}
@@ -731,7 +744,10 @@ func (s *Service) reuseVectors(ctx context.Context, model string, d *preparedDoc
 	}
 	found := false
 	for i, ch := range d.chunks {
-		if vec := stored[sha256.Sum256([]byte(ch.text))]; vec != nil {
+		sum := sha256.Sum256([]byte(ch.text))
+		if known.refused[sum] {
+			d.vecs[i], found = []float32{}, true
+		} else if vec := stored[sum]; vec != nil {
 			d.vecs[i], found = vec, true
 		}
 	}
@@ -745,9 +761,12 @@ func (idx *searchIndexer) remember(ctx context.Context, docs []preparedDoc) {
 			idx.embedded = make(map[string]embeddedFile)
 		}
 		for _, d := range docs {
-			file := embeddedFile{hash: d.hash, chunks: make([][sha256.Size]byte, len(d.chunks))}
+			file := embeddedFile{hash: d.hash, chunks: make([][sha256.Size]byte, len(d.chunks)), refused: make(map[[sha256.Size]byte]bool)}
 			for i, ch := range d.chunks {
 				file.chunks[i] = sha256.Sum256([]byte(ch.text))
+				if d.vecs[i] != nil && len(d.vecs[i]) == 0 {
+					file.refused[file.chunks[i]] = true
+				}
 			}
 			idx.embedded[d.id] = file
 		}
@@ -822,6 +841,7 @@ func (s *Service) runSyncBatchPass(
 		return err
 	}
 
+	works := false // the provider has embedded something
 	for start := 0; start < len(all); {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -848,7 +868,7 @@ func (s *Service) runSyncBatchPass(
 			inputs[i] = item.text
 		}
 
-		vecs, err := prov.embed(ctx, rawModel, inputs, embedDocument)
+		vecs, err := embedAccepted(ctx, prov, rawModel, inputs, &works)
 		if err != nil {
 			return err
 		}
@@ -881,6 +901,45 @@ func (s *Service) runSyncBatchPass(
 	return nil
 }
 
+// embedAccepted embeds these texts. Those that the provider refuses, for example because
+// they are too long for the model, get an empty vector, so that they don't keep all others
+// out of the index. If it refuses everything, that is an error.
+func embedAccepted(ctx context.Context, prov provider, rawModel string, inputs []string, works *bool) ([][]float32, error) {
+	vecs, err := prov.embed(ctx, rawModel, inputs, embedDocument)
+	if err == nil {
+		*works = true
+		return vecs, nil
+	}
+	if !refusesText(err) {
+		return nil, err
+	}
+	if len(inputs) > 1 {
+		half := len(inputs) / 2
+		first, err := embedAccepted(ctx, prov, rawModel, inputs[:half], works)
+		if err != nil {
+			return nil, err
+		}
+		second, err := embedAccepted(ctx, prov, rawModel, inputs[half:], works)
+		return append(first, second...), err
+	}
+	if !*works {
+		if _, err := prov.embed(ctx, rawModel, []string{"Folio"}, embedDocument); err != nil {
+			return nil, err
+		}
+		*works = true
+	}
+	return [][]float32{{}}, nil
+}
+
+// refusesText tells whether the texts of a request can be the reason for this error.
+func refusesText(err error) bool {
+	if errors.Is(err, errTooLong) {
+		return true
+	}
+	se, ok := errors.AsType[statusError](err)
+	return ok && slices.Contains([]int{http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity}, se.code)
+}
+
 // saveEmbeddings replaces what is stored of these files, all of them or none.
 func (s *Service) saveEmbeddings(ctx context.Context, model string, docs []preparedDoc) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -900,6 +959,9 @@ func (s *Service) saveEmbeddings(ctx context.Context, model string, docs []prepa
 		}
 		for i, ch := range d.chunks {
 			vec := d.vecs[i]
+			if len(vec) == 0 {
+				continue
+			}
 			if _, err := insert.ExecContext(ctx, model, d.id, i, d.hash, ch.page, ch.fromOff, ch.excerpt, len(vec), encodeVec(vec)); err != nil {
 				return err
 			}
@@ -1257,6 +1319,11 @@ func (s *Service) SearchIndexStatus() SearchIndexStatus {
 		IndexedFiles: idx.indexedFiles,
 		TotalFiles:   idx.totalFiles,
 		Error:        idx.lastError,
+	}
+	for _, file := range idx.embedded {
+		if len(file.refused) > 0 {
+			status.PartialFiles++
+		}
 	}
 	idx.mu.Unlock()
 
