@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -52,34 +53,45 @@ func (l *atMost[T]) UnmarshalJSONFrom(in *jsontext.Decoder) error {
 	return err
 }
 
+// looseText is a text, or empty for anything else: a title can be a list, too.
+type looseText string
+
+func (t *looseText) UnmarshalJSONFrom(in *jsontext.Decoder) error {
+	if in.PeekKind() != '"' {
+		return in.SkipValue()
+	}
+	return json.UnmarshalDecode(in, (*string)(t))
+}
+
+// asNotebook accepts what other programs do: half an emoji, or the same name twice.
+var asNotebook = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
+
 type ipynbMetadata struct {
-	Title      string `json:"title"`
+	Title      looseText `json:"title"`
 	Kernelspec struct {
-		Language    string `json:"language"`
-		DisplayName string `json:"display_name"`
+		Language looseText `json:"language"`
 	} `json:"kernelspec"`
 	LanguageInfo struct {
-		Name string `json:"name"`
+		Name looseText `json:"name"`
 	} `json:"language_info"`
 }
 
 type ipynbCell struct {
-	CellType       string                    `json:"cell_type"`
-	ExecutionCount *int                      `json:"execution_count"`
-	Source         jsontext.Value            `json:"source"`
-	Input          jsontext.Value            `json:"input"`   // nbformat v3 code cell field
-	Outputs        jsontext.Value            `json:"outputs"` // read with the cell
-	Attachments    map[string]jsontext.Value `json:"attachments"`
+	CellType    looseText                 `json:"cell_type"`
+	Source      jsontext.Value            `json:"source"`
+	Input       jsontext.Value            `json:"input"`   // nbformat v3 code cell field
+	Outputs     jsontext.Value            `json:"outputs"` // read with the cell
+	Attachments map[string]jsontext.Value `json:"attachments"`
 }
 
 type ipynbOutput struct {
-	OutputType string                    `json:"output_type"`
-	Name       string                    `json:"name"`
+	OutputType looseText                 `json:"output_type"`
+	Name       looseText                 `json:"name"`
 	Text       jsontext.Value            `json:"text"`
 	Data       map[string]jsontext.Value `json:"data"`
-	EName      string                    `json:"ename"`
-	EValue     string                    `json:"evalue"`
-	Traceback  []string                  `json:"traceback"`
+	EName      looseText                 `json:"ename"`
+	EValue     looseText                 `json:"evalue"`
+	Traceback  []looseText               `json:"traceback"`
 	// nbformat v3 legacy fields
 	PNG  jsontext.Value `json:"png"`
 	JPEG jsontext.Value `json:"jpeg"`
@@ -96,7 +108,7 @@ func parseIPYNB(ctx context.Context, data []byte) (Document, error) {
 		return Document{}, ErrTooLarge
 	}
 	var nb ipynbFile
-	if err := json.Unmarshal(data, &nb); err != nil {
+	if err := json.Unmarshal(data, &nb, asNotebook); err != nil {
 		return Document{}, notebookError(err)
 	}
 	cells := nb.Cells
@@ -112,15 +124,15 @@ func parseIPYNB(ctx context.Context, data []byte) (Document, error) {
 		return Document{}, ErrTooLarge
 	}
 
-	lang := strings.ToLower(strings.TrimSpace(nb.Metadata.Kernelspec.Language))
+	lang := strings.ToLower(strings.TrimSpace(string(nb.Metadata.Kernelspec.Language)))
 	if lang == "" {
-		lang = strings.ToLower(strings.TrimSpace(nb.Metadata.LanguageInfo.Name))
+		lang = strings.ToLower(strings.TrimSpace(string(nb.Metadata.LanguageInfo.Name)))
 	}
 	lang = safeLang.ReplaceAllString(lang, "")
 
 	doc := Document{
 		Format: FormatIPYNB,
-		Title:  cleanTitle(nb.Metadata.Title),
+		Title:  cleanTitle(string(nb.Metadata.Title)),
 		Unit:   "cell",
 	}
 
@@ -131,7 +143,7 @@ func parseIPYNB(ctx context.Context, data []byte) (Document, error) {
 				return Document{}, err
 			}
 		}
-		kind := strings.ToLower(strings.TrimSpace(cell.CellType))
+		kind := strings.ToLower(strings.TrimSpace(string(cell.CellType)))
 		if kind == "" {
 			kind = "raw"
 		}
@@ -182,7 +194,7 @@ func parseIPYNB(ctx context.Context, data []byte) (Document, error) {
 
 			var outputs atMost[ipynbOutput]
 			if len(cell.Outputs) > 0 {
-				if err := json.Unmarshal(cell.Outputs, &outputs); err != nil {
+				if err := json.Unmarshal(cell.Outputs, &outputs, asNotebook); err != nil {
 					return Document{}, notebookError(err)
 				}
 			}
@@ -287,10 +299,10 @@ func renderCellOutputs(outputs []ipynbOutput) string {
 		case "error", "pyerr":
 			var lines []string
 			if out.EName != "" || out.EValue != "" {
-				lines = append(lines, strings.TrimSpace(stripANSI(out.EName+": "+out.EValue)))
+				lines = append(lines, strings.TrimSpace(stripANSI(string(out.EName+": "+out.EValue))))
 			}
 			for _, tb := range out.Traceback {
-				if clean := stripANSI(tb); clean != "" {
+				if clean := stripANSI(string(tb)); clean != "" {
 					lines = append(lines, clean)
 				}
 			}
@@ -325,11 +337,11 @@ func decodeJupyterText(raw jsontext.Value) string {
 		return ""
 	}
 	var single string
-	if json.Unmarshal(raw, &single) == nil {
+	if json.Unmarshal(raw, &single, asNotebook) == nil {
 		return single
 	}
 	var lines []string
-	if json.Unmarshal(raw, &lines) == nil {
+	if json.Unmarshal(raw, &lines, asNotebook) == nil {
 		return strings.Join(lines, "")
 	}
 	return ""
@@ -351,8 +363,13 @@ func tidyTextPreserveIndent(s string) string {
 	return strings.TrimRight(s, "\n")
 }
 
+// clipOutput leaves the spaces at the start of the first line: a table of numbers begins with
+// those over its first column.
 func clipOutput(s string, limit int) string {
-	s = strings.TrimSpace(s)
+	s = strings.TrimRightFunc(s, unicode.IsSpace)
+	for line, rest, more := strings.Cut(s, "\n"); more && strings.TrimSpace(line) == ""; line, rest, more = strings.Cut(s, "\n") {
+		s = rest
+	}
 	if len(s) <= limit {
 		return s
 	}
@@ -360,7 +377,7 @@ func clipOutput(s string, limit int) string {
 	for cut > 0 && cut < len(s) && (s[cut]&0xC0) == 0x80 {
 		cut--
 	}
-	return strings.TrimSpace(s[:cut]) + "\n… (output truncated)"
+	return strings.TrimRightFunc(s[:cut], unicode.IsSpace) + "\n… (output truncated)"
 }
 
 // fenceFor returns a backtick fence longer than any run of backticks in s.
