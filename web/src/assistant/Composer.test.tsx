@@ -176,9 +176,23 @@ it('has the height that the owner gave it, and can be dragged only while it has 
   await act(async () => input.current!.focus())
   const composer = host.querySelector<HTMLElement>('.ai-composer')!
   expect(composer.style.getPropertyValue('--chat-height')).toBe('200px')
+  expect(composer.classList.contains('is-sized')).toBe(true)
   const handle = () => host.querySelector('[role=separator]')
   expect(handle()!.getAttribute('aria-label')).toBe('Resize chat')
   await act(async () => set({ conversationId: 'new' }))
+  expect(handle()).toBeNull()
+  expect(composer.classList.contains('is-sized')).toBe(false)
+
+  // A failed first message in a new chat keeps the warning compact instead of stretching to chatHeight.
+  await act(async () =>
+    set({
+      conversationId: 'new',
+      failed: [{ id: 'r1', conversationId: 'new', prompt: 'Hi', at: '', error: 'HTTP 400' }],
+    }),
+  )
+  expect(host.querySelector('.ai-log.is-notice .ai-warning')?.textContent).toContain('HTTP 400')
+  expect(composer.classList.contains('is-sized')).toBe(false)
+  expect(composer.style.getPropertyValue('--chat-height')).toBe('')
   expect(handle()).toBeNull()
 })
 

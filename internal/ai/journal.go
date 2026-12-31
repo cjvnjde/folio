@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"time"
 
 	"folio/internal/tools"
@@ -268,6 +269,25 @@ func (s *Service) forget(id string) {
 	}
 }
 
+// dropEmptyFailedRuns removes failed chat runs that never completed a step, so
+// fixing provider credentials or models clears stale errors immediately. Runs
+// with saved progress (steps) and comment-thread runs stay so the owner can
+// continue them.
+func (s *Service) dropEmptyFailedRuns(ctx context.Context) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM ai_runs
+ WHERE error<>''
+   AND COALESCE(json_extract(request,'$.threadId'),'')=''
+   AND json_extract(request,'$.newPicture') IS NULL
+   AND NOT EXISTS (SELECT 1 FROM ai_steps WHERE ai_steps.request_id=ai_runs.request_id)`)
+	if err != nil {
+		log.Printf("ai run: %v", err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		s.talked.Ring()
+	}
+}
+
 // fail keeps a run with its error in the list, and with its steps. The owner can let
 // it go on, send another message instead or put the error away.
 func (s *Service) fail(id string, reason error) {
@@ -391,12 +411,26 @@ func (s *Service) tellLeft(q RunRequest, problem string) {
 }
 
 func (s *Service) again(id string, body []byte, resumed bool) error {
-	if !s.Config().Configured {
+	cfg := s.Config()
+	if !cfg.Configured {
 		return errDisabled
 	}
 	var q RunRequest
 	if err := json.Unmarshal(body, &q); err != nil {
 		return errRequest
+	}
+	// If the original model or thinking level is no longer enabled after a
+	// provider or model change, fall back to the workspace default so Continue
+	// can recover instead of failing with HTTP 400.
+	if q.NewPicture == nil && q.Model != "" {
+		if levels, ok := cfg.Models[q.Model]; !ok {
+			if cfg.Model != "" {
+				q.Model = ""
+				q.ReasoningEffort = ""
+			}
+		} else if q.ReasoningEffort != "" && !slices.Contains(levels, q.ReasoningEffort) {
+			q.ReasoningEffort = ""
+		}
 	}
 	job, err := s.prepare(q)
 	if err != nil {

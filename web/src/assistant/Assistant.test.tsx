@@ -7,7 +7,7 @@ import type { SourceRange } from '../markdown/passages'
 import { render } from '../ui/testingDom'
 import { microphone } from '../voice/testing'
 import Assistant from './Assistant'
-import { run } from './run'
+import { run, RunError } from './run'
 import { note, workspace } from './testing'
 import type { AssistantHandle, AssistantProps } from './types'
 
@@ -438,4 +438,23 @@ it('opens the panel for a question of the assistant, but not over what is open t
   expect(showChat).not.toHaveBeenCalled()
   await show(null, undefined, { ...place, chatCovered: false })
   expect(showChat).toHaveBeenCalledOnce()
+})
+
+it('clears stale chat errors on the open note when AI settings are updated', async () => {
+  const { host, vault } = await assistant()
+  const aiListeners = vault.watch.mock.calls.filter(([kind]) => kind === 'ai').map(([, fn]) => fn)
+  expect(aiListeners.length).toBeGreaterThan(0)
+
+  // First attempt fails with a provider error (like wrong API key -> HTTP 400).
+  vi.mocked(run).mockRejectedValueOnce(
+    new RunError('AI endpoint returned HTTP 400. Check the model and credentials.'),
+  )
+  await send(host)
+  expect(host.querySelector('.ai-warning')?.textContent).toContain('HTTP 400')
+
+  // Updating AI provider credentials notifies 'ai' and refreshes runs (where the 0-step failure was dropped).
+  await act(async () => {
+    for (const notify of aiListeners) notify()
+  })
+  expect(host.querySelector('.ai-warning')).toBeNull()
 })

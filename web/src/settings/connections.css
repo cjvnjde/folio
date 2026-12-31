@@ -106,7 +106,7 @@
   color: var(--muted);
   font-size: 12px;
 }
-.conn-field input {
+.conn-field > input {
   width: 100%;
   color: var(--fg);
 }

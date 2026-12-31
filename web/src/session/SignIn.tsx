@@ -115,7 +115,9 @@ function PasswordForm({
           type="button"
           className="icon absolute right-2 top-1/2 -translate-y-1/2"
           aria-label={visible ? 'Hide password' : 'Show password'}
+          aria-pressed={visible}
           title={visible ? 'Hide password' : 'Show password'}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => setVisible(!visible)}
         >
           {visible ? <EyeOff /> : <Eye />}

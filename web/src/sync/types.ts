@@ -53,8 +53,8 @@ export interface OpenedAsset {
 /** Finds out how a canvas looks after some changes. */
 export type CanvasReader = (vault: () => Vault, call: CanvasCall) => Promise<CanvasResult>
 
-/** What the server tells of beside the vault: scheduled tasks and the list of chats. */
-export type News = 'tasks' | 'chats'
+/** What changes beside the vault: scheduled tasks, the list of chats, or AI settings. */
+export type News = 'tasks' | 'chats' | 'ai'
 
 /**
  * What all devices share beside the vault. How notes look, which is not in their Markdown: the

@@ -267,9 +267,11 @@ export class Book {
   /** Shows an answer that goes on without this page, or why one failed. */
   private async resume(id: string, signal: AbortSignal) {
     const runs = await getRuns(signal)
-    const known = this.get(id).failed
-    const failed = known.filter((run) => runs.some((other) => other.id === run.id && other.error))
-    if (failed.length < known.length) this.set(id, { failed })
+    for (const [pageId, page] of this.pages) {
+      if (!page.failed.length) continue
+      const failed = page.failed.filter((run) => runs.some((other) => other.id === run.id && other.error))
+      if (failed.length < page.failed.length) this.set(pageId, { failed })
+    }
     const show = ({ conversationId }: RunInfo) => {
       if (!this.chosen.has(id)) this.set(id, { conversationId })
     }
@@ -614,6 +616,16 @@ export class Book {
   /** What went wrong in a thread or a chat. Empty when nothing did. */
   setError(id: string, key: string, text: string) {
     this.set(id, { errors: { ...this.get(id).errors, [key]: text } })
+  }
+  /** Clears stale errors across loaded pages, e.g. after updating AI credentials or models. */
+  clearErrors() {
+    let dirty = false
+    for (const [id, page] of this.pages) {
+      if (!Object.values(page.errors).some(Boolean) && !page.historyError) continue
+      this.pages.set(id, { ...page, errors: {}, historyError: '' })
+      dirty = true
+    }
+    if (dirty) this.changed()
   }
   /** Keeps what the assistant did for an answer to a comment, and what it changed in the note. */
   addWork(

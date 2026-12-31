@@ -153,6 +153,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   })
   // Another device can write in the same chat, and a chat gets its name after a while.
   useEffect(() => (enabled ? watch('chats', () => seen()) : undefined), [enabled, watch])
+  const aiChanged = useEffectEvent(() => {
+    book.clearErrors()
+    seen()
+  })
+  useEffect(() => (enabled ? watch('ai', () => aiChanged()) : undefined), [enabled, watch])
   const news = useSyncExternalStore(book.subscribe, () => book.news(own ? '' : key).join(' '))
   const tellNews = useEffectEvent(() => options.onNews(news ? news.split(' ') : []))
   useEffect(() => tellNews(), [news])

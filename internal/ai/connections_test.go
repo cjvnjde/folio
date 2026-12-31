@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -832,4 +833,164 @@ func TestTestProviderAndMCPServer(t *testing.T) {
 	if res := decode(raw); res.OK || strings.Contains(res.Error, mcpToken) {
 		t.Fatalf("expected changed-URL MCP test to fail without reusing token, got %+v", res)
 	}
+}
+
+func TestProviderUpdateClearsEmptyFailedChatRuns(t *testing.T) {
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	s, err := New(Settings{
+		Secrets:   secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:  32,
+		MaxOutput: 64 << 10,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.OnCheckPassword(mockPassword("owner-pass"))
+	defer s.Close()
+	mux := http.NewServeMux()
+	s.Register(mux)
+
+	raw := call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "prov", URL: "https://one.example.com/v1", Key: "bad-key", Password: "owner-pass",
+	}, 200)
+	var cfg Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	pid := cfg.Providers[0].ID
+
+	seed := func(id string, req RunRequest) {
+		t.Helper()
+		req.ID = id
+		body, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.Exec(`INSERT INTO ai_runs(request_id,request,started,error) VALUES (?,?,?,?)`,
+			id, string(body), time.Now().UnixMilli(), "AI endpoint returned HTTP 400. Check the model and credentials."); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed("empty-chat", RunRequest{ConversationID: "c1", Prompt: "Hi"})
+	seed("stepped-chat", RunRequest{ConversationID: "c2", Prompt: "Research"})
+	if _, err := s.db.Exec(`INSERT INTO ai_steps(request_id,number,step) VALUES ('stepped-chat',1,'{}')`); err != nil {
+		t.Fatal(err)
+	}
+	seed("failed-thread", RunRequest{DocumentID: "doc1", ThreadID: "t1", Prompt: "Check this"})
+
+	heard, stop := s.WatchChats()
+	defer stop()
+
+	call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
+		Name: "prov", URL: "https://one.example.com/v1", Key: "good-key",
+	}, 200)
+
+	select {
+	case <-heard:
+	case <-time.After(time.Second):
+		t.Fatal("expected talked notification after dropping empty failed runs")
+	}
+
+	runs, err := s.unfinished(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range runs {
+		ids = append(ids, r.ID)
+	}
+	if slices.Contains(ids, "empty-chat") {
+		t.Fatalf("expected 0-step failed chat run to be cleared, got %v", ids)
+	}
+	if !slices.Contains(ids, "stepped-chat") || !slices.Contains(ids, "failed-thread") {
+		t.Fatalf("expected stepped chat and thread failed runs to stay, got %v", ids)
+	}
+}
+
+func TestContinueFallsBackWhenOriginalModelRemoved(t *testing.T) {
+	modelSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":[{"id":"m1"}]}`))
+		case "/v1/chat/completions":
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"Recovered.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer modelSrv.Close()
+
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	u, _ := url.Parse(modelSrv.URL)
+	s, err := New(Settings{
+		LocalHosts: []string{u.Host},
+		Secrets:    secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:   32,
+		MaxOutput:  64 << 10,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.OnCheckPassword(mockPassword("owner-pass"))
+	defer s.Close()
+	mux := http.NewServeMux()
+	s.Register(mux)
+
+	raw := call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "local", URL: modelSrv.URL + "/v1", Key: "k1", Password: "owner-pass",
+	}, 200)
+	var cfg Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	modelID := qualifyModel(cfg.Providers[0].ID, "m1")
+	call(t, mux, "PUT", "/api/ai/models", ModelSettings{
+		Model:       modelID,
+		Models:      map[string][]string{modelID: {}},
+		ImageModels: []string{},
+	}, 200)
+
+	q := RunRequest{
+		ID:              "stale-model-run",
+		ConversationID:  "chat-stale",
+		Prompt:          "Hello",
+		Model:           "p_removed::old-model",
+		ReasoningEffort: "high",
+	}
+	body, err := json.Marshal(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO ai_runs(request_id,request,started,error) VALUES (?,?,?,?)`,
+		q.ID, string(body), time.Now().UnixMilli(), "AI endpoint returned HTTP 400. Check the model and credentials."); err != nil {
+		t.Fatal(err)
+	}
+	call(t, mux, "POST", "/api/ai/runs/"+q.ID+"/continue", nil, 200)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		runs, err := s.unfinished(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(runs) == 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("expected continued run with fallback model to finish")
 }

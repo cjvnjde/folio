@@ -376,6 +376,18 @@ describe('while the server is away', () => {
     expect(heard).toHaveBeenCalledTimes(2)
   })
 
+  it('hears when AI settings are saved, but not on routine syncs', async () => {
+    const heard = vi.fn()
+    const stop = client.snapshot().watch('ai', heard)
+    await client.snapshot().sync()
+    expect(heard).not.toHaveBeenCalled()
+    client.snapshot().setAI({ ...client.snapshot().ai, model: 'next' })
+    expect(heard).toHaveBeenCalledTimes(1)
+    stop()
+    client.snapshot().setAI({ ...client.snapshot().ai, model: 'later' })
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
   it('hears of the size of a block', async () => {
     const place = { kind: 'embed', from: 0, to: 10 }
     server.resize({ entry: 'A.md', id: 'a', place, size: { width: 300, height: 0 } })

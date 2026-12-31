@@ -337,6 +337,26 @@ input[type='checkbox']:disabled {
   height: 17px;
   stroke-width: 1.75;
 }
+.password-field {
+  width: 100%;
+  gap: 4px;
+}
+.password-field > input {
+  width: auto;
+  min-width: 0;
+}
+.password-field.is-disabled {
+  opacity: 0.6;
+}
+.password-field > .password-toggle {
+  width: 24px;
+  height: 24px;
+  margin: -3px -4px -3px 0;
+}
+.password-field > .password-toggle svg {
+  width: 15px;
+  height: 15px;
+}
 /* The dot at a button behind which something needs the owner. */
 .attention {
   flex: none;
@@ -1835,6 +1855,11 @@ input[role='switch']:checked::before {
   /* The labels in it are over the text of its field. */
   .property-marked {
     font-size: 16px;
+  }
+  .password-field > .password-toggle {
+    width: 30px;
+    height: 30px;
+    margin: -5px -4px -5px 0;
   }
 }
 @container page (max-width: 550px) {

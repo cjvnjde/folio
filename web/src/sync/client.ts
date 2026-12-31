@@ -47,7 +47,11 @@ export class Client {
   private readonly outdated = new Set(everyLook)
   private stopLooks?: () => void
   private sharing?: number
-  private watchers = { tasks: new Set<() => void>(), chats: new Set<() => void>() }
+  private watchers = {
+    tasks: new Set<() => void>(),
+    chats: new Set<() => void>(),
+    ai: new Set<() => void>(),
+  }
 
   private readonly health: Health
   private readonly copy: LocalCopy
@@ -252,6 +256,7 @@ export class Client {
   private setAI = (config: AIConfig) => {
     this.ai = config
     this.emit()
+    this.watchers.ai.forEach((heard) => heard())
   }
 
   private watch = (what: News, heard: () => void) => {

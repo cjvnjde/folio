@@ -8,6 +8,7 @@ import {
   type ServerInfo,
 } from '../api'
 import { errorMessage } from '../lib/errors'
+import { PasswordInput } from '../ui/PasswordInput'
 import { notify } from '../ui/Toasts'
 import {
   ConnectionActions,
@@ -237,9 +238,9 @@ function AddServerForm({
         </label>
         <label className="conn-field">
           Token (optional)
-          <input
-            type="password"
+          <PasswordInput
             aria-label="MCP server token"
+            toggleLabel="token"
             placeholder="Bearer token"
             autoComplete="new-password"
             value={token}
@@ -289,9 +290,9 @@ function AddServerForm({
       </div>
       <label className="conn-field">
         Folio password
-        <input
-          type="password"
+        <PasswordInput
           aria-label="Folio password"
+          toggleLabel="Folio password"
           placeholder="Required to add an MCP server"
           autoComplete="current-password"
           value={password}
@@ -475,9 +476,9 @@ function EditableServerRow({
         <label className="conn-field">
           Token{' '}
           {needsToken ? '(required)' : urlChanged ? '(cleared on address change)' : '(leave blank to keep)'}
-          <input
-            type="password"
+          <PasswordInput
             aria-label={`Token of ${server.name}`}
+            toggleLabel="token"
             autoComplete="new-password"
             placeholder={
               needsToken
@@ -541,9 +542,9 @@ function EditableServerRow({
           )}
           <label className="conn-field">
             Folio password
-            <input
-              type="password"
+            <PasswordInput
               aria-label={`Folio password to update ${server.name}`}
+              toggleLabel="Folio password"
               autoComplete="current-password"
               placeholder="Required for URL, header, or allow-list changes"
               value={password}

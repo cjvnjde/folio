@@ -286,6 +286,7 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not save model settings.")
 		return
 	}
+	s.dropEmptyFailedRuns(r.Context())
 	wire.Write(w, 200, cfg)
 }
 

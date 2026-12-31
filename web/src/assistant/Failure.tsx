@@ -21,7 +21,7 @@ export function Failure({
   if (!text) return null
   return (
     <div className="ai-warning" role="alert">
-      {text}
+      <span>{text}</span>
       {failed && (
         <button disabled={!!waits} title={waits || undefined} onClick={() => goOn(failed)}>
           Continue

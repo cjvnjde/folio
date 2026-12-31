@@ -137,7 +137,9 @@ export function Composer(props: Props) {
   useFollowLog(log, shown, pending, version, options.tasks.list)
   const keepPlace = useVersionPlace(log, version)
   const items: ChatMessage[] = [...(version?.messages ?? []), ...(pending ? [pending.user] : [])]
-  const begun = items.length > 0 || !!failed
+  const hasMessages = items.length > 0
+  const begun = hasMessages || !!failed
+  const noticeOnly = !hasMessages && !missed && !!(failed || error)
   const over = open && !docked
   const general = !!chatOf(id)
   const folder = folderOf(id, options.vault.entries)
@@ -302,14 +304,14 @@ export function Composer(props: Props) {
     (focused || (open && !docked)) && 'is-focused',
     writing && 'is-writing',
     over && still && 'is-still',
-    over && height.className,
+    over && hasMessages && height.className,
   ]
   return (
     <div
       ref={root}
       tabIndex={-1}
       className={classes.filter(Boolean).join(' ')}
-      style={over ? height.style : undefined}
+      style={over && hasMessages ? height.style : undefined}
       role="region"
       aria-label="Chat"
       {...reference.events}
@@ -393,8 +395,8 @@ export function Composer(props: Props) {
         </div>
       )}
       {open && (
-        <div className="ai-log" ref={log}>
-          {docked && !chat && !pending && !failed && !error && (apart?.fresh || !isUnknown(page)) && (
+        <div className={noticeOnly ? 'ai-log is-notice' : 'ai-log'} ref={log}>
+          {docked && !chat && !pending && (apart?.fresh || !isUnknown(page)) && (
             <div className="ai-chat-empty">
               {general && !isNew(page, apart) ? (
                 <p role="status">{page.historyError || 'Chats need a connection'}</p>
@@ -490,7 +492,7 @@ export function Composer(props: Props) {
         </div>
       )}
       <Prompt {...props} root={root} focused={focused} writing={writing} resize={resize} onMenu={setMenu} />
-      {over && begun && height.handle}
+      {over && hasMessages && height.handle}
     </div>
   )
 }

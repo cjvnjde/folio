@@ -9,6 +9,7 @@ import {
   type ProviderProtocol,
 } from '../api'
 import { errorMessage } from '../lib/errors'
+import { PasswordInput } from '../ui/PasswordInput'
 import { Select } from '../ui/Select'
 import { notify } from '../ui/Toasts'
 import {
@@ -352,9 +353,9 @@ function AddProviderForm({
         </label>
         <label className="conn-field">
           {localTarget ? 'API key (optional for local)' : 'API key'}
-          <input
-            type="password"
+          <PasswordInput
             aria-label="Provider API key"
+            toggleLabel="API key"
             placeholder={localTarget ? 'Optional for local server' : 'sk-…'}
             autoComplete="new-password"
             value={key}
@@ -393,9 +394,9 @@ function AddProviderForm({
       />
       <label className="conn-field">
         Folio password
-        <input
-          type="password"
+        <PasswordInput
           aria-label="Folio password"
+          toggleLabel="Folio password"
           placeholder="Required to add a provider"
           autoComplete="current-password"
           value={password}
@@ -579,9 +580,9 @@ function EditableProviderRow({
         </label>
         <label className="conn-field">
           API key {needsKey ? '(required)' : '(leave blank to keep)'}
-          <input
-            type="password"
+          <PasswordInput
             aria-label={`API key of ${provider.name}`}
+            toggleLabel="API key"
             autoComplete="new-password"
             placeholder={needsKey ? 'Enter new API key' : '•••••••• (saved)'}
             value={key}
@@ -624,9 +625,9 @@ function EditableProviderRow({
           </div>
           <label className="conn-field">
             Folio password
-            <input
-              type="password"
+            <PasswordInput
               aria-label={`Folio password to update ${provider.name}`}
+              toggleLabel="Folio password"
               autoComplete="current-password"
               placeholder="Required to change the address"
               value={password}

@@ -15,6 +15,7 @@ import {
 } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Session } from '../session/session'
+import { PasswordInput } from '../ui/PasswordInput'
 import { Select } from '../ui/Select'
 import { notify } from '../ui/Toasts'
 import { useStableCallback } from '../ui/useStableCallback'
@@ -384,9 +385,9 @@ export function SearchSettings({ session, onSave }: Props) {
             {webNeedsKey && (
               <label className="conn-field">
                 API key {hasSavedKeyForBackend ? '(leave blank to keep)' : ''}
-                <input
-                  type="password"
+                <PasswordInput
                   aria-label="Web search API key"
+                  toggleLabel="API key"
                   autoComplete="new-password"
                   placeholder={hasSavedKeyForBackend ? '•••••••• (saved)' : 'Enter API key'}
                   value={webKey}
@@ -439,9 +440,9 @@ export function SearchSettings({ session, onSave }: Props) {
             {webNeedsPassword && (
               <label className="conn-field">
                 Folio password
-                <input
-                  type="password"
+                <PasswordInput
                   aria-label="Folio password for web search"
+                  toggleLabel="Folio password"
                   autoComplete="current-password"
                   placeholder="Required to save key or address changes"
                   value={webPassword}
@@ -527,9 +528,9 @@ export function SearchSettings({ session, onSave }: Props) {
                 <div className="conn-grid">
                   <label className="conn-field">
                     OpenAlex API key {settings.papersOpenAlexEnv ? '(from server)' : '(optional)'}
-                    <input
-                      type="password"
+                    <PasswordInput
                       aria-label="OpenAlex API key"
+                      toggleLabel="OpenAlex API key"
                       autoComplete="new-password"
                       disabled={settings.papersOpenAlexEnv}
                       placeholder={
@@ -545,9 +546,9 @@ export function SearchSettings({ session, onSave }: Props) {
                   </label>
                   <label className="conn-field">
                     Semantic Scholar key (optional)
-                    <input
-                      type="password"
+                    <PasswordInput
                       aria-label="Semantic Scholar API key"
+                      toggleLabel="Semantic Scholar API key"
                       autoComplete="new-password"
                       placeholder={
                         settings.papersS2Key ? '•••••••• (saved)' : 'Adds TLDRs & fresher preprints'
@@ -560,9 +561,9 @@ export function SearchSettings({ session, onSave }: Props) {
                 {(openAlexKey.trim() !== '' || s2Key.trim() !== '') && (
                   <label className="conn-field">
                     Folio password
-                    <input
-                      type="password"
+                    <PasswordInput
                       aria-label="Folio password for paper keys"
+                      toggleLabel="Folio password"
                       autoComplete="current-password"
                       placeholder="Required to save API keys"
                       value={papersPassword}

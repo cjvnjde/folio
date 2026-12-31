@@ -458,6 +458,21 @@
   max-height: none;
   padding: 20px clamp(16px, 2vw, 32px);
 }
+.ai-log.is-notice {
+  padding: 10px 17px;
+}
+.is-docked .ai-log.is-notice {
+  display: flex;
+  flex-direction: column;
+  padding: 20px clamp(16px, 2vw, 32px) 12px;
+}
+.is-docked .ai-log.is-notice > .ai-chat-empty {
+  flex: 1;
+  min-height: 0;
+}
+.is-docked .ai-log.is-notice > .ai-warning {
+  margin-top: auto;
+}
 .ai-chat-empty {
   display: flex;
   flex-direction: column;
@@ -731,11 +746,18 @@
   padding: 10px 18px 0;
 }
 .ai-warning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   color: var(--danger);
   margin-top: 8px;
+  line-height: 1.45;
+}
+.ai-log > .ai-warning:first-child {
+  margin-top: 0;
 }
 .ai-warning button {
-  margin-left: 6px;
   padding: 3px 8px;
   color: var(--fg);
 }
@@ -2432,7 +2454,8 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
     width: calc(100% - 18px);
     bottom: calc(max(9px, env(safe-area-inset-bottom)) + var(--keyboard, 0px));
   }
-  .ai-log {
+  .ai-log,
+  .ai-log.is-notice {
     padding: 10px 14px;
   }
 }

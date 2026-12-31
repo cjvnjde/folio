@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import type { Document, Entry, Thread } from '../api'
 import type { LayoutEdit } from '../editor/types'
 import type { Patch } from '../markdown/passages'
+import type { News } from '../sync/types'
 import { Book } from './book'
 import type { AssistantProps } from './types'
 
@@ -36,7 +37,7 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     read: vi.fn(async () => vault.doc),
     create: vi.fn(async () => {}),
     assetURL: vi.fn(async () => ''),
-    watch: vi.fn(() => () => {}),
+    watch: vi.fn((_what: News, _heard: () => void) => () => {}),
     thread: vi.fn(async (thread: Thread) => {
       const others = vault.doc.threads.filter((t) => t.id !== thread.id)
       vault.doc = { ...vault.doc, threads: [...others, thread] }
