@@ -127,7 +127,7 @@ secrets:
     file: /root/folio/ai_key
 ```
 
-The file must be readable for user 10001, which Folio runs as. This works for `OWNER_PASSWORD_HASH_FILE`, `AI_API_KEY_FILE` and `GIT_TOKEN_FILE`. Compose always wants a value for `OWNER_PASSWORD_HASH`, so write `OWNER_PASSWORD_HASH=from-file` there if you use a file for it.
+The file must be readable for user 10001, which Folio runs as. This works for `OWNER_PASSWORD_HASH_FILE`, `AI_API_KEY_FILE`, `SECRETS_KEY_FILE` and `GIT_TOKEN_FILE`. Compose always wants a value for `OWNER_PASSWORD_HASH`, so write `OWNER_PASSWORD_HASH=from-file` there if you use a file for it.
 
 ## Next
 
