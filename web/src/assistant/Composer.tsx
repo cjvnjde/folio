@@ -376,7 +376,7 @@ export function Composer(props: Props) {
           options.maximizeChat
             ? () =>
                 options.maximizeChat!({
-                  id: page.conversationId ?? crypto.randomUUID(),
+                  id: chatOf(id) ?? page.conversationId ?? crypto.randomUUID(),
                   documentId: general ? undefined : id,
                   folder: folder ? true : undefined,
                 })

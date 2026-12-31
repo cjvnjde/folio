@@ -2,7 +2,7 @@
 import { EditorView } from '@codemirror/view'
 import { act, createRef, useState } from 'react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Document, Thread } from '../api'
+import { getChat, type Document, type Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import { render } from '../ui/testingDom'
 import { microphone } from '../voice/testing'
@@ -354,6 +354,7 @@ describe('with a chat that stays beside the notes', () => {
   /** Shows a chat in the panel beside the open note, or beside a file that is no note. */
   async function open(beside = chatOf(), doc: Document | null = note('hello world')) {
     const { options, vault } = workspace()
+    options.maximizeChat = vi.fn()
     const chatHost = panel()
     const handle = createRef<AssistantHandle>()
     const element = (doc: Document | null, chat = beside) => {
@@ -414,6 +415,15 @@ describe('with a chat that stays beside the notes', () => {
     )
     expect(field(chatHost)!.textContent).toContain('@quote 1')
     expect(document.activeElement).toBe(field(chatHost))
+  })
+
+  it('is the same one on the whole page, also if its messages could not be loaded', async () => {
+    vi.mocked(getChat).mockRejectedValueOnce(new Error('No connection'))
+    const { chatHost, options } = await open({ ...chatOf(), fresh: false })
+    await act(async () =>
+      chatHost.querySelector<HTMLElement>('[aria-label="Give the chat the whole page"]')!.click(),
+    )
+    expect(options.maximizeChat).toHaveBeenCalledWith(expect.objectContaining({ id: 'c' }))
   })
 
   it('is there beside a file that is no note, and closes with its button', async () => {
