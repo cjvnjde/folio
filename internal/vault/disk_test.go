@@ -381,3 +381,27 @@ func TestCrashAfterFolderWriteBeforeFinalize(t *testing.T) {
 		t.Fatalf("lost file: %q %v", b, err)
 	}
 }
+
+// Two writers can save the same text at once, such as a request and the scan of the vault.
+func TestTheSameBytesCanBeSavedTwiceAtOnce(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	text := "written twice"
+	digest := hash([]byte(text))
+	left := strings.NewReader(text)
+	other := false
+	slow := readerFunc(func(buf []byte) (int, error) {
+		if !other {
+			other = true
+			if _, err := s.saveText(text); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return left.Read(buf)
+	})
+	if err := s.saveBlob(digest, slow); err != nil {
+		t.Fatalf("the second writer failed: %v", err)
+	}
+	if got, err := s.blobs.ReadFile(digest); err != nil || string(got) != text {
+		t.Fatalf("stored %q, %v", got, err)
+	}
+}

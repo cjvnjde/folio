@@ -139,7 +139,11 @@ func (s *Store) saveBlob(digest string, src io.Reader) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return atomicFile(s.blobs, digest, src, false)
+	err := atomicFile(s.blobs, digest, src, false)
+	if errors.Is(err, fs.ErrExist) {
+		return nil // Another writer saved the same bytes meanwhile.
+	}
+	return err
 }
 
 func (s *Store) saveText(text string) (string, error) {
