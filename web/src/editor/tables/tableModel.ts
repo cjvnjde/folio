@@ -134,8 +134,11 @@ export function cellValue(row: string[], col: number) {
   return (row[col] ?? '').replaceAll('\\|', '|')
 }
 
-/** Text for a cell, which has no lines of its own in Markdown. */
-export const asLine = (text: string) => text.replace(/\r\n?|\n/g, '<br>')
+/**
+ * Text for a cell, which has no lines of its own in Markdown. A line break at the end only ends
+ * the last one, as in what a spreadsheet copies.
+ */
+export const asLine = (text: string) => text.replace(/[\r\n]+$/, '').replace(/\r\n?|\n/g, '<br>')
 
 export function setCell(row: string[], col: number, value: string) {
   value = asLine(value.trim())

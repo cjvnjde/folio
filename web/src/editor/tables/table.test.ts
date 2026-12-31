@@ -645,6 +645,17 @@ describe('the Markdown of an open cell', () => {
     press(field()!, 'Enter')
     expect(text()).toBe(plain.replace('| a |', '| one<br>two |'))
   })
+  it('gets no empty line from what a spreadsheet copies', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    press(field()!, 'Escape')
+    const paste = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), {
+      clipboardData: { types: ['text/plain'], getData: () => 'one\r\n' },
+    })
+    document.activeElement!.dispatchEvent(paste)
+    press(field()!, 'Enter')
+    expect(text()).toBe(plain.replace('| a |', '| one |'))
+  })
 })
 
 describe('words of an open cell that get a format', () => {
