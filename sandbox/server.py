@@ -676,12 +676,8 @@ def main() -> int:
     work_dir = pathlib.Path(work_dir_raw) if work_dir_raw else None
     mpl_cache_raw = os.environ.get("SANDBOX_MPL_CACHE", "/opt/sandbox/mplcache").strip()
     mpl_cache = pathlib.Path(mpl_cache_raw) if mpl_cache_raw else None
-    try:
-        default_timeout = float(os.environ.get("SANDBOX_TIMEOUT", str(DEFAULT_TIMEOUT_SEC)))
-    except ValueError:
-        default_timeout = DEFAULT_TIMEOUT_SEC
 
-    runner = SandboxRunner(work_dir=work_dir, mpl_cache_dir=mpl_cache, default_timeout=default_timeout)
+    runner = SandboxRunner(work_dir=work_dir, mpl_cache_dir=mpl_cache, default_timeout=DEFAULT_TIMEOUT_SEC)
     srv = create_server(socket_path, listen_addr, runner)
 
     def handle_signal(_signum: int, _frame: Any) -> None:

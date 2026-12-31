@@ -27,8 +27,7 @@ COPY --chmod=0555 server.py /opt/sandbox/server.py
 
 ENV SANDBOX_SOCKET=/run/sandbox/sandbox.sock \
     SANDBOX_WORK_DIR=/work \
-    SANDBOX_MPL_CACHE=/opt/sandbox/mplcache \
-    SANDBOX_TIMEOUT=30
+    SANDBOX_MPL_CACHE=/opt/sandbox/mplcache
 
 USER sandbox
 WORKDIR /work

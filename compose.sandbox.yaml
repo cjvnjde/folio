@@ -19,7 +19,6 @@ services:
     environment:
       SANDBOX_SOCKET: /run/sandbox/sandbox.sock
       SANDBOX_WORK_DIR: /work
-      SANDBOX_TIMEOUT: ${SANDBOX_TIMEOUT:-30}
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,nodev
       - /work:size=128m,noexec,nosuid,nodev,uid=10002,gid=10001,mode=0700

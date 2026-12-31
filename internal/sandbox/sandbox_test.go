@@ -226,7 +226,6 @@ func TestUnixSocketWithRealPythonSidecar(t *testing.T) {
 	cmd.Env = append(os.Environ(),
 		"SANDBOX_SOCKET="+sockPath,
 		"SANDBOX_WORK_DIR="+workDir,
-		"SANDBOX_TIMEOUT=5",
 	)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
