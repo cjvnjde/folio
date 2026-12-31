@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -125,6 +126,38 @@ func TestTheWebNeedsItsOwnScope(t *testing.T) {
 	for _, token := range []string{"reader", "editor", "operator"} {
 		call(t, w.client(t, token), "open_url", page, "insufficient_scope")
 	}
+}
+
+func TestTheListOfToolsFollowsTheSearchSettings(t *testing.T) {
+	web := tools.NewWebAccess(tools.WebConfig{})
+	w := newWorkspace(t, func(c *Config) {
+		c.WebAccess = web
+		c.Grants = `[{"tokenSha256":"` + digest("researcher") + `","scopes":["read","web"]}]`
+	})
+	client := w.client(t, "researcher")
+	searches := func() (names []string) {
+		t.Helper()
+		for tool, err := range client.Tools(t.Context(), nil) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tool.Name == "web_search" || tool.Name == "search_papers" {
+				names = append(names, tool.Name)
+			}
+		}
+		return names
+	}
+	query := fields{"query": "tides"}
+	if got := searches(); !slices.Equal(got, []string{"search_papers"}) {
+		t.Fatal(got)
+	}
+	call(t, client, "web_search", query, "unavailable")
+
+	web.ConfigureSearch(tools.DynamicSearchConfig{Backend: "tavily", Key: "key", PapersDisabled: true})
+	if got := searches(); !slices.Equal(got, []string{"web_search"}) {
+		t.Fatal(got)
+	}
+	call(t, client, "search_papers", query, "unavailable")
 }
 
 func TestTheGuideAndPathsWorkForEveryAgent(t *testing.T) {

@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"slices"
 
 	"folio/internal/backup"
 	"folio/internal/tools"
@@ -29,9 +30,10 @@ func newServer(s *vault.Store, cfg Config, git *backup.Worker) *mcp.Server {
 	if web == nil {
 		web = tools.NewWebAccess(cfg.Web)
 	}
-	for _, tool := range tools.For(web) {
+	for _, tool := range tools.Shared {
 		share(server, s, cfg, web, tool)
 	}
+	listUsable(server, web)
 
 	// Files of the agent: uploads.go
 	registerUpload(server, s, cfg.UploadLimit, cfg.Attachments)
@@ -45,6 +47,24 @@ func newServer(s *vault.Store, cfg Config, git *backup.Worker) *mcp.Server {
 	// Saved prompts as commands: prompts.go
 	registerPrompts(server, s)
 	return server
+}
+
+// listUsable leaves out the tools that the owner turned off or didn't set up. That
+// can change in the settings while Folio runs, so each list is made anew.
+func listUsable(server *mcp.Server, web *tools.WebAccess) {
+	server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			result, err := next(ctx, method, req)
+			if list, ok := result.(*mcp.ListToolsResult); ok && list != nil {
+				usable := tools.For(web)
+				list.Tools = slices.DeleteFunc(slices.Clone(list.Tools), func(t *mcp.Tool) bool {
+					named := func(shared tools.Tool) bool { return shared.Name == t.Name }
+					return slices.ContainsFunc(tools.Shared, named) && !slices.ContainsFunc(usable, named)
+				})
+			}
+			return result, err
+		}
+	})
 }
 
 // share adds a tool that the assistant has too.
