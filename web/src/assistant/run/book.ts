@@ -28,12 +28,14 @@ import {
   draftsVersion,
   followText,
   isBlank,
+  isChanged,
   joinDrafts,
   joinPrompts,
   readDrafts,
   type Drafts,
   type PromptDraft,
   type Waiting,
+  type Written,
 } from '../message/drafts'
 import { titleOf } from '../../chats/title'
 import { Handover, together } from './handover'
@@ -47,7 +49,7 @@ import {
   type PageState,
   type Pending,
 } from '../state/pageState'
-import { addPart, inWords, partMentions, renumber, samePart } from '../message/parts'
+import { addPart, inWords, renumber, retyped, samePart } from '../message/parts'
 import type { AskedOwner } from '../answer/Question'
 import { readPrivate, writePrivate, type PagePrivates } from '../state/pageStorage'
 import { waits } from '../state/steps'
@@ -397,18 +399,13 @@ export class Book {
   prompt(id: string, patch: Partial<PromptDraft>) {
     this.drafts(id, { prompt: { ...this.get(id).drafts.prompt, ...patch } })
   }
-  /** Notes what is typed. A label that comes back or is pasted brings its part of a note along. */
+  /** Notes what is typed. */
   type(id: string, text: string, note?: Document) {
-    const { passages = [] } = this.get(id).drafts.prompt
+    const { passages } = this.get(id).drafts.prompt
     const known = text.includes('@')
       ? [...findParts(this.takenOut.get(id) ?? [], id, note), ...this.parts(id, note)]
       : []
-    const missing = new Set(
-      partMentions(text, [...known, ...passages])
-        .map(({ passage }) => passage)
-        .filter((one) => !passages.some((other) => partKey(other) === partKey(one))),
-    )
-    this.prompt(id, missing.size ? { text, passages: [...passages, ...missing] } : { text })
+    this.prompt(id, passages || known.length ? retyped(passages, text, known) : { text })
   }
   /**
    * The parts of the open chat, each with the last place that had its label. Those of the note
@@ -705,11 +702,10 @@ export class Book {
       if (!(await submit(this, id, { ...message, joined }))) return this.set(id, { paused: true })
     }
   }
-  /** Sends a message once more, maybe with another text, about the same note. Both versions stay in the chat. */
-  async again(id: string, was: ChatMessage, text: string, after: string) {
+  /** Sends a message once more, maybe changed, about the same note. Both versions stay in the chat. */
+  async again(id: string, was: ChatMessage, { text, passages }: Written, after: string) {
     const { conversationId, drafts } = this.get(id)
     const { model, reasoningEffort } = drafts.prompt
-    const { passages } = was
     const { open } = this.around(id)
     const page = this.props.vault.entries.find((entry) => entry.id === was.pageId && !entry.deleted)?.id
     const message = { id: crypto.randomUUID(), conversationId: conversationId!, text, passages, page, open }
@@ -768,7 +764,8 @@ export class Book {
   /** Gives a message back that got no answer: to where it was changed, or to the field. */
   back(id: string, { id: sent, joined = [sent], conversationId, after, was, ...draft }: Prompt) {
     if (was) {
-      if (was.text !== draft.text) this.set(id, { editing: { id: was.id, text: draft.text } })
+      const { text, passages } = draft
+      if (isChanged(was, draft)) this.set(id, { editing: { id: was.id, text, passages } })
       return
     }
     const { prompt, queue } = this.get(id).drafts

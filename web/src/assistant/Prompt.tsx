@@ -28,7 +28,7 @@ import { asked, chatPending } from './state/pageState'
 import { partLabel, partLimit, partMentions } from './message/parts'
 import { selectedPart } from './message/partWords'
 import {
-  closestFirst,
+  mentionChoices,
   commandChoices,
   effortChoices,
   matching,
@@ -199,15 +199,11 @@ export function Prompt({
           ...(selected && 'selection'.startsWith(query.toLowerCase()) ? [selected] : []),
           ...partChoices(known, query, vault.entries, (part) => point(part, list)),
         ]
-        const others = field.chats(
-          chats.filter((chat) => chat.id !== here),
+        return mentionChoices(field, {
+          pointed,
+          chats: chats.filter((chat) => chat.id !== here),
           query,
-        )
-        const [servers, files] = [field.servers(query), field.files(query)]
-        if (query) return [...pointed, ...servers, ...closestFirst(files, others, query)]
-        const rest = [...servers, ...files]
-        if (others.length && rest.length) rest[0] = { ...rest[0], apart: true }
-        return [...pointed, ...others, ...rest]
+        })
       }
       case 'commands': {
         const commands = commandChoices(

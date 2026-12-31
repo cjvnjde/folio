@@ -24,7 +24,7 @@ import { NotEdited } from './answer/Edits'
 import { zoom } from '../editor/media/lightbox'
 import { Failure } from './answer/Failure'
 import { folderIcon } from './header/FolderContextMenu'
-import { isBlank } from './message/drafts'
+import { isBlank, type Written } from './message/drafts'
 import { focusWithoutKeyboard } from './field/focusWithoutKeyboard'
 import { Activity, Messages } from './answer/Messages'
 import type { ChatActions } from './answer/MessageTools'
@@ -255,15 +255,16 @@ export function Composer(props: Props) {
     }
   }, [focused])
   // Sends a message once more, in place of the unsent one.
-  function resend(message: ChatMessage, text = message.text) {
+  function resend(message: ChatMessage, written: Written = message) {
     const { messages } = version!
     const after = messages[messages.indexOf(message) - 1]?.id ?? ''
-    void book.again(id, message, text, after)
+    void book.again(id, message, written, after)
     // The button that was pressed goes away.
     focusWithoutKeyboard(input.current)
   }
   const free = !page.pending && !unavailable(options)
   const actions: ChatActions = {
+    book,
     versions: version?.versions ?? new Map(),
     show: (question, arrow) => {
       keepPlace(arrow)

@@ -24,7 +24,9 @@ export function fileDrop(root: HTMLElement, { receive, over, leave, disabled = f
   }
   function accept(event: DragEvent) {
     if (!event.dataTransfer?.types.includes('Files')) return
-    if (event.target instanceof Element && event.target.closest('.image-slot')) return clear()
+    // Something inside takes them itself.
+    const inner = event.target instanceof Element && event.target.closest('.image-slot, [data-drops]')
+    if (inner && inner !== root) return clear()
     event.preventDefault()
     event.stopPropagation()
     if (event.type === 'drop') {

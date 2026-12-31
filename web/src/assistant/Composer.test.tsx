@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, createRef, useState, useSyncExternalStore } from 'react'
+import { act, createRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
-import { workspace } from './testing'
+import { file, note, workspace } from './testing'
+import { paste, press as key, typeInto } from './field/testingField'
 import type { AssistantProps } from './state/types'
 
 async function chat() {
@@ -28,6 +29,22 @@ async function chat() {
   )
   await act(async () => input.current!.focus())
   return host
+}
+/** The open chat, which follows its book. */
+function Shown(props: Pick<ComponentProps<typeof Composer>, 'book' | 'doc' | 'options' | 'input'>) {
+  const { book, doc } = props
+  const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
+  return (
+    <Composer
+      {...props}
+      page={page}
+      insertPart={createRef()}
+      expanded
+      expand={vi.fn()}
+      minimize={vi.fn()}
+      close={vi.fn()}
+    />
+  )
 }
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 5)))
 
@@ -283,20 +300,7 @@ async function versions() {
     return new DOMRect(0, at * 100 - (log?.scrollTop ?? 0), 100, 100)
   })
   onTestFinished(() => void vi.restoreAllMocks())
-  function Chat() {
-    const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
-    return (
-      <Composer
-        {...{ book, page, doc, options, input }}
-        insertPart={createRef()}
-        expanded
-        expand={vi.fn()}
-        minimize={vi.fn()}
-        close={vi.fn()}
-      />
-    )
-  }
-  const { host } = await render(<Chat />)
+  const { host } = await render(<Shown {...{ book, doc, options, input }} />)
   await act(async () => input.current!.focus())
   const arrows = () => host.querySelector<HTMLElement>('.ai-versions')!
   const press = (name: string) =>
@@ -316,6 +320,53 @@ it('shows another version of a message in the same place, and keeps the focus on
   expect(host.textContent).toContain('Answer new')
   expect(top()).toBe(before)
   expect(document.activeElement).toBe(host.querySelector('[aria-label="Previous version"]'))
+})
+
+it('changes a sent message in the field of the chat, with files and pictures', async () => {
+  const doc = note('hello world')
+  const { options, book } = workspace(doc, [doc, file('Plan.md')])
+  const upload = vi.fn(async (picture: File) => file(picture.name, { kind: 'asset' }))
+  Object.assign(options.vault, { upload })
+  const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
+  const messages = [
+    { id: 'q', author: 'user' as const, text: 'Explain @quote:1', passages, at: '' },
+    { id: 'a', author: 'ai' as const, text: 'It greets.', at: '' },
+  ]
+  book.set(doc.id, { conversationId: 'c', conversations: [{ id: 'c', messages }] })
+  const again = vi.spyOn(book, 'again').mockResolvedValue()
+  const input = createRef<HTMLElement>()
+  const { host } = await render(<Shown {...{ book, doc, options, input }} />)
+  await act(async () => input.current!.focus())
+  const press = (name: string) =>
+    act(async () => host.querySelector<HTMLElement>(`.ai-log [aria-label="${name}"]`)!.click())
+  const field = () => host.querySelector<HTMLElement>('.ai-editing [contenteditable]')
+  const send = () => host.querySelector<HTMLButtonElement>('.ai-editing [aria-label="Send"]')!
+
+  await press('Edit message')
+  expect(document.activeElement).toBe(field())
+  expect(field()!.textContent).toBe('Explain @quote 1')
+  // Nothing is different yet.
+  expect(send().disabled).toBe(true)
+  await typeInto(field()!, ' with @Pl')
+  const [option] = document.querySelectorAll<HTMLElement>('.ai-menu-anchor [role="option"]')
+  expect(option.textContent).toContain('Plan')
+  await key('Enter')
+  await paste([new File(['png'], 'image.png', { type: 'image/png' })])
+  expect(send().disabled).toBe(false)
+  await key('Enter')
+  const [, was, written] = again.mock.lastCall!
+  expect(was.id).toBe('q')
+  expect(written.text.trim()).toBe('Explain @quote:1 with @Plan.md @image:1')
+  expect(written.passages).toMatchObject([passages[0], { id: 1, image: true, file: 'image.png' }])
+
+  // What was added goes away again, and the message in the field of the chat was never touched.
+  await press('Cancel')
+  expect(field()).toBeNull()
+  expect(book.get(doc.id).drafts.prompt.text).toBe('')
+  await press('Edit message')
+  expect(field()!.textContent).toBe('Explain @quote 1')
+  await key('Escape')
+  expect(field()).toBeNull()
 })
 
 it('goes back to the prompt when a question is answered again', async () => {

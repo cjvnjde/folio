@@ -552,7 +552,7 @@ it('shows sandbox Python runs with auditable inputs, copyable code, and output',
 })
 
 it('has the icons and the arrows between versions under a message', async () => {
-  const { doc, options } = workspace()
+  const { doc, options, book } = workspace()
   const items: ChatMessage[] = [
     {
       id: 'q',
@@ -564,6 +564,7 @@ it('has the icons and the arrows between versions under a message', async () => 
     { id: 'a', author: 'ai', text: '**Three.**', at: '' },
   ]
   const actions: ChatActions = {
+    book,
     versions: new Map([['q', { at: 1, ends: ['p', 'q'] }]]),
     show: vi.fn(),
     again: vi.fn(),
@@ -597,16 +598,19 @@ it('has the icons and the arrows between versions under a message', async () => 
   await press(answer, 'Try again')
   expect(actions.again).toHaveBeenCalledWith(items[1])
   await press(question, 'Edit message')
-  expect(actions.edit).toHaveBeenCalledWith({ id: 'q', text: 'Films' })
+  const { passages } = items[0]
+  expect(actions.edit).toHaveBeenCalledWith({ id: 'q', text: 'Films', passages })
 
-  await update(chat({ editing: { id: 'q', text: 'Films from 1970' } }))
-  const field = host.querySelector('textarea')!
+  const editing = { id: 'q', text: 'Films from 1970', passages }
+  book.set(doc.id, { editing })
+  await update(chat({ editing }))
+  const field = host.querySelector('.ai-editing [contenteditable]')!
   expect(document.activeElement).toBe(field)
   expect(host.querySelector('.ai-attached')!.textContent).toBe('1slow films')
   await act(async () =>
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
   )
-  expect(actions.change).toHaveBeenCalledWith(items[0], 'Films from 1970')
+  expect(actions.change).toHaveBeenCalledWith(items[0], { text: 'Films from 1970', passages })
   await update(chat({ again: undefined, change: undefined }))
   expect(host.querySelector('[aria-label="Try again"], [aria-label="Edit message"]')).toBeNull()
 })

@@ -195,7 +195,7 @@ it('sends a message again about the note that it was about, whatever is open', a
   await send('Is it good?')
   const [was] = conversation(book.get('a'))!.messages
   await open(a)
-  await book.again('a', was, 'Is it bad?', '')
+  await book.again('a', was, { text: 'Is it bad?' }, '')
   expect(sent()).toMatchObject({ prompt: 'Is it bad?', pageId: 'b', text: b.text })
 })
 

@@ -72,7 +72,7 @@
   flex: 1;
   min-width: 0;
 }
-:is(.ai-composer, .ai-card).is-dropping {
+:is(.ai-composer, .ai-card, .ai-editing).is-dropping {
   outline: 2px dashed var(--accent);
   outline-offset: -4px;
 }
@@ -107,9 +107,12 @@
 .ai-input.folio-text .folio-h2 {
   font-size: 1.2em;
 }
-.ai-add {
+.ai-add,
+.ai-cancel {
+  flex: none;
   width: var(--button-l);
   height: var(--button-l);
+  padding: 0;
   border-radius: 50%;
 }
 .ai-add svg,

@@ -13,7 +13,8 @@ import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
 import { growTo } from './growTo'
 import { linkMentions, renderQuestion } from '../message/messageMarkdown'
-import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
+import { EditMessage } from './EditMessage'
+import { MessageTools, type ChatActions } from './MessageTools'
 import { sourcePath } from '../state/ownChat'
 import { answerId, type Pending } from '../state/pageState'
 import { Permission } from './Permission'
@@ -168,10 +169,7 @@ export function Messages({
           </div>
         ) : actions?.editing?.id === id ? (
           <div className="ai-message ai-user">
-            {!!passages?.length && (
-              <Attached parts={passages} files={[]} vault={options.vault} enlarge={zoom} />
-            )}
-            <EditMessage {...{ message, actions }} />
+            <EditMessage {...{ message, actions, doc, options }} />
           </div>
         ) : (
           <div className="ai-message ai-user" data-tapped={active} onClick={() => tap(id)}>

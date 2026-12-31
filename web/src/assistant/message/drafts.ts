@@ -1,13 +1,17 @@
 import { diff } from '@codemirror/merge'
 import type { OpenFile, Passage, Thread } from '../../api'
-import { noteOfPart, type SourceRange } from '../../markdown/passages'
+import { noteOfPart, partKey, type SourceRange } from '../../markdown/passages'
 import { addPart, joinParts, partLabel, partMentions, renumber } from './parts'
 
-/** The prompt of a page's chat before it is sent. */
-export interface PromptDraft {
+/** What the owner writes in a chat. */
+export interface Written {
   text: string
   /** The parts that go along, whether the text has their labels or not. */
   passages?: Passage[]
+}
+
+/** The prompt of a page's chat before it is sent. */
+export interface PromptDraft extends Written {
   // Only choices that differ from the workspace's defaults.
   model?: string
   reasoningEffort?: string
@@ -144,5 +148,11 @@ export function followText(drafts: Drafts, before: string, after: string, note =
   return moved ? next : drafts
 }
 
+/** Whether a message says something else than another one, or points at something else. */
+export function isChanged(a: Written, b: Written) {
+  const keys = ({ passages = [] }: Written) => passages.map(partKey).join()
+  return a.text.trim() !== b.text.trim() || keys(a) !== keys(b)
+}
+
 /** Whether nothing is written, and no part is chosen. */
-export const isBlank = ({ text, passages }: PromptDraft) => !text.trim() && !passages?.length
+export const isBlank = ({ text, passages }: Written) => !text.trim() && !passages?.length

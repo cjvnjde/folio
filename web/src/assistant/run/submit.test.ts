@@ -816,7 +816,7 @@ describe('a message that is sent again', () => {
       expect(texts()).toEqual(['One', 'One!'])
       return { done: true, reply: '2!' }
     })
-    await book.again(doc.id, messages[2], '2', messages[1].id)
+    await book.again(doc.id, messages[2], { text: '2' }, messages[1].id)
     const request = (id: string) => id.replace(/-(ai|user)$/, '')
     expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({ prompt: '2', after: request(messages[1].id) })
     expect(texts()).toEqual(['One', 'One!', '2', '2!'])
@@ -838,12 +838,12 @@ describe('a message that is sent again', () => {
     vi.mocked(run).mockResolvedValue({ done: true, reply: 'Yes.' })
     book.prompt(doc.id, { text: 'Three' })
     await book.send(doc.id)
-    await book.again(doc.id, messages[2], 'Two', messages[1].id)
+    await book.again(doc.id, messages[2], { text: 'Two' }, messages[1].id)
     book.showVersion(doc.id, conversationId, messages[2].id)
     book.selectChat(doc.id, 'other')
     book.selectChat(doc.id, conversationId)
     expect(book.get(doc.id).editing).toEqual(editing)
-    await book.again(doc.id, messages[0], editing.text, '')
+    await book.again(doc.id, messages[0], editing, '')
     expect(book.get(doc.id).editing).toBeUndefined()
   })
 
@@ -853,13 +853,13 @@ describe('a message that is sent again', () => {
     vi.mocked(run).mockRejectedValueOnce(new Error('No answer.'))
     const text = 'Explain @quote:1'
     const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
-    await book.again(doc.id, { ...messages[0], passages }, text, '')
+    await book.again(doc.id, { ...messages[0], passages }, { text, passages }, '')
     expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({
       after: '',
       passages: [{ id: 1, from: 4, to: 9, quote: 'hello' }],
     })
     expect(chatError(book.get(doc.id))).toBe('No answer.')
-    expect(book.get(doc.id).editing).toEqual({ id: messages[0].id, text })
+    expect(book.get(doc.id).editing).toEqual({ id: messages[0].id, text, passages })
     expect(texts()).toEqual(['One', 'One!', 'Two', 'Two!'])
   })
 })

@@ -105,7 +105,7 @@ it('gives it also when nothing changes in what waits after the start', async () 
   vi.mocked(keepNext).mockClear()
 
   const [question] = book.get(id).conversations[0].messages
-  void book.again(id, question, 'One', '')
+  void book.again(id, question, question, '')
   await vi.waitFor(() => expect(told()[1]).toMatchObject({ prompt: 'Three' }))
   expect(told()[0]).toBe(vi.mocked(run).mock.lastCall![0].requestId)
 })

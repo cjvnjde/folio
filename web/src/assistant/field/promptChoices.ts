@@ -30,6 +30,7 @@ import type { PromptDraft } from '../message/drafts'
 import type { modelInUse } from '../state/models'
 import { partName } from '../message/parts'
 import { partWords } from '../message/partWords'
+import type { MessageField } from './useMessageField'
 import type { Picker } from './usePromptPicker'
 import type { SavedPrompt } from './usePrompts'
 
@@ -225,6 +226,19 @@ export function effortChoices(
     selected: level === chosenEffort,
     choose: () => choose({ reasoningEffort: level }),
   }))
+}
+
+/** What the "@" of a message offers: parts of the chat, other chats, MCP servers and files. */
+export function mentionChoices(
+  field: MessageField,
+  { pointed, chats, query }: { pointed: Choice[]; chats: ChatInfo[]; query: string },
+): Choice[] {
+  const others = field.chats(chats, query)
+  const [servers, files] = [field.servers(query), field.files(query)]
+  if (query) return [...pointed, ...servers, ...closestFirst(files, others, query)]
+  const rest = [...servers, ...files]
+  if (others.length && rest.length) rest[0] = { ...rest[0], apart: true }
+  return [...pointed, ...others, ...rest]
 }
 
 /** The commands behind "+" and "/". Leaves out what the field has no use for now. */

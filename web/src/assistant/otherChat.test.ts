@@ -242,7 +242,7 @@ it('keeps an answer when only the wait for its changes fails', async () => {
 it('lets nothing go out after another try whose changes do not fit', async () => {
   const { book, id, send, answers, editor } = await open('a')
   const [question] = book.get(id).conversations[0].messages
-  void book.again(id, question, question.text, '')
+  void book.again(id, question, question, '')
   await vi.waitFor(() => expect(answers).toHaveLength(1))
   send('Next')
   await vi.waitFor(() => expect(keepNext).toHaveBeenCalledOnce())

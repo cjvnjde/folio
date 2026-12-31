@@ -155,7 +155,7 @@ The icons are under each message. They show when you point at it, or tap it on a
 | Icon | What it does |
 | --- | --- |
 | **Copy** | Copies the message as Markdown |
-| **Edit message** | Lets you change your message and send it again |
+| **Edit message** | Lets you change your message and send it again. The field can do the same as the one for a new message |
 | **Try again** | Gives you another answer to the same message |
 | **Save as prompt** | Keeps your message as a [saved prompt](saved-prompts.md) |
 

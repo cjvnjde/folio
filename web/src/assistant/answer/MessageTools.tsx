@@ -1,26 +1,27 @@
-import { useEffect, useRef } from 'react'
 import { Check, ChevronLeft, ChevronRight, Copy, Pencil, RotateCw } from 'lucide-react'
 import type { ChatMessage } from '../../api'
 import { copyText } from '../../ui/clipboard'
-import { forInputMethod } from '../../ui/inputMethod'
-import { TextInput } from '../../ui/TextInput'
 import { useDone } from '../../ui/useDone'
 import { SavePrompt } from '../field/SavePrompt'
+import type { Written } from '../message/drafts'
+import type { Book } from '../run/book'
+import type { Editing } from '../state/pageState'
 import type { AssistantProps } from '../state/types'
 import type { Versions } from '../state/versions'
 
 /** What can be done with the messages of a chat. */
 export interface ChatActions {
+  book: Book
   versions: Map<string, Versions>
   /** Shows the version of the chat that ends with this question, for a click on this arrow. */
   show: (question: string, arrow: HTMLElement) => void
   /** Answers the question before this answer once more. Not while an answer is on its way. */
   again?: (answer: ChatMessage) => void
-  /** Sends a question with another text. */
-  change?: (question: ChatMessage, text: string) => void
-  /** The question that is being changed, with its new text. */
-  editing?: { id: string; text: string }
-  edit: (editing?: { id: string; text: string }) => void
+  /** Sends a question in other words. */
+  change?: (question: ChatMessage, written: Written) => void
+  /** The question that is being changed. */
+  editing?: Editing
+  edit: (editing?: Editing) => void
   onMenu: (open: boolean) => void
 }
 
@@ -81,7 +82,7 @@ export function MessageTools({
         <button
           aria-label="Edit message"
           title="Edit message"
-          onClick={() => edit({ id: message.id, text: message.text })}
+          onClick={() => edit({ id: message.id, text: message.text, passages: message.passages })}
         >
           <Pencil size={15} />
         </button>
@@ -92,45 +93,6 @@ export function MessageTools({
           <RotateCw size={15} />
         </button>
       )}
-    </div>
-  )
-}
-
-/** The field in place of a sent message that is being changed. */
-export function EditMessage({ message, actions }: { message: ChatMessage; actions: ChatActions }) {
-  const { editing, edit, change } = actions
-  const text = editing!.text
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    const field = ref.current!
-    field.focus({ preventScroll: true })
-    field.setSelectionRange(field.value.length, field.value.length)
-    field.scrollIntoView({ block: 'nearest' })
-  }, [])
-  const same = text.trim() === message.text.trim()
-  const send = () => text.trim() && !same && change?.(message, text)
-  return (
-    <div
-      className="ai-editing"
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || forInputMethod(event)) return
-        event.preventDefault()
-        edit()
-      }}
-    >
-      <TextInput
-        inputRef={ref}
-        aria-label="Edit message"
-        value={text}
-        send={send}
-        onChange={(event) => edit({ id: message.id, text: event.target.value })}
-      />
-      <div className="ai-editing-actions">
-        <button onClick={() => edit()}>Cancel</button>
-        <button className="primary" disabled={!change || !text.trim() || same} onClick={send}>
-          Send
-        </button>
-      </div>
     </div>
   )
 }

@@ -170,30 +170,18 @@
 }
 .ai-editing {
   width: 100%;
-  padding: 10px 12px 10px 16px;
+  scroll-margin-block: 12px;
   border-radius: var(--corner-xl);
   background: var(--ai-bubble);
 }
-.ai-editing textarea {
-  display: block;
-  width: 100%;
+.ai-editing > .ai-attached {
+  padding: 9px 10px 0;
+}
+.ai-editing > .ai-hint {
+  padding: 6px 16px 0;
+}
+.ai-editing .ai-input .cm-editor {
   max-height: 40dvh;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  resize: none;
-  font: inherit;
-  color: inherit;
-  background: none;
-}
-.ai-editing-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 8px;
-}
-.ai-editing-actions button:not(.primary) {
-  padding-inline: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .ai-editing {

@@ -12,12 +12,12 @@ vi.mock('../../ui/Toasts', () => ({ notify: vi.fn() }))
 
 async function chat(items: ChatMessage[], taken: string[] = []) {
   const doc = note('hello world')
-  const { options } = workspace(doc, [doc, ...taken.map((path) => file(path))])
+  const { options, book } = workspace(doc, [doc, ...taken.map((path) => file(path))])
   const create = vi.fn(async (path: string) => file(path))
   const trash = vi.fn(async () => {})
   Object.assign(options.vault, { create, trash })
   const onMenu = vi.fn()
-  const actions = { versions: new Map(), show: vi.fn(), edit: vi.fn(), onMenu }
+  const actions = { book, versions: new Map(), show: vi.fn(), edit: vi.fn(), onMenu }
   const { host, button } = await render(<Messages chat {...{ doc, options, items, actions }} />)
   const box = () => document.querySelector<HTMLElement>('.ai-prompt-name')
   return {

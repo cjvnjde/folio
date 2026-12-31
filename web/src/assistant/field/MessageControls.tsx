@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { Send } from '../../ui/Send'
 import { Dictating, MicButton } from '../../voice/Dictating'
 import { animateHeight } from './animateHeight'
@@ -21,6 +21,7 @@ export function MessageControls({
   dictates,
   said,
   onMenu,
+  cancel,
   send,
 }: {
   field: Field
@@ -38,6 +39,8 @@ export function MessageControls({
   /** Keeps words that come once the field is gone. */
   said: (words: string) => void
   onMenu?: (open: boolean) => void
+  /** Drops what is written. */
+  cancel?: () => void
   send: { label: string; stop?: () => void }
 }) {
   const { name, text, picker, controls, view, input, speech, dictation, locked, visible, marked, items } =
@@ -158,6 +161,11 @@ export function MessageControls({
             start={() => animateHeight(controls.current, () => void dictation.start(name, said))}
           />
         )
+      )}
+      {cancel && !speech && (
+        <button className="ai-cancel" aria-label="Cancel" title="Cancel" onClick={cancel}>
+          <X size={18} />
+        </button>
       )}
       <Send
         label={send.label}

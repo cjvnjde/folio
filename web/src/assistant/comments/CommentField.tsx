@@ -1,6 +1,4 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { Popover } from '@base-ui/react/popover'
-import { PopoverPopup } from '../../ui/PopoverPopup'
 import { keyboardClosed } from '../../ui/typing'
 import { Attached } from '../message/Attached'
 import { contextLimit } from '../message/context'
@@ -8,7 +6,7 @@ import { MessageControls } from '../field/MessageControls'
 import { dictates } from '../state/models'
 import type { Pending } from '../state/pageState'
 import { commandChoices, matching, type Choice } from '../field/promptChoices'
-import { PromptPicker } from '../field/PromptPicker'
+import { PickerPopover } from '../field/PickerPopover'
 import type { Subject, Surface } from '../state/types'
 import { useMessageField, type MessageField } from '../field/useMessageField'
 import type { Picker } from '../field/usePromptPicker'
@@ -133,21 +131,7 @@ export function CommentField({
           send={{ label: sendLabel, stop: pending && (() => pending.controller.abort()) }}
         />
       </div>
-      {/* The card has an edge that would cut it off. */}
-      <Popover.Root open={!!picker.shown}>
-        <PopoverPopup
-          // The focus stays in the field, which points at the option to use.
-          layer="ai-menu-anchor"
-          anchor={controls}
-          sideOffset={6}
-          role="presentation"
-          leavesBack
-          initialFocus={false}
-          finalFocus={false}
-        >
-          <PromptPicker state={picker} choices={field.items} />
-        </PopoverPopup>
-      </Popover.Root>
+      <PickerPopover state={picker} choices={field.items} anchor={controls} />
       {field.uploading && (
         <div className="ai-hint" role="status">
           Adding files…

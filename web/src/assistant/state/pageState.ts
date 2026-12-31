@@ -7,7 +7,7 @@ import type {
   Passage,
   RunInfo,
 } from '../../api'
-import type { Drafts, PromptDraft } from '../message/drafts'
+import type { Drafts, PromptDraft, Written } from '../message/drafts'
 import type { AskedPermission } from '../answer/Permission'
 import type { AskedOwner } from '../answer/Question'
 import type { ChatEnd } from './versions'
@@ -47,6 +47,11 @@ export type Summary = 'compact' | 'handoff'
 /** The ID that the answer to a message gets, here and on the server. */
 export const answerId = ({ user }: Pending) => user.id.replace(/user$/, 'ai')
 
+/** A sent message that is being changed, with what it says by now. */
+export interface Editing extends Written {
+  id: string
+}
+
 /** What the assistant knows about one note. */
 export interface PageState {
   drafts: Drafts
@@ -56,8 +61,8 @@ export interface PageState {
   conversationId?: string
   /** By chat, the question that ends the version of it that shows. Without one, it is the newest. */
   ends: Record<string, string | undefined>
-  /** The question that is being changed, with its new text. */
-  editing?: { id: string; text: string }
+  /** The question that is being changed. */
+  editing?: Editing
   /** The answers whose list of what the assistant did is open. */
   unfolded: Record<string, boolean>
   loading?: boolean

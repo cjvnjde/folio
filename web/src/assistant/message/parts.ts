@@ -113,6 +113,19 @@ export function renumber<T extends PromptDraft>(message: T, others: Passage[] = 
   return { ...message, text: renamed, passages: [...numbers.values()] }
 }
 
+/**
+ * What becomes of a message when its text changes: a label that comes back or is pasted brings its
+ * part along, if one of the known ones has it.
+ */
+export function retyped(passages: Passage[] = [], text: string, known: Passage[]) {
+  const missing = new Set(
+    partMentions(text, [...known, ...passages])
+      .map(({ passage }) => passage)
+      .filter((one) => !passages.some((other) => sameNumber(other, one))),
+  )
+  return { text, passages: missing.size ? [...passages, ...missing] : passages }
+}
+
 /** The parts of two messages in one. */
 export function joinParts(first: Passage[] = [], second: Passage[] = []) {
   const all = [...first, ...second.filter((part) => !first.some((one) => sameNumber(one, part)))]
