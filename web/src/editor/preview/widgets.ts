@@ -96,7 +96,9 @@ interface Description {
   shows?: Embedded
 }
 
-const isAudioEmbed = (w: Rendered) => w.kind === 'embed' && audioPath.test(linkedFile(w.target ?? ''))
+/** Whether it is a recording, which is a small player in a line of text. */
+export const isAudioEmbed = ({ kind, target = '' }: Pick<Rendered, 'kind' | 'target'>) =>
+  kind === 'embed' && audioPath.test(linkedFile(target))
 
 /** A block of the note as it looks, in place of its Markdown. */
 export class Rendered extends WidgetType {

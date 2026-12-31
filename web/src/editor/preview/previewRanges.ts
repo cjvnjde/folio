@@ -24,7 +24,7 @@ import { OpenLink, SourceIcon, SourceName } from './inlineWidgets'
 import type { OtherNotes } from '../views/views'
 import { inText } from '../render/render'
 import { CellPart } from '../tables/cellPart'
-import { Rendered } from './widgets'
+import { isAudioEmbed, Rendered } from './widgets'
 
 // The part of the note that is drawn, and what the way it is drawn depends on.
 export interface Region {
@@ -331,7 +331,7 @@ export class PreviewRanges {
       const shown = this.active(from, to)
       if (!shown) {
         // The text after a picture starts a new line, where a space isn't seen.
-        if (kind === 'embed' && doc.sliceString(to, to + 1) === ' ') to++
+        if (kind === 'embed' && !isAudioEmbed({ kind, target }) && doc.sliceString(to, to + 1) === ' ') to++
         this.replace(from, to, new CellPart(source, cell, this.host.props, this.host.others))
       }
       this.covered = to
