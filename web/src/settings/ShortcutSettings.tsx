@@ -101,7 +101,7 @@ export function ShortcutSettings({
           </ul>
         </section>
       ))}
-      {!found.length && <small>No matching commands</small>}
+      {!found.length && <small role="status">No matching commands</small>}
     </div>
   )
 }

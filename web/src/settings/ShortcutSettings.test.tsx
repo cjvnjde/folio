@@ -115,6 +115,7 @@ it('finds commands by name or by their keys, typed or pressed', async () => {
   expect(rows()).toEqual(['Next match', 'Previous match'])
   type(field, 'nothing')
   expect(page.host.textContent).toBe('No matching commands')
+  expect(page.host.querySelector('[role=status]')).not.toBeNull()
   act(() => field.focus())
   expect(await page.press('j')).toBe(true)
   expect([field.value, rows()]).toEqual(['Ctrl+J', ['Chat']])
