@@ -202,7 +202,8 @@ export function SearchSettings({ session, onSave }: Props) {
   const webNeedsKey = backendNeedsKey(webBackend)
   const webNeedsUrl = webBackend === 'searxng'
   const webIsOR = webBackend === 'openrouter'
-  const hasSavedKeyForBackend = settings.webHasKey && settings.webBackend === webBackend
+  const isSavedBackend = settings.webBackend === webBackend
+  const hasSavedKeyForBackend = settings.webHasKey && !settings.webIssue && isSavedBackend
   const webNeedsPassword =
     (webNeedsKey && webKey.trim() !== '') ||
     (webNeedsUrl && (webUrl.trim() !== (settings.webUrl ?? '') || webBackend !== settings.webBackend))
@@ -458,6 +459,9 @@ export function SearchSettings({ session, onSave }: Props) {
             // With nothing to discard, Escape leaves the page as everywhere else.
             onKeyDown={(e) => webDraftDirty.current && handleFormEscape(e, cancelWeb)}
           >
+            {settings.webIssue && isSavedBackend && (
+              <div className="conn-notice is-warn">{settings.webIssue}</div>
+            )}
             {webNeedsKey && (
               <label className="conn-field">
                 API key {hasSavedKeyForBackend ? '(leave blank to keep)' : ''}
@@ -595,6 +599,7 @@ export function SearchSettings({ session, onSave }: Props) {
 
         {settings.papersEnabled && config.canManage && (
           <div className="settings-item">
+            {settings.papersIssue && <div className="conn-notice is-warn">{settings.papersIssue}</div>}
             <div className="search-inline-row">
               <small>
                 Optional API keys

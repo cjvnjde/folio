@@ -457,3 +457,25 @@ it('closes its forms with Escape, which leaves the page only without one', async
   expect(left).toHaveBeenCalledOnce()
   document.body.removeEventListener('keydown', left)
 })
+
+it('says that saved keys can no longer be read, and asks for them again', async () => {
+  const issue = "Saved key can't be read. Enter it again."
+  const settings = {
+    webBackend: 'brave' as const,
+    webHasKey: true,
+    webIssue: issue,
+    papersEnabled: true,
+    papersOpenAlexKey: true,
+    papersIssue: issue,
+  }
+  vi.mocked(getSearchStatus).mockResolvedValue({ ...baseStatus, settings })
+  const ai = { ...baseConfig, search: settings }
+  const { host } = await render(<SearchSettings session={{ ...session, ai }} onSave={vi.fn()} />)
+  const notices = (part: string) =>
+    [...host.querySelectorAll(`[data-setting-id="${part}"] .conn-notice`)].map((notice) => notice.textContent)
+  expect(notices('search-web')).toEqual([issue])
+  expect(notices('search-papers')).toEqual([issue])
+  // There is nothing to keep.
+  const field = host.querySelector<HTMLInputElement>('input[aria-label="Web search API key"]')!
+  expect(field.placeholder).toBe('Enter API key')
+})
