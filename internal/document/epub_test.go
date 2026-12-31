@@ -99,3 +99,37 @@ func TestNumbersAndFormulasOfABook(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOldBookKeepsItsAccents(t *testing.T) {
+	files := unpacked(t, doctest.EPUB("Book", `<body><p>x</p></body>`))
+	if text := epubText(t, `<?xml version="1.0" encoding="utf-8"?><body><p>Café M`+"\xfc"+`ller</p></body>`); text != "[Chapter 1]\nCafé M\ufffdller" {
+		t.Errorf("one wrong byte: %q", text)
+	}
+	const chapter = "<html><body><p>Caf\xe9 M\xfcller</p></body></html>"
+	for name, start := range map[string]string{
+		"named":    `<?xml version="1.0" encoding="ISO-8859-1"?>`,
+		"in Greek": `<?xml version='1.0' encoding='iso-8859-7'?>`,
+		"without":  "",
+	} {
+		for file := range files {
+			if strings.HasSuffix(file, "ch1.xhtml") {
+				files[file] = start + chapter
+			}
+			if strings.HasSuffix(file, ".opf") {
+				_, content, _ := strings.Cut(files[file], "?>")
+				files[file] = `<?xml version="1.0" encoding="ISO-8859-1"?>` + strings.Replace(content, "Book", "Le Caf\xe9", 1)
+			}
+		}
+		doc, err := document.NewReader().Read(t.Context(), "book.epub", fastZip(files))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want := "Café Müller"
+		if name == "in Greek" {
+			want = "Cafι Mόller"
+		}
+		if doc.Sections[0].Text != want {
+			t.Errorf("%s: got %q, want %q", name, doc.Sections[0].Text, want)
+		}
+	}
+}

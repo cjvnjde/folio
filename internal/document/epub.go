@@ -11,6 +11,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/html/charset"
 )
 
 func parseEPUB(ctx context.Context, data []byte) (Document, error) {
@@ -70,7 +73,7 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 		if err != nil {
 			return Document{}, err
 		}
-		chTitle, md, err := convertHTML(withEndTags(raw))
+		chTitle, md, err := convertHTML(withEndTags(asUTF8(raw)))
 		if errors.Is(err, ErrTooLarge) {
 			return Document{}, ErrTooLarge
 		}
@@ -103,6 +106,26 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 		return Document{}, ErrBroken
 	}
 	return doc, nil
+}
+
+var xmlEncoding = regexp.MustCompile(`^\s*<\?xml[^>]*?\sencoding=["']([\w.:-]+)["']`)
+
+// asUTF8 reads a chapter of an old book, which can have another encoding.
+func asUTF8(chapter []byte) []byte {
+	if utf8.Valid(chapter) {
+		return chapter
+	}
+	encoding, _, _ := charset.DetermineEncoding(chapter, "")
+	if label := xmlEncoding.FindSubmatch(chapter); label != nil {
+		if named, _ := charset.Lookup(string(label[1])); named != nil {
+			encoding = named
+		}
+	}
+	text, err := encoding.NewDecoder().Bytes(chapter)
+	if err != nil {
+		return chapter
+	}
+	return text
 }
 
 // Comments and CDATA have no tags. An attribute has quotes in XHTML: in HTML, the slash of
@@ -201,6 +224,7 @@ type opfItem struct {
 
 func parseEPUBOPF(data []byte, opfDir string, z *safeZip) (title string, spinePaths []string, err error) {
 	dec := xml.NewDecoder(bytes.NewReader(data))
+	dec.CharsetReader = charset.NewReaderLabel
 	manifest := make(map[string]opfItem)
 	var spineIDs []string
 	inMetadata := false
