@@ -16,6 +16,7 @@ import { dirname, iconFolder, join, noteLink } from '../../vault/paths'
 import { oneForm } from '../../lib/text'
 import { label } from '../../vault/titles'
 import { icon, type IconName } from '../parts/icons'
+import { wholeNote } from '../text/presentation'
 import type { EditorProps } from '../types'
 
 export type Suggestion = Completion & { icon?: IconName; emoji?: string; className?: string }
@@ -112,7 +113,8 @@ export function fileSuggestions(props: () => EditorProps) {
       if (matches.length !== 1 || matches[0].kind !== 'note') return null
       let text: string
       try {
-        text = matches[0].id === doc.id ? context.state.doc.toString() : (await read(matches[0].id)).text
+        const own = matches[0].id === doc.id
+        text = own ? wholeNote(context.state).doc.toString() : (await read(matches[0].id)).text
       } catch {
         return null
       }

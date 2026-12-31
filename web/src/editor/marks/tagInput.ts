@@ -17,6 +17,7 @@ import {
 } from '../../markdown/tags'
 import type { Tag } from '../../api'
 import { folded } from '../../lib/text'
+import { wholeNote } from '../text/presentation'
 import type { EditorProps } from '../types'
 import { literal, type Suggestion } from './completions'
 
@@ -50,7 +51,8 @@ export function tagSuggestions(props: () => Pick<EditorProps, 'doc' | 'tags'>) {
     // One request serves the whole word. The word itself isn't a tag yet.
     if (!name || known?.from !== from) {
       const { doc, tags } = props()
-      const own = noteTags(state.sliceDoc(0, from) + state.sliceDoc(pos))
+      const note = wholeNote(state)
+      const own = noteTags(note === state ? state.sliceDoc(0, from) + state.sliceDoc(pos) : note.sliceDoc())
       known = {
         from,
         tags: tags().then(({ tags }) =>

@@ -1,13 +1,17 @@
+import { acceptCompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history } from '@codemirror/commands'
 import { ensureSyntaxTree, syntaxHighlighting, syntaxTree } from '@codemirror/language'
-import { EditorState, type StateCommand } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { EditorState, Prec, type StateCommand } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNodeRef } from '@lezer/common'
 import { classHighlighter } from '@lezer/highlight'
 import { blankAt } from '../../markdown/blank'
 import { cellLanguage } from '../../markdown/grammar'
 import { editEquation } from '../equations/equationWidget'
 import { blankClicks, filling } from '../insert/blanks'
+import { wikiPicker } from '../marks/completions'
+import { pastedAddress } from '../marks/linkEditor'
+import { tagSuggestions } from '../marks/tagInput'
 import { baseKeys } from '../parts/commandKeys'
 import { caretPointFromCoords } from '../parts/caretPoint'
 import { cellDrawing, openEquation, workspace } from '../text/presentation'
@@ -16,6 +20,7 @@ import { typedSymbols, withFormatting } from '../typing/conversion'
 import { cellRules } from '../typing/editingRules'
 import { edgeTyping } from '../typing/input'
 import { symbolKeys } from '../typing/writingKeys'
+import type { EditorProps } from '../types'
 import { markdownOffset } from './cellText'
 import { asLine, cellValue } from './tableModel'
 import { cellFields, cellPoint, preselected } from './tableSelection'
@@ -104,6 +109,26 @@ const writing = [
   baseKeys(keys),
   EditorView.lineWrapping,
   EditorView.clipboardInputFilter.of(asLine),
+  EditorView.domEventHandlers({
+    paste(event, view) {
+      const text = event.clipboardData?.getData('text/plain')
+      if (!text?.includes('\n')) return false
+      // An address in it would become a link in two lines, which a cell can't have.
+      view.dispatch({
+        ...view.state.replaceSelection(asLine(text)),
+        userEvent: 'input.paste',
+        scrollIntoView: true,
+      })
+      return true
+    },
+  }),
+  pastedAddress,
+]
+
+// The files and tags that the note offers, but not the "/" commands: they add blocks.
+const suggestions = (props: () => EditorProps) => [
+  wikiPicker(props, [tagSuggestions(props)]),
+  Prec.highest(keymap.of([{ key: 'Tab', run: acceptCompletion }])),
 ]
 
 /**
@@ -136,6 +161,7 @@ export function cellEditor(
       selection: doc !== original ? undefined : selection(target),
       extensions: [
         writing,
+        suggestions(props),
         note.state.facet(cellDrawing).map((draw) => draw({ note, drawn })),
         EditorView.contentAttributes.of({
           'aria-label': cellLabel(target),

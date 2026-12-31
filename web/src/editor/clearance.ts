@@ -1,5 +1,6 @@
 import { EditorView, tooltips, ViewPlugin } from '@codemirror/view'
 import { barSpace } from './parts/pageSize'
+import { cellDrawing } from './text/presentation'
 
 // Between a menu and the sides of the page.
 const SIDE = 8
@@ -8,14 +9,15 @@ const SIDE = 8
 // both float over the note. The spacer is as high as the chat bar.
 export function clearance(spacer: HTMLElement) {
   let bottom = spacer.clientHeight
+  function space(view: EditorView) {
+    const { top, left, bottom: end, right } = view.dom.getBoundingClientRect()
+    return { top: top + barSpace(view), left: left + SIDE, bottom: end - bottom, right: right - SIDE }
+  }
   const extension = [
     EditorView.scrollMargins.of((view) => ({ bottom, top: 10 + barSpace(view) })),
-    tooltips({
-      tooltipSpace(view) {
-        const { top, left, bottom: end, right } = view.dom.getBoundingClientRect()
-        return { top: top + barSpace(view), left: left + SIDE, bottom: end - bottom, right: right - SIDE }
-      },
-    }),
+    tooltips({ tooltipSpace: space }),
+    // The menus of an open cell can use all the room of its note.
+    cellDrawing.of(({ note }) => tooltips({ tooltipSpace: () => space(note) })),
     ViewPlugin.define((view) => {
       const visibleEnd = () => view.scrollDOM.getBoundingClientRect().bottom - bottom
       // Where the visible text ends. The first call of the observer tells.

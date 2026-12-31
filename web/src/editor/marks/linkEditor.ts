@@ -1,4 +1,5 @@
 import { isolateHistory } from '@codemirror/commands'
+import { pasteURLAsLink } from '@codemirror/lang-markdown'
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
@@ -122,6 +123,18 @@ export function pasteAddress(state: EditorState, pasted: string): TransactionSpe
     userEvent: 'input.format',
   }
 }
+
+/** Makes a link of the words that a web address is pasted over, or changes where theirs leads. */
+export const pastedAddress = [
+  EditorView.domEventHandlers({
+    paste(event, view) {
+      const relinked = pasteAddress(view.state, event.clipboardData?.getData('text/plain').trim() ?? '')
+      if (relinked) view.dispatch(relinked)
+      return !!relinked
+    },
+  }),
+  pasteURLAsLink,
+]
 
 /** Asks where the selected texts lead, or the one that is a link already. Each gets a link of its own. */
 export function linkTools(state: EditorState, links: Links, selected: Span[]): LinkTooltip {

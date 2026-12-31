@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { completionStatus, currentCompletions } from '@codemirror/autocomplete'
 import { redo, undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { Entry } from '../../api'
 import { commitLayout, sizesFor } from '../render/layout'
 import { redraw } from '../text/reveal'
 import render from '../render/render.css?raw'
@@ -639,6 +641,71 @@ describe('the Markdown of an open cell', () => {
     expect(value()).toBe('one<br>two')
     press(field()!, 'Enter')
     expect(text()).toBe(plain.replace('| a |', '| one<br>two |'))
+  })
+})
+
+describe('what a cell offers while it is written', () => {
+  const entries = [
+    { id: 'plans', path: 'Plans.md', kind: 'note', size: 1, hash: 'plans', revision: 1 },
+    { id: 'pipe', path: 'A | B.md', kind: 'note', size: 1, hash: 'pipe', revision: 1 },
+  ] as unknown as Entry[]
+  const text = '# First\n\n#home\n\n| Name | N |\n| --- | --- |\n|  | 1 |\n| b | 2 |'
+  const shown = () => currentCompletions(editor().state).map(({ label }) => label)
+  async function offers(keys: string) {
+    const doc = { id: 'note', path: 'Note.md', kind: 'note', text, revision: 1, threads: [] }
+    const note = await openTable(text, { entries, doc })
+    click(note.table().rows[1].cells[0])
+    write(keys)
+    await vi.waitFor(() => expect(completionStatus(editor().state)).toBe('active'))
+    // It takes no key before somebody can have seen it.
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return note
+  }
+
+  it('are the notes to link to, and Enter and Tab take one without leaving the cell', async () => {
+    const wiki = await offers('[[Pl')
+    expect(shown()).toEqual(['Plans'])
+    press(field()!, 'Enter')
+    expect(value()).toBe('[[Plans]]')
+    wiki.view.destroy()
+
+    const link = await offers('see @A')
+    press(field()!, 'Tab')
+    expect(value()).toBe('see [A \\| B](A%20%7C%20B.md)')
+    press(field()!, 'Enter')
+    expect(link.text()).toContain('\n| see [A \\| B](A%20%7C%20B.md) | 1 |\n')
+  })
+
+  it('closes with Escape before the cell does', async () => {
+    await offers('[[Pl')
+    press(field()!, 'Escape')
+    expect(completionStatus(editor().state)).toBeNull()
+    expect(value()).toBe('[[Pl')
+  })
+
+  it('has the headings and tags of the whole note', async () => {
+    const note = await offers('[[#')
+    expect(shown()).toEqual(['First'])
+    note.view.destroy()
+    await offers('#ho')
+    expect(shown()).toContain('home')
+  })
+
+  it('links the words that an address is pasted over', async () => {
+    const { table } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    const paste = (data: string) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      field()!.dispatchEvent(Object.assign(event, { clipboardData: { getData: () => data } }))
+    }
+    editor().dispatch({ selection: { anchor: 0, head: 1 } })
+    paste('https://example.com/a')
+    expect(value()).toBe('[a](https://example.com/a)')
+    paste('https://example.com/b')
+    expect(value()).toBe('[a](https://example.com/b)')
+    // Two lines are no address.
+    paste('https://example.com/c\nwords')
+    expect(value()).toBe('[https://example.com/c<br>words](https://example.com/b)')
   })
 })
 

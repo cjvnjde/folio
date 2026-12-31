@@ -69,6 +69,11 @@
   position: relative;
   z-index: 4;
 }
+/* What a cell suggests goes over the blocks below the table, and over the names of code there. */
+.fr-table:has(.fr-cell-editor .cm-tooltip) {
+  position: relative;
+  z-index: 5;
+}
 .fr-table
   > .fr-frame:has(.fr-grid:hover, .fr-block-tools:hover, .fr-block-tools:focus-within)
   > .fr-block-tools {

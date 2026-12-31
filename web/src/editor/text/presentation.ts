@@ -89,7 +89,9 @@ export interface CellPage {
 export const inCell = Facet.define<CellPage, CellPage | null>({
   combine: (values) => values[0] ?? null,
 })
-/** Draws the text of an open cell, as the preview of its note does. */
+/** The whole note, also for what somebody writes in the open cell of a table. */
+export const wholeNote = (state: EditorState) => state.facet(inCell)?.note.state ?? state
+/** What the note adds to an open cell: above all its preview, which draws the text there as well. */
 export const cellDrawing = Facet.define<(page: CellPage) => Extension>()
 /**
  * Whether the note shows its Markdown, all of it or around the caret, so that edits go where
