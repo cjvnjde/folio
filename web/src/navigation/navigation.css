@@ -704,7 +704,7 @@ button.fn-result {
   font-weight: 550;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 .fn-section:first-child {
   margin-top: 0;

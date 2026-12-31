@@ -698,3 +698,64 @@ it('focuses notes opened from search, not from sidebar clicks', () => {
   expect(onOpen).toHaveBeenLastCalledWith('B.md', undefined, true)
   unmount()
 })
+
+it('opens search prioritized for the active sidebar tab', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+  HTMLElement.prototype.showPopover = () => {}
+  Element.prototype.getAnimations = () => []
+  const chat = { id: 'c-prev', title: 'Creamy risotto', at: '2020-05-01T00:00:00Z' }
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => new Response(JSON.stringify({ chats: [chat] }), { status: 200 }))
+  try {
+    const chats = {
+      active: '',
+      news: [],
+      create: vi.fn(),
+      createInFolder: vi.fn(),
+      open: vi.fn(),
+      remove: vi.fn(),
+    }
+    const entries = [note('Risotto.md'), note('B.md')]
+    const live = {
+      ...vault,
+      entries,
+      watch: () => () => {},
+      search: async () => ({ hits: [], partial: false }),
+    } as unknown as Vault
+    const ref = createRef<NavigationHandle>()
+    const { host, unmount } = render(navigation(live, { active: 'B.md', latest: [entries[0]], chats, ref }))
+    const tab = (name: string) =>
+      [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) => el.textContent === name)!
+
+    // On Files tab: notes placeholder and recent notes first.
+    await act(async () => ref.current!.search())
+    expect(document.querySelector<HTMLInputElement>('.fn-query input')!.placeholder).toBe(
+      'Search notes and chats, or # for tags…',
+    )
+    expect([...document.querySelectorAll('[role=option] strong')].map((el) => el.textContent)).toEqual([
+      'Risotto',
+    ])
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click())
+
+    // Switch to Chats tab: chats placeholder and recent chats first.
+    await act(async () => tab('Chats').click())
+    await act(async () => ref.current!.search())
+    expect(document.querySelector<HTMLInputElement>('.fn-query input')!.placeholder).toBe(
+      'Search chats and notes, or # for tags…',
+    )
+    await vi.waitFor(() =>
+      expect([...document.querySelectorAll('[role=option] strong')].map((el) => el.textContent)).toEqual([
+        'Creamy risotto',
+      ]),
+    )
+    unmount()
+  } finally {
+    fetchSpy.mockRestore()
+  }
+})

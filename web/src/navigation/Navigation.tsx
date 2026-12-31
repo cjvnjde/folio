@@ -255,6 +255,8 @@ export default function Navigation({
         <Finder
           {...shared}
           recent={latest}
+          priority={view}
+          activeChat={chats?.active}
           tag={dialog.tag}
           onOpen={(id, anchor) => onOpen(id, anchor, true)}
           onFolder={reveal}

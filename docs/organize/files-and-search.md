@@ -57,7 +57,7 @@ Press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd> or choose **Search**.
 
 ![The search with notes that contain the word ridge](../images/search.webp)
 
-It finds notes, folders and [chats](../ai/chat.md#find-a-chat-again), and looks at names first, then at the text. Type a few words in any order: `risotto lemon` also finds **Lemon risotto**. Small typing mistakes are fine.
+It finds notes, folders and [chats](../ai/chat.md#find-a-chat-again), and looks at names first, then at the text. What shows first depends on the sidebar tab: **Files** puts notes and folders first with matching **Chats** below, and **Chats** starts with recent chats and puts matching chats first with **Notes** below. Type a few words in any order: `risotto lemon` also finds **Lemon risotto**. Small typing mistakes are fine.
 
 - **New note:** when nothing matches, press <kbd>Enter</kbd> to create a note with that name.
 - **Tags:** type `#` to search by [tag](../write/links-and-tags.md#tags).

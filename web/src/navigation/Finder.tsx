@@ -37,7 +37,8 @@ interface Matches {
 // A note or folder found by name, a place in a note, a chat, a tag to search in, or
 // the name for a new note.
 export type Result = Entry | Hit | ChatInfo | Tag | { create: string }
-const key = (item: Result) => ('create' in item ? '+' : 'notes' in item ? '#' + item.name : item.id)
+const key = (item: Result) =>
+  'create' in item ? '+' : 'notes' in item ? '#' + item.name : 'title' in item ? 'chat:' + item.id : item.id
 
 // Notes and folders with all words in their name, as in a text: those as they were
 // typed come first, and those with typos are apart. Then the shortest is the closest.
@@ -56,16 +57,24 @@ function byName(files: Entry[], query: string) {
 
 const isPdf = (entry: Entry) => entry.kind === 'asset' && entry.path.toLowerCase().endsWith('.pdf')
 
+interface Arranged {
+  items: Result[]
+  /** Index where the secondary group (Chats or Notes) begins, or -1 if absent. */
+  secondaryStart: number
+  secondaryLabel?: string
+}
+
 // What was found in the notes and indexed PDFs among these files goes with the names. A name
-// with typos is a better guess than a text with typos, but not than one without. Chats come
-// after the notes that were found in the same way.
+// with typos is a better guess than a text with typos, but not than one without. Results from
+// the active sidebar tab come first, with the other kind below a quiet divider.
 function arrange(
   [exact, loose]: Entry[][],
   found: Matches,
   files: Entry[],
   query: string,
   hidden: (item: Pick<Entry, 'id'>) => boolean,
-) {
+  chatsFirst: boolean,
+): Arranged {
   const searchable = new Set(
     files.flatMap((entry) => (entry.kind === 'note' || isPdf(entry) ? [entry.id] : [])),
   )
@@ -76,20 +85,30 @@ function arrange(
   const named = (chat: ChatInfo) => !!words.match(chat.title, '')
   const match = first && words.match(basename(first.path), first.excerpt)
   const close = !!match && match.rank < 2
-  const chats = found.chats ?? []
-  const all = [
-    ...exact,
-    ...chats.filter(named),
-    ...(close ? hits : []),
-    ...chats.filter((chat) => !named(chat)),
-    ...loose,
-    ...(close ? [] : hits),
-  ]
-  const seen = new Set<string>()
-  return hiddenLast(
-    all.filter(({ id }) => !seen.has(id) && seen.add(id)),
+  const seenNotes = new Set<string>()
+  const noteMatches = hiddenLast(
+    [...exact, ...(close ? hits : []), ...loose, ...(close ? [] : hits)].filter(
+      ({ id }) => !seenNotes.has(id) && seenNotes.add(id),
+    ),
     hidden,
   )
+  const seenChats = new Set<string>()
+  const rawChats = found.chats ?? []
+  const chatMatches = [...rawChats.filter(named), ...rawChats.filter((chat) => !named(chat))].filter(
+    ({ id }) => !seenChats.has(id) && seenChats.add(id),
+  )
+  if (chatsFirst) {
+    return {
+      items: [...chatMatches, ...noteMatches],
+      secondaryStart: noteMatches.length ? chatMatches.length : -1,
+      secondaryLabel: noteMatches.length ? 'Notes' : undefined,
+    }
+  }
+  return {
+    items: [...noteMatches, ...chatMatches],
+    secondaryStart: chatMatches.length ? noteMatches.length : -1,
+    secondaryLabel: chatMatches.length ? 'Chats' : undefined,
+  }
 }
 
 function available(name: string, tree: Tree, entries: Entry[]) {
@@ -108,6 +127,8 @@ export function Finder({
   tree,
   vault,
   recent,
+  priority = 'files',
+  activeChat,
   tag: initial,
   close,
   onOpen,
@@ -119,6 +140,10 @@ export function Finder({
   vault: Vault
   // What to show before anything is typed.
   recent: Entry[]
+  /** Which sidebar tab opened the search: puts that kind first. */
+  priority?: 'files' | 'chats'
+  /** The chat currently open, omitted from initial recent chats like the open note. */
+  activeChat?: string
   // Searches in the notes with this tag.
   tag?: string
   close: () => void
@@ -140,6 +165,7 @@ export function Finder({
   const [tag, setTag] = useState(initial)
   const [tagged, setTagged] = useState<Matches>()
   const [tags, setTags] = useState<Awaited<ReturnType<Vault['tags']>> & { error?: string }>()
+  const [recentChats, setRecentChats] = useState<{ chats: ChatInfo[]; error?: string }>()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   // The height of the list before the words that are searched for now. It keeps that until the
@@ -151,6 +177,13 @@ export function Finder({
   const listed = useMemo(() => (typed == null || !tags ? [] : matchTags(tags.tags, typed)), [typed, tags])
   const listing = typed != null && (!typed || !tags || listed.length > 0)
   const query = listing ? '' : text.trim()
+  const preferChats = priority === 'chats' && !!onChat && !tag
+  const chatsOnline = preferChats && vault.online
+  const chatsOffline = preferChats && !vault.online
+  const latestChats = useMemo(
+    () => (recentChats?.chats ?? []).filter((chat) => chat.id !== activeChat),
+    [recentChats, activeChat],
+  )
   const files = useMemo(() => {
     const folders = new Set(tree.folders)
     const all = [...tree.byId.values()].filter(
@@ -165,17 +198,45 @@ export function Finder({
     () => byName(files, query).map((entries) => hiddenLast(entries, hidden)),
     [files, query, hidden],
   )
-  const matches = useMemo((): Result[] => {
-    if (listing) return listed
+  const arranged = useMemo((): Arranged => {
+    if (listing) return { items: listed, secondaryStart: -1 }
     if (!query && tagged)
-      return hiddenLast(
-        tagged.hits.filter((hit) => tree.byId.has(hit.id)),
-        hidden,
-      )
-    if (!query) return hiddenLast(recent, hidden)
-    if (!found) return named[0]
-    return arrange(named, found, files, query, hidden)
-  }, [listing, listed, query, tagged, tree, named, files, recent, found, hidden])
+      return {
+        items: hiddenLast(
+          tagged.hits.filter((hit) => tree.byId.has(hit.id)),
+          hidden,
+        ),
+        secondaryStart: -1,
+      }
+    if (!query) {
+      if (chatsOnline) return { items: latestChats, secondaryStart: -1 }
+      const notes = hiddenLast(recent, hidden)
+      return {
+        items: notes,
+        secondaryStart: chatsOffline && notes.length ? 0 : -1,
+        secondaryLabel: chatsOffline && notes.length ? 'Notes' : undefined,
+      }
+    }
+    // Wait for server chats before showing note-only title matches when Chats have priority.
+    if (!found) return { items: chatsOnline ? [] : named[0], secondaryStart: -1 }
+    return arrange(named, found, files, query, hidden, preferChats)
+  }, [
+    listing,
+    listed,
+    query,
+    tagged,
+    tree,
+    chatsOnline,
+    chatsOffline,
+    latestChats,
+    recent,
+    found,
+    named,
+    files,
+    hidden,
+    preferChats,
+  ])
+  const matches = arranged.items
   const semanticEnabled =
     !tag && !listing && vault.online && !!vault.ai?.search?.semanticModel && query.length >= 3
   const related = useMemo((): Hit[] => {
@@ -194,6 +255,13 @@ export function Finder({
     (): Result[] => (related.length ? [...matches, ...related] : matches),
     [matches, related],
   )
+  const headings = useMemo(() => {
+    const map = new Map<number, string>()
+    if (arranged.secondaryStart >= 0 && arranged.secondaryLabel)
+      map.set(arranged.secondaryStart, arranged.secondaryLabel)
+    if (related.length) map.set(matches.length, 'Related')
+    return map
+  }, [arranged.secondaryStart, arranged.secondaryLabel, related.length, matches.length])
   const searched = !!query && !!found && !found.error
   const semanticPending = semanticEnabled && searched && !matches.length && semantic?.query !== query
   const creatable = useMemo(
@@ -203,16 +271,26 @@ export function Finder({
   // While someone types, what was found for the words before stays until the answer for
   // these is there. A list that empties and fills with each letter is hard to look at.
   const searching = !!query && found?.query !== query
+  const loadingRecentChats = chatsOnline && !query && !listing && !recentChats
   // The list stays as it is until there is something else to show.
-  const loading = listing ? !tags : (!!tag && !tagged) || (searching && !combined.length && !creatable)
-  // With a tag, the recent notes were never there.
-  const last = useRef(initial ? [] : combined)
-  const results = loading ? last.current : creatable ? [{ create: query }] : combined
-  useLayoutEffect(() => void (last.current = results))
+  const loading = listing
+    ? !tags
+    : (!!tag && !tagged) || loadingRecentChats || (searching && !combined.length && !creatable)
+  // With a tag or initial chats, the recent notes were never there.
+  const waitsInitialChats = priority === 'chats' && !!onChat && !initial && vault.online
+  const last = useRef<{ results: Result[]; headings: Map<number, string> }>(
+    initial || waitsInitialChats ? { results: [], headings: new Map() } : { results: combined, headings },
+  )
+  const shownState: { results: Result[]; headings: Map<number, string> } = loading
+    ? last.current
+    : creatable
+      ? { results: [{ create: query }], headings: new Map() }
+      : { results: combined, headings }
+  const { results, headings: shownHeadings } = shownState
+  useLayoutEffect(() => void (last.current = shownState))
   const current = Math.min(cursor.at, results.length - 1)
   const shown = Math.max(limit, current + 1)
   const visible = shown >= results.length ? results : results.slice(0, shown)
-  const relatedStart = !loading && !creatable && related.length ? matches.length : -1
   const pattern = useMemo(() => (query ? wordPattern(query) : undefined), [query])
   const search = useEffectEvent(async (q: string, signal: AbortSignal): Promise<Matches> => {
     // Only the server has the chats. Notes are there without it too.
@@ -222,7 +300,7 @@ export function Finder({
   })
   const openPending = useRef(false)
   const openFirst = useEffectEvent((result: Matches) => {
-    const [first] = arrange(named, result, files, query, hidden)
+    const [first] = arrange(named, result, files, query, hidden, preferChats).items
     if (first) open(first)
     else if (creatable) open({ create: query })
   })
@@ -301,6 +379,19 @@ export function Finder({
       if (timer) clearTimeout(timer)
     }
   }, [semanticEnabled, relatedWanted, query])
+  useEffect(() => {
+    if (!chatsOnline) return
+    const controller = new AbortController()
+    getChats({ limit: 50 }, controller.signal).then(
+      ({ chats }) => {
+        if (!controller.signal.aborted) setRecentChats({ chats })
+      },
+      (reason) => {
+        if (!controller.signal.aborted) setRecentChats({ chats: [], error: errorMessage(reason) })
+      },
+    )
+    return () => controller.abort()
+  }, [chatsOnline])
   const { tagged: notesWith, tags: allTags } = vault
   useEffect(() => {
     if (!tag) return
@@ -355,8 +446,9 @@ export function Finder({
       choose()
       return
     }
-    // The first row can still change, unless its name has the words.
-    const unsure = !results.length || loading || (!cursor.at && results[0] !== named[0][0])
+    // The first row can still change, unless its name has the words and notes have priority.
+    const certain = !chatsOnline && !!named[0][0] && results[0] === named[0][0]
+    const unsure = !results.length || loading || (!cursor.at && !certain)
     if (event.key === 'Enter' && searching && unsure) {
       event.preventDefault()
       openPending.current = true
@@ -373,10 +465,24 @@ export function Finder({
     }
   }
   const source = listing ? tags : query ? found : tagged
-  const error = (listing && tags?.error) || found?.error || (tag && tagged?.error)
-  const places = onChat ? 'notes and chats' : 'notes'
+  const error =
+    (listing && tags?.error) ||
+    found?.error ||
+    (tag && tagged?.error) ||
+    (!query && !listing && chatsOnline ? recentChats?.error : undefined)
+  const places = onChat ? (preferChats ? 'chats and notes' : 'notes and chats') : 'notes'
+  const waits = (!!initial && !tagged) || (waitsInitialChats && !recentChats)
+  const empty = listing
+    ? 'No tags yet'
+    : query || tag
+      ? 'No matches'
+      : chatsOnline
+        ? recentChats?.chats.length
+          ? 'No other chats yet'
+          : 'No chats yet'
+        : 'No other notes yet'
   return (
-    <Modal title="Search" close={close} size="list" waits={!!initial && !tagged}>
+    <Modal title="Search" close={close} size="list" waits={waits}>
       <div className="field fn-query">
         <Search size={17} />
         {tag && (
@@ -412,7 +518,11 @@ export function Finder({
           </span>
         )}
       </div>
-      {source?.partial && <p role="status">Only cached notes were searched.</p>}
+      {source?.partial ? (
+        <p role="status">Only cached notes were searched.</p>
+      ) : (
+        chatsOffline && !listing && <p role="status">Chats need a connection.</p>
+      )}
       {error && <p role="alert">{error}</p>}
       <div
         className="fn-results"
@@ -438,27 +548,30 @@ export function Finder({
           }
         }}
       >
-        {visible.map((item, index) => (
-          <Fragment key={key(item)}>
-            {index === relatedStart && (
-              <div className="fn-section" role="presentation">
-                Related
-              </div>
-            )}
-            <FinderRow
-              id={`${listId}-${index}`}
-              item={item}
-              index={index}
-              count={results.length}
-              current={index === current}
-              pattern={pattern}
-              tree={tree}
-              vault={vault}
-              onPoint={() => index !== current && setCursor({ at: index, scroll: false })}
-              onClick={() => open(item)}
-            />
-          </Fragment>
-        ))}
+        {visible.map((item, index) => {
+          const heading = shownHeadings.get(index)
+          return (
+            <Fragment key={key(item)}>
+              {heading && (
+                <div className="fn-section" role="presentation">
+                  {heading}
+                </div>
+              )}
+              <FinderRow
+                id={`${listId}-${index}`}
+                item={item}
+                index={index}
+                count={results.length}
+                current={index === current}
+                pattern={pattern}
+                tree={tree}
+                vault={vault}
+                onPoint={() => index !== current && setCursor({ at: index, scroll: false })}
+                onClick={() => open(item)}
+              />
+            </Fragment>
+          )
+        })}
         {semanticEnabled && semanticLoading && relatedWanted?.query === query && (
           <div className="fn-section fn-section-loading" role="status">
             <LoaderCircle size={13} className="spinner" />
@@ -466,9 +579,9 @@ export function Finder({
           </div>
         )}
       </div>
-      {!results.length && !loading && !semanticPending && !error && (
+      {!results.length && !loading && !semanticPending && !error && !(chatsOffline && !query && !listing) && (
         <p className="fn-empty" role="status">
-          {listing ? 'No tags yet' : query || tag ? 'No matches' : 'No other notes yet'}
+          {empty}
         </p>
       )}
     </Modal>

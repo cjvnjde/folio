@@ -30,32 +30,47 @@ function open(
     tagged,
     hidden = [],
     semanticModel,
-  }: { tag?: string; tagged?: Vault['tagged']; hidden?: string[]; semanticModel?: string } = {},
+    priority,
+    activeChat,
+    online = true,
+  }: {
+    tag?: string
+    tagged?: Vault['tagged']
+    hidden?: string[]
+    semanticModel?: string
+    priority?: 'files' | 'chats'
+    activeChat?: string
+    online?: boolean
+  } = {},
 ) {
   const entries = paths.map(note)
   const vault = {
     ai: semanticModel ? { search: { webBackend: 'auto', papersEnabled: true, semanticModel } } : undefined,
     entries,
-    online: true,
+    online,
     search: async (query: string) => ({ hits: search(query), partial: false }),
     searchSemantic: async (query: string) => searchSemantic(query),
     tags: () => Promise.reject(new Error('The disk is broken')),
     tagged,
   }
   const actions = { close: vi.fn(), onOpen: vi.fn(), onFolder: vi.fn(), onCreate: vi.fn() }
-  render(
+  const { host, unmount } = render(
     <Finder
       tree={organize(entries, '', { choices: new Map(hidden.map((id) => [id, true])) })}
       vault={vault as unknown as Vault}
       recent={recent.map(note)}
+      priority={priority}
+      activeChat={activeChat}
       tag={tag}
       {...actions}
       onChat={onChat}
     />,
   )
-  const input = document.querySelector('input')!
+  const input = host.querySelector('input')!
   return {
     ...actions,
+    input,
+    unmount,
     async type(value: string, wait = 200) {
       type(input, value)
       await act(() => vi.advanceTimersByTimeAsync(wait))
@@ -63,8 +78,9 @@ function open(
     press(key: string) {
       act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
     },
-    results: () => [...document.querySelectorAll('[role=option] strong')].map((title) => title.textContent),
-    marked: () => [...document.querySelectorAll('mark')].map((mark) => mark.textContent),
+    results: () => [...host.querySelectorAll('[role=option] strong')].map((title) => title.textContent),
+    sections: () => [...host.querySelectorAll('.fn-section')].map((section) => section.textContent),
+    marked: () => [...host.querySelectorAll('mark')].map((mark) => mark.textContent),
   }
 }
 
@@ -205,7 +221,7 @@ it('opens a note by its name at once', async () => {
   expect(finder.onOpen).toHaveBeenCalledWith('Risotto.md')
 })
 
-it('finds chats too, each after the notes that were found in the same way', async () => {
+it('puts notes first and chats below a divider on the files tab', async () => {
   const onChat = vi.fn()
   const chat = (title: string, more: Partial<ChatInfo> = {}) => ({
     id: title,
@@ -216,17 +232,153 @@ it('finds chats too, each after the notes that were found in the same way', asyn
   const plan = chat('Dinner for two', { excerpt: 'A **risotto** for Kim', documentId: 'Plans.md' })
   const named = chat('Creamy risotto')
   const finder = open(['Risotto.md', 'Plans.md', 'Dinner.md'], [], onChat)
+  expect(finder.input.placeholder).toBe('Search notes and chats, or # for tags…')
   vi.mocked(getChats).mockResolvedValue({ chats: [plan, named] })
   search.mockReturnValue([{ id: 'Dinner.md', path: 'Dinner.md', from: 0, excerpt: 'Make risotto' }])
   await finder.type('risotto')
-  expect(finder.results()).toEqual(['Risotto', 'Creamy risotto', 'Dinner', 'Dinner for two'])
+  expect(finder.results()).toEqual(['Risotto', 'Dinner', 'Creamy risotto', 'Dinner for two'])
+  expect(finder.sections()).toEqual(['Chats'])
+  const items = [...document.querySelectorAll('[role=listbox] > *')].map(
+    (el) => el.querySelector('strong')?.textContent ?? el.textContent,
+  )
+  expect(items).toEqual(['Risotto', 'Dinner', 'Chats', 'Creamy risotto', 'Dinner for two'])
   const places = [...document.querySelectorAll('[role=option] small')].map((place) => place.textContent)
-  expect(places[1]).toMatch(/^Chat · /)
+  expect(places[2]).toMatch(/^Chat · /)
   expect(places[3]).toMatch(/^Chat in Plans · /)
+  finder.press('ArrowDown')
   finder.press('ArrowDown')
   finder.press('Enter')
   expect(finder.close).toHaveBeenCalled()
   expect(onChat).toHaveBeenCalledWith(named)
+})
+
+it('starts with recent chats and puts chats before notes on the chats tab', async () => {
+  const onChat = vi.fn()
+  const chat = (id: string, title: string, more: Partial<ChatInfo> = {}): ChatInfo => ({
+    id,
+    title,
+    at: '2020-05-01',
+    ...more,
+  })
+  const current = chat('c-open', 'Active chat')
+  const prev = chat('c-prev', 'Slow films')
+  const plan = chat('c-plan', 'Dinner for two', { excerpt: 'A **risotto** for Kim', documentId: 'Plans.md' })
+  const named = chat('c-named', 'Creamy risotto')
+  vi.mocked(getChats).mockResolvedValueOnce({ chats: [current, prev] })
+  const finder = open(['Risotto.md', 'Plans.md', 'Dinner.md'], ['Dinner.md'], onChat, {
+    priority: 'chats',
+    activeChat: 'c-open',
+  })
+  expect(finder.input.placeholder).toBe('Search chats and notes, or # for tags…')
+  expect(document.querySelector('[data-waits]')).not.toBeNull()
+  await act(async () => {})
+  expect(document.querySelector('[data-waits]')).toBeNull()
+  expect(finder.results()).toEqual(['Slow films'])
+  expect(finder.sections()).toEqual([])
+
+  // Typing does not flash note titles ahead of chats while the server search is in flight.
+  vi.mocked(getChats).mockResolvedValue({ chats: [plan, named] })
+  search.mockReturnValue([{ id: 'Dinner.md', path: 'Dinner.md', from: 0, excerpt: 'Make risotto' }])
+  await finder.type('risotto', 50)
+  expect(finder.results()).toEqual(['Slow films'])
+  await act(() => vi.advanceTimersByTimeAsync(200))
+  expect(finder.results()).toEqual(['Creamy risotto', 'Dinner for two', 'Risotto', 'Dinner'])
+  const items = [...document.querySelectorAll('[role=listbox] > *')].map(
+    (el) => el.querySelector('strong')?.textContent ?? el.textContent,
+  )
+  expect(items).toEqual(['Creamy risotto', 'Dinner for two', 'Notes', 'Risotto', 'Dinner'])
+
+  // Keeping section dividers steady while typing a query with no immediate matches.
+  vi.mocked(getChats).mockResolvedValue({ chats: [named] })
+  search.mockReturnValue([])
+  await finder.type('risotto xyz', 50)
+  expect(finder.sections()).toEqual(['Notes'])
+
+  // Enter during search waits for the chat results instead of opening the note by name.
+  finder.press('Enter')
+  expect(finder.onOpen).not.toHaveBeenCalled()
+  expect(onChat).not.toHaveBeenCalled()
+  await act(() => vi.advanceTimersByTimeAsync(200))
+  expect(onChat).toHaveBeenCalledExactlyOnceWith(named)
+})
+
+it('opens the latest other chat with Enter on an empty chats-tab search', async () => {
+  const onChat = vi.fn()
+  const prev: ChatInfo = { id: 'c-prev', title: 'Previous chat', at: '2020-05-01' }
+  vi.mocked(getChats).mockResolvedValueOnce({
+    chats: [{ id: 'c-open', title: 'Open', at: '2020-05-02' }, prev],
+  })
+  const finder = open(['A.md'], ['A.md'], onChat, { priority: 'chats', activeChat: 'c-open' })
+  await act(async () => {})
+  finder.press('Enter')
+  expect(finder.close).toHaveBeenCalled()
+  expect(onChat).toHaveBeenCalledWith(prev)
+})
+
+it('shows the secondary section label even when only the secondary kind matches', async () => {
+  const onChat = vi.fn()
+  vi.mocked(getChats).mockResolvedValueOnce({ chats: [] })
+  const chatFinder = open(['Alpine.md'], [], onChat, { priority: 'chats' })
+  await act(async () => {})
+  vi.mocked(getChats).mockResolvedValue({ chats: [] })
+  await chatFinder.type('alpine')
+  expect(chatFinder.results()).toEqual(['Alpine'])
+  expect(chatFinder.sections()).toEqual(['Notes'])
+  chatFinder.unmount()
+
+  const onlyChat: ChatInfo = { id: 'c1', title: 'Slow films', at: '2020-05-01' }
+  vi.mocked(getChats).mockResolvedValue({ chats: [onlyChat] })
+  const fileFinder = open(['Alpine.md'], [], onChat, { priority: 'files' })
+  await fileFinder.type('slow')
+  expect(fileFinder.results()).toEqual(['Slow films'])
+  expect(fileFinder.sections()).toEqual(['Chats'])
+})
+
+it('keeps tag search on notes even when opened from the chats tab', async () => {
+  const tagged = vi.fn(async () => ({
+    hits: [{ id: 'B.md', path: 'B.md', from: 0, excerpt: 'A #trip' }],
+    partial: false,
+  }))
+  const finder = open(['A.md', 'B.md'], ['A.md'], vi.fn(), {
+    priority: 'chats',
+    tag: 'trip',
+    tagged,
+  })
+  await act(async () => {})
+  expect(getChats).not.toHaveBeenCalled()
+  expect(finder.input.placeholder).toBe('Search in these notes…')
+  expect(finder.results()).toEqual(['B'])
+})
+
+it('falls back to notes with an offline notice when opened on the chats tab offline', async () => {
+  const finder = open(['A.md', 'B.md'], ['B.md'], vi.fn(), {
+    priority: 'chats',
+    online: false,
+  })
+  expect(getChats).not.toHaveBeenCalled()
+  expect(document.querySelector('[role=status]')?.textContent).toBe('Chats need a connection.')
+  expect(finder.results()).toEqual(['B'])
+  expect(finder.sections()).toEqual(['Notes'])
+})
+
+it('shows Related after the Notes section on the chats tab', async () => {
+  const chat: ChatInfo = { id: 'c-riso', title: 'Creamy risotto', at: '2020-05-01' }
+  vi.mocked(getChats).mockResolvedValueOnce({ chats: [chat] })
+  const finder = open(['Risotto.md', 'Pantry.md'], [], vi.fn(), {
+    priority: 'chats',
+    semanticModel: 'p1::text-embedding-3-small',
+  })
+  await act(async () => {})
+  vi.mocked(getChats).mockResolvedValue({ chats: [chat] })
+  searchSemantic.mockReturnValue([
+    { id: 'Pantry.md', path: 'Pantry.md', from: 0, excerpt: 'Carnaroli rice', semantic: true },
+  ])
+  await finder.type('risotto')
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  const items = [...document.querySelectorAll('[role=listbox] > *')].map(
+    (el) => el.querySelector('strong')?.textContent ?? el.textContent,
+  )
+  expect(items).toEqual(['Creamy risotto', 'Notes', 'Risotto', 'Related', 'Pantry'])
 })
 
 it('finds notes when the chats fail, and looks for none while the assistant is off', async () => {

@@ -41,7 +41,7 @@ A message that you sent earlier still means the note that was open then. On a ph
 
 **Chats** in the sidebar lists all your chats, latest first, with each chat's note or folder below its name and a blue dot for a new answer. The filter above shows chats without a note, **In folders**, or in notes.
 
-- **Search:** the [search](../organize/files-and-search.md#search) finds chats by their name and by all messages. You can also ask: “What did we say about slow films last week?” Or [point to the chat](#point-to-another-chat).
+- **Search:** the [search](../organize/files-and-search.md#search) finds chats by their name and by all messages. While **Chats** is open in the sidebar, search starts with your recent chats and puts matching chats before notes. You can also ask: “What did we say about slow films last week?” Or [point to the chat](#point-to-another-chat).
 - **Rename or delete:** right-click a chat in the list, or hover over one in a note's chat menu for its two icons. On a touchscreen, press and hold it. Deleting is permanent; changes in your notes stay.
 
 ## Point to something
