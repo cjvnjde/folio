@@ -212,6 +212,20 @@ class SandboxServerTests(unittest.TestCase):
         self.assertTrue(resp["stdoutTruncated"])
         self.assertLessEqual(len(resp["stdout"].encode("utf-8")), server.MAX_STREAM_RETURN_BYTES)
 
+    def test_a_process_that_got_away_keeps_no_output(self) -> None:
+        resp = self.runner.execute(
+            {
+                "code": (
+                    "import subprocess, sys\n"
+                    "print('important', flush=True)\n"
+                    "print('a warning', file=sys.stderr, flush=True)\n"
+                    "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(6)'], start_new_session=True)\n"
+                )
+            }
+        )
+        self.assertTrue(resp["ok"])
+        self.assertEqual((resp["stdout"], resp["stderr"]), ("important\n", "a warning\n"))
+
     def test_a_long_stderr_keeps_the_traceback(self) -> None:
         for lines in (400, 4000):  # over what is returned, and over what is read
             with self.subTest(lines):

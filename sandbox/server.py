@@ -205,7 +205,8 @@ class Captured:
 
     def _drain(self) -> None:
         with self.pipe:
-            while chunk := self.pipe.read(8192):
+            # Not read(), which waits for more: a process that got away can keep the pipe open.
+            while chunk := self.pipe.read1(8192):
                 data = self.data + chunk
                 if len(data) > MAX_STREAM_READ_BYTES:
                     self.cut = True
