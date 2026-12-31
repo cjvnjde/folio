@@ -12,6 +12,7 @@ import type { Choice } from '../../icons/emojiSearch'
 import { readRecentEmoji, readSkinTone, rememberEmoji } from '../../icons/emojiState'
 import { normalize } from '../../icons/normalize'
 import { loadPart } from '../../lib/lazyPart'
+import { folded } from '../../lib/text'
 import { label } from '../../vault/titles'
 import type { Entry } from '../../api'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
@@ -93,9 +94,9 @@ export interface TemplateCommands {
 // How well a query names a command: whole-word prefixes of the name rank
 // first, then of an alias, then letters in order (such as "nl").
 export function rank(command: Pick<Command, 'label' | 'aliases'>, query: string) {
-  const q = query.trim().toLowerCase()
+  const q = folded(query.trim())
   if (!q) return 1
-  const label = command.label.toLowerCase()
+  const label = folded(command.label)
   const words = label.split(/\s+/)
   if (label.startsWith(q)) return 5
   if (words.some((word) => word.startsWith(q))) return 4

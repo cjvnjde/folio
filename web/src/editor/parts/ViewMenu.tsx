@@ -4,6 +4,7 @@ import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Check } from 'lucide-react'
 import { BackCloses } from '../../ui/BackCloses'
+import { folded } from '../../lib/text'
 import { forInputMethod } from '../../ui/inputMethod'
 import type { FilterValue } from '../views/viewSettings'
 
@@ -101,8 +102,8 @@ export function Items<T extends FilterValue>({
 }: ItemsProps<T>) {
   const [text, setText] = useState('')
   const query = text.trim()
-  const found = items.filter((item) => item.label.toLowerCase().includes(query.toLowerCase()))
-  const exact = found.find((item) => item.label.toLowerCase() === query.toLowerCase())
+  const found = items.filter((item) => folded(item.label).includes(folded(query)))
+  const exact = found.find((item) => folded(item.label) === folded(query))
   const other = typed && query && !exact ? { value: typed(query), label: `“${query}”` } : undefined
   const shown: Item<T>[] = other ? [...found, other] : found
   const first = exact ?? other ?? found[0]

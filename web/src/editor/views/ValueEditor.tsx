@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Check } from 'lucide-react'
+import { folded } from '../../lib/text'
 import type { Value } from '../../markdown/noteChanges'
 import { BackCloses } from '../../ui/BackCloses'
 import { forInputMethod } from '../../ui/inputMethod'
@@ -35,10 +36,10 @@ export function ValueEditor({
   const id = useId()
 
   const known = offered(notes, name, type, tasks)
-  const query = text.trim().toLowerCase()
+  const query = folded(text.trim())
   const all = [...new Set([...chosen, ...known])]
   // What was there already doesn't hide the other choices.
-  const shown = typed || list ? all.filter((value) => value.toLowerCase().includes(query)) : all
+  const shown = typed || list ? all.filter((value) => folded(value).includes(query)) : all
 
   function toggle(value: string) {
     setChosen((before) =>

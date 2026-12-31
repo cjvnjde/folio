@@ -185,7 +185,8 @@ describe('slash commands', () => {
   })
   it('lists templates after the blocks, and finds them by name or as a template', () => {
     const list = () =>
-      ['Trip plan', 'Meeting notes'].map(
+      // A Mac can store "ü" as a "u" with a separate mark.
+      ['Trip plan', 'Meeting notes', 'Übung'.normalize('NFD')].map(
         (name) => ({ id: name, path: `Templates/${name}.md`, kind: 'note' }) as Entry,
       )
     const labels = (text: string) => {
@@ -199,9 +200,15 @@ describe('slash commands', () => {
         source(new CompletionContext(current, current.selection.main.head, false)) as CompletionResult | null
       )?.options.map((o) => o.label)
     }
-    expect(labels('/|')?.slice(-3)).toEqual(['Attach files…', 'Trip plan', 'Meeting notes'])
-    expect(labels('/template|')).toEqual(['Trip plan', 'Meeting notes'])
+    expect(labels('/|')?.slice(-4)).toEqual([
+      'Attach files…',
+      'Trip plan',
+      'Meeting notes',
+      'Übung'.normalize('NFD'),
+    ])
+    expect(labels('/template|')).toEqual(['Trip plan', 'Meeting notes', 'Übung'.normalize('NFD')])
     expect(labels('/meet|')?.[0]).toBe('Meeting notes')
+    expect(labels('/übung|')).toEqual(['Übung'.normalize('NFD')])
   })
 
   it('offers Emoji in the slash menu with recent choices previewed, keeping list markers', () => {
