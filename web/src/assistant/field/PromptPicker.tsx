@@ -1,4 +1,5 @@
 import { Check, ChevronRight } from 'lucide-react'
+import { BackCloses } from '../../ui/BackCloses'
 import type { Choice } from './promptChoices'
 import type { Picker, PromptPickerState } from './usePromptPicker'
 
@@ -11,7 +12,7 @@ export const searchLabels: Record<Picker['kind'], string> = {
 
 /** The list above the prompt: commands, files, models or thinking levels. */
 export function PromptPicker({
-  state: { shown, popup, list, listId, show, mark, active },
+  state: { picker, shown, popup, list, listId, show, finish, mark, active },
   choices,
   model,
 }: {
@@ -74,6 +75,7 @@ export function PromptPicker({
         )}
         {!choices.length && <div className="ai-picker-label">No matches</div>}
       </div>
+      {picker && <BackCloses close={finish} />}
     </div>
   )
 }

@@ -141,6 +141,7 @@ export function CommentField({
           anchor={controls}
           sideOffset={6}
           role="presentation"
+          leavesBack
           initialFocus={false}
           finalFocus={false}
         >
