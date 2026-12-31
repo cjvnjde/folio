@@ -410,3 +410,39 @@ func TestFindGoesThroughAWholeDocument(t *testing.T) {
 		t.Errorf("%d places, %v, %v", len(places), next, second)
 	}
 }
+
+func TestReadingOnInAPartOfASpreadsheet(t *testing.T) {
+	row := `<row><c t="inlineStr"><is><t>` + strings.Repeat("long ", 2000) + `</t></is></c></row>`
+	cells := `<row>` + strings.Repeat(`<c><v>1</v></c>`, 2000) + `</row>`
+	workbook := func(first, second string) string {
+		sheet := func(rows string) string {
+			return `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>` + rows + `</sheetData></worksheet>`
+		}
+		return string(doctest.Zip(map[string]string{
+			"xl/workbook.xml":            `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A" sheetId="1" r:id="r1"/><sheet name="B" sheetId="2" r:id="r2"/></sheets></workbook>`,
+			"xl/_rels/workbook.xml.rels": `<Relationships><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`,
+			"xl/worksheets/sheet1.xml":   sheet(first),
+			"xl/worksheets/sheet2.xml":   sheet(second),
+		}))
+	}
+	c := &Call{Files: library{texts: map[string]string{
+		"Long.xlsx":  workbook(`<row><c><v>1</v></c></row>`, strings.Repeat(row, 10)),
+		"Large.xlsx": workbook(strings.Repeat(cells, 300), `<row><c><v>7</v></c></row>`),
+	}}}
+	part, err := runTool(t, readAsset, c, `{"id":"Long.xlsx","sheet":"B"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note, _ := part["note"].(string); part["nextOffset"] == nil || !strings.Contains(note, "same sheet") {
+		t.Errorf("the first part says %q about what to send for the next one", note)
+	}
+	if part, err := runTool(t, readAsset, c, `{"id":"Long.xlsx"}`); err != nil || part["nextOffset"] == nil || part["note"] != nil {
+		t.Errorf("the whole workbook: %v, %v", err, part["note"])
+	}
+	if _, err := runTool(t, readAsset, c, `{"id":"Large.xlsx"}`); err == nil || !strings.Contains(err.Error(), "sheet and range") {
+		t.Errorf("a large workbook: %v", err)
+	}
+	if part, err := runTool(t, readAsset, c, `{"id":"Large.xlsx","sheet":"B"}`); err != nil || !strings.Contains(part["text"].(string), "| 7 |") {
+		t.Errorf("a small sheet of a large workbook: %v", err)
+	}
+}

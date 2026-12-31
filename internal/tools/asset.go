@@ -177,10 +177,20 @@ var readAsset = Define(Tool{
 		} else {
 			doc, err = readDocument(c.Context, e.Path, data)
 		}
+		if p, ok := AsProblem(err); ok && p.Code == "too_large" && format == document.FormatXLSX && (in.Sheet == "" || in.Range == "") {
+			return nil, problem("too_large", "This spreadsheet is too large to read at once. Read a part of it with sheet and range.")
+		}
 		if err != nil {
 			return nil, err
 		}
-		return out, doc.part(c, in.pdfArgs, int(in.Offset), out)
+		if err := doc.part(c, in.pdfArgs, int(in.Offset), out); err != nil {
+			return nil, err
+		}
+		if out["nextOffset"] != nil && in.xlsxArgs.any() {
+			// Without them, the offset would be one in the text of the whole workbook.
+			out["note"] = "Send the same sheet, range and formulas with nextOffset."
+		}
+		return out, nil
 	}
 	if in.Page != 0 || in.Find != "" || len(in.Show) > 0 || in.xlsxArgs.any() {
 		return nil, problem("invalid_arguments", "This is not a PDF or supported document. Read it without page, find, show, sheet, range or formulas.")

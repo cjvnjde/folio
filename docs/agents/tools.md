@@ -56,7 +56,7 @@ With the scope `web`:
 
 `read_asset` and `open_url` return a PDF as text, with `[Page 3]` before each page, its number of `pages`, and `nextOffset` if there is more. `page` starts at a page, `find` returns matching excerpts with their pages (`nextPage` for more), and `show`, such as `[3, 4]`, returns up to four pages as pictures instead: for figures, tables, formulas and scans.
 
-The same tools also read Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), EPUB (`.epub`) and Jupyter notebooks (`.ipynb`) as clean Markdown in parts (`nextOffset`). `find` returns up to 20 excerpts, each with the `offset` to read on from; for more, send its `nextOffset` as `offset` with the same `find`. `page` jumps to a slide (`.pptx`), chapter (`.epub`), sheet (`.xlsx`) or cell (`.ipynb`). For `.xlsx`, `read_asset` lists `sheets` and accepts `sheet` (name or 1-based index), `range` (A1 notation, such as `A1:F50` or `'Lab Data'!A1:D20`) and `formulas: true`. `raw` of `read_asset` returns the bytes in Base64.
+The same tools also read Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), EPUB (`.epub`) and Jupyter notebooks (`.ipynb`) as clean Markdown in parts (`nextOffset`). `find` returns up to 20 excerpts, each with the `offset` to read on from; for more, send its `nextOffset` as `offset` with the same `find`. `page` jumps to a slide (`.pptx`), chapter (`.epub`), sheet (`.xlsx`) or cell (`.ipynb`). For `.xlsx`, `read_asset` lists `sheets` and accepts `sheet` (name or 1-based index), `range` (A1 notation, such as `A1:F50` or `'Lab Data'!A1:D20`) and `formulas: true`. Send the same ones again with a `nextOffset`. `raw` of `read_asset` returns the bytes in Base64.
 
 ### ZIP files
 
