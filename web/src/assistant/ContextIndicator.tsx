@@ -77,7 +77,7 @@ export function useContextUsage({ page, options }: Pick<Surface, 'page' | 'optio
   ]
     .filter(Boolean)
     .join(' · ')
-  const alreadyCompacted = (version?.messages.length ?? 0) <= 2 && !!latest.summary
+  const alreadyCompacted = !!latest.summary
 
   return {
     chat,

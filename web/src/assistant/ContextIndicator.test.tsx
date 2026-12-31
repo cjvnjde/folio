@@ -320,24 +320,9 @@ describe('ContextIndicator inside ModelMenus', () => {
     })
   })
 
-  it('disables Compact now when the chat is already compacted on its single turn', async () => {
-    const compactedChat: Conversation = {
-      id: 'chat-1',
-      title: 'Research',
-      messages: [
-        { id: 't1-user', author: 'user', text: 'Question', at: '2026-12-30T10:00:00Z' },
-        {
-          id: 't1-ai',
-          author: 'ai',
-          text: 'Answer',
-          at: '2026-12-30T10:00:05Z',
-          summary: '## Goal\nAlready summarized.',
-          contextUsed: 40_000,
-          contextLimit: 150_000,
-        },
-      ],
-    }
-    const { host } = await mount(compactedChat)
+  // The server refuses it: a chat goes back only as far as its latest summary.
+  it('disables Compact now while nothing came after the last summary', async () => {
+    const { host } = await mount(chatWith(40_000, 150_000, { summary: '## Goal\nAlready summarized.' }))
     await act(async () => host.querySelector<HTMLButtonElement>('.ai-model-trigger')!.click())
     const popup = document.querySelector<HTMLElement>('.ai-model-menu')!
     const compactBtn = [...popup.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
