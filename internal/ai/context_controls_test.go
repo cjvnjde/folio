@@ -188,3 +188,19 @@ func TestChatHandoffEndpoint(t *testing.T) {
 		t.Fatalf("unexpected standalone handoff: %+v", ownRes)
 	}
 }
+
+func TestConfigIncludesEnabledModelWindows(t *testing.T) {
+	s, _, _ := fixture(t, nil)
+	s.keepCatalog([]AvailableModel{
+		{ID: "synthetic-model", Window: 200_000},
+		{ID: "other-model", Window: 1_000_000},
+		{ID: "not-enabled", Window: 64_000},
+	})
+	cfg := s.Config()
+	if cfg.Windows["synthetic-model"] != 200_000 || cfg.Windows["other-model"] != 1_000_000 {
+		t.Fatalf("unexpected config windows: %+v", cfg.Windows)
+	}
+	if _, leaked := cfg.Windows["not-enabled"]; leaked {
+		t.Errorf("included disabled model window: %+v", cfg.Windows)
+	}
+}

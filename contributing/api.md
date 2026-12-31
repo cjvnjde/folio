@@ -38,6 +38,7 @@ type Session = {
     secretsProtected?: boolean
     localHosts?: string[]
     canManage?: boolean
+    windows?: Record<string, number>
   }
 }
 type ServerInfo = {

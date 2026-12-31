@@ -68,6 +68,8 @@ type Config struct {
 	LocalHosts []string `json:"localHosts,omitempty"`
 	// CanManage reports whether Settings can add AI providers and MCP servers.
 	CanManage bool `json:"canManage,omitzero"`
+	// Windows maps enabled chat model IDs to their context window in tokens, when known.
+	Windows map[string]int `json:"windows,omitempty"`
 }
 
 // ServerInfo is an MCP server that the owner set up for the assistant.

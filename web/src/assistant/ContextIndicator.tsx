@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
+import { Tooltip } from '@base-ui/react/tooltip'
 import { ArrowUpRight, Shrink } from 'lucide-react'
 import { compactChat, handoffChat, type ModelCost } from '../api'
 import { errorMessage } from '../lib/errors'
 import { BackCloses } from '../ui/BackCloses'
 import { notify } from '../ui/Toasts'
-import { modelSettings, unavailable } from './models'
+import { modelInUse, modelSettings, unavailable } from './models'
 import { pageOf } from './ownChat'
 import { chatEnd, chatPending, conversation } from './pageState'
 import type { Surface } from './types'
@@ -17,16 +18,20 @@ const quietThreshold = 15
 /** Above this fill percentage, the ring and bar shift to soft amber. */
 const warmThreshold = 80
 
+/** Matches room(window) in internal/ai/earlier.go. */
+const largeWindow = 400_000
+const mostWritten = 128_000
+
+function contextRoom(window: number) {
+  return window < largeWindow ? Math.floor(window / 4) * 3 : window - mostWritten
+}
+
 const ringSize = 14
 const ringStroke = 1.8
 const ringRadius = (ringSize - ringStroke) / 2
 const ringCircumference = 2 * Math.PI * ringRadius
 
-function formatTokens(n: number) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
-  if (n >= 1000) return `${Math.round(n / 1000)}k`
-  return String(n)
-}
+const count = (n: number) => n.toLocaleString('en-US')
 
 function cacheRate(models?: ModelCost[]) {
   if (!models?.length) return 0
@@ -45,11 +50,12 @@ interface Props extends Surface {
 
 /**
  * Whisper-quiet context window usage ring in the chat header (beside the model menu).
- * Hidden below 15% usage; clicking opens exact token & cache telemetry plus optional
- * manual compaction and fresh-chat handoff.
+ * Hidden below 15% usage; hovering shows concrete token counts and cache rate for the
+ * active model's limit, and clicking opens manual compaction and fresh-chat handoff.
  */
 export function ContextIndicator({ book, page, doc, options, menu }: Props) {
   const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const [focus, setFocus] = useState('')
   const [busy, setBusy] = useState<'compact' | 'handoff' | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -60,16 +66,26 @@ export function ContextIndicator({ book, page, doc, options, menu }: Props) {
   const latest = useMemo(() => version?.messages.findLast((message) => message.author === 'ai'), [version])
 
   const used = latest?.contextUsed ?? 0
-  const limit = latest?.contextLimit ?? 0
+  const selectedModel = modelInUse(options, page.drafts.prompt).model
+  const modelWindow = (selectedModel && options.session.ai.windows?.[selectedModel]) || 0
+  const limit = modelWindow > 0 ? contextRoom(modelWindow) : (latest?.contextLimit ?? 0)
   if (!options.session.ai.configured || !chat || !latest || used <= 0 || limit <= 0) return null
 
-  const pct = Math.min(100, Math.round((100 * used) / limit))
+  const pct = Math.round((100 * used) / limit)
   if (pct < quietThreshold && !open && !busy) return null
 
+  const clampedPct = Math.min(100, pct)
   const warm = pct >= warmThreshold
   const cached = cacheRate(latest.cost)
-  const dashOffset = ringCircumference * (1 - pct / 100)
-  const title = `${formatTokens(used)} / ${formatTokens(limit)} tokens (${pct}%)${cached ? ` · ${cached}% cached` : ''}`
+  const dashOffset = ringCircumference * (1 - clampedPct / 100)
+  const tokenRatio = `${count(used)} / ${count(limit)} tokens`
+  const tooltipText = [
+    `${tokenRatio} (${pct}%)`,
+    modelWindow > 0 && `${count(modelWindow)} window`,
+    cached > 0 && `${cached}% cached`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   const pending = !!chatPending(page)
   const offline = !!unavailable(options)
@@ -133,113 +149,137 @@ export function ContextIndicator({ book, page, doc, options, menu }: Props) {
   }
 
   return (
-    <Popover.Root open={open} onOpenChange={toggle}>
-      <Popover.Trigger
-        ref={triggerRef}
-        className={warm ? 'ai-context-trigger is-warm' : 'ai-context-trigger'}
-        aria-label={`Context usage: ${title}`}
-        title={title}
-      >
-        <svg
-          className="ai-context-ring"
-          width={ringSize}
-          height={ringSize}
-          viewBox={`0 0 ${ringSize} ${ringSize}`}
-          aria-hidden="true"
+    <>
+      <Popover.Root open={open} onOpenChange={toggle}>
+        <Popover.Trigger
+          ref={triggerRef}
+          className={warm ? 'ai-context-trigger is-warm' : 'ai-context-trigger'}
+          aria-label={`Context usage: ${tooltipText}`}
+          onPointerEnter={(event) => {
+            if (event.pointerType !== 'touch') setHovered(true)
+          }}
+          onPointerLeave={() => setHovered(false)}
+          onFocus={() => setHovered(true)}
+          onBlur={() => setHovered(false)}
         >
-          <circle
-            className="ai-context-track"
-            cx={ringSize / 2}
-            cy={ringSize / 2}
-            r={ringRadius}
-            strokeWidth={ringStroke}
-          />
-          <circle
-            className="ai-context-fill"
-            cx={ringSize / 2}
-            cy={ringSize / 2}
-            r={ringRadius}
-            strokeWidth={ringStroke}
-            strokeDasharray={ringCircumference}
-            strokeDashoffset={dashOffset}
-          />
-        </svg>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner
-          className="ai-menu-anchor"
-          side={menu.side}
-          align="end"
-          sideOffset={6}
-          collisionPadding={8}
-        >
-          <Popover.Popup className="menu ai-context-menu" aria-label="Context window">
-            <div className="ai-context-head">
-              <span>Context window</span>
-              <strong className={warm ? 'is-warm' : undefined}>{pct}%</strong>
-            </div>
-            <div className="ai-context-bar" aria-hidden="true">
-              <div
-                className={warm ? 'ai-context-bar-fill is-warm' : 'ai-context-bar-fill'}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <div className="ai-context-meta">
-              <span>
-                {formatTokens(used)} / {formatTokens(limit)} tokens
-              </span>
-              {cached > 0 && (
-                <span>
-                  <span className="ai-context-cache-dot" aria-hidden="true" />
-                  {cached}% cached
-                </span>
-              )}
-            </div>
-            <div className="ai-context-sep" />
-            <input
-              type="text"
-              className="field ai-context-focus"
-              aria-label="What to keep when summarizing"
-              placeholder="Optional: what to keep (tables, citations…)"
-              value={focus}
-              disabled={!!busy}
-              maxLength={1000}
-              onChange={(event) => setFocus(event.target.value)}
+          <svg
+            className="ai-context-ring"
+            width={ringSize}
+            height={ringSize}
+            viewBox={`0 0 ${ringSize} ${ringSize}`}
+            aria-hidden="true"
+          >
+            <circle
+              className="ai-context-track"
+              cx={ringSize / 2}
+              cy={ringSize / 2}
+              r={ringRadius}
+              strokeWidth={ringStroke}
             />
-            <div className="ai-context-actions">
-              <button
-                type="button"
-                className="ai-context-action"
-                disabled={!canCompact}
-                onClick={() => void onCompact()}
-              >
-                <Shrink size={15} />
-                <span>
-                  <span>{busy === 'compact' ? 'Compacting…' : 'Compact now'}</span>
-                  <small>
-                    {alreadyCompacted
-                      ? 'Already compacted'
-                      : 'Summarize earlier turns in place while cache is warm'}
-                  </small>
-                </span>
-              </button>
-              <button
-                type="button"
-                className="ai-context-action"
-                disabled={!canHandoff}
-                onClick={() => void onHandoff()}
-              >
-                <ArrowUpRight size={15} />
-                <span>
-                  <span>{busy === 'handoff' ? 'Starting fresh chat…' : 'Start fresh with summary'}</span>
-                  <small>New chat with a clean brief; keeps this chat intact</small>
-                </span>
-              </button>
-            </div>
-            <BackCloses />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+            <circle
+              className="ai-context-fill"
+              cx={ringSize / 2}
+              cy={ringSize / 2}
+              r={ringRadius}
+              strokeWidth={ringStroke}
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={dashOffset}
+            />
+          </svg>
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner
+            className="ai-menu-anchor"
+            side={menu.side}
+            align="end"
+            sideOffset={6}
+            collisionPadding={8}
+          >
+            <Popover.Popup className="menu ai-context-menu" aria-label="Context window">
+              <div className="ai-context-head">
+                <span>Context window</span>
+                <strong className={warm ? 'is-warm' : undefined}>{pct}%</strong>
+              </div>
+              <div className="ai-context-bar" aria-hidden="true">
+                <div
+                  className={warm ? 'ai-context-bar-fill is-warm' : 'ai-context-bar-fill'}
+                  style={{ width: `${clampedPct}%` }}
+                />
+              </div>
+              <div className="ai-context-meta">
+                <span>{tokenRatio}</span>
+                {cached > 0 && (
+                  <span>
+                    <span className="ai-context-cache-dot" aria-hidden="true" />
+                    {cached}% cached
+                  </span>
+                )}
+              </div>
+              {modelWindow > 0 && (
+                <div className="ai-context-window">Model window: {count(modelWindow)} tokens</div>
+              )}
+              <div className="ai-context-sep" />
+              <input
+                type="text"
+                className="field ai-context-focus"
+                aria-label="What to keep when summarizing"
+                placeholder="Optional: what to keep (tables, citations…)"
+                value={focus}
+                disabled={!!busy}
+                maxLength={1000}
+                onChange={(event) => setFocus(event.target.value)}
+              />
+              <div className="ai-context-actions">
+                <button
+                  type="button"
+                  className="ai-context-action"
+                  disabled={!canCompact}
+                  onClick={() => void onCompact()}
+                >
+                  <Shrink size={15} />
+                  <span>
+                    <span>{busy === 'compact' ? 'Compacting…' : 'Compact now'}</span>
+                    <small>
+                      {alreadyCompacted
+                        ? 'Already compacted'
+                        : 'Summarize earlier turns in place while cache is warm'}
+                    </small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ai-context-action"
+                  disabled={!canHandoff}
+                  onClick={() => void onHandoff()}
+                >
+                  <ArrowUpRight size={15} />
+                  <span>
+                    <span>{busy === 'handoff' ? 'Starting fresh chat…' : 'Start fresh with summary'}</span>
+                    <small>New chat with a clean brief; keeps this chat intact</small>
+                  </span>
+                </button>
+              </div>
+              <BackCloses />
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+      <Tooltip.Root open={hovered && !open} disableHoverablePopup>
+        <Tooltip.Portal>
+          <Tooltip.Positioner
+            className="ai-menu-anchor"
+            anchor={triggerRef}
+            side={menu.side}
+            align="end"
+            sideOffset={6}
+            collisionPadding={8}
+          >
+            <Tooltip.Popup className="ai-context-tooltip" role="tooltip">
+              {tooltipText}
+            </Tooltip.Popup>
+          </Tooltip.Positioner>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+    </>
   )
 }

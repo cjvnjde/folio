@@ -48,8 +48,13 @@ function chatWith(
   }
 }
 
-async function mount(chat: Conversation, extraOptions: Partial<AssistantProps> = {}) {
+async function mount(
+  chat: Conversation,
+  extraOptions: Partial<AssistantProps> = {},
+  windows?: Record<string, number>,
+) {
   const { doc, options, book } = workspace()
+  if (windows) options.session.ai.windows = windows
   const key = extraOptions.own ? keyOf(chat.id) : doc.id
   book.set(key, { conversationId: chat.id, conversations: [chat] })
   const onOpenChange = vi.fn()
@@ -76,17 +81,46 @@ describe('ContextIndicator', () => {
     expect(host.querySelector('.ai-context-trigger')).toBeNull()
   })
 
-  it('shows muted ring at moderate usage and shifts to warm amber at 80%+', async () => {
-    const mid = await mount(chatWith(60_000, 150_000))
+  it('shows concrete token numbers on hover tooltip and shifts to warm amber at 80%+', async () => {
+    const mid = await mount(chatWith(62_400, 150_000), {}, { server: 200_000 })
     const midBtn = mid.host.querySelector<HTMLButtonElement>('.ai-context-trigger')!
     expect(midBtn).toBeTruthy()
     expect(midBtn.classList.contains('is-warm')).toBe(false)
-    expect(midBtn.title).toBe('60k / 150k tokens (40%) · 84% cached')
+    expect(midBtn.getAttribute('aria-label')).toBe(
+      'Context usage: 62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached',
+    )
+
+    await act(async () => {
+      midBtn.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+      midBtn.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' }))
+    })
+    const tooltip = document.querySelector<HTMLElement>('.ai-context-tooltip')
+    expect(tooltip?.textContent).toBe('62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached')
 
     const high = await mount(chatWith(126_000, 150_000))
     const highBtn = high.host.querySelector<HTMLButtonElement>('.ai-context-trigger')!
     expect(highBtn.classList.contains('is-warm')).toBe(true)
-    expect(highBtn.title).toBe('126k / 150k tokens (84%) · 84% cached')
+  })
+
+  it('recalculates limit and percentage when switching to a model with a different context window', async () => {
+    const { host, book, key } = await mount(
+      chatWith(90_000, 872_000),
+      {},
+      {
+        server: 1_000_000,
+        other: 128_000,
+      },
+    )
+
+    // With the 1M default model: 90k / 872k = 10% -> hidden (< 15%).
+    expect(host.querySelector('.ai-context-trigger')).toBeNull()
+
+    // Switch to the 128k model (room = 96,000): 90k / 96k = 94% -> warm amber ring appears!
+    await act(async () => book.prompt(key, { model: 'other' }))
+    const btn = host.querySelector<HTMLButtonElement>('.ai-context-trigger')!
+    expect(btn).toBeTruthy()
+    expect(btn.classList.contains('is-warm')).toBe(true)
+    expect(btn.getAttribute('aria-label')).toContain('90,000 / 96,000 tokens (94%) · 128,000 window')
   })
 
   it('compacts in place with an optional focus note and updates book state', async () => {
@@ -96,13 +130,14 @@ describe('ContextIndicator', () => {
       contextUsed: 8_000,
       contextLimit: 150_000,
     })
-    const { host, book, key } = await mount(chatWith(90_000, 150_000))
+    const { host, book, key } = await mount(chatWith(90_000, 150_000), {}, { server: 200_000 })
     await act(async () => host.querySelector<HTMLButtonElement>('.ai-context-trigger')!.click())
 
     const popup = document.querySelector<HTMLElement>('.ai-context-menu')!
     expect(popup).toBeTruthy()
     expect(popup.textContent).toContain('60%')
-    expect(popup.textContent).toContain('90k / 150k tokens')
+    expect(popup.textContent).toContain('90,000 / 150,000 tokens')
+    expect(popup.textContent).toContain('Model window: 200,000 tokens')
     expect(popup.textContent).toContain('84% cached')
 
     const input = popup.querySelector<HTMLInputElement>('.ai-context-focus')!

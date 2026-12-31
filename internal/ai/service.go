@@ -188,8 +188,40 @@ func webOf(cfg Settings, searches func() bool) *tools.WebAccess {
 // Config returns a snapshot. Published model maps and slices are never mutated.
 func (s *Service) Config() Config {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.config
+	cfg := s.config
+	catalog := s.catalog
+	s.mu.Unlock()
+	if len(cfg.Models) > 0 {
+		cfg.Windows = s.knownWindows(cfg.Models, catalog)
+	}
+	return cfg
+}
+
+// knownWindows maps each enabled chat model to its context window in tokens from
+// in-memory provider catalog or market metadata without making network requests.
+func (s *Service) knownWindows(enabled map[string][]string, catalog map[string]AvailableModel) map[string]int {
+	s.market.mu.Lock()
+	market := s.market.models
+	s.market.mu.Unlock()
+	var windows map[string]int
+	for id := range enabled {
+		win := catalog[id].Window
+		if win <= 0 {
+			for _, name := range otherNames(id) {
+				if m, ok := market[name]; ok && m.Window > 0 {
+					win = m.Window
+					break
+				}
+			}
+		}
+		if win > 0 {
+			if windows == nil {
+				windows = make(map[string]int, len(enabled))
+			}
+			windows[id] = win
+		}
+	}
+	return windows
 }
 
 // Close stops all work. Resume goes on with the runs when the server starts again.

@@ -77,6 +77,10 @@ export interface Config extends ModelSettings {
    * CanManage reports whether Settings can add AI providers and MCP servers.
    */
   canManage?: boolean
+  /**
+   * Windows maps enabled chat model IDs to their context window in tokens, when known.
+   */
+  windows?: { [key: string]: number /* int */ }
 }
 /**
  * ServerInfo is an MCP server that the owner set up for the assistant.
