@@ -393,3 +393,23 @@ it('tells why the last search by meaning failed', async () => {
   const { host } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('No credits.')
 })
+
+it('says when a change was not saved, and shows what still applies', async () => {
+  vi.mocked(getSearchStatus).mockResolvedValue(baseStatus)
+  vi.mocked(saveSearchSettings).mockRejectedValue(new Error('No connection.'))
+  const { host } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  const provider = host.querySelector<HTMLButtonElement>('[role="combobox"]')!
+  await act(async () => provider.click())
+  await chooseOption('Off')
+  expect(provider.textContent).toBe('Auto (AI provider)')
+  expect(host.querySelector('[data-setting-id="search-web"] [role="alert"]')?.textContent).toBe(
+    'No connection.',
+  )
+
+  const papers = host.querySelector<HTMLInputElement>('input[role="switch"]')!
+  await act(async () => papers.click())
+  expect(papers.checked).toBe(true)
+  expect(host.querySelector('[data-setting-id="search-papers"] [role="alert"]')?.textContent).toBe(
+    'No connection.',
+  )
+})

@@ -54,6 +54,15 @@ function backendNeedsKey(kind: SearchBackendKind) {
 
 const fitsEmbedding = (model: AvailableModel) => !!model.embedding
 
+function Failed({ error }: { error: string }) {
+  if (!error) return
+  return (
+    <div role="alert" className="conn-notice is-danger">
+      {error}
+    </div>
+  )
+}
+
 interface Props {
   session: Session
   onSave: (config: AIConfig) => void
@@ -222,6 +231,18 @@ export function SearchSettings({ session, onSave }: Props) {
     }
   }
 
+  function discardWeb() {
+    webDraftDirty.current = false
+    setWebBackend(settings.webBackend)
+    setWebUrl(settings.webUrl ?? '')
+    setOrEngine(settings.openRouterEngine || 'parallel')
+    setOrMode(settings.openRouterMode || 'fast')
+    setWebKey('')
+    setWebPassword('')
+    setWebError('')
+    clearWebTest()
+  }
+
   async function switchWebBackend(next: SearchBackendKind) {
     webDraftDirty.current = true
     setWebBackend(next)
@@ -234,6 +255,7 @@ export function SearchSettings({ session, onSave }: Props) {
         const res = await saveSearchSettings({ webBackend: next })
         applyResponse(res, true)
       } catch (failure) {
+        discardWeb()
         setWebError(errorMessage(failure))
       } finally {
         setSavingWeb(false)
@@ -359,6 +381,9 @@ export function SearchSettings({ session, onSave }: Props) {
     }
   }
 
+  // An error is in the form it belongs to, and otherwise below the control that failed.
+  const webForm = !webLocked && (webNeedsKey || webNeedsUrl || webIsOR) && config.canManage
+  const papersForm = settings.papersEnabled && config.canManage && papersKeysOpen
   const totalFiles = index?.totalFiles ?? 0
   const indexedFiles = index?.indexedFiles ?? 0
   const pct = totalFiles > 0 ? Math.min(100, Math.round((indexedFiles / totalFiles) * 100)) : 0
@@ -368,11 +393,7 @@ export function SearchSettings({ session, onSave }: Props) {
 
   return (
     <div className="conn-page">
-      {loadError && (
-        <div role="alert" className="conn-notice is-danger">
-          {loadError}
-        </div>
-      )}
+      <Failed error={loadError} />
 
       {/* Section 1: Web search */}
       <div className="settings-part" data-setting-id="search-web">
@@ -409,7 +430,7 @@ export function SearchSettings({ session, onSave }: Props) {
           </small>
         </div>
 
-        {!webLocked && (webNeedsKey || webNeedsUrl || webIsOR) && config.canManage && (
+        {webForm ? (
           <form className="search-subfields" onSubmit={(e) => void saveWeb(e)}>
             {webNeedsKey && (
               <label className="conn-field">
@@ -493,31 +514,19 @@ export function SearchSettings({ session, onSave }: Props) {
                 />
               </label>
             )}
-            {webError && (
-              <div role="alert" className="conn-notice is-danger">
-                {webError}
-              </div>
-            )}
+            <Failed error={webError} />
             <TestStatusLine state={webTest} />
             <ConnectionActions
               saving={savingWeb}
               saveLabel="Save"
               savingLabel="Saving…"
-              onCancel={() => {
-                webDraftDirty.current = false
-                setWebBackend(settings.webBackend)
-                setWebUrl(settings.webUrl ?? '')
-                setOrEngine(settings.openRouterEngine || 'parallel')
-                setOrMode(settings.openRouterMode || 'fast')
-                setWebKey('')
-                setWebPassword('')
-                setWebError('')
-                clearWebTest()
-              }}
+              onCancel={discardWeb}
               testing={webTest?.status === 'testing'}
               onTest={() => void runWebTest()}
             />
           </form>
+        ) : (
+          <Failed error={webError} />
         )}
 
         {((!webLocked && webBackend === 'auto') || (webLocked && !settings.webKillSwitch)) &&
@@ -556,6 +565,8 @@ export function SearchSettings({ session, onSave }: Props) {
           </small>
         </div>
 
+        {!papersForm && <Failed error={papersError} />}
+
         {settings.papersEnabled && config.canManage && (
           <div className="settings-item">
             <div className="search-inline-row">
@@ -568,7 +579,7 @@ export function SearchSettings({ session, onSave }: Props) {
                 {papersKeysOpen ? 'Hide' : 'Configure'}
               </button>
             </div>
-            {papersKeysOpen && (
+            {papersForm && (
               <form className="search-subfields" onSubmit={(e) => void savePaperKeys(e)}>
                 <div className="conn-grid">
                   <label className="conn-field">
@@ -623,11 +634,7 @@ export function SearchSettings({ session, onSave }: Props) {
                     />
                   </label>
                 )}
-                {papersError && (
-                  <div role="alert" className="conn-notice is-danger">
-                    {papersError}
-                  </div>
-                )}
+                <Failed error={papersError} />
                 <TestStatusLine state={papersTest} />
                 <ConnectionActions
                   saving={savingPapers}
@@ -690,11 +697,7 @@ export function SearchSettings({ session, onSave }: Props) {
           </div>
           <small>Optional. Finds notes by meaning alongside keyword search.</small>
 
-          {semanticError && (
-            <div role="alert" className="conn-notice is-danger">
-              {semanticError}
-            </div>
-          )}
+          <Failed error={semanticError} />
           {index?.state === 'error' && index.error && (
             <div role="alert" className="conn-notice is-warn">
               {index.error}
