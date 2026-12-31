@@ -58,6 +58,16 @@ class SandboxServerTests(unittest.TestCase):
                 self.assertNotIn("result", resp)
                 self.assertIn("result.json: invalid JSON", resp["omittedOutputs"][0])
 
+    def test_nesting_has_the_same_limit_in_every_python(self) -> None:
+        self.addCleanup(sys.setrecursionlimit, sys.getrecursionlimit())
+        sys.setrecursionlimit(10_000)  # newer versions read deep nesting without that
+        value, reason = server.parse_result(b'{"a": ' + b"[" * 1500 + b"]" * 1500 + b"}")
+        self.assertIsNone(value)
+        self.assertIn("invalid JSON", reason or "")
+        value, reason = server.parse_result(b"[" * 200 + b"]" * 200)
+        self.assertIsNotNone(value)
+        self.assertIsNone(reason)
+
     def test_readonly_inputs_and_outputs(self) -> None:
         csv_bytes = b"x,y\n1,10\n2,20\n"
         resp = self.runner.execute(

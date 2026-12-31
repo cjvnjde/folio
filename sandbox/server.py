@@ -39,6 +39,7 @@ MAX_INPUT_TOTAL_BYTES = 16 * 1024 * 1024
 MAX_STREAM_READ_BYTES = 64 * 1024
 MAX_STREAM_RETURN_BYTES = 16 * 1024
 MAX_RESULT_JSON_BYTES = 32 * 1024
+MAX_RESULT_JSON_DEPTH = 1000
 MAX_IMAGE_OUTPUTS = 4
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_DATA_OUTPUTS = 4
@@ -237,10 +238,27 @@ class Captured:
         return text, cut or self.cut
 
 
+def too_deep(value: Any) -> bool:
+    """Whether lists and objects are nested deeper than Folio reads. How deep Python reads depends on its version."""
+    level = [value]
+    for _ in range(MAX_RESULT_JSON_DEPTH):
+        level = [
+            child
+            for item in level
+            if isinstance(item, (dict, list))
+            for child in (item.values() if isinstance(item, dict) else item)
+        ]
+        if not level:
+            return False
+    return True
+
+
 def parse_result(raw: bytes) -> tuple[Any, str | None]:
     """Reads result.json. Python takes NaN, Infinity and half characters for JSON, and Folio doesn't."""
     try:
         value = json.loads(raw.decode("utf-8"))
+        if too_deep(value):
+            return None, "invalid JSON (nested too deeply)"
         json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
     except (ValueError, RecursionError):
         return None, "invalid JSON (use null for NaN and Infinity)"
