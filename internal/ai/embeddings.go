@@ -700,8 +700,8 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 
 	if len(prepared)+len(changed) > 0 {
 		// Use the asynchronous 50%-off Batch API when the provider supports it and the
-		// workload spans multiple files with enough chunks (bulk indexing / re-index),
-		// never holding up incremental single-note edits.
+		// workload spans multiple files with enough chunks (bulk indexing / re-index).
+		// What changes meanwhile waits until the job is over.
 		if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() && len(prepared) >= asyncFiles && totalChunks >= asyncMin {
 			rest, err := s.runAsyncBatchPass(runCtx, model, rawModel, be, prepared, done, len(jobs), useE5)
 			if err != nil {

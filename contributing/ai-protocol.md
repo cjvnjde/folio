@@ -46,7 +46,7 @@ The enabled models of all providers are saved together in the workspace database
 
 ## What is sent to the provider
 
-[Image generation](#generate-one-image) sends only the image prompt and chosen image model, also for a [picture for a note](#a-picture-for-a-note). A generated page icon sends only its description, inside a fixed icon prompt. [Emoji suggestions](#suggest-emoji) send only the words typed in the icon search. [Suggested words](#suggest-the-next-words) send the title and the text near the caret, and are the only request that comes from writing alone. They are off until the owner chooses a model for them. [Image comments](#image-comments) add the picture, including any embedded metadata, and a list of the marks drawn on it. To repaint it, the picture also goes to the image model. The following scope rules apply to chat and comments.
+[Image generation](#generate-one-image) sends only the image prompt and chosen image model, also for a [picture for a note](#a-picture-for-a-note). A generated page icon sends only its description, inside a fixed icon prompt. [Emoji suggestions](#suggest-emoji) send only the words typed in the icon search. [Suggested words](#suggest-the-next-words) send the title and the text near the caret, and come from writing alone. So does the text of changed notes for the [search by meaning](#search-by-meaning). Both are off until the owner chooses a model for them. [Image comments](#image-comments) add the picture, including any embedded metadata, and a list of the marks drawn on it. To repaint it, the picture also goes to the image model. The following scope rules apply to chat and comments.
 
 The browser sends the **full current Markdown snapshot** to Folio even for a selection, including unsynced text. Folio verifies its hash and selection and reads the live note's path, thread and any requested context from the vault. It does not require the snapshot to equal the stored revision. The provider receives the instruction, your local date and time, document path, scoped content and applicable discussion/context below, not the request's full transport envelope. In a chat, a selection limits the editable range **on the current page**. In a [comment](#comments), it only says what the comment is about. The provider can also receive nearby text, previous exchanges, search hits, paths and content from elsewhere in the vault. Use a provider you trust with the workspace.
 
@@ -615,6 +615,18 @@ A call with a mistake, such as an unknown path, text that is not there or a name
 `grep` in [grep.go](../internal/tools/grep.go) takes a pattern and the flags of ripgrep, because models know them well. It is no command: nothing runs outside of Folio. [shlex](https://github.com/google/shlex) and [pflag](https://github.com/spf13/pflag) read the flags, [doublestar](https://github.com/bmatcuk/doublestar) the globs, and [regexp2](https://github.com/dlclark/regexp2) is the engine for every pattern. It knows lookaround, but it can take forever for a bad pattern, so one match has 2 seconds and a call 20. Then the answer is `too_slow`, or `incomplete` with what was found.
 
 Only the lines that match go to the provider, up to 50 matches at a time. A paragraph is one line and can be long, so of a long line only the words around each match come. Lines are compared in [the NFC form](sync.md#names-and-texts-in-another-unicode-form). Files over 32 MiB are left out.
+
+### Search by meaning
+
+With a model for semantic search, the server embeds the text of all notes and indexed documents, and `search` with `semantic` and `GET /api/search/semantic` compare the query with that. [embeddings.go](../internal/ai/embeddings.go) has the index, `provider_embed.go` the requests and `provider_batch.go` the batch jobs of the providers.
+
+- **Storage.** `ai_search_embeddings` in `state/app.sqlite` has a vector for each chunk of a file, by model, and `ai_search_batch_jobs` the job that is running. All of it can be made again. A trigger deletes the vectors of a file that is purged for good.
+- **What is sent.** Notes are cut at their headings, documents at their pages, into chunks of up to 1,400 characters, each with the title. The hash of the file says whether it is up to date. While the server runs, it also knows the hash of each chunk, so of a changed file only the changed chunks are sent.
+- **When.** One goroutine does all of it, after each change in the vault. A note waits until nobody has changed it for 30 seconds, or 5 minutes at most.
+- **How.** One request has the chunks of many files. With 64 chunks or more in several files it is a batch job, if the provider has them, which costs half. It can take hours, and later changes wait for it. A restart goes on with the same job. The files with a text that failed are sent again without one, and so is everything if the provider refuses jobs.
+- **A text that the model refuses** is left out, and the rest of its file is stored.
+- **Errors.** After one that can pass, the next try is a minute later, then after twice as long, up to 30 minutes. After any other, only the owner, another change or a changed connection starts the next one. A batch job that failed waits for the owner, because a new one is paid again.
+- **Paused.** `semantic_paused` in `ai_search_settings` keeps it stopped after **Cancel** or **Clear**, also after a restart.
 
 ### Copies of web pages
 
