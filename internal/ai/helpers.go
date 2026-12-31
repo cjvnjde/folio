@@ -297,7 +297,7 @@ func (w *work) sendOut(ctx context.Context, role ModelRole, tasks []task) (tools
 	}
 	note := "Rely on the facts and the quotes in these reports as if you had read the sources. Open a source again only for something that is missing or that contradicts another."
 	if structured {
-		note = "Each record matches your schema and is pinned for this run. Rely on these extracted facts and quotes; open a source again only for something missing or contradicting."
+		note = "Each record matches your schema and is pinned for this run, except those in notPinned, for which there was no room. Rely on these extracted facts and quotes; open a source again only for something missing or contradicting."
 	}
 	return tools.Fields{"reports": reports, "note": note}, nil
 }

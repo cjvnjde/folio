@@ -79,8 +79,9 @@ func (s *scratchpad) unpin(key string) bool {
 }
 
 // recordHelped automatically pins validated structured helper records into the
-// run-scoped scratchpad so they remain retrievable and survive pruning.
-func (s *scratchpad) recordHelped(list []helped) {
+// run-scoped scratchpad so they remain retrievable and survive pruning. It returns
+// the titles of those that there is no room for.
+func (s *scratchpad) recordHelped(list []helped) (left []string) {
 	for _, h := range list {
 		if len(h.Data) == 0 {
 			continue
@@ -90,8 +91,11 @@ func (s *scratchpad) recordHelped(list []helped) {
 			continue
 		}
 		key := s.uniqueKey(base)
-		_, _ = s.pin(finding{Key: key, Data: slices.Clone(h.Data)})
+		if _, err := s.pin(finding{Key: key, Data: slices.Clone(h.Data)}); err != nil {
+			left = append(left, base)
+		}
 	}
+	return left
 }
 
 func (s *scratchpad) uniqueKey(base string) string {

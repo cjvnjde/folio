@@ -743,7 +743,7 @@ Contiguous read-only tool calls in any step — local vault reads, web tools, an
 
 A report is in the journal of the run as soon as it is there, so after a restart only the helpers that had not finished start again. A helper that fails gives the assistant its error instead of a report, and the others go on. The calls and the tokens of the helpers count for the run: a helper makes up to 40 calls, `AI_MAX_CALLS` is for all together, and `cost` of an answer has an entry for each role and model.
 
-**Run-scoped findings ([findings.go](../internal/ai/findings.go)).** Structured helper records and explicit `pin_finding` entries (offered with the `research` topic) are kept in run memory and replayed from the run journal on restart, never written to the vault. When [room.go](../internal/ai/room.go) clears older tool results >1 KiB, it clears ordinary results first, then unstructured helper prose, and keeps pinned findings intact unless nothing else remains to free.
+**Run-scoped findings ([findings.go](../internal/ai/findings.go)).** Structured helper records and explicit `pin_finding` entries (offered with the `research` topic) are kept in run memory, up to 64 KiB, and replayed from the run journal on restart, never written to the vault. Records of helpers without room there are named in `notPinned`. When [room.go](../internal/ai/room.go) clears older tool results >1 KiB, it clears ordinary results first, then unstructured helper prose, and keeps pinned findings intact unless nothing else remains to free.
 
 What a helper did is in the `activity` of the answer, as `{"kind":"helper","text":"Sent a helper for","query":"the HyDE paper","did":[…]}`, where `did` is a list of the same kind.
 

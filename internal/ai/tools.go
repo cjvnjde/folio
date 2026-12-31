@@ -357,8 +357,8 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		for _, h := range r.Helped {
 			w.spent = append(w.spent, h.Spent...)
 		}
-		if len(r.Helped) > 0 {
-			w.recordHelped(r.Helped)
+		if left := w.recordHelped(r.Helped); len(left) > 0 && !ok {
+			r.Content = withField(r.Content, "notPinned", left)
 		}
 		w.saw(r.Content)
 		w.journal.done(i, r)

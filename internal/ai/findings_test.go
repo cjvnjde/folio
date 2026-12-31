@@ -2,6 +2,7 @@ package ai
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -104,6 +105,35 @@ func TestStructuredHelpersValidateAndRetryOnce(t *testing.T) {
 	}
 	if out.Reports[3].Problem == "" || out.Reports[3].Data != nil {
 		t.Errorf("trial 4 should fail cleanly: %+v", out.Reports[3])
+	}
+}
+
+// The model must not look for a record among its findings that is not there.
+func TestStructuredHelpersNameRecordsWithoutRoom(t *testing.T) {
+	quote := strings.Repeat("q", 12<<10)
+	_, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		switch {
+		case isHelper(in):
+			sendChunks(w, `{"quote":"`+quote+`"}`)
+		case len(in.results()) == 0:
+			var tasks []string
+			for i := range maxHelpers {
+				tasks = append(tasks, fmt.Sprintf(`{"title":"Paper %d","task":"Read paper %d"}`, i+1, i+1))
+			}
+			sendTool(w, "h", "ask_helpers", `{"schema":{"type":"object","properties":{"quote":{"type":"string"}}},"tasks":[`+strings.Join(tasks, ",")+`]}`)
+		default:
+			var got struct {
+				NotPinned []string `json:"notPinned"`
+			}
+			if err := json.Unmarshal([]byte(in.results()[0]), &got); err != nil {
+				t.Error(err)
+			}
+			// 64 KiB have room for five of them, whichever came back first.
+			sendChunks(w, fmt.Sprint(len(got.NotPinned), " without room"))
+		}
+	})
+	if _, e := runEvents(t, mux, snapshot("room", "one two")); e.Error != "" || e.Reply != "3 without room" {
+		t.Errorf("%s %s", e.Error, e.Reply)
 	}
 }
 
