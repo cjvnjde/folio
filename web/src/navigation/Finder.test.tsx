@@ -16,7 +16,14 @@ vi.mock('../ui/Modal', () => ({
 
 vi.mock('../api', async (original) => ({ ...(await original<object>()), getChats: vi.fn() }))
 
-const note = (path: string): Entry => ({ id: path, path, kind: 'note', revision: 1, size: 1, hash: '' })
+const note = (path: string): Entry => ({
+  id: path,
+  path,
+  kind: /\.md$|^[^.]*$/.test(path) ? 'note' : 'asset',
+  revision: 1,
+  size: 1,
+  hash: '',
+})
 type Found = Awaited<ReturnType<Vault['tagged']>>
 const search = vi.fn<(query: string) => Hit[]>(() => [])
 const searchSemantic = vi.fn<(query: string) => Hit[]>(() => [])
@@ -117,6 +124,19 @@ it('has what the owner hid at the end, however well it matches', async () => {
     null,
     'Hidden',
   ])
+})
+
+it('finds documents by their name and their text', async () => {
+  const finder = open(['Notes.md', 'Budget.xlsx', 'Report.docx', 'Paper.pdf', 'Photo.png'])
+  await finder.type('budget')
+  expect(finder.results()).toEqual(['Budget.xlsx'])
+  search.mockReturnValue([
+    { id: 'Report.docx', path: 'Report.docx', from: 0, excerpt: 'The costs of 2026' },
+    { id: 'Paper.pdf', path: 'Paper.pdf', from: 0, page: 3, excerpt: 'The costs of 2025' },
+    { id: 'Photo.png', path: 'Photo.png', from: 0, excerpt: 'The costs' },
+  ])
+  await finder.type('costs')
+  expect(finder.results()).toEqual(['Report.docx', 'Paper.pdfp. 3'])
 })
 
 it('waits with a tag for its notes, and shows no other ones meanwhile', async () => {

@@ -18,6 +18,7 @@ import type { Vault } from '../sync/types'
 import { WordSearch } from '../sync/wordSearch'
 import { forInputMethod } from '../ui/inputMethod'
 import { Modal } from '../ui/Modal'
+import { searchedPath } from '../vault/fileTypes'
 import { hiddenLast } from '../vault/hidden'
 import { basename } from '../vault/paths'
 import { validatePath } from '../vault/validation'
@@ -55,7 +56,7 @@ function byName(files: Entry[], query: string) {
   return typos < 0 ? [entries, []] : [entries.slice(0, typos), entries.slice(typos)]
 }
 
-const isPdf = (entry: Entry) => entry.kind === 'asset' && entry.path.toLowerCase().endsWith('.pdf')
+const hasText = ({ kind, path }: Entry) => kind === 'note' || (kind === 'asset' && searchedPath.test(path))
 
 interface Arranged {
   items: Result[]
@@ -64,9 +65,9 @@ interface Arranged {
   secondaryLabel?: string
 }
 
-// What was found in the notes and indexed PDFs among these files goes with the names. A name
-// with typos is a better guess than a text with typos, but not than one without. Results from
-// the active sidebar tab come first, with the other kind below a quiet divider.
+// What was found in the text of these files goes with the names. A name with typos is a better
+// guess than a text with typos, but not than one without. Results from the active sidebar tab
+// come first, with the other kind below a quiet divider.
 function arrange(
   [exact, loose]: Entry[][],
   found: Matches,
@@ -75,9 +76,7 @@ function arrange(
   hidden: (item: Pick<Entry, 'id'>) => boolean,
   chatsFirst: boolean,
 ): Arranged {
-  const searchable = new Set(
-    files.flatMap((entry) => (entry.kind === 'note' || isPdf(entry) ? [entry.id] : [])),
-  )
+  const searchable = new Set(files.flatMap((entry) => (hasText(entry) ? [entry.id] : [])))
   const hits = found.hits.filter(({ id }) => searchable.has(id))
   const [first] = hits
   // A chat is also found by the name of its note, which is no better than by its messages.
@@ -122,7 +121,7 @@ function available(name: string, tree: Tree, entries: Entry[]) {
   }
 }
 
-/** Finds notes, folders and chats by name and text, and notes by tag. */
+/** Finds notes, documents, folders and chats by name and text, and notes by tag. */
 export function Finder({
   tree,
   vault,
@@ -189,7 +188,7 @@ export function Finder({
   const files = useMemo(() => {
     const folders = new Set(tree.folders)
     const all = [...tree.byId.values()].filter(
-      (entry) => entry.kind === 'note' || folders.has(entry) || (!tag && isPdf(entry)),
+      (entry) => folders.has(entry) || (hasText(entry) && (!tag || entry.kind === 'note')),
     )
     if (!tag) return all
     const ids = new Set(tagged?.hits.map((hit) => hit.id))
@@ -244,9 +243,7 @@ export function Finder({
   const related = useMemo((): Hit[] => {
     if (!semanticEnabled || semantic?.query !== query) return []
     const shownIds = new Set(matches.map(key))
-    const searchable = new Set(
-      files.flatMap((entry) => (entry.kind === 'note' || isPdf(entry) ? [entry.id] : [])),
-    )
+    const searchable = new Set(files.flatMap((entry) => (hasText(entry) ? [entry.id] : [])))
     const seen = new Set<string>()
     const fresh = semantic.hits.filter(
       (hit) => searchable.has(hit.id) && !shownIds.has(hit.id) && !seen.has(hit.id) && seen.add(hit.id),

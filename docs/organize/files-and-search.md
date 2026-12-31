@@ -59,8 +59,11 @@ Press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd> or choose **Search**.
 
 It finds notes, folders and [chats](../ai/chat.md#find-a-chat-again), and looks at names first, then at the text. What shows first depends on the sidebar tab: **Files** puts notes and folders first with matching **Chats** below, and **Chats** starts with recent chats and puts matching chats first with **Notes** below. Type a few words in any order: `risotto lemon` also finds **Lemon risotto**. Small typing mistakes are fine.
 
+It also looks into PDF, Word, Excel, PowerPoint, EPUB and Jupyter files. A result in a PDF has the page, and opens there. Without a connection, the search finds these files only by their names.
+
 - **New note:** when nothing matches, press <kbd>Enter</kbd> to create a note with that name.
 - **Tags:** type `#` to search by [tag](../write/links-and-tags.md#tags).
+- **Related:** below these results, the search can show what is about the same, in other words or another language. Your AI service does this once you [choose a model for it](../ai/set-up.md#vault-search-and-semantic-indexing).
 
 To search only the open note, press <kbd>Ctrl/⌘</kbd> <kbd>F</kbd>. The arrow beside the field opens **Replace**.
 

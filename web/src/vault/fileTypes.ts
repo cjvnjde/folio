@@ -14,6 +14,8 @@ export const htmlPath = /\.html?$/i
 export const pdfPath = /\.pdf$/i
 /** Office, e-book, and notebook documents that AI reads as extracted text. */
 export const documentPath = /\.(?:docx|xlsx|pptx|epub|ipynb)$/i
+/** What the server finds by its text, apart from notes: isIndexedAsset in internal/vault/pdf_index.go. */
+export const searchedPath = new RegExp(`${pdfPath.source}|${documentPath.source}`, 'i')
 /** The largest PDF that shows. The server reads as much: see MaxBytes in internal/pdf/pdf.go. */
 export const largestPdf = 64 * 1024 ** 2
 /** The largest picture that shows. */
