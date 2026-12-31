@@ -89,6 +89,12 @@ export function testSearch(input: wire.SearchTestInput) {
   return json<wire.ConnectionTestResult>('/api/ai/search/test', sending('POST', input))
 }
 
+export function estimateSearchIndex(model: string, force = false) {
+  return json<wire.SearchIndexEstimate>(
+    `/api/ai/search/estimate?model=${encodeURIComponent(model)}${force ? '&force=1' : ''}`,
+  )
+}
+
 export function reindexSearch(force = false) {
   return json<wire.SearchIndexStatus>(`/api/ai/search/reindex${force ? '?force=1' : ''}`, { method: 'POST' })
 }

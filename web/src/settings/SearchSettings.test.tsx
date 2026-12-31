@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import {
   cancelSearchReindex,
   clearSearchIndex,
+  estimateSearchIndex,
   getModels,
   getSearchStatus,
   reindexSearch,
@@ -15,7 +16,7 @@ import {
 } from '../api'
 import type { Session } from '../session/session'
 import { type } from '../ui/testing'
-import { render } from '../ui/testingDom'
+import { giveDialogs, render } from '../ui/testingDom'
 import { SearchSettings } from './SearchSettings'
 
 vi.mock('../api', async (original) => ({
@@ -27,7 +28,10 @@ vi.mock('../api', async (original) => ({
   reindexSearch: vi.fn(),
   cancelSearchReindex: vi.fn(),
   clearSearchIndex: vi.fn(),
+  estimateSearchIndex: vi.fn(),
 }))
+
+giveDialogs()
 
 const baseConfig: AIConfig = {
   configured: true,
@@ -88,6 +92,7 @@ const session = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(estimateSearchIndex).mockResolvedValue({ files: 3, tokens: 900, local: true })
   vi.mocked(getModels).mockResolvedValue({
     config: baseConfig,
     models: [
@@ -123,6 +128,11 @@ beforeEach(() => {
   })
   vi.mocked(getSearchStatus).mockResolvedValue(baseStatus)
 })
+
+async function answer(name: string) {
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('dialog footer button')]
+  await act(async () => buttons.find((b) => b.textContent === name)!.click())
+}
 
 async function chooseOption(prefix: string) {
   const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
@@ -478,4 +488,61 @@ it('says that saved keys can no longer be read, and asks for them again', async 
   // There is nothing to keep.
   const field = host.querySelector<HTMLInputElement>('input[aria-label="Web search API key"]')!
   expect(field.placeholder).toBe('Enter API key')
+})
+
+it.each([
+  [
+    { files: 1, tokens: 900, cost: 0.0000018 },
+    'Index 1 file?',
+    '900 tokens go to openrouter, for under $0.001.',
+  ],
+  [
+    { files: 1345, tokens: 1_234_000, cost: 0.0247 },
+    'Index 1,345 files?',
+    '1.2M tokens go to openrouter, for about $0.025.',
+  ],
+  [
+    { files: 3, tokens: 12_000 },
+    'Index 3 files?',
+    '12K tokens go to openrouter. Folio doesn’t know the price.',
+  ],
+])('says what an index costs before it is made: %o', async (estimate, title, says) => {
+  vi.mocked(getSearchStatus).mockResolvedValue(baseStatus)
+  vi.mocked(estimateSearchIndex).mockResolvedValue(estimate)
+  vi.mocked(saveSearchSettings).mockResolvedValue(baseStatus)
+  const { host } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  const choose = async () => {
+    await act(async () => host.querySelector<HTMLButtonElement>('.model-select-trigger')!.click())
+    await chooseOption('text-embedding-3-small')
+  }
+  await choose()
+  const dialog = document.querySelector('dialog')!
+  expect(dialog.textContent).toContain(title)
+  expect(dialog.textContent).toContain(says)
+  await answer('Cancel')
+  expect(saveSearchSettings).not.toHaveBeenCalled()
+
+  await choose()
+  await answer('Index')
+  expect(saveSearchSettings).toHaveBeenCalledWith({ semanticModel: 'p_or::openai/text-embedding-3-small' })
+})
+
+it('asks before a paid index is made again, and not before it goes on', async () => {
+  const model = 'p_or::openai/text-embedding-3-small'
+  const status = (state: string) => ({
+    settings: { ...baseStatus.settings, semanticModel: model },
+    index: { ...baseStatus.index, desiredModel: model, state, cachedModels: [{ ...cachedModels[0], model }] },
+  })
+  vi.mocked(estimateSearchIndex).mockResolvedValue({ files: 9, tokens: 20_000, cost: 0.02 })
+  vi.mocked(getSearchStatus).mockResolvedValue(status('ready'))
+  vi.mocked(reindexSearch).mockResolvedValue(status('paused').index)
+  const { button } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  await act(async () => button('Re-index').click())
+  expect(estimateSearchIndex).toHaveBeenCalledWith(model, true)
+  expect(reindexSearch).not.toHaveBeenCalled()
+  expect(document.querySelector('dialog')!.textContent).toContain('Index 9 files again?')
+  await answer('Index')
+  expect(reindexSearch).toHaveBeenCalledWith(true)
+  await act(async () => button('Continue').click())
+  expect(reindexSearch).toHaveBeenLastCalledWith(false)
 })

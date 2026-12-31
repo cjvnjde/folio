@@ -291,6 +291,22 @@ export interface SearchIndexStatus {
   cachedModels?: CachedEmbeddingModel[]
 }
 /**
+ * SearchIndexEstimate is the response of GET /api/ai/search/estimate: what an index would
+ * send to the provider now.
+ */
+export interface SearchIndexEstimate {
+  files: number /* int */
+  tokens: number /* int */
+  /**
+   * Cost is in US dollars, or absent when nobody knows the price of the model.
+   */
+  cost?: number /* float64 */
+  /**
+   * Local models cost nothing.
+   */
+  local?: boolean
+}
+/**
  * SearchStatusResponse is the response of GET /api/ai/search and PUT /api/ai/search.
  */
 export interface SearchStatusResponse {

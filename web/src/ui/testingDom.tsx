@@ -39,3 +39,14 @@ export async function render(element: ReactNode) {
       [...host.querySelectorAll('button')].find((b) => (b.ariaLabel ?? b.textContent?.trim()) === name)!,
   }
 }
+
+/** jsdom has no dialogs. Those of a test file open at once, and go without motion. */
+export function giveDialogs() {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+  HTMLElement.prototype.showPopover = () => {}
+}

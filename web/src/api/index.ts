@@ -98,6 +98,7 @@ export type {
   RunRequest,
   RunStarted,
   SearchBackendKind,
+  SearchIndexEstimate,
   SearchIndexStatus,
   SearchSettingsView,
   SearchStatusResponse,

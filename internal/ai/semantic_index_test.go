@@ -178,17 +178,23 @@ func TestOnlyTheChangedPartOfANoteIsSentAgain(t *testing.T) {
 		t.Errorf("after a change of one part: sent %q", got)
 	}
 	// Also what was reused counts as part of the new version, at its new place.
-	var parts, places int
-	doc, err := store.Read("long")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.db.QueryRow(`SELECT COUNT(*), COUNT(DISTINCT from_off) FROM ai_search_embeddings WHERE content_hash=? AND dims=2`, doc.Hash).Scan(&parts, &places); err != nil || parts != 20 || places != 20 {
-		t.Errorf("stored %d parts at %d places: %v", parts, places, err)
+	var parts, places, versions int
+	if err := svc.db.QueryRow(`SELECT COUNT(*), COUNT(DISTINCT from_off), COUNT(DISTINCT content_hash) FROM ai_search_embeddings WHERE dims=2`).Scan(&parts, &places, &versions); err != nil || parts != 20 || places != 20 || versions != 1 {
+		t.Errorf("stored %d parts at %d places of %d versions: %v", parts, places, versions, err)
 	}
 	var last int
 	if err := svc.db.QueryRow(`SELECT from_off FROM ai_search_embeddings WHERE chunk_idx=19`).Scan(&last); err != nil || last != strings.Index(longer, "## Part 19") {
 		t.Errorf("the last part is at %d, want %d: %v", last, strings.Index(longer, "## Part 19"), err)
+	}
+
+	// A restart forgets nothing of that.
+	longer = strings.Replace(longer, "Words of part 3.", "Words that came after a restart.", 1)
+	writeNote(t, store, "long", longer)
+	svc = provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	svc.IndexSearchNow(t.Context())
+	if got := provider.take(); len(got) != 1 || !strings.Contains(got[0], "after a restart") {
+		t.Errorf("after a restart and a change of one part: sent %q", got)
 	}
 
 	// Taking text away sends nothing, and the vectors of another model are no help.
@@ -400,7 +406,7 @@ func TestABatchIsNotPaidTwice(t *testing.T) {
 	if sent := provider.take(); jobs.started != 1 || len(sent) != 1 || !strings.Contains(sent[0], "second") {
 		t.Errorf("%d jobs were started, and %q was sent without one", jobs.started, sent)
 	}
-	if n := svc.cachedChunkCount(testEmbedder); n != 3 {
+	if n := svc.SearchIndexStatus().Chunks; n != 3 {
 		t.Errorf("%d of 3 notes are indexed", n)
 	}
 
@@ -411,8 +417,12 @@ func TestABatchIsNotPaidTwice(t *testing.T) {
 	wantState(t, svc, "after a job that failed", "error")
 	writeNote(t, store, "fourth", "More words")
 	svc.runIndexPass(t.Context(), false, false)
-	if jobs.started != 2 || len(provider.take()) != 0 || svc.cachedChunkCount(testEmbedder) != 2 {
-		t.Errorf("%d jobs were started, and %d notes are indexed", jobs.started, svc.cachedChunkCount(testEmbedder))
+	if n := svc.SearchIndexStatus().Chunks; jobs.started != 2 || len(provider.take()) != 0 || n != 3 {
+		t.Errorf("%d jobs were started, and %d notes are indexed", jobs.started, n)
+	}
+	var old int
+	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM ai_search_embeddings WHERE content_hash=''`).Scan(&old); err != nil || old != 1 {
+		t.Errorf("%d notes still have their old vectors, want the one that failed: %v", old, err)
 	}
 	jobs.status = batchEmbedStatus{State: "succeeded", OutputFile: "file"}
 	jobs.download = func(count int) ([][]float32, error) { return vectors(count), nil }
@@ -468,8 +478,11 @@ func TestATextThatTheModelRefusesKeepsNothingElseOut(t *testing.T) {
 		t.Errorf("%d parts are indexed, want 21, and %d files have a refused text, want 2", st.Chunks, st.PartialFiles)
 	}
 
-	// It is not sent again before it changes.
+	// It is not sent again before it changes, also after a restart.
 	provider.take()
+	svc.IndexSearchNow(t.Context())
+	svc = provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
 	svc.IndexSearchNow(t.Context())
 	writeNote(t, store, "partly", "## Fine\n\nOther words\n\n## Not fine\n\nTOO LONG")
 	svc.IndexSearchNow(t.Context())
@@ -534,5 +547,281 @@ func TestAFailedSearchForMeaningIsReported(t *testing.T) {
 	}
 	if got := svc.SearchIndexStatus().QueryError; got != "" {
 		t.Errorf("after a search that worked, the settings say %q", got)
+	}
+}
+
+// apply does something with a file that is not a change of its text.
+func apply(t *testing.T, store *vault.Store, kind vault.OpKind, id, path string) {
+	t.Helper()
+	doc, err := store.Read(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sequence := noteWrites.Add(1)
+	if _, err := store.Apply(vault.Operation{
+		Kind: kind, OpID: "op-" + strconv.FormatInt(sequence, 10), DeviceID: "test-notes", DeviceSequence: sequence,
+		EntityID: id, Path: path, BaseRevision: doc.Revision,
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestANoteIsFoundByItsNewTitle(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	writeNote(t, store, "Untitled", "Some words")
+	svc := provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	svc.IndexSearchNow(t.Context())
+	provider.take()
+
+	apply(t, store, vault.OpKindMove, "Untitled", "Photosynthesis.md")
+	svc.IndexSearchNow(t.Context())
+	if got := provider.take(); len(got) != 1 || !strings.HasPrefix(got[0], "Photosynthesis") {
+		t.Errorf("after a new title: sent %q", got)
+	}
+	apply(t, store, vault.OpKindMove, "Untitled", "Biology/Photosynthesis.md")
+	svc.IndexSearchNow(t.Context())
+	if got := provider.take(); len(got) != 0 {
+		t.Errorf("after a move to another folder: sent %q", got)
+	}
+}
+
+func TestTheIndexOfAnEarlierVersionIsNotPaidAgain(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	writeNote(t, store, "first", "## One\n\nSome words\n\n## Two\n\nOther words")
+	svc := provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	svc.IndexSearchNow(t.Context())
+	provider.take()
+
+	// It stored the hash of the file and none of the chunks, and didn't know which models
+	// were complete.
+	doc, err := store.Read("first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []string{
+		`UPDATE ai_search_embeddings SET content_hash='` + doc.Hash + `'`,
+		`ALTER TABLE ai_search_embeddings DROP COLUMN chunk_hash`,
+		`DROP TABLE ai_search_models`,
+	} {
+		if _, err := svc.db.Exec(change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc = provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	if got := svc.SearchIndexStatus().ActiveModel; got != testEmbedder {
+		t.Errorf("right after the update, %q answers the searches", got)
+	}
+	svc.IndexSearchNow(t.Context())
+	writeNote(t, store, "first", "## One\n\nSome words\n\n## Two\n\nNew words")
+	svc.IndexSearchNow(t.Context())
+	if got := provider.take(); len(got) != 1 || !strings.Contains(got[0], "New words") {
+		t.Errorf("after the update and a change: sent %q", got)
+	}
+}
+
+func TestAModelAnswersOnceItsIndexIsComplete(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	for i := range syncBatchMaxChunksRemote + 1 { // more than one request
+		writeNote(t, store, fmt.Sprintf("note-%d", i), "Some words")
+	}
+	svc := provider.indexed(t, store)
+	ask := func(svc *Service, model string) {
+		t.Helper()
+		mux := http.NewServeMux()
+		svc.Register(mux)
+		if rec := callJSON(t, mux, "PUT", "/api/ai/search", map[string]string{"semanticModel": model}); rec.Code != http.StatusOK {
+			t.Fatalf("PUT: %d %s", rec.Code, rec.Body)
+		}
+	}
+	wantActive := func(svc *Service, when, want string) {
+		t.Helper()
+		if got := svc.SearchIndexStatus().ActiveModel; got != want {
+			t.Errorf("%s: %q answers, want %q", when, got, want)
+		}
+	}
+	ask(svc, testEmbedder)
+	wantActive(svc, "before the first index", "")
+	svc.IndexSearchNow(t.Context())
+	wantActive(svc, "after the first index", testEmbedder)
+
+	// The other model gets only a part of the notes.
+	other := "p_test::other"
+	requests := 0
+	provider.answer(func([]string) int {
+		if requests++; requests > 1 {
+			return http.StatusServiceUnavailable
+		}
+		return 0
+	})
+	ask(svc, other)
+	svc.IndexSearchNow(t.Context())
+	wantState(t, svc, "after a part", "error")
+	wantActive(svc, "after a part", testEmbedder)
+	ask(svc, testEmbedder)
+	ask(svc, other)
+	wantActive(svc, "after going back and forth", testEmbedder)
+	restarted := provider.indexed(t, store)
+	wantActive(restarted, "after a restart", testEmbedder)
+
+	provider.answer(nil)
+	restarted.IndexSearchNow(t.Context())
+	wantActive(restarted, "after the rest", other)
+	ask(restarted, testEmbedder)
+	wantActive(restarted, "going back", testEmbedder)
+	ask(restarted, "")
+	wantActive(restarted, "turned off", "")
+	wantActive(provider.indexed(t, store), "turned off and restarted", "")
+}
+
+func TestTheOldIndexIsUsedUntilTheNewOneIsThere(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	writeNote(t, store, "first", "Some words")
+	writeNote(t, store, "second", "Other words")
+	svc := provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	svc.IndexSearchNow(t.Context())
+	provider.take()
+	finds := func(when string) {
+		t.Helper()
+		if hits, err := svc.SemanticSearch(t.Context(), "words", ""); err != nil || len(hits) != 2 {
+			t.Errorf("%s: finds %v, %v", when, hits, err)
+		}
+	}
+	finds("before") // The question stays in memory, so it needs no provider.
+
+	provider.answer(func([]string) int { return http.StatusServiceUnavailable })
+	if err := svc.ReindexSearch(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	finds("after Re-index")
+	svc.IndexSearchNow(t.Context())
+	finds("after it failed")
+	provider.answer(nil)
+	provider.take()
+	svc.IndexSearchNow(t.Context())
+	if sent := provider.take(); len(sent) != 2 {
+		t.Errorf("Re-index sent %q", sent)
+	}
+	finds("after it is done")
+}
+
+func TestChangesDuringABatchJobDontWaitForIt(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	for _, id := range []string{"first", "second", "third"} {
+		writeNote(t, store, id, "Some words of "+id)
+	}
+	svc, jobs := provider.withBatches(t, store)
+	jobs.download = func(count int) ([][]float32, error) { return vectors(count), nil }
+	jobs.status = batchEmbedStatus{State: "running", Total: 3, Completed: 1}
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	pass := func() { svc.runIndexPass(t.Context(), false, false) }
+	want := func(when, state string, started, indexed int, sent ...string) {
+		t.Helper()
+		got := provider.take()
+		st := svc.SearchIndexStatus()
+		if st.State != state || st.BatchMode != (state == "indexing") || st.IndexedFiles != indexed || jobs.started != started || !slices.EqualFunc(got, sent, strings.Contains) {
+			t.Errorf("%s: %s with %d files, %d jobs, sent %q", when, st.State, st.IndexedFiles, jobs.started, got)
+		}
+	}
+	pass()
+	want("while the job runs", "indexing", 1, 1)
+
+	writeNote(t, store, "first", "Newer words of first")
+	writeNote(t, store, "fourth", "Words of fourth")
+	svc.indexer.asyncMinChunks = 3
+	pass()
+	want("after two changes", "indexing", 1, 3, "Newer words", "of fourth")
+	// So much at once waits for the next job.
+	for _, id := range []string{"a", "b", "c"} {
+		writeNote(t, store, id, "Many words")
+	}
+	pass()
+	want("after many new notes", "indexing", 1, 3)
+	writeNote(t, store, "a", "Changed words")
+	pass()
+	want("after a change of one that waits", "indexing", 1, 4, "Changed words")
+
+	jobs.status = batchEmbedStatus{State: "succeeded", OutputFile: "file"}
+	svc.indexer.job.askedAt = time.Time{}
+	svc.indexer.asyncMinChunks = 2
+	pass()
+	want("after the job", "ready", 2, 7)
+	pass()
+	want("with nothing left", "ready", 2, 7)
+	doc, err := store.Read("first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var excerpt string
+	if err := svc.db.QueryRow(`SELECT excerpt FROM ai_search_embeddings WHERE entry_id='first'`).Scan(&excerpt); err != nil || excerpt != doc.Text {
+		t.Errorf("the old job left %q of the newer note: %v", excerpt, err)
+	}
+}
+
+func TestAJobThatRunsLongIsAskedAboutLessOften(t *testing.T) {
+	for age, want := range map[time.Duration]time.Duration{0: 5 * time.Second, 5 * time.Minute: 30 * time.Second, 10 * time.Hour: time.Minute} {
+		job := &batchJob{startedAt: time.Now().Add(-age)}
+		if got := job.askEvery(5 * time.Second).Round(time.Second); got != want {
+			t.Errorf("after %v: every %v, want %v", age, got, want)
+		}
+	}
+}
+
+func TestTheSizeOfAnIndexIsKnownBeforeItIsPaid(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	writeNote(t, store, "first", strings.Repeat("word ", 200))
+	writeNote(t, store, "second", strings.Repeat("слово ", 200))
+	svc, _ := provider.withBatches(t, store)
+	mux := http.NewServeMux()
+	svc.Register(mux)
+	estimate := func(query string) (out SearchIndexEstimate) {
+		t.Helper()
+		rec := callJSON(t, mux, "GET", "/api/ai/search/estimate?"+query, nil)
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); rec.Code != http.StatusOK || err != nil {
+			t.Fatalf("%s: %d %s", query, rec.Code, rec.Body)
+		}
+		return out
+	}
+	model := "model=" + testEmbedder
+	first := estimate(model)
+	if first.Files != 2 || first.Tokens < 700 || first.Tokens > 900 || first.Cost != nil || first.Local {
+		t.Errorf("without a price: %+v", first)
+	}
+	if len(provider.take()) != 0 {
+		t.Error("the provider was asked")
+	}
+	cost := func(query string) float64 {
+		t.Helper()
+		out := estimate(query)
+		if out.Cost == nil {
+			t.Fatalf("%s: no cost", query)
+		}
+		return *out.Cost
+	}
+	svc.mu.Lock()
+	svc.config.Prices = map[string]ModelPrice{testEmbedder: {Read: 2}}
+	svc.mu.Unlock()
+	full := float64(first.Tokens) * 2 / million
+	if got := cost(model); got != full/2 {
+		t.Errorf("a batch job costs %v, want half of %v", got, full)
+	}
+	svc.indexer.asyncMinFiles = 5
+	if got := cost(model); got != full {
+		t.Errorf("without a job it costs %v, want %v", got, full)
+	}
+
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	svc.IndexSearchNow(t.Context())
+	if got := estimate(model); got.Files != 0 || got.Tokens != 0 {
+		t.Errorf("with a complete index: %+v", got)
+	}
+	if got := estimate(model + "&force=1"); got.Files != 2 || got.Tokens != first.Tokens {
+		t.Errorf("for a new index: %+v", got)
+	}
+	if rec := callJSON(t, mux, "GET", "/api/ai/search/estimate?model=p_gone::x", nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("a provider that is gone: %d", rec.Code)
 	}
 }

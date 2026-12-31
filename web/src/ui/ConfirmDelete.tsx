@@ -1,6 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { errorMessage } from '../lib/errors'
-import { Modal } from './Modal'
+import type { ReactNode } from 'react'
+import { Confirm } from './Confirm'
 
 /** Asks before something is deleted that nobody can bring back. */
 export function ConfirmDelete({
@@ -15,30 +14,9 @@ export function ConfirmDelete({
   remove: () => Promise<void>
   close: () => void
 }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function confirm() {
-    setBusy(true)
-    try {
-      await remove()
-      close()
-    } catch (reason) {
-      setError(errorMessage(reason))
-      setBusy(false)
-    }
-  }
   return (
-    <Modal title={title} close={close}>
-      <p>{children}</p>
-      {error && <p role="alert">{error}</p>}
-      <footer>
-        <button disabled={busy} onClick={close}>
-          Cancel
-        </button>
-        <button className="primary fn-destructive" data-focus disabled={busy} onClick={() => void confirm()}>
-          Delete
-        </button>
-      </footer>
-    </Modal>
+    <Confirm title={title} action="Delete" destructive confirm={remove} close={close}>
+      {children}
+    </Confirm>
   )
 }

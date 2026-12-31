@@ -17,7 +17,7 @@ import {
 } from '../api'
 import type { Session } from '../session/session'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
-import { render } from '../ui/testingDom'
+import { giveDialogs, render } from '../ui/testingDom'
 import { Settings } from './Settings'
 import type { SettingsValues } from './values'
 
@@ -34,13 +34,7 @@ vi.mock('../api', async (original) => ({
   updateMCPServer: vi.fn(),
   deleteMCPServer: vi.fn(),
 }))
-HTMLDialogElement.prototype.showModal = function () {
-  this.open = true
-}
-HTMLElement.prototype.showPopover = () => {}
-HTMLDialogElement.prototype.close = function () {
-  this.open = false
-}
+giveDialogs()
 
 const personal: Personal = { instructions: '', remember: true, askFirst: true, memories: [] }
 const baseAI: AIConfig = {

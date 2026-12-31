@@ -1,7 +1,7 @@
 import type { ChatCost, ModelCost } from '../../api'
 import { shortModelName } from '../../lib/modelName'
 import { count } from '../../lib/text'
-import { money } from './money'
+import { money } from '../../lib/money'
 
 /** The part of the ID that tells one model from another. */
 const nameOf = (id: string) => shortModelName(id)

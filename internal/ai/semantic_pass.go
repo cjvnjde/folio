@@ -2,31 +2,12 @@ package ai
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"net/http"
 	"slices"
 	"time"
 	"unicode/utf8"
-
-	"folio/internal/vault"
 )
-
-type preparedDoc struct {
-	id     string
-	hash   string
-	chunks []searchChunk
-	// vecs has one for each chunk, once they are there. It is empty and not nil for a text
-	// that the provider refused.
-	vecs [][]float32
-}
-
-// embeddedFile tells which texts the stored vectors of a file belong to.
-type embeddedFile struct {
-	hash    string // of the file's content, as it is stored with the vectors
-	chunks  [][sha256.Size]byte
-	refused map[[sha256.Size]byte]bool // by the provider, so they have no vectors
-}
 
 // StartSearchIndexer runs the background semantic embedding indexer until ctx ends.
 func (s *Service) StartSearchIndexer(ctx context.Context) {
@@ -93,22 +74,49 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 // IndexSearchNow runs one synchronous indexing pass for the configured semantic model.
 // Intended for tests and deterministic verification.
 func (s *Service) IndexSearchNow(ctx context.Context) {
-	s.runIndexPass(ctx, false, false)
+	for {
+		wait := s.runIndexPass(ctx, false, false)
+		s.indexer.mu.Lock()
+		waits := s.indexer.job != nil
+		s.indexer.mu.Unlock()
+		if !waits || !sleep(ctx, wait) {
+			return
+		}
+	}
 }
 
-// runIndexPass brings the index up to date. With rest, it leaves out the notes that
-// somebody is still writing in, and answers when to come back for them.
+// sleep answers false when ctx ends before the time is over.
+func sleep(ctx context.Context, wait time.Duration) bool {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+// sooner is the earlier of two times to come back, where 0 is never.
+func sooner(a, b time.Duration) time.Duration {
+	if a == 0 || b == 0 {
+		return max(a, b)
+	}
+	return min(a, b)
+}
+
+// runIndexPass brings the index up to date, and answers when to come back, or 0. With rest,
+// it leaves out the notes that somebody is still writing in. A batch job takes hours, so a
+// pass only asks how far it is, and embeds what changed meanwhile without it.
 func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again time.Duration) {
 	idx := s.indexer
 	idx.mu.Lock()
 	model := idx.desiredModel
-	asyncMin := idx.asyncMinChunks
-	asyncFiles := idx.asyncMinFiles
 	if model == "" || idx.paused {
 		idx.mu.Unlock()
 		return 0
 	}
-	runCtx, cancel := context.WithCancel(parent)
+	ctx, cancel := context.WithCancel(parent)
 	idx.cancelRun = cancel
 	idx.mu.Unlock()
 
@@ -116,274 +124,196 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 		cancel()
 		idx.mu.Lock()
 		idx.cancelRun = nil
-		idx.batchMode = false
 		idx.mu.Unlock()
 	}()
 
 	failed := func(what string, err error) time.Duration {
-		idx.fail(runCtx, what+": "+err.Error())
+		idx.fail(ctx, what+": "+err.Error())
 		if _, ended := errors.AsType[endedBatchError](err); ended {
-			s.pauseAfterError(runCtx)
+			s.pauseAfterError(ctx)
 		}
-		if retry := idx.retryIn(err); retry > 0 && (again == 0 || retry < again) {
-			return retry
-		}
-		return again
+		return sooner(again, idx.retryIn(err))
 	}
 
 	prov, rawModel, err := s.providerFor(model)
 	if err != nil {
-		idx.fail(runCtx, errEmbedder.Error())
+		idx.fail(ctx, errEmbedder.Error())
 		return 0
 	}
+	batches := batchesOf(prov)
 
-	// 1. If an async batch job for this model was left running (e.g. across a server
-	// restart), finish polling and saving it before deciding what still needs indexing.
-	if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() {
-		if err := s.resumePendingBatchJob(runCtx, model, be); err != nil {
-			return failed("Batch embedding failed", err)
-		}
-	}
-
-	isLocal := false
-	if oa, ok := prov.(*openAI); ok {
-		isLocal = oa.local
-	}
-
-	type docJob struct {
-		id       string
-		path     string
-		hash     string
-		editedAt time.Time
-		isAsset  bool
-	}
-
-	entries, _ := s.docs.Tree()
-	docStore, _ := s.docs.(docTextStore)
-
-	var jobs []docJob
-	activeIDs := make(map[string]bool)
-	for _, e := range entries {
-		if e.Deleted {
-			continue
-		}
-		switch {
-		case e.Kind == vault.KindNote && e.Hash != "":
-			jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, editedAt: e.EditedAt})
-			activeIDs[e.ID] = true
-		case e.Kind == vault.KindAsset && e.Hash != "" && docStore != nil:
-			if _, sections, _, ok := docStore.DocumentSections(e.ID); ok && len(sections) > 0 {
-				jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, isAsset: true})
-				activeIDs[e.ID] = true
-			}
-		}
-	}
-
-	// Read existing content hashes for this model.
-	existing := make(map[string]string)
-	rows, err := s.db.QueryContext(runCtx, `SELECT DISTINCT entry_id, content_hash FROM ai_search_embeddings WHERE model_key=?`, model)
-	if err != nil {
-		idx.fail(runCtx, "Could not read the stored embeddings.")
-		return again
-	}
-	for rows.Next() {
-		var id, hash string
-		if rows.Scan(&id, &hash) == nil {
-			existing[id] = hash
-		}
-	}
-	rows.Close()
-
-	// Remove deleted or trashed entries for this model.
-	for id := range existing {
-		if !activeIDs[id] {
-			_, _ = s.db.ExecContext(runCtx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, id)
-		}
-	}
-
-	var todo []docJob
-	upToDate := 0
-	idx.mu.Lock()
-	since, resting := idx.resting, make(map[string]time.Time)
-	refused := make(map[string]string) // files of which nothing is stored
-	for id, file := range idx.embedded {
-		if !activeIDs[id] {
-			delete(idx.embedded, id)
-			continue
-		}
-		if len(file.refused) > 0 && existing[id] == "" {
-			refused[id] = file.hash
-		}
-	}
-	idx.mu.Unlock()
-	now := time.Now()
-	for _, j := range jobs {
-		if existing[j.id] == j.hash || refused[j.id] == j.hash {
-			upToDate++
-			continue
-		}
-		if rest && !j.isAsset {
-			first, waits := since[j.id]
-			if !waits {
-				first = now
-			}
-			if left := min(noteRest-now.Sub(j.editedAt), noteRestMost-now.Sub(first)); left > 0 {
-				resting[j.id] = first
-				if again == 0 || left < again {
-					again = left
-				}
-				continue
-			}
-		}
-		todo = append(todo, j)
-	}
-	idx.mu.Lock()
-	idx.resting = resting
-	idx.mu.Unlock()
-
-	finish := func() {
-		idx.report(runCtx, func() {
-			idx.activeModel = model
-			idx.state = "ready"
-			idx.batchMode = false
-			idx.indexedFiles = len(jobs) - len(resting)
-			idx.totalFiles = len(jobs)
-			idx.lastError = ""
-			idx.failures = 0
-		})
-	}
-	if len(todo) == 0 {
-		finish()
-		return again
-	}
-
-	idx.report(runCtx, func() {
-		idx.due()
-		idx.indexedFiles = upToDate
-		idx.totalFiles = len(jobs)
-	})
-
-	// Chunk all pending documents up front so we can batch across files.
-	done := upToDate
-	prepared := make([]preparedDoc, 0, len(todo))
-	var changed []preparedDoc // with vectors of the parts that stayed the same
-	totalChunks := 0
-	for _, j := range todo {
-		if runCtx.Err() != nil {
-			return again
-		}
-		var chunks []searchChunk
-		if j.isAsset {
-			title, sections, isPDF, ok := docStore.DocumentSections(j.id)
-			if !ok {
-				continue
-			}
-			chunks = chunkDocument(j.path, title, sections, isPDF)
-		} else {
-			doc, err := s.docs.Read(j.id)
-			if err != nil {
-				continue
-			}
-			chunks = chunkNote(j.path, doc.Text)
-		}
-		if len(chunks) == 0 {
-			_, _ = s.db.ExecContext(runCtx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, j.id)
-			done++
-			idx.mu.Lock()
-			idx.indexedFiles = done
-			idx.mu.Unlock()
-			continue
-		}
-		d := preparedDoc{id: j.id, hash: j.hash, chunks: chunks, vecs: make([][]float32, len(chunks))}
-		if s.reuseVectors(runCtx, model, &d) {
-			changed = append(changed, d)
-			continue
-		}
-		prepared = append(prepared, d)
-		totalChunks += len(chunks)
-	}
-
-	useE5 := isE5Model(rawModel)
-
-	if len(prepared)+len(changed) > 0 {
-		// Use the asynchronous 50%-off Batch API when the provider supports it and the
-		// workload spans multiple files with enough chunks (bulk indexing / re-index).
-		// What changes meanwhile waits until the job is over.
-		if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() && len(prepared) >= asyncFiles && totalChunks >= asyncMin {
-			rest, err := s.runAsyncBatchPass(runCtx, model, rawModel, be, prepared, done, len(jobs), useE5)
-			if err != nil {
+	for {
+		// A job that was running before a restart goes on as well.
+		var job *batchJob
+		if batches != nil {
+			if job, err = s.checkBatchJob(ctx, model, batches); err != nil {
 				return failed("Batch embedding failed", err)
 			}
-			done += len(prepared) - len(rest)
-			prepared = rest
 		}
-		prepared = append(prepared, changed...)
+
+		files := s.filesToIndex()
+		stored, err := s.storedVersions(ctx, model)
+		if err != nil {
+			idx.fail(ctx, "Could not read the stored embeddings.")
+			return again
+		}
+		s.forgetGone(ctx, model, files, stored)
+		plan := idx.plan(files, stored, job, rest)
+		again = plan.again
+
+		var docs []preparedDoc
+		if len(plan.todo) > 0 {
+			idx.report(ctx, func() {
+				idx.due()
+				idx.batchMode = job != nil
+				idx.indexedFiles = plan.done
+				idx.totalFiles = len(files)
+			})
+			// Whole files can go into a batch job. Of the others only some chunks changed.
+			whole, chunks := []preparedDoc(nil), 0
+			for _, f := range plan.todo {
+				if ctx.Err() != nil {
+					return again
+				}
+				d, ok := s.prepareFile(ctx, model, f)
+				switch {
+				case !ok:
+				case len(d.chunks) == 0:
+					_, _ = s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, d.id)
+					idx.leave(ctx, &idx.empty, d)
+					plan.done++
+				case d.missing() == len(d.chunks) && !plan.alone[d.id]:
+					whole = append(whole, d)
+					chunks += len(d.chunks)
+				default:
+					docs = append(docs, d)
+				}
+			}
+			switch {
+			case batches == nil || !idx.bulk(len(whole), chunks):
+				docs = append(whole, docs...)
+			case job != nil:
+				// So much waits for the next job, which costs half.
+				idx.report(ctx, func() {
+					for _, d := range whole {
+						job.waiting[d.id] = d.version
+					}
+				})
+			default:
+				err := s.startBatchJob(ctx, model, rawModel, batches, whole)
+				if err == nil {
+					continue
+				}
+				if !refusesBatches(err) {
+					return failed("Batch embedding failed", err)
+				}
+				docs = append(whole, docs...)
+			}
+		}
 
 		// Fast cross-file synchronous batching for incremental edits, local models,
 		// providers without an async Batch API, and for what a batch did not embed.
-		if len(prepared) > 0 {
-			if err := s.runSyncBatchPass(runCtx, model, rawModel, prov, prepared, done, useE5, isLocal, pace); err != nil {
+		if len(docs) > 0 {
+			if err := s.runSyncBatchPass(ctx, model, rawModel, prov, docs, plan.done, pace); err != nil {
 				return failed("Embedding failed", err)
 			}
 		}
-	}
 
-	finish()
-	return again
-}
-
-// reuseVectors fills in the stored vectors of the chunks that did not change since the
-// file was embedded, and tells whether there are any.
-func (s *Service) reuseVectors(ctx context.Context, model string, d *preparedDoc) bool {
-	s.indexer.mu.Lock()
-	known, ok := s.indexer.embedded[d.id]
-	s.indexer.mu.Unlock()
-	if !ok {
-		return false
-	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT chunk_idx, vec FROM ai_search_embeddings WHERE model_key=? AND entry_id=? AND content_hash=?`, model, d.id, known.hash)
-	if err != nil {
-		return false
-	}
-	defer rows.Close()
-	stored := make(map[[sha256.Size]byte][]float32)
-	for rows.Next() {
-		var i int
-		var blob []byte
-		if rows.Scan(&i, &blob) == nil && i < len(known.chunks) {
-			stored[known.chunks[i]] = decodeVec(blob)
-		}
-	}
-	found := false
-	for i, ch := range d.chunks {
-		sum := sha256.Sum256([]byte(ch.text))
-		if known.refused[sum] {
-			d.vecs[i], found = []float32{}, true
-		} else if vec := stored[sum]; vec != nil {
-			d.vecs[i], found = vec, true
-		}
-	}
-	return found
-}
-
-// remember keeps what was sent of these files, whose vectors are stored now.
-func (idx *searchIndexer) remember(ctx context.Context, docs []preparedDoc) {
-	idx.report(ctx, func() {
-		if idx.embedded == nil {
-			idx.embedded = make(map[string]embeddedFile)
-		}
-		for _, d := range docs {
-			file := embeddedFile{hash: d.hash, chunks: make([][sha256.Size]byte, len(d.chunks)), refused: make(map[[sha256.Size]byte]bool)}
-			for i, ch := range d.chunks {
-				file.chunks[i] = sha256.Sum256([]byte(ch.text))
-				if d.vecs[i] != nil && len(d.vecs[i]) == 0 {
-					file.refused[file.chunks[i]] = true
-				}
+		idx.report(ctx, func() {
+			idx.batchMode = job != nil
+			idx.totalFiles = len(files)
+			idx.lastError = ""
+			idx.failures = 0
+			if job != nil {
+				idx.state = "indexing"
+				idx.indexedFiles = plan.done + len(docs)
+				again = sooner(again, job.askEvery(idx.batchPollInterval))
+				return
 			}
-			idx.embedded[d.id] = file
+			idx.state = "ready"
+			idx.indexedFiles = len(files) - plan.resting
+			if idx.activeModel != model {
+				_, _ = s.db.Exec(`INSERT OR IGNORE INTO ai_search_models(model_key) VALUES (?)`, model)
+				s.activate(model)
+			}
+		})
+		return again
+	}
+}
+
+// indexPlan says what a pass does.
+type indexPlan struct {
+	todo    []indexFile
+	alone   map[string]bool // of these, the files that don't go into a batch job
+	done    int             // files that are up to date, or seem so in the batch job
+	resting int             // notes that somebody is still writing in
+	again   time.Duration   // when the first of them is due
+}
+
+func (idx *searchIndexer) plan(files []indexFile, stored map[string]string, job *batchJob, rest bool) indexPlan {
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	plan := indexPlan{alone: make(map[string]bool)}
+	since := idx.resting
+	idx.resting = make(map[string]time.Time)
+	now := time.Now()
+	for _, f := range files {
+		if stored[f.id] == f.version || idx.empty[f.id] == f.version {
+			plan.done++
+			continue
 		}
+		if job != nil && (job.files[f.id] == f.version || job.waiting[f.id] == f.version) {
+			continue
+		}
+		if rest && !f.document {
+			first, waits := since[f.id]
+			if !waits {
+				first = now
+			}
+			if left := min(noteRest-now.Sub(f.editedAt), noteRestMost-now.Sub(first)); left > 0 {
+				idx.resting[f.id] = first
+				plan.resting++
+				plan.again = sooner(plan.again, left)
+				continue
+			}
+		}
+		plan.todo = append(plan.todo, f)
+		plan.alone[f.id] = idx.alone[f.id] == f.version
+	}
+	if job != nil {
+		plan.done += job.done
+	}
+	return plan
+}
+
+// bulk tells whether so much goes into a batch job, which costs half and takes longer.
+func (idx *searchIndexer) bulk(files, chunks int) bool {
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	return files >= idx.asyncMinFiles && chunks >= idx.asyncMinChunks
+}
+
+// leave notes the version of a file in one of the maps of the indexer.
+func (idx *searchIndexer) leave(ctx context.Context, in *map[string]string, d preparedDoc) {
+	idx.report(ctx, func() {
+		if *in == nil {
+			*in = make(map[string]string)
+		}
+		(*in)[d.id] = d.version
 	})
+}
+
+// forgetGone removes the vectors of files that are deleted or have no text any more.
+func (s *Service) forgetGone(ctx context.Context, model string, files []indexFile, stored map[string]string) {
+	there := make(map[string]bool, len(files))
+	for _, f := range files {
+		there[f.id] = true
+	}
+	for id := range stored {
+		if !there[id] {
+			_, _ = s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, id)
+		}
+	}
 }
 
 // runSyncBatchPass packs chunks across multiple files into batched POST /embeddings
@@ -394,12 +324,13 @@ func (s *Service) runSyncBatchPass(
 	prov provider,
 	docs []preparedDoc,
 	done int,
-	useE5, isLocal, pace bool,
+	pace bool,
 ) error {
+	useE5 := isE5Model(rawModel)
 	maxChunks := syncBatchMaxChunksRemote
 	maxRunes := syncBatchMaxRunesRemote
 	batchDelay := 20 * time.Millisecond
-	if isLocal {
+	if oa, ok := prov.(*openAI); ok && oa.local {
 		maxChunks = syncBatchMaxChunksLocal
 		maxRunes = syncBatchMaxRunesLocal
 		batchDelay = 120 * time.Millisecond
@@ -442,12 +373,9 @@ func (s *Service) runSyncBatchPass(
 		if err := s.saveEmbeddings(ctx, model, completed); err != nil {
 			return err
 		}
-		s.indexer.remember(ctx, completed)
 		done += len(completed)
 		completed = nil
-		s.indexer.mu.Lock()
-		s.indexer.indexedFiles = done
-		s.indexer.mu.Unlock()
+		s.indexer.report(ctx, func() { s.indexer.indexedFiles = done })
 		return nil
 	}
 	if err := store(); err != nil {
@@ -553,7 +481,8 @@ func refusesText(err error) bool {
 	return ok && slices.Contains([]int{http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity}, se.code)
 }
 
-// saveEmbeddings replaces what is stored of these files, all of them or none.
+// saveEmbeddings replaces what is stored of these files, all of them or none. A text that the
+// provider refused is stored without a vector, so that it is not sent again.
 func (s *Service) saveEmbeddings(ctx context.Context, model string, docs []preparedDoc) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -561,7 +490,7 @@ func (s *Service) saveEmbeddings(ctx context.Context, model string, docs []prepa
 	}
 	defer tx.Rollback()
 	insert, err := tx.PrepareContext(ctx,
-		`INSERT INTO ai_search_embeddings(model_key, entry_id, chunk_idx, content_hash, page, from_off, excerpt, dims, vec) VALUES (?,?,?,?,?,?,?,?,?)`)
+		`INSERT INTO ai_search_embeddings(model_key, entry_id, chunk_idx, content_hash, chunk_hash, page, from_off, excerpt, dims, vec) VALUES (?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
@@ -572,10 +501,7 @@ func (s *Service) saveEmbeddings(ctx context.Context, model string, docs []prepa
 		}
 		for i, ch := range d.chunks {
 			vec := d.vecs[i]
-			if len(vec) == 0 {
-				continue
-			}
-			if _, err := insert.ExecContext(ctx, model, d.id, i, d.hash, ch.page, ch.fromOff, ch.excerpt, len(vec), encodeVec(vec)); err != nil {
+			if _, err := insert.ExecContext(ctx, model, d.id, i, d.version, ch.sum(), ch.page, ch.fromOff, ch.excerpt, len(vec), encodeVec(vec)); err != nil {
 				return err
 			}
 		}

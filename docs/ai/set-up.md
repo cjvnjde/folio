@@ -103,9 +103,11 @@ In **Settings → AI → Search**, you can turn paper search on or off, or add o
 
 Notes and [PDF, Office, EPUB and Jupyter files](../organize/files-and-search.md#search) are indexed on your server with relevance ranking, so searching finds them without any AI configured. In **Settings → AI → Search**, you can optionally choose an embedding model from any configured cloud or local provider to show a **Related** section below keyword matches (loaded lazily when there are few/no matches or when you scroll to it). Bulk indexing uses provider async batch APIs (50% off) when supported and cross-file batching otherwise. Embeddings are stored only in rebuildable server state, stay independent of your chat model, and re-index in the background when switched.
 
-After you change a note, Folio waits until you have stopped writing in it for half a minute, or for five minutes at most. Then it sends only the parts that changed, as long as the server has not started again since the last time.
+Before the text of your vault goes to a paid service, Settings says how much it is and about what that costs. The model that you had before goes on finding notes until the new index is complete.
 
-**Cancel** stops the indexing until you continue it or choose another model, and a restart of the server changes nothing about that. **Continue** and **Try again** go on with what is missing, while **Re-index** deletes everything that is stored for the model and starts over. After an error that can pass by itself, such as a lost connection, Folio also tries again without you. A text that the model refuses, for example because it is too long for it, is left out, and Settings says how many files are incomplete.
+After you change a note, Folio waits until you have stopped writing in it for half a minute, or for five minutes at most. Then it sends only the parts that changed. If you give a note another title, it sends the whole note, because the title belongs to what it means.
+
+**Cancel** stops the indexing until you continue it or choose another model, and a restart of the server changes nothing about that. **Continue** and **Try again** go on with what is missing, while **Re-index** starts over, and uses what is stored until the new index is ready. After an error that can pass by itself, such as a lost connection, Folio also tries again without you. A text that the model refuses, for example because it is too long for it, is left out, and Settings says how many files are incomplete.
 
 ## Add other services
 

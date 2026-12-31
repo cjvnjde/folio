@@ -2,6 +2,7 @@ package vault
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -106,10 +107,10 @@ func TestPDFIndexingAndSearch(t *testing.T) {
 		t.Fatalf("unexpected stats: %+v", stats)
 	}
 
-	// DocumentSections returns cached pages without re-extracting.
-	title, pages, isPDF, ok := s.DocumentSections("paper1")
-	if !ok || !isPDF || title != "FlashAttention Paper" || len(pages) != 3 {
-		t.Fatalf("unexpected DocumentSections: ok=%v title=%q pages=%d", ok, title, len(pages))
+	// DocumentText returns cached pages without re-extracting.
+	text, ok := s.DocumentText("paper1")
+	if !ok || !text.IsPDF || text.Title != "FlashAttention Paper" || len(text.Sections) != 3 {
+		t.Fatalf("unexpected DocumentText: ok=%v %+v", ok, text)
 	}
 
 	// Trashing the PDF removes it from search results.
@@ -169,7 +170,7 @@ func TestTextOfAPDFThatIsDeletedWhileItIsRead(t *testing.T) {
 	}
 
 	// Earlier versions left such texts behind.
-	if _, err := s.DB().Exec(`INSERT INTO vault_pdf_text VALUES('0123', 'Secret title', '["Secret words"]', 1)`); err != nil {
+	if _, err := s.DB().Exec(`INSERT INTO vault_pdf_text(hash, title, pages, updated_at) VALUES('0123', 'Secret title', '["Secret words"]', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
@@ -206,6 +207,81 @@ func TestTextOfAPDFInTheTrashStays(t *testing.T) {
 	s.IndexPDFsNow(t.Context())
 	if hits := s.SearchContext(t.Context(), "words", ""); len(hits) != 1 || read != 1 {
 		t.Fatalf("restored: %+v, read %d times", hits, read)
+	}
+}
+
+func TestADocumentIsReadAgainAfterItsReaderGotBetter(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	isDocument := func(p string) bool { return strings.HasSuffix(p, ".docx") }
+	read := map[string]int{}
+	reader := func(answer string, failure error) {
+		s.SetPDFExtractor(func(context.Context, []byte) (string, []string, error) {
+			read["pdf"]++
+			return "Paper", []string{"Paper words"}, nil
+		})
+		s.SetDocumentExtractor(isDocument, func(context.Context, string, []byte) (string, []string, error) {
+			read["docx"]++
+			return "Report", []string{answer}, failure
+		})
+	}
+	reader("Old words", nil)
+	for i, path := range []string{"Paper.pdf", "Report.docx"} {
+		id, _, _ := strings.Cut(strings.ToLower(path), ".")
+		add := op(id, OpKindAsset, "A", 7+i, 0)
+		add.Path, add.Data = path, []byte("bytes of "+path)
+		apply(t, s, add)
+	}
+	s.IndexPDFsNow(t.Context())
+	before, _ := s.DocumentText("report")
+
+	// restart opens the vault with the texts that an earlier version of Folio left there.
+	restart := func() {
+		t.Helper()
+		if _, err := s.DB().Exec(`ALTER TABLE vault_pdf_text DROP COLUMN version`); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err = Open(dir); err != nil {
+			t.Fatal(err)
+		}
+		clear(read)
+	}
+	found := func(when, words string) {
+		t.Helper()
+		if hits := s.SearchContext(t.Context(), words, ""); len(hits) != 1 {
+			t.Errorf("%s: %q finds %+v", when, words, hits)
+		}
+	}
+	restart()
+	reader("New words", nil)
+	found("before it is read again", "old words")
+	s.IndexPDFsNow(t.Context())
+	s.IndexPDFsNow(t.Context())
+	found("after it was read again", "new words")
+	if read["docx"] != 1 || read["pdf"] != 0 {
+		t.Errorf("read %v, want the document once and the PDF not at all", read)
+	}
+	if after, _ := s.DocumentText("report"); after.Hash == before.Hash {
+		t.Error("the hash of the text is still the same")
+	}
+
+	// A reader that refuses the file now takes nothing away, and doesn't try for ever.
+	restart()
+	reader("", errors.New("damaged"))
+	s.IndexPDFsNow(t.Context())
+	s.IndexPDFsNow(t.Context())
+	found("after it could not be read again", "new words")
+	if read["docx"] != 1 {
+		t.Errorf("a document that can't be read was tried %d times", read["docx"])
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -288,10 +364,10 @@ func TestRichDocumentIndexingAndSearch(t *testing.T) {
 		}
 	}
 
-	// DocumentSections exposes cached sections for semantic indexing.
-	title, secs, isPDF, ok := s.DocumentSections("doc1")
-	if !ok || isPDF || title != "Grant Manuscript" || len(secs) != 2 {
-		t.Fatalf("unexpected DocumentSections: ok=%v isPDF=%v title=%q secs=%d", ok, isPDF, title, len(secs))
+	// DocumentText exposes cached sections for semantic indexing.
+	text, ok := s.DocumentText("doc1")
+	if !ok || text.IsPDF || text.Title != "Grant Manuscript" || len(text.Sections) != 2 {
+		t.Fatalf("unexpected DocumentText: ok=%v %+v", ok, text)
 	}
 
 	// Trashing and clearing trash removes document cache entries.
@@ -304,8 +380,8 @@ func TestRichDocumentIndexingAndSearch(t *testing.T) {
 	if err := s.ClearTrash(); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, ok := s.DocumentSections("doc1"); ok {
-		t.Fatal("purged document still returned by DocumentSections")
+	if _, ok := s.DocumentText("doc1"); ok {
+		t.Fatal("purged document still returned by DocumentText")
 	}
 }
 

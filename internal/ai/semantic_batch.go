@@ -14,20 +14,60 @@ import (
 // batch job can be resumed after a server restart.
 type batchChunkMeta struct {
 	EntryID     string `json:"e"`
-	ContentHash string `json:"h"`
+	ContentHash string `json:"h"` // the version of the file, see indexFile
+	ChunkHash   []byte `json:"s,omitempty"`
 	ChunkIdx    int    `json:"c"`
 	Page        int    `json:"p,omitzero"`
 	FromOff     int    `json:"f,omitzero"`
 	Excerpt     string `json:"x,omitempty"`
 }
 
+// batchJob is a job that the provider works on.
+type batchJob struct {
+	batchEmbedJob
+	model     string
+	manifest  []batchChunkMeta
+	startedAt time.Time
+	files     map[string]string // the versions of the files that it embeds
+	waiting   map[string]string // and of those that come after it
+	done      int               // files that seem ready
+	askedAt   time.Time
+}
+
+func newBatchJob(model string, job batchEmbedJob, manifest []batchChunkMeta, startedAt time.Time) *batchJob {
+	files := make(map[string]string)
+	for _, m := range manifest {
+		files[m.EntryID] = m.ContentHash
+	}
+	return &batchJob{batchEmbedJob: job, model: model, manifest: manifest, startedAt: startedAt, files: files, waiting: make(map[string]string)}
+}
+
+// askEvery is how long to wait between two questions about the job. A job that takes hours
+// is asked about once a minute.
+func (j *batchJob) askEvery(least time.Duration) time.Duration {
+	return min(max(least, time.Since(j.startedAt)/10), 12*least)
+}
+
+// batchesOf is the provider if it has batch jobs, or nil.
+func batchesOf(prov provider) batchEmbedder {
+	if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() {
+		return be
+	}
+	return nil
+}
+
 func (s *Service) discardBatchJob(modelKey string, cancelRemote bool) {
+	s.indexer.mu.Lock()
+	if job := s.indexer.job; job != nil && job.model == modelKey {
+		s.indexer.job = nil
+	}
+	s.indexer.mu.Unlock()
 	var job batchEmbedJob
 	err := s.db.QueryRow(`SELECT job_id, input_file FROM ai_search_batch_jobs WHERE model_key=?`, modelKey).Scan(&job.ID, &job.InputFile)
 	_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, modelKey)
 	if err == nil && cancelRemote && job.ID != "" {
 		if prov, _, pErr := s.providerFor(modelKey); pErr == nil {
-			if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() {
+			if be := batchesOf(prov); be != nil {
 				go func() {
 					_ = be.cancelEmbedBatch(context.Background(), job)
 				}()
@@ -54,95 +94,52 @@ func (s *Service) discardAllBatchJobs(cancelRemote bool) {
 	}
 }
 
-// runAsyncBatchPass submits chunks in one or more asynchronous 50%-off batch jobs,
-// persisting each in-flight job to SQLite so a server restart can resume polling without
-// re-submitting. Returns the files that still have no vectors: those with a text that failed, and
-// all that are left if the provider refuses a job.
-func (s *Service) runAsyncBatchPass(
-	ctx context.Context,
-	model, rawModel string,
-	be batchEmbedder,
-	docs []preparedDoc,
-	done, totalFiles int,
-	useE5 bool,
-) (rest []preparedDoc, err error) {
+// startBatchJob submits as many of these files as fit in one asynchronous 50%-off batch job,
+// always whole ones. The others wait for the next job. It is kept in SQLite, so a restart
+// of the server goes on with it.
+func (s *Service) startBatchJob(ctx context.Context, model, rawModel string, be batchEmbedder, docs []preparedDoc) error {
 	maxItems := max(be.maxAsyncBatchItems(), 1)
-
-	// Group whole documents into async batch slices so every completed batch commits
-	// complete files atomically.
-	for startDoc := 0; startDoc < len(docs); {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		var inputs []string
-		var manifest []batchChunkMeta
-		endDoc := startDoc
-		for endDoc < len(docs) {
-			d := docs[endDoc]
-			if endDoc > startDoc && len(inputs)+len(d.chunks) > maxItems {
-				break
+	useE5 := isE5Model(rawModel)
+	var inputs []string
+	var manifest []batchChunkMeta
+	waiting := make(map[string]string)
+	for i, d := range docs {
+		if i > 0 && len(inputs)+len(d.chunks) > maxItems {
+			for _, later := range docs[i:] {
+				waiting[later.id] = later.version
 			}
-			for ci, ch := range d.chunks {
-				txt := ch.text
-				if useE5 {
-					txt = "passage: " + txt
-				}
-				inputs = append(inputs, txt)
-				manifest = append(manifest, batchChunkMeta{
-					EntryID:     d.id,
-					ContentHash: d.hash,
-					ChunkIdx:    ci,
-					Page:        ch.page,
-					FromOff:     ch.fromOff,
-					Excerpt:     ch.excerpt,
-				})
+			break
+		}
+		for ci, ch := range d.chunks {
+			txt := ch.text
+			if useE5 {
+				txt = "passage: " + txt
 			}
-			endDoc++
+			inputs = append(inputs, txt)
+			manifest = append(manifest, batchChunkMeta{
+				EntryID:     d.id,
+				ContentHash: d.version,
+				ChunkHash:   ch.sum(),
+				ChunkIdx:    ci,
+				Page:        ch.page,
+				FromOff:     ch.fromOff,
+				Excerpt:     ch.excerpt,
+			})
 		}
-
-		s.indexer.mu.Lock()
-		s.indexer.batchMode = true
-		s.indexer.totalFiles = totalFiles
-		s.indexer.indexedFiles = done
-		s.indexer.mu.Unlock()
-
-		job, err := be.startEmbedBatch(ctx, rawModel, inputs)
-		if err != nil {
-			if refusesBatches(err) {
-				s.indexer.mu.Lock()
-				s.indexer.batchMode = false
-				s.indexer.mu.Unlock()
-				return append(rest, docs[startDoc:]...), nil
-			}
-			return nil, err
-		}
-
-		// The job runs and is paid, so it is kept even if the pass was canceled just now.
-		if err := s.persistBatchJob(context.WithoutCancel(ctx), model, job, manifest); err != nil {
-			return nil, err
-		}
-
-		left, err := s.awaitAndCommitBatchJob(ctx, model, be, job, manifest, done, endDoc-startDoc)
-		if err != nil {
-			return nil, err
-		}
-		var stored []preparedDoc
-		for _, d := range docs[startDoc:endDoc] {
-			if left[d.id] {
-				rest = append(rest, d)
-			} else {
-				stored = append(stored, d)
-			}
-		}
-		s.indexer.remember(ctx, stored)
-
-		done += len(stored)
-		s.indexer.mu.Lock()
-		s.indexer.indexedFiles = done
-		s.indexer.mu.Unlock()
-		startDoc = endDoc
 	}
-	return rest, nil
+
+	started, err := be.startEmbedBatch(ctx, rawModel, inputs)
+	if err != nil {
+		return err
+	}
+	// The job runs and is paid, so it is kept even if the pass was canceled just now.
+	if err := s.persistBatchJob(context.WithoutCancel(ctx), model, started, manifest); err != nil {
+		return err
+	}
+	job := newBatchJob(model, started, manifest, time.Now())
+	job.waiting = waiting
+	s.indexer.report(ctx, func() { s.indexer.job = job })
+	return nil
 }
 
 func (s *Service) persistBatchJob(ctx context.Context, model string, job batchEmbedJob, manifest []batchChunkMeta) error {
@@ -158,181 +155,171 @@ func (s *Service) persistBatchJob(ctx context.Context, model string, job batchEm
 	return err
 }
 
-func (s *Service) resumePendingBatchJob(ctx context.Context, model string, be batchEmbedder) error {
-	var job batchEmbedJob
+// runningJob is the job that was started last, if it isn't over.
+func (s *Service) runningJob(ctx context.Context, model string) (*batchJob, error) {
+	s.indexer.mu.Lock()
+	known := s.indexer.job
+	s.indexer.mu.Unlock()
+	if known != nil && known.model == model {
+		return known, nil
+	}
+	var id batchEmbedJob
 	var raw []byte
-	err := s.db.QueryRowContext(ctx, `SELECT job_id, input_file, manifest FROM ai_search_batch_jobs WHERE model_key=?`, model).Scan(&job.ID, &job.InputFile, &raw)
+	var startedAt int64
+	err := s.db.QueryRowContext(ctx, `SELECT job_id, input_file, manifest, created_at FROM ai_search_batch_jobs WHERE model_key=?`, model).Scan(&id.ID, &id.InputFile, &raw, &startedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var manifest []batchChunkMeta
 	if json.Unmarshal(raw, &manifest) != nil || len(manifest) == 0 {
-		_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
-		return nil
+		s.forgetBatchJob(model)
+		return nil, nil
 	}
+	job := newBatchJob(model, id, manifest, time.UnixMilli(startedAt))
+	s.indexer.report(ctx, func() { s.indexer.job = job })
+	return job, ctx.Err()
+}
 
-	batchFiles := make(map[string]bool)
-	for _, m := range manifest {
-		batchFiles[m.EntryID] = true
-	}
+func (s *Service) forgetBatchJob(model string) {
+	_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
 	s.indexer.mu.Lock()
-	if s.indexer.desiredModel == model {
-		s.indexer.state = "indexing"
-		s.indexer.batchMode = true
-		s.indexer.totalFiles = max(s.indexer.totalFiles, len(batchFiles))
-	}
+	s.indexer.job = nil
 	s.indexer.mu.Unlock()
-
-	_, err = s.awaitAndCommitBatchJob(ctx, model, be, job, manifest, 0, len(batchFiles))
-	return err
 }
 
 // endedBatchError is why a job at the provider brought nothing. Another one would be paid
 // again, so that is up to the owner.
 type endedBatchError struct{ error }
 
-// awaitAndCommitBatchJob waits for a job and stores its vectors. It answers which files
-// have none, because the provider failed with one of their texts.
-func (s *Service) awaitAndCommitBatchJob(
-	ctx context.Context,
-	model string,
-	be batchEmbedder,
-	job batchEmbedJob,
-	manifest []batchChunkMeta,
-	baseDone, batchFileCount int,
-) (left map[string]bool, err error) {
-	forget := func() {
-		_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
+// checkBatchJob asks the provider how far the running job is, unless it did a moment ago. It
+// stores what a finished one brought. It answers nil when no job is running, or not any more.
+func (s *Service) checkBatchJob(ctx context.Context, model string, be batchEmbedder) (running *batchJob, err error) {
+	idx := s.indexer
+	job, err := s.runningJob(ctx, model)
+	if job == nil || err != nil {
+		return nil, err
 	}
-	s.indexer.mu.Lock()
-	pollEvery := s.indexer.batchPollInterval
-	s.indexer.mu.Unlock()
-	if pollEvery <= 0 {
-		pollEvery = defaultBatchPollInterval
-	}
-
-	for {
-		if ctx.Err() != nil {
-			// Context ended (shutdown or cancellation). Do not delete the DB row here:
-			// explicit CancelSearchReindex/ClearSearchIndex deletes it, whereas a server
-			// restart preserves it so polling resumes automatically on boot.
-			return nil, ctx.Err()
-		}
-
-		st, err := be.pollEmbedBatch(ctx, job, len(manifest))
+	defer func() {
 		if err != nil {
+			idx.mu.Lock()
+			idx.job = nil // the next try reads it again, if it is still there
+			idx.mu.Unlock()
+		}
+	}()
+	idx.mu.Lock()
+	least := idx.batchPollInterval
+	idx.mu.Unlock()
+	if time.Since(job.askedAt) < job.askEvery(least) {
+		return job, nil
+	}
+	job.askedAt = time.Now()
+
+	st, err := be.pollEmbedBatch(ctx, job.batchEmbedJob, len(job.manifest))
+	if ctx.Err() != nil {
+		// The owner canceled it, or the server stops. Then the job stays in the database, and
+		// the server asks about it again after the start.
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		// Transient network/5xx/408/429 errors only mean asking again.
+		if se, ok := errors.AsType[statusError](err); ok && se.code < 500 && !isTransient(err) {
+			if se.code == http.StatusUnauthorized || se.code == http.StatusForbidden {
+				return nil, err // the job is still there for a key that works
+			}
+			s.forgetBatchJob(model)
+			return nil, endedBatchError{err}
+		}
+		return job, nil
+	}
+	if st.Total > 0 {
+		job.done = max(job.done, min(st.Completed, st.Total)*len(job.files)/st.Total)
+	}
+
+	switch st.State {
+	case "succeeded":
+		vecs := st.Vectors
+		if len(vecs) == 0 && st.OutputFile == "" {
+			vecs = make([][]float32, len(job.manifest)) // every text failed
+		}
+		for attempt := 1; len(vecs) == 0; attempt++ {
+			vecs, err = be.downloadEmbedBatch(ctx, st.OutputFile, len(job.manifest))
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			// Transient network/5xx/408/429 poll errors retry on the next tick.
-			if se, ok := errors.AsType[statusError](err); ok && se.code < 500 && !isTransient(err) {
-				if se.code == http.StatusUnauthorized || se.code == http.StatusForbidden {
-					return nil, err // the job is still there for a key that works
+			// The vectors are paid. After an error that can pass, the next pass finds the
+			// job again.
+			if isTransient(err) {
+				if attempt < 3 && sleep(ctx, least) {
+					continue
 				}
-				forget()
+				return nil, err
+			}
+			if err != nil {
+				s.forgetBatchJob(model)
 				return nil, endedBatchError{err}
 			}
-		} else {
-			if st.Total > 0 && st.Completed > 0 && batchFileCount > 0 {
-				approx := baseDone + (st.Completed*batchFileCount)/st.Total
-				s.indexer.mu.Lock()
-				if approx > s.indexer.indexedFiles && approx <= baseDone+batchFileCount {
-					s.indexer.indexedFiles = approx
-				}
-				s.indexer.mu.Unlock()
-			}
-			switch st.State {
-			case "succeeded":
-				vecs := st.Vectors
-				if len(vecs) == 0 && st.OutputFile == "" {
-					vecs = make([][]float32, len(manifest)) // every text failed
-				}
-				if len(vecs) == 0 {
-					var dlErr error
-					for attempt := range 3 {
-						vecs, dlErr = be.downloadEmbedBatch(ctx, st.OutputFile, len(manifest))
-						if dlErr == nil || ctx.Err() != nil || !isTransient(dlErr) || attempt == 2 {
-							break
-						}
-						timer := time.NewTimer(pollEvery)
-						select {
-						case <-ctx.Done():
-							timer.Stop()
-							return nil, ctx.Err()
-						case <-timer.C:
-						}
-					}
-					if ctx.Err() != nil {
-						return nil, ctx.Err()
-					}
-					// The vectors are paid. After an error that can pass, the next try
-					// finds the job again.
-					if isTransient(dlErr) {
-						return nil, dlErr
-					}
-					if dlErr != nil {
-						forget()
-						return nil, endedBatchError{dlErr}
-					}
-				}
-				left, err := s.commitBatchVectors(ctx, model, manifest, vecs)
-				if err != nil {
-					return nil, err
-				}
-				forget()
-				return left, nil
-			case "failed":
-				// A job that ran out of time has the vectors that were ready by then.
-				if st.OutputFile != "" {
-					if vecs, err := be.downloadEmbedBatch(ctx, st.OutputFile, len(manifest)); err == nil {
-						_, _ = s.commitBatchVectors(ctx, model, manifest, vecs)
-					}
-				}
-				forget()
-				return nil, endedBatchError{errors.New(cmp.Or(st.Error, "batch job failed"))}
-			case "cancelled":
-				forget()
-				return nil, endedBatchError{errors.New("the provider canceled the batch job")}
+		}
+		if err := s.commitBatchVectors(ctx, job, vecs); err != nil {
+			return nil, err
+		}
+		s.forgetBatchJob(model)
+		return nil, nil
+	case "failed":
+		// A job that ran out of time has the vectors that were ready by then.
+		if st.OutputFile != "" {
+			if vecs, err := be.downloadEmbedBatch(ctx, st.OutputFile, len(job.manifest)); err == nil {
+				_ = s.commitBatchVectors(ctx, job, vecs)
 			}
 		}
-
-		timer := time.NewTimer(pollEvery)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-timer.C:
-		}
+		s.forgetBatchJob(model)
+		return nil, endedBatchError{errors.New(cmp.Or(st.Error, "batch job failed"))}
+	case "cancelled":
+		s.forgetBatchJob(model)
+		return nil, endedBatchError{errors.New("the provider canceled the batch job")}
 	}
+	return job, nil
 }
 
-// commitBatchVectors stores the files that have a vector for each chunk, and answers which
-// ones are left.
-func (s *Service) commitBatchVectors(ctx context.Context, model string, manifest []batchChunkMeta, vecs [][]float32) (left map[string]bool, err error) {
-	if len(vecs) != len(manifest) {
-		return nil, errors.New("batch embedding count mismatch")
+// commitBatchVectors stores the files that have a vector for each chunk. The others are sent
+// again without a job. A file that changed since the job began can have newer vectors, which
+// stay.
+func (s *Service) commitBatchVectors(ctx context.Context, job *batchJob, vecs [][]float32) error {
+	if len(vecs) != len(job.manifest) {
+		return errors.New("batch embedding count mismatch")
 	}
-	left = make(map[string]bool)
-	for i, m := range manifest {
-		if vecs[i] == nil {
-			left[m.EntryID] = true
+	stored, err := s.storedVersions(ctx, job.model)
+	if err != nil {
+		return err
+	}
+	skip := make(map[string]bool)
+	current := make(map[string]string)
+	for _, f := range s.filesToIndex() {
+		current[f.id] = f.version
+	}
+	for id, version := range job.files {
+		skip[id] = current[id] == "" || current[id] != version && stored[id] == current[id]
+	}
+	for i, m := range job.manifest {
+		if vecs[i] == nil && !skip[m.EntryID] {
+			skip[m.EntryID] = true
+			s.indexer.leave(ctx, &s.indexer.alone, preparedDoc{id: m.EntryID, version: m.ContentHash})
 		}
 	}
 	// The chunks of a file follow each other in a manifest, in their order.
 	var docs []preparedDoc
-	for i, m := range manifest {
-		if left[m.EntryID] {
+	for i, m := range job.manifest {
+		if skip[m.EntryID] {
 			continue
 		}
 		if len(docs) == 0 || m.EntryID != docs[len(docs)-1].id {
-			docs = append(docs, preparedDoc{id: m.EntryID, hash: m.ContentHash})
+			docs = append(docs, preparedDoc{id: m.EntryID, version: m.ContentHash})
 		}
 		d := &docs[len(docs)-1]
-		d.chunks = append(d.chunks, searchChunk{page: m.Page, fromOff: m.FromOff, excerpt: m.Excerpt})
+		d.chunks = append(d.chunks, searchChunk{page: m.Page, fromOff: m.FromOff, excerpt: m.Excerpt, hash: m.ChunkHash})
 		d.vecs = append(d.vecs, vecs[i])
 	}
-	return left, s.saveEmbeddings(ctx, model, docs)
+	return s.saveEmbeddings(ctx, job.model, docs)
 }

@@ -15,7 +15,7 @@ import {
 import type { Session } from '../session/session'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import { stateShared } from '../sync/appState'
-import { render } from '../ui/testingDom'
+import { giveDialogs, render } from '../ui/testingDom'
 import { Settings } from './Settings'
 import type { SettingsValues } from './values'
 import { buildSettingsIndex } from './settingsSearch'
@@ -33,13 +33,7 @@ vi.mock('../api', async (original) => ({
 vi.mock('../spelling/readDictionary', () => ({
   readDictionary: async () => ({ name: 'Finnish', files: { rules: '', words: '' } }),
 }))
-HTMLDialogElement.prototype.showModal = function () {
-  this.open = true
-}
-HTMLElement.prototype.showPopover = () => {}
-HTMLDialogElement.prototype.close = function () {
-  this.open = false
-}
+giveDialogs()
 
 const personal: Personal = {
   instructions: 'Use metric units.',

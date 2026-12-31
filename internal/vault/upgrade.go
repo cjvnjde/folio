@@ -36,6 +36,16 @@ func upgrade(tx *sql.Tx) (smaller bool, err error) {
 	if _, err = tx.Exec(`DROP INDEX IF EXISTS submitted_paths`); err != nil {
 		return false, err
 	}
+	// This column came later. An earlier version of Folio can still use the table with it.
+	var versions bool
+	if err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('vault_pdf_text') WHERE name='version')`).Scan(&versions); err != nil {
+		return false, err
+	}
+	if !versions {
+		if _, err = tx.Exec(`ALTER TABLE vault_pdf_text ADD COLUMN version INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return false, err
+		}
+	}
 	if err = initRetention(tx); err != nil {
 		return false, err
 	}

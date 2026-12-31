@@ -253,6 +253,17 @@ type SearchIndexStatus struct {
 	CachedModels []CachedEmbeddingModel `json:"cachedModels,omitempty"`
 }
 
+// SearchIndexEstimate is the response of GET /api/ai/search/estimate: what an index would
+// send to the provider now.
+type SearchIndexEstimate struct {
+	Files  int `json:"files"`
+	Tokens int `json:"tokens"`
+	// Cost is in US dollars, or absent when nobody knows the price of the model.
+	Cost *float64 `json:"cost,omitempty"`
+	// Local models cost nothing.
+	Local bool `json:"local,omitzero"`
+}
+
 // SearchStatusResponse is the response of GET /api/ai/search and PUT /api/ai/search.
 type SearchStatusResponse struct {
 	Settings SearchSettingsView `json:"settings"`

@@ -28,14 +28,18 @@ CREATE TABLE IF NOT EXISTS ai_search_settings (
  openalex_secret BLOB,
  s2_secret BLOB,
  semantic_model TEXT NOT NULL DEFAULT '',
- semantic_paused INTEGER NOT NULL DEFAULT 0
+ semantic_paused INTEGER NOT NULL DEFAULT 0,
+ semantic_active TEXT NOT NULL DEFAULT ''
 );`
 
 func ensureSearchSettingsSchema(db *sql.DB) error {
 	if _, err := db.Exec(searchSettingsSchema); err != nil {
 		return err
 	}
-	_, err := ensureColumn(db, "ai_search_settings", "semantic_paused", `INTEGER NOT NULL DEFAULT 0`)
+	if _, err := ensureColumn(db, "ai_search_settings", "semantic_paused", `INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	_, err := ensureColumn(db, "ai_search_settings", "semantic_active", `TEXT NOT NULL DEFAULT ''`)
 	return err
 }
 
@@ -129,6 +133,14 @@ func (s *Service) loadSearchSettings() error {
 	st, err := s.readStoredSearch(context.Background())
 	if err != nil {
 		return err
+	}
+	// The model that answered the searches goes on with it, while another one is indexed.
+	var active string
+	if err := s.db.QueryRow(`SELECT semantic_active FROM ai_search_settings WHERE singleton=1`).Scan(&active); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if s.wasComplete(active) {
+		s.indexer.activeModel = active
 	}
 	s.applySearchSettings(st)
 	return nil
@@ -618,6 +630,19 @@ func (s *Service) testSearch(w http.ResponseWriter, r *http.Request) {
 	default:
 		wire.Fail(w, 400, "Unsupported web search provider.")
 	}
+}
+
+func (s *Service) getSearchEstimate(w http.ResponseWriter, r *http.Request) {
+	estimate, err := s.estimateIndex(r.Context(), strings.TrimSpace(r.URL.Query().Get("model")), r.URL.Query().Get("force") == "1")
+	if errors.Is(err, errEmbedder) {
+		wire.Fail(w, 400, "Selected semantic search provider is not active.")
+		return
+	}
+	if err != nil {
+		wire.Fail(w, 500, "Could not estimate the size of the index.")
+		return
+	}
+	wire.Write(w, http.StatusOK, estimate)
 }
 
 func (s *Service) postSearchReindex(w http.ResponseWriter, r *http.Request) {

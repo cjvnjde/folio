@@ -2,9 +2,12 @@ package vault
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/v2"
 	"io"
 	"path"
+	"slices"
 	"strings"
 	"time"
 )
@@ -27,15 +30,43 @@ CREATE TABLE IF NOT EXISTS vault_pdf_text(
  hash TEXT PRIMARY KEY NOT NULL CHECK(hash<>''),
  title TEXT NOT NULL,
  pages BLOB NOT NULL,
- updated_at INTEGER NOT NULL
+ updated_at INTEGER NOT NULL,
+ version INTEGER NOT NULL DEFAULT 0
 );`
+
+// Which version of the readers made a stored text. Raise the one whose reader gets other
+// text from the same file than before: Folio then reads the files once more after the
+// update, and searches the old text until it has the new one.
+const (
+	pdfTextVersion      = 0
+	documentTextVersion = 1
+)
+
+func textVersion(isPDF bool) int {
+	if isPDF {
+		return pdfTextVersion
+	}
+	return documentTextVersion
+}
 
 // indexedPDF holds the cached extracted text and lexical stats for one PDF content hash.
 type indexedPDF struct {
 	title  string
 	pages  []string
 	search []searchable
-	failed bool // remember unreadable/locked/oversized PDFs for this hash so we don't spin
+	sum    string // hash of the title and the pages
+	// version is of the reader that made the text.
+	version int
+	failed  bool // remember unreadable/locked/oversized PDFs for this hash so we don't spin
+}
+
+// DocumentText is what Folio read in a PDF or another document.
+type DocumentText struct {
+	Title    string
+	Sections []string // the pages of a PDF
+	IsPDF    bool
+	// Hash changes with the text, also when a new version of Folio reads the same file better.
+	Hash string
 }
 
 // WatchPDFIndex notifies when a PDF attachment's text is newly extracted or loaded into cache.
@@ -117,7 +148,7 @@ func (s *Store) loadPDFCache() error {
 			active[h.Hash] = active[h.Hash] || !h.Deleted
 		}
 	}
-	rows, err := s.db.Query(`SELECT hash, title, pages FROM vault_pdf_text`)
+	rows, err := s.db.Query(`SELECT hash, title, pages, version FROM vault_pdf_text`)
 	if err != nil {
 		return err
 	}
@@ -126,7 +157,8 @@ func (s *Store) loadPDFCache() error {
 	for rows.Next() {
 		var h, title string
 		var raw []byte
-		if err := rows.Scan(&h, &title, &raw); err != nil {
+		var version int
+		if err := rows.Scan(&h, &title, &raw, &version); err != nil {
 			return err
 		}
 		if found, known := active[h]; !known {
@@ -139,7 +171,7 @@ func (s *Store) loadPDFCache() error {
 		if json.Unmarshal(raw, &pages) != nil {
 			continue
 		}
-		s.pdfCache[h] = buildIndexedPDF(title, pages)
+		s.pdfCache[h] = buildIndexedPDF(title, pages, version)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -152,38 +184,39 @@ func (s *Store) loadPDFCache() error {
 	return nil
 }
 
-func buildIndexedPDF(title string, pages []string) *indexedPDF {
+func buildIndexedPDF(title string, pages []string, version int) *indexedPDF {
 	stats := make([]searchable, len(pages))
+	sum := sha256.New()
+	_, _ = io.WriteString(sum, title)
 	for i, page := range pages {
 		stats[i] = newSearchable(page)
+		_, _ = io.WriteString(sum, "\x00"+page)
 	}
-	return &indexedPDF{title: title, pages: pages, search: stats}
+	return &indexedPDF{title: title, pages: pages, search: stats, sum: hex.EncodeToString(sum.Sum(nil)), version: version}
 }
 
-// DocumentSections returns the cached extracted title and sections for an active
-// indexed PDF or rich document entry.
-func (s *Store) DocumentSections(id string) (title string, sections []string, isPDF bool, ok bool) {
+// DocumentText returns the text of an active PDF or rich document entry that is indexed.
+func (s *Store) DocumentText(id string) (text DocumentText, ok bool) {
 	isDocument := s.documents()
 	s.mu.RLock()
 	h := s.items[id]
 	var hash string
 	if h != nil && !h.Deleted && h.Kind == KindAsset && (IsPDF(h.Path) || isDocument(h.Path)) {
 		hash = h.Hash
-		isPDF = IsPDF(h.Path)
+		text.IsPDF = IsPDF(h.Path)
 	}
 	s.mu.RUnlock()
 	if hash == "" {
-		return "", nil, false, false
+		return DocumentText{}, false
 	}
 	s.pdfMu.RLock()
 	cached := s.pdfCache[hash]
 	s.pdfMu.RUnlock()
 	if cached == nil || cached.failed {
-		return "", nil, false, false
+		return DocumentText{}, false
 	}
-	out := make([]string, len(cached.pages))
-	copy(out, cached.pages)
-	return cached.title, out, isPDF, true
+	text.Title, text.Sections, text.Hash = cached.title, slices.Clone(cached.pages), cached.sum
+	return text, true
 }
 
 // SearchStats returns offline lexical index counts for notes, PDFs, and rich documents.
@@ -295,7 +328,7 @@ func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
 		if !isPDF && !isDocument(h.Path) {
 			continue
 		}
-		if s.pdfCache[h.Hash] != nil {
+		if cached := s.pdfCache[h.Hash]; cached != nil && (cached.failed || cached.version >= textVersion(isPDF)) {
 			continue
 		}
 		seenHash[h.Hash] = true
@@ -317,10 +350,13 @@ func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
 			case <-timer.C:
 			}
 		}
+		version := textVersion(j.isPDF)
 		// Check SQLite first in case a restored/moved file already has a cached row.
-		if s.loadOnePDF(j.hash) {
+		if found, current := s.loadOnePDF(j.hash, version); found {
 			s.pdfIndexed.Ring()
-			continue
+			if current {
+				continue
+			}
 		}
 		rc, err := s.Stored(j.hash)
 		if err != nil {
@@ -329,7 +365,7 @@ func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
 		data, readErr := io.ReadAll(io.LimitReader(rc, 64<<20+1))
 		rc.Close()
 		if readErr != nil || len(data) > 64<<20 {
-			s.markPDFFailed(j.hash)
+			s.markPDFFailed(j.hash, version)
 			continue
 		}
 		var (
@@ -345,10 +381,10 @@ func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
 			if ctx.Err() != nil {
 				return
 			}
-			s.markPDFFailed(j.hash)
+			s.markPDFFailed(j.hash, version)
 			continue
 		}
-		if s.savePDFText(ctx, j.hash, title, pages) {
+		if s.savePDFText(ctx, j.hash, title, pages, version) {
 			s.pdfIndexed.Ring()
 		}
 	}
@@ -357,21 +393,21 @@ func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
 // savePDFText keeps an extracted text, unless the file was deleted for good or
 // replaced while it was read. The lock holds off a purge until the text is there for
 // it to remove.
-func (s *Store) savePDFText(ctx context.Context, hash, title string, pages []string) bool {
+func (s *Store) savePDFText(ctx context.Context, hash, title string, pages []string, version int) bool {
 	raw, err := json.Marshal(pages)
 	if err != nil {
 		return false
 	}
-	built := buildIndexedPDF(title, pages)
+	built := buildIndexedPDF(title, pages, version)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if !s.hasContent(hash) {
 		return false
 	}
 	_, _ = s.db.ExecContext(ctx,
-		`INSERT INTO vault_pdf_text(hash, title, pages, updated_at) VALUES (?,?,?,?)
-		 ON CONFLICT(hash) DO UPDATE SET title=excluded.title, pages=excluded.pages, updated_at=excluded.updated_at`,
-		hash, title, raw, time.Now().UnixMilli(),
+		`INSERT INTO vault_pdf_text(hash, title, pages, updated_at, version) VALUES (?,?,?,?,?)
+		 ON CONFLICT(hash) DO UPDATE SET title=excluded.title, pages=excluded.pages, updated_at=excluded.updated_at, version=excluded.version`,
+		hash, title, raw, time.Now().UnixMilli(), version,
 	)
 	s.pdfMu.Lock()
 	s.pdfCache[hash] = built
@@ -389,27 +425,39 @@ func (s *Store) hasContent(hash string) bool {
 	return false
 }
 
-// loadOnePDF reads a stored text. Like savePDFText it holds off a purge until it is done.
-func (s *Store) loadOnePDF(hash string) bool {
+// loadOnePDF reads a stored text, and tells whether this version of the reader made it.
+// Like savePDFText it holds off a purge until it is done.
+func (s *Store) loadOnePDF(hash string, version int) (found, current bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var title string
 	var raw []byte
-	if err := s.db.QueryRow(`SELECT title, pages FROM vault_pdf_text WHERE hash=?`, hash).Scan(&title, &raw); err != nil {
-		return false
+	var stored int
+	if err := s.db.QueryRow(`SELECT title, pages, version FROM vault_pdf_text WHERE hash=?`, hash).Scan(&title, &raw, &stored); err != nil {
+		return false, false
 	}
 	var pages []string
 	if json.Unmarshal(raw, &pages) != nil {
-		return false
+		return false, false
 	}
 	s.pdfMu.Lock()
-	s.pdfCache[hash] = buildIndexedPDF(title, pages)
+	s.pdfCache[hash] = buildIndexedPDF(title, pages, stored)
 	s.pdfMu.Unlock()
-	return true
+	return true, stored >= version
 }
 
-func (s *Store) markPDFFailed(hash string) {
+// markPDFFailed remembers that this version of the reader can't read a file. The text that
+// an earlier one got from it stays.
+func (s *Store) markPDFFailed(hash string, version int) {
 	s.pdfMu.Lock()
-	s.pdfCache[hash] = &indexedPDF{failed: true}
-	s.pdfMu.Unlock()
+	defer s.pdfMu.Unlock()
+	cached := s.pdfCache[hash]
+	if cached == nil {
+		s.pdfCache[hash] = &indexedPDF{failed: true}
+		return
+	}
+	kept := *cached
+	kept.version = version
+	s.pdfCache[hash] = &kept
+	_, _ = s.db.Exec(`UPDATE vault_pdf_text SET version=? WHERE hash=?`, version, hash)
 }

@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ CREATE TABLE IF NOT EXISTS ai_search_embeddings (
  entry_id TEXT NOT NULL,
  chunk_idx INTEGER NOT NULL,
  content_hash TEXT NOT NULL,
+ chunk_hash BLOB,
  page INTEGER NOT NULL DEFAULT 0,
  from_off INTEGER NOT NULL DEFAULT 0,
  excerpt TEXT NOT NULL DEFAULT '',
@@ -31,10 +33,35 @@ CREATE TABLE IF NOT EXISTS ai_search_batch_jobs (
  manifest BLOB NOT NULL,
  created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ai_search_models (
+ model_key TEXT PRIMARY KEY
+);
 CREATE TRIGGER IF NOT EXISTS ai_search_embeddings_purged AFTER INSERT ON vault_purged BEGIN
  DELETE FROM ai_search_embeddings WHERE entry_id = NEW.id;
 END;
 `
+
+// openEmbeddings creates the tables of the index, or brings those of an earlier version up
+// to date. content_hash is the version of the file, see indexFile. It is empty for vectors
+// that the owner wants to replace. chunk_hash is missing in what earlier versions stored.
+// ai_search_models has the models whose index was complete once.
+func openEmbeddings(db *sql.DB) error {
+	var known bool
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='ai_search_models')`).Scan(&known); err != nil {
+		return err
+	}
+	if _, err := db.Exec(embeddingsSchema); err != nil {
+		return err
+	}
+	if _, err := ensureColumn(db, "ai_search_embeddings", "chunk_hash", "BLOB"); err != nil {
+		return err
+	}
+	if known {
+		return nil
+	}
+	_, err := db.Exec(`INSERT INTO ai_search_models SELECT DISTINCT model_key FROM ai_search_embeddings`)
+	return err
+}
 
 const (
 	chunkMaxRunes            = 1400
@@ -62,7 +89,7 @@ const (
 // docTextStore is the optional interface on *vault.Store with the extracted text of PDFs
 // and rich documents such as Word files, and the counts of the offline lexical index.
 type docTextStore interface {
-	DocumentSections(id string) (title string, sections []string, isPDF bool, ok bool)
+	DocumentText(id string) (text vault.DocumentText, ok bool)
 	SearchStats() vault.SearchIndexStats
 }
 
@@ -88,9 +115,13 @@ type searchIndexer struct {
 	asyncMinChunks    int
 	asyncMinFiles     int
 	batchPollInterval time.Duration
-	// embedded has what was sent of each file since the server started, so that only the
-	// changed parts of a file are sent again.
-	embedded map[string]embeddedFile
+	// job is the batch job that the provider works on.
+	job *batchJob
+	// alone has the versions of the files that a batch job failed with. They are sent
+	// without one.
+	alone map[string]string
+	// empty has the versions of the files without any text, which have no vectors.
+	empty map[string]string
 	// resting has the changed notes that wait until nobody writes in them, since when.
 	resting map[string]time.Time
 
@@ -160,7 +191,7 @@ func (idx *searchIndexer) retryIn(err error) time.Duration {
 }
 
 // setDesiredEmbeddingModel updates the target semantic embedding model without blocking.
-// If the new model already has cached vectors, it activates immediately; otherwise
+// If the index of the new model was complete once, it activates immediately; otherwise
 // the previous activeModel stays live while the new model indexes in the background.
 // With paused, it indexes nothing until the owner goes on. The model that is set already
 // changes nothing, so that saving another setting doesn't end a pause.
@@ -176,7 +207,7 @@ func (s *Service) setDesiredEmbeddingModel(model string, paused bool) {
 			idx.cancelRun()
 			idx.cancelRun = nil
 		}
-		idx.activeModel = ""
+		s.activate("")
 		idx.state = "idle"
 		idx.batchMode = false
 		idx.paused = false
@@ -195,15 +226,14 @@ func (s *Service) setDesiredEmbeddingModel(model string, paused bool) {
 	}
 	idx.paused = paused
 	idx.failures = 0
-	idx.embedded = nil
+	idx.alone, idx.empty = nil, nil
 	if idx.cancelRun != nil {
 		idx.cancelRun()
 		idx.cancelRun = nil
 	}
-	// If this model already has cached embeddings in SQLite, activate it immediately
-	// so reverting to a previously tested model is instant.
-	if s.cachedChunkCount(model) > 0 {
-		idx.activeModel = model
+	// Going back to a model that was in use before is instant.
+	if s.wasComplete(model) {
+		s.activate(model)
 	}
 	idx.due()
 	if paused {
@@ -221,6 +251,20 @@ func (s *Service) setDesiredEmbeddingModel(model string, paused bool) {
 	}
 }
 
+// activate makes a model answer the searches, also after a restart. The caller holds idx.mu.
+func (s *Service) activate(model string) {
+	if s.indexer.activeModel == model {
+		return
+	}
+	s.indexer.activeModel = model
+	_, _ = s.db.Exec(`UPDATE ai_search_settings SET semantic_active=? WHERE singleton=1`, model)
+}
+
+func (s *Service) wasComplete(model string) (complete bool) {
+	_ = s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM ai_search_models WHERE model_key=?)`, model).Scan(&complete)
+	return complete
+}
+
 // savePause keeps a pause for the next start. The caller holds s.saving.
 func (s *Service) savePause(paused bool) error {
 	_, err := s.db.Exec(`UPDATE ai_search_settings SET semantic_paused=? WHERE singleton=1`, paused)
@@ -229,7 +273,8 @@ func (s *Service) savePause(paused bool) error {
 
 // ReindexSearch triggers a background indexing pass for the configured semantic model,
 // which goes on where the last one stopped.
-// When force is true, existing vectors for that model are cleared so every file is re-embedded.
+// When force is true, every file is embedded again. Its old vectors stay in use until it has
+// the new ones.
 func (s *Service) ReindexSearch(ctx context.Context, force bool) error {
 	s.saving.Lock()
 	defer s.saving.Unlock()
@@ -246,18 +291,13 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) error {
 		idx.mu.Unlock()
 		return nil
 	}
-	if force {
-		idx.embedded = nil
-		if idx.activeModel == model {
-			idx.activeModel = ""
-		}
-	}
+	idx.alone = nil
 	idx.due()
 	idx.mu.Unlock()
 	defer idx.notify()
 	if force {
 		s.discardBatchJob(model, true)
-		if _, err := s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=?`, model); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE ai_search_embeddings SET content_hash='' WHERE model_key=?`, model); err != nil {
 			return err
 		}
 	}
@@ -313,7 +353,7 @@ func (s *Service) ClearSearchIndex(ctx context.Context, modelKey string) error {
 		idx.pause()
 	}
 	if modelKey == "" || modelKey == idx.activeModel {
-		idx.activeModel = ""
+		s.activate("")
 	}
 	idx.mu.Unlock()
 	if paused {
@@ -324,18 +364,15 @@ func (s *Service) ClearSearchIndex(ctx context.Context, modelKey string) error {
 
 	if modelKey == "" {
 		s.discardAllBatchJobs(true)
-		_, err := s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings`)
+		_, err := s.db.ExecContext(ctx, `DELETE FROM ai_search_models; DELETE FROM ai_search_embeddings`)
 		return err
 	}
 	s.discardBatchJob(modelKey, true)
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM ai_search_models WHERE model_key=?`, modelKey); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=?`, modelKey)
 	return err
-}
-
-func (s *Service) cachedChunkCount(model string) int {
-	var count int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM ai_search_embeddings WHERE model_key=?`, model).Scan(&count)
-	return count
 }
 
 // SearchIndexStatus returns offline lexical/PDF counts plus live semantic index progress.
@@ -357,11 +394,6 @@ func (s *Service) SearchIndexStatus() SearchIndexStatus {
 		TotalFiles:   idx.totalFiles,
 		Error:        idx.lastError,
 	}
-	for _, file := range idx.embedded {
-		if len(file.refused) > 0 {
-			status.PartialFiles++
-		}
-	}
 	idx.mu.Unlock()
 	idx.qMu.Lock()
 	if idx.queryError != nil && status.ActiveModel != "" {
@@ -369,13 +401,19 @@ func (s *Service) SearchIndexStatus() SearchIndexStatus {
 	}
 	idx.qMu.Unlock()
 
-	rows, err := s.db.Query(`SELECT model_key, COUNT(DISTINCT entry_id), COUNT(*), COALESCE(SUM(LENGTH(vec)), 0) FROM ai_search_embeddings GROUP BY model_key ORDER BY model_key`)
+	// A text that the model refused has a row without a vector.
+	rows, err := s.db.Query(`SELECT model_key, COUNT(DISTINCT CASE WHEN dims>0 THEN entry_id END), COUNT(CASE WHEN dims>0 THEN 1 END),
+		COALESCE(SUM(LENGTH(vec)), 0), COUNT(DISTINCT CASE WHEN dims=0 THEN entry_id END) FROM ai_search_embeddings GROUP BY model_key ORDER BY model_key`)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var cm CachedEmbeddingModel
-			if rows.Scan(&cm.Model, &cm.Files, &cm.Chunks, &cm.Bytes) == nil {
+			var partial int
+			if rows.Scan(&cm.Model, &cm.Files, &cm.Chunks, &cm.Bytes, &partial) == nil {
 				status.CachedModels = append(status.CachedModels, cm)
+				if cm.Model == status.DesiredModel {
+					status.PartialFiles = partial
+				}
 				if cm.Model == status.ActiveModel || (status.ActiveModel == "" && cm.Model == status.DesiredModel) {
 					status.Chunks = cm.Chunks
 					status.Bytes = cm.Bytes

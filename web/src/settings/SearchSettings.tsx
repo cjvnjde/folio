@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import {
   cancelSearchReindex,
   clearSearchIndex,
+  estimateSearchIndex,
   getSearchStatus,
   reindexSearch,
   saveSearchSettings,
@@ -10,12 +11,16 @@ import {
   type AIConfig,
   type AvailableModel,
   type SearchBackendKind,
+  type SearchIndexEstimate,
   type SearchIndexStatus,
   type SearchSettingsView,
 } from '../api'
 import { errorMessage } from '../lib/errors'
+import { providerNameOf, splitModelRef } from '../lib/modelName'
+import { money } from '../lib/money'
 import { fileSize } from '../lib/text'
 import type { Session } from '../session/session'
+import { Confirm } from '../ui/Confirm'
 import { PasswordInput } from '../ui/PasswordInput'
 import { Select } from '../ui/Select'
 import { notify } from '../ui/Toasts'
@@ -50,6 +55,31 @@ function backendNeedsKey(kind: SearchBackendKind) {
 }
 
 const fitsEmbedding = (model: AvailableModel) => !!model.embedding
+
+const tokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+const files = new Intl.NumberFormat('en')
+
+/** What the owner decides before a provider gets the text of the whole vault. */
+interface Question {
+  provider: string
+  again: boolean
+  estimate: SearchIndexEstimate
+  start: () => Promise<void>
+}
+
+function IndexQuestion({ provider, again, estimate, start, close }: Question & { close: () => void }) {
+  const count = `${files.format(estimate.files)} ${estimate.files === 1 ? 'file' : 'files'}`
+  const { cost } = estimate
+  return (
+    <Confirm title={`Index ${count}${again ? ' again' : ''}?`} action="Index" confirm={start} close={close}>
+      About {tokens.format(estimate.tokens)} tokens go to {provider}
+      {cost === undefined ? '. Folio doesn’t know the price.' : `, for ${money({ cost })}.`}{' '}
+      {again
+        ? 'The index you have stays in use until the new one is ready.'
+        : 'Later, only changes are sent.'}
+    </Confirm>
+  )
+}
 
 const inChunks = (count: number) => `${count} ${count === 1 ? 'chunk' : 'chunks'}`
 
@@ -110,6 +140,7 @@ export function SearchSettings({ session, onSave }: Props) {
   // Vault semantic search state
   const [savingSemantic, setSavingSemantic] = useState(false)
   const [semanticError, setSemanticError] = useState('')
+  const [question, setQuestion] = useState<Question>()
 
   function clearWebTest() {
     webTestSeq.current++
@@ -360,13 +391,37 @@ export function SearchSettings({ session, onSave }: Props) {
     }
   }
 
-  async function changeSemanticModel(model: string) {
+  /** Starts indexing. If that costs something, the owner sees how much and decides. */
+  async function askFirst(model: string, again: boolean, start: () => Promise<void>) {
     setSavingSemantic(true)
     setSemanticError('')
     try {
-      const res = await saveSearchSettings({ semanticModel: model })
-      applyResponse(res)
+      const estimate = await estimateSearchIndex(model, again)
+      if (estimate.files && !estimate.local && estimate.cost !== 0)
+        setQuestion({
+          provider: providerNameOf(splitModelRef(model).providerId, config.providers) || 'the provider',
+          again,
+          estimate,
+          start,
+        })
+      else await start()
+    } catch (failure) {
+      setSemanticError(errorMessage(failure))
+    } finally {
+      setSavingSemantic(false)
+    }
+  }
+
+  async function changeSemanticModel(model: string) {
+    const change = async () => {
+      applyResponse(await saveSearchSettings({ semanticModel: model }))
       notify(model ? 'Semantic search model updated' : 'Semantic search turned off')
+    }
+    if (model) return askFirst(model, false, change)
+    setSavingSemantic(true)
+    setSemanticError('')
+    try {
+      await change()
     } catch (failure) {
       setSemanticError(errorMessage(failure))
     } finally {
@@ -375,9 +430,12 @@ export function SearchSettings({ session, onSave }: Props) {
   }
 
   async function triggerReindex(force: boolean) {
+    const start = async () => setIndex(await reindexSearch(force))
+    // Going on with an index was agreed to when it began.
+    if (force || !cached) return askFirst(currentSemantic, force, start)
     setSemanticError('')
     try {
-      setIndex(await reindexSearch(force))
+      await start()
     } catch (failure) {
       setSemanticError(errorMessage(failure))
     }
@@ -730,6 +788,7 @@ export function SearchSettings({ session, onSave }: Props) {
             </div>
           </div>
           <small>Optional. Finds notes by meaning alongside keyword search.</small>
+          {question && <IndexQuestion {...question} close={() => setQuestion(undefined)} />}
 
           <Failed error={semanticError} />
           {index?.state === 'error' && index.error && (
@@ -793,6 +852,7 @@ export function SearchSettings({ session, onSave }: Props) {
                   <button
                     type="button"
                     className="search-link-btn"
+                    disabled={savingSemantic}
                     onClick={() => void triggerReindex(isReady)}
                   >
                     {indexAction}

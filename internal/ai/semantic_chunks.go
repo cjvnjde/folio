@@ -1,6 +1,8 @@
 package ai
 
 import (
+	"cmp"
+	"crypto/sha256"
 	"path"
 	"strings"
 	"unicode/utf8"
@@ -13,6 +15,25 @@ type searchChunk struct {
 	page    int
 	fromOff int
 	excerpt string
+	hash    []byte // of the text, for a chunk of a batch job, where the text is gone
+}
+
+// sum is the hash of what is sent, so equal chunks have the same vector. It is nil for a
+// chunk of a batch job that an earlier version of Folio started.
+func (c searchChunk) sum() []byte {
+	if c.text == "" {
+		return c.hash
+	}
+	sum := sha256.Sum256([]byte(c.text))
+	return sum[:]
+}
+
+// fileTitle is the name of a file without its ending.
+func fileTitle(file string) string { return strings.TrimSuffix(path.Base(file), path.Ext(file)) }
+
+// documentTitle is the title that a document has inside, or its name.
+func documentTitle(file, title string) string {
+	return cmp.Or(strings.TrimSpace(title), fileTitle(file))
 }
 
 // chunkNote splits a Markdown note into heading-aware, overlapping chunks suitable for
@@ -22,7 +43,7 @@ func chunkNote(notePath, text string) []searchChunk {
 	if trimmed == "" {
 		return nil
 	}
-	title := strings.TrimSuffix(path.Base(notePath), path.Ext(notePath))
+	title := fileTitle(notePath)
 
 	type section struct {
 		heading string
@@ -90,10 +111,7 @@ func chunkNote(notePath, text string) []searchChunk {
 // chunkDocument splits extracted PDF pages or document sections into overlapping chunks,
 // preserving 1-indexed page numbers for PDFs.
 func chunkDocument(docPath, docTitle string, sections []string, isPDF bool) []searchChunk {
-	label := strings.TrimSpace(docTitle)
-	if label == "" {
-		label = strings.TrimSuffix(path.Base(docPath), path.Ext(docPath))
-	}
+	label := documentTitle(docPath, docTitle)
 	var chunks []searchChunk
 	for i, secText := range sections {
 		trimmed := strings.TrimSpace(secText)
