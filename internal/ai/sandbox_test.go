@@ -402,3 +402,25 @@ func TestRunPythonHandlesUnavailableSandbox(t *testing.T) {
 		t.Fatalf("expected failed code activity, got %+v", final.Activity)
 	}
 }
+
+func TestRunPythonTellsAFaultFromAnUnavailableSandbox(t *testing.T) {
+	var toolResult string
+	s, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		if len(in.results()) == 0 {
+			sendTool(w, "1", "run_python", `{"code":"print(1)","purpose":"Compute"}`)
+			return
+		}
+		toolResult = in.results()[0]
+		sendChunks(w, "That didn't work.")
+	})
+	withSandbox(t, s, func(fakeSandboxReq) (int, map[string]any) {
+		return 500, map[string]any{"error": "sandbox execution error"}
+	})
+	_, final := runEvents(t, mux, snapshot("fault", "Compute"))
+	if strings.Contains(toolResult, "unavailable") || !strings.Contains(toolResult, "sandbox execution error") {
+		t.Errorf("the model learns %s", toolResult)
+	}
+	if len(final.Activity) != 1 || final.Activity[0].Note != "Failed" {
+		t.Errorf("the owner sees %+v", final.Activity)
+	}
+}

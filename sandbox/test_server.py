@@ -47,6 +47,15 @@ class SandboxServerTests(unittest.TestCase):
         self.assertEqual(resp["stdout"].strip(), "hello 3.1416")
         self.assertEqual(resp["result"], {"sum": 4})
 
+    def test_a_result_that_is_no_json_keeps_the_rest(self) -> None:
+        for bad in ('{"p": NaN}', '{"p": 1e999}', '{"t": "a\\ud800b"}', "[" * 9000 + "]" * 9000, "{"):
+            with self.subTest(bad[:20]):
+                resp = self.runner.execute({"code": f"open('outputs/result.json', 'w').write({bad!r})\nprint('p-values')"})
+                self.assertTrue(resp["ok"])
+                self.assertEqual(resp["stdout"], "p-values\n")
+                self.assertNotIn("result", resp)
+                self.assertIn("result.json: invalid JSON", resp["omittedOutputs"][0])
+
     def test_readonly_inputs_and_outputs(self) -> None:
         csv_bytes = b"x,y\n1,10\n2,20\n"
         resp = self.runner.execute(

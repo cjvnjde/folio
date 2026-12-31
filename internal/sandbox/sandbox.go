@@ -38,9 +38,12 @@ const (
 	MaxImagePixels      = 8_388_608
 	MaxDataOutputs      = 4
 	MaxDataBytes        = 4 << 20
-	maxResponseBytes    = 32 << 20
+	maxResponseBytes    = (MaxImageOutputs*MaxImageBytes+MaxDataOutputs*MaxDataBytes)/3*4 + 1<<20 // in base64, and the text
 	clientGraceDuration = 10 * time.Second
 )
+
+// ErrUnavailable tells that the sandbox gave no answer.
+var ErrUnavailable = errors.New("no answer from the sandbox")
 
 // Config locates the optional scientific computation sandbox sidecar.
 // An empty URL keeps the sandbox turned off.
@@ -325,12 +328,12 @@ func (c *Client) Execute(ctx context.Context, req Request) (Result, error) {
 
 	resp, err := c.http.Do(httpReq)
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	if len(raw) > maxResponseBytes {
 		return Result{}, errors.New("sandbox response exceeded size limit")

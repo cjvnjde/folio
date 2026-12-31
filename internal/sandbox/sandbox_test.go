@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json/v2"
+	"fmt"
 	"image"
 	"image/png"
 	"net"
@@ -120,6 +121,35 @@ func TestExecuteAndOutputValidation(t *testing.T) {
 	}
 	if res.Outputs[1].IsImage() || res.Outputs[1].Extension() != "csv" || string(res.Outputs[1].Data) != "a,b\n1,2\n" {
 		t.Errorf("unexpected csv output: %+v", res.Outputs[1])
+	}
+}
+
+// All files that a script may return arrive, also when each is as large as it may be.
+func TestTheLargestOutputsFit(t *testing.T) {
+	pad := func(head []byte, size int) string {
+		return base64.StdEncoding.EncodeToString(append(head, bytes.Repeat([]byte("x"), size-len(head))...))
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resp := wireResponse{OK: true}
+		for i := range MaxImageOutputs {
+			resp.Outputs = append(resp.Outputs, wireOutput{Name: fmt.Sprintf("%d.png", i), Data: pad(samplePNG(t, 2, 2), MaxImageBytes)})
+		}
+		for i := range MaxDataOutputs {
+			resp.Outputs = append(resp.Outputs, wireOutput{Name: fmt.Sprintf("%d.csv", i), Data: pad(nil, MaxDataBytes)})
+		}
+		if err := json.MarshalWrite(w, resp); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+	client, err := New(Config{URL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	res, err := client.Execute(t.Context(), Request{Code: "print(1)"})
+	if err != nil || len(res.Outputs) != MaxImageOutputs+MaxDataOutputs {
+		t.Fatalf("%d outputs, omitted %v: %v", len(res.Outputs), res.OmittedOutputs, err)
 	}
 }
 

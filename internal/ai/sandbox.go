@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -58,7 +59,10 @@ func (w *work) runPython(ctx context.Context, c *tools.Call, in pythonArgs) (too
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		return nil, nil, problem("unavailable", "The Python computation sandbox is unavailable right now: "+err.Error()+". Tell the owner if they need computation.")
+		if errors.Is(err, sandbox.ErrUnavailable) {
+			return nil, nil, problem("unavailable", "The Python computation sandbox is unavailable right now: "+err.Error()+". Tell the owner if they need computation.")
+		}
+		return nil, nil, problem("no_result", "The sandbox works, but gave no result for this: "+err.Error()+". Try it in another way.")
 	}
 	fields := tools.Fields{
 		"ok":         res.OK,
@@ -172,7 +176,7 @@ func (w *work) pythonActivity(call toolCall, r result) (Activity, bool) {
 			Message string `json:"message"`
 		}
 		_ = json.Unmarshal([]byte(r.Content), &problem)
-		if problem.Code != "unavailable" {
+		if problem.Code != "unavailable" && problem.Code != "no_result" {
 			return Activity{}, false
 		}
 		return Activity{

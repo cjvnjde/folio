@@ -206,6 +206,16 @@ def read_bounded_stream(stream: Any, limit: int) -> tuple[bytes, bool]:
     return b"".join(chunks), overflow
 
 
+def parse_result(raw: bytes) -> tuple[Any, str | None]:
+    """Reads result.json. Python takes NaN, Infinity and half characters for JSON, and Folio doesn't."""
+    try:
+        value = json.loads(raw.decode("utf-8"))
+        json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (ValueError, RecursionError):
+        return None, "invalid JSON (use null for NaN and Infinity)"
+    return value, None
+
+
 def collect_outputs(outputs_dir: pathlib.Path) -> tuple[Any, list[dict[str, Any]], list[str]]:
     result_obj: Any = None
     artifacts: list[dict[str, Any]] = []
@@ -231,13 +241,10 @@ def collect_outputs(outputs_dir: pathlib.Path) -> tuple[Any, list[dict[str, Any]
         ext = pathlib.Path(name).suffix.lower()
         if name == "result.json":
             raw, reason = read_regular_nofollow(entry, MAX_RESULT_JSON_BYTES)
-            if reason is not None or raw is None:
+            if raw is not None:
+                result_obj, reason = parse_result(raw)
+            if reason is not None:
                 omitted.append(f"{name}: {reason}")
-                continue
-            try:
-                result_obj = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                omitted.append(f"{name}: invalid JSON")
             continue
 
         if ext in IMAGE_EXTS:
