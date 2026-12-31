@@ -28,7 +28,8 @@ export async function renderPart(
   props: EditorProps,
   signal: AbortSignal,
   others: OtherNotes,
+  connectData?: Context['connectData'],
 ) {
   const content = (await compilePrint(source, signal)).join('')
-  markup(host, content, { ...reading(props, signal, others), runs: true }, true)
+  markup(host, content, { ...reading(props, signal, others), runs: true, connectData }, true)
 }

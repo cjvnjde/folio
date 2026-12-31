@@ -69,7 +69,7 @@ export async function asset(
   const name = basename(entry.path)
   const type = /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''
   const image = imagePath.test(name)
-  // A raw <img> in a note or projection never opts an HTML asset into scripts.
+  // A raw <img> never opts an HTML asset into scripts, also not in a note that another one shows.
   const html = htmlPath.test(name) && (!options || options.allowHtml)
   const audio = audioPath.test(name)
   const video = videoPath.test(name)

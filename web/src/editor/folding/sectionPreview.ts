@@ -3,6 +3,7 @@ import type { EditorState } from '@codemirror/state'
 import { ViewPlugin, type EditorView } from '@codemirror/view'
 import { hasPreview } from '../marks/noteHover'
 import { hoverCard } from '../parts/hoverCard'
+import { liveData } from '../charts/liveData'
 import { renderPart } from '../render/renderPart'
 import { partOf } from '../render/source'
 import { readFence } from '../text/codeFence'
@@ -112,7 +113,10 @@ async function showSection(
   observer.observe(host)
   shown.addEventListener('abort', () => observer.disconnect(), { once: true })
   try {
-    await renderPart(host, partOf(state.doc, syntaxTree(state), part), props, shown, others)
+    const source = partOf(state.doc, syntaxTree(state), part)
+    await renderPart(host, source, props, shown, others, (input) =>
+      view.plugin(liveData)?.connect(shown, input),
+    )
     if (!shown.aborted) show()
   } catch {
     // Without a preview, the section can still be opened.

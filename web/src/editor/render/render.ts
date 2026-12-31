@@ -318,6 +318,7 @@ export function renderBlock(
       inline,
     }),
     connectData: () => connect(signal),
+    runs: true,
     toChat:
       props.comments && props.onFilePassage
         ? (part) => props.onFilePassage!({ from: 0, to: 0, quote: '', image: true, ...part })

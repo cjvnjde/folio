@@ -7,7 +7,8 @@ import { escape } from '../../markdown/noteSyntax'
 import { bodyStart } from '../../markdown/properties'
 import type { ChartTable } from '../charts/chartData'
 import { readChart } from '../charts/chartSettings'
-import { chartTable, tableOfChart, tableValues } from '../charts/liveData'
+import { chartTable, tableInput, tableOfChart, tableValues } from '../charts/liveData'
+import { readFence } from '../text/codeFence'
 import { applyChanges, type Change, type Span } from '../text/textChanges'
 
 // Where a note or an answer shows without the editor, its Markdown is changed first: what the
@@ -16,10 +17,14 @@ import { applyChanges, type Change, type Span } from '../text/textChanges'
 /** Blocks that are drawn in place of their code, by what their fence says then. */
 export const special = { view: 'drawn-view', chart: 'drawn-chart', page: 'drawn-page', frame: 'drawn-frame' }
 
-/** What such a fence has: the code, and for a chart also its table, if there is one. */
+/**
+ * What such a fence has: the code, for a chart also its table, if there is one, and for interactive
+ * HTML the number of the table that it reads.
+ */
 export interface DrawnBlock {
   source: string
   table?: ChartTable
+  input?: string
 }
 
 /** The block that a fence stands for, or nothing when it is ordinary code. */
@@ -56,8 +61,9 @@ function chart(doc: Text, tree: Tree, from: number, source: string): DrawnBlock 
 const fence = (name: string, block: DrawnBlock) => `~~~${name}\n${JSON.stringify(block)}\n~~~`
 
 /** Interactive HTML in the Markdown, as a block or as a frame. */
-export type WritePage = (source: string, isFrame: boolean) => string
-const drawnPage: WritePage = (source, isFrame) => fence(isFrame ? special.frame : special.page, { source })
+export type WritePage = (source: string, isFrame: boolean, input?: string) => string
+const drawnPage: WritePage = (source, isFrame, input) =>
+  fence(isFrame ? special.frame : special.page, { source, input })
 
 const isMarked = (text: string) => /%%|<!--|<iframe|folio-|html-embed/i.test(text)
 
@@ -76,7 +82,8 @@ function blockChanges(doc: Text, tree: Tree, part: Span, page: WritePage) {
         const code = node.parent?.name === 'Document' && info && fenced(doc, node)
         if (!info || typeof code !== 'string') return false
         const kind = doc.sliceString(info.from, info.to).trim()
-        if (/^html-embed\b/i.test(kind)) write(page(code, false))
+        if (/^html-embed\b/i.test(kind))
+          write(page(code, false, tableInput(tree, from, readFence(doc, node).table)))
         else if (kind === 'folio-view') write(fence(special.view, { source: code }))
         else if (kind === 'folio-chart') write(fence(special.chart, chart(doc, tree, from, code)))
       } else return

@@ -16,6 +16,7 @@ import { drawCode } from './drawCode'
 import { formula } from '../equations/formula'
 import { isPicture, showGalleries } from '../media/gallery'
 import { hostedVideo } from '../media/hosted'
+import { pagesOf } from '../media/pagesOf'
 import { icon } from '../parts/icons'
 import { sourceIcon } from '../parts/sourceIcon'
 import type { Lookups } from './lookups'
@@ -48,7 +49,8 @@ export interface Print {
 
 /** What a drawn block may do, and how much of it. */
 export interface Context {
-  connectData?: () => MessagePort | undefined
+  /** Gives interactive HTML the tables and values of its note. `input` is the table that it names. */
+  connectData?: (input?: string) => MessagePort | undefined
   showTools?: ShowTools
   /** Whether a diagram is open for editing in place of its picture. */
   isOpen?: () => boolean
@@ -74,8 +76,10 @@ export interface Context {
   signal: AbortSignal
   /** Draws a block of code. Without it, the code is only text. */
   code?: (host: HTMLElement, info: string, source: string, ctx: Context) => Promise<void>
-  /** Whether interactive HTML runs. In a note that another one shows it is only code. */
+  /** Whether interactive HTML runs, also in the notes that this one shows. Otherwise it is only code. */
   runs?: boolean
+  /** Whether an HTML file runs, in a note that another one shows. */
+  isPage?: (target: string) => boolean
   /** What dynamic views know of the other notes. */
   others?: OtherNotes
   /** The note that the text is from, if the one of `props` shows it. */
@@ -147,8 +151,10 @@ function tagButton(name: string, ctx: Context) {
 }
 
 /** Whether a file is in a line of text. On a line of its own, a recording is a row as in the note. */
+const cells = 'td, th, .folio-cell-part'
+
 function isInlineSlot(slot: HTMLElement) {
-  if (slot.closest('td, th, .folio-cell-part')) return true
+  if (slot.closest(cells)) return true
   // Behind the marker of a list or a quote, it is a row only without any other lines.
   const marked = !!slot.closest('li, blockquote')
   const sharesLine = (side: 'previousSibling' | 'nextSibling') => {
@@ -215,7 +221,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
       inline,
       open,
       edit: ctx.editEmbed,
-      allowHtml: !ctx.htmlImage && !!ctx.editEmbed,
+      allowHtml: !ctx.htmlImage && (!!ctx.editEmbed || (!!ctx.isPage?.(target) && !host.closest(cells))),
       connectData: ctx.connectData,
       comment: ctx.comment,
       toChat: ctx.toChat,
@@ -254,6 +260,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
     if (!ctx.print && entry.size > limits.note * 4) throw tooLarge('note')
     const doc = entry.id === props.doc.id ? props.doc : await props.read(entry.id)
     signal.throwIfAborted()
+    const pages = ctx.runs ? pagesOf(doc.text, signal) : undefined
     const content = await (ctx.print
       ? ctx.print.note(doc.text, fragment)
       : compileNote(doc.text, signal, props.dark, fragment))
@@ -264,7 +271,6 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
         ...ctx,
         showTools: undefined,
         editEmbed: undefined,
-        connectData: undefined,
         comment: undefined,
         toChat: undefined,
         draw: undefined,
@@ -272,7 +278,8 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
         remove: undefined,
         htmlImage: undefined,
         link: undefined,
-        runs: undefined,
+        connectData: pages?.connectData,
+        isPage: pages?.isPage,
         code: ctx.print ? ctx.code : drawCode,
         inside: { id: entry.id, path: entry.path },
         path: entry.path,

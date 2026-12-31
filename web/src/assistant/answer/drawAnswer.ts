@@ -169,6 +169,7 @@ export class DrawnAnswer {
       trail: [],
       remaining: { notes: 12, media: 24, formulas: 64 },
       whole: true,
+      runs: true,
       link,
       others: this.others,
       code: (host, info, code) => this.block(host, info, code, signal),

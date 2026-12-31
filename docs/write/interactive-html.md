@@ -38,7 +38,7 @@ Drop an HTML file into a note, or write `![Ridge loop](assets/elevation.html)`. 
 
 - Each piece runs on its own and can't read your notes, use the network or change the note. Only a table that you share is visible to it.
 - It starts over when you open the note again.
-- It only runs in its own note. In a note that embeds that one, and in an old version, you see its code.
+- It also runs where another note embeds this one, with the tables of its own note. In an old version, and in the preview of a template, you see its code.
 - It follows your theme if you use `var(--folio-bg)`, `var(--folio-fg)`, `var(--folio-accent)` and `var(--folio-line)`.
 - A file can have up to 2 MiB.
 
@@ -99,7 +99,7 @@ Pieces in the same note can send each other values. Here a filter controls a lis
 | --- | --- |
 | `folio.watchTable(callback)` | Calls you with the table as `{ headers, rows }`, now and after each change. All cells are text. You get `null` if there is no such table, or if it is too large |
 | `folio.watchTable(name, callback)` | The same for a table with a name |
-| `folio.publish(name, value)` | Sends a value to the other pieces in this note |
+| `folio.publish(name, value)` | Sends a value to the other pieces of the same note |
 | `folio.subscribe(name, callback)` | Calls you with the last value, and with each new one |
 
 `watchTable` and `subscribe` return a function that stops them. Names start with a letter and have letters, digits, `-` and `_`, up to 64 characters. Values are gone when you close the note, and never change the file.

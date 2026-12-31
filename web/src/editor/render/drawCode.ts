@@ -21,14 +21,16 @@ export const blockClasses: Record<keyof typeof special, string> = {
 /** Draws a view, a chart or interactive HTML where nobody can edit it. */
 export async function drawBlock(
   host: HTMLElement,
-  { kind, source, table }: SpecialBlock,
+  { kind, source, table, input }: SpecialBlock,
   props: Parameters<typeof renderView>[2],
   signal: AbortSignal,
   others: OtherNotes,
+  connectData?: Context['connectData'],
 ) {
   if (kind === 'chart') return renderChart(host, source, signal, (_, changed) => changed(table ?? null))
   if (kind === 'view') return renderView(host, source, props, signal, others)
-  const page = kind === 'frame' ? iframePreview(source) : htmlPreview(source)
+  const connect = connectData && (() => connectData(input))
+  const page = kind === 'frame' ? iframePreview(source, connect) : htmlPreview(source, connect)
   if (!page) throw new Error('Cannot show this page')
   host.replaceChildren(page)
 }
@@ -58,7 +60,8 @@ export async function drawCode(host: HTMLElement, info: string, code: string, ct
   if (height) body.style.setProperty('--wait-height', `${height}px`)
   host.className = `fr-widget ${blockClasses[block.kind]}`
   host.replaceChildren(body)
-  const draw = (entries: Entry[]) => drawBlock(body, block, viewProps(ctx, entries), signal, others)
+  const draw = (entries: Entry[]) =>
+    drawBlock(body, block, viewProps(ctx, entries), signal, others, ctx.connectData)
   if (block.kind === 'view') lookups.followAll(props.entries, (entries) => void draw(entries).catch(() => {}))
   await draw(props.entries)
 }

@@ -9,6 +9,8 @@ import type { EditorProps } from '../types'
 import { renderVersion } from './render'
 
 vi.mock('../charts/drawChart', () => ({ renderChart: vi.fn() }))
+// No page loads here.
+vi.mock('../media/htmlPreview', () => ({ htmlPreview: () => document.createElement('iframe') }))
 
 const note = (path: string, revision = 1) =>
   ({ id: path, path, kind: 'note', size: 1, hash: `${path} ${revision}`, revision }) as unknown as Entry
@@ -62,24 +64,28 @@ async function parts(host: Element) {
     chart: text('.fr-chart'),
     view: rows(host),
     code: text('pre'),
-    // A page doesn't run there, and nothing changes another note.
-    active: host.querySelectorAll('iframe, .fr-view :is(input, .view-new)').length,
+    pages: host.querySelectorAll('iframe').length,
+    // Nothing changes another note.
+    active: host.querySelectorAll('.fr-view :is(input, .view-new)').length,
   }
 }
 const drawn = {
   text: ['Seen words.1', '1', '1 What it says', 'What it says'],
   chart: ['{"headers":["A","B"],"rows":[["x","1"]]}'],
   view: ['Lake'],
-  code: [page, 'const a = 1'],
+  code: ['const a = 1'],
+  pages: 1,
   active: 0,
 }
+// The text of an old version can be from anywhen, so its pages don't run.
+const old = { ...drawn, code: [page, 'const a = 1'], pages: 0 }
 
 it('draws in a note that another one shows what that note draws itself', async () => {
   const { view } = await openNote('![[Plan]]', props)
   expect(await parts(view.dom.querySelector('.fr-projection')!)).toEqual(drawn)
 })
 
-it('draws the same in an old version and in the preview of a template', async () => {
+it('draws an old version and the preview of a template without running a page', async () => {
   const doc = { ...note('Trips/Plan.md'), text: all, threads: [] }
   const rest = {
     ...props,
@@ -90,14 +96,38 @@ it('draws the same in an old version and in the preview of a template', async ()
   } as unknown as EditorProps
   const host = document.createElement('div')
   const stop = renderVersion(host, { ...rest, doc })
-  expect(await parts(host)).toEqual(drawn)
+  expect(await parts(host)).toEqual(old)
   stop()
 
   const preview = document.createElement('div')
   const end = previewTemplate(preview, note('Trips/Plan.md'), { ...rest, doc: { ...doc, id: 'new' } })
   // It is about the note that the text would go to.
-  expect(await parts(preview)).toEqual({ ...drawn, view: ['Lake', 'Plan'] })
+  expect(await parts(preview)).toEqual({ ...old, view: ['Lake', 'Plan'] })
   end()
+})
+
+it('runs the HTML files that an embedded note shows itself, but none of an old version', async () => {
+  const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('<p>Hello</p>'))
+  const files = ['a.html', 'b.html', 'c.html'].map((path) => ({ ...note(path), kind: 'asset' as const }))
+  const text = '![[a.html]]\n\n![Two](b.html)\n\n<img src="c.html">\n\n| ![[a.html]] |\n| --- |\n| x |'
+  const given = {
+    ...props,
+    entries: [note('Tools.md'), ...files],
+    assetURL: async (id: string) => `blob:${id}`,
+    read: async (id: string) => ({ ...note(id), text, threads: [] }),
+  } as unknown as EditorProps
+  const { view } = await openNote('![[Tools]]', given)
+  const pages = (host: Element) => [...host.querySelectorAll('iframe')].map((frame) => frame.title)
+  await vi.waitFor(() => expect(pages(view.dom)).toEqual(['a.html', 'Two']))
+  expect([...view.dom.querySelectorAll('.fr-file')]).toHaveLength(2)
+
+  const host = document.createElement('div')
+  const doc = { ...note('Old.md'), text: '![[Tools]]', threads: [] }
+  const stop = renderVersion(host, { ...given, doc, onLink() {}, onTag() {} })
+  await vi.waitFor(() => expect(host.querySelectorAll('.fr-file')).toHaveLength(4))
+  expect(pages(host)).toEqual([])
+  stop()
+  fetched.mockRestore()
 })
 
 it('keeps a view in an embedded note up to date, and leaves the rest of it alone', async () => {
