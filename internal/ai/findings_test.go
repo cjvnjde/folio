@@ -107,6 +107,17 @@ func TestStructuredHelpersValidateAndRetryOnce(t *testing.T) {
 	}
 }
 
+func TestStructuredHelpersKeepLargeNumbers(t *testing.T) {
+	_, schema, err := parseHelperSchema([]byte(`{"type":"object","properties":{"id":{"type":"integer"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := validateHelperJSON("{\n  \"id\": 9007199254740993\n}", schema)
+	if want := `{"id":9007199254740993}`; err != nil || string(data) != want {
+		t.Errorf("got %s, %v, want %s", data, err, want)
+	}
+}
+
 func TestStructuredHelperSchemaValidationRejectsBadSchemas(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	w := prepared(t, s, snapshot("bad-schema", "one two"))

@@ -84,7 +84,7 @@ func (w *work) runPython(ctx context.Context, c *tools.Call, in pythonArgs) (too
 	if res.StderrTruncated {
 		fields["stderrTruncated"] = true
 	}
-	if res.Result != nil {
+	if len(res.Result) > 0 {
 		fields["result"] = res.Result
 	}
 	if len(mounted) > 0 {

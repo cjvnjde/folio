@@ -409,14 +409,15 @@ func validateHelperJSON(raw string, resolved *jsonschema.Resolved) (jsontext.Val
 	if err := resolved.Validate(val); err != nil {
 		return nil, err
 	}
-	compact, err := json.Marshal(val, json.Deterministic(true))
-	if err != nil {
+	// The numbers in val are floats, so they can differ from what the helper wrote.
+	compact := jsontext.Value(text)
+	if err := compact.Compact(); err != nil {
 		return nil, err
 	}
 	if len(compact) > reportBytes {
 		return nil, fmt.Errorf("JSON object exceeds %d bytes", reportBytes)
 	}
-	return jsontext.Value(compact), nil
+	return compact, nil
 }
 
 // stripCodeFence removes a single outer markdown code fence (e.g. ```json ... ```) if present.

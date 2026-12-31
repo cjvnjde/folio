@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -140,7 +141,7 @@ type Result struct {
 	Stderr          string
 	StdoutTruncated bool
 	StderrTruncated bool
-	Result          any
+	Result          jsontext.Value // as the script wrote it, or empty
 	Outputs         []Output
 	OmittedOutputs  []string
 }
@@ -272,18 +273,18 @@ type wireOutput struct {
 }
 
 type wireResponse struct {
-	OK              bool         `json:"ok"`
-	ExitCode        int          `json:"exitCode"`
-	TimedOut        bool         `json:"timedOut"`
-	DurationMS      int          `json:"durationMs"`
-	Stdout          string       `json:"stdout"`
-	Stderr          string       `json:"stderr"`
-	StdoutTruncated bool         `json:"stdoutTruncated"`
-	StderrTruncated bool         `json:"stderrTruncated"`
-	Result          any          `json:"result"`
-	Outputs         []wireOutput `json:"outputs"`
-	OmittedOutputs  []string     `json:"omittedOutputs"`
-	Error           string       `json:"error"`
+	OK              bool           `json:"ok"`
+	ExitCode        int            `json:"exitCode"`
+	TimedOut        bool           `json:"timedOut"`
+	DurationMS      int            `json:"durationMs"`
+	Stdout          string         `json:"stdout"`
+	Stderr          string         `json:"stderr"`
+	StdoutTruncated bool           `json:"stdoutTruncated"`
+	StderrTruncated bool           `json:"stderrTruncated"`
+	Result          jsontext.Value `json:"result,omitempty"`
+	Outputs         []wireOutput   `json:"outputs"`
+	OmittedOutputs  []string       `json:"omittedOutputs"`
+	Error           string         `json:"error"`
 }
 
 // Execute runs a Python script in the sandbox sidecar and validates all returned outputs.

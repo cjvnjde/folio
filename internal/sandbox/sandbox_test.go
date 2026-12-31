@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -82,7 +83,7 @@ func TestExecuteAndOutputValidation(t *testing.T) {
 				ExitCode:   0,
 				DurationMS: 42,
 				Stdout:     "1\n",
-				Result:     map[string]any{"mean": 3.5},
+				Result:     jsontext.Value(`{"factorial":15511210043330985984000000,"id":9007199254740993}`),
 				Outputs: []wireOutput{
 					{Name: "plot.png", MIMEType: "image/png", Data: base64.StdEncoding.EncodeToString(pic)},
 					{Name: "summary.csv", MIMEType: "text/csv", Data: base64.StdEncoding.EncodeToString([]byte("a,b\n1,2\n"))},
@@ -119,6 +120,9 @@ func TestExecuteAndOutputValidation(t *testing.T) {
 	}
 	if !res.OK || res.Stdout != "1\n" || len(res.Outputs) != 2 || len(res.OmittedOutputs) != 3 {
 		t.Fatalf("unexpected result: %+v", res)
+	}
+	if string(res.Result) != `{"factorial":15511210043330985984000000,"id":9007199254740993}` {
+		t.Errorf("result: %s", res.Result)
 	}
 	if !res.Outputs[0].IsImage() || res.Outputs[0].Width != 12 || res.Outputs[0].Height != 8 {
 		t.Errorf("unexpected image output: %+v", res.Outputs[0])
