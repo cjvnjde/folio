@@ -60,6 +60,13 @@ func readAs(t *testing.T, body string) string {
 	return strings.TrimSpace(page.text)
 }
 
+func TestALinkAroundTheNumberOfASource(t *testing.T) {
+	page := readAs(t, `<p>in 2019<a href="#r1"><sup>1</sup></a> of 48<a href="#r2"><sup>th</sup></a>, see <a href="#c2">2</a></p>`)
+	if want := "in 2019[1] of 48th, see 2"; page != want {
+		t.Errorf("got %q, want %q", page, want)
+	}
+}
+
 func TestFormulasAndCellsOfAPage(t *testing.T) {
 	const ml = `<mrow><mi>W</mi><mo>=</mo><mfrac><mrow><msup><mi>h</mi><mn>2</mn></msup><mo>+</mo><msub><mi>l</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow><mn>8</mn></mfrac></mrow>`
 	for body, want := range map[string]string{

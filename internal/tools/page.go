@@ -120,9 +120,8 @@ func tidyPage(doc *html.Node) {
 			remove = append(remove, n)
 		case n.Data == "math":
 			markup.ReplaceBy(n, markup.FormulaOf(n))
-		case n.Data == "sup" && markup.IsSourceNumber(n):
-			// As the number of a source it is no part of the word before it.
-			markup.ReplaceBy(n, "["+strings.Trim(markup.TextOf(n), "[] ")+"]")
+		case (n.Data == "sup" || n.Data == "a") && markup.IsSourceNumber(n, func(href string) bool { return strings.HasPrefix(href, "#") }):
+			markup.ReplaceBy(n, markup.SourceNumber(n))
 		case n.Data == "header":
 			// The one of an article has its title.
 			if !holds(n, "h1") {

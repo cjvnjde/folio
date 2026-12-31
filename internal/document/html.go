@@ -53,10 +53,13 @@ func tidyHTML(doc *html.Node) {
 			} else {
 				markup.ReplaceBy(n, "["+alt+"]")
 			}
+		case n.Data == "math", strings.HasSuffix(n.Data, ":math"):
+			markup.ReplaceBy(n, markup.FormulaOf(n))
+		case (n.Data == "sup" || n.Data == "a") && markup.IsSourceNumber(n, isInBook):
+			markup.ReplaceBy(n, markup.SourceNumber(n))
 		case n.Data == "a":
 			href := strings.TrimSpace(markup.Attr(n, "href"))
-			low := strings.ToLower(href)
-			if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
+			if !isInBook(href) {
 				n.Attr = []html.Attribute{{Key: "href", Val: href}}
 			} else {
 				// Flatten internal EPUB/fragment links to plain text so chapters stay clean.
@@ -69,4 +72,10 @@ func tidyHTML(doc *html.Node) {
 			n.Parent.RemoveChild(n)
 		}
 	}
+}
+
+// isInBook tells whether a link leads to another place in the same book, such as its notes.
+func isInBook(href string) bool {
+	low := strings.ToLower(strings.TrimSpace(href))
+	return !strings.HasPrefix(low, "http://") && !strings.HasPrefix(low, "https://")
 }

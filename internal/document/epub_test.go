@@ -84,3 +84,18 @@ func unpacked(t *testing.T, data []byte) map[string]string {
 	}
 	return files
 }
+
+func TestNumbersAndFormulasOfABook(t *testing.T) {
+	for body, want := range map[string]string{
+		`<p>in 2023<sup><a href="notes.xhtml#n3">3</a></sup>, 10<sup>9</sup> cells, H<sub>2</sub>O</p>`:                                     "in 2023[3], 10^9 cells, H2O",
+		`<p>in 2023<a href="#n4"><sup>4</sup></a>, and<a epub:type="noteref" href="notes.xhtml#n5">5</a> so</p>`:                            "in 2023[4], and[5] so",
+		`<p>see <a href="ch2.xhtml">2</a>, <a href="ch2.xhtml">10<sup>3</sup></a> and <a href="https://example.org">1<sup>st</sup></a></p>`: "see 2, 10^3 and [1st](https://example.org)",
+		`<p>half: <math><mfrac><mi>a</mi><mn>2</mn></mfrac></math></p>`:                                                                     "half: a/2",
+		`<p>also <m:math><m:mfrac><m:mi>a</m:mi><m:mn>2</m:mn></m:mfrac></m:math></p>`:                                                      "also a/2",
+		`<p><math alttext="x^2"><msup><mi>x</mi><mn>2</mn></msup></math></p>`:                                                               "$x^2$",
+	} {
+		if got := epubText(t, `<body>`+body+`</body>`); got != "[Chapter 1]\n"+want {
+			t.Errorf("%s\ngot  %q\nwant %q", body, got, want)
+		}
+	}
+}

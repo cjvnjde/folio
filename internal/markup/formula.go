@@ -165,7 +165,8 @@ func FormulaOf(n *html.Node) string {
 }
 
 func partsOf(n *html.Node) MathML {
-	m := newMathML(n.Data, func(name string) (string, bool) { return Attr(n, name), HasAttr(n, name) })
+	name := n.Data[strings.LastIndexByte(n.Data, ':')+1:] // Books can have m:mfrac.
+	m := newMathML(name, func(name string) (string, bool) { return Attr(n, name), HasAttr(n, name) })
 	for inside := range n.ChildNodes() {
 		switch inside.Type {
 		case html.ElementNode:

@@ -203,15 +203,33 @@ func ReplaceBy(n *html.Node, text string) {
 
 var numbersOnly = regexp.MustCompile(`^[\s\[]*\d[\d\s,;–-]*\]?\s*$`)
 
-// IsSourceNumber tells whether a raised number leads to a source at the end of the page.
-func IsSourceNumber(n *html.Node) bool {
+// IsSourceNumber tells whether a link is only the raised number of a source or a footnote, or
+// whether a raised number has such a link in it. local tells whether an address is in the same
+// page or book.
+func IsSourceNumber(n *html.Node, local func(address string) bool) bool {
+	text := TextOf(n)
+	if !numbersOnly.MatchString(text) {
+		return false
+	}
+	leads := func(link *html.Node) bool { return link.Data == "a" && local(Attr(link, "href")) }
+	if n.Data != "sup" {
+		// Books can leave it to their style that the number stands above the line.
+		note := Attr(n, "epub:type") == "noteref" || Attr(n, "role") == "doc-noteref"
+		for inside := range n.Descendants() {
+			note = note || inside.Data == "sup" && strings.TrimSpace(TextOf(inside)) == strings.TrimSpace(text)
+		}
+		return note && leads(n)
+	}
 	for inside := range n.Descendants() {
-		if inside.Data == "a" && strings.HasPrefix(Attr(inside, "href"), "#") {
-			return numbersOnly.MatchString(TextOf(n))
+		if leads(inside) {
+			return true
 		}
 	}
 	return false
 }
+
+// SourceNumber is how the number of a source is written. It is no part of the word before it.
+func SourceNumber(n *html.Node) string { return "[" + strings.Trim(TextOf(n), "[] \n\t") + "]" }
 
 func TextOf(n *html.Node) string {
 	var out strings.Builder
