@@ -93,7 +93,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (isUnread(chat)) focusWithoutKeyboard(input.current)
     else input.current?.focus({ preventScroll: true })
   })
-  const hidden = options.minimized || !!own
+  const hidden = options.minimized || !!own || (!!options.chatOpen && !chatHost)
   useLayoutEffect(() => {
     if (!hidden) restore()
   }, [hidden])
@@ -273,6 +273,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (options.minimized) {
       focusOnRestore.current = true
       options.setMinimized(false)
+      if (chatBeside && !chatHost) options.showChat()
     } else input.current?.focus({ preventScroll: true })
   }
   // Opens the conversation in its place, wherever the owner comes from.
@@ -446,7 +447,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       }}
     >
       {elsewhere}
-      {chatHost ? createPortal(composer, chatHost) : composer}
+      {chatHost ? createPortal(composer, chatHost) : !options.chatOpen && composer}
       <TypingTools
         editor={editor}
         typing={typing}

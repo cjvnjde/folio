@@ -58,7 +58,7 @@ export const framesOf = (view: EditorView) =>
 function codeBar(view: EditorView, line: number) {
   const { top, bottom } = view.lineBlockAt(line)
   const y = view.documentTop + (top + bottom) / 2
-  return [...view.scrollDOM.querySelectorAll<HTMLElement>('.folio-code-size:not([hidden])')].find((bar) => {
+  return [...view.scrollDOM.querySelectorAll<HTMLElement>('.folio-code-foot:not([hidden])')].find((bar) => {
     const frame = bar.parentElement!.getBoundingClientRect()
     return frame.top <= y && frame.bottom > y
   })

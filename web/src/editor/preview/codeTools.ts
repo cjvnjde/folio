@@ -22,8 +22,11 @@ function codeIn(state: EditorState, block: Span) {
 
 const blocks = new WeakMap<HTMLElement, Span>()
 
-// The bar at the end of long code.
+// The bar at the end of long code, wrapped in a sticky container so the backdrop
+// below it is never clipped by the button element's overflow rules.
 function sizeBar(view: EditorView, block: () => Span) {
+  const foot = document.createElement('div')
+  foot.className = 'folio-code-foot'
   const bar = document.createElement('button')
   bar.type = 'button'
   bar.className = 'folio-code-size'
@@ -32,7 +35,8 @@ function sizeBar(view: EditorView, block: () => Span) {
     const long = longCodeAt(view.state, view.state.doc.lineAt(block().from).from)
     if (long) toggle(view, long)
   }
-  return bar
+  foot.append(bar)
+  return foot
 }
 
 // As high as its block, so that the toolbar in it sticks to the top of the page
@@ -92,8 +96,10 @@ class CodeFrame implements LayerMarker {
     frame.classList.toggle('is-open', !!long?.open)
     frame.classList.toggle('is-short', long?.open === false)
     frame.classList.toggle('is-clear', this.clear)
-    const bar = frame.querySelector<HTMLElement>('.folio-code-size')!
+    const foot = frame.querySelector<HTMLElement>('.folio-code-foot')!
+    const bar = foot.querySelector<HTMLElement>('.folio-code-size')!
     const label = long?.open ? 'Show less' : `Show all ${long?.section.code} lines`
+    foot.hidden = !long
     bar.hidden = !long
     if (long && bar.textContent !== label) bar.replaceChildren(icon(long.open ? 'fold' : 'unfold'), label)
     bar.setAttribute('aria-expanded', String(!!long?.open))
@@ -105,7 +111,7 @@ const FADED = 4
 
 // The bar of open code lies over the last lines on the screen. The caret stays above it.
 const clearOfBar = EditorView.scrollMargins.of(({ scrollDOM }) => {
-  const bar = scrollDOM.querySelector<HTMLElement>('.is-used > .folio-code-size:not([hidden])')
+  const bar = scrollDOM.querySelector<HTMLElement>('.is-used > .folio-code-foot:not([hidden])')
   return bar && { bottom: parseFloat(getComputedStyle(bar).bottom) + bar.offsetHeight + 6 }
 })
 

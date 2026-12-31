@@ -1117,17 +1117,23 @@
     transition: opacity var(--quick) var(--ease);
   }
 }
-.folio-code-size {
-  display: flex;
+.folio-code-foot {
+  position: relative;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: var(--ed-code-bar);
   /* Clear of the chat bar, as long as the end of the code is below the screen. */
   bottom: calc(var(--bottom-space, 96px) - 10px);
   /* It never gets closer to the first line than this. */
   margin: 90px -16px -12px;
+  pointer-events: none;
+}
+.folio-code-size {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--ed-code-bar);
   color: var(--muted);
   border-top: 1px solid var(--line);
   border-radius: 0 0 var(--corner-l) var(--corner-l);
@@ -1139,6 +1145,7 @@
   /* The text must not shine through while the code opens. */
   transition: none;
 }
+.folio-code-foot[hidden],
 .folio-code-size[hidden] {
   display: none;
 }
@@ -1146,23 +1153,27 @@
   width: 15px;
   height: 15px;
 }
-.document-area.no-ai .folio-code-size {
+.document-area.no-ai .folio-code-foot {
   bottom: env(safe-area-inset-bottom, 0px);
 }
-.folio-code-frame.is-open > .folio-code-size {
+.folio-code-frame.is-open > .folio-code-foot {
   position: sticky;
+  z-index: 1;
+}
+.folio-code-frame.is-open .folio-code-size {
   background: var(--code);
 }
 /* The code ends with the bar, and doesn't go on around the chat bar. */
-.folio-code-frame.is-open > .folio-code-size::after {
+.folio-code-frame.is-open > .folio-code-foot::after {
   content: '';
   position: absolute;
-  inset: 100% 0 auto;
+  inset: calc(100% - var(--corner-l)) 0 auto;
   height: 100vh;
   /* It grows from the bar while the code opens (see foldMotion.ts). */
   transform-origin: top;
-  background: inherit;
+  background: var(--bg);
   pointer-events: none;
+  z-index: -1;
 }
 .folio-code-size:focus-visible {
   outline-offset: -2px;
@@ -1173,7 +1184,7 @@
   }
 }
 @media print {
-  .folio-code-size {
+  .folio-code-foot {
     display: none;
   }
   .folio-editor .folio-code-long {

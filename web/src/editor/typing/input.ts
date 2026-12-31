@@ -1,12 +1,13 @@
 import { EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
-import { countColumn, EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
+import { countColumn, EditorState, Text, Transaction, type TransactionSpec } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { isAfter } from './afterBlock'
 import { hiddenAt } from './edges'
 import { formatting, inMessage, showsMarkup } from '../text/presentation'
 import { calloutTitleAt } from '../marks/callouts'
-import { galleryAt, leaves } from '../media/gallery'
+import { galleryAt, leaves, picturesOn } from '../media/gallery'
+import { markdownSupport } from '../../markdown/grammar'
 import { enclosing, isOwnBlock } from '../../markdown/nodes'
 import { forInputMethod } from '../../ui/inputMethod'
 import { firstNumber, renumber, shiftLines, type Shifts } from './listIndent'
@@ -31,8 +32,16 @@ export function mediaPad(state: EditorState, pos: number) {
   return marks + itemPad(state, item, marks)
 }
 
+/** Whether a single line of Markdown contains only pictures (and nothing else). */
+function isPictureLine(line: string) {
+  const trimmed = line.trim()
+  if (!trimmed.startsWith('!')) return false
+  return !!picturesOn(markdownSupport.language.parser.parse(trimmed), Text.of([trimmed]), 0)
+}
+
 // Images and embeds go on their own line, indented into the list item or
 // quote they are placed in, and never split text into inline media.
+// Pictures placed behind an existing picture or gallery join that gallery on the same line.
 export function placeMedia(state: EditorState, from: number, to: number, text: string) {
   if (!text.startsWith('!')) return { changes: { from, to, insert: text }, anchor: from + text.length }
   const { doc } = state,
@@ -42,6 +51,21 @@ export function placeMedia(state: EditorState, from: number, to: number, text: s
   const before = doc.sliceString(line.from, from),
     after = doc.sliceString(to, end.to)
   const own = isMarkers(before)
+  const firstLine = text.split('\n', 1)[0]
+  if (from === to && !own && isPictureLine(firstLine)) {
+    const pictures = picturesOn(treeTo(state, line.to), doc, from)
+    if (pictures && from >= pictures[0].to && !pictures.some((one) => from > one.from && from < one.to)) {
+      const start = from - /[ \t]*$/.exec(before)![0].length
+      if (!/\S/.test(after)) {
+        const head = ' ' + text.split('\n').join(state.lineBreak + prefix)
+        return { changes: { from: start, to, insert: head }, anchor: start + head.length }
+      }
+      if (!text.includes('\n')) {
+        const tail = to + /^[ \t]*/.exec(after)![0].length
+        return { changes: { from: start, to: tail, insert: ` ${text} ` }, anchor: start + 1 + text.length }
+      }
+    }
+  }
   const start = own ? from : from - /[ \t]*$/.exec(before)![0].length
   const head = (own ? '' : state.lineBreak + prefix) + text.split('\n').join(state.lineBreak + prefix)
   const rest = /\S/.test(after) ? state.lineBreak + prefix + after.replace(/^[ \t]+/, '') : ''
@@ -114,6 +138,16 @@ export const besideBlocks = EditorState.transactionFilter.of((tr) => {
   const move = beside(state, change.from, change.insert)
   // A line break on that side already keeps the text apart.
   if (!move || (move.after ? /^\r?\n/ : /\n[ \t>]*$/).test(change.insert)) return tr
+  if (event === 'input.paste' && move.after && isPictureLine(change.insert.split('\n', 1)[0])) {
+    const joined = placeMedia(state, change.from, change.to, change.insert.trim())
+    return {
+      changes: joined.changes,
+      selection: { anchor: joined.anchor },
+      effects: tr.effects,
+      userEvent: event,
+      scrollIntoView: tr.scrollIntoView,
+    }
+  }
   return {
     changes: move.changes,
     selection: move.selection,

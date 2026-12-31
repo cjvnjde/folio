@@ -1530,7 +1530,7 @@ input[role='switch']:checked::before {
   }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 761px) {
-  .is-settled > .context.chat-panel {
+  .is-settled > .context.chat-panel:not(.is-still) {
     transition: margin-right var(--smooth) var(--ease);
     @starting-style {
       margin-right: calc(-1 * var(--fitting));

@@ -178,7 +178,11 @@ export default function App({
   const chatBeside = small || !!beside || movedBeside
   const panels = usePanels({ doc, chatBeside, chatStays: !!beside, prefs, update, screen, refocus })
   const { side, outline } = panels
-  const shown = useShownPanels(panels, { small, hasNote: !!doc || !!beside })
+  const shown = useShownPanels(panels, {
+    small,
+    hasNote: !!doc || !!beside,
+    noteKey: doc?.id ?? (beside ? item?.id || 'beside' : ''),
+  })
   // It leaves together with its panel, which would show the chat of the note otherwise.
   const isGone = closing && !shown.chatHost
   const letGo = useEffectEvent(() => keepBeside(undefined))
@@ -577,6 +581,7 @@ export default function App({
                 selection={selection}
                 rect={rect}
                 chatHost={shown.chatHost}
+                chatOpen={!small && side === 'Chat'}
                 own={
                   own && {
                     ...own,
@@ -638,6 +643,7 @@ export default function App({
         <SidePanel
           kind="Chat"
           panel={shown.chat}
+          still={shown.chatStill}
           width={prefs.chatWidth}
           onResize={(chatWidth) => update({ chatWidth })}
         />

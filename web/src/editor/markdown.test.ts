@@ -170,12 +170,28 @@ describe('live Markdown', () => {
     ['- [ ] |', '- [ ] ![p](p.png)'],
     ['> - one|', '> - one\n>   ![p](p.png)'],
     ['> 1. a\n>    b|', '> 1. a\n>    b\n>    ![p](p.png)'],
+    ['![a](a.png)|', '![a](a.png) ![p](p.png)'],
+    ['![a](a.png) |', '![a](a.png) ![p](p.png)'],
+    ['![a](a.png) ![b](b.png)|', '![a](a.png) ![b](b.png) ![p](p.png)'],
+    ['- ![a](a.png)|', '- ![a](a.png) ![p](p.png)'],
+    ['> ![a](a.png)|', '> ![a](a.png) ![p](p.png)'],
+    ['![a](a.png)| ![b](b.png)', '![a](a.png) ![p](p.png) ![b](b.png)'],
+    ['|![a](a.png)', '![p](p.png)\n![a](a.png)'],
   ])('puts pasted media on its own line in its block: %s', (input, expected) => {
     const doc = input.replace('|', '')
     const state = EditorState.create({ doc, extensions: [markdownSupport] })
     const at = input.indexOf('|')
     const placed = placeMedia(state, at, at, '![p](p.png)')
     expect(state.update({ changes: placed.changes }).state.doc.toString()).toBe(expected)
+  })
+
+  it('keeps non-picture embeds on a new line behind an image', () => {
+    const doc = '![a](a.png)'
+    const state = EditorState.create({ doc, extensions: [markdownSupport] })
+    const placed = placeMedia(state, doc.length, doc.length, '![doc](file.pdf)')
+    expect(state.update({ changes: placed.changes }).state.doc.toString()).toBe(
+      '![a](a.png)\n![doc](file.pdf)',
+    )
   })
 
   it.each([

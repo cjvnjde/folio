@@ -19,22 +19,29 @@ const meant = (way: number, other: number) =>
  * more of a difference. When one direction makes the box larger and the other one smaller, both
  * count, so that the size never jumps from what the one asks for to what the other does.
  */
-function growth({ width, height }: Size, x: number, y: number) {
+function growth({ width, height }: Size, x: number, y: number, max = Infinity) {
   const apart = x * y < 0
-  const across = (apart ? steady(x, y) : x) / width
-  const down = (apart ? steady(y, x) : y) / height
+  const across = Math.min(max, (apart ? steady(x, y) : x) / width)
+  const down = Math.min(max, (apart ? steady(y, x) : y) / height)
   return Math.max(0, across, down) + Math.min(0, across, down)
 }
 
 /** The size of a box after a drag of one of its edges or corners. */
-export function dragSize(start: Size, edge: string, dx: number, dy: number, proportional: boolean) {
+export function dragSize(
+  start: Size,
+  edge: string,
+  dx: number,
+  dy: number,
+  proportional: boolean,
+  max = Infinity,
+) {
   const x = edge.includes('w') ? -dx : edge.includes('e') ? dx : 0
   const y = edge.includes('n') ? -dy : edge.includes('s') ? dy : 0
   if (proportional) {
     const factor = Math.min(
       maximum / start.width,
       maximum / start.height,
-      Math.max(48 / start.width, 32 / start.height, 1 + growth(start, x, y)),
+      Math.max(48 / start.width, 32 / start.height, 1 + growth(start, x, y, max)),
     )
     return { width: Math.round(start.width * factor), height: Math.round(start.height * factor) }
   }
@@ -210,10 +217,14 @@ function whole(
       const held = holding(handles, box.width, begun, stops?.())
       // On a page of its own, a picture is always in the middle.
       const room = kind === 'asset' ? { text: 0, page: Infinity } : roomFor(frame)
+      const limit = Number.isFinite(room.page)
+        ? Math.min(maximum, Math.max(Math.round(box.width), Math.round(room.page)))
+        : maximum
       return (edge, dx, dy, time) => {
         const out = edge.includes('w') ? -1 : 1
-        const size = dragSize(box, edge, out * widening(box.width, out * dx, room), dy, shaped)
-        size.width = held(size.width, time)
+        const maxGrow = shaped && box.width > 0 ? limit / box.width - 1 : Infinity
+        const size = dragSize(box, edge, out * widening(box.width, out * dx, room), dy, shaped, maxGrow)
+        size.width = Math.min(limit, held(Math.min(limit, size.width), time))
         if (shaped) size.height = 0
         apply(size)
         return size

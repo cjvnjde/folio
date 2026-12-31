@@ -16,12 +16,15 @@ function panelSize(kind: PagePanel) {
 export function SidePanel({
   kind,
   panel,
+  still,
   width,
   onResize,
   children,
 }: {
   kind: PagePanel
   panel: Pick<ReturnType<typeof useExit>, 'ref' | 'inert'>
+  /** Appears or leaves without a slide animation (e.g. when switching notes). */
+  still?: boolean
   // Without one it has its default width.
   width?: number
   onResize: (width?: number) => void
@@ -29,7 +32,12 @@ export function SidePanel({
 }) {
   const title = panelTitle(kind)
   return (
-    <aside className={`context ${panelClass(kind)}`} ref={panel.ref} aria-label={title} inert={panel.inert}>
+    <aside
+      className={`context ${panelClass(kind)}${still ? ' is-still' : ''}`}
+      ref={panel.ref}
+      aria-label={title}
+      inert={panel.inert}
+    >
       {children}
       <PanelResize label={title.toLowerCase()} width={width} save={onResize} {...panelSize(kind)} />
     </aside>

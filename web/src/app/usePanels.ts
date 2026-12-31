@@ -49,16 +49,33 @@ export function usePanels({
   const drawer = small && opened
   // There, the contents cover the note as well, so they are open for a moment only.
   const [sheet, setSheet] = useState(false)
+  // Remembers when the user explicitly closed the docked chat for the current note.
+  const [chatClosedFor, setChatClosedFor] = useState<string | null>(null)
+  const noteId = doc?.id ?? null
+  if (chatClosedFor && chatClosedFor !== noteId) setChatClosedFor(null)
   // The chat that is open beside one note doesn't open beside the next one by itself.
   const elsewhere = prefs.side === 'Chat' && !chatBeside && !small
   const hasSide = !!doc || (chatStays && !small && prefs.side === 'Chat')
-  const side = hasSide && !drawer && !elsewhere ? prefs.side : null
+  // A note whose chat was moved to the right panel opens with it there immediately,
+  // unless chat is minimized, AI is off, another panel is open, or it was closed here.
+  const autoChat =
+    !small &&
+    !!doc &&
+    chatBeside &&
+    !chatStays &&
+    prefs.ai.enabled &&
+    !prefs.chatMinimized &&
+    prefs.side === null &&
+    chatClosedFor !== noteId
+  const side = hasSide && !drawer && !elsewhere ? (autoChat ? 'Chat' : prefs.side) : null
   const outline = doc?.kind === 'note' && (sheet || (!small && prefs.outline)) && !drawer
   const showSide = (kind: RightPanel | null) => {
     const show = () => {
       setDrawer(false)
       // A small screen shows one panel at a time.
       if (small && kind) setSheet(false)
+      if (kind === 'Chat') setChatClosedFor(null)
+      else if (kind === null && side === 'Chat') setChatClosedFor(noteId)
       update({ side: kind })
     }
     // A version can cover the note, which takes no focus before that is gone.
@@ -82,8 +99,10 @@ export function usePanels({
         update({ side: null })
         // Android takes the focus back to a caret, which it draws over the drawer.
         getSelection()?.removeAllRanges()
-      } else if (value && narrow) update({ left: true, side: null })
-      else {
+      } else if (value && narrow) {
+        if (side === 'Chat') setChatClosedFor(noteId)
+        update({ left: true, side: null })
+      } else {
         update({ left: value })
         // The title or the chat keeps the focus, but nothing in the tree can.
         const field = document.activeElement?.closest('input, textarea, [contenteditable]')

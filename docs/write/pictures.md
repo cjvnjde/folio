@@ -35,7 +35,7 @@ In Live Preview, click beside a picture to write before or after it. Next to a p
 
 ## Look closer, resize, move
 
-- **Zoom:** double-click a picture.
+- **Zoom:** double-click a picture, or double-tap it on a phone.
 - **Resize:** drag the mark at its bottom right corner, or the line that shows near a side. Double-click either to go back. On a phone, tap the picture first. The right-click menu has **Full width** and **Reset size**.
 - **Move:** with a mouse, drag the picture to another place in the text, also into a callout, a list or a collapsible block. A pale copy shows where it lands, and the rest moves aside. <kbd>Escape</kbd> cancels. [Other blocks](formatting.md#move-blocks) move once you select them.
 - **Ask about it:** rest the mouse on it and choose **Add to chat**, or [frame a part of it](../ai/chat.md#point-to-something).
@@ -47,11 +47,11 @@ Everything that has this mark can be resized, such as a diagram, a canvas, a PDF
 
 ## Galleries
 
-Pictures and videos on one line become a gallery. Add several at once, or drag a picture over the left or right half of another one. Near the upper or lower edge, it goes above or below instead.
+Pictures and videos on one line become a gallery. Add several at once, paste a picture behind an existing picture or gallery, or drag a picture over the left or right half of another one. Near the upper or lower edge, it goes above or below instead.
 
 ![A row of illustrated postcards that runs to the edge of the page](../images/gallery.webp)
 
-Scroll sideways to see the rest. Double-click a picture to open it, then swipe or use the arrow keys. Drag a picture to change the order, or to take it out of the gallery.
+Scroll sideways to see the rest. Double-click or double-tap a picture to open it, then swipe or use the arrow keys. Drag a picture to change the order, or to take it out of the gallery.
 
 Drag the mark of one picture to make the whole gallery higher or lower. It grows until a picture is as wide as the page.
 

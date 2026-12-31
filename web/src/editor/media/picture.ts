@@ -57,6 +57,106 @@ export interface ImageOptions {
 const blank = ([width, height]: Shape) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`
 
+const TAP_MOVE = 12
+const DOUBLE_TAP_MS = 350
+const DOUBLE_TAP_DIST = 36
+
+/**
+ * Opens an image or gallery on a touch double-tap. Mobile browsers often omit `dblclick`
+ * on touch elements, and the first tap selects the picture and reveals its toolbar or resize
+ * handles under the finger — so a quick second tap in the same spot opens the lightbox
+ * instead of pressing a freshly revealed control.
+ */
+function doubleTapToZoom(surface: Element, picture: HTMLElement, open: () => void, signal: AbortSignal) {
+  let down: { id: number; x: number; y: number; second: boolean } | null = null
+  let last: { time: number; x: number; y: number } | null = null
+  let suppressUntil = -1
+  const opts = { capture: true, signal }
+
+  surface.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!(event instanceof PointerEvent) || event.pointerType !== 'touch') return
+      if (!event.isPrimary || down) {
+        down = null
+        last = null
+        return
+      }
+      const target = event.target as Element
+      const second =
+        !!last &&
+        event.timeStamp - last.time <= DOUBLE_TAP_MS &&
+        Math.hypot(event.clientX - last.x, event.clientY - last.y) <= DOUBLE_TAP_DIST
+      if (second) {
+        down = { id: event.pointerId, x: event.clientX, y: event.clientY, second: true }
+        if (target.closest('button, a, .fr-handles')) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        return
+      }
+      if (!picture.contains(target) || target.closest('button, a, .fr-grip, .fr-framing')) {
+        last = null
+        return
+      }
+      down = { id: event.pointerId, x: event.clientX, y: event.clientY, second: false }
+    },
+    opts,
+  )
+  surface.addEventListener(
+    'pointermove',
+    (event) => {
+      if (!(event instanceof PointerEvent) || !down || event.pointerId !== down.id) return
+      if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > TAP_MOVE) {
+        down = null
+        last = null
+      }
+    },
+    opts,
+  )
+  surface.addEventListener(
+    'pointercancel',
+    (event) => {
+      if (event instanceof PointerEvent && down?.id === event.pointerId) {
+        down = null
+        last = null
+      }
+    },
+    opts,
+  )
+  surface.addEventListener(
+    'pointerup',
+    (event) => {
+      if (!(event instanceof PointerEvent) || !down || event.pointerId !== down.id) return
+      const tap = down
+      down = null
+      if (Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP_MOVE) {
+        last = null
+        return
+      }
+      if (tap.second) {
+        last = null
+        suppressUntil = event.timeStamp + 500
+        event.preventDefault()
+        event.stopPropagation()
+        open()
+      } else last = { time: event.timeStamp, x: event.clientX, y: event.clientY }
+    },
+    opts,
+  )
+  for (const type of ['click', 'dblclick'] as const)
+    surface.addEventListener(
+      type,
+      (event) => {
+        if (event.timeStamp <= suppressUntil) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      },
+      opts,
+    )
+}
+
 /** Shows a picture. Its place is there at once, also while its address is still on the way. */
 export function picture(
   host: HTMLElement,
@@ -145,13 +245,13 @@ export function picture(
   // Keep the image toolbar outside the horizontal scroll container.
   const frame = host.closest('.fr-frame')
   const toolbar = frame?.querySelector(':scope > .fr-block-tools')
-  if (
-    toolbar &&
-    host.matches('.fr-body > .fr-embed:only-child, .fr-body > .fr-embed:only-child > .fr-media')
-  ) {
+  const single =
+    !!toolbar && host.matches('.fr-body > .fr-embed:only-child, .fr-body > .fr-embed:only-child > .fr-media')
+  if (single && frame) {
     toolbar.replaceWith(controls)
     picture.append(image)
   } else picture.append(controls, image)
+  doubleTapToZoom(single && frame ? frame : picture, picture, () => zoom(image), signal)
   if (video) picture.append(playButton(() => zoom(image)))
   host.replaceChildren(picture)
   if (typeof url === 'string' && !hosted) return load(url)

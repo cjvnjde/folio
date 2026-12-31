@@ -9,11 +9,37 @@ import type { Panels } from './usePanels'
  */
 export function useShownPanels(
   { side, outline }: Pick<Panels, 'side' | 'outline'>,
-  { small, hasNote }: { small: boolean; hasNote: boolean },
+  { small, hasNote, noteKey = '' }: { small: boolean; hasNote: boolean; noteKey?: string },
 ) {
   const review = useExit(small || side === 'Chat' ? null : side)
-  const chat = useExit((!small && side === 'Chat') || null)
+  const chatOpen = (!small && side === 'Chat') || null
+  const chat = useExit(chatOpen)
   const contents = useExit((!small && outline) || null)
+
+  // Opening a note with its chat docked beside it (or switching between notes) shows the
+  // panel immediately without a slide animation; interactions on the same note still animate.
+  const [chatState, setChatState] = useState({ noteKey, open: !!chatOpen, still: true })
+  let chatStill = chatState.still
+  if (chatState.noteKey !== noteKey) {
+    chatStill = true
+    setChatState({ noteKey, open: !!chatOpen, still: true })
+  } else if (chatState.open !== !!chatOpen) {
+    chatStill = false
+    setChatState({ noteKey, open: !!chatOpen, still: false })
+  }
+  useEffect(() => {
+    if (!chatStill) return
+    let inner = 0
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() =>
+        setChatState((state) => (state.still ? { ...state, still: false } : state)),
+      )
+    })
+    return () => {
+      cancelAnimationFrame(outer)
+      cancelAnimationFrame(inner)
+    }
+  }, [chatStill, noteKey])
 
   const wanted: PagePanel | null = small ? (side ?? (outline ? 'Contents' : null)) : null
   const [last, keep] = useState(wanted)
@@ -29,6 +55,7 @@ export function useShownPanels(
   return {
     review,
     chat,
+    chatStill,
     contents,
     sheet: { open: !!wanted, kind, setHost: setSheetHost, onClosed: () => keep(null) },
     settled,

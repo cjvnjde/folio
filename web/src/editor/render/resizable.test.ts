@@ -200,6 +200,29 @@ describe('a picture', () => {
     pull(frame, 'e', -50, 0)
     expect(save).toHaveBeenLastCalledWith({ width: 300, height: 0 })
   })
+
+  it('caps corner drags at the page width so vertical drag does not overflow or block shrinking', () => {
+    const outer = onPage(
+      '<span class="fr-frame"><span class="fr-body"><span class="fr-picture"></span></span></span>',
+    )
+    outer.className = 'folio-rendered'
+    outer.style.setProperty('--ed-text', '740px')
+    outer.style.setProperty('--ed-full', '740px')
+    const frame = outer.firstElementChild as HTMLElement
+    const save = vi.fn()
+    resizable(frame, { kind: 'embed', shaped: true, save: (size) => save(size) })
+    const image = document.createElement('img')
+    image.getBoundingClientRect = () =>
+      rect(parseFloat(frame.style.width) || 740, (parseFloat(frame.style.width) || 740) / 3)
+    frame.querySelector('.fr-picture')!.append(image)
+    image.dispatchEvent(new Event('load'))
+    // Dragging diagonally down-right at full page width must not push width past page limit.
+    pull(frame, 'se', 120, 120)
+    expect(save).toHaveBeenLastCalledWith({ width: 740, height: 0 })
+    // Dragging left while drifting downward still shrinks horizontally instead of locking to page width.
+    pull(frame, 'se', -80, 40)
+    expect(save.mock.lastCall![0].width).toBeLessThan(700)
+  })
 })
 
 /** Pictures side by side on a page that is 600px wide. Each has a shape and a natural height. */

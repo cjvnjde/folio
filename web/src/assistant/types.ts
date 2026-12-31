@@ -46,6 +46,8 @@ export interface AssistantProps {
   selection: SourceRange | null
   rect: (DOMRect & { table?: 'cell' | 'cells' }) | null
   chatHost: HTMLElement | null
+  /** Whether the right-side chat panel is open (even before its portal host ref mounts). */
+  chatOpen?: boolean
   /** The chat that has the whole page. */
   own?: OwnChat
   /** The chat that stays while the owner goes from note to note, in place of the one of the open note. */
