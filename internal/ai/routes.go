@@ -46,10 +46,15 @@
 // words in words.go, and pictures without a chat in images.go. context_controls.go
 // compacts a chat when the owner asks for it, or goes on in a new one.
 //
-// The settings are in models.go, those of providers and MCP servers in connections.go,
-// and those of the web and paper search in search_settings.go. The search by meaning has
-// its index in embeddings.go, with the requests in provider_embed.go and, for many
-// texts at once, in provider_batch.go.
+// The settings are in models.go, and those of the web and paper search in
+// search_settings.go. connections.go knows the providers and MCP servers that are in
+// use, and the owner changes them with provider_settings.go and server_settings.go.
+//
+// The search by meaning is in semantic_*.go: semantic_index.go has its tables and
+// what the owner does with the index, semantic_chunks.go cuts texts into parts,
+// semantic_pass.go embeds what changed, semantic_batch.go does it for many texts at
+// once, and semantic_query.go answers a search. The requests are in provider_embed.go
+// and provider_batch.go.
 //
 // The other provider*.go and completion.go speak the provider's protocol, which
 // protocol.go chooses, and prices.go knows what the models cost. wire.go has the JSON that the browser exchanges with the
@@ -66,7 +71,7 @@ import "net/http"
 // operations of its user. The service itself writes only new pictures, what no
 // browser took, and for scheduled tasks.
 func (s *Service) Register(mux *http.ServeMux) {
-	// Settings → AI: models.go and connections.go
+	// Settings → AI: models.go, provider_settings.go and server_settings.go
 	mux.HandleFunc("GET /api/ai/models", s.models)
 	mux.HandleFunc("PUT /api/ai/models", s.putModels)
 	mux.HandleFunc("POST /api/ai/providers", s.addProvider)

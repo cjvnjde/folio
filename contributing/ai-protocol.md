@@ -618,7 +618,7 @@ Only the lines that match go to the provider, up to 50 matches at a time. A para
 
 ### Search by meaning
 
-With a model for semantic search, the server embeds the text of all notes and indexed documents, and `search` with `semantic` and `GET /api/search/semantic` compare the query with that. [embeddings.go](../internal/ai/embeddings.go) has the index, `provider_embed.go` the requests and `provider_batch.go` the batch jobs of the providers.
+With a model for semantic search, the server embeds the text of all notes and indexed documents, and `search` with `semantic` and `GET /api/search/semantic` compare the query with that. [semantic_index.go](../internal/ai/semantic_index.go) has the index. The files beside it cut the texts (`semantic_chunks.go`), embed what changed (`semantic_pass.go`), also many at once (`semantic_batch.go`), and answer a search (`semantic_query.go`). The requests to the providers are in `provider_embed.go` and `provider_batch.go`.
 
 - **Storage.** `ai_search_embeddings` in `state/app.sqlite` has a vector for each chunk of a file, by model, and `ai_search_batch_jobs` the job that is running. All of it can be made again. A trigger deletes the vectors of a file that is purged for good.
 - **What is sent.** Notes are cut at their headings, documents at their pages, into chunks of up to 1,400 characters, each with the title. The hash of the file says whether it is up to date. While the server runs, it also knows the hash of each chunk, so of a changed file only the changed chunks are sent.
