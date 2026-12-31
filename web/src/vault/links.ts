@@ -46,8 +46,10 @@ function indexForms(entries: Entry[]) {
   return found
 }
 
+// A link can leave out the ending of a note.
+const at = (files: Map<string, Entry[]>, name: string) => files.get(name) ?? files.get(name + '.md')
+
 function find({ paths, names }: LinkIndex, path: string, sibling?: string) {
-  const at = (files: Map<string, Entry[]>, name: string) => files.get(name) ?? files.get(name + '.md')
   return at(paths, path) ?? (sibling && (at(paths, sibling) ?? at(names, path)))
 }
 
@@ -94,7 +96,6 @@ export function resolveTrashed(target: string, wiki: boolean, sourcePath: string
   const { path, sibling } = location
   const { paths, names } = indexTrashed(entries)
   const form = oneForm(path)
-  const at = (files: Map<string, Entry[]>, name: string) => files.get(name) ?? files.get(name + '.md')
   const found = sibling ? at(names, form) : at(paths, form)
   if (!found?.length) return []
   return [...found].sort((a, b) => deletionTime(b) - deletionTime(a) || byName(a.path, b.path))
