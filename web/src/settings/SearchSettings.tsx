@@ -27,21 +27,12 @@ import {
   TestStatusLine,
   type TestState,
 } from './connections'
+import { webSearches } from './choices'
 import { ModelName } from './ModelName'
 import { ModelPicker } from './ModelPicker'
 import { useCatalog } from './useCatalog'
 import './connections.css'
 import './search-settings.css'
-
-const WEB_BACKENDS: { value: SearchBackendKind; label: string }[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'auto', label: 'Auto (AI provider)' },
-  { value: 'brave', label: 'Brave Search' },
-  { value: 'searxng', label: 'SearXNG' },
-  { value: 'tavily', label: 'Tavily' },
-  { value: 'exa', label: 'Exa' },
-  { value: 'openrouter', label: 'OpenRouter' },
-]
 
 const OR_ENGINES = [
   { value: 'parallel', label: 'parallel (default)' },
@@ -437,7 +428,7 @@ export function SearchSettings({ session, onSave }: Props) {
               <Select
                 aria-labelledby={webLabel}
                 value={webBackend}
-                options={WEB_BACKENDS}
+                options={webSearches}
                 disabled={!config.canManage || savingWeb}
                 onChange={(v) => void switchWebBackend(v)}
               />
@@ -456,7 +447,7 @@ export function SearchSettings({ session, onSave }: Props) {
                       ? `Self-hosted SearXNG JSON endpoint. ${localHostsHint}`
                       : webBackend === 'openrouter'
                         ? 'Uses your configured OpenRouter provider with custom search engine and speed.'
-                        : `Uses ${WEB_BACKENDS.find((b) => b.value === webBackend)?.label} for assistant and MCP web_search.`}
+                        : `Uses ${webSearches.find((b) => b.value === webBackend)?.label} for assistant and MCP web_search.`}
           </small>
         </div>
 
