@@ -248,6 +248,7 @@
 .history-preview .fr-widget > table {
   display: block;
   width: fit-content;
+  min-width: 0; /* As a block it would be wider than its columns. */
   overflow-x: auto;
   max-width: 100%;
   scrollbar-width: thin;
