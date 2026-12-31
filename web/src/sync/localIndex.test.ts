@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { Document } from '../api'
+import type { Document, Entry } from '../api'
 import { LocalIndex } from './localIndex'
 
 const note = (path: string, text = ''): Document => ({
@@ -71,6 +71,19 @@ it('says when some notes are not on the device', async () => {
     hits: [{ id: 'a.md' }],
     partial: true,
   })
+})
+
+it('says that it has no text of documents', async () => {
+  const notes = [note('a.md', 'one')]
+  const found = await index(notes)
+  const picture: Entry = { ...note('a.png'), kind: 'asset' }
+  const report: Entry = { ...note('Work/b.docx'), kind: 'asset' }
+  const partial = async (folder: string, ...entries: Entry[]) =>
+    (await found.search('one', folder, [...notes, ...entries])).partial
+  expect(await partial('', picture)).toBe(false)
+  expect(await partial('', picture, report)).toBe(true)
+  expect(await partial('Home', report)).toBe(false)
+  expect(await partial('', { ...report, deleted: true })).toBe(false)
 })
 
 it('reads a note again only after it changed', async () => {

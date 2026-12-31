@@ -6,6 +6,7 @@ import { noteTags, type TagUse } from '../markdown/noteTags'
 import { properties } from '../markdown/properties'
 import { linkAddress } from '../markdown/references'
 import { hasTag } from '../markdown/tags'
+import { searchedPath } from '../vault/fileTypes'
 import { linkTarget, resolve } from '../vault/links'
 import { label } from '../vault/titles'
 import { markdownSupport } from '../markdown/grammar'
@@ -156,7 +157,11 @@ export class LocalIndex {
     found.sort((a, b) => a.rank - b.rank || byName(a.hit.path, b.hit.path))
     const exact = found.filter(({ rank }) => rank < 2).length
     const hits = found.map(({ hit }) => hit)
-    return { hits: hits.slice(0, exact), loose: hits.slice(exact), partial }
+    // The server finds text in these files too, and the device has none of it.
+    const documents = inside.some(
+      ({ kind, path, deleted }) => kind === 'asset' && !deleted && searchedPath.test(path),
+    )
+    return { hits: hits.slice(0, exact), loose: hits.slice(exact), partial: partial || documents }
   }
 
   async tags(entries: Entry[], signal?: AbortSignal) {

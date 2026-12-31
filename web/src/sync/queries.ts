@@ -96,7 +96,7 @@ export class Queries {
     const changed = this.changed()
     if (hits && !changed.size) return { hits, partial: false }
     const { entries } = this.copy
-    const notes = hits ? entries.filter((e) => changed.has(e.id)) : entries
+    const notes = hits ? entries.filter((e) => e.kind === 'note' && changed.has(e.id)) : entries
     const found = await local(await this.index(notes), notes)
     const others = hits?.filter((hit) => !changed.has(hit.id)) ?? []
     return { hits: merge(found, others), partial: found.partial }
