@@ -104,7 +104,8 @@ export class Scheduler {
 
   /** Hears about changes from other devices. Call it after every pass that worked. */
   listen() {
-    if (this.stream || typeof EventSource === 'undefined') return
+    // A pass can end after the stop, and nobody would close the stream then.
+    if (!this.active || this.stream || typeof EventSource === 'undefined') return
     const stream = (this.stream = changeEvents())
     stream.onmessage = () => this.attemptIn(120)
     stream.addEventListener('canvas', ({ data }) => this.pass.asked(JSON.parse(data)))

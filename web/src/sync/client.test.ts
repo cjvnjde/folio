@@ -448,6 +448,22 @@ describe('while the server is away', () => {
     await vi.advanceTimersByTimeAsync(120_000)
     expect(server.requests).toEqual([])
   })
+
+  // A browser has only six connections to a server. One that nobody closes takes a place for good.
+  it('leaves no connection behind when it stops during an attempt', async () => {
+    const [stream] = FakeEvents.opened
+    stream.fail(true)
+    const looks = deferred<Response>()
+    server.intercept = (path) => (path.startsWith('/api/state') ? looks.promise : undefined)
+    stream.send('open', {})
+    server.requests.length = 0
+    const attempt = client.snapshot().sync()
+    await vi.waitFor(() => expect(server.requests.join()).toContain('/api/state'))
+    client.stop()
+    looks.resolve(down())
+    await attempt.catch(() => {})
+    expect(FakeEvents.opened.filter(({ readyState }) => readyState !== FakeEvents.CLOSED)).toEqual([])
+  })
 })
 
 it('answers an agent that asks for a canvas while the page can draw one', async () => {
