@@ -60,17 +60,12 @@ const (
 	queryEmbedTimeout        = 4 * time.Second
 )
 
-// pdfTextStore is the optional interface on *vault.Store providing cached PDF pages
-// and offline lexical index counts without coupling vault to ai.
-type pdfTextStore interface {
-	PDFPages(id string) (title string, pages []string, ok bool)
-	SearchStats() vault.SearchIndexStats
-}
-
-// docTextStore extends pdfTextStore with cached extracted sections for rich documents
-// (.docx, .xlsx, .pptx, .epub, .ipynb) as well as PDFs.
+// docTextStore is the optional interface on *vault.Store with the extracted text of PDFs
+// and rich documents (.docx, .xlsx, .pptx, .epub, .ipynb), and the counts of the offline
+// lexical index.
 type docTextStore interface {
 	DocumentSections(id string) (title string, sections []string, isPDF bool, ok bool)
+	SearchStats() vault.SearchIndexStats
 }
 
 type pdfIndexWatcher interface {
@@ -88,6 +83,7 @@ type preparedDoc struct {
 	id     string
 	hash   string
 	chunks []searchChunk
+	vecs   [][]float32 // one for each chunk, once they are there
 }
 
 // batchChunkMeta is persisted in ai_search_batch_jobs.manifest so an in-flight async
@@ -446,11 +442,9 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		path    string
 		hash    string
 		isAsset bool
-		isPDF   bool
 	}
 
 	entries, _ := s.docs.Tree()
-	pdfStore, _ := s.docs.(pdfTextStore)
 	docStore, _ := s.docs.(docTextStore)
 
 	var jobs []docJob
@@ -464,13 +458,8 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 			jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash})
 			activeIDs[e.ID] = true
 		case e.Kind == vault.KindAsset && e.Hash != "" && docStore != nil && (vault.IsPDF(e.Path) || vault.IsIndexedDocument(e.Path)):
-			if _, sections, isPDF, ok := docStore.DocumentSections(e.ID); ok && len(sections) > 0 {
-				jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, isAsset: true, isPDF: isPDF})
-				activeIDs[e.ID] = true
-			}
-		case e.Kind == vault.KindAsset && vault.IsPDF(e.Path) && e.Hash != "" && pdfStore != nil:
-			if _, pages, ok := pdfStore.PDFPages(e.ID); ok && len(pages) > 0 {
-				jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, isAsset: true, isPDF: true})
+			if _, sections, _, ok := docStore.DocumentSections(e.ID); ok && len(sections) > 0 {
+				jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, isAsset: true})
 				activeIDs[e.ID] = true
 			}
 		}
@@ -539,20 +528,11 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		}
 		var chunks []searchChunk
 		if j.isAsset {
-			var (
-				title    string
-				sections []string
-				ok       bool
-			)
-			if docStore != nil {
-				title, sections, _, ok = docStore.DocumentSections(j.id)
-			} else if pdfStore != nil {
-				title, sections, ok = pdfStore.PDFPages(j.id)
-			}
+			title, sections, isPDF, ok := docStore.DocumentSections(j.id)
 			if !ok {
 				continue
 			}
-			chunks = chunkDocument(j.path, title, sections, j.isPDF)
+			chunks = chunkDocument(j.path, title, sections, isPDF)
 		} else {
 			doc, err := s.docs.Read(j.id)
 			if err != nil {
@@ -627,10 +607,9 @@ func (s *Service) runSyncBatchPass(
 		runes    int
 	}
 	all := make([]pendingItem, 0, len(docs)*2)
-	docVecs := make([][][]float32, len(docs))
 	docRemaining := make([]int, len(docs))
 	for di, d := range docs {
-		docVecs[di] = make([][]float32, len(d.chunks))
+		docs[di].vecs = make([][]float32, len(d.chunks))
 		docRemaining[di] = len(d.chunks)
 		for ci, ch := range d.chunks {
 			txt := ch.text
@@ -677,23 +656,22 @@ func (s *Service) runSyncBatchPass(
 			return err
 		}
 
-		var completedDocs []int
+		var completed []preparedDoc
 		for i, item := range all[start:end] {
-			docVecs[item.docIdx][item.chunkIdx] = vecs[i]
+			d := &docs[item.docIdx]
+			d.vecs[item.chunkIdx] = vecs[i]
 			docRemaining[item.docIdx]--
 			if docRemaining[item.docIdx] == 0 {
-				completedDocs = append(completedDocs, item.docIdx)
+				completed = append(completed, *d)
+				d.vecs = nil // release memory as soon as committed
 			}
 		}
 
-		if len(completedDocs) > 0 {
-			if err := s.saveDocEmbeddings(ctx, model, docs, docVecs, completedDocs); err != nil {
+		if len(completed) > 0 {
+			if err := s.saveEmbeddings(ctx, model, completed); err != nil {
 				return err
 			}
-			for _, di := range completedDocs {
-				docVecs[di] = nil // release memory as soon as committed
-			}
-			done += len(completedDocs)
+			done += len(completed)
 			s.indexer.mu.Lock()
 			s.indexer.indexedFiles = done
 			s.indexer.mu.Unlock()
@@ -713,43 +691,30 @@ func (s *Service) runSyncBatchPass(
 	return nil
 }
 
-func (s *Service) saveDocEmbeddings(ctx context.Context, model string, docs []preparedDoc, docVecs [][][]float32, completed []int) error {
+// saveEmbeddings replaces what is stored of these files, all of them or none.
+func (s *Service) saveEmbeddings(ctx context.Context, model string, docs []preparedDoc) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	delStmt, err := tx.PrepareContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`)
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-	insStmt, err := tx.PrepareContext(ctx,
+	defer tx.Rollback()
+	insert, err := tx.PrepareContext(ctx,
 		`INSERT INTO ai_search_embeddings(model_key, entry_id, chunk_idx, content_hash, page, from_off, excerpt, dims, vec) VALUES (?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
-		delStmt.Close()
-		tx.Rollback()
 		return err
 	}
-	for _, di := range completed {
-		d := docs[di]
-		if _, err := delStmt.ExecContext(ctx, model, d.id); err != nil {
-			insStmt.Close()
-			delStmt.Close()
-			tx.Rollback()
+	defer insert.Close()
+	for _, d := range docs {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, d.id); err != nil {
 			return err
 		}
-		for ci, ch := range d.chunks {
-			vec := docVecs[di][ci]
-			if _, err := insStmt.ExecContext(ctx, model, d.id, ci, d.hash, ch.page, ch.fromOff, ch.excerpt, len(vec), encodeVec(vec)); err != nil {
-				insStmt.Close()
-				delStmt.Close()
-				tx.Rollback()
+		for i, ch := range d.chunks {
+			vec := d.vecs[i]
+			if _, err := insert.ExecContext(ctx, model, d.id, i, d.hash, ch.page, ch.fromOff, ch.excerpt, len(vec), encodeVec(vec)); err != nil {
 				return err
 			}
 		}
 	}
-	insStmt.Close()
-	delStmt.Close()
 	return tx.Commit()
 }
 
@@ -988,44 +953,17 @@ func (s *Service) commitBatchVectors(ctx context.Context, model string, manifest
 	if len(vecs) != len(manifest) {
 		return errors.New("batch embedding count mismatch")
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	delStmt, err := tx.PrepareContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`)
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-	insStmt, err := tx.PrepareContext(ctx,
-		`INSERT INTO ai_search_embeddings(model_key, entry_id, chunk_idx, content_hash, page, from_off, excerpt, dims, vec) VALUES (?,?,?,?,?,?,?,?,?)`)
-	if err != nil {
-		delStmt.Close()
-		tx.Rollback()
-		return err
-	}
-	cleared := make(map[string]bool)
+	// The chunks of a file follow each other in a manifest, in their order.
+	var docs []preparedDoc
 	for i, m := range manifest {
-		if !cleared[m.EntryID] {
-			if _, err := delStmt.ExecContext(ctx, model, m.EntryID); err != nil {
-				insStmt.Close()
-				delStmt.Close()
-				tx.Rollback()
-				return err
-			}
-			cleared[m.EntryID] = true
+		if i == 0 || m.EntryID != manifest[i-1].EntryID {
+			docs = append(docs, preparedDoc{id: m.EntryID, hash: m.ContentHash})
 		}
-		vec := vecs[i]
-		if _, err := insStmt.ExecContext(ctx, model, m.EntryID, m.ChunkIdx, m.ContentHash, m.Page, m.FromOff, m.Excerpt, len(vec), encodeVec(vec)); err != nil {
-			insStmt.Close()
-			delStmt.Close()
-			tx.Rollback()
-			return err
-		}
+		d := &docs[len(docs)-1]
+		d.chunks = append(d.chunks, searchChunk{page: m.Page, fromOff: m.FromOff, excerpt: m.Excerpt})
+		d.vecs = append(d.vecs, vecs[i])
 	}
-	insStmt.Close()
-	delStmt.Close()
-	return tx.Commit()
+	return s.saveEmbeddings(ctx, model, docs)
 }
 
 // waitForQuietRuns yields politely while an AI chat response is actively streaming so
@@ -1057,8 +995,8 @@ func (s *Service) cachedChunkCount(model string) int {
 // SearchIndexStatus returns offline lexical/PDF counts plus live semantic index progress.
 func (s *Service) SearchIndexStatus() SearchIndexStatus {
 	var offline vault.SearchIndexStats
-	if ps, ok := s.docs.(pdfTextStore); ok {
-		offline = ps.SearchStats()
+	if docs, ok := s.docs.(docTextStore); ok {
+		offline = docs.SearchStats()
 	}
 
 	idx := s.indexer
