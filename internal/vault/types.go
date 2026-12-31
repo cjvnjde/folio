@@ -233,10 +233,12 @@ type References struct {
 	Outbound []Hit `json:"outbound"`
 }
 
-// SearchIndexStats reports offline lexical index counts for notes and PDFs.
+// SearchIndexStats reports offline lexical index counts for notes, PDFs, and rich documents.
 type SearchIndexStats struct {
-	Notes      int `json:"notes"`
-	PDFs       int `json:"pdfs"`
-	PDFPages   int `json:"pdfPages"`
-	PDFPending int `json:"pdfPending"`
+	Notes       int `json:"notes"`
+	PDFs        int `json:"pdfs"`
+	PDFPages    int `json:"pdfPages"`
+	PDFPending  int `json:"pdfPending"`
+	Docs        int `json:"docs,omitzero"`
+	DocsPending int `json:"docsPending,omitzero"`
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"folio/internal/document"
 	"folio/internal/pdf"
 	"folio/internal/vault"
 )
@@ -20,6 +21,7 @@ type assetArgs struct {
 	Revision int64 `json:"revision,omitempty" jsonschema:"Older version from history"`
 	Lines    bool  `json:"lines,omitempty" jsonschema:"Tag text lines as line#hash|"`
 	pdfArgs
+	xlsxArgs
 	Raw bool `json:"raw,omitempty" jsonschema:"For programs: the bytes in Base64, also of a PDF or ZIP"`
 }
 
@@ -28,7 +30,7 @@ const textPart, typeBytes = 512 << 10, 512
 
 var readAsset = Define(Tool{
 	Name:        "read_asset",
-	Description: "Read an attachment. Pictures are shown to you. PDFs come as text with page numbers, text files as they are, long ones in parts, and a ZIP as a list of its files. Use read_canvas for canvases.",
+	Description: "Read an attachment: pictures as images; PDFs, DOCX/XLSX/PPTX, EPUB and IPYNB as text; text files as-is (in parts); ZIP as file list. Use read_canvas for canvases.",
 	Activity:    "Reading an attachment…", Did: "Looked at", Needs: []Scope{Read},
 }, func(c *Call, in assetArgs) (Fields, error) {
 	if in.Revision == 0 && !in.Raw {
@@ -58,14 +60,18 @@ var readAsset = Define(Tool{
 		return nil, err
 	}
 	mime := http.DetectContentType(head)
-	// That of a PDF is in its text, which can be longer than the file.
-	if in.Offset < 0 || in.Offset > e.Size && (mime != "application/pdf" || in.Raw && c.Limits.Raw > 0) {
+	isDoc := document.Supported(e.Path)
+	// Extracted text of a PDF or compressed document can be longer than the file itself.
+	if in.Offset < 0 || in.Offset > e.Size && ((mime != "application/pdf" && !isDoc) || in.Raw && c.Limits.Raw > 0) {
 		return nil, problem("invalid_offset", "Pass nextOffset unchanged.")
 	}
 	if IsCanvas(e.Path) && c.Limits.Raw == 0 {
 		return nil, problem("unsupported", "This is a canvas. Look at it with read_canvas.")
 	}
 	if TextFile(e.Path, mime) {
+		if in.Page != 0 || in.Find != "" || len(in.Show) > 0 || in.xlsxArgs.any() {
+			return nil, problem("invalid_arguments", "Read plain text files without page, find, show, sheet, range or formulas.")
+		}
 		size := textPart
 		if c.Limits.Read > 0 {
 			size = c.Limits.Read
@@ -121,6 +127,9 @@ var readAsset = Define(Tool{
 		}
 	}
 	if mime == "application/pdf" && !(in.Raw && c.Limits.Raw > 0) {
+		if in.xlsxArgs.any() {
+			return nil, problem("invalid_arguments", "sheet, range and formulas only work for XLSX spreadsheets.")
+		}
 		if e.Size > pdf.MaxBytes {
 			return nil, problemOfPDF(pdf.ErrTooLarge)
 		}
@@ -138,8 +147,34 @@ var readAsset = Define(Tool{
 		}
 		return out, file.part(c, in.pdfArgs, int(in.Offset), out)
 	}
-	if in.Page != 0 || in.Find != "" || len(in.Show) > 0 {
-		return nil, problem("invalid_arguments", "This is not a PDF. Read it without page, find and show.")
+	if isDoc && !(in.Raw && c.Limits.Raw > 0) {
+		format := document.FormatOf(e.Path)
+		if in.xlsxArgs.any() && format != document.FormatXLSX {
+			return nil, problem("invalid_arguments", "sheet, range and formulas only work for XLSX spreadsheets.")
+		}
+		if e.Size > document.MaxBytes {
+			return nil, problemOfDoc(document.ErrTooLarge)
+		}
+		data := make([]byte, e.Size)
+		if _, err := io.ReadFull(io.NewSectionReader(f, 0, e.Size), data); err != nil {
+			return nil, err
+		}
+		var (
+			doc docView
+			err error
+		)
+		if format == document.FormatXLSX && in.xlsxArgs.any() {
+			doc, err = readXLSXDocument(c.Context, data, in.xlsxArgs)
+		} else {
+			doc, err = readDocument(c.Context, e.Path, data)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return out, doc.part(c, in.pdfArgs, int(in.Offset), out)
+	}
+	if in.Page != 0 || in.Find != "" || len(in.Show) > 0 || in.xlsxArgs.any() {
+		return nil, problem("invalid_arguments", "This is not a PDF or supported document. Read it without page, find, show, sheet, range or formulas.")
 	}
 	shown := false
 	if in.Offset == 0 {

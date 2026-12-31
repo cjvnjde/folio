@@ -284,11 +284,13 @@ export interface References {
   outbound: Hit[]
 }
 /**
- * SearchIndexStats reports offline lexical index counts for notes and PDFs.
+ * SearchIndexStats reports offline lexical index counts for notes, PDFs, and rich documents.
  */
 export interface SearchIndexStats {
   notes: number /* int */
   pdfs: number /* int */
   pdfPages: number /* int */
   pdfPending: number /* int */
+  docs?: number /* int */
+  docsPending?: number /* int */
 }

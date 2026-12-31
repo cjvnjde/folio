@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"log"
 	"net/http"
@@ -9,7 +10,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"folio/internal/document"
 	"folio/internal/links"
 	"folio/internal/tools"
 	"folio/internal/vault"
@@ -78,8 +81,8 @@ func checked(found bool) SourceCheck {
 	return SourceCheckMissing
 }
 
-// checkFile looks for the quote in a note, as it is with the changes of the run, or in
-// a PDF.
+// checkFile looks for the quote in a note (with the changes of the run), a PDF,
+// a supported structured document (.docx, .xlsx, .pptx, .epub, .ipynb), or a plain text file.
 func (w *work) checkFile(ctx context.Context, note string, one *Source) {
 	at, _, _ := strings.Cut(one.URL, "#")
 	if name, err := url.PathUnescape(at); err == nil {
@@ -92,20 +95,36 @@ func (w *work) checkFile(ctx context.Context, note string, one *Source) {
 		}
 		return doc, err
 	}
-	if !strings.EqualFold(path.Ext(at), ".pdf") {
-		if doc, err := find(tools.NoteInPlace); err == nil {
-			one.Title, one.Check = strings.TrimSuffix(doc.Path, ".md"), checked(tools.Says(doc.Text, one.Quote) || tools.Says(links.Plain(doc.Text), one.Quote))
-		}
-		return
-	}
 	doc, err := find(tools.InPlace)
 	if err != nil {
 		return
 	}
+	if doc.Kind == vault.KindNote {
+		if full, err := find(tools.NoteInPlace); err == nil {
+			one.Title, one.Check = strings.TrimSuffix(full.Path, ".md"), checked(tools.Says(full.Text, one.Quote) || tools.Says(links.Plain(full.Text), one.Quote))
+		}
+		return
+	}
+	if doc.Kind != vault.KindAsset {
+		return
+	}
 	one.Title = doc.Path
-	if data, err := readAsset(w.staged, doc.Entry); err == nil {
+	data, err := readAsset(w.staged, doc.Entry)
+	if err != nil {
+		return
+	}
+	switch {
+	case strings.EqualFold(path.Ext(doc.Path), ".pdf"):
 		if quote, err := tools.QuotedInPDF(ctx, w.pdfs, data, one.Quote); err == nil {
 			one.Check, one.Page = checked(quote.Found), quote.Page
+		}
+	case document.Supported(doc.Path):
+		if quote, err := tools.QuotedInDocument(ctx, doc.Path, data, one.Quote); err == nil {
+			one.Check = checked(quote.Found)
+		}
+	case vault.TextPath(doc.Path):
+		if utf8.Valid(data) && bytes.IndexByte(data, 0) < 0 {
+			one.Check = checked(tools.Says(string(data), one.Quote))
 		}
 	}
 }

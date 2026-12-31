@@ -1,0 +1,243 @@
+package document
+
+import (
+	"bytes"
+	"context"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"slices"
+	"strings"
+)
+
+func parseEPUB(ctx context.Context, data []byte) (Document, error) {
+	z, err := openSafeZip(data)
+	if err != nil {
+		return Document{}, err
+	}
+	hasDRM := epubHasContentDRM(z)
+
+	opfPath, err := epubOPFPath(z)
+	if err != nil {
+		return Document{}, err
+	}
+	opfXML, err := z.read(opfPath)
+	if err != nil {
+		if errors.Is(err, errMissingEntry) {
+			return Document{}, ErrBroken
+		}
+		return Document{}, err
+	}
+	opfDir := path.Dir(opfPath)
+	if opfDir == "." {
+		opfDir = ""
+	}
+
+	title, spinePaths, err := parseEPUBOPF(opfXML, opfDir, z)
+	if err != nil {
+		return Document{}, err
+	}
+	if len(spinePaths) == 0 {
+		if hasDRM {
+			return Document{}, ErrLocked
+		}
+		return Document{}, ErrBroken
+	}
+
+	doc := Document{
+		Format: FormatEPUB,
+		Title:  cleanTitle(title),
+		Unit:   "chapter",
+	}
+
+	totalBytes := 0
+	chapterNum := 0
+	for _, cp := range spinePaths {
+		if err := ctx.Err(); err != nil {
+			return Document{}, err
+		}
+		raw, err := z.read(cp)
+		if errors.Is(err, errMissingEntry) {
+			continue
+		}
+		if err != nil {
+			return Document{}, err
+		}
+		chTitle, md, err := convertHTML(raw)
+		if err != nil {
+			if errors.Is(err, ErrTooLarge) {
+				return Document{}, ErrTooLarge
+			}
+			continue
+		}
+		if md == "" {
+			continue
+		}
+		chapterNum++
+		label := fmt.Sprintf("Chapter %d", chapterNum)
+		totalBytes += len(label) + len(md) + 16
+		if totalBytes > textLimit {
+			return Document{}, ErrTooLarge
+		}
+		if doc.Title == "" && chTitle != "" {
+			doc.Title = cleanTitle(chTitle)
+		}
+		doc.Sections = append(doc.Sections, Section{
+			Label: label,
+			Name:  cleanTitle(chTitle),
+			Text:  md,
+		})
+	}
+	if len(doc.Sections) == 0 {
+		if hasDRM {
+			return Document{}, ErrLocked
+		}
+		return Document{}, ErrBroken
+	}
+	return doc, nil
+}
+
+// epubHasContentDRM checks META-INF/encryption.xml for real content DRM while
+// ignoring benign IDPF/Adobe font obfuscation.
+func epubHasContentDRM(z *safeZip) bool {
+	data, err := z.read("META-INF/encryption.xml")
+	if err != nil {
+		return false
+	}
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	inEnc := false
+	algo := ""
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch v := tok.(type) {
+		case xml.StartElement:
+			switch v.Name.Local {
+			case "EncryptedData":
+				inEnc = true
+				algo = ""
+			case "EncryptionMethod":
+				if inEnc {
+					algo = xmlAttr(v, "Algorithm")
+				}
+			}
+		case xml.EndElement:
+			if v.Name.Local == "EncryptedData" {
+				inEnc = false
+				if algo != "http://www.idpf.org/2008/embedding" && algo != "http://ns.adobe.com/pdf/enc#RC" {
+					return true
+				}
+			}
+		}
+	}
+}
+
+func epubOPFPath(z *safeZip) (string, error) {
+	if data, err := z.read("META-INF/container.xml"); err == nil {
+		dec := xml.NewDecoder(bytes.NewReader(data))
+		for {
+			tok, err := dec.Token()
+			if err != nil {
+				break
+			}
+			if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "rootfile" {
+				if fp := xmlAttr(se, "full-path"); fp != "" {
+					p := resolveRelPath("", fp)
+					if z.has(p) {
+						return p, nil
+					}
+				}
+			}
+		}
+	} else if !errors.Is(err, errMissingEntry) {
+		return "", err
+	}
+	for _, p := range z.names {
+		if strings.EqualFold(path.Ext(p), ".opf") {
+			return p, nil
+		}
+	}
+	return "", ErrBroken
+}
+
+type opfItem struct {
+	href      string
+	mediaType string
+}
+
+func parseEPUBOPF(data []byte, opfDir string, z *safeZip) (title string, spinePaths []string, err error) {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	manifest := make(map[string]opfItem)
+	var spineIDs []string
+	inMetadata := false
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return "", nil, ErrBroken
+		}
+		switch v := tok.(type) {
+		case xml.StartElement:
+			switch v.Name.Local {
+			case "metadata":
+				inMetadata = true
+			case "title":
+				if inMetadata && title == "" {
+					if t, err := readCharData(dec); err == nil {
+						title = cleanTitle(t)
+					}
+				}
+			case "item":
+				id := xmlAttr(v, "id")
+				href := xmlAttr(v, "href")
+				mt := strings.ToLower(strings.TrimSpace(xmlAttr(v, "media-type")))
+				if id != "" && href != "" {
+					manifest[id] = opfItem{href: resolveRelPath(opfDir, href), mediaType: mt}
+				}
+			case "itemref":
+				if idref := xmlAttr(v, "idref"); idref != "" {
+					spineIDs = append(spineIDs, idref)
+				}
+			}
+		case xml.EndElement:
+			if v.Name.Local == "metadata" {
+				inMetadata = false
+			}
+		}
+	}
+
+	seen := make(map[string]bool)
+	for _, idref := range spineIDs {
+		item, ok := manifest[idref]
+		if !ok || seen[item.href] || !isEPUBContentDoc(item) {
+			continue
+		}
+		seen[item.href] = true
+		spinePaths = append(spinePaths, item.href)
+	}
+	if len(spinePaths) == 0 {
+		for _, p := range z.names {
+			ext := strings.ToLower(path.Ext(p))
+			if ext == ".xhtml" || ext == ".html" || ext == ".htm" {
+				spinePaths = append(spinePaths, p)
+			}
+		}
+		slices.Sort(spinePaths)
+	}
+	return title, spinePaths, nil
+}
+
+func isEPUBContentDoc(item opfItem) bool {
+	switch item.mediaType {
+	case "application/xhtml+xml", "text/html", "application/x-dtbook+xml":
+		return true
+	}
+	ext := strings.ToLower(path.Ext(item.href))
+	return ext == ".xhtml" || ext == ".html" || ext == ".htm"
+}

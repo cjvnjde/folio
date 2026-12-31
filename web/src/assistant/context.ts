@@ -1,5 +1,13 @@
 import { parser } from '@lezer/markdown'
-import { canvasPath, htmlPath, largestPdf, pdfPath, tablePath, textPath } from '../vault/fileTypes'
+import {
+  canvasPath,
+  documentPath,
+  htmlPath,
+  largestPdf,
+  pdfPath,
+  tablePath,
+  textPath,
+} from '../vault/fileTypes'
 import { iconFolder } from '../vault/paths'
 import { namesIn } from '../markdown/mentions'
 import type { Entry, ServerInfo } from '../api'
@@ -14,7 +22,7 @@ const image = /\.(?:png|jpe?g|gif|webp)$/i
 /** Whether the assistant can read a file, or look into a folder. It reads a long text in parts, and single files of a ZIP. */
 export function readable({ path, size, kind }: Entry) {
   if (kind !== 'asset') return true
-  if (pdfPath.test(path)) return size <= largestPdf
+  if (pdfPath.test(path) || documentPath.test(path)) return size <= largestPdf
   return [image, canvasPath, textPath, tablePath, htmlPath, /\.(?:svg|zip)$/i].some((type) => type.test(path))
 }
 

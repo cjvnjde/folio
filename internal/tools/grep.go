@@ -20,6 +20,7 @@ import (
 	"github.com/google/shlex"
 	"github.com/spf13/pflag"
 
+	"folio/internal/document"
 	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/pdf"
@@ -39,10 +40,9 @@ type grepArgs struct {
 
 var grep = Define(Tool{
 	Name: "grep",
-	Description: "Search in notes, text files, PDFs and web pages as rg does. Only matching lines come back, so use it before you read something long. " +
+	Description: "Search notes, text files, PDFs, DOCX/XLSX/PPTX/EPUB/IPYNB and web pages as rg does. Returns matching lines (905: match, 904- context). " +
 		"Flags: -i -S -w -x -F -v -U -o -l -c -m N -A N -B N -C N -g GLOB. " +
-		"905: is a line that matches, 904- one around it. To read on there, pass from to read, offset to read_asset or open_url, and page for a PDF, where a page is one line. " +
-		"PDFs in a folder need a glob such as -g '*.pdf'.",
+		"Pass from to read, offset to read_asset/open_url, page for PDFs. Folder search needs a glob for PDFs/docs (e.g. -g '*.pdf', -g '*.docx').",
 	Activity: "Searching the text…", Did: "Searched for", Needs: []Scope{Read},
 }, func(c *Call, in grepArgs) (Fields, error) {
 	if in.Pattern == "" || len(in.Pattern) > 1024 {
@@ -315,6 +315,8 @@ func (s *grepper) zip(c *Call, a *archive, name string) error {
 		most := int64(maxSearched)
 		if strings.EqualFold(path.Ext(f.path), ".pdf") {
 			most = pdf.MaxBytes
+		} else if document.Supported(f.path) {
+			most = document.MaxBytes
 		}
 		data, err := f.read(most)
 		if err != nil {
@@ -347,20 +349,24 @@ func (s *grepper) zip(c *Call, a *archive, name string) error {
 
 // all searches the files of a folder. text reads one of them.
 func (s *grepper) all(folder string, entries []vault.Entry, text func(int) (searched, error)) error {
-	searched, pdfs := 0, 0
+	searched, pdfs, docs := 0, 0, 0
 	for i, e := range entries {
 		if s.ctx.Err() != nil {
 			return errSlow
 		}
 		wanted, asked := s.flags.wants(folder, e.Path)
 		isPDF := strings.EqualFold(path.Ext(e.Path), ".pdf")
+		isDoc := document.Supported(e.Path)
 		switch {
 		case !wanted:
 			continue
 		case isPDF && !asked:
 			pdfs++
 			continue
-		case !isPDF && e.Kind != vault.KindNote && !vault.TextPath(e.Path):
+		case isDoc && !asked:
+			docs++
+			continue
+		case !isPDF && !isDoc && e.Kind != vault.KindNote && !vault.TextPath(e.Path):
 			continue
 		}
 		text, err := text(i)
@@ -384,6 +390,9 @@ func (s *grepper) all(folder string, entries []vault.Entry, text func(int) (sear
 	s.out["filesSearched"] = searched
 	if pdfs > 0 {
 		s.out["pdfsNotSearched"] = pdfs
+	}
+	if docs > 0 {
+		s.out["documentsNotSearched"] = docs
 	}
 	return nil
 }
@@ -469,9 +478,12 @@ func (c *Call) textIn(ctx context.Context, e vault.Entry, f io.ReaderAt) (search
 		return searched{}, err
 	}
 	mime, most := http.DetectContentType(head), int64(maxSearched)
+	isDoc := document.Supported(e.Path)
 	switch {
 	case mime == "application/pdf":
 		most = pdf.MaxBytes
+	case isDoc:
+		most = document.MaxBytes
 	case !TextFile(e.Path, mime):
 		return searched{}, problem("unsupported", "This file has no text to search.")
 	}
@@ -485,6 +497,13 @@ func (c *Call) textIn(ctx context.Context, e vault.Entry, f io.ReaderAt) (search
 	if mime == "application/pdf" {
 		p, err := readPDF(ctx, c.PDFs, data)
 		return pagesOf(p), err
+	}
+	if isDoc {
+		v, err := readDocument(ctx, e.Path, data)
+		if err != nil {
+			return searched{}, err
+		}
+		return linesOf(v.text, false), nil
 	}
 	text := string(data)
 	if !utf8.ValidString(text) || strings.Contains(text, "\x00") {

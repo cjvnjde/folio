@@ -149,3 +149,94 @@ func TestWatchPDFIndexNotifiesOnExtraction(t *testing.T) {
 		t.Fatal("expected WatchPDFIndex notification after PDF extraction")
 	}
 }
+
+func TestRichDocumentIndexingAndSearch(t *testing.T) {
+	s := testStore(t, t.TempDir())
+
+	var calls atomic.Int32
+	s.SetDocumentExtractor(func(_ context.Context, p string, _ []byte) (string, []string, error) {
+		calls.Add(1)
+		switch {
+		case strings.HasSuffix(p, ".docx"):
+			return "Grant Manuscript", []string{"# Overview\nWe achieved 94.2% recall.", "## Methods\nEvaluated on five folds."}, nil
+		case strings.HasSuffix(p, ".xlsx"):
+			return "Catalyst Study", []string{"[Sheet 1: Summary]\nTotal Yield 42.5", "[Sheet 2: Lab Data]\nCatalyst-A 18.5"}, nil
+		default:
+			return "Notebook", []string{"[Cell 1 — code (python)]\nPeak frequency 440.0"}, nil
+		}
+	})
+
+	for i, tc := range []struct{ id, path, body string }{
+		{"doc1", "Papers/Grant.docx", "fake-docx-bytes"},
+		{"xls1", "Data/Lab.xlsx", "fake-xlsx-bytes"},
+		{"nb1", "Code/Analysis.ipynb", "fake-ipynb-bytes"},
+	} {
+		op := Operation{
+			Kind: OpKindAsset, OpID: "doc-" + tc.id, DeviceID: "dev", DeviceSequence: int64(i + 1),
+			EntityID: tc.id, Path: tc.path,
+		}
+		op.Data = []byte(tc.body)
+		if _, err := s.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if st := s.SearchStats(); st.Docs != 0 || st.DocsPending != 3 {
+		t.Fatalf("expected 3 pending docs before indexing, got %+v", st)
+	}
+	s.IndexPDFsNow(t.Context())
+	if calls.Load() != 3 {
+		t.Fatalf("expected 3 extractions, got %d", calls.Load())
+	}
+	if st := s.SearchStats(); st.Docs != 3 || st.DocsPending != 0 || st.PDFs != 0 {
+		t.Fatalf("unexpected stats after indexing: %+v", st)
+	}
+
+	// Lexical search finds DOCX, XLSX, and IPYNB with Page == 0 (non-PDF).
+	for _, tc := range []struct{ query, wantID, wantExcerpt string }{
+		{"five folds", "doc1", "five folds"},
+		{"Catalyst-A", "xls1", "Catalyst-A"},
+		{"Peak frequency", "nb1", "Peak frequency"},
+	} {
+		hits := s.SearchContext(t.Context(), tc.query, "")
+		if len(hits) != 1 || hits[0].ID != tc.wantID || hits[0].Page != 0 || !strings.Contains(hits[0].Excerpt, tc.wantExcerpt) {
+			t.Fatalf("query %q: got %+v", tc.query, hits)
+		}
+	}
+
+	// DocumentSections exposes cached sections for semantic indexing.
+	title, secs, isPDF, ok := s.DocumentSections("doc1")
+	if !ok || isPDF || title != "Grant Manuscript" || len(secs) != 2 {
+		t.Fatalf("unexpected DocumentSections: ok=%v isPDF=%v title=%q secs=%d", ok, isPDF, title, len(secs))
+	}
+
+	// Trashing and clearing trash removes document cache entries.
+	if _, err := s.Apply(Operation{Kind: OpKindTrash, OpID: "trash-doc1", DeviceID: "dev", DeviceSequence: 4, EntityID: "doc1", BaseRevision: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if hits := s.SearchContext(t.Context(), "five folds", ""); len(hits) != 0 {
+		t.Fatalf("expected trashed doc excluded, got %+v", hits)
+	}
+	if err := s.ClearTrash(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, ok := s.DocumentSections("doc1"); ok {
+		t.Fatal("purged document still returned by DocumentSections")
+	}
+}
+
+func TestAcademicPlainTextPaths(t *testing.T) {
+	for _, name := range []string{"refs.bib", "Refs/export.RIS", "styles/nature.csl", "notes/plan.org"} {
+		if !TextPath(name) {
+			t.Errorf("expected TextPath(%q) = true", name)
+		}
+	}
+	for _, name := range []string{"study.ipynb", "paper.docx", "data.xlsx", "deck.pptx", "book.epub"} {
+		if TextPath(name) {
+			t.Errorf("expected TextPath(%q) = false", name)
+		}
+		if !IsIndexedDocument(name) {
+			t.Errorf("expected IsIndexedDocument(%q) = true", name)
+		}
+	}
+}

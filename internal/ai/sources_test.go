@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"folio/internal/document/doctest"
 	"folio/internal/pdf/pdftest"
 	"folio/internal/tools"
 )
@@ -336,5 +337,61 @@ func TestTheAssistantLooksUpOldChats(t *testing.T) {
 	}
 	if !reflect.DeepEqual(e.Activity, want) {
 		t.Errorf("%+v", e.Activity)
+	}
+}
+
+func TestSourcesVerifiedAcrossDocumentFormats(t *testing.T) {
+	const answer = `Results: ` +
+		`[grant](Papers/Grant.docx "We achieve 94.2% recall on the benchmark suite") ` +
+		`[grant-fn](Papers/Grant.docx "Evaluated across five independent folds") ` +
+		`[grant-bad](Papers/Grant.docx "We achieve 12.0% recall") ` +
+		`[sheet](Data/Lab.xlsx "Catalyst-A 18.5 2026-01-01") ` +
+		`[slides](Talks/Deck.pptx "Mention the dilution refrigerator baseline") ` +
+		`[book](Books/StatMech.epub "Monte Carlo 0.03%") ` +
+		`[nb](Code/Analysis.ipynb "Peak frequency: 440.0") ` +
+		`[bib](Refs/papers.bib "Fast Attention Mechanics").`
+	_, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		last := in.Messages[len(in.Messages)-1]
+		if last.Role == "user" {
+			// Also write a note with both a verified DOCX quote and an unproven one to test proofs.go.
+			sendTool(w, "1", "create_note", `{"path":"Summary.md","text":"Valid [grant](Papers/Grant.docx \"Evaluated across five independent folds\") and bogus [grant](Papers/Grant.docx \"completely fabricated claim here\")."}`)
+			return
+		}
+		sendChunks(w, answer)
+	})
+	addAsset(t, store, "docx", "Papers/Grant.docx", doctest.DOCX("Neural Grant Draft"))
+	addAsset(t, store, "xlsx", "Data/Lab.xlsx", doctest.XLSX("Catalyst Study"))
+	addAsset(t, store, "pptx", "Talks/Deck.pptx", doctest.PPTX("Acoustics Talk"))
+	addAsset(t, store, "epub", "Books/StatMech.epub", doctest.EPUB("Statistical Mechanics"))
+	addAsset(t, store, "ipynb", "Code/Analysis.ipynb", doctest.IPYNB("FFT Notebook"))
+	addAsset(t, store, "bib", "Refs/papers.bib", []byte("@article{a, title={Fast Attention Mechanics}}\n"))
+
+	_, e := runEvents(t, mux, snapshot("cite-docs", "one two"))
+	if e.Error != "" {
+		t.Fatal(e.Error)
+	}
+	want := []Source{
+		{"Papers/Grant.docx", "We achieve 94.2% recall on the benchmark suite", SourceCheckFound, "Papers/Grant.docx", 0, false},
+		{"Papers/Grant.docx", "Evaluated across five independent folds", SourceCheckFound, "Papers/Grant.docx", 0, false},
+		{"Papers/Grant.docx", "We achieve 12.0% recall", SourceCheckMissing, "Papers/Grant.docx", 0, false},
+		{"Data/Lab.xlsx", "Catalyst-A 18.5 2026-01-01", SourceCheckFound, "Data/Lab.xlsx", 0, false},
+		{"Talks/Deck.pptx", "Mention the dilution refrigerator baseline", SourceCheckFound, "Talks/Deck.pptx", 0, false},
+		{"Books/StatMech.epub", "Monte Carlo 0.03%", SourceCheckFound, "Books/StatMech.epub", 0, false},
+		{"Code/Analysis.ipynb", "Peak frequency: 440.0", SourceCheckFound, "Code/Analysis.ipynb", 0, false},
+		{"Refs/papers.bib", "Fast Attention Mechanics", SourceCheckFound, "Refs/papers.bib", 0, false},
+	}
+	if !reflect.DeepEqual(e.Sources, want) {
+		t.Errorf("sources mismatch:\ngot  %+v\nwant %+v", e.Sources, want)
+	}
+	// proofs.go must keep the verified DOCX quote in Summary.md and strip the fabricated one.
+	if len(e.Actions) != 1 || e.Actions[0].Text == nil {
+		t.Fatalf("expected 1 create action with text, got %+v", e.Actions)
+	}
+	created := *e.Actions[0].Text
+	if !strings.Contains(created, `"Evaluated across five independent folds"`) {
+		t.Errorf("proofs dropped verified DOCX quote: %s", created)
+	}
+	if strings.Contains(created, "completely fabricated claim here") {
+		t.Errorf("proofs kept unproven DOCX quote: %s", created)
 	}
 }

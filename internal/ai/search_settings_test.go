@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"folio/internal/document"
+	"folio/internal/document/doctest"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -1010,6 +1012,59 @@ func TestPDFExtractionTriggersSemanticIndexingAndPurgeRemovesEmbeddings(t *testi
 	var count int
 	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM ai_search_embeddings WHERE entry_id='qpdf'`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("purged PDF kept embeddings: count=%d err=%v", count, err)
+	}
+}
+
+func TestSemanticIndexerIndexesRichDocuments(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Input []string `json:"input"`
+		}
+		_ = json.UnmarshalRead(r.Body, &req)
+		data := make([]map[string]any, len(req.Input))
+		for i, text := range req.Input {
+			vec := []float32{0, 1, 0}
+			if strings.Contains(strings.ToLower(text), "acoustic") || strings.Contains(strings.ToLower(text), "phonon") {
+				vec = []float32{1, 0, 0}
+			}
+			data[i] = map[string]any{"index": i, "embedding": vec}
+		}
+		_ = json.MarshalWrite(w, map[string]any{"data": data})
+	}))
+	defer srv.Close()
+
+	store, err := vault.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	store.SetDocumentExtractor(document.ExtractSections)
+
+	svc, err := New(Settings{MaxCalls: 100, MaxOutput: 1 << 20}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+
+	oa := newOpenAI(srv.URL+"/v1", "", "", 1<<20, nil)
+	oa.local = true
+	svc.mu.Lock()
+	svc.providers["p_loc"] = &activeProvider{info: ProviderInfo{ID: "p_loc", Name: "local", Status: ConnectionStatusActive}, url: srv.URL + "/v1", client: oa}
+	svc.mu.Unlock()
+	svc.setDesiredEmbeddingModel("p_loc::embed")
+
+	if _, err := store.Apply(vault.Operation{
+		Kind: vault.OpKindAsset, OpID: "pptx-sem-1", DeviceID: "d", DeviceSequence: 1,
+		EntityID: "deck1", Path: "Talks/Acoustics.pptx", Data: doctest.PPTX("Acoustics Talk"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	store.IndexPDFsNow(t.Context())
+	svc.IndexSearchNow(t.Context())
+
+	hits := svc.SemanticSearch(t.Context(), "phonon", "")
+	if len(hits) != 1 || hits[0].ID != "deck1" || hits[0].Page != 0 {
+		t.Fatalf("expected semantic hit for PPTX with Page=0, got %+v", hits)
 	}
 }
 

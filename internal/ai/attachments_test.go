@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"folio/internal/document/doctest"
 	"folio/internal/pdf"
 	"folio/internal/pdf/pdftest"
 	"folio/internal/vault"
@@ -307,5 +308,43 @@ func TestAMessageNamesAFolder(t *testing.T) {
 	q.ContextIDs = []string{folder}
 	if _, err := s.prepare(q); err != errContext {
 		t.Errorf("a folder has no contents to send: %v", err)
+	}
+}
+
+func TestDocumentChatAttachments(t *testing.T) {
+	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		var in input
+		if json.UnmarshalRead(r.Body, &req) != nil || len(req.Messages) != 2 || json.Unmarshal([]byte(req.Messages[1].Content), &in) != nil {
+			t.Error("unexpected request payload")
+			w.WriteHeader(400)
+			return
+		}
+		files := map[string]string{}
+		for _, frag := range in.ReadOnly {
+			files[frag.File] += frag.Text
+		}
+		if !strings.Contains(files["Grant.docx"], "94.2%") || !strings.Contains(files["Lab.xlsx"], "Catalyst-A") || !strings.Contains(files["Analysis.ipynb"], "Peak frequency: 440.0") {
+			t.Errorf("missing extracted attachment text: %+v", files)
+		}
+		if want := []string{"Corrupt.docx was left out: This document is damaged, so it can't be read."}; !slices.Equal(in.Omissions, want) {
+			t.Errorf("unexpected omissions: %+v", in.Omissions)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		sendChunks(w, "OK")
+	})
+	addAsset(t, store, "docx", "Grant.docx", doctest.DOCX("Grant"))
+	addAsset(t, store, "xlsx", "Lab.xlsx", doctest.XLSX("Lab"))
+	addAsset(t, store, "ipynb", "Analysis.ipynb", doctest.IPYNB("Notebook"))
+	addAsset(t, store, "bad", "Corrupt.docx", []byte("not a docx"))
+
+	q := snapshot("doc-attach", "one two")
+	q.ContextIDs = []string{"docx", "xlsx", "ipynb", "bad"}
+	if _, e := runEvents(t, mux, q); e.Error != "" || !strings.HasPrefix(e.Reply, "OK\n") {
+		t.Fatalf("document attachment run failed: %+v", e)
 	}
 }

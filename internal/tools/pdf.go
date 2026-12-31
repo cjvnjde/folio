@@ -18,11 +18,11 @@ import (
 // with every provider, and Folio can look up what the model quotes. Pages with more than
 // text, such as figures or scans, are shown as pictures on demand.
 
-// pdfArgs are the arguments for it, of every tool that opens files.
+// pdfArgs are the arguments for reading paged or sectioned files.
 type pdfArgs struct {
-	Page int    `json:"page,omitempty" jsonschema:"Of a PDF: start at this page"`
-	Find string `json:"find,omitempty" jsonschema:"Of a PDF: get the places with these words instead, and their pages"`
-	Show []int  `json:"show,omitempty" jsonschema:"Of a PDF: see these pages as pictures instead, at most 4, for figures, tables, formulas and scans"`
+	Page int    `json:"page,omitempty" jsonschema:"Start at this page, slide, chapter, sheet or cell"`
+	Find string `json:"find,omitempty" jsonschema:"Search words inside a PDF or document"`
+	Show []int  `json:"show,omitempty" jsonschema:"PDF only: see up to 4 pages as pictures (figures, tables, scans)"`
 }
 
 const (

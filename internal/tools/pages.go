@@ -21,6 +21,7 @@ type source struct {
 	found   string   // the excerpts of searches
 	copies  []string // other addresses of the same paper
 	starts  []int    // of the pages of a PDF, in the text
+	doc     *docView // of a DOCX, XLSX, PPTX, EPUB or IPYNB document
 	body    []byte   // of a picture or a PDF, while it is open
 	read    time.Time
 	html    bool // it is a web page, and not a file

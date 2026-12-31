@@ -160,8 +160,9 @@ export function SearchSettings({ session, onSave }: Props) {
     return () => controller.abort()
   }, [applyResponse])
 
-  // Poll index status gently only while semantic or PDF indexing is actively running.
-  const isIndexing = index?.state === 'indexing' || (index?.offline.pdfPending ?? 0) > 0
+  // Poll index status gently only while semantic or offline document indexing is actively running.
+  const pendingOffline = (index?.offline.pdfPending ?? 0) + (index?.offline.docsPending ?? 0)
+  const isIndexing = index?.state === 'indexing' || pendingOffline > 0
   useEffect(() => {
     if (!isIndexing) return
     const timer = setInterval(() => {
@@ -173,16 +174,22 @@ export function SearchSettings({ session, onSave }: Props) {
   }, [isIndexing])
 
   const currentSemantic = settings.semanticModel ?? ''
+  const offlineDocs = index?.offline.docs ?? 0
   const offlineSummary = !index
     ? ''
-    : index.offline.pdfPending > 0
+    : index.offline.pdfPending > 0 && (index.offline.docsPending ?? 0) === 0
       ? `Indexing ${index.offline.pdfPending} ${index.offline.pdfPending === 1 ? 'PDF' : 'PDFs'}…`
-      : [
-          `${index.offline.notes} ${index.offline.notes === 1 ? 'note' : 'notes'}`,
-          index.offline.pdfs > 0 ? `${index.offline.pdfs} ${index.offline.pdfs === 1 ? 'PDF' : 'PDFs'}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ') + ' indexed'
+      : pendingOffline > 0
+        ? `Indexing ${pendingOffline} ${pendingOffline === 1 ? 'document' : 'documents'}…`
+        : [
+            `${index.offline.notes} ${index.offline.notes === 1 ? 'note' : 'notes'}`,
+            index.offline.pdfs > 0
+              ? `${index.offline.pdfs} ${index.offline.pdfs === 1 ? 'PDF' : 'PDFs'}`
+              : '',
+            offlineDocs > 0 ? `${offlineDocs} ${offlineDocs === 1 ? 'doc' : 'docs'}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ') + ' indexed'
   const otherCached = (index?.cachedModels ?? []).filter((cm) => cm.model !== currentSemantic)
   const activeCached =
     index?.state === 'ready' || !!index?.cachedModels?.some((cm) => cm.model === currentSemantic)

@@ -16,8 +16,8 @@ var (
 	sourceNumber = regexp.MustCompile(`\[\s*\d+(?:\s*[,;–-]\s*\d+)*\s*\]`)
 	// A line break in a cell of a table.
 	cellBreak = regexp.MustCompile(`(?i)<br\s*/?>`)
-	// The mark before each page of a PDF: pdf.go.
-	pageMark = regexp.MustCompile(`(?m)^\[Page \d+\]$`)
+	// The mark before each section of a PDF or document: pdf.go, document.go.
+	pageMark = regexp.MustCompile(`(?m)^\[(?:(?:Page|Slide|Chapter) \d+|Sheet \d+:[^\]]*|Cell \d+ — [^\]]*)\]$`)
 	// Where a quote leaves something out.
 	leftOut = regexp.MustCompile(`\[?\s*(?:…|\.\.\.)\s*\]?`)
 )

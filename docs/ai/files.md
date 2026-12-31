@@ -60,6 +60,10 @@ The change shows right away, and <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> takes it back.
 
 The note behind the file changes only when you say so: “Write the main points of this paper into the note.”
 
+## Office files, books and notebooks
+
+Attach or mention a Word document (`.docx`), Excel spreadsheet (`.xlsx`), PowerPoint deck (`.pptx`), EPUB book (`.epub`), Jupyter notebook (`.ipynb`), or reference file (`.bib`, `.ris`, `.csl`, `.org`) in a note or chat. Folio indexes their text for search and lets the assistant read headings, tables, footnotes, comments, slides with speaker notes, spreadsheet sheets and formulas, book chapters, and notebook cells (skipping raw image blobs) — and verify exact quotes cited from them.
+
 ## Work with a ZIP file
 
 Drop a ZIP into the chat or into a note, and say what you want from it:

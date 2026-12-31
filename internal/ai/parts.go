@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"folio/internal/document"
 	"folio/internal/offset"
 	"folio/internal/pdf"
 	"folio/internal/tools"
@@ -161,6 +162,12 @@ func (w *work) showAround(entry vault.Entry, parts []Passage, room int) (int, er
 		return w.includePages(entry.Path, pages, parts, room), nil
 	case tools.IsPicture(mime):
 		return 0, w.showDetails(entry, mime, data, parts)
+	case document.Supported(entry.Path):
+		text, err := tools.TextOfDocument(context.Background(), entry.Path, data)
+		if err != nil {
+			return 0, err
+		}
+		return w.includeAround(entry.Path, text, parts, room), nil
 	case tools.TextFile(entry.Path, mime) && utf8.Valid(data) && bytes.IndexByte(data, 0) < 0:
 		return w.includeAround(entry.Path, string(data), parts, room), nil
 	}

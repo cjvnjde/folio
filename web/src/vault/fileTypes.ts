@@ -12,6 +12,8 @@ export const canvasPath = /\.excalidraw$/i
 /** A web page, which shows in a frame of its own. */
 export const htmlPath = /\.html?$/i
 export const pdfPath = /\.pdf$/i
+/** Office, e-book, and notebook documents that AI reads as extracted text. */
+export const documentPath = /\.(?:docx|xlsx|pptx|epub|ipynb)$/i
 /** The largest PDF that shows. The server reads as much: see MaxBytes in internal/pdf/pdf.go. */
 export const largestPdf = 64 * 1024 ** 2
 /** The largest picture that shows. */
@@ -21,7 +23,7 @@ export const tablePath = /\.(?:csv|tsv)$/i
 /** Text and code. The server has the same list: see TextPath in internal/vault/text.go. */
 export const textPath = new RegExp(
   '(?:\\.(?:' +
-    'txt|log|rst|tex|json|jsonc|jsonl|yaml|yml|toml|xml|ini|cfg|conf|mdx|css|scss|sass|less|js|jsx|mjs|cjs|' +
+    'txt|log|rst|tex|bib|ris|csl|org|json|jsonc|jsonl|yaml|yml|toml|xml|ini|cfg|conf|mdx|css|scss|sass|less|js|jsx|mjs|cjs|' +
     'srt|vtt|ass|ssa|' +
     'ts|tsx|mts|cts|vue|svelte|py|pyi|rb|php|go|mod|sum|rs|c|h|cc|hh|cpp|hpp|cxx|hxx|cs|java|kt|kts|swift|' +
     'm|mm|scala|sh|bash|zsh|fish|ps1|sql|lua|r|dart|ex|exs|erl|hrl|hs|clj|pl|pm|jl|groovy|zig|proto|' +

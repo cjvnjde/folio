@@ -20,6 +20,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
+	"folio/internal/document"
 	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/picture"
@@ -35,9 +36,8 @@ type downloadArgs struct {
 
 var download = Define(Tool{
 	Name: "download",
-	Description: "Save a picture, sound, PDF or text, such as subtitles, from the web, or a web page as a note. " +
-		"Only when the owner wants to keep it, or a note has to show it: to read or search, use open_url and grep. " +
-		"Link the returned path in your answer.",
+	Description: "Save a picture, sound, PDF, DOCX/XLSX/PPTX/EPUB/IPYNB or text from the web, or a web page as a note. " +
+		"Use only when keeping or embedding it (use open_url/grep to read). Link the returned path.",
 	Activity: "Downloading…", Did: "Downloaded", Needs: []Scope{Web, Write}, Changes: true,
 }, func(c *Call, in downloadArgs) (Fields, error) { return c.download(in, "") })
 
@@ -192,7 +192,7 @@ func (a *WebAccess) file(c *Call, address, wanted string, most int64) (fetched, 
 		return c.asNote(page), err
 	}
 	got, err := again(ctx, func() (sent, error) {
-		return a.receive(ctx, address, "*/*", func(kind string) int64 {
+		return a.receive(ctx, address, "*/*", func(kind, _ string) int64 {
 			if isPage(kind) {
 				return maxPage
 			}
@@ -219,12 +219,24 @@ func (a *WebAccess) file(c *Call, address, wanted string, most int64) (fetched, 
 		return fetched{}, problem("too_large", fmt.Sprintf("The file is larger than %d MiB.", most>>20))
 	case got.kind == "application/pdf":
 		out.extension = "pdf"
+	case webDocFormat(got) != "":
+		format := webDocFormat(got)
+		if err := document.Validate(ctx, format, got.body); err != nil {
+			return fetched{}, problemOfDoc(err)
+		}
+		out.extension = string(format)
+	case document.FormatOf("x."+wanted) != "":
+		format := document.FormatOf("x." + wanted)
+		if err := document.Validate(ctx, format, got.body); err != nil {
+			return fetched{}, problemOfDoc(err)
+		}
+		out.extension = string(format)
 	default:
 		out.extension = mediaFile(got.body, got.contentType)
 	}
 	if out.extension != "" || !isText(got.kind) || strings.HasSuffix(got.kind, "svg+xml") {
 		if out.extension == "" {
-			return fetched{}, problem("unsupported", "This file can't be saved. Only pictures, sounds, PDFs, texts and web pages can.")
+			return fetched{}, problem("unsupported", "This file can't be saved. Only pictures, sounds, PDFs, documents, texts and web pages can.")
 		}
 		return out, nil
 	}
@@ -287,7 +299,7 @@ func extensionOf(name string) string {
 // have a dot too, such as a page about version 1.2.
 func isFile(extension string) bool {
 	name := "x." + extension
-	return extension == "pdf" || extension == "md" || IsPictureFile(name) || vault.TextPath(name) || slices.Contains(slices.Collect(maps.Values(soundFiles)), extension)
+	return extension == "pdf" || extension == "md" || document.Supported(name) || IsPictureFile(name) || vault.TextPath(name) || slices.Contains(slices.Collect(maps.Values(soundFiles)), extension)
 }
 
 // placeFor is the path for a new file. Without a folder in its name, it goes where the app

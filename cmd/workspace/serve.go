@@ -12,6 +12,7 @@ import (
 	"folio/internal/ai"
 	"folio/internal/backup"
 	"folio/internal/bridge"
+	"folio/internal/document"
 	"folio/internal/pdf"
 	"folio/internal/server"
 	"folio/internal/tools"
@@ -38,6 +39,7 @@ func serve(ctx context.Context, cfg config) error {
 		}
 		return doc.Title, doc.Pages, nil
 	})
+	store.SetDocumentExtractor(document.ExtractSections)
 	cfg.ai.Web.PDFs, cfg.mcp.Web.PDFs = pdfs, pdfs
 	assistant, err := ai.New(cfg.ai, store)
 	if err != nil {

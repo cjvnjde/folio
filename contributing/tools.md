@@ -2,7 +2,7 @@
 
 **One set of tools for every AI.** The [assistant](ai-protocol.md) in the app and the agents that connect over [MCP](mcp.md) use the same tools, with the same names, descriptions, arguments and results. What one can do, the other can do too. Both also get the same [guide](#the-guide), which explains how to work with Folio.
 
-The tools are in [internal/tools](../internal/tools/). `Shared` in [tools.go](../internal/tools/tools.go) lists them in the order that a model sees. [Find and read](../docs/agents/tools.md#find-and-read) and [Change files and discussions](../docs/agents/tools.md#change-notes-and-files) describe each one.
+The tools are in [internal/tools](../internal/tools/). `Shared` in [tools.go](../internal/tools/tools.go) lists them in the order that a model sees. [Find and read](../docs/agents/tools.md#find-and-read) and [Change files and discussions](../docs/agents/tools.md#change-notes-and-files) describe each one. Multi-format document readers (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.ipynb`) live in [internal/document](../internal/document/) (pure Go, bounded ZIP/XML/memory limits and SHA-256 LRU cache) and plug into `read_asset`, `grep`, `open_url`, `download`, quote verification, and vault indexing via `ExtractText` / `ExtractSections`.
 
 ## What differs
 

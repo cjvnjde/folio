@@ -88,13 +88,20 @@ it('offers large images, texts, PDFs and archives on demand and keeps other file
       { ...file('big.png'), size: (2 << 20) + 1 },
       { ...file('book.pdf'), size: 64 << 20 },
       { ...file('scans.pdf'), size: (64 << 20) + 1 },
+      file('grant.docx'),
+      file('lab.xlsx'),
+      file('slides.pptx'),
+      file('monograph.epub'),
+      file('analysis.ipynb'),
+      file('refs.bib'),
+      { ...file('huge.docx'), size: (64 << 20) + 1 },
       { ...file('trails.csv'), size: 3 << 20 },
       { ...file('server.log'), size: 8 << 20 },
     ],
     'current',
   )
   const { ranges } = mentions(
-    '@files/NestJS guide.zip @talk.mp4 @big.png @notes.md @small.pdf @big.png @book.pdf @scans.pdf @trails.csv @server.log',
+    '@files/NestJS guide.zip @talk.mp4 @big.png @notes.md @small.pdf @big.png @book.pdf @scans.pdf @grant.docx @lab.xlsx @slides.pptx @monograph.epub @analysis.ipynb @refs.bib @huge.docx @trails.csv @server.log',
     index,
   )
   const { autoIds, linkIds } = attachments(ranges)
@@ -104,10 +111,16 @@ it('offers large images, texts, PDFs and archives on demand and keeps other file
     'notes.md',
     'small.pdf',
     'book.pdf',
+    'grant.docx',
+    'lab.xlsx',
+    'slides.pptx',
+    'monograph.epub',
+    'analysis.ipynb',
+    'refs.bib',
     'trails.csv',
     'server.log',
   ])
-  expect(linkIds).toEqual(['talk.mp4', 'scans.pdf'])
+  expect(linkIds).toEqual(['talk.mp4', 'scans.pdf', 'huge.docx'])
 })
 
 it('never takes the label of a part for a file of that name', () => {

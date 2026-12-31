@@ -104,9 +104,10 @@ type Store struct {
 	folded      bell.Bell // for the devices, see WatchFolds
 
 	pdfExtract     PDFExtractor           // extracts title and per-page text from PDF bytes
+	docExtract     DocumentExtractor      // extracts title and per-section text from DOCX/XLSX/PPTX/EPUB/IPYNB
 	pdfMu          sync.RWMutex           // guards pdfCache
 	pdfCache       map[string]*indexedPDF // by content hash
-	pdfIndexed     bell.Bell              // notified when PDF text extraction caches a PDF
+	pdfIndexed     bell.Bell              // notified when PDF or document text extraction caches an entry
 	semanticSearch SemanticSearcher       // optional semantic searcher registered by serve.go
 
 	watcher    *fsnotify.Watcher

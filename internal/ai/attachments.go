@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"folio/internal/document"
 	"folio/internal/links"
 	"folio/internal/pdf"
 	"folio/internal/tools"
@@ -145,6 +146,17 @@ func (w *work) loadAsset(name string, data []byte, excerpt int) error {
 		}
 		w.include(name, text, excerpt)
 	default:
+		if document.Supported(name) {
+			text, err := tools.TextOfDocument(context.Background(), name, data)
+			if problem, ok := tools.AsProblem(err); ok {
+				w.in.Omissions = append(w.in.Omissions, name+" was left out: "+problem.Message)
+				return nil
+			} else if err != nil {
+				return err
+			}
+			w.include(name, text, excerpt)
+			return nil
+		}
 		if !tools.TextFile(name, mime) || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 			return errContext
 		}
@@ -177,7 +189,7 @@ func readAsset(docs tools.Files, entry vault.Entry) ([]byte, error) {
 		return nil, errSnapshot
 	}
 	limit := int64(maxMedia)
-	if strings.EqualFold(path.Ext(entry.Path), ".pdf") {
+	if strings.EqualFold(path.Ext(entry.Path), ".pdf") || document.Supported(entry.Path) {
 		// Its text is much shorter.
 		limit = pdf.MaxBytes
 	}

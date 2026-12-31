@@ -29,7 +29,7 @@ These need `read`. `guide` and `help` work with every grant.
 | `help` | `page?` | These docs, for questions about how to use Folio or set it up. Without a page: the list of pages |
 | `list` | `folder?, offset?` | Folders, notes and files, or what is in a [ZIP](#zip-files) |
 | `lookup` | `path` | One entry with its ID and revision |
-| `search` | `query?, tag?, folder?, semantic?, offset?` | Notes, indexed PDFs (with `page`), files and folders ranked by relevance, or notes with the tag. Set `semantic: true` to append related hits by meaning when configured |
+| `search` | `query?, tag?, folder?, semantic?, offset?` | Notes, indexed PDFs (with `page`), indexed documents (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.ipynb`), files and folders ranked by relevance, or notes with the tag. Set `semantic: true` to append related hits by meaning when configured |
 | `grep` | `pattern, path?, flags?, offset?` | Lines that match a regular expression, in one file, a folder, everything or a web page. See [Search with grep](#search-with-grep) |
 | `list_tags` | `folder?, offset?` | Tags and how many notes have each |
 | `list_templates` | `offset?` | [Templates](../write/templates.md) with their blanks |
@@ -38,7 +38,7 @@ These need `read`. `guide` and `help` work with every grant.
 | `outline` | `id, offset?` | Headings (with `line` and `endLine`) and [collapsible blocks](../write/formatting.md#collapsible-text), and which of them are `collapsed` |
 | `backlinks` | `id, offset?` | Notes that link here |
 | `outbound_links` | `id, offset?` | What the note links to |
-| `read_asset` | `id, offset?, expectedRevision?, revision?, lines?, page?, find?, show?, raw?` | A file, or an older version of it. Pictures also come as an image that the model can see. A [PDF](#pdfs) comes as text, and a [ZIP](#zip-files) as a list of its files. For text files, `lines: true` tags lines with `line#hash|` anchors |
+| `read_asset` | `id, offset?, expectedRevision?, revision?, lines?, page?, find?, show?, sheet?, range?, formulas?, raw?` | A file, or an older version of it. Pictures also come as an image that the model can see. A [PDF or document](#pdfs-and-documents) (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.ipynb`) comes as text, and a [ZIP](#zip-files) as a list of its files. For text files, `lines: true` tags lines with `line#hash|` anchors |
 | `read_canvas` | `id, offset?` | The shapes of a canvas, and a picture of it |
 | `list_threads` | `id, threadId?, offset?` | Comments |
 | `history` | `id, before?, limit?` | Versions, with the text of notes and text files |
@@ -48,13 +48,15 @@ With the scope `web`:
 
 | Tool | Fields | Returns |
 | --- | --- | --- |
-| `open_url` | `url`, `offset?`, `fresh?`, `page?`, `find?`, `show?` | A public page as Markdown, with its title, date, main `picture`, links and pictures. A long page comes in parts: pass `nextOffset` as `offset` to read on. A page that was opened in the last 15 minutes comes from a copy, and `read` says from when. `fresh` loads it again. A picture is shown to the agent, a [PDF](#pdfs) comes as text, and a YouTube video as its captions with times. For captions in another language, add `&lang=de` to its address |
+| `open_url` | `url`, `offset?`, `fresh?`, `page?`, `find?`, `show?` | A public page as Markdown, with its title, date, main `picture`, links and pictures. A long page comes in parts: pass `nextOffset` as `offset` to read on. A page that was opened in the last 15 minutes comes from a copy, and `read` says from when. `fresh` loads it again. A picture is shown to the agent, a [PDF or document](#pdfs-and-documents) comes as text, and a YouTube video as its captions with times. For captions in another language, add `&lang=de` to its address |
 | `search_papers` | `query?`, `citing?`, `citedBy?`, `sinceYear?`, `page?` | Up to ten scientific papers a page, with abstract, citations, optional TLDR, and up to four `free` copies (arXiv HTML-first). `citing` finds papers that cite one, `citedBy` those it cites. Name it by URL, DOI or arXiv number. Hidden when disabled in Settings or with `AI_SEARCH_URL=off` |
 | `web_search` | `query`, `since?`, `page?` | Up to ten results a page. `since` is `day`, `week`, `month` or `year`. Available when an external search backend (Brave, SearXNG, Tavily, or Exa) is configured |
 
-### PDFs
+### PDFs and documents
 
-`read_asset` and `open_url` return a PDF as text, with `[Page 3]` before each page, its number of `pages`, and `nextOffset` if there is more. `page` starts at a page. `find` returns the places that have some words, with their pages, and `nextPage` if there are more. `show`, such as `[3, 4]`, returns up to four pages as pictures instead: for figures, tables, formulas and scans. `raw` of `read_asset` returns the bytes in Base64.
+`read_asset` and `open_url` return a PDF as text, with `[Page 3]` before each page, its number of `pages`, and `nextOffset` if there is more. `page` starts at a page, `find` returns matching excerpts with their pages (`nextPage` for more), and `show`, such as `[3, 4]`, returns up to four pages as pictures instead: for figures, tables, formulas and scans.
+
+The same tools also read Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), EPUB (`.epub`) and Jupyter notebooks (`.ipynb`) as clean Markdown with `offset`/`nextOffset` pagination and `find` search. `page` jumps to a slide (`.pptx`), chapter (`.epub`), sheet (`.xlsx`) or cell (`.ipynb`). For `.xlsx`, `read_asset` lists `sheets` and accepts `sheet` (name or 1-based index), `range` (A1 notation, such as `A1:F50` or `'Lab Data'!A1:D20`) and `formulas: true`. `raw` of `read_asset` returns the bytes in Base64.
 
 ### ZIP files
 
@@ -74,7 +76,7 @@ Nothing in a ZIP can be changed, linked or shown in a note. `duplicate_file` cop
 - **`pattern`** is a regular expression with Unicode letters, lookaround and backreferences. `ü` also finds a `u` with a separate mark.
 - **`flags`** can be `-i`, `-S`, `-w`, `-x`, `-F`, `-v`, `-U`, `--multiline-dotall`, `-o`, `-l`, `-c`, `--count-matches`, `-m`, `-A`, `-B`, `-C`, `-g` and `-t`. They mean the same as in ripgrep.
 
-It searches notes, text files and the text of PDFs. In a folder, PDFs take time, so they need a glob such as `-g '*.pdf'`, and `pdfsNotSearched` says how many were left out. In the answer, `905:` stands before a line that matches, and `904-` before one around it. Each match has its place for the tool that reads on from there: `from` for `read`, `offset` for `read_asset` and `open_url`, or `page` for a PDF, where a page counts as one line.
+It searches notes, text files, PDFs and documents (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.ipynb`). In a folder, PDFs and rich documents take time, so they need a glob such as `-g '*.pdf'` or `-g '*.docx'`, and `pdfsNotSearched` / `documentsNotSearched` say how many were left out. In the answer, `905:` stands before a line that matches, and `904-` before one around it. Each match has its place for the tool that reads on from there: `from` for `read`, `offset` for `read_asset` and `open_url`, or `page` for a PDF, where a page counts as one line.
 
 ## Change notes and files
 
@@ -91,7 +93,7 @@ These need `write`. Missing folders are created.
 | `fold_sections` | `id, state, sections?, level?, from?` | Collapses or opens headings and [collapsible blocks](../write/formatting.md#collapsible-text), on all devices. `state` is `collapsed` or `open`. `sections` has their titles, and without it all of them change. `level` takes only headings of one level, and `from` is for a title that is there more than once. The text and its revision stay the same. Needs `read` too |
 | `duplicate_file` | `sourceId, path, sourceRevision?` | Copies a note or file, also [out of a ZIP](#zip-files). Needs `read` too |
 | `upload_asset` | `path, dataBase64, id?, totalBytes?, sha256?, offset?` | Adds a file, or replaces the one with this `id`, which keeps its path. A `.md` file becomes a note. Agents learn that attachments belong into `assets` next to the note, or into your [`ATTACHMENT_FOLDER`](../reference/settings.md) |
-| `download` | `url, path?, note?` | Saves a picture, a sound, a PDF or a text file from the public web, such as subtitles. A web page becomes a note with its text and its address, and so does a YouTube video with its captions, or a file with subtitles if `path` ends in `.srt` or `.vtt`. `path` can be a folder with `/` at the end. Without a folder, a file goes to the attachments of `note`, and a page next to it. Without `note`, they go to `assets` and to the top of the vault. Needs `web` too |
+| `download` | `url, path?, note?` | Saves a picture, a sound, a PDF, a document (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.ipynb`) or a text file from the public web, such as subtitles. A web page becomes a note with its text and its address, and so does a YouTube video with its captions, or a file with subtitles if `path` ends in `.srt` or `.vtt`. `path` can be a folder with `/` at the end. Without a folder, a file goes to the attachments of `note`, and a page next to it. Without `note`, they go to `assets` and to the top of the vault. Needs `web` too |
 | `import_asset` | `source, path` | Adds a file from [the import folder](connect.md#let-it-import-files). Only on the same machine |
 | `attach_file` | `id, fileId, after?, top?, embed?` | Links a file in a note |
 | `edit_canvas` | `id`, or `name` and `note`; `add?, change?, remove?` | Draws. See [Canvases](#canvases). Needs `read` too |

@@ -374,10 +374,10 @@ func noteTitle(p string) string {
 	return name
 }
 
-func pdfTitle(p string) string {
+func docTitle(p string) string {
 	name := path.Base(p)
-	if strings.EqualFold(path.Ext(name), ".pdf") {
-		name = name[:len(name)-4]
+	if ext := path.Ext(name); ext != "" {
+		name = name[:len(name)-len(ext)]
 	}
 	return name
 }
@@ -490,13 +490,14 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 		head  *item
 		known searchable
 	}
-	type pdfCandidate struct {
-		head *item
-		doc  *indexedPDF
+	type docCandidate struct {
+		head  *item
+		doc   *indexedPDF
+		isPDF bool
 	}
 	s.mu.RLock()
 	notes := make([]noteCandidate, 0, len(s.items))
-	var pdfs []pdfCandidate
+	var docs []docCandidate
 	if h := s.items[folder]; h != nil && h.Kind == KindFolder {
 		folder = h.Path
 	}
@@ -508,9 +509,9 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 		switch {
 		case h.Kind == KindNote:
 			notes = append(notes, noteCandidate{h, s.index.notes[id].search})
-		case h.Kind == KindAsset && IsPDF(h.Path) && h.Hash != "":
+		case h.Kind == KindAsset && isIndexedAsset(h.Path) && h.Hash != "":
 			if cached := s.pdfCache[h.Hash]; cached != nil && !cached.failed && len(cached.pages) > 0 {
-				pdfs = append(pdfs, pdfCandidate{h, cached})
+				docs = append(docs, docCandidate{h, cached, IsPDF(h.Path)})
 			}
 		}
 	}
@@ -523,7 +524,7 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 	for i, w := range q.words {
 		queryTerms[i] = links.Fold(w.text)
 	}
-	totalDocs := len(notes) + len(pdfs)
+	totalDocs := len(notes) + len(docs)
 	totalTokens := 0
 	for _, c := range notes {
 		totalTokens += max(c.known.tokens, 1)
@@ -533,7 +534,7 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 			}
 		}
 	}
-	for _, c := range pdfs {
+	for _, c := range docs {
 		docTokens := 0
 		seen := make(map[string]bool, len(queryTerms))
 		for _, ps := range c.doc.search {
@@ -566,12 +567,12 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 		}
 	}
 
-	for _, c := range pdfs {
+	for _, c := range docs {
 		if ctx.Err() != nil {
 			return ranked
 		}
 		h := c.head
-		title := strings.TrimSpace(c.doc.title + " " + pdfTitle(h.Path))
+		title := strings.TrimSpace(c.doc.title + " " + docTitle(h.Path))
 		bestRank := len(buckets)
 		bestScore := -1.0
 		var bestHit Hit
@@ -588,18 +589,22 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 			if rank < bestRank || (rank == bestRank && score > bestScore) {
 				bestRank = rank
 				bestScore = score
+				page := 0
+				if c.isPDF {
+					page = i + 1
+				}
 				bestHit = Hit{
 					ID:      h.ID,
 					Path:    h.Path,
 					Excerpt: around(pageText, from, to),
-					Page:    i + 1,
+					Page:    page,
 				}
 			}
 		}
-		// Multi-word fallback across pages of the same PDF: if every word appears
-		// somewhere in the PDF (title or pages), surface the page with the most words.
+		// Multi-word fallback across sections/pages of the same document: if every word
+		// appears somewhere in the document, surface the section with the most words.
 		if bestRank == len(buckets) && len(q.words) > 1 {
-			if hit, score, ok := matchPDFCrossPage(q, h, title, c.doc, df, totalDocs, avgDL); ok {
+			if hit, score, ok := matchDocCrossPage(q, h, title, c.doc, c.isPDF, df, totalDocs, avgDL); ok {
 				bestRank = 1
 				bestScore = score * 0.85
 				bestHit = hit
@@ -618,9 +623,9 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 	return ranked
 }
 
-// matchPDFCrossPage matches a multi-word query whose words appear across different pages
-// (or title + body page) of a PDF, returning the page with the highest query coverage.
-func matchPDFCrossPage(q *wordSearch, h *item, title string, doc *indexedPDF, df map[string]int, totalDocs int, avgDL float64) (Hit, float64, bool) {
+// matchDocCrossPage matches a multi-word query whose words appear across different pages
+// or sections of a document, returning the section with the highest query coverage.
+func matchDocCrossPage(q *wordSearch, h *item, title string, doc *indexedPDF, isPDF bool, df map[string]int, totalDocs int, avgDL float64) (Hit, float64, bool) {
 	foundWord := make([]bool, len(q.words))
 	foldedTitle := links.Form(title)
 	for wi, w := range q.words {
@@ -668,10 +673,14 @@ func matchPDFCrossPage(q *wordSearch, h *item, title string, doc *indexedPDF, df
 		bestFrom, bestTo = links.Written(pageText, bestFrom, bestTo)
 	}
 	score := bm25Score(q, title, doc.search[bestPage], df, totalDocs, avgDL, bestFrom, bestTo)
+	page := 0
+	if isPDF {
+		page = bestPage + 1
+	}
 	return Hit{
 		ID:      h.ID,
 		Path:    h.Path,
 		Excerpt: around(pageText, bestFrom, bestTo),
-		Page:    bestPage + 1,
+		Page:    page,
 	}, score, true
 }

@@ -5,6 +5,10 @@ it.each([
   ['a/trails.csv', 'table'],
   ['Trails.TSV', 'table'],
   ['notes.txt', 'text'],
+  ['refs/library.bib', 'text'],
+  ['refs/export.RIS', 'text'],
+  ['styles/nature.csl', 'text'],
+  ['notes/outline.org', 'text'],
   ['config.yaml', 'text'],
   ['Films/Alien.SRT', 'text'],
   ['talk.vtt', 'text'],
@@ -15,6 +19,8 @@ it.each([
   ['page.html', undefined],
   ['picture.svg', undefined],
   ['report.pdf', undefined],
+  ['manuscript.docx', undefined],
+  ['analysis.ipynb', undefined],
 ])('shows %s as %s', (path, look) => {
   expect(textLook({ path, size: 10 })).toBe(look)
 })

@@ -67,6 +67,12 @@ type pdfTextStore interface {
 	SearchStats() vault.SearchIndexStats
 }
 
+// docTextStore extends pdfTextStore with cached extracted sections for rich documents
+// (.docx, .xlsx, .pptx, .epub, .ipynb) as well as PDFs.
+type docTextStore interface {
+	DocumentSections(id string) (title string, sections []string, isPDF bool, ok bool)
+}
+
 type pdfIndexWatcher interface {
 	WatchPDFIndex() (<-chan struct{}, func())
 }
@@ -428,14 +434,16 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	}
 
 	type docJob struct {
-		id    string
-		path  string
-		hash  string
-		isPDF bool
+		id      string
+		path    string
+		hash    string
+		isAsset bool
+		isPDF   bool
 	}
 
 	entries, _ := s.docs.Tree()
 	pdfStore, _ := s.docs.(pdfTextStore)
+	docStore, _ := s.docs.(docTextStore)
 
 	var jobs []docJob
 	activeIDs := make(map[string]bool)
@@ -447,9 +455,14 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		case e.Kind == vault.KindNote && e.Hash != "":
 			jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash})
 			activeIDs[e.ID] = true
+		case e.Kind == vault.KindAsset && e.Hash != "" && docStore != nil && (vault.IsPDF(e.Path) || vault.IsIndexedDocument(e.Path)):
+			if _, sections, isPDF, ok := docStore.DocumentSections(e.ID); ok && len(sections) > 0 {
+				jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, isAsset: true, isPDF: isPDF})
+				activeIDs[e.ID] = true
+			}
 		case e.Kind == vault.KindAsset && vault.IsPDF(e.Path) && e.Hash != "" && pdfStore != nil:
 			if _, pages, ok := pdfStore.PDFPages(e.ID); ok && len(pages) > 0 {
-				jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, isPDF: true})
+				jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, isAsset: true, isPDF: true})
 				activeIDs[e.ID] = true
 			}
 		}
@@ -521,12 +534,21 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 			return
 		}
 		var chunks []searchChunk
-		if j.isPDF {
-			title, pages, ok := pdfStore.PDFPages(j.id)
+		if j.isAsset {
+			var (
+				title    string
+				sections []string
+				ok       bool
+			)
+			if docStore != nil {
+				title, sections, _, ok = docStore.DocumentSections(j.id)
+			} else if pdfStore != nil {
+				title, sections, ok = pdfStore.PDFPages(j.id)
+			}
 			if !ok {
 				continue
 			}
-			chunks = chunkPDF(j.path, title, pages)
+			chunks = chunkDocument(j.path, title, sections, j.isPDF)
 		} else {
 			doc, err := s.docs.Read(j.id)
 			if err != nil {
@@ -1311,17 +1333,22 @@ func chunkNote(notePath, text string) []searchChunk {
 	return chunks
 }
 
-// chunkPDF splits extracted PDF pages into overlapping chunks while preserving 1-indexed page numbers.
-func chunkPDF(pdfPath, pdfTitle string, pages []string) []searchChunk {
-	label := strings.TrimSpace(pdfTitle)
+// chunkDocument splits extracted PDF pages or document sections into overlapping chunks,
+// preserving 1-indexed page numbers for PDFs.
+func chunkDocument(docPath, docTitle string, sections []string, isPDF bool) []searchChunk {
+	label := strings.TrimSpace(docTitle)
 	if label == "" {
-		label = strings.TrimSuffix(path.Base(pdfPath), path.Ext(pdfPath))
+		label = strings.TrimSuffix(path.Base(docPath), path.Ext(docPath))
 	}
 	var chunks []searchChunk
-	for i, pageText := range pages {
-		trimmed := strings.TrimSpace(pageText)
+	for i, secText := range sections {
+		trimmed := strings.TrimSpace(secText)
 		if trimmed == "" {
 			continue
+		}
+		page := 0
+		if isPDF {
+			page = i + 1
 		}
 		parts := splitRunes(trimmed, chunkMaxRunes, chunkOverlapRunes)
 		for _, part := range parts {
@@ -1331,7 +1358,7 @@ func chunkPDF(pdfPath, pdfTitle string, pages []string) []searchChunk {
 			}
 			chunks = append(chunks, searchChunk{
 				text:    label + "\n\n" + partText,
-				page:    i + 1,
+				page:    page,
 				excerpt: makeExcerpt(partText),
 			})
 		}
