@@ -1,5 +1,5 @@
 // Package mcpclient lets Folio's assistant use the tools of other MCP servers,
-// which the owner sets up with MCP_SERVERS.
+// which the owner sets up with MCP_SERVERS or in Settings.
 //
 // It is the other direction of internal/bridge, where agents use the tools of
 // Folio. Nothing here reads or changes the vault. A session belongs to one message,

@@ -225,15 +225,6 @@ func (l *line) current(ctx context.Context, lost *mcp.ClientSession) (_ *mcp.Cli
 		var next *mcp.ClientSession
 		var closeIdle func()
 		next, _, closeIdle, err = connect(ctx, l.server)
-		if l.closed {
-			if next != nil {
-				_ = next.Close()
-			}
-			if closeIdle != nil {
-				closeIdle()
-			}
-			return nil, errUnreachable
-		}
 		if oldSession != nil && oldSession != next {
 			_ = oldSession.Close()
 		}
