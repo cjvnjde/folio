@@ -138,6 +138,24 @@ class SandboxServerTests(unittest.TestCase):
         self.assertFalse(resp["ok"])
         self.assertTrue(resp["timedOut"])
 
+    def test_busy_threads_run_into_the_time_limit(self) -> None:
+        resp = self.runner.execute(
+            {
+                "timeoutMs": 2000,
+                "code": (
+                    "import hashlib, threading\n"
+                    "data = bytes(1 << 26)\n"
+                    "def work():\n"
+                    "    while True:\n"
+                    "        hashlib.sha256(data).digest()\n"
+                    "for _ in range(4):\n"
+                    "    threading.Thread(target=work).start()\n"
+                ),
+            }
+        )
+        self.assertFalse(resp["ok"])
+        self.assertTrue(resp["timedOut"], resp)
+
     def test_a_client_that_hangs_up_ends_its_script(self) -> None:
         srv = server.create_server("", "127.0.0.1:0", self.runner, packages=[])
         threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()

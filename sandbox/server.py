@@ -46,6 +46,7 @@ MAX_DATA_OUTPUTS = 4
 MAX_DATA_BYTES = 4 * 1024 * 1024
 MAX_FILE_WRITE_BYTES = 32 * 1024 * 1024
 MAX_OPEN_FILES = 128
+MAX_THREADS = 2  # as many as compose.sandbox.yaml gives the container CPUs
 DEFAULT_TIMEOUT_SEC = 30.0
 MIN_TIMEOUT_SEC = 1.0
 MAX_TIMEOUT_SEC = 120.0
@@ -321,7 +322,8 @@ def make_preexec(cpu_seconds: int) -> Any:
     def apply_limits() -> None:
         os.setsid()
         try:
-            resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
+            # The hard limit kills without a reason, so SIGXCPU comes before it.
+            resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
         except (OSError, ValueError):
             pass
         try:
@@ -447,15 +449,16 @@ class SandboxRunner:
                 "PYTHONUNBUFFERED": "1",
                 "PYTHONIOENCODING": "utf-8",
                 "PYTHONNOUSERSITE": "1",
-                "OPENBLAS_NUM_THREADS": "2",
-                "OMP_NUM_THREADS": "2",
-                "MKL_NUM_THREADS": "2",
-                "NUMEXPR_NUM_THREADS": "2",
+                "OPENBLAS_NUM_THREADS": str(MAX_THREADS),
+                "OMP_NUM_THREADS": str(MAX_THREADS),
+                "MKL_NUM_THREADS": str(MAX_THREADS),
+                "NUMEXPR_NUM_THREADS": str(MAX_THREADS),
                 "FOLIO_INPUTS": str(inputs_dir),
                 "FOLIO_OUTPUTS": str(outputs_dir),
             }
 
-            cpu_limit = max(2, int(timeout_sec) + 2)
+            # The time of all threads together, for a script that got away from the timeout.
+            cpu_limit = MAX_THREADS * int(timeout_sec) + 2
             started = time.monotonic()
             proc = subprocess.Popen(
                 [sys.executable, "-I", "-B", "-u", "script.py"],
@@ -502,6 +505,7 @@ class SandboxRunner:
             exit_code = proc.wait(timeout=5)
             if left:
                 raise ClientGone
+            timed_out = timed_out or exit_code == -signal.SIGXCPU
 
             t_out.join(timeout=2)
             t_err.join(timeout=2)
