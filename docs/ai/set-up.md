@@ -103,6 +103,8 @@ In **Settings → AI → Search**, you can turn paper search on or off, or add o
 
 Notes and PDF attachments are indexed offline with relevance ranking so searching finds matching notes and PDF pages without any AI configured. In **Settings → AI → Search**, you can optionally choose an embedding model from any configured cloud or local provider to show a **Related** section below keyword matches (loaded lazily when there are few/no matches or when you scroll to it). Bulk indexing uses provider async batch APIs (50% off) when supported and cross-file batching otherwise. Embeddings are stored only in rebuildable server state, stay independent of your chat model, and re-index in the background when switched.
 
+After you change a note, Folio waits until you have stopped writing in it for half a minute, or for five minutes at most. Then it sends only the parts that changed, as long as the server has not started again since the last time.
+
 ## Add other services
 
 With [MCP servers](mcp-servers.md), the assistant can also use your issue tracker, your calendar and more.

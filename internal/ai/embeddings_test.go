@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"folio/internal/vault"
 )
@@ -100,10 +101,15 @@ func openVault(t *testing.T) *vault.Store {
 // writeNote creates or changes the note with this ID, at the root of the vault.
 func writeNote(t *testing.T, store *vault.Store, id, text string) {
 	t.Helper()
+	writeNoteAt(t, store, id, text, time.Now())
+}
+
+func writeNoteAt(t *testing.T, store *vault.Store, id, text string, at time.Time) {
+	t.Helper()
 	sequence := noteWrites.Add(1)
 	op := vault.Operation{
 		Kind: vault.OpKindCreate, OpID: "op-" + strconv.FormatInt(sequence, 10), DeviceID: "test-notes", DeviceSequence: sequence,
-		EntityID: id, Path: id + ".md", Text: text,
+		EntityID: id, Path: id + ".md", Text: text, EditedAt: at,
 	}
 	if doc, err := store.Read(id); err == nil {
 		op.Kind, op.BaseRevision, op.BaseText = vault.OpKindEdit, doc.Revision, &doc.Text
@@ -192,5 +198,37 @@ func TestOnlyTheChangedPartOfANoteIsSentAgain(t *testing.T) {
 	svc.IndexSearchNow(t.Context())
 	if got := len(provider.take()); got != 10 {
 		t.Errorf("the other model got %d parts, want 10", got)
+	}
+}
+
+func TestANoteRestsBeforeItIsEmbedded(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	writeNote(t, store, "first", "Some words")
+	svc := provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder)
+
+	// What the owner starts waits for nothing.
+	if again := svc.runIndexPass(t.Context(), false, false); again != 0 || len(provider.take()) != 1 {
+		t.Errorf("the first pass wants another one after %v", again)
+	}
+	writeNote(t, store, "first", "Some more words")
+	again := svc.runIndexPass(t.Context(), false, true)
+	if sent := provider.take(); len(sent) != 0 || again <= noteRest-10*time.Second || again > noteRest {
+		t.Errorf("right after a change: sent %q, comes back after %v", sent, again)
+	}
+	wantState(t, svc, "while a note rests", "ready")
+
+	// A note that somebody keeps changing doesn't wait for ever.
+	svc.indexer.mu.Lock()
+	svc.indexer.resting["first"] = time.Now().Add(-noteRestMost)
+	svc.indexer.mu.Unlock()
+	if again := svc.runIndexPass(t.Context(), false, true); again != 0 || len(provider.take()) != 1 {
+		t.Errorf("after the longest wait: comes back after %v", again)
+	}
+
+	// Nor does one that nobody has changed for a while.
+	writeNoteAt(t, store, "second", "Other words", time.Now().Add(-noteRest))
+	if again := svc.runIndexPass(t.Context(), false, true); again != 0 || len(provider.take()) != 1 {
+		t.Errorf("after a rest: comes back after %v", again)
 	}
 }

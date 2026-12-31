@@ -59,6 +59,10 @@ const (
 	semanticMaxHits          = 30
 	queryCacheCap            = 64
 	queryEmbedTimeout        = 4 * time.Second
+	// A note is embedded once nobody has changed it for a while. One that somebody keeps
+	// changing doesn't wait longer than the second time.
+	noteRest     = 30 * time.Second
+	noteRestMost = 5 * time.Minute
 )
 
 // docTextStore is the optional interface on *vault.Store with the extracted text of PDFs
@@ -133,6 +137,8 @@ type searchIndexer struct {
 	// embedded has what was sent of each file since the server started, so that only the
 	// changed parts of a file are sent again.
 	embedded map[string]embeddedFile
+	// resting has the changed notes that wait until nobody writes in them, since when.
+	resting map[string]time.Time
 
 	qMu        sync.Mutex
 	queryCache []cachedQueryVec
@@ -360,8 +366,15 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 		defer stopPDF()
 	}
 
+	var again <-chan time.Time // for what the last pass left for later
+	pass := func(rest bool) {
+		again = nil
+		if wait := s.runIndexPass(ctx, true, rest); wait > 0 {
+			again = time.After(wait)
+		}
+	}
 	// Run initial pass if a semantic model is already configured.
-	s.runIndexPass(ctx, true)
+	pass(false)
 
 	coalesceAndRun := func() bool {
 		timer := time.NewTimer(1500 * time.Millisecond)
@@ -374,9 +387,10 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 			return false
 		case <-s.indexer.wake:
 			timer.Stop()
+			pass(false)
 		case <-timer.C:
+			pass(true)
 		}
-		s.runIndexPass(ctx, true)
 		return true
 	}
 
@@ -387,7 +401,9 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 		case <-s.closing:
 			return
 		case <-s.indexer.wake:
-			s.runIndexPass(ctx, true)
+			pass(false)
+		case <-again:
+			pass(true)
 		case <-events:
 			if !coalesceAndRun() {
 				return
@@ -403,10 +419,12 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 // IndexSearchNow runs one synchronous indexing pass for the configured semantic model.
 // Intended for tests and deterministic verification.
 func (s *Service) IndexSearchNow(ctx context.Context) {
-	s.runIndexPass(ctx, false)
+	s.runIndexPass(ctx, false, false)
 }
 
-func (s *Service) runIndexPass(parent context.Context, pace bool) {
+// runIndexPass brings the index up to date. With rest, it leaves out the notes that
+// somebody is still writing in, and answers when to come back for them.
+func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again time.Duration) {
 	idx := s.indexer
 	idx.mu.Lock()
 	model := idx.desiredModel
@@ -414,7 +432,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	asyncFiles := idx.asyncMinFiles
 	if model == "" || idx.paused {
 		idx.mu.Unlock()
-		return
+		return 0
 	}
 	runCtx, cancel := context.WithCancel(parent)
 	idx.cancelRun = cancel
@@ -431,7 +449,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	prov, rawModel, err := s.providerFor(model)
 	if err != nil {
 		idx.fail(runCtx, "Selected embedding provider is unavailable.")
-		return
+		return 0
 	}
 
 	// 1. If an async batch job for this model was left running (e.g. across a server
@@ -439,7 +457,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() {
 		if err := s.resumePendingBatchJob(runCtx, model, be); err != nil {
 			idx.fail(runCtx, "Batch embedding failed: "+err.Error())
-			return
+			return again
 		}
 	}
 
@@ -449,10 +467,11 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	}
 
 	type docJob struct {
-		id      string
-		path    string
-		hash    string
-		isAsset bool
+		id       string
+		path     string
+		hash     string
+		editedAt time.Time
+		isAsset  bool
 	}
 
 	entries, _ := s.docs.Tree()
@@ -466,7 +485,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		}
 		switch {
 		case e.Kind == vault.KindNote && e.Hash != "":
-			jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash})
+			jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, editedAt: e.EditedAt})
 			activeIDs[e.ID] = true
 		case e.Kind == vault.KindAsset && e.Hash != "" && docStore != nil && (vault.IsPDF(e.Path) || vault.IsIndexedDocument(e.Path)):
 			if _, sections, _, ok := docStore.DocumentSections(e.ID); ok && len(sections) > 0 {
@@ -481,7 +500,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	rows, err := s.db.QueryContext(runCtx, `SELECT DISTINCT entry_id, content_hash FROM ai_search_embeddings WHERE model_key=?`, model)
 	if err != nil {
 		idx.fail(runCtx, "Could not read the stored embeddings.")
-		return
+		return again
 	}
 	for rows.Next() {
 		var id, hash string
@@ -503,27 +522,47 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 
 	var todo []docJob
 	upToDate := 0
+	idx.mu.Lock()
+	since, resting := idx.resting, make(map[string]time.Time)
+	idx.mu.Unlock()
+	now := time.Now()
 	for _, j := range jobs {
 		if existing[j.id] == j.hash {
 			upToDate++
 			continue
 		}
+		if rest && !j.isAsset {
+			first, waits := since[j.id]
+			if !waits {
+				first = now
+			}
+			if left := min(noteRest-now.Sub(j.editedAt), noteRestMost-now.Sub(first)); left > 0 {
+				resting[j.id] = first
+				if again == 0 || left < again {
+					again = left
+				}
+				continue
+			}
+		}
 		todo = append(todo, j)
 	}
+	idx.mu.Lock()
+	idx.resting = resting
+	idx.mu.Unlock()
 
 	finish := func() {
 		idx.report(runCtx, func() {
 			idx.activeModel = model
 			idx.state = "ready"
 			idx.batchMode = false
-			idx.indexedFiles = len(jobs)
+			idx.indexedFiles = len(jobs) - len(resting)
 			idx.totalFiles = len(jobs)
 			idx.lastError = ""
 		})
 	}
 	if len(todo) == 0 {
 		finish()
-		return
+		return again
 	}
 
 	idx.report(runCtx, func() {
@@ -539,7 +578,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	totalChunks := 0
 	for _, j := range todo {
 		if runCtx.Err() != nil {
-			return
+			return again
 		}
 		var chunks []searchChunk
 		if j.isAsset {
@@ -583,7 +622,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 			fallback, err := s.runAsyncBatchPass(runCtx, model, rawModel, be, prepared, done, len(jobs), useE5)
 			if err != nil {
 				idx.fail(runCtx, "Batch embedding failed: "+err.Error())
-				return
+				return again
 			}
 			usedAsync = !fallback
 		}
@@ -598,12 +637,13 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 		if len(prepared) > 0 {
 			if err := s.runSyncBatchPass(runCtx, model, rawModel, prov, prepared, done, useE5, isLocal, pace); err != nil {
 				idx.fail(runCtx, "Embedding failed: "+err.Error())
-				return
+				return again
 			}
 		}
 	}
 
 	finish()
+	return again
 }
 
 // reuseVectors fills in the stored vectors of the chunks that did not change since the
