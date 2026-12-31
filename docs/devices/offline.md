@@ -48,7 +48,7 @@ Open Folio on your next device, and it looks as you left it. You see the note th
 
 - **Folio is open on both:** folders, panels and settings follow at once. The open note stays open, and its text moves to the new place only while you don't use this device.
 - **Two devices were offline:** the choice that you made last counts.
-- **Each device has its own:** messages that you have not sent, notifications and the sign-in. Every visit starts without a panel at the right.
+- **Each device has its own:** messages that you have not sent, notifications and the sign-in. Every visit starts without a panel at the right, except in a note whose [chat you moved there](../ai/chat.md#place-the-chat).
 - **Two tabs in one browser:** each has its own folders and panels, but both have the same settings.
 
 A device can also go its own way, for example with larger text: turn off **Settings → Appearance → Sync view and settings** on it. Your notes still sync. When you turn it on again, the device takes over what the others have.
