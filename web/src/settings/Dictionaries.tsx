@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { BookA, Trash2 } from 'lucide-react'
 import type { Dictionary, DictionaryFiles } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import { readDictionary } from '../spelling/readDictionary'
 import { notify } from '../ui/Toasts'
+import { handleFormEscape } from './connections'
 import './dictionaries.css'
 
 /** The dictionaries that the owner uploaded, for languages that Folio doesn't bring along. */
@@ -18,6 +20,7 @@ export function Dictionaries({
   onAdded: (id: string) => void
 }) {
   const picker = useRef<HTMLInputElement>(null)
+  const upload = useRef<HTMLButtonElement>(null)
   const [adding, setAdding] = useState<{ name: string; files: DictionaryFiles }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -49,11 +52,23 @@ export function Dictionaries({
       })
     })
 
+  function cancel() {
+    if (busy) return
+    // The button can be focused again once nothing is added.
+    flushSync(() => setAdding(undefined))
+    upload.current?.focus()
+  }
+
   return (
     <div className="dictionaries" data-setting-id="dictionaries">
       <div className="dictionaries-head">
         Your dictionaries
-        <button className="secondary" disabled={busy || !!adding} onClick={() => picker.current?.click()}>
+        <button
+          ref={upload}
+          className="secondary"
+          disabled={busy || !!adding}
+          onClick={() => picker.current?.click()}
+        >
           {busy ? 'One moment…' : 'Upload'}
         </button>
       </div>
@@ -63,6 +78,7 @@ export function Dictionaries({
             event.preventDefault()
             void add(adding.name.trim(), adding.files)
           }}
+          onKeyDown={(event) => handleFormEscape(event, cancel)}
         >
           <input
             autoFocus
@@ -74,7 +90,7 @@ export function Dictionaries({
             value={adding.name}
             onChange={(event) => setAdding({ ...adding, name: event.target.value })}
           />
-          <button type="button" className="secondary" disabled={busy} onClick={() => setAdding(undefined)}>
+          <button type="button" className="secondary" disabled={busy} onClick={cancel}>
             Cancel
           </button>
           <button className="primary" disabled={busy}>

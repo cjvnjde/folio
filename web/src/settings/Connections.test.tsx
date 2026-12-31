@@ -294,6 +294,38 @@ it('closes only the inline add form on Escape', async () => {
   expect($('.dialog-body h2').textContent).toBe('Providers')
 })
 
+it('closes only an opened provider or server on Escape, and drops what was typed', async () => {
+  await open(baseAI)
+  for (const [area, row, name] of [
+    ['Providers', 'aistudio', 'Name of aistudio'],
+    ['MCP servers', '@github', 'Name of github'],
+  ]) {
+    await clickButton(area)
+    const trigger = [...page.querySelectorAll<HTMLElement>('.conn-open')].find((b) =>
+      b.textContent.startsWith(row),
+    )!
+    await act(async () => trigger.click())
+    await type($<HTMLInputElement>(`[aria-label="${name}"]`), 'other')
+    // What isn't taken here goes back a page, or closes the dialog in the browser.
+    const escape = async (from: HTMLElement) => {
+      const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      await act(async () => void from.dispatchEvent(key))
+      return key.defaultPrevented
+    }
+    expect(await escape($(`[aria-label="${name}"]`))).toBe(true)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger)
+    expect($('.dialog-body h2').textContent).toBe(area)
+    await act(async () => trigger.click())
+    expect($<HTMLInputElement>(`[aria-label="${name}"]`).value).not.toBe('other')
+    // The focus is still on its row after a click.
+    expect(await escape(trigger)).toBe(true)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect($('.dialog-body h2').textContent).toBe(area)
+    await clickButton('Back')
+  }
+})
+
 it('gates MCP + on canManage and requires token when key_missing', async () => {
   await open({
     ...baseAI,

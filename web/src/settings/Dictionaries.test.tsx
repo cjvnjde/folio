@@ -90,3 +90,16 @@ it('removes one, and brings it back with Undo', async () => {
   expect(add).toHaveBeenCalledWith('Finnish', files)
   expect(names()).toEqual(['Finnish'])
 })
+
+it('leaves out a dictionary with Escape, without closing the settings', async () => {
+  vi.mocked(readDictionary).mockResolvedValue({ name: 'German', files })
+  const { host, choose, names } = open()
+  await choose()
+  const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  await act(async () => void host.querySelector('form input')!.dispatchEvent(key))
+  // What isn't taken here closes the dialog in the browser.
+  expect(key.defaultPrevented).toBe(true)
+  expect(host.querySelector('form')).toBeNull()
+  expect(document.activeElement!.textContent).toBe('Upload')
+  expect(names()).toEqual(['Finnish'])
+})

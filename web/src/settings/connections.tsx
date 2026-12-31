@@ -1,4 +1,4 @@
-import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from 'react'
+import { useRef, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { Activity, ChevronRight, LoaderCircle, Plus, X } from 'lucide-react'
 import type { AIConfig, ConnectionStatus, ConnectionTestResult } from '../api'
@@ -61,8 +61,8 @@ export function secretsNote(what: string, protectedByKey?: boolean) {
     : `${what} added here are stored on your server and included in full data-folder backups unless SECRETS_KEY_FILE is kept outside it.`
 }
 
-/** Traps Escape inside an inline connection form so it closes the form instead of the Settings sub-page. */
-export function handleFormEscape(e: KeyboardEvent<HTMLFormElement>, onCancel: () => void) {
+/** Traps Escape inside an inline form or its row, so it closes the form instead of the Settings sub-page or dialog. */
+export function handleFormEscape(e: KeyboardEvent, onCancel: () => void) {
   if (e.key !== 'Escape' || forInputMethod(e)) return
   e.preventDefault()
   e.stopPropagation()
@@ -220,10 +220,20 @@ export function EditableConnectionRow({
   children: ReactNode
 }) {
   const testing = testState?.status === 'testing'
+  const trigger = useRef<HTMLButtonElement>(null)
+  function closeForm() {
+    onOpenChange(false)
+    trigger.current?.focus()
+  }
   return (
-    <Collapsible.Root render={<li data-setting-id={settingId} />} open={open} onOpenChange={onOpenChange}>
+    <Collapsible.Root
+      render={<li data-setting-id={settingId} />}
+      open={open}
+      onOpenChange={onOpenChange}
+      onKeyDown={open ? (e) => handleFormEscape(e, closeForm) : undefined}
+    >
       <div className="conn-row">
-        <Collapsible.Trigger className="conn-open">
+        <Collapsible.Trigger ref={trigger} className="conn-open">
           <ChevronRight size={14} />
           <span className="conn-name">{name}</span>
           <span className="conn-host">{host}</span>
