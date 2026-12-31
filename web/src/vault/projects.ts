@@ -21,6 +21,10 @@ export function projectPath(folder: string) {
   return keepsBlanks(path) ? undefined : path
 }
 
+/** The project note of the folder itself, which makes it a project. */
+export const projectOf = (entries: Entry[], folder: string) =>
+  entries.find((entry) => !entry.deleted && isProject(entry) && dirname(entry.path) === folder)
+
 /**
  * The project notes that hold for a folder or file: the root, all folders around it, and
  * the folder itself, widest first. Matches Projects in internal/templates/projects.go.

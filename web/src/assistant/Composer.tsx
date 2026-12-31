@@ -17,8 +17,7 @@ import { findAgain, findParts, matches, noteOfPart, partKey, type Quoted } from 
 import { forInputMethod } from '../ui/inputMethod'
 import { useTouch } from '../ui/typing'
 import { useExit } from '../ui/useExit'
-import { dirname, noteName } from '../vault/paths'
-import { projectPath, projectsAround } from '../vault/projects'
+import { noteName } from '../vault/paths'
 import { label } from '../vault/titles'
 import { ChatHeader } from './ChatHeader'
 import { NotEdited } from './Edits'
@@ -50,6 +49,7 @@ import type { Surface } from './types'
 import { useApartChat } from './useApartChat'
 import { useChatHeight } from './useChatHeight'
 import { useFollowLog } from './useFollowLog'
+import { useProject } from './useProject'
 import { useReferencePreview } from './useReferencePreview'
 import { useVersionPlace } from './useVersionPlace'
 import { shownChat } from './versions'
@@ -143,23 +143,9 @@ export function Composer(props: Props) {
   const over = open && !docked
   const general = !!chatOf(id)
   const folder = folderOf(id, options.vault.entries)
-  const folderProjects = useMemo(
-    () => (folder ? projectsAround(options.vault.entries, folder.path) : []),
-    [folder, options.vault.entries],
-  )
-  const ownProject = folder && folderProjects.find((entry) => dirname(entry.path) === folder.path)
-  const newProject = folder && !ownProject ? projectPath(folder.path) : undefined
-  const widerCount = folderProjects.length - (ownProject ? 1 : 0)
-
-  async function addProjectNote() {
-    if (!newProject) return
-    try {
-      const created = await options.vault.create(newProject, 'note', '')
-      options.openBeside(created.id)
-    } catch (error) {
-      options.onError(errorMessage(error))
-    }
-  }
+  const project = useProject(options, folder)
+  const ownProject = project.own
+  const widerCount = project.projects.length - (ownProject ? 1 : 0)
 
   // The page shows what the unsent message points at. Once someone has seen the chat, it also shows
   // that of the last message, and a part that was pressed.
@@ -430,14 +416,14 @@ export function Composer(props: Props) {
                           ? ` and follows ${widerCount} wider ${widerCount === 1 ? 'project' : 'projects'}`
                           : ''}
                         .{' '}
-                        {newProject && (
+                        {project.make && (
                           <>
                             <button
                               type="button"
                               className="ai-inline-link"
-                              onClick={() => void addProjectNote()}
+                              onClick={() => void project.make!()}
                             >
-                              Add a project note
+                              Make a project
                             </button>{' '}
                             for folder instructions.
                           </>

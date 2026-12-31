@@ -3,18 +3,16 @@ import { Menu } from '@base-ui/react/menu'
 import { Folder, FolderDot, NotebookText } from 'lucide-react'
 import type { Entry } from '../api'
 import { pageImage, type PictureSource } from '../icons/pageIcons'
-import { errorMessage } from '../lib/errors'
 import { Popup } from '../ui/Popup'
-import { dirname } from '../vault/paths'
-import { projectPath, projectsAround } from '../vault/projects'
+import { projectOf } from '../vault/projects'
 import { label, splitTitle } from '../vault/titles'
 import type { AssistantProps } from './types'
+import { useProject } from './useProject'
 
 /** The icon of a folder: its project note's picture or emoji, or a folder glyph. */
 export function folderIcon(folder: Entry, entries: Entry[], vault: PictureSource, size = 16) {
   const paths = new Map(entries.filter((entry) => !entry.deleted).map((entry) => [entry.path, entry]))
-  const projects = projectsAround(entries, folder.path)
-  const ownProject = projects.find((entry) => dirname(entry.path) === folder.path)
+  const ownProject = projectOf(entries, folder.path)
   const emoji = ownProject ? splitTitle(label(ownProject)).icon : ''
   return ownProject ? (
     pageImage(paths, ownProject, vault) || emoji || <FolderDot size={size} />
@@ -36,22 +34,10 @@ export function FolderContextMenu({
   options: AssistantProps
   menu: { side: 'top' | 'bottom'; refocus: () => void; onOpenChange: (open: boolean) => void }
 }) {
-  const { vault, openBeside, revealFolder, onError } = options
-  const projects = useMemo(() => projectsAround(vault.entries, folder.path), [vault.entries, folder.path])
-  const ownProject = projects.find((entry) => dirname(entry.path) === folder.path)
-  const newProject = !ownProject ? projectPath(folder.path) : undefined
+  const { vault, openBeside, revealFolder } = options
+  const { projects, make } = useProject(options, folder)
   const title = label(folder)
   const glyph = useMemo(() => folderIcon(folder, vault.entries, vault, 15), [folder, vault])
-
-  async function makeProject() {
-    if (!newProject) return
-    try {
-      const created = await vault.create(newProject, 'note', '')
-      openBeside(created.id)
-    } catch (error) {
-      onError(errorMessage(error))
-    }
-  }
 
   return (
     <div className="ai-folder-crumb-home">
@@ -75,8 +61,8 @@ export function FolderContextMenu({
             <NotebookText size={16} /> <span>{project.path}</span>
           </Menu.Item>
         ))}
-        {newProject && (
-          <Menu.Item onClick={() => void makeProject()}>
+        {make && (
+          <Menu.Item onClick={() => void make()}>
             <FolderDot size={16} /> Make a project
           </Menu.Item>
         )}

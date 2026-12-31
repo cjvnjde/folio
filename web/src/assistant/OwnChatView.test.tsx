@@ -141,7 +141,9 @@ it('shows folder context and project actions in the empty state of a folder chat
     />,
   )
   expect(host.querySelector('.ai-chat-empty')!.textContent).toContain('Chat in Notes')
-  expect(host.querySelector('.ai-chat-empty')!.textContent).toContain('Add a project note')
+  expect(host.querySelector('.ai-chat-empty')!.textContent).toContain(
+    'Make a project for folder instructions.',
+  )
   await act(async () => host.querySelector<HTMLElement>('.ai-inline-link')!.click())
   expect(vault.create).toHaveBeenCalledWith('Notes/Project.md', 'note', '')
   expect(openBeside).toHaveBeenCalledWith('p-notes')

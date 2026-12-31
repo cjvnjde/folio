@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { isProject, projectPath, projectsAround, standalone } from './projects'
+import { isProject, projectOf, projectPath, projectsAround, standalone } from './projects'
 
 const entry = (path: string, kind: Entry['kind'] = 'note'): Entry => ({
   id: path,
@@ -49,4 +49,12 @@ it('collects ancestor and folder project notes widest first', () => {
     'Science/Project.md',
     'Science/Thesis/🎓 Project.md',
   ])
+})
+
+it('finds the project note of a folder itself, not of one around it', () => {
+  const own = entry('Science/Thesis/🎓 Project.md')
+  const deleted = { ...entry('Science/Lab/Project.md'), deleted: true }
+  const entries = [entry('Science/Project.md'), deleted, own]
+  expect(projectOf(entries, 'Science/Thesis')).toBe(own)
+  expect(projectOf(entries, 'Science/Lab')).toBeUndefined()
 })
