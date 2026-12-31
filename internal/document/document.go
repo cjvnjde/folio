@@ -44,6 +44,10 @@ const (
 	FormatIPYNB Format = "ipynb"
 )
 
+// Formats are all that this package reads. Each is also the ending of its files. The browser
+// has the same list: documentPath in web/src/vault/fileTypes.ts.
+var Formats = []Format{FormatDOCX, FormatXLSX, FormatPPTX, FormatEPUB, FormatIPYNB}
+
 var (
 	// ErrUnsupported is a file whose extension/format is not handled by this package.
 	ErrUnsupported = errors.New("unsupported document format")
@@ -61,20 +65,10 @@ var (
 
 // FormatOf returns the document Format for a file name or path, or "" if unsupported.
 func FormatOf(name string) Format {
-	switch strings.ToLower(path.Ext(name)) {
-	case ".docx":
-		return FormatDOCX
-	case ".xlsx":
-		return FormatXLSX
-	case ".pptx":
-		return FormatPPTX
-	case ".epub":
-		return FormatEPUB
-	case ".ipynb":
-		return FormatIPYNB
-	default:
-		return ""
+	if ending := Format(strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")); slices.Contains(Formats, ending) {
+		return ending
 	}
+	return ""
 }
 
 // Supported reports whether a file path names a supported structured document format.

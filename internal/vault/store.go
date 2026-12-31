@@ -104,7 +104,8 @@ type Store struct {
 	folded      bell.Bell // for the devices, see WatchFolds
 
 	pdfExtract     PDFExtractor           // extracts title and per-page text from PDF bytes
-	docExtract     DocumentExtractor      // extracts title and per-section text from DOCX/XLSX/PPTX/EPUB/IPYNB
+	docExtract     DocumentExtractor      // extracts title and per-section text from other documents
+	isDocument     func(path string) bool // whether docExtract can read such a file
 	pdfMu          sync.RWMutex           // guards pdfCache
 	pdfCache       map[string]*indexedPDF // by content hash
 	pdfIndexed     bell.Bell              // notified when PDF or document text extraction caches an entry

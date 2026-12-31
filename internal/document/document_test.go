@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,6 +36,25 @@ func fastZip(files map[string]string) []byte {
 		panic(err)
 	}
 	return buf.Bytes()
+}
+
+// The browser offers a file to the assistant only if its list has the ending, too.
+func TestTheBrowserKnowsTheSameFormats(t *testing.T) {
+	code, err := os.ReadFile("../../web/src/vault/fileTypes.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := regexp.MustCompile(`documentPath = /\\\.\(\?:([a-z|]+)\)\$/i`).FindSubmatch(code)
+	if list == nil {
+		t.Fatal("fileTypes.ts has no documentPath, or it looks different now")
+	}
+	var formats []string
+	for _, format := range document.Formats {
+		formats = append(formats, string(format))
+	}
+	if browser := strings.Split(string(list[1]), "|"); !slices.Equal(slices.Sorted(slices.Values(browser)), slices.Sorted(slices.Values(formats))) {
+		t.Errorf("the browser has %v, and the server %v", browser, formats)
+	}
 }
 
 func TestReadDOCX(t *testing.T) {

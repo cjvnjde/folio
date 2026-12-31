@@ -70,8 +70,7 @@ const (
 )
 
 // docTextStore is the optional interface on *vault.Store with the extracted text of PDFs
-// and rich documents (.docx, .xlsx, .pptx, .epub, .ipynb), and the counts of the offline
-// lexical index.
+// and rich documents such as Word files, and the counts of the offline lexical index.
 type docTextStore interface {
 	DocumentSections(id string) (title string, sections []string, isPDF bool, ok bool)
 	SearchStats() vault.SearchIndexStats
@@ -564,7 +563,7 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 		case e.Kind == vault.KindNote && e.Hash != "":
 			jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, editedAt: e.EditedAt})
 			activeIDs[e.ID] = true
-		case e.Kind == vault.KindAsset && e.Hash != "" && docStore != nil && (vault.IsPDF(e.Path) || vault.IsIndexedDocument(e.Path)):
+		case e.Kind == vault.KindAsset && e.Hash != "" && docStore != nil:
 			if _, sections, _, ok := docStore.DocumentSections(e.ID); ok && len(sections) > 0 {
 				jobs = append(jobs, docJob{id: e.ID, path: e.Path, hash: e.Hash, isAsset: true})
 				activeIDs[e.ID] = true

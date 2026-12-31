@@ -39,7 +39,7 @@ func serve(ctx context.Context, cfg config) error {
 		}
 		return doc.Title, doc.Pages, nil
 	})
-	store.SetDocumentExtractor(document.ExtractSections)
+	store.SetDocumentExtractor(document.Supported, document.ExtractSections)
 	cfg.ai.Web.PDFs, cfg.mcp.Web.PDFs = pdfs, pdfs
 	assistant, err := ai.New(cfg.ai, store)
 	if err != nil {

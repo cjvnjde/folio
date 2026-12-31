@@ -1094,7 +1094,7 @@ func TestSemanticIndexerIndexesRichDocuments(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	store.SetDocumentExtractor(document.ExtractSections)
+	store.SetDocumentExtractor(document.Supported, document.ExtractSections)
 
 	svc, err := New(Settings{MaxCalls: 100, MaxOutput: 1 << 20}, store)
 	if err != nil {

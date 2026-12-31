@@ -14,7 +14,7 @@ import (
 type PDFExtractor func(ctx context.Context, data []byte) (title string, pages []string, err error)
 
 // DocumentExtractor reads the title and per-section text of a rich document
-// (.docx, .xlsx, .pptx, .epub, .ipynb). Injected from cmd/workspace so vault
+// such as a Word file or an e-book. Injected from cmd/workspace so vault
 // stays independent of internal/document.
 type DocumentExtractor func(ctx context.Context, path string, data []byte) (title string, sections []string, err error)
 
@@ -49,11 +49,22 @@ func (s *Store) SetPDFExtractor(fn PDFExtractor) {
 }
 
 // SetDocumentExtractor installs the multi-format document text extractor used to index
-// DOCX, XLSX, PPTX, EPUB, and IPYNB attachments offline alongside PDFs.
-func (s *Store) SetDocumentExtractor(fn DocumentExtractor) {
+// attachments offline alongside PDFs, and what tells the files that it can read.
+func (s *Store) SetDocumentExtractor(isDocument func(path string) bool, fn DocumentExtractor) {
 	s.pdfMu.Lock()
-	s.docExtract = fn
+	s.isDocument, s.docExtract = isDocument, fn
 	s.pdfMu.Unlock()
+}
+
+// documents tells whether a path names a document other than a PDF that Folio indexes. Get it
+// before pdfMu is held.
+func (s *Store) documents() func(path string) bool {
+	s.pdfMu.RLock()
+	defer s.pdfMu.RUnlock()
+	if s.isDocument == nil {
+		return func(string) bool { return false }
+	}
+	return s.isDocument
 }
 
 // SetSemanticSearch installs an optional semantic searcher for /api/search/semantic
@@ -97,27 +108,12 @@ func IsPDF(p string) bool {
 	return strings.EqualFold(path.Ext(p), ".pdf")
 }
 
-// IsIndexedDocument reports whether a vault path names a rich document attachment
-// (.docx, .xlsx, .pptx, .epub, .ipynb) indexed for full-text and semantic search.
-func IsIndexedDocument(p string) bool {
-	switch strings.ToLower(path.Ext(p)) {
-	case ".docx", ".xlsx", ".pptx", ".epub", ".ipynb":
-		return true
-	default:
-		return false
-	}
-}
-
-func isIndexedAsset(p string) bool {
-	return IsPDF(p) || IsIndexedDocument(p)
-}
-
 // loadPDFCache reads previously extracted PDF and document texts for active entries.
 // Texts of files that no entry has any more are removed.
 func (s *Store) loadPDFCache() error {
 	active := make(map[string]bool) // by content hash, false for one in the trash
 	for _, h := range s.items {
-		if h.Kind == KindAsset && isIndexedAsset(h.Path) && h.Hash != "" {
+		if h.Kind == KindAsset && h.Hash != "" {
 			active[h.Hash] = active[h.Hash] || !h.Deleted
 		}
 	}
@@ -190,10 +186,11 @@ func (s *Store) PDFPages(id string) (title string, pages []string, ok bool) {
 // DocumentSections returns the cached extracted title and sections for an active
 // indexed PDF or rich document entry.
 func (s *Store) DocumentSections(id string) (title string, sections []string, isPDF bool, ok bool) {
+	isDocument := s.documents()
 	s.mu.RLock()
 	h := s.items[id]
 	var hash string
-	if h != nil && !h.Deleted && h.Kind == KindAsset && isIndexedAsset(h.Path) {
+	if h != nil && !h.Deleted && h.Kind == KindAsset && (IsPDF(h.Path) || isDocument(h.Path)) {
 		hash = h.Hash
 		isPDF = IsPDF(h.Path)
 	}
@@ -214,6 +211,7 @@ func (s *Store) DocumentSections(id string) (title string, sections []string, is
 
 // SearchStats returns offline lexical index counts for notes, PDFs, and rich documents.
 func (s *Store) SearchStats() SearchIndexStats {
+	isDocument := s.documents()
 	s.mu.RLock()
 	var stats SearchIndexStats
 	var pdfHashes, docHashes []string
@@ -226,14 +224,13 @@ func (s *Store) SearchStats() SearchIndexStats {
 			stats.Notes++
 		case h.Kind == KindAsset && IsPDF(h.Path) && h.Hash != "":
 			pdfHashes = append(pdfHashes, h.Hash)
-		case h.Kind == KindAsset && IsIndexedDocument(h.Path) && h.Hash != "":
+		case h.Kind == KindAsset && isDocument(h.Path) && h.Hash != "":
 			docHashes = append(docHashes, h.Hash)
 		}
 	}
 	s.mu.RUnlock()
 
 	s.pdfMu.RLock()
-	hasDocExtract := s.docExtract != nil
 	for _, hash := range pdfHashes {
 		cached := s.pdfCache[hash]
 		if cached == nil {
@@ -248,9 +245,7 @@ func (s *Store) SearchStats() SearchIndexStats {
 	for _, hash := range docHashes {
 		cached := s.pdfCache[hash]
 		if cached == nil {
-			if hasDocExtract {
-				stats.DocsPending++
-			}
+			stats.DocsPending++
 			continue
 		}
 		if !cached.failed {
@@ -295,6 +290,7 @@ func (s *Store) IndexPDFsNow(ctx context.Context) {
 }
 
 func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
+	isDocument := s.documents()
 	s.pdfMu.RLock()
 	pdfExtract := s.pdfExtract
 	docExtract := s.docExtract
@@ -319,7 +315,7 @@ func (s *Store) indexPendingPDFs(ctx context.Context, pace time.Duration) {
 		if isPDF && pdfExtract == nil {
 			continue
 		}
-		if !isPDF && (!IsIndexedDocument(h.Path) || docExtract == nil) {
+		if !isPDF && !isDocument(h.Path) {
 			continue
 		}
 		if s.pdfCache[h.Hash] != nil {

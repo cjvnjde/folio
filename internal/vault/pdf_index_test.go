@@ -236,7 +236,8 @@ func TestRichDocumentIndexingAndSearch(t *testing.T) {
 	s := testStore(t, t.TempDir())
 
 	var calls atomic.Int32
-	s.SetDocumentExtractor(func(_ context.Context, p string, _ []byte) (string, []string, error) {
+	isDocument := func(p string) bool { return !strings.HasSuffix(p, ".zip") }
+	s.SetDocumentExtractor(isDocument, func(_ context.Context, p string, _ []byte) (string, []string, error) {
 		calls.Add(1)
 		switch {
 		case strings.HasSuffix(p, ".docx"):
@@ -252,6 +253,7 @@ func TestRichDocumentIndexingAndSearch(t *testing.T) {
 		{"doc1", "Papers/Grant.docx", "fake-docx-bytes"},
 		{"xls1", "Data/Lab.xlsx", "fake-xlsx-bytes"},
 		{"nb1", "Code/Analysis.ipynb", "fake-ipynb-bytes"},
+		{"zip1", "Code/Analysis.zip", "fake-zip-bytes"},
 	} {
 		op := Operation{
 			Kind: OpKindAsset, OpID: "doc-" + tc.id, DeviceID: "dev", DeviceSequence: int64(i + 1),
@@ -293,7 +295,7 @@ func TestRichDocumentIndexingAndSearch(t *testing.T) {
 	}
 
 	// Trashing and clearing trash removes document cache entries.
-	if _, err := s.Apply(Operation{Kind: OpKindTrash, OpID: "trash-doc1", DeviceID: "dev", DeviceSequence: 4, EntityID: "doc1", BaseRevision: 1}); err != nil {
+	if _, err := s.Apply(Operation{Kind: OpKindTrash, OpID: "trash-doc1", DeviceID: "dev", DeviceSequence: 5, EntityID: "doc1", BaseRevision: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if hits := s.SearchContext(t.Context(), "five folds", ""); len(hits) != 0 {
@@ -307,6 +309,33 @@ func TestRichDocumentIndexingAndSearch(t *testing.T) {
 	}
 }
 
+func TestTheTextOfDocumentsIsKeptOverARestart(t *testing.T) {
+	dir := t.TempDir()
+	read := func(calls *int) *Store {
+		s, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.SetDocumentExtractor(func(p string) bool { return strings.HasSuffix(p, ".docx") }, func(context.Context, string, []byte) (string, []string, error) {
+			*calls++
+			return "Grant", []string{"Evaluated on five folds."}, nil
+		})
+		return s
+	}
+	calls := 0
+	s := read(&calls)
+	if _, err := s.Apply(Operation{Kind: OpKindAsset, OpID: "a", DeviceID: "dev", DeviceSequence: 1, EntityID: "doc1", Path: "Grant.docx", Data: []byte("docx")}); err != nil {
+		t.Fatal(err)
+	}
+	s.IndexPDFsNow(t.Context())
+	s.Close()
+	s = read(&calls)
+	defer s.Close()
+	if hits := s.SearchContext(t.Context(), "five folds", ""); len(hits) != 1 || calls != 1 {
+		t.Errorf("%d hits after %d readings", len(hits), calls)
+	}
+}
+
 func TestAcademicPlainTextPaths(t *testing.T) {
 	for _, name := range []string{"refs.bib", "Refs/export.RIS", "styles/nature.csl", "notes/plan.org"} {
 		if !TextPath(name) {
@@ -316,9 +345,6 @@ func TestAcademicPlainTextPaths(t *testing.T) {
 	for _, name := range []string{"study.ipynb", "paper.docx", "data.xlsx", "deck.pptx", "book.epub"} {
 		if TextPath(name) {
 			t.Errorf("expected TextPath(%q) = false", name)
-		}
-		if !IsIndexedDocument(name) {
-			t.Errorf("expected IsIndexedDocument(%q) = true", name)
 		}
 	}
 }

@@ -505,6 +505,7 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 		doc   *indexedPDF
 		isPDF bool
 	}
+	isDocument := s.documents()
 	s.mu.RLock()
 	notes := make([]noteCandidate, 0, len(s.items))
 	var docs []docCandidate
@@ -519,7 +520,7 @@ func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name f
 		switch {
 		case h.Kind == KindNote:
 			notes = append(notes, noteCandidate{h, s.index.notes[id].search})
-		case h.Kind == KindAsset && isIndexedAsset(h.Path) && h.Hash != "":
+		case h.Kind == KindAsset && (IsPDF(h.Path) || isDocument(h.Path)) && h.Hash != "":
 			if cached := s.pdfCache[h.Hash]; cached != nil && !cached.failed && len(cached.pages) > 0 {
 				docs = append(docs, docCandidate{h, cached, IsPDF(h.Path)})
 			}

@@ -90,6 +90,7 @@ Then update the [user docs](user-docs.md#when-folio-changes-the-docs-change-with
 | A PDF of the note | [draw.ts](../web/src/pdf/draw.ts) |
 | A picture, on canvases and in the chat | `IsPictureFile` in [canvas.go](../internal/tools/canvas.go) and `hasThumbnail` in [Thumbnail.tsx](../web/src/assistant/Thumbnail.tsx) |
 | What the browser may show in place, and as which type | `inlineMedia` in [assets.go](../internal/server/assets.go) |
+| Text that the assistant and the search read from it | Its format in `Formats` of [document.go](../internal/document/document.go) with a reader, and the same ending in `documentPath` of [fileTypes.ts](../web/src/vault/fileTypes.ts). A test compares both lists |
 | What the assistant can read | `readable` in [context.ts](../web/src/assistant/context.ts), [ai/attachments.go](../internal/ai/attachments.go) and [tools/asset.go](../internal/tools/asset.go) |
 | A file that mentions other files | `TextPath` in [text.go](../internal/vault/text.go), or `isMarkup` in [named.go](../internal/vault/named.go) if Folio can follow its links. Without it, those files go to the trash |
 

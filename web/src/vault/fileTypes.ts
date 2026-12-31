@@ -12,7 +12,10 @@ export const canvasPath = /\.excalidraw$/i
 /** A web page, which shows in a frame of its own. */
 export const htmlPath = /\.html?$/i
 export const pdfPath = /\.pdf$/i
-/** Office, e-book, and notebook documents that AI reads as extracted text. */
+/**
+ * Office, e-book, and notebook documents that AI reads as extracted text. The server has the
+ * same list: see Formats in internal/document/document.go.
+ */
 export const documentPath = /\.(?:docx|xlsx|pptx|epub|ipynb)$/i
 /** What the server finds by its text, apart from notes: isIndexedAsset in internal/vault/pdf_index.go. */
 export const searchedPath = new RegExp(`${pdfPath.source}|${documentPath.source}`, 'i')
