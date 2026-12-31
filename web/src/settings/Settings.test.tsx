@@ -8,17 +8,22 @@ import {
   putMemory,
   saveSearchSettings,
   type AIConfig,
+  type GitStatus,
   type Personal,
+  type SearchStatusResponse,
 } from '../api'
 import type { Session } from '../session/session'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import { stateShared } from '../sync/appState'
 import { render } from '../ui/testingDom'
 import { Settings, type SettingsValues } from './Settings'
+import { buildSettingsIndex } from './settingsSearch'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getPersonal: vi.fn(),
+  getModels: vi.fn(async () => ({ config: ai, models: [] })),
+  getSearchStatus: vi.fn(async () => searchStatus),
   changePersonal: vi.fn(async (change: object) => ({ ...personal, ...change })),
   putMemory: vi.fn(async (id: string, line: object) => ({ id, ...line, at: new Date().toISOString() })),
   deleteMemory: vi.fn(async () => {}),
@@ -51,6 +56,10 @@ const ai = {
   models: { 'lab/luna': [] },
   imageModels: [],
 } as unknown as AIConfig
+const searchStatus: SearchStatusResponse = {
+  settings: { webBackend: 'auto', papersEnabled: true, semanticModel: '' },
+  index: { state: 'idle', offline: { notes: 0, pdfs: 0, pdfPages: 0, pdfPending: 0 } },
+}
 const values: SettingsValues = {
   theme: 'system',
   fontSize: 0,
@@ -535,6 +544,51 @@ it('tells a screen reader which result of the search is selected', async () => {
   await type(search, 'zzzznothingmatches')
   expect(search.ariaExpanded).toBe('false')
   expect(search.hasAttribute('aria-activedescendant')).toBe(false)
+})
+
+it('has each setting of all pages in the search, and nothing that no page shows', async () => {
+  const session = {
+    trusted: true,
+    theme: 'system',
+    ai: {
+      ...ai,
+      canManage: true,
+      providers: [
+        { id: '', name: 'openrouter', host: 'openrouter.ai', source: 'env', status: 'active' },
+        { id: 'p1', name: 'proxy', host: 'example.org', source: 'settings', status: 'active' },
+      ],
+      allServers: [
+        { id: 'linear', name: 'linear', host: 'mcp.linear.app', source: 'env', status: 'active' },
+        { id: 'm1', name: 'github', host: 'github.com', source: 'settings', status: 'active' },
+      ],
+      search: searchStatus.settings,
+    },
+  } as unknown as Session
+  const git = { mode: 'local', remote: '', remoteBranch: '', preview: [], leftOut: [], commits: [] }
+  const status = git as unknown as GitStatus
+  await open({ session, git: { status, stuck: false, show: () => {}, refresh: async () => {} } })
+  const shown = new Set<string>()
+  const look = () => {
+    for (const part of page.querySelectorAll<HTMLElement>('[data-setting-id]'))
+      shown.add(part.dataset.settingId!)
+  }
+  for (const area of [...page.querySelectorAll('nav button')].map((button) => button.textContent)) {
+    await click(area)
+    look()
+    for (const subpage of [...page.querySelectorAll('.settings-more > span:first-child')].map(
+      (name) => name.firstChild!.textContent!,
+    )) {
+      await act(async () => more(subpage).click())
+      expect(title()).toBe(subpage)
+      look()
+      await click('Back')
+    }
+  }
+  const index = buildSettingsIndex({
+    ...{ session, values, git: status, gitStuck: false, dictionaries: [] },
+    ...{ touch: false, phone: false, canNotify: false },
+  })
+  expect([...shown].toSorted()).toEqual(index.map(({ id }) => id).toSorted())
 })
 
 it.each([true, false])('finds the notifications only where the browser can show them (%s)', async (can) => {
