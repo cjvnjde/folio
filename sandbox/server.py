@@ -20,6 +20,7 @@ import pathlib
 import platform
 import posixpath
 import resource
+import select
 import shutil
 import signal
 import socket
@@ -30,7 +31,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 MAX_REQUEST_BYTES = 32 * 1024 * 1024
 MAX_CODE_BYTES = 64 * 1024
@@ -73,6 +74,20 @@ SCIENTIFIC_PACKAGES = (
 )
 
 EXEC_LOCK = threading.Lock()
+POLL_SEC = 0.1
+
+
+class ClientGone(Exception):
+    """Nobody waits for the result any more, for example because the owner stopped the answer."""
+
+
+def hung_up(conn: socket.socket) -> bool:
+    """Tells whether the other side of a connection is closed. It sends nothing after its request."""
+    try:
+        readable, _, _ = select.select([conn], [], [], 0)
+        return bool(readable) and conn.recv(1, socket.MSG_PEEK) == b""
+    except OSError:
+        return True
 
 
 def clamp_timeout(raw_ms: Any, default_sec: float) -> float:
@@ -340,7 +355,7 @@ class SandboxRunner:
         self.mpl_cache_dir = mpl_cache_dir
         self.default_timeout = max(MIN_TIMEOUT_SEC, min(MAX_TIMEOUT_SEC, default_timeout))
 
-    def execute(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def execute(self, payload: dict[str, Any], gone: Callable[[], bool] = lambda: False) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise ValueError("request body must be a JSON object")
         code = payload.get("code")
@@ -377,10 +392,19 @@ class SandboxRunner:
                 raise ValueError(f"input files exceed {MAX_INPUT_TOTAL_BYTES} bytes")
             parsed_files.append((rel, raw))
 
-        with EXEC_LOCK:
-            return self._run_locked(code, parsed_files, timeout_sec)
+        while not EXEC_LOCK.acquire(timeout=POLL_SEC):
+            if gone():
+                raise ClientGone
+        try:
+            if gone():
+                raise ClientGone
+            return self._run_locked(code, parsed_files, timeout_sec, gone)
+        finally:
+            EXEC_LOCK.release()
 
-    def _run_locked(self, code: str, files: list[tuple[str, bytes]], timeout_sec: float) -> dict[str, Any]:
+    def _run_locked(
+        self, code: str, files: list[tuple[str, bytes]], timeout_sec: float, gone: Callable[[], bool]
+    ) -> dict[str, Any]:
         ephemeral = self.work_dir is None
         run_root = pathlib.Path(tempfile.mkdtemp(prefix="folio-sandbox-")) if ephemeral else self.work_dir
         assert run_root is not None
@@ -461,26 +485,23 @@ class SandboxRunner:
             t_out.start()
             t_err.start()
 
-            timed_out = False
+            timed_out = left = False
             try:
-                exit_code = proc.wait(timeout=timeout_sec)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                try:
-                    proc.kill()
-                except ProcessLookupError:
-                    pass
-                exit_code = proc.wait(timeout=5)
+                while proc.poll() is None and not timed_out and not left:
+                    try:
+                        proc.wait(timeout=POLL_SEC)
+                    except subprocess.TimeoutExpired:
+                        timed_out = time.monotonic() - started >= timeout_sec
+                        left = gone()
             finally:
-                # Ensure any lingering background child processes in the session are reaped.
+                # Ends the script, or what it left running in its process group.
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+            exit_code = proc.wait(timeout=5)
+            if left:
+                raise ClientGone
 
             t_out.join(timeout=2)
             t_err.join(timeout=2)
@@ -566,7 +587,10 @@ def make_handler(runner: SandboxRunner, packages: list[str]) -> type[http.server
                 self._send_json(400, {"error": "invalid JSON body"})
                 return
             try:
-                result = runner.execute(payload)
+                result = runner.execute(payload, gone=lambda: hung_up(self.connection))
+            except ClientGone:
+                self.close_connection = True
+                return
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
                 return

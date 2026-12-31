@@ -2,8 +2,10 @@ package sandbox
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -14,6 +16,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -150,6 +154,49 @@ func TestTheLargestOutputsFit(t *testing.T) {
 	res, err := client.Execute(t.Context(), Request{Code: "print(1)"})
 	if err != nil || len(res.Outputs) != MaxImageOutputs+MaxDataOutputs {
 		t.Fatalf("%d outputs, omitted %v: %v", len(res.Outputs), res.OmittedOutputs, err)
+	}
+}
+
+// A script that waits for another one keeps its whole time, because it is not sent before.
+func TestScriptsTakeTurns(t *testing.T) {
+	var running, sent atomic.Int32
+	started, finish := make(chan struct{}, 3), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if running.Add(1) > 1 {
+			t.Error("two scripts were sent at once")
+		}
+		defer running.Add(-1)
+		sent.Add(1)
+		started <- struct{}{}
+		<-finish
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	client, err := New(Config{URL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	var all sync.WaitGroup
+	for range 2 {
+		all.Go(func() {
+			if res, err := client.Execute(t.Context(), Request{Code: "print(1)"}); err != nil || !res.OK {
+				t.Errorf("%+v, %v", res, err)
+			}
+		})
+	}
+	<-started
+	// One that is stopped while it waits is never sent.
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if _, err := client.Execute(ctx, Request{Code: "print(2)"}); !errors.Is(err, context.Canceled) {
+		t.Errorf("stopped: %v", err)
+	}
+	close(finish)
+	all.Wait()
+	if sent.Load() != 2 {
+		t.Errorf("%d scripts were sent", sent.Load())
 	}
 }
 

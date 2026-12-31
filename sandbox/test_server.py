@@ -10,6 +10,7 @@ import os
 import pathlib
 import tempfile
 import threading
+import time
 import unittest
 
 import server
@@ -136,6 +137,31 @@ class SandboxServerTests(unittest.TestCase):
         )
         self.assertFalse(resp["ok"])
         self.assertTrue(resp["timedOut"])
+
+    def test_a_client_that_hangs_up_ends_its_script(self) -> None:
+        srv = server.create_server("", "127.0.0.1:0", self.runner, packages=[])
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        started, waited = self.tmp_path / "started", self.tmp_path / "waited"
+
+        def send(code: str) -> http.client.HTTPConnection:
+            conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10.0)
+            conn.request("POST", "/execute", body=json.dumps({"code": code, "timeoutMs": 60_000}).encode("utf-8"))
+            return conn
+
+        try:
+            first = send(f"import time\nopen({str(started)!r}, 'w').close()\ntime.sleep(60)")
+            while not started.exists():
+                time.sleep(0.01)
+            second = send(f"open({str(waited)!r}, 'w').close()")
+            second.close()
+            first.close()
+            third = send("print('next')")
+            self.assertEqual(json.loads(third.getresponse().read())["stdout"], "next\n")
+            third.close()
+            self.assertFalse(waited.exists())
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
     def test_runtime_exception_returns_stderr(self) -> None:
         resp = self.runner.execute({"code": "1 / 0"})

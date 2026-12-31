@@ -159,6 +159,7 @@ type Client struct {
 	transport *http.Transport
 	http      *http.Client
 	timeout   time.Duration
+	turn      chan struct{} // held by the one script that runs
 }
 
 // New constructs a sandbox client, or returns (nil, nil) when cfg.URL is empty.
@@ -203,6 +204,7 @@ func New(cfg Config) (*Client, error) {
 		transport: tr,
 		http:      client,
 		timeout:   timeout,
+		turn:      make(chan struct{}, 1),
 	}, nil
 }
 
@@ -317,6 +319,13 @@ func (c *Client) Execute(ctx context.Context, req Request) (Result, error) {
 	body, err := json.Marshal(wireReq)
 	if err != nil {
 		return Result{}, err
+	}
+	// The sandbox runs one script at a time, and the time of this one starts when it is its turn.
+	select {
+	case c.turn <- struct{}{}:
+		defer func() { <-c.turn }()
+	case <-ctx.Done():
+		return Result{}, ctx.Err()
 	}
 	callCtx, cancel := context.WithTimeout(ctx, timeout+clientGraceDuration)
 	defer cancel()
