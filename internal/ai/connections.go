@@ -457,6 +457,10 @@ func (s *Service) activeServers() []mcpclient.Server {
 	return slices.Clone(s.servers)
 }
 
+// errProviderOff is for a model that stays chosen while its provider is turned off, or
+// was removed meanwhile. Asking again doesn't help.
+var errProviderOff = errors.New("The AI provider of this model is turned off or was removed. Check it in Settings, or choose another model.")
+
 func (s *Service) providerFor(modelRef string) (provider, string, error) {
 	pid, raw := splitModel(modelRef)
 	s.mu.Lock()
@@ -464,7 +468,7 @@ func (s *Service) providerFor(modelRef string) (provider, string, error) {
 	legacy := s.provider
 	s.mu.Unlock()
 	if !ok {
-		return nil, "", errProvider
+		return nil, "", errProviderOff
 	}
 	if pid == "" && legacy != nil {
 		return legacy, raw, nil

@@ -357,3 +357,17 @@ func TestTextThatIsNoRemark(t *testing.T) {
 	s.remark, text = time.Millisecond, "One moment "
 	stopAt(t, s, mux, inOwnChat("slow", "two", "Hello"), "One")
 }
+
+func TestAProviderThatIsOffFailsAtOnce(t *testing.T) {
+	s, _, _ := providerFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("asked another provider") })
+	s.pause = time.Microsecond
+	// Also when the owner is gone and Folio would wait for hours.
+	for _, patient := range []bool{false, true} {
+		_, err := s.complete(t.Context(), completionRequest{Model: "p_gone::m", patient: patient}, nil, func(trouble) {
+			t.Error("asked again")
+		})
+		if err != errProviderOff {
+			t.Errorf("patient %v: got %v", patient, err)
+		}
+	}
+}
