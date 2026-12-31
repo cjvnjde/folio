@@ -202,7 +202,6 @@ func pruneModels(c ModelSettings, keep func(string) bool) ModelSettings {
 		if len(ids) > 0 {
 			c.Model = ids[0]
 			c.DefaultEffort = c.Efforts[c.Model]
-			delete(c.Efforts, c.Model)
 		}
 	}
 	if c.Efforts != nil {

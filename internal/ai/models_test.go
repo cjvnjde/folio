@@ -238,3 +238,19 @@ func TestDefaultReasoningEffort(t *testing.T) {
 		}
 	}
 }
+
+// Requests read a snapshot of the settings while others change them.
+func TestTakingModelsAwayLeavesSnapshotsAlone(t *testing.T) {
+	before := ModelSettings{
+		Model:   "p_a::m",
+		Models:  map[string][]string{"p_a::m": {}, "p_b::m": {"high"}},
+		Efforts: map[string]string{"p_b::m": "high"},
+	}
+	after := pruneModels(before, func(ref string) bool { return ref == "p_b::m" })
+	if after.Model != "p_b::m" || after.DefaultEffort != "high" || len(after.Efforts) != 0 {
+		t.Errorf("wrong default model: %+v", after)
+	}
+	if len(before.Models) != 2 || before.Efforts["p_b::m"] != "high" {
+		t.Errorf("changed the snapshot: %+v", before)
+	}
+}
