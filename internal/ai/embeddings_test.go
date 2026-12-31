@@ -1,10 +1,12 @@
 package ai
 
 import (
+	"context"
 	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -326,5 +328,104 @@ func TestTheIndexTriesAgainWhenAnErrorCanPass(t *testing.T) {
 	case <-svc.indexer.wake:
 	default:
 		t.Error("the indexer sleeps after the connections changed")
+	}
+}
+
+// batches is a provider that also has batch jobs, which are over at once.
+type batches struct {
+	provider
+	started  int
+	status   batchEmbedStatus
+	download func(count int) ([][]float32, error)
+	refused  error // for every new job
+}
+
+func (b *batches) supportsBatchEmbed() bool { return true }
+func (b *batches) maxAsyncBatchItems() int  { return 100 }
+func (b *batches) startEmbedBatch(context.Context, string, []string) (batchEmbedJob, error) {
+	if b.refused != nil {
+		return batchEmbedJob{}, b.refused
+	}
+	b.started++
+	return batchEmbedJob{ID: "job"}, nil
+}
+func (b *batches) pollEmbedBatch(context.Context, batchEmbedJob, int) (batchEmbedStatus, error) {
+	return b.status, nil
+}
+func (b *batches) downloadEmbedBatch(_ context.Context, _ string, count int) ([][]float32, error) {
+	return b.download(count)
+}
+func (b *batches) cancelEmbedBatch(context.Context, batchEmbedJob) error { return nil }
+
+func (e *embedder) withBatches(t *testing.T, store *vault.Store) (*Service, *batches) {
+	t.Helper()
+	svc := e.indexed(t, store)
+	svc.mu.Lock()
+	jobs := &batches{provider: svc.providers["p_test"].client, status: batchEmbedStatus{State: "succeeded", OutputFile: "file"}}
+	svc.providers["p_test"].client = jobs
+	svc.mu.Unlock()
+	svc.indexer.asyncMinChunks = 2
+	svc.indexer.batchPollInterval = time.Millisecond
+	return svc, jobs
+}
+
+func vectors(count int, without ...int) [][]float32 {
+	vecs := make([][]float32, count)
+	for i := range vecs {
+		if !slices.Contains(without, i) {
+			vecs[i] = []float32{1, 0}
+		}
+	}
+	return vecs
+}
+
+func TestABatchIsNotPaidTwice(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	for _, id := range []string{"first", "second", "third"} {
+		writeNote(t, store, id, "Some words")
+	}
+	svc, jobs := provider.withBatches(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+
+	// The connection was lost during the download. The next try gets the same job.
+	jobs.download = func(int) ([][]float32, error) { return nil, errProvider }
+	if again := svc.runIndexPass(t.Context(), false, false); again != indexRetry {
+		t.Errorf("after a lost connection: tries again after %v", again)
+	}
+	// One text failed, so its file is sent by itself.
+	jobs.download = func(count int) ([][]float32, error) { return vectors(count, 1), nil }
+	svc.runIndexPass(t.Context(), false, false)
+	wantState(t, svc, "after a batch with a text that failed", "ready")
+	if sent := provider.take(); jobs.started != 1 || len(sent) != 1 || !strings.Contains(sent[0], "second") {
+		t.Errorf("%d jobs were started, and %q was sent without one", jobs.started, sent)
+	}
+	if n := svc.cachedChunkCount(testEmbedder); n != 3 {
+		t.Errorf("%d of 3 notes are indexed", n)
+	}
+
+	// What a job had ready when its time was over is kept. Another job is up to the owner.
+	svc.ReindexSearch(t.Context(), true)
+	jobs.status = batchEmbedStatus{State: "failed", OutputFile: "file", Error: "It took too long."}
+	svc.runIndexPass(t.Context(), false, false)
+	wantState(t, svc, "after a job that failed", "error")
+	writeNote(t, store, "fourth", "More words")
+	svc.runIndexPass(t.Context(), false, false)
+	if jobs.started != 2 || len(provider.take()) != 0 || svc.cachedChunkCount(testEmbedder) != 2 {
+		t.Errorf("%d jobs were started, and %d notes are indexed", jobs.started, svc.cachedChunkCount(testEmbedder))
+	}
+	jobs.status = batchEmbedStatus{State: "succeeded", OutputFile: "file"}
+	jobs.download = func(count int) ([][]float32, error) { return vectors(count), nil }
+	svc.ReindexSearch(t.Context(), false)
+	svc.runIndexPass(t.Context(), false, false)
+	wantState(t, svc, "after the owner tried again", "ready")
+}
+
+func TestTheOutputOfTheLargestBatchCanBeRead(t *testing.T) {
+	const numbers, digits = 4096, len("-0.000123456789012345678, ")
+	for name, p := range map[string]batchEmbedder{"OpenAI": &openAI{}, "Gemini": &geminiProvider{}} {
+		items := p.maxAsyncBatchItems()
+		if need := int64(items) * int64(numbers*digits); batchOutputLimit(items) < need {
+			t.Errorf("%s: %d texts can need %d bytes, and only %d are read", name, items, need, batchOutputLimit(items))
+		}
 	}
 }

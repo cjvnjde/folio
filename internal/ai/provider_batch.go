@@ -19,9 +19,12 @@ import (
 const (
 	batchUploadTimeout   = 2 * time.Minute
 	batchPollTimeout     = 30 * time.Second
-	batchDownloadTimeout = 2 * time.Minute
-	maxBatchOutputBytes  = 128 << 20 // 128 MiB
+	batchDownloadTimeout = 10 * time.Minute // a large batch has hundreds of megabytes
+	// A vector is written as text, with up to 30 bytes for each of its numbers.
+	maxBatchItemBytes = 128 << 10
 )
+
+func batchOutputLimit(items int) int64 { return int64(items+1) * maxBatchItemBytes }
 
 // batchEmbedJob identifies an in-flight asynchronous embedding batch job at a provider.
 type batchEmbedJob struct {
@@ -35,7 +38,7 @@ type batchEmbedStatus struct {
 	Completed  int         // completed input items (when reported by provider)
 	Total      int         // total input items (when reported by provider)
 	OutputFile string      // file ID to download via downloadEmbedBatch (if vectors not inline)
-	Vectors    [][]float32 // L2-normalized vectors in input order when returned inline
+	Vectors    [][]float32 // L2-normalized vectors in input order when returned inline, nil for those that failed
 	Error      string
 }
 
@@ -46,6 +49,7 @@ type batchEmbedder interface {
 	maxAsyncBatchItems() int
 	startEmbedBatch(ctx context.Context, model string, inputs []string) (batchEmbedJob, error)
 	pollEmbedBatch(ctx context.Context, job batchEmbedJob, expectedCount int) (batchEmbedStatus, error)
+	// downloadEmbedBatch answers without a vector for the inputs that failed.
 	downloadEmbedBatch(ctx context.Context, outputFile string, expectedCount int) ([][]float32, error)
 	cancelEmbedBatch(ctx context.Context, job batchEmbedJob) error
 }
@@ -244,8 +248,7 @@ func (p *openAI) downloadEmbedBatch(ctx context.Context, outputFile string, expe
 
 	out := make([][]float32, expectedCount)
 	dims := 0
-	found := 0
-	sc := bufio.NewScanner(io.LimitReader(res.Body, maxBatchOutputBytes))
+	sc := bufio.NewScanner(io.LimitReader(res.Body, batchOutputLimit(expectedCount)))
 	sc.Buffer(make([]byte, 64<<10), 8<<20)
 	for sc.Scan() {
 		raw := bytes.TrimSpace(sc.Bytes())
@@ -275,7 +278,7 @@ func (p *openAI) downloadEmbedBatch(ctx context.Context, outputFile string, expe
 			continue
 		}
 		if item.Response == nil || item.Response.StatusCode != http.StatusOK || len(item.Response.Body.Data) == 0 {
-			return nil, errors.New("batch item failed")
+			continue
 		}
 		rawVec := item.Response.Body.Data[0].Embedding
 		if len(rawVec) == 0 || (dims > 0 && len(rawVec) != dims) {
@@ -286,18 +289,21 @@ func (p *openAI) downloadEmbedBatch(ctx context.Context, outputFile string, expe
 		if !ok {
 			return nil, errors.New("invalid embedding vector")
 		}
-		if out[idx] == nil {
-			found++
-		}
 		out[idx] = vec
 	}
 	if err := sc.Err(); err != nil {
-		return nil, err
-	}
-	if found != expectedCount {
-		return nil, fmt.Errorf("batch output incomplete: got %d of %d embeddings", found, expectedCount)
+		return nil, brokenDownload(err)
 	}
 	return out, nil
+}
+
+// brokenDownload tells a lost connection, after which the file is still there, from a
+// file that can't be read.
+func brokenDownload(err error) error {
+	if errors.Is(err, bufio.ErrTooLong) {
+		return errors.New("invalid batch output line")
+	}
+	return errProvider
 }
 
 func (p *openAI) cancelEmbedBatch(ctx context.Context, job batchEmbedJob) error {
@@ -447,7 +453,7 @@ func (p *geminiProvider) pollEmbedBatch(ctx context.Context, job batchEmbedJob, 
 			} `json:"inlinedResponses"`
 		} `json:"output"`
 	}
-	if err := json.UnmarshalRead(io.LimitReader(res.Body, maxBatchOutputBytes), &op); err != nil {
+	if err := json.UnmarshalRead(io.LimitReader(res.Body, batchOutputLimit(expectedCount)), &op); err != nil {
 		return batchEmbedStatus{}, errProvider
 	}
 
@@ -536,7 +542,7 @@ func (p *geminiProvider) downloadEmbedBatch(ctx context.Context, outputFile stri
 
 	out := make([][]float32, 0, expectedCount)
 	dims := 0
-	sc := bufio.NewScanner(io.LimitReader(res.Body, maxBatchOutputBytes))
+	sc := bufio.NewScanner(io.LimitReader(res.Body, batchOutputLimit(expectedCount)))
 	sc.Buffer(make([]byte, 64<<10), 8<<20)
 	for sc.Scan() {
 		raw := bytes.TrimSpace(sc.Bytes())
@@ -563,7 +569,8 @@ func (p *geminiProvider) downloadEmbedBatch(ctx context.Context, outputFile stri
 		case line.Embedding != nil && len(line.Embedding.Values) > 0:
 			values = line.Embedding.Values
 		default:
-			return nil, errors.New("Gemini batch output item missing embedding")
+			out = append(out, nil)
+			continue
 		}
 		if dims > 0 && len(values) != dims {
 			return nil, errors.New("invalid embedding dimensions")
@@ -576,7 +583,7 @@ func (p *geminiProvider) downloadEmbedBatch(ctx context.Context, outputFile stri
 		out = append(out, vec)
 	}
 	if err := sc.Err(); err != nil {
-		return nil, err
+		return nil, brokenDownload(err)
 	}
 	if len(out) != expectedCount {
 		return nil, fmt.Errorf("Gemini batch output incomplete: got %d of %d embeddings", len(out), expectedCount)
@@ -606,11 +613,8 @@ func normalizeGeminiInlined(inlined []geminiInlinedEmbedResponse, expectedCount 
 	out := make([][]float32, expectedCount)
 	dims := 0
 	for i, item := range inlined {
-		if item.Error != nil {
-			return nil, errors.New(item.Error.Message)
-		}
-		if item.Response == nil || len(item.Response.Embedding.Values) == 0 {
-			return nil, errors.New("Gemini batch item missing embedding")
+		if item.Error != nil || item.Response == nil || len(item.Response.Embedding.Values) == 0 {
+			continue
 		}
 		values := item.Response.Embedding.Values
 		if dims > 0 && len(values) != dims {

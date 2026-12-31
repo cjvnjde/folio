@@ -787,8 +787,15 @@ func TestCancelPausesIndexingAndBrokenBatchDoesNotWedge(t *testing.T) {
 	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM ai_search_batch_jobs`).Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("expected broken batch job row deleted, remaining=%d err=%v", remaining, err)
 	}
-	// Next pass recovers cleanly when downloads succeed.
+	// The job was paid, so another one waits for the owner.
 	failDownload.Store(false)
+	started := batchesCreated.Load()
+	svc.IndexSearchNow(t.Context())
+	if got := batchesCreated.Load(); got != started {
+		t.Fatalf("a finished batch that failed was started again by itself: %d -> %d", started, got)
+	}
+	// Then the next pass recovers cleanly when downloads succeed.
+	svc.ReindexSearch(t.Context(), false)
 	svc.IndexSearchNow(t.Context())
 	if st := svc.SearchIndexStatus(); st.State != "ready" {
 		t.Fatalf("expected indexing to recover after broken batch cleared, got %+v", st)

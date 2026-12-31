@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -502,6 +503,9 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 
 	failed := func(what string, err error) time.Duration {
 		idx.fail(runCtx, what+": "+err.Error())
+		if _, ended := errors.AsType[endedBatchError](err); ended {
+			s.pauseAfterError(runCtx)
+		}
 		if retry := idx.retryIn(err); retry > 0 && (again == 0 || retry < again) {
 			return retry
 		}
@@ -679,22 +683,18 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 		// Use the asynchronous 50%-off Batch API when the provider supports it and the
 		// workload spans multiple files with enough chunks (bulk indexing / re-index),
 		// never holding up incremental single-note edits.
-		usedAsync := false
 		if be, ok := prov.(batchEmbedder); ok && be.supportsBatchEmbed() && len(prepared) >= asyncFiles && totalChunks >= asyncMin {
-			fallback, err := s.runAsyncBatchPass(runCtx, model, rawModel, be, prepared, done, len(jobs), useE5)
+			rest, err := s.runAsyncBatchPass(runCtx, model, rawModel, be, prepared, done, len(jobs), useE5)
 			if err != nil {
 				return failed("Batch embedding failed", err)
 			}
-			usedAsync = !fallback
-		}
-		if usedAsync {
-			done += len(prepared)
-			prepared = nil
+			done += len(prepared) - len(rest)
+			prepared = rest
 		}
 		prepared = append(prepared, changed...)
 
 		// Fast cross-file synchronous batching for incremental edits, local models,
-		// providers without an async Batch API, or when the batch API endpoint is unsupported.
+		// providers without an async Batch API, and for what a batch did not embed.
 		if len(prepared) > 0 {
 			if err := s.runSyncBatchPass(runCtx, model, rawModel, prov, prepared, done, useE5, isLocal, pace); err != nil {
 				return failed("Embedding failed", err)
@@ -910,7 +910,8 @@ func (s *Service) saveEmbeddings(ctx context.Context, model string, docs []prepa
 
 // runAsyncBatchPass submits chunks in one or more asynchronous 50%-off batch jobs,
 // persisting each in-flight job to SQLite so a server restart can resume polling without
-// re-submitting. Returns fallback=true if the provider endpoint does not implement the Batch API.
+// re-submitting. Returns the files that still have no vectors: all if the provider endpoint does
+// not implement the Batch API, and otherwise those with a text that failed.
 func (s *Service) runAsyncBatchPass(
 	ctx context.Context,
 	model, rawModel string,
@@ -918,14 +919,14 @@ func (s *Service) runAsyncBatchPass(
 	docs []preparedDoc,
 	done, totalFiles int,
 	useE5 bool,
-) (fallback bool, err error) {
+) (rest []preparedDoc, err error) {
 	maxItems := max(be.maxAsyncBatchItems(), 1)
 
 	// Group whole documents into async batch slices so every completed batch commits
 	// complete files atomically.
 	for startDoc := 0; startDoc < len(docs); {
 		if ctx.Err() != nil {
-			return false, ctx.Err()
+			return nil, ctx.Err()
 		}
 		var inputs []string
 		var manifest []batchChunkMeta
@@ -965,28 +966,37 @@ func (s *Service) runAsyncBatchPass(
 				s.indexer.mu.Lock()
 				s.indexer.batchMode = false
 				s.indexer.mu.Unlock()
-				return true, nil
+				return docs, nil
 			}
-			return false, err
+			return nil, err
 		}
 
-		if err := s.persistBatchJob(ctx, model, job, manifest); err != nil {
-			return false, err
+		// The job runs and is paid, so it is kept even if the pass was canceled just now.
+		if err := s.persistBatchJob(context.WithoutCancel(ctx), model, job, manifest); err != nil {
+			return nil, err
 		}
 
-		if err := s.awaitAndCommitBatchJob(ctx, model, be, job, manifest, done, endDoc-startDoc); err != nil {
-			return false, err
+		left, err := s.awaitAndCommitBatchJob(ctx, model, be, job, manifest, done, endDoc-startDoc)
+		if err != nil {
+			return nil, err
 		}
+		var stored []preparedDoc
+		for _, d := range docs[startDoc:endDoc] {
+			if left[d.id] {
+				rest = append(rest, d)
+			} else {
+				stored = append(stored, d)
+			}
+		}
+		s.indexer.remember(ctx, stored)
 
-		s.indexer.remember(ctx, docs[startDoc:endDoc])
-
-		done += endDoc - startDoc
+		done += len(stored)
 		s.indexer.mu.Lock()
 		s.indexer.indexedFiles = done
 		s.indexer.mu.Unlock()
 		startDoc = endDoc
 	}
-	return false, nil
+	return rest, nil
 }
 
 func (s *Service) persistBatchJob(ctx context.Context, model string, job batchEmbedJob, manifest []batchChunkMeta) error {
@@ -1030,9 +1040,27 @@ func (s *Service) resumePendingBatchJob(ctx context.Context, model string, be ba
 	}
 	s.indexer.mu.Unlock()
 
-	return s.awaitAndCommitBatchJob(ctx, model, be, job, manifest, 0, len(batchFiles))
+	_, err = s.awaitAndCommitBatchJob(ctx, model, be, job, manifest, 0, len(batchFiles))
+	return err
 }
 
+// endedBatchError is why a job at the provider brought nothing. Another one would be paid
+// again, so that is up to the owner.
+type endedBatchError struct{ error }
+
+// pauseAfterError leaves the error on the screen, and indexes no more until the owner
+// tries again.
+func (s *Service) pauseAfterError(ctx context.Context) {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+	s.indexer.report(ctx, func() {
+		s.indexer.paused = true
+		_ = s.savePause(true)
+	})
+}
+
+// awaitAndCommitBatchJob waits for a job and stores its vectors. It answers which files
+// have none, because the provider failed with one of their texts.
 func (s *Service) awaitAndCommitBatchJob(
 	ctx context.Context,
 	model string,
@@ -1040,7 +1068,10 @@ func (s *Service) awaitAndCommitBatchJob(
 	job batchEmbedJob,
 	manifest []batchChunkMeta,
 	baseDone, batchFileCount int,
-) error {
+) (left map[string]bool, err error) {
+	forget := func() {
+		_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
+	}
 	s.indexer.mu.Lock()
 	pollEvery := s.indexer.batchPollInterval
 	s.indexer.mu.Unlock()
@@ -1053,18 +1084,21 @@ func (s *Service) awaitAndCommitBatchJob(
 			// Context ended (shutdown or cancellation). Do not delete the DB row here:
 			// explicit CancelSearchReindex/ClearSearchIndex deletes it, whereas a server
 			// restart preserves it so polling resumes automatically on boot.
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
 
 		st, err := be.pollEmbedBatch(ctx, job, len(manifest))
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return nil, ctx.Err()
 			}
 			// Transient network/5xx/408/429 poll errors retry on the next tick.
-			if se, ok := errors.AsType[statusError](err); ok && se.code >= 400 && se.code < 500 && se.code != http.StatusTooManyRequests && se.code != http.StatusRequestTimeout {
-				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
-				return err
+			if se, ok := errors.AsType[statusError](err); ok && se.code < 500 && !isTransient(err) {
+				if se.code == http.StatusUnauthorized || se.code == http.StatusForbidden {
+					return nil, err // the job is still there for a key that works
+				}
+				forget()
+				return nil, endedBatchError{err}
 			}
 		} else {
 			if st.Total > 0 && st.Completed > 0 && batchFileCount > 0 {
@@ -1078,6 +1112,9 @@ func (s *Service) awaitAndCommitBatchJob(
 			switch st.State {
 			case "succeeded":
 				vecs := st.Vectors
+				if len(vecs) == 0 && st.OutputFile == "" {
+					vecs = make([][]float32, len(manifest)) // every text failed
+				}
 				if len(vecs) == 0 {
 					var dlErr error
 					for attempt := range 3 {
@@ -1089,35 +1126,41 @@ func (s *Service) awaitAndCommitBatchJob(
 						select {
 						case <-ctx.Done():
 							timer.Stop()
-							return ctx.Err()
+							return nil, ctx.Err()
 						case <-timer.C:
 						}
 					}
+					if ctx.Err() != nil {
+						return nil, ctx.Err()
+					}
+					// The vectors are paid. After an error that can pass, the next try
+					// finds the job again.
+					if isTransient(dlErr) {
+						return nil, dlErr
+					}
 					if dlErr != nil {
-						if ctx.Err() == nil {
-							_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
-						}
-						return dlErr
+						forget()
+						return nil, endedBatchError{dlErr}
 					}
 				}
-				if err := s.commitBatchVectors(ctx, model, manifest, vecs); err != nil {
-					if ctx.Err() == nil {
-						_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
-					}
-					return err
+				left, err := s.commitBatchVectors(ctx, model, manifest, vecs)
+				if err != nil {
+					return nil, err
 				}
-				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
-				return nil
+				forget()
+				return left, nil
 			case "failed":
-				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
-				msg := st.Error
-				if msg == "" {
-					msg = "batch job failed"
+				// A job that ran out of time has the vectors that were ready by then.
+				if st.OutputFile != "" {
+					if vecs, err := be.downloadEmbedBatch(ctx, st.OutputFile, len(manifest)); err == nil {
+						_, _ = s.commitBatchVectors(ctx, model, manifest, vecs)
+					}
 				}
-				return errors.New(msg)
+				forget()
+				return nil, endedBatchError{errors.New(cmp.Or(st.Error, "batch job failed"))}
 			case "cancelled":
-				_, _ = s.db.Exec(`DELETE FROM ai_search_batch_jobs WHERE model_key=?`, model)
-				return context.Canceled
+				forget()
+				return nil, endedBatchError{errors.New("the provider canceled the batch job")}
 			}
 		}
 
@@ -1125,7 +1168,7 @@ func (s *Service) awaitAndCommitBatchJob(
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return ctx.Err()
+			return nil, ctx.Err()
 		case <-timer.C:
 		}
 	}
@@ -1142,21 +1185,32 @@ func isTransient(err error) bool {
 	return false
 }
 
-func (s *Service) commitBatchVectors(ctx context.Context, model string, manifest []batchChunkMeta, vecs [][]float32) error {
+// commitBatchVectors stores the files that have a vector for each chunk, and answers which
+// ones are left.
+func (s *Service) commitBatchVectors(ctx context.Context, model string, manifest []batchChunkMeta, vecs [][]float32) (left map[string]bool, err error) {
 	if len(vecs) != len(manifest) {
-		return errors.New("batch embedding count mismatch")
+		return nil, errors.New("batch embedding count mismatch")
+	}
+	left = make(map[string]bool)
+	for i, m := range manifest {
+		if vecs[i] == nil {
+			left[m.EntryID] = true
+		}
 	}
 	// The chunks of a file follow each other in a manifest, in their order.
 	var docs []preparedDoc
 	for i, m := range manifest {
-		if i == 0 || m.EntryID != manifest[i-1].EntryID {
+		if left[m.EntryID] {
+			continue
+		}
+		if len(docs) == 0 || m.EntryID != docs[len(docs)-1].id {
 			docs = append(docs, preparedDoc{id: m.EntryID, hash: m.ContentHash})
 		}
 		d := &docs[len(docs)-1]
 		d.chunks = append(d.chunks, searchChunk{page: m.Page, fromOff: m.FromOff, excerpt: m.Excerpt})
 		d.vecs = append(d.vecs, vecs[i])
 	}
-	return s.saveEmbeddings(ctx, model, docs)
+	return left, s.saveEmbeddings(ctx, model, docs)
 }
 
 // waitForQuietRuns yields politely while an AI chat response is actively streaming so
