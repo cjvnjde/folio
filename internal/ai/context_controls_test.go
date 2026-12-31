@@ -217,7 +217,8 @@ func TestConfigIncludesEnabledModelWindows(t *testing.T) {
 		{ID: "not-enabled", Window: 64_000},
 	})
 	cfg := s.Config()
-	if cfg.Windows["synthetic-model"] != 200_000 || cfg.Windows["other-model"] != 1_000_000 {
+	want := ModelWindow{Size: 200_000, Room: room(200_000)}
+	if cfg.Windows["synthetic-model"] != want || cfg.Windows["other-model"].Room != room(1_000_000) {
 		t.Fatalf("unexpected config windows: %+v", cfg.Windows)
 	}
 	if _, leaked := cfg.Windows["not-enabled"]; leaked {

@@ -224,13 +224,13 @@ func (s *Service) Config() Config {
 	return cfg
 }
 
-// knownWindows maps each enabled chat model to its context window in tokens from
+// knownWindows maps each enabled chat model to its context window from
 // in-memory provider catalog or market metadata without making network requests.
-func (s *Service) knownWindows(enabled map[string][]string, catalog map[string]AvailableModel) map[string]int {
+func (s *Service) knownWindows(enabled map[string][]string, catalog map[string]AvailableModel) map[string]ModelWindow {
 	s.market.mu.Lock()
 	market := s.market.models
 	s.market.mu.Unlock()
-	var windows map[string]int
+	var windows map[string]ModelWindow
 	for id := range enabled {
 		win := catalog[id].Window
 		if win <= 0 {
@@ -243,9 +243,9 @@ func (s *Service) knownWindows(enabled map[string][]string, catalog map[string]A
 		}
 		if win > 0 {
 			if windows == nil {
-				windows = make(map[string]int, len(enabled))
+				windows = make(map[string]ModelWindow, len(enabled))
 			}
-			windows[id] = win
+			windows[id] = ModelWindow{Size: win, Room: room(win)}
 		}
 	}
 	return windows

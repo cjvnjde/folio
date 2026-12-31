@@ -83,10 +83,17 @@ type Config struct {
 	LocalHosts []string `json:"localHosts,omitempty"`
 	// CanManage reports whether Settings can add AI providers and MCP servers.
 	CanManage bool `json:"canManage,omitzero"`
-	// Windows maps enabled chat model IDs to their context window in tokens, when known.
-	Windows map[string]int `json:"windows,omitempty"`
+	// Windows maps enabled chat model IDs to their context windows, when known.
+	Windows map[string]ModelWindow `json:"windows,omitempty"`
 	// Search is the current summary of web, paper, and semantic vault search settings.
 	Search *SearchSettingsView `json:"search,omitempty"`
+}
+
+// ModelWindow is how many tokens a model can read and write at once.
+type ModelWindow struct {
+	Size int `json:"size"`
+	// Room is how many of them a chat can fill before it is compacted.
+	Room int `json:"room"`
 }
 
 // ServerInfo is an MCP server that the owner set up for the assistant.

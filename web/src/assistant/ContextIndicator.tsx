@@ -14,14 +14,6 @@ export const quietContextThreshold = 15
 /** Above this fill percentage, the ring and bar shift to soft amber. */
 export const warmContextThreshold = 80
 
-/** Matches room(window) in internal/ai/earlier.go. */
-const largeWindow = 400_000
-const mostWritten = 128_000
-
-function contextRoom(window: number) {
-  return window < largeWindow ? Math.floor(window / 4) * 3 : window - mostWritten
-}
-
 const ringStroke = 1.8
 
 function cacheRate(models?: ModelCost[]) {
@@ -60,8 +52,9 @@ export function useContextUsage({ page, options }: Pick<Surface, 'page' | 'optio
 
   const used = latest?.contextUsed ?? 0
   const selectedModel = modelInUse(options, page.drafts.prompt).model
-  const modelWindow = (selectedModel && options.session.ai.windows?.[selectedModel]) || 0
-  const limit = modelWindow > 0 ? contextRoom(modelWindow) : (latest?.contextLimit ?? 0)
+  const window = selectedModel ? options.session.ai.windows?.[selectedModel] : undefined
+  const modelWindow = window?.size ?? 0
+  const limit = window?.room ?? latest?.contextLimit ?? 0
   if (!options.session.ai.configured || !chat || !latest || used <= 0 || limit <= 0) return null
 
   const pct = Math.round((100 * used) / limit)

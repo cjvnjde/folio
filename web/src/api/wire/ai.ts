@@ -96,13 +96,23 @@ export interface Config extends ModelSettings {
    */
   canManage?: boolean
   /**
-   * Windows maps enabled chat model IDs to their context window in tokens, when known.
+   * Windows maps enabled chat model IDs to their context windows, when known.
    */
-  windows?: { [key: string]: number /* int */ }
+  windows?: { [key: string]: ModelWindow }
   /**
    * Search is the current summary of web, paper, and semantic vault search settings.
    */
   search?: SearchSettingsView
+}
+/**
+ * ModelWindow is how many tokens a model can read and write at once.
+ */
+export interface ModelWindow {
+  size: number /* int */
+  /**
+   * Room is how many of them a chat can fill before it is compacted.
+   */
+  room: number /* int */
 }
 /**
  * ServerInfo is an MCP server that the owner set up for the assistant.

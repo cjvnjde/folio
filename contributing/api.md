@@ -38,7 +38,7 @@ type Session = {
     secretsProtected?: boolean
     localHosts?: string[]
     canManage?: boolean
-    windows?: Record<string, number>
+    windows?: Record<string, { size: number; room: number }>
     search?: SearchSettingsView
   }
 }

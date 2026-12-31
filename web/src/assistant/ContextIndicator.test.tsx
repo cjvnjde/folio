@@ -61,7 +61,7 @@ function chatWith(
 async function mount(
   chat: Conversation,
   extraOptions: Partial<AssistantProps> = {},
-  windows?: Record<string, number>,
+  windows?: AssistantProps['session']['ai']['windows'],
 ) {
   const { doc, options, book } = workspace()
   if (windows) options.session.ai.windows = windows
@@ -96,7 +96,7 @@ describe('ContextIndicator inside ModelMenus', () => {
   })
 
   it('says the concrete token numbers and shifts the ring to warm amber at 80%+', async () => {
-    const mid = await mount(chatWith(62_400, 150_000), {}, { server: 200_000 })
+    const mid = await mount(chatWith(62_400, 150_000), {}, { server: { size: 200_000, room: 150_000 } })
     const midBtn = mid.host.querySelector<HTMLButtonElement>('.ai-model-trigger')!
     const midRing = mid.host.querySelector<SVGSVGElement>('.ai-context-ring')!
     expect(midRing).toBeTruthy()
@@ -115,15 +115,15 @@ describe('ContextIndicator inside ModelMenus', () => {
       chatWith(90_000, 872_000),
       {},
       {
-        server: 1_000_000,
-        other: 128_000,
+        server: { size: 1_000_000, room: 872_000 },
+        other: { size: 128_000, room: 96_000 },
       },
     )
 
     // With the 1M default model: 90k / 872k = 10% -> inline ring hidden (< 15%).
     expect(host.querySelector('.ai-context-ring')).toBeNull()
 
-    // Switch to the 128k model (room = 96,000): 90k / 96k = 94% -> warm amber ring appears!
+    // Switch to the 128k model: 90k / 96k = 94% -> warm amber ring appears!
     await act(async () => book.prompt(key, { model: 'other' }))
     const btn = host.querySelector<HTMLButtonElement>('.ai-model-trigger')!
     const ring = host.querySelector<SVGSVGElement>('.ai-context-ring')!
@@ -141,7 +141,11 @@ describe('ContextIndicator inside ModelMenus', () => {
       contextUsed: 8_000,
       contextLimit: 150_000,
     })
-    const { host, book, key } = await mount(chatWith(90_000, 150_000), {}, { server: 200_000 })
+    const { host, book, key } = await mount(
+      chatWith(90_000, 150_000),
+      {},
+      { server: { size: 200_000, room: 150_000 } },
+    )
     await act(async () => host.querySelector<HTMLButtonElement>('.ai-model-trigger')!.click())
 
     const popup = document.querySelector<HTMLElement>('.ai-model-menu')!
