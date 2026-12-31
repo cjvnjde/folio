@@ -9,6 +9,7 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -725,73 +726,97 @@ func (s *docxState) readTable(dec *xml.Decoder, depth int) (docxBlock, error) {
 		return docxBlock{}, ErrTooLarge
 	}
 	var rows [][]string
+	if err := s.readTableRows(dec, depth, &rows); err != nil {
+		return docxBlock{}, err
+	}
+	// The text of the cells counts already.
+	if err := s.addBytes(tableMarks(rows)); err != nil {
+		return docxBlock{}, err
+	}
+	return docxBlock{text: formatMarkdownTable(rows)}, nil
+}
+
+// aroundRows are elements that Word puts around rows and cells of a table: those of a form,
+// of a list that repeats itself, and what somebody inserted.
+var aroundRows = []string{"sdt", "sdtContent", "customXml", "ins"}
+
+func (s *docxState) readTableRows(dec *xml.Decoder, depth int, rows *[][]string) error {
+	if depth > maxXMLDepth {
+		return ErrTooLarge
+	}
 	for {
 		if err := s.ctx.Err(); err != nil {
-			return docxBlock{}, err
+			return err
 		}
 		tok, err := dec.Token()
 		if err != nil {
-			return docxBlock{}, ErrBroken
+			return ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
-			switch v.Name.Local {
-			case "tr":
-				row, err := s.readTableRow(dec, depth+1)
-				if err != nil {
-					return docxBlock{}, err
+			switch {
+			case v.Name.Local == "tr":
+				var row []string
+				if err := s.readTableRow(dec, depth+1, &row); err != nil {
+					return err
 				}
 				if len(row) > 0 {
-					rows = append(rows, row)
+					*rows = append(*rows, row)
+				}
+			case slices.Contains(aroundRows, v.Name.Local):
+				if err := s.readTableRows(dec, depth+1, rows); err != nil {
+					return err
 				}
 			default:
 				if err := skipElement(dec); err != nil {
-					return docxBlock{}, err
+					return err
 				}
 			}
 		case xml.EndElement:
-			// The text of the cells counts already.
-			if err := s.addBytes(tableMarks(rows)); err != nil {
-				return docxBlock{}, err
-			}
-			return docxBlock{text: formatMarkdownTable(rows)}, nil
+			return nil
 		}
 	}
 }
 
-func (s *docxState) readTableRow(dec *xml.Decoder, depth int) ([]string, error) {
-	var cells []string
+func (s *docxState) readTableRow(dec *xml.Decoder, depth int, cells *[]string) error {
+	if depth > maxXMLDepth {
+		return ErrTooLarge
+	}
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return nil, ErrBroken
+			return ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
-			switch v.Name.Local {
-			case "tc":
+			switch {
+			case v.Name.Local == "tc":
 				cellText, span, err := s.readTableCell(dec, depth+1)
 				if err != nil {
-					return nil, err
+					return err
 				}
-				if len(cells) < maxDOCXTableCols {
-					cells = append(cells, cellText)
+				if len(*cells) < maxDOCXTableCols {
+					*cells = append(*cells, cellText)
 					s.tableCells++
-					for i := 1; i < span && len(cells) < maxDOCXTableCols; i++ {
-						cells = append(cells, "")
+					for i := 1; i < span && len(*cells) < maxDOCXTableCols; i++ {
+						*cells = append(*cells, "")
 						s.tableCells++
 					}
 					if s.tableCells > maxDOCXTableCells {
-						return nil, ErrTooLarge
+						return ErrTooLarge
 					}
+				}
+			case slices.Contains(aroundRows, v.Name.Local):
+				if err := s.readTableRow(dec, depth+1, cells); err != nil {
+					return err
 				}
 			default:
 				if err := skipElement(dec); err != nil {
-					return nil, err
+					return err
 				}
 			}
 		case xml.EndElement:
-			return cells, nil
+			return nil
 		}
 	}
 }
