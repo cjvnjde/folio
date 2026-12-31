@@ -147,7 +147,8 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
   outline: none;
   scrollbar-width: thin;
@@ -273,16 +274,69 @@
 .fn-tree {
   flex: 1;
   padding-bottom: 32px;
+  --tree-guide: var(--line);
+  --tree-guide-outer: color-mix(in srgb, var(--fg) 18%, transparent);
+  --tree-guide-hover: color-mix(in srgb, var(--fg) 30%, transparent);
+  --tree-guide-active: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+[data-theme='dark'] .fn-tree {
+  --tree-guide: #ffffff1c;
+  --tree-guide-outer: #ffffff2e;
+  --tree-guide-hover: #ffffff4a;
+  --tree-guide-active: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+/* Full 16px per level while there is room; deeper levels tighten to 8px only when
+   the sidebar is narrow, and expand back to 16px as it widens. */
+.fn-tree :is(.fn-item, .fn-inside) {
+  --ideal: calc(6px + 16px * (var(--level, 1) - 1));
+  --threshold: max(48px, calc(100cqi - 160px));
+  --indent: min(
+    calc(min(var(--ideal), var(--threshold)) + max(0px, calc(var(--ideal) - var(--threshold))) * 0.5),
+    max(64px, calc(100cqi - 80px))
+  );
 }
 /* All that is in a folder. Its height has the space below the last row too, see useFolding.ts. */
 .fn-inside {
+  position: relative;
   display: flow-root;
+}
+.fn-inside::before {
+  content: '';
+  position: absolute;
+  inset-block: 0 5px;
+  inset-inline-start: calc(var(--indent) + 7px);
+  width: 1px;
+  background: var(--tree-guide);
+  z-index: 1;
+  pointer-events: none;
+}
+.fn-inside:empty::before {
+  display: none;
+}
+.fn-inside[data-active-branch]::before {
+  background: var(--tree-guide-active);
+}
+@media (hover: hover) {
+  .fn-item:hover + .fn-inside:not([data-active-branch])::before {
+    background: var(--tree-guide-hover);
+  }
+  .fn-inside:not([data-active-branch]):hover::before {
+    background: var(--tree-guide-outer);
+  }
+  .fn-inside:not([data-active-branch]):hover:not(:has(.fn-inside:hover))::before {
+    background: var(--tree-guide-hover);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fn-inside::before {
+    transition: background-color var(--quick) var(--ease);
+  }
 }
 .fn-item {
   display: flex;
   align-items: center;
   min-height: 35px;
-  padding-inline-end: 5px;
+  padding-inline: 7px 5px;
   margin-bottom: 1px;
   border-radius: var(--corner-m);
   user-select: none;
@@ -291,10 +345,18 @@
   scroll-margin-block: 12px;
   transition: background-color var(--quick);
 }
+.fn-tree .fn-item {
+  padding-inline: var(--indent) 6px;
+}
 .fn-item .fn-arrow {
   width: 14px;
   flex: none;
-  margin-inline-end: 4px;
+  margin-inline-end: 2px;
+}
+.fn-chevron-spacer {
+  width: 14px;
+  flex: none;
+  margin-inline-end: 2px;
 }
 .fn-item[aria-expanded='true'] > .fn-arrow {
   rotate: 90deg;
@@ -310,16 +372,9 @@
   flex: 0 0 16px;
   touch-action: none;
 }
-.fn-item[aria-level]:not([aria-level='1'])::before {
-  content: '';
-  position: absolute;
-  inset-block: 0 -1px;
-  margin-inline-start: -13px;
-  border-inline-start: 1px solid var(--line);
-}
 .fn-item .fn-label,
 .fn-rename {
-  margin-inline: 8px 2px;
+  margin-inline: 7px 2px;
   flex: 1;
   min-width: 0;
 }
@@ -350,23 +405,89 @@
   width: var(--button-s);
   height: var(--button-s);
 }
+.fn-tree .fn-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.fn-tree .fn-item .fn-add {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.fn-tree .fn-item .fn-add svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+.fn-tree .fn-item[data-actions='1'] {
+  --actions: 1;
+}
+.fn-tree .fn-item[data-actions='2'] {
+  --actions: 2;
+}
 @media (hover: hover) {
   .fn-item .fn-add:hover {
-    background: color-mix(in srgb, var(--muted) 15%, transparent);
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 11%, transparent);
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  .fn-item:not(:hover, :focus-within) .fn-add {
+  .fn-tree .fn-item-actions {
     position: absolute;
-    inset-inline-end: 5px;
+    inset-block: 0;
+    inset-inline-end: 4px;
     opacity: 0;
     pointer-events: none;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .fn-tree .fn-item-actions {
+      transition: opacity var(--quick) var(--ease);
+    }
+  }
+  .fn-tree .fn-item:is(:hover, :focus-within) .fn-item-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .fn-tree .fn-item:is(:hover, :focus-within)[data-actions] > .fn-label {
+    --fade-end: calc(100% - (var(--actions) * 24px + (var(--actions) - 1) * 2px + 4px));
+    --fade-start: calc(var(--fade-end) - 20px);
+    --mask-dir: to right;
+    -webkit-mask-image: linear-gradient(
+      var(--mask-dir),
+      #000 0,
+      #000 max(0px, var(--fade-start)),
+      transparent max(0px, var(--fade-end))
+    );
+    mask-image: linear-gradient(
+      var(--mask-dir),
+      #000 0,
+      #000 max(0px, var(--fade-start)),
+      transparent max(0px, var(--fade-end))
+    );
+  }
+  .fn-tree .fn-item:is(:hover, :focus-within)[data-actions]:dir(rtl) > .fn-label {
+    --mask-dir: to left;
+  }
 }
-/* On a touchscreen, the menu of the folder opens its project note. */
+/* On a touchscreen, the menu of the folder opens its project note, and + stays subtle. */
 @media (hover: none), (pointer: coarse) {
   .fn-item .fn-project {
     display: none;
+  }
+  .fn-tree .fn-item {
+    padding-inline-end: 0;
+  }
+  .fn-tree .fn-item .fn-add {
+    width: var(--button-touch);
+    height: var(--button-touch);
+    color: color-mix(in srgb, var(--muted) 65%, transparent);
+  }
+  .fn-tree .fn-item .fn-add svg {
+    width: 15px;
+    height: 15px;
   }
 }
 .fn-item:has(.fn-rename:focus-within) {
@@ -447,6 +568,7 @@
 .fn-tree-wrap > .fn-drop {
   position: sticky;
   bottom: 0;
+  z-index: 2;
   background: var(--panel);
 }
 .fn-tree-wrap [data-target] {
@@ -701,14 +823,12 @@ button.fn-result {
   .fn-sync-bar {
     min-height: 36px;
   }
-  .fn-item .fn-add,
-  .fn-nav .icon {
+  .fn-nav .icon:not(.fn-add) {
     min-height: var(--button-touch);
     min-width: var(--button-touch);
   }
   .fn-nav > header,
-  .fn-tools,
-  .fn-item {
+  .fn-tools {
     padding-inline-end: 0;
   }
   .fn-search kbd {

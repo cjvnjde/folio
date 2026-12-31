@@ -776,3 +776,51 @@ it('opens search prioritized for the active sidebar tab', async () => {
     fetchSpy.mockRestore()
   }
 })
+
+it('marks levels, active branch guides, sibling spacers and row actions in nested folders', () => {
+  const folder = (path: string): Entry => ({ ...note(path), kind: 'folder' })
+  const entries = [
+    folder('English'),
+    folder('English/Words'),
+    folder('English/Words/Anime'),
+    note('English/Words/Anime/Project.md'),
+    note('English/Words/Anime/Nia Liston.md'),
+    note('English/Words/General.md'),
+  ]
+  for (const id of ['English', 'English/Words', 'English/Words/Anime']) keepState(`folder:${id}`, true)
+  const { host, rerender, unmount } = render(
+    navigation({ ...vault, entries }, { active: 'English/Words/Anime/Nia Liston.md' }),
+  )
+  const row = (id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
+  const group = (id: string) => host.querySelector<HTMLElement>(`.fn-inside[data-folder="${id}"]`)!
+
+  // Every row and open folder group gets its nesting level for elastic indent & continuous rails.
+  expect(row('English').style.getPropertyValue('--level')).toBe('1')
+  expect(group('English').style.getPropertyValue('--level')).toBe('1')
+  expect(row('English/Words').style.getPropertyValue('--level')).toBe('2')
+  expect(group('English/Words').style.getPropertyValue('--level')).toBe('2')
+  expect(row('English/Words/Anime/Nia Liston.md').style.getPropertyValue('--level')).toBe('4')
+
+  // Direct parent group of the open note is marked as the active branch.
+  expect(group('English/Words/Anime').dataset.activeBranch).toBe('true')
+  expect(group('English/Words').dataset.activeBranch).toBeUndefined()
+  expect(group('English').dataset.activeBranch).toBeUndefined()
+
+  // Notes reserve the chevron gutter; folders expose action counts (1 plain, 2 with project note).
+  expect(row('English/Words/General.md').querySelector('.fn-chevron-spacer')).not.toBeNull()
+  expect(row('English/Words/General.md').dataset.actions).toBeUndefined()
+  expect(row('English/Words').dataset.actions).toBe('1')
+  expect(row('English/Words/Anime').dataset.actions).toBe('2')
+
+  // Switching active notes moves the active branch marker to the new parent folder.
+  rerender(navigation({ ...vault, entries }, { active: 'English/Words/General.md' }))
+  expect(group('English/Words').dataset.activeBranch).toBe('true')
+  expect(group('English/Words/Anime').dataset.activeBranch).toBeUndefined()
+
+  // Renaming a folder clears its action overlay so the input takes the full row.
+  act(() => {
+    row('English/Words').dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }))
+  })
+  expect(row('English/Words').dataset.actions).toBeUndefined()
+  unmount()
+})

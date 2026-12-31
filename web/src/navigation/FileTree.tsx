@@ -114,8 +114,10 @@ export const FileTree = memo(function FileTree({
   const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
   const scrolled = useRef(false)
   const activePath = placed(tree, active)?.path
-  // The row of the open note.
-  const activeRow = activePath && tree.paths.get(rowPath(tree, activePath))?.id
+  // The row of the open note, and the folder whose vertical rail leads to it.
+  const activeRowPath = activePath ? rowPath(tree, activePath) : ''
+  const activeRow = activeRowPath ? tree.paths.get(activeRowPath)?.id : undefined
+  const activeParent = activeRowPath ? dirname(activeRowPath) : ''
   const empty = !rows.length && !draft
   const tabStop = rows.some((row) => row.entry.id === focus)
     ? focus
@@ -270,7 +272,9 @@ export const FileTree = memo(function FileTree({
     return (
       <div className="fn-item" style={indent(level)} role="treeitem" aria-level={level}>
         <ChevronRight className="fn-arrow" size={14} />
-        <Folder size={16} />
+        <span className="fn-glyph" aria-hidden="true">
+          <Folder size={16} />
+        </span>
         <NameInput
           key={draft.id}
           tree={tree}
@@ -336,7 +340,14 @@ export const FileTree = memo(function FileTree({
             )}
           </TreeRow>
           {(open || going.folders.has(entry.id)) && (
-            <div role="group" className="fn-inside" data-folder={entry.id} inert={gone || !open}>
+            <div
+              role="group"
+              className="fn-inside"
+              data-folder={entry.id}
+              data-active-branch={activeParent === entry.path || undefined}
+              style={indent(level)}
+              inert={gone || !open}
+            >
               {open && draft?.parent === entry.path && placeholder(level + 1)}
               {draw(entry.path, level + 1)}
             </div>

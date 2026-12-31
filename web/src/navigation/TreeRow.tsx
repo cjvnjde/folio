@@ -62,6 +62,7 @@ export const TreeRow = memo(function TreeRow({
 }) {
   const folder = entry.kind === 'folder'
   const { title, icon, Glyph } = presentation(entry, open, project)
+  const actions = !children && folder ? (project ? 2 : 1) : 0
   return (
     <div
       role="treeitem"
@@ -76,6 +77,7 @@ export const TreeRow = memo(function TreeRow({
       data-picked={picked || undefined}
       data-target={target || undefined}
       data-dragging={dragging || undefined}
+      data-actions={actions || undefined}
       tabIndex={!children && tabStop ? 0 : -1}
       aria-selected={selected}
       aria-expanded={folder ? open : undefined}
@@ -93,7 +95,11 @@ export const TreeRow = memo(function TreeRow({
         if (!children) events.drag(entry.id, event)
       }}
     >
-      {folder && <ChevronRight className="fn-arrow" size={14} />}
+      {folder ? (
+        <ChevronRight className="fn-arrow" size={14} />
+      ) : (
+        <span className="fn-chevron-spacer" aria-hidden="true" />
+      )}
       {/* Dragged to move the file, even in a drawer that follows swipes. */}
       <span className="fn-glyph" aria-hidden="true" data-base-ui-swipe-ignore="">
         {image ? (
@@ -107,37 +113,39 @@ export const TreeRow = memo(function TreeRow({
       {children || (
         <>
           <span className="fn-label">{title}</span>
-          {project && (
-            <button
-              type="button"
-              className="icon fn-add fn-project"
-              aria-label={`Project note of ${title}`}
-              title="Project note"
-              tabIndex={tabStop ? 0 : -1}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation()
-                events.openNote(project.id)
-              }}
-            >
-              <NotebookText size={16} />
-            </button>
-          )}
           {folder && (
-            <button
-              type="button"
-              className="icon fn-add"
-              aria-label={`New note in ${title}`}
-              title="New note"
-              tabIndex={tabStop ? 0 : -1}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation()
-                events.newNote(entry)
-              }}
-            >
-              <Plus size={16} />
-            </button>
+            <span className="fn-item-actions">
+              {project && (
+                <button
+                  type="button"
+                  className="icon fn-add fn-project"
+                  aria-label={`Project note of ${title}`}
+                  title="Project note"
+                  tabIndex={tabStop ? 0 : -1}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    events.openNote(project.id)
+                  }}
+                >
+                  <NotebookText size={14} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="icon fn-add"
+                aria-label={`New note in ${title}`}
+                title="New note"
+                tabIndex={tabStop ? 0 : -1}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  events.newNote(entry)
+                }}
+              >
+                <Plus size={14} />
+              </button>
+            </span>
           )}
         </>
       )}
