@@ -152,11 +152,12 @@
   height: 52px;
   padding: 0 12px 0 calc(clamp(16px, 2vw, 32px) - 8px);
 }
-/* Where there is no room for both, the title gives way more than the model. */
-.ai-header > :first-child {
+/* Where there is no room for both, the title gives way first: if both did, a long title would
+   cut the last letters of the model. (Named twice to win over the menu button below.) */
+.ai-header > :first-child:first-child {
   margin-right: auto;
-  min-width: 68px;
-  flex: 0 3 auto;
+  min-width: 64px;
+  flex: 0 99999 auto;
 }
 .ai-header > button:not(.ai-menu-trigger),
 .ai-add {
