@@ -48,6 +48,18 @@ it('shows only the active model in the trigger while effort is at its default', 
   expect(shown()).toEqual(['server'])
 })
 
+it('names the provider only if the models are from several', async () => {
+  const providers = [
+    { id: 'p_1', name: 'home' },
+    { id: 'p_2', name: 'cloud' },
+  ]
+  const ai = { configured: true, model: 'p_1::maker/small', providers }
+  const one = await menus({ ai: { ...ai, models: { 'p_1::maker/small': [], 'p_1::large': [] } } })
+  expect(one.shown()).toEqual(['maker/small'])
+  const two = await menus({ ai: { ...ai, models: { 'p_1::maker/small': [], 'p_2::large': [] } } })
+  expect(two.shown()).toEqual(['home · maker/small'])
+})
+
 it('changes model and thinking level from one popover and keeps the draft text', async () => {
   const { shown, draft, write, chooseModel, chooseEffort } = await menus()
   await write('Hello')

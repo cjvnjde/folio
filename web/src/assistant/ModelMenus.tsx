@@ -21,8 +21,9 @@ interface Props extends Surface {
 
 /**
  * Quiet unified header trigger for the active model, thinking effort, and context window.
- * Shows only the model name (plus a compact effort badge when overridden, and an inline
- * context ring once usage reaches 15%), opening one popover for all three.
+ * Shows only the model name (after its provider if several have models, plus a compact effort
+ * badge when overridden, and an inline context ring once usage reaches 15%), opening one
+ * popover for all three.
  */
 export function ModelMenus({ book, page, doc, options, menu }: Props) {
   const [open, setOpen] = useState(false)
@@ -38,8 +39,8 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
 
   const choose = (values: Partial<PromptDraft>) => book.prompt(doc.id, values)
   const { providerId, model } = splitModelRef(use.model)
-  const multi = (ai.providers?.length ?? 0) > 1
-  const providerPrefix = multi || providerId ? `${providerNameOf(providerId, ai.providers)} · ` : ''
+  const several = new Set(Object.keys(ai.models).map((id) => splitModelRef(id).providerId)).size > 1
+  const providerPrefix = several ? `${providerNameOf(providerId, ai.providers)} · ` : ''
   // The provider goes first where there is little room.
   const name = model.lastIndexOf('/') + 1
   const fullModel = formatModelLabel(use.model, ai.providers)

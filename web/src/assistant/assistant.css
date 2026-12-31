@@ -152,10 +152,11 @@
   height: 52px;
   padding: 0 12px 0 calc(clamp(16px, 2vw, 32px) - 8px);
 }
+/* Where there is no room for both, the title gives way more than the model. */
 .ai-header > :first-child {
   margin-right: auto;
   min-width: 68px;
-  flex: 0 1 auto;
+  flex: 0 3 auto;
 }
 .ai-header > button:not(.ai-menu-trigger),
 .ai-add {
@@ -249,9 +250,8 @@
 .ai-models {
   display: flex;
   align-items: center;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 150px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -287,8 +287,12 @@
   font-size: 11px;
   line-height: 1.3;
 }
-.ai-provider {
+/* The blank after its dot is the end of a line here, and has to stay. */
+.ai-models .ai-provider {
   flex-shrink: 1000;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
 }
 /* Tactile 3-way layout switcher capsule (Bottom / Sidebar / Full page). */
 .ai-layout-switch {
@@ -336,18 +340,8 @@
   .ai-models .ai-model-trigger {
     padding-inline: 6px;
   }
-  .ai-provider {
+  .ai-models .ai-provider {
     display: none;
-  }
-}
-@container chat-header (max-width: 380px) {
-  .ai-models {
-    max-width: 112px;
-  }
-}
-@container chat-header (max-width: 310px) {
-  .ai-models {
-    max-width: 82px;
   }
 }
 .ai-header span,

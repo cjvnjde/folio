@@ -89,15 +89,16 @@
   border-radius: var(--corner-full);
   padding: 0 10px;
 }
+/* Where there is no room for both, the title gives way more than the model. */
+.crumbs:has(> .chat-crumb) {
+  flex-shrink: 3;
+}
 .topbar .chat-tools {
   margin-left: auto;
-  flex-shrink: 0;
+  min-width: 0;
 }
 .topbar .chat-tools:empty {
   display: none;
-}
-.topbar .chat-tools .ai-models {
-  max-width: 210px;
 }
 .topbar .chat-tools .ai-model-trigger {
   height: var(--tool-size);
@@ -139,9 +140,6 @@
 @container bar (max-width: 780px) {
   .topbar .chat-tools .ai-provider {
     display: none;
-  }
-  .topbar .chat-tools .ai-models {
-    max-width: 140px;
   }
 }
 
