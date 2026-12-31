@@ -51,6 +51,10 @@ function detectProtocol(rawURL: string): ProviderProtocol {
   return 'openai'
 }
 
+/** What Folio speaks with a provider at this address. */
+const spoken = (protocol: ProviderProtocol, url: string) =>
+  protocol === 'auto' ? detectProtocol(url) : protocol
+
 function protocolLabel(protocol: ProviderProtocol): string {
   switch (protocol) {
     case 'gemini':
@@ -123,7 +127,7 @@ function ProtocolRow({
   onToggle: () => void
   onChange: (next: ProviderProtocol) => void
 }) {
-  const effective = protocol === 'auto' ? detectProtocol(url) : protocol
+  const effective = spoken(protocol, url)
   const prefix = protocol === 'auto' ? 'Detected' : 'Protocol'
   return (
     <>
@@ -671,7 +675,7 @@ function EditableProviderRow({
         hint={
           urlChanged
             ? 'Password required'
-            : protocolChanged
+            : spoken(protocol, url) !== spoken(savedProtocol, url)
               ? 'Changing protocol clears saved models for this provider'
               : 'Renaming keeps your saved key and models'
         }

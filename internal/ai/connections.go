@@ -801,7 +801,9 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not reload providers.")
 		return
 	}
-	if urlChanged || string(in.Protocol) != curProtocol {
+	// "auto" and what it finds are the same protocol, with the same models.
+	before, _ := resolveProtocol(ProviderProtocol(curProtocol), curURL)
+	if after, _ := resolveProtocol(in.Protocol, cleaned); urlChanged || after != before {
 		if err := s.pruneProviderModels(r.Context(), id); err != nil {
 			wire.Fail(w, 500, "Could not update saved models.")
 			return

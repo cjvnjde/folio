@@ -387,6 +387,64 @@ func TestSettingsProviderSecurityAndLifecycle(t *testing.T) {
 	}
 }
 
+func TestProtocolChangeKeepsModelsOfTheSameProtocol(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, `{"data":[{"id":"m1"}]}`)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s, err := New(Settings{
+		LocalHosts: []string{hostPortOf(t, srv.URL)},
+		Secrets:    secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:   32,
+		MaxOutput:  64 << 10,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.OnCheckPassword(mockPassword("owner-pass"))
+	mux := http.NewServeMux()
+	s.Register(mux)
+	call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "proxy", URL: srv.URL + "/v1", Key: "k", Password: "owner-pass",
+	}, 200)
+	pid := s.Config().Providers[0].ID
+	mID := qualifyModel(pid, "m1")
+	call(t, mux, "PUT", "/api/ai/models", ModelSettings{
+		Model: mID, Models: map[string][]string{mID: {}}, ImageModels: []string{},
+	}, 200)
+
+	// All of these speak like OpenAI at this address. The last one is a rename in the
+	// form, which leaves the protocol out when it is "auto".
+	for _, in := range []ProviderInput{
+		{Name: "proxy", Protocol: ProviderProtocolOpenAI},
+		{Name: "proxy", Protocol: ProviderProtocolAuto},
+		{Name: "renamed"},
+	} {
+		in.URL = srv.URL + "/v1"
+		call(t, mux, "PUT", "/api/ai/providers/"+pid, in, 200)
+		if s.Config().Model != mID {
+			t.Fatalf("%+v took the models away: %+v", in, s.Config().ModelSettings)
+		}
+	}
+	call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
+		Name: "renamed", URL: srv.URL + "/v1", Protocol: ProviderProtocolAnthropic,
+	}, 200)
+	if cfg := s.Config(); cfg.Model != "" || len(cfg.Models) != 0 {
+		t.Fatalf("models of another protocol are still on: %+v", cfg.ModelSettings)
+	}
+}
+
 func TestSettingsMCPServers(t *testing.T) {
 	dir := t.TempDir()
 	store, err := vault.Open(dir)
