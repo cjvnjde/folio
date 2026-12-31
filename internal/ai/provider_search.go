@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maximhq/bifrost/core/providers/gemini"
+
 	"folio/internal/tools"
 )
 
@@ -244,6 +246,7 @@ func (p *openAI) searchGemini(ctx context.Context, model ModelChoice, query stri
 				} `json:"groundingChunks"`
 			} `json:"groundingMetadata"`
 		} `json:"candidates"`
+		Usage *gemini.GenerateContentResponseUsageMetadata `json:"usageMetadata"`
 	}
 	if json.UnmarshalRead(io.LimitReader(res.Body, 4<<20), &answer) != nil {
 		return nil, used{}, errProvider
@@ -260,7 +263,7 @@ func (p *openAI) searchGemini(ctx context.Context, model ModelChoice, query stri
 			}
 		}
 	}
-	return found, used{}, nil
+	return found, geminiUsage(answer.Usage), nil
 }
 
 // searchAnthropic calls Anthropic's Messages API with the built-in web_search server tool.
@@ -310,6 +313,7 @@ func (p *openAI) searchAnthropic(ctx context.Context, model ModelChoice, query s
 				PageAge string `json:"page_age"`
 			} `json:"content"`
 		} `json:"content"`
+		Usage jsontext.Value `json:"usage"`
 	}
 	if json.UnmarshalRead(io.LimitReader(res.Body, 4<<20), &answer) != nil {
 		return nil, used{}, errProvider
@@ -329,7 +333,7 @@ func (p *openAI) searchAnthropic(ctx context.Context, model ModelChoice, query s
 			}
 		}
 	}
-	return found, used{}, nil
+	return found, tally(answer.Usage), nil
 }
 
 // search is one search of a run, by the cheap model on a native-search provider.

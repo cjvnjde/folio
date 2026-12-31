@@ -854,6 +854,39 @@ func TestGeminiChunksWithoutTextOrUsage(t *testing.T) {
 	}
 }
 
+func TestNativeSearchesReportWhatTheyTook(t *testing.T) {
+	const page = "https://example.com/a"
+	cases := []struct {
+		name, body string
+		new        func(url string) provider
+		want       used
+	}{
+		{
+			"anthropic", `{"content":[{"type":"web_search_tool_result","content":[{"type":"web_search_result","url":"` + page + `","title":"A"}]}],"usage":{"input_tokens":9000,"output_tokens":60,"cache_read_input_tokens":100}}`,
+			func(url string) provider { return newAnthropic(url, "k", "", 1<<20, nil) },
+			used{Read: 9100, Cached: 100, Written: 60},
+		},
+		{
+			"gemini", `{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"uri":"` + page + `","title":"A"}}]}}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":5,"thoughtsTokenCount":7}}`,
+			func(url string) provider { return newGemini(url+"/v1beta", "k", "", 1<<20, nil) },
+			used{Read: 40, Written: 12},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, tc.body) }))
+			defer srv.Close()
+			found, took, err := tc.new(srv.URL).searchWithOptions(t.Context(), ModelChoice{Model: "m"}, "q", 10, "", "")
+			if err != nil || len(found) != 1 || found[0].URL != page {
+				t.Fatalf("found %+v, %v", found, err)
+			}
+			if took != tc.want {
+				t.Errorf("took %+v, want %+v", took, tc.want)
+			}
+		})
+	}
+}
+
 func TestRealFolioToolSchemasConvertForAnthropicAndGemini(t *testing.T) {
 	all := append(tools.For(tools.NewWebAccess(tools.WebConfig{})), Own...)
 	specs := make([]toolSpec, 0, len(all))
