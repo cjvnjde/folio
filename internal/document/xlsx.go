@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -36,6 +38,8 @@ type xlsxCell struct {
 	col     int // 0-based
 	value   string
 	formula string
+	// How far the cell is from the one that formula was written for.
+	down, right int
 }
 
 type xlsxRow struct {
@@ -153,7 +157,7 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 		Sheets: sheetNames,
 	}
 
-	totalCells := 0
+	reader := &xlsxReader{sharedStrings: sharedStrings, dateStyles: dateStyles, date1904: date1904, rng: rng, formulas: opts.Formulas}
 	totalText := 0
 	for _, idx := range indices {
 		if err := ctx.Err(); err != nil {
@@ -183,7 +187,7 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 		if err != nil {
 			return Document{}, err
 		}
-		rows, totalSheetRows, err := parseXLSXWorksheet(ctx, wsXML, sharedStrings, dateStyles, date1904, rng, &totalCells)
+		rows, totalSheetRows, err := reader.sheet(ctx, wsXML)
 		if err != nil {
 			return Document{}, err
 		}
@@ -512,15 +516,35 @@ func formatExcelDate(serial float64, kind dateKind, date1904 bool) string {
 	}
 }
 
-func parseXLSXWorksheet(
-	ctx context.Context,
-	data []byte,
-	sharedStrings []string,
-	dateStyles []dateKind,
-	date1904 bool,
-	rng *cellRange,
-	totalCells *int,
-) (rows []xlsxRow, totalRows int, err error) {
+// xlsxReader reads the sheets of a workbook.
+type xlsxReader struct {
+	sharedStrings []string
+	dateStyles    []dateKind
+	date1904      bool
+	rng           *cellRange // only these cells
+	formulas      bool
+	cells         int // of all sheets so far
+
+	// The formulas that a column or row of cells of the sheet has together. Only the first
+	// cell has the text, and the others its number.
+	shared map[string]sharedFormula
+}
+
+type sharedFormula struct {
+	text     string
+	row, col int
+}
+
+func (r *xlsxReader) wantsRow(row int) bool {
+	return r.rng == nil || (r.rng.minRow <= 0 || row >= r.rng.minRow) && (r.rng.maxRow <= 0 || row <= r.rng.maxRow)
+}
+
+func (r *xlsxReader) wantsCol(col int) bool {
+	return r.rng == nil || (r.rng.minCol < 0 || col >= r.rng.minCol) && (r.rng.maxCol < 0 || col <= r.rng.maxCol)
+}
+
+func (r *xlsxReader) sheet(ctx context.Context, data []byte) (rows []xlsxRow, totalRows int, err error) {
+	r.shared = map[string]sharedFormula{}
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	lastRow := 0
 	rowCount := 0
@@ -551,22 +575,15 @@ func parseXLSXWorksheet(
 		lastRow = rowNum
 		totalRows = max(totalRows, rowNum)
 
-		if rng != nil {
-			if rng.minRow > 0 && rowNum < rng.minRow {
-				if err := skipElement(dec); err != nil {
-					return nil, 0, err
-				}
-				continue
+		// A row outside of the range can have a formula that one in it shares.
+		if !r.wantsRow(rowNum) && !r.formulas {
+			if err := skipElement(dec); err != nil {
+				return nil, 0, err
 			}
-			if rng.maxRow > 0 && rowNum > rng.maxRow {
-				if err := skipElement(dec); err != nil {
-					return nil, 0, err
-				}
-				continue
-			}
+			continue
 		}
 
-		cells, err := readXLSXRow(dec, rowNum, sharedStrings, dateStyles, date1904, rng, totalCells)
+		cells, err := r.row(dec, rowNum)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -576,15 +593,7 @@ func parseXLSXWorksheet(
 	}
 }
 
-func readXLSXRow(
-	dec *xml.Decoder,
-	rowNum int,
-	sharedStrings []string,
-	dateStyles []dateKind,
-	date1904 bool,
-	rng *cellRange,
-	totalCells *int,
-) ([]xlsxCell, error) {
+func (r *xlsxReader) row(dec *xml.Decoder, rowNum int) ([]xlsxCell, error) {
 	var cells []xlsxCell
 	nextCol := 0
 	for {
@@ -613,42 +622,53 @@ func readXLSXRow(
 				}
 				continue
 			}
-			if rng != nil {
-				if rng.minCol >= 0 && col < rng.minCol || rng.maxCol >= 0 && col > rng.maxCol {
-					if err := skipElement(dec); err != nil {
-						return nil, err
-					}
-					continue
+			wanted := r.wantsRow(rowNum) && r.wantsCol(col)
+			if !wanted && !r.formulas {
+				if err := skipElement(dec); err != nil {
+					return nil, err
 				}
+				continue
 			}
 
 			cellType := xmlAttr(v, "t")
 			styleIdx, _ := strconv.Atoi(xmlAttr(v, "s"))
-			rawVal, formula, inlineStr, err := readXLSXCellBody(dec)
+			rawVal, formula, shared, inlineStr, err := readXLSXCellBody(dec)
 			if err != nil {
 				return nil, err
 			}
-			val := decodeXLSXCellValue(cellType, styleIdx, rawVal, inlineStr, sharedStrings, dateStyles, date1904)
-			if val == "" && formula == "" {
+			cell := xlsxCell{col: col, formula: formula}
+			if shared != "" {
+				if first, ok := r.shared[shared]; formula == "" && ok {
+					cell.formula, cell.down, cell.right = first.text, rowNum-first.row, col-first.col
+				} else if formula != "" {
+					r.shared[shared] = sharedFormula{formula, rowNum, col}
+				}
+			}
+			if !wanted {
 				continue
 			}
-			*totalCells++
-			if *totalCells > maxXLSXCells {
+			cell.value = decodeXLSXCellValue(cellType, styleIdx, rawVal, inlineStr, r.sharedStrings, r.dateStyles, r.date1904)
+			if cell.value == "" && cell.formula == "" {
+				continue
+			}
+			r.cells++
+			if r.cells > maxXLSXCells {
 				return nil, ErrTooLarge
 			}
-			cells = append(cells, xlsxCell{col: col, value: val, formula: formula})
+			cells = append(cells, cell)
 		case xml.EndElement:
-			_ = rowNum
 			return cells, nil
 		}
 	}
 }
 
-func readXLSXCellBody(dec *xml.Decoder) (val, formula, inlineStr string, err error) {
+// readXLSXCellBody reads a cell. shared is the number of a formula that it has together with
+// others.
+func readXLSXCellBody(dec *xml.Decoder) (val, formula, shared, inlineStr string, err error) {
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", "", "", ErrBroken
+			return "", "", "", "", ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
@@ -656,25 +676,28 @@ func readXLSXCellBody(dec *xml.Decoder) (val, formula, inlineStr string, err err
 			case "v":
 				val, err = readCharData(dec)
 				if err != nil {
-					return "", "", "", err
+					return "", "", "", "", err
 				}
 			case "f":
+				if xmlAttr(v, "t") == "shared" {
+					shared = xmlAttr(v, "si")
+				}
 				formula, err = readCharData(dec)
 				if err != nil {
-					return "", "", "", err
+					return "", "", "", "", err
 				}
 			case "is":
 				inlineStr, err = readXLSXRichText(dec)
 				if err != nil {
-					return "", "", "", err
+					return "", "", "", "", err
 				}
 			default:
 				if err := skipElement(dec); err != nil {
-					return "", "", "", err
+					return "", "", "", "", err
 				}
 			}
 		case xml.EndElement:
-			return val, strings.TrimSpace(formula), inlineStr, nil
+			return val, strings.TrimSpace(formula), shared, inlineStr, nil
 		}
 	}
 }
@@ -838,7 +861,90 @@ func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, rng *cellRange, showFor
 	return strings.TrimSpace(b.String())
 }
 
+// shiftFormula moves the cells that a formula names as a spreadsheet does when somebody
+// fills it down or to the right: A1 becomes A2, and $A$1 stays.
+func shiftFormula(formula string, down, right int) string {
+	if down == 0 && right == 0 {
+		return formula
+	}
+	var out strings.Builder
+	for at := 0; at < len(formula); {
+		// A text, the name of a sheet, or a column of a table by its name.
+		if end := map[byte]string{'"': "\"", '\'': "'", '[': "]"}[formula[at]]; end != "" {
+			size := len(formula) - at
+			if i := strings.Index(formula[at+1:], end); i >= 0 {
+				size = i + 2
+			}
+			out.WriteString(formula[at : at+size])
+			at += size
+			continue
+		}
+		word := strings.IndexFunc(formula[at:], func(r rune) bool {
+			return r != '$' && r != '_' && r != '.' && r != ':' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+		})
+		if word < 0 {
+			word = len(formula) - at
+		}
+		if word == 0 {
+			_, word = utf8.DecodeRuneInString(formula[at:])
+			out.WriteString(formula[at : at+word])
+			at += word
+			continue
+		}
+		text := formula[at : at+word]
+		at += word
+		// The name of a function or of a sheet can look like a cell, too: LOG10(…), Q1!A1.
+		name := ""
+		if at < len(formula) && (formula[at] == '(' || formula[at] == '!') {
+			i := strings.LastIndexByte(text, ':') + 1 // A1:INDEX(…)
+			text, name = text[:i], text[i:]
+		}
+		cells, colon := strings.CutSuffix(text, ":")
+		out.WriteString(shiftRange(cells, down, right))
+		if colon {
+			out.WriteByte(':')
+		}
+		out.WriteString(name)
+	}
+	return out.String()
+}
+
+var cellOrRange = regexp.MustCompile(`^(\$?)([A-Za-z]{0,3})(\$?)(\d{0,7})$`)
+
+// shiftRange moves A1, A1:B2, A:B or 1:2. Anything else stays.
+func shiftRange(text string, down, right int) string {
+	ends := strings.Split(text, ":")
+	for i, end := range ends {
+		m := cellOrRange.FindStringSubmatch(end)
+		if m == nil || m[2] == "" && m[4] == "" || len(ends) == 1 && (m[2] == "" || m[4] == "") {
+			return text
+		}
+		// A $ before a row without a column is in the first group.
+		fixedCol, fixedRow := m[1] != "", m[3] != "" || m[2] == "" && m[1] != ""
+		col, row := m[2], m[4]
+		if col != "" && !fixedCol {
+			n, _, ok := parseRangeEndpoint(col)
+			if !ok || n+right < 0 || n+right >= maxXLSXCol {
+				return "#REF!"
+			}
+			col = colName(n + right)
+		}
+		if row != "" && !fixedRow {
+			n, err := strconv.Atoi(row)
+			if err != nil || n+down < 1 || n+down > maxXLSXRow {
+				return "#REF!"
+			}
+			row = strconv.Itoa(n + down)
+		}
+		ends[i] = m[1] + col + m[3] + row
+	}
+	return strings.Join(ends, ":")
+}
+
 func formatCellDisplay(c xlsxCell, showFormulas bool) string {
+	if c.value == "" || showFormulas {
+		c.formula = shiftFormula(c.formula, c.down, c.right)
+	}
 	switch {
 	case showFormulas && c.formula != "" && c.value != "":
 		return fmt.Sprintf("%s (=%s)", c.value, c.formula)

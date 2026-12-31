@@ -54,3 +54,29 @@ func TestTimesOfASheet(t *testing.T) {
 		}
 	}
 }
+
+// Excel writes a formula that somebody filled down only once.
+func TestCellsShareAFormula(t *testing.T) {
+	first := func(ref, id, formula string) string {
+		return `<c r="` + ref + `"><f t="shared" ref="B1:C9" si="` + id + `">` + formula + `</f><v>2</v></c>`
+	}
+	other := func(ref, id string) string { return `<c r="` + ref + `"><f t="shared" si="` + id + `"/><v>4</v></c>` }
+	rows := `<row r="1">` + first("B1", "0", "A1*2") + `</row>` +
+		`<row r="2">` + other("B2", "0") + other("C2", "0") + `</row>` +
+		`<row r="5">` + other("B5", "0") + first("D5", "1", "SUM($A$1:A5)+LOG10(A$5)&amp;&quot;A5&quot;+&apos;A5 b&apos;!$C7+Q1!A5+Sales[Q1]+Year2024+SUM(D:D,$E:E,5:$9,A1:INDEX(B:B,1.5),S!A1:S!B2)") + `</row>` +
+		`<row r="7">` + other("E7", "1") + other("C7", "7") + `</row>`
+	got := sheetText(t, nil, document.XLSXOptions{Formulas: true}, rows)
+	for _, want := range []string{"| 2 (=A1*2) |", "| 4 (=A2*2) | 4 (=B2*2) |", "| 4 (=A5*2) |", "| 4 | ",
+		`| 4 (=SUM($A$1:B7)+LOG10(B$5)&"A5"+'A5 b'!$C9+Q1!B7+Sales[Q1]+Year2024+SUM(E:E,$E:F,7:$9,B3:INDEX(C:C,1.5),S!B3:S!C4)) |`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in\n%s", want, got)
+		}
+	}
+	// The first cell can be outside of what somebody asks for.
+	if got := sheetText(t, nil, document.XLSXOptions{Formulas: true, Range: "C2:C9"}, rows); !strings.Contains(got, "| 4 (=B2*2) |") || strings.Contains(got, "A1") {
+		t.Error(got)
+	}
+	if got := sheetText(t, nil, document.XLSXOptions{}, rows); strings.Contains(got, "=") {
+		t.Error(got)
+	}
+}
