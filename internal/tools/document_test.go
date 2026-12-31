@@ -69,6 +69,15 @@ func TestReadAssetDocuments(t *testing.T) {
 		}
 	}
 
+	// DOCX find on a heading must include surrounding paragraph context (not just the heading alone).
+	fnHeading, err := runTool(t, readAsset, c, `{"id":"Papers/Grant.docx","find":"footnotes"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if places := fnHeading["found"].([]docPlace); len(places) == 0 || !strings.Contains(places[0].Text, "five independent folds") {
+		t.Fatalf("expected DOCX heading find to include surrounding footnote context: %+v", fnHeading)
+	}
+
 	// DOCX pagination when extracted text is larger than compressed file size!
 	p1, err := runTool(t, readAsset, c, `{"id":"Papers/LargeText.docx"}`)
 	if err != nil || p1["nextOffset"] == nil {

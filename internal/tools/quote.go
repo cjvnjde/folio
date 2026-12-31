@@ -17,7 +17,7 @@ var (
 	// A line break in a cell of a table.
 	cellBreak = regexp.MustCompile(`(?i)<br\s*/?>`)
 	// The mark before each section of a PDF or document: pdf.go, document.go.
-	pageMark = regexp.MustCompile(`(?m)^\[(?:(?:Page|Slide|Chapter) \d+|Sheet \d+:[^\]]*|Cell \d+ — [^\]]*)\]$`)
+	pageMark = regexp.MustCompile(`(?m)^\s*\[(?:(?:Page|Slide|Chapter) \d+|Sheet \d+:[^\]]*|Cell \d+ — [^\]]*)\]\s*$`)
 	// Where a quote leaves something out.
 	leftOut = regexp.MustCompile(`\[?\s*(?:…|\.\.\.)\s*\]?`)
 )
@@ -29,6 +29,17 @@ func Says(text, quote string) bool {
 	if text == "" {
 		return false
 	}
+	if says(text, quote) {
+		return true
+	}
+	// Some models write literal \n inside Markdown link titles when quoting across lines.
+	if strings.Contains(quote, `\n`) {
+		return says(text, strings.ReplaceAll(quote, `\n`, "\n"))
+	}
+	return false
+}
+
+func says(text, quote string) bool {
 	text = letters(text)
 	some := false
 	for _, part := range leftOut.Split(quote, -1) {

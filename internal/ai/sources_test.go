@@ -346,7 +346,8 @@ func TestSourcesVerifiedAcrossDocumentFormats(t *testing.T) {
 		`[grant-fn](Papers/Grant.docx "Evaluated across five independent folds") ` +
 		`[grant-bad](Papers/Grant.docx "We achieve 12.0% recall") ` +
 		`[sheet](Data/Lab.xlsx "Catalyst-A 18.5 2026-01-01") ` +
-		`[slides](Talks/Deck.pptx "Mention the dilution refrigerator baseline") ` +
+		`[sheet-formula](Data/Lab.xlsx "42.5 (=SUM('Lab Data'!B2:B3))") ` +
+		`[slides](Talks/Deck.pptx "Speaker notes:\nMention the dilution refrigerator baseline") ` +
 		`[book](Books/StatMech.epub "Monte Carlo 0.03%") ` +
 		`[nb](Code/Analysis.ipynb "Peak frequency: 440.0") ` +
 		`[bib](Refs/papers.bib "Fast Attention Mechanics").`
@@ -375,7 +376,8 @@ func TestSourcesVerifiedAcrossDocumentFormats(t *testing.T) {
 		{"Papers/Grant.docx", "Evaluated across five independent folds", SourceCheckFound, "Papers/Grant.docx", 0, false},
 		{"Papers/Grant.docx", "We achieve 12.0% recall", SourceCheckMissing, "Papers/Grant.docx", 0, false},
 		{"Data/Lab.xlsx", "Catalyst-A 18.5 2026-01-01", SourceCheckFound, "Data/Lab.xlsx", 0, false},
-		{"Talks/Deck.pptx", "Mention the dilution refrigerator baseline", SourceCheckFound, "Talks/Deck.pptx", 0, false},
+		{"Data/Lab.xlsx", "42.5 (=SUM('Lab Data'!B2:B3))", SourceCheckFound, "Data/Lab.xlsx", 0, false},
+		{"Talks/Deck.pptx", `Speaker notes:\nMention the dilution refrigerator baseline`, SourceCheckFound, "Talks/Deck.pptx", 0, false},
 		{"Books/StatMech.epub", "Monte Carlo 0.03%", SourceCheckFound, "Books/StatMech.epub", 0, false},
 		{"Code/Analysis.ipynb", "Peak frequency: 440.0", SourceCheckFound, "Code/Analysis.ipynb", 0, false},
 		{"Refs/papers.bib", "Fast Attention Mechanics", SourceCheckFound, "Refs/papers.bib", 0, false},

@@ -64,9 +64,9 @@ func parsePPTX(ctx context.Context, data []byte) (Document, error) {
 		}
 		if notes != "" {
 			if body != "" {
-				body += "\n\nNotes:\n" + notes
+				body += "\n\nSpeaker notes:\n" + notes
 			} else {
-				body = "Notes:\n" + notes
+				body = "Speaker notes:\n" + notes
 			}
 		}
 

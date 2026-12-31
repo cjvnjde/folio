@@ -212,11 +212,12 @@ func (v docView) sectionPlaces(first int, find func(body string) []int) (found [
 	return found, 0
 }
 
-// searchContinuous searches paragraph blocks of a continuous document (e.g. DOCX),
-// returning byte offsets directly usable with read_asset offset.
+// searchContinuous searches across a continuous document (e.g. DOCX), returning
+// ~320-byte snippets spanning surrounding paragraphs and exact byte offsets usable with read_asset.
 func (v docView) searchContinuous(words []string) []docPlace {
 	type chunk struct {
 		start   int
+		end     int
 		heading string
 		text    string
 	}
@@ -231,19 +232,34 @@ func (v docView) searchContinuous(words []string) []docPlace {
 				curHeading = strings.TrimSpace(strings.TrimLeft(firstLine, "# "))
 			}
 			if len(para) <= 4<<10 {
-				chunks = append(chunks, chunk{start: pos, heading: curHeading, text: trimmed})
+				chunks = append(chunks, chunk{start: pos, end: pos + len(para), heading: curHeading, text: trimmed})
 			} else {
 				// Split long blocks (e.g. large Markdown tables) by line so find pinpoints exact rows.
 				linePos := pos
 				for line := range strings.SplitAfterSeq(para, "\n") {
 					if lt := strings.TrimSpace(line); lt != "" {
-						chunks = append(chunks, chunk{start: linePos, heading: curHeading, text: lt})
+						chunks = append(chunks, chunk{start: linePos, end: linePos + len(line), heading: curHeading, text: lt})
 					}
 					linePos += len(line)
 				}
 			}
 		}
 		pos += len(para)
+	}
+
+	snippetAround := func(ch chunk, flat string, matchPos int) string {
+		if len(flat) >= placeBytes {
+			from := len(offset.Left(flat, max(0, matchPos-placeBytes/2)))
+			return offset.Left(flat[from:], placeBytes)
+		}
+		// Include surrounding document text when the matched paragraph (e.g. a heading) is short.
+		winStart := ch.start
+		if half := (placeBytes - len(flat)) / 2; half > 0 && winStart > 0 {
+			before := offset.Right(v.text[:ch.start], half)
+			winStart = ch.start - len(before)
+		}
+		window := strings.Join(strings.Fields(v.text[winStart:min(len(v.text), winStart+placeBytes*2)]), " ")
+		return offset.Left(window, placeBytes)
 	}
 
 	run := func(find func(string) []int) []docPlace {
@@ -258,11 +274,10 @@ func (v docView) searchContinuous(words []string) []docPlace {
 				if len(found) >= maxPlaces {
 					return found
 				}
-				from := len(offset.Left(flat, max(0, p-placeBytes/2)))
 				found = append(found, docPlace{
 					Label:  ch.heading,
 					Offset: ch.start,
-					Text:   offset.Left(flat[from:], placeBytes),
+					Text:   snippetAround(ch, flat, p),
 				})
 			}
 		}
@@ -295,5 +310,11 @@ func QuotedInDocument(ctx context.Context, name string, data []byte, quote strin
 	if err != nil {
 		return Quoted{}, err
 	}
-	return Quoted{Title: v.title, Found: Says(v.text, quote)}, nil
+	found := Says(v.text, quote) || (v.title != "" && Says(v.title, quote))
+	if !found && v.format == document.FormatXLSX {
+		if wf, err := readXLSXDocument(ctx, data, xlsxArgs{Formulas: true}); err == nil {
+			found = Says(wf.text, quote)
+		}
+	}
+	return Quoted{Title: v.title, Found: found}, nil
 }

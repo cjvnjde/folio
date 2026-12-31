@@ -173,7 +173,7 @@ func TestReadPPTX(t *testing.T) {
 		"# Quantum Acoustics",
 		"- Phonon waveguides",
 		"  - Sub-kelvin cooling",
-		"Notes:\nMention the dilution refrigerator baseline.",
+		"Speaker notes:\nMention the dilution refrigerator baseline.",
 		"[Slide 2]",
 		"# Measurements",
 		"Grouped callout text",
