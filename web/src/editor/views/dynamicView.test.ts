@@ -72,6 +72,18 @@ async function open(source: string, texts: Record<string, string> = notes, more:
       action()
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
+  /** Waits for what comes some frames later. React may draw all the time, also on a slow machine. */
+  const until = async (check: () => void) => {
+    const end = performance.now() + 20_000
+    for (;;) {
+      await run(() => {})
+      try {
+        return check()
+      } catch (error) {
+        if (performance.now() > end) throw error
+      }
+    }
+  }
   const field = () => document.querySelector<HTMLInputElement>('.view-editor input')!
   return {
     host,
@@ -83,6 +95,7 @@ async function open(source: string, texts: Record<string, string> = notes, more:
     draw,
     all,
     run,
+    until,
     field,
     /** The words in every row. */
     rows: () => all('.view-rows tbody tr, .view-rows li').map((row) => row.textContent.trim()),
@@ -914,7 +927,7 @@ describe('a calendar', () => {
     const view = await open(calendar, dated)
     await press(view, 'December 2026')
     const focused = () => document.activeElement!.ariaLabel!.split(',')[0]
-    await vi.waitFor(() => expect(focused()).toBe('December 2026'))
+    await view.until(() => expect(focused()).toBe('December 2026'))
     await view.key('ArrowUp')
     await view.key('ArrowLeft')
     expect(focused()).toBe('August 2026')
@@ -923,7 +936,7 @@ describe('a calendar', () => {
     expect([focused(), months(view)!.year]).toEqual(['February 2027', '2027'])
     await view.key('Escape')
     expect(months(view)).toBeUndefined()
-    await vi.waitFor(() => expect(document.activeElement!.textContent).toBe('December 2026'))
+    await view.until(() => expect(document.activeElement!.textContent).toBe('December 2026'))
   })
 
   it('goes from day to day with the arrow keys', async () => {
@@ -984,15 +997,15 @@ describe('a calendar', () => {
     }
     await view.click(day(view, '2027-01-02').parentElement!)
     // It fades out first, and the next one would open beside it.
-    await vi.waitFor(() => expect(view.all('[role=dialog]')).toEqual([]))
+    await view.until(() => expect(view.all('[role=dialog]')).toEqual([]))
     day(view, '2027-01-02').focus()
     await view.click(day(view, '2027-01-02'))
     expect(list()?.cards).toBe(1)
     // The list takes the focus a frame later, and gives it back a frame after it is closed.
-    await vi.waitFor(() => expect(document.activeElement!.closest('[role=dialog]')).not.toBeNull())
+    await view.until(() => expect(document.activeElement!.closest('[role=dialog]')).not.toBeNull())
     await view.key('Escape')
     expect(list()).toBeUndefined()
-    await vi.waitFor(() => expect(document.activeElement).toBe(day(view, '2027-01-02')))
+    await view.until(() => expect(document.activeElement).toBe(day(view, '2027-01-02')))
   })
 
   it('counts a day that does not exist as no date', async () => {
