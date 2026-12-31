@@ -175,7 +175,8 @@ def make_readonly_tree(root: pathlib.Path) -> None:
 
 
 def read_regular_nofollow(path: pathlib.Path, max_bytes: int) -> tuple[bytes | None, str | None]:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    # Opening a named pipe would wait for somebody who writes into it.
+    flags = os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(path, flags)
     except OSError as exc:

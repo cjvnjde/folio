@@ -123,6 +123,18 @@ class SandboxServerTests(unittest.TestCase):
         self.assertIn("fake.png", omitted)
         self.assertIn("evil.sh", omitted)
 
+    def test_a_named_pipe_in_outputs_does_not_block(self) -> None:
+        # In a thread, because the lock would be held forever.
+        done: list[dict] = []
+        code = "import os\nos.mkfifo('outputs/data.csv')\nos.mkfifo('outputs/result.json')"
+        run = threading.Thread(target=lambda: done.append(self.runner.execute({"code": code})), daemon=True)
+        run.start()
+        run.join(timeout=10)
+        self.assertEqual(
+            [resp["omittedOutputs"] for resp in done],
+            [["data.csv: not a regular file", "result.json: not a regular file"]],
+        )
+
     def test_timeout_kills_process_group(self) -> None:
         resp = self.runner.execute(
             {
