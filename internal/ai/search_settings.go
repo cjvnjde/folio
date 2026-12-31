@@ -27,8 +27,17 @@ CREATE TABLE IF NOT EXISTS ai_search_settings (
  papers_enabled INTEGER NOT NULL DEFAULT 1,
  openalex_secret BLOB,
  s2_secret BLOB,
- semantic_model TEXT NOT NULL DEFAULT ''
+ semantic_model TEXT NOT NULL DEFAULT '',
+ semantic_paused INTEGER NOT NULL DEFAULT 0
 );`
+
+func ensureSearchSettingsSchema(db *sql.DB) error {
+	if _, err := db.Exec(searchSettingsSchema); err != nil {
+		return err
+	}
+	_, err := ensureColumn(db, "ai_search_settings", "semantic_paused", `INTEGER NOT NULL DEFAULT 0`)
+	return err
+}
 
 const (
 	secretKindSearchWeb = "search_web"
@@ -46,6 +55,7 @@ type storedSearchSettings struct {
 	openAlexSecret   []byte
 	s2Secret         []byte
 	semanticModel    string
+	semanticPaused   bool // the owner stopped indexing
 }
 
 func defaultStoredSearch() storedSearchSettings {
@@ -98,8 +108,8 @@ func (s *Service) readStoredSearch(ctx context.Context) (storedSearchSettings, e
 	st := defaultStoredSearch()
 	var backend string
 	var papersInt int
-	err := s.db.QueryRowContext(ctx, `SELECT web_backend, web_url, web_secret, openrouter_engine, openrouter_mode, papers_enabled, openalex_secret, s2_secret, semantic_model FROM ai_search_settings WHERE singleton=1`).Scan(
-		&backend, &st.webURL, &st.webSecret, &st.openRouterEngine, &st.openRouterMode, &papersInt, &st.openAlexSecret, &st.s2Secret, &st.semanticModel,
+	err := s.db.QueryRowContext(ctx, `SELECT web_backend, web_url, web_secret, openrouter_engine, openrouter_mode, papers_enabled, openalex_secret, s2_secret, semantic_model, semantic_paused FROM ai_search_settings WHERE singleton=1`).Scan(
+		&backend, &st.webURL, &st.webSecret, &st.openRouterEngine, &st.openRouterMode, &papersInt, &st.openAlexSecret, &st.s2Secret, &st.semanticModel, &st.semanticPaused,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, nil
@@ -200,7 +210,7 @@ func (s *Service) applySearchSettings(st storedSearchSettings) {
 	}
 
 	s.web.ConfigureSearch(dyn)
-	s.setDesiredEmbeddingModel(st.semanticModel)
+	s.setDesiredEmbeddingModel(st.semanticModel, st.semanticPaused)
 
 	s.mu.Lock()
 	s.config.Search = &view
@@ -325,6 +335,9 @@ func (s *Service) planSearchUpdate(cur storedSearchSettings, in SearchSettingsIn
 				return next, false, 400, "Selected semantic search provider is not active."
 			}
 		}
+		if model != cur.semanticModel {
+			next.semanticPaused = false
+		}
 		next.semanticModel = model
 	}
 
@@ -419,8 +432,8 @@ func (s *Service) putSearch(w http.ResponseWriter, r *http.Request) {
 		papersInt = 1
 	}
 	_, err = s.db.ExecContext(r.Context(), `
-		INSERT INTO ai_search_settings(singleton, web_backend, web_url, web_secret, openrouter_engine, openrouter_mode, papers_enabled, openalex_secret, s2_secret, semantic_model)
-		VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO ai_search_settings(singleton, web_backend, web_url, web_secret, openrouter_engine, openrouter_mode, papers_enabled, openalex_secret, s2_secret, semantic_model, semantic_paused)
+		VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(singleton) DO UPDATE SET
 			web_backend=excluded.web_backend,
 			web_url=excluded.web_url,
@@ -430,9 +443,10 @@ func (s *Service) putSearch(w http.ResponseWriter, r *http.Request) {
 			papers_enabled=excluded.papers_enabled,
 			openalex_secret=excluded.openalex_secret,
 			s2_secret=excluded.s2_secret,
-			semantic_model=excluded.semantic_model`,
+			semantic_model=excluded.semantic_model,
+			semantic_paused=excluded.semantic_paused`,
 		string(next.webBackend), next.webURL, next.webSecret, next.openRouterEngine, next.openRouterMode,
-		papersInt, next.openAlexSecret, next.s2Secret, next.semanticModel,
+		papersInt, next.openAlexSecret, next.s2Secret, next.semanticModel, next.semanticPaused,
 	)
 	if err != nil {
 		wire.Fail(w, 500, "Could not save search settings.")
@@ -612,7 +626,10 @@ func (s *Service) postSearchReindex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	force := r.URL.Query().Get("force") == "1"
-	s.ReindexSearch(r.Context(), force)
+	if err := s.ReindexSearch(r.Context(), force); err != nil {
+		wire.Fail(w, 500, "Could not start indexing.")
+		return
+	}
 	wire.Write(w, http.StatusOK, s.SearchIndexStatus())
 }
 
@@ -621,7 +638,10 @@ func (s *Service) deleteSearchReindex(w http.ResponseWriter, r *http.Request) {
 		refuse(w, errDisabled)
 		return
 	}
-	s.CancelSearchReindex()
+	if err := s.CancelSearchReindex(); err != nil {
+		wire.Fail(w, 500, "Could not stop indexing for good. It goes on after a restart of the server.")
+		return
+	}
 	wire.Write(w, http.StatusOK, s.SearchIndexStatus())
 }
 

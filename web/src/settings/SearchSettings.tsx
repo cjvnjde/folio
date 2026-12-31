@@ -160,18 +160,20 @@ export function SearchSettings({ session, onSave }: Props) {
     return () => controller.abort()
   }, [applyResponse])
 
-  // Poll index status gently only while semantic or offline document indexing is actively running.
+  // Poll index status gently only while semantic or offline document indexing is actively running,
+  // and now and then after an error, because the server tries again by itself.
   const pendingOffline = (index?.offline.pdfPending ?? 0) + (index?.offline.docsPending ?? 0)
   const isIndexing = index?.state === 'indexing' || pendingOffline > 0
+  const pollEvery = isIndexing ? 1500 : index?.state === 'error' ? 15_000 : 0
   useEffect(() => {
-    if (!isIndexing) return
+    if (!pollEvery) return
     const timer = setInterval(() => {
       getSearchStatus()
         .then((res) => setIndex(res.index))
         .catch(() => {})
-    }, 1500)
+    }, pollEvery)
     return () => clearInterval(timer)
-  }, [isIndexing])
+  }, [pollEvery])
 
   const currentSemantic = settings.semanticModel ?? ''
   const offlineDocs = index?.offline.docs ?? 0
@@ -191,8 +193,18 @@ export function SearchSettings({ session, onSave }: Props) {
             .filter(Boolean)
             .join(' · ') + ' indexed'
   const otherCached = (index?.cachedModels ?? []).filter((cm) => cm.model !== currentSemantic)
-  const activeCached =
-    index?.state === 'ready' || !!index?.cachedModels?.some((cm) => cm.model === currentSemantic)
+  const cached = index?.cachedModels?.find((cm) => cm.model === currentSemantic)
+  const isReady = index?.state === 'ready'
+  const activeCached = isReady || !!cached
+  // An index that is not complete goes on where it stopped. Only a complete one starts over.
+  const indexAction = isReady
+    ? 'Re-index'
+    : index?.state === 'error'
+      ? 'Try again'
+      : cached
+        ? 'Continue'
+        : 'Index now'
+  const isPaused = index?.state === 'paused' && !!cached
 
   const webLocked = !!settings.webFromEnv
   const webNeedsKey = backendNeedsKey(webBackend)
@@ -740,13 +752,20 @@ export function SearchSettings({ session, onSave }: Props) {
             ) : (
               <div className="search-progress-meta">
                 <span>
-                  {index.state === 'ready'
+                  {isPaused ? 'Paused · ' : ''}
+                  {isReady
                     ? `${index.chunks ?? 0} chunks · ${formatBytes(index.bytes ?? 0)}`
-                    : 'Not indexed yet'}
+                    : cached
+                      ? `${cached.chunks} chunks · ${formatBytes(cached.bytes)}`
+                      : 'Not indexed yet'}
                 </span>
                 <span className="search-status-actions">
-                  <button type="button" className="search-link-btn" onClick={() => void triggerReindex(true)}>
-                    Re-index
+                  <button
+                    type="button"
+                    className="search-link-btn"
+                    onClick={() => void triggerReindex(isReady)}
+                  >
+                    {indexAction}
                   </button>
                   {activeCached && (
                     <button

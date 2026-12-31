@@ -230,7 +230,7 @@ type CachedEmbeddingModel struct {
 // SearchIndexStatus reports offline lexical + PDF coverage and optional semantic index progress.
 type SearchIndexStatus struct {
 	Offline      vault.SearchIndexStats `json:"offline"`
-	State        string                 `json:"state"` // "idle" | "indexing" | "ready" | "error"
+	State        string                 `json:"state"` // "idle" | "indexing" | "ready" | "paused" | "error"
 	BatchMode    bool                   `json:"batchMode,omitzero"`
 	DesiredModel string                 `json:"desiredModel,omitempty"`
 	ActiveModel  string                 `json:"activeModel,omitempty"`

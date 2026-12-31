@@ -516,7 +516,7 @@ func TestOpenAIAsyncBatchIndexingAndResume(t *testing.T) {
 	svc.mu.Unlock()
 	svc.indexer.asyncMinChunks = 2
 	svc.indexer.batchPollInterval = 5 * time.Millisecond
-	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small")
+	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small", false)
 
 	svc.IndexSearchNow(t.Context())
 	if uploads.Load() != 1 || batchesCreated.Load() != 1 || downloads.Load() != 1 || syncCalls.Load() != 0 {
@@ -682,7 +682,7 @@ func TestGeminiAsyncBatchAndTaskType(t *testing.T) {
 	svc.mu.Unlock()
 	svc.indexer.asyncMinChunks = 2
 	svc.indexer.batchPollInterval = 5 * time.Millisecond
-	svc.setDesiredEmbeddingModel("p_gm::gemini-embedding-001")
+	svc.setDesiredEmbeddingModel("p_gm::gemini-embedding-001", false)
 
 	// 1. Inline responses mode
 	svc.IndexSearchNow(t.Context())
@@ -775,7 +775,7 @@ func TestCancelPausesIndexingAndBrokenBatchDoesNotWedge(t *testing.T) {
 	svc.mu.Unlock()
 	svc.indexer.asyncMinChunks = 2
 	svc.indexer.batchPollInterval = 2 * time.Millisecond
-	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small")
+	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small", false)
 
 	// Part 1: A finished batch whose output file cannot be downloaded (404) must be
 	// cleared from ai_search_batch_jobs instead of wedging indexing forever.
@@ -803,7 +803,7 @@ func TestCancelPausesIndexingAndBrokenBatchDoesNotWedge(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Even re-applying the same model (e.g., from saving an unrelated search setting) stays paused.
-	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small")
+	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small", false)
 	svc.IndexSearchNow(t.Context())
 	if batchesCreated.Load() != beforeBatches || syncCalls.Load() != beforeSync {
 		t.Fatalf("canceled indexer still spent embeddings: batches %d->%d sync %d->%d", beforeBatches, batchesCreated.Load(), beforeSync, syncCalls.Load())
@@ -868,7 +868,7 @@ func TestSingleLargeNoteUsesSyncBatchNotAsync(t *testing.T) {
 	svc.mu.Lock()
 	svc.providers["p_oa"] = &activeProvider{info: ProviderInfo{ID: "p_oa", Name: "openai", Status: ConnectionStatusActive}, url: srv.URL + "/v1", client: oa}
 	svc.mu.Unlock()
-	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small")
+	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small", false)
 
 	svc.IndexSearchNow(t.Context())
 	if asyncBatches.Load() != 0 {
@@ -1015,7 +1015,7 @@ func TestPDFExtractionTriggersSemanticIndexingAndPurgeRemovesEmbeddings(t *testi
 	svc.mu.Lock()
 	svc.providers["p_loc"] = &activeProvider{info: ProviderInfo{ID: "p_loc", Name: "local", Status: ConnectionStatusActive}, url: srv.URL + "/v1", client: oa}
 	svc.mu.Unlock()
-	svc.setDesiredEmbeddingModel("p_loc::embed")
+	svc.setDesiredEmbeddingModel("p_loc::embed", false)
 
 	// Start background semantic indexer before the PDF is uploaded/extracted.
 	ctx, cancel := context.WithCancel(t.Context())
@@ -1100,7 +1100,7 @@ func TestSemanticIndexerIndexesRichDocuments(t *testing.T) {
 	svc.mu.Lock()
 	svc.providers["p_loc"] = &activeProvider{info: ProviderInfo{ID: "p_loc", Name: "local", Status: ConnectionStatusActive}, url: srv.URL + "/v1", client: oa}
 	svc.mu.Unlock()
-	svc.setDesiredEmbeddingModel("p_loc::embed")
+	svc.setDesiredEmbeddingModel("p_loc::embed", false)
 
 	if _, err := store.Apply(vault.Operation{
 		Kind: vault.OpKindAsset, OpID: "pptx-sem-1", DeviceID: "d", DeviceSequence: 1,

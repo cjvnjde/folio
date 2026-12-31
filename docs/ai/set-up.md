@@ -105,6 +105,8 @@ Notes and PDF attachments are indexed offline with relevance ranking so searchin
 
 After you change a note, Folio waits until you have stopped writing in it for half a minute, or for five minutes at most. Then it sends only the parts that changed, as long as the server has not started again since the last time.
 
+**Cancel** stops the indexing until you continue it or choose another model, and a restart of the server changes nothing about that. **Continue** and **Try again** go on with what is missing, while **Re-index** deletes everything that is stored for the model and starts over. After an error that can pass by itself, such as a lost connection, Folio also tries again without you.
+
 ## Add other services
 
 With [MCP servers](mcp-servers.md), the assistant can also use your issue tracker, your calendar and more.

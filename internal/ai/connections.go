@@ -446,6 +446,7 @@ func (s *Service) reloadConnections() error {
 	s.abouts = nil
 	s.greeted = time.Time{}
 	s.mu.Unlock()
+	s.indexer.notify() // a new key or provider can end what stopped the semantic index
 	return nil
 }
 

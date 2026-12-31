@@ -169,10 +169,13 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + searchSettingsSchema + embeddingsSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
+	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + embeddingsSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
 		return nil, err
 	}
 	if err := ensureConnectionsSchema(s.db); err != nil {
+		return nil, err
+	}
+	if err := ensureSearchSettingsSchema(s.db); err != nil {
 		return nil, err
 	}
 	if err := openMemory(s.db); err != nil {

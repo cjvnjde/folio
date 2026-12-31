@@ -133,7 +133,7 @@ func TestIndexStatusTellsOfThePassThatIsDue(t *testing.T) {
 	writeNote(t, store, "first", "Some words")
 	svc := provider.indexed(t, store)
 
-	svc.setDesiredEmbeddingModel(testEmbedder)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
 	wantState(t, svc, "after choosing a model", "indexing")
 	svc.IndexSearchNow(t.Context())
 	wantState(t, svc, "after the pass", "ready")
@@ -162,7 +162,7 @@ func TestOnlyTheChangedPartOfANoteIsSentAgain(t *testing.T) {
 	}
 	writeNote(t, store, "long", text.String())
 	svc := provider.indexed(t, store)
-	svc.setDesiredEmbeddingModel(testEmbedder)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
 	svc.IndexSearchNow(t.Context())
 	if got := len(provider.take()); got != 20 {
 		t.Fatalf("the first pass sent %d parts, want 20", got)
@@ -194,7 +194,7 @@ func TestOnlyTheChangedPartOfANoteIsSentAgain(t *testing.T) {
 	if got := provider.take(); len(got) != 0 {
 		t.Errorf("after deleting parts: sent %q", got)
 	}
-	svc.setDesiredEmbeddingModel("p_test::other")
+	svc.setDesiredEmbeddingModel("p_test::other", false)
 	svc.IndexSearchNow(t.Context())
 	if got := len(provider.take()); got != 10 {
 		t.Errorf("the other model got %d parts, want 10", got)
@@ -205,7 +205,7 @@ func TestANoteRestsBeforeItIsEmbedded(t *testing.T) {
 	store, provider := openVault(t), newEmbedder(t)
 	writeNote(t, store, "first", "Some words")
 	svc := provider.indexed(t, store)
-	svc.setDesiredEmbeddingModel(testEmbedder)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
 
 	// What the owner starts waits for nothing.
 	if again := svc.runIndexPass(t.Context(), false, false); again != 0 || len(provider.take()) != 1 {
@@ -230,5 +230,101 @@ func TestANoteRestsBeforeItIsEmbedded(t *testing.T) {
 	writeNoteAt(t, store, "second", "Other words", time.Now().Add(-noteRest))
 	if again := svc.runIndexPass(t.Context(), false, true); again != 0 || len(provider.take()) != 1 {
 		t.Errorf("after a rest: comes back after %v", again)
+	}
+}
+
+func TestACancelLastsUntilTheOwnerGoesOn(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	writeNote(t, store, "first", "Some words")
+	writeNote(t, store, "second", "Other words")
+	svc := provider.indexed(t, store)
+	model := testEmbedder
+	ask := func(svc *Service, method, path string, body any) {
+		t.Helper()
+		mux := http.NewServeMux()
+		svc.Register(mux)
+		if rec := callJSON(t, mux, method, path, body); rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
+		}
+	}
+	sends := func(svc *Service, when string, want int) {
+		t.Helper()
+		svc.IndexSearchNow(t.Context())
+		if got := len(provider.take()); got != want {
+			t.Errorf("%s: sent %d texts, want %d", when, got, want)
+		}
+	}
+	off := false
+
+	ask(svc, "PUT", "/api/ai/search", SearchSettingsInput{SemanticModel: &model})
+	ask(svc, "DELETE", "/api/ai/search/reindex", nil)
+	wantState(t, svc, "after a cancel", "paused")
+	sends(svc, "after a cancel", 0)
+	ask(svc, "PUT", "/api/ai/search", SearchSettingsInput{PapersEnabled: &off})
+	sends(svc, "after another setting changed", 0)
+
+	restarted := provider.indexed(t, store)
+	wantState(t, restarted, "after a restart", "paused")
+	sends(restarted, "after a restart", 0)
+	ask(restarted, "POST", "/api/ai/search/reindex", nil)
+	wantState(t, restarted, "after going on", "indexing")
+	sends(restarted, "after going on", 2)
+
+	// What is stored is kept, unless the owner wants to start over.
+	ask(restarted, "DELETE", "/api/ai/search/reindex", nil)
+	writeNote(t, store, "third", "More words")
+	ask(restarted, "POST", "/api/ai/search/reindex", nil)
+	sends(restarted, "after going on with a new note", 1)
+	ask(restarted, "POST", "/api/ai/search/reindex?force=1", nil)
+	sends(restarted, "after starting over", 3)
+
+	// Clearing the index doesn't pay for it again with the next change.
+	ask(restarted, "DELETE", "/api/ai/search/index?model="+model, nil)
+	wantState(t, restarted, "after Clear", "paused")
+	writeNote(t, store, "third", "Even more words")
+	sends(restarted, "after Clear and a change", 0)
+	sends(provider.indexed(t, store), "after Clear and a restart", 0)
+
+	other := "p_test::other"
+	ask(restarted, "PUT", "/api/ai/search", SearchSettingsInput{SemanticModel: &other})
+	sends(restarted, "after picking another model", 3)
+	sends(provider.indexed(t, store), "after a restart without a pause", 0)
+}
+
+func TestTheIndexTriesAgainWhenAnErrorCanPass(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	writeNoteAt(t, store, "first", "Some words", time.Now().Add(-time.Hour))
+	svc := provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+
+	provider.answer(func([]string) int { return http.StatusServiceUnavailable })
+	for i, want := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute} {
+		if got := svc.runIndexPass(t.Context(), false, true); got != want {
+			t.Errorf("error %d: tries again after %v, want %v", i+1, got, want)
+		}
+	}
+	wantState(t, svc, "between two tries", "error")
+	for range 20 {
+		if got := svc.runIndexPass(t.Context(), false, true); got > indexRetryMost {
+			t.Fatalf("tries again only after %v", got)
+		}
+	}
+	provider.answer(func([]string) int { return http.StatusUnauthorized })
+	if got := svc.runIndexPass(t.Context(), false, true); got != 0 {
+		t.Errorf("a wrong key: tries again after %v", got)
+	}
+
+	// A new key wakes the indexer.
+	select {
+	case <-svc.indexer.wake:
+	default:
+	}
+	if err := svc.reloadConnections(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-svc.indexer.wake:
+	default:
+		t.Error("the indexer sleeps after the connections changed")
 	}
 }

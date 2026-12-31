@@ -10,6 +10,7 @@ import {
   saveSearchSettings,
   testSearch,
   type AIConfig,
+  type SearchIndexStatus,
   type SearchStatusResponse,
 } from '../api'
 import type { Session } from '../session/session'
@@ -356,4 +357,29 @@ it('ignores a stale search test result after changing the web search address', a
     finishTest({ ok: true, count: 9, latencyMs: 50 })
   })
   expect(host.textContent).not.toContain('Connected · 9 results')
+})
+
+const embedModel = 'p_local::multilingual-e5-small'
+const cachedModels = [{ model: embedModel, files: 9, chunks: 45, bytes: 72000 }]
+
+it.each<[Partial<SearchIndexStatus>, string, string, boolean]>([
+  [{ state: 'paused', cachedModels }, 'Paused · 45 chunks', 'Continue', false],
+  [{ state: 'error', error: 'It broke.', cachedModels }, '45 chunks', 'Try again', false],
+  [{ state: 'paused' }, 'Not indexed yet', 'Index now', false],
+  [{ state: 'ready', chunks: 45, bytes: 72000, cachedModels }, '45 chunks', 'Re-index', true],
+])('goes on with an index that is not complete: %o', async (index, says, action, force) => {
+  vi.mocked(getSearchStatus).mockResolvedValue({
+    settings: { ...baseStatus.settings, semanticModel: embedModel },
+    index: { ...baseStatus.index, desiredModel: embedModel, ...index },
+  })
+  vi.mocked(reindexSearch).mockResolvedValue({
+    ...baseStatus.index,
+    desiredModel: embedModel,
+    state: 'indexing',
+  })
+  const { host, button } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  expect(host.querySelector('.search-progress-meta')?.textContent).toContain(says)
+  await act(async () => button(action).click())
+  expect(reindexSearch).toHaveBeenCalledWith(force)
+  expect(host.textContent).toContain('Indexing…')
 })

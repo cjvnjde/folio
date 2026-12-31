@@ -261,7 +261,7 @@ export interface CachedEmbeddingModel {
  */
 export interface SearchIndexStatus {
   offline: vault.SearchIndexStats
-  state: string // "idle" | "indexing" | "ready" | "error"
+  state: string // "idle" | "indexing" | "ready" | "paused" | "error"
   batchMode?: boolean
   desiredModel?: string
   activeModel?: string
