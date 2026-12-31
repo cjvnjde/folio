@@ -28,7 +28,7 @@ import { errorMessage } from '../lib/errors'
 import Navigation from '../navigation/Navigation'
 import type { NavigationHandle } from '../navigation/types'
 import { useRecent } from '../navigation/useRecent'
-import type { Session } from '../session/session'
+import { newChatKey, type Session } from '../session/session'
 import { useGitStatus } from '../settings/useGitStatus'
 import { useHidden } from '../sync/hidden'
 import { usePins } from '../sync/pins'
@@ -73,6 +73,8 @@ import { useShownPanels } from './useShownPanels'
 import { useVoiceNotes } from './useVoiceNotes'
 
 const report = (error: unknown) => notify(errorMessage(error))
+/** Whether the chat of a note has its place at the right, on all devices. */
+const besideKey = (note = '') => `beside:${note}`
 
 /** The workspace of a signed-in owner: the file tree, a page and its panels. */
 export default function App({
@@ -161,7 +163,7 @@ export default function App({
   const withChats = session.ai.configured && prefs.ai.enabled
   const chats = useOwnChat({
     enabled: withChats,
-    newKey: `folio.${session.vaultId}.new-chat`,
+    newKey: newChatKey(session),
     trusted: session.trusted,
     page: chat,
     openPage: (next, instead) => openChat(next, { instead }),
@@ -175,7 +177,7 @@ export default function App({
     item && !item.deleted ? item.id : undefined,
   )
   // The chat of a note is over it, until the owner moves this one to the right.
-  const [movedBeside, moveBeside] = useAppState(`beside:${doc?.id ?? ''}`, (kept) => kept === true)
+  const [movedBeside, moveBeside] = useAppState(besideKey(doc?.id), (kept) => kept === true)
   const chatBeside = small || !!beside || movedBeside
   const panels = usePanels({ doc, chatBeside, chatStays: !!beside, prefs, update, screen, refocus })
   const { side, outline } = panels
@@ -255,7 +257,7 @@ export default function App({
   const ownNote = own && !own.folder && chatSubject?.kind === 'note' ? chatSubject.id : undefined
   const goBeside = own && (chatNotes.last?.id ?? ownNote)
   function openOverNote(noteId: string, chatId: string) {
-    keepState(`beside:${noteId}`, false)
+    keepState(besideKey(noteId), false)
     keepBeside(undefined)
     if (prefs.chatMinimized) update({ chatMinimized: false })
     if (side === 'Chat') update({ side: null })
@@ -263,7 +265,7 @@ export default function App({
     assistant.current?.showConversation(noteId, chatId, opened)
   }
   function openNoteBeside(noteId: string, chatId: string) {
-    keepState(`beside:${noteId}`, true)
+    keepState(besideKey(noteId), true)
     keepBeside(undefined)
     if (prefs.chatMinimized) update({ chatMinimized: false })
     const opened = open(noteId, { focus: false })

@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Operation, Thread } from '../api'
+import { readStored, store } from '../lib/storage'
+import { newChatKey } from '../session/session'
 import { clearState, keepState, openState, readState } from './appState'
 import { clearSizes, keepSizes, readSizes } from './blockSizes'
 import { clearFolds, keepFolds, readFolds } from './folds'
@@ -546,10 +548,18 @@ it('puts new files into the folder that is there, whatever form its accents have
 })
 
 it('removes everything from the device once it is all on the server', async () => {
+  const kept = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+    removeItem: (key: string) => void kept.delete(key),
+  })
   const server = new FakeServer(session('sign-out'), { 'A.md': 'one' })
   const client = await writing(server, 'A.md')
+  store(newChatKey(server.session), 'draft')
   client.snapshot().edit('A.md', 'one more')
   await client.snapshot().signOut()
+  expect(readStored(newChatKey(server.session))).toBeNull()
   expect(server.files.get('A.md')?.text).toBe('one more')
   expect(server.ended).toBe(true)
   const repo = new Repository()

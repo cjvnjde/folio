@@ -10,6 +10,9 @@ export interface Session extends ServerSession {
 
 const key = 'folio.trusted'
 
+/** Where a trusted browser keeps the ID of a new chat until its first message. */
+export const newChatKey = ({ vaultId }: ServerSession) => `folio.${vaultId}.new-chat`
+
 // The session this browser was asked to remember. It lets the workspace
 // open while the server cannot be reached.
 export function remembered() {
