@@ -14,12 +14,13 @@ import {
   type SearchSettingsView,
 } from '../api'
 import { errorMessage } from '../lib/errors'
+import { fileSize } from '../lib/text'
 import type { Session } from '../session/session'
 import { PasswordInput } from '../ui/PasswordInput'
 import { Select } from '../ui/Select'
 import { notify } from '../ui/Toasts'
 import { useStableCallback } from '../ui/useStableCallback'
-import { ConnectionActions, TestStatusLine, type TestState } from './connections'
+import { ConnectionActions, formatTestResult, TestStatusLine, type TestState } from './connections'
 import { ModelName } from './ModelName'
 import { ModelPicker } from './ModelPicker'
 import { useCatalog } from './useCatalog'
@@ -49,25 +50,6 @@ const OR_MODES = [
 
 function backendNeedsKey(kind: SearchBackendKind) {
   return kind === 'brave' || kind === 'tavily' || kind === 'exa'
-}
-
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function formatSearchTest(res: {
-  ok: boolean
-  count?: number
-  latencyMs?: number
-  error?: string
-}): TestState {
-  if (!res.ok) return { status: 'error', text: res.error || 'Search test failed.' }
-  const count = res.count ?? 0
-  const label = `${count} ${count === 1 ? 'result' : 'results'}`
-  const latency = res.latencyMs !== undefined ? ` · ${res.latencyMs} ms` : ''
-  return { status: 'ok', text: `Connected · ${label}${latency}` }
 }
 
 const fitsEmbedding = (model: AvailableModel) => !!model.embedding
@@ -274,7 +256,7 @@ export function SearchSettings({ session, onSave }: Props) {
         password: webNeedsPassword ? webPassword : undefined,
       })
       if (webTestSeq.current !== seq) return
-      setWebTest(formatSearchTest(res))
+      setWebTest(formatTestResult(res, 'result'))
     } catch (failure) {
       if (webTestSeq.current !== seq) return
       setWebTest({ status: 'error', text: errorMessage(failure) })
@@ -328,7 +310,7 @@ export function SearchSettings({ session, onSave }: Props) {
         semanticScholarKey: s2Key.trim() || undefined,
       })
       if (papersTestSeq.current !== seq) return
-      setPapersTest(formatSearchTest(res))
+      setPapersTest(formatTestResult(res, 'result'))
     } catch (failure) {
       if (papersTestSeq.current !== seq) return
       setPapersTest({ status: 'error', text: errorMessage(failure) })
@@ -760,9 +742,9 @@ export function SearchSettings({ session, onSave }: Props) {
                 <span>
                   {isPaused ? 'Paused · ' : ''}
                   {isReady
-                    ? `${index.chunks ?? 0} chunks · ${formatBytes(index.bytes ?? 0)}`
+                    ? `${index.chunks ?? 0} chunks · ${fileSize(index.bytes ?? 0)}`
                     : cached
-                      ? `${cached.chunks} chunks · ${formatBytes(cached.bytes)}`
+                      ? `${cached.chunks} chunks · ${fileSize(cached.bytes)}`
                       : 'Not indexed yet'}
                   {index.partialFiles ? (
                     <span title="The model refused some of their text, for example because it is too long.">
@@ -798,7 +780,7 @@ export function SearchSettings({ session, onSave }: Props) {
                   <span className="search-cache-name">
                     <ModelName id={cm.model} providers={config.providers} />
                     <span>
-                      · {cm.chunks} chunks ({formatBytes(cm.bytes)})
+                      · {cm.chunks} chunks ({fileSize(cm.bytes)})
                     </span>
                   </span>
                   <button

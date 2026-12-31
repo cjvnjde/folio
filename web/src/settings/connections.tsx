@@ -11,7 +11,7 @@ export type TestState =
   { status: 'testing' } | { status: 'ok'; text: string } | { status: 'error'; text: string }
 
 /** Formats a connection test response as a quiet single-line status. */
-export function formatTestResult(result: ConnectionTestResult, unit: 'model' | 'tool'): TestState {
+export function formatTestResult(result: ConnectionTestResult, unit: 'model' | 'tool' | 'result'): TestState {
   if (!result.ok) {
     return { status: 'error', text: result.error || 'Connection failed.' }
   }
