@@ -7,12 +7,18 @@ const hidden =
   /^(?:HeaderMark|EmphasisMark|CodeMark|CodeInfo|StrikethroughMark|UnderlineMark|HighlightMark|QuoteMark|HorizontalRule|LinkReference|Frontmatter|Footnote|NoteComment|Comment|CommentBlock|FrameBlock|FrameCode)$/
 
 // The words of some Markdown as a page shows them, for a line of preview text.
-// Uses the editor's grammar, so code and stray symbols stay as written.
-export function plainText(source: string) {
+// Uses the editor's grammar, so code and stray symbols stay as written. What a page hides, but
+// holds the query, shows as well: an address in brackets behind its link, and the rest as it is.
+export function plainText(source: string, query?: RegExp) {
   let text = '',
     at = 0
-  function replace(from: number, to: number, value = '') {
+  function replace(from: number, to: number, value = '', address?: string) {
     if (from < at) return
+    if (query?.test(address ?? source.slice(from, to)) && !query.test(value)) {
+      if (address === undefined) return
+      if (value || /\S$/.test(text + source.slice(at, from))) value += ' '
+      value += `(${address})`
+    }
     text += source.slice(at, from) + value
     at = to
   }
@@ -40,7 +46,7 @@ export function plainText(source: string) {
           .at(-1)!
           .replace(/\.md(?=#|$)/i, '')
         // An embed keeps its size where a link has its label.
-        replace(from, to, (name === 'Wiki' && label) || file.replace(/^#\^?/, ''))
+        replace(from, to, (name === 'Wiki' && label) || file.replace(/^#\^?/, ''), target)
       } else if (name === 'Link' || name === 'Image') {
         const callout = /^\[!([\w-]+)\]$/.exec(value)
         if (callout) replace(from, to, callout[1][0].toUpperCase() + callout[1].slice(1).toLowerCase())
@@ -51,7 +57,7 @@ export function plainText(source: string) {
         if (
           name === 'URL' ? from === url?.from : link.name === 'Autolink' || url || link.getChild('LinkLabel')
         )
-          replace(from, to)
+          replace(from, to, '', name === 'URL' ? value : undefined)
       } else return
       return at < to
     },
@@ -80,25 +86,32 @@ export function excerpt(text: string) {
 
 // One line of text for a piece cut out of a note, which can start or end inside
 // a link, a table or between two markers.
-export function fragment(source: string) {
+export function fragment(source: string, query?: RegExp) {
+  const row = /^…[^\n]*\|$/.test(source) ? source.replace(/^…/, '|…') : source
+  const link = (_: string, words: string, address = '') =>
+    query?.test(address) && !query.test(words) ? `${words} (${address})` : words
   return plainText(
-    source
+    row
       .replace(/^[^\s()[\]]*[./][^\s()[\]]*\)/, '')
-      .replace(/^([^[\]\n]*)\](?:\]|\([^)\s]*\)?)/, '$1')
+      .replace(/^([^[\]\n]*)\](?:\]|\(([^)\s]*)\)?)/, link)
+      // The first of an odd number ends code that began before the piece.
+      .replace(/^(…[^`\n]*)`(?=[^`\n]*(?:`[^`\n]*`[^`\n]*)*$)/, '$1')
       .replace(/!?\[([^[\]\n]*)\]\([^)\n]*$/, '$1')
       .replace(/!?\[\[(?:[^[\]\n|]*[/|])?([^[\]\n]*)\]?$/, '$1')
       .replace(/!?\[([^[\]\n]*…)$/, '$1')
       // Rows of a table that lost its header.
       .replace(/^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t:|-]*)?$/gm, '')
       .replace(/^[ \t]*\|.*/gm, (row) => row.replace(/(?<!\\)\|/g, ' · ')),
+    query,
   )
     .replace(/(^|\s)(?:\*\*|~~|==)(?=\S)|(?<=\S)(?:\*\*|~~|==)(?=[\s.,;:!?)]|$)|`+/g, '$1')
     .replace(/\s+/g, ' ')
     .trim()
 }
 
-// Shows the Markdown when only that holds the query.
+// Shows the Markdown when only a part of it holds the query that is cut off.
 export function snippet(source: string, query?: RegExp) {
-  const text = fragment(source)
-  return !text || (query?.test(source) && !query.test(text)) ? source.replace(/\s+/g, ' ').trim() : text
+  const shows = (text: string) => !!text && (!query?.test(source) || query.test(text))
+  const text = [fragment(source), fragment(source, query)].find(shows)
+  return text ?? source.replace(/\s+/g, ' ').trim()
 }

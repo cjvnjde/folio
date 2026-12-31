@@ -57,14 +57,25 @@ describe('snippets', () => {
     ['the lake](Lake.md) or `code', 'the lake or code'],
     ['…of the lake](Lake.md) and [the old…', '…of the lake and the old…'],
     ['--- | --- |\n| North | 220 |\n| So', 'North · 220 So'],
+    ['…up the hill | **220** m |', '…up the hill · 220 m'],
+    ['…Budget.md`. See [the plan](a.md) and `b.md`', '…Budget.md. See the plan and b.md'],
   ])('tidies the cut edges of %j', (source, text) => {
     expect(snippet(source)).toBe(text)
   })
 
-  it('shows the Markdown when only that holds the query', () => {
-    const source = 'Read [the guide](https://example.com/docs)\nfirst'
-    expect(snippet(source, /guide/i)).toBe('Read the guide first')
-    expect(snippet(source, /example\.com/i)).toBe('Read [the guide](https://example.com/docs) first')
+  it.each([
+    ['Read [the guide](https://example.com/docs)\nfirst', 'Read the guide (https://example.com/docs) first'],
+    ['![](assets/example.com.png) and **bold**', '(assets/example.com.png) and bold'],
+    ['[[Sites/example.com|my site]], [[Lake]]', 'my site (Sites/example.com), Lake'],
+    ['…guide](https://example.com/docs) and [more](b.md)', '…guide (https://example.com/docs) and more'],
+    ['**Bold** <!-- example.com -->', 'Bold <!-- example.com -->'],
+  ])('shows of %j what holds the query', (source, text) => {
+    expect(snippet(source, /example\.com/i)).toBe(text)
+  })
+  it('shows only the words when they hold the query, and never nothing', () => {
+    expect(snippet('Read [the guide](https://example.com/docs)\nfirst', /guide/i)).toBe(
+      'Read the guide first',
+    )
     expect(snippet('---')).toBe('---')
   })
 })
