@@ -34,11 +34,11 @@ These need `read`. `guide` and `help` work with every grant.
 | `list_tags` | `folder?, offset?` | Tags and how many notes have each |
 | `list_templates` | `offset?` | [Templates](../write/templates.md) with their blanks |
 | `fill_template` | `path, template?, now?` | The text for a new note at `path`. Pass it to `create_note` |
-| `read` | `id, from?, to?, revision?` | The Markdown, or a part or an older version of it |
-| `outline` | `id, offset?` | Headings and [collapsible blocks](../write/formatting.md#collapsible-text), and which of them are `collapsed` |
+| `read` | `id, from?, to?, fromLine?, toLine?, lines?, revision?` | The Markdown, or a part (by UTF-16 `from`/`to` or 1-based `fromLine`/`toLine`) or an older version of it. Set `lines: true` to prefix lines with `line#hash|` anchors for `patch_note` |
+| `outline` | `id, offset?` | Headings (with `line` and `endLine`) and [collapsible blocks](../write/formatting.md#collapsible-text), and which of them are `collapsed` |
 | `backlinks` | `id, offset?` | Notes that link here |
 | `outbound_links` | `id, offset?` | What the note links to |
-| `read_asset` | `id, offset?, expectedRevision?, revision?, page?, find?, show?, raw?` | A file, or an older version of it. Pictures also come as an image that the model can see. A [PDF](#pdfs) comes as text, and a [ZIP](#zip-files) as a list of its files |
+| `read_asset` | `id, offset?, expectedRevision?, revision?, lines?, page?, find?, show?, raw?` | A file, or an older version of it. Pictures also come as an image that the model can see. A [PDF](#pdfs) comes as text, and a [ZIP](#zip-files) as a list of its files. For text files, `lines: true` tags lines with `line#hash|` anchors |
 | `read_canvas` | `id, offset?` | The shapes of a canvas, and a picture of it |
 | `list_threads` | `id, threadId?, offset?` | Comments |
 | `history` | `id, before?, limit?` | Versions, with the text of notes and text files |
@@ -84,7 +84,7 @@ These need `write`. Missing folders are created.
 | --- | --- | --- |
 | `create_folder` | `path` | Creates a folder |
 | `create_note` | `path, text` | Creates a note. The path ends in `.md` |
-| `patch_note` | `id, edits` | Replaces exact pieces of text in a note, or in a [CSV, text or code file](../write/text-files.md). Each edit has `expectedText`, `replacement`, and `from?` for text that is there more than once. `expectedText` can have plain quotation marks and dashes where the note has printed ones, such as `'` for `’`. What the edit leaves as it is keeps those of the note |
+| `patch_note` | `id, edits` | Replaces or inserts parts of a note or a [CSV, text or code file](../write/text-files.md) atomically. Target each edit by `expectedText` (with `from?` for repeats; plain quotes/dashes match printed ones and untouched marks stay), by line anchors `start` (`end?` for a range) to replace/delete lines, or by `after` (`"0"` for top) to insert lines after an anchor from `read` or `read_asset` with `lines: true`. `start` + `expectedText` scopes an inline match to those lines. `replacement` is the new text or `""` to delete |
 | `write_note` | `id, text` | Replaces the whole text |
 | `move_entry` | `id, path` | Moves or renames, and corrects links |
 | `set_icon` | `id`, and `emoji`, `image` with `cutOut?`, or `remove` | Changes [the icon of a note](../write/first-note.md#give-the-note-an-icon). An emoji becomes the start of the file name. `image` is the `id` or path of a picture in the workspace, and `cutOut` makes its plain background transparent. Needs `read` too |
@@ -143,7 +143,7 @@ Each error has a `code`, and a `message` that says what is wrong. These come up 
 | Code | What to do |
 | --- | --- |
 | `stale_revision` | Read the entry again, and use a new key |
-| `text_mismatch` | The text is not there, or more than once. Quote more of it, or send `from` |
+| `text_mismatch` | The text or line anchor doesn't match, or appears more than once. Use `matches`, `closest`, `movedTo`, or `nearby` in the error to fix it |
 | `not_found` | The entry doesn't exist, or is outside of the folder of the grant |
 | `exists` | The path is taken. Choose another one |
 | `invalid_destination` | Nothing can be put at this path. The message says why |

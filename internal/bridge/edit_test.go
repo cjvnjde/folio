@@ -127,3 +127,59 @@ func TestDestructiveToolsNeedSeparateGrants(t *testing.T) {
 	// Repeating it later would not help either.
 	call(t, editor, "trash", changing(note.Revision, "trash", fields{"id": note.ID}), "not_found")
 }
+
+func TestMCPAnchoredReadAndPatch(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	const initial = "# Notes\r\n\r\n## Table\r\n\r\n| A | — |\r\n| B | — |\r\n| C | — |\r\n"
+	note := call(t, editor, "create_note", changing(0, "mk", fields{"path": "Shared/table.md", "text": initial}), "")
+	id := note["id"].(string)
+
+	// Outline reports 1-based line and endLine.
+	rows := call(t, editor, "outline", fields{"id": id}, "")["headings"].([]any)
+	if len(rows) != 2 {
+		t.Fatalf("unexpected outline: %+v", rows)
+	}
+	tableH := rows[1].(map[string]any)
+	if tableH["line"] != json.Number("3") || tableH["endLine"] != json.Number("7") {
+		t.Fatalf("unexpected outline line range: %+v", tableH)
+	}
+
+	// Read lines 5..7 with line#hash| anchors.
+	got := call(t, editor, "read", fields{"id": id, "fromLine": 5, "toLine": 7, "lines": true}, "")
+	anchored := got["text"].(string)
+	rawLines := strings.Split(strings.TrimSuffix(anchored, "\r\n"), "\r\n")
+	if len(rawLines) != 3 {
+		t.Fatalf("expected 3 anchored lines, got %q", anchored)
+	}
+	anchorOf := func(l string) string { a, _, _ := strings.Cut(l, "|"); return a }
+	a5, a6, a7 := anchorOf(rawLines[0]), anchorOf(rawLines[1]), anchorOf(rawLines[2])
+
+	// Replace line 6 and insert after line 7 atomically via MCP.
+	updated := call(t, editor, "patch_note", changing(note["revision"], "anchor-patch", fields{
+		"id": id,
+		"edits": []any{
+			fields{"start": a6, "replacement": "| B | 0.95 |"},
+			fields{"after": a7, "replacement": "| D | 0.99 |"},
+		},
+	}), "")
+
+	// Default read (lines omitted) still returns exact raw bytes with CRLF preserved.
+	doc := call(t, editor, "read", fields{"id": id}, "")
+	want := "# Notes\r\n\r\n## Table\r\n\r\n| A | — |\r\n| B | 0.95 |\r\n| C | — |\r\n| D | 0.99 |\r\n"
+	if doc["text"] != want {
+		t.Fatalf("got %q, want %q", doc["text"], want)
+	}
+
+	// Delete lines 5..6 using start+end anchors.
+	call(t, editor, "patch_note", changing(updated["revision"], "anchor-del", fields{
+		"id": id,
+		"edits": []any{
+			fields{"start": a5, "end": "6#" + strings.Split(call(t, editor, "read", fields{"id": id, "fromLine": 6, "toLine": 6, "lines": true}, "")["text"].(string), "|")[0][2:], "replacement": ""},
+		},
+	}), "")
+	doc = call(t, editor, "read", fields{"id": id}, "")
+	if doc["text"] != "# Notes\r\n\r\n## Table\r\n\r\n| C | — |\r\n| D | 0.99 |\r\n" {
+		t.Fatalf("delete via start/end gave %q", doc["text"])
+	}
+}

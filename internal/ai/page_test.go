@@ -85,7 +85,7 @@ func TestWholeSnapshotEdit(t *testing.T) {
 		if in.Model != "other-model" || in.ReasoningEffort == nil || *in.ReasoningEffort != "high" {
 			t.Error("lost model settings")
 		}
-		if in.Editable == nil || !strings.HasPrefix(*in.Editable.Text, "# First") || !strings.Contains(*in.Editable.Text, "# Last") {
+		if in.Editable == nil || !in.Editable.Anchored || !strings.HasPrefix(plainPart(t, in.Editable), "# First") || !strings.Contains(plainPart(t, in.Editable), "# Last") {
 			t.Error("small note split or excerpted")
 		}
 		sendTool(w, "edit", "patch_note", `{"id":"Main.md","edits":[{"expectedText":"Last","replacement":"End"}],"finalReply":"Renamed last section"}`)

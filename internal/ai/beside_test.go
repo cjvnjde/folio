@@ -135,7 +135,7 @@ func TestPartsOfSeveralNotes(t *testing.T) {
 		{ID: "@quote:1", Path: "Main.md", Hash: w.hash("main"), Text: "two"},
 		{ID: "@quote:2", Path: "Porto.md", Hash: w.hash("Porto-md"), Text: "bridge"},
 	}
-	if in := w.in; !slices.Equal(in.Parts, want) || in.Editable == nil || *in.Editable.Text != "Text." || !in.Selection {
+	if in := w.in; !slices.Equal(in.Parts, want) || in.Editable == nil || plainPart(t, in.Editable) != "Text." || !in.Selection {
 		t.Errorf("%+v", in)
 	}
 	if around := []fragment{{File: "Main.md", Text: "one two"}, {File: "Porto.md", Text: "The bridge is old.\n"}}; !reflect.DeepEqual(w.in.ReadOnly, around) {

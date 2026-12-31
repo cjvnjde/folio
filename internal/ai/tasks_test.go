@@ -528,7 +528,7 @@ func TestATaskWritesANoteWithANameThatLinksUse(t *testing.T) {
 func TestATaskMergesWithWhatWasWrittenMeanwhile(t *testing.T) {
 	var store *vault.Store
 	s, opened, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
-		if in.Editable == nil || *in.Editable.Text != "# Mine\n\nFirst.\n\n# Tasks\n\nNone.\n" {
+		if in.Editable == nil || plainPart(t, in.Editable) != "# Mine\n\nFirst.\n\n# Tasks\n\nNone.\n" {
 			t.Errorf("%+v", in.Editable)
 		}
 		edit(t, store, vault.SourceBrowser, "Today-md", "# Mine\n\nFirst and second.\n\n# Tasks\n\nNone.\n")

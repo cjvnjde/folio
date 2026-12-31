@@ -16,6 +16,9 @@ const (
 	// The comments on a passage go along as a whole. This only bounds a request.
 	discussionBytes = 256 << 10
 	maxPassages     = 16
+
+	aboutAnchors     = "Lines with anchored: true are tagged line#hash|. Edit with patch_note using start (and optional end) to replace/delete lines, after to insert new lines (omit start and expectedText), or expectedText for short inline edits. Never include line#hash| in replacement, prose, or citation quotes."
+	aboutLongAnchors = "The note is too long to send inline. Use outline (gives line/endLine), grep, and read with fromLine/toLine and lines: true to get line#hash| anchors for patch_note (start/end to replace/delete, after to insert). Never include line#hash| in replacement or citation quotes."
 )
 
 var errPassages = requestError{400, "Select shorter passages or send one long selection at a time."}
@@ -30,10 +33,32 @@ type part struct {
 	Text  *string `json:"text,omitzero"`
 	To    int     `json:"to,omitzero"`
 	Lines int     `json:"lines,omitzero"`
+	// Anchored tells that each line of Text starts with "<line>#<hash>|".
+	Anchored bool `json:"anchored,omitzero"`
 	// Unchanged tells that the model has the whole page from earlier messages, and Changes
 	// how it differs from what it has: sendOnce.
 	Unchanged bool               `json:"unchanged,omitzero"`
 	Changes   []merge.LineChange `json:"changes,omitempty"`
+}
+
+func anchoredPart(text string, startLine int) *part {
+	if text == "" {
+		return &part{Text: &text}
+	}
+	formatted := tools.FormatAnchored(text, startLine)
+	return &part{Text: &formatted, Anchored: true}
+}
+
+// lineSpanAnchor reports whether [fromByte, toByte) aligns with full line
+// boundaries of fullText, returning the 1-based start line if so.
+func lineSpanAnchor(fullText string, fromByte, toByte int) (int, bool) {
+	if fromByte > 0 && fullText[fromByte-1] != '\n' {
+		return 0, false
+	}
+	if toByte < len(fullText) && fullText[toByte] != '\n' && fullText[toByte] != '\r' && (toByte == 0 || fullText[toByte-1] != '\n') {
+		return 0, false
+	}
+	return 1 + strings.Count(fullText[:fromByte], "\n"), true
 }
 
 // inPage are the passages of the page. The others are from files and from other notes.
@@ -111,14 +136,33 @@ func (w *work) showTarget() error {
 	if own := w.inPage(); len(own) > 1 {
 		return w.showPassages(own)
 	}
-	w.in.Editable = &part{Text: &w.scope}
-	if w.Selection != nil {
-		w.in.Editable.From = w.Selection.From
-	}
 	if len(w.scope) > wholeScopeBytes {
-		w.in.Editable.Text = nil
-		w.in.Editable.To = w.in.Editable.From + offset.UTF16(w.scope)
-		w.in.Editable.Lines = 1 + strings.Count(strings.TrimSuffix(w.scope, "\n"), "\n")
+		w.in.Editable = &part{
+			To:    offset.UTF16(w.scope),
+			Lines: 1 + strings.Count(strings.TrimSuffix(w.scope, "\n"), "\n"),
+		}
+		if w.Selection != nil {
+			w.in.Editable.From = w.Selection.From
+			w.in.Editable.To += w.Selection.From
+		}
+		w.in.AboutAnchors = aboutLongAnchors
+		return nil
+	}
+	if w.Selection != nil {
+		if len(w.spans) == 1 {
+			if startLine, ok := lineSpanAnchor(w.Text, w.spans[0].From, w.spans[0].To); ok && w.scope != "" {
+				w.in.Editable = anchoredPart(w.scope, startLine)
+				w.in.Editable.From = w.Selection.From
+				w.in.AboutAnchors = aboutAnchors
+				return nil
+			}
+		}
+		w.in.Editable = &part{From: w.Selection.From, Text: &w.scope}
+		return nil
+	}
+	w.in.Editable = anchoredPart(w.scope, 1)
+	if w.in.Editable.Anchored {
+		w.in.AboutAnchors = aboutAnchors
 	}
 	return nil
 }
@@ -127,7 +171,10 @@ func (w *work) showTarget() error {
 // its tools.
 func (w *work) showWholePage() {
 	if len(w.Text) <= wholeScopeBytes && w.scope != w.Text {
-		w.in.Whole = &part{Text: &w.Text}
+		w.in.Whole = anchoredPart(w.Text, 1)
+		if w.in.Whole.Anchored {
+			w.in.AboutAnchors = aboutAnchors
+		}
 	}
 }
 

@@ -54,42 +54,62 @@ var createFolder = Define(Tool{
 })
 
 type textEdit struct {
-	Expected    string `json:"expectedText" jsonschema:"Exact old text with its spaces and line breaks. It has to be there once, or give from. Quote text next to the place to insert something. Empty only if there is no text"`
-	Replacement string `json:"replacement" jsonschema:"New text for it, or empty to delete it"`
-	From        *int   `json:"from,omitempty" jsonschema:"Take the first place at or after this offset, for text that is there more than once"`
+	Expected    *string `json:"expectedText,omitempty" jsonschema:"Old text (unique, or with from)"`
+	Replacement *string `json:"replacement,omitempty" jsonschema:"New text, or empty to delete"`
+	From        *int    `json:"from,omitempty" jsonschema:"UTF-16 offset for repeats"`
+	Start       string  `json:"start,omitempty" jsonschema:"Start line#hash"`
+	End         string  `json:"end,omitempty" jsonschema:"End line#hash"`
+	After       string  `json:"after,omitempty" jsonschema:"Insert after line#hash (0=top)"`
 }
 
 type patchArgs struct {
 	refArgs
-	Edits []textEdit `json:"edits" jsonschema:"All changes. They refer to the text before this call and can't overlap"`
+	Edits []textEdit `json:"edits" jsonschema:"Non-overlapping changes"`
 }
 
 const maxEdits = 128
 
 var patchNote = Define(Tool{
 	Name:        "patch_note",
-	Description: "Change parts of a note or a text attachment, such as CSV or code, and leave the rest exactly as it is. All edits of a call are made together, or none if one of them doesn't fit.",
+	Description: "Edit a note or text file atomically. Target by line#hash (start/end or after) or expectedText.",
 	Activity:    "Editing a note…", Did: "Edited", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in patchArgs) (Fields, error) {
 	if len(in.Edits) == 0 || len(in.Edits) > maxEdits {
 		return nil, problem("invalid_arguments", "Give 1 to 128 edits.")
 	}
 	return c.change("patch_note", in, Target{in.ID, TextInPlace}, func(ch *Change) error {
-		var edits []Edit
-		for _, e := range in.Edits {
-			if ch.Before.Kind == vault.KindAsset {
-				// The byte order mark of a file stays where it is.
-				e.Expected, e.Replacement = strings.TrimPrefix(e.Expected, "\ufeff"), strings.TrimPrefix(e.Replacement, "\ufeff")
+		var (
+			edits    []Edit
+			docLines []docLine
+		)
+		getLines := func() []docLine {
+			if docLines == nil {
+				docLines = splitDocLines(ch.Before.Text)
 			}
-			at, err := c.Locate(ch.Before, Quote{e.Expected, e.From})
+			return docLines
+		}
+		for i, e := range in.Edits {
+			ed, err := c.resolveTextEdit(ch.Before, e, getLines)
 			if err != nil {
 				if p, ok := AsProblem(err); ok && len(in.Edits) > 1 {
-					return &Problem{Code: p.Code, Message: p.Message, Details: Fields{"expectedText": e.Expected}}
+					extra := Fields{"editIndex": i}
+					switch {
+					case e.Start != "":
+						extra["start"] = e.Start
+					case e.After != "":
+						extra["after"] = e.After
+					case e.Expected != nil:
+						extra["expectedText"] = offset.Left(*e.Expected, 200)
+					}
+					return &Problem{
+						Code:    p.Code,
+						Message: p.Message,
+						Details: mergeDetails(p.Details, extra),
+					}
 				}
 				return err
 			}
-			text := ch.Before.Text
-			edits = append(edits, Edit{at, inPlaceOf(text[at.From:at.To], withBreaksOf(text, e.Expected), withBreaksOf(text, e.Replacement))})
+			edits = append(edits, ed)
 		}
 		if err := c.edit(ch, edits...); err != nil {
 			return err
@@ -101,6 +121,63 @@ var patchNote = Define(Tool{
 		return nil
 	})
 })
+
+func (c *Call) resolveTextEdit(doc vault.Document, e textEdit, getLines func() []docLine) (Edit, error) {
+	// Smaller models sometimes echo the same anchor in both start and after when inserting.
+	if e.After != "" && e.Start != "" && e.End == "" && strings.TrimSpace(e.Start) == strings.TrimSpace(e.After) {
+		e.Start = ""
+	}
+	hasAnchor := e.Start != "" || e.After != ""
+	hasExpected := e.Expected != nil && !(hasAnchor && *e.Expected == "")
+	if e.Start != "" && e.After != "" {
+		return Edit{}, problem("invalid_arguments", "Use either start (replace/delete) or after (insert), not both.")
+	}
+	if e.After != "" && hasExpected {
+		return Edit{}, problem("invalid_arguments", "Omit expectedText when inserting with after.")
+	}
+	if !hasAnchor && !hasExpected {
+		return Edit{}, problem("invalid_arguments", "Specify a target per edit: start, after, or expectedText.")
+	}
+	if e.End != "" && e.Start == "" {
+		return Edit{}, problem("invalid_arguments", "end requires start.")
+	}
+	if e.From != nil && !hasExpected {
+		return Edit{}, problem("invalid_arguments", "from is only used with expectedText.")
+	}
+	if e.Replacement == nil {
+		return Edit{}, problem("invalid_arguments", "Give replacement (use empty string \"\" to delete).")
+	}
+	rep := *e.Replacement
+
+	switch {
+	case e.Start != "" && hasExpected:
+		// Both start(/end) and non-empty expectedText: verify the anchor range, then
+		// locate expectedText strictly inside those lines (safe for both full-line and inline edits).
+		return c.resolveAnchoredExpected(doc, getLines(), e.Start, e.End, *e.Expected, e.From, rep)
+	case e.Start != "":
+		return c.resolveAnchorRange(doc, getLines(), e.Start, e.End, rep)
+	case e.After != "":
+		return c.resolveAnchorAfter(doc, getLines(), e.After, rep)
+	default:
+		expected := *e.Expected
+		if doc.Kind == vault.KindAsset {
+			// The byte order mark of a file stays where it is.
+			expected, rep = strings.TrimPrefix(expected, "\ufeff"), strings.TrimPrefix(rep, "\ufeff")
+		}
+		if !strings.Contains(doc.Text, expected) {
+			if stripped, changed := stripLeakedAnchors(getLines(), expected); changed && stripped != "" {
+				expected = stripped
+			}
+		}
+		rep, _ = stripLeakedAnchors(getLines(), rep)
+		at, err := c.Locate(doc, Quote{expected, e.From})
+		if err != nil {
+			return Edit{}, err
+		}
+		text := doc.Text
+		return Edit{at, inPlaceOf(text[at.From:at.To], withBreaksOf(text, expected), withBreaksOf(text, rep))}, nil
+	}
+}
 
 type writeArgs struct {
 	refArgs

@@ -53,6 +53,7 @@ type input struct {
 	Whole        *part          `json:"wholePage,omitempty"`
 	Passages     []part         `json:"passages,omitempty"`
 	Editable     *part          `json:"editable,omitempty"`
+	AboutAnchors string         `json:"aboutAnchors,omitempty"`
 	Open         *openFile      `json:"open,omitempty"`
 	Parts        []pointedPart  `json:"parts,omitempty"`
 	Canvases     []string       `json:"canvases,omitempty"`

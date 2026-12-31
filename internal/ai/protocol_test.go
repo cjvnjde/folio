@@ -431,6 +431,9 @@ func TestGeminiCompleteStreamThoughtSignatureAndCaching(t *testing.T) {
 	if !strings.Contains(seenBodies[1], `"thoughtSignature":"`+longSigB64+`"`) {
 		t.Errorf("expected thoughtSignature replayed in second request, got %s", seenBodies[1])
 	}
+	if !strings.Contains(seenBodies[1], `"functionResponse":{"id":"fc1","name":"read_note"`) {
+		t.Errorf("expected functionResponse paired with read_note name, got %s", seenBodies[1])
+	}
 }
 
 func TestGeminiImageGenerationEditAndImagen(t *testing.T) {

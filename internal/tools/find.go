@@ -197,16 +197,28 @@ func linked(ref string) (string, bool) {
 
 type readArgs struct {
 	refArgs
-	From     int   `json:"from,omitempty" jsonschema:"Offset to start at, such as nextFrom, or from of a heading or match"`
-	To       int   `json:"to,omitempty" jsonschema:"Offset to stop before, such as from of the next heading"`
+	From     int   `json:"from,omitempty" jsonschema:"Start UTF-16 offset (nextFrom or match)"`
+	To       int   `json:"to,omitempty" jsonschema:"End UTF-16 offset (exclusive)"`
+	FromLine int   `json:"fromLine,omitempty" jsonschema:"Start line (1-based)"`
+	ToLine   int   `json:"toLine,omitempty" jsonschema:"End line (inclusive)"`
+	Lines    bool  `json:"lines,omitempty" jsonschema:"Tag lines as line#hash|"`
 	Revision int64 `json:"revision,omitempty" jsonschema:"Older version from history"`
 }
 
 var read = Define(Tool{
 	Name:        "read",
-	Description: "Read the exact Markdown of a note, or a part of it. If nextFrom is in the answer, the text goes on there. All offsets in Folio count UTF-16 code units.",
+	Description: "Read Markdown of a note, or a slice by from/to (UTF-16) or fromLine/toLine. lines: true tags lines as line#hash| for patch_note. nextFrom continues.",
 	Activity:    "Reading a note…", Did: "Read", Needs: []Scope{Read},
 }, func(c *Call, in readArgs) (Fields, error) {
+	if (in.From != 0 || in.To != 0) && (in.FromLine != 0 || in.ToLine != 0) {
+		return nil, problem("invalid_arguments", "Use either from/to or fromLine/toLine, not both.")
+	}
+	if in.FromLine < 0 || in.ToLine < 0 {
+		return nil, problem("invalid_arguments", "fromLine and toLine must be at least 1.")
+	}
+	if in.FromLine > 0 && in.ToLine > 0 && in.FromLine > in.ToLine {
+		return nil, problem("invalid_arguments", "fromLine has to be before or equal to toLine.")
+	}
 	file, zipped, err := c.unzipped(in.ID)
 	if err != nil {
 		return nil, err
@@ -227,27 +239,129 @@ var read = Define(Tool{
 		}
 		doc.Text = rows[0].Text
 	}
-	end := offset.UTF16(doc.Text)
-	if in.To == 0 {
-		in.To = end
-	} else if in.From > in.To {
-		return nil, problem("invalid_offset", "from has to be before to.")
+
+	var (
+		text      string
+		startUTF  int
+		startLine int
+	)
+	if in.FromLine > 0 || in.ToLine > 0 {
+		lines := splitDocLines(doc.Text)
+		if len(lines) == 0 {
+			if in.FromLine > 1 {
+				return nil, problem("invalid_offset", "The note is empty.")
+			}
+			text, startUTF, startLine = "", 0, 1
+		} else {
+			first := max(1, in.FromLine)
+			if first > len(lines) {
+				return nil, problem("invalid_offset", fmt.Sprintf("The note has %d lines.", len(lines)))
+			}
+			last := len(lines)
+			if in.ToLine > 0 {
+				last = min(in.ToLine, len(lines))
+			}
+			byteFrom, byteTo := lines[first-1].start, lines[last-1].end
+			text = doc.Text[byteFrom:byteTo]
+			startUTF = offset.UTF16(doc.Text[:byteFrom])
+			startLine = first
+		}
+	} else {
+		end := offset.UTF16(doc.Text)
+		if in.To == 0 {
+			in.To = end
+		} else if in.From > in.To {
+			return nil, problem("invalid_offset", "from has to be before to.")
+		}
+		if in.Lines {
+			byteFrom, okFrom := offset.Bytes(doc.Text, in.From)
+			byteTo, okTo := offset.Bytes(doc.Text, min(in.To, end))
+			if !okFrom || !okTo {
+				return nil, problem("invalid_offset", fmt.Sprintf("The note has the offsets 0 to %d. Use those that other tools return.", end))
+			}
+			// Align to complete lines so every returned line matches its document hash.
+			if byteFrom > 0 && doc.Text[byteFrom-1] != '\n' {
+				byteFrom = strings.LastIndexByte(doc.Text[:byteFrom], '\n') + 1
+			}
+			if byteTo > byteFrom && byteTo < len(doc.Text) && doc.Text[byteTo-1] != '\n' {
+				if nl := strings.IndexByte(doc.Text[byteTo:], '\n'); nl >= 0 {
+					byteTo += nl + 1
+				} else {
+					byteTo = len(doc.Text)
+				}
+			}
+			text = doc.Text[byteFrom:byteTo]
+			startUTF = offset.UTF16(doc.Text[:byteFrom])
+			startLine = 1 + strings.Count(doc.Text[:byteFrom], "\n")
+		} else {
+			text, err = merge.Slice(doc.Text, in.From, min(in.To, end))
+			if err != nil {
+				return nil, problem("invalid_offset", fmt.Sprintf("The note has the offsets 0 to %d. Use those that other tools return.", end))
+			}
+			startUTF = in.From
+		}
 	}
-	text, err := merge.Slice(doc.Text, in.From, min(in.To, end))
-	if err != nil {
-		return nil, problem("invalid_offset", fmt.Sprintf("The note has the offsets 0 to %d. Use those that other tools return.", end))
+
+	out := Fields{"entry": c.describe(doc.Entry)}
+	limit := c.Limits.Read
+	if in.Lines {
+		formatted, rawLen, linesShown, cut := formatAnchoredBounded(text, startLine, limit)
+		out["text"] = formatted
+		if cut {
+			out["nextFrom"] = startUTF + offset.UTF16(text[:rawLen])
+			out["nextLine"] = startLine + linesShown
+		}
+		return out, nil
 	}
-	out := Fields{"entry": c.describe(doc.Entry), "text": text}
-	if limit := c.Limits.Read; limit > 0 && len(text) > limit {
+	out["text"] = text
+	if limit > 0 && len(text) > limit {
 		part := offset.Left(text, limit)
-		out["text"], out["nextFrom"] = part, in.From+offset.UTF16(part)
+		out["text"], out["nextFrom"] = part, startUTF+offset.UTF16(part)
 	}
 	return out, nil
 })
 
+// formatAnchoredBounded formats lines with "<line>#<hash>|" prefixes without
+// splitting lines, stopping once the formatted size would exceed limit (if > 0).
+func formatAnchoredBounded(text string, startLine, limit int) (formatted string, rawBytes, linesShown int, truncated bool) {
+	if text == "" {
+		return "", 0, 0, false
+	}
+	if limit <= 0 {
+		return FormatAnchored(text, startLine), len(text), strings.Count(text, "\n") + 1, false
+	}
+	var b strings.Builder
+	lineNum := startLine
+	for raw := range strings.Lines(text) {
+		body := strings.TrimRight(raw, "\r\n")
+		hashed := body
+		if lineNum == 1 {
+			hashed = strings.TrimPrefix(hashed, "\ufeff")
+		}
+		prefix := fmt.Sprintf("%d#%s|", lineNum, lineHash(hashed))
+		if b.Len() > 0 && b.Len()+len(prefix)+len(raw) > limit {
+			return b.String(), rawBytes, linesShown, true
+		}
+		// If a single line exceeds limit, keep the line anchor intact and clip its body.
+		if b.Len() == 0 && len(prefix)+len(raw) > limit {
+			room := max(0, limit-len(prefix))
+			part := offset.Left(raw, room)
+			b.WriteString(prefix)
+			b.WriteString(part)
+			return b.String(), len(part), 0, true
+		}
+		b.WriteString(prefix)
+		b.WriteString(raw)
+		rawBytes += len(raw)
+		linesShown++
+		lineNum++
+	}
+	return b.String(), rawBytes, linesShown, false
+}
+
 var outline = Define(Tool{
 	Name:        "outline",
-	Description: "List the headings of a note with their level and offset, to read or comment on single sections. Collapsible blocks are in the list too, and collapsed tells which of them are.",
+	Description: "List headings (level, line range, offset) and collapsible blocks, with collapsed state.",
 	Activity:    "Reading a note…", Did: "Read", Needs: []Scope{Read},
 }, func(c *Call, in refPageArgs) (Fields, error) {
 	doc, err := c.note(in.ID)
@@ -260,14 +374,15 @@ var outline = Define(Tool{
 	}
 	var headings []Fields
 	at := map[int]Fields{}
-	for _, h := range links.Headings(doc.Text) {
-		heading := Fields{"level": h.Level, "text": h.Text, "from": h.From}
-		headings, at[h.From] = append(headings, heading), heading
+	for _, h := range docHeadings(doc.Text) {
+		heading := Fields{"level": h.level, "text": h.text, "from": h.fromUTF16, "line": h.line, "endLine": h.endLine}
+		headings, at[h.fromUTF16] = append(headings, heading), heading
 	}
 	for _, s := range links.Sections(doc.Text) {
 		one := at[s.From]
 		if s.Level == 0 {
-			one = Fields{"block": true, "text": s.Title, "from": s.From}
+			byteAt, _ := offset.Bytes(doc.Text, s.From)
+			one = Fields{"block": true, "text": s.Title, "from": s.From, "line": 1 + strings.Count(doc.Text[:byteAt], "\n")}
 			headings = append(headings, one)
 		}
 		if one != nil && s.Open == folds[s.Key] {

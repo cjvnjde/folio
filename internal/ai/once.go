@@ -129,7 +129,13 @@ func (h *had) read(messages []message) {
 		switch {
 		case page == nil:
 		case page.Text != nil:
-			h.knowsPage(page.Text)
+			raw := *page.Text
+			if page.Anchored {
+				if stripped, ok := tools.StripAnchored(raw); ok {
+					raw = stripped
+				}
+			}
+			h.knowsPage(&raw)
 		case len(page.Changes) > 0 && h.pages[in.Page] != nil:
 			if text, ok := merge.Patch(*h.pages[in.Page], page.Changes); ok {
 				h.knowsPage(&text)
@@ -262,7 +268,7 @@ func (w *work) sendPage(before *string) {
 	if !w.sendsPage() {
 		return
 	}
-	page := &part{Text: &w.Text}
+	page := anchoredPart(w.Text, 1)
 	if before != nil {
 		if *before == w.Text {
 			page = &part{Unchanged: true}
@@ -276,6 +282,9 @@ func (w *work) sendPage(before *string) {
 		w.in.Editable = page
 	} else if w.in.Whole != nil {
 		w.in.Whole = page
+	}
+	if (w.in.Editable == nil || !w.in.Editable.Anchored) && (w.in.Whole == nil || !w.in.Whole.Anchored) {
+		w.in.AboutAnchors = ""
 	}
 }
 

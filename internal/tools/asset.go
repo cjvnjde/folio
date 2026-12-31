@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"encoding/base64"
 	"io"
 	"net/http"
@@ -17,6 +18,7 @@ type assetArgs struct {
 	Offset   int64 `json:"offset,omitempty" jsonschema:"nextOffset of the part before, in bytes"`
 	Expected int64 `json:"expectedRevision,omitempty" jsonschema:"Revision of the first part, to notice changes"`
 	Revision int64 `json:"revision,omitempty" jsonschema:"Older version from history"`
+	Lines    bool  `json:"lines,omitempty" jsonschema:"Tag text lines as line#hash|"`
 	pdfArgs
 	Raw bool `json:"raw,omitempty" jsonschema:"For programs: the bytes in Base64, also of a PDF or ZIP"`
 }
@@ -77,6 +79,21 @@ var readAsset = Define(Tool{
 			text = wholeText(text)
 		}
 		if utf8.ValidString(text) && !strings.Contains(text, "\x00") {
+			if in.Lines {
+				// Keep each chunk aligned to whole lines so nextOffset starts on a full line.
+				if in.Offset+int64(len(text)) < e.Size {
+					if nl := strings.LastIndexByte(text, '\n'); nl >= 0 {
+						text = text[:nl+1]
+					}
+				}
+				startLine, err := lineNumberAt(f, in.Offset)
+				if err != nil {
+					return nil, err
+				}
+				out["text"] = FormatAnchored(text, startLine)
+				next(len(text))
+				return out, nil
+			}
 			out["text"] = text
 			next(len(text))
 			return out, nil
@@ -202,6 +219,34 @@ func wholeText(text string) string {
 func validEnd(text string) bool {
 	r, size := utf8.DecodeLastRuneInString(text)
 	return r != utf8.RuneError || size > 1
+}
+
+// lineNumberAt returns the 1-based line number starting at byte offset in f.
+func lineNumberAt(f io.ReaderAt, byteOffset int64) (int, error) {
+	if byteOffset <= 0 {
+		return 1, nil
+	}
+	line := 1
+	buf := make([]byte, 32<<10)
+	var pos int64
+	for pos < byteOffset {
+		n := int64(len(buf))
+		if left := byteOffset - pos; left < n {
+			n = left
+		}
+		got, err := f.ReadAt(buf[:n], pos)
+		if got > 0 {
+			line += bytes.Count(buf[:got], []byte{'\n'})
+			pos += int64(got)
+		}
+		if err != nil {
+			if err == io.EOF && pos >= byteOffset {
+				break
+			}
+			return 0, err
+		}
+	}
+	return line, nil
 }
 
 // TextFile tells whether a file is text, by its name and the type of its content.

@@ -167,6 +167,11 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 		}
 		return Span{}, nil
 	}
+	if !strings.Contains(text, q.Text) {
+		if stripped, changed := stripLeakedAnchors(splitDocLines(text), q.Text); changed && stripped != "" {
+			q.Text = stripped
+		}
+	}
 	q.Text = asWritten(text, q.Text)
 	if q.From != nil {
 		start, ok := offset.Bytes(text, *q.From)
@@ -175,6 +180,24 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 		}
 		at := strings.Index(text[start:], q.Text)
 		if at < 0 {
+			if hints, total := matchHints(text, spans, q.Text); len(hints) > 0 {
+				details := Fields{"matches": hints}
+				if total > len(hints) {
+					details["totalMatches"] = total
+				}
+				return Span{}, &Problem{
+					Code:    "text_mismatch",
+					Message: "This text is not there after from, but appears earlier (see matches).",
+					Details: details,
+				}
+			}
+			if closest, ok := closestSnippet(text, spans, q.Text); ok {
+				return Span{}, &Problem{
+					Code:    "text_mismatch",
+					Message: "This text is not there after from. See closest for what is actually in the file.",
+					Details: Fields{"closest": closest},
+				}
+			}
 			return Span{}, problem("text_mismatch", "This text is not there after from. Read it again and copy it exactly.")
 		}
 		found := Span{start + at, start + at + len(q.Text)}
@@ -199,9 +222,25 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 	case len(found) == 1:
 		return whole(text, found[0])
 	case len(found) > 1:
-		return Span{}, problem("text_mismatch", "This text is there more than once. Quote more of the text around it, or give from.")
+		hints, total := matchHints(text, spans, q.Text)
+		details := Fields{"matches": hints}
+		if total > len(hints) {
+			details["totalMatches"] = total
+		}
+		return Span{}, &Problem{
+			Code:    "text_mismatch",
+			Message: "This text is there more than once. Give one of the from offsets in matches, or quote more of the text around it.",
+			Details: details,
+		}
 	case strings.Contains(text, q.Text):
 		return Span{}, errOutside
+	}
+	if closest, ok := closestSnippet(text, spans, q.Text); ok {
+		return Span{}, &Problem{
+			Code:    "text_mismatch",
+			Message: "This text is not there. See closest for what is actually in the file, or read it again.",
+			Details: Fields{"closest": closest},
+		}
 	}
 	return Span{}, problem("text_mismatch", "This text is not there. Read the file again and copy it exactly, with its spaces and line breaks.")
 }

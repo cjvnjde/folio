@@ -160,7 +160,7 @@ A chat has each thing once, and a later message has only what changed since. [on
 
 | | When it changed |
 | --- | --- |
-| The text of the page, in `editable` or `wholePage` | `changes: {line, old?, new?}[]`, or the whole text when at least half of it is new. Otherwise `unchanged` |
+| The text of the page, in `editable` or `wholePage` | First sent with compact `line#hash\|` anchors (`anchored: true`, stripped losslessly by `hadBefore` in [once.go](../internal/ai/once.go)), then `changes: {line, old?, new?}[]`, or the whole anchored text again when at least half of it is new. Otherwise `unchanged` |
 | Memory | The lines that are new or different, and in `forgottenMemory` the IDs of those that are gone |
 | MCP servers | The whole list |
 | Project notes, and the instructions of the note | All project notes, or the instructions, as they are now. `aboutProjects` or `aboutNoteInstructions` says that they replace the earlier ones, or that none are left |

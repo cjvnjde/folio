@@ -300,9 +300,17 @@ func (p *geminiProvider) complete(ctx context.Context, in completionRequest, str
 
 // restoreGeminiThoughtSignatures converts Folio's short tool call IDs plus
 // reasoning_details back into the _ts_-tagged IDs bifrost/core expects, so
-// Gemini receives thoughtSignature on replayed functionCall parts.
+// Gemini receives thoughtSignature on replayed functionCall parts and pairs
+// tool responses with the original function name.
 func restoreGeminiThoughtSignatures(msgs []schemas.ChatMessage) {
+	rewritten := make(map[string]string)
 	for i := range msgs {
+		if msgs[i].Role == schemas.ChatMessageRoleTool && msgs[i].ChatToolMessage != nil && msgs[i].ChatToolMessage.ToolCallID != nil {
+			if joined, ok := rewritten[*msgs[i].ChatToolMessage.ToolCallID]; ok {
+				msgs[i].ChatToolMessage.ToolCallID = &joined
+			}
+			continue
+		}
 		am := msgs[i].ChatAssistantMessage
 		if am == nil || len(am.ToolCalls) == 0 {
 			continue
@@ -329,6 +337,7 @@ func restoreGeminiThoughtSignatures(msgs []schemas.ChatMessage) {
 				continue
 			}
 			joined := *tc.ID + providerUtils.ThoughtSignatureSeparator + base64.RawURLEncoding.EncodeToString(raw)
+			rewritten[*tc.ID] = joined
 			tc.ID = &joined
 		}
 	}

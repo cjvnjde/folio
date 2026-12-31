@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"folio/internal/merge"
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -25,8 +26,27 @@ func pageChat(t *testing.T) (*ruleChat, string) {
 	return c, text
 }
 
+func plainPart(t *testing.T, p *part) string {
+	t.Helper()
+	if p == nil || p.Text == nil {
+		return ""
+	}
+	if !p.Anchored {
+		return *p.Text
+	}
+	raw, ok := tools.StripAnchored(*p.Text)
+	if !ok {
+		t.Fatalf("malformed anchored text: %q", *p.Text)
+	}
+	return raw
+}
+
 func (in providerInput) wantsPage(t *testing.T, when string, want part) {
 	t.Helper()
+	if want.Text != nil && *want.Text != "" && !in.Selection {
+		formatted := tools.FormatAnchored(*want.Text, 1)
+		want.Text, want.Anchored = &formatted, true
+	}
 	if in.Editable == nil || !reflect.DeepEqual(*in.Editable, want) {
 		t.Errorf("%s: got %+v, want %+v", when, in.Editable, want)
 	}
@@ -324,5 +344,23 @@ func TestAttachedFilesAreAmongTheChangedOnes(t *testing.T) {
 	edit(t, c.store, vault.SourceBrowser, "A-md", "One and three.")
 	if got := ask("3", "", ""); !slices.Equal(got, []string{"A.md"}) {
 		t.Error("changed", got)
+	}
+}
+
+func TestAnchoredEditableClearsAboutAnchorsOnSubsequentTurns(t *testing.T) {
+	c, text := pageChat(t)
+	in, _ := c.ask(t, "1")
+	if in.Editable == nil || !in.Editable.Anchored || in.AboutAnchors == "" || plainPart(t, in.Editable) != text {
+		t.Fatalf("turn 1 should send anchored text with aboutAnchors: %+v", in.input)
+	}
+	in, _ = c.ask(t, "2")
+	if in.Editable == nil || !in.Editable.Unchanged || in.AboutAnchors != "" {
+		t.Fatalf("turn 2 unchanged should omit aboutAnchors: %+v", in.input)
+	}
+	changed := strings.Replace(text, "through the Harz", "through the Taunus", 1)
+	c.write(changed)
+	in, _ = c.ask(t, "3")
+	if in.Editable == nil || len(in.Editable.Changes) != 1 || in.AboutAnchors != "" {
+		t.Fatalf("turn 3 diff should omit aboutAnchors: %+v", in.input)
 	}
 }
