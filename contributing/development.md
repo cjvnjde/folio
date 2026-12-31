@@ -75,7 +75,7 @@ These are quicker while you work:
 | Change | Command |
 | --- | --- |
 | Storage or merge | `go test ./internal/merge ./internal/links ./internal/vault` |
-| API or integrations | `go test ./internal/server ./internal/tools ./internal/ai ./internal/bridge ./internal/backup ./cmd/workspace` |
+| API or integrations | `go test ./internal/server ./internal/tools ./internal/document ./internal/ai ./internal/sandbox ./internal/bridge ./internal/mcpclient ./internal/backup ./cmd/workspace` |
 | Web app | `npm run check --prefix web` for types, `npm test --prefix web` for the tests |
 
 There are only unit tests, no browser tests. Try changes of the interface by hand:
