@@ -503,7 +503,9 @@ it('asks for a key only where a provider needs one', async () => {
   await type(address, 'http://127.0.0.1:8317/v1')
   expect(key.required).toBe(false)
   expect(key.placeholder).toBe('Optional for local server')
-  expect(page.querySelector('.conn-notice')!.textContent).toContain('deletes the stored API key')
+  expect(page.querySelector('.conn-notice')!.textContent).toContain(
+    'deletes the stored API key and clears saved models for this provider. Enter',
+  )
   expect(page.querySelector('.conn-notice')!.textContent).toContain('Enter your Folio password.')
   await act(async () => $('.conn-test-btn').click())
   expect(page.textContent).toContain('Enter your Folio password to test the changed address.')

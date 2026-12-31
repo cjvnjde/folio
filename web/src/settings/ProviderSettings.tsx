@@ -649,8 +649,8 @@ function EditableProviderRow({
       {urlChanged && (
         <>
           <div className="conn-notice is-warn">
-            {provider.hasKey && 'Changing the address deletes the stored API key. '}
-            Enter {needsKey && 'the new key and '}your Folio password.
+            Changing the address {provider.hasKey && 'deletes the stored API key and '}clears saved models for
+            this provider. Enter {needsKey && 'the new key and '}your Folio password.
           </div>
           <label className="conn-field">
             Folio password
