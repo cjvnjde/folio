@@ -41,6 +41,8 @@ export interface SearchIndexInput {
   phone: boolean
   remember?: boolean
   memoryCount?: number
+  /** Whether this browser can show notifications. */
+  canNotify: boolean
 }
 
 const themeLabels: Record<NonNullable<SettingsValues['theme']>, string> = {
@@ -77,6 +79,7 @@ export function buildSettingsIndex({
   phone,
   remember,
   memoryCount,
+  canNotify,
 }: SearchIndexInput): SettingItem[] {
   const items: SettingItem[] = []
   const theme = values.theme ?? session.theme
@@ -375,7 +378,7 @@ export function buildSettingsIndex({
             keywords: 'assistant confirm permission scheduled tasks mcp ask first',
           },
         )
-        if (session.trusted) {
+        if (session.trusted && canNotify) {
           items.push({
             id: 'ai-notifications',
             area: 'AI',

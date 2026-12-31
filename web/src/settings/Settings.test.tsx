@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   changePersonal,
   deleteMemory,
@@ -535,6 +535,23 @@ it('tells a screen reader which result of the search is selected', async () => {
   await type(search, 'zzzznothingmatches')
   expect(search.ariaExpanded).toBe('false')
   expect(search.hasAttribute('aria-activedescendant')).toBe(false)
+})
+
+it.each([true, false])('finds the notifications only where the browser can show them (%s)', async (can) => {
+  if (can) {
+    const pushManager = { getSubscription: async () => null }
+    for (const [on, name, value] of [
+      [navigator, 'serviceWorker', { getRegistration: async () => ({ pushManager }) }],
+      [window, 'Notification', { permission: 'default' }],
+    ] as const) {
+      Object.defineProperty(on, name, { configurable: true, value })
+      onTestFinished(() => void Reflect.deleteProperty(on, name))
+    }
+  }
+  await open({ session: { trusted: true, theme: 'system', ai } as unknown as Session })
+  await type($<HTMLInputElement>('[aria-label="Search settings"]'), 'notifications')
+  const found = [...page.querySelectorAll('.settings-result-title')].map((title) => title.textContent)
+  expect(found.includes('Notifications on this device')).toBe(can)
 })
 
 it('shows an empty message when nothing matches and clears search when clicking an area', async () => {

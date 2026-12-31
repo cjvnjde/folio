@@ -50,6 +50,7 @@ function makeInput(overrides: Partial<SearchIndexInput> = {}): SearchIndexInput 
     phone: false,
     remember: true,
     memoryCount: 2,
+    canNotify: true,
     ...overrides,
   }
 }

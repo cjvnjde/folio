@@ -32,6 +32,7 @@ import { ModelSettings } from './ModelSettings'
 import { aiNeedsAttention } from './connections'
 import { Instructions } from './Instructions'
 import { NotificationSettings } from './NotificationSettings'
+import { notifications } from './notifications'
 import { ProviderSettings } from './ProviderSettings'
 import { SearchSettings } from './SearchSettings'
 import { ShortcutSettings } from './ShortcutSettings'
@@ -743,6 +744,13 @@ export function Settings({
   const resultsId = useId()
   const [hit, setHit] = useState<{ id: string; fallbackId?: string; focusControl: boolean }>()
   const aiAttention = values.ai.enabled && aiNeedsAttention(session.ai)
+  const [canNotify, setCanNotify] = useState(false)
+  useEffect(() => {
+    void notifications().then(
+      (state) => setCanNotify(state !== 'impossible'),
+      () => {},
+    )
+  }, [])
 
   const searching = query.trim().length > 0
   const index = useMemo(
@@ -758,8 +766,20 @@ export function Settings({
         phone,
         remember: state.personal?.remember,
         memoryCount: state.personal?.memories.length,
+        canNotify,
       }),
-    [session, values, ownDictionaries, git.status, git.stuck, deployed, touch, phone, state.personal],
+    [
+      session,
+      values,
+      ownDictionaries,
+      git.status,
+      git.stuck,
+      deployed,
+      touch,
+      phone,
+      state.personal,
+      canNotify,
+    ],
   )
   const results = useMemo(() => (searching ? searchSettings(index, query) : []), [searching, index, query])
   const resultGroups = useMemo(() => groupSettingsResults(results), [results])
