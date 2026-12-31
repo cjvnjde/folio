@@ -119,5 +119,6 @@ export type {
   TaskTools,
   PlanStep,
   StepStatus,
+  UIAction,
 } from './wire/ai'
 export type { CanvasCall, CanvasEdit, CanvasResult, Shape, ShapeColor, ShapeKind } from './wire/tools'

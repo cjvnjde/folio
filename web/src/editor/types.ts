@@ -66,7 +66,7 @@ export interface EditorHandle {
   focusBlank(): boolean
   // Show an empty properties table on a note without a YAML header.
   addProperties(): void
-  find(): void
+  find(query?: string): void
   jump(target: string | number, to?: number): void
   insert(text: string): void
   // Adds a link to a file on a line of its own below what is being read, and shows it there.

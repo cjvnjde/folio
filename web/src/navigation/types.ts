@@ -7,8 +7,10 @@ import type { Vault } from '../sync/types'
 
 // What the rest of the app can ask of the sidebar.
 export interface NavigationHandle {
-  // Opens the search, in the notes with a tag if there is one.
-  search: (tag?: string) => void
+  // Opens the search, in the notes with a tag or pre-filled with a query if given.
+  search: (tag?: string, query?: string) => void
+  trash: () => void
+  closeDialog: () => void
   reveal: (path: string) => void
   create: (kind: 'note' | 'folder', parent?: string) => void
 }

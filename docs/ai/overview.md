@@ -29,6 +29,7 @@ In the text of a note, a small model can also [suggest the next words](../write/
 | [See it](chat.md#what-an-answer-can-show) | “Explain compound interest with a formula and a chart.” |
 | Rewrite | “Make this shorter and keep the links.” |
 | Search your notes | “What did I write about the cabin last winter?” |
+| [Open and control Folio](#open-notes-and-control-the-app) | “Open my pancake recipe”, “Switch to dark mode”, or “Export this note as PDF.” |
 | Organize | “Move the meeting notes to Archive, and tag them.” |
 | [Research](research.md) | “Compare the most cited papers on sleep and memory in a table.” |
 | [Save from the web](research.md#save-files-and-pages) | “Download the English subtitles of this film.” |
@@ -48,6 +49,17 @@ In the text of a note, a small model can also [suggest the next words](../write/
 | Learn Folio | “How do I record a voice note?” |
 
 The last one works because the assistant can read these docs, for the version of Folio that you run.
+
+## Open notes and control the app
+
+Ask the assistant to open things or adjust Folio directly:
+
+- **Open and jump:** “Open the note with my pancake recipe”, “Jump to the Toppings heading”, “Open lease.pdf on page 4”, “Reveal the Trips folder”, or “Open our slow films chat.” Another note opens beside the chat so you can keep talking about it.
+- **Dialogs and panels:** “Open AI model settings”, “Open the trash”, “Search for #recipes”, “Show backlinks”, or “Open version history.”
+- **Layout and preferences:** “Switch to dark mode”, “Make the font 18 px and widen the page”, “Switch to source mode and hide the sidebar”, or “Turn off spell check.”
+- **Find and export:** “Find ‘sugar’ in this note” or “Export this note as PDF.”
+
+App controls run only while you are viewing that chat or note.
 
 ## Explain things only once
 

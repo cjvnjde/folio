@@ -12,6 +12,8 @@ interface Arrival {
   jump?: Jump
   // Selects up to here from an offset.
   to?: number
+  // Opens Find in the note, pre-filled with this query (empty for blank).
+  find?: string
   // Puts the caret into the note.
   focus?: boolean
   // It was just created, and starts with what there is to fill in.
@@ -56,16 +58,21 @@ export function useReadingPosition({
   }
   // The notes that were read on another device since this page had them open.
   const newer = useRef(new Set<string>())
-  const arrive = useEffectEvent((id: string, { jump, to, focus, created }: Arrival) => {
+  const arrive = useEffectEvent((id: string, { jump, to, find, focus, created }: Arrival) => {
     const isNewer = newer.current.delete(id)
-    if (jump !== undefined) return jumpTo(jump, to)
+    if (jump !== undefined) {
+      jumpTo(jump, to)
+      if (find !== undefined) editor.current?.find(find)
+      return
+    }
     const place = readPlace(id) ?? (isNewer ? top : undefined)
     if (place) {
       take(place)
       if (isNewer) editor.current?.showPlace(place)
       else editor.current?.restorePlace(place)
     }
-    if (focus && !(created && editor.current?.focusBlank())) editor.current?.focus()
+    if (find !== undefined) editor.current?.find(find)
+    else if (focus && !(created && editor.current?.focusBlank())) editor.current?.focus()
   })
   const keep = (id: string) => {
     clearTimeout(rest.current)

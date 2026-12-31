@@ -187,18 +187,21 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     else goTo({ part: number - 1, down })
   })
   const go = useEffectEvent((place: FilePlace) => {
-    const { words } = place
+    const { words, find: query } = place
     const named = partAt(view, place)
     // Its heading can be another one now.
     const found = words && named === undefined ? findInTexts(textsOf(view), words)[0]?.part : named
-    if (found === undefined) return
-    taken.current = undefined
-    if (isSheet) {
-      const cell = cellAt(view, found, place.place)
-      const match = !cell && words ? findInSheets(view, words).find(({ part }) => part === found) : undefined
-      setAt(found)
-      setShownCell(cell ?? (match && { row: match.from, column: match.to + 1, quiet: true }))
-    } else goTo({ part: found, words })
+    if (found !== undefined) {
+      taken.current = undefined
+      if (isSheet) {
+        const cell = cellAt(view, found, place.place)
+        const match =
+          !cell && words ? findInSheets(view, words).find(({ part }) => part === found) : undefined
+        setAt(found)
+        setShownCell(cell ?? (match && { row: match.from, column: match.to + 1, quiet: true }))
+      } else goTo({ part: found, words })
+    }
+    if (query !== undefined) openSearch(query)
   })
 
   // The page got wider or narrower, and the slides are in another order now.
@@ -297,14 +300,20 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     const total = search?.matches.length
     if (total) showMatch(search, (search.current + by + total) % total)
   }
-  function openSearch() {
+  function openSearch(query?: string) {
     input.current?.select()
+    if (query !== undefined) {
+      setTarget((target) => target && { ...target, words: undefined })
+      if (query) look(query)
+      else setSearch({ query: '', matches: [], current: 0, start: at })
+      return
+    }
     setSearch((search) => search ?? { query: '', matches: [], current: 0, start: at })
     setTarget((target) => target && { ...target, words: undefined })
   }
-  const find = useEffectEvent(openSearch)
+  const find = useEffectEvent((query?: string) => openSearch(query))
   useEffect(() => {
-    page.find = () => find()
+    page.find = (query) => find(query)
   }, [page])
   function endSearch() {
     setSearch(undefined)
@@ -494,7 +503,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
               act={askAboutCell}
             />
           )}
-          <Tool name="Find in file" keys={keysOf('find')} icon={<Search />} act={openSearch} />
+          <Tool name="Find in file" keys={keysOf('find')} icon={<Search />} act={() => openSearch()} />
           {/* The menu of its own page has it. */}
           {page.note && <Tool name="Download" className="full-spare" icon={<Download />} act={download} />}
         </ToolGroup>

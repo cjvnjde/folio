@@ -69,7 +69,16 @@ export function PdfView({ page, entry }: { page: FullView; entry: Entry }) {
         failed: (error) => setProblem(errorMessage(error)),
       })
       show(paper.page)
-      page.shows(paper.go)
+      page.shows((place) => {
+        paper.go(place)
+        if (place.find !== undefined) {
+          setQuery(place.find)
+          if (place.find) paper.find(place.find)
+        } else if (!place.page && place.words) {
+          setQuery(place.words)
+          paper.find(place.words)
+        }
+      })
       setPaper(paper)
       if (page.takesFocus) page.focus()
     }
@@ -209,18 +218,22 @@ export function PdfView({ page, entry }: { page: FullView; entry: Entry }) {
   const asks = comments && onFilePassage ? ask : undefined
   const picked = usePicked(page, host, (selection) => paper?.words(selection), asks)
 
-  const find = () => {
-    setQuery((query) => query ?? '')
+  function openSearch(text?: string) {
+    if (text !== undefined) {
+      setQuery(text)
+      paper?.find(text)
+    } else setQuery((query) => query ?? '')
     // It is there already when the search is open.
     input.current?.select()
   }
+  const find = useEffectEvent((text?: string) => openSearch(text))
   function endSearch() {
     setQuery(undefined)
     paper?.find('')
     page.focus()
   }
   useEffect(() => {
-    page.find = find
+    page.find = (text) => find(text)
   }, [page])
   const press = useEffectEvent((event: KeyboardEvent) => {
     if (event.target instanceof HTMLInputElement) return
@@ -317,7 +330,7 @@ export function PdfView({ page, entry }: { page: FullView; entry: Entry }) {
               }}
             />
           )}
-          <Tool name="Find in PDF" keys={shown('find')} icon={<Search />} act={find} />
+          <Tool name="Find in PDF" keys={shown('find')} icon={<Search />} act={() => openSearch()} />
         </ToolGroup>
       </FullTools>
       {picked && (note || asks) && (

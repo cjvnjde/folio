@@ -195,6 +195,9 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	w.scope, w.folder, w.page = q.Text, folder, page
 	w.in = input{Instruction: q.Prompt, AboutChats: explainLinks(q.Prompt), Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme}
 	w.changes.page, w.thread = page, q.ThreadID
+	if q.Open != nil {
+		w.changes.openFile = q.Open.ID
+	}
 	if w.NewPicture == nil {
 		s.introduce(w, s.activeServers())
 	}

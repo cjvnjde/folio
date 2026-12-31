@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import type { ChatInfo, Entry } from '../api'
 import { DeleteChat } from '../chats/DeleteChat'
 import { Versions } from '../history/Versions'
+import type { AreaName } from '../settings/settingsSearch'
 import { Settings } from '../settings/Settings'
 import type { Vault } from '../sync/types'
 import { TaskList } from '../tasks/TaskList'
@@ -13,7 +14,7 @@ import type { LinkTarget, OpenOptions } from './usePageNavigation'
 /** A dialog of the app and what it is about. The sidebar and the page have others of their own. */
 export type Dialog =
   | { type: 'history' }
-  | { type: 'settings'; area?: 'AI' }
+  | { type: 'settings'; area?: AreaName; section?: string }
   | { type: 'skills' }
   | { type: 'tasks' }
   | { type: 'delete-chat'; chat: ChatInfo }
@@ -37,7 +38,10 @@ export function Dialogs({
 }: {
   dialog: Dialog | null
   close: () => void
-  settings: Omit<ComponentProps<typeof Settings>, 'start' | 'sync' | 'onSignOut' | 'onModels' | 'close'>
+  settings: Omit<
+    ComponentProps<typeof Settings>,
+    'start' | 'section' | 'sync' | 'onSignOut' | 'onModels' | 'close'
+  >
   vault: Vault
   tasks: Tasks
   /** The file of the open page. */
@@ -56,6 +60,7 @@ export function Dialogs({
         <Settings
           {...settings}
           start={dialog.area}
+          section={dialog.section}
           sync={vault}
           onSignOut={onSignOut}
           onModels={vault.setAI}

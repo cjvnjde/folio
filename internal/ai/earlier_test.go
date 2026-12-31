@@ -31,7 +31,7 @@ func TestTheFixedTextStaysSmall(t *testing.T) {
 	for _, spec := range specs {
 		size += len(spec.Name) + len(spec.Description) + len(spec.Parameters)
 	}
-	if size > 41<<10 {
+	if size > 43<<10 {
 		t.Errorf("each message starts with %d bytes", size)
 	}
 }
@@ -591,7 +591,7 @@ func TestATopicAfterASummaryForAMessageThatFailed(t *testing.T) {
 			if !in.knows("canvas") {
 				t.Errorf("the topic is gone for %q", in.Instruction)
 			}
-			sendChunks(w, "answer to "+in.Instruction+strings.Repeat(" word", 2800))
+			sendChunks(w, "answer to "+in.Instruction+strings.Repeat(" word", 2600))
 		}
 	})
 	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 32_000}})

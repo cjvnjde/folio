@@ -17,7 +17,7 @@ A finished run leaves its changes in the table `ai_unsaved`, in the same transac
 
 Whoever takes them first has them. A browser gives a name of its own when it takes them, so it can ask again after a lost answer. The server checks what the browser checks: a file that moved, changed or went away since the run saw it is not touched, and the outcome says so. Each operation has an ID that comes from the run, so that repeating it after a crash saves nothing twice. When the disk refuses a change, everything stays in the table until the next start. No browser gets the changes any more once the server has begun to save them.
 
-**Only the browser** knows the size of blocks and can draw on a picture, so such a change is skipped when the note was left.
+**Only the browser** knows the size of blocks, can draw on a picture, and can drive its own UI (`control_app` -> `RunEvent.ui`). Sizes and picture marks are skipped when the note was left. UI actions (opening a note, file, folder, chat or dialog, jumping to a place, toggling layout/preferences, opening Find, or exporting a PDF) change nothing in the vault and are not stored in `ai_unsaved`; they run only in the browser tab currently viewing that chat or note after any vault changes succeed, and are silently skipped when closed or backgrounded.
 
 The browser checks returned ranges against the submitted Markdown and requested scope, then maps them onto the live text. A comment needs its passage, but its answer can change more than that: see [comments](#comments). If an edit can no longer be applied safely, check the current selection and ask again. Use Undo in the editor or [version history](../docs/organize/version-history.md) to recover earlier text.
 

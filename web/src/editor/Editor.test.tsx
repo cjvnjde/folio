@@ -87,6 +87,15 @@ describe('an open note', () => {
     await editor.close()
   })
 
+  it('pre-fills Find and selects the first match when find receives a query', async () => {
+    const editor = await openEditor('flour, milk, sugar, eggs')
+    await editor.do(() => editor.handle.find('sugar'))
+    expect(getSearchQuery(editor.view.state).search).toBe('sugar')
+    const { from, to } = editor.view.state.selection.main
+    expect(editor.view.state.sliceDoc(from, to)).toBe('sugar')
+    await editor.close()
+  })
+
   it('has the toolbar for selected text, but not for a match of the search', async () => {
     const onSelection = vi.fn()
     const editor = await openEditor('one two', { onSelection })

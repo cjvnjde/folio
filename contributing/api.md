@@ -329,6 +329,8 @@ Check the original `entry` identity, path, revision and hash. Apply each note's 
 
 Final run events can carry visual changes in `edits[].layout`. Each targets the rendered block containing the exact `expected` excerpt at `from` and `to`, which are offsets in the text with all other edits of the answer. The server echoes `expected` as `replacement` for these edits. `BlockLayout` accepts optional pixel `width` (48–8192), `height` (32–8192), or relative `widthScale` and `heightScale` (0.1–10). Use `fullWidth: true` to follow the full editor width. It excludes `width` and `widthScale`. Use only one unit per axis. Give a picture or a diagram one axis, so that the browser can keep its shape. A row of pictures has only a height. A dynamic view has a width, and only a board has a height as well. Tables also accept `equalColumns: true` or `columnWidths` (one integer of 64–4096 pixels per column, up to 256). Use `reset: true` alone to clear sizing. The browser validates it and keeps the [sizes of the blocks](#sizes-of-blocks).
 
+Final run events can also carry browser-only UI actions in `ui?: UIAction[]` (from `control_app` in [ai/app.go](../internal/ai/app.go)): opening a note, file, folder, chat or dialog, jumping to a heading, line, quote, comment, PDF/document page or table cell, opening Find on screen, exporting a note as PDF, or changing layout, panels and appearance/editor preferences. They change nothing in the vault, are not written to `ai_unsaved`, and run in order only in the browser tab currently viewing that chat or note after any `edits` and `actions` succeed.
+
 `/mcp` and its discovery routes use a separate authorization protocol. See [MCP](mcp.md) for transports, credentials, grants and tool schemas.
 
 ## HTTP errors

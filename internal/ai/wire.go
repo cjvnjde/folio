@@ -628,6 +628,43 @@ type RunEvent struct {
 	ContextUsed int `json:"contextUsed,omitzero"`
 	// ContextLimit is how many tokens fit before Folio compacts the chat.
 	ContextLimit int `json:"contextLimit,omitzero"`
+	// UI are browser-side actions to run once the answer finishes (open a note or
+	// file, change layout/preferences, open Find, export a PDF).
+	UI []UIAction `json:"ui,omitempty"`
+}
+
+// UIAction is a browser-only action requested by control_app. It changes nothing
+// in the vault and runs only in the browser showing the chat.
+type UIAction struct {
+	EntryID        string  `json:"entryId,omitempty"`
+	Path           string  `json:"path,omitempty"`
+	Folder         bool    `json:"folder,omitzero"`
+	Heading        string  `json:"heading,omitempty"`
+	Line           int     `json:"line,omitzero"`
+	Quote          string  `json:"quote,omitempty"`
+	From           *int    `json:"from,omitempty"`
+	To             *int    `json:"to,omitempty"`
+	Page           int     `json:"page,omitzero"`
+	Place          string  `json:"place,omitempty"`
+	Comment        string  `json:"comment,omitempty"`
+	Chat           string  `json:"chat,omitempty"`
+	ChatDocumentID string  `json:"chatDocumentId,omitempty"`
+	ChatFolder     bool    `json:"chatFolder,omitzero"`
+	Dialog         string  `json:"dialog,omitempty"`
+	Section        string  `json:"section,omitempty"`
+	Find           *string `json:"find,omitempty"`
+	ExportPDF      bool    `json:"exportPdf,omitzero"`
+	Source         *bool   `json:"source,omitempty"`
+	Sidebar        *bool   `json:"sidebar,omitempty"`
+	Outline        *bool   `json:"outline,omitempty"`
+	Panel          string  `json:"panel,omitempty"`
+	ChatPlace      string  `json:"chatPlace,omitempty"`
+	Theme          string  `json:"theme,omitempty"`
+	FontSize       *int    `json:"fontSize,omitempty"`
+	ContentWidth   string  `json:"contentWidth,omitempty"`
+	RevealMarkup   *bool   `json:"revealMarkup,omitempty"`
+	Invisibles     *bool   `json:"invisibles,omitempty"`
+	Spelling       *bool   `json:"spelling,omitempty"`
 }
 
 // SourceCheck tells whether the words of a source are there.
@@ -734,6 +771,8 @@ const (
 	ActivityKindCode ActivityKind = "code"
 	// The assistant loaded or used a skill from the Skills folder.
 	ActivityKindSkill ActivityKind = "skill"
+	// The assistant controlled the Folio app UI (opened a note, changed view, etc.).
+	ActivityKindApp ActivityKind = "app"
 )
 
 // Activity is one thing that the assistant did for an answer. The owner reads it like

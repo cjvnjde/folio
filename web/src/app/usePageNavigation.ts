@@ -40,6 +40,8 @@ export interface OpenOptions {
   to?: number
   // Where to go in a file. Its page is in the anchor, as browsers know it too: #page=4.
   place?: Omit<FilePlace, 'page'>
+  // Opens Find in the note, pre-filled with this query (empty for blank).
+  find?: string
   // Puts the caret into the note. If this is false, one that is open already doesn't get it back.
   focus?: boolean
   // It was just created: the caret goes to what there is to fill in.
@@ -141,7 +143,7 @@ export function usePageNavigation({
   const open = useStableCallback(
     async (
       page: string,
-      { anchor, to, place, focus, created, addressed }: OpenOptions = {},
+      { anchor, to, place, find, focus, created, addressed }: OpenOptions = {},
     ): Promise<boolean> => {
       const intent = ++turn.current
       const found = findPages(page, entries.current)
@@ -156,7 +158,7 @@ export function usePageNavigation({
             onChoose({ path: page, anchor: typeof anchor === 'string' ? anchor : undefined, matches: found })
           return false
         }
-        position.next.current = sameNote ? {} : { jump: anchor, to, focus, created }
+        position.next.current = sameNote ? {} : { jump: anchor, to, find, focus, created }
         await vault.open(id || null)
         if (intent !== turn.current) return false
       } catch (error) {
@@ -183,7 +185,8 @@ export function usePageNavigation({
       setFilePlace(placeInFile(anchor, place))
       if (sameNote) {
         if (anchor !== undefined) jumpTo(anchor, to)
-        else if (focus !== false) refocus()
+        if (find !== undefined) editor.current?.find(find)
+        else if (anchor === undefined && focus !== false) refocus()
       }
       return true
     },

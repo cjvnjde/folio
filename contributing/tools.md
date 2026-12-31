@@ -55,6 +55,7 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | MCP | `clear_trash`, `git_status`, `git_sync` | They are about the whole vault, can't be undone or leave the server. Each needs a grant of its own, and the owner has a button for them. |
 | MCP | The arguments `expectedRevision` and `idempotencyKey` of tools that change something | They protect a change that is saved at once against edits by others and lost answers. |
 | Assistant, not in scheduled tasks | `resize_block` | The sizes of blocks are not in the vault. Only an open page can tell which blocks there are and how large they show. |
+| Assistant, not in scheduled tasks | `control_app` | Controls the owner's open browser UI (navigation, layout, preferences, Find, PDF export). External agents have no Folio UI to drive, and scheduled tasks run unattended. |
 | Assistant, in the chat | `remember` | The [memory](ai-protocol.md#instructions-and-memory) is about the owner and not in the vault. Other agents have a memory of their own, and must not read this one. |
 | Assistant | `read_memory` | The same. It is there when a line of the memory has details. |
 | Assistant | `open_server` | It brings the tools of an [MCP server](ai-protocol.md#other-mcp-servers) that the owner set up. An agent connects to servers itself. |

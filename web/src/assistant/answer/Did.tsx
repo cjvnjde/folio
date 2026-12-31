@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   Bot,
   Check,
   ChevronRight,
@@ -36,6 +37,7 @@ const icons: Record<ActivityKind, LucideIcon> = {
   question: MessageCircleQuestionMark,
   code: Terminal,
   skill: Sparkles,
+  app: AppWindow,
 }
 const outcomes: Partial<Record<ServerCall['status'], string>> = {
   declined: 'Not allowed',

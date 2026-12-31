@@ -457,6 +457,15 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
         if (prompt) book.setError(id, discussion, 'Could not confirm the change status in chat history.')
       }
     }
+    const activeHere = thread
+      ? !!current()
+      : book.isMounted && book.chat === id && book.get(id).conversationId === prompt?.conversationId
+    if (result.ui?.length && activeHere && !signal.aborted && !applied?.error && !applied?.missed && mine) {
+      const fromChat = prompt?.conversationId
+        ? { id: prompt.conversationId, documentId: own ? undefined : id, folder: folder || undefined }
+        : undefined
+      void Promise.resolve(book.props.onUIAction?.(result.ui, fromChat)).catch(() => {})
+    }
     // Otherwise the owner looks at it first, before the next message goes out.
     return !signal.aborted && !applied?.error && !applied?.missed
   } catch (error) {

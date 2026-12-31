@@ -1,4 +1,4 @@
-import type { ChatInfo, Document, Entry } from '../../api'
+import type { ChatInfo, Document, Entry, UIAction } from '../../api'
 import type { BesideChat, ChatPlace, OwnChat } from '../../chats/useOwnChat'
 import type { RecentEditors } from '../../editor/recent'
 import type { FilePlace } from '../../editor/parts/fullView'
@@ -97,6 +97,8 @@ export interface AssistantProps {
     id: string,
     at?: { anchor?: string | number; to?: number; place?: Omit<FilePlace, 'page'> },
   ) => void
+  /** Runs browser-only UI actions requested by the assistant once a run finishes. */
+  onUIAction?: (actions: UIAction[], fromChat?: ChatPlace) => Promise<void> | void
   onTag: (name: string) => void
   onError: (message: string) => void
 }

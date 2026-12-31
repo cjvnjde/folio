@@ -130,6 +130,7 @@ export function Finder({
   priority = 'files',
   activeChat,
   tag: initial,
+  query: initialQuery,
   close,
   onOpen,
   onFolder,
@@ -147,6 +148,8 @@ export function Finder({
   activeChat?: string
   // Searches in the notes with this tag.
   tag?: string
+  // Pre-fills the search box.
+  query?: string
   close: () => void
   onOpen: NavigationProps['onOpen']
   onFolder: (path: string) => void
@@ -154,7 +157,7 @@ export function Finder({
   onChat?: (chat: ChatInfo) => void
   onCreate: (name: string) => void
 }) {
-  const [text, setText] = useState('')
+  const [text, setText] = useState(initialQuery ?? '')
   // The mouse is over a row already, which must not move away from under it.
   const [cursor, setCursor] = useState({ at: 0, scroll: true })
   const [limit, setLimit] = useState(50)

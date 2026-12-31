@@ -127,6 +127,9 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		}
 		return Activity{Kind: ActivityKindSkill, Text: t.Did, Note: cmp.Or(loaded.Title, loaded.Name), Path: loaded.Path}, true
 	}
+	if t.Name == controlApp.Name {
+		return w.appActivity(call, r)
+	}
 	if t.Name == readMemory.Name {
 		var line struct {
 			Text string `json:"text"`

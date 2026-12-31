@@ -25,7 +25,8 @@ import '../ui/segments.css'
 import './navigation.css'
 
 type View = 'files' | 'chats'
-type Dialog = { type: 'move'; entries: Entry[] } | { type: 'search'; tag?: string } | { type: 'trash' }
+type Dialog =
+  { type: 'move'; entries: Entry[] } | { type: 'search'; tag?: string; query?: string } | { type: 'trash' }
 
 /** The sidebar: search, the files or the chats, the trash, and the dialogs they open. */
 export default function Navigation({
@@ -74,7 +75,9 @@ export default function Navigation({
     onShowTree()
     show('files')
   })
-  const search = useCallback((tag?: string) => setDialog({ type: 'search', tag }), [])
+  const search = useCallback((tag?: string, query?: string) => setDialog({ type: 'search', tag, query }), [])
+  const trashDialog = useCallback(() => setDialog({ type: 'trash' }), [])
+  const closeDialog = useCallback(() => setDialog(undefined), [])
   const actions = useFileActions({
     vault,
     tree,
@@ -103,7 +106,13 @@ export default function Navigation({
     showFiles()
     treeRef.current?.reveal(path)
   })
-  useImperativeHandle(ref, () => ({ search, create, reveal }), [search, create, reveal])
+  useImperativeHandle(ref, () => ({ search, trash: trashDialog, closeDialog, create, reveal }), [
+    search,
+    trashDialog,
+    closeDialog,
+    create,
+    reveal,
+  ])
 
   const { shown, titled } = useKeys()
   const name = session.vaultName
@@ -264,6 +273,7 @@ export default function Navigation({
           priority={view}
           activeChat={chats?.active}
           tag={dialog.tag}
+          query={dialog.query}
           onOpen={(id, anchor, _, ...words) => onOpen(id, anchor, true, ...words)}
           onFolder={reveal}
           onChat={chats?.open}

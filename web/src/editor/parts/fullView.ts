@@ -24,6 +24,8 @@ export interface FilePlace {
   place?: string
   /** A detail of the page. */
   frame?: Frame
+  /** Opens the file's search panel, pre-filled with this query (empty for blank). */
+  find?: string
 }
 
 /** What a file gets from the app, or from the note that it covers. */
@@ -57,10 +59,12 @@ export const openFileNow = () => current?.file
 export const useOpenFile = () => useSyncExternalStore(watch, openFileNow)
 /** Goes back from it to the note. */
 export const leaveOpenFile = () => void current?.leave?.()
+/** Goes back from it to the note and resolves when closed. */
+export const closeOpenFile = () => current?.leave?.()
 /** Asks the assistant about what is selected in it, if there is something. */
 export const quoteOpenFile = () => !!current?.quote?.()
 /** Opens the search in it. */
-export const findInOpenFile = () => current?.find?.()
+export const findInOpenFile = (query?: string) => current?.find?.(query)
 /** What the app gives it, as it is now. */
 export const useFileProps = (page: FullView) => useSyncExternalStore(page.follow, page.props)
 
@@ -90,7 +94,7 @@ export class FullView {
   /** What is in it takes the focus. */
   focus = () => this.element.focus({ preventScroll: true })
   /** Opens the search in it. */
-  find?: () => void
+  find?: (query?: string) => void
   /** Asks the assistant about what is selected in it, if there is something. */
   quote?: () => boolean
   /** Makes a change that the assistant wrote, as a step to undo, and waits until it is saved. */

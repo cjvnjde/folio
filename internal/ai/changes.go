@@ -38,6 +38,9 @@ type changes struct {
 	sizes    []newSize             // of blocks on the page
 	about    *subject              // of a comment on a picture
 	drawing  *ProposedEdit         // on that picture
+	openFile string                // ID of the file open at full size when the run began
+	ui       []stagedUI            // browser UI actions to run when the answer finishes
+	findChat func(context.Context, string) (ChatInfo, bool, error)
 	ask      func(context.Context, tools.CanvasCall) (tools.CanvasResult, error)
 	memory
 	studio

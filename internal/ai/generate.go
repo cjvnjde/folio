@@ -30,6 +30,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	w.lookBack = func(ctx context.Context, query, chat string, from int) (tools.Fields, error) {
 		return s.recalled(ctx, w, query, chat, from)
 	}
+	w.findChat = s.findChat
 	w.prove = func(ctx context.Context, note string, cited []links.Citation) []Source {
 		return s.prove(ctx, w, note, cited)
 	}
@@ -59,6 +60,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	w.compare()
 	final := RunEvent{Reply: w.withPictures(w.withCopy(reply)), Activity: w.activity}
 	final.Edits, final.Actions = w.proposal()
+	final.UI = w.uiActions()
 	final.Tasks = w.prepared()
 	final.Remembered = w.kept
 	final.Cost = s.bill(ctx, w.spent)

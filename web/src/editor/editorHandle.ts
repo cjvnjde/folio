@@ -1,5 +1,6 @@
 import { isolateHistory } from '@codemirror/commands'
-import { openSearchPanel } from '@codemirror/search'
+import { openSearchPanel, setSearchQuery } from '@codemirror/search'
+import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { anchorOffset } from '../markdown/headings'
 import { bodyStart, headerLimit } from '../markdown/properties'
@@ -15,6 +16,7 @@ import { activeFormats, armLinkActions, currentBlock, formatSelection, isBlockTy
 import type { Patch } from '../markdown/passages'
 import type { MountedEditor } from './mount'
 import { coverOf } from './parts/fullView'
+import { findQuery } from './parts/FindPanel'
 import { pictureIn } from './media/pictureIn'
 import { passageRect } from './passageRect'
 import { drafting } from './properties/PropertyTable'
@@ -62,7 +64,21 @@ export function editorHandle(
       if (bodyStart(view.state.doc.sliceString(0, headerLimit + 16))) return
       view.dispatch({ effects: [drafting.of(true), EditorView.scrollIntoView(0)] })
     },
-    find: () => void openSearchPanel(view),
+    find(query) {
+      openSearchPanel(view)
+      if (query === undefined) return
+      const next = findQuery(query)
+      const effects = [setSearchQuery.of(next)]
+      const match = next.valid && next.getCursor(view.state).next()
+      if (match && !match.done) {
+        const selection = EditorSelection.single(match.value.from, match.value.to)
+        view.dispatch({
+          effects: [...effects, EditorView.scrollIntoView(selection.main, { y: 'center' })],
+          selection,
+          userEvent: 'select.search',
+        })
+      } else view.dispatch({ effects })
+    },
     inText,
     blockType: () => (inText() ? currentBlock(view.state) : null),
     formats() {

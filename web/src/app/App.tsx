@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Drawer } from '@base-ui/react/drawer'
-import { deleteChat, type ChatInfo, type Entry } from '../api'
+import { deleteChat, type ChatInfo, type Entry, type UIAction } from '../api'
 import Assistant from '../assistant/Assistant'
 import { lookAtCanvas } from '../assistant/run/canvas'
 import { keepLinkInPlace } from '../assistant/state/openLinks'
@@ -19,7 +19,7 @@ import type { Quoted } from '../markdown/passages'
 import { forgetNotes, joinNotes, useChatNotes } from '../chats/useChatNotes'
 import { useOwnChat, type ChatPlace } from '../chats/useOwnChat'
 import { fullKind } from '../editor/full/openFile'
-import { findInOpenFile, openFileNow, quoteOpenFile } from '../editor/parts/fullView'
+import { closeOpenFile, findInOpenFile, openFileNow, quoteOpenFile } from '../editor/parts/fullView'
 import { RecentEditors } from '../editor/recent'
 import type { EditorHandle } from '../editor/types'
 import { Versions } from '../history/Versions'
@@ -47,8 +47,10 @@ import { Sheet, useSheetDrag } from '../ui/Sheet'
 import { notify, Toasts } from '../ui/Toasts'
 import { Attachment } from './Attachment'
 import { Backlinks } from './Backlinks'
+import { runUIActions } from './appActions'
 import { Dialogs, type Dialog } from './Dialogs'
 import { ChatUnavailable, EmptyPage } from './EmptyPage'
+import { exportPdf } from './exportPdf'
 import { NotePage } from './NotePage'
 import { MergeNotice, SyncAlert, SyncNews } from './Notices'
 import { Outline } from './Outline'
@@ -226,18 +228,19 @@ export default function App({
   const shownChat: ChatPlace | undefined =
     own ?? beside ?? (doc && noteChat ? { id: noteChat, documentId: doc.id } : undefined)
   /** Opens a page beside a chat, which stays there from now on. */
-  async function openBeside(id: string, place: OpenOptions = {}, chat = shownChat) {
+  async function openBeside(id: string, place: OpenOptions = {}, chat = shownChat): Promise<boolean> {
     const stays = chat && (own || !beside) && id !== item?.id
     const before = item?.id
     // A small screen has no place beside a file.
     const alone = small && vault.entries.find((entry) => entry.id === id)?.kind === 'asset'
-    if (!stays || alone) return void open(id, beside ? { ...place, focus: false } : place)
-    if (!(await open(id, { ...place, focus: false }))) return
+    if (!stays || alone) return open(id, beside ? { ...place, focus: false } : place)
+    if (!(await open(id, { ...place, focus: false }))) return false
     if (before) joinNotes(chat.id, before)
     keepBeside({ id: chat.id, documentId: chat.documentId, folder: chat.folder })
-    if (small) return
+    if (small) return true
     panels.showSide('Chat')
-    assistant.current?.write(id)
+    if (place.find === undefined) assistant.current?.write(id)
+    return true
   }
   // Those of a note stay over it, and so do files that show over a note.
   function followFromChat(page: string, anchor?: string, words?: string) {
@@ -276,6 +279,89 @@ export default function App({
   }
   // The one that has the page to itself.
   const file = item && !item.deleted && !doc && fullKind(item) ? item.id : undefined
+
+  function onUIAction(actions: UIAction[], fromChat?: ChatPlace) {
+    return runUIActions(
+      actions,
+      {
+        vault,
+        doc,
+        item,
+        editor,
+        panels,
+        update,
+        open,
+        openBeside,
+        reveal,
+        showChat,
+        newChat: () => chats.create(),
+        showChatPanel() {
+          if (prefs.chatMinimized) update({ chatMinimized: false })
+          panels.showSide('Chat')
+        },
+        showHistory(hasNote) {
+          if (hasNote) panels.showSide('History')
+          else if (item) setDialog({ type: 'history' })
+        },
+        placeChat(place, targetChat) {
+          if (place === 'minimized') {
+            update({ chatMinimized: true })
+            if (side === 'Chat') panels.showSide(null)
+            assistant.current?.collapse()
+            return
+          }
+          if (prefs.chatMinimized) update({ chatMinimized: false })
+          if (place === 'fullscreen') {
+            const target = targetChat ?? shownChat
+            if (!small && target) void chats.open(target)
+            return
+          }
+          if (place === 'beside') {
+            if (own && goBeside && !small) {
+              if (goBeside === ownNote) openNoteBeside(ownNote, own.id)
+              else void openBeside(goBeside)
+            } else if (!small && doc && (!beside || beside.documentId === doc.id)) {
+              moveChat(true)
+            } else {
+              panels.showSide('Chat')
+            }
+            return
+          }
+          if (place === 'over') {
+            if (own && ownNote && !small) openOverNote(ownNote, own.id)
+            else if (!small && doc && (!beside || beside.documentId === doc.id)) moveChat(false)
+          }
+        },
+        openSettings(section) {
+          nav.current?.closeDialog()
+          setDialog({ type: 'settings', section })
+        },
+        openTrash() {
+          setDialog(null)
+          nav.current?.trash()
+        },
+        openSearch(tag, query) {
+          setDialog(null)
+          nav.current?.search(tag, query)
+        },
+        openTasks() {
+          nav.current?.closeDialog()
+          setDialog({ type: 'tasks' })
+        },
+        closeDialog() {
+          setDialog(null)
+          nav.current?.closeDialog()
+        },
+        openFileNow,
+        leaveOpenFile: closeOpenFile,
+        findInOpenFile,
+        exportNotePdf(target) {
+          void exportPdf(target, vault, touch)
+        },
+      },
+      fromChat,
+    )
+  }
 
   const toChat = useCallback((part: Quoted) => assistant.current?.compose(part), [])
 
@@ -676,6 +762,7 @@ export default function App({
                 onLink={followOver}
                 onChatLink={following(followFromChat)}
                 openBeside={(id, at) => void openBeside(id, at)}
+                onUIAction={onUIAction}
                 onTag={showTag}
                 onError={notify}
               />

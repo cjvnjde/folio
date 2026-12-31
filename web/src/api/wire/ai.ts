@@ -811,6 +811,46 @@ export interface RunEvent {
    * ContextLimit is how many tokens fit before Folio compacts the chat.
    */
   contextLimit?: number /* int */
+  /**
+   * UI are browser-side actions to run once the answer finishes (open a note or
+   * file, change layout/preferences, open Find, export a PDF).
+   */
+  ui?: UIAction[]
+}
+/**
+ * UIAction is a browser-only action requested by control_app. It changes nothing
+ * in the vault and runs only in the browser showing the chat.
+ */
+export interface UIAction {
+  entryId?: string
+  path?: string
+  folder?: boolean
+  heading?: string
+  line?: number /* int */
+  quote?: string
+  from?: number /* int */
+  to?: number /* int */
+  page?: number /* int */
+  place?: string
+  comment?: string
+  chat?: string
+  chatDocumentId?: string
+  chatFolder?: boolean
+  dialog?: string
+  section?: string
+  find?: string
+  exportPdf?: boolean
+  source?: boolean
+  sidebar?: boolean
+  outline?: boolean
+  panel?: string
+  chatPlace?: string
+  theme?: string
+  fontSize?: number /* int */
+  contentWidth?: string
+  revealMarkup?: boolean
+  invisibles?: boolean
+  spelling?: boolean
 }
 /**
  * SourceCheck tells whether the words of a source are there.
@@ -962,6 +1002,10 @@ export const ActivityKindCode = 'code'
  * The assistant loaded or used a skill from the Skills folder.
  */
 export const ActivityKindSkill = 'skill'
+/**
+ * The assistant controlled the Folio app UI (opened a note, changed view, etc.).
+ */
+export const ActivityKindApp = 'app'
 export type ActivityKind =
   | typeof ActivityKindSearch
   | typeof ActivityKindWeb
@@ -974,6 +1018,7 @@ export type ActivityKind =
   | typeof ActivityKindQuestion
   | typeof ActivityKindCode
   | typeof ActivityKindSkill
+  | typeof ActivityKindApp
 /**
  * Activity is one thing that the assistant did for an answer. The owner reads it like
  * this: Searched the web for “slow films”, 8 results.

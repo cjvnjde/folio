@@ -1032,3 +1032,34 @@ describe('messages that wait', () => {
     expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({ documentId: 'page', text: 'hello again' })
   })
 })
+
+describe('browser UI actions', () => {
+  it('runs UI actions when the chat is still active and skips them if the user left', async () => {
+    const onUIAction = vi.fn()
+    const { book, doc } = workspace()
+    book.props.onUIAction = onUIAction
+    await book.open(doc.id)
+    book.chat = doc.id
+    book.prompt(doc.id, { text: 'Open pancakes' })
+    vi.mocked(run).mockResolvedValueOnce({
+      done: true,
+      reply: 'Opened Pancakes.',
+      ui: [{ entryId: 'pancakes', path: 'Pancakes.md' }],
+    })
+    await book.send(doc.id)
+    expect(onUIAction).toHaveBeenCalledWith([{ entryId: 'pancakes', path: 'Pancakes.md' }], {
+      id: book.get(doc.id).conversationId,
+      documentId: doc.id,
+      folder: undefined,
+    })
+
+    onUIAction.mockClear()
+    book.prompt(doc.id, { text: 'Switch theme' })
+    vi.mocked(run).mockImplementationOnce(async () => {
+      book.chat = 'other-note'
+      return { done: true, reply: 'Switched.', ui: [{ theme: 'dark' }] }
+    })
+    await book.send(doc.id)
+    expect(onUIAction).not.toHaveBeenCalled()
+  })
+})

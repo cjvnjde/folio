@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
-import { openSearchPanel } from '@codemirror/search'
+import { openSearchPanel, setSearchQuery } from '@codemirror/search'
 import { EditorSelection, type EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { MessageCircle, Redo2, Search, Undo2 } from 'lucide-react'
@@ -18,6 +18,7 @@ import type { TableFile } from '../files/tableFile'
 import { readText } from '../files/textFile'
 import { htmlPreview } from '../media/htmlPreview'
 import { useFileProps, type FilePlace, type FullView } from '../parts/fullView'
+import { findQuery } from '../parts/FindPanel'
 import { tooLarge } from '../parts/blockTools'
 import { FullTools, ToolGroup } from '../parts/FullTools'
 import { partMarking } from '../parts/markedParts'
@@ -142,12 +143,19 @@ function findIn({ doc }: EditorState, words?: string, place?: string) {
   return at < 0 ? undefined : { from: at, to: at + words.length }
 }
 
-/** Selects words of a text, if they are still there. */
+/** Selects words of a text, or jumps to a 1-based line, if present. */
 function showWords(view: EditorView, { words, place }: FilePlace) {
   const at = findIn(view.state, words, place)
-  if (!at) return
-  const selection = EditorSelection.single(at.from, at.to)
-  view.dispatch({ selection, effects: EditorView.scrollIntoView(selection.main, { y: 'center' }) })
+  if (at) {
+    const selection = EditorSelection.single(at.from, at.to)
+    view.dispatch({ selection, effects: EditorView.scrollIntoView(selection.main, { y: 'center' }) })
+    return
+  }
+  const line = Number(place?.match(/^line (\d+)$/)?.[1])
+  if (line >= 1 && line <= view.state.doc.lines) {
+    const anchor = view.state.doc.line(line).from
+    view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
+  }
 }
 
 function TextView({ page, entry }: Props) {
@@ -160,8 +168,21 @@ function TextView({ page, entry }: Props) {
   // The text while someone looks for words in it.
   const [searched, setSearched] = useState<EditorState>()
   const input = useRef<HTMLInputElement>(null)
-  function find(view: EditorView) {
+  function find(view: EditorView, query?: string) {
     openSearchPanel(view)
+    if (query !== undefined) {
+      const next = findQuery(query)
+      const effects = [setSearchQuery.of(next)]
+      const match = next.valid && next.getCursor(view.state).next()
+      if (match && !match.done) {
+        const selection = EditorSelection.single(match.value.from, match.value.to)
+        view.dispatch({
+          effects: [...effects, EditorView.scrollIntoView(selection.main, { y: 'center' })],
+          selection,
+          userEvent: 'select.search',
+        })
+      } else view.dispatch({ effects })
+    }
     // It is there already when the search is open.
     input.current?.select()
     return true
@@ -174,11 +195,14 @@ function TextView({ page, entry }: Props) {
     setText(text)
     changed(text.view)
     page.edit = async (change) => text.change(change)
-    page.find = () => void find(text.view)
+    page.find = (query) => void find(text.view, query)
     page.focus = () => text.view.focus()
     page.close = (gone) => telling(text.close(gone), onError)
     if (page.takesFocus) page.focus()
-    page.shows((place) => showWords(text.view, place))
+    page.shows((place) => {
+      showWords(text.view, place)
+      if (place.find !== undefined) find(text.view, place.find)
+    })
   }
   function ask(picked: { quote: string; place: string }) {
     const { state } = text!.view

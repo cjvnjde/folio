@@ -811,3 +811,17 @@ it('moves through grouped settings results in visual top-to-bottom order with ar
     )
   }
 })
+
+it.each([
+  ['Models', 'Models'],
+  ['AI → Models', 'Models'],
+  ['Settings > AI > MCP', 'MCP servers'],
+  ['Shortcuts', 'Shortcuts'],
+  ['Device', 'Device'],
+  ['Settings > Device', 'Device'],
+  ['Editor → invisibles', 'Editor'],
+  ['invisibles', 'Editor'],
+])('opens directly to %s (%s) via section', async (section, expected) => {
+  await open({ section })
+  expect(title()).toBe(expected)
+})
