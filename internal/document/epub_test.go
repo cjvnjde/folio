@@ -1,8 +1,11 @@
 package document_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -44,4 +47,40 @@ func TestADamagedChapterKeepsItsPlace(t *testing.T) {
 	if _, err := document.NewReader().Read(t.Context(), "book.epub", doctest.EPUB("Book", deep)); !errors.Is(err, document.ErrBroken) {
 		t.Error(err)
 	}
+}
+
+func TestABookWithACopyProtection(t *testing.T) {
+	noise := strings.Repeat("\x93\x1f\xe2 q\x07\xfc<\xb1", 400)
+	for _, tc := range []struct {
+		algorithm, file string
+		want            error
+	}{
+		{"http://www.w3.org/2001/04/xmlenc#aes128-cbc", "OEBPS/text/ch2.xhtml", document.ErrLocked},
+		{"http://www.w3.org/2001/04/xmlenc#aes128-cbc", "OEBPS/Fonts/a%20b.otf", nil},
+		{"http://www.idpf.org/2008/embedding", "OEBPS/text/ch2.xhtml", nil},
+	} {
+		files := unpacked(t, doctest.EPUB("Book", `<body><p>First.</p></body>`, `<body><p>`+noise+`</p></body>`))
+		files["META-INF/encryption.xml"] = `<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#"><EncryptionMethod Algorithm="` + tc.algorithm + `"/><CipherData><CipherReference URI="` + tc.file + `"/></CipherData></EncryptedData></encryption>`
+		if _, err := document.NewReader().Read(t.Context(), "book.epub", fastZip(files)); !errors.Is(err, tc.want) {
+			t.Errorf("%s in %s: %v", tc.algorithm, tc.file, err)
+		}
+	}
+}
+
+// unpacked are the files of an archive.
+func unpacked(t *testing.T, data []byte) map[string]string {
+	t.Helper()
+	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range archive.File {
+		content, err := fs.ReadFile(archive, f.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[f.Name] = string(content)
+	}
+	return files
 }

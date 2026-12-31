@@ -18,7 +18,7 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 	if err != nil {
 		return Document{}, err
 	}
-	hasDRM := epubHasContentDRM(z)
+	encrypted := epubEncrypted(z)
 
 	opfPath, err := epubOPFPath(z)
 	if err != nil {
@@ -41,10 +41,14 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 		return Document{}, err
 	}
 	if len(spinePaths) == 0 {
-		if hasDRM {
+		if len(encrypted) > 0 {
 			return Document{}, ErrLocked
 		}
 		return Document{}, ErrBroken
+	}
+	// The bytes of an encrypted chapter would come out as text without a meaning.
+	if slices.ContainsFunc(spinePaths, func(p string) bool { return encrypted[strings.ToLower(p)] }) {
+		return Document{}, ErrLocked
 	}
 
 	doc := Document{
@@ -93,7 +97,7 @@ func parseEPUB(ctx context.Context, data []byte) (Document, error) {
 		})
 	}
 	if readable == 0 {
-		if hasDRM {
+		if len(encrypted) > 0 {
 			return Document{}, ErrLocked
 		}
 		return Document{}, ErrBroken
@@ -120,37 +124,42 @@ func withEndTags(xhtml []byte) []byte {
 	})
 }
 
-// epubHasContentDRM checks META-INF/encryption.xml for real content DRM while
-// ignoring benign IDPF/Adobe font obfuscation.
-func epubHasContentDRM(z *safeZip) bool {
+// epubEncrypted lists the files that META-INF/encryption.xml names as encrypted, in lower
+// case. The fonts of many free books are only made hard to copy, and don't count.
+func epubEncrypted(z *safeZip) map[string]bool {
 	data, err := z.read("META-INF/encryption.xml")
 	if err != nil {
-		return false
+		return nil
 	}
+	files := map[string]bool{}
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	inEnc := false
-	algo := ""
+	algo, uri := "", ""
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return false
+			return files
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
 			switch v.Name.Local {
 			case "EncryptedData":
 				inEnc = true
-				algo = ""
+				algo, uri = "", ""
 			case "EncryptionMethod":
 				if inEnc {
 					algo = xmlAttr(v, "Algorithm")
+				}
+			case "CipherReference":
+				if inEnc {
+					uri = xmlAttr(v, "URI")
 				}
 			}
 		case xml.EndElement:
 			if v.Name.Local == "EncryptedData" {
 				inEnc = false
 				if algo != "http://www.idpf.org/2008/embedding" && algo != "http://ns.adobe.com/pdf/enc#RC" {
-					return true
+					files[strings.ToLower(resolveRelPath("", uri))] = true
 				}
 			}
 		}
