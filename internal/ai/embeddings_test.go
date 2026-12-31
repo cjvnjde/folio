@@ -429,3 +429,18 @@ func TestTheOutputOfTheLargestBatchCanBeRead(t *testing.T) {
 		}
 	}
 }
+
+func TestAKeyWithoutBatchesStillGetsAnIndex(t *testing.T) {
+	for status, sent := range map[int]int{400: 2, 401: 2, 403: 2, 404: 2, 429: 2, 501: 2, 408: 0, 500: 0} {
+		store, provider := openVault(t), newEmbedder(t)
+		writeNote(t, store, "first", "Some words")
+		writeNote(t, store, "second", "Other words")
+		svc, jobs := provider.withBatches(t, store)
+		jobs.refused = statusError{code: status}
+		svc.setDesiredEmbeddingModel(testEmbedder, false)
+		svc.IndexSearchNow(t.Context())
+		if got := len(provider.take()); got != sent {
+			t.Errorf("a new job answers %d: sent %d texts without one, want %d", status, got, sent)
+		}
+	}
+}

@@ -910,8 +910,8 @@ func (s *Service) saveEmbeddings(ctx context.Context, model string, docs []prepa
 
 // runAsyncBatchPass submits chunks in one or more asynchronous 50%-off batch jobs,
 // persisting each in-flight job to SQLite so a server restart can resume polling without
-// re-submitting. Returns the files that still have no vectors: all if the provider endpoint does
-// not implement the Batch API, and otherwise those with a text that failed.
+// re-submitting. Returns the files that still have no vectors: those with a text that failed, and
+// all that are left if the provider refuses a job.
 func (s *Service) runAsyncBatchPass(
 	ctx context.Context,
 	model, rawModel string,
@@ -962,11 +962,11 @@ func (s *Service) runAsyncBatchPass(
 
 		job, err := be.startEmbedBatch(ctx, rawModel, inputs)
 		if err != nil {
-			if startDoc == 0 && isBatchUnsupported(err) {
+			if refusesBatches(err) {
 				s.indexer.mu.Lock()
 				s.indexer.batchMode = false
 				s.indexer.mu.Unlock()
-				return docs, nil
+				return append(rest, docs[startDoc:]...), nil
 			}
 			return nil, err
 		}

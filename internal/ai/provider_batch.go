@@ -646,12 +646,13 @@ func parseIntAny(v any) int {
 	}
 }
 
-// isBatchUnsupported reports whether an error from startEmbedBatch indicates the
-// endpoint does not implement the async Batch API so we should fall back to sync batching.
-func isBatchUnsupported(err error) bool {
+// refusesBatches reports whether an error from startEmbedBatch can come from the async Batch
+// API alone: the endpoint has none, or the key or the plan may not use it. Then normal
+// requests can still work, and otherwise they fail with the real reason.
+func refusesBatches(err error) bool {
 	se, ok := errors.AsType[statusError](err)
 	if !ok {
-		return false
+		return errors.Is(err, errTooLong)
 	}
-	return se.code == http.StatusNotFound || se.code == http.StatusMethodNotAllowed || se.code == http.StatusNotImplemented
+	return se.code == http.StatusNotImplemented || se.code < 500 && se.code != http.StatusRequestTimeout
 }
