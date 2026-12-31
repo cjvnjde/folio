@@ -48,6 +48,8 @@ go_format() {
 	[[ -z "$files" ]] || { echo "$files"; return 1; }
 }
 
+sandbox_test() (cd sandbox && python3 -B -m unittest)
+
 names=() pids=()
 check() {
 	"${@:2}" >"$logs/$1" 2>&1 &
@@ -67,6 +69,7 @@ check go-format go_format
 check go-vet go vet ./...
 check go-lint go run "$staticcheck" ./...
 check go-test go test ./...
+check sandbox-test sandbox_test
 check web-format web prettier --check .
 check site-format web prettier --check "${other_code[@]}"
 check web-lint web oxlint

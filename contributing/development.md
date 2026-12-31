@@ -2,7 +2,7 @@
 
 ## What you need
 
-Go 1.27.5 or later, a C compiler for SQLite, Git, Node 26 LTS and npm 12.
+Go 1.27.5 or later, a C compiler for SQLite, Git, Node 26 LTS and npm 12. The tests of the [Python sandbox](ai-protocol.md#python-sandbox) need Python 3.9 or later, without packages.
 
 ```bash
 npm ci --prefix web
@@ -50,6 +50,10 @@ Start `./scripts/dev.sh` there as usual and open the address that it prints, suc
 
 Delete `data/` in the worktree for a fresh copy, or `.env.worktree` for other ports. Removing the worktree removes both.
 
+### The Python sandbox
+
+Only Docker isolates the scripts. To try the feature without it, start `SANDBOX_SOCKET=/tmp/folio-sandbox.sock python3 sandbox/server.py` with the packages of its [Dockerfile](../sandbox/Dockerfile), and Folio with `AI_SANDBOX_URL=unix:///tmp/folio-sandbox.sock`. What the assistant writes then runs on your computer with your rights.
+
 ### The production build
 
 The service worker, and so everything offline, exists only in this build:
@@ -75,7 +79,8 @@ These are quicker while you work:
 | Change | Command |
 | --- | --- |
 | Storage or merge | `go test ./internal/merge ./internal/links ./internal/vault` |
-| API or integrations | `go test ./internal/server ./internal/tools ./internal/document ./internal/ai ./internal/sandbox ./internal/bridge ./internal/mcpclient ./internal/backup ./cmd/workspace` |
+| API or integrations | `go test ./internal/server ./internal/tools ./internal/document ./internal/ai ./internal/bridge ./internal/mcpclient ./internal/backup ./cmd/workspace` |
+| Python sandbox | `go test ./internal/sandbox`, and `python3 -m unittest` in `sandbox/` |
 | Web app | `npm run check --prefix web` for types, `npm test --prefix web` for the tests |
 
 There are only unit tests, no browser tests. Try changes of the interface by hand:

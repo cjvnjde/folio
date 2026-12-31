@@ -49,7 +49,7 @@ class SandboxServerTests(unittest.TestCase):
         self.assertEqual(resp["result"], {"sum": 4})
 
     def test_a_result_that_is_no_json_keeps_the_rest(self) -> None:
-        for bad in ('{"p": NaN}', '{"p": 1e999}', '{"t": "a\\ud800b"}', "[" * 9000 + "]" * 9000, "{"):
+        for bad in ('{"p": NaN}', '{"p": 1e999}', '{"t": "a\\ud800b"}', "[" * 16000 + "]" * 16000, "{"):
             with self.subTest(bad[:20]):
                 resp = self.runner.execute({"code": f"open('outputs/result.json', 'w').write({bad!r})\nprint('p-values')"})
                 self.assertTrue(resp["ok"])
