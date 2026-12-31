@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type MouseEvent } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
@@ -7,6 +7,7 @@ import { arrowKeys } from '../editor/parts/ViewMenu'
 import { formatModelLabel, providerNameOf, splitModelRef } from '../lib/modelName'
 import { BackCloses } from '../ui/BackCloses'
 import { isLeft } from '../ui/takeFocus'
+import { useKeyboardOpen } from '../ui/typing'
 import { ContextDetails, ContextRing, summaryNames, useContextUsage } from './ContextIndicator'
 import type { PromptDraft } from './drafts'
 import { modelInUse } from './models'
@@ -28,6 +29,11 @@ interface Props extends Surface {
 export function ModelMenus({ book, page, doc, options, menu }: Props) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  // As with the menus of the chat (see Popup), a touch keyboard stays open meanwhile.
+  const typing = useKeyboardOpen()
+  const press = (event: MouseEvent) => {
+    if (typing && !(event.target as Element).closest('input')) event.preventDefault()
+  }
 
   const { ai } = options.session
   const { prompt } = page.drafts
@@ -77,6 +83,7 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
         <Popover.Trigger
           ref={triggerRef}
           className={triggerClass}
+          onMouseDown={press}
           aria-label={
             (usage?.showRing
               ? `Model and context: ${fullModel}, ${usage.summaryText}`
@@ -103,7 +110,9 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
             <Popover.Popup
               className="menu ai-model-menu"
               aria-label="Model, effort, and context"
+              initialFocus={(way) => way !== 'touch' || !typing}
               finalFocus={false}
+              onMouseDown={press}
               onKeyDown={arrowKeys}
             >
               <div className="ai-pop-sec">Model</div>

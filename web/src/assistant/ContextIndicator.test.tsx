@@ -17,8 +17,14 @@ vi.mock('../api', async (original) => ({
   handoffChat: vi.fn(),
 }))
 vi.mock('../ui/Toasts', () => ({ notify: vi.fn(), offer: vi.fn() }))
+let typing = false
+vi.mock('../ui/typing', async (original) => ({
+  ...(await original<typeof import('../ui/typing')>()),
+  useKeyboardOpen: () => typing,
+}))
 
 beforeEach(() => {
+  typing = false
   vi.mocked(offer).mockReset()
   vi.mocked(compactChat).mockReset()
   vi.mocked(handoffChat).mockReset()
@@ -321,6 +327,27 @@ describe('ContextIndicator inside ModelMenus', () => {
       expect(book.get(key).conversations.map(({ id }) => id)).toEqual(['chat-2', 'chat-1'])
       expect(offer).toHaveBeenCalledOnce()
     })
+  })
+
+  it('leaves the focus in the text while a touch keyboard is open, except for its own field', async () => {
+    typing = true
+    const { host } = await mount(chatWith(90_000, 150_000))
+    const text = host.appendChild(document.createElement('textarea'))
+    text.focus()
+    const touch = { bubbles: true, cancelable: true, detail: 1, pointerType: 'touch', width: 20, height: 20 }
+    /** Whether the browser would move the focus for this press. */
+    const press = (target: Element) => target.dispatchEvent(new MouseEvent('mousedown', touch))
+    const trigger = host.querySelector('.ai-model-trigger')!
+    expect(press(trigger)).toBe(false)
+    await act(async () => {
+      for (const name of ['pointerdown', 'pointerup', 'click'])
+        trigger.dispatchEvent(new PointerEvent(name, { ...touch, pressure: 1 }))
+    })
+    await act(() => new Promise<void>((done) => setTimeout(done, 60)))
+    const popup = document.querySelector('.ai-model-menu[data-open]')!
+    expect(document.activeElement).toBe(text)
+    expect(press(popup.querySelector('.ai-pop-item')!)).toBe(false)
+    expect(press(popup.querySelector('.ai-context-focus')!)).toBe(true)
   })
 
   // The server refuses it: a chat goes back only as far as its latest summary.
