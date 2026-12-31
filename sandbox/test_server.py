@@ -175,7 +175,7 @@ class SandboxServerTests(unittest.TestCase):
         self.assertTrue(resp["timedOut"], resp)
 
     def test_a_client_that_hangs_up_ends_its_script(self) -> None:
-        srv = server.create_server("", "127.0.0.1:0", self.runner, packages=[])
+        srv = server.create_server("", "127.0.0.1:0", self.runner)
         threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         started, waited = self.tmp_path / "started", self.tmp_path / "waited"
 
@@ -233,7 +233,7 @@ class SandboxServerTests(unittest.TestCase):
         # Use short path for AF_UNIX sun_path limit on macOS.
         with tempfile.TemporaryDirectory(prefix="fsb") as sock_dir:
             sock_path = os.path.join(sock_dir, "s.sock")
-            srv = server.create_server(sock_path, "", self.runner, packages=["numpy"])
+            srv = server.create_server(sock_path, "", self.runner)
             thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
             thread.start()
             try:
@@ -252,7 +252,7 @@ class SandboxServerTests(unittest.TestCase):
                 srv.server_close()
 
     def test_tcp_http_server(self) -> None:
-        srv = server.create_server("", "127.0.0.1:0", self.runner, packages=[])
+        srv = server.create_server("", "127.0.0.1:0", self.runner)
         port = srv.server_address[1]
         thread = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         thread.start()

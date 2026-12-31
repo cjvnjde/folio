@@ -68,8 +68,6 @@ func TestExecuteAndOutputValidation(t *testing.T) {
 	pic := samplePNG(t, 12, 8)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/healthz":
-			w.Write([]byte(`{"ok":true,"python":"3.12.0","packages":["numpy"]}`))
 		case "/execute":
 			var req wireRequest
 			if err := json.UnmarshalRead(r.Body, &req); err != nil {
@@ -105,11 +103,6 @@ func TestExecuteAndOutputValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-
-	health, err := client.Health(t.Context())
-	if err != nil || !health.OK || health.Python != "3.12.0" {
-		t.Fatalf("health = %+v, %v", health, err)
-	}
 
 	res, err := client.Execute(t.Context(), Request{
 		Code:  "print(1)",
@@ -252,9 +245,6 @@ func TestUnixSocketWithRealPythonSidecar(t *testing.T) {
 	}
 	defer client.Close()
 
-	if _, err := client.Health(t.Context()); err != nil {
-		t.Fatalf("real sidecar health failed: %v", err)
-	}
 	pic := samplePNG(t, 6, 4)
 	res, err := client.Execute(t.Context(), Request{
 		Files: []File{{Path: "exp.csv", Data: []byte("v\n2\n4\n6\n")}},

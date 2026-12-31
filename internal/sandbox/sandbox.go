@@ -126,16 +126,8 @@ type Result struct {
 	OmittedOutputs  []string
 }
 
-// HealthInfo is returned by GET /healthz.
-type HealthInfo struct {
-	OK       bool     `json:"ok"`
-	Python   string   `json:"python,omitempty"`
-	Packages []string `json:"packages,omitempty"`
-}
-
 // Client executes Python scripts in the isolated sandbox sidecar.
 type Client struct {
-	cfg       Config
 	baseURL   string
 	transport *http.Transport
 	http      *http.Client
@@ -180,7 +172,6 @@ func New(cfg Config) (*Client, error) {
 		},
 	}
 	return &Client{
-		cfg:       Config{URL: parsed.URL, Timeout: timeout},
 		baseURL:   baseURL,
 		transport: tr,
 		http:      client,
@@ -189,49 +180,11 @@ func New(cfg Config) (*Client, error) {
 	}, nil
 }
 
-// URL returns the configured sandbox URL.
-func (c *Client) URL() string {
-	if c == nil {
-		return ""
-	}
-	return c.cfg.URL
-}
-
 // Close releases idle connections held by the client.
 func (c *Client) Close() {
 	if c != nil && c.transport != nil {
 		c.transport.CloseIdleConnections()
 	}
-}
-
-// Health checks whether the sandbox sidecar is reachable and ready.
-func (c *Client) Health(ctx context.Context) (HealthInfo, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/healthz", nil)
-	if err != nil {
-		return HealthInfo{}, err
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return HealthInfo{}, err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
-	if err != nil {
-		return HealthInfo{}, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return HealthInfo{}, fmt.Errorf("sandbox healthcheck status %d", resp.StatusCode)
-	}
-	var info HealthInfo
-	if err := json.Unmarshal(body, &info); err != nil {
-		return HealthInfo{}, err
-	}
-	if !info.OK {
-		return info, errors.New("sandbox reported unhealthy")
-	}
-	return info, nil
 }
 
 type wireFile struct {

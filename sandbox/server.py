@@ -17,7 +17,6 @@ import http.server
 import json
 import os
 import pathlib
-import platform
 import posixpath
 import resource
 import select
@@ -64,16 +63,6 @@ DATA_EXTS = {
     ".json": "application/json",
     ".txt": "text/plain",
 }
-
-SCIENTIFIC_PACKAGES = (
-    "matplotlib",
-    "numpy",
-    "openpyxl",
-    "pandas",
-    "scipy",
-    "statsmodels",
-    "sympy",
-)
 
 EXEC_LOCK = threading.Lock()
 POLL_SEC = 0.1
@@ -350,17 +339,6 @@ def make_preexec(cpu_seconds: int) -> Any:
     return apply_limits
 
 
-def installed_packages() -> list[str]:
-    found: list[str] = []
-    for pkg in SCIENTIFIC_PACKAGES:
-        try:
-            __import__(pkg)
-            found.append(pkg)
-        except Exception:
-            pass
-    return found
-
-
 class SandboxRunner:
     def __init__(self, work_dir: pathlib.Path | None, mpl_cache_dir: pathlib.Path | None, default_timeout: float) -> None:
         self.work_dir = work_dir
@@ -532,7 +510,7 @@ class SandboxRunner:
                 clear_directory(run_root)
 
 
-def make_handler(runner: SandboxRunner, packages: list[str]) -> type[http.server.BaseHTTPRequestHandler]:
+def make_handler(runner: SandboxRunner) -> type[http.server.BaseHTTPRequestHandler]:
     class SandboxHandler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -551,14 +529,7 @@ def make_handler(runner: SandboxRunner, packages: list[str]) -> type[http.server
 
         def do_GET(self) -> None:
             if self.path == "/healthz":
-                self._send_json(
-                    200,
-                    {
-                        "ok": True,
-                        "python": platform.python_version(),
-                        "packages": packages,
-                    },
-                )
+                self._send_json(200, {"ok": True})
                 return
             self._send_json(404, {"error": "not found"})
 
@@ -638,13 +609,8 @@ def run_healthcheck(socket_path: str, listen_addr: str) -> int:
     return 1
 
 
-def create_server(
-    socket_path: str,
-    listen_addr: str,
-    runner: SandboxRunner,
-    packages: list[str] | None = None,
-) -> socketserver.BaseServer:
-    handler = make_handler(runner, installed_packages() if packages is None else packages)
+def create_server(socket_path: str, listen_addr: str, runner: SandboxRunner) -> socketserver.BaseServer:
+    handler = make_handler(runner)
     if socket_path:
         sock_file = pathlib.Path(socket_path)
         sock_file.parent.mkdir(parents=True, exist_ok=True)
