@@ -32,6 +32,7 @@ const (
 type xlsxSheetInfo struct {
 	name   string
 	target string
+	hidden bool
 }
 
 type xlsxCell struct {
@@ -191,7 +192,7 @@ func parseXLSX(ctx context.Context, data []byte, opts XLSXOptions) (Document, er
 		if err != nil {
 			return Document{}, err
 		}
-		rendered := renderXLSXSheet(rows, totalSheetRows, rng, opts.Formulas, left)
+		rendered := renderXLSXSheet(rows, totalSheetRows, sh.hidden, opts.Formulas, left)
 		totalText += len(label) + len(rendered) + 16
 		doc.Sections = append(doc.Sections, Section{
 			Label: label,
@@ -257,7 +258,8 @@ func parseXLSXWorkbook(data []byte, relTarget, relType map[string]string, z *saf
 			if name == "" {
 				name = fmt.Sprintf("Sheet%d", len(sheets)+1)
 			}
-			sheets = append(sheets, xlsxSheetInfo{name: name, target: target})
+			state := xmlAttr(se, "state")
+			sheets = append(sheets, xlsxSheetInfo{name: name, target: target, hidden: state == "hidden" || state == "veryHidden"})
 		}
 	}
 	if len(sheets) == 0 {
@@ -331,7 +333,7 @@ func readXLSXRichText(dec *xml.Decoder) (string, error) {
 				if err != nil {
 					return "", err
 				}
-				b.WriteString(txt)
+				b.WriteString(unescapeXLSX(txt))
 			default:
 				depth++
 			}
@@ -340,6 +342,20 @@ func readXLSXRichText(dec *xml.Decoder) (string, error) {
 		}
 	}
 	return b.String(), nil
+}
+
+var xlsxEscape = regexp.MustCompile(`_x[0-9A-Fa-f]{4}_`)
+
+// unescapeXLSX reads the signs that XML can't have or that would get lost, such as _x000D_ for
+// a line break of Windows.
+func unescapeXLSX(text string) string {
+	return xlsxEscape.ReplaceAllStringFunc(text, func(escaped string) string {
+		code, _ := strconv.ParseUint(escaped[2:6], 16, 16)
+		if r := rune(code); utf8.ValidRune(r) {
+			return string(r)
+		}
+		return escaped
+	})
 }
 
 type dateKind uint8
@@ -719,7 +735,9 @@ func decodeXLSXCellValue(
 		return sharedStrings[idx]
 	case "inlineStr":
 		return inlineStr
-	case "str", "e", "d":
+	case "str":
+		return unescapeXLSX(rawVal)
+	case "e", "d":
 		return rawVal
 	case "b":
 		if strings.TrimSpace(rawVal) == "1" {
@@ -757,8 +775,9 @@ func formatXLSXNumber(raw string) string {
 }
 
 // renderXLSXSheet writes the rows as a table, up to budget bytes. Many cells can share one
-// long text, so it looks at the size of a row before it writes it.
-func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, rng *cellRange, showFormulas bool, budget int) string {
+// long text, so it looks at the size of a row before it writes it. With formulas, the table
+// has the numbers of its rows and the letters of its columns, which the formulas name.
+func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, hidden, showFormulas bool, budget int) string {
 	if len(rows) == 0 {
 		return "(Empty sheet)"
 	}
@@ -803,12 +822,24 @@ func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, rng *cellRange, showFor
 	rangeLabel := fmt.Sprintf("%s%d:%s%d", colName(cols[0]), firstRow, colName(cols[len(cols)-1]), lastRow)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "(%d rows × %d cols, %s)\n\n", len(rows), len(cols), rangeLabel)
+	b.WriteByte('(')
+	if hidden {
+		b.WriteString("hidden sheet, ")
+	}
+	fmt.Fprintf(&b, "%d rows × %d cols, %s)\n\n", len(rows), len(cols), rangeLabel)
 
-	// writeRow writes nothing if there is no room for the row.
+	// writeRow writes nothing if there is no room for the row. Rows without any cell before it
+	// are named, as those below would seem to have other numbers.
+	last := firstRow - 1
 	writeRow := func(r xlsxRow) bool {
 		vals := make([]string, len(cols))
-		left := budget - b.Len() - 3*len(cols) - 2
+		empty := ""
+		if skipped := r.num - last - 1; skipped == 1 && !showFormulas {
+			empty = fmt.Sprintf("| (row %d is empty) |%s\n", last+1, strings.Repeat("  |", len(cols)-1))
+		} else if skipped > 1 && !showFormulas {
+			empty = fmt.Sprintf("| (rows %d to %d are empty) |%s\n", last+1, r.num-1, strings.Repeat("  |", len(cols)-1))
+		}
+		left := budget - b.Len() - len(empty) - 3*len(cols) - 16
 		for _, c := range r.cells {
 			idx, ok := colIndex[c.col]
 			if !ok {
@@ -823,6 +854,11 @@ func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, rng *cellRange, showFor
 		if left < 0 {
 			return false
 		}
+		last = r.num
+		b.WriteString(empty)
+		if showFormulas {
+			fmt.Fprintf(&b, "| %d ", r.num)
+		}
 		b.WriteByte('|')
 		for _, v := range vals {
 			b.WriteByte(' ')
@@ -832,15 +868,26 @@ func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, rng *cellRange, showFor
 		b.WriteByte('\n')
 		return true
 	}
+	line := func() {
+		b.WriteByte('|')
+		for range cols {
+			b.WriteString(" --- |")
+		}
+		b.WriteByte('\n')
+	}
 
+	if showFormulas {
+		b.WriteString("| |")
+		for _, col := range cols {
+			b.WriteString(" " + colName(col) + " |")
+		}
+		b.WriteString("\n| --- ")
+		line()
+	}
 	shown := 0
 	for shown < len(rows) && writeRow(rows[shown]) {
-		if shown++; shown == 1 {
-			b.WriteByte('|')
-			for range cols {
-				b.WriteString(" --- |")
-			}
-			b.WriteByte('\n')
+		if shown++; shown == 1 && !showFormulas {
+			line()
 		}
 	}
 
@@ -857,7 +904,6 @@ func renderXLSXSheet(rows []xlsxRow, totalSheetRows int, rng *cellRange, showFor
 	if len(notes) > 0 {
 		fmt.Fprintf(&b, "\n… (%s)", strings.Join(notes, "; "))
 	}
-	_ = rng
 	return strings.TrimSpace(b.String())
 }
 

@@ -80,3 +80,36 @@ func TestCellsShareAFormula(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestTheRowsOfASheetCanBeCounted(t *testing.T) {
+	cell := func(ref, text string) string {
+		return `<c r="` + ref + `" t="inlineStr"><is><t>` + text + `</t></is></c>`
+	}
+	rows := `<row r="2">` + cell("B2", "Name") + cell("C2", "Score") + `</row><row r="3">` + cell("B3", "Ada") + `</row><row r="4"/><row r="5">` + cell("B5", "Bob") + `</row><row r="9">` + cell("C9", "7") + `</row>`
+	if got, want := sheetText(t, nil, document.XLSXOptions{}, rows), "(4 rows × 2 cols, B2:C9)\n\n| Name | Score |\n| --- | --- |\n| Ada |  |\n| (row 4 is empty) |  |\n| Bob |  |\n| (rows 6 to 8 are empty) |  |\n|  | 7 |"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	// Formulas name cells, so the table does so too.
+	if got, want := sheetText(t, nil, document.XLSXOptions{Formulas: true}, rows), "(4 rows × 2 cols, B2:C9)\n\n| | B | C |\n| --- | --- | --- |\n| 2 | Name | Score |\n| 3 | Ada |  |\n| 5 | Bob |  |\n| 9 |  | 7 |"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestAHiddenSheetSaysSo(t *testing.T) {
+	workbook := map[string]string{"xl/workbook.xml": `<workbook ` + sheetNS + `><sheets><sheet name="Data" sheetId="1"/><sheet name="Notes" sheetId="2" state="veryHidden"/></sheets></workbook>`}
+	doc, err := document.NewReader().Read(t.Context(), "a.xlsx", xlsxOf(workbook, `<row><c><v>1</v></c></row>`, `<row><c><v>2</v></c></row>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(doc.Sections[0].Text, "hidden") || !strings.HasPrefix(doc.Sections[1].Text, "(hidden sheet, 1 rows") {
+		t.Errorf("%q", doc.Sections)
+	}
+}
+
+func TestEscapedSignsOfASheet(t *testing.T) {
+	parts := map[string]string{"xl/sharedStrings.xml": `<sst ` + sheetNS + `><si><t>Line one_x000D_&#10;Line two</t></si><si><t>a_x005F_x000D_b_xD83D_</t></si></sst>`}
+	got := sheetText(t, parts, document.XLSXOptions{}, `<row><c t="s"><v>0</v></c><c t="s"><v>1</v></c><c t="str"><f>A1</f><v>one_x0009_two</v></c></row>`)
+	if want := "| Line one<br>Line two | a_x000D_b_xD83D_ | one\ttwo |"; !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
