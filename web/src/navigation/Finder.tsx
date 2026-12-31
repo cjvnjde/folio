@@ -169,6 +169,7 @@ export function Finder({
   const [recentChats, setRecentChats] = useState<{ chats: ChatInfo[]; error?: string }>()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const relatedHeading = useRef<HTMLDivElement>(null)
   // The height of the list before the words that are searched for now. It keeps that until the
   // answer is there: it would shrink to the names that are found at once, and grow again.
   const height = useRef(0)
@@ -240,8 +241,9 @@ export function Finder({
   const matches = arranged.items
   const semanticEnabled =
     aiEnabled && !tag && !listing && vault.online && !!vault.ai?.search?.semanticModel && query.length >= 3
+  // Like the matches, these stay until the answer for the words that are typed now.
   const related = useMemo((): Hit[] => {
-    if (!semanticEnabled || semantic?.query !== query) return []
+    if (!semanticEnabled || !semantic) return []
     const shownIds = new Set(matches.map(key))
     const searchable = new Set(files.flatMap((entry) => (hasText(entry) ? [entry.id] : [])))
     const seen = new Set<string>()
@@ -249,7 +251,7 @@ export function Finder({
       (hit) => searchable.has(hit.id) && !shownIds.has(hit.id) && !seen.has(hit.id) && seen.add(hit.id),
     )
     return hiddenLast(fresh, hidden)
-  }, [semanticEnabled, semantic, query, matches, files, hidden])
+  }, [semanticEnabled, semantic, matches, files, hidden])
   const searched = !!query && !!found && !found.error
   const creatable = useMemo(
     () => searched && !tag && !matches.length && available(query, tree, vault.entries),
@@ -259,13 +261,14 @@ export function Finder({
     const primary: Result[] = creatable ? [{ create: query }] : matches
     return related.length ? [...primary, ...related] : primary
   }, [creatable, query, matches, related])
+  const relatedStart = creatable ? 1 : matches.length
   const headings = useMemo(() => {
     const map = new Map<number, string>()
     if (!creatable && arranged.secondaryStart >= 0 && arranged.secondaryLabel)
       map.set(arranged.secondaryStart, arranged.secondaryLabel)
-    if (related.length) map.set(creatable ? 1 : matches.length, 'Related')
+    if (related.length) map.set(relatedStart, 'Related')
     return map
-  }, [creatable, arranged.secondaryStart, arranged.secondaryLabel, related.length, matches.length])
+  }, [creatable, arranged.secondaryStart, arranged.secondaryLabel, related.length, relatedStart])
   const semanticPending =
     semanticEnabled && searched && !matches.length && !creatable && semantic?.query !== query
   // While someone types, what was found for the words before stays until the answer for
@@ -336,26 +339,30 @@ export function Finder({
   // Trigger lazy "Related" semantic search automatically once lexical results finish if
   // there are no lexical matches or they don't fill the scroll container (so Related is in view).
   useLayoutEffect(() => {
-    if (!semanticEnabled || found?.query !== query || found.error || relatedWanted?.query === query) return
+    if (!semanticEnabled || found?.query !== query || relatedWanted?.query === query) return
     const el = list.current
-    if (!matches.length || !el || (shown >= matches.length && el.scrollHeight <= el.clientHeight + 24)) {
-      setRelatedWanted({ query, immediate: false })
+    const fills = () => {
+      if (!el || !matches.length) return false
+      // What is there for the words before is still below the matches.
+      const end = relatedHeading.current?.getBoundingClientRect().top
+      const height = end == null ? el.scrollHeight : end - el.getBoundingClientRect().top + el.scrollTop
+      return shown < matches.length || height > el.clientHeight + 24
     }
+    if (found.error || fills()) setSemantic(undefined)
+    else setRelatedWanted({ query, immediate: false })
   }, [semanticEnabled, found, query, relatedWanted, matches.length, shown])
   // Frontend-debounced lazy semantic search: only runs once relatedWanted matches query.
   const searchRelated = useEffectEvent((q: string, signal: AbortSignal) =>
     vault.searchSemantic ? vault.searchSemantic(q, '', signal) : Promise.resolve([]),
   )
   useEffect(() => {
-    if (!semanticEnabled || relatedWanted?.query !== query) {
-      setSemantic(undefined)
-      setSemanticLoading(false)
-      return
-    }
+    if (!semanticEnabled) setSemantic(undefined)
+    setSemanticLoading(false)
+    if (!semanticEnabled || relatedWanted?.query !== query) return
     const controller = new AbortController()
     let cancelled = false
-    setSemanticLoading(true)
     const run = async () => {
+      setSemanticLoading(true)
       try {
         const hits = await searchRelated(query, controller.signal)
         if (cancelled) return
@@ -551,7 +558,11 @@ export function Finder({
           return (
             <Fragment key={key(item)}>
               {heading && (
-                <div className="fn-section" role="presentation">
+                <div
+                  className="fn-section"
+                  role="presentation"
+                  ref={index === relatedStart && related.length ? relatedHeading : undefined}
+                >
                   {heading}
                 </div>
               )}
@@ -570,7 +581,7 @@ export function Finder({
             </Fragment>
           )
         })}
-        {semanticEnabled && semanticLoading && relatedWanted?.query === query && (
+        {semanticLoading && !related.length && relatedWanted?.query === query && (
           <div className="fn-section fn-section-loading" role="status">
             <LoaderCircle size={13} className="spinner" />
             <span>Finding related…</span>

@@ -101,7 +101,10 @@ beforeEach(() => {
   vi.mocked(getChats).mockReset().mockResolvedValue({ chats: [] })
   Element.prototype.scrollIntoView = () => {}
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 it('starts with recent notes', async () => {
   const finder = open(['A.md', 'B.md', 'C.md'], ['C.md', 'A.md'])
@@ -507,6 +510,40 @@ it('does not call semantic search when AI features are disabled', async () => {
   })
   await finder.type('astronomy', 600)
   expect(searchSemantic).not.toHaveBeenCalled()
+})
+
+it('keeps Related while someone types on, until its own answer is there', async () => {
+  const finder = open(['Stars.md', 'Soup.md', 'Moon.md'], [], undefined, {
+    semanticModel: 'p1::text-embedding-3-small',
+  })
+  const about = (path: string) => ({ id: path, path, from: 0, excerpt: 'Orion', semantic: true })
+  const shown = () => [
+    finder.results().slice(1),
+    finder.sections(),
+    !!document.querySelector('.fn-section-loading'),
+  ]
+  searchSemantic.mockReturnValue([about('Stars.md')])
+  await finder.type('astrono')
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  expect(shown()).toEqual([['Stars'], ['Related'], false])
+
+  searchSemantic.mockReturnValue([about('Moon.md')])
+  await finder.type('astronomy', 0)
+  for (let ms = 0; ms < 390; ms += 30) {
+    expect(shown()).toEqual([['Stars'], ['Related'], false])
+    await act(() => vi.advanceTimersByTimeAsync(30))
+  }
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(shown()).toEqual([['Moon'], ['Related'], false])
+
+  // Now the matches fill the list, so nothing is asked before the end of it is in view.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return new DOMRect(0, this.matches('.fn-section') ? 500 : 0)
+  })
+  search.mockReturnValue([{ id: 'Soup.md', path: 'Soup.md', from: 0, excerpt: 'The astronomer' }])
+  await finder.type('astronomer', 600)
+  expect([finder.results(), finder.sections()]).toEqual([['Soup'], []])
+  expect(searchSemantic).toHaveBeenCalledTimes(2)
 })
 
 it('keeps Create note above Related when lexical search has no matches', async () => {
