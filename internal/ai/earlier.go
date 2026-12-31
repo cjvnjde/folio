@@ -270,21 +270,37 @@ func (s *Service) list() <-chan struct{} {
 			s.asked, s.listing = time.Now(), nil
 			close(done)
 		}()
-		if catalog, _, err := s.listAllModels(ctx); err == nil {
-			s.keepCatalog(catalog)
+		if catalog, problems, err := s.listAllModels(ctx); err == nil {
+			s.keepCatalog(catalog, problems...)
 		}
 	})
 	return done
 }
 
-func (s *Service) keepCatalog(list []AvailableModel) {
+// keepCatalog remembers what the providers offer. Those with a problem gave no list, so
+// what they offered before still counts. If one of them can be back soon, an answer asks
+// again in an hour and not in a day.
+func (s *Service) keepCatalog(list []AvailableModel, problems ...ProviderProblem) {
 	catalog := make(map[string]AvailableModel, len(list))
 	for _, m := range list {
 		catalog[m.ID] = m
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.catalog, s.listed = catalog, time.Now()
+	missing, soon := make(map[string]bool, len(problems)), false
+	for _, p := range problems {
+		missing[p.ID] = true
+		soon = soon || s.providers[p.ID] != nil
+	}
+	for id, m := range s.catalog {
+		if pid, _ := splitModel(id); missing[pid] {
+			catalog[id] = m
+		}
+	}
+	s.catalog, s.asked = catalog, time.Now()
+	if !soon {
+		s.listed = s.asked
+	}
 }
 
 // fit compacts the chat of a run when it is too long for the model.

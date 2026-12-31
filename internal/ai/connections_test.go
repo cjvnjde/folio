@@ -619,6 +619,67 @@ func TestLoadModelsWhenAllProvidersInactive(t *testing.T) {
 	}
 }
 
+func TestCatalogOfAProviderThatIsDownForAMoment(t *testing.T) {
+	var down atomic.Bool
+	lists := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/b/models":
+			lists++
+			io.WriteString(w, `{"data":[{"id":"m"}]}`)
+		case r.URL.Path == "/a/models" && !down.Load():
+			io.WriteString(w, `{"data":[{"id":"small","context_length":32000,"pricing":{"prompt":"0.000001","completion":"0.000002"}}]}`)
+		default:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s, err := New(Settings{
+		Providers: []ProviderConfig{{Name: "a", URL: srv.URL + "/a", Key: "k"}, {Name: "b", URL: srv.URL + "/b", Key: "k"}},
+		Secrets:   secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:  32,
+		MaxOutput: 64 << 10,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	mux := http.NewServeMux()
+	s.Register(mux)
+
+	// It was never there, so an answer asks for its list again after an hour, not a day.
+	down.Store(true)
+	call(t, mux, "GET", "/api/ai/models", nil, 200)
+	if s.window(t.Context(), "env_a::small") != usualWindow {
+		t.Fatal("knows a model that was never listed")
+	}
+	down.Store(false)
+	asked := lists
+	if s.window(t.Context(), "env_a::small") != usualWindow || lists != asked {
+		t.Errorf("asked for the lists %d more times within an hour", lists-asked)
+	}
+	s.mu.Lock()
+	s.asked = time.Now().Add(-61 * time.Minute)
+	s.mu.Unlock()
+	known := func(when string) {
+		t.Helper()
+		if window, price := s.window(t.Context(), "env_a::small"), s.priceOf(t.Context(), "env_a::small"); window != 32_000 || price == nil {
+			t.Errorf("%s: window %d, price %v", when, window, price)
+		}
+	}
+	known("an hour later")
+
+	down.Store(true)
+	call(t, mux, "GET", "/api/ai/models", nil, 200)
+	known("down again")
+}
+
 func TestModelsOfProvidersThatAreOffAreKept(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/models" {

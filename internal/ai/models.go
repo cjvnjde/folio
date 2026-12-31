@@ -406,7 +406,7 @@ func (s *Service) available(w http.ResponseWriter, r *http.Request) ([]Available
 		refuseProvider(ctx, w, err)
 		return nil, nil, false
 	}
-	s.keepCatalog(catalog)
+	s.keepCatalog(catalog, problems...)
 	return catalog, problems, true
 }
 
