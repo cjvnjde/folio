@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
@@ -86,6 +87,12 @@ type preparedDoc struct {
 	vecs   [][]float32 // one for each chunk, once they are there
 }
 
+// embeddedFile tells which texts the stored vectors of a file belong to.
+type embeddedFile struct {
+	hash   string // of the file's content, as it is stored with the vectors
+	chunks [][sha256.Size]byte
+}
+
 // batchChunkMeta is persisted in ai_search_batch_jobs.manifest so an in-flight async
 // batch job can be resumed after a server restart.
 type batchChunkMeta struct {
@@ -123,6 +130,9 @@ type searchIndexer struct {
 	asyncMinChunks    int
 	asyncMinFiles     int
 	batchPollInterval time.Duration
+	// embedded has what was sent of each file since the server started, so that only the
+	// changed parts of a file are sent again.
+	embedded map[string]embeddedFile
 
 	qMu        sync.Mutex
 	queryCache []cachedQueryVec
@@ -206,6 +216,7 @@ func (s *Service) setDesiredEmbeddingModel(model string) {
 		return
 	}
 	idx.paused = false
+	idx.embedded = nil
 	if idx.cancelRun != nil {
 		idx.cancelRun()
 		idx.cancelRun = nil
@@ -484,6 +495,9 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	for id := range existing {
 		if !activeIDs[id] {
 			_, _ = s.db.ExecContext(runCtx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, id)
+			idx.mu.Lock()
+			delete(idx.embedded, id)
+			idx.mu.Unlock()
 		}
 	}
 
@@ -521,6 +535,7 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	// Chunk all pending documents up front so we can batch across files.
 	done := upToDate
 	prepared := make([]preparedDoc, 0, len(todo))
+	var changed []preparedDoc // with vectors of the parts that stayed the same
 	totalChunks := 0
 	for _, j := range todo {
 		if runCtx.Err() != nil {
@@ -548,13 +563,18 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 			idx.mu.Unlock()
 			continue
 		}
-		prepared = append(prepared, preparedDoc{id: j.id, hash: j.hash, chunks: chunks})
+		d := preparedDoc{id: j.id, hash: j.hash, chunks: chunks, vecs: make([][]float32, len(chunks))}
+		if s.reuseVectors(runCtx, model, &d) {
+			changed = append(changed, d)
+			continue
+		}
+		prepared = append(prepared, d)
 		totalChunks += len(chunks)
 	}
 
 	useE5 := isE5Model(rawModel)
 
-	if len(prepared) > 0 {
+	if len(prepared)+len(changed) > 0 {
 		// Use the asynchronous 50%-off Batch API when the provider supports it and the
 		// workload spans multiple files with enough chunks (bulk indexing / re-index),
 		// never holding up incremental single-note edits.
@@ -567,10 +587,15 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 			}
 			usedAsync = !fallback
 		}
+		if usedAsync {
+			done += len(prepared)
+			prepared = nil
+		}
+		prepared = append(prepared, changed...)
 
 		// Fast cross-file synchronous batching for incremental edits, local models,
 		// providers without an async Batch API, or when the batch API endpoint is unsupported.
-		if !usedAsync {
+		if len(prepared) > 0 {
 			if err := s.runSyncBatchPass(runCtx, model, rawModel, prov, prepared, done, useE5, isLocal, pace); err != nil {
 				idx.fail(runCtx, "Embedding failed: "+err.Error())
 				return
@@ -579,6 +604,54 @@ func (s *Service) runIndexPass(parent context.Context, pace bool) {
 	}
 
 	finish()
+}
+
+// reuseVectors fills in the stored vectors of the chunks that did not change since the
+// file was embedded, and tells whether there are any.
+func (s *Service) reuseVectors(ctx context.Context, model string, d *preparedDoc) bool {
+	s.indexer.mu.Lock()
+	known, ok := s.indexer.embedded[d.id]
+	s.indexer.mu.Unlock()
+	if !ok {
+		return false
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT chunk_idx, vec FROM ai_search_embeddings WHERE model_key=? AND entry_id=? AND content_hash=?`, model, d.id, known.hash)
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	stored := make(map[[sha256.Size]byte][]float32)
+	for rows.Next() {
+		var i int
+		var blob []byte
+		if rows.Scan(&i, &blob) == nil && i < len(known.chunks) {
+			stored[known.chunks[i]] = decodeVec(blob)
+		}
+	}
+	found := false
+	for i, ch := range d.chunks {
+		if vec := stored[sha256.Sum256([]byte(ch.text))]; vec != nil {
+			d.vecs[i], found = vec, true
+		}
+	}
+	return found
+}
+
+// remember keeps what was sent of these files, whose vectors are stored now.
+func (idx *searchIndexer) remember(ctx context.Context, docs []preparedDoc) {
+	idx.report(ctx, func() {
+		if idx.embedded == nil {
+			idx.embedded = make(map[string]embeddedFile)
+		}
+		for _, d := range docs {
+			file := embeddedFile{hash: d.hash, chunks: make([][sha256.Size]byte, len(d.chunks))}
+			for i, ch := range d.chunks {
+				file.chunks[i] = sha256.Sum256([]byte(ch.text))
+			}
+			idx.embedded[d.id] = file
+		}
+	})
 }
 
 // runSyncBatchPass packs chunks across multiple files into batched POST /embeddings
@@ -608,10 +681,13 @@ func (s *Service) runSyncBatchPass(
 	}
 	all := make([]pendingItem, 0, len(docs)*2)
 	docRemaining := make([]int, len(docs))
+	var completed []preparedDoc // whose chunks all have a vector, and are not stored yet
 	for di, d := range docs {
-		docs[di].vecs = make([][]float32, len(d.chunks))
-		docRemaining[di] = len(d.chunks)
 		for ci, ch := range d.chunks {
+			if d.vecs[ci] != nil {
+				continue
+			}
+			docRemaining[di]++
 			txt := ch.text
 			if useE5 {
 				txt = "passage: " + txt
@@ -623,6 +699,27 @@ func (s *Service) runSyncBatchPass(
 				runes:    utf8.RuneCountInString(txt),
 			})
 		}
+		if docRemaining[di] == 0 {
+			completed = append(completed, d)
+		}
+	}
+	store := func() error {
+		if len(completed) == 0 {
+			return nil
+		}
+		if err := s.saveEmbeddings(ctx, model, completed); err != nil {
+			return err
+		}
+		s.indexer.remember(ctx, completed)
+		done += len(completed)
+		completed = nil
+		s.indexer.mu.Lock()
+		s.indexer.indexedFiles = done
+		s.indexer.mu.Unlock()
+		return nil
+	}
+	if err := store(); err != nil {
+		return err
 	}
 
 	for start := 0; start < len(all); {
@@ -656,7 +753,6 @@ func (s *Service) runSyncBatchPass(
 			return err
 		}
 
-		var completed []preparedDoc
 		for i, item := range all[start:end] {
 			d := &docs[item.docIdx]
 			d.vecs[item.chunkIdx] = vecs[i]
@@ -667,14 +763,8 @@ func (s *Service) runSyncBatchPass(
 			}
 		}
 
-		if len(completed) > 0 {
-			if err := s.saveEmbeddings(ctx, model, completed); err != nil {
-				return err
-			}
-			done += len(completed)
-			s.indexer.mu.Lock()
-			s.indexer.indexedFiles = done
-			s.indexer.mu.Unlock()
+		if err := store(); err != nil {
+			return err
 		}
 
 		start = end
@@ -787,6 +877,8 @@ func (s *Service) runAsyncBatchPass(
 		if err := s.awaitAndCommitBatchJob(ctx, model, be, job, manifest, done, endDoc-startDoc); err != nil {
 			return false, err
 		}
+
+		s.indexer.remember(ctx, docs[startDoc:endDoc])
 
 		done += endDoc - startDoc
 		s.indexer.mu.Lock()

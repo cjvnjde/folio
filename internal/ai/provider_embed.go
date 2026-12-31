@@ -99,6 +99,14 @@ func encodeVec(v []float32) []byte {
 	return buf
 }
 
+func decodeVec(blob []byte) []float32 {
+	v := make([]float32, len(blob)/4)
+	for i := range v {
+		v[i] = math.Float32frombits(binary.LittleEndian.Uint32(blob[i*4:]))
+	}
+	return v
+}
+
 // dotProductBlob computes the dot product of a normalized query vector and an encoded
 // little-endian float32 blob without allocating.
 func dotProductBlob(q []float32, blob []byte) float32 {

@@ -2,9 +2,11 @@ package ai
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -143,5 +145,52 @@ func TestIndexStatusTellsOfThePassThatIsDue(t *testing.T) {
 	}
 	if got := svc.SearchIndexStatus().State; got == "indexing" {
 		t.Error("the index was cleared, and still says that it is indexing")
+	}
+}
+
+func TestOnlyTheChangedPartOfANoteIsSentAgain(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	var text strings.Builder
+	for i := range 20 {
+		fmt.Fprintf(&text, "## Part %d\n\nWords of part %d.\n\n", i, i)
+	}
+	writeNote(t, store, "long", text.String())
+	svc := provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder)
+	svc.IndexSearchNow(t.Context())
+	if got := len(provider.take()); got != 20 {
+		t.Fatalf("the first pass sent %d parts, want 20", got)
+	}
+
+	longer := strings.Replace(text.String(), "Words of part 7.", "Other words, which are longer.", 1)
+	writeNote(t, store, "long", longer)
+	svc.IndexSearchNow(t.Context())
+	if got := provider.take(); len(got) != 1 || !strings.Contains(got[0], "Other words") {
+		t.Errorf("after a change of one part: sent %q", got)
+	}
+	// Also what was reused counts as part of the new version, at its new place.
+	var parts, places int
+	doc, err := store.Read("long")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.db.QueryRow(`SELECT COUNT(*), COUNT(DISTINCT from_off) FROM ai_search_embeddings WHERE content_hash=? AND dims=2`, doc.Hash).Scan(&parts, &places); err != nil || parts != 20 || places != 20 {
+		t.Errorf("stored %d parts at %d places: %v", parts, places, err)
+	}
+	var last int
+	if err := svc.db.QueryRow(`SELECT from_off FROM ai_search_embeddings WHERE chunk_idx=19`).Scan(&last); err != nil || last != strings.Index(longer, "## Part 19") {
+		t.Errorf("the last part is at %d, want %d: %v", last, strings.Index(longer, "## Part 19"), err)
+	}
+
+	// Taking text away sends nothing, and the vectors of another model are no help.
+	writeNote(t, store, "long", longer[:strings.Index(longer, "## Part 10")])
+	svc.IndexSearchNow(t.Context())
+	if got := provider.take(); len(got) != 0 {
+		t.Errorf("after deleting parts: sent %q", got)
+	}
+	svc.setDesiredEmbeddingModel("p_test::other")
+	svc.IndexSearchNow(t.Context())
+	if got := len(provider.take()); got != 10 {
+		t.Errorf("the other model got %d parts, want 10", got)
 	}
 }
