@@ -91,7 +91,7 @@ var search = Define(Tool{
 			if tag := strings.TrimPrefix(strings.TrimSpace(in.Tag), "#"); tag != "" {
 				tagged = make(map[string]bool)
 				for _, t := range c.Files.Tags() {
-					if strings.EqualFold(t.Name, tag) || (len(t.Name) > len(tag) && strings.EqualFold(t.Name[:len(tag)], tag) && t.Name[len(tag)] == '/') {
+					if links.HasTag(t.Name, tag) {
 						for _, id := range t.Notes {
 							tagged[id] = true
 						}
