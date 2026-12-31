@@ -81,6 +81,69 @@ func TestBoxAutoKeyAndMissingRecovery(t *testing.T) {
 	}
 }
 
+func TestANewKeyKeepsWhatIsLeftOfTheOldOne(t *testing.T) {
+	dir := t.TempDir()
+	name, aad := filepath.Join(dir, keyFileName), AAD("provider", "p_1", "https://api.example/v1")
+	open := func() *Box {
+		t.Helper()
+		b, err := Open(Config{StateDir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	seal := func(b *Box, text string) []byte {
+		t.Helper()
+		sealed, err := b.Seal(aad, []byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sealed
+	}
+	read := func(b *Box, sealed []byte) string {
+		plain, err := b.Open(aad, sealed)
+		if err != nil {
+			return err.Error()
+		}
+		return string(plain)
+	}
+	put := func(data []byte) {
+		t.Helper()
+		if err := os.WriteFile(name, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := seal(open(), "old")
+	good, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Cut short, for example by a full disk.
+	put(good[:40])
+	b := open()
+	if got := read(b, seal(b, "new")); got != "new" {
+		t.Fatal(got)
+	}
+	kept, err := filepath.Glob(name + ".damaged-*")
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("kept %q, %v", kept, err)
+	}
+	if data, err := os.ReadFile(kept[0]); err != nil || !bytes.Equal(data, good[:40]) {
+		t.Fatalf("%q, %v", data, err)
+	}
+
+	// Brought back while Folio runs without a key.
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	b = open()
+	put(good)
+	if sealed := seal(b, "new"); read(b, sealed) != "new" || read(b, old) != "old" {
+		t.Fatal("a new key took the place of the one that the owner brought back")
+	}
+}
+
 func TestBoxManagedKeyHexAndBase64(t *testing.T) {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)

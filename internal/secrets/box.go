@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 const (
@@ -103,7 +104,7 @@ func AAD(kind, id, endpoint string) []byte {
 }
 
 // Seal encrypts plaintext with AES-256-GCM bound to aad. If using an automatic key
-// and none has been created yet, Seal creates state/secrets.key (0600) atomically.
+// and there is none, Seal creates state/secrets.key (0600) atomically.
 func (b *Box) Seal(aad, plaintext []byte) ([]byte, error) {
 	if b == nil {
 		return nil, ErrKeyMissing
@@ -170,6 +171,16 @@ func (b *Box) ensureKeyLocked() ([]byte, error) {
 	if b.managed {
 		return nil, ErrKeyMissing
 	}
+	if b.autoPath != "" {
+		key, err := existingKey(b.autoPath)
+		if err != nil {
+			return nil, err
+		}
+		if key != nil {
+			b.key = key
+			return b.key, nil
+		}
+	}
 	key := make([]byte, keySize)
 	if _, err := io.ReadFull(rand.Reader, key); err != nil {
 		return nil, err
@@ -195,6 +206,23 @@ func (b *Box) ensureKeyLocked() ([]byte, error) {
 	}
 	b.key = key
 	return b.key, nil
+}
+
+// existingKey looks for a key file before a new one takes its place. The owner may have
+// brought it back since the start. One that can't be read gets another name, because
+// other secrets can still need it once it is repaired.
+func existingKey(name string) ([]byte, error) {
+	raw, err := os.ReadFile(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if key, err := decodeKey(string(raw)); err == nil {
+		return key, nil
+	}
+	return nil, os.Rename(name, name+".damaged-"+time.Now().UTC().Format("20060102-150405"))
 }
 
 func writeSyncedFile(name string, data []byte) error {
