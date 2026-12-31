@@ -140,6 +140,17 @@ type work struct {
 	spent []spending // for each request to a model
 }
 
+// newWork is a run with all that the server has for it. The tools and instructions depend on
+// that, and with them what the provider has in its cache. Only the studio comes later, because
+// a scheduled task has none.
+func (s *Service) newWork(q RunRequest, now time.Time) *work {
+	return &work{
+		RunRequest: q, web: s.web, pdfs: s.pdfs, sandbox: s.sandbox, now: now, since: time.Now(),
+		attachments: s.attachments, uploadLimit: s.uploadLimit, callsLeft: s.maxCalls, crew: s.crew(),
+		changes: changes{staged: stage(s.docs), run: q.ID, canvases: map[string]*canvas{}, icons: map[string]vault.Icon{}},
+	}
+}
+
 // prepare checks a request against the vault and collects what the model gets.
 func (s *Service) prepare(q RunRequest) (*work, error) {
 	if !validRequest(q) {
@@ -178,15 +189,10 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 			}
 		}
 	}
-	w := &work{
-		RunRequest: q, web: s.web, pdfs: s.pdfs, sandbox: s.sandbox, now: now, since: time.Now(), attachments: s.attachments, uploadLimit: s.uploadLimit, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
-		folder: folder, page: page,
-		in: input{Instruction: q.Prompt, AboutChats: explainLinks(q.Prompt), Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
-		changes: changes{
-			staged: stage(s.docs), run: q.ID, page: page, thread: q.ThreadID,
-			canvases: map[string]*canvas{}, icons: map[string]vault.Icon{},
-		},
-	}
+	w := s.newWork(q, now)
+	w.scope, w.folder, w.page = q.Text, folder, page
+	w.in = input{Instruction: q.Prompt, AboutChats: explainLinks(q.Prompt), Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme}
+	w.changes.page, w.thread = page, q.ThreadID
 	if w.NewPicture == nil {
 		s.introduce(w, s.activeServers())
 	}

@@ -153,6 +153,13 @@ func (s *Service) continueChat(ctx context.Context, w *work) (err error) {
 	if last = w.takeUp(a, last, lately && (len(w.earlier) == 0 || last.Model != "")); last.Model == "" {
 		return nil
 	}
+	w.goesOnFrom(last)
+	return nil
+}
+
+// goesOnFrom gives the next request the instructions and tools of the last one, which the
+// provider still has in its cache.
+func (w *work) goesOnFrom(last sent) {
 	w.known, w.warm, w.scale = last.Known, true, last.Scale
 	for _, name := range last.Open {
 		isIt := func(server mcpclient.Server) bool { return server.Name == name }
@@ -160,7 +167,6 @@ func (s *Service) continueChat(ctx context.Context, w *work) (err error) {
 			w.mentioned = append(slices.Clip(w.mentioned), w.servers[at])
 		}
 	}
-	return nil
 }
 
 // Sizes of what a model reads are in tokens. Folio counts bytes and doesn't know

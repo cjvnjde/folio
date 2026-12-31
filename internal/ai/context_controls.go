@@ -120,8 +120,8 @@ func (s *Service) chatBusy(ctx context.Context, chatID string) (bool, error) {
 	return false, nil
 }
 
-// prepareChatSummary loads a chat's active turns and constructs a lightweight work
-// whose system instructions and tool specs match the conversation so sumUp hits the cache.
+// prepareChatSummary loads a chat's active turns and makes a run whose system
+// instructions and tool specs match the conversation so sumUp hits the cache.
 func (s *Service) prepareChatSummary(ctx context.Context, meta chatMeta, model, effort string) (*work, completionRequest, int, error) {
 	cfg := s.Config()
 	if model == "" {
@@ -147,21 +147,19 @@ func (s *Service) prepareChatSummary(ctx context.Context, meta chatMeta, model, 
 	if len(turns) == 0 {
 		return nil, completionRequest{}, 0, errNoChat
 	}
-	w := &work{
-		RunRequest: req,
-		web:        s.web,
-		crew:       s.crew(),
-		studio:     s.studio(),
-		earlier:    turns,
-		topics:     topics,
-		known:      topics,
-	}
-	if lastSent.Model != "" {
-		w.known, w.warm, w.scale = lastSent.Known, true, lastSent.Scale
-	}
+	w := s.newWork(req, time.Now())
+	w.studio = s.studio()
+	w.earlier, w.topics, w.known = turns, topics, topics
 	s.introduce(w, s.activeServers())
 	if err := s.remind(w); err != nil {
 		return nil, completionRequest{}, 0, err
+	}
+	if lastSent.Model != "" {
+		w.goesOnFrom(lastSent)
+		if len(w.mentioned) > 0 {
+			w.connectTo(ctx, w.mentioned)
+			defer w.session.Close() // A summary calls no tool.
+		}
 	}
 	specs, err := w.toolSpecs()
 	if err != nil {

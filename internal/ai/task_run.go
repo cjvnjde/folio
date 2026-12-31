@@ -354,15 +354,11 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 	} else {
 		home = p.target.path
 	}
-	w := &work{
-		RunRequest: q, web: s.web, pdfs: s.pdfs, uploadLimit: s.uploadLimit, now: now, since: time.Now(), attachments: s.attachments, callsLeft: s.maxCalls, crew: s.crew(), target: &p.target,
-		page:   page,
-		folder: vault.Entry{Path: home},
-		in: input{
-			Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339),
-			Target: &place{Path: p.target.path, Kind: "folder", New: p.target.entry.ID == ""},
-		},
-		changes: changes{staged: stage(s.docs), run: q.ID, canvases: map[string]*canvas{}, icons: map[string]vault.Icon{}},
+	w := s.newWork(q, now)
+	w.target, w.page, w.folder = &p.target, page, vault.Entry{Path: home}
+	w.in = input{
+		Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339),
+		Target: &place{Path: p.target.path, Kind: "folder", New: p.target.entry.ID == ""},
 	}
 	w.permit = func(_ context.Context, call ServerQuestion) (bool, error) {
 		return slices.Contains(allow, ServerTool{Server: call.Server, Tool: call.Tool}), nil

@@ -75,11 +75,14 @@ func TestManualCompactEndpoint(t *testing.T) {
 		sendChunks(w, "answer")
 	})
 	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 200_000}})
+	// Both add instructions and tools to a turn, so a summary needs them for the cache too.
+	withSandbox(t, s, func(fakeSandboxReq) (int, map[string]any) { return 500, nil })
+	withTracker(t, s)
 	// Compact must NOT be killed by the short requestTimeout (3 minutes in prod).
 	s.requestTimeout = 5 * time.Millisecond
 
 	q := snapshot("turn-1", "one two")
-	q.ConversationID, q.Prompt = "chat-manual", "First question"
+	q.ConversationID, q.Prompt, q.Servers = "chat-manual", "First question for @Tracker", []string{"Tracker"}
 	runEvents(t, mux, q)
 	q.ID, q.Prompt = "turn-2", "Second question"
 	runEvents(t, mux, q)
