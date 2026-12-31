@@ -129,7 +129,16 @@ async function open(ai: AIConfig = baseAI, onModels = vi.fn()) {
       dictionaries={{ watch: () => () => {}, list: [] } as unknown as OwnDictionaries}
       onModels={onModels}
       git={{ status: undefined, stuck: false, show: () => {}, refresh: async () => {} }}
-      pending={0}
+      sync={{
+        status: 'Synced',
+        pending: 0,
+        online: true,
+        expired: false,
+        error: '',
+        flush: async () => {},
+        sync: async () => {},
+      }}
+      onSignOut={() => {}}
       start="AI"
       update={() => {}}
       close={vi.fn()}

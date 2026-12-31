@@ -33,10 +33,11 @@ export function Dialogs({
   onLink,
   onTag,
   removeChat,
+  onSignOut,
 }: {
   dialog: Dialog | null
   close: () => void
-  settings: Omit<ComponentProps<typeof Settings>, 'start' | 'pending' | 'onModels' | 'close'>
+  settings: Omit<ComponentProps<typeof Settings>, 'start' | 'sync' | 'onSignOut' | 'onModels' | 'close'>
   vault: Vault
   tasks: Tasks
   /** The file of the open page. */
@@ -45,6 +46,7 @@ export function Dialogs({
   open: (id: string, options?: OpenOptions) => Promise<boolean>
   onCreated: (entry: Entry) => void
   removeChat: (chat: ChatInfo) => Promise<void>
+  onSignOut: () => Promise<void> | void
 } & Pick<ComponentProps<typeof Versions>, 'onLink' | 'onTag'>) {
   switch (dialog?.type) {
     case undefined:
@@ -54,7 +56,8 @@ export function Dialogs({
         <Settings
           {...settings}
           start={dialog.area}
-          pending={vault.pending}
+          sync={vault}
+          onSignOut={onSignOut}
           onModels={vault.setAI}
           close={close}
         />

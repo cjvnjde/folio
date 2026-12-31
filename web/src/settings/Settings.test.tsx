@@ -99,7 +99,16 @@ async function open(change: Partial<Parameters<typeof Settings>[0]> = {}) {
     dictionaries: { watch: () => () => {}, list: [] } as unknown as OwnDictionaries,
     onModels: () => {},
     git: { status: undefined, stuck: false, show: () => {}, refresh: async () => {} },
-    pending: 0,
+    sync: {
+      status: 'Synced',
+      pending: 0,
+      online: true,
+      expired: false,
+      error: '',
+      flush: vi.fn(async () => {}),
+      sync: vi.fn(async () => {}),
+    },
+    onSignOut: vi.fn(async () => {}),
     update: () => {},
     close: vi.fn(),
     ...change,
@@ -141,6 +150,7 @@ it('shows one area beside the list of all', async () => {
     'Editor',
     'Shortcuts',
     'AI',
+    'Device',
     'About',
   ])
   expect(page.textContent).toContain('Theme')
@@ -156,21 +166,63 @@ it('can let this device have a view and settings of its own', async () => {
     [...page.querySelectorAll('label')]
       .find(({ textContent }) => textContent === 'Sync view and settings')
       ?.querySelector('input')
-  const { update } = await open({ session })
+  const { update } = await open({ session, start: 'Device' })
   expect(sync()!.checked).toBe(true)
   await act(async () => sync()!.click())
   expect([sync()!.checked, stateShared()]).toEqual([false, false])
   expect(page.textContent).toContain('Your notes still sync.')
   await update(null)
-  await open({ session })
+  await open({ session, start: 'Device' })
   expect(sync()!.checked).toBe(false)
   await act(async () => sync()!.click())
   expect(stateShared()).toBe(true)
 })
 
 it('has nothing to keep apart in a browser that forgets all of it', async () => {
-  await open()
+  await open({ start: 'Device' })
   expect(page.textContent).not.toContain('Sync view and settings')
+})
+
+it('shows sync status, triggers sync now, and signs out from Device', async () => {
+  const flush = vi.fn(async () => {})
+  const syncNow = vi.fn(async () => {})
+  const onSignOut = vi.fn(async () => {})
+  await open({
+    start: 'Device',
+    sync: {
+      status: 'Offline · 2 pending',
+      pending: 2,
+      online: false,
+      expired: false,
+      error: '',
+      flush,
+      sync: syncNow,
+    },
+    onSignOut,
+  })
+  expect(page.textContent).toContain('Offline · 2 pending')
+  expect(page.textContent).toContain('2 changes exist only on this device. Sync before signing out.')
+  expect($('nav [aria-current] .attention')).not.toBeNull()
+  await click('Retry sync')
+  expect(flush).toHaveBeenCalledOnce()
+  expect(syncNow).toHaveBeenCalledOnce()
+  await click('Sign out')
+  expect(onSignOut).toHaveBeenCalledOnce()
+})
+
+it('opens on Device when changes are waiting offline', async () => {
+  await open({
+    sync: {
+      status: 'Offline · 1 pending',
+      pending: 1,
+      online: false,
+      expired: false,
+      error: '',
+      flush: async () => {},
+      sync: async () => {},
+    },
+  })
+  expect(title()).toBe('Device')
 })
 
 it('opens where an update waits', async () => {
@@ -234,6 +286,7 @@ it('goes from page to page on a phone, which has no keys, and back with Escape',
     'System, narrow',
     'Spelling on',
     'luna',
+    'Synced',
     'Development build',
   ])
   await click('AI')

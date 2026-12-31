@@ -63,7 +63,6 @@ const navigation = (
     onOpen={(...args) => props.onOpen?.(...args)}
     onCreated={() => {}}
     onDropNote={() => {}}
-    onSignOut={() => {}}
     onShowTree={() => {}}
     onClose={() => {}}
     onError={() => {}}

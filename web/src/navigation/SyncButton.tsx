@@ -1,13 +1,21 @@
+import { useState } from 'react'
 import { Cloud, CloudAlert, CloudOff, RefreshCw } from 'lucide-react'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
-import { useSettled } from '../ui/useSettled'
 
 /**
- * Shows how the sync is doing and starts one on a click. The words are beside the cloud
- * where no mouse can rest on it.
+ * Quiet status strip shown above the footer only while offline or failing to sync,
+ * staying visible until queued changes finish catching up after reconnecting.
  */
 export function SyncButton({ vault, onError }: { vault: Vault; onError: (message: string) => void }) {
+  const problem = vault.expired || !!vault.error
+  const offline = !vault.online
+  const [catchingUp, setCatchingUp] = useState(false)
+  if ((problem || offline) && !catchingUp) setCatchingUp(true)
+  else if (!problem && !offline && vault.pending === 0 && catchingUp) setCatchingUp(false)
+
+  if (!problem && !offline && !catchingUp) return null
+
   async function sync() {
     try {
       await vault.flush()
@@ -16,32 +24,22 @@ export function SyncButton({ vault, onError }: { vault: Vault; onError: (message
       onError(errorMessage(error))
     }
   }
-  // Every pause in typing saves and syncs, which would only flicker.
-  const status = useSettled(vault.status, 400)
-  const pending = useSettled(vault.pending > 0, 400)
-  // Online edits sync within moments, so only count changes that have to wait.
-  const waiting = vault.expired || vault.error || !vault.online ? vault.pending : 0
-  const Icon =
-    vault.expired || vault.error
-      ? CloudAlert
-      : !vault.online
-        ? CloudOff
-        : status === 'Syncing' && pending
-          ? RefreshCw
-          : Cloud
+
+  const status = vault.status
+  const Icon = problem ? CloudAlert : offline ? CloudOff : status === 'Syncing' ? RefreshCw : Cloud
+  const spinning = !problem && !offline && status === 'Syncing'
+  const retry = offline || problem
+
   return (
     <button
       onClick={() => void sync()}
       title={vault.error || `${status} · Save and sync now`}
       aria-label={`${status} · Save and sync now`}
-      className={pending ? 'icon fn-sync fn-pending' : 'icon fn-sync'}
+      className={problem ? 'fn-sync-bar is-alert' : 'fn-sync-bar'}
     >
-      <span className="fn-cloud">
-        <Icon size={16} />
-        {waiting > 0 && <small>{waiting > 99 ? '99+' : waiting}</small>}
-      </span>
-      {/* How many are waiting is on the cloud. */}
-      <span className="fn-state">{status.split(' · ')[0]}</span>
+      <Icon size={15} className={spinning ? 'spinner' : undefined} />
+      <span className="fn-label">{status}</span>
+      {retry && <small className="fn-sync-retry">Retry</small>}
     </button>
   )
 }

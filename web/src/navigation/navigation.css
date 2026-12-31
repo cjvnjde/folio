@@ -481,57 +481,57 @@
 .fn-settings {
   flex: 1 1 auto;
   gap: 8px;
-  padding: 0 8px;
+  padding: 0 9px;
 }
 .fn-settings .fn-label {
   flex: 0 1 auto;
 }
 .fn-bottom .icon {
-  width: var(--button-m);
+  width: var(--button-l);
   height: var(--button-l);
 }
-.fn-cloud {
-  display: grid;
-  position: relative;
-}
-.fn-bottom .fn-pending {
+.fn-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 9px;
+  margin-bottom: 4px;
+  border-radius: var(--corner-m);
+  background: var(--tint);
   color: var(--accent);
-}
-.fn-cloud small {
-  position: absolute;
-  top: -9px;
-  inset-inline-start: 7px;
-  min-width: 14px;
-  height: 14px;
-  padding-inline: 3px;
-  border-radius: var(--corner-full);
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--panel);
-  color: var(--panel);
-  font-size: 9px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  line-height: 14px;
-  text-align: center;
-  pointer-events: none;
+  text-align: left;
+  white-space: nowrap;
 }
-.fn-state {
-  display: none;
+.fn-sync-bar.is-alert {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
 }
-@media (hover: none) {
-  .fn-bottom .fn-sync {
-    flex-shrink: 1;
-    width: auto;
-    min-width: 0;
-    gap: 7px;
-    padding-inline: 8px;
-    font-size: 13px;
+@media (hover: hover) {
+  .fn-sync-bar:hover {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
   }
-  .fn-state {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .fn-sync-bar.is-alert:hover {
+    background: color-mix(in srgb, var(--danger) 18%, transparent);
+  }
+}
+.fn-sync-bar > .fn-label {
+  flex: 1;
+}
+.fn-sync-retry {
+  flex: none;
+  color: inherit;
+  opacity: 0.8;
+  font-size: 11.5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fn-sync-bar {
+    animation: folio-fade var(--smooth) var(--ease);
   }
 }
 .folio-dialog .fn-trash-tools {
@@ -685,8 +685,9 @@ button.fn-result {
   animation: folio-fade var(--quick) 250ms both;
 }
 
-@container (max-width: 238px) {
-  .fn-settings .fn-label {
+@container (max-width: 210px) {
+  .fn-settings .fn-label,
+  .fn-sync-retry {
     display: none;
   }
 }
@@ -696,6 +697,9 @@ button.fn-result {
   .fn-settings,
   .fn-result button {
     min-height: 42px;
+  }
+  .fn-sync-bar {
+    min-height: 36px;
   }
   .fn-item .fn-add,
   .fn-nav .icon {

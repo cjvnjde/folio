@@ -4,6 +4,7 @@ import {
   GitBranch,
   Info,
   Keyboard,
+  Laptop,
   Palette,
   Sparkles,
   Type,
@@ -18,6 +19,7 @@ export const areaIcons: Record<AreaName, LucideIcon> = {
   Shortcuts: Keyboard,
   AI: Sparkles,
   Git: GitBranch,
+  Device: Laptop,
   About: Info,
 }
 

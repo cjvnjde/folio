@@ -31,7 +31,6 @@ export interface NavigationProps {
   onOpen: (id: string, anchor?: string | number, focus?: boolean, words?: string) => void
   onCreated: (entry: Entry) => void
   onDropNote: (entry: Entry, x: number, y: number) => void
-  onSignOut: () => void
   onShowTree: () => void
   onClose: () => void
   onError: (message: string) => void

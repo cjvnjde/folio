@@ -114,9 +114,10 @@ When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a na
 
 | Area | What is there | Counts for |
 | --- | --- | --- |
-| **Appearance** | Theme, font size, width of the page, default emoji skin tone, and whether this device has [a view and settings of its own](../devices/offline.md#go-on-with-another-device) | All your devices. **Sync view and settings** counts for this browser |
+| **Appearance** | Theme, font size, width of the page, default emoji skin tone | All your devices |
 | **Editor** | Markdown and invisible characters, [spelling](../write/spelling.md) | All your devices, also [your dictionaries](../write/spelling.md#add-a-language) |
 | **Shortcuts** | [The keys of the commands](../organize/shortcuts.md#change-the-keys). Not on a phone | All your devices |
 | **AI** | [Providers](../ai/set-up.md#2-add-it-to-folio), [MCP servers](../ai/mcp-servers.md#add-a-server), [Search](../ai/set-up.md#add-web-search), [models](../ai/set-up.md#3-choose-models), [instructions](../ai/memory.md#write-instructions), [what the assistant remembers about you](../ai/memory.md), [Work without asking](../ai/mcp-servers.md#be-asked-first) | All your devices. **Notifications on this device** counts for this browser |
 | **Git** | [The last record or sync](../maintain/git.md) | Your server |
+| **Device** | [Sync status and **Sync now**](../devices/offline.md#is-my-change-safe), whether this device has [a view and settings of its own](../devices/offline.md#go-on-with-another-device), and **Sign out** | This browser |
 | **About** | The version, and whether a [newer one](../install/update.md#in-the-browser) is ready | This browser |

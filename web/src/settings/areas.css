@@ -379,6 +379,23 @@
   height: 0;
   opacity: 0;
 }
+.facts .device-sync-warn {
+  color: var(--accent);
+  font-weight: 550;
+}
+.facts .device-sync-error {
+  color: var(--danger);
+  font-weight: 550;
+}
+.device-signout-button {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--line));
+}
+@media (hover: hover) {
+  .device-signout-button:hover:where(:enabled) {
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .settings-page,
   .instructions-head small {

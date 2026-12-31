@@ -12,7 +12,7 @@ import { keys } from '../ui/shortcuts'
 import { memoryState, themes, webSearchState, widths } from './choices'
 import type { SettingsValues } from './values'
 
-export type AreaName = 'Appearance' | 'Editor' | 'Shortcuts' | 'AI' | 'Git' | 'About'
+export type AreaName = 'Appearance' | 'Editor' | 'Shortcuts' | 'AI' | 'Git' | 'Device' | 'About'
 export type AISubpage = 'Models' | 'Providers' | 'MCP servers' | 'Search' | 'Memory'
 
 export interface SettingItem {
@@ -38,6 +38,7 @@ export interface SearchIndexInput {
   git?: GitStatus
   gitStuck: boolean
   deployed?: string
+  syncStatus?: string
   touch: boolean
   phone: boolean
   remember?: boolean
@@ -54,6 +55,7 @@ export function buildSettingsIndex({
   git,
   gitStuck,
   deployed,
+  syncStatus,
   touch,
   phone,
   remember,
@@ -98,17 +100,6 @@ export function buildSettingsIndex({
       status: values.skinTone ? values.skinTone[0].toUpperCase() + values.skinTone.slice(1) : 'Default',
     },
   )
-  if (!demo && session.trusted) {
-    const shared = stateShared()
-    items.push({
-      id: 'sharedState',
-      area: 'Appearance',
-      title: 'Sync view and settings',
-      description: 'Keep open folders, panels, reading positions and settings the same across devices',
-      keywords: 'devices cross-device sync state layout panels reading positions',
-      status: shared ? 'On' : 'Off',
-    })
-  }
 
   // Editor
   const spellingLangs = languagesToCheck(values.spellingLanguages, dictionaries)
@@ -388,6 +379,36 @@ export function buildSettingsIndex({
             : 'Sync your notes with a remote Git repository in both directions',
       keywords: `git repository remote branch checkpoint backup sync push commit gitignore left out ${git.remote} ${git.remoteBranch}`,
       status: gitStuck ? 'Needs attention' : git.mode,
+    })
+  }
+
+  // Device
+  if (!demo) {
+    items.push({
+      id: 'device-sync',
+      area: 'Device',
+      title: 'Sync status',
+      description: 'Check connection status and sync changes on this device',
+      keywords: 'sync cloud offline pending save server device retry',
+      status: syncStatus,
+    })
+    if (session.trusted) {
+      const shared = stateShared()
+      items.push({
+        id: 'sharedState',
+        area: 'Device',
+        title: 'Sync view and settings',
+        description: 'Keep open folders, panels, reading positions and settings the same across devices',
+        keywords: 'devices cross-device sync state layout panels reading positions',
+        status: shared ? 'On' : 'Off',
+      })
+    }
+    items.push({
+      id: 'sign-out',
+      area: 'Device',
+      title: 'Sign out',
+      description: 'End your session on this browser',
+      keywords: 'sign out logout log out exit leave session account device',
     })
   }
 

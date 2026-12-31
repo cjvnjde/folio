@@ -102,7 +102,7 @@ HTTP/2 or HTTP/3 makes the first visit faster, because the browser fetches many 
 ## Check that it works
 
 1. Open the address in a private window. You should see only the sign-in page.
-2. Sign in, write a note and wait until the cloud at the bottom of the sidebar says **Synced**.
+2. Sign in, write a note and wait until **Settings → Device** says **Synced**.
 3. Restart with `docker compose restart` and open the note again.
 
 `https://notes.example.org/healthz` tells a monitoring service whether Folio is up.

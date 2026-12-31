@@ -312,11 +312,16 @@ export default function App({
     return panel ? createPortal(message, panel) : null
   }
   async function logout() {
-    if (voice.busy) return notify('Stop the recording before you sign out.')
-    if (await voice.unsaved())
-      return notify(
+    if (voice.busy) {
+      notify('Stop the recording before you sign out.')
+      return
+    }
+    if (await voice.unsaved()) {
+      notify(
         'A recording on this device is not saved yet. Finish it in its tab, or reload Folio to save it, before you sign out.',
       )
+      return
+    }
     try {
       await vault.signOut()
       signOut()
@@ -515,7 +520,6 @@ export default function App({
                 focus: !!focus && !touch,
               })
             }
-            onSignOut={logout}
             chats={
               withChats
                 ? {
@@ -729,6 +733,7 @@ export default function App({
         onLink={follow}
         onTag={showTag}
         removeChat={removeChat}
+        onSignOut={logout}
       />
       <Toasts />
     </div>

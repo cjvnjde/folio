@@ -16,6 +16,7 @@ import { Modal } from '../ui/Modal'
 import { About } from './About'
 import { AISettings } from './AISettings'
 import { AppearanceSettings } from './AppearanceSettings'
+import { DeviceSettings, type DeviceSync } from './DeviceSettings'
 import { EditorSettings } from './EditorSettings'
 import { GitSettings } from './GitSettings'
 import { Loaded } from './Loaded'
@@ -76,7 +77,8 @@ export function Settings({
   onModels,
   git,
   deployed,
-  pending,
+  sync,
+  onSignOut,
   start,
   update,
   close,
@@ -86,7 +88,8 @@ export function Settings({
   onModels: (config: Session['ai']) => void
   git: ReturnType<typeof useGitStatus>
   deployed?: string
-  pending: number
+  sync: DeviceSync
+  onSignOut: () => Promise<void> | void
   /** The area to open first. */
   start?: AreaName
   close: () => void
@@ -107,6 +110,7 @@ export function Settings({
   const resultsId = useId()
   const [hit, setHit] = useState<SettingHit>()
   const aiAttention = values.ai.enabled && aiNeedsAttention(session.ai)
+  const deviceAttention = !demo && (sync.expired || !!sync.error || (!sync.online && sync.pending > 0))
   const [canNotify, setCanNotify] = useState(false)
   useEffect(() => {
     void notifications().then(
@@ -125,6 +129,7 @@ export function Settings({
         git: git.status,
         gitStuck: git.stuck,
         deployed,
+        syncStatus: sync.status,
         touch,
         phone,
         remember: state.personal?.remember,
@@ -138,6 +143,7 @@ export function Settings({
       git.status,
       git.stuck,
       deployed,
+      sync.status,
       touch,
       phone,
       state.personal,
@@ -218,14 +224,20 @@ export function Settings({
       state: gitState(git.status, git.stuck),
       page: <GitSettings {...git} status={git.status} />,
     })
+  if (!demo)
+    areas.push({
+      name: 'Device',
+      state: sync.status,
+      page: <DeviceSettings session={session} sync={sync} onSignOut={onSignOut} />,
+    })
   areas.push({
     name: 'About',
     state: deployed ? 'Update ready' : release,
-    page: <About deployed={deployed} pending={pending} />,
+    page: <About deployed={deployed} pending={sync.pending} />,
   })
 
   // The owner probably came for what needs them.
-  const first = git.stuck ? 'Git' : deployed ? 'About' : 'Appearance'
+  const first = git.stuck ? 'Git' : deviceAttention ? 'Device' : deployed ? 'About' : 'Appearance'
   const wanted = chosen ?? (small ? undefined : first)
   const area = wanted && (areas.find(({ name }) => name === wanted) ?? areas[0])
   const inSubpage = subpage && area?.name === 'AI' ? subpage : undefined
@@ -416,6 +428,9 @@ export function Settings({
                   aria-label="AI connection needs attention"
                   title="AI connection needs attention"
                 />
+              )}
+              {name === 'Device' && deviceAttention && (
+                <span className="attention" role="img" aria-label={sync.status} title={sync.status} />
               )}
               {small && <ChevronRight size={15} />}
               {!small && name === 'About' && deployed && <small>Update</small>}

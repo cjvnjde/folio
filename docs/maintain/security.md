@@ -32,7 +32,7 @@ Pictures and videos from other websites load from there, so these sites can see 
 
 - You stay signed in for 30 days with **Keep me signed in**, and otherwise until you close the browser.
 - After eight wrong passwords in a minute, Folio waits a minute.
-- On a device that isn't yours, uncheck the box, use a private window, and sign out at the end.
+- On a device that isn't yours, uncheck the box, use a private window, and sign out from **Settings → Device** at the end.
 
 Signing out removes the notes from the device. A device that is lost or offline keeps its copy, whatever you do on the server.
 

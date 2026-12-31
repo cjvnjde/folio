@@ -1,7 +1,7 @@
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Tabs } from '@base-ui/react/tabs'
-import { LogOut, PanelLeftClose, Plus, Search, Trash2 } from 'lucide-react'
+import { PanelLeftClose, Plus, Search, Trash2 } from 'lucide-react'
 import type { ChatInfo, ChatKind, Entry } from '../api'
 import { ChatList } from '../chats/ChatList'
 import { ChatsMenu } from '../chats/ChatsMenu'
@@ -16,7 +16,6 @@ import { TrashDialog } from './TrashDialog'
 import { hasRow, organize, placed, type Sort } from './tree'
 import { TreeMenu } from './TreeMenu'
 import { useFileActions } from './useFileActions'
-import { demo } from '../lib/demo'
 import { useAppState } from '../sync/useAppState'
 import { useKeys } from '../ui/commands'
 import { useSlidingMark } from '../ui/useSlidingMark'
@@ -43,7 +42,6 @@ export default function Navigation({
   onCreated,
   onDropNote,
   onShowTree,
-  onSignOut,
   onClose,
   onError,
   chats,
@@ -238,6 +236,7 @@ export default function Navigation({
         )}
       </Tabs.Root>
       <footer>
+        <SyncButton vault={vault} onError={onError} />
         <div className="fn-bottom">
           {footer}
           {skills}
@@ -250,12 +249,6 @@ export default function Navigation({
           >
             <Trash2 size={17} />
           </button>
-          <SyncButton vault={vault} onError={onError} />
-          {!demo && (
-            <button className="icon" title="Sign out" aria-label="Sign out" onClick={onSignOut}>
-              <LogOut size={17} />
-            </button>
-          )}
         </div>
       </footer>
       {dialog?.type === 'search' && (

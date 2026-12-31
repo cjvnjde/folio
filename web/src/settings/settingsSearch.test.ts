@@ -64,6 +64,9 @@ describe('settingsSearch', () => {
     expect(searchSettings(items, 'bold').map((i) => i.id)).toContain('shortcut-bold')
     expect(searchSettings(items, 'whisper').map((i) => i.id)).toContain('models-voice')
     expect(searchSettings(items, 'git').map((i) => i.id)).toContain('git')
+    expect(searchSettings(items, 'sign out').map((i) => i.id)).toContain('sign-out')
+    expect(searchSettings(items, 'sync status').map((i) => i.id)).toContain('device-sync')
+    expect(items.find((i) => i.id === 'sharedState')?.area).toBe('Device')
   })
 
   it('omits unavailable sections based on device and configuration', () => {
