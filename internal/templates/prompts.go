@@ -46,7 +46,7 @@ func prompt(path, text string) Prompt {
 	start := links.Frontmatter(text)
 	p := Prompt{
 		Name:        strings.TrimSuffix(path[len(promptFolder)+1:], ".md"),
-		Description: property(fields(text[:start]), "description"), path: path, text: text,
+		Description: Description(text), path: path, text: text,
 	}
 	for _, match := range blank.FindAllStringSubmatch(text[start:], -1) {
 		// There is no open note that could have a title.
