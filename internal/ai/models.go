@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -282,16 +283,26 @@ func (s *Service) maybeDefaultVoice(providerID, rawURL string) {
 	}
 }
 
+// use tells whether a model of this provider is chosen for something.
+func (c ModelSettings) use(providerID string) bool {
+	chosen := slices.Concat(slices.Collect(maps.Keys(c.Models)), c.ImageModels, []string{c.VoiceModel, c.WordsModel})
+	return slices.ContainsFunc(chosen, func(ref string) bool {
+		pid, _ := splitModel(ref)
+		return ref != "" && pid == providerID
+	})
+}
+
+// currentEndpoints has a fingerprint of the address of each provider, also of those that
+// are turned off: their models have to be there when they are back.
 func (s *Service) currentEndpoints() map[string]string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make(map[string]string, len(s.config.Providers))
-	for _, p := range s.config.Providers {
-		if ap, ok := s.providers[p.ID]; ok {
-			out[p.ID] = ap.endpointHash
-		} else if p.URL != "" {
-			out[p.ID] = endpointHash(p.URL)
-		}
+	out := make(map[string]string, len(s.providers)+len(s.inactive))
+	for id, p := range s.providers {
+		out[id] = p.endpointHash
+	}
+	for _, p := range s.inactive {
+		out[p.ID] = p.endpointHash
 	}
 	return out
 }

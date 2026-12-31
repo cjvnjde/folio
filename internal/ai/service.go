@@ -83,6 +83,7 @@ type Service struct {
 	mu        sync.Mutex // guards what follows, never held during I/O
 	config    Config
 	providers map[string]*activeProvider // active providers by ID
+	inactive  []inactiveProvider         // those that are turned off
 	catalog   map[string]AvailableModel  // the models of the provider, by ID
 	listed    time.Time                  // when it told them
 	asked     time.Time                  // when an answer last asked for them

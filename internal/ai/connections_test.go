@@ -619,6 +619,103 @@ func TestLoadModelsWhenAllProvidersInactive(t *testing.T) {
 	}
 }
 
+func TestModelsOfProvidersThatAreOffAreKept(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, `{"data":[{"id":"m"}]}`)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	keyFile := filepath.Join(dir, "key")
+	start := func(localHosts ...string) (*Service, *http.ServeMux) {
+		s, err := New(Settings{
+			BaseURL: srv.URL + "/v1", KeyFile: keyFile,
+			Providers: []ProviderConfig{
+				{Name: "main", URL: srv.URL + "/v1", Key: "k"},
+				{Name: "work", URL: srv.URL + "/v1", KeyFile: keyFile},
+			},
+			LocalHosts: localHosts,
+			Secrets:    secrets.Config{StateDir: filepath.Join(dir, "state")},
+			MaxCalls:   32,
+			MaxOutput:  64 << 10,
+		}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.Close)
+		s.OnCheckPassword(mockPassword("owner-pass"))
+		mux := http.NewServeMux()
+		s.Register(mux)
+		return s, mux
+	}
+
+	if err := os.WriteFile(keyFile, []byte("k"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, mux := start(hostPortOf(t, srv.URL))
+	call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "unused", URL: srv.URL + "/v1", Key: "k", Password: "owner-pass",
+	}, 200)
+	call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "local", URL: srv.URL + "/v1", Key: "k", Password: "owner-pass",
+	}, 200)
+	providers := s.Config().Providers
+	local := qualifyModel(providers[len(providers)-1].ID, "m")
+	choices := ModelSettings{
+		Model: "env_main::m", Models: map[string][]string{"env_main::m": {}, "env_work::m": {}, "m": {}, local: {}},
+		ImageModels: []string{}, WordsModel: local,
+	}
+	call(t, mux, "PUT", "/api/ai/models", choices, 200)
+
+	// The key file and LOCAL_HOSTS are gone, and only one provider is left.
+	if err := os.Remove(keyFile); err != nil {
+		t.Fatal(err)
+	}
+	s, mux = start()
+	all := func(when string) {
+		t.Helper()
+		if cfg := s.Config(); len(cfg.Models) != 4 || cfg.WordsModel != local {
+			t.Fatalf("%s: lost models: %+v", when, cfg.ModelSettings)
+		}
+	}
+	all("started without the keys")
+	var catalog ModelCatalog
+	if err := json.Unmarshal(call(t, mux, "GET", "/api/ai/models", nil, 200), &catalog); err != nil {
+		t.Fatal(err)
+	}
+	var off []string
+	for _, p := range catalog.Problems {
+		off = append(off, p.Name)
+		if p.Error == "" {
+			t.Errorf("%s doesn't say why it is off", p.Name)
+		}
+	}
+	if len(catalog.Models) != 1 || len(off) != 3 || slices.Contains(off, "unused") {
+		t.Errorf("models %+v, problems %q", catalog.Models, off)
+	}
+	call(t, mux, "PUT", "/api/ai/models", choices, 200)
+	all("saved again")
+	// But no other model of them can be turned on.
+	choices.Models = map[string][]string{"env_main::m": {}, "env_work::other": {}}
+	choices.WordsModel = ""
+	call(t, mux, "PUT", "/api/ai/models", choices, 400)
+	all("refused")
+
+	if err := os.WriteFile(keyFile, []byte("k"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = start(hostPortOf(t, srv.URL))
+	all("started with the keys")
+}
+
 func TestReloadConnectionsClearsCachesAndIgnoresInactiveLegacyName(t *testing.T) {
 	dir := t.TempDir()
 	store, err := vault.Open(dir)

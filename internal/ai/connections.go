@@ -96,6 +96,12 @@ type activeProvider struct {
 	endpointHash string
 }
 
+// inactiveProvider is one that is turned off, with the reason. Its models stay chosen.
+type inactiveProvider struct {
+	ProviderProblem
+	endpointHash string
+}
+
 // PasswordCheck verifies the owner's password under the server's login throttle.
 // It returns HTTP 200 on success, or an HTTP error status and message.
 type PasswordCheck func(password string) (status int, msg string)
@@ -178,18 +184,26 @@ func randomID(prefix string) string {
 	return prefix + hex.EncodeToString(b[:])
 }
 
+const missingInEnv = "Provider key or address is missing in the server environment."
+
 // reloadConnections rebuilds the active provider and MCP server registries from
 // env configuration plus SQLite Settings rows. Caller must NOT hold s.mu.
 func (s *Service) reloadConnections() error {
 	var (
 		allProviders  []ProviderInfo
 		activeMap     = make(map[string]*activeProvider)
+		inactive      []inactiveProvider
 		envProvNames  = make(map[string]string) // lower -> original
 		allServerInfo []ServerInfo
 		activeInfo    []ServerInfo
 		activeServers []mcpclient.Server
 		envSrvNames   = make(map[string]string)
 	)
+
+	off := func(info ProviderInfo, url string) {
+		allProviders = append(allProviders, info)
+		inactive = append(inactive, inactiveProvider{ProviderProblem{ID: info.ID, Name: info.Name, Error: info.Issue}, endpointHash(url)})
+	}
 
 	// 1. Env AI_PROVIDERS
 	for _, ep := range s.envProviders {
@@ -201,7 +215,7 @@ func (s *Service) reloadConnections() error {
 		issue := ""
 		if !active {
 			status = ConnectionStatusKeyMissing
-			issue = "Provider key or address is missing in the server environment."
+			issue = missingInEnv
 		}
 		cleanedURL := strings.TrimRight(strings.TrimSpace(ep.URL), "/")
 		info := ProviderInfo{
@@ -210,10 +224,12 @@ func (s *Service) reloadConnections() error {
 			Source: ProviderSourceEnv, Status: status, Issue: issue,
 		}
 		envProvNames[strings.ToLower(ep.Name)] = ep.Name
-		allProviders = append(allProviders, info)
-		if active {
-			activeMap[id] = &activeProvider{info: info, url: cleanedURL, client: client, endpointHash: endpointHash(cleanedURL)}
+		if !active {
+			off(info, cleanedURL)
+			continue
 		}
+		allProviders = append(allProviders, info)
+		activeMap[id] = &activeProvider{info: info, url: cleanedURL, client: client, endpointHash: endpointHash(cleanedURL)}
 	}
 
 	// 2. Legacy AI_BASE_URL (id = "")
@@ -233,6 +249,8 @@ func (s *Service) reloadConnections() error {
 			envProvNames[strings.ToLower(name)] = name
 			allProviders = append([]ProviderInfo{info}, allProviders...)
 			activeMap[""] = &activeProvider{info: info, url: s.legacyBase, client: s.provider, endpointHash: endpointHash(s.legacyBase)}
+		} else {
+			inactive = append(inactive, inactiveProvider{ProviderProblem{ID: "", Name: name, Error: missingInEnv}, endpointHash(s.legacyBase)})
 		}
 	}
 
@@ -271,7 +289,7 @@ func (s *Service) reloadConnections() error {
 		if envName, dup := envProvNames[strings.ToLower(r.name)]; dup {
 			info.Status = ConnectionStatusDuplicate
 			info.Issue = "Turned off because the server environment also defines " + envName + ". Rename or remove this entry."
-			allProviders = append(allProviders, info)
+			off(info, r.url)
 			continue
 		}
 		cleaned, local, vErr := secrets.ValidateURL(r.url, s.localHosts, false)
@@ -279,7 +297,7 @@ func (s *Service) reloadConnections() error {
 		if vErr != nil {
 			info.Status = ConnectionStatusBlocked
 			info.Issue = vErr.Error()
-			allProviders = append(allProviders, info)
+			off(info, r.url)
 			continue
 		}
 		var keyStr string
@@ -288,14 +306,14 @@ func (s *Service) reloadConnections() error {
 			if dErr != nil || (!local && strings.TrimSpace(string(keyBytes)) == "") {
 				info.Status = ConnectionStatusKeyMissing
 				info.Issue = "The server encryption key changed or went missing. Restore the key file or re-enter the API key."
-				allProviders = append(allProviders, info)
+				off(info, r.url)
 				continue
 			}
 			keyStr = strings.TrimSpace(string(keyBytes))
 		} else if !local {
 			info.Status = ConnectionStatusKeyMissing
 			info.Issue = "The server encryption key changed or went missing. Restore the key file or re-enter the API key."
-			allProviders = append(allProviders, info)
+			off(info, r.url)
 			continue
 		}
 		client, endpoint, resolved := newProtocolProvider(prot, cleaned, keyStr, "", s.maxOutput, dialer)
@@ -306,7 +324,7 @@ func (s *Service) reloadConnections() error {
 		if !s.canManage || endpoint == "" || (keyStr == "" && !local) {
 			info.Status = ConnectionStatusBlocked
 			info.Issue = "AI is disabled by server budget limits."
-			allProviders = append(allProviders, info)
+			off(info, r.url)
 			continue
 		}
 		allProviders = append(allProviders, info)
@@ -409,6 +427,7 @@ func (s *Service) reloadConnections() error {
 
 	s.mu.Lock()
 	s.providers = activeMap
+	s.inactive = inactive
 	s.servers = activeServers
 	s.config.Providers = allProviders
 	s.config.Servers = activeInfo
@@ -539,6 +558,7 @@ func (s *Service) searchModelFor(pid string, cfg Config, preferred string) strin
 
 // listAllModels fetches the live model catalog from every active provider in parallel.
 // Partial failures are returned in problems while succeeding providers' models are kept.
+// So are providers that are turned off, if one of their models is still chosen.
 func (s *Service) listAllModels(ctx context.Context) ([]AvailableModel, []ProviderProblem, error) {
 	active := s.activeProviders()
 	if len(active) == 0 {
@@ -583,6 +603,13 @@ func (s *Service) listAllModels(ctx context.Context) ([]AvailableModel, []Provid
 	}
 	if len(problems) == len(active) {
 		return nil, problems, firstErr
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.inactive {
+		if s.config.ModelSettings.use(p.ID) {
+			problems = append(problems, p.ProviderProblem)
+		}
 	}
 	return all, problems, nil
 }
