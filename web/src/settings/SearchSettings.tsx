@@ -246,6 +246,9 @@ export function SearchSettings({ session, onSave }: Props) {
   async function switchWebBackend(next: SearchBackendKind) {
     webDraftDirty.current = true
     setWebBackend(next)
+    // A key is for one service only.
+    setWebKey('')
+    setWebPassword('')
     setWebError('')
     clearWebTest()
     // Backends without credentials/URL save immediately when picked.

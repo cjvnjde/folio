@@ -413,3 +413,15 @@ it('says when a change was not saved, and shows what still applies', async () =>
     'No connection.',
   )
 })
+
+it('never keeps a typed key for another service', async () => {
+  const { host } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  const provider = host.querySelector<HTMLButtonElement>('[role="combobox"]')!
+  await act(async () => provider.click())
+  await chooseOption('Brave Search')
+  const key = () => host.querySelector<HTMLInputElement>('[aria-label="Web search API key"]')!
+  type(key(), 'brave-key')
+  await act(async () => provider.click())
+  await chooseOption('Tavily')
+  expect(key().value).toBe('')
+})
