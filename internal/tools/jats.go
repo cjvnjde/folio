@@ -10,6 +10,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"folio/internal/markup"
 )
 
 // Papers of PubMed Central come as XML in the format of journals (JATS): pubmed.go.
@@ -72,14 +74,14 @@ func readArticle(body []byte) (webPage, error) {
 			switch {
 			case name == "math":
 				if skip = hasTeX; !skip {
-					var formula mathML
+					var formula markup.MathML
 					if err := formula.UnmarshalXML(in, t); err != nil {
 						return webPage{}, err
 					}
 					if within("title-group") {
-						page.title += formula.line()
+						page.title += formula.Line()
 					} else {
-						out.WriteString(html.EscapeString(formula.line()))
+						out.WriteString(html.EscapeString(formula.Line()))
 					}
 					continue
 				}
@@ -202,7 +204,7 @@ func readArticle(body []byte) (webPage, error) {
 	if !text {
 		return webPage{}, errOnlyBrowser
 	}
-	markdown, err := toMarkdown.ConvertString(out.String())
+	markdown, err := markup.MarkdownOf(out.String())
 	if err != nil {
 		return webPage{}, err
 	}

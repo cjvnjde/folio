@@ -1,4 +1,4 @@
-package tools
+package markup
 
 import (
 	"encoding/xml"
@@ -8,18 +8,18 @@ import (
 	"golang.org/x/net/html"
 )
 
-// mathML is a formula, or a part of one.
-type mathML struct {
+// MathML is a formula, or a part of one.
+type MathML struct {
 	name, text string
-	parts      []mathML
+	parts      []MathML
 	// Around and between the parts of an mfenced, which has these signs as attributes.
 	open, close string
 	separators  []rune
 }
 
 // newMathML starts an element. attr looks up one of its attributes.
-func newMathML(name string, attr func(string) (string, bool)) mathML {
-	m := mathML{name: name}
+func newMathML(name string, attr func(string) (string, bool)) MathML {
+	m := MathML{name: name}
 	if name != "mfenced" {
 		return m
 	}
@@ -33,14 +33,14 @@ func newMathML(name string, attr func(string) (string, bool)) mathML {
 	return m
 }
 
-// line writes a formula in one line. What stands above or below, or in a fraction, needs
+// Line writes a formula in one line. What stands above or below, or in a fraction, needs
 // a sign for it: h²/8 must not become h28.
-func (m mathML) line() string {
+func (m MathML) Line() string {
 	part := func(i int) string {
 		if i >= len(m.parts) {
 			return ""
 		}
-		return m.parts[i].line()
+		return m.parts[i].Line()
 	}
 	// More than one sign belongs together.
 	group := func(i int, before, after string) string {
@@ -104,13 +104,13 @@ func (m mathML) line() string {
 	return m.all("")
 }
 
-func (m mathML) all(between string) string {
+func (m MathML) all(between string) string {
 	if len(m.parts) == 0 {
 		return strings.Join(strings.Fields(m.text), " ")
 	}
 	var parts []string
 	for _, one := range m.parts {
-		if text := one.line(); text != "" {
+		if text := one.Line(); text != "" {
 			parts = append(parts, text)
 		}
 	}
@@ -118,7 +118,7 @@ func (m mathML) all(between string) string {
 }
 
 // UnmarshalXML reads the formula of a journal's article.
-func (m *mathML) UnmarshalXML(in *xml.Decoder, start xml.StartElement) error {
+func (m *MathML) UnmarshalXML(in *xml.Decoder, start xml.StartElement) error {
 	*m = newMathML(start.Name.Local, func(name string) (string, bool) {
 		for _, a := range start.Attr {
 			if a.Name.Local == name {
@@ -134,7 +134,7 @@ func (m *mathML) UnmarshalXML(in *xml.Decoder, start xml.StartElement) error {
 		}
 		switch t := token.(type) {
 		case xml.StartElement:
-			var part mathML
+			var part MathML
 			if err := part.UnmarshalXML(in, t); err != nil {
 				return err
 			}
@@ -147,23 +147,23 @@ func (m *mathML) UnmarshalXML(in *xml.Decoder, start xml.StartElement) error {
 	}
 }
 
-// formulaOf is the formula in a page: as TeX if the page has that too, which says more.
-func formulaOf(n *html.Node) string {
+// FormulaOf is the formula in a page: as TeX if the page has that too, which says more.
+func FormulaOf(n *html.Node) string {
 	for inside := range n.Descendants() {
-		if inside.Data == "annotation" && attribute(inside, "encoding") == "application/x-tex" && inside.FirstChild != nil {
+		if inside.Data == "annotation" && Attr(inside, "encoding") == "application/x-tex" && inside.FirstChild != nil {
 			if tex := strings.TrimSpace(inside.FirstChild.Data); tex != "" {
 				return "$" + tex + "$"
 			}
 		}
 	}
-	if tex := strings.TrimSpace(attribute(n, "alttext")); tex != "" {
+	if tex := strings.TrimSpace(Attr(n, "alttext")); tex != "" {
 		return "$" + tex + "$"
 	}
-	return partsOf(n).line()
+	return partsOf(n).Line()
 }
 
-func partsOf(n *html.Node) mathML {
-	m := newMathML(n.Data, func(name string) (string, bool) { return attribute(n, name), hasAttribute(n, name) })
+func partsOf(n *html.Node) MathML {
+	m := newMathML(n.Data, func(name string) (string, bool) { return Attr(n, name), HasAttr(n, name) })
 	for inside := range n.ChildNodes() {
 		switch inside.Type {
 		case html.ElementNode:

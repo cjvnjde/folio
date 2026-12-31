@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"folio/internal/markup"
 )
 
 // PubMed has the abstracts of nearly all papers in medicine, and PubMed Central has
@@ -166,7 +168,7 @@ func (p *plainXML) UnmarshalXML(in *xml.Decoder, start xml.StartElement) error {
 				if err := above.UnmarshalXML(in, t); err != nil {
 					return err
 				}
-				if isRaised(out.String(), string(above)) {
+				if markup.IsRaised(out.String(), string(above)) {
 					out.WriteString("^")
 				}
 				out.WriteString(string(above))
@@ -176,11 +178,11 @@ func (p *plainXML) UnmarshalXML(in *xml.Decoder, start xml.StartElement) error {
 				open++
 				continue
 			}
-			var formula mathML
+			var formula markup.MathML
 			if err := formula.UnmarshalXML(in, t); err != nil {
 				return err
 			}
-			out.WriteString(formula.line())
+			out.WriteString(formula.Line())
 		case xml.CharData:
 			out.Write(t)
 		case xml.EndElement:
