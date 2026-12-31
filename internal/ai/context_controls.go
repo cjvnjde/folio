@@ -242,7 +242,7 @@ func (s *Service) compactChat(w http.ResponseWriter, r *http.Request) {
 		focusedPolicy(compactPolicy, focus),
 	)
 	if err != nil {
-		refuse(w, err)
+		refuseProvider(ctx, w, err)
 		return
 	}
 	last := job.earlier[len(job.earlier)-1]
@@ -372,7 +372,7 @@ func (s *Service) handoffChat(w http.ResponseWriter, r *http.Request) {
 		focusedPolicy(handoffPartsPolicy, focus),
 	)
 	if err != nil {
-		refuse(w, err)
+		refuseProvider(ctx, w, err)
 		return
 	}
 

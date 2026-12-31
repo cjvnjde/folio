@@ -221,3 +221,23 @@ func TestConfigIncludesEnabledModelWindows(t *testing.T) {
 		t.Errorf("included disabled model window: %+v", cfg.Windows)
 	}
 }
+
+func TestSummariesTellWhyTheProviderRefused(t *testing.T) {
+	paid := true
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if !paid {
+			w.WriteHeader(http.StatusPaymentRequired)
+			return
+		}
+		sendChunks(w, "Noted.")
+	})
+	q := snapshot("p1", "one two")
+	q.ConversationID = "unpaid-chat"
+	runEvents(t, mux, q)
+	paid = false
+	for _, action := range []string{"compact", "handoff"} {
+		if raw := call(t, mux, "POST", "/api/ai/chats/unpaid-chat/"+action, struct{}{}, 502); !strings.Contains(string(raw), "HTTP 402") {
+			t.Errorf("%s doesn't say why: %s", action, raw)
+		}
+	}
+}
