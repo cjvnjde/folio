@@ -322,9 +322,9 @@ func TestSettingsProviderSecurityAndLifecycle(t *testing.T) {
 	// Catalog still loads with original key after rename.
 	call(t, mux, "GET", "/api/ai/models", nil, 200)
 
-	// Changing URL without new key fails 400; without password fails 401; with both succeeds and prunes old models.
+	// Changing to a public URL without new key fails 400; without password fails 401; with both succeeds and prunes old models.
 	call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
-		Name: "localcli", URL: srv2.URL + "/v1", Password: "owner-pass",
+		Name: "localcli", URL: "https://other.example/v1", Password: "owner-pass",
 	}, 400)
 	call(t, mux, "PUT", "/api/ai/providers/"+pid, ProviderInput{
 		Name: "localcli", URL: srv2.URL + "/v1", Key: "secret-two",
@@ -384,6 +384,68 @@ func TestSettingsProviderSecurityAndLifecycle(t *testing.T) {
 	}
 	if cfg.Configured || len(cfg.Providers) != 0 {
 		t.Fatalf("expected empty providers after delete: %+v", cfg)
+	}
+}
+
+func TestMovingAProviderToALocalServerWithoutAKey(t *testing.T) {
+	var headers []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		headers = append(headers, r.Header.Get("Authorization"))
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, `{"data":[{"id":"m1"}]}`)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s, err := New(Settings{
+		LocalHosts: []string{hostPortOf(t, srv.URL)},
+		Secrets:    secrets.Config{StateDir: filepath.Join(dir, "state")},
+		MaxCalls:   32,
+		MaxOutput:  64 << 10,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.OnCheckPassword(mockPassword("owner-pass"))
+	mux := http.NewServeMux()
+	s.Register(mux)
+	call(t, mux, "POST", "/api/ai/providers", ProviderInput{
+		Name: "moved", URL: "https://one.example.com/v1", Key: "old-key", Password: "owner-pass",
+	}, 200)
+	saved := s.Config().Providers[0]
+	if !saved.HasKey {
+		t.Fatalf("doesn't tell that there is a key: %+v", saved)
+	}
+
+	// The owner still has to agree to the new address.
+	local := srv.URL + "/v1"
+	call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{ID: saved.ID, URL: local}, 401)
+	call(t, mux, "PUT", "/api/ai/providers/"+saved.ID, ProviderInput{Name: "moved", URL: local}, 401)
+	var res ConnectionTestResult
+	raw := call(t, mux, "POST", "/api/ai/providers/test", ProviderTestInput{ID: saved.ID, URL: local, Password: "owner-pass"}, 200)
+	if err := json.Unmarshal(raw, &res); err != nil || !res.OK {
+		t.Fatalf("test: %+v, %v", res, err)
+	}
+	call(t, mux, "PUT", "/api/ai/providers/"+saved.ID, ProviderInput{Name: "moved", URL: local, Password: "owner-pass"}, 200)
+	if p := s.Config().Providers[0]; p.Status != ConnectionStatusActive || !p.Local || p.HasKey {
+		t.Fatalf("not moved: %+v", p)
+	}
+	call(t, mux, "GET", "/api/ai/models", nil, 200)
+	for _, header := range headers {
+		if header != "" {
+			t.Fatalf("the key of the old address went to the new one: %q", header)
+		}
+	}
+	if len(headers) == 0 {
+		t.Fatal("never asked the local server")
 	}
 }
 

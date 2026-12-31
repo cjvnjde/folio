@@ -221,7 +221,7 @@ func (s *Service) reloadConnections() error {
 		info := ProviderInfo{
 			ID: id, Name: ep.Name, Host: hostOfURL(cleanedURL),
 			Protocol: ep.Protocol, ResolvedProtocol: resolved,
-			Source: ProviderSourceEnv, Status: status, Issue: issue,
+			Source: ProviderSourceEnv, HasKey: keyPresent, Status: status, Issue: issue,
 		}
 		envProvNames[strings.ToLower(ep.Name)] = ep.Name
 		if !active {
@@ -243,7 +243,7 @@ func (s *Service) reloadConnections() error {
 		info := ProviderInfo{
 			ID: "", Name: name, Host: hostOfURL(s.legacyBase),
 			ResolvedProtocol: resolved,
-			Source:           ProviderSourceEnv, Status: ConnectionStatusActive,
+			Source:           ProviderSourceEnv, HasKey: s.legacyReady, Status: ConnectionStatusActive,
 		}
 		if s.legacyReady && s.canManage {
 			envProvNames[strings.ToLower(name)] = name
@@ -284,7 +284,7 @@ func (s *Service) reloadConnections() error {
 		info := ProviderInfo{
 			ID: r.id, Name: r.name, URL: r.url, Host: hostOfURL(r.url),
 			Protocol: prot, ResolvedProtocol: resolved,
-			Source: ProviderSourceSettings, Status: ConnectionStatusActive,
+			Source: ProviderSourceSettings, HasKey: len(r.secret) > 0, Status: ConnectionStatusActive,
 		}
 		if envName, dup := envProvNames[strings.ToLower(r.name)]; dup {
 			info.Status = ConnectionStatusDuplicate
@@ -765,7 +765,7 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 	urlChanged := cleaned != curURL
 	key := strings.TrimSpace(in.Key)
 	if urlChanged {
-		if (!local || len(curSecret) > 0) && key == "" {
+		if !local && key == "" {
 			wire.Fail(w, 400, "Changing the address deletes the stored key. Enter a new API key.")
 			return
 		}
@@ -1151,7 +1151,7 @@ func (s *Service) testProvider(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if cleaned != curURL {
-				if (!local || len(curSecret) > 0) && key == "" {
+				if !local && key == "" {
 					wire.Fail(w, 400, "Changing the address deletes the stored key. Enter a new API key.")
 					return
 				}

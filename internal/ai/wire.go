@@ -55,6 +55,7 @@ type ProviderInfo struct {
 	Protocol         ProviderProtocol `json:"protocol,omitempty"`
 	ResolvedProtocol ProviderProtocol `json:"resolvedProtocol,omitempty"`
 	Source           ProviderSource   `json:"source"`
+	HasKey           bool             `json:"hasKey,omitzero"`
 	Local            bool             `json:"local,omitzero"`
 	Status           ConnectionStatus `json:"status"`
 	// Issue explains why the provider is turned off when Status is not active.

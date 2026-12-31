@@ -67,6 +67,7 @@ const baseAI: AIConfig = {
       host: 'generativelanguage.googleapis.com',
       resolvedProtocol: 'gemini',
       source: 'settings',
+      hasKey: true,
       status: 'active',
     },
   ],
@@ -460,6 +461,58 @@ it('auto-detects provider protocol from URL and supports a quiet override', asyn
     key: 'sk-ant-proxy',
     password: 'owner-pw',
   })
+})
+
+it('asks for a key only where a provider needs one', async () => {
+  vi.mocked(testProvider).mockResolvedValue({ ok: true, count: 5, latencyMs: 120 })
+  vi.mocked(updateProvider).mockResolvedValue(baseAI)
+  await open({
+    ...baseAI,
+    providers: [
+      ...baseAI.providers!,
+      {
+        id: 'p_local',
+        name: 'llama',
+        url: 'http://127.0.0.1:8317/v1',
+        host: '127.0.0.1:8317',
+        source: 'settings',
+        local: true,
+        status: 'active',
+      },
+    ],
+  })
+  await clickButton('Providers')
+
+  // One that never had a key doesn't say that there is one.
+  await clickButton('llama')
+  const local = $<HTMLInputElement>('[aria-label="API key of llama"]')
+  expect(local.placeholder).toBe('Optional for local server')
+  expect(local.closest('label')!.textContent).toContain('API key (optional for local)')
+  await clickButton('llama')
+
+  await clickButton('aistudio')
+  const key = $<HTMLInputElement>('[aria-label="API key of aistudio"]')
+  expect(key.placeholder).toContain('(saved)')
+  const address = $<HTMLInputElement>('[aria-label="API address of aistudio"]')
+  await type(address, 'https://other.example/v1')
+  expect(key.required).toBe(true)
+  expect(page.querySelector('.conn-notice')!.textContent).toContain(
+    'Enter the new key and your Folio password.',
+  )
+  // The saved key stays behind when the provider moves to a local server.
+  await type(address, 'http://127.0.0.1:8317/v1')
+  expect(key.required).toBe(false)
+  expect(key.placeholder).toBe('Optional for local server')
+  expect(page.querySelector('.conn-notice')!.textContent).toContain('deletes the stored API key')
+  expect(page.querySelector('.conn-notice')!.textContent).toContain('Enter your Folio password.')
+  await act(async () => $('.conn-test-btn').click())
+  expect(page.textContent).toContain('Enter your Folio password to test the changed address.')
+  await type($<HTMLInputElement>('[aria-label="Folio password to update aistudio"]'), 'owner-pw')
+  await act(async () => $('.conn-test-btn').click())
+  const moved = { url: 'http://127.0.0.1:8317/v1', key: '', password: 'owner-pw' }
+  expect(testProvider).toHaveBeenLastCalledWith({ id: 'p_ai', ...moved })
+  await act(async () => $('form button[type=submit]').click())
+  expect(updateProvider).toHaveBeenLastCalledWith('p_ai', { name: 'aistudio', ...moved })
 })
 
 it('ignores a stale connection test result when the address changes while testing', async () => {

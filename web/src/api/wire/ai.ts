@@ -51,6 +51,7 @@ export interface ProviderInfo {
   protocol?: ProviderProtocol
   resolvedProtocol?: ProviderProtocol
   source: ProviderSource
+  hasKey?: boolean
   local?: boolean
   status: ConnectionStatus
   /**

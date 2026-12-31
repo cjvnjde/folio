@@ -477,7 +477,8 @@ function EditableProviderRow({
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
   const protocolChanged = protocol !== savedProtocol
   const localTarget = isLocalUrl(url, localHosts)
-  const needsKey = !localTarget && (urlChanged || provider.status === 'key_missing')
+  const needsKey = urlChanged ? !localTarget : provider.status === 'key_missing'
+  const keepsKey = !urlChanged && !!provider.hasKey
 
   function clearFormTest() {
     formTestSeq.current++
@@ -509,14 +510,14 @@ function EditableProviderRow({
 
   async function runFormTest() {
     const seq = ++formTestSeq.current
-    if (urlChanged && (!key.trim() || !password)) {
+    if (urlChanged && ((needsKey && !key.trim()) || !password)) {
       setFormTest({
         status: 'error',
-        text: 'Enter the new API key and Folio password to test the changed address.',
+        text: `Enter ${needsKey ? 'the new API key and' : 'your'} Folio password to test the changed address.`,
       })
       return
     }
-    if (!urlChanged && !key.trim() && provider.status === 'key_missing') {
+    if (needsKey && !key.trim()) {
       setFormTest({ status: 'error', text: 'Enter a new API key to test.' })
       return
     }
@@ -604,12 +605,14 @@ function EditableProviderRow({
           />
         </label>
         <label className="conn-field">
-          API key {needsKey ? '(required)' : '(leave blank to keep)'}
+          API key {needsKey ? '(required)' : keepsKey ? '(leave blank to keep)' : '(optional for local)'}
           <PasswordInput
             aria-label={`API key of ${provider.name}`}
             toggleLabel="API key"
             autoComplete="new-password"
-            placeholder={needsKey ? 'Enter new API key' : '•••••••• (saved)'}
+            placeholder={
+              needsKey ? 'Enter new API key' : keepsKey ? '•••••••• (saved)' : 'Optional for local server'
+            }
             value={key}
             onChange={(e) => {
               setKey(e.target.value)
@@ -646,7 +649,8 @@ function EditableProviderRow({
       {urlChanged && (
         <>
           <div className="conn-notice is-warn">
-            Changing the address deletes the stored API key. Enter the new key and your Folio password.
+            {provider.hasKey && 'Changing the address deletes the stored API key. '}
+            Enter {needsKey && 'the new key and '}your Folio password.
           </div>
           <label className="conn-field">
             Folio password
