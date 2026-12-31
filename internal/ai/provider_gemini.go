@@ -379,6 +379,7 @@ func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener
 	state := gemini.NewGeminiStreamState()
 	scan := bufio.NewScanner(body)
 	scan.Buffer(nil, line)
+	var answers, empty bool // whether chunks came with a part of the answer, and without
 
 	for scan.Scan() {
 		data, found := bytes.CutPrefix(scan.Bytes(), []byte("data:"))
@@ -399,6 +400,18 @@ func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener
 		if err := geminiFinishError(&resp); err != nil {
 			return completion{}, err
 		}
+		if used := geminiUsage(resp.UsageMetadata); used.Read+used.Written > 0 {
+			out.used = used
+		}
+		// The usage can come alone. bifrost would take that for the end of the answer.
+		if len(resp.Candidates) == 0 || resp.Candidates[0] == nil {
+			if out.finished {
+				break
+			}
+			empty = true
+			continue
+		}
+		answers = true
 		chunks, bifrostErr, isLast := resp.ToBifrostChatCompletionStream(state)
 		if bifrostErr != nil {
 			return completion{}, bifrostErrToError(bifrostErr)
@@ -408,6 +421,13 @@ func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener
 				return completion{}, err
 			}
 		}
+		// bifrost tells the end only when the usage comes with it.
+		switch resp.Candidates[0].FinishReason {
+		case gemini.FinishReasonStop:
+			out.finished = true
+		case gemini.FinishReasonMaxTokens:
+			out.finished, out.cut = true, true
+		}
 		if isLast {
 			break
 		}
@@ -416,9 +436,16 @@ func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener
 		if scan.Err() == bufio.ErrTooLong {
 			return completion{}, errProvider
 		}
+		if scan.Err() == nil && empty && !answers {
+			return completion{}, errIncomplete
+		}
 		return completion{}, errCut
 	}
 	return out.completion()
+}
+
+func geminiUsage(u *gemini.GenerateContentResponseUsageMetadata) used {
+	return fromBifrostUsage(gemini.ConvertGeminiUsageMetadataToChatUsage(u))
 }
 
 func stripAllCallIDs(calls []*pendingCall) {
@@ -548,10 +575,7 @@ func (p *geminiProvider) generateImage(ctx context.Context, model, prompt string
 	if !ok {
 		return picture{}, errImage
 	}
-	if gResp.UsageMetadata != nil {
-		u := gemini.ConvertGeminiUsageMetadataToChatUsage(gResp.UsageMetadata)
-		result.used = fromBifrostUsage(u)
-	}
+	result.used = geminiUsage(gResp.UsageMetadata)
 	return result, nil
 }
 

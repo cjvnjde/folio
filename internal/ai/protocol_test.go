@@ -810,6 +810,50 @@ func TestAnthropicAndGeminiMidStreamErrorsAndTruncation(t *testing.T) {
 	})
 }
 
+// The usage and the end of an answer can come in chunks of their own.
+func TestGeminiChunksWithoutTextOrUsage(t *testing.T) {
+	const (
+		usage = `{"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":9}}`
+		first = `{"candidates":[{"content":{"role":"model","parts":[{"text":"First half, "}]}}]}`
+		last  = `{"candidates":[{"content":{"role":"model","parts":[{"text":"second half."}]},"finishReason":"STOP"}]`
+		whole = "First half, second half."
+		call  = `{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"fc1","name":"read","args":{}}}]},"finishReason":"STOP"}]}`
+	)
+	counted := used{Read: 5, Written: 9}
+	cases := []struct {
+		name   string
+		chunks []string
+		want   completion
+		calls  int
+		err    error
+	}{
+		{"usage before the text", []string{usage, first, last + "}"}, completion{Content: whole, Used: counted}, 0, nil},
+		{"usage in the text", []string{first, usage, last + "}"}, completion{Content: whole, Used: counted}, 0, nil},
+		{"usage after the end", []string{first, last + "}", usage}, completion{Content: whole, Used: counted}, 0, nil},
+		{"no usage", []string{first, last + "}"}, completion{Content: whole}, 0, nil},
+		{"a call without usage", []string{call}, completion{}, 1, nil},
+		{"cut off, then usage", []string{strings.Replace(first, "}]}}", `}]},"finishReason":"MAX_TOKENS"}`, 1), usage}, completion{Content: "First half, ", Cut: cutText, Used: counted}, 0, nil},
+		{"only usage", []string{usage}, completion{}, 0, errIncomplete},
+		{"no end", []string{first, usage}, completion{}, 0, errCut},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				for _, chunk := range tc.chunks {
+					io.WriteString(w, "data: "+chunk+"\n\n")
+				}
+			}))
+			defer srv.Close()
+			p := newGemini(srv.URL+"/v1beta", "k", "", 1<<20, nil)
+			out, err := p.complete(t.Context(), completionRequest{Model: "gemini-2.5-flash", Messages: []message{{Role: "user", Content: "hi"}}}, nil)
+			if err != tc.err || out.Content != tc.want.Content || out.Cut != tc.want.Cut || out.Used != tc.want.Used || len(out.ToolCalls) != tc.calls {
+				t.Errorf("got %+v, %v", out, err)
+			}
+		})
+	}
+}
+
 func TestRealFolioToolSchemasConvertForAnthropicAndGemini(t *testing.T) {
 	all := append(tools.For(tools.NewWebAccess(tools.WebConfig{})), Own...)
 	specs := make([]toolSpec, 0, len(all))
