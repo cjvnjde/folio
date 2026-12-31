@@ -166,49 +166,91 @@ describe('the places of a chat', () => {
         input={createRef()}
       />,
     )
-    const buttons = [host, ...(chat.own?.bar ? [chat.own.bar] : [])].flatMap((place) => [
-      ...place.querySelectorAll<HTMLElement>('button[aria-label]'),
-    ])
+    const buttons = [
+      host,
+      ...(chat.own?.crumb ? [chat.own.crumb] : []),
+      ...(chat.own?.tools ? [chat.own.tools] : []),
+    ].flatMap((place) => [...place.querySelectorAll<HTMLElement>('button[aria-label]')])
     return buttons.filter(({ ariaLabel }) => all.includes(ariaLabel!))
   }
   const names = (buttons: HTMLElement[]) => buttons.map(({ ariaLabel }) => ariaLabel)
 
-  it('are the whole page, over the note and at the right', async () => {
-    expect(names(await places({ maximize: undefined }))).toEqual([
+  it('groups bottom, sidebar, and fullscreen into a 3-way switcher with one minimize button', async () => {
+    const bottom = await places({})
+    expect(names(bottom)).toEqual([
+      'Open chat over the note',
       'Open chat in right panel',
+      'Give the chat the whole page',
       'Minimize chat',
     ])
+    expect(bottom[0].getAttribute('aria-pressed')).toBe('true')
+    expect(bottom[1].getAttribute('aria-pressed')).toBe('false')
+
     const docked = await places({ docked: true })
     expect(names(docked)).toEqual([
-      'Give the chat the whole page',
       'Open chat over the note',
-      'Minimize chat',
-      'Close chat',
-    ])
-    for (const button of docked) await act(async () => button.click())
-    expect(go.maximize).toHaveBeenCalledOnce()
-    expect(go.move).toHaveBeenCalledWith(false)
-    expect(go.close).toHaveBeenCalledOnce()
-  })
-
-  it('are not over a note for a chat that is not its own', async () => {
-    const beside = { ...apart, close: vi.fn() }
-    expect(names(await places({ docked: true, move: undefined }, { beside }))).toEqual([
+      'Open chat in right panel',
       'Give the chat the whole page',
       'Minimize chat',
-      'Close chat',
     ])
+    expect(docked[0].getAttribute('aria-pressed')).toBe('false')
+    expect(docked[1].getAttribute('aria-pressed')).toBe('true')
+    for (const button of docked) await act(async () => button.click())
+    expect(go.move).toHaveBeenCalledWith(false)
+    expect(go.maximize).toHaveBeenCalledOnce()
+    expect(go.minimize).toHaveBeenCalledOnce()
   })
 
-  it('leave the whole page only for a note to go back to', async () => {
-    const bar = document.body.appendChild(document.createElement('div'))
-    const own = { ...apart, host: null, bar }
-    expect(names(await places({ docked: true }, { own }))).toEqual([])
+  it('uses the same New chat title before the first message whether over or beside the note', async () => {
+    const { doc, options, book } = workspace()
+    const bottom = await render(
+      <ChatHeader
+        {...{ book, page: book.get(doc.id), doc, options, docked: false, onMenu: vi.fn(), ...go }}
+        input={createRef()}
+      />,
+    )
+    const sidebar = await render(
+      <ChatHeader
+        {...{ book, page: book.get(doc.id), doc, options, docked: true, onMenu: vi.fn(), ...go }}
+        input={createRef()}
+      />,
+    )
+    expect(bottom.button('Chats of this note').textContent).toBe('New chat')
+    expect(sidebar.button('Chats of this note').textContent).toBe('New chat')
+  })
+
+  it('are not over a note for a chat that is not its own, and show Close chat instead of Minimize', async () => {
+    const beside = { ...apart, close: vi.fn() }
+    const docked = await places({ docked: true, move: undefined }, { beside })
+    expect(names(docked)).toEqual(['Open chat in right panel', 'Give the chat the whole page', 'Close chat'])
+    expect(docked[0].getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('leaves the whole page via the 3-way switcher for a note chat, or 2-way when only beside exists', async () => {
+    const hosts = () => ({
+      crumb: document.body.appendChild(document.createElement('div')),
+      tools: document.body.appendChild(document.createElement('div')),
+    })
+    const own = () => ({ ...apart, host: null, ...hosts() })
+    expect(names(await places({ docked: true }, { own: own() }))).toEqual([])
+
     const goBeside = vi.fn()
-    const buttons = await places({ docked: true }, { own: { ...own, goBeside } })
-    expect(names(buttons)).toEqual(['Open chat beside the note'])
-    await act(async () => buttons[0].click())
+    const twoWay = await places({ docked: true }, { own: { ...own(), goBeside } })
+    expect(names(twoWay)).toEqual(['Open chat beside the note', 'Give the chat the whole page'])
+    expect(twoWay[1].getAttribute('aria-pressed')).toBe('true')
+    await act(async () => twoWay[0].click())
     expect(goBeside).toHaveBeenCalledOnce()
+
+    const goOver = vi.fn()
+    const threeWay = await places({ docked: true }, { own: { ...own(), goOver, goBeside } })
+    expect(names(threeWay)).toEqual([
+      'Open chat over the note',
+      'Open chat beside the note',
+      'Give the chat the whole page',
+    ])
+    expect(threeWay[2].getAttribute('aria-pressed')).toBe('true')
+    await act(async () => threeWay[0].click())
+    expect(goOver).toHaveBeenCalledOnce()
   })
 })
 
@@ -254,7 +296,8 @@ it('shows a folder breadcrumb menu with active projects and folder chats switche
     folder: true,
     fresh: false,
     host: null,
-    bar: document.body.appendChild(document.createElement('div')),
+    crumb: document.body.appendChild(document.createElement('div')),
+    tools: document.body.appendChild(document.createElement('div')),
     create,
     change: vi.fn(),
     onTitle: vi.fn(),
@@ -274,7 +317,7 @@ it('shows a folder breadcrumb menu with active projects and folder chats switche
     />,
   )
   // Folder crumb opens the active Project.md chain + Reveal in tree.
-  await act(async () => own.bar.querySelector<HTMLElement>('[aria-label="Folder Thesis"]')!.click())
+  await act(async () => own.crumb.querySelector<HTMLElement>('[aria-label="Folder Thesis"]')!.click())
   const folderItems = [...document.querySelectorAll<HTMLElement>('.ai-menu[data-open] [role="menuitem"]')]
   expect(folderItems.map((el) => el.textContent.trim())).toEqual([
     'Project.md',
@@ -285,7 +328,7 @@ it('shows a folder breadcrumb menu with active projects and folder chats switche
   expect(openBeside).toHaveBeenCalledWith('p-thesis')
 
   // Chat title switcher opens folder chats and creates new chats inside the same folder.
-  await act(async () => own.bar.querySelector<HTMLElement>('[aria-label="Chats in Thesis"]')!.click())
+  await act(async () => own.crumb.querySelector<HTMLElement>('[aria-label="Chats in Thesis"]')!.click())
   const chatItems = [...document.querySelectorAll<HTMLElement>('.ai-menu[data-open] [role="menuitem"]')]
   await act(async () => chatItems[0].click())
   expect(create).toHaveBeenCalledOnce()

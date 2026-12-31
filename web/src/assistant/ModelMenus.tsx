@@ -1,59 +1,165 @@
-import type { ComponentProps } from 'react'
-import { Menu } from '@base-ui/react/menu'
+import { useRef, useState } from 'react'
+import { Popover } from '@base-ui/react/popover'
+import { Tooltip } from '@base-ui/react/tooltip'
 import { Check } from 'lucide-react'
 import { formatModelLabel, providerNameOf, splitModelRef } from '../lib/modelName'
-import { Popup } from '../ui/Popup'
+import { BackCloses } from '../ui/BackCloses'
+import { ContextDetails, ContextRing, useContextUsage } from './ContextIndicator'
 import type { PromptDraft } from './drafts'
 import { modelInUse } from './models'
-import { effortChoices, modelChoices, type Choice } from './promptChoices'
+import { effortChoices, modelChoices } from './promptChoices'
 import type { Surface } from './types'
 
 interface Props extends Surface {
-  /** Where the menus open, and who gets the focus after them. */
-  menu: Pick<ComponentProps<typeof Popup>, 'side' | 'refocus' | 'onOpenChange'>
+  /** Where the popover opens, and who gets the focus after it. */
+  menu: { side?: 'top' | 'bottom'; refocus?: () => void; onOpenChange?: (open: boolean) => void }
 }
 
-const items = (choices: Choice[]) =>
-  choices.map(({ label, hint, selected, choose }) => (
-    <Menu.Item key={label} onClick={choose}>
-      <span>{label}</span>
-      {hint && <small>{hint}</small>}
-      {selected && <Check className="ml-auto" size={15} />}
-    </Menu.Item>
-  ))
-
-/** The model and the thinking level of the next prompt, to see and to change. */
+/**
+ * Quiet unified header trigger for the active model, thinking effort, and context window.
+ * Shows only the model name (plus a compact effort badge when overridden, and an inline
+ * context ring once usage reaches 15%), opening one popover for all three.
+ */
 export function ModelMenus({ book, page, doc, options, menu }: Props) {
+  const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [busy, setBusy] = useState<'compact' | 'handoff' | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
   const { ai } = options.session
   const { prompt } = page.drafts
   const use = modelInUse(options, prompt)
+  const usage = useContextUsage({ page, options })
   if (!ai.configured || !use.model) return null
+
   const choose = (values: Partial<PromptDraft>) => book.prompt(doc.id, values)
   const { providerId, model } = splitModelRef(use.model)
   const multi = (ai.providers?.length ?? 0) > 1
   const providerPrefix = multi || providerId ? `${providerNameOf(providerId, ai.providers)} · ` : ''
   // The provider goes first where there is little room.
   const name = model.lastIndexOf('/') + 1
+  const fullModel = formatModelLabel(use.model, ai.providers)
+  const effortLabel = use.levels.length ? (use.effort ?? 'Default') : undefined
+  const tooltipText = [fullModel, effortLabel, usage?.showRing && usage.summaryText]
+    .filter(Boolean)
+    .join(' · ')
+  const triggerClass = ['ai-menu-trigger', 'ai-model-trigger', usage?.showRing && usage.warm && 'is-warm']
+    .filter(Boolean)
+    .join(' ')
+
+  function toggle(next: boolean) {
+    if (busy && !next) return
+    setOpen(next)
+    menu.onOpenChange?.(next)
+    if (!next) menu.refocus?.()
+  }
+
+  function closeNow() {
+    setOpen(false)
+    menu.onOpenChange?.(false)
+    menu.refocus?.()
+  }
+
+  const models = modelChoices(ai, use, prompt, choose)
+  const efforts = effortChoices(use, choose)
+
   return (
     <div className="ai-models">
-      <Popup
-        {...menu}
-        label="Change model"
-        title={formatModelLabel(use.model, ai.providers)}
-        trigger={
-          <>
-            <span className="ai-provider">{providerPrefix + model.slice(0, name)}</span>
-            <span>{model.slice(name)}</span>
-          </>
-        }
-      >
-        {items(modelChoices(ai, use, prompt, choose))}
-      </Popup>
-      {!!use.levels.length && (
-        <Popup {...menu} label="Change effort" trigger={<span>{use.effort ?? 'Default'}</span>}>
-          {items(effortChoices(use, choose))}
-        </Popup>
-      )}
+      <Popover.Root open={open} onOpenChange={toggle}>
+        <Popover.Trigger
+          ref={triggerRef}
+          className={triggerClass}
+          aria-label={
+            usage?.showRing
+              ? `Model and context: ${fullModel}, ${usage.summaryText}`
+              : `Change model (${fullModel})`
+          }
+          onPointerEnter={(event) => {
+            if (event.pointerType !== 'touch') setHovered(true)
+          }}
+          onPointerLeave={() => setHovered(false)}
+          onFocus={() => setHovered(true)}
+          onBlur={() => setHovered(false)}
+        >
+          {usage?.showRing && <ContextRing clampedPct={usage.clampedPct} warm={usage.warm} />}
+          <span className="ai-provider">{providerPrefix + model.slice(0, name)}</span>
+          <span className="ai-model-name">{model.slice(name)}</span>
+          {use.chosenEffort && <span className="ai-effort-badge">{use.chosenEffort}</span>}
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner
+            className="ai-menu-anchor"
+            side={menu.side ?? 'bottom'}
+            align="end"
+            sideOffset={6}
+            collisionPadding={8}
+          >
+            <Popover.Popup className="menu ai-model-menu" aria-label="Model, effort, and context">
+              <div className="ai-pop-sec">Model</div>
+              <div className="ai-model-list" role="group" aria-label="Change model">
+                {models.map(({ label, hint, selected, choose: pick }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className="ai-pop-item"
+                    aria-pressed={selected || undefined}
+                    onClick={() => {
+                      pick()
+                      toggle(false)
+                    }}
+                  >
+                    <span>{label}</span>
+                    {hint && <small>{hint}</small>}
+                    {selected && <Check className="ml-auto" size={15} />}
+                  </button>
+                ))}
+              </div>
+              {!!use.levels.length && (
+                <>
+                  <div className="ai-context-sep" />
+                  <div className="ai-pop-sec">Effort</div>
+                  <div className="ai-effort-row" role="group" aria-label="Change effort">
+                    {efforts.map(({ label, hint, selected, choose: pick }) => (
+                      <button
+                        key={label}
+                        type="button"
+                        aria-pressed={selected}
+                        title={hint ? `Default (${hint})` : undefined}
+                        onClick={pick}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {usage && (
+                <>
+                  <div className="ai-context-sep" />
+                  <ContextDetails {...{ book, page, doc, options, usage, busy, setBusy }} close={closeNow} />
+                </>
+              )}
+              <BackCloses />
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+      <Tooltip.Root open={hovered && !open} disableHoverablePopup>
+        <Tooltip.Portal>
+          <Tooltip.Positioner
+            className="ai-menu-anchor"
+            anchor={triggerRef}
+            side={menu.side ?? 'bottom'}
+            align="end"
+            sideOffset={6}
+            collisionPadding={8}
+          >
+            <Tooltip.Popup className="ai-context-tooltip" role="tooltip">
+              {tooltipText}
+            </Tooltip.Popup>
+          </Tooltip.Positioner>
+        </Tooltip.Portal>
+      </Tooltip.Root>
     </div>
   )
 }

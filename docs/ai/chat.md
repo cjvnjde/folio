@@ -163,7 +163,7 @@ Nothing gets lost. The arrows beside “2 of 2” switch between the versions, e
 
 ## Models and commands
 
-The model and its thinking level stand above the field. Click one to change it for your next messages. Beside a note, the choice counts for all chats of this note. [Comments](comments.md) always use the default model. The list has the models that you [turned on](set-up.md#3-choose-models).
+Click the model in the header to change it or its thinking level for your next messages. Beside a note, the choice counts for all chats of this note. [Comments](comments.md) always use the default model. The list has the models that you [turned on](set-up.md#3-choose-models).
 
 Type `/` for commands and your [saved prompts](saved-prompts.md):
 
@@ -177,7 +177,7 @@ Type `/` for commands and your [saved prompts](saved-prompts.md):
 
 The assistant gets the **whole conversation**, so you can say “make the second one shorter”. When it reaches the model’s limit, a summary replaces older messages; you still see them all, and the assistant can look them up again. Click **Chat compacted** to read it.
 
-Past 15% of the limit, a small ring appears beside the model menu (amber near the limit). Click it for token and cache details, **Compact now** (with an optional focus note), or **Start fresh with summary** to continue in a new chat while keeping the original intact.
+Past 15% of the limit, a small ring appears in the model button (amber near the limit). Click it for token and cache details, **Compact now** (with an optional focus note), or **Start fresh with summary**.
 
 Files and pictures the assistant saw stay in the chat without resending; if a file changes, your next message tells it so. Long chats are slower and cost more—start a new one with `/new` when changing subjects.
 
@@ -189,7 +189,7 @@ The buttons at the top right of a chat move it:
 | --- | --- |
 | **Open chat in right panel** | Beside the note |
 | **Open chat over the note** | To the bottom of its note. Only the chats of a note have this place |
-| **Give the chat the whole page** | On a page of its own. **Open chat beside the note** brings the note back |
+| **Give the chat the whole page** | On its own page, with its note or folder in the breadcrumbs. Use the switcher or note name to go back |
 | **Minimize chat** | Into a small bubble |
 
 Folio remembers for each note whether its chat is over it or beside it. To see more or less of the chat over the note, drag its top edge up or down. That height stays for all chats, and a double-click on the edge brings back the usual one. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).

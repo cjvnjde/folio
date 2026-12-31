@@ -22,11 +22,14 @@ export interface ApartChat extends ChatPlace {
 
 /** A chat on the whole page. */
 export interface OwnChat extends ApartChat {
-  /** The page, and the bar above it for the name of the chat. */
+  /** The page, and the places in the bar above it for the chat's title and its tools. */
   host: HTMLElement | null
-  bar: HTMLElement | null
+  crumb: HTMLElement | null
+  tools: HTMLElement | null
   /** Goes back to a note, with the chat beside it. Only if there is one to go to. */
   goBeside?: () => void
+  /** Goes back to its note, with the chat floating over it. Only for a note's own chat. */
+  goOver?: () => void
 }
 
 /** A chat that stays at the right while the owner goes from note to note. */
@@ -62,7 +65,8 @@ export function useOwnChat({
   focus: () => void
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
-  const [bar, setBar] = useState<HTMLElement | null>(null)
+  const [crumb, setCrumb] = useState<HTMLElement | null>(null)
+  const [tools, setTools] = useState<HTMLElement | null>(null)
   const [named, setNamed] = useState({ id: '', title: '' })
   const [news, onNews] = useState<string[]>([])
   const [kept, setKept] = useState<ChatPlace>()
@@ -109,12 +113,13 @@ export function useOwnChat({
       if (title && freshFolder.current?.id === id) freshFolder.current = null
     },
   })
-  const own: Omit<OwnChat, 'goBeside'> | undefined =
+  const own: Omit<OwnChat, 'goBeside' | 'goOver'> | undefined =
     enabled && page
       ? {
           ...apart(page),
           host,
-          bar,
+          crumb,
+          tools,
           create: () => void (page.folder && page.documentId ? createInFolder(page.documentId) : create()),
           change: (id) => void openPage({ ...page, id }, true),
         }
@@ -145,7 +150,8 @@ export function useOwnChat({
     create,
     createInFolder,
     setHost,
-    setBar,
+    setCrumb,
+    setTools,
     news,
     onNews,
   }

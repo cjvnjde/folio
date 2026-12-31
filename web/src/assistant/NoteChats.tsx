@@ -13,6 +13,7 @@ import type { Surface } from './types'
 
 interface Props extends Surface {
   title: string
+  empty?: boolean
   label?: string
   menu: { side: 'top' | 'bottom'; refocus: () => void; onOpenChange: (open: boolean) => void }
   /** Opens one of the chats, or a new one. */
@@ -29,6 +30,7 @@ export function NoteChats({
   doc,
   options,
   title,
+  empty = false,
   label = 'Chats of this note',
   menu,
   open,
@@ -122,6 +124,8 @@ export function NoteChats({
   return (
     <Popup
       label={label}
+      title={title}
+      className={empty ? 'is-empty' : undefined}
       side={menu.side}
       align="start"
       refocus={menu.refocus}

@@ -10,12 +10,11 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { noteName } from '../vault/paths'
 import { label } from '../vault/titles'
 import { ChatOptions } from './ChatOptions'
-import { ContextIndicator } from './ContextIndicator'
 import { FolderContextMenu } from './FolderContextMenu'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
+import { modelInUse } from './models'
 import { ModelMenus } from './ModelMenus'
 import { NoteChats } from './NoteChats'
 import { chatOf, chatTitle, folderOf } from './ownChat'
@@ -30,7 +29,7 @@ interface Props extends Surface {
   read?: () => void
   /** What the assistant is doing. Only while its conversation does not show. */
   work?: { pending: Pending; listed: boolean; list: (open: boolean) => void; openChat: () => void }
-  /** Only while the conversation shows. */
+  /** Opens the chat on its own page. */
   maximize?: () => void
   expand: (value: boolean) => void
   move?: (beside: boolean) => void
@@ -40,10 +39,12 @@ interface Props extends Surface {
 }
 
 type Place = [label: string, Icon: LucideIcon, go: () => void]
+type Mode = { label: string; Icon: LucideIcon; active: boolean; go?: () => void }
 
 /**
- * What stands above every chat: its title with what can be done with it, the model that answers, and
- * where the chat shows. On the whole page it is in the bar above that.
+ * What stands above every chat: its title with what can be done with it, the model that answers,
+ * and where the chat shows. On the whole page its title sits in the top bar's breadcrumbs and its
+ * controls sit in the pill on the right.
  */
 export function ChatHeader(props: Props) {
   const { book, page, doc, options, input, docked, read, work, maximize, expand, move, onMenu } = props
@@ -51,11 +52,9 @@ export function ChatHeader(props: Props) {
   const { id } = doc
   const folder = folderOf(id, options.vault.entries)
   const pending = chatPending(page)
-  const title = folder
-    ? chatTitle(page) || 'New chat'
-    : docked && !conversation(page) && !pending
-      ? 'Chat'
-      : chatTitle(page) || noteName(doc.path)
+  const named = chatTitle(page)
+  const empty = !named && !conversation(page) && !pending
+  const title = named || 'New chat'
   const menu = {
     // The field is right below the floating title, and a list would cover it.
     side: docked ? ('bottom' as const) : ('top' as const),
@@ -63,83 +62,164 @@ export function ChatHeader(props: Props) {
     onOpenChange: onMenu,
   }
   const apart = own ?? beside
-  const places: (Place | false | undefined)[] = own
-    ? [own.goBeside && ['Open chat beside the note', PanelRight, own.goBeside]]
-    : [
-        maximize && ['Give the chat the whole page', Maximize2, maximize],
-        // Over the note is only the place of its own chats. A small screen has one place for all.
-        docked
-          ? move && ['Open chat over the note', PictureInPicture2, () => move(false)]
-          : move
-            ? ['Open chat in right panel', PanelRight, () => move(true)]
-            : ['Open chat', maximizeChat ? PanelRight : PanelBottom, () => expand(true)],
-        ['Minimize chat', Minus, props.minimize],
-        docked && ['Close chat', X, props.close],
+
+  let modes: Mode[] = []
+  let actions: Place[] = []
+  if (own) {
+    const ownModes: (Mode | false | undefined)[] = [
+      own.goOver && {
+        label: 'Open chat over the note',
+        Icon: PictureInPicture2,
+        active: false,
+        go: own.goOver,
+      },
+      own.goBeside && {
+        label: 'Open chat beside the note',
+        Icon: PanelRight,
+        active: false,
+        go: own.goBeside,
+      },
+      (own.goOver || own.goBeside) && {
+        label: 'Give the chat the whole page',
+        Icon: Maximize2,
+        active: true,
+      },
+    ]
+    modes = ownModes.filter((mode): mode is Mode => !!mode)
+  } else if (move) {
+    const noteModes: (Mode | false | undefined)[] = [
+      {
+        label: 'Open chat over the note',
+        Icon: PictureInPicture2,
+        active: !docked,
+        go: docked ? () => move(false) : () => expand(true),
+      },
+      {
+        label: 'Open chat in right panel',
+        Icon: PanelRight,
+        active: docked,
+        go: docked ? undefined : () => move(true),
+      },
+      maximize && {
+        label: 'Give the chat the whole page',
+        Icon: Maximize2,
+        active: false,
+        go: maximize,
+      },
+    ]
+    modes = noteModes.filter((mode): mode is Mode => !!mode)
+    actions = [['Minimize chat', Minus, props.minimize]]
+  } else if (docked) {
+    if (maximize) {
+      modes = [
+        { label: 'Open chat in right panel', Icon: PanelRight, active: true },
+        { label: 'Give the chat the whole page', Icon: Maximize2, active: false, go: maximize },
       ]
-  const header = (
-    <div className={work ? 'ai-header is-working' : 'ai-header'}>
-      {work ? (
-        <>
-          <WorkLine {...work} />
-          <Step pending={work.pending} />
-        </>
-      ) : read ? (
-        <button
-          className="ai-menu-trigger"
-          title="Show answer"
-          // Once the conversation is open, the menu is here again. It opens with the press too.
-          onMouseDown={(event) => {
-            event.preventDefault()
-            read()
-          }}
-        >
-          <span className="ai-unread" role="img" aria-label="New answer" />
-          <span>{title}</span>
+    }
+    actions = [['Close chat', X, props.close]]
+  } else {
+    actions = [
+      ...(maximize ? [['Give the chat the whole page', Maximize2, maximize] as Place] : []),
+      ['Open chat', maximizeChat ? PanelRight : PanelBottom, () => expand(true)],
+      ['Minimize chat', Minus, props.minimize],
+    ]
+  }
+
+  const titleNode = work ? (
+    <>
+      <WorkLine {...work} />
+      <Step pending={work.pending} />
+    </>
+  ) : read ? (
+    <button
+      className="ai-menu-trigger"
+      title="Show answer"
+      // Once the conversation is open, the menu is here again. It opens with the press too.
+      onMouseDown={(event) => {
+        event.preventDefault()
+        read()
+      }}
+    >
+      <span className="ai-unread" role="img" aria-label="New answer" />
+      <span>{title}</span>
+    </button>
+  ) : apart && chatOf(id) ? (
+    <ChatOptions {...{ book, page, doc, options, menu }} chat={apart} />
+  ) : folder ? (
+    <div className="ai-folder-crumb">
+      <FolderContextMenu {...{ folder, options, menu }} />
+      <ChevronRight size={13} className="ai-crumb-sep" aria-hidden="true" />
+      <NoteChats
+        {...{ book, page, doc, options, title, empty, menu }}
+        label={`Chats in ${label(folder)}`}
+        open={(chat) => {
+          if (!chat) {
+            if (apart) return apart.create()
+            book.selectChat(id)
+            expand(false)
+            return
+          }
+          if (chat !== page.conversationId) book.selectChat(id, chat)
+          expand(true)
+        }}
+      />
+    </div>
+  ) : (
+    <NoteChats
+      {...{ book, page, doc, options, title, empty, menu }}
+      open={(chat) => {
+        if (!chat || chat !== page.conversationId) book.selectChat(id, chat)
+        expand(!!chat)
+      }}
+    />
+  )
+
+  const layoutSwitch = modes.length > 1 && (
+    <div className="ai-layout-switch" role="group" aria-label="Chat layout">
+      {modes.map(({ label: text, Icon, active, go }) => (
+        <button key={text} type="button" title={text} aria-label={text} aria-pressed={active} onClick={go}>
+          <Icon size={15} />
         </button>
-      ) : apart && chatOf(id) ? (
-        <ChatOptions {...{ book, page, doc, options, menu }} chat={apart} />
-      ) : folder ? (
-        <div className="ai-folder-crumb">
-          <FolderContextMenu {...{ folder, options, menu }} />
-          <ChevronRight size={13} className="ai-crumb-sep" aria-hidden="true" />
-          <NoteChats
-            {...{ book, page, doc, options, title, menu }}
-            label={`Chats in ${label(folder)}`}
-            open={(chat) => {
-              if (!chat) {
-                if (apart) return apart.create()
-                book.selectChat(id)
-                expand(false)
-                return
-              }
-              if (chat !== page.conversationId) book.selectChat(id, chat)
-              expand(true)
-            }}
-          />
-        </div>
-      ) : (
-        <NoteChats
-          {...{ book, page, doc, options, title, menu }}
-          open={(chat) => {
-            if (!chat || chat !== page.conversationId) book.selectChat(id, chat)
-            expand(!!chat)
-          }}
-        />
-      )}
-      <ModelMenus {...{ book, page, doc, options, menu }} />
-      <ContextIndicator {...{ book, page, doc, options, menu }} />
-      {places.map(
-        (place) => place && <Button key={place[0]} label={place[0]} Icon={place[1]} go={place[2]} />,
-      )}
+      ))}
     </div>
   )
-  if (!own) return header
-  return own.bar && createPortal(header, own.bar)
+
+  const modelMenu = <ModelMenus {...{ book, page, doc, options, menu }} />
+  const hasModel = options.session.ai.configured && !!modelInUse(options, page.drafts.prompt).model
+
+  if (own) {
+    return (
+      <>
+        {own.crumb && createPortal(titleNode, own.crumb)}
+        {own.tools &&
+          (hasModel || layoutSwitch) &&
+          createPortal(
+            <>
+              {modelMenu}
+              {hasModel && layoutSwitch && <span className="ai-header-sep" aria-hidden="true" />}
+              {layoutSwitch}
+            </>,
+            own.tools,
+          )}
+      </>
+    )
+  }
+
+  return (
+    <div className={work ? 'ai-header is-working' : 'ai-header'}>
+      {titleNode}
+      {modelMenu}
+      {layoutSwitch}
+      {actions.map(([text, Icon, go]) => (
+        <Button key={text} label={text} Icon={Icon} go={go} />
+      ))}
+    </div>
+  )
 }
 
 function Button({ label, Icon, go }: { label: string; Icon: LucideIcon; go: () => void }) {
   return (
-    <button title={label} aria-label={label} onClick={go}>
+    <button type="button" title={label} aria-label={label} onClick={go}>
       <Icon size={17} />
     </button>
   )

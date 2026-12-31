@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { compactChat, handoffChat, type Conversation } from '../api'
 import { type } from '../ui/testing'
 import { render } from '../ui/testingDom'
-import { ContextIndicator } from './ContextIndicator'
+import { ModelMenus } from './ModelMenus'
 import { keyOf } from './ownChat'
 import { workspace } from './testing'
 import type { AssistantProps } from './types'
@@ -62,7 +62,7 @@ async function mount(
   function View() {
     const page = useSyncExternalStore(book.subscribe, () => book.get(key))
     return (
-      <ContextIndicator
+      <ModelMenus
         book={book}
         page={page}
         doc={{ ...doc, id: key }}
@@ -75,19 +75,21 @@ async function mount(
   return { ...rendered, book, options, key, onOpenChange, refocus }
 }
 
-describe('ContextIndicator', () => {
-  it('stays hidden below 15% context usage', async () => {
+describe('ContextIndicator inside ModelMenus', () => {
+  it('hides the inline ring below 15% context usage', async () => {
     const { host } = await mount(chatWith(14_000, 150_000))
-    expect(host.querySelector('.ai-context-trigger')).toBeNull()
+    expect(host.querySelector('.ai-model-trigger')).toBeTruthy()
+    expect(host.querySelector('.ai-context-ring')).toBeNull()
   })
 
-  it('shows concrete token numbers on hover tooltip and shifts to warm amber at 80%+', async () => {
+  it('shows concrete token numbers on hover tooltip and shifts the ring to warm amber at 80%+', async () => {
     const mid = await mount(chatWith(62_400, 150_000), {}, { server: 200_000 })
-    const midBtn = mid.host.querySelector<HTMLButtonElement>('.ai-context-trigger')!
-    expect(midBtn).toBeTruthy()
-    expect(midBtn.classList.contains('is-warm')).toBe(false)
-    expect(midBtn.getAttribute('aria-label')).toBe(
-      'Context usage: 62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached',
+    const midBtn = mid.host.querySelector<HTMLButtonElement>('.ai-model-trigger')!
+    const midRing = mid.host.querySelector<SVGSVGElement>('.ai-context-ring')!
+    expect(midRing).toBeTruthy()
+    expect(midRing.classList.contains('is-warm')).toBe(false)
+    expect(midBtn.getAttribute('aria-label')).toContain(
+      '62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached',
     )
 
     await act(async () => {
@@ -95,11 +97,11 @@ describe('ContextIndicator', () => {
       midBtn.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' }))
     })
     const tooltip = document.querySelector<HTMLElement>('.ai-context-tooltip')
-    expect(tooltip?.textContent).toBe('62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached')
+    expect(tooltip?.textContent).toContain('62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached')
 
     const high = await mount(chatWith(126_000, 150_000))
-    const highBtn = high.host.querySelector<HTMLButtonElement>('.ai-context-trigger')!
-    expect(highBtn.classList.contains('is-warm')).toBe(true)
+    const highRing = high.host.querySelector<SVGSVGElement>('.ai-context-ring')!
+    expect(highRing.classList.contains('is-warm')).toBe(true)
   })
 
   it('recalculates limit and percentage when switching to a model with a different context window', async () => {
@@ -112,14 +114,15 @@ describe('ContextIndicator', () => {
       },
     )
 
-    // With the 1M default model: 90k / 872k = 10% -> hidden (< 15%).
-    expect(host.querySelector('.ai-context-trigger')).toBeNull()
+    // With the 1M default model: 90k / 872k = 10% -> inline ring hidden (< 15%).
+    expect(host.querySelector('.ai-context-ring')).toBeNull()
 
     // Switch to the 128k model (room = 96,000): 90k / 96k = 94% -> warm amber ring appears!
     await act(async () => book.prompt(key, { model: 'other' }))
-    const btn = host.querySelector<HTMLButtonElement>('.ai-context-trigger')!
-    expect(btn).toBeTruthy()
-    expect(btn.classList.contains('is-warm')).toBe(true)
+    const btn = host.querySelector<HTMLButtonElement>('.ai-model-trigger')!
+    const ring = host.querySelector<SVGSVGElement>('.ai-context-ring')!
+    expect(ring).toBeTruthy()
+    expect(ring.classList.contains('is-warm')).toBe(true)
     expect(btn.getAttribute('aria-label')).toContain('90,000 / 96,000 tokens (94%) · 128,000 window')
   })
 
@@ -131,9 +134,9 @@ describe('ContextIndicator', () => {
       contextLimit: 150_000,
     })
     const { host, book, key } = await mount(chatWith(90_000, 150_000), {}, { server: 200_000 })
-    await act(async () => host.querySelector<HTMLButtonElement>('.ai-context-trigger')!.click())
+    await act(async () => host.querySelector<HTMLButtonElement>('.ai-model-trigger')!.click())
 
-    const popup = document.querySelector<HTMLElement>('.ai-context-menu')!
+    const popup = document.querySelector<HTMLElement>('.ai-model-menu')!
     expect(popup).toBeTruthy()
     expect(popup.textContent).toContain('60%')
     expect(popup.textContent).toContain('90,000 / 150,000 tokens')
@@ -156,8 +159,8 @@ describe('ContextIndicator', () => {
     const updated = book.get(key).conversations[0].messages.find((m) => m.id === 't2-ai')!
     expect(updated.summary).toBe('## Goal\nKept citations.')
     expect(updated.contextUsed).toBe(8_000)
-    // Dropped to ~5% (< 15%), so the quiet ring hides itself automatically.
-    expect(host.querySelector('.ai-context-trigger')).toBeNull()
+    // Dropped to ~5% (< 15%), so the quiet inline ring hides itself automatically.
+    expect(host.querySelector('.ai-context-ring')).toBeNull()
   })
 
   it('starts a fresh handoff chat and switches to it without altering the original', async () => {
@@ -187,15 +190,16 @@ describe('ContextIndicator', () => {
       id: 'chat-1',
       fresh: false,
       host: null,
-      bar: null,
+      crumb: null,
+      tools: null,
       create: vi.fn(),
       change,
       onTitle: vi.fn(),
     }
     const { host, book } = await mount(chatWith(120_000, 150_000), { own })
-    await act(async () => host.querySelector<HTMLButtonElement>('.ai-context-trigger')!.click())
+    await act(async () => host.querySelector<HTMLButtonElement>('.ai-model-trigger')!.click())
 
-    const popup = document.querySelector<HTMLElement>('.ai-context-menu')!
+    const popup = document.querySelector<HTMLElement>('.ai-model-menu')!
     const handoffBtn = [...popup.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       b.textContent?.includes('Start fresh with summary'),
     )!
@@ -229,8 +233,8 @@ describe('ContextIndicator', () => {
       ],
     }
     const { host } = await mount(compactedChat)
-    await act(async () => host.querySelector<HTMLButtonElement>('.ai-context-trigger')!.click())
-    const popup = document.querySelector<HTMLElement>('.ai-context-menu')!
+    await act(async () => host.querySelector<HTMLButtonElement>('.ai-model-trigger')!.click())
+    const popup = document.querySelector<HTMLElement>('.ai-model-menu')!
     const compactBtn = [...popup.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       b.textContent?.includes('Compact now'),
     )!

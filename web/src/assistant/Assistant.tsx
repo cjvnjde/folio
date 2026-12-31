@@ -354,12 +354,13 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         still={still}
         onFold={() => keepStill(false)}
         move={
-          options.moveChat &&
-          ((beside) => {
-            unfold(!beside)
-            writeIn({ note: id })
-            options.moveChat!(beside)
-          })
+          options.moveChat && doc && (!beside || beside.documentId === doc.id)
+            ? (beside) => {
+                unfold(!beside)
+                writeIn({ note: id })
+                options.moveChat!(beside)
+              }
+            : undefined
         }
         minimize={() => {
           options.setMinimized(true)

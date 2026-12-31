@@ -14,38 +14,135 @@
   margin-inline: var(--chat-side);
   margin-bottom: max(20px, env(safe-area-inset-bottom));
 }
-/* Its name and its buttons float in the bar above the page, as the path of a note does. */
+/* Its name sits in the breadcrumb pill and its controls sit in the pill on the right. */
 .page:has(.chat-page) .topbar {
   top: var(--pushed, 0px);
 }
-.chat-bar {
-  flex: 1;
-  min-width: 0;
+.crumbs:has(> .chat-crumb:empty:only-child) {
+  display: none;
 }
-.chat-bar .ai-header {
+.crumbs .chat-crumb {
   display: flex;
-  gap: 6px;
-  padding: 0;
-  font-size: inherit;
-}
-.chat-bar .ai-header > :is(.ai-menu-trigger, .ai-folder-crumb, .ai-title, .chat-name) {
-  flex: 0 1 auto;
+  align-items: center;
   min-width: 0;
+  flex: 0 1 auto;
+}
+.crumbs .chat-crumb button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--tool-size);
+  border-radius: var(--corner-full);
+}
+.crumbs .chat-crumb .ai-menu-trigger {
+  padding: 0 10px 0 7px;
   color: var(--fg);
   font-weight: 500;
 }
-.chat-bar .ai-header > .chat-name {
-  max-width: 420px;
+.crumbs .chat-crumb:first-child .ai-menu-trigger {
+  padding-left: 11px;
 }
-/* As over a note, the name gives way to the model until little of it is left. */
-.chat-bar .ai-models {
-  flex: none;
-  max-width: calc(100% - 70px);
-  /* An open menu puts more elements beside the title. */
+.crumbs .chat-crumb .ai-menu-trigger.is-empty {
+  color: var(--muted);
+  font-weight: 450;
+}
+.crumbs .chat-crumb .ai-menu-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crumbs .chat-crumb .ai-folder-crumb {
+  margin-right: 0;
+  gap: 0;
+}
+.crumbs .chat-crumb .ai-folder-glyph svg {
+  width: 15px;
+  height: 15px;
+}
+.crumbs .chat-crumb .ai-folder-crumb-home .ai-menu-trigger {
+  color: var(--muted);
+  font-weight: 400;
+  gap: 5px;
+  padding: 0 7px;
+}
+.crumbs .chat-crumb:first-child .ai-folder-crumb-home .ai-menu-trigger {
+  padding-left: 10px;
+}
+.crumbs .chat-crumb .ai-folder-crumb > .ai-menu-trigger {
+  padding: 0 10px 0 7px;
+}
+.crumbs .chat-crumb .ai-title {
+  display: inline-flex;
+  align-items: center;
+  height: var(--tool-size);
+  padding: 0 11px;
+  color: var(--muted);
+  font-weight: 450;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crumbs .chat-crumb .chat-name {
+  height: var(--tool-size);
+  max-width: 340px;
+  border-radius: var(--corner-full);
+  padding: 0 10px;
+}
+.topbar .chat-tools {
   margin-left: auto;
+  flex-shrink: 0;
 }
-.chat-bar .ai-title {
-  padding: 0 12px;
+.topbar .chat-tools:empty {
+  display: none;
+}
+.topbar .chat-tools .ai-models {
+  max-width: 210px;
+}
+.topbar .chat-tools .ai-model-trigger {
+  height: var(--tool-size);
+  padding: 0 10px;
+  font-size: 13px;
+}
+.topbar .chat-tools .ai-context-ring {
+  width: 13px;
+  height: 13px;
+}
+.topbar .chat-tools .ai-layout-switch {
+  background: var(--bg);
+  height: var(--tool-size);
+}
+.topbar .chat-tools .ai-layout-switch button {
+  width: 24px;
+  height: 24px;
+  color: var(--muted);
+  background: transparent;
+}
+.topbar .chat-tools .ai-layout-switch svg {
+  width: 15px;
+  height: 15px;
+}
+@media (hover: hover) {
+  .topbar .chat-tools .ai-layout-switch button:not([aria-pressed='true']):hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
+}
+.topbar .chat-tools .ai-layout-switch button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--fg);
+}
+[data-theme='dark'] .topbar .chat-tools .ai-layout-switch button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--surface) 88%, var(--fg));
+  color: var(--fg);
+}
+@container bar (max-width: 780px) {
+  .topbar .chat-tools .ai-provider {
+    display: none;
+  }
+  .topbar .chat-tools .ai-models {
+    max-width: 140px;
+  }
 }
 
 .chat-name {

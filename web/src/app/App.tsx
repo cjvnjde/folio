@@ -32,6 +32,7 @@ import type { Session } from '../session/session'
 import { useGitStatus } from '../settings/useGitStatus'
 import { useHidden } from '../sync/hidden'
 import { usePins } from '../sync/pins'
+import { keepState } from '../sync/appState'
 import { useAppState } from '../sync/useAppState'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
@@ -248,7 +249,29 @@ export default function App({
     const next = chatNotes.notes[at + 1] ?? chatNotes.notes[at - 1]
     if (id !== item?.id || !next || (await open(next.id, { focus: false }))) chatNotes.leave(id)
   }
-  const goBeside = own && (chatNotes.last?.id ?? (own.folder ? undefined : own.documentId))
+  const chatSubject = chat?.documentId
+    ? vault.entries.find((entry) => entry.id === chat.documentId && !entry.deleted)
+    : undefined
+  const ownNote = own && !own.folder && chatSubject?.kind === 'note' ? chatSubject.id : undefined
+  const goBeside = own && (chatNotes.last?.id ?? ownNote)
+  function openOverNote(noteId: string, chatId: string) {
+    keepState(`beside:${noteId}`, false)
+    keepBeside(undefined)
+    if (prefs.chatMinimized) update({ chatMinimized: false })
+    if (side === 'Chat') update({ side: null })
+    const opened = open(noteId, { focus: false })
+    assistant.current?.showConversation(noteId, chatId, opened)
+  }
+  function openNoteBeside(noteId: string, chatId: string) {
+    keepState(`beside:${noteId}`, true)
+    keepBeside(undefined)
+    if (prefs.chatMinimized) update({ chatMinimized: false })
+    const opened = open(noteId, { focus: false })
+    void opened.then((is) => {
+      if (is) panels.showSide('Chat')
+    })
+    assistant.current?.showConversation(noteId, chatId, opened)
+  }
   // The one that has the page to itself.
   const file = item && !item.deleted && !doc && fullKind(item) ? item.id : undefined
 
@@ -547,7 +570,11 @@ export default function App({
             editTitle={editTitle}
             showHistory={() => setDialog({ type: 'history' })}
             open={open}
-            chat={chat && withChats ? chats.setBar : undefined}
+            chat={
+              chat && withChats
+                ? { subject: chatSubject, crumb: chats.setCrumb, tools: chats.setTools }
+                : undefined
+            }
             notes={beside ? chatNotes.notes : undefined}
             openNote={(id) => void open(id, { focus: false })}
             leaveNote={(id) => void leaveNote(id)}
@@ -585,7 +612,12 @@ export default function App({
                 own={
                   own && {
                     ...own,
-                    goBeside: goBeside && !small ? () => void openBeside(goBeside) : undefined,
+                    goBeside:
+                      goBeside && !small
+                        ? () =>
+                            goBeside === ownNote ? openNoteBeside(ownNote, own.id) : void openBeside(goBeside)
+                        : undefined,
+                    goOver: ownNote && !small ? () => openOverNote(ownNote, own.id) : undefined,
                   }
                 }
                 beside={beside}

@@ -152,3 +152,42 @@ it('names the file that covers the note, and has no tools of the note meanwhile'
   expect(host.querySelector('.file-over')).toBeNull()
   expect(host.querySelector('[aria-label="Comments (1)"]')).not.toBeNull()
 })
+
+it('shows note breadcrumbs before a fullscreen note chat and lets the note name return to it', async () => {
+  const subject = { id: 'exit', path: 'English/Words/🚇 Exit 8.md', kind: 'note' } as Entry
+  const open = vi.fn(async () => true)
+  const reveal = vi.fn()
+  const crumb = vi.fn()
+  const tools = vi.fn()
+  const { host, names, buttons } = bar(note(), {
+    item: undefined,
+    doc: null,
+    open,
+    reveal,
+    chat: { subject, crumb, tools },
+  })
+  expect(names).toEqual(['English', 'Words', '🚇 Exit 8'])
+  expect(host.querySelector('.crumbs .chat-crumb')).not.toBeNull()
+  expect(host.querySelector('.chat-tools')).not.toBeNull()
+  expect(crumb).toHaveBeenCalled()
+  expect(tools).toHaveBeenCalled()
+  await act(async () => buttons[0].click())
+  expect(reveal).toHaveBeenCalledWith('English')
+  await act(async () => buttons[2].click())
+  expect(open).toHaveBeenCalledWith('exit')
+})
+
+it('shows ancestor folders before a fullscreen folder chat crumb', () => {
+  const subject = { id: 'f-thesis', path: 'Studies/Thesis', kind: 'folder' } as Entry
+  const reveal = vi.fn()
+  const { host, names, buttons } = bar(note(), {
+    item: undefined,
+    doc: null,
+    reveal,
+    chat: { subject, crumb: vi.fn(), tools: vi.fn() },
+  })
+  expect(names).toEqual(['Studies'])
+  expect(host.querySelector('.crumbs .chat-crumb')).not.toBeNull()
+  act(() => buttons[0].click())
+  expect(reveal).toHaveBeenCalledWith('Studies')
+})

@@ -61,8 +61,12 @@ export function TopBar({
   editTitle: () => void
   showHistory: () => void
   open: (id: string) => Promise<boolean>
-  // A chat has the page. It draws its name and its buttons here.
-  chat?: (place: HTMLElement | null) => void
+  // A chat has the page. It draws its title in the breadcrumbs and its tools on the right.
+  chat?: {
+    subject?: Entry
+    crumb: (place: HTMLElement | null) => void
+    tools: (place: HTMLElement | null) => void
+  }
   // What was opened from the chat beside the page.
   notes?: Entry[]
   openNote: (id: string) => void
@@ -73,7 +77,12 @@ export function TopBar({
 }) {
   const { titled } = useKeys()
   const file = item?.deleted ? undefined : item
-  const folders = file ? file.path.split('/').slice(0, -1) : []
+  const subject = chat?.subject && !chat.subject.deleted ? chat.subject : undefined
+  const folders = file
+    ? file.path.split('/').slice(0, -1)
+    : subject
+      ? subject.path.split('/').slice(0, -1)
+      : []
   const covering = useOpenFile()?.id
   const over = covering && doc ? vault.entries.find(({ id }) => id === covering) : undefined
   const threads = (comments && doc?.threads) || []
@@ -127,7 +136,6 @@ export function TopBar({
           <PanelLeft />
         </button>
       )}
-      {chat && <div className="chat-bar" ref={chat} />}
       {inRow ? (
         <ChatNotes notes={notes} active={file!.id} open={openNote} leave={leaveNote}>
           {title}
@@ -141,7 +149,23 @@ export function TopBar({
               <ChevronRight size={13} />
             </span>
           ))}
-          {over ? (
+          {chat ? (
+            <>
+              {subject?.kind === 'note' && (
+                <span>
+                  <button
+                    className="file-title"
+                    title="Back to the note"
+                    onClick={() => void open(subject.id)}
+                  >
+                    {headerLabel(subject)}
+                  </button>
+                  <ChevronRight size={13} />
+                </span>
+              )}
+              <div className="chat-crumb" ref={chat.crumb} />
+            </>
+          ) : over ? (
             <>
               <span>
                 {title}
@@ -161,6 +185,7 @@ export function TopBar({
         </div>
       )}
       {children}
+      {chat && <div className="chat-tools" ref={chat.tools} />}
       {/* "/" is an ordinary character in the Markdown. */}
       {ofNote && source && <InsertTools editor={editor} />}
       {ofNote && (source || commentsHere) && (

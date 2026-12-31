@@ -373,7 +373,7 @@ export function Composer(props: Props) {
           }
         }
         maximize={
-          open && options.maximizeChat
+          options.maximizeChat
             ? () =>
                 options.maximizeChat!({
                   id: page.conversationId ?? crypto.randomUUID(),

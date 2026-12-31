@@ -21,17 +21,18 @@ async function open({ fresh = false, online = true } = {}) {
   vault.online = online
   let answer!: (chat: Conversation) => void, fail!: (reason: Error) => void
   vi.mocked(getChat).mockReturnValue(new Promise((...settle) => ([answer, fail] = settle)))
-  const [host, bar] = [0, 1].map(() => document.body.appendChild(document.createElement('div')))
+  const [host, crumb, tools] = [0, 1, 2].map(() => document.body.appendChild(document.createElement('div')))
   const onTitle = vi.fn()
-  const own = { id: 'c', fresh, host, bar, create: vi.fn(), change: vi.fn(), onTitle }
+  const own = { id: 'c', fresh, host, crumb, tools, create: vi.fn(), change: vi.fn(), onTitle }
   await render(
     <OwnChatView {...{ book, own, input: createRef<HTMLElement>() }} options={{ ...options, own }} />,
   )
   return {
-    bar,
+    bar: crumb,
+    tools,
     options,
     onTitle,
-    name: () => bar.querySelector('.ai-title, .ai-menu-trigger')!.textContent,
+    name: () => crumb.querySelector('.ai-title, .ai-menu-trigger')!.textContent,
     text: () => host.querySelector('.ai-log')!.textContent,
     answer: (messages: Conversation['messages']) =>
       act(async () => answer({ id: 'c', messages, title: messages.length ? 'Films' : '' })),
@@ -102,14 +103,15 @@ it('shows folder context and project actions in the empty state of a folder chat
   vault.entries = [folder, rootProject, thesisProject, plain]
   vault.doc = null as unknown as typeof vault.doc
   const openBeside = vi.fn()
-  const [host, bar] = [0, 1].map(() => document.body.appendChild(document.createElement('div')))
+  const [host, crumb, tools] = [0, 1, 2].map(() => document.body.appendChild(document.createElement('div')))
   const own = {
     id: 'fc1',
     documentId: folder.id,
     folder: true,
     fresh: true,
     host,
-    bar,
+    crumb,
+    tools,
     create: vi.fn(),
     change: vi.fn(),
     onTitle: vi.fn(),

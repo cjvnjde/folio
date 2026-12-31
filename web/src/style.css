@@ -815,7 +815,8 @@ dialog::backdrop {
     background: color-mix(in srgb, var(--surface) 90%, var(--fg));
   }
 }
-.topbar :is(.insert-tools, .page-tools, .full-group, .chat-notes, .crumbs:not(:empty)) {
+.topbar
+  :is(.insert-tools, .page-tools, .chat-tools:not(:empty), .full-group, .chat-notes, .crumbs:not(:empty)) {
   display: flex;
   align-items: center;
   padding: 2px;
@@ -919,8 +920,8 @@ dialog::backdrop {
   color: var(--fg);
   font-weight: 500;
 }
-.crumbs:has(> .file-over) .file-title {
-  padding-right: 2px;
+.crumbs:has(> :is(.file-over, .chat-crumb)) .file-title {
+  padding-right: 4px;
   color: inherit;
   font-weight: inherit;
 }
@@ -928,12 +929,12 @@ dialog::backdrop {
   width: 24px;
 }
 /* Its own name is the last to get shorter. */
-.crumbs:has(> .file-over) > span {
+.crumbs:has(> :is(.file-over, .chat-crumb)) > span {
   flex-shrink: 20;
 }
 /* The folders are the first to go. */
 @container bar (max-width: 640px) {
-  .crumbs:has(> .file-over) > span:not(:has(> .file-title)) {
+  .crumbs:has(> :is(.file-over, .chat-crumb)) > span:not(:has(> .file-title)) {
     display: none;
   }
 }

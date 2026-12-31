@@ -200,8 +200,8 @@ it('can have the whole page, also before its first message', async () => {
   const maximizeChat = vi.fn()
   const { doc, input, host, set } = await waiting({ maximizeChat })
   const button = () => host.querySelector<HTMLElement>('[aria-label="Give the chat the whole page"]')
-  // Only an open one has something to show there.
-  expect(button()).toBeNull()
+  // Available right away so the header stays identical before and after the first message.
+  expect(button()).not.toBeNull()
   await act(async () => input.current!.focus())
   await act(async () => button()!.click())
   expect(maximizeChat).toHaveBeenLastCalledWith({ id: 'c', documentId: doc.id })

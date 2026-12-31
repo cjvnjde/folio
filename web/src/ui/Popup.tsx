@@ -10,6 +10,7 @@ import { useKeyboardOpen } from './typing'
 export function Popup({
   label,
   title = label,
+  className,
   trigger,
   children,
   side,
@@ -21,6 +22,7 @@ export function Popup({
 }: {
   label: string
   title?: string
+  className?: string
   trigger: ReactNode
   children: ReactNode
   side?: 'top' | 'bottom'
@@ -57,7 +59,7 @@ export function Popup({
     >
       <Menu.Trigger
         ref={button}
-        className="ai-menu-trigger"
+        className={className ? `ai-menu-trigger ${className}` : 'ai-menu-trigger'}
         aria-label={label}
         title={title}
         onMouseDown={press}

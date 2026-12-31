@@ -112,21 +112,17 @@
   box-shadow: none;
 }
 .ai-header {
-  display: grid;
-  /* The title, the model and then the buttons. The title gives way to the model
-     until little of it is left. */
-  grid-template-columns: minmax(64px, 1fr) minmax(0, max-content);
-  grid-auto-flow: column;
+  display: flex;
   align-items: center;
+  gap: 4px;
   container: chat-header / inline-size;
-  /* Its icons stand above the round buttons of the prompt. */
-  padding: 5px 11px;
-  color: var(--muted);
-  font-size: 13px;
+  height: 50px;
+  padding: 0 10px 0 11px;
+  color: var(--fg);
+  font-size: 15px;
   flex-shrink: 0;
 }
 .ai-composer:not(.is-docked) .ai-header {
-  height: 42px;
   overflow: clip;
 }
 .ai-composer:not(.is-docked, .is-focused, .has-title) .ai-header {
@@ -143,8 +139,7 @@
   .ai-composer:not(.is-docked, .is-focused, .has-title):hover .ai-header {
     visibility: visible;
     pointer-events: auto;
-    padding-block: 5px;
-    height: 42px;
+    height: 50px;
     opacity: 1;
     translate: none;
   }
@@ -152,32 +147,45 @@
     border-top: 1px solid var(--ai-edge);
   }
 }
-/* The conversation looks the same over the note and beside it. */
-.ai-composer.is-expanded .ai-header {
-  height: 52px;
-  color: var(--fg);
-  font-size: 16px;
-  padding: 8px 10px;
-}
-/* In the panel, the title starts where the text below it does. */
+/* In the panel, the title starts where the text below it does, matching the 52px top bar. */
 .ai-composer.is-docked .ai-header {
-  padding-inline: calc(clamp(16px, 2vw, 32px) - 9px);
+  height: 52px;
+  padding: 0 12px 0 calc(clamp(16px, 2vw, 32px) - 8px);
 }
-.ai-header button,
+.ai-header > :first-child {
+  margin-right: auto;
+  min-width: 68px;
+  flex: 0 1 auto;
+}
+.ai-header > button:not(.ai-menu-trigger),
 .ai-add {
   flex-shrink: 0;
   padding: 0;
   width: var(--button-m);
   height: var(--button-m);
+  color: var(--muted);
 }
 .ai-header .ai-menu-trigger {
   width: auto;
   max-width: 100%;
   min-width: 0;
-  padding: 0 9px;
-  justify-self: start;
+  height: var(--button-m);
+  padding: 0 8px;
   justify-content: flex-start;
   gap: 4px;
+  color: var(--fg);
+  font-weight: 500;
+}
+.ai-header .ai-menu-trigger.is-empty,
+.ai-header > .ai-title {
+  color: var(--muted);
+  font-weight: 450;
+}
+.ai-header > .ai-title {
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ai-folder-crumb {
   display: flex;
@@ -240,30 +248,106 @@
 }
 .ai-models {
   display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 150px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ai-models .ai-model-trigger {
+  width: auto;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--corner-full);
+  gap: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 450;
+  max-width: 100%;
   min-width: 0;
 }
-.is-expanded .ai-models {
+.ai-models .ai-model-trigger > .ai-context-ring {
+  flex: none;
+  margin-right: 5px;
+}
+.ai-models .ai-model-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-effort-badge {
+  flex: none;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: var(--corner-s);
+  background: var(--hover);
   color: var(--muted);
-  font-size: 14px;
-}
-.ai-models .ai-menu-trigger {
-  padding: 0 7px;
-  flex-shrink: 1;
-  gap: 0;
-}
-/* An open menu puts more elements beside its button. */
-.ai-models .ai-menu-trigger:nth-of-type(2) {
-  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1.3;
 }
 .ai-provider {
   flex-shrink: 1000;
 }
+/* Tactile 3-way layout switcher capsule (Bottom / Sidebar / Full page). */
+.ai-layout-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px;
+  gap: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--corner-full);
+}
+.ai-layout-switch button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+}
+@media (hover: hover) {
+  .ai-layout-switch button:not([aria-pressed='true']):hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
+}
+.ai-layout-switch button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 1px 2px #0000001e;
+}
+[data-theme='dark'] .ai-layout-switch button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--surface) 88%, var(--fg));
+  color: var(--fg);
+  box-shadow: 0 1px 2px #00000044;
+}
+.ai-header-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--line);
+  margin: 0 2px;
+  flex: none;
+}
 @container chat-header (max-width: 460px) {
-  .ai-models .ai-menu-trigger {
-    padding-inline: 5px;
+  .ai-models .ai-model-trigger {
+    padding-inline: 6px;
   }
   .ai-provider {
     display: none;
+  }
+}
+@container chat-header (max-width: 380px) {
+  .ai-models {
+    max-width: 112px;
+  }
+}
+@container chat-header (max-width: 310px) {
+  .ai-models {
+    max-width: 82px;
   }
 }
 .ai-header span,
@@ -280,7 +364,8 @@
   background: var(--hover);
 }
 @media (hover: hover) {
-  .ai-header button:enabled:hover {
+  .ai-header > button:enabled:hover,
+  .ai-models .ai-model-trigger:enabled:hover {
     color: var(--fg);
     background: var(--hover);
   }
@@ -381,6 +466,7 @@
 }
 /* The label is at the right already, and the tools follow it. */
 .work-bar:not(:empty) ~ .page-tools,
+.work-bar:not(:empty) ~ .chat-tools,
 .work-bar:not(:empty) ~ .full-bar .full-tools {
   margin-left: 0;
 }
@@ -399,7 +485,8 @@
 }
 /* A narrow bar with tools has no room to spare, so it hangs below. */
 @container page (max-width: 550px) {
-  .work-bar:has(~ :is(.insert-tools, .page-tools, .full-bar:not(:empty))) > .ai-elsewhere {
+  .work-bar:has(~ :is(.insert-tools, .page-tools, .chat-tools:not(:empty), .full-bar:not(:empty)))
+    > .ai-elsewhere {
     position: absolute;
     top: calc(100% + 2px);
     right: 10px;
@@ -2635,15 +2722,16 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
 }
 @media (pointer: coarse) {
-  .ai-header button:not(.ai-menu-trigger) {
+  .ai-header > button:not(.ai-menu-trigger) {
     width: var(--button-touch);
     height: var(--button-touch);
   }
+  .ai-layout-switch button {
+    width: 32px;
+    height: 32px;
+  }
   .ai-header {
     padding-inline: 6px;
-  }
-  .ai-composer.is-expanded .ai-header {
-    padding: 6px 5px;
   }
   .ai-chat-tools {
     margin-block: -5px;
@@ -2686,12 +2774,11 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
 }
 
-/* Whisper-quiet context window usage ring and compaction popover. */
-.ai-context-trigger {
-  color: var(--muted);
-}
+/* Unified model, effort, and context popover + inline context usage ring. */
 .ai-context-ring {
   display: block;
+  width: 13px;
+  height: 13px;
   transform: rotate(-90deg);
   overflow: visible;
 }
@@ -2704,13 +2791,13 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   stroke: color-mix(in srgb, var(--muted) 68%, transparent);
   stroke-linecap: round;
 }
-.ai-context-trigger:is(:hover, [data-popup-open]) .ai-context-fill {
+.ai-model-trigger:is(:hover, [data-popup-open]) .ai-context-fill {
   stroke: var(--fg);
 }
-.ai-context-trigger.is-warm .ai-context-track {
+.ai-context-ring.is-warm .ai-context-track {
   stroke: color-mix(in srgb, var(--amber) 24%, transparent);
 }
-.ai-context-trigger.is-warm .ai-context-fill {
+.ai-context-ring.is-warm .ai-context-fill {
   stroke: var(--amber);
 }
 .ai-context-tooltip {
@@ -2725,12 +2812,96 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   white-space: nowrap;
   pointer-events: none;
 }
-.menu.ai-context-menu {
+.menu.ai-model-menu {
   width: min(286px, calc(100vw - 24px));
-  padding: 12px;
+  padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+.ai-pop-sec {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ai-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: min(220px, 34dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin: -2px -6px;
+  padding: 0 2px;
+}
+.ai-pop-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  padding: 6px 8px;
+  border-radius: var(--corner-m);
+  color: var(--fg);
+  font-size: 13px;
+  text-align: left;
+}
+.ai-pop-item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-pop-item > small {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ai-pop-item[aria-pressed='true'] {
+  background: transparent;
+  color: var(--fg);
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .ai-pop-item:hover {
+    background: var(--hover);
+  }
+}
+.ai-effort-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ai-effort-row button {
+  flex: 1 1 0;
+  min-width: 52px;
+  height: 27px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-s);
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+}
+@media (hover: hover) {
+  .ai-effort-row button:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
+}
+.ai-effort-row button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: transparent;
+  font-weight: 550;
+}
+.ai-context-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 .ai-context-head {
   display: flex;

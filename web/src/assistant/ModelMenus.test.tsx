@@ -11,41 +11,51 @@ async function menus(session: object = {}) {
     const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
     return <ModelMenus {...{ book, page, doc, options }} menu={{}} />
   }
-  const { host, button } = await render(<Row />)
-  // A menu that was closed stays on the page until the next frame.
-  const items = () => [...document.querySelectorAll<HTMLElement>('[data-open] > [role=menuitem]')]
+  const { host } = await render(<Row />)
+  const trigger = () => host.querySelector<HTMLButtonElement>('.ai-model-trigger')
+  const open = async () => {
+    await act(async () => trigger()!.click())
+    return document.querySelector<HTMLElement>('.ai-model-menu')!
+  }
   return {
     shown: () => [...host.querySelectorAll('button')].map((b) => b.textContent),
     draft: () => book.get(doc.id).drafts.prompt,
     write: (text: string) => act(async () => book.prompt(doc.id, { text })),
-    /** Opens a menu, gives its entries and chooses one. */
-    choose: async (menu: string, name: string) => {
-      await act(async () => button(menu).click())
-      const names = items().map((item) => item.textContent)
-      await act(async () =>
-        items()
-          .find((item) => item.textContent === name)!
-          .click(),
-      )
+    /** Opens the unified popover, picks a model and returns the listed models. */
+    chooseModel: async (name: string) => {
+      const popup = await open()
+      const buttons = [...popup.querySelectorAll<HTMLButtonElement>('.ai-model-list button')]
+      const names = buttons.map((item) => item.textContent)
+      await act(async () => buttons.find((item) => item.textContent === name)!.click())
+      return names
+    },
+    /** Opens the unified popover, picks an effort level and returns the listed levels. */
+    chooseEffort: async (name: string) => {
+      const popup = await open()
+      const buttons = [...popup.querySelectorAll<HTMLButtonElement>('.ai-effort-row button')]
+      const names = buttons.map((item) => item.textContent)
+      await act(async () => buttons.find((item) => item.textContent === name)!.click())
+      // Close popover so subsequent open() calls start fresh.
+      await act(async () => trigger()!.click())
       return names
     },
   }
 }
 
-it('shows the model and the thinking level, also when they are the defaults', async () => {
+it('shows only the active model in the trigger while effort is at its default', async () => {
   const { shown } = await menus()
-  expect(shown()).toEqual(['server', 'Default'])
+  expect(shown()).toEqual(['server'])
 })
 
-it('changes them for the next prompt and keeps its text', async () => {
-  const { shown, draft, write, choose } = await menus()
+it('changes model and thinking level from one popover and keeps the draft text', async () => {
+  const { shown, draft, write, chooseModel, chooseEffort } = await menus()
   await write('Hello')
-  expect(await choose('Change model', 'other')).toEqual(['server', 'other', 'fast'])
-  expect(await choose('Change effort', 'high')).toEqual(['Default', 'low', 'high'])
-  expect(shown()).toEqual(['other', 'high'])
+  expect(await chooseModel('other')).toEqual(['server', 'other', 'fast'])
+  expect(await chooseEffort('high')).toEqual(['Default', 'low', 'high'])
+  expect(shown()).toEqual(['otherhigh'])
   expect(draft()).toMatchObject({ text: 'Hello', model: 'other', reasoningEffort: 'high' })
-  // This one has no levels.
-  await choose('Change model', 'fast')
+  // This one has no levels, so the effort badge clears.
+  await chooseModel('fast')
   expect(shown()).toEqual(['fast'])
 })
 
