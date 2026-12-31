@@ -262,7 +262,7 @@ export function ModelPicker(props: ModelPickerProps) {
             )}
             {!!problems?.length && (
               <small className="model-none" role="status">
-                Could not reach {problems.map((p) => p.name).join(', ')}.
+                Could not load models from {problems.map((p) => p.name).join(', ')}.
               </small>
             )}
             <small className="model-source">

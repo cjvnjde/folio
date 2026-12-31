@@ -9,10 +9,10 @@ import type { Surface } from './types'
 import { shownChat } from './versions'
 
 /** Below this fill percentage, the inline ring stays hidden so short chats have zero extra chrome. */
-export const quietContextThreshold = 15
+const quietContextThreshold = 15
 
 /** Above this fill percentage, the ring and bar shift to soft amber. */
-export const warmContextThreshold = 80
+const warmContextThreshold = 80
 
 const ringStroke = 1.8
 
