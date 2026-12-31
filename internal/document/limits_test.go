@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"folio/internal/document"
+	"folio/internal/document/doctest"
 )
 
 const (
@@ -50,7 +51,7 @@ func used(f func()) uint64 {
 	return (after.TotalAlloc - before.TotalAlloc) >> 20
 }
 
-// Each of these files has only a few kilobytes.
+// Each of these files has only a few kilobytes, apart from the notebooks, which aren't packed.
 func TestASmallFileCantFillTheMemory(t *testing.T) {
 	long := strings.Repeat("A", 1<<20)
 	shared := map[string]string{"xl/sharedStrings.xml": `<sst ` + sheetNS + `><si><t>` + long + `</t></si></sst>`}
@@ -58,11 +59,16 @@ func TestASmallFileCantFillTheMemory(t *testing.T) {
 	wide := `<row>` + strings.Repeat(cell, 200) + `</row>`
 	rows := strings.Repeat(`<row>`+cell+`</row>`, 300)
 	link := map[string]string{"word/_rels/document.xml.rels": `<Relationships><Relationship Id="a" Type="x/hyperlink" TargetMode="External" Target="https://example.org/` + long + `"/></Relationships>`}
+	const million = 1 << 20
 	for name, data := range map[string][]byte{
-		"row.xlsx":    xlsxOf(shared, wide),
-		"sheets.xlsx": xlsxOf(shared, rows, rows, wide),
-		"links.docx":  docxOf(link, `<w:p>`+strings.Repeat(`<w:hyperlink r:id="a"><w:r><w:t>ab</w:t></w:r></w:hyperlink>`, 200)+`</w:p>`),
-		"table.docx":  docxOf(nil, `<w:tbl><w:tr>`+strings.Repeat(`<w:tc/>`, 200)+`</w:tr>`+strings.Repeat(`<w:tr><w:tc/></w:tr>`, 90_000)+`</w:tbl>`),
+		"tags.epub":     doctest.EPUB("Tags", `<body>`+strings.Repeat(`<p>`, 5*million)),
+		"open.epub":     doctest.EPUB("Tags", `<body><p>`+openTags("<b id=\"%d\"/>", 400)+strings.Repeat(`<p>word`, 100_000)),
+		"cells.ipynb":   []byte(`{"nbformat":4,"cells":[` + strings.Repeat(`{},`, 5*million) + `{}]}`),
+		"outputs.ipynb": []byte(`{"nbformat":4,"cells":[{"cell_type":"code","outputs":[` + strings.Repeat(`{},`, 5*million) + `{}]}]}`),
+		"row.xlsx":      xlsxOf(shared, wide),
+		"sheets.xlsx":   xlsxOf(shared, rows, rows, wide),
+		"links.docx":    docxOf(link, `<w:p>`+strings.Repeat(`<w:hyperlink r:id="a"><w:r><w:t>ab</w:t></w:r></w:hyperlink>`, 200)+`</w:p>`),
+		"table.docx":    docxOf(nil, `<w:tbl><w:tr>`+strings.Repeat(`<w:tc/>`, 200)+`</w:tr>`+strings.Repeat(`<w:tr><w:tc/></w:tr>`, 90_000)+`</w:tbl>`),
 	} {
 		var doc document.Document
 		var err error
@@ -72,6 +78,14 @@ func TestASmallFileCantFillTheMemory(t *testing.T) {
 			t.Errorf("%s with %d KB: %d MB of text from %d MB of memory, %v", name, len(data)>>10, len(text)>>20, memory, err)
 		}
 	}
+}
+
+func openTags(tag string, n int) string {
+	var out strings.Builder
+	for i := range n {
+		fmt.Fprintf(&out, tag, i)
+	}
+	return out.String()
 }
 
 func TestASheetAfterALongOneIsNamed(t *testing.T) {

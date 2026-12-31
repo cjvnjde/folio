@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -18,12 +19,37 @@ const (
 )
 
 type ipynbFile struct {
-	NBFormat   int           `json:"nbformat"`
-	Metadata   ipynbMetadata `json:"metadata"`
-	Cells      []ipynbCell   `json:"cells"`
-	Worksheets []struct {
-		Cells []ipynbCell `json:"cells"`
-	} `json:"worksheets"` // nbformat v3 fallback
+	NBFormat   int               `json:"nbformat"`
+	Metadata   ipynbMetadata     `json:"metadata"`
+	Cells      atMost[ipynbCell] `json:"cells"`
+	Worksheets atMost[struct {
+		Cells atMost[ipynbCell] `json:"cells"`
+	}] `json:"worksheets"` // nbformat v3 fallback
+}
+
+// atMost is a list with up to maxNotebookCells parts. A notebook of 64 MiB can have 20
+// million times {}, which would take gigabytes before anybody could count them.
+type atMost[T any] []T
+
+func (l *atMost[T]) UnmarshalJSONFrom(in *jsontext.Decoder) error {
+	if in.PeekKind() != '[' {
+		return json.UnmarshalDecode(in, (*[]T)(l))
+	}
+	if _, err := in.ReadToken(); err != nil {
+		return err
+	}
+	for in.PeekKind() != ']' {
+		if len(*l) == maxNotebookCells {
+			return ErrTooLarge
+		}
+		var part T
+		if err := json.UnmarshalDecode(in, &part); err != nil {
+			return err
+		}
+		*l = append(*l, part)
+	}
+	_, err := in.ReadToken()
+	return err
 }
 
 type ipynbMetadata struct {
@@ -38,12 +64,12 @@ type ipynbMetadata struct {
 }
 
 type ipynbCell struct {
-	CellType       string         `json:"cell_type"`
-	ExecutionCount *int           `json:"execution_count"`
-	Source         jsontext.Value `json:"source"`
-	Input          jsontext.Value `json:"input"` // nbformat v3 code cell field
-	Outputs        []ipynbOutput  `json:"outputs"`
-	Attachments    map[string]any `json:"attachments"`
+	CellType       string                    `json:"cell_type"`
+	ExecutionCount *int                      `json:"execution_count"`
+	Source         jsontext.Value            `json:"source"`
+	Input          jsontext.Value            `json:"input"`   // nbformat v3 code cell field
+	Outputs        jsontext.Value            `json:"outputs"` // read with the cell
+	Attachments    map[string]jsontext.Value `json:"attachments"`
 }
 
 type ipynbOutput struct {
@@ -71,7 +97,7 @@ func parseIPYNB(ctx context.Context, data []byte) (Document, error) {
 	}
 	var nb ipynbFile
 	if err := json.Unmarshal(data, &nb); err != nil {
-		return Document{}, ErrBroken
+		return Document{}, notebookError(err)
 	}
 	cells := nb.Cells
 	if len(cells) == 0 && len(nb.Worksheets) > 0 {
@@ -154,7 +180,13 @@ func parseIPYNB(ctx context.Context, data []byte) (Document, error) {
 			body.WriteByte('\n')
 			body.WriteString(fence)
 
-			if rendered := renderCellOutputs(cell.Outputs); rendered != "" {
+			var outputs atMost[ipynbOutput]
+			if len(cell.Outputs) > 0 {
+				if err := json.Unmarshal(cell.Outputs, &outputs); err != nil {
+					return Document{}, notebookError(err)
+				}
+			}
+			if rendered := renderCellOutputs(outputs); rendered != "" {
 				body.WriteString("\n\n")
 				body.WriteString(rendered)
 			}
@@ -174,6 +206,13 @@ func parseIPYNB(ctx context.Context, data []byte) (Document, error) {
 		})
 	}
 	return doc, nil
+}
+
+func notebookError(err error) error {
+	if errors.Is(err, ErrTooLarge) {
+		return ErrTooLarge
+	}
+	return ErrBroken
 }
 
 func renderCellOutputs(outputs []ipynbOutput) string {

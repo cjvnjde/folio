@@ -16,9 +16,11 @@ import (
 )
 
 const (
-	maxHTMLCells    = 100_000
-	maxHTMLColumns  = 1000
-	maxHTMLNested   = 10
+	maxHTMLCells   = 100_000
+	maxHTMLColumns = 1000
+	maxHTMLNested  = 10
+	// Elements of a chapter, with those that the parser adds. Each takes far more memory than
+	// the few bytes of its tag.
 	maxHTMLRepeated = 1_000_000
 )
 
@@ -204,7 +206,13 @@ func htmlTangled(body []byte) bool {
 		if kind == html.ErrorToken {
 			return false
 		}
-		if kind != html.StartTagToken && kind != html.EndTagToken {
+		if kind == html.TextToken {
+			continue // <b/> does count: it stays open like <b>.
+		}
+		if repeated++; repeated > maxHTMLRepeated {
+			return true
+		}
+		if kind == html.CommentToken || kind == html.DoctypeToken {
 			continue
 		}
 		tag, _ := z.TagName()

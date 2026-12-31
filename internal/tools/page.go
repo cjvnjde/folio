@@ -152,7 +152,8 @@ func onlyText(part *html.Node, names ...string) {
 // it, and the parser adds it to each of them.
 var formatting = []string{"a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u"}
 
-// maxRepeated is how many elements the parser may add to a page in this way.
+// maxRepeated is how many elements a page may have, with those that the parser adds in this
+// way. Each takes far more memory than the few bytes of its tag.
 const maxRepeated = 1_000_000
 
 // tangled tells whether the parser would make so many elements of a page that they fill
@@ -165,7 +166,13 @@ func tangled(body []byte) bool {
 		if kind == html.ErrorToken {
 			return false
 		}
-		if kind != html.StartTagToken && kind != html.EndTagToken {
+		if kind == html.TextToken {
+			continue // <b/> does count: it stays open like <b>.
+		}
+		if repeated++; repeated > maxRepeated {
+			return true
+		}
+		if kind == html.CommentToken || kind == html.DoctypeToken {
 			continue
 		}
 		tag, _ := z.TagName()
