@@ -51,22 +51,39 @@ const outside = (folder: string): Banned => {
   }
 }
 
-// The levels inside of the editor: text, then parts, then a folder for each topic, and at the top
-// the files beside these folders, which put an open note together. Types may come from anywhere.
+// Inside of the editor and the assistant, the folders have levels of their own. A folder doesn't
+// import from the files beside it, which put everything together. Types may come from anywhere.
+const inside = (area: string, level: string, ...folders: string[]): Banned => ({
+  regex: String.raw`^\.\./([^./]+$|(${folders.join('|') || 'none'})/)`,
+  allowTypeImports: true,
+  message: `${level} may not depend on this part of the ${area}. ${guide}`,
+})
+
+// The editor has text, then parts, then a folder for each topic.
 const topics = readdirSync(join(import.meta.dirname, 'src/editor'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && !['text', 'parts'].includes(entry.name))
   .map(({ name }) => name)
-const inside = (level: string, ...folders: string[]): Banned => ({
-  regex: String.raw`^\.\./([^./]+$|(${folders.join('|') || 'none'})/)`,
-  allowTypeImports: true,
-  message: `${level} may not depend on this part of the editor. ${guide}`,
-})
 const editor = [
-  imports('src/editor/*/**', outside('editor'), inside('A folder of the editor')),
-  imports('src/editor/text/**', outside('editor'), inside('editor/text/', 'parts', ...topics)),
-  imports('src/editor/parts/**', outside('editor'), inside('editor/parts/', ...topics)),
+  imports('src/editor/*/**', outside('editor'), inside('editor', 'A folder of the editor')),
+  imports('src/editor/text/**', outside('editor'), inside('editor', 'editor/text/', 'parts', ...topics)),
+  imports('src/editor/parts/**', outside('editor'), inside('editor', 'editor/parts/', ...topics)),
   // Tests may open a whole note.
   imports('src/editor/**/{*.test,test*}.*', outside('editor')),
+]
+
+// In the assistant, each folder builds on the ones before it. The last two are side by side.
+const levels = ['message', 'state', 'run', 'field', 'answer', 'comments', 'header']
+const assistant = [
+  ...levels.map((level, at) => {
+    const apart = level === 'header' ? ['comments'] : levels.slice(at + 1)
+    return imports(
+      `src/assistant/${level}/**`,
+      outside('assistant'),
+      inside('assistant', `assistant/${level}/`, ...apart),
+    )
+  }),
+  // Tests may open a whole chat.
+  imports('src/assistant/**/{*.test,test*}.*', outside('assistant')),
 ]
 
 export default defineConfig({
@@ -118,5 +135,6 @@ export default defineConfig({
   overrides: [
     ...folders.slice(0, -1).map(([folder]) => imports(`src/${folder}/**`, outside(folder))),
     ...editor,
+    ...assistant,
   ],
 })

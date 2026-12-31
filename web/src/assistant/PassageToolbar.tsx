@@ -3,7 +3,7 @@ import { FormatButtons } from '../editor/typing/FormatButtons'
 import { TextMenu } from '../editor/insert/TextMenu'
 import type { Format } from '../editor/types'
 import { useKeys } from '../ui/commands'
-import type { AssistantProps } from './types'
+import type { AssistantProps } from './state/types'
 
 interface Props {
   editor: AssistantProps['editor']

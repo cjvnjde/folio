@@ -1,0 +1,266 @@
+.ai-answer > .ai-did {
+  margin-bottom: 8px;
+}
+.ai-did ul {
+  margin: 4px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+.ai-did li {
+  display: flex;
+  gap: 8px;
+  padding-block: 3px;
+  line-height: 1.45;
+}
+.ai-did li > svg {
+  flex: none;
+  margin-top: 2.5px;
+}
+.ai-did li > span {
+  min-width: 0;
+}
+.ai-did li a {
+  color: var(--fg);
+}
+@media (hover: hover) {
+  .ai-did li a:hover {
+    text-decoration: underline;
+  }
+}
+.ai-did strong {
+  color: var(--fg);
+  font-weight: 500;
+}
+/* Moves to the next line as a whole. */
+.ai-did small {
+  display: inline-block;
+}
+.ai-did code {
+  display: block;
+  max-height: 6rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.ai-did .ai-helped {
+  min-width: 0;
+}
+.ai-did .ai-helped > summary {
+  display: block;
+  padding: 0;
+}
+.ai-helped > summary svg {
+  vertical-align: -1.5px;
+}
+.ai-changes .ai-helped[open] > summary svg {
+  rotate: 90deg;
+}
+/* Auditable sandbox Python runs inside Worked for. */
+.ai-did .ai-code-row {
+  flex: 1;
+}
+.ai-did .ai-code-meta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ai-did .ai-code-err {
+  color: var(--danger);
+}
+.ai-code-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+.ai-code-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ai-code-block {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--surface);
+}
+.ai-code-block pre {
+  margin: 0;
+  padding: 9px 34px 9px 11px;
+  max-height: 14rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg);
+  white-space: pre;
+  tab-size: 4;
+  user-select: text;
+}
+.ai-code-block.is-output pre {
+  max-height: 8.5rem;
+  padding-right: 11px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-code-block.is-stderr pre {
+  color: var(--danger);
+}
+.ai-code-copy {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--corner-s);
+  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  opacity: 0.72;
+  transition:
+    opacity var(--quick) var(--ease),
+    color var(--quick) var(--ease),
+    background var(--quick) var(--ease);
+}
+.ai-code-copy:focus-visible {
+  opacity: 1;
+  color: var(--fg);
+  background: var(--hover);
+}
+@media (hover: hover) {
+  .ai-code-copy:hover {
+    opacity: 1;
+    color: var(--fg);
+    background: var(--hover);
+  }
+}
+.ai-code-sub > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+.ai-code-sub > summary::-webkit-details-marker {
+  display: none;
+}
+.ai-code-sub[open] > summary svg {
+  rotate: 90deg;
+}
+.ai-code-sub > .ai-code-block {
+  margin-top: 5px;
+}
+/* Always there, and as high as its line. */
+.ai-did .ai-show-edits {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  margin-block: -5px;
+  vertical-align: middle;
+  color: var(--muted);
+  opacity: 1;
+}
+.ai-did .ai-show-edits[data-popup-open] {
+  color: var(--fg);
+}
+/* The steps of long work. */
+.ai-log .ai-plan,
+.ai-work-list .ai-plan {
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  list-style: none;
+}
+.ai-work-list .ai-plan {
+  margin: 0;
+}
+.ai-work-list .ai-did + .ai-plan {
+  margin-top: 8px;
+}
+.ai-log .ai-plan {
+  margin: 8px 0 2px;
+}
+.ai-log .ai-did .ai-plan {
+  margin: 0;
+}
+.ai-plan li {
+  display: flex;
+  gap: 8px;
+  padding-block: 3px;
+}
+.ai-plan li > svg {
+  flex: none;
+  margin-top: 2.5px;
+}
+.ai-plan [aria-current] {
+  color: var(--fg);
+}
+.ai-cost {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ai-did ul:not(:empty) + .ai-cost {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.ai-cost > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 1.5px;
+}
+.ai-cost dt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-cost dd {
+  flex: none;
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-did {
+    interpolate-size: allow-keywords;
+  }
+  .ai-did::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 160ms var(--ease),
+      content-visibility 160ms allow-discrete;
+  }
+  .ai-did[open]::details-content {
+    height: auto;
+  }
+  .ai-did summary svg {
+    transition: rotate var(--quick) var(--ease);
+  }
+  .ai-plan {
+    animation: ai-appear 140ms var(--ease);
+  }
+  .ai-plan li {
+    transition: color var(--quick) var(--ease);
+  }
+  .ai-plan li > svg {
+    animation: ai-appear 160ms var(--ease);
+  }
+  .ai-working summary span,
+  .ai-doing.is-busy {
+    animation: ai-thinking 1.6s ease-in-out infinite;
+  }
+}

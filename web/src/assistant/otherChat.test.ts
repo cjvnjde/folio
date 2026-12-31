@@ -12,15 +12,15 @@ import {
   type RunEvent,
   type RunInfo,
 } from '../api'
-import { Book } from './book'
-import { allChats, chatEnd, chatPending, conversation, waiting } from './pageState'
-import { readPrivate } from './pageStorage'
-import { follow, run, RunError } from './run'
+import { Book } from './run/book'
+import { allChats, chatEnd, chatPending, conversation, waiting } from './state/pageState'
+import { readPrivate } from './state/pageStorage'
+import { follow, run, RunError } from './run/run'
 import { note, workspace } from './testing'
-import { shownChat } from './versions'
+import { shownChat } from './state/versions'
 
-vi.mock('./run', async (original) => ({
-  ...(await original<typeof import('./run')>()),
+vi.mock('./run/run', async (original) => ({
+  ...(await original<typeof import('./run/run')>()),
   run: vi.fn(),
   follow: vi.fn(),
 }))

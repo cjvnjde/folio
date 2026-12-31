@@ -1,0 +1,761 @@
+.ai-prompt {
+  position: relative;
+  flex: none;
+}
+.ai-prompt-body {
+  position: relative;
+}
+/* Anchor the picker above both rows of the compact composer. When reading
+   a conversation, keep it by the prompt at the bottom of the log. */
+.ai-composer:not(.is-docked, .is-writing, .is-expanded) .ai-prompt {
+  position: static;
+}
+.ai-composer:is(.is-focused, .has-title):not(.is-docked) .ai-prompt {
+  border-top: 1px solid var(--ai-edge);
+}
+.is-docked .ai-prompt {
+  margin: 12px 16px 16px;
+  background: var(--ai-surface);
+  border: 1px solid var(--ai-edge);
+  border-radius: var(--corner-xl);
+  box-shadow: var(--shadow);
+}
+/* Messages that wait for the answer before them, above the field. */
+.ai-queue {
+  max-height: min(148px, 24dvh);
+  margin: 0;
+  padding: 6px 8px 0 14px;
+  overflow: auto;
+  scrollbar-width: thin;
+  list-style: none;
+  font-size: 14px;
+}
+.ai-queue li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+}
+.ai-queue li > svg {
+  flex: none;
+  margin-right: 6px;
+}
+.ai-queue li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-queue button {
+  flex: none;
+  width: var(--button-s);
+  height: var(--button-s);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-queue li {
+    animation: ai-appear 140ms var(--ease);
+  }
+}
+.ai-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+}
+.ai-prompt-field {
+  flex: 1;
+  min-width: 0;
+}
+:is(.ai-composer, .ai-card).is-dropping {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+.ai-input .cm-editor,
+.ai-input .cm-editor.cm-focused {
+  outline: none;
+  max-height: min(180px, 24dvh);
+}
+.ai-input .cm-editor .cm-scroller {
+  font: inherit;
+  font-size: 15px;
+  line-height: 24px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  overflow: auto;
+}
+.ai-input .cm-editor .cm-content {
+  padding: 6px 4px;
+  min-width: 0;
+  caret-color: var(--fg);
+}
+/* The text is smaller than that of a note, and its headings are as large as in the chat. */
+.ai-input.folio-text {
+  --ed-size: initial;
+}
+.ai-input.folio-text .folio-heading {
+  font-size: 1.08em;
+}
+.ai-input.folio-text .folio-h1 {
+  font-size: 1.35em;
+}
+.ai-input.folio-text .folio-h2 {
+  font-size: 1.2em;
+}
+.ai-add {
+  width: var(--button-l);
+  height: var(--button-l);
+  border-radius: 50%;
+}
+.ai-add svg,
+.ai-toolbar svg {
+  stroke-width: 1.8;
+}
+.ai-send {
+  padding: 0;
+  height: var(--button-l);
+  width: var(--button-l);
+  color: white;
+  background: var(--focus);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.ai-send:active:not(:disabled) {
+  background: color-mix(in srgb, var(--focus) 88%, black);
+}
+@media (hover: hover) {
+  .ai-send:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--focus) 88%, black);
+  }
+}
+.ai-send:disabled {
+  background: var(--focus);
+  opacity: 0.52;
+}
+/* While somebody talks, the row has only what belongs to that. What is already
+   written stays above it. */
+.ai-controls[data-speaking] .ai-add,
+.ai-controls[data-speaking='alone'] .ai-prompt-field {
+  display: none;
+}
+.ai-controls[data-speaking='below'] {
+  flex-wrap: wrap;
+  row-gap: 9px;
+}
+.ai-controls[data-speaking='below'] .ai-prompt-field {
+  order: -1;
+  flex-basis: 100%;
+  padding-inline: 5px;
+}
+.is-writing .voice-dictating {
+  grid-column: 1 / 3;
+}
+.ai-resize-prompt {
+  display: none;
+  position: absolute;
+  right: 11px;
+  top: 9px;
+  height: var(--button-m);
+  width: var(--button-m);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.ai-prompt-body:has(> .ai-controls.is-multiline:not([data-speaking])) > .ai-resize-prompt {
+  display: inline-flex;
+}
+/* Leave room in the top row for the expand button in the right corner. */
+.ai-prompt-body:has(> .ai-controls.is-multiline:not([data-speaking])) > .ai-attached {
+  padding-right: 0;
+  margin-right: 45px;
+}
+.ai-prompt-body:has(> .ai-controls.is-multiline:not([data-speaking])) > .ai-hint:first-child {
+  padding-right: 46px;
+}
+.ai-controls.is-multiline {
+  flex-wrap: wrap;
+  row-gap: 9px;
+}
+.ai-controls.is-multiline .ai-prompt-field {
+  order: -1;
+  flex-basis: 100%;
+  padding: 0 5px;
+}
+.ai-prompt-body > .ai-controls.is-multiline:not([data-speaking]):first-child .ai-prompt-field {
+  padding-right: 36px;
+}
+.ai-controls.is-multiline .ai-add {
+  margin-right: auto;
+}
+.ai-composer:not(.is-docked, .is-focused) .ai-hint {
+  display: none;
+}
+
+/* A new chat has nothing to show yet, whatever its height. */
+.ai-composer.is-sized .ai-log:not(:empty) {
+  height: var(--chat-height);
+  max-height: none;
+}
+.ai-composer.is-writing .ai-prompt {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  height: min(600px, 60dvh);
+  max-height: 75%;
+  flex-shrink: 0;
+}
+.ai-composer.is-writing.is-docked .ai-prompt {
+  height: 65%;
+}
+.ai-composer.is-writing.is-expanded:not(.is-docked) .ai-prompt {
+  max-height: 62dvh;
+}
+.is-writing .ai-prompt-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.is-writing .ai-controls {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(36px, 1fr) auto auto;
+}
+.is-writing .ai-prompt-field {
+  grid-column: 1 / -1;
+  align-self: stretch;
+  min-height: 0;
+}
+.is-writing .ai-input,
+.is-writing .ai-input .cm-editor,
+.is-writing .ai-input .cm-editor.cm-focused {
+  max-height: none;
+  height: 100%;
+}
+.ai-hint,
+.ai-picker-label,
+.ai-warning {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ai-prompt .ai-hint {
+  padding: 10px 18px 0;
+}
+.ai-warning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  color: var(--danger);
+  margin-top: 8px;
+  line-height: 1.45;
+}
+.ai-log > .ai-warning:first-child {
+  margin-top: 0;
+}
+.ai-warning button {
+  padding: 3px 8px;
+  color: var(--fg);
+}
+.ai-picker input[type='search'] {
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+/* What goes along with a message, on one line above it. */
+.ai-attached {
+  display: flex;
+  gap: 6px;
+  max-width: 100%;
+}
+.ai-prompt-body > .ai-attached {
+  padding: 9px 12px 0;
+}
+.ai-user > .ai-attached {
+  max-width: 85%;
+}
+.ai-attachment {
+  position: relative;
+  display: flex;
+  flex: none;
+  max-width: 176px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--bg);
+  overflow: hidden;
+}
+.ai-attached-show {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 9px 0 6px;
+  border-radius: 0;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+a.ai-attached-show {
+  color: inherit;
+  text-decoration: none;
+}
+.ai-attached-show > svg {
+  flex: none;
+  color: var(--muted);
+}
+.ai-attached-show > span:last-child:not(.part-number) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ai-attached .ai-thumbnail {
+  flex: none;
+  width: auto;
+  min-width: 16px;
+  max-width: 64px;
+  height: 22px;
+  border-radius: 4px;
+}
+.ai-attached-show:has(> .ai-thumbnail) {
+  padding-right: 4px;
+}
+.ai-attached-show:has(> .ai-thumbnail:first-child) {
+  padding-left: 4px;
+}
+.ai-attached-remove {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 30px;
+  height: auto;
+  padding: 0 0 0 6px;
+  border-radius: 0;
+  background: linear-gradient(to right, transparent, var(--bg) 40%);
+}
+@media (hover: hover) {
+  .ai-attached-show:is(button):hover {
+    background: none;
+  }
+  .ai-attachment:not(:hover) > .ai-attached-remove:not(:focus-visible) {
+    opacity: 0;
+  }
+  .ai-attachment > .ai-attached-remove:enabled:hover {
+    background: linear-gradient(to right, transparent, var(--bg) 40%);
+    color: var(--danger);
+  }
+}
+@media (hover: none) {
+  .ai-attachment:has(> .ai-attached-remove) > .ai-attached-show {
+    padding-right: 28px;
+  }
+}
+.ai-attachment.is-lit {
+  border-color: var(--part);
+}
+.ai-thumbnail {
+  display: block;
+  object-fit: cover;
+  background: var(--hover);
+}
+:is(.ai-composer, .ai-card) :is(.ai-part, .ai-mention, .ai-server) {
+  display: inline;
+  font: inherit;
+  font-weight: 500;
+  padding: 1px 5px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  border-radius: var(--corner-s);
+  cursor: pointer;
+  white-space: nowrap;
+}
+:is(.ai-composer, .ai-card) .ai-server {
+  cursor: inherit;
+}
+:is(.ai-composer, .ai-card) .ai-mention {
+  display: inline-block;
+  vertical-align: bottom;
+  max-width: min(100%, 22ch);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: none;
+  padding-block: 0;
+}
+@media (hover: hover) {
+  :is(.ai-composer, .ai-card) :is(.ai-part, .ai-mention):hover {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+:is(.ai-log, .ai-card) .ai-user :is(.ai-part, .ai-mention, .ai-server) {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+@media (hover: hover) {
+  :is(.ai-log, .ai-card) .ai-user :is(.ai-part, .ai-mention):hover {
+    background: color-mix(in srgb, currentColor 24%, transparent);
+  }
+}
+.ai-composer .ai-part.is-lit,
+.ai-log .ai-user .ai-part.is-lit {
+  color: #fff;
+  background: var(--part);
+}
+.ai-reference-preview {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(330px, 90vw);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  overflow: hidden;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-l);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* A part, with the place that it is from below it. */
+.ai-reference-preview:has(> small) {
+  display: flex;
+  flex-direction: column;
+}
+/* Another chat: its name, and how the latest answer in it starts. */
+.ai-reference-preview > strong {
+  font-weight: 600;
+}
+.ai-chat-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  margin-top: 4px;
+  overflow: hidden;
+}
+.ai-part-words {
+  max-height: min(340px, 44dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ai-part-words > p {
+  margin: 0;
+}
+.ai-part-words > p + p {
+  margin-top: 7px;
+}
+.ai-part-words > .is-heading {
+  font-weight: 600;
+}
+.ai-part-words > .is-item {
+  padding-left: 1em;
+  text-indent: -1em;
+}
+.ai-part-words > .is-item + .is-item {
+  margin-top: 3px;
+}
+.ai-part-words > .is-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+}
+/* What goes on above or below fades out there. The mouse can scroll it. */
+.ai-reference-preview[data-scrolls] {
+  pointer-events: auto;
+  overflow: visible;
+}
+/* So does the gap between it and what it belongs to, for a mouse that stops there on its way. */
+.ai-reference-preview[data-scrolls]::before {
+  position: absolute;
+  z-index: -1;
+  inset: -7px 0;
+  content: '';
+}
+.ai-reference-preview[data-scrolls] > .ai-part-words {
+  margin: -10px -13px 0 0;
+  padding: 10px 13px 14px 0;
+  mask: linear-gradient(transparent, #000 10px calc(100% - 18px), transparent);
+}
+.ai-reference-preview > .ai-thumbnail {
+  width: 240px;
+  max-width: 100%;
+  height: auto;
+  min-height: 40px;
+  max-height: 240px;
+  border-radius: var(--corner-s);
+  object-fit: contain;
+}
+.ai-reference-preview > small {
+  flex: none;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ai-reference-preview[data-pinned] {
+  display: block;
+  max-height: 40dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+.ai-menu-anchor {
+  z-index: 80;
+}
+.menu.ai-menu {
+  width: auto;
+  min-width: 180px;
+  max-width: min(350px, 92vw);
+  max-height: min(48dvh, var(--available-height));
+}
+/* As wide with the icons of a chat as without them. */
+.ai-chats {
+  width: min(300px, 92vw - 12px);
+}
+.ai-chat-mark {
+  display: flex;
+  flex: none;
+  width: 17px;
+}
+.ai-chat-mark + span {
+  flex: 1;
+}
+/* Only at the chat under the mouse, or at the one that was held with a finger. */
+.ai-chat-tools {
+  display: none;
+  flex: none;
+  margin: -4px -5px -4px 0;
+}
+.ai-chats .is-held {
+  background: var(--hover);
+}
+.ai-chats .is-held > .ai-chat-tools {
+  display: flex;
+}
+@media (hover: hover) {
+  .ai-chats [data-highlighted] > .ai-chat-tools {
+    display: flex;
+  }
+}
+.ai-chat-tools .icon {
+  width: var(--button-s);
+  height: var(--button-s);
+}
+.ai-chat-tools svg {
+  width: 16px;
+  height: 16px;
+}
+/* The name stays where it was, and the row as high. */
+.ai-chat-rename {
+  flex: 1;
+  min-width: 0;
+  margin: -5px -8px -5px -9px;
+}
+.ai-chats [data-chat]:has(> .ai-chat-rename) {
+  background: none;
+}
+.menu.ai-picker {
+  position: absolute;
+  width: 100%;
+  bottom: calc(100% + 6px);
+  z-index: 1;
+}
+/* The one of a comment is outside of its narrow card. */
+.ai-menu-anchor .menu.ai-picker {
+  position: static;
+  width: max(var(--anchor-width), min(320px, 92vw));
+}
+.ai-menu-anchor .ai-picker [role='listbox'] {
+  max-height: min(305px, 36dvh, var(--available-height) - 14px);
+}
+/* A tall field has room for the list inside. */
+.is-writing .menu.ai-picker {
+  top: 52px;
+  bottom: auto;
+  left: 12px;
+  width: min(460px, 100% - 24px);
+}
+/* Another kind of choice starts here. */
+.ai-picker .is-apart {
+  margin-top: 11px;
+}
+.ai-picker .is-apart::before {
+  content: '';
+  position: absolute;
+  inset: -6px 9px auto;
+  border-top: 1px solid var(--line);
+}
+.ai-picker [role='option'] {
+  position: relative;
+}
+/* The focus stays in the prompt, which points at the option to use. A list can open
+   under a mouse at rest, which chooses nothing until it moves. */
+.ai-picker [role='option'][aria-selected='true'] {
+  background: var(--hover);
+}
+.ai-picker [role='option']:not([aria-selected='true']) {
+  background: none;
+}
+.ai-picker [role='listbox'] {
+  max-height: min(305px, 36dvh);
+}
+.ai-picker-label {
+  padding: 6px 9px;
+}
+.ai-picker .is-whole {
+  flex: none;
+}
+.ai-picker .is-long + small {
+  flex: none;
+  max-width: 45%;
+}
+.ai-picker small {
+  font-size: 13px;
+}
+body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools) {
+  display: none;
+}
+.ai-toolbar {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 12px;
+  max-width: calc(100% - 8px);
+  padding: 4px;
+  border-radius: var(--corner-full);
+  gap: 1px;
+  white-space: nowrap;
+  font-size: 13px;
+  z-index: 4;
+}
+.ai-toolbar button {
+  height: var(--button-m);
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: var(--corner-full);
+}
+.ai-divider {
+  margin: 0 3px;
+  width: 1px;
+  height: 18px;
+  background: var(--ai-edge);
+}
+/* Takes the place of the chat bar on a touch screen, while its keyboard is open
+   or text is selected. */
+.typing-tools {
+  height: 54px;
+  padding-left: 6px;
+  gap: 0;
+  overflow: clip;
+  background: var(--ai-surface);
+  border: 1px solid var(--ai-edge);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  /* Holding a tool pins it, and selects nothing. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.typing-tools .ai-divider {
+  flex-shrink: 0;
+}
+/* What the assistant does has a line of its own above the tools, which stay at the bottom. */
+.typing-tools:has(> .typing-work) {
+  flex-wrap: wrap;
+  align-content: flex-end;
+  height: 88px;
+}
+.typing-tools > .typing-work ~ * {
+  margin-block: calc((52px - var(--button-touch)) / 2);
+}
+.typing-tools > .typing-work {
+  flex: 0 0 calc(100% + 6px);
+  justify-content: space-between;
+  gap: 12px;
+  height: 34px;
+  margin-left: -6px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--ai-edge);
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.typing-tools svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+}
+.typing-tools button {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--button-touch);
+  height: var(--button-touch);
+  padding: 0;
+  color: inherit;
+  border-radius: 50%;
+}
+.typing-tools .typing-text {
+  width: auto;
+  padding: 0 14px;
+  border-radius: var(--corner-full);
+}
+.typing-tools button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.typing-tools button[aria-disabled='true'] {
+  opacity: 0.5;
+}
+.typing-tools .icon > [role='status'] {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--focus);
+}
+.typing-row {
+  flex: 1;
+  min-width: 0;
+  gap: 0;
+}
+.typing-pins {
+  flex: none;
+  gap: 0;
+  padding-right: 6px;
+}
+.typing-list {
+  flex: 1;
+  min-width: 0;
+  gap: 0;
+  padding-right: 32px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  /* More tools follow to the right. */
+  mask-image: linear-gradient(to left, transparent, #000 32px);
+}
+.typing-tools[inert],
+.ai-layer.is-typing > :is(.ai-composer, .ai-bubble),
+body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-composer, .ai-bubble) {
+  visibility: hidden;
+  opacity: 0;
+}
+.document-area:has(> .ai-layer.is-typing) {
+  /* The chat bar sets its own height here. */
+  --bottom-space: calc(88px + var(--keyboard, 0px)) !important;
+}
+.document-area:has(> .ai-layer.is-typing .typing-work) {
+  --bottom-space: calc(122px + var(--keyboard, 0px)) !important;
+}

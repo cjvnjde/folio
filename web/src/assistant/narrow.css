@@ -1,0 +1,77 @@
+@container assistant (max-width: 580px) {
+  .ai-composer:not(.is-docked),
+  .typing-tools {
+    width: calc(100% - 18px);
+    bottom: calc(max(9px, env(safe-area-inset-bottom)) + var(--keyboard, 0px));
+  }
+  .ai-log,
+  .ai-log.is-notice {
+    --ai-log-pad: 14px;
+    padding: 10px var(--ai-log-pad);
+  }
+}
+@container assistant (max-width: 394px) {
+  .ai-toolbar button {
+    padding: 0 5px;
+  }
+  .ai-toolbar button span {
+    display: none;
+  }
+}
+@container assistant (max-width: 290px) {
+  .ai-toolbar {
+    overflow-x: auto;
+  }
+}
+@media (pointer: coarse) {
+  .ai-header > button:not(.ai-menu-trigger) {
+    width: var(--button-touch);
+    height: var(--button-touch);
+  }
+  .ai-layout-switch button {
+    width: 32px;
+    height: 32px;
+  }
+  .ai-header {
+    padding-inline: 6px;
+  }
+  .ai-chat-tools {
+    margin-block: -5px;
+  }
+  .ai-chat-tools .icon {
+    width: var(--button-touch);
+    height: var(--button-touch);
+  }
+  .ai-queue button {
+    width: var(--button-touch);
+    height: 34px;
+  }
+  /* As tall as before: the buttons reach into the space around the header. */
+  .ai-thread-tools button {
+    width: var(--button-touch);
+    height: var(--button-touch);
+    margin-block: -7px;
+  }
+  .ai-thread-tools button:last-child {
+    margin-right: -7px;
+  }
+  /* Not far into the answer, which can end with a link. */
+  .ai-show-edits::after {
+    content: '';
+    position: absolute;
+    inset: -4px -10px -10px;
+  }
+  /* The next line can have an icon or a link there. */
+  .ai-did .ai-show-edits::after {
+    inset: 0 -14px 0 -4px;
+  }
+}
+@media (max-width: 760px) {
+  .ai-input .cm-editor .cm-scroller,
+  .ai-compact .ai-input .cm-editor .cm-scroller {
+    font-size: 16px;
+  }
+  .ai-threads {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}

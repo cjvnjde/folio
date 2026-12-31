@@ -3,8 +3,8 @@ import type { Document, Entry, Thread } from '../api'
 import type { LayoutEdit } from '../editor/types'
 import type { Patch } from '../markdown/passages'
 import type { News } from '../sync/types'
-import { Book } from './book'
-import type { AssistantProps } from './types'
+import { Book } from './run/book'
+import type { AssistantProps } from './state/types'
 
 // What the tests of the assistant share.
 

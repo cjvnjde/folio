@@ -1,11 +1,11 @@
 import { useState, type CSSProperties, type RefObject } from 'react'
 import { ResizeHandle } from '../ui/ResizeHandle'
-import { animateHeight } from './animateHeight'
-import type { AssistantProps } from './types'
+import { animateHeight } from './field/animateHeight'
+import type { AssistantProps } from './state/types'
 
 // Two lines of a message.
 const smallest = 88
-// This is in assistant.css too: the most that a conversation takes by itself.
+// This is in header/header.css too: the most that a conversation takes by itself.
 const usual = () => Math.min(495, window.innerHeight * 0.56)
 
 /**

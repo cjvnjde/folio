@@ -1,0 +1,311 @@
+.ai-threads {
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.comments-search {
+  flex: none;
+  margin: 1px 10px 11px 16px;
+}
+.comments-panel .ai-threads {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding: 0;
+  font-size: 14px;
+}
+.ai-add-comment {
+  border-radius: var(--corner-full);
+  border: 1px solid var(--line);
+  padding: 6px 13px;
+  gap: 5px;
+}
+.comments-panel .ai-threads > .ai-add-comment {
+  margin: 12px 16px;
+}
+.ai-card {
+  position: relative;
+}
+.ai-margin {
+  position: absolute;
+  top: 10px;
+  bottom: 12px;
+  left: calc(100% - var(--ai-rail));
+  width: calc(var(--ai-rail) - 18px);
+  padding: 0;
+  pointer-events: none;
+  overflow: clip;
+  overflow-clip-margin: 10px;
+}
+/* Beside its passage, a comment is a card with everything in it. */
+.ai-margin .ai-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  /* A long one ends below the top bar. */
+  max-height: calc(100% - var(--bar-space));
+  padding: 11px 12px;
+  background: var(--raised);
+  border: 1px solid var(--ai-edge);
+  border-radius: var(--corner-l);
+}
+.ai-margin .ai-card.is-active {
+  box-shadow: var(--shadow);
+}
+.ai-card:not(.is-active) {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .ai-margin .ai-card:not(.is-active):hover {
+    border-color: var(--line-hover);
+  }
+}
+.ai-thread-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--button-s);
+  margin-bottom: 8px;
+}
+/* In the panel, it is a row between two lines. A box there would be one more in a box. */
+.comments-panel .ai-card {
+  border-bottom: 1px solid var(--line);
+}
+.ai-add-comment + .ai-card {
+  border-top: 1px solid var(--line);
+}
+/* This one stays while the rows scroll. */
+.comments-panel .ai-threads:has(> .ai-card) {
+  border-top: 1px solid var(--line);
+}
+.ai-thread-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 0 10px;
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 0;
+  /* Or VoiceOver in Safari marks far more than the row, in a sheet that is half open. */
+  overflow: clip;
+  text-align: left;
+}
+.ai-thread-row:focus-visible {
+  outline-offset: -2px;
+}
+.ai-thread-row small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.is-active .ai-thread-row {
+  background: none;
+  /* Room for the buttons over it. */
+  padding-right: 84px;
+}
+.ai-thread-row > .ai-quote {
+  margin-block: 2px;
+}
+/* The end of the conversation, which makes room for all of it. */
+.ai-thread-preview {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr);
+  width: 100%;
+  color: var(--muted);
+}
+/* Both start in the same frame, or the row would get smaller before it grows. The attributes of
+   the panel say the same as its class, but every menu and sheet has them too: inside :has() they
+   would make each of those slow to open. */
+.ai-card:has(> div > .ai-thread-panel:not(.is-folding)) .ai-thread-preview {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.ai-thread-preview > span {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-thread-preview > .is-failed {
+  color: var(--danger);
+}
+.ai-thread-panel {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+}
+/* The buttons for selected text can reach out of it. */
+.ai-thread-panel:has(.ai-toolbar) {
+  overflow: visible;
+}
+.ai-thread-panel:is([data-starting-style], [data-ending-style]) {
+  height: 0;
+  opacity: 0;
+}
+.ai-thread-panel > div {
+  padding: 0 16px 14px;
+}
+.ai-thread-tools {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  margin-left: auto;
+}
+.comments-panel .ai-thread-tools {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+}
+.ai-thread-tools button {
+  flex: none;
+  width: var(--button-s);
+  height: var(--button-s);
+  padding: 0;
+  color: var(--muted);
+}
+.ai-margin .ai-card:not(.is-active, :hover, :focus-within) .ai-thread-tools {
+  opacity: 0;
+}
+@media (hover: none) {
+  /* What can't be seen must not take a tap. */
+  .ai-margin .ai-card:not(.is-active) .ai-thread-tools {
+    pointer-events: none;
+  }
+}
+@media (hover: hover) {
+  .ai-thread-tools button:hover:not(:disabled) {
+    color: var(--fg);
+    background: var(--hover);
+  }
+}
+/* A comment looks like a chat in less space. */
+.ai-thread-message + .ai-thread-message {
+  margin-top: 18px;
+}
+.ai-thread-log > .is-own + :not(.is-own) {
+  margin-top: 9px;
+}
+.ai-thread-log .ai-user-text {
+  max-width: 90%;
+  padding: 7px 11px;
+  border-radius: var(--corner-l);
+}
+.ai-thread-log .ai-markdown :is(p, ul, ol, dl, blockquote, pre, table, details):where(:not(.fr-widget *)) {
+  margin-block: 0.6em;
+}
+.ai-thread-log .ai-markdown :is(h1, h2, h3, h4, h5, h6):where(:not(.fr-widget *)) {
+  margin-block: 0.9em 0.3em;
+  font-size: 1.04em;
+}
+.ai-thread-log .ai-markdown :is(h1, h2):where(:not(.fr-widget *)) {
+  font-size: 1.12em;
+}
+.ai-thread-log .ai-markdown li > :is(ul, ol, p):where(:not(.fr-widget *)) {
+  margin-block: 0.18em;
+}
+.ai-thread-log .ai-markdown table:where(:not(.fr-widget *)) {
+  font-size: 0.92em;
+}
+.ai-thread-log .ai-markdown > :first-child {
+  margin-top: 0;
+}
+.ai-thread-log .ai-markdown > :last-child {
+  margin-bottom: 0;
+}
+.ai-card .ai-activity + .ai-stream {
+  margin-top: 4px;
+}
+.ai-thread-log {
+  min-height: 0;
+}
+.comments-panel .ai-thread-log {
+  overflow: visible;
+}
+/* The icon below an answer reaches out of it. */
+.ai-margin .ai-thread-log {
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+.ai-thread-log:not(:empty):has(+ .ai-comment-field) {
+  padding-bottom: 20px;
+}
+/* The words of the note, marked as they are there. */
+.ai-quote {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 2px;
+  border-radius: 0;
+  background: var(--comment);
+  box-shadow: inset 0 -1.5px var(--comment-line);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-quote:hover:enabled {
+  background: var(--comment);
+}
+.ai-quote.is-loose {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+.ai-comment-field {
+  flex: none;
+  scroll-margin-block: 12px;
+}
+.ai-compact {
+  border: 1px solid var(--ai-edge);
+  border-radius: var(--corner-xl);
+  background: var(--ai-surface);
+  color: var(--fg);
+}
+.ai-margin .ai-card.is-draft:has(.ai-comment-field) {
+  padding: 0;
+  border: none;
+  border-radius: var(--corner-xl);
+}
+.ai-compact > .ai-attached {
+  padding: 7px 7px 0;
+}
+.ai-compact .ai-controls {
+  padding: 5px;
+  gap: 3px;
+}
+.ai-compact .ai-input .cm-editor .cm-scroller {
+  font-size: 14px;
+  line-height: 20px;
+}
+.ai-compact .ai-input .cm-editor .cm-content {
+  padding: 5px 2px;
+}
+.ai-compact .is-multiline {
+  row-gap: 2px;
+}
+.ai-compact .is-multiline .ai-prompt-field {
+  padding: 0 6px;
+}
+.ai-compact :is(.ai-add, .ai-send) {
+  width: var(--button-m);
+  height: var(--button-m);
+}
+.ai-compact .ai-add svg {
+  width: 18px;
+}
+.ai-card.is-draft .ai-hint,
+.ai-card.is-draft .ai-warning {
+  padding: 4px 12px;
+}
+.ai-reattach {
+  color: var(--accent);
+  /* Its words start where the others do. */
+  margin-left: -9px;
+}

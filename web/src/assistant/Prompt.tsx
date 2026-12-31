@@ -16,17 +16,17 @@ import { isThere, partKey, type Quoted, type SourceRange } from '../markdown/pas
 import { imagePath } from '../vault/fileTypes'
 import { standalone } from '../vault/projects'
 import { label, pageTitle } from '../vault/titles'
-import { animateHeight } from './animateHeight'
-import { Attached } from './Attached'
-import { contextLimit, nameFor } from './context'
-import { isBlank, type PromptDraft } from './drafts'
-import { focusWithoutKeyboard } from './focusWithoutKeyboard'
-import { MessageControls } from './MessageControls'
-import { dictates, modelInUse, unavailable } from './models'
-import { folderOf, openNote } from './ownChat'
-import { asked, chatPending } from './pageState'
-import { partLabel, partLimit, partMentions } from './parts'
-import { selectedPart } from './partWords'
+import { animateHeight } from './field/animateHeight'
+import { Attached } from './message/Attached'
+import { contextLimit, nameFor } from './message/context'
+import { isBlank, type PromptDraft } from './message/drafts'
+import { focusWithoutKeyboard } from './field/focusWithoutKeyboard'
+import { MessageControls } from './field/MessageControls'
+import { dictates, modelInUse, unavailable } from './state/models'
+import { folderOf, openNote } from './state/ownChat'
+import { asked, chatPending } from './state/pageState'
+import { partLabel, partLimit, partMentions } from './message/parts'
+import { selectedPart } from './message/partWords'
 import {
   closestFirst,
   commandChoices,
@@ -36,13 +36,13 @@ import {
   partChoices,
   selectionChoice,
   type Choice,
-} from './promptChoices'
-import { PromptPicker } from './PromptPicker'
-import { Queue } from './Queue'
-import type { Surface } from './types'
-import { useHighlight } from './useHighlight'
-import { useMessageField, type MessageField } from './useMessageField'
-import type { Picker } from './usePromptPicker'
+} from './field/promptChoices'
+import { PromptPicker } from './field/PromptPicker'
+import { Queue } from './field/Queue'
+import type { Surface } from './state/types'
+import { useHighlight } from './message/useHighlight'
+import { useMessageField, type MessageField } from './field/useMessageField'
+import type { Picker } from './field/usePromptPicker'
 
 interface Props extends Surface {
   /** The composer around the prompt. Files can be dropped anywhere on it. */

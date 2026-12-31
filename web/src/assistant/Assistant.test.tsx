@@ -7,11 +7,14 @@ import type { SourceRange } from '../markdown/passages'
 import { render } from '../ui/testingDom'
 import { microphone } from '../voice/testing'
 import Assistant from './Assistant'
-import { run, RunError } from './run'
+import { run, RunError } from './run/run'
 import { note, workspace } from './testing'
-import type { AssistantHandle, AssistantProps } from './types'
+import type { AssistantHandle, AssistantProps } from './state/types'
 
-vi.mock('./run', async (original) => ({ ...(await original<typeof import('./run')>()), run: vi.fn() }))
+vi.mock('./run/run', async (original) => ({
+  ...(await original<typeof import('./run/run')>()),
+  run: vi.fn(),
+}))
 vi.mock('../voice/recorder', () => import('../voice/testing'))
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),

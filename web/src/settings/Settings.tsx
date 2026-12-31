@@ -58,7 +58,7 @@ import { languages, languagesToCheck } from '../spelling/dictionaries'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import type { Session } from '../session/session'
 import { shareState, stateShared } from '../sync/appState'
-import type { AIPreferences } from '../assistant/types'
+import type { AIPreferences } from '../assistant/state/types'
 import { Dictionaries } from './Dictionaries'
 import {
   buildSettingsIndex,

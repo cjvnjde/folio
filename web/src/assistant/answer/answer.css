@@ -1,0 +1,178 @@
+/* A line across the chat. The assistant remembers what is above it as a summary. */
+.ai-log > .ai-compacted {
+  margin-top: 23px;
+}
+.ai-compacted summary {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+.ai-compacted summary::before,
+.ai-compacted summary::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+  margin-inline: 8px;
+}
+.ai-compacted .ai-markdown {
+  max-height: 18rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 6px 2px;
+}
+/* The text of an answer is smaller than that of a note. What is drawn in it, such as a chart or
+   another note, looks as in a note: render.css. */
+.ai-markdown :is(h1, h2, h3, h4, h5, h6):where(:not(.fr-widget *)) {
+  line-height: 1.35;
+  margin: 1.2em 0 0.5em;
+  font-size: 1.08em;
+  font-weight: 630;
+}
+.ai-markdown h1:where(:not(.fr-widget *)) {
+  font-size: 1.35em;
+}
+.ai-markdown h2:where(:not(.fr-widget *)) {
+  font-size: 1.2em;
+}
+.ai-markdown :is(p, ul, ol, dl, blockquote, pre, table, details):where(:not(.fr-widget *)) {
+  margin: 0.9em 0;
+}
+.ai-markdown :is(ul, ol):where(:not(.fr-widget *)) {
+  padding-left: 1.55em;
+}
+.ai-markdown li > :is(ul, ol, p):where(:not(.fr-widget *)) {
+  margin: 0.18em 0;
+}
+.ai-markdown blockquote:where(:not(.fr-widget *)) {
+  padding-left: 14px;
+  border-left: 3px solid var(--ai-edge);
+  color: var(--muted);
+}
+.ai-markdown a {
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .ai-markdown a:hover {
+    text-decoration: underline;
+  }
+}
+/* It leads to the note that is open beside the chat. */
+.ai-markdown a[aria-current] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.ai-markdown .source-label[aria-current] {
+  color: var(--accent);
+  background: var(--tint);
+  text-decoration: none;
+}
+/* As in a note: a link to one that isn't there. */
+.ai-markdown a:not([href]) {
+  color: var(--muted);
+  text-decoration: underline dashed color-mix(in srgb, var(--muted) 60%, transparent);
+  text-underline-offset: 0.17em;
+}
+.ai-markdown .source-label {
+  max-width: 22ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  margin-top: -0.2em;
+}
+.ai-markdown .source-label[data-missing]:not(:empty) {
+  text-decoration: underline dashed var(--danger);
+  text-underline-offset: 0.2em;
+}
+.ai-markdown :is(code, pre):where(:not(.fr-widget *)) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: color-mix(in srgb, var(--fg) 7%, var(--bg));
+}
+.ai-markdown code:where(:not(.fr-widget *)) {
+  padding: 0.15em 0.3em;
+  font-size: 0.9em;
+  border-radius: var(--corner-s);
+}
+.ai-markdown pre:where(:not(.fr-widget *)) {
+  padding: 12px 14px;
+  border-radius: var(--corner-l);
+  font-size: 0.88em;
+  line-height: 1.6;
+}
+.ai-markdown pre code:where(:not(.fr-widget *)) {
+  display: block;
+  overflow: auto;
+  padding: 0;
+  font-size: inherit;
+  background: none;
+}
+/* Beside the code, which scrolls on its own. */
+.ai-markdown pre > .fr-block-tools {
+  float: right;
+  margin: -4px -6px 0 8px;
+}
+.ai-markdown table:where(:not(.fr-widget *)) {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.ai-markdown :is(td, th):where(:not(.fr-widget *)) {
+  padding: 5px 9px;
+  /* The table scrolls before a year or a name breaks in the middle. */
+  overflow-wrap: break-word;
+  text-align: left;
+  border-bottom: 1px solid var(--ai-edge);
+}
+.ai-markdown hr:where(:not(.fr-widget *)) {
+  border: none;
+  border-top: 1px solid var(--ai-edge);
+}
+.ai-markdown > :first-child {
+  margin-top: 0;
+}
+.ai-markdown > :last-child {
+  margin-bottom: 0;
+}
+.ai-markdown > .fr-widget,
+.ai-markdown :is(p, li, .callout) > .fr-widget:not(.fr-inlineMath) {
+  margin-block: 0.9em;
+}
+.ai-markdown p:has(> .fr-widget:first-child) > .fr-widget:first-child,
+.ai-markdown > .fr-widget:first-child {
+  margin-block-start: 0;
+}
+.ai-markdown p > .fr-widget:last-child,
+.ai-markdown > .fr-widget:last-child {
+  margin-block-end: 0;
+}
+/* A block that is still being written shows when all of it is there. */
+.ai-making {
+  color: var(--muted);
+}
+.ai-gone {
+  color: var(--muted);
+}
+/* What the small numbers in the text lead to. */
+.ai-markdown > footer {
+  padding-top: 0.7em;
+  border-top: 1px solid var(--ai-edge);
+  color: var(--muted);
+  font-size: 0.92em;
+}
+.ai-markdown > footer > dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3em 0.7em;
+  margin: 0;
+}
+.ai-markdown > footer dd {
+  min-width: 0;
+  margin: 0;
+}
+.ai-markdown > footer dd > p {
+  margin: 0;
+}
+.ai-markdown sup {
+  font-size: 0.72em;
+  line-height: 0;
+}

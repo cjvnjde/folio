@@ -1,0 +1,311 @@
+.ai-message,
+.ai-activity,
+.ai-changes {
+  overflow-wrap: anywhere;
+}
+.ai-log > :not(:first-child) {
+  margin-top: 23px;
+}
+:is(.ai-log, .ai-thread-log) .ai-user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+}
+/* Pictures that the assistant made, below its answer. */
+.ai-picture {
+  position: relative;
+  width: min(100%, 360px * var(--ratio));
+  margin-top: 10px;
+}
+.ai-picture > :is(button, p) {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--ratio);
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--corner-m);
+  background: var(--hover);
+}
+.ai-picture > button {
+  cursor: zoom-in;
+}
+/* Why it can't be shown now. */
+.ai-picture > p {
+  display: grid;
+  place-content: center;
+  padding: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.ai-picture > button:focus-visible {
+  outline-offset: 2px;
+}
+.ai-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ai-picture > .fr-block-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+@media (hover: hover) {
+  .ai-picture > .fr-block-tools {
+    opacity: 0;
+    transition: opacity var(--quick) var(--ease);
+  }
+  .ai-picture:is(:hover, :focus-within) > .fr-block-tools {
+    opacity: 1;
+  }
+}
+.ai-picture-gone {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ai-user-text a[href]:not(.ai-mention) {
+  color: #124d91;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 52%, transparent);
+}
+[data-theme='dark'] .ai-user-text a[href]:not(.ai-mention) {
+  color: #a6d7ff;
+}
+.ai-user-text {
+  min-width: 0;
+  max-width: 78%;
+  padding: 10px 16px;
+  border-radius: var(--corner-xl);
+  background: var(--ai-bubble);
+  overflow-x: auto;
+}
+/* What can be done with a message. It is in the space below it, so that nothing
+   makes room for it. */
+.ai-log :is(.ai-answer, .ai-user),
+.ai-thread-message {
+  position: relative;
+}
+.ai-tools {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: -6px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+.ai-user .ai-tools {
+  right: 2px;
+  left: auto;
+}
+.ai-tools button,
+.ai-show-edits {
+  flex: none;
+  width: var(--button-s);
+  height: var(--button-s);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.ai-tools > button,
+.ai-show-edits {
+  opacity: 0;
+  transition: opacity var(--quick) var(--ease);
+}
+.ai-tools > button:is(:focus-visible, [data-popup-open]),
+.ai-show-edits:is(:focus-visible, [data-popup-open]),
+:is([data-tapped], [data-latest]) > .ai-tools > button {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .ai-message:not([data-latest]):not(:hover) > .ai-tools > button:not(:focus-visible, [data-popup-open]) {
+    opacity: 0;
+  }
+  .ai-message:hover > .ai-tools > button,
+  .ai-thread-message:hover .ai-show-edits {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  /* What can't be seen must not take a tap. */
+  .ai-message:not([data-tapped], [data-latest]) > .ai-tools > button {
+    pointer-events: none;
+  }
+  .ai-thread-message .ai-show-edits {
+    opacity: 1;
+  }
+  .ai-thread-message:has(> .ai-answer > .ai-show-edits) + .ai-thread-message {
+    margin-top: 25px;
+  }
+}
+/* At the outer side, where it stays when the icons go. */
+.ai-versions {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ai-user .ai-versions {
+  order: 1;
+}
+.ai-log:has(> .ai-answer[data-latest]:last-child) {
+  padding-bottom: 26px;
+}
+.ai-log > [data-latest] + * {
+  margin-top: 32px;
+}
+/* As high as the space below an answer, or a comment would scroll for it. */
+.ai-thread-message .ai-show-edits {
+  position: absolute;
+  top: calc(100% - 3px);
+  left: -6px;
+  height: 19px;
+  border-radius: var(--corner-s);
+}
+.ai-editing {
+  width: 100%;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--corner-xl);
+  background: var(--ai-bubble);
+}
+.ai-editing textarea {
+  display: block;
+  width: 100%;
+  max-height: 40dvh;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  font: inherit;
+  color: inherit;
+  background: none;
+}
+.ai-editing-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ai-editing-actions button:not(.primary) {
+  padding-inline: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-editing {
+    animation: ai-appear 140ms var(--ease);
+  }
+}
+@keyframes ai-appear {
+  from {
+    opacity: 0;
+  }
+}
+.menu.ai-edits {
+  width: auto;
+  max-width: min(440px, calc(100vw - 16px));
+  max-height: min(50dvh, var(--available-height));
+  padding: 4px 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  user-select: text;
+}
+/* It goes away with the mouse, so there is nothing to reach in it. */
+.ai-menu-anchor[data-resting] > .ai-edits {
+  pointer-events: none;
+}
+.ai-edits > p {
+  margin: 0;
+  padding-block: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-edits > p + p {
+  border-top: 1px solid var(--line);
+}
+.ai-edits :is(del, ins) {
+  padding-inline: 1px;
+  border-radius: 3px;
+  background: var(--removed);
+  box-decoration-break: clone;
+}
+.ai-edits ins {
+  background: var(--added);
+  text-decoration: none;
+}
+/* Nothing is left of the old text, so the new one is below it. */
+.ai-edits > [data-whole] > * {
+  display: block;
+  padding: 3px 7px;
+  border-radius: var(--corner-s);
+}
+.ai-edits > [data-whole] > * + * {
+  margin-top: 4px;
+}
+.menu.ai-prompt-name {
+  width: min(380px, calc(100vw - 16px));
+}
+.ai-prompt-name input {
+  flex: 1;
+}
+.ai-activity {
+  display: block;
+  color: var(--muted);
+}
+@keyframes ai-thinking {
+  50% {
+    color: var(--accent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-activity {
+    animation: ai-thinking 1.6s ease-in-out infinite;
+  }
+}
+/* As the line that takes its place when there is a list to open, and the finished one. */
+.ai-log .ai-activity {
+  padding-block: 2px;
+  font-size: 13px;
+}
+.ai-log > :is(.ai-activity, .ai-working) + .ai-stream {
+  margin-top: 8px;
+}
+.ai-log > .ai-changes,
+.ai-changes {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.ai-changes button {
+  color: var(--fg);
+  padding: 4px 7px;
+}
+.ai-changes summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  list-style: none;
+  padding-block: 2px;
+}
+.ai-changes summary::-webkit-details-marker {
+  display: none;
+}
+@media (hover: hover) {
+  .ai-changes summary:hover {
+    color: var(--fg);
+  }
+}
+.ai-changes[open] > summary svg {
+  rotate: 90deg;
+}
+/* What the assistant did, in one line above the answer until somebody opens it. */
+.ai-changes.ai-did {
+  margin: 0;
+  font-size: 13px;
+}

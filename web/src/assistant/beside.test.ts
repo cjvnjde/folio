@@ -1,16 +1,16 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { claimChanges, type Passage, type RunEvent } from '../api'
 import type { Patch } from '../markdown/passages'
-import { together } from './handover'
-import { keyOf } from './ownChat'
-import { chatPending, conversation, waiting } from './pageState'
-import { follow, run } from './run'
+import { together } from './run/handover'
+import { keyOf } from './state/ownChat'
+import { chatPending, conversation, waiting } from './state/pageState'
+import { follow, run } from './run/run'
 import { file, note, workspace } from './testing'
 
 // A chat that stays beside the notes that are open one after the other.
 
-vi.mock('./run', async (original) => ({
-  ...(await original<typeof import('./run')>()),
+vi.mock('./run/run', async (original) => ({
+  ...(await original<typeof import('./run/run')>()),
   run: vi.fn(),
   follow: vi.fn(),
 }))

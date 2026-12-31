@@ -1,0 +1,113 @@
+.ai-layer,
+.ai-composer,
+.ai-compact,
+.ai-threads {
+  --ai-bubble: #dbeaff;
+  --ai-edge: color-mix(in srgb, var(--line) 79%, var(--muted));
+  --ai-surface: var(--surface);
+}
+[data-theme='dark'] :is(.ai-layer, .ai-composer, .ai-compact, .ai-threads) {
+  --ai-bubble: #183f73;
+  --ai-edge: #ffffff1a;
+}
+.ai-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  container: assistant / inline-size;
+  z-index: 4;
+}
+.ai-layer > :not(.ai-margin),
+.ai-margin .ai-card {
+  pointer-events: auto;
+}
+.document-area:has(.ai-margin) {
+  --ai-rail: clamp(284px, 30%, 372px);
+  /* Use the blank margin first; shift the editor only when the cards need it. */
+  --ai-reserve: clamp(0px, var(--measure) + 2 * var(--ai-rail) + 48px - 100%, var(--ai-rail));
+}
+.ai-composer,
+.ai-toolbar {
+  background: var(--ai-surface);
+  border: 1px solid var(--ai-edge);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+}
+.ai-composer {
+  display: flex;
+  outline: none;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.ai-bubble {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  right: 16px;
+  height: var(--button-l);
+  width: var(--button-l);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--ai-edge);
+  box-shadow: var(--shadow);
+}
+@media (hover: hover) {
+  .ai-bubble:hover {
+    background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+  }
+}
+/* It grows to the left, and the icon stays where it is. */
+.ai-bubble.is-working {
+  justify-content: flex-end;
+  gap: 8px;
+  width: auto;
+  max-width: calc(100% - 32px);
+  padding: 0 calc((var(--button-l) - 20px) / 2) 0 15px;
+  overflow: hidden;
+  border-radius: var(--corner-full);
+  color: var(--muted);
+  font-size: 13px;
+}
+.ai-bubble svg {
+  flex: none;
+  color: var(--fg);
+}
+/* An answer that nobody has read yet. */
+.ai-unread {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--focus);
+}
+.ai-bubble .ai-unread {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  margin: 0;
+}
+.ai-composer:not(.is-docked),
+.typing-tools {
+  --ai-width: calc(100% - var(--ai-reserve, 0px));
+  position: absolute;
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--keyboard, 0px));
+  left: calc(var(--ai-width) / 2);
+  transform: translateX(-50%);
+  width: min(560px, var(--ai-width) - 40px);
+  /* It ends below the bar of the page. */
+  max-height: calc(100% - 28px - var(--bar-space, 0px) - var(--keyboard, 0px));
+  border-radius: var(--corner-xl);
+  z-index: 5;
+}
+.ai-composer.is-docked {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  border: none;
+  box-shadow: none;
+}

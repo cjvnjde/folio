@@ -4,12 +4,12 @@ import { BackCloses } from '../ui/BackCloses'
 import { useSmoothWidth } from '../ui/useSmoothWidth'
 import { standalone } from '../vault/projects'
 import { label } from '../vault/titles'
-import type { Book, ChatElsewhere } from './book'
-import { chatOf, chatTitle } from './ownChat'
-import { chatPending, talk, type PageState } from './pageState'
-import { doing } from './steps'
-import type { AssistantProps } from './types'
-import { Doing, WorkList } from './Work'
+import type { Book, ChatElsewhere } from './run/book'
+import { chatOf, chatTitle } from './state/ownChat'
+import { chatPending, talk, type PageState } from './state/pageState'
+import { doing } from './state/steps'
+import type { AssistantProps } from './state/types'
+import { Doing, WorkList } from './answer/Work'
 
 type Props = {
   book: Book

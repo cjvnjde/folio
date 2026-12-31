@@ -7,9 +7,9 @@ import { lightInChat, partMarks } from '../editor/parts/partMarks'
 import type { Quoted } from '../markdown/passages'
 import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
-import { contextFiles, sharedBy } from './context'
+import { contextFiles, sharedBy } from './message/context'
 import { file, note, workspace } from './testing'
-import { paste, press, typeInto } from './testingField'
+import { paste, press, typeInto } from './field/testingField'
 import { microphone } from '../voice/testing'
 
 vi.mock('../api', async (original) => ({

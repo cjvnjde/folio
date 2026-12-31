@@ -4,7 +4,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { render } from '../ui/testingDom'
 import { Composer } from './Composer'
 import { workspace } from './testing'
-import type { AssistantProps } from './types'
+import type { AssistantProps } from './state/types'
 
 async function chat() {
   const { doc, options, book } = workspace()

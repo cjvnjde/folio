@@ -134,5 +134,5 @@ New syntax for notes goes into the [guide](#the-guide), so that both sides learn
 | [bridge/change.go](../internal/bridge/change.go) | How it is made at once, for an agent. |
 | [ai/wire.go](../internal/ai/wire.go) | A `ChangeKind`, and what the browser has to know in `VaultAction`. Then run `./scripts/check.sh --fix`. |
 | [ai/changes.go](../internal/ai/changes.go), [ai/staged.go](../internal/ai/staged.go) | How it is kept until the run is over, and what the next tools see of it. |
-| [assistant/workspace.ts](../web/src/assistant/workspace.ts) | How the browser makes it. |
+| [assistant/workspace.ts](../web/src/assistant/run/workspace.ts) | How the browser makes it. |
 | [ai/saving.go](../internal/ai/saving.go) | How the server makes it when no browser does: `changeOf` turns it into an operation, and `check` says what else may have changed meanwhile. Nothing warns when a kind is missing here. |

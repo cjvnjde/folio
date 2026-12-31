@@ -256,11 +256,11 @@ A comment is a run with a `threadId`, and nearly a turn of the chat: the same to
 | It can't trash its own note, and can't reply to, resolve or delete its own discussion | The answer goes there. |
 | Marks on a picture don't go together with another change of the note | See [image comments](#image-comments). |
 
-**The passage follows its words.** An edit that takes in an end of the passage can take the words away that the comment is about. Then the passage becomes all that came with this edit, and when nothing is left, the comment has no passage. `followed` in [saving.go](../internal/ai/saving.go) and `retarget` in [changes.ts](../web/src/assistant/changes.ts) have the same rule. For any other edit, the passage moves as it does when the owner writes.
+**The passage follows its words.** An edit that takes in an end of the passage can take the words away that the comment is about. Then the passage becomes all that came with this edit, and when nothing is left, the comment has no passage. `followed` in [saving.go](../internal/ai/saving.go) and `retarget` in [changes.ts](../web/src/assistant/run/changes.ts) have the same rule. For any other edit, the passage moves as it does when the owner writes.
 
 **What was done** is in `ai_turns` like that of a chat, but without the words of both sides. `GET /api/files/{id}/chat/activity` returns it by the ID of the answer.
 
-**The field** is that of the chat: [useMessageField.ts](../web/src/assistant/useMessageField.ts) and [MessageControls.tsx](../web/src/assistant/MessageControls.tsx) have what both share, and [CommentField.tsx](../web/src/assistant/CommentField.tsx) leaves out the model, parts of the page and a new chat.
+**The field** is that of the chat: [useMessageField.ts](../web/src/assistant/field/useMessageField.ts) and [MessageControls.tsx](../web/src/assistant/field/MessageControls.tsx) have what both share, and [CommentField.tsx](../web/src/assistant/comments/CommentField.tsx) leaves out the model, parts of the page and a new chat.
 
 ### Image comments
 
@@ -294,7 +294,7 @@ A canvas, a PDF, a table, a text file or a web page can [cover the note](archite
 
 ### What a message points at
 
-Words, pictures, framed details, cells and shapes are all `passages` of a message, on the page and in files. The app calls them parts. Each has a label in the prompt: `@quote:1` for what is read, and `@image:1` for what is seen, which has `"image": true`. Both kinds have numbers of their own, and a number means the same thing in the whole chat. [parts.ts](../web/src/assistant/parts.ts) gives them. A part goes along also when its label is not in the text. Answers use the same labels, and the app makes links of them. Until December 2026 only words could be a part, as `@selection:1`. Old chats keep that, and the app shows it as `@quote 1`.
+Words, pictures, framed details, cells and shapes are all `passages` of a message, on the page and in files. The app calls them parts. Each has a label in the prompt: `@quote:1` for what is read, and `@image:1` for what is seen, which has `"image": true`. Both kinds have numbers of their own, and a number means the same thing in the whole chat. [parts.ts](../web/src/assistant/message/parts.ts) gives them. A part goes along also when its label is not in the text. Answers use the same labels, and the app makes links of them. Until December 2026 only words could be a part, as `@selection:1`. Old chats keep that, and the app shows it as `@quote 1`.
 
 | Part | Fields besides `id` | The provider gets |
 | --- | --- | --- |
@@ -474,9 +474,9 @@ An answer has `activity` when it looked something up or changed something: `{kin
 A chat can stand for itself. Then `document_id` of its turns in `ai_turns` is empty, and everything else is the same: runs, versions, summaries, queue. [ai/chats.go](../internal/ai/chats.go) has the list of all chats and their names.
 
 - **To start a run,** leave out `documentId`. Without a note [beside the chat](#a-chat-beside-the-notes), leave out `baseRevision`, `text`, `hash` and everything that points into a text as well. The model doesn't know which note was open before.
-- **Changes** are workspace actions while no note is open, because there is no text that the run belongs to. When an action edits a note that the owner opened meanwhile, [workspace.ts](../web/src/assistant/workspace.ts) puts it through the editor, so that it can be undone and meets what the owner typed meanwhile. The server saves everything itself when no browser takes the changes.
+- **Changes** are workspace actions while no note is open, because there is no text that the run belongs to. When an action edits a note that the owner opened meanwhile, [workspace.ts](../web/src/assistant/run/workspace.ts) puts it through the editor, so that it can be undone and meets what the owner typed meanwhile. The server saves everything itself when no browser takes the changes.
 - **The name** comes from a second, small request with only the first message, which runs beside the answer. When it fails, the chat is called like the start of the message. The names are in `ai_chats`, also those that the owner gives to a chat of a note. A name goes with the last turn of its chat.
-- **The page** is `/chat/{id}`. That of a chat with a note is `/chat/{id}?note={documentId}`, and that of a folder chat is `/chat/{id}?folder={folderId}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
+- **The page** is `/chat/{id}`. That of a chat with a note is `/chat/{id}?note={documentId}`, and that of a folder chat is `/chat/{id}?folder={folderId}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/state/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
 
 #### Chats in a folder
 
@@ -499,14 +499,14 @@ A chat can stay at the right while the owner opens one note after the other, whe
 - **`baseRevision`, `text`, `hash` and all offsets** are of the note in `pageId`, or else of the note in `documentId` (empty for standalone or folder chats without `pageId`). `noteID()` in [work.go](../internal/ai/work.go) gives the right one. The model gets this note as `document`, so “this note” means the open one, and the edits of an answer belong to it.
 - **The message keeps its note,** also in the history and while it waits. What was sent while one note was open is not about another one that opened later, and trying it again asks about the same note. A message about another note than the answer that is under way can't be added to it with **Send now**.
 - **A passage in a third note** has its ID in `note`. It goes along like [a passage of a file](#what-a-message-points-at), and limits no edit.
-- **Who makes the changes:** any page that shows the chat or the note. When the note was closed, [workspace.ts](../web/src/assistant/workspace.ts) changes it without an editor, and keeps the step for undo until the note opens.
-- **In the app,** `Book` in [book.ts](../web/src/assistant/book.ts) keeps every chat under where it belongs. [useOwnChat.ts](../web/src/chats/useOwnChat.ts) knows which chat has the whole page or stays at the right, and [useChatNotes.ts](../web/src/chats/useChatNotes.ts) which notes were opened from it.
+- **Who makes the changes:** any page that shows the chat or the note. When the note was closed, [workspace.ts](../web/src/assistant/run/workspace.ts) changes it without an editor, and keeps the step for undo until the note opens.
+- **In the app,** `Book` in [book.ts](../web/src/assistant/run/book.ts) keeps every chat under where it belongs. [useOwnChat.ts](../web/src/chats/useOwnChat.ts) knows which chat has the whole page or stays at the right, and [useChatNotes.ts](../web/src/chats/useChatNotes.ts) which notes were opened from it.
 
 The owner renames and deletes chats. The assistant has no tool for that. It finds and reads other chats with `search_chats`, in [ai/recall.go](../internal/ai/recall.go), and also what [a summary](#compaction) stands for in its own.
 
 #### Folders in a message
 
-The owner names a folder as `@Trips/Norway/`. The slash at the end tells it from a file, a server and the start of a longer path, and `nameFor` in [context.ts](../web/src/assistant/context.ts) writes it. While the cursor is right behind the slash, it is no label yet, and the list goes on with what is in the folder.
+The owner names a folder as `@Trips/Norway/`. The slash at the end tells it from a file, a server and the start of a longer path, and `nameFor` in [context.ts](../web/src/assistant/message/context.ts) writes it. While the cursor is right behind the slash, it is no label yet, and the list goes on with what is in the folder.
 
 - **In a request,** its ID is in `autoIds` and counts as one of the files. In `linkIds` and `contextIds`, a folder returns `400`.
 - **The model** gets the paths as `folders`, with `aboutFolders` beside them, which says that new things belong there. `files` doesn't have them.
@@ -519,7 +519,7 @@ The owner names a folder as `@Trips/Norway/`. The slash at the end tells it from
 
 - **The model** gets `aboutChats` beside such an instruction, which tells it to read the chat with `search_chats`. In the instructions, it would cost something in every chat. The text of the chat doesn't go along: it can be long, and often a part is enough.
 - **A chat that is at work** ends with the message that has no answer yet, and says so.
-- **In the list behind the `@`,** a file wins over a chat whose name fits as well (`closestFirst` in [promptChoices.ts](../web/src/assistant/promptChoices.ts)). A comment doesn't offer chats.
+- **In the list behind the `@`,** a file wins over a chat whose name fits as well (`closestFirst` in [promptChoices.ts](../web/src/assistant/field/promptChoices.ts)). A comment doesn't offer chats.
 
 #### Versions of a message
 
@@ -529,7 +529,7 @@ The owner can change a sent message or ask for another answer to it. Both are a 
 - **In the history,** a user message has `after` with the ID of an answer when it doesn't follow the message before it in the list, and an empty one for another version of the first message. All versions are in the list, in the order in which they were sent.
 - **For the model,** [ai/history.go](../internal/ai/history.go) walks up from there, so it never reads another version.
 
-The browser starts with the newest version. [versions.ts](../web/src/assistant/versions.ts) finds the path and the arrows. Which version shows is not stored.
+The browser starts with the newest version. [versions.ts](../web/src/assistant/state/versions.ts) finds the path and the arrows. Which version shows is not stored.
 
 `GET /api/files/{id}/chat/edits` returns what answers to comments changed in the text of the note, by the ID of the answer:
 
@@ -545,7 +545,7 @@ An answer in a chat has its changes in its `activity`, for the open note and eve
 {"kind":"write","text":"Edited","path":"Page.md","changes":[{"before":"hello world","after":"Hello world"}]}
 ```
 
-They come with the last event of a run, and are in the history once the outcome is `applied` or `partial`. An answer keeps at most 512 KiB of them. A file that doesn't fit has no `changes`, and can be compared in its version history. [compare.ts](../web/src/assistant/compare.ts) finds the words to mark.
+They come with the last event of a run, and are in the history once the outcome is `applied` or `partial`. An answer keeps at most 512 KiB of them. A file that doesn't fit has no `changes`, and can be compared in its version history. [compare.ts](../web/src/assistant/answer/compare.ts) finds the words to mark.
 
 Both require a live note (404 otherwise).
 
@@ -564,13 +564,13 @@ A waiting message has its request ID from the start, and the joined one has the 
 
 The browser sends the joined message when the answer is there. For the case that Folio is closed by then, it keeps a copy on the server, in `ai_next`:
 
-- **The copy.** [handover.ts](../web/src/assistant/handover.ts) sends `PUT /api/ai/runs/{id}/next` whenever something changes in the messages that wait, and `DELETE` when none is left. The body is a run request with `joined` and without `text`, `hash` and `baseRevision`.
+- **The copy.** [handover.ts](../web/src/assistant/run/handover.ts) sends `PUT /api/ai/runs/{id}/next` whenever something changes in the messages that wait, and `DELETE` when none is left. The body is a run request with `joined` and without `text`, `hash` and `baseRevision`.
 - **Who sends it.** [ai/next.go](../internal/ai/next.go) starts it after the changes of the answer are saved. When a browser followed that answer, the server waits 15 seconds first. After a restart, it starts what was left.
 - **The note** that the message is about is read at that moment. A quoted passage has to be where it was, or exactly once somewhere else.
 - **Nothing goes out** after an answer that failed or was stopped, when its changes could not be saved, when the passage is gone, or when the chat went on with another message. The message still waits in the browser.
 - **Both at once.** A browser that was asleep sends the message too. The answer to its `POST` then has `sent`, the IDs of the messages that the server took. The browser only watches that run, and what is not in the list goes on waiting.
 
-- **Each chat has its own.** A message goes to the chat that it was written in, also when the owner looks at another chat of the note by then. It waits for an answer in any of them, but **Send now** only adds it to a run of its own chat. After an answer, the messages of the same chat go first, then those of the open one, then those of the others (`following` in [pageState.ts](../web/src/assistant/pageState.ts)). Deleting a chat drops what waits in it.
+- **Each chat has its own.** A message goes to the chat that it was written in, also when the owner looks at another chat of the note by then. It waits for an answer in any of them, but **Send now** only adds it to a run of its own chat. After an answer, the messages of the same chat go first, then those of the open one, then those of the others (`following` in [pageState.ts](../web/src/assistant/state/pageState.ts)). Deleting a chat drops what waits in it.
 
 After a reload, messages wait until the owner sends something, or until an answer that is still on its way is there.
 
@@ -723,7 +723,7 @@ The model puts a source right behind what it says, as a link with the exact word
 
 A model can make up a quote. So at the end of a run in a chat, [sources.go](../internal/ai/sources.go) looks for each one and reports `sources` with the last event and with the message in the history, as `{url, quote, title?, check, page?, icon?}`, in the order of the answer. `check` is `found`, `missing`, or `unread` when the page could not be opened.
 
-- Some models write the title as in JSON, `\"exact words\"`, which is no link in Markdown. `PlainTitles` in [cited.go](../internal/links/cited.go) takes the backslashes away before the answer is checked and saved, and [answerMarkdown.ts](../web/src/assistant/answerMarkdown.ts) reads such links too, while the answer is written and in older ones.
+- Some models write the title as in JSON, `\"exact words\"`, which is no link in Markdown. `PlainTitles` in [cited.go](../internal/links/cited.go) takes the backslashes away before the answer is checked and saved, and [answerMarkdown.ts](../web/src/assistant/message/answerMarkdown.ts) reads such links too, while the answer is written and in older ones.
 - `Says` in [quote.go](../internal/tools/quote.go) compares only letters and numbers, so other quotation marks, bold words or a source number in between don't matter. A word or a digit that differs does. Parts around `…` must come in this order.
 - `Quoted` in [pages.go](../internal/tools/pages.go) uses the pages as the run read them, which stay in memory for a while. A page that is no longer there is opened again. For one that refuses, the excerpt of the search result has to do.
 - Notes are compared as they are with the changes of the run. PDFs of the vault and of the web are compared [by their text](#pdfs), so a quote is `unread` when it is not there but a page has no text, as a scan. A quote that is there has its `page`, which Folio finds by itself. The label opens the PDF there, whatever the model wrote after `#`.
@@ -731,7 +731,7 @@ A model can make up a quote. So at the end of a run in a chat, [sources.go](../i
 
 The browser never asks a cited site for anything before the owner opens it. `GET /api/ai/icons/{site}` has the icon that the server got, for a month, and only PNG, JPEG, GIF, WebP or ICO.
 
-In the browser, [sources.ts](../web/src/assistant/sources.ts) makes labels of such links, in comments too. Those have no check, because a comment keeps only its text.
+In the browser, [sources.ts](../web/src/assistant/message/sources.ts) makes labels of such links, in comments too. Those have no check, because a comment keeps only its text.
 
 A note has no place for a result of the check, so there it happens before the note is saved. [proofs.go](../internal/ai/proofs.go) looks at the sources that a change adds, as soon as the model makes it:
 
@@ -768,7 +768,7 @@ The owner sets up servers with [`MCP_SERVERS`](../docs/ai/mcp-servers.md) or **S
 - **What the model knows.** The input of each chat message and each comment has `servers`: the name of each, what it says about itself and the names of its tools, in up to 6 KB for all together. `greet` learns that in the background when Folio starts, and again for a server that didn't answer, at most every ten minutes. It is only in memory, and nothing waits for it. What a server says goes into the input as data, never into the instructions.
 - **Opening.** `open_server` connects to one and brings its tools into the run, so a message without a need for it costs no connection and no long list of tools. A server that the owner mentions is open from the start: those in `servers` of the request are connected side by side. One of them that can't be reached becomes a remark in the input and at the end of the answer. All are closed when the run ends. After a restart, `repeat` opens those again that the run had opened.
 - **Named in a note.** Project notes, saved prompts and the property `instructions` can name a server, as in "Look up new words in @English". `serverPolicy` says what that means, and the model opens the server when the message needs it. Nothing opens it from the start: that would cost a connection and its list of tools in each message, also in one that only fixes a comma. In the editor, [serverNames.ts](../web/src/editor/marks/serverNames.ts) offers the names after an `@` in these places and makes labels of them. Elsewhere in a note, the assistant doesn't follow the text, so `@English` is only text there.
-- **Named in an answer.** The policy asks for `@English` in answers too. `labelNames` in [messageMarkdown.ts](../web/src/assistant/messageMarkdown.ts) makes the same labels of servers and files as in a message of the owner, when a piece of the answer is drawn. They are drawn again only when the text or what it names changes, so that a selection in the answer stays.
+- **Named in an answer.** The policy asks for `@English` in answers too. `labelNames` in [messageMarkdown.ts](../web/src/assistant/message/messageMarkdown.ts) makes the same labels of servers and files as in a message of the owner, when a piece of the answer is drawn. They are drawn again only when the text or what it names changes, so that a selection in the answer stays.
 - **Tools** are called `server__tool`. They are not part of [the tools of every AI](tools.md), because they come from outside. The schema of a server is passed on as it is. A call of a tool whose server isn't open returns `open_first`, for example because an earlier answer had it.
 - **Asking.** Without `askFirst` in [the owner's settings](#instructions-and-memory), which is the default, calls run at once. With it, `Tool.Asks` in [session.go](../internal/mcpclient/session.go) has the rule, and its reasons are in the [security model](security.md#untrusted-documents-and-integrations). The run sends `{"ask":{"id":"…","server":"…","tool":"…","arguments":"…"}}` and waits up to five minutes for `PUT /api/ai/runs/{id}/calls/{call}` with `{"allow":true}` or `{"allow":false}`. The answer returns 404 when nothing waits for it. After a question without an answer, the rest of the run asks nothing more and declines.
 - **Results** are cut to 16 KiB each. They go into the transcript of the chat like other results.
@@ -788,7 +788,7 @@ When `AI_SANDBOX_URL` is configured (typically `unix:///run/sandbox/sandbox.sock
 - **Stateless execution.** [sandbox/server.py](../sandbox/server.py) runs each call in a fresh isolated `python3 -I -B -u` subprocess with a sanitized environment, `MPLBACKEND=Agg` with a pre-warmed font cache, `RLIMIT_CPU`/`RLIMIT_FSIZE`/`RLIMIT_NOFILE`, and a 30-second process-group `SIGKILL` timeout.
 - **Read-only vault inputs.** `files` resolves up to 16 live notes, attachments or ZIP entries (16 MiB total) through `Call.ReadFileBytes` against `staged` (including unsaved editor text and staged edits) and blocks `linkOnly` files before contacting the sidecar. Mounted files are made read-only under `inputs/<path>` and wiped after each call.
 - **Validated outputs.** stdout keeps its start and stderr its end, where a traceback is, 16 KiB of each. `outputs/result.json` (up to 32 KiB, strict JSON without `NaN` or `Infinity`) returns inline as `result`; up to 4 PNG/JPEG plots (8 MiB each) return via `received` as vision images so the model inspects its own plots before persisting them with `save_file`; up to 4 UTF-8 data files (`.csv`, `.tsv`, `.json`, `.txt`, 4 MiB each) are also saveable with `save_file`. Symlinks in `outputs/` are rejected via `O_NOFOLLOW`.
-- **Replay and audit.** Each finished `run_python` step flushes to `ai_steps` so restarts replay the saved result and outputs without re-running Python. `activity` records every execution as `kind: "code"` with a `CodeRun` payload (`code`, `files`, `stdout`, `stderr`, `exitCode`, `timedOut`, `durationMs`) displayed as an inline collapsible disclosure in [Did.tsx](../web/src/assistant/Did.tsx). Scheduled tasks and helpers never receive `run_python`.
+- **Replay and audit.** Each finished `run_python` step flushes to `ai_steps` so restarts replay the saved result and outputs without re-running Python. `activity` records every execution as `kind: "code"` with a `CodeRun` payload (`code`, `files`, `stdout`, `stderr`, `exitCode`, `timedOut`, `durationMs`) displayed as an inline collapsible disclosure in [Did.tsx](../web/src/assistant/answer/Did.tsx). Scheduled tasks and helpers never receive `run_python`.
 
 ### Scheduled tasks
 

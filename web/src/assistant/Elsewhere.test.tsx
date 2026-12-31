@@ -4,8 +4,8 @@ import { expect, it, vi } from 'vitest'
 import type { Activity, ChatMessage } from '../api'
 import { render } from '../ui/testingDom'
 import { Elsewhere } from './Elsewhere'
-import { keyOf } from './ownChat'
-import type { Pending } from './pageState'
+import { keyOf } from './state/ownChat'
+import type { Pending } from './state/pageState'
 import { workspace } from './testing'
 
 const user: ChatMessage = { id: 'a-user', author: 'user', text: 'Compare my trips', at: '' }

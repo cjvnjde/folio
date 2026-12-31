@@ -1,10 +1,10 @@
 import { useEffect, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { OwnChat } from '../chats/useOwnChat'
-import type { Book } from './book'
+import type { Book } from './run/book'
 import { Composer } from './Composer'
-import { pageOf, useSubject } from './ownChat'
-import type { AssistantProps } from './types'
+import { pageOf, useSubject } from './state/ownChat'
+import type { AssistantProps } from './state/types'
 
 const nothing = { current: null }
 

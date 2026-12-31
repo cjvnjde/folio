@@ -32,7 +32,7 @@ vi.mock('../assistant/Assistant', () => ({
   },
 }))
 // The parts around the page have tests of their own.
-vi.mock('../assistant/canvas', () => ({ lookAtCanvas: () => {} }))
+vi.mock('../assistant/run/canvas', () => ({ lookAtCanvas: () => {} }))
 vi.mock('../history/Versions', () => ({ Versions: () => null }))
 vi.mock('../navigation/Navigation', () => ({ default: () => null }))
 vi.mock('../settings/Settings', () => ({ Settings: () => null }))

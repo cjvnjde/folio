@@ -1,9 +1,9 @@
 import { useRef } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { useSmoothWidth } from '../ui/useSmoothWidth'
-import { chatPending, isUnread, type PageState } from './pageState'
-import { doing, stepOf } from './steps'
-import { Doing, Step } from './Work'
+import { chatPending, isUnread, type PageState } from './state/pageState'
+import { doing, stepOf } from './state/steps'
+import { Doing, Step } from './answer/Work'
 
 /** The minimized chat. While the assistant works, it is as wide as the words that say so. */
 export function ChatBubble({ page, open }: { page: PageState; open: () => void }) {
