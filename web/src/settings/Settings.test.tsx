@@ -600,6 +600,30 @@ it('does not re-highlight or re-focus an old settings search hit when returning 
   }
 })
 
+it('scrolls to, highlights and focuses each setting that is picked from the search, not only the first', async () => {
+  vi.useFakeTimers()
+  try {
+    await open()
+    const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+    for (const [query, id] of [
+      ['invisible', 'invisibles'],
+      ['font size', 'fontSize'],
+      ['invisible', 'invisibles'],
+    ]) {
+      await type(search, query)
+      await act(async () =>
+        search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+      )
+      await act(async () => vi.advanceTimersByTime(50))
+      expect($('.is-setting-hit').dataset.settingId).toBe(id)
+      expect(document.activeElement!.closest<HTMLElement>('[data-setting-id]')?.dataset.settingId).toBe(id)
+      await act(async () => vi.advanceTimersByTime(1600))
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('moves through grouped settings results in visual top-to-bottom order with arrow keys', async () => {
   await open({
     session: {

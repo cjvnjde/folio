@@ -727,7 +727,7 @@ export function Settings({
   const [subpage, setSubpage] = useState<AISubpage>()
   const [query, setQuery] = useState('')
   const [activeResult, setActiveResult] = useState(0)
-  const [hit, setHit] = useState<{ id: string; fallbackId?: string; focusControl: boolean; seq: number }>()
+  const [hit, setHit] = useState<{ id: string; fallbackId?: string; focusControl: boolean }>()
   const aiAttention = values.ai.enabled && aiNeedsAttention(session.ai)
 
   const searching = query.trim().length > 0
@@ -849,7 +849,7 @@ export function Settings({
   const resultsRef = useRef<HTMLDivElement>(null)
   const navRef = useRef<HTMLElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const appliedHitSeq = useRef(0)
+  const appliedHit = useRef<typeof hit>(undefined)
   const hitTimers = useRef<{ focus?: number; cleanup?: number; el?: HTMLElement }>({})
   const pageKey = inSubpage ?? area?.name
 
@@ -877,7 +877,7 @@ export function Settings({
 
   // Scroll to and highlight a setting jumped to from search once, waiting briefly for async sections.
   useEffect(() => {
-    if (!hit || appliedHitSeq.current === hit.seq) return
+    if (!hit || appliedHit.current === hit) return
     const root = pageRef.current
     if (!root) return
     let settled = false
@@ -891,7 +891,7 @@ export function Settings({
 
     const apply = (el: HTMLElement) => {
       settled = true
-      appliedHitSeq.current = hit.seq
+      appliedHit.current = hit
       observer?.disconnect()
       window.clearTimeout(giveUpTimer)
       window.clearTimeout(hitTimers.current.focus)
@@ -931,7 +931,7 @@ export function Settings({
       observer.observe(root, { childList: true, subtree: true })
       giveUpTimer = window.setTimeout(() => {
         observer?.disconnect()
-        appliedHitSeq.current = hit.seq
+        appliedHit.current = hit
         setHit(undefined)
       }, 2000)
     }
@@ -985,12 +985,7 @@ export function Settings({
     setLeft(undefined)
     choose(item.area)
     setSubpage(item.area === 'AI' ? item.subpage : undefined)
-    setHit((prev) => ({
-      id: item.id,
-      fallbackId: item.fallbackId,
-      focusControl,
-      seq: (prev?.seq ?? 0) + 1,
-    }))
+    setHit({ id: item.id, fallbackId: item.fallbackId, focusControl })
   }
 
   function onSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
