@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS ai_providers (
  id TEXT PRIMARY KEY,
  name TEXT NOT NULL,
  url TEXT NOT NULL,
+ protocol TEXT NOT NULL DEFAULT '',
  secret BLOB NOT NULL,
  created_at INTEGER NOT NULL
 );
@@ -45,6 +46,40 @@ CREATE TABLE IF NOT EXISTS ai_workspace_models (
  settings BLOB NOT NULL,
  endpoints BLOB NOT NULL
 );`
+
+func ensureConnectionsSchema(db *sql.DB) error {
+	if _, err := db.Exec(connectionsSchema); err != nil {
+		return err
+	}
+	rows, err := db.Query(`PRAGMA table_info(ai_providers)`)
+	if err != nil {
+		return err
+	}
+	hasProtocol := false
+	for rows.Next() {
+		var cid int
+		var name, colType string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		if name == "protocol" {
+			hasProtocol = true
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !hasProtocol {
+		if _, err := db.Exec(`ALTER TABLE ai_providers ADD COLUMN protocol TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 const (
 	modelSep         = "::"
@@ -159,8 +194,9 @@ func (s *Service) reloadConnections() error {
 	// 1. Env AI_PROVIDERS
 	for _, ep := range s.envProviders {
 		id := "env_" + strings.ToLower(ep.Name)
-		client := newOpenAI(ep.URL, ep.Key, ep.KeyFile, s.maxOutput, nil)
-		active := client.endpoint != "" && client.key != "" && s.canManage
+		client, endpoint, resolved := newProtocolProvider(ep.Protocol, ep.URL, ep.Key, ep.KeyFile, s.maxOutput, nil)
+		keyPresent := readKey(ep.Key, ep.KeyFile) != ""
+		active := endpoint != "" && keyPresent && s.canManage
 		status := ConnectionStatusActive
 		issue := ""
 		if !active {
@@ -169,12 +205,14 @@ func (s *Service) reloadConnections() error {
 		}
 		cleanedURL := strings.TrimRight(strings.TrimSpace(ep.URL), "/")
 		info := ProviderInfo{
-			ID: id, Name: ep.Name, Host: hostOfURL(cleanedURL), Source: ProviderSourceEnv, Status: status, Issue: issue,
+			ID: id, Name: ep.Name, Host: hostOfURL(cleanedURL),
+			Protocol: ep.Protocol, ResolvedProtocol: resolved,
+			Source: ProviderSourceEnv, Status: status, Issue: issue,
 		}
 		envProvNames[strings.ToLower(ep.Name)] = ep.Name
 		allProviders = append(allProviders, info)
 		if active {
-			activeMap[id] = &activeProvider{info: info, url: cleanedURL, client: client, endpointHash: endpointHash(client.endpoint)}
+			activeMap[id] = &activeProvider{info: info, url: cleanedURL, client: client, endpointHash: endpointHash(cleanedURL)}
 		}
 	}
 
@@ -185,9 +223,11 @@ func (s *Service) reloadConnections() error {
 	}
 	if s.legacyBase != "" {
 		name := hostLabel(s.legacyBase, takenNames)
+		resolved, _ := resolveProtocol(ProviderProtocolAuto, s.legacyBase)
 		info := ProviderInfo{
 			ID: "", Name: name, Host: hostOfURL(s.legacyBase),
-			Source: ProviderSourceEnv, Status: ConnectionStatusActive,
+			ResolvedProtocol: resolved,
+			Source:           ProviderSourceEnv, Status: ConnectionStatusActive,
 		}
 		if s.legacyReady && s.canManage {
 			envProvNames[strings.ToLower(name)] = name
@@ -198,18 +238,18 @@ func (s *Service) reloadConnections() error {
 
 	// 3. Settings AI providers from SQLite
 	dialer := secrets.SafeDialer(s.localHosts)
-	rows, err := s.db.Query(`SELECT id, name, url, secret FROM ai_providers ORDER BY created_at, id`)
+	rows, err := s.db.Query(`SELECT id, name, url, protocol, secret FROM ai_providers ORDER BY created_at, id`)
 	if err != nil {
 		return err
 	}
 	type provRow struct {
-		id, name, url string
-		secret        []byte
+		id, name, url, protocol string
+		secret                  []byte
 	}
 	var dbProvs []provRow
 	for rows.Next() {
 		var r provRow
-		if err := rows.Scan(&r.id, &r.name, &r.url, &r.secret); err != nil {
+		if err := rows.Scan(&r.id, &r.name, &r.url, &r.protocol, &r.secret); err != nil {
 			rows.Close()
 			return err
 		}
@@ -221,8 +261,11 @@ func (s *Service) reloadConnections() error {
 	}
 
 	for _, r := range dbProvs {
+		prot := ProviderProtocol(r.protocol)
+		resolved, _ := resolveProtocol(prot, r.url)
 		info := ProviderInfo{
 			ID: r.id, Name: r.name, URL: r.url, Host: hostOfURL(r.url),
+			Protocol: prot, ResolvedProtocol: resolved,
 			Source: ProviderSourceSettings, Status: ConnectionStatusActive,
 		}
 		if envName, dup := envProvNames[strings.ToLower(r.name)]; dup {
@@ -240,14 +283,16 @@ func (s *Service) reloadConnections() error {
 			continue
 		}
 		keyBytes, dErr := s.box.Open(secrets.AAD(secretKindAI, r.id, r.url), r.secret)
-		if dErr != nil || strings.TrimSpace(string(keyBytes)) == "" {
+		keyStr := strings.TrimSpace(string(keyBytes))
+		if dErr != nil || keyStr == "" {
 			info.Status = ConnectionStatusKeyMissing
 			info.Issue = "The server encryption key changed or went missing. Restore the key file or re-enter the API key."
 			allProviders = append(allProviders, info)
 			continue
 		}
-		client := newOpenAI(cleaned, string(keyBytes), "", s.maxOutput, dialer)
-		if !s.canManage || client.endpoint == "" || client.key == "" {
+		client, endpoint, resolved := newProtocolProvider(prot, cleaned, keyStr, "", s.maxOutput, dialer)
+		info.ResolvedProtocol = resolved
+		if !s.canManage || endpoint == "" || keyStr == "" {
 			info.Status = ConnectionStatusBlocked
 			info.Issue = "AI is disabled by server budget limits."
 			allProviders = append(allProviders, info)
@@ -592,6 +637,10 @@ func (s *Service) addProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 400, err.Error())
 		return
 	}
+	if !ValidProviderProtocol(in.Protocol) {
+		wire.Fail(w, 400, "Choose a supported provider protocol.")
+		return
+	}
 	key := strings.TrimSpace(in.Key)
 	if key == "" || len(key) > 4096 || strings.IndexFunc(key, unicode.IsControl) != -1 {
 		wire.Fail(w, 400, "Enter a valid API key.")
@@ -613,8 +662,8 @@ func (s *Service) addProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not encrypt the API key.")
 		return
 	}
-	_, err = s.db.ExecContext(r.Context(), `INSERT INTO ai_providers(id,name,url,secret,created_at) VALUES (?,?,?,?,?)`,
-		id, name, cleaned, sealed, time.Now().UnixMilli())
+	_, err = s.db.ExecContext(r.Context(), `INSERT INTO ai_providers(id,name,url,protocol,secret,created_at) VALUES (?,?,?,?,?,?)`,
+		id, name, cleaned, string(in.Protocol), sealed, time.Now().UnixMilli())
 	if err != nil {
 		wire.Fail(w, 500, "Could not save provider.")
 		return
@@ -647,10 +696,14 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 400, err.Error())
 		return
 	}
+	if !ValidProviderProtocol(in.Protocol) {
+		wire.Fail(w, 400, "Choose a supported provider protocol.")
+		return
+	}
 
-	var curName, curURL string
+	var curName, curURL, curProtocol string
 	var curSecret []byte
-	err = s.db.QueryRowContext(r.Context(), `SELECT name, url, secret FROM ai_providers WHERE id=?`, id).Scan(&curName, &curURL, &curSecret)
+	err = s.db.QueryRowContext(r.Context(), `SELECT name, url, protocol, secret FROM ai_providers WHERE id=?`, id).Scan(&curName, &curURL, &curProtocol, &curSecret)
 	if errors.Is(err, sql.ErrNoRows) {
 		wire.Fail(w, 404, "Provider not found.")
 		return
@@ -682,9 +735,9 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 
 	s.saving.Lock()
 	defer s.saving.Unlock()
-	var lockedURL string
+	var lockedURL, lockedProtocol string
 	var lockedSecret []byte
-	err = s.db.QueryRowContext(r.Context(), `SELECT url, secret FROM ai_providers WHERE id=?`, id).Scan(&lockedURL, &lockedSecret)
+	err = s.db.QueryRowContext(r.Context(), `SELECT url, protocol, secret FROM ai_providers WHERE id=?`, id).Scan(&lockedURL, &lockedProtocol, &lockedSecret)
 	if errors.Is(err, sql.ErrNoRows) {
 		wire.Fail(w, 404, "Provider not found.")
 		return
@@ -693,7 +746,7 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not read provider.")
 		return
 	}
-	if lockedURL != curURL || !bytes.Equal(lockedSecret, curSecret) {
+	if lockedURL != curURL || lockedProtocol != curProtocol || !bytes.Equal(lockedSecret, curSecret) {
 		wire.Fail(w, 409, "This provider changed; try again.")
 		return
 	}
@@ -715,8 +768,8 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	_, err = s.db.ExecContext(r.Context(), `UPDATE ai_providers SET name=?, url=?, secret=? WHERE id=?`,
-		name, cleaned, nextSecret, id)
+	_, err = s.db.ExecContext(r.Context(), `UPDATE ai_providers SET name=?, url=?, protocol=?, secret=? WHERE id=?`,
+		name, cleaned, string(in.Protocol), nextSecret, id)
 	if err != nil {
 		wire.Fail(w, 500, "Could not update provider.")
 		return
@@ -725,7 +778,7 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not reload providers.")
 		return
 	}
-	if urlChanged {
+	if urlChanged || string(in.Protocol) != curProtocol {
 		if err := s.pruneProviderModels(r.Context(), id); err != nil {
 			wire.Fail(w, 500, "Could not update saved models.")
 			return
@@ -1024,6 +1077,10 @@ func (s *Service) testProvider(w http.ResponseWriter, r *http.Request) {
 			wire.Fail(w, 400, err.Error())
 			return
 		}
+		if !ValidProviderProtocol(in.Protocol) {
+			wire.Fail(w, 400, "Choose a supported provider protocol.")
+			return
+		}
 		key := strings.TrimSpace(in.Key)
 		if key != "" && (len(key) > 4096 || strings.IndexFunc(key, unicode.IsControl) != -1) {
 			wire.Fail(w, 400, "Enter a valid API key.")
@@ -1066,7 +1123,7 @@ func (s *Service) testProvider(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		client = newOpenAI(cleaned, key, "", s.maxOutput, secrets.SafeDialer(s.localHosts))
+		client, _, _ = newProtocolProvider(in.Protocol, cleaned, key, "", s.maxOutput, secrets.SafeDialer(s.localHosts))
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)

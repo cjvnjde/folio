@@ -1,18 +1,20 @@
 ---
 title: Set up a provider
-description: Connect Folio to OpenRouter, OpenAI, a local model or any other provider with an OpenAI-compatible API, and choose your models.
+description: Connect Folio to OpenRouter, OpenAI, Anthropic, Google Gemini, a local model or any OpenAI-compatible provider, and choose your models.
 ---
 
 Folio doesn't come with an AI model. You connect one or more providers that you choose, with your own keys, and choose the models in the app.
 
 ## 1. Get a key
 
-Any service with an **OpenAI-compatible** API works, if its model can use tools (also called function calling). Create a key there. For example:
+Folio speaks native **Anthropic** and **Google Gemini** protocols, **OpenRouter**, and any **OpenAI-compatible** API, as long as its model can use tools (also called function calling). Create a key there. For example:
 
 | Provider | `AI_BASE_URL` |
 | --- | --- |
 | [OpenRouter](https://openrouter.ai), many models with one key | `https://openrouter.ai/api/v1` |
 | [OpenAI](https://platform.openai.com) | `https://api.openai.com/v1` |
+| [Anthropic](https://console.anthropic.com) (native protocol) | `https://api.anthropic.com` |
+| [Google AI Studio](https://aistudio.google.com) (native Gemini protocol, with model filtering, image editing and voice) | `https://generativelanguage.googleapis.com/v1beta` |
 | Your own server, such as Ollama, vLLM or LiteLLM | Its address, usually ending in `/v1` |
 
 ## 2. Add it to Folio
@@ -30,14 +32,14 @@ AI_API_KEY=sk-...
 - **In `.env` for several providers** (for example OpenRouter, Google AI Studio and a local proxy together):
 
 ```dotenv
-AI_PROVIDERS='[{"name":"openrouter","url":"https://openrouter.ai/api/v1","keyFile":"/run/secrets/openrouter"},{"name":"proxy","url":"http://127.0.0.1:8317/v1","key":"local"}]'
+AI_PROVIDERS='[{"name":"openrouter","url":"https://openrouter.ai/api/v1","keyFile":"/run/secrets/openrouter"},{"name":"claude","url":"https://api.anthropic.com","protocol":"anthropic","keyFile":"/run/secrets/anthropic"},{"name":"gemini","url":"https://generativelanguage.googleapis.com/v1beta","protocol":"gemini","keyFile":"/run/secrets/gemini"},{"name":"proxy","url":"http://127.0.0.1:8317/v1","key":"local"}]'
 ```
 
 ```bash
 docker compose up -d
 ```
 
-The address ends before `/chat/completions`. Keys stay on your server, and browsers never see them.
+Folio automatically detects OpenRouter, Anthropic and Google Gemini from their standard hosts (including existing Google AI Studio `/v1beta/openai` addresses when no `protocol` is set). For custom proxies speaking a native protocol, set `"protocol"` to `"anthropic"`, `"gemini"`, `"openrouter"` or `"openai"` in `AI_PROVIDERS`. The address ends before `/chat/completions`, `/v1/messages` or `/models`. Keys stay on your server, and browsers never see them.
 
 - **Local proxies from Settings:** **Settings → AI → Providers** accepts public `https://` addresses by default. To add a local proxy or server from the browser, list its exact `host:port` in `LOCAL_HOSTS` (for example `LOCAL_HOSTS=127.0.0.1:8317`).
 - **Backups and encryption:** keys added in **Settings** are stored encrypted in `state/app.sqlite`. Without `SECRETS_KEY_FILE` (or `SECRETS_KEY`), Folio keeps an automatic key file in `state/secrets.key`, which travels with full data-folder backups. Set `SECRETS_KEY_FILE` to a 32-byte key file outside your data folder to keep backups free of usable keys.

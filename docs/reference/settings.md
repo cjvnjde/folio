@@ -42,7 +42,7 @@ Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
 | `AI_BASE_URL` | – | The address of a single API, usually ending in `/v1` |
 | `AI_API_KEY` | – | Your key for `AI_BASE_URL`. If your own server needs no key, write any word |
 | `AI_API_KEY_FILE` | – | The path of a file with the key for `AI_BASE_URL` instead |
-| `AI_PROVIDERS` | – | A JSON list of multiple AI providers (`name`, `url`, `key` or `keyFile`). You can also add providers in **Settings → AI → Providers** |
+| `AI_PROVIDERS` | – | A JSON list of multiple AI providers (`name`, `url`, optional `protocol`, `key` or `keyFile`). `protocol` may be `auto`, `openai`, `openrouter`, `anthropic` or `gemini`. You can also add providers in **Settings → AI → Providers** |
 | `SECRETS_KEY` | – | A 32-byte hex or base64 key that encrypts API keys and MCP tokens saved from **Settings** outside your data folder |
 | `SECRETS_KEY_FILE` | – | The path of a file with that encryption key instead. Recommended for backups |
 | `LOCAL_HOSTS` | – | Comma-separated `host:port` addresses (such as `127.0.0.1:8317`) that **Settings** may connect to for local AI proxies or MCP servers |

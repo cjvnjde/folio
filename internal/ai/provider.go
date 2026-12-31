@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,10 +22,11 @@ import (
 
 // ProviderConfig is an AI provider from AI_PROVIDERS.
 type ProviderConfig struct {
-	Name    string `json:"name"`
-	URL     string `json:"url"`
-	Key     string `json:"key"`
-	KeyFile string `json:"keyFile"`
+	Name     string           `json:"name"`
+	URL      string           `json:"url"`
+	Protocol ProviderProtocol `json:"protocol,omitempty"`
+	Key      string           `json:"key"`
+	KeyFile  string           `json:"keyFile"`
 }
 
 var providerNames = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,23}$`)
@@ -54,6 +54,9 @@ func ParseProviders(raw string) ([]ProviderConfig, error) {
 		u, err := url.Parse(strings.TrimSpace(p.URL))
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 			return nil, fmt.Errorf("AI_PROVIDERS: %s needs an HTTP or HTTPS url without credentials, query or fragment", p.Name)
+		}
+		if !ValidProviderProtocol(p.Protocol) {
+			return nil, fmt.Errorf("AI_PROVIDERS: %s has an unsupported protocol", p.Name)
 		}
 	}
 	return list, nil
@@ -91,33 +94,25 @@ func newProvider(cfg Settings) *openAI {
 }
 
 func newOpenAI(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *openAI {
-	client := &http.Client{
-		// A redirected POST could disclose both context and credentials.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	if dialContext != nil {
-		t := http.DefaultTransport.(*http.Transport).Clone()
-		t.Proxy = nil
-		t.DialContext = dialContext
-		client.Transport = t
-	}
+	base, err := url.Parse(strings.TrimSpace(baseURL))
+	router := err == nil && base.Hostname() == "openrouter.ai"
+	return newOpenAIWithRouter(baseURL, key, keyFile, maxOutput, dialContext, router)
+}
+
+func newOpenAIWithRouter(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error), router bool) *openAI {
 	p := &openAI{
-		key:       strings.TrimSpace(key),
+		key:       readKey(key, keyFile),
 		maxOutput: maxOutput,
 		silence:   15 * time.Minute,
 		wordless:  time.Hour,
+		router:    router,
 		// Each request is bounded by its context. A timeout here would also cut
 		// off an answer that is still streaming.
-		client: client,
-	}
-	if keyFile != "" {
-		data, _ := os.ReadFile(keyFile)
-		p.key = strings.TrimSpace(string(data))
+		client: newHardenedClient(dialContext),
 	}
 	base, err := url.Parse(strings.TrimSpace(baseURL))
 	if err == nil && (base.Scheme == "https" || base.Scheme == "http") && base.Hostname() != "" && base.User == nil && base.RawQuery == "" && !base.ForceQuery && base.Fragment == "" {
 		p.endpoint = strings.TrimRight(base.String(), "/")
-		p.router = base.Hostname() == "openrouter.ai"
 	}
 	return p
 }

@@ -132,11 +132,11 @@ type Settings struct {
 }
 
 func New(cfg Settings, store *vault.Store) (*Service, error) {
-	p := newProvider(cfg)
+	p, endpoint, _ := newProtocolProvider(ProviderProtocolAuto, cfg.BaseURL, cfg.Key, cfg.KeyFile, cfg.MaxOutput, nil)
 	canManage := cfg.MaxCalls > 0 && cfg.MaxOutput > 0
 	s := &Service{
 		docs: store, changed: store.Subscribe, pdfs: cfg.Web.PDFs, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(),
-		provider: p, legacyBase: p.endpoint, legacyReady: p.endpoint != "" && p.key != "",
+		provider: p, legacyBase: endpoint, legacyReady: endpoint != "" && readKey(cfg.Key, cfg.KeyFile) != "",
 		maxCalls: cfg.MaxCalls, maxOutput: cfg.MaxOutput, canManage: canManage,
 		envProviders: slices.Clone(cfg.Providers), envServers: slices.Clone(cfg.Servers), localHosts: slices.Clone(cfg.LocalHosts),
 		requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute,
@@ -151,7 +151,10 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + connectionsSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
+	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
+		return nil, err
+	}
+	if err := ensureConnectionsSchema(s.db); err != nil {
 		return nil, err
 	}
 	if err := openMemory(s.db); err != nil {

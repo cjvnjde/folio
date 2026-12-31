@@ -26,6 +26,21 @@ export type ConnectionStatus =
   | typeof ConnectionStatusKeyMissing
   | typeof ConnectionStatusBlocked
 /**
+ * ProviderProtocol selects which wire protocol Folio speaks to an AI provider.
+ * Empty or "auto" detects the protocol from the endpoint hostname.
+ */
+export const ProviderProtocolAuto = 'auto'
+export const ProviderProtocolOpenAI = 'openai'
+export const ProviderProtocolOpenRouter = 'openrouter'
+export const ProviderProtocolAnthropic = 'anthropic'
+export const ProviderProtocolGemini = 'gemini'
+export type ProviderProtocol =
+  | typeof ProviderProtocolAuto
+  | typeof ProviderProtocolOpenAI
+  | typeof ProviderProtocolOpenRouter
+  | typeof ProviderProtocolAnthropic
+  | typeof ProviderProtocolGemini
+/**
  * ProviderInfo describes a configured AI provider without exposing its API key.
  */
 export interface ProviderInfo {
@@ -33,6 +48,8 @@ export interface ProviderInfo {
   name: string
   url?: string
   host: string
+  protocol?: ProviderProtocol
+  resolvedProtocol?: ProviderProtocol
   source: ProviderSource
   local?: boolean
   status: ConnectionStatus
@@ -107,6 +124,7 @@ export interface ServerInfo {
 export interface ProviderInput {
   name: string
   url: string
+  protocol?: ProviderProtocol
   key?: string
   password?: string
 }
@@ -128,6 +146,7 @@ export interface MCPServerInput {
 export interface ProviderTestInput {
   id?: string
   url?: string
+  protocol?: ProviderProtocol
   key?: string
   password?: string
 }

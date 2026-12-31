@@ -34,15 +34,29 @@ const (
 	ConnectionStatusBlocked    ConnectionStatus = "blocked"
 )
 
+// ProviderProtocol selects which wire protocol Folio speaks to an AI provider.
+// Empty or "auto" detects the protocol from the endpoint hostname.
+type ProviderProtocol string
+
+const (
+	ProviderProtocolAuto       ProviderProtocol = "auto"
+	ProviderProtocolOpenAI     ProviderProtocol = "openai"
+	ProviderProtocolOpenRouter ProviderProtocol = "openrouter"
+	ProviderProtocolAnthropic  ProviderProtocol = "anthropic"
+	ProviderProtocolGemini     ProviderProtocol = "gemini"
+)
+
 // ProviderInfo describes a configured AI provider without exposing its API key.
 type ProviderInfo struct {
-	ID     string           `json:"id"`
-	Name   string           `json:"name"`
-	URL    string           `json:"url,omitempty"`
-	Host   string           `json:"host"`
-	Source ProviderSource   `json:"source"`
-	Local  bool             `json:"local,omitzero"`
-	Status ConnectionStatus `json:"status"`
+	ID               string           `json:"id"`
+	Name             string           `json:"name"`
+	URL              string           `json:"url,omitempty"`
+	Host             string           `json:"host"`
+	Protocol         ProviderProtocol `json:"protocol,omitempty"`
+	ResolvedProtocol ProviderProtocol `json:"resolvedProtocol,omitempty"`
+	Source           ProviderSource   `json:"source"`
+	Local            bool             `json:"local,omitzero"`
+	Status           ConnectionStatus `json:"status"`
 	// Issue explains why the provider is turned off when Status is not active.
 	Issue string `json:"issue,omitempty"`
 }
@@ -90,10 +104,11 @@ type ServerInfo struct {
 
 // ProviderInput is the body of POST /api/ai/providers and PUT /api/ai/providers/{id}.
 type ProviderInput struct {
-	Name     string `json:"name"`
-	URL      string `json:"url"`
-	Key      string `json:"key,omitempty"`
-	Password string `json:"password,omitempty"`
+	Name     string           `json:"name"`
+	URL      string           `json:"url"`
+	Protocol ProviderProtocol `json:"protocol,omitempty"`
+	Key      string           `json:"key,omitempty"`
+	Password string           `json:"password,omitempty"`
 }
 
 // MCPServerInput is the body of POST /api/ai/servers and PUT /api/ai/servers/{id}.
@@ -109,10 +124,11 @@ type MCPServerInput struct {
 // ProviderTestInput is the body of POST /api/ai/providers/test.
 // When URL is empty, Folio tests the saved or env provider identified by ID.
 type ProviderTestInput struct {
-	ID       string `json:"id,omitempty"`
-	URL      string `json:"url,omitempty"`
-	Key      string `json:"key,omitempty"`
-	Password string `json:"password,omitempty"`
+	ID       string           `json:"id,omitempty"`
+	URL      string           `json:"url,omitempty"`
+	Protocol ProviderProtocol `json:"protocol,omitempty"`
+	Key      string           `json:"key,omitempty"`
+	Password string           `json:"password,omitempty"`
 }
 
 // MCPServerTestInput is the body of POST /api/ai/servers/test.
