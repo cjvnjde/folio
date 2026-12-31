@@ -87,12 +87,14 @@ export function ChatHeader(props: Props) {
     ]
     modes = ownModes.filter((mode): mode is Mode => !!mode)
   } else if (move) {
+    // Its place can be at the right while something else, or nothing, is open there.
+    const over = !docked && !options.chatBeside
     const noteModes: (Mode | false | undefined)[] = [
       {
         label: 'Open chat over the note',
         Icon: PictureInPicture2,
-        active: !docked,
-        go: docked ? () => move(false) : () => expand(true),
+        active: over,
+        go: over ? () => expand(true) : () => move(false),
       },
       {
         label: 'Open chat in right panel',

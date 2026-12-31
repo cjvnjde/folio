@@ -200,7 +200,7 @@ export default function App({
     moveBeside(beside)
     // The chat takes the focus along, so closing the panel doesn't give it to the note.
     if (beside) panels.showSide('Chat')
-    else update({ side: null })
+    else if (side === 'Chat') update({ side: null })
   }
   async function removeChat(chat: ChatInfo) {
     await deleteChat(chat.id)

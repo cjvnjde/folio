@@ -335,6 +335,17 @@ it('moves the chat between its two places with one button, and keeps the focus i
   expect(document.activeElement).toBe(field(host))
 })
 
+it('brings the chat over the note also while the panel of its place is closed', async () => {
+  const { host, show, showChat } = await assistant()
+  const moveChat = vi.fn()
+  await show(null, undefined, { chatBeside: true, moveChat })
+  const over = host.querySelector<HTMLElement>('button[aria-label="Open chat over the note"]')!
+  expect(over.getAttribute('aria-pressed')).toBe('false')
+  await act(async () => over.click())
+  expect(moveChat).toHaveBeenCalledExactlyOnceWith(false)
+  expect(showChat).not.toHaveBeenCalled()
+})
+
 describe('with a chat that stays beside the notes', () => {
   const chatOf = (documentId?: string) => ({
     ...{ id: 'c', documentId, fresh: true, create: vi.fn(), change: vi.fn(), onTitle: vi.fn() },
