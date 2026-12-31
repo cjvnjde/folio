@@ -280,6 +280,7 @@ func (p *anthropicProvider) complete(ctx context.Context, in completionRequest, 
 	}
 
 	bctx := schemas.NewBifrostContext(ctx, time.Time{})
+	defer bctx.Cancel()
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	silent := time.AfterFunc(p.silence, func() { stop(errTimeout) })

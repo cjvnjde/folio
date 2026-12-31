@@ -15,10 +15,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"folio/internal/secrets"
@@ -850,6 +852,35 @@ func TestGeminiChunksWithoutTextOrUsage(t *testing.T) {
 			if err != tc.err || out.Content != tc.want.Content || out.Cut != tc.want.Cut || out.Used != tc.want.Used || len(out.ToolCalls) != tc.calls {
 				t.Errorf("got %+v, %v", out, err)
 			}
+		})
+	}
+}
+
+// A run asks hundreds of times and can take hours. All of that shares one context.
+func TestNativeRequestsLeaveNothingRunning(t *testing.T) {
+	client := &http.Client{Transport: mockTransport(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 400, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}")), Request: r}, nil
+	})}
+	claude, google := newAnthropic("https://api.anthropic.com", "k", "", 1<<20, nil), newGemini("https://generativelanguage.googleapis.com/v1beta", "k", "", 1<<20, nil)
+	claude.client, google.client = client, client
+	for name, p := range map[string]provider{"anthropic": claude, "gemini": google} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+				before := runtime.NumGoroutine()
+				const requests = 20
+				for range requests {
+					if _, err := p.complete(ctx, completionRequest{Model: "m", Messages: []message{{Role: "user", Content: "hi"}}}, nil); !refused(err, 400) {
+						t.Fatal(err)
+					}
+				}
+				synctest.Wait()
+				// Something of an earlier test may still end meanwhile.
+				if after := runtime.NumGoroutine(); after > before+requests/2 {
+					t.Errorf("%d goroutines wait for the end of the run", after-before)
+				}
+			})
 		})
 	}
 }

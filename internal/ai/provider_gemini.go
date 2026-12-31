@@ -263,6 +263,7 @@ func (p *geminiProvider) complete(ctx context.Context, in completionRequest, str
 	restoreGeminiThoughtSignatures(bReq.Input)
 
 	bctx := schemas.NewBifrostContext(ctx, time.Time{})
+	defer bctx.Cancel()
 	// Restrict image URLs strictly to inline data: URLs; never fetch remote URLs.
 	gReq, convErr := gemini.ToGeminiChatCompletionRequestWithImageURLSchemes(bctx, bReq, "data")
 	if convErr != nil || gReq == nil {
