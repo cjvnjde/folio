@@ -1900,13 +1900,13 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   color: var(--muted);
   font-size: 13px;
 }
-.ai-choice svg {
+.ai-choice > button > svg {
   flex: none;
   color: var(--accent);
   opacity: 0;
   transition: opacity var(--quick) var(--ease);
 }
-.ai-choice[data-chosen] svg {
+.ai-choice[data-chosen] > button > svg {
   opacity: 1;
 }
 @media (hover: hover) {
@@ -1935,8 +1935,8 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   width: 100%;
   cursor: zoom-in;
 }
-/* A click on the picture shows it large. */
-.ai-choice .fr-picture > .fr-block-tools {
+/* A choice card is a preview to pick from, not a block with its own toolbar. */
+.ai-choice .fr-block-tools {
   display: none;
 }
 .ai-question-view {

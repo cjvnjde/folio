@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { ChatMessage, OwnerQuestion } from '../api'
 import { render } from '../ui/testingDom'
+import css from './assistant.css?raw'
 import { Activity, Messages } from './Messages'
 import { workspace } from './testing'
 
@@ -118,6 +119,27 @@ it('scrolls choice cards sideways with arrows like a gallery, without selecting 
   await click(previous)
   expect(left).toBe(248)
   expect(previous.hidden).toBe(false)
+})
+
+it('hides block toolbars inside choice card previews without hiding preview SVGs', async () => {
+  const sheet = document.head.appendChild(document.createElement('style'))
+  onTestFinished(() => sheet.remove())
+  sheet.textContent = css
+  const choices = [
+    { label: 'Code', view: '```\nAnime/\n  Nia Liston.md\n```' },
+    { label: 'Other', view: '> [!note] Folder\n> Example' },
+  ]
+  const { host } = await render(asking({ choices, several: true }))
+  const [codeCard, calloutCard] = host.querySelectorAll<HTMLElement>('.ai-cards > li')
+  const tools = codeCard.querySelector<HTMLElement>('.fr-block-tools')!
+  expect(getComputedStyle(tools).display).toBe('none')
+  const check = codeCard.querySelector<SVGElement>(':scope > button > svg')!
+  expect(getComputedStyle(check).opacity).toBe('0')
+  const calloutIcon = calloutCard.querySelector<SVGElement>('.ai-markdown svg')!
+  expect(calloutIcon).not.toBeNull()
+  expect(getComputedStyle(calloutIcon).opacity).not.toBe('0')
+  await click(codeCard.querySelector(':scope > button')!)
+  expect(getComputedStyle(check).opacity).toBe('1')
 })
 
 it('says that it waits, and not that it thinks', async () => {
