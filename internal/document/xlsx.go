@@ -345,7 +345,13 @@ const (
 	dateOnly
 	timeOnly
 	dateTime
+	// A length of time, which can be longer than a day.
+	hours
+	minutes
+	seconds
 )
+
+var elapsedUnit = map[byte]dateKind{'h': hours, 'm': minutes, 's': seconds}
 
 func parseXLSXDateStyles(z *safeZip, stylesPath string) ([]dateKind, error) {
 	data, err := z.read(stylesPath)
@@ -395,7 +401,9 @@ func classifyNumFmt(id int, code string) dateKind {
 	switch {
 	case id >= 14 && id <= 17, id >= 27 && id <= 31, id >= 34 && id <= 36, id >= 50 && id <= 58:
 		return dateOnly
-	case id >= 18 && id <= 21, id == 32, id == 33, id >= 45 && id <= 47:
+	case id == 46:
+		return hours
+	case id >= 18 && id <= 21, id == 32, id == 33, id == 45, id == 47:
 		return timeOnly
 	case id == 22:
 		return dateTime
@@ -403,9 +411,11 @@ func classifyNumFmt(id int, code string) dateKind {
 	if code == "" {
 		return dateNone
 	}
-	// Strip quoted strings, bracketed tags ([Red], [$-409]), and escaped chars.
+	// Strip quoted strings, bracketed tags ([Red], [$-409]), and escaped chars. [h], [mm] or
+	// [s] is a length of time.
 	var clean strings.Builder
 	inQuote, inBracket := false, false
+	bracket := 0
 	for i := 0; i < len(code); i++ {
 		c := code[i]
 		switch {
@@ -413,9 +423,12 @@ func classifyNumFmt(id int, code string) dateKind {
 			inQuote = !inQuote
 		case inQuote:
 		case c == '[':
-			inBracket = true
-		case c == ']':
+			inBracket, bracket = true, i+1
+		case c == ']' && inBracket:
 			inBracket = false
+			if unit := strings.ToLower(code[bracket:i]); unit != "" && strings.Trim(unit, unit[:1]) == "" && elapsedUnit[unit[0]] != dateNone {
+				return elapsedUnit[unit[0]]
+			}
 		case inBracket:
 		case c == '\\' || c == '_' || c == '*':
 			i++ // skip next literal char
@@ -426,8 +439,9 @@ func classifyNumFmt(id int, code string) dateKind {
 	s := strings.ToLower(clean.String())
 	// Only check the first (positive) format section before ';'.
 	s, _, _ = strings.Cut(s, ";")
-	hasDate := strings.ContainsAny(s, "yd")
 	hasTime := strings.ContainsAny(s, "hs")
+	// Without a time, m is a month and not a minute.
+	hasDate := strings.ContainsAny(s, "yd") || strings.Contains(s, "m") && !hasTime
 	switch {
 	case hasDate && hasTime:
 		return dateTime
@@ -440,7 +454,27 @@ func classifyNumFmt(id int, code string) dateKind {
 	}
 }
 
+// formatElapsed writes a length of time, given in days, as a spreadsheet shows it.
+func formatElapsed(days float64, unit dateKind) string {
+	sign := ""
+	if days < 0 {
+		sign = "-"
+	}
+	secs := int64(math.Round(math.Abs(days) * 86400))
+	switch unit {
+	case minutes:
+		return fmt.Sprintf("%s%d:%02d", sign, secs/60, secs%60)
+	case seconds:
+		return fmt.Sprintf("%s%d", sign, secs)
+	default:
+		return fmt.Sprintf("%s%d:%02d:%02d", sign, secs/3600, secs/60%60, secs%60)
+	}
+}
+
 func formatExcelDate(serial float64, kind dateKind, date1904 bool) string {
+	if kind >= hours && math.Abs(serial) <= 2958465 {
+		return formatElapsed(serial, kind)
+	}
 	if math.IsNaN(serial) || math.IsInf(serial, 0) || serial < 0 || serial > 2958465 {
 		return strconv.FormatFloat(serial, 'f', -1, 64)
 	}
@@ -687,7 +721,8 @@ func decodeXLSXCellValue(
 }
 
 func formatXLSXNumber(raw string) string {
-	// Clean noisy IEEE-754 float tails like 0.30000000000000004 while preserving integers & exact values.
+	// Clean noisy IEEE-754 float tails like 0.30000000000000004 while preserving integers & exact
+	// values. A spreadsheet has 15 digits too.
 	if !strings.ContainsAny(raw, ".eE") {
 		return raw
 	}
@@ -695,7 +730,7 @@ func formatXLSXNumber(raw string) string {
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return raw
 	}
-	return strconv.FormatFloat(f, 'g', 12, 64)
+	return strconv.FormatFloat(f, 'g', 15, 64)
 }
 
 // renderXLSXSheet writes the rows as a table, up to budget bytes. Many cells can share one
