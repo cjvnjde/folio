@@ -74,7 +74,7 @@ export function ChatHeader(props: Props) {
         go: own.goOver,
       },
       own.goBeside && {
-        label: 'Open chat beside the note',
+        label: 'Open chat in right panel',
         Icon: PanelRight,
         active: false,
         go: own.goBeside,

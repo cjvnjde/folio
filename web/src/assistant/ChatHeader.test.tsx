@@ -147,7 +147,7 @@ describe('the places of a chat', () => {
     'Open chat over the note',
     'Open chat in right panel',
     'Open chat',
-    'Open chat beside the note',
+    'Open chat in right panel',
     'Minimize chat',
     'Close chat',
   ]
@@ -236,7 +236,7 @@ describe('the places of a chat', () => {
 
     const goBeside = vi.fn()
     const twoWay = await places({ docked: true }, { own: { ...own(), goBeside } })
-    expect(names(twoWay)).toEqual(['Open chat beside the note', 'Give the chat the whole page'])
+    expect(names(twoWay)).toEqual(['Open chat in right panel', 'Give the chat the whole page'])
     expect(twoWay[1].getAttribute('aria-pressed')).toBe('true')
     await act(async () => twoWay[0].click())
     expect(goBeside).toHaveBeenCalledOnce()
@@ -245,7 +245,7 @@ describe('the places of a chat', () => {
     const threeWay = await places({ docked: true }, { own: { ...own(), goOver, goBeside } })
     expect(names(threeWay)).toEqual([
       'Open chat over the note',
-      'Open chat beside the note',
+      'Open chat in right panel',
       'Give the chat the whole page',
     ])
     expect(threeWay[2].getAttribute('aria-pressed')).toBe('true')
