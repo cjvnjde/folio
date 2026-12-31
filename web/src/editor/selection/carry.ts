@@ -163,7 +163,10 @@ export function placer(view: EditorView, rows: () => Rows | null, bare = false) 
     const number = closed && view.state.doc.lineAt(line).number
     if (!closed || !own || (number! >= own.first && number! <= own.last)) return
     resting = line
-    timer = window.setTimeout(() => view.dispatch({ effects: setOpen.of({ line, open: true }) }), REST)
+    timer = window.setTimeout(
+      () => view.dispatch({ effects: [setOpen.of({ line, open: true }), view.scrollSnapshot()] }),
+      REST,
+    )
   }
   return {
     stop,

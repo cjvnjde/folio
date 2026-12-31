@@ -664,6 +664,8 @@ export function toggle(view: EditorView, { section: s, open }: Shown) {
   const top = view.documentTop + view.lineBlockAt(s.line).top
   if (open && s.code && top < view.scrollDOM.getBoundingClientRect().top + barSpace(view))
     effects.push(EditorView.scrollIntoView(s.line, { y: 'start' }))
+  // At the end of a note CodeMirror would keep the end in view, pushing the title up.
+  else if (!open) effects.push(view.scrollSnapshot())
   view.dispatch({
     effects,
     selection: open && isInside(s, selection) ? { anchor: caretAfter(view.state, s) } : undefined,
@@ -699,7 +701,9 @@ const follower = ViewPlugin.define((view) => {
   const { id } = view.state.facet(settings)().doc
   const destroy = watchFolds(id, () => {
     const change = followFolds(view.state, readFolds(id), view.hasFocus)
-    if (change) view.dispatch(change)
+    if (!change) return
+    const effects = Array.isArray(change.effects) ? change.effects : change.effects ? [change.effects] : []
+    view.dispatch({ ...change, effects: [...effects, view.scrollSnapshot()] })
   })
   return { destroy }
 })
