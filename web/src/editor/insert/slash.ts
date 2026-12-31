@@ -8,7 +8,9 @@ import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { Transaction, type EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import type { Choice } from '../../icons/emojiSearch'
 import { readRecentEmoji, readSkinTone, rememberEmoji } from '../../icons/emojiState'
+import { normalize } from '../../icons/normalize'
 import { loadPart } from '../../lib/lazyPart'
 import { label } from '../../vault/titles'
 import type { Entry } from '../../api'
@@ -203,7 +205,13 @@ async function emojiSuggestions(
       const base = baseOf(emoji)?.item.emoji ?? emoji
       if (!recentByBase.has(base)) recentByBase.set(base, { emoji, order })
     })
-    const matches = searchEmoji(trimmed)
+    // Several words can be text that just goes on. They have to say word by word which emoji is meant.
+    const terms = normalize(trimmed).split(/[\s,]+/)
+    const isNamed = ({ words }: Choice) =>
+      terms.length < 2 || terms.every((term) => words.some((word) => word.startsWith(term)))
+    const matches = searchEmoji(trimmed).filter(isNamed)
+    // As with the other commands, Enter then starts a new line.
+    if (!matches.length) return null
     const ranked = matches
       .map((choice, index) => {
         const hit = choice.variant ? undefined : recentByBase.get(choice.item.emoji)

@@ -264,6 +264,23 @@ describe('slash commands', () => {
     expect(current.sliceDoc()).toBe('Shipped /emoji rocket')
   })
 
+  it.each(['works great', 'works great now', 'and then', 'opens a list', 'qqq'])(
+    'closes when what follows "/emoji" is text and names no emoji: %j',
+    async (words) => expect(await asyncCommands(`Done /emoji ${words}|`)).toBeNull(),
+  )
+
+  it.each([
+    ['waving hand', '👋'],
+    ['thumbs u', '👍'],
+    ['thumbs up dark', '👍🏿'],
+    ['face with tears of joy', '😂'],
+    ['rokcet', '🚀'],
+    ['budget', '💰'],
+  ])('finds an emoji by %j', async (words, emoji) => {
+    const found = await asyncCommands(`Done /emoji ${words}|`)
+    expect(found!.options.map((option) => (option as { emoji?: string }).emoji)).toContain(emoji)
+  })
+
   it('respects the default skin tone and opens the full picker with the typed query', async () => {
     keepState('prefs.skinTone', 'medium')
     const found = await asyncCommands('Hi /emoji waving hand|')
