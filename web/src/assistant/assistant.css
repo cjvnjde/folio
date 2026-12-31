@@ -444,7 +444,8 @@
   overscroll-behavior: contain;
 }
 .ai-log {
-  padding: 15px 17px 17px;
+  --ai-log-pad: 17px;
+  padding: 15px var(--ai-log-pad) 17px;
   max-height: min(495px, 56dvh);
   min-height: 0;
   font-size: 16px;
@@ -454,17 +455,18 @@
   padding: 0;
 }
 .is-docked .ai-log {
+  --ai-log-pad: clamp(16px, 2vw, 32px);
   flex: 1;
   max-height: none;
-  padding: 20px clamp(16px, 2vw, 32px);
+  padding: 20px var(--ai-log-pad);
 }
 .ai-log.is-notice {
-  padding: 10px 17px;
+  padding: 10px var(--ai-log-pad);
 }
 .is-docked .ai-log.is-notice {
   display: flex;
   flex-direction: column;
-  padding: 20px clamp(16px, 2vw, 32px) 12px;
+  padding: 20px var(--ai-log-pad) 12px;
 }
 .is-docked .ai-log.is-notice > .ai-chat-empty {
   flex: 1;
@@ -518,6 +520,9 @@
 .ai-prompt {
   position: relative;
   flex: none;
+}
+.ai-prompt-body {
+  position: relative;
 }
 /* Anchor the picker above both rows of the compact composer. When reading
    a conversation, keep it by the prompt at the bottom of the log. */
@@ -653,7 +658,7 @@
 }
 /* While somebody talks, the row has only what belongs to that. What is already
    written stays above it. */
-.ai-controls[data-speaking] :is(.ai-add, .ai-resize-prompt),
+.ai-controls[data-speaking] .ai-add,
 .ai-controls[data-speaking='alone'] .ai-prompt-field {
   display: none;
 }
@@ -672,16 +677,24 @@
 .ai-resize-prompt {
   display: none;
   position: absolute;
-  right: 8px;
-  top: 8px;
+  right: 11px;
+  top: 9px;
   height: var(--button-m);
   width: var(--button-m);
   padding: 0;
   border-radius: 50%;
   color: var(--muted);
 }
-.ai-controls.is-multiline .ai-resize-prompt {
+.ai-prompt-body:has(> .ai-controls.is-multiline:not([data-speaking])) > .ai-resize-prompt {
   display: inline-flex;
+}
+/* Leave room in the top row for the expand button in the right corner. */
+.ai-prompt-body:has(> .ai-controls.is-multiline:not([data-speaking])) > .ai-attached {
+  padding-right: 0;
+  margin-right: 45px;
+}
+.ai-prompt-body:has(> .ai-controls.is-multiline:not([data-speaking])) > .ai-hint:first-child {
+  padding-right: 46px;
 }
 .ai-controls.is-multiline {
   flex-wrap: wrap;
@@ -690,7 +703,10 @@
 .ai-controls.is-multiline .ai-prompt-field {
   order: -1;
   flex-basis: 100%;
-  padding: 0 32px 0 5px;
+  padding: 0 5px;
+}
+.ai-prompt-body > .ai-controls.is-multiline:not([data-speaking]):first-child .ai-prompt-field {
+  padding-right: 36px;
 }
 .ai-controls.is-multiline .ai-add {
   margin-right: auto;
@@ -717,6 +733,12 @@
 }
 .ai-composer.is-writing.is-expanded:not(.is-docked) .ai-prompt {
   max-height: 62dvh;
+}
+.is-writing .ai-prompt-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .is-writing .ai-controls {
   flex: 1;
@@ -772,7 +794,7 @@
   gap: 6px;
   max-width: 100%;
 }
-.ai-prompt > .ai-attached {
+.ai-prompt-body > .ai-attached {
   padding: 9px 12px 0;
 }
 .ai-user > .ai-attached {
@@ -1797,8 +1819,39 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   padding: 0;
   list-style: none;
 }
+.ai-question > .ai-cards-reel {
+  position: relative;
+  margin-inline: calc(-1 * var(--ai-log-pad, 0px));
+}
 .ai-question .ai-cards {
-  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding-inline: var(--ai-log-pad, 0px);
+  scroll-padding-inline: var(--ai-log-pad, 0px);
+  overflow: auto hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+.ai-cards > .ai-choice {
+  flex: 1 0 min(240px, 78%);
+}
+.ai-cards-reel > .fr-arrow {
+  position: absolute;
+  top: calc(50% - 14px);
+  z-index: 3;
+  width: 28px;
+  height: 28px;
+}
+/* Cards share the page background, so the arrow keeps a quiet border to stay visible in light mode. */
+.ai-cards-reel > .fr-arrow:not(:hover, :focus-visible) {
+  opacity: 0.78;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 4px #0001;
+}
+.ai-cards-reel:not(:hover) > .fr-arrow:not(:focus-visible) {
+  opacity: 0;
 }
 .ai-choice {
   display: flex;
@@ -1951,6 +2004,9 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
     transition:
       opacity 160ms ease-out,
       translate 160ms ease-out;
+  }
+  .ai-question .ai-cards {
+    scroll-behavior: smooth;
   }
   @starting-style {
     .ai-question {
@@ -2456,7 +2512,8 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
   .ai-log,
   .ai-log.is-notice {
-    padding: 10px 14px;
+    --ai-log-pad: 14px;
+    padding: 10px var(--ai-log-pad);
   }
 }
 @container assistant (max-width: 394px) {

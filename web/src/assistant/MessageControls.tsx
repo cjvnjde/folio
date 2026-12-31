@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactNode } from 'react'
+import { useLayoutEffect } from 'react'
 import { Plus } from 'lucide-react'
 import { Send } from '../ui/Send'
 import { Dictating, MicButton } from '../voice/Dictating'
@@ -21,7 +21,6 @@ export function MessageControls({
   dictates,
   said,
   onMenu,
-  children,
   send,
 }: {
   field: Field
@@ -39,7 +38,6 @@ export function MessageControls({
   /** Keeps words that come once the field is gone. */
   said: (words: string) => void
   onMenu?: (open: boolean) => void
-  children?: ReactNode
   send: { label: string; stop?: () => void }
 }) {
   const { name, text, picker, controls, view, input, speech, dictation, locked, visible, marked, items } =
@@ -144,7 +142,6 @@ export function MessageControls({
         change={field.change}
         onMenu={onMenu}
       />
-      {children}
       {speech ? (
         <Dictating
           {...{ dictation, speech }}

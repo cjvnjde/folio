@@ -1,8 +1,17 @@
-import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { Check } from 'lucide-react'
+import {
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Activity, Choice, OwnerAnswer, OwnerQuestion } from '../api'
 import { answerView } from '../editor/media/htmlPreview'
 import { zoom } from '../editor/media/lightbox'
+import { scrollReel, type ReelEdges } from '../editor/media/reel'
 import { Answer, type Setting } from './Answer'
 
 /** What the assistant wants to know from the owner. */
@@ -59,6 +68,52 @@ function Card({
   )
 }
 
+/** Choice cards on one sideways line, with arrows at either side when more wait there. */
+function CardReel({ count, children }: { count: number; children: ReactNode }) {
+  const strip = useRef<HTMLUListElement>(null)
+  const control = useRef<ReturnType<typeof scrollReel>>(undefined)
+  const [edges, setEdges] = useState<ReelEdges>({ before: false, after: false })
+  useLayoutEffect(() => {
+    const reel = scrollReel(strip.current!, (next) =>
+      setEdges((was) => (was.before === next.before && was.after === next.after ? was : next)),
+    )
+    control.current = reel
+    return () => {
+      reel.stop()
+      control.current = undefined
+    }
+  }, [count])
+  const arrow = (forward: boolean) => {
+    const label = forward ? 'Next choice' : 'Previous choice'
+    return (
+      <button
+        type="button"
+        className={`fr-arrow ${forward ? 'fr-next' : 'fr-previous'}`}
+        aria-label={label}
+        title={label}
+        hidden={forward ? !edges.after : !edges.before}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => control.current?.step(forward)}
+      >
+        {forward ? (
+          <ChevronRight size={17} strokeWidth={1.75} />
+        ) : (
+          <ChevronLeft size={17} strokeWidth={1.75} />
+        )}
+      </button>
+    )
+  }
+  return (
+    <div className="ai-cards-reel">
+      <ul className="ai-cards" ref={strip}>
+        {children}
+      </ul>
+      {arrow(false)}
+      {arrow(true)}
+    </div>
+  )
+}
+
 /** A question of the assistant, with what the owner can choose or set. Their own words go into the prompt. */
 export function Question({
   question,
@@ -81,6 +136,16 @@ export function Question({
     const next = chosen.includes(label) ? chosen.filter((other) => other !== label) : [...chosen, label]
     setChosen(choices.map((choice) => choice.label).filter((other) => next.includes(other)))
   }
+  const cards = choices.some((choice) => choice.view)
+  const items = choices.map((choice) => (
+    <Card
+      key={choice.label}
+      {...{ choice, several, setting }}
+      chosen={chosen.includes(choice.label)}
+      disabled={sending}
+      choose={() => choose(choice.label)}
+    />
+  ))
   return (
     // The focus stays where it is: a key that is meant for the prompt must not answer anything.
     <div className="ai-question" role="group" aria-labelledby={id}>
@@ -89,18 +154,10 @@ export function Question({
       </p>
       {view ? (
         <View html={view} set={setSet} />
+      ) : cards ? (
+        <CardReel count={choices.length}>{items}</CardReel>
       ) : (
-        <ul className={choices.some((choice) => choice.view) ? 'ai-cards' : undefined}>
-          {choices.map((choice) => (
-            <Card
-              key={choice.label}
-              {...{ choice, several, setting }}
-              chosen={chosen.includes(choice.label)}
-              disabled={sending}
-              choose={() => choose(choice.label)}
-            />
-          ))}
-        </ul>
+        <ul>{items}</ul>
       )}
       {error && (
         <div className="ai-warning" role="alert">

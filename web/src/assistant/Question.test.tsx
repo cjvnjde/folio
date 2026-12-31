@@ -70,6 +70,56 @@ it('shows what each choice means, and takes a click anywhere on it', async () =>
   expect(answer.mock.calls).toEqual([[{ chosen: ['Table'] }]])
 })
 
+it('scrolls choice cards sideways with arrows like a gallery, without selecting a card', async () => {
+  const choices = ['One', 'Two', 'Three', 'Four'].map((label) => ({ label, view: `\`${label}\`` }))
+  const { host } = await render(asking({ choices }))
+  const strip = host.querySelector<HTMLElement>('.ai-cards-reel > .ai-cards')!
+  const previous = host.querySelector<HTMLButtonElement>('[aria-label="Previous choice"]')!
+  const next = host.querySelector<HTMLButtonElement>('[aria-label="Next choice"]')!
+  expect(previous.hidden).toBe(true)
+  expect(next.hidden).toBe(true)
+
+  let left = 0
+  Object.defineProperties(strip, {
+    clientWidth: { get: () => 500 },
+    scrollWidth: { get: () => 984 },
+    scrollLeft: {
+      get: () => left,
+      set: (value: number) => {
+        left = value
+      },
+    },
+  })
+  strip.scrollTo = vi.fn(({ left: to }: ScrollToOptions) => {
+    left = to ?? left
+    strip.dispatchEvent(new Event('scroll'))
+  }) as typeof strip.scrollTo
+  ;[...strip.children].forEach((card, index) =>
+    Object.defineProperty(card, 'offsetLeft', { get: () => index * 248 }),
+  )
+  await act(async () => void strip.dispatchEvent(new Event('scroll')))
+  expect(previous.hidden).toBe(true)
+  expect(next.hidden).toBe(false)
+
+  // Pressing the arrow keeps focus untouched and steps to the next card.
+  const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  await act(async () => void next.dispatchEvent(down))
+  expect(down.defaultPrevented).toBe(true)
+  await click(next)
+  expect(left).toBe(248)
+  expect(previous.hidden).toBe(false)
+  expect(next.hidden).toBe(false)
+  expect(answer).not.toHaveBeenCalled()
+
+  await click(next)
+  expect(left).toBe(484)
+  expect(next.hidden).toBe(true)
+
+  await click(previous)
+  expect(left).toBe(248)
+  expect(previous.hidden).toBe(false)
+})
+
 it('says that it waits, and not that it thinks', async () => {
   const folds = { open: {}, toggle: () => {} }
   const pending = {

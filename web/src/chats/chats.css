@@ -7,7 +7,8 @@
   display: flex;
 }
 .chat-page .ai-composer.is-docked .ai-log {
-  padding: calc(var(--bar-space) + 24px) var(--chat-side) 28px;
+  --ai-log-pad: var(--chat-side);
+  padding: calc(var(--bar-space) + 24px) var(--ai-log-pad) 28px;
 }
 .chat-page .ai-composer.is-docked .ai-prompt {
   margin-inline: var(--chat-side);

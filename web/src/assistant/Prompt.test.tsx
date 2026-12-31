@@ -650,3 +650,23 @@ it('shows all words of a long part beside its preview, also from its label', asy
     expect(card()).toBeNull()
   }
 })
+
+it('places the prompt expand button in the prompt body corner beside attachments, and toggles writing mode', async () => {
+  const { host, type, press } = await prompt()
+  await type('First line')
+  await press('Enter', { shiftKey: true })
+  await type('@pl')
+  await press('Enter')
+  const body = host.querySelector('.ai-prompt-body')!
+  const attached = body.querySelector(':scope > .ai-attached')!
+  const controls = body.querySelector(':scope > .ai-controls')!
+  const resize = body.querySelector<HTMLButtonElement>(':scope > .ai-resize-prompt')!
+  expect(attached).not.toBeNull()
+  expect(controls.querySelector('.ai-resize-prompt')).toBeNull()
+  expect(resize.getAttribute('aria-label')).toBe('Expand prompt')
+  await act(async () => resize.click())
+  expect(host.querySelector('.ai-composer')!.classList).toContain('is-writing')
+  expect(resize.getAttribute('aria-label')).toBe('Collapse prompt')
+  await act(async () => resize.click())
+  expect(host.querySelector('.ai-composer')!.classList).not.toContain('is-writing')
+})

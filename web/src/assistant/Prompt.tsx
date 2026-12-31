@@ -252,47 +252,49 @@ export function Prompt({
     >
       {(focused || chatHost || page.paused) && <Queue {...{ book, page, doc, options, input }} />}
       <PromptPicker state={picker} choices={field.items} model={use.model} />
-      {parts.length + files.length + field.pointed.length > 0 && (
-        <Attached
-          {...{ parts, files, vault }}
-          chats={field.pointed}
-          remove={{ part: removePart, file: field.removeFile, chat: field.removeChat, disabled: locked }}
+      <div className="ai-prompt-body">
+        {parts.length + files.length + field.pointed.length > 0 && (
+          <Attached
+            {...{ parts, files, vault }}
+            chats={field.pointed}
+            remove={{ part: removePart, file: field.removeFile, chat: field.removeChat, disabled: locked }}
+          />
+        )}
+        {field.uploading && (
+          <div className="ai-hint" role="status">
+            Adding files…
+          </div>
+        )}
+        {problem && !isBlank(prompt) && (
+          <div className="ai-hint" role="status">
+            {problem}
+          </div>
+        )}
+        <MessageControls
+          field={field}
+          empty={
+            question
+              ? 'Or answer in your own words'
+              : pending
+                ? 'Next message'
+                : about
+                  ? `Work with ${about}`
+                  : folder
+                    ? `Chat in ${label(folder)}`
+                    : 'Ask anything'
+          }
+          parts={labels}
+          tall={writing}
+          dictates={dictates(options)}
+          said={(words) => book.said(id, words)}
+          onMenu={onMenu}
+          send={{
+            label: question ? 'Answer' : page.pending ? 'Send after this answer' : 'Send to AI',
+            stop: pending && !prompt.text.trim() ? () => pending.controller.abort() : undefined,
+          }}
         />
-      )}
-      {field.uploading && (
-        <div className="ai-hint" role="status">
-          Adding files…
-        </div>
-      )}
-      {problem && !isBlank(prompt) && (
-        <div className="ai-hint" role="status">
-          {problem}
-        </div>
-      )}
-      <MessageControls
-        field={field}
-        empty={
-          question
-            ? 'Or answer in your own words'
-            : pending
-              ? 'Next message'
-              : about
-                ? `Work with ${about}`
-                : folder
-                  ? `Chat in ${label(folder)}`
-                  : 'Ask anything'
-        }
-        parts={labels}
-        tall={writing}
-        dictates={dictates(options)}
-        said={(words) => book.said(id, words)}
-        onMenu={onMenu}
-        send={{
-          label: question ? 'Answer' : page.pending ? 'Send after this answer' : 'Send to AI',
-          stop: pending && !prompt.text.trim() ? () => pending.controller.abort() : undefined,
-        }}
-      >
         <button
+          type="button"
           className="ai-resize-prompt"
           aria-label={writing ? 'Collapse prompt' : 'Expand prompt'}
           title={writing ? 'Collapse prompt' : 'Expand prompt'}
@@ -305,7 +307,7 @@ export function Prompt({
         >
           {writing ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
         </button>
-      </MessageControls>
+      </div>
     </div>
   )
 }
