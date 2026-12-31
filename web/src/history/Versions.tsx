@@ -324,7 +324,7 @@ export function Versions({
         {row.alternative !== undefined && (
           <label className="row">
             <input type="checkbox" checked={alternative} onChange={(e) => setAlternative(e.target.checked)} />
-            Review automatic merge · alternative
+            Show the other text
           </label>
         )}
         {mode === 'compare' && !changes && <p>The two texts differ too much to mark the changes.</p>}

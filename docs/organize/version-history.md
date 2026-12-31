@@ -28,7 +28,7 @@ Files have versions too:
 
 ## When two devices changed the same words
 
-Folio combines changes from several devices by itself. If both changed the same words, the later change wins. A notice above the note then has **Review automatic merge**, which opens the history. Choose the merged version and check **Review automatic merge · alternative** to see the other text. **Restore** brings it back.
+Folio combines changes from several devices by itself. If both changed the same words, the later change wins. A notice above the note then has **Review automatic merge**, which opens the history. Choose the merged version and check **Show the other text**. **Restore** brings it back.
 
 ## How long are versions kept?
 
