@@ -348,6 +348,7 @@ export function EditableConnectionRow({
 export function ConnectionActions({
   hint,
   saving,
+  saveDisabled,
   saveLabel = 'Save',
   savingLabel = 'Saving…',
   onCancel,
@@ -357,6 +358,8 @@ export function ConnectionActions({
 }: {
   hint?: string
   saving: boolean
+  /** There is nothing to save. */
+  saveDisabled?: boolean
   saveLabel?: string
   savingLabel?: string
   onCancel: () => void
@@ -385,7 +388,7 @@ export function ConnectionActions({
       <button type="button" disabled={saving} onClick={onCancel}>
         Cancel
       </button>
-      <button type="submit" className="primary" disabled={saving}>
+      <button type="submit" className="primary" disabled={saving || saveDisabled}>
         {saving ? savingLabel : saveLabel}
       </button>
     </div>

@@ -388,6 +388,7 @@ export function SearchSettings({ session, onSave }: Props) {
 
   // An error is in the form it belongs to, and otherwise below the control that failed.
   const webForm = !webLocked && (webNeedsKey || webNeedsUrl || webIsOR) && config.canManage
+  const papersKeyTyped = openAlexKey.trim() !== '' || s2Key.trim() !== ''
   const papersForm = settings.papersEnabled && config.canManage && papersKeysOpen
   const totalFiles = index?.totalFiles ?? 0
   const indexedFiles = index?.indexedFiles ?? 0
@@ -625,7 +626,7 @@ export function SearchSettings({ session, onSave }: Props) {
                     />
                   </label>
                 </div>
-                {(openAlexKey.trim() !== '' || s2Key.trim() !== '') && (
+                {papersKeyTyped && (
                   <label className="conn-field">
                     Folio password
                     <PasswordInput
@@ -643,6 +644,7 @@ export function SearchSettings({ session, onSave }: Props) {
                 <TestStatusLine state={papersTest} />
                 <ConnectionActions
                   saving={savingPapers}
+                  saveDisabled={!papersKeyTyped}
                   saveLabel="Save keys"
                   savingLabel="Saving…"
                   onCancel={() => {

@@ -426,3 +426,11 @@ it('never keeps a typed key for another service', async () => {
   await chooseOption('Tavily')
   expect(key().value).toBe('')
 })
+
+it('saves keys for papers only when there is one', async () => {
+  const { host, button } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  await act(async () => button('Configure').click())
+  expect(button('Save keys').disabled).toBe(true)
+  type(host.querySelector<HTMLInputElement>('[aria-label="OpenAlex API key"]')!, 'key')
+  expect(button('Save keys').disabled).toBe(false)
+})
