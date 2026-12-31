@@ -127,7 +127,7 @@ func TestExecuteAndOutputValidation(t *testing.T) {
 	if !res.Outputs[0].IsImage() || res.Outputs[0].Width != 12 || res.Outputs[0].Height != 8 {
 		t.Errorf("unexpected image output: %+v", res.Outputs[0])
 	}
-	if res.Outputs[1].IsImage() || res.Outputs[1].Extension() != "csv" || string(res.Outputs[1].Data) != "a,b\n1,2\n" {
+	if res.Outputs[1].IsImage() || res.Outputs[1].MIMEType != "text/csv" || string(res.Outputs[1].Data) != "a,b\n1,2\n" {
 		t.Errorf("unexpected csv output: %+v", res.Outputs[1])
 	}
 }

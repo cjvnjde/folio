@@ -111,26 +111,6 @@ type Output struct {
 // IsImage tells whether this output is a validated PNG or JPEG plot.
 func (o Output) IsImage() bool { return strings.HasPrefix(o.MIMEType, "image/") }
 
-// Extension returns the lowercase file extension without the leading dot.
-func (o Output) Extension() string {
-	switch o.MIMEType {
-	case "image/png":
-		return "png"
-	case "image/jpeg":
-		return "jpeg"
-	case "text/csv":
-		return "csv"
-	case "text/tab-separated-values":
-		return "tsv"
-	case "application/json":
-		return "json"
-	case "text/plain":
-		return "txt"
-	default:
-		return strings.TrimPrefix(strings.ToLower(path.Ext(o.Name)), ".")
-	}
-}
-
 // Result is the validated outcome of one sandbox execution.
 type Result struct {
 	OK              bool
