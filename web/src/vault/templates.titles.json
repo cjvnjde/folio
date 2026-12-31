@@ -1,0 +1,104 @@
+[
+  {
+    "name": "A quote in a list",
+    "template": "aliases: [\"{{title}}\"]\nstatus: draft",
+    "title": "The \"best\" book",
+    "want": "aliases: [\"The \\\"best\\\" book\"]\nstatus: draft"
+  },
+  {
+    "name": "A quote in a list with a line for each item",
+    "template": "aliases:\n  - \"{{title}}\"\nstatus: draft",
+    "title": "The \"best\" book",
+    "want": "aliases:\n  - \"The \\\"best\\\" book\"\nstatus: draft"
+  },
+  {
+    "name": "An apostrophe in single quotes",
+    "template": "aliases: [a, '{{title}}']\nmore:\n  - '{{title}}'",
+    "title": "O'Brien",
+    "want": "aliases: [a, 'O''Brien']\nmore:\n  - 'O''Brien'"
+  },
+  {
+    "name": "A backslash",
+    "template": "path: \"C {{title}}\"\nstatus: draft",
+    "title": "a\\b",
+    "want": "path: \"C a\\\\b\"\nstatus: draft"
+  },
+  {
+    "name": "A colon in text without quotes",
+    "template": "summary: Notes on {{title}}\nstatus: draft",
+    "title": "Plan: part 2",
+    "want": "summary: \"Notes on Plan: part 2\"\nstatus: draft"
+  },
+  {
+    "name": "A colon in an item without quotes",
+    "template": "aliases:\n  - {{title}}\n  - About {{title}}",
+    "title": "Plan: part 2",
+    "want": "aliases:\n  - \"Plan: part 2\"\n  - \"About Plan: part 2\""
+  },
+  {
+    "name": "A colon inside of quotes",
+    "template": "name: \"Book: {{title}}\"\nstatus: draft",
+    "title": "Plan: part 2",
+    "want": "name: \"Book: Plan: part 2\"\nstatus: draft"
+  },
+  {
+    "name": "A comma and brackets in a list",
+    "template": "aliases: [{{title}}, About {{title}}]",
+    "title": "Rome, [Italy]",
+    "want": "aliases: [\"Rome, [Italy]\", \"About Rome, [Italy]\"]"
+  },
+  {
+    "name": "What would be a comment",
+    "template": "summary: About {{title}} # mine",
+    "title": "issue #5 or #6",
+    "want": "summary: \"About issue #5 or #6\" # mine"
+  },
+  {
+    "name": "Text that needs no quotes",
+    "template": "summary: Notes on {{title}}\nplace: {{title}}",
+    "title": "Rome",
+    "want": "summary: Notes on Rome\nplace: Rome"
+  },
+  {
+    "name": "Marks that mean nothing inside of text",
+    "template": "summary: Notes on {{title}}",
+    "title": "C#, \"R\" & Go: 10:30",
+    "want": "summary: \"Notes on C#, \\\"R\\\" & Go: 10:30\""
+  },
+  {
+    "name": "Text over several lines",
+    "template": "summary: |\n  About {{title}}\n  Topic: {{title}}\nstatus: draft",
+    "title": "Plan: part 2",
+    "want": "summary: |\n  About Plan: part 2\n  Topic: Plan: part 2\nstatus: draft"
+  },
+  {
+    "name": "A name of a property",
+    "template": "status: draft\n{{title}}: 1",
+    "title": "Plan: part 2",
+    "want": "status: draft\n\"Plan: part 2\": 1"
+  },
+  {
+    "name": "Other blanks around it",
+    "template": "summary: {{Who?}} on {{title}}\nby: \"{{Who?}}\"",
+    "title": "Rome",
+    "want": "summary: on Rome\nby:"
+  },
+  {
+    "name": "Braces in the title",
+    "template": "name: \"{{title}}\"\nstatus: draft",
+    "title": "Use {{x}}",
+    "want": "name: \"Use {{x}}\"\nstatus: draft"
+  },
+  {
+    "name": "A date with the same words as the title",
+    "template": "day: {{date}}\nname: {{title}}",
+    "title": "2026-12-22",
+    "want": "day: 2026-12-22\nname: \"2026-12-22\""
+  },
+  {
+    "name": "A title that has no place",
+    "template": "summary: Notes on {{title}}\n  and more\nstatus: draft",
+    "title": "Plan: part 2",
+    "want": "summary: Notes on\n  and more\nstatus: draft"
+  }
+]

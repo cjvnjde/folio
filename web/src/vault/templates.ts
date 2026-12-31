@@ -5,6 +5,7 @@ import timezone from 'dayjs/plugin/timezone'
 import utc from 'dayjs/plugin/utc'
 import weekOfYear from 'dayjs/plugin/weekOfYear'
 import weekYear from 'dayjs/plugin/weekYear'
+import { isCollection, parseDocument, visit, type Scalar } from 'yaml'
 import { markdownSupport } from '../markdown/grammar'
 import { htmlImages } from '../markdown/htmlImages'
 import { keepsBlanks, templateNotes } from './noteFolders'
@@ -31,52 +32,73 @@ export interface Values {
 const automatic = /\{\{[ \t]*(date|time|title)[ \t]*(?::[ \t]*([^{}\r\n]*[^{}\s])[ \t]*)?\}\}/gi
 const formats: Record<string, string> = { date: 'YYYY-MM-DD', time: 'HH:mm' }
 
-function fill(
-  text: string,
-  { title, now }: Values,
-  write = (value: string, _at: number, _end: number) => value,
-) {
-  return text.replace(automatic, (all, name: string, format: string | undefined, at: number) => {
+function fill(text: string, { title, now }: Values, write = (_kind: string, value: string) => value) {
+  return text.replace(automatic, (all, name: string, format: string | undefined) => {
     const kind = name.toLowerCase()
-    if (kind === 'title') return title ? write(title, at, at + all.length) : all
-    return dayjs(now).format(format ?? formats[kind])
+    if (kind === 'title') return title ? write(kind, title) : all
+    return write(kind, dayjs(now).format(format ?? formats[kind]))
   })
 }
 
-// Returns '"' or "'" when `at` sits inside a quoted YAML scalar on its line.
-function enclosingQuote(header: string, at: number) {
-  const lineStart = header.lastIndexOf('\n', at - 1) + 1
-  const colon = header.indexOf(':', lineStart)
-  if (colon < 0 || colon >= at) return ''
-  const val = header.slice(colon + 1, at).replace(/^[ \t]+/, '')
-  const q = val[0]
-  if (q !== '"' && q !== "'") return ''
-  for (let i = 1; i < val.length; i++) {
-    if (q === '"' && val[i] === '\\') {
-      i++
+const plainValue = /^\p{L}[\p{L}\p{N} _-]*$/u
+// What ends text without quotes in YAML, or makes something else of it. In a list
+// with brackets, a few more characters do.
+const needsQuotes =
+  // oxlint-disable-next-line no-control-regex
+  /^[\s,[\]{}#&*!|>'"%@`]|^[-?:](?:\s|$)|:(?:\s|$)|\s#|\s$|[\x00-\x1f\x7f]/
+const needsFlowQuotes = /[,[\]{}]/
+// Where a value goes in the header, while YAML tells what is around it.
+const mark = /\uE000(\d+)\uE001/g
+
+// Fills in the properties of a template, and leaves the other blanks empty. A title
+// can have any characters, so what is around a blank decides how its value is written.
+function fillHeader(header: string, given: Values) {
+  const values: { text: string; written: string; title: boolean }[] = []
+  header = withoutBlanks(
+    fill(header, given, (kind, text) => {
+      values.push({ text, written: text, title: kind === 'title' })
+      return `\uE000${values.length - 1}\uE001`
+    }),
+  )
+  const put = (text: string, write: (value: (typeof values)[number]) => string) =>
+    text.replace(mark, (all, at: string) => (values[+at] ? write(values[+at]) : all))
+  const { start, end } = properties(header)
+  const texts: { node: Scalar<string>; flow: boolean }[] = []
+  visit(parseDocument(header.slice(start, end), { logLevel: 'silent' }), {
+    Scalar(_, node, path) {
+      if (typeof node.value === 'string')
+        texts.push({
+          node: node as Scalar<string>,
+          flow: path.some((around) => isCollection(around) && !!around.flow),
+        })
+    },
+  })
+  for (const { node, flow } of texts) {
+    if (node.type !== 'PLAIN') {
+      put(node.value, (value) => {
+        if (node.type === 'QUOTE_DOUBLE') value.written = JSON.stringify(value.text).slice(1, -1)
+        else if (node.type === 'QUOTE_SINGLE') value.written = value.text.replaceAll("'", "''")
+        return ''
+      })
       continue
     }
-    if (val[i] === q) {
-      if (q === "'" && val[i + 1] === "'") {
-        i++
-        continue
-      }
-      return ''
-    }
+    // A title that is the whole value stays text, also if it is a number or a date.
+    let only = false
+    const filled = put(node.value, (value) => {
+      only = value.title && /^\uE000\d+\uE001$/.test(node.value)
+      return value.text
+    })
+    if (
+      filled !== node.value &&
+      ((only && !plainValue.test(filled)) ||
+        needsQuotes.test(filled) ||
+        (flow && needsFlowQuotes.test(filled)))
+    )
+      header = header.replace(node.value, () => JSON.stringify(filled))
   }
-  return q
+  return put(header, (value) => value.written)
 }
-
 // Properties have no place to select, so a blank there leaves an empty value.
-function fillHeader(header: string, values: Values) {
-  const filled = fill(header, values, (title, at, end) => {
-    const quoted = enclosingQuote(header, at)
-    if (quoted) return quoted === '"' ? JSON.stringify(title).slice(1, -1) : title.replaceAll("'", "''")
-    const whole = /:[ \t]*$/.test(header.slice(0, at)) && /^[ \t]*(?:\r?\n|$)/.test(header.slice(end))
-    return whole && !/^\p{L}[\p{L}\p{N} _-]*$/u.test(title) ? JSON.stringify(title) : title
-  })
-  return withoutBlanks(filled)
-}
 const withoutBlanks = (header: string) => header.replace(/[ \t]*(["']?)\{\{[^{}\r\n]+\}\}\1/g, '')
 
 const folderField = (text: string) => properties(text).fields.find((field) => field.name === 'folder')
@@ -98,6 +120,11 @@ export function fillTemplate(text: string, values: Values) {
   const start = bodyStart(text)
   let header = start ? fillHeader(text.slice(0, start), values) : '',
     body = fill(text.slice(start), values)
+  // The other properties are worth more than the title.
+  if (properties(header).error) {
+    const untitled = fillHeader(text.slice(0, start), { ...values, title: '' })
+    if (!properties(untitled).error) header = untitled
+  }
   const own = header && folderField(header)
   if (own) header = header.slice(0, own.start) + header.slice(own.end)
   if (header && !properties(header).keys.size) {

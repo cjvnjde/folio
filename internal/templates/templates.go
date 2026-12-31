@@ -4,9 +4,11 @@ package templates
 
 import (
 	"encoding/json/jsontext"
+	"iter"
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,11 +40,15 @@ var (
 	automatic = regexp.MustCompile(`(?i)\{\{[ \t]*(date|time|title)[ \t]*(?::[ \t]*([^{}\r\n]*[^{}\s])[ \t]*)?\}\}`)
 	// A blank in a property leaves an empty value.
 	headerBlank = regexp.MustCompile(`[ \t]*(?:"\{\{[^{}\r\n]+\}\}"|'\{\{[^{}\r\n]+\}\}'|\{\{[^{}\r\n]+\}\})`)
-	valueStart  = regexp.MustCompile(`:[ \t]*$`)
-	valueEnd    = regexp.MustCompile(`^[ \t]*(?:\r?\n|$)`)
 	plainValue  = regexp.MustCompile(`^\p{L}[\p{L}\p{N} _-]*$`)
-	emptyLines  = regexp.MustCompile("^(?:[ \t]*(?:\r\n?|\n))+")
-	untitled    = regexp.MustCompile(`^Untitled(?: \(\d+\))?$`)
+	// What ends text without quotes in YAML, or makes something else of it. In a list
+	// with brackets, a few more characters do.
+	needsQuotes     = regexp.MustCompile("^[\\s,\\[\\]{}#&*!|>'\"%@`]|^[-?:](?:\\s|$)|:(?:\\s|$)|\\s#|\\s$|[\\x00-\\x1f\\x7f]")
+	needsFlowQuotes = regexp.MustCompile(`[,\[\]{}]`)
+	// Where a value goes in the header, while YAML tells what is around it.
+	mark       = regexp.MustCompile("\uE000(\\d+)\uE001")
+	emptyLines = regexp.MustCompile("^(?:[ \t]*(?:\r\n?|\n))+")
+	untitled   = regexp.MustCompile(`^Untitled(?: \(\d+\))?$`)
 	// What stays in a header after the folder property: an empty line or a comment.
 	kept = regexp.MustCompile(`^[ \t\r]*(?:#.*)?\n?$`)
 )
@@ -149,18 +155,95 @@ func fill(text, title string, now time.Time) string {
 	start := links.Frontmatter(text)
 	header, body := "", fillWords(text[start:], title, now, nil)
 	if start > 0 {
-		header = headerBlank.ReplaceAllString(fillWords(text[:start], title, now, quote), "")
+		header = fillHeader(text[:start], title, now)
+		if pairs(header) == nil {
+			// The other properties are worth more than the title.
+			header = fillHeader(text[:start], "", now)
+		}
 		if from, to, ok := folderLines(header); ok {
 			header = header[:from] + header[to:]
 		}
-		if len(fields(header)) == 0 {
+		if len(pairs(header)) == 0 {
 			header, body = "", emptyLines.ReplaceAllString(body, "")
 		}
 	}
 	return header + body
 }
 
-func fillWords(text, title string, now time.Time, write func(text, title string, from, to int) string) string {
+// fillHeader fills in the properties of a template, and leaves the other blanks
+// empty. A title can have any characters, so what is around a blank decides how its
+// value is written.
+func fillHeader(header, title string, now time.Time) string {
+	type value struct {
+		text, written string
+		title         bool
+	}
+	var values []*value
+	header = fillWords(header, title, now, func(kind, text string) string {
+		values = append(values, &value{text: text, written: text, title: kind == "title"})
+		return "\uE000" + strconv.Itoa(len(values)-1) + "\uE001"
+	})
+	header = headerBlank.ReplaceAllString(header, "")
+	put := func(text string, write func(*value) string) string {
+		return mark.ReplaceAllStringFunc(text, func(m string) string {
+			if i, err := strconv.Atoi(mark.FindStringSubmatch(m)[1]); err == nil && i < len(values) {
+				return write(values[i])
+			}
+			return m
+		})
+	}
+	for text, in := range scalars(pairs(header), false) {
+		put(text.Value, func(v *value) string {
+			switch encoded := quoted(v.text); {
+			case text.Style&yaml.DoubleQuotedStyle != 0:
+				v.written = encoded[1 : len(encoded)-1]
+			case text.Style&yaml.SingleQuotedStyle != 0:
+				v.written = strings.ReplaceAll(v.text, "'", "''")
+			}
+			return ""
+		})
+		if text.Style&^(yaml.TaggedStyle|yaml.FlowStyle) != 0 {
+			continue
+		}
+		// A title that is the whole value stays text, also if it is a number or a date.
+		only := false
+		filled := put(text.Value, func(v *value) string {
+			only = v.title && mark.FindString(text.Value) == text.Value
+			return v.text
+		})
+		if filled != text.Value && (only && !plainValue.MatchString(filled) ||
+			needsQuotes.MatchString(filled) || in && needsFlowQuotes.MatchString(filled)) {
+			header = strings.Replace(header, text.Value, quoted(filled), 1)
+		}
+	}
+	return put(header, func(v *value) string { return v.written })
+}
+
+func quoted(text string) string {
+	encoded, _ := jsontext.AppendQuote(nil, text)
+	return string(encoded)
+}
+
+// scalars are the texts in a header, each with whether it is between brackets.
+func scalars(nodes []*yaml.Node, flow bool) iter.Seq2[*yaml.Node, bool] {
+	return func(yield func(*yaml.Node, bool) bool) {
+		for _, n := range nodes {
+			if n.Kind == yaml.ScalarNode && !yield(n, flow) {
+				return
+			}
+			for text, in := range scalars(n.Content, flow || n.Style&yaml.FlowStyle != 0) {
+				if !yield(text, in) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func fillWords(text, title string, now time.Time, write func(kind, value string) string) string {
+	if write == nil {
+		write = func(_, value string) string { return value }
+	}
 	var out strings.Builder
 	last := 0
 	for _, m := range automatic.FindAllStringSubmatchIndex(text, -1) {
@@ -173,63 +256,17 @@ func fillWords(text, title string, now time.Time, write func(text, title string,
 		switch kind := strings.ToLower(text[m[2]:m[3]]); {
 		case kind == "title" && title == "":
 			out.WriteString(text[m[0]:m[1]])
-		case kind == "title" && write != nil:
-			out.WriteString(write(text, title, m[0], m[1]))
 		case kind == "title":
-			out.WriteString(title)
+			out.WriteString(write(kind, title))
 		case layout != "":
-			out.WriteString(format(now, layout))
+			out.WriteString(write(kind, format(now, layout)))
 		case kind == "date":
-			out.WriteString(now.Format("2006-01-02"))
+			out.WriteString(write(kind, now.Format("2006-01-02")))
 		default:
-			out.WriteString(now.Format("15:04"))
+			out.WriteString(write(kind, now.Format("15:04")))
 		}
 	}
 	return out.String() + text[last:]
-}
-
-// A title in a property must stay valid YAML.
-func quote(header, title string, from, to int) string {
-	encoded, _ := jsontext.AppendQuote(nil, title)
-	switch enclosingQuote(header, from) {
-	case '"':
-		return string(encoded[1 : len(encoded)-1])
-	case '\'':
-		return strings.ReplaceAll(title, "'", "''")
-	}
-	if valueStart.MatchString(header[:from]) && valueEnd.MatchString(header[to:]) && !plainValue.MatchString(title) {
-		return string(encoded)
-	}
-	return title
-}
-
-// enclosingQuote reports the double or single quote byte when position from
-// sits inside a quoted YAML value on its line, or 0 otherwise.
-func enclosingQuote(header string, from int) byte {
-	lineStart := strings.LastIndexByte(header[:from], '\n') + 1
-	colon := strings.IndexByte(header[lineStart:from], ':')
-	if colon < 0 {
-		return 0
-	}
-	val := strings.TrimLeft(header[lineStart+colon+1:from], " \t")
-	if val == "" || (val[0] != '"' && val[0] != '\'') {
-		return 0
-	}
-	q := val[0]
-	for i := 1; i < len(val); i++ {
-		if q == '"' && val[i] == '\\' {
-			i++
-			continue
-		}
-		if val[i] == q {
-			if q == '\'' && i+1 < len(val) && val[i+1] == '\'' {
-				i++
-				continue
-			}
-			return 0
-		}
-	}
-	return q
 }
 
 // The properties of a header as pairs of keys and values.
@@ -247,8 +284,7 @@ func pairs(header string) []*yaml.Node {
 }
 
 // The folder property and the key of the one after it.
-func folderField(header string) (key, value, next *yaml.Node) {
-	pairs := fields(header)
+func folderField(pairs []*yaml.Node) (key, value, next *yaml.Node) {
 	for i := 0; i+1 < len(pairs); i += 2 {
 		if pairs[i].Value == "folder" {
 			if i+2 < len(pairs) {
@@ -262,7 +298,7 @@ func folderField(header string) (key, value, next *yaml.Node) {
 
 func folders(text string) []string {
 	text = strings.TrimPrefix(text, "\uFEFF")
-	_, value, _ := folderField(text[:links.Frontmatter(text)])
+	_, value, _ := folderField(fields(text[:links.Frontmatter(text)]))
 	if value == nil {
 		return nil
 	}
@@ -285,7 +321,7 @@ func folders(text string) []string {
 // The lines of the folder property, up to the next one. Comments between the
 // two stay.
 func folderLines(header string) (from, to int, ok bool) {
-	key, value, next := folderField(header)
+	key, value, next := folderField(pairs(header))
 	if key == nil {
 		return 0, 0, false
 	}

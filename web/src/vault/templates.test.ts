@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import dates from './templates.dates.json'
+import titles from './templates.titles.json'
 import {
   fillTemplate,
   headerChanges,
@@ -61,6 +62,14 @@ it('keeps the folder with the template, and writes valid properties', () => {
   expect(fill('---\r\nfolder: Trips\r\nx: 1\r\n---\r\n\r\nText\r\n')).toEqual({
     header: '---\r\nx: 1\r\n---',
     body: '\r\n\r\nText\r\n',
+  })
+})
+
+// The server fills in the same ones for the assistant.
+it.each(titles)('keeps all properties whatever the title is: $name', ({ template, title, want }) => {
+  expect(fill(`---\n${template}\n---\nText`, title)).toEqual({
+    header: `---\n${want}\n---`,
+    body: '\nText',
   })
 })
 
