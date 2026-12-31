@@ -217,6 +217,7 @@ export class TableGrid {
       typed: (text) => this.previewCell(text),
       formatted: (before) => this.keep(before),
     })
+    this.editor.menus.addEventListener('focusout', this.left)
     this.opened = this.sessions.open(this.session, target, this.start())
   }
   // Puts a format into the note while the cell stays open: the toolbar of a selection is only for
@@ -400,6 +401,17 @@ export class TableGrid {
     command({ state: view.state, dispatch })
   }
 
+  // Saves the open cell once the focus is neither in the table nor in the menus of the cell.
+  private left = () =>
+    queueMicrotask(() => {
+      const { editor, events, frame, table } = this
+      if (events.signal.aborted || !frame.isConnected || this.closeMenu) return
+      const { activeElement } = document
+      if (table.contains(activeElement) || editor?.menus.contains(activeElement)) return
+      // What opens from the toolbar of an equation is elsewhere on the page.
+      if (editor?.inEquation && activeElement?.closest('.menu')) return
+      this.select()
+    })
   private listen() {
     const { events, frame, table } = this
     const { signal } = events
@@ -424,16 +436,7 @@ export class TableGrid {
     on('focusin', ({ target }) => {
       if (target === this.current && !this.marked.length) this.activate(position(this.current))
     })
-    on('focusout', () =>
-      queueMicrotask(() => {
-        if (signal.aborted || !frame.isConnected || this.closeMenu) return
-        const { activeElement } = document
-        if (table.contains(activeElement)) return
-        // The menus of an equation are elsewhere on the page.
-        if (this.editor?.inEquation && activeElement?.closest('.folio-edit-tools, .menu')) return
-        this.select()
-      }),
-    )
+    on('focusout', this.left)
     on('keydown', (event) => {
       const { current, editor } = this
       if (event.defaultPrevented || forInputMethod(event)) return

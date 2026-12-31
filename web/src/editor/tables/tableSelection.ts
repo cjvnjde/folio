@@ -285,7 +285,7 @@ export function tableSelection(
       const target = event.target as Element
       if (
         !target.closest('td, th') ||
-        target.closest('button,a,summary,audio,video,.fr-embed,.fr-column-resize,.cm-tooltip')
+        target.closest('button,a,summary,audio,video,.fr-embed,.fr-column-resize')
       )
         return
       const input = target.closest('.fr-cell-editor')

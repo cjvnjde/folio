@@ -740,6 +740,32 @@ describe('what a cell offers while it is written', () => {
     expect(value()).toBe('[[Pl')
   })
 
+  it('is a list of the note, which the table does not cut off', async () => {
+    const { view, table, text } = await offers('[[Pl')
+    const list = document.querySelector('.cm-tooltip-autocomplete')!
+    expect(table().contains(list)).toBe(false)
+    expect(list.closest('.cm-editor')).toBe(view.dom)
+    // A press on an entry takes it, and the cell stays open.
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    list.querySelector('li')!.dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+    expect(value()).toBe('[[Plans]]')
+    expect(document.activeElement).toBe(field())
+    // Scrolling the list doesn't leave the cell, but going on from there to the note does.
+    write(' [[Pl')
+    await vi.waitFor(() => expect(completionStatus(editor().state)).toBe('active'))
+    const entries = document.querySelector<HTMLElement>('.cm-tooltip-autocomplete > ul')!
+    entries.tabIndex = -1
+    entries.focus()
+    await settled()
+    expect(field()).not.toBeNull()
+    view.focus()
+    await settled()
+    expect(field()).toBeNull()
+    expect(view.dom.querySelector('.cm-tooltip')).toBeNull()
+    expect(text()).toContain('| [[Plans]] [[Pl | 1 |')
+  })
+
   it('has the headings and tags of the whole note', async () => {
     const note = await offers('[[#')
     expect(shown()).toEqual(['First'])

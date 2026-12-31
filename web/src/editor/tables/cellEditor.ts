@@ -2,7 +2,7 @@ import { acceptCompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history } from '@codemirror/commands'
 import { ensureSyntaxTree, syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { EditorState, Prec, type StateCommand } from '@codemirror/state'
-import { EditorView, keymap } from '@codemirror/view'
+import { EditorView, keymap, tooltips } from '@codemirror/view'
 import type { SyntaxNodeRef } from '@lezer/common'
 import { classHighlighter } from '@lezer/highlight'
 import { blankAt } from '../../markdown/blank'
@@ -155,6 +155,8 @@ export function cellEditor(
   const drawn = drawnIn(cell, EditorState.create({ doc, extensions: cellLanguage }))
   const host = document.createElement('div')
   host.className = 'fr-cell-editor'
+  // The table would cut off a menu or a toolbar in it.
+  const menus = note.dom.appendChild(document.createElement('div'))
   const editor = new EditorView({
     parent: host,
     state: EditorState.create({
@@ -163,6 +165,7 @@ export function cellEditor(
       extensions: [
         writing,
         suggestions(props),
+        tooltips({ parent: menus }),
         note.state.facet(cellDrawing).map((draw) => draw({ note, drawn })),
         EditorView.contentAttributes.of({
           'aria-label': cellLabel(target),
@@ -227,6 +230,8 @@ export function cellEditor(
   return {
     /** What has the focus while the text is written. */
     field,
+    /** Has its menus and its toolbar, elsewhere in the note. */
+    menus,
     get text() {
       return text()
     },
@@ -249,6 +254,7 @@ export function cellEditor(
       cell.style.height = ''
       editor.destroy()
       host.remove()
+      menus.remove()
     },
   }
 }
