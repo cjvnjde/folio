@@ -14,8 +14,11 @@ import {
   Terminal,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { Activity, ActivityKind, CodeRun, Entry, ServerCall } from '../api'
+import { copyText } from '../ui/clipboard'
+import { notify } from '../ui/Toasts'
+import { useDone } from '../ui/useDone'
 import { addressOf } from '../vault/address'
 import { ShowEdits } from './Edits'
 import { Plan } from './Plan'
@@ -52,22 +55,16 @@ function durationOf(ms?: number) {
 }
 
 function CopyCode({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<number>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const copy = () => {
-    void navigator.clipboard?.writeText(code).catch(() => {})
-    setCopied(true)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setCopied(false), 1200)
-  }
+  const [copied, showCopied] = useDone()
   return (
     <button
       type="button"
       className="ai-code-copy"
       aria-label={copied ? 'Copied Python code' : 'Copy Python code'}
       title={copied ? 'Copied' : 'Copy Python code'}
-      onClick={copy}
+      onClick={async () => {
+        if (await copyText(code, notify)) showCopied()
+      }}
     >
       {copied ? <Check size={13} /> : <Copy size={13} />}
     </button>

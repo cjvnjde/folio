@@ -3,10 +3,13 @@ import { act } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Activity, ChatCost, ChatMessage, Entry, ModelCost, ServerCall, StepStatus } from '../api'
 import { render } from '../ui/testingDom'
+import { notify } from '../ui/Toasts'
 import css from './assistant.css?raw'
 import { Activity as Working, Messages } from './Messages'
 import type { ChatActions } from './MessageTools'
 import { file, note, workspace } from './testing'
+
+vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 
 const said = (id: string, summary?: string): ChatMessage => ({
   id,
@@ -527,9 +530,11 @@ it('shows sandbox Python runs with auditable inputs, copyable code, and output',
   )
   expect(runs[0].querySelector<HTMLDetailsElement>('.ai-code-sub')!.open).toBe(false)
   const copyBtn = runs[0].querySelector<HTMLButtonElement>('.ai-code-copy')!
-  await act(async () => {
-    copyBtn.click()
-  })
+  writeText.mockRejectedValueOnce(new Error('Not allowed'))
+  await act(async () => copyBtn.click())
+  expect(copyBtn.ariaLabel).toBe('Copy Python code')
+  expect(notify).toHaveBeenCalledExactlyOnceWith('Could not copy. Allow clipboard access and try again.')
+  await act(async () => copyBtn.click())
   expect(writeText).toHaveBeenCalledWith('import pandas as pd\nprint("p=0.0007")')
   expect(copyBtn.ariaLabel).toBe('Copied Python code')
 
