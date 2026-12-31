@@ -106,10 +106,10 @@ func TestPDFIndexingAndSearch(t *testing.T) {
 		t.Fatalf("unexpected stats: %+v", stats)
 	}
 
-	// PDFPages returns cached pages without re-extracting.
-	title, pages, ok := s.PDFPages("paper1")
-	if !ok || title != "FlashAttention Paper" || len(pages) != 3 {
-		t.Fatalf("unexpected PDFPages: ok=%v title=%q pages=%d", ok, title, len(pages))
+	// DocumentSections returns cached pages without re-extracting.
+	title, pages, isPDF, ok := s.DocumentSections("paper1")
+	if !ok || !isPDF || title != "FlashAttention Paper" || len(pages) != 3 {
+		t.Fatalf("unexpected DocumentSections: ok=%v title=%q pages=%d", ok, title, len(pages))
 	}
 
 	// Trashing the PDF removes it from search results.

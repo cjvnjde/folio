@@ -160,29 +160,6 @@ func buildIndexedPDF(title string, pages []string) *indexedPDF {
 	return &indexedPDF{title: title, pages: pages, search: stats}
 }
 
-// PDFPages returns the cached extracted title and pages for an active PDF entry, if indexed.
-func (s *Store) PDFPages(id string) (title string, pages []string, ok bool) {
-	s.mu.RLock()
-	h := s.items[id]
-	var hash string
-	if h != nil && !h.Deleted && h.Kind == KindAsset && IsPDF(h.Path) {
-		hash = h.Hash
-	}
-	s.mu.RUnlock()
-	if hash == "" {
-		return "", nil, false
-	}
-	s.pdfMu.RLock()
-	cached := s.pdfCache[hash]
-	s.pdfMu.RUnlock()
-	if cached == nil || cached.failed {
-		return "", nil, false
-	}
-	out := make([]string, len(cached.pages))
-	copy(out, cached.pages)
-	return cached.title, out, true
-}
-
 // DocumentSections returns the cached extracted title and sections for an active
 // indexed PDF or rich document entry.
 func (s *Store) DocumentSections(id string) (title string, sections []string, isPDF bool, ok bool) {
