@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { errorMessage, outOfSpace } from '../lib/errors'
+import { fullDate } from '../vault/dates'
 import type { Place } from './placing'
 import type { Meter } from './Levels'
 import { microphoneBusy, otherRecording, Recorder } from './recorder'
@@ -341,5 +342,5 @@ export function recordedAt(name: string) {
   const [, day, hours, minutes] = /^Recording (\d{4}-\d\d-\d\d) (\d\d)\.(\d\d)/.exec(name) ?? []
   const at = new Date(`${day}T${hours}:${minutes}`)
   if (Number.isNaN(at.getTime())) return name.replace(/\.[^.]+$/, '')
-  return at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  return fullDate(at.getTime())
 }

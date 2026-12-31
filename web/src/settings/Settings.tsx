@@ -53,7 +53,7 @@ import { Select, SelectSeveral } from '../ui/Select'
 import { useTouch } from '../ui/typing'
 import { smallScreen, useMediaQuery } from '../ui/useMediaQuery'
 import { useStableCallback } from '../ui/useStableCallback'
-import { day } from '../vault/dates'
+import { dayInText } from '../vault/dates'
 import { languages, languagesToCheck } from '../spelling/dictionaries'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import type { Session } from '../session/session'
@@ -670,8 +670,7 @@ function gitState({ mode, lastCheckpoint, lastSuccess }: GitStatus, stuck: boole
   const at = mode === 'local' ? lastCheckpoint : lastSuccess
   const word = mode === 'local' ? 'Recorded' : 'Synced'
   if (!at) return `Not ${word.toLowerCase()} yet`
-  const when = day(at)
-  return `${word} ${['Today', 'Yesterday'].includes(when) ? when.toLowerCase() : when}`
+  return `${word} ${dayInText(at)}`
 }
 
 const noDictionaries: readonly Dictionary[] = []

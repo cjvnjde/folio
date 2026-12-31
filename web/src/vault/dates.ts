@@ -29,6 +29,12 @@ export function day(at: string) {
   })
 }
 
+/** The same within a sentence, such as "Deleted today". */
+export function dayInText(at: string) {
+  const when = day(at)
+  return when === 'Today' || when === 'Yesterday' ? when.toLowerCase() : when
+}
+
 /** The part of a list by date that a date belongs to: its day, the last week, or its month. */
 export function period(at: string) {
   const date = new Date(at)

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { dateLabel, day, isDate, moment, period } from './dates'
+import { dateLabel, day, dayInText, isDate, moment, period } from './dates'
 
 it('writes a date and its time in the way of the language here', () => {
   const day = new Date(2026, 11, 30, 9, 30)
@@ -27,6 +27,9 @@ it('tells how long ago a day was, by the calendar', () => {
     new Date(year, index).toLocaleDateString(undefined, { month: 'long', ...options })
   expect(day(at(2026, 2, 3, 0))).toBe('Today')
   expect(day(at(2026, 2, 2, 23))).toBe('Yesterday')
+  expect(dayInText(at(2026, 2, 3, 0))).toBe('today')
+  expect(dayInText(at(2026, 2, 2, 23))).toBe('yesterday')
+  expect(dayInText(at(2026, 1, 24, 23))).toBe(day(at(2026, 1, 24, 23)))
   expect(period(at(2026, 2, 2, 1))).toBe('Yesterday')
   expect(period(at(2026, 2, 1, 23))).toBe('Last 7 days')
   expect(period(at(2026, 1, 25, 1))).toBe('Last 7 days')

@@ -6,16 +6,11 @@ import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { presentation } from '../navigation/tree'
 import { Modal } from '../ui/Modal'
-import { clock, day, fullDate } from '../vault/dates'
+import { clock, day, dayInText, fullDate } from '../vault/dates'
 import { dirname, noteName, withoutEnding } from '../vault/paths'
 import { newNote } from '../vault/templates'
 import { pageTitle } from '../vault/titles'
 import type { LinkTarget, OpenOptions } from './usePageNavigation'
-
-function deletedWhen(at: string) {
-  const when = day(at)
-  return when === 'Today' || when === 'Yesterday' ? `Deleted ${when.toLowerCase()}` : `Deleted ${when}`
-}
 
 /** Asks what to do about a link that fits several files, only trashed ones, or none yet. */
 export function LinkDialog({
@@ -127,7 +122,7 @@ export function LinkDialog({
                   {singleFolder && ' · '}
                   {single.deletedAt ? (
                     <time dateTime={single.deletedAt} title={fullDate(single.deletedAt)}>
-                      {deletedWhen(single.deletedAt)}
+                      Deleted {dayInText(single.deletedAt)}
                     </time>
                   ) : (
                     'In the trash'
