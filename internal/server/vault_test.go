@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"mime"
 	"reflect"
 	"slices"
@@ -55,17 +56,21 @@ func TestReadingANote(t *testing.T) {
 	a.call("GET", "/api/files/missing/threads", "", 404)
 
 	// /api/search/semantic stays independent of lexical /api/search.
-	a.store.SetSemanticSearch(func(_ context.Context, query, _ string) []vault.Hit {
+	a.store.SetSemanticSearch(func(_ context.Context, query, _ string) ([]vault.Hit, error) {
 		if query == "plants" {
-			return []vault.Hit{{ID: note.ID, Path: note.Path, Excerpt: "Emoji: 🌱", Semantic: true}}
+			return []vault.Hit{{ID: note.ID, Path: note.Path, Excerpt: "Emoji: 🌱", Semantic: true}}, nil
 		}
-		return []vault.Hit{}
+		return nil, errors.New("the provider is away")
 	})
 	if lex := decode[[]vault.Hit](t, a.call("GET", "/api/search?q=plants", "", 200)); len(lex) != 0 {
 		t.Errorf("lexical search should not run semantic: %+v", lex)
 	}
 	if sem := decode[[]vault.Hit](t, a.call("GET", "/api/search/semantic?q=plants", "", 200)); len(sem) != 1 || sem[0].ID != note.ID || !sem[0].Semantic {
 		t.Errorf("semantic search: %+v", sem)
+	}
+	// Without its provider, the search for meaning finds nothing. The words were searched already.
+	if sem := decode[[]vault.Hit](t, a.call("GET", "/api/search/semantic?q=animals", "", 200)); sem == nil || len(sem) != 0 {
+		t.Errorf("semantic search that failed: %+v", sem)
 	}
 }
 

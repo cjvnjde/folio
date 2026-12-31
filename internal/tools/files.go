@@ -23,7 +23,7 @@ type Files interface {
 	Asset(id string) (vault.Content, vault.Entry, error)
 	AssetVersion(id string, revision int64) (vault.Content, vault.Entry, error)
 	Find(ctx context.Context, query, folder, tag string) []vault.Hit
-	SemanticSearch(ctx context.Context, query, folder string) []vault.Hit
+	SemanticSearch(ctx context.Context, query, folder string) ([]vault.Hit, error)
 	Tags() []vault.Tag
 	Links(id string) vault.References
 	History(id string, before int64, limit int) ([]vault.Revision, error)
@@ -113,8 +113,9 @@ func (s scoped) Find(ctx context.Context, query, folder, tag string) []vault.Hit
 	return s.hits(s.Files.Find(ctx, query, folder, tag))
 }
 
-func (s scoped) SemanticSearch(ctx context.Context, query, folder string) []vault.Hit {
-	return s.hits(s.Files.SemanticSearch(ctx, query, folder))
+func (s scoped) SemanticSearch(ctx context.Context, query, folder string) ([]vault.Hit, error) {
+	found, err := s.Files.SemanticSearch(ctx, query, folder)
+	return s.hits(found), err
 }
 
 // Tags leaves out the notes elsewhere, so that a tag never hints at them.

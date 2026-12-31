@@ -384,3 +384,12 @@ it.each<[Partial<SearchIndexStatus>, string, string, boolean]>([
   expect(reindexSearch).toHaveBeenCalledWith(force)
   expect(host.textContent).toContain('Indexing…')
 })
+
+it('tells why the last search by meaning failed', async () => {
+  vi.mocked(getSearchStatus).mockResolvedValue({
+    settings: { ...baseStatus.settings, semanticModel: embedModel },
+    index: { ...baseStatus.index, state: 'ready', cachedModels, queryError: 'No credits.' },
+  })
+  const { host } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('No credits.')
+})

@@ -126,6 +126,8 @@ type cachedQueryVec struct {
 	vec   []float32
 }
 
+var errEmbedder = errors.New("Selected embedding provider is unavailable.")
+
 type searchIndexer struct {
 	mu                sync.Mutex
 	desiredModel      string
@@ -150,6 +152,7 @@ type searchIndexer struct {
 
 	qMu        sync.Mutex
 	queryCache []cachedQueryVec
+	queryError error // of the last search, if it failed
 }
 
 func newSearchIndexer() *searchIndexer {
@@ -263,6 +266,9 @@ func (s *Service) setDesiredEmbeddingModel(model string, paused bool) {
 		idx.state = "paused"
 	}
 	idx.mu.Unlock()
+	idx.qMu.Lock()
+	idx.queryError = nil
+	idx.qMu.Unlock()
 	if prevDesired != "" {
 		s.discardBatchJob(prevDesired, true)
 	}
@@ -520,7 +526,7 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 
 	prov, rawModel, err := s.providerFor(model)
 	if err != nil {
-		idx.fail(runCtx, "Selected embedding provider is unavailable.")
+		idx.fail(runCtx, errEmbedder.Error())
 		return 0
 	}
 
@@ -1326,6 +1332,11 @@ func (s *Service) SearchIndexStatus() SearchIndexStatus {
 		}
 	}
 	idx.mu.Unlock()
+	idx.qMu.Lock()
+	if idx.queryError != nil && status.ActiveModel != "" {
+		status.QueryError = idx.queryError.Error()
+	}
+	idx.qMu.Unlock()
 
 	rows, err := s.db.Query(`SELECT model_key, COUNT(DISTINCT entry_id), COUNT(*), COALESCE(SUM(LENGTH(vec)), 0) FROM ai_search_embeddings GROUP BY model_key ORDER BY model_key`)
 	if err == nil {
@@ -1345,27 +1356,23 @@ func (s *Service) SearchIndexStatus() SearchIndexStatus {
 }
 
 // SemanticSearch finds conceptually related notes and indexed PDFs using stored vector
-// embeddings. Returns nil/empty when semantic search is off, unready, or unreachable.
-func (s *Service) SemanticSearch(ctx context.Context, query, folder string) []vault.Hit {
+// embeddings. It finds nothing when semantic search is off or unready, and answers an error
+// when the provider can't be reached. The settings show the last one.
+func (s *Service) SemanticSearch(ctx context.Context, query, folder string) ([]vault.Hit, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return []vault.Hit{}
+		return nil, nil
 	}
 	idx := s.indexer
 	idx.mu.Lock()
 	model := idx.activeModel
 	idx.mu.Unlock()
 	if model == "" {
-		return []vault.Hit{}
+		return nil, nil
 	}
-	prov, rawModel, err := s.providerFor(model)
+	qVec, err := s.embedQuery(ctx, model, query)
 	if err != nil {
-		return []vault.Hit{}
-	}
-
-	qVec, err := s.embedQuery(ctx, model, prov, rawModel, query)
-	if err != nil || len(qVec) == 0 {
-		return []vault.Hit{}
+		return nil, err
 	}
 
 	// Build allowed entry set within folder.
@@ -1382,20 +1389,20 @@ func (s *Service) SemanticSearch(ctx context.Context, query, folder string) []va
 		allowed[e.ID] = e
 	}
 	if len(allowed) == 0 {
-		return []vault.Hit{}
+		return nil, nil
 	}
 
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT entry_id, page, from_off, excerpt, dims, vec FROM ai_search_embeddings WHERE model_key=?`, model)
 	if err != nil {
-		return []vault.Hit{}
+		return nil, err
 	}
 	defer rows.Close()
 
 	bestByEntry := make(map[string]semanticCandidate)
 	for rows.Next() {
 		if ctx.Err() != nil {
-			return []vault.Hit{}
+			return nil, ctx.Err()
 		}
 		var entryID, excerpt string
 		var page, fromOff, dims int
@@ -1430,7 +1437,7 @@ func (s *Service) SemanticSearch(ctx context.Context, query, folder string) []va
 		}
 	}
 	if len(bestByEntry) == 0 {
-		return []vault.Hit{}
+		return nil, nil
 	}
 
 	semList := slices.Collect(maps.Values(bestByEntry))
@@ -1451,10 +1458,10 @@ func (s *Service) SemanticSearch(ctx context.Context, query, folder string) []va
 	for i, c := range semList {
 		out[i] = c.hit
 	}
-	return out
+	return out, nil
 }
 
-func (s *Service) embedQuery(ctx context.Context, modelKey string, prov provider, rawModel, query string) ([]float32, error) {
+func (s *Service) embedQuery(ctx context.Context, modelKey, query string) ([]float32, error) {
 	idx := s.indexer
 	idx.qMu.Lock()
 	for _, entry := range idx.queryCache {
@@ -1465,25 +1472,44 @@ func (s *Service) embedQuery(ctx context.Context, modelKey string, prov provider
 	}
 	idx.qMu.Unlock()
 
-	input := query
-	if isE5Model(rawModel) {
-		input = "query: " + query
+	vec, err := s.askForQuery(ctx, modelKey, query)
+	if ctx.Err() != nil {
+		return nil, ctx.Err() // nobody waits for it any more, which is no fault of the provider
 	}
-	qCtx, cancel := context.WithTimeout(ctx, queryEmbedTimeout)
-	defer cancel()
-	vecs, err := prov.embed(qCtx, rawModel, []string{input}, embedQuery)
-	if err != nil || len(vecs) == 0 {
+	idx.qMu.Lock()
+	defer idx.qMu.Unlock()
+	idx.queryError = err
+	if err != nil {
 		return nil, err
 	}
-	vec := vecs[0]
-
-	idx.qMu.Lock()
 	if len(idx.queryCache) >= queryCacheCap {
 		idx.queryCache = idx.queryCache[1:]
 	}
 	idx.queryCache = append(idx.queryCache, cachedQueryVec{model: modelKey, query: query, vec: vec})
-	idx.qMu.Unlock()
 	return vec, nil
+}
+
+func (s *Service) askForQuery(ctx context.Context, modelKey, query string) ([]float32, error) {
+	prov, rawModel, err := s.providerFor(modelKey)
+	if err != nil {
+		return nil, errEmbedder
+	}
+	if isE5Model(rawModel) {
+		query = "query: " + query
+	}
+	ctx, cancel := context.WithTimeout(ctx, queryEmbedTimeout)
+	defer cancel()
+	vecs, err := prov.embed(ctx, rawModel, []string{query}, embedQuery)
+	if ctx.Err() == context.DeadlineExceeded {
+		return nil, errors.New("The embedding model did not answer in time.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(vecs) == 0 {
+		return nil, errProvider
+	}
+	return vecs[0], nil
 }
 
 func isE5Model(rawModel string) bool {

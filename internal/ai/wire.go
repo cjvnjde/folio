@@ -237,10 +237,12 @@ type SearchIndexStatus struct {
 	IndexedFiles int                    `json:"indexedFiles,omitzero"`
 	TotalFiles   int                    `json:"totalFiles,omitzero"`
 	// PartialFiles have a text that the model refused since the server started.
-	PartialFiles int                    `json:"partialFiles,omitzero"`
-	Chunks       int                    `json:"chunks,omitzero"`
-	Bytes        int64                  `json:"bytes,omitzero"`
-	Error        string                 `json:"error,omitempty"`
+	PartialFiles int    `json:"partialFiles,omitzero"`
+	Chunks       int    `json:"chunks,omitzero"`
+	Bytes        int64  `json:"bytes,omitzero"`
+	Error        string `json:"error,omitempty"`
+	// QueryError is why the last search by meaning failed.
+	QueryError   string                 `json:"queryError,omitempty"`
 	CachedModels []CachedEmbeddingModel `json:"cachedModels,omitempty"`
 }
 

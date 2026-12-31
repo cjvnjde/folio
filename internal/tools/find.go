@@ -78,8 +78,10 @@ var search = Define(Tool{
 		return nil, problem("invalid_query", "Give a query of up to 4096 bytes, a tag, or both. Use list to see all files.")
 	}
 	found := c.Files.Find(c.Context, in.Query, folder, in.Tag)
+	var failed error
 	if in.Semantic && strings.TrimSpace(in.Query) != "" {
-		sem := c.Files.SemanticSearch(c.Context, in.Query, folder)
+		var sem []vault.Hit
+		sem, failed = c.Files.SemanticSearch(c.Context, in.Query, folder)
 		if len(sem) > 0 {
 			seen := make(map[string]bool, len(found))
 			for _, h := range found {
@@ -108,7 +110,11 @@ var search = Define(Tool{
 			}
 		}
 	}
-	return c.hits(found, in.Offset)
+	out, err := c.hits(found, in.Offset)
+	if err == nil && failed != nil {
+		out["note"] = "The search for meaning failed, so these are only matches of the words. " + failed.Error()
+	}
+	return out, err
 })
 
 // hits shows each file by the path that it has now.

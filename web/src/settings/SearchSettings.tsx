@@ -719,6 +719,12 @@ export function SearchSettings({ session, onSave }: Props) {
             </div>
           )}
 
+          {index?.queryError && (
+            <div role="alert" className="conn-notice is-warn">
+              The last search by meaning failed. {index.queryError}
+            </div>
+          )}
+
           {currentSemantic &&
             index &&
             (index.state === 'indexing' ? (

@@ -171,7 +171,9 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) semanticSearch(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	wire.Write(w, http.StatusOK, s.store.SemanticSearch(r.Context(), q.Get("q"), q.Get("folder")))
+	// The settings tell of an error. The words were searched without it.
+	hits, _ := s.store.SemanticSearch(r.Context(), q.Get("q"), q.Get("folder"))
+	wire.Write(w, http.StatusOK, hits)
 }
 
 func (s *Server) tags(w http.ResponseWriter, r *http.Request) {

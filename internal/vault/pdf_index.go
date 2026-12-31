@@ -20,7 +20,7 @@ type DocumentExtractor func(ctx context.Context, path string, data []byte) (titl
 
 // SemanticSearcher finds notes and indexed PDFs by meaning using stored embeddings.
 // Injected from cmd/workspace when semantic search is configured.
-type SemanticSearcher func(ctx context.Context, query, folder string) []Hit
+type SemanticSearcher func(ctx context.Context, query, folder string) ([]Hit, error)
 
 const pdfSchema = `
 CREATE TABLE IF NOT EXISTS vault_pdf_text(
@@ -66,10 +66,10 @@ func (s *Store) SetSemanticSearch(fn SemanticSearcher) {
 
 // SemanticSearch finds conceptually related notes and indexed PDFs when semantic
 // search is configured and ready. Always returns a non-nil slice.
-func (s *Store) SemanticSearch(ctx context.Context, query, folder string) []Hit {
+func (s *Store) SemanticSearch(ctx context.Context, query, folder string) ([]Hit, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || len(query) > 4096 {
-		return []Hit{}
+		return []Hit{}, nil
 	}
 	folder = strings.Trim(folder, "/")
 	if folder != "" {
@@ -83,13 +83,13 @@ func (s *Store) SemanticSearch(ctx context.Context, query, folder string) []Hit 
 	fn := s.semanticSearch
 	s.pdfMu.RUnlock()
 	if fn == nil {
-		return []Hit{}
+		return []Hit{}, nil
 	}
-	hits := fn(ctx, query, folder)
+	hits, err := fn(ctx, query, folder)
 	if hits == nil {
-		return []Hit{}
+		hits = []Hit{}
 	}
-	return hits
+	return hits, err
 }
 
 // IsPDF reports whether a vault path names a PDF attachment.

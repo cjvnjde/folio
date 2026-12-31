@@ -150,7 +150,7 @@ func TestLocalProviderWithoutAPIKeyAndEmbeddings(t *testing.T) {
 	}
 
 	// Explicit SemanticSearch surfaces cross-lingual English -> Ukrainian hit.
-	hits := store.SemanticSearch(t.Context(), "attention mechanism", "")
+	hits, _ := store.SemanticSearch(t.Context(), "attention mechanism", "")
 	if len(hits) != 1 || hits[0].ID != "ua" || !hits[0].Semantic {
 		t.Fatalf("expected Ukrainian note surfaced semantically for English query, got %+v", hits)
 	}
@@ -523,7 +523,7 @@ func TestOpenAIAsyncBatchIndexingAndResume(t *testing.T) {
 		t.Fatalf("expected async batch path, got uploads=%d batches=%d downloads=%d sync=%d",
 			uploads.Load(), batchesCreated.Load(), downloads.Load(), syncCalls.Load())
 	}
-	if hits := svc.SemanticSearch(t.Context(), "attention", ""); len(hits) != 1 || hits[0].ID != "n1" {
+	if hits, err := svc.SemanticSearch(t.Context(), "attention", ""); err != nil || len(hits) != 1 || hits[0].ID != "n1" {
 		t.Fatalf("expected semantic hit for n1, got %+v", hits)
 	}
 
@@ -689,7 +689,7 @@ func TestGeminiAsyncBatchAndTaskType(t *testing.T) {
 	if asyncStarts.Load() != 1 || gotDocTaskType != "RETRIEVAL_DOCUMENT" {
 		t.Fatalf("expected Gemini async batch with RETRIEVAL_DOCUMENT, starts=%d taskType=%q", asyncStarts.Load(), gotDocTaskType)
 	}
-	if hits := svc.SemanticSearch(t.Context(), "astronomy", ""); len(hits) != 1 || hits[0].ID != "g1" {
+	if hits, err := svc.SemanticSearch(t.Context(), "astronomy", ""); err != nil || len(hits) != 1 || hits[0].ID != "g1" {
 		t.Fatalf("expected g1 semantic hit, got %+v", hits)
 	}
 	if gotQueryTaskType != "RETRIEVAL_QUERY" {
@@ -1045,7 +1045,7 @@ func TestPDFExtractionTriggersSemanticIndexingAndPurgeRemovesEmbeddings(t *testi
 	deadline := time.Now().Add(6 * time.Second)
 	var hits []vault.Hit
 	for time.Now().Before(deadline) {
-		hits = svc.SemanticSearch(t.Context(), "quantum", "")
+		hits, _ = svc.SemanticSearch(t.Context(), "quantum", "")
 		if len(hits) == 1 && hits[0].ID == "qpdf" {
 			break
 		}
@@ -1118,7 +1118,7 @@ func TestSemanticIndexerIndexesRichDocuments(t *testing.T) {
 	store.IndexPDFsNow(t.Context())
 	svc.IndexSearchNow(t.Context())
 
-	hits := svc.SemanticSearch(t.Context(), "phonon", "")
+	hits, _ := svc.SemanticSearch(t.Context(), "phonon", "")
 	if len(hits) != 1 || hits[0].ID != "deck1" || hits[0].Page != 0 {
 		t.Fatalf("expected semantic hit for PPTX with Page=0, got %+v", hits)
 	}

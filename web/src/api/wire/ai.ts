@@ -274,6 +274,10 @@ export interface SearchIndexStatus {
   chunks?: number /* int */
   bytes?: number /* int64 */
   error?: string
+  /**
+   * QueryError is why the last search by meaning failed.
+   */
+  queryError?: string
   cachedModels?: CachedEmbeddingModel[]
 }
 /**

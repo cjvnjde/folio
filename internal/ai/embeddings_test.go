@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -501,5 +502,37 @@ func TestATextThatTheModelRefusesKeepsNothingElseOut(t *testing.T) {
 	wantState(t, svc, "with a model that refuses everything", "error")
 	if requests > 10 {
 		t.Errorf("it took %d requests to find out", requests)
+	}
+}
+
+func TestAFailedSearchForMeaningIsReported(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	writeNote(t, store, "first", "Some words")
+	svc := provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	svc.IndexSearchNow(t.Context())
+
+	provider.answer(func([]string) int { return http.StatusPaymentRequired })
+	if hits, err := svc.SemanticSearch(t.Context(), "words", ""); err == nil || len(hits) != 0 {
+		t.Errorf("without credits: %v, %v", hits, err)
+	}
+	if got := svc.SearchIndexStatus().QueryError; !strings.Contains(got, "402") {
+		t.Errorf("the settings say %q", got)
+	}
+	// A search that nobody waits for any more says nothing about the provider.
+	provider.answer(nil)
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := svc.SemanticSearch(canceled, "other", ""); !errors.Is(err, context.Canceled) {
+		t.Errorf("a canceled search: %v", err)
+	}
+	if got := svc.SearchIndexStatus().QueryError; !strings.Contains(got, "402") {
+		t.Errorf("after a canceled search the settings say %q", got)
+	}
+	if hits, err := svc.SemanticSearch(t.Context(), "words", ""); err != nil || len(hits) != 1 {
+		t.Errorf("with credits: %v, %v", hits, err)
+	}
+	if got := svc.SearchIndexStatus().QueryError; got != "" {
+		t.Errorf("after a search that worked, the settings say %q", got)
 	}
 }

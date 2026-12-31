@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -143,13 +144,13 @@ func TestSearchToolSemanticOptIn(t *testing.T) {
 	}
 
 	semCalls := 0
-	store.SetSemanticSearch(func(_ context.Context, query, _ string) []vault.Hit {
+	store.SetSemanticSearch(func(_ context.Context, query, _ string) ([]vault.Hit, error) {
 		semCalls++
 		return []vault.Hit{
 			{ID: "lex", Path: "Notes/Exact.md", Excerpt: "Attention layers", Semantic: true},
 			{ID: "rel", Path: "Notes/Concept.md", Excerpt: "Transformer self-focus", Semantic: true},
 			{ID: "other", Path: "Notes/Food.md", Excerpt: "Pasta sauce", Semantic: true},
-		}
+		}, nil
 	})
 
 	call := &Call{Context: t.Context(), Files: store, Limits: Limits{Brief: true}}
@@ -181,6 +182,21 @@ func TestSearchToolSemanticOptIn(t *testing.T) {
 	}
 	if hits[0].(Fields)["path"] != "Notes/Exact.md" || hits[1].(Fields)["path"] != "Notes/Concept.md" || hits[1].(Fields)["semantic"] != true {
 		t.Fatalf("unexpected opt-in semantic hits: %+v", hits)
+	}
+	if note, ok := out["note"]; ok {
+		t.Errorf("a search that worked has the note %q", note)
+	}
+
+	// Without its provider, the model must not take the missing hits for a result.
+	store.SetSemanticSearch(func(context.Context, string, string) ([]vault.Hit, error) {
+		return nil, errors.New("The provider is away.")
+	})
+	out, err = search.run(call, []byte(`{"query":"attention","semantic":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note, _ := out["note"].(string); len(out["hits"].([]any)) != 1 || !strings.Contains(note, "The provider is away.") {
+		t.Errorf("a search for meaning that failed: %+v", out)
 	}
 }
 
