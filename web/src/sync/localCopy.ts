@@ -191,8 +191,9 @@ export class LocalCopy {
       this.health.notSaved(error)
       throw error
     }
-    if (before && op.parentOpId !== before.opId)
-      this.data.pending = this.data.pending.filter(({ opId }) => opId !== before.opId)
+    // It is there already if an earlier attempt only seemed to fail.
+    const gone = [op.opId, before && op.parentOpId !== before.opId ? before.opId : undefined]
+    this.data.pending = this.data.pending.filter(({ opId }) => !gone.includes(opId))
     this.data.pending.push(op)
     if (op.kind !== 'thread' && (op.kind !== 'edit' || this.outdated(op)))
       this.entries = project({ entries: this.entries, pending: [op] })

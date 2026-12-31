@@ -37,8 +37,6 @@ export class SafetyCopy {
 }
 
 async function putBack({ content, ...change }: Unstored, session: Session, repo: Repository, offset: number) {
-  // The page ended before it knew.
-  if (await repo.knows(change.opId)) return
   try {
     if (change.text !== undefined) validateText(change.text)
   } catch {
@@ -54,6 +52,7 @@ async function putBack({ content, ...change }: Unstored, session: Session, repo:
   }
   const { pending } = await repo.snapshot()
   const before = pending.find(({ opId }) => opId === draft.parentOpId)
+  // The page can have stored it without knowing, or do so right now.
   await repo.append(draft, blob, before)
 }
 

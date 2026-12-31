@@ -815,6 +815,7 @@ describe('the copy of what was typed last', () => {
     const append = vi.spyOn(Repository.prototype, 'append').mockReturnValue(new Promise(() => {}))
     type(client)
     hide(true)
+    await vi.waitFor(() => expect(append).toHaveBeenCalled())
     append.mockRestore()
     client.stop()
     hide(false)
@@ -896,12 +897,39 @@ describe('the copy of what was typed last', () => {
     const file = await client.snapshot().openAsset('Plan.csv', { read: () => 'a,c', show: () => {} })
     file.changed()
     hide(true)
+    await vi.waitFor(() => expect(append).toHaveBeenCalled())
     append.mockRestore()
     client.stop()
     const next = open(server.session)
     await vi.waitFor(async () => expect(await next.snapshot().readAsset('Plan.csv')).toBe('a,c'))
     await status(next, 'Synced')
     expect(server.stored.at(-1)).toMatchObject({ kind: 'asset', entityId: 'Plan.csv', baseRevision: 1 })
+  })
+
+  it('is stored once when the last page still stores it while the next one starts', async () => {
+    const server = new FakeServer(session('killed-slowly'))
+    server.attach('Plan.csv', 'a,b')
+    const client = open(server.session)
+    await status(client, 'Synced')
+    const file = await client.snapshot().openAsset('Plan.csv', { read: () => 'a,c', show: () => {} })
+    // Neither page can see that the other one is about to store it.
+    const both = deferred<void>()
+    let waiting = 0
+    async function together(this: Repository, ...change: Parameters<Repository['append']>) {
+      if (++waiting === 2) both.resolve()
+      await both.promise
+      return this.append(...change)
+    }
+    vi.spyOn(Repository.prototype, 'append').mockImplementationOnce(together).mockImplementationOnce(together)
+    file.changed()
+    hide(true)
+    client.stop()
+    const next = open(server.session)
+    await status(next, 'Synced')
+    expect(waiting).toBe(2)
+    expect(server.stored).toMatchObject([{ kind: 'asset', entityId: 'Plan.csv', baseRevision: 1 }])
+    expect(server.files.get('Plan.csv')?.text).toBe('a,c')
+    expect(copies()).toEqual([])
   })
 
   it('is not made for someone who does not stay signed in', async () => {

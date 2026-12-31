@@ -51,6 +51,20 @@ it('keeps the child draft on reload when an older receipt races another tab', as
   expect(next.deviceSequence).toBeGreaterThan(first.deviceSequence)
 })
 
+it('stores a change once, however often it comes', async () => {
+  const s = session('twice')
+  const a = new Repository(),
+    b = new Repository()
+  await Promise.all([a.start(s), b.start(s)])
+  await a.accept(-1, head, [base], [])
+  const [first, again] = await Promise.all([a.append(edit), b.append(edit)])
+  expect(again).toEqual(first)
+  expect((await a.snapshot()).pending).toEqual([first])
+  await a.accept(1, { ...head, cursor: 2 }, [], [first])
+  expect(await b.append(edit)).toMatchObject(edit)
+  expect((await a.snapshot()).pending).toEqual([])
+})
+
 it('allocates ordered sequences across concurrent tabs and scopes private data to owner and vault', async () => {
   const s = session('tabs')
   const a = new Repository(),

@@ -247,7 +247,8 @@ export class Repository {
    * Puts a change into the queue. The next edit of a note or version of a file takes the
    * place of the one `before` it as long as nobody else has seen that. Every one that is
    * sent stays in the history, and hours of work without a connection would otherwise
-   * leave hundreds of copies.
+   * leave hundreds of copies. An edit or version of a file that was stored already, by an
+   * attempt that seemed to fail or by the page before this one, is not stored again.
    */
   async append(draft: Draft, blob?: Blob, before?: Queued): Promise<Queued> {
     const attachment = blob && { hash: draft.file?.hash ?? '', blob }
@@ -274,6 +275,12 @@ export class Repository {
       before || draft.kind === 'thread' ? outbox.getAll() : [],
       known.get('edits') as Promise<Edits | undefined>,
     ])
+    if (stored?.stored?.includes(draft.opId)) {
+      const same = (await outbox.getAll()).find(({ opId }) => opId === draft.opId)
+      await tx.done
+      // One that the server has by now is in no place of the queue.
+      return { ...draft, deviceSequence: 0, ...same }
+    }
     const { op, old, edits } = place(draft, before, queue, stored ?? noEdits())
     const [deviceSequence] = await Promise.all([
       outbox.add(op),
@@ -284,13 +291,6 @@ export class Repository {
       tx.done,
     ])
     return { ...op, deviceSequence }
-  }
-
-  /** Whether an edit or version of a file was stored here, wherever it is now. */
-  async knows(opId: string) {
-    const db = await this.database()
-    const edits = db ? ((await db.get('private', 'edits')) as Edits | undefined) : this.edits
-    return !!edits?.stored?.includes(opId)
   }
 
   /**
