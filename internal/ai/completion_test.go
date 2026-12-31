@@ -392,3 +392,25 @@ func TestTallyUsageAcrossProviders(t *testing.T) {
 		}
 	}
 }
+
+func TestProvidersSayThatARequestIsTooLong(t *testing.T) {
+	for _, reason := range []string{
+		`{"error":{"code":"context_length_exceeded","message":"Too many tokens"}}`,
+		`{"error":{"message":"This endpoint's maximum context length is 128000 tokens."}}`,
+		`{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 200500 tokens > 200000 maximum"}}`,
+		"{\"type\":\"error\",\"error\":{\"message\":\"input length and `max_tokens` exceed context limit: 188240 + 64000 > 200000\"}}",
+		`{"error":{"code":400,"message":"The input token count (1200000) exceeds the maximum number of tokens allowed (1048576).","status":"INVALID_ARGUMENT"}}`,
+	} {
+		if !tooLong([]byte(reason)) {
+			t.Errorf("not recognized: %s", reason)
+		}
+	}
+	for _, reason := range []string{
+		`{"error":{"message":"max_tokens is larger than the maximum number of output tokens allowed"}}`,
+		`{"error":{"code":429,"message":"Quota exceeded for metric 'input token count' and limit 'input token count per minute'."}}`,
+	} {
+		if tooLong([]byte(reason)) {
+			t.Errorf("a shorter chat doesn't help: %s", reason)
+		}
+	}
+}

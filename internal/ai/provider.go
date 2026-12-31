@@ -276,7 +276,11 @@ func retryAfter(h http.Header) time.Duration {
 // the model reads. OpenAI has a code for it, and others only say so.
 func tooLong(reason []byte) bool {
 	reason = bytes.ToLower(reason)
-	for _, words := range []string{"context_length_exceeded", "context length", "context window", "prompt is too long"} {
+	for _, words := range []string{
+		"context_length_exceeded", "context length", "context window",
+		"prompt is too long", "exceed context limit", // Anthropic
+		"exceeds the maximum number of tokens allowed", // Gemini
+	} {
 		if bytes.Contains(reason, []byte(words)) {
 			return true
 		}
