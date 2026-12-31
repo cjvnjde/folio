@@ -132,6 +132,9 @@ func (w *work) clear(much, steps int) bool {
 			}
 		}
 	}
+	if cleared {
+		w.circle.made = nil // The model may make those calls again.
+	}
 	return cleared
 }
 

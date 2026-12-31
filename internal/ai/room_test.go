@@ -98,6 +98,23 @@ func TestARunThatGoesInCircles(t *testing.T) {
 	}
 }
 
+// A cleared result tells the model to make the call again if it needs it.
+func TestAClearedResultCanBeReadAgain(t *testing.T) {
+	w := &work{}
+	page := `{"text":"` + strings.Repeat("a", 2*keptResult) + `"}`
+	for i := range circleCalls + 1 {
+		call := toolCallOf(fmt.Sprint(i), "read", `{"id":"Book.md"}`)
+		r, ok := w.goesOn(call, result{Content: page})
+		if !ok || r.Content != page {
+			t.Fatalf("read %d: %v %.80s", i+1, ok, r.Content)
+		}
+		w.toolHistory = append(w.toolHistory, message{Role: "assistant", ToolCalls: []toolCall{call}}, message{Role: "tool", ToolCallID: call.ID, Content: r.Content})
+		if !w.clear(1e6, 0) {
+			t.Fatal("nothing was cleared")
+		}
+	}
+}
+
 // A provider reuses its work only when a request starts exactly like one before.
 func TestTheNextMessageStartsLikeTheLast(t *testing.T) {
 	type sentRequest struct {

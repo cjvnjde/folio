@@ -87,7 +87,7 @@ A run can take hours and read more than the model can hold. It has no limit of t
 | The answer reaches the most that the model writes at once (`finish_reason: "length"`) | The model goes on where it stopped, and Folio puts up to 10 parts together: [cut.go](../internal/ai/cut.go). It takes back the last word, because nobody knows whether that was whole or what came after it, so the text streams one word behind. Of calls that were cut off, none is made, and the model makes them again with less text in each. Three times in a row without any text is an error. |
 | A request is over [the limit of the model](#compaction) | The oldest results of tools over 1 KiB get a short remark in their place, down to a third. The two latest steps stay. The model is told in advance to write down what it needs. |
 | The provider says that a request is too long | The same, and then [compaction](#compaction) |
-| The model makes the same call with the same result, for the third time | It gets `repeated` instead of the result |
+| The model makes the same call with the same result, for the third time since results were last cleared | It gets `repeated` instead of the result |
 | … for the sixth time, or 20 calls in a row failed | It has to answer now |
 | `AI_MAX_CALLS` is reached, 1,000 by default | It has to answer now. This is only for a run that is broken in another way. |
 
