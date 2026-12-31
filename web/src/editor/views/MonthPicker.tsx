@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { Popover } from '@base-ui/react/popover'
 import dayjs, { type Dayjs } from 'dayjs'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { BackCloses } from '../../ui/BackCloses'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import '../parts/toolbar.css'
 import { entries, format, pageOfMonths, pageOfYears } from './calendar'
 import { stop } from './ViewCard'
@@ -70,71 +70,65 @@ export function MonthPicker({
         {format(month, { month: 'long', year: 'numeric' })}
         <ChevronDown />
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner className="folio-view-layer" align="start" sideOffset={5} collisionPadding={8}>
-          <Popover.Popup
-            className="menu view-menu view-months"
-            aria-label="Choose a month"
-            initialFocus={(way) =>
-              way === 'touch' || grid.current?.querySelector<HTMLElement>('[tabindex="0"]')
-            }
-            onClick={stop}
+      <PopoverPopup
+        layer="folio-view-layer"
+        className="menu view-menu view-months"
+        label="Choose a month"
+        initialFocus={(way) => way === 'touch' || grid.current?.querySelector<HTMLElement>('[tabindex="0"]')}
+        onClick={stop}
+      >
+        <header>
+          <button
+            type="button"
+            className="icon"
+            aria-label={years ? 'Earlier years' : 'Previous year'}
+            title={years ? 'Earlier years' : 'Previous year'}
+            onClick={() => turn(-1)}
           >
-            <header>
+            <ChevronLeft />
+          </button>
+          <button
+            type="button"
+            className="edit-menu"
+            aria-expanded={years}
+            title={years ? 'Back to the months' : 'Choose a year'}
+            onClick={() => setAround(years ? undefined : year)}
+          >
+            {years ? `${yearOf(page[0])} – ${yearOf(page.at(-1)!)}` : yearOf(page[0])}
+            <ChevronDown />
+          </button>
+          <button
+            type="button"
+            className="icon"
+            aria-label={years ? 'Later years' : 'Next year'}
+            title={years ? 'Later years' : 'Next year'}
+            onClick={() => turn(1)}
+          >
+            <ChevronRight />
+          </button>
+        </header>
+        <div ref={grid} key={`${unit} ${page[0].year()}`} onKeyDown={press}>
+          {page.map((one, i) => {
+            const written = one.format(years ? 'YYYY' : 'YYYY-MM')
+            const count = days.filter((day) => day.startsWith(written)).length
+            const name = years ? yearOf(one) : format(one, { month: 'long', year: 'numeric' })
+            return (
               <button
+                key={i}
                 type="button"
-                className="icon"
-                aria-label={years ? 'Earlier years' : 'Previous year'}
-                title={years ? 'Earlier years' : 'Previous year'}
-                onClick={() => turn(-1)}
+                tabIndex={i === start ? 0 : -1}
+                aria-label={`${name}, ${entries(count)}`}
+                aria-current={one.isSame(dayjs(), unit) ? 'date' : undefined}
+                aria-pressed={i === shown}
+                data-filled={count > 0 || undefined}
+                onClick={() => pick(one)}
               >
-                <ChevronLeft />
+                <span>{years ? name : format(one, { month: 'short' })}</span>
               </button>
-              <button
-                type="button"
-                className="edit-menu"
-                aria-expanded={years}
-                title={years ? 'Back to the months' : 'Choose a year'}
-                onClick={() => setAround(years ? undefined : year)}
-              >
-                {years ? `${yearOf(page[0])} – ${yearOf(page.at(-1)!)}` : yearOf(page[0])}
-                <ChevronDown />
-              </button>
-              <button
-                type="button"
-                className="icon"
-                aria-label={years ? 'Later years' : 'Next year'}
-                title={years ? 'Later years' : 'Next year'}
-                onClick={() => turn(1)}
-              >
-                <ChevronRight />
-              </button>
-            </header>
-            <div ref={grid} key={`${unit} ${page[0].year()}`} onKeyDown={press}>
-              {page.map((one, i) => {
-                const written = one.format(years ? 'YYYY' : 'YYYY-MM')
-                const count = days.filter((day) => day.startsWith(written)).length
-                const name = years ? yearOf(one) : format(one, { month: 'long', year: 'numeric' })
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    tabIndex={i === start ? 0 : -1}
-                    aria-label={`${name}, ${entries(count)}`}
-                    aria-current={one.isSame(dayjs(), unit) ? 'date' : undefined}
-                    aria-pressed={i === shown}
-                    data-filled={count > 0 || undefined}
-                    onClick={() => pick(one)}
-                  >
-                    <span>{years ? name : format(one, { month: 'short' })}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <BackCloses />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+            )
+          })}
+        </div>
+      </PopoverPopup>
     </Popover.Root>
   )
 }

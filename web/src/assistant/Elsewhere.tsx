@@ -1,6 +1,6 @@
 import { Popover } from '@base-ui/react/popover'
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { BackCloses } from '../ui/BackCloses'
+import { PopoverPopup } from '../ui/PopoverPopup'
 import { useSmoothWidth } from '../ui/useSmoothWidth'
 import { standalone } from '../vault/projects'
 import { label } from '../vault/titles'
@@ -78,22 +78,19 @@ function Label({
         )}
         {name && <small>{name}</small>}
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner className="ai-menu-anchor" align="end" sideOffset={5} collisionPadding={8}>
-          <Popover.Popup
-            className="menu ai-work-card"
-            aria-label="What the assistant does"
-            // Who only looks may be writing.
-            initialFocus={(way) => way === 'keyboard'}
-            finalFocus={(way) => way === 'keyboard'}
-          >
-            {working.map((chat) => (
-              <AtWork key={chat.chat} {...{ book, options, chat }} go={() => go(chat)} />
-            ))}
-            <BackCloses />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <PopoverPopup
+        layer="ai-menu-anchor"
+        align="end"
+        className="menu ai-work-card"
+        label="What the assistant does"
+        // Who only looks may be writing.
+        initialFocus={(way) => way === 'keyboard'}
+        finalFocus={(way) => way === 'keyboard'}
+      >
+        {working.map((chat) => (
+          <AtWork key={chat.chat} {...{ book, options, chat }} go={() => go(chat)} />
+        ))}
+      </PopoverPopup>
     </Popover.Root>
   )
 }

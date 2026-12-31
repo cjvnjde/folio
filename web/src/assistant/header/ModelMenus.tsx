@@ -5,7 +5,7 @@ import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Check, LoaderCircle } from 'lucide-react'
 import { arrowKeys } from '../../editor/parts/ViewMenu'
 import { formatModelLabel, providerNameOf, splitModelRef } from '../../lib/modelName'
-import { BackCloses } from '../../ui/BackCloses'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import { isLeft } from '../../ui/takeFocus'
 import { useKeyboardOpen } from '../../ui/typing'
 import { ContextDetails, ContextRing, summaryNames, useContextUsage } from './ContextIndicator'
@@ -99,79 +99,72 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
           <span className="ai-model-name">{model.slice(name)}</span>
           {use.chosenEffort && <span className="ai-effort-badge">{use.chosenEffort}</span>}
         </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Positioner
-            className="ai-menu-anchor"
-            side={menu.side ?? 'bottom'}
-            align="end"
-            sideOffset={6}
-            collisionPadding={8}
-          >
-            <Popover.Popup
-              className="menu ai-model-menu"
-              aria-label="Model, effort, and context"
-              initialFocus={(way) => way !== 'touch' || !typing}
-              finalFocus={false}
-              onMouseDown={press}
-              onKeyDown={arrowKeys}
-            >
-              <div className="ai-pop-sec">Model</div>
-              <div className="ai-model-list" role="group" aria-label="Change model">
-                {models.map(({ label, hint, selected, choose: pick }) => (
-                  <button
+        <PopoverPopup
+          layer="ai-menu-anchor"
+          side={menu.side ?? 'bottom'}
+          align="end"
+          sideOffset={6}
+          className="menu ai-model-menu"
+          label="Model, effort, and context"
+          initialFocus={(way) => way !== 'touch' || !typing}
+          finalFocus={false}
+          onMouseDown={press}
+          onKeyDown={arrowKeys}
+        >
+          <div className="ai-pop-sec">Model</div>
+          <div className="ai-model-list" role="group" aria-label="Change model">
+            {models.map(({ label, hint, selected, choose: pick }) => (
+              <button
+                key={label}
+                type="button"
+                className="ai-pop-item"
+                data-choice
+                aria-pressed={selected || undefined}
+                onClick={() => {
+                  pick()
+                  toggle(false)
+                }}
+              >
+                <span>{label}</span>
+                {hint && <small>{hint}</small>}
+                {selected && <Check className="ml-auto" size={15} />}
+              </button>
+            ))}
+          </div>
+          {!!use.levels.length && (
+            <>
+              <div className="ai-context-sep" />
+              <div className="ai-pop-sec">Effort</div>
+              <ToggleGroup
+                className="ai-effort-row"
+                aria-label="Change effort"
+                value={efforts.filter(({ selected }) => selected).map(({ label }) => label)}
+                onValueChange={([next]) => efforts.find(({ label }) => label === next)?.choose()}
+              >
+                {efforts.map(({ label, hint }) => (
+                  <Toggle
                     key={label}
-                    type="button"
-                    className="ai-pop-item"
+                    value={label}
                     data-choice
-                    aria-pressed={selected || undefined}
-                    onClick={() => {
-                      pick()
-                      toggle(false)
-                    }}
+                    title={hint ? `Default (${hint})` : undefined}
                   >
-                    <span>{label}</span>
-                    {hint && <small>{hint}</small>}
-                    {selected && <Check className="ml-auto" size={15} />}
-                  </button>
+                    {label}
+                  </Toggle>
                 ))}
-              </div>
-              {!!use.levels.length && (
-                <>
-                  <div className="ai-context-sep" />
-                  <div className="ai-pop-sec">Effort</div>
-                  <ToggleGroup
-                    className="ai-effort-row"
-                    aria-label="Change effort"
-                    value={efforts.filter(({ selected }) => selected).map(({ label }) => label)}
-                    onValueChange={([next]) => efforts.find(({ label }) => label === next)?.choose()}
-                  >
-                    {efforts.map(({ label, hint }) => (
-                      <Toggle
-                        key={label}
-                        value={label}
-                        data-choice
-                        title={hint ? `Default (${hint})` : undefined}
-                      >
-                        {label}
-                      </Toggle>
-                    ))}
-                  </ToggleGroup>
-                </>
-              )}
-              {usage && (
-                <>
-                  <div className="ai-context-sep" />
-                  <ContextDetails
-                    key={usage.chat.id}
-                    {...{ book, page, doc, options, usage }}
-                    close={() => toggle(false)}
-                  />
-                </>
-              )}
-              <BackCloses />
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
+              </ToggleGroup>
+            </>
+          )}
+          {usage && (
+            <>
+              <div className="ai-context-sep" />
+              <ContextDetails
+                key={usage.chat.id}
+                {...{ book, page, doc, options, usage }}
+                close={() => toggle(false)}
+              />
+            </>
+          )}
+        </PopoverPopup>
       </Popover.Root>
       <ModelTip button={triggerRef} side={menu.side ?? 'bottom'} text={tooltipText} hidden={open} />
     </div>

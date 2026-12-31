@@ -3,7 +3,7 @@ import { Bookmark } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ChatMessage } from '../../api'
 import { errorMessage } from '../../lib/errors'
-import { BackCloses } from '../../ui/BackCloses'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import { notify } from '../../ui/Toasts'
 import { promptName } from '../../vault/prompts'
 import { label } from '../../vault/titles'
@@ -50,32 +50,32 @@ export function SavePrompt({
       <Popover.Trigger aria-label="Save as prompt" title="Save as prompt">
         <Bookmark size={16} />
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner className="ai-menu-anchor" align="start" sideOffset={5} collisionPadding={8}>
-          <Popover.Popup className="menu ai-prompt-name" aria-label="Save as prompt" initialFocus={field}>
-            <form
-              className="row"
-              onSubmit={(event) => {
-                event.preventDefault()
-                void save()
-              }}
-            >
-              <input
-                ref={field}
-                aria-label="Name of the prompt"
-                placeholder="Name"
-                value={name}
-                onFocus={(event) => event.target.select()}
-                onChange={(event) => setName(event.target.value)}
-              />
-              <button className="primary" disabled={!name.trim()}>
-                Save
-              </button>
-            </form>
-            <BackCloses />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <PopoverPopup
+        layer="ai-menu-anchor"
+        className="menu ai-prompt-name"
+        label="Save as prompt"
+        initialFocus={field}
+      >
+        <form
+          className="row"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void save()
+          }}
+        >
+          <input
+            ref={field}
+            aria-label="Name of the prompt"
+            placeholder="Name"
+            value={name}
+            onFocus={(event) => event.target.select()}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <button className="primary" disabled={!name.trim()}>
+            Save
+          </button>
+        </form>
+      </PopoverPopup>
     </Popover.Root>
   )
 }

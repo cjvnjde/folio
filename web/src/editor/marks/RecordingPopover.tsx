@@ -5,7 +5,7 @@ import { Download, Trash } from 'lucide-react'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { saveFile } from '../../lib/saveFile'
-import { BackCloses } from '../../ui/BackCloses'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import { takeFocus } from '../../ui/takeFocus'
 import { keyboardClosed } from '../../ui/typing'
 import { basename } from '../../vault/paths'
@@ -68,46 +68,32 @@ function RecordingPopover(props: Recording & AtMark) {
   }
   return (
     <Popover.Root {...root}>
-      <Popover.Portal>
-        <Popover.Positioner
-          className="z-50"
-          anchor={button}
-          align="start"
-          sideOffset={6}
-          collisionPadding={10}
-        >
-          <Popover.Popup
-            ref={popup}
-            className="menu folio-recording"
-            aria-label="Recording"
-            initialFocus={() => {
-              takeFocus(popup.current!.querySelector('button'))
-              return false
-            }}
-            finalFocus={finalFocus}
-          >
-            {entry ? <Sound entry={entry} props={props.props} /> : <p>The recording is gone.</p>}
-            {entry && props.props.voice && <Words entry={entry} props={props.props} asks={transcribes} />}
-            <div className="folio-recording-file">
-              <span title={name}>{name && recordedAt(name)}</span>
-              {entry && (
-                <button className="icon" title="Download" aria-label="Download" onClick={download}>
-                  <Download />
-                </button>
-              )}
-              <button
-                className="icon"
-                title="Delete recording"
-                aria-label="Delete recording"
-                onClick={remove}
-              >
-                <Trash />
-              </button>
-            </div>
-            <BackCloses />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <PopoverPopup
+        anchor={button}
+        sideOffset={6}
+        ref={popup}
+        className="menu folio-recording"
+        label="Recording"
+        initialFocus={() => {
+          takeFocus(popup.current!.querySelector('button'))
+          return false
+        }}
+        finalFocus={finalFocus}
+      >
+        {entry ? <Sound entry={entry} props={props.props} /> : <p>The recording is gone.</p>}
+        {entry && props.props.voice && <Words entry={entry} props={props.props} asks={transcribes} />}
+        <div className="folio-recording-file">
+          <span title={name}>{name && recordedAt(name)}</span>
+          {entry && (
+            <button className="icon" title="Download" aria-label="Download" onClick={download}>
+              <Download />
+            </button>
+          )}
+          <button className="icon" title="Delete recording" aria-label="Delete recording" onClick={remove}>
+            <Trash />
+          </button>
+        </div>
+      </PopoverPopup>
     </Popover.Root>
   )
 }

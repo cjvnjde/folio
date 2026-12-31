@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { Popover } from '@base-ui/react/popover'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import { keyboardClosed } from '../../ui/typing'
 import { Attached } from '../message/Attached'
 import { contextLimit } from '../message/context'
@@ -134,20 +135,17 @@ export function CommentField({
       </div>
       {/* The card has an edge that would cut it off. */}
       <Popover.Root open={!!picker.shown}>
-        <Popover.Portal>
-          <Popover.Positioner
-            className="ai-menu-anchor"
-            anchor={controls}
-            align="start"
-            sideOffset={6}
-            collisionPadding={8}
-          >
-            {/* The focus stays in the field, which points at the option to use. */}
-            <Popover.Popup role="presentation" initialFocus={false} finalFocus={false}>
-              <PromptPicker state={picker} choices={field.items} />
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
+        <PopoverPopup
+          // The focus stays in the field, which points at the option to use.
+          layer="ai-menu-anchor"
+          anchor={controls}
+          sideOffset={6}
+          role="presentation"
+          initialFocus={false}
+          finalFocus={false}
+        >
+          <PromptPicker state={picker} choices={field.items} />
+        </PopoverPopup>
       </Popover.Root>
       {field.uploading && (
         <div className="ai-hint" role="status">

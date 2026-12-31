@@ -2,7 +2,7 @@ import { Popover } from '@base-ui/react/popover'
 import { FileDiff } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TextChange } from '../../api'
-import { BackCloses } from '../../ui/BackCloses'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import { whileResting } from '../../ui/rest'
 import { passagesOf } from './compare'
 
@@ -65,28 +65,21 @@ export function ShowEdits({ changes }: { changes: TextChange[] }) {
       >
         <FileDiff size={15} />
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner
-          className="ai-menu-anchor"
-          data-resting={shown === 'resting' || undefined}
-          sideOffset={5}
-          collisionPadding={8}
-          // In the right panel, the other side of the button is the note.
-          collisionAvoidance={{ align: 'shift' }}
-        >
-          <Popover.Popup
-            ref={popup}
-            className="menu ai-edits"
-            aria-label="Changes"
-            // Someone who only looks may be writing.
-            initialFocus={shown !== 'resting'}
-            finalFocus={() => !!popup.current?.contains(document.activeElement)}
-          >
-            <Changes changes={changes} />
-            {shown === 'clicked' && <BackCloses />}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <PopoverPopup
+        layer="ai-menu-anchor"
+        data-resting={shown === 'resting' || undefined}
+        leavesBack={shown !== 'clicked'}
+        // In the right panel, the other side of the button is the note.
+        collisionAvoidance={{ align: 'shift' }}
+        ref={popup}
+        className="menu ai-edits"
+        label="Changes"
+        // Someone who only looks may be writing.
+        initialFocus={shown !== 'resting'}
+        finalFocus={() => !!popup.current?.contains(document.activeElement)}
+      >
+        <Changes changes={changes} />
+      </PopoverPopup>
     </Popover.Root>
   )
 }

@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { ImagePlus, SmilePlus, Trash2 } from 'lucide-react'
-import { BackCloses } from '../ui/BackCloses'
+import { PopoverPopup } from '../ui/PopoverPopup'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
@@ -140,70 +140,61 @@ export function IconPicker({
           )
         )}
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner className="z-50" align="start" sideOffset={5}>
-          <Popover.Popup className="icon-picker" aria-label="Note icon" initialFocus={false}>
-            <div className="icon-list" ref={list} inert={!!editing}>
-              <ErrorBoundary>
-                <Suspense fallback={<LoadingEmoji placeholder="Search icons…" />}>
-                  <EmojiPicker
-                    icon={icon}
-                    image={image}
-                    own={own}
-                    vault={vault}
-                    select={choose}
-                    edit={(own) => void edit(own)}
-                    suggest={suggest}
-                    skinTone={skinTone}
-                    recent={recent}
-                    {...painter}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-              <div className="icon-footer" role="group" aria-label="Icon actions">
-                <button
-                  title="Upload image"
-                  aria-label="Upload image"
-                  onClick={() => upload.current?.click()}
-                >
-                  <ImagePlus size={17} />
-                </button>
-                {(icon || image) && (
-                  <button
-                    className="danger"
-                    title="Remove icon"
-                    aria-label="Remove icon"
-                    onClick={() => choose('')}
-                  >
-                    <Trash2 size={17} />
-                  </button>
-                )}
-              </div>
-            </div>
-            {editing && (
-              <IconEditor
-                picture={editing.picture}
-                accept={(canvas, part) => void accept(canvas, part)}
-                back={() => setEditing(undefined)}
-                remove={editing.own && (() => void remove(editing.own!))}
-                notes={editing.own?.notes}
+      <PopoverPopup className="icon-picker" label="Note icon" initialFocus={false}>
+        <div className="icon-list" ref={list} inert={!!editing}>
+          <ErrorBoundary>
+            <Suspense fallback={<LoadingEmoji placeholder="Search icons…" />}>
+              <EmojiPicker
+                icon={icon}
+                image={image}
+                own={own}
+                vault={vault}
+                select={choose}
+                edit={(own) => void edit(own)}
+                suggest={suggest}
+                skinTone={skinTone}
+                recent={recent}
+                {...painter}
               />
+            </Suspense>
+          </ErrorBoundary>
+          <div className="icon-footer" role="group" aria-label="Icon actions">
+            <button title="Upload image" aria-label="Upload image" onClick={() => upload.current?.click()}>
+              <ImagePlus size={17} />
+            </button>
+            {(icon || image) && (
+              <button
+                className="danger"
+                title="Remove icon"
+                aria-label="Remove icon"
+                onClick={() => choose('')}
+              >
+                <Trash2 size={17} />
+              </button>
             )}
-            <input
-              hidden
-              ref={upload}
-              type="file"
-              accept="image/*"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
-                if (file) void take(file)
-              }}
-            />
-            <BackCloses />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+          </div>
+        </div>
+        {editing && (
+          <IconEditor
+            picture={editing.picture}
+            accept={(canvas, part) => void accept(canvas, part)}
+            back={() => setEditing(undefined)}
+            remove={editing.own && (() => void remove(editing.own!))}
+            notes={editing.own?.notes}
+          />
+        )}
+        <input
+          hidden
+          ref={upload}
+          type="file"
+          accept="image/*"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void take(file)
+          }}
+        />
+      </PopoverPopup>
     </Popover.Root>
   )
 }

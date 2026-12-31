@@ -3,7 +3,7 @@ import { Popover } from '@base-ui/react/popover'
 import { Check } from 'lucide-react'
 import { folded } from '../../lib/text'
 import type { Value } from '../../markdown/noteChanges'
-import { BackCloses } from '../../ui/BackCloses'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import { forInputMethod } from '../../ui/inputMethod'
 import { keyboardClosed } from '../../ui/typing'
 import { arrowKeys } from '../parts/ViewMenu'
@@ -65,78 +65,70 @@ export function ValueEditor({
         else save()
       }}
     >
-      <Popover.Portal>
-        <Popover.Positioner
-          className="folio-view-layer"
-          anchor={cell}
-          align="start"
-          // Over the cell, so that the text stays where it is.
-          sideOffset={({ anchor }) => -anchor.height / 2 - 25}
-          alignOffset={-4}
-          collisionPadding={8}
-          collisionAvoidance={{ side: 'shift', align: 'shift' }}
-        >
-          <Popover.Popup
-            className="menu view-menu view-editor"
-            aria-label={`Change ${name}`}
-            initialFocus={(touch) =>
-              touch === 'touch' && keyboardClosed() && known.length ? false : field.current
-            }
-            finalFocus={() => cell}
-            onKeyDown={arrowKeys}
-          >
-            <input
-              ref={field}
-              id={id}
-              className="view-find"
-              data-choice
-              type={type === 'Date' ? 'date' : type === 'Number' ? 'number' : 'text'}
-              step="any"
-              aria-label={name}
-              placeholder={list ? 'Find or add' : 'Empty'}
-              autoComplete="off"
-              autoCapitalize="off"
-              value={text}
-              onFocus={(event) => type !== 'Date' && event.currentTarget.select()}
-              onChange={(event) => {
-                setText(event.target.value)
-                setTyped(true)
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' || forInputMethod(event)) return
-                event.preventDefault()
-                if (!list || !text.trim()) return save()
-                setChosen((before) =>
-                  [...new Set([...before, ...text.split(',').map((one) => one.trim())])].filter(Boolean),
-                )
-                setText('')
-              }}
-            />
-            {shown.length > 0 && (
-              <div role="listbox" aria-label={name} aria-multiselectable={list || undefined}>
-                {shown.map((value) => {
-                  const selected = list ? chosen.includes(value) : value === before
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      className="view-item"
-                      data-choice
-                      role="option"
-                      aria-selected={selected}
-                      onClick={() => (list ? toggle(value) : save(value))}
-                    >
-                      <span>{value}</span>
-                      {selected && <Check className="is-chosen" />}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-            <BackCloses />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <PopoverPopup
+        layer="folio-view-layer"
+        anchor={cell}
+        // Over the cell, so that the text stays where it is.
+        sideOffset={({ anchor }) => -anchor.height / 2 - 25}
+        alignOffset={-4}
+        collisionAvoidance={{ side: 'shift', align: 'shift' }}
+        className="menu view-menu view-editor"
+        label={`Change ${name}`}
+        initialFocus={(touch) =>
+          touch === 'touch' && keyboardClosed() && known.length ? false : field.current
+        }
+        finalFocus={() => cell}
+        onKeyDown={arrowKeys}
+      >
+        <input
+          ref={field}
+          id={id}
+          className="view-find"
+          data-choice
+          type={type === 'Date' ? 'date' : type === 'Number' ? 'number' : 'text'}
+          step="any"
+          aria-label={name}
+          placeholder={list ? 'Find or add' : 'Empty'}
+          autoComplete="off"
+          autoCapitalize="off"
+          value={text}
+          onFocus={(event) => type !== 'Date' && event.currentTarget.select()}
+          onChange={(event) => {
+            setText(event.target.value)
+            setTyped(true)
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || forInputMethod(event)) return
+            event.preventDefault()
+            if (!list || !text.trim()) return save()
+            setChosen((before) =>
+              [...new Set([...before, ...text.split(',').map((one) => one.trim())])].filter(Boolean),
+            )
+            setText('')
+          }}
+        />
+        {shown.length > 0 && (
+          <div role="listbox" aria-label={name} aria-multiselectable={list || undefined}>
+            {shown.map((value) => {
+              const selected = list ? chosen.includes(value) : value === before
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  className="view-item"
+                  data-choice
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => (list ? toggle(value) : save(value))}
+                >
+                  <span>{value}</span>
+                  {selected && <Check className="is-chosen" />}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </PopoverPopup>
     </Popover.Root>
   )
 }

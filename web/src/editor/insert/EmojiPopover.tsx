@@ -6,7 +6,7 @@ import type { Entry } from '../../api'
 import { rememberEmoji, useRecentEmoji, type SkinTone } from '../../icons/emojiState'
 import { LazyEmojiPicker as EmojiPicker, LoadingEmoji } from '../../icons/lazyEmojiPicker'
 import '../../icons/pageIcons.css'
-import { BackCloses } from '../../ui/BackCloses'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import { ErrorBoundary } from '../../ui/ErrorBoundary'
 
 /** Picks an emoji right at the caret, showing recent choices first. */
@@ -65,38 +65,28 @@ export function EmojiPopover({
         if (!next) close()
       }}
     >
-      <Popover.Portal>
-        <Popover.Positioner
-          className="z-50"
-          anchor={anchor}
-          align="start"
-          sideOffset={5}
-          collisionPadding={8}
-        >
-          <Popover.Popup
-            className="icon-picker"
-            aria-label="Insert emoji"
-            initialFocus={false}
-            finalFocus={false}
-          >
-            <div className="icon-list">
-              <ErrorBoundary>
-                <Suspense fallback={<LoadingEmoji placeholder="Search emoji…" />}>
-                  <EmojiPicker
-                    select={pick}
-                    suggest={suggest}
-                    skinTone={skinTone}
-                    recent={recent}
-                    initialQuery={initialQuery}
-                    things="emoji"
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            </div>
-            <BackCloses />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <PopoverPopup
+        anchor={anchor}
+        className="icon-picker"
+        label="Insert emoji"
+        initialFocus={false}
+        finalFocus={false}
+      >
+        <div className="icon-list">
+          <ErrorBoundary>
+            <Suspense fallback={<LoadingEmoji placeholder="Search emoji…" />}>
+              <EmojiPicker
+                select={pick}
+                suggest={suggest}
+                skinTone={skinTone}
+                recent={recent}
+                initialQuery={initialQuery}
+                things="emoji"
+              />
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+      </PopoverPopup>
     </Popover.Root>
   )
 }

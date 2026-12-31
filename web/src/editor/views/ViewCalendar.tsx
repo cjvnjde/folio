@@ -4,7 +4,7 @@ import { Popover } from '@base-ui/react/popover'
 import { DndContext, DragOverlay, useDraggable, useDroppable } from '@dnd-kit/core'
 import dayjs, { type Dayjs } from 'dayjs'
 import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react'
-import { BackCloses } from '../../ui/BackCloses'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import { dayName, dayOf, daysAround, entries, format, onDay, timeIn, timeOf } from './calendar'
 import type { ViewParts } from './DynamicView'
 import { MonthPicker } from './MonthPicker'
@@ -218,25 +218,20 @@ export function ViewCalendar({
             if (reason !== 'outside-press' || !own) setOpen(false)
           }}
         >
-          <Popover.Portal>
-            <Popover.Positioner
-              // It only looks for its place once, so each day has a list of its own.
-              key={listDay}
-              className="folio-view-layer"
-              anchor={() => numberOf(listDay)}
-              align="start"
-              sideOffset={6}
-              collisionPadding={8}
-            >
-              <Popover.Popup className="menu view-menu view-day-list" onClick={stop}>
-                <Popover.Title render={<h3 />}>
-                  {format(dayjs(listDay), { weekday: 'long', day: 'numeric', month: 'long' })}
-                </Popover.Title>
-                {list(listDay)}
-                <BackCloses />
-              </Popover.Popup>
-            </Popover.Positioner>
-          </Popover.Portal>
+          <PopoverPopup
+            // It only looks for its place once, so each day has a list of its own.
+            key={listDay}
+            layer="folio-view-layer"
+            anchor={() => numberOf(listDay)}
+            sideOffset={6}
+            className="menu view-menu view-day-list"
+            onClick={stop}
+          >
+            <Popover.Title render={<h3 />}>
+              {format(dayjs(listDay), { weekday: 'long', day: 'numeric', month: 'long' })}
+            </Popover.Title>
+            {list(listDay)}
+          </PopoverPopup>
         </Popover.Root>
       )}
       {createPortal(

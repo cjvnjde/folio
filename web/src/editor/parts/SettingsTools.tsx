@@ -140,11 +140,7 @@ export function ToolMenu({
         {label}
         <ChevronDown />
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner className="folio-view-layer" align="start" sideOffset={9} collisionPadding={8}>
-          <Menu name={name}>{children}</Menu>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <Menu name={name}>{children}</Menu>
     </Popover.Root>
   )
 }

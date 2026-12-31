@@ -1,9 +1,8 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Popover } from '@base-ui/react/popover'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Check } from 'lucide-react'
-import { BackCloses } from '../../ui/BackCloses'
+import { PopoverPopup } from '../../ui/PopoverPopup'
 import { folded } from '../../lib/text'
 import { forInputMethod } from '../../ui/inputMethod'
 import type { FilterValue } from '../views/viewSettings'
@@ -24,20 +23,22 @@ export function arrowKeys(event: KeyboardEvent<HTMLElement>) {
   all.at(at < 0 && by < 0 ? -1 : (at + by) % all.length)?.focus()
 }
 
+/** A menu of a toolbar, in its `Popover.Root`. */
 export function Menu({ name, children }: { name: string; children: ReactNode }) {
   const popup = useRef<HTMLDivElement>(null)
   return (
-    <Popover.Popup
+    <PopoverPopup
       ref={popup}
+      label={name}
       className="menu view-menu"
-      aria-label={name}
+      layer="folio-view-layer"
+      sideOffset={9}
       // The first column would be the one to move.
       initialFocus={/^(?:Columns|Properties|Group)$/.test(name) ? popup : undefined}
       onKeyDown={arrowKeys}
     >
       {children}
-      <BackCloses />
-    </Popover.Popup>
+    </PopoverPopup>
   )
 }
 

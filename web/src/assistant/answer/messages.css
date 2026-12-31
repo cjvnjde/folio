@@ -215,7 +215,7 @@
   user-select: text;
 }
 /* It goes away with the mouse, so there is nothing to reach in it. */
-.ai-menu-anchor[data-resting] > .ai-edits {
+.menu.ai-edits[data-resting] {
   pointer-events: none;
 }
 .ai-edits > p {
