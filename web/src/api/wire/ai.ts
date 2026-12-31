@@ -150,6 +150,10 @@ export interface MCPServerInput {
   name: string
   url: string
   token?: string
+  /**
+   * ClearToken removes the saved token. Without it and a new one, the token stays.
+   */
+  clearToken?: boolean
   header?: string
   allow?: string[]
   password?: string
@@ -232,7 +236,6 @@ export interface SearchSettingsInput {
   webBackend?: SearchBackendKind
   webUrl?: string
   webKey?: string
-  clearWebKey?: boolean
   openRouterEngine?: string
   openRouterMode?: string
   papersEnabled?: boolean

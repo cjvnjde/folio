@@ -161,8 +161,10 @@ function ProtocolRow({
 /** Add, edit or remove AI providers. Env providers are read-only; Settings providers require password on add or address change. */
 export function ProviderSettings({ config, onSave }: Props) {
   const providers = config.providers ?? []
-  const { addButton, adding, busy, error, tests, toggleAdd, closeAdd, clearTest, test, remove } =
-    useConnections('model', onSave)
+  const { addButton, adding, question, tests, toggleAdd, closeAdd, clearTest, test, remove } = useConnections(
+    'model',
+    onSave,
+  )
 
   return (
     <ConnectionPage
@@ -170,7 +172,6 @@ export function ProviderSettings({ config, onSave }: Props) {
       canManage={config.canManage}
       addLabel="Add AI provider"
       addButtonRef={addButton}
-      busy={busy}
       onToggleAdd={toggleAdd}
       addForm={
         adding && (
@@ -185,7 +186,7 @@ export function ProviderSettings({ config, onSave }: Props) {
           />
         )
       }
-      error={error}
+      question={question}
       empty={providers.length === 0}
       emptyText={
         config.canManage ? 'No AI providers yet. Click + to add one.' : 'No AI providers configured.'
@@ -206,19 +207,26 @@ export function ProviderSettings({ config, onSave }: Props) {
             testState={tests[rowKey]}
             onTest={testRow}
             testLabel={`Test ${p.name}`}
-            testDisabled={busy || p.status !== 'active'}
+            testDisabled={p.status !== 'active'}
           />
         ) : (
           <EditableProviderRow
             key={p.id}
             provider={p}
             localHosts={config.localHosts}
-            disabled={busy}
             rowTest={tests[rowKey]}
             onRowTest={testRow}
             onClearRowTest={() => clearTest(rowKey)}
             onSave={onSave}
-            onRemove={() => void remove(rowKey, p.name, () => deleteProvider(p.id))}
+            onRemove={() =>
+              remove({
+                key: rowKey,
+                name: p.name,
+                about:
+                  'Its key is deleted, and its models can’t be used any more. Your chats and notes stay.',
+                run: () => deleteProvider(p.id),
+              })
+            }
           />
         )
       })}
@@ -395,7 +403,6 @@ function AddProviderForm({
 function EditableProviderRow({
   provider,
   localHosts,
-  disabled,
   rowTest,
   onRowTest,
   onClearRowTest,
@@ -404,7 +411,6 @@ function EditableProviderRow({
 }: {
   provider: ProviderInfo
   localHosts?: string[]
-  disabled: boolean
   rowTest?: TestState
   onRowTest: () => void
   onClearRowTest: () => void
@@ -535,7 +541,7 @@ function EditableProviderRow({
       host={provider.host}
       badge={providerBadges(provider)}
       removeLabel={`Remove ${provider.name}`}
-      disabled={disabled || saving}
+      disabled={saving}
       onRemove={onRemove}
       status={provider.status}
       issue={provider.issue}
@@ -543,7 +549,7 @@ function EditableProviderRow({
       testState={rowTest}
       onTest={onRowTest}
       testLabel={`Test ${provider.name}`}
-      testDisabled={disabled || saving || provider.status !== 'active'}
+      testDisabled={saving || provider.status !== 'active'}
     >
       <div className="conn-grid">
         <label className="conn-field">

@@ -97,7 +97,7 @@ The assistant can open a web page that you give it without any setup. To configu
 
 The assistant finds [scientific papers](research.md#work-with-papers) in [OpenAlex](https://openalex.org), with automatic fallbacks to direct arXiv lookup (HTML-first with automatic PDF fallback) and [Crossref](https://www.crossref.org). This works without keys for about 100 searches a day.
 
-In **Settings → AI → Search**, you can turn paper search on or off, or add optional keys for **OpenAlex** (about 1,000 searches a day; also settable via `AI_PAPERS_API_KEY`) and **Semantic Scholar** (adds short summaries, influential citations, and fallback coverage).
+In **Settings → AI → Search**, you can turn paper search on or off, or add optional keys for **OpenAlex** (about 1,000 searches a day; also settable via `AI_PAPERS_API_KEY`) and **Semantic Scholar** (adds short summaries, influential citations, and fallback coverage). **Remove** beside a saved key deletes it. The key of a web search service goes when you choose another one.
 
 ### Vault search and semantic indexing
 

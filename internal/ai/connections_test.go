@@ -577,6 +577,27 @@ func TestSettingsMCPServers(t *testing.T) {
 	call(t, mux, "PUT", "/api/ai/servers/"+ghID, MCPServerInput{
 		Name: "gh", URL: "https://api.githubcopilot.com/mcp/", Allow: []string{"get_issue", "delete_repo"},
 	}, 401)
+	// The token stays until it is removed, which needs no password.
+	hasToken := func(raw []byte) bool {
+		t.Helper()
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(cfg.AllServers, func(s ServerInfo) bool { return s.ID == ghID })
+		return cfg.AllServers[i].HasKey
+	}
+	same := MCPServerInput{Name: "gh", URL: "https://api.githubcopilot.com/mcp/", Allow: []string{"get_issue"}}
+	if !hasToken(call(t, mux, "PUT", "/api/ai/servers/"+ghID, same, 200)) {
+		t.Fatal("the token went without being asked for")
+	}
+	same.ClearToken = true
+	if hasToken(call(t, mux, "PUT", "/api/ai/servers/"+ghID, same, 200)) {
+		t.Fatal("the token was not removed")
+	}
+	same.ClearToken, same.Token = false, "gh-tok"
+	if !hasToken(call(t, mux, "PUT", "/api/ai/servers/"+ghID, same, 200)) {
+		t.Fatal("no new token")
+	}
 	// URL change without new token clears the old token (never reuses it on new URL).
 	raw = call(t, mux, "PUT", "/api/ai/servers/"+ghID, MCPServerInput{
 		Name: "gh", URL: "http://127.0.0.1:9999/mcp", Allow: []string{"get_issue"}, Password: "owner-pass",

@@ -213,6 +213,7 @@ func (s *Service) updateServer(w http.ResponseWriter, r *http.Request) {
 			wire.Fail(w, 500, "Could not encrypt the token.")
 			return
 		}
+	case in.ClearToken:
 	case urlChanged:
 		// Never reuse an existing token on a new address.
 		nextSecret = nil

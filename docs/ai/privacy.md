@@ -57,7 +57,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 There is no setting for single notes. You can:
 
-- Turn AI off in **Settings → AI** (applies on all your devices unless **Sync view and settings** is off there). Your scheduled tasks and semantic search still run on the server, so turn off [the tasks](scheduled-tasks.md#see-how-it-goes) and the model for semantic search too.
+- Turn AI off in **Settings → AI** (applies on all your devices unless **Sync view and settings** is off there). Your scheduled tasks and semantic search still run on the server, so turn off [the tasks](scheduled-tasks.md#see-how-it-goes) too, and semantic search below the switch in **Search**.
 - Not set up a provider, and use only [comments and notes](../write/first-note.md) without answers.
 - Run a [model of your own](set-up.md#1-get-a-key), so that nothing leaves your machines.
 - Keep your voice on your server: remove the model below **Voice** in **Settings → AI → Models**. You can still record into a note, without the text.

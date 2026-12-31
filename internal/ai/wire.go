@@ -123,12 +123,14 @@ type ProviderInput struct {
 
 // MCPServerInput is the body of POST /api/ai/servers and PUT /api/ai/servers/{id}.
 type MCPServerInput struct {
-	Name     string   `json:"name"`
-	URL      string   `json:"url"`
-	Token    string   `json:"token,omitempty"`
-	Header   string   `json:"header,omitempty"`
-	Allow    []string `json:"allow,omitempty"`
-	Password string   `json:"password,omitempty"`
+	Name  string `json:"name"`
+	URL   string `json:"url"`
+	Token string `json:"token,omitempty"`
+	// ClearToken removes the saved token. Without it and a new one, the token stays.
+	ClearToken bool     `json:"clearToken,omitzero"`
+	Header     string   `json:"header,omitempty"`
+	Allow      []string `json:"allow,omitempty"`
+	Password   string   `json:"password,omitempty"`
 }
 
 // ProviderTestInput is the body of POST /api/ai/providers/test.
@@ -201,7 +203,6 @@ type SearchSettingsInput struct {
 	WebBackend         SearchBackendKind `json:"webBackend,omitempty"`
 	WebURL             string            `json:"webUrl,omitempty"`
 	WebKey             string            `json:"webKey,omitempty"`
-	ClearWebKey        bool              `json:"clearWebKey,omitzero"`
 	OpenRouterEngine   string            `json:"openRouterEngine,omitempty"`
 	OpenRouterMode     string            `json:"openRouterMode,omitempty"`
 	PapersEnabled      *bool             `json:"papersEnabled,omitempty"`

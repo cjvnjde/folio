@@ -29,6 +29,7 @@ import {
   ConnectionActions,
   formatTestResult,
   handleFormEscape,
+  RemoveKey,
   TestStatusLine,
   type TestState,
 } from './connections'
@@ -105,6 +106,8 @@ export function SearchSettings({ session, onSave }: Props) {
   const orEngineLabel = useId()
   const orModeLabel = useId()
   const semanticLabel = useId()
+  const openAlexField = useId()
+  const s2Field = useId()
 
   const [settings, setSettings] = useState<SearchSettingsView>(
     () => config.search ?? { webBackend: 'auto', papersEnabled: true },
@@ -141,6 +144,7 @@ export function SearchSettings({ session, onSave }: Props) {
   const [savingSemantic, setSavingSemantic] = useState(false)
   const [semanticError, setSemanticError] = useState('')
   const [question, setQuestion] = useState<Question>()
+  const [clearing, setClearing] = useState<{ model: string; drop: () => Promise<void> }>()
 
   function clearWebTest() {
     webTestSeq.current++
@@ -373,6 +377,17 @@ export function SearchSettings({ session, onSave }: Props) {
     }
   }
 
+  async function removePaperKey(key: 'clearOpenAlexKey' | 'clearS2Key') {
+    setPapersError('')
+    try {
+      applyResponse(await saveSearchSettings({ [key]: true }))
+      clearPapersTest()
+      notify('Removed the key')
+    } catch (failure) {
+      setPapersError(errorMessage(failure))
+    }
+  }
+
   async function runPapersTest() {
     const seq = ++papersTestSeq.current
     setPapersTest({ status: 'testing' })
@@ -450,11 +465,18 @@ export function SearchSettings({ session, onSave }: Props) {
     }
   }
 
+  const providerOf = (model: string) =>
+    config.providers?.find((p) => p.id === splitModelRef(model).providerId)
+
   async function dropCachedModel(model: string) {
-    setSemanticError('')
-    try {
+    const drop = async () => {
       setIndex(await clearSearchIndex(model))
       notify('Cleared cached embeddings')
+    }
+    if (!providerOf(model)?.local) return setClearing({ model, drop })
+    setSemanticError('')
+    try {
+      await drop()
     } catch (failure) {
       setSemanticError(errorMessage(failure))
     }
@@ -667,7 +689,7 @@ export function SearchSettings({ session, onSave }: Props) {
               <button
                 ref={papersOpener}
                 type="button"
-                className="search-link-btn"
+                className="conn-link"
                 onClick={() => setPapersKeysOpen((v) => !v)}
               >
                 {papersKeysOpen ? 'Hide' : 'Configure'}
@@ -680,9 +702,17 @@ export function SearchSettings({ session, onSave }: Props) {
                 onKeyDown={(e) => handleFormEscape(e, cancelPapers)}
               >
                 <div className="conn-grid">
-                  <label className="conn-field">
-                    OpenAlex API key {settings.papersOpenAlexEnv ? '(from server)' : '(optional)'}
+                  <div className="conn-field">
+                    <span className="conn-field-head">
+                      <label htmlFor={openAlexField}>
+                        OpenAlex API key {settings.papersOpenAlexEnv ? '(from server)' : '(optional)'}
+                      </label>
+                      {settings.papersOpenAlexKey && !settings.papersOpenAlexEnv && (
+                        <RemoveKey of="OpenAlex API key" remove={() => removePaperKey('clearOpenAlexKey')} />
+                      )}
+                    </span>
                     <PasswordInput
+                      id={openAlexField}
                       aria-label="OpenAlex API key"
                       toggleLabel="OpenAlex API key"
                       autoComplete="new-password"
@@ -700,10 +730,16 @@ export function SearchSettings({ session, onSave }: Props) {
                         clearPapersTest()
                       }}
                     />
-                  </label>
-                  <label className="conn-field">
-                    Semantic Scholar key (optional)
+                  </div>
+                  <div className="conn-field">
+                    <span className="conn-field-head">
+                      <label htmlFor={s2Field}>Semantic Scholar key (optional)</label>
+                      {settings.papersS2Key && (
+                        <RemoveKey of="Semantic Scholar key" remove={() => removePaperKey('clearS2Key')} />
+                      )}
+                    </span>
                     <PasswordInput
+                      id={s2Field}
                       aria-label="Semantic Scholar API key"
                       toggleLabel="Semantic Scholar API key"
                       autoComplete="new-password"
@@ -716,7 +752,7 @@ export function SearchSettings({ session, onSave }: Props) {
                         clearPapersTest()
                       }}
                     />
-                  </label>
+                  </div>
                 </div>
                 {papersKeyTyped && (
                   <label className="conn-field">
@@ -789,6 +825,18 @@ export function SearchSettings({ session, onSave }: Props) {
           </div>
           <small>Optional. Finds notes by meaning alongside keyword search.</small>
           {question && <IndexQuestion {...question} close={() => setQuestion(undefined)} />}
+          {clearing && (
+            <Confirm
+              title="Clear this index?"
+              action="Clear"
+              destructive
+              confirm={clearing.drop}
+              close={() => setClearing(undefined)}
+            >
+              To find notes by meaning with {splitModelRef(clearing.model).model} again, all of them have to
+              be sent and paid again.
+            </Confirm>
+          )}
 
           <Failed error={semanticError} />
           {index?.state === 'error' && index.error && (
@@ -824,11 +872,7 @@ export function SearchSettings({ session, onSave }: Props) {
                       ? ' · previous index active'
                       : ''}
                   </span>
-                  <button
-                    type="button"
-                    className="search-link-btn is-danger"
-                    onClick={() => void stopReindex()}
-                  >
+                  <button type="button" className="conn-link is-danger" onClick={() => void stopReindex()}>
                     Cancel
                   </button>
                 </div>
@@ -851,7 +895,7 @@ export function SearchSettings({ session, onSave }: Props) {
                 <span className="search-status-actions">
                   <button
                     type="button"
-                    className="search-link-btn"
+                    className="conn-link"
                     disabled={savingSemantic}
                     onClick={() => void triggerReindex(isReady)}
                   >
@@ -860,7 +904,7 @@ export function SearchSettings({ session, onSave }: Props) {
                   {activeCached && (
                     <button
                       type="button"
-                      className="search-link-btn is-danger"
+                      className="conn-link is-danger"
                       onClick={() => void dropCachedModel(currentSemantic)}
                     >
                       Clear
@@ -882,7 +926,7 @@ export function SearchSettings({ session, onSave }: Props) {
                   </span>
                   <button
                     type="button"
-                    className="search-link-btn is-danger"
+                    className="conn-link is-danger"
                     onClick={() => void dropCachedModel(cm.model)}
                   >
                     Clear

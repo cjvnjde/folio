@@ -5,6 +5,7 @@ import { Activity, ChevronRight, LoaderCircle, Plus, X } from 'lucide-react'
 import type { AIConfig, ConnectionStatus, ConnectionTestResult } from '../api'
 import { errorMessage } from '../lib/errors'
 import { forInputMethod } from '../ui/inputMethod'
+import { Confirm } from '../ui/Confirm'
 import { notify } from '../ui/Toasts'
 
 export type TestState =
@@ -72,19 +73,40 @@ export function handleFormEscape(e: KeyboardEvent, onCancel: () => void) {
   onCancel()
 }
 
+/** Deletes a saved key or token, which the form can otherwise only replace. */
+export function RemoveKey({ of, remove }: { of: string; remove: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <button
+      type="button"
+      className="conn-link is-danger"
+      aria-label={`Remove ${of}`}
+      disabled={busy}
+      onClick={() => {
+        setBusy(true)
+        void remove().finally(() => setBusy(false))
+      }}
+    >
+      Remove
+    </button>
+  )
+}
+
 /** What the pages for AI providers and MCP servers do alike: opening the form for a new one, testing and removing one. */
 export function useConnections(unit: 'model' | 'tool', onSave: (config: AIConfig) => void) {
   const addButton = useRef<HTMLButtonElement>(null)
   const [adding, setAdding] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [removing, setRemoving] = useState<{
+    key: string
+    name: string
+    /** What goes with it, and what stays. */
+    about: string
+    run: () => Promise<AIConfig>
+  }>()
   const [tests, setTests] = useState<Record<string, TestState>>({})
   const testSeq = useRef<Record<string, number>>({})
 
-  function toggleAdd() {
-    setAdding((v) => !v)
-    setError('')
-  }
+  const toggleAdd = () => setAdding((v) => !v)
 
   function closeAdd() {
     setAdding(false)
@@ -114,24 +136,26 @@ export function useConnections(unit: 'model' | 'tool', onSave: (config: AIConfig
     }
   }
 
-  async function remove(key: string, name: string, run: () => Promise<AIConfig>) {
-    setBusy(true)
-    setError('')
-    try {
-      onSave(await run())
-      clearTest(key)
-      notify(`Removed ${name}`)
-      // The button can't take the focus while it is disabled.
-      flushSync(() => setBusy(false))
-      addButton.current?.focus()
-    } catch (failure) {
-      setError(errorMessage(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const question = removing && (
+    <Confirm
+      title={`Remove ${removing.name}?`}
+      action="Remove"
+      destructive
+      confirm={async () => {
+        onSave(await removing.run())
+        clearTest(removing.key)
+        notify(`Removed ${removing.name}`)
+        // The row is gone, and so is what had the focus before.
+        flushSync(() => setRemoving(undefined))
+        addButton.current?.focus()
+      }}
+      close={() => setRemoving(undefined)}
+    >
+      {removing.about}
+    </Confirm>
+  )
 
-  return { addButton, adding, busy, error, tests, toggleAdd, closeAdd, clearTest, test, remove }
+  return { addButton, adding, question, tests, toggleAdd, closeAdd, clearTest, test, remove: setRemoving }
 }
 
 /** Shared page layout for AI Providers and MCP Servers settings sub-pages. */
@@ -140,10 +164,9 @@ export function ConnectionPage({
   canManage,
   addLabel,
   addButtonRef,
-  busy,
   onToggleAdd,
   addForm,
-  error,
+  question,
   empty,
   emptyText,
   note,
@@ -153,10 +176,9 @@ export function ConnectionPage({
   canManage?: boolean
   addLabel: string
   addButtonRef: RefObject<HTMLButtonElement | null>
-  busy: boolean
   onToggleAdd: () => void
   addForm?: ReactNode
-  error: string
+  question: ReactNode
   empty: boolean
   emptyText: string
   note: ReactNode
@@ -173,7 +195,6 @@ export function ConnectionPage({
             className="icon"
             aria-label={addLabel}
             title={addLabel}
-            disabled={busy}
             onClick={onToggleAdd}
           >
             <Plus />
@@ -182,12 +203,7 @@ export function ConnectionPage({
       </div>
 
       {addForm}
-
-      {error && (
-        <div role="alert" className="conn-notice is-danger">
-          {error}
-        </div>
-      )}
+      {question}
 
       {!empty ? (
         <ul className="conn-list">{children}</ul>

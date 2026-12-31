@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, useId } from 'react'
 import {
   addMCPServer,
   deleteMCPServer,
@@ -18,6 +18,7 @@ import {
   TestStatusLine,
   formatTestResult,
   handleFormEscape,
+  RemoveKey,
   secretsNote,
   statusBadge,
   useConnections,
@@ -44,8 +45,10 @@ function sameList(a: string[], b: string[]) {
 /** Add, edit or remove MCP servers that the assistant can connect to. */
 export function MCPServerSettings({ config, onSave }: Props) {
   const servers = config.allServers ?? config.servers ?? []
-  const { addButton, adding, busy, error, tests, toggleAdd, closeAdd, clearTest, test, remove } =
-    useConnections('tool', onSave)
+  const { addButton, adding, question, tests, toggleAdd, closeAdd, clearTest, test, remove } = useConnections(
+    'tool',
+    onSave,
+  )
 
   return (
     <ConnectionPage
@@ -53,7 +56,6 @@ export function MCPServerSettings({ config, onSave }: Props) {
       canManage={config.canManage}
       addLabel="Add MCP server"
       addButtonRef={addButton}
-      busy={busy}
       onToggleAdd={toggleAdd}
       addForm={
         adding && (
@@ -68,7 +70,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
           />
         )
       }
-      error={error}
+      question={question}
       empty={servers.length === 0}
       emptyText={
         config.canManage
@@ -91,19 +93,25 @@ export function MCPServerSettings({ config, onSave }: Props) {
             testState={tests[rowKey]}
             onTest={testRow}
             testLabel={`Test @${s.name}`}
-            testDisabled={busy || (!!s.status && s.status !== 'active')}
+            testDisabled={!!s.status && s.status !== 'active'}
           />
         ) : (
           <EditableServerRow
             key={id}
             server={s}
             localHosts={config.localHosts}
-            disabled={busy}
             rowTest={tests[rowKey]}
             onRowTest={testRow}
             onClearRowTest={() => clearTest(rowKey)}
             onSave={onSave}
-            onRemove={() => void remove(rowKey, '@' + s.name, () => deleteMCPServer(id))}
+            onRemove={() =>
+              remove({
+                key: rowKey,
+                name: '@' + s.name,
+                about: 'Its address and token are deleted. The server itself stays as it is.',
+                run: () => deleteMCPServer(id),
+              })
+            }
           />
         )
       })}
@@ -287,7 +295,6 @@ function AddServerForm({
 function EditableServerRow({
   server,
   localHosts,
-  disabled,
   rowTest,
   onRowTest,
   onClearRowTest,
@@ -296,7 +303,6 @@ function EditableServerRow({
 }: {
   server: ServerInfo
   localHosts?: string[]
-  disabled: boolean
   rowTest?: TestState
   onRowTest: () => void
   onClearRowTest: () => void
@@ -314,6 +320,7 @@ function EditableServerRow({
   const [error, setError] = useState('')
   const [formTest, setFormTest] = useState<TestState>()
   const formTestSeq = useRef(0)
+  const tokenField = useId()
 
   const savedUrl = (server.url ?? '').replace(/\/+$/, '')
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
@@ -383,6 +390,27 @@ function EditableServerRow({
     }
   }
 
+  // Only the token goes. What else was typed is still to be saved.
+  async function removeToken() {
+    setError('')
+    try {
+      onSave(
+        await updateMCPServer(server.id!, {
+          name: server.name,
+          url: server.url ?? '',
+          header: server.header,
+          allow: server.allow,
+          clearToken: true,
+        }),
+      )
+      onClearRowTest()
+      clearFormTest()
+      notify(`Removed the token of @${server.name}`)
+    } catch (failure) {
+      setError(errorMessage(failure))
+    }
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!server.id) return
@@ -425,7 +453,7 @@ function EditableServerRow({
       host={server.host}
       badge={statusBadge(server, 'Token needed')}
       removeLabel={`Remove ${server.name}`}
-      disabled={disabled || saving}
+      disabled={saving}
       onRemove={onRemove}
       status={server.status}
       issue={server.issue}
@@ -433,7 +461,7 @@ function EditableServerRow({
       testState={rowTest}
       onTest={onRowTest}
       testLabel={`Test @${server.name}`}
-      testDisabled={disabled || saving || (!!server.status && server.status !== 'active')}
+      testDisabled={saving || (!!server.status && server.status !== 'active')}
     >
       <div className="conn-grid">
         <label className="conn-field">
@@ -445,10 +473,24 @@ function EditableServerRow({
             required
           />
         </label>
-        <label className="conn-field">
-          Token{' '}
-          {needsToken ? '(required)' : urlChanged ? '(cleared on address change)' : '(leave blank to keep)'}
+        <div className="conn-field">
+          <span className="conn-field-head">
+            <label htmlFor={tokenField}>
+              Token{' '}
+              {needsToken
+                ? '(required)'
+                : urlChanged
+                  ? '(cleared on address change)'
+                  : server.hasKey
+                    ? '(leave blank to keep)'
+                    : '(optional)'}
+            </label>
+            {server.hasKey && !urlChanged && (
+              <RemoveKey of={`token of ${server.name}`} remove={removeToken} />
+            )}
+          </span>
           <PasswordInput
+            id={tokenField}
             aria-label={`Token of ${server.name}`}
             toggleLabel="token"
             autoComplete="new-password"
@@ -466,7 +508,7 @@ function EditableServerRow({
             }}
             required={needsToken}
           />
-        </label>
+        </div>
       </div>
       <label className="conn-field">
         Server URL

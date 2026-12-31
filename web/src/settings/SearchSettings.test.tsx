@@ -445,6 +445,55 @@ it('saves keys for papers only when there is one', async () => {
   expect(button('Save keys').disabled).toBe(false)
 })
 
+it('removes a saved key for papers', async () => {
+  const saved = { ...baseStatus, settings: { ...baseStatus.settings, papersOpenAlexKey: true } }
+  vi.mocked(getSearchStatus).mockResolvedValue(saved)
+  const { host, button } = await render(
+    <SearchSettings
+      session={{ ...session, ai: { ...baseConfig, search: saved.settings } }}
+      onSave={vi.fn()}
+    />,
+  )
+  await act(async () => button('Configure').click())
+  expect(host.querySelector('[aria-label="Remove Semantic Scholar key"]')).toBeNull()
+  vi.mocked(saveSearchSettings).mockResolvedValueOnce(baseStatus)
+  await act(async () => host.querySelector<HTMLElement>('[aria-label="Remove OpenAlex API key"]')!.click())
+  expect(saveSearchSettings).toHaveBeenCalledExactlyOnceWith({ clearOpenAlexKey: true })
+  expect(host.querySelector('[aria-label="Remove OpenAlex API key"]')).toBeNull()
+})
+
+it('asks before a paid index is cleared', async () => {
+  const models = [
+    { model: embedModel, files: 9, chunks: 45, bytes: 72000 },
+    { model: 'p_or::openai/text-embedding-3-small', files: 9, chunks: 45, bytes: 72000 },
+  ]
+  vi.mocked(getSearchStatus).mockResolvedValue({
+    ...baseStatus,
+    index: { ...baseStatus.index, cachedModels: models },
+  })
+  vi.mocked(clearSearchIndex).mockResolvedValue(baseStatus.index)
+  const { host } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  const clear = (row: number) =>
+    act(async () =>
+      [...host.querySelectorAll('.search-cache-row')][row].querySelector<HTMLElement>('.is-danger')!.click(),
+    )
+  await clear(1)
+  expect(clearSearchIndex).not.toHaveBeenCalled()
+  await answer('Clear')
+  expect(clearSearchIndex).toHaveBeenCalledExactlyOnceWith(models[1].model)
+})
+
+it('clears the index of a model of your own at once', async () => {
+  vi.mocked(getSearchStatus).mockResolvedValue({
+    ...baseStatus,
+    index: { ...baseStatus.index, cachedModels },
+  })
+  vi.mocked(clearSearchIndex).mockResolvedValue(baseStatus.index)
+  const { host } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
+  await act(async () => host.querySelector<HTMLElement>('.search-cache-row .is-danger')!.click())
+  expect(clearSearchIndex).toHaveBeenCalledExactlyOnceWith(embedModel)
+})
+
 it('closes its forms with Escape, which leaves the page only without one', async () => {
   const { host, button } = await render(<SearchSettings session={session} onSave={vi.fn()} />)
   const left = vi.fn()

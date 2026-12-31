@@ -630,38 +630,30 @@ it('searches from the Settings list on a phone and opens the picked page', async
   )
 })
 
-it('turns off server semantic search when disabling AI features', async () => {
-  const updatedConfig = {
+const semantic = {
+  trusted: true,
+  theme: 'system',
+  ai: {
     ...ai,
     canManage: true,
-    search: { webBackend: 'auto', papersEnabled: true, semanticModel: '' },
-  } as unknown as AIConfig
-  vi.mocked(saveSearchSettings).mockResolvedValueOnce({
-    settings: { webBackend: 'auto', papersEnabled: true, semanticModel: '' },
-    index: { state: 'idle', offline: { notes: 0, pdfs: 0, pdfPages: 0, pdfPending: 0 } },
-    config: updatedConfig,
-  })
+    search: { webBackend: 'auto', papersEnabled: true, semanticModel: 'p1::embed' },
+  },
+} as unknown as Session
+
+it('leaves semantic search on for the other devices when AI is turned off', async () => {
   const update = vi.fn()
-  const onModels = vi.fn()
-  await open({
-    start: 'AI',
-    update,
-    onModels,
-    session: {
-      trusted: true,
-      theme: 'system',
-      ai: {
-        ...ai,
-        canManage: true,
-        search: { webBackend: 'auto', papersEnabled: true, semanticModel: 'p1::embed' },
-      },
-    } as unknown as Session,
-  })
-  const toggle = page.querySelector<HTMLInputElement>('[data-setting-id="ai-enabled"] input[role="switch"]')!
-  await act(async () => toggle.click())
+  await open({ start: 'AI', update, session: semantic })
+  await act(async () => $<HTMLInputElement>('[data-setting-id="ai-enabled"] input').click())
   expect(update).toHaveBeenCalledWith({ ai: { enabled: false } })
-  expect(saveSearchSettings).toHaveBeenCalledExactlyOnceWith({ semanticModel: '' })
-  expect(onModels).toHaveBeenCalledExactlyOnceWith(updatedConfig)
+  expect(saveSearchSettings).not.toHaveBeenCalled()
+})
+
+it('says that semantic search still sends notes while AI is off, and leads to it', async () => {
+  await open({ start: 'AI', session: semantic, values: { ...values, ai: { enabled: false } } })
+  expect($('[data-setting-id="ai-enabled"] small').textContent).toContain(
+    'except your notes for semantic search',
+  )
+  expect(more('Search')).toBeTruthy()
 })
 
 it('preserves unsaved form state when searching in Settings', async () => {

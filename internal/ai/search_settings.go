@@ -134,6 +134,13 @@ func (s *Service) loadSearchSettings() error {
 	if err != nil {
 		return err
 	}
+	// Earlier versions kept the key of a service that was not chosen any more.
+	if len(st.webSecret) > 0 && !backendNeedsKey(st.webBackend) {
+		if _, err := s.db.Exec(`UPDATE ai_search_settings SET web_secret=NULL WHERE singleton=1`); err != nil {
+			return err
+		}
+		st.webSecret = nil
+	}
 	// The model that answered the searches goes on with it, while another one is indexed.
 	var active string
 	if err := s.db.QueryRow(`SELECT semantic_active FROM ai_search_settings WHERE singleton=1`).Scan(&active); err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -277,6 +284,9 @@ func (s *Service) planSearchUpdate(cur storedSearchSettings, in SearchSettingsIn
 		}
 		backendChanged := in.WebBackend != cur.webBackend
 		next.webBackend = in.WebBackend
+		if backendChanged {
+			next.webSecret = nil // a key is for one service only
+		}
 
 		webKey := strings.TrimSpace(in.WebKey)
 		if webKey != "" && (len(webKey) > 4096 || strings.IndexFunc(webKey, unicode.IsControl) != -1) {
@@ -293,12 +303,9 @@ func (s *Service) planSearchUpdate(cur storedSearchSettings, in SearchSettingsIn
 				needPassword = true
 			}
 			next.webURL = cleaned
-			next.webSecret = nil
 		case SearchBackendBrave, SearchBackendTavily, SearchBackendExa:
 			next.webURL = ""
-			if in.ClearWebKey {
-				next.webSecret = nil
-			} else if webKey != "" {
+			if webKey != "" {
 				needPassword = true
 			} else if backendChanged || len(cur.webSecret) == 0 {
 				return next, false, 400, "Enter an API key for " + string(next.webBackend) + "."
@@ -312,8 +319,6 @@ func (s *Service) planSearchUpdate(cur storedSearchSettings, in SearchSettingsIn
 			}
 			next.openRouterEngine = in.OpenRouterEngine
 			next.openRouterMode = in.OpenRouterMode
-		case SearchBackendOff, SearchBackendAuto:
-			// Keep stored URL/key clean if switching away only when explicitly cleared.
 		}
 	}
 

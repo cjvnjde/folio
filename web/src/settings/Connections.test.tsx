@@ -106,6 +106,14 @@ const clickButton = async (label: string) =>
     btn!.click()
   })
 
+/** Answers the question that is open. */
+const answer = async (name: string) =>
+  act(async () =>
+    [...document.querySelectorAll<HTMLButtonElement>('dialog footer button')]
+      .find((b) => b.textContent === name)!
+      .click(),
+  )
+
 function type(field: HTMLInputElement, text: string) {
   return act(async () => {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, text)
@@ -210,6 +218,10 @@ it('navigates into Providers sub-page, adds a provider with password, and demand
 
   // Remove provider
   await clickButton('Remove aistudio')
+  await answer('Cancel')
+  expect(deleteProvider).not.toHaveBeenCalled()
+  await clickButton('Remove aistudio')
+  await answer('Remove')
   expect(deleteProvider).toHaveBeenCalledWith('p_ai')
 })
 
@@ -273,7 +285,27 @@ it('shows attention state for duplicate or missing-key providers and manages MCP
   })
 
   await clickButton('Remove github')
+  expect(deleteMCPServer).not.toHaveBeenCalled()
+  await answer('Remove')
   expect(deleteMCPServer).toHaveBeenCalledWith('m_gh')
+})
+
+it('removes the token of a server, and keeps what is typed in its form', async () => {
+  vi.mocked(updateMCPServer).mockResolvedValue(baseAI)
+  await open()
+  await clickButton('MCP servers')
+  await clickButton('@github')
+  await type($<HTMLInputElement>('[aria-label="Name of github"]'), 'gh')
+  await clickButton('Remove token of github')
+  const github = baseAI.allServers!.find((s) => s.name === 'github')!
+  expect(updateMCPServer).toHaveBeenCalledExactlyOnceWith('m_gh', {
+    name: 'github',
+    url: github.url,
+    header: github.header,
+    allow: github.allow,
+    clearToken: true,
+  })
+  expect($<HTMLInputElement>('[aria-label="Name of github"]').value).toBe('gh')
 })
 
 it('closes only the inline add form on Escape', async () => {
@@ -324,12 +356,10 @@ it('has the focus on the button for a new one after a provider or server is remo
     ['Providers', 'Remove aistudio', 'Add AI provider', deleteProvider],
     ['MCP servers', 'Remove github', 'Add MCP server', deleteMCPServer],
   ] as const) {
-    let answer!: (config: AIConfig) => void
-    vi.mocked(request).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    vi.mocked(request).mockResolvedValue(baseAI)
     await clickButton(area)
     await clickButton(remove)
-    expect($<HTMLButtonElement>(`[aria-label="${add}"]`).disabled).toBe(true)
-    await act(async () => answer(baseAI))
+    await answer('Remove')
     expect(document.activeElement!.ariaLabel).toBe(add)
     await clickButton('Back')
   }

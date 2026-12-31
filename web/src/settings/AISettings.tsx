@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { saveSearchSettings } from '../api'
 import { memoryState, webSearchState } from './choices'
 import { Instructions } from './Instructions'
 import { NotificationSettings } from './NotificationSettings'
@@ -127,21 +126,17 @@ export function AISettings({
   session,
   values: { ai },
   update,
-  onModels,
   state,
   openPage,
   back,
 }: Own & {
   session: Session
-  onModels: (config: Session['ai']) => void
   state: PersonalState
   openPage: (page: AISubpage) => void
   /** The sub-page that the owner just came back from. */
   back?: AISubpage
 }) {
   const config = session.ai
-  const [disablingSemantic, setDisablingSemantic] = useState(false)
-  const [semanticOffError, setSemanticOffError] = useState('')
   const providers = config.providers ?? []
   const servers = config.allServers ?? config.servers ?? []
   const providerSummary = connectionSummary(providers)
@@ -151,21 +146,8 @@ export function AISettings({
   const showConnections = config.canManage || providers.length > 0 || servers.length > 0
   const showSetup = config.configured || showConnections
   const more = { back, openPage }
-  function toggleAI(enabled: boolean) {
-    update({ ai: { enabled } })
-    if (!enabled && config.search?.semanticModel && config.canManage) {
-      setDisablingSemantic(true)
-      setSemanticOffError('')
-      saveSearchSettings({ semanticModel: '' })
-        .then((res) => {
-          if (res.config) onModels(res.config)
-        })
-        .catch((failure) => setSemanticOffError(errorMessage(failure)))
-        .finally(() => setDisablingSemantic(false))
-    } else if (enabled) {
-      setSemanticOffError('')
-    }
-  }
+  // It runs on the server, for all devices.
+  const indexes = !ai.enabled && !!config.search?.semanticModel
   return (
     <>
       <div className="settings-item" data-setting-id="ai-enabled">
@@ -175,24 +157,19 @@ export function AISettings({
             type="checkbox"
             role="switch"
             checked={ai.enabled}
-            onChange={(e) => toggleAI(e.target.checked)}
+            onChange={(e) => update({ ai: { enabled: e.target.checked } })}
           />
         </label>
         {!ai.enabled && (
           <small>
-            {disablingSemantic
-              ? 'Comments stay in your vault. Turning off semantic search indexing…'
-              : config.search?.semanticModel
-                ? 'Comments stay in your vault. Semantic search is still enabled on the server; reconnect and turn it off to stop background indexing.'
-                : 'Comments stay in your vault. Nothing is sent to AI.'}
+            Comments stay in your vault. Nothing is sent to AI
+            {indexes ? ', except your notes for semantic search, which still runs on the server.' : '.'}
           </small>
         )}
-        {!ai.enabled && semanticOffError && (
-          <div role="alert" className="conn-notice is-danger">
-            {semanticOffError}
-          </div>
-        )}
       </div>
+      {indexes && config.canManage && (
+        <More name="Search" {...more} about={search.subtitle} status={search.status} />
+      )}
       {ai.enabled && (
         <>
           {showSetup && (

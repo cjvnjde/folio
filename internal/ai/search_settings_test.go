@@ -245,6 +245,29 @@ func TestSearchSettingsCRUDAndEnvPrecedence(t *testing.T) {
 		t.Fatal("expected papers disabled")
 	}
 
+	// A key goes with its service, and a key for papers when it is removed.
+	hasKeys := func(in SearchSettingsInput) (web, papers bool) {
+		t.Helper()
+		rec := callJSON(t, mux, "PUT", "/api/ai/search", in)
+		if rec.Code != 200 {
+			t.Fatalf("%+v: %d %s", in, rec.Code, rec.Body.String())
+		}
+		return svc.Config().Search.WebHasKey, svc.Config().Search.PapersS2Key
+	}
+	if web, papers := hasKeys(SearchSettingsInput{SemanticScholarKey: "s2", Password: "pw"}); !web || !papers {
+		t.Fatal("expected both keys", web, papers)
+	}
+	if web, papers := hasKeys(SearchSettingsInput{WebBackend: SearchBackendOff}); web || !papers {
+		t.Fatal("expected only the key for papers", web, papers)
+	}
+	if _, papers := hasKeys(SearchSettingsInput{ClearS2Key: true}); papers {
+		t.Fatal("the key for papers was not removed")
+	}
+	var stored int
+	if err := svc.db.QueryRow(`SELECT count(web_secret)+count(s2_secret) FROM ai_search_settings`).Scan(&stored); err != nil || stored != 0 {
+		t.Fatal("a removed key is still stored", stored, err)
+	}
+
 	// Hard kill-switch AI_SEARCH_URL=off cannot be overridden by Settings.
 	svcOff, err := New(Settings{MaxCalls: 100, MaxOutput: 1 << 20, Web: tools.WebConfig{SearchURL: tools.NoSearch}}, store)
 	if err != nil {

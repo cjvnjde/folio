@@ -50,14 +50,6 @@
   gap: 10px;
   margin-top: 10px;
 }
-.search-link-btn {
-  padding: 2px 6px;
-  font-size: 12.5px;
-  color: var(--accent);
-}
-.search-link-btn.is-danger {
-  color: var(--danger);
-}
 .search-status-actions {
   display: inline-flex;
   align-items: center;
