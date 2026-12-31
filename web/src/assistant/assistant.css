@@ -152,13 +152,6 @@
   height: 52px;
   padding: 0 12px 0 calc(clamp(16px, 2vw, 32px) - 8px);
 }
-/* Where there is no room for both, the title gives way first: if both did, a long title would
-   cut the last letters of the model. (Named twice to win over the menu button below.) */
-.ai-header > :first-child:first-child {
-  margin-right: auto;
-  min-width: 64px;
-  flex: 0 99999 auto;
-}
 .ai-header > button:not(.ai-menu-trigger),
 .ai-add {
   flex-shrink: 0;
@@ -177,6 +170,13 @@
   gap: 4px;
   color: var(--fg);
   font-weight: 500;
+}
+/* Where there is no room for both, the title gives way first: if both did, a long title would
+   cut the last letters of the model. It isn't the first child while its menu is open. */
+.ai-header > :is(.ai-menu-trigger, .ai-title, .ai-folder-crumb) {
+  margin-right: auto;
+  min-width: 64px;
+  flex: 0 99999 auto;
 }
 .ai-header .ai-menu-trigger.is-empty,
 .ai-header > .ai-title {
