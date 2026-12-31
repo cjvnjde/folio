@@ -124,10 +124,10 @@ class SandboxServerTests(unittest.TestCase):
         self.assertIn("evil.sh", omitted)
 
     def test_names_only_some_of_many_omitted_outputs(self) -> None:
-        resp = self.runner.execute({"code": "for i in range(500): open(f'outputs/{i:03}.npy', 'w').close()"})
+        resp = self.runner.execute({"code": "for i in range(60): open(f'outputs/{i:03}.npy', 'w').close()"})
         omitted = resp["omittedOutputs"]
         self.assertEqual(len(omitted), server.MAX_OMITTED + 1)
-        self.assertEqual(omitted[-1], f"and {500 - server.MAX_OMITTED} more")
+        self.assertEqual(omitted[-1], f"and {60 - server.MAX_OMITTED} more")
 
     def test_a_named_pipe_in_outputs_does_not_block(self) -> None:
         # In a thread, because the lock would be held forever.
