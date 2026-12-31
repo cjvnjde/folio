@@ -124,7 +124,11 @@ export function ConnectionPage({
         </div>
       )}
 
-      {empty ? <p className="conn-empty">{emptyText}</p> : <ul className="conn-list">{children}</ul>}
+      {!empty ? (
+        <ul className="conn-list">{children}</ul>
+      ) : (
+        !addForm && <p className="conn-empty">{emptyText}</p>
+      )}
 
       <small className="conn-note">{note}</small>
     </div>

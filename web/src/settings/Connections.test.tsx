@@ -294,6 +294,23 @@ it('closes only the inline add form on Escape', async () => {
   expect($('.dialog-body h2').textContent).toBe('Providers')
 })
 
+it('leaves out how to add the first one while its form is open', async () => {
+  await open({ ...baseAI, providers: [], servers: [], allServers: [] })
+  for (const [area, add] of [
+    ['Providers', 'Add AI provider'],
+    ['MCP servers', 'Add MCP server'],
+  ]) {
+    await clickButton(area)
+    expect($('.conn-empty').textContent).toContain('Click +')
+    await clickButton(add)
+    expect($('form.is-inline')).not.toBeNull()
+    expect($('.conn-empty')).toBeNull()
+    await clickButton('Cancel')
+    expect($('.conn-empty').textContent).toContain('Click +')
+    await clickButton('Back')
+  }
+})
+
 it('closes only an opened provider or server on Escape, and drops what was typed', async () => {
   await open(baseAI)
   for (const [area, row, name] of [
