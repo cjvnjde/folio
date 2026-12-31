@@ -44,6 +44,7 @@ MAX_IMAGE_OUTPUTS = 4
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_DATA_OUTPUTS = 4
 MAX_DATA_BYTES = 4 * 1024 * 1024
+MAX_OMITTED = 20
 MAX_FILE_WRITE_BYTES = 32 * 1024 * 1024
 MAX_OPEN_FILES = 128
 MAX_THREADS = 2  # as many as compose.sandbox.yaml gives the container CPUs
@@ -321,6 +322,9 @@ def collect_outputs(outputs_dir: pathlib.Path) -> tuple[Any, list[dict[str, Any]
 
         omitted.append(f"{name}: unsupported output type ({ext or 'no extension'})")
 
+    if len(omitted) > MAX_OMITTED:
+        # The model reads this list.
+        omitted[MAX_OMITTED:] = [f"and {len(omitted) - MAX_OMITTED} more"]
     return result_obj, artifacts, omitted
 
 
