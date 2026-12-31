@@ -9,6 +9,7 @@ import { WordSearch } from '../sync/wordSearch'
 import { stateShared } from '../sync/appState'
 import { commands, groups, keysOf } from '../ui/commands'
 import { keys } from '../ui/shortcuts'
+import { memoryState, themes, webSearchState, widths } from './choices'
 import type { SettingsValues } from './Settings'
 
 export type AreaName = 'Appearance' | 'Editor' | 'Shortcuts' | 'AI' | 'Git' | 'About'
@@ -45,28 +46,6 @@ export interface SearchIndexInput {
   canNotify: boolean
 }
 
-const themeLabels: Record<NonNullable<SettingsValues['theme']>, string> = {
-  system: 'System',
-  light: 'Light',
-  dark: 'Dark',
-}
-
-const widthLabels: Record<SettingsValues['contentWidth'], string> = {
-  narrow: 'Narrow',
-  medium: 'Medium',
-  wide: 'Wide',
-}
-
-const webBackendLabels: Record<string, string> = {
-  off: 'Off',
-  auto: 'Auto',
-  brave: 'Brave',
-  searxng: 'SearXNG',
-  tavily: 'Tavily',
-  exa: 'Exa',
-  openrouter: 'OpenRouter',
-}
-
 /** Builds the list of searchable settings that apply to the current device and configuration. */
 export function buildSettingsIndex({
   session,
@@ -92,7 +71,7 @@ export function buildSettingsIndex({
       title: 'Theme',
       description: 'System, Light, or Dark appearance',
       keywords: 'appearance color scheme dark mode light mode system',
-      status: themeLabels[theme],
+      status: themes.find(({ value }) => value === theme)?.label,
     },
     {
       id: 'fontSize',
@@ -108,7 +87,7 @@ export function buildSettingsIndex({
       title: 'Content width',
       description: 'Narrow, Medium, or Wide note column',
       keywords: 'appearance page width measure line length layout narrow medium wide',
-      status: widthLabels[values.contentWidth],
+      status: widths.find(({ value }) => value === values.contentWidth)?.label,
     },
     {
       id: 'skinTone',
@@ -324,11 +303,6 @@ export function buildSettingsIndex({
           })
         }
         const s = config.search
-        const webLabel = s
-          ? s.webKillSwitch
-            ? 'Off'
-            : s.webEnvLabel || webBackendLabels[s.webBackend] || s.webBackend
-          : 'Auto'
         items.push(
           {
             id: 'search-web',
@@ -337,7 +311,7 @@ export function buildSettingsIndex({
             title: 'Web search provider',
             description: 'Auto, Brave Search, SearXNG, Tavily, Exa, or OpenRouter',
             keywords: 'search internet web_search brave searxng tavily exa openrouter engine mode api key',
-            status: webLabel,
+            status: s ? webSearchState(s) : 'Auto',
           },
           {
             id: 'search-papers',
@@ -394,14 +368,7 @@ export function buildSettingsIndex({
           title: 'Memory',
           description: 'What the assistant remembers about you across chats',
           keywords: 'remember memories facts forget personal assistant',
-          status:
-            remember === undefined
-              ? undefined
-              : !remember
-                ? 'Off'
-                : memoryCount
-                  ? `${memoryCount} ${memoryCount === 1 ? 'thing' : 'things'}`
-                  : 'Nothing yet',
+          status: remember === undefined ? undefined : memoryState(remember, memoryCount ?? 0),
         })
       }
     }

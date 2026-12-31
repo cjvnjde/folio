@@ -23,12 +23,13 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { saveSearchSettings, type Dictionary, type GitStatus, type Personal } from '../api'
+import { saveSearchSettings, type Dictionary, type GitStatus } from '../api'
 import { MemorySettings } from '../memory/MemorySettings'
 import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
 import { MCPServerSettings } from './MCPServerSettings'
 import { ModelSettings } from './ModelSettings'
+import { memoryState, themes, webSearchState, widths } from './choices'
 import { aiNeedsAttention } from './connections'
 import { Instructions } from './Instructions'
 import { NotificationSettings } from './NotificationSettings'
@@ -83,21 +84,10 @@ export interface SettingsValues {
   ai: AIPreferences
 }
 
-const themes: { value: Session['theme']; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-]
 const fontSizes = [
   { value: 0, label: 'Default' },
   ...Array.from({ length: 13 }, (_, i) => ({ value: i + 12, label: `${i + 12} px` })),
 ]
-const widths: { value: SettingsValues['contentWidth']; label: string }[] = [
-  { value: 'narrow', label: 'Narrow' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'wide', label: 'Wide' },
-]
-
 /** Changes what the app remembers for all devices. */
 interface Own {
   values: SettingsValues
@@ -329,16 +319,7 @@ function WithoutAsking({
 function searchSummary(config: Session['ai']) {
   const s = config.search
   if (!s) return { subtitle: 'Web, papers and vault semantic search', status: 'Auto' }
-  const labels: Record<string, string> = {
-    off: 'Off',
-    auto: 'Auto',
-    brave: 'Brave',
-    searxng: 'SearXNG',
-    tavily: 'Tavily',
-    exa: 'Exa',
-    openrouter: 'OpenRouter',
-  }
-  const web = s.webKillSwitch ? 'Off' : s.webEnvLabel || labels[s.webBackend] || s.webBackend
+  const web = webSearchState(s)
   const parts: string[] = []
   parts.push(`Web: ${web}`)
   if (s.papersEnabled) parts.push('Papers')
@@ -553,7 +534,9 @@ function AISettings({
                         Memory
                         <small>What the assistant remembers about you</small>
                       </span>
-                      <span className="settings-more-status">{memoryState(personal)}</span>
+                      <span className="settings-more-status">
+                        {memoryState(personal.remember, personal.memories.length)}
+                      </span>
                       <ChevronRight size={15} />
                     </button>
                   </div>
@@ -689,11 +672,6 @@ function gitState({ mode, lastCheckpoint, lastSuccess }: GitStatus, stuck: boole
   if (!at) return `Not ${word.toLowerCase()} yet`
   const when = day(at)
   return `${word} ${['Today', 'Yesterday'].includes(when) ? when.toLowerCase() : when}`
-}
-
-function memoryState({ remember, memories: { length: count } }: Personal) {
-  if (!remember) return 'Off'
-  return count ? `${count} ${count === 1 ? 'thing' : 'things'}` : 'Nothing yet'
 }
 
 const noDictionaries: readonly Dictionary[] = []
