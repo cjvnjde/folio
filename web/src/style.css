@@ -1769,6 +1769,22 @@ input[role='switch']:checked::before {
   gap: 6px;
   margin-top: 18px;
 }
+.folio-dialog .link-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.folio-dialog .link-instead {
+  color: var(--muted);
+  font-size: 13px;
+  min-height: var(--button-l);
+  margin-inline-start: -9px;
+  text-align: left;
+}
+@media (hover: hover) {
+  .folio-dialog .link-instead:hover:where(:enabled) {
+    color: var(--fg);
+  }
+}
 .toasts {
   position: fixed;
   inset: auto 16px max(24px, env(safe-area-inset-bottom));

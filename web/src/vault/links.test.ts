@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { dragLink, linkTarget, missing, nameFor, resolve } from './links'
+import { dragLink, linkTarget, missing, nameFor, resolve, resolveTrashed } from './links'
 
 it.each([
   ['Plan|the plan', 'Plan'],
@@ -74,4 +74,42 @@ it('names a note when the text of its link is only the address', () => {
   expect(nameFor('100%.md', '100%.md')).toBe('100%')
   for (const text of ['Slow ones', 'ones.md', 'Films']) expect(nameFor(text, address)).toBeUndefined()
   expect(nameFor('https://a.example/b.md', 'https://a.example/b.md')).toBeUndefined()
+})
+
+it('finds matching files in the trash, newest deleted first', () => {
+  const trashed = (id: string, path: string, deletedAt: string, kind: Entry['kind'] = 'note'): Entry => ({
+    id,
+    path,
+    kind,
+    revision: 1,
+    size: 1,
+    hash: '',
+    deleted: true,
+    deletedAt,
+  })
+  const files: Entry[] = [
+    { id: 'live', path: 'Notes/Other.md', kind: 'note', revision: 1, size: 1, hash: '' },
+    trashed('folder', 'Trips', '2026-12-30T10:00:00Z', 'folder'),
+    trashed('old-root', 'Rome.md', '2026-12-10T10:00:00Z'),
+    trashed('trip-new', 'Trips/Rome.md', '2026-12-30T12:00:00Z'),
+    trashed('trip-old', 'Trips/Rome.md', '2026-12-20T09:00:00Z'),
+    trashed('accent', `docs/${two}.md`, '2026-12-29T10:00:00Z'),
+    trashed('pdf', 'Trips/assets/Budget.pdf', '2026-12-28T10:00:00Z', 'asset'),
+  ]
+  const ids = (target: string, wiki: boolean, source = 'Notes/Plan.md') =>
+    resolveTrashed(target, wiki, source, files).map(({ id }) => id)
+
+  // Bare wiki links match across folders, newest deleted first.
+  expect(ids('Rome#Food', true)).toEqual(['trip-new', 'trip-old', 'old-root'])
+  // Path-qualified links match only that path, keeping multiple deleted copies.
+  expect(ids('Trips/Rome', true)).toEqual(['trip-new', 'trip-old'])
+  expect(ids('../Trips/Rome.md', false)).toEqual(['trip-new', 'trip-old'])
+  expect(ids('Rome.md', false)).toEqual([])
+  // Unicode normalization and trashed assets work too; folders and self-anchors are skipped.
+  expect(ids(`${one}.md`, false, 'docs/Page.md')).toEqual(['accent'])
+  expect(ids('../Trips/assets/Budget.pdf', false)).toEqual(['pdf'])
+  expect(ids('Budget.pdf', true)).toEqual(['pdf'])
+  expect(ids('Trips', true)).toEqual([])
+  expect(ids('#Heading', true)).toEqual([])
+  expect(ids('Other', true)).toEqual([])
 })

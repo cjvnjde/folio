@@ -15,7 +15,7 @@ To make a link of words that are already there, select them and press **Link** i
 
 - **Preview:** rest the mouse on a link to see what is in the note.
 - **Follow:** <kbd>Ctrl/⌘</kbd>-click it, or put the caret in it and press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>. On a phone, tap it and choose **Open**.
-- **Create:** follow a link to a note that doesn't exist yet, and Folio offers to create it. Such a link is gray.
+- **Create or restore:** follow a link to a note that doesn't exist yet, and Folio offers to create it, or to restore it if a matching note is in the [trash](../organize/files-and-search.md#trash). Such a link is gray.
 
 ![A small preview of a note over its link](../images/link-preview.webp)
 

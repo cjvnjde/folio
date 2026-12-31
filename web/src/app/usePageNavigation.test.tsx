@@ -368,3 +368,34 @@ it('goes where a notification leads', async () => {
   expect(result.current.doc?.id).toBe(id(2))
   vi.unstubAllGlobals()
 })
+
+it('offers matching trashed notes when a link has no live target', async () => {
+  const trashed = { ...note(3, 'Trips/Rome.md'), deleted: true, deletedAt: '2026-12-30T10:00:00Z' }
+  vault.state.entries = [...entries, trashed]
+  const { result } = await start()
+
+  result.current.follow('Rome#Food', true)
+  expect(onChoose).toHaveBeenLastCalledWith({
+    path: 'Rome.md',
+    anchor: 'Food',
+    matches: [],
+    trashed: [trashed],
+  })
+
+  // A link with neither live nor trashed matches still offers creating a note without trashed entries.
+  result.current.follow('Florence', true)
+  expect(onChoose).toHaveBeenLastCalledWith({
+    path: 'Florence.md',
+    anchor: '',
+    matches: [],
+  })
+
+  // Once a live note matches, it opens directly instead of offering the trashed one.
+  const live = note(4, 'Rome.md')
+  vault.state.entries = [...entries, trashed, live]
+  onChoose.mockClear()
+  const { result: next } = await start()
+  await act(async () => next.current.follow('Rome', true))
+  expect(onChoose).not.toHaveBeenCalled()
+  expect(vault.open).toHaveBeenCalledWith(id(4))
+})

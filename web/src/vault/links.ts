@@ -1,7 +1,8 @@
 import type { Entry } from '../api'
 import { showsInNote } from './fileTypes'
 import { basename, linkPath, noteName, withoutEnding } from './paths'
-import { oneForm } from '../lib/text'
+import { deletionTime } from './dates'
+import { byName, oneForm } from '../lib/text'
 
 interface LinkIndex {
   paths: Map<string, Entry[]>
@@ -64,6 +65,39 @@ export function resolve(target: string, wiki: boolean, sourcePath: string, entri
     find(indexForms(entries), oneForm(path), sibling && oneForm(sibling)) ||
     []
   )
+}
+
+const trashedIndexes = new WeakMap<Entry[], LinkIndex>()
+
+function indexTrashed(entries: Entry[]) {
+  let found = trashedIndexes.get(entries)
+  if (found) return found
+  found = { paths: new Map(), names: new Map() }
+  for (const entry of entries) {
+    if (!entry.deleted || entry.kind === 'folder') continue
+    const form = oneForm(entry.path)
+    add(found.paths, form, entry)
+    add(found.names, basename(form), entry)
+  }
+  trashedIndexes.set(entries, found)
+  return found
+}
+
+/**
+ * Matching files in the trash when a link has no live target, newest deleted first.
+ * A bare wiki link matches any trashed file with that name, regardless of folder.
+ */
+export function resolveTrashed(target: string, wiki: boolean, sourcePath: string, entries: Entry[]): Entry[] {
+  if (target.trim().startsWith('#')) return []
+  const location = linkPath(target, wiki, sourcePath)
+  if (!location) return []
+  const { path, sibling } = location
+  const { paths, names } = indexTrashed(entries)
+  const form = oneForm(path)
+  const at = (files: Map<string, Entry[]>, name: string) => files.get(name) ?? files.get(name + '.md')
+  const found = sibling ? at(names, form) : at(paths, form)
+  if (!found?.length) return []
+  return [...found].sort((a, b) => deletionTime(b) - deletionTime(a) || byName(a.path, b.path))
 }
 
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }

@@ -18,7 +18,7 @@ import {
   pageAddress,
   pageIn,
 } from '../vault/address'
-import { decodeFragment, resolve } from '../vault/links'
+import { decodeFragment, resolve, resolveTrashed } from '../vault/links'
 import { missingNotePath } from '../vault/paths'
 import { label, pageTitle } from '../vault/titles'
 import { useReadingPosition, type Jump } from './useReadingPosition'
@@ -29,6 +29,8 @@ export interface LinkTarget {
   anchor?: string
   // The files to choose from.
   matches: Entry[]
+  // Matching files in the trash, when none are live.
+  trashed?: Entry[]
 }
 
 export interface OpenOptions {
@@ -306,9 +308,10 @@ export function usePageNavigation({
           show(matches[0].id, anchor, words)
           return
         }
+        const trashed = matches.length ? [] : resolveTrashed(target, wiki, source, vault.entries)
         const path = missingNotePath(target, wiki, source)
         if (!path) return notify('Invalid link target')
-        onChoose({ path, anchor, matches })
+        onChoose(trashed.length ? { path, anchor, matches, trashed } : { path, anchor, matches })
       } catch {
         notify('Invalid link target')
       }
