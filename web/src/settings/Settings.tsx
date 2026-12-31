@@ -44,9 +44,9 @@ import { demo } from '../lib/demo'
 import { errorMessage } from '../lib/errors'
 import { shortModelName } from '../lib/modelName'
 import { release } from '../lib/release'
-import { oneForm } from '../lib/text'
 import type { Shortcuts } from '../ui/commands'
 import { forInputMethod } from '../ui/inputMethod'
+import { Marked, wordPattern } from '../ui/Marked'
 import { isStill } from '../ui/motion'
 import { Select, SelectSeveral } from '../ui/Select'
 import { useTouch } from '../ui/typing'
@@ -63,7 +63,6 @@ import {
   buildSettingsIndex,
   groupSettingsResults,
   searchSettings,
-  searchWordPattern,
   type AISubpage,
   type AreaName,
   type SettingItem,
@@ -617,13 +616,6 @@ const areaIcons: Record<AreaName, LucideIcon> = {
   About: Info,
 }
 
-function MarkedText({ text, pattern }: { text: string; pattern?: RegExp }) {
-  if (!pattern) return text
-  return oneForm(text)
-    .split(pattern)
-    .map((part, index) => (index % 2 ? <mark key={index}>{part}</mark> : part))
-}
-
 function SettingsResults({
   id,
   query,
@@ -637,7 +629,7 @@ function SettingsResults({
   activeIndex: number
   onPick: (item: SettingItem, focusControl: boolean) => void
 }) {
-  const pattern = useMemo(() => searchWordPattern(query), [query])
+  const pattern = useMemo(() => wordPattern(query), [query])
 
   if (!groups.length) {
     return (
@@ -673,10 +665,10 @@ function SettingsResults({
               >
                 <span className="settings-result-main">
                   <span className="settings-result-title">
-                    <MarkedText text={item.title} pattern={pattern} />
+                    <Marked text={item.title} pattern={pattern} />
                   </span>
                   <small className="settings-result-desc">
-                    <MarkedText text={item.description} pattern={pattern} />
+                    <Marked text={item.description} pattern={pattern} />
                   </small>
                 </span>
                 {item.status && <span className="settings-result-status">{item.status}</span>}

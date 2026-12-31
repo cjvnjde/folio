@@ -10,7 +10,7 @@ import { takeFocus } from '../ui/takeFocus'
 import { day, fullDate } from '../vault/dates'
 import { dirname } from '../vault/paths'
 import { folded } from '../lib/text'
-import { Marked, wordPattern } from './Marked'
+import { Marked, wordPattern } from '../ui/Marked'
 import { presentation, type Tree } from './tree'
 
 /** What is in the trash, to restore or to delete for good. */

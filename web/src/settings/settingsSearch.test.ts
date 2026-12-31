@@ -6,7 +6,6 @@ import {
   buildSettingsIndex,
   groupSettingsResults,
   searchSettings,
-  searchWordPattern,
   type SearchIndexInput,
 } from './settingsSearch'
 
@@ -102,11 +101,5 @@ describe('settingsSearch', () => {
     expect(grouped.some((g) => g.key === 'Shortcuts')).toBe(true)
     const flatIndices = grouped.flatMap((g) => g.items.map((e) => e.index))
     expect(flatIndices).toEqual(results.map((_, i) => i))
-  })
-
-  it('builds a word highlighting pattern', () => {
-    expect(searchWordPattern('   ')).toBeUndefined()
-    const pattern = searchWordPattern('web search')!
-    expect('Web search provider'.split(pattern).filter(Boolean)).toEqual(['Web', ' ', 'search', ' provider'])
   })
 })

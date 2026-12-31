@@ -8,7 +8,7 @@ import { dirname } from '../vault/paths'
 import { standalone } from '../vault/projects'
 import { oneForm } from '../lib/text'
 import type { Result } from './Finder'
-import { Marked } from './Marked'
+import { Marked } from '../ui/Marked'
 import { presentation, type Tree } from './tree'
 import '../chats/chats.css'
 

@@ -1,6 +1,6 @@
 import type { Dictionary, GitStatus } from '../api'
 import { demo } from '../lib/demo'
-import { escaped, folded, oneForm } from '../lib/text'
+import { folded } from '../lib/text'
 import { shortModelName } from '../lib/modelName'
 import { release } from '../lib/release'
 import type { Session } from '../session/session'
@@ -496,14 +496,4 @@ export function groupSettingsResults(results: readonly SettingItem[]) {
     }
   }
   return grouped
-}
-
-/** Regex matching each typed query word for subtle <mark> highlighting in results. */
-export function searchWordPattern(query: string): RegExp | undefined {
-  const words = oneForm(query).split(/\s+/).filter(Boolean)
-  if (!words.length) return undefined
-  const parts = words
-    .toSorted((a, b) => b.length - a.length)
-    .map((word) => (words.length > 1 && word.length < 3 ? '(?<![\\p{L}\\p{N}])' : '') + escaped(word))
-  return new RegExp(`(${parts.join('|')})`, 'iu')
 }

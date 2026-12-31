@@ -22,7 +22,7 @@ import { hiddenLast } from '../vault/hidden'
 import { basename } from '../vault/paths'
 import { validatePath } from '../vault/validation'
 import { FinderRow } from './FinderRow'
-import { wordPattern } from './Marked'
+import { wordPattern } from '../ui/Marked'
 import { filename, pathError, presentation, type Tree } from './tree'
 import type { NavigationProps } from './types'
 
