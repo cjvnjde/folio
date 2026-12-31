@@ -82,8 +82,11 @@ it('tells what is wrong with the files, until others are chosen', async () => {
 
 it('removes one, and brings it back with Undo', async () => {
   const { host, names } = open()
-  await act(async () => host.querySelector<HTMLElement>('[aria-label="Remove Finnish"]')!.click())
+  const remove = host.querySelector<HTMLElement>('[aria-label="Remove Finnish"]')!
+  remove.focus()
+  await act(async () => remove.click())
   expect(names()).toEqual([])
+  expect(document.activeElement!.textContent).toBe('Upload')
   const [message, undo] = vi.mocked(notify).mock.calls[0]
   expect(message).toBe('Finnish removed')
   await act(async () => undo!())

@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { Trash2 } from 'lucide-react'
 import type { Memory, Personal, PersonalChange } from '../api'
 import { telling } from '../lib/errors'
+import { takeFocus } from '../ui/takeFocus'
 import { day } from '../vault/dates'
 import { forgetLine, saveLine } from './lines'
 import { MemoryField, MemoryInputs, type MemoryLine } from './MemoryField'
@@ -24,6 +25,7 @@ export function MemorySettings({
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   const list = useRef<HTMLUListElement>(null)
+  const remembers = useRef<HTMLInputElement>(null)
   const latest = useRef(fresh)
   latest.current = fresh
 
@@ -60,7 +62,12 @@ export function MemorySettings({
   const remove = ({ id, ...line }: Memory) =>
     run(async () => {
       await forgetLine(id, line, () => save(id, line))
-      setMemories((lines) => lines.filter((line) => line.id !== id))
+      const index = memories.toReversed().findIndex((line) => line.id === id)
+      flushSync(() => setMemories((lines) => lines.filter((line) => line.id !== id)))
+      if (document.activeElement !== document.body) return
+      // The button that had the focus is gone, so the one that took its place gets it.
+      const others = list.current?.querySelectorAll<HTMLElement>('button.icon') ?? []
+      takeFocus(others[Math.min(index, others.length - 1)] ?? remembers.current)
     }).catch(() => {})
 
   return (
@@ -68,6 +75,7 @@ export function MemorySettings({
       <label data-setting-id="ai-memory">
         Remember things from chats
         <input
+          ref={remembers}
           type="checkbox"
           role="switch"
           checked={remember}

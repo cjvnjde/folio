@@ -5,6 +5,7 @@ import type { Dictionary, DictionaryFiles } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import { readDictionary } from '../spelling/readDictionary'
+import { takeFocus } from '../ui/takeFocus'
 import { notify } from '../ui/Toasts'
 import { handleFormEscape } from './connections'
 import './dictionaries.css'
@@ -33,7 +34,9 @@ export function Dictionaries({
     } catch (failure) {
       setError(errorMessage(failure))
     } finally {
-      setBusy(false)
+      // The button that was used is gone, or was disabled meanwhile.
+      flushSync(() => setBusy(false))
+      if (document.activeElement === document.body) takeFocus(upload.current)
     }
   }
   const add = (name: string, files: DictionaryFiles) =>

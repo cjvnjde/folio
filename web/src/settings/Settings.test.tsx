@@ -307,9 +307,12 @@ it('adds, changes and removes what is remembered', async () => {
   expect($('.memory-list .memory-field')).toBeNull()
   expect(document.activeElement).toBe($('.memory-add input'))
 
+  $('[aria-label="Forget “Has a dog”"]').focus()
   await click('Forget “Has a dog”')
   expect(deleteMemory).toHaveBeenCalledWith('dog')
   expect(lines()).toEqual(['Has a car', 'Likes green tea'])
+  // The keyboard goes on from the line that is there now.
+  expect(document.activeElement!.getAttribute('aria-label')).toBe('Forget “Likes green tea”')
 
   vi.mocked(putMemory).mockRejectedValueOnce(new Error('The memory is full.'))
   await type($<HTMLInputElement>('[aria-label="Add something to remember"]'), 'One more')
