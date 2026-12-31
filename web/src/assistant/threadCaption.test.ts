@@ -20,3 +20,10 @@ it('shows the message with the words that someone looks for, and starts close to
   // The words are in the passage.
   expect(threadPreview(thread('A stroller?', 'Thanks'), 'path')).toBe('Thanks')
 })
+
+it('starts close to a word with accents in another form', () => {
+  const text = 'Before that: warm up, stretch for some minutes, and then one Übung for the back.'
+  const shown = '…and then one Übung for the back.'
+  expect(threadPreview(thread(text.normalize('NFD')), 'übung')).toBe(shown)
+  expect(threadPreview(thread(text), 'übung'.normalize('NFD'))).toBe(shown)
+})

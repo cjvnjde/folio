@@ -2,6 +2,7 @@
 import { act, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { Document, Thread } from '../api'
+import { type } from '../ui/testing'
 import { render } from '../ui/testingDom'
 import type { AssistantProps } from './types'
 import type { Book } from './book'
@@ -290,6 +291,24 @@ it('gives the focus back to the button when the search closes', async () => {
   )
   expect(field.isConnected).toBe(false)
   expect(document.activeElement).toBe(button('Search comments'))
+})
+
+it('finds a word whose accents are in another form', async () => {
+  const { doc, options, book } = workspace()
+  const mac = (text: string) => text.normalize('NFD')
+  const threads = [
+    saved({ id: 'said', messages: [message('user', mac('Eine Übung?'))] }),
+    saved({ id: 'marked', quote: mac('Die Übung'), visible: 'marked', messages: [message('user', 'Why?')] }),
+    saved({ id: 'other', messages: [message('user', 'Why?')] }),
+  ]
+  const { host, button } = await render(
+    <Panel {...{ book, options }} doc={{ ...doc, threads }} active={null} select={vi.fn()} />,
+  )
+  await act(async () => button('Search comments').click())
+  for (const words of ['übung', mac('Übung')]) {
+    type(host.querySelector<HTMLInputElement>('.comments-search')!, words)
+    expect(host.querySelectorAll('.ai-thread-row')).toHaveLength(2)
+  }
 })
 
 it('tells in the row what the assistant does, and why there is no answer', async () => {

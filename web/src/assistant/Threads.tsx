@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { MessageSquarePlus, MessageSquareText, Search } from 'lucide-react'
 import type { Thread } from '../api'
+import { folded } from '../lib/text'
 import type { SourceRange } from '../markdown/passages'
 import { forInputMethod } from '../ui/inputMethod'
 import { PanelHeader } from '../ui/PanelHeader'
@@ -38,7 +39,7 @@ export function Threads({
   const drafts = page.drafts.comments
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
-  const needle = query.trim().toLowerCase()
+  const needle = folded(query.trim())
   const passage = options.selection
   const searchButton = useRef<HTMLButtonElement>(null)
   function toggleSearch() {
@@ -61,9 +62,9 @@ export function Threads({
       .filter(
         (thread) =>
           !needle ||
-          thread.quote.toLowerCase().includes(needle) ||
-          thread.messages.some((m) => m.text.toLowerCase().includes(needle)) ||
-          page.drafts.inputs[thread.id]?.text.toLowerCase().includes(needle),
+          folded(thread.quote).includes(needle) ||
+          thread.messages.some((m) => folded(m.text).includes(needle)) ||
+          folded(page.drafts.inputs[thread.id]?.text ?? '').includes(needle),
       )
       .sort((a, b) => a.from - b.from || a.to - b.to)
   }, [doc.threads, drafts, floating, active, answered, needle, page.drafts.inputs])
