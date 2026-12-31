@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { Check } from 'lucide-react'
 import { formatModelLabel, providerNameOf, splitModelRef } from '../lib/modelName'
 import { BackCloses } from '../ui/BackCloses'
+import { whileResting } from '../ui/rest'
 import { ContextDetails, ContextRing, useContextUsage } from './ContextIndicator'
 import type { PromptDraft } from './drafts'
 import { modelInUse } from './models'
@@ -22,7 +23,6 @@ interface Props extends Surface {
  */
 export function ModelMenus({ book, page, doc, options, menu }: Props) {
   const [open, setOpen] = useState(false)
-  const [hovered, setHovered] = useState(false)
   const [busy, setBusy] = useState<'compact' | 'handoff' | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
@@ -74,12 +74,6 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
               ? `Model and context: ${fullModel}, ${usage.summaryText}`
               : `Change model (${fullModel})`
           }
-          onPointerEnter={(event) => {
-            if (event.pointerType !== 'touch') setHovered(true)
-          }}
-          onPointerLeave={() => setHovered(false)}
-          onFocus={() => setHovered(true)}
-          onBlur={() => setHovered(false)}
         >
           {usage?.showRing && <ContextRing clampedPct={usage.clampedPct} warm={usage.warm} />}
           <span className="ai-provider">{providerPrefix + model.slice(0, name)}</span>
@@ -144,22 +138,58 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
           </Popover.Positioner>
         </Popover.Portal>
       </Popover.Root>
-      <Tooltip.Root open={hovered && !open} disableHoverablePopup>
-        <Tooltip.Portal>
-          <Tooltip.Positioner
-            className="ai-menu-anchor"
-            anchor={triggerRef}
-            side={menu.side ?? 'bottom'}
-            align="end"
-            sideOffset={6}
-            collisionPadding={8}
-          >
-            <Tooltip.Popup className="ai-context-tooltip" role="tooltip">
-              {tooltipText}
-            </Tooltip.Popup>
-          </Tooltip.Positioner>
-        </Tooltip.Portal>
-      </Tooltip.Root>
+      <ModelTip button={triggerRef} side={menu.side ?? 'bottom'} text={tooltipText} hidden={open} />
     </div>
+  )
+}
+
+/** Says all of what the button has room for only in part, while the mouse rests on it or a key brought the focus. */
+function ModelTip({
+  button,
+  side,
+  text,
+  hidden,
+}: {
+  button: RefObject<HTMLButtonElement | null>
+  side: 'top' | 'bottom'
+  text: string
+  hidden: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const element = button.current!
+    const ends = new AbortController()
+    const { signal } = ends
+    const close = () => setOpen(false)
+    whileResting(
+      element,
+      (_at, shown) => {
+        setOpen(true)
+        shown.addEventListener('abort', close, { once: true })
+      },
+      signal,
+    )
+    // A tap focuses it too. What shows up then could move the page away under the finger.
+    element.addEventListener('focus', () => element.matches(':focus-visible') && setOpen(true), { signal })
+    element.addEventListener('blur', close, { signal })
+    return () => ends.abort()
+  }, [button])
+  return (
+    <Tooltip.Root open={open && !hidden} disableHoverablePopup>
+      <Tooltip.Portal>
+        <Tooltip.Positioner
+          className="ai-menu-anchor"
+          anchor={button}
+          side={side}
+          align="end"
+          sideOffset={6}
+          collisionPadding={8}
+        >
+          <Tooltip.Popup className="ai-context-tooltip" role="tooltip">
+            {text}
+          </Tooltip.Popup>
+        </Tooltip.Positioner>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   )
 }

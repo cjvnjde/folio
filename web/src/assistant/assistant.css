@@ -2809,7 +2809,9 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   box-shadow: var(--shadow);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  /* Never wider than the screen, also before it has its place: that would widen the page. */
+  max-width: var(--available-width, calc(100vw - 16px));
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 .menu.ai-model-menu {

@@ -82,7 +82,7 @@ describe('ContextIndicator inside ModelMenus', () => {
     expect(host.querySelector('.ai-context-ring')).toBeNull()
   })
 
-  it('shows concrete token numbers on hover tooltip and shifts the ring to warm amber at 80%+', async () => {
+  it('says the concrete token numbers and shifts the ring to warm amber at 80%+', async () => {
     const mid = await mount(chatWith(62_400, 150_000), {}, { server: 200_000 })
     const midBtn = mid.host.querySelector<HTMLButtonElement>('.ai-model-trigger')!
     const midRing = mid.host.querySelector<SVGSVGElement>('.ai-context-ring')!
@@ -92,16 +92,58 @@ describe('ContextIndicator inside ModelMenus', () => {
       '62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached',
     )
 
-    await act(async () => {
-      midBtn.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
-      midBtn.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' }))
-    })
-    const tooltip = document.querySelector<HTMLElement>('.ai-context-tooltip')
-    expect(tooltip?.textContent).toContain('62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached')
-
     const high = await mount(chatWith(126_000, 150_000))
     const highRing = high.host.querySelector<SVGSVGElement>('.ai-context-ring')!
     expect(highRing.classList.contains('is-warm')).toBe(true)
+  })
+
+  describe('says all of it in a tooltip', () => {
+    const tooltip = () => document.querySelector<HTMLElement>('.ai-context-tooltip[data-open]')
+    beforeEach(() => {
+      vi.useFakeTimers()
+      return () => vi.useRealTimers()
+    })
+    async function button() {
+      const { host } = await mount(chatWith(62_400, 150_000), {}, { server: 200_000 })
+      const button = host.querySelector<HTMLButtonElement>('.ai-model-trigger')!
+      const point = (type: string, pointerType: string, clientX = 5) =>
+        act(async () => {
+          button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, clientX }))
+        })
+      return { button, point, wait: () => act(async () => vi.advanceTimersByTime(500)) }
+    }
+
+    it('while the mouse rests on it', async () => {
+      const { point, wait } = await button()
+      await point('pointermove', 'mouse')
+      expect(tooltip()).toBeNull()
+      await wait()
+      expect(tooltip()!.textContent).toContain('62,400 / 150,000 tokens (42%) · 200,000 window · 84% cached')
+      await point('pointermove', 'mouse', 50)
+      await act(async () => {})
+      expect(tooltip()).toBeNull()
+    })
+
+    // The page would move under the finger, and the tap would miss the button.
+    it('but not for a tap, which focuses the button too', async () => {
+      const { button: tapped, point, wait } = await button()
+      const matches = vi.spyOn(tapped, 'matches').mockReturnValue(false)
+      await point('pointermove', 'touch')
+      await point('pointerdown', 'touch')
+      await act(async () => tapped.focus())
+      await wait()
+      expect(tooltip()).toBeNull()
+      expect(matches).toHaveBeenCalledWith(':focus-visible')
+    })
+
+    it('when a key brings the focus to it', async () => {
+      const { button: reached } = await button()
+      vi.spyOn(reached, 'matches').mockReturnValue(true)
+      await act(async () => reached.focus())
+      expect(tooltip()).toBeTruthy()
+      await act(async () => reached.blur())
+      expect(tooltip()).toBeNull()
+    })
   })
 
   it('recalculates limit and percentage when switching to a model with a different context window', async () => {
