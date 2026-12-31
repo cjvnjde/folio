@@ -171,6 +171,19 @@ func TestAPaperByItsNumberWithoutTheIndex(t *testing.T) {
 	}
 }
 
+func TestAnErrorOfArXivIsNoPaper(t *testing.T) {
+	c, _ := index(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/arxiv" {
+			w.WriteHeader(404)
+			return
+		}
+		fmt.Fprint(w, `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/api/errors#incorrect_id_format_for_1234.12345</id><title>Error</title><summary>incorrect id format for 1234.12345</summary></entry></feed>`)
+	})
+	if out, err := searchPapers.Run(c, []byte(`{"query":"arXiv:1234.12345"}`)); err != errNoWork {
+		t.Error(out, err)
+	}
+}
+
 // Words from the free copy count for the paper, whose own page has only a summary.
 func TestAQuoteFromAnotherCopy(t *testing.T) {
 	c, _ := index(t, func(w http.ResponseWriter, _ *http.Request) {

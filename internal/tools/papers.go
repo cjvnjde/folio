@@ -613,7 +613,8 @@ func (a *WebAccess) arxivPaper(ctx context.Context, number string) ([]Paper, err
 	}
 	entry := feed.Entries[0]
 	title := strings.Join(strings.Fields(entry.Title), " ")
-	if title == "" {
+	// An error comes as an entry too, with the title "Error".
+	if title == "" || strings.Contains(entry.ID, "/api/errors") {
 		return nil, errNoWork
 	}
 	names := make([]string, len(entry.Authors))
