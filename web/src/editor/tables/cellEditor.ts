@@ -134,14 +134,15 @@ const suggestions = (props: () => EditorProps) => [
 /**
  * Shows an editor over a cell, so that a click never changes the column widths. It is written
  * like the text of the note, and shows as much Markdown as that does.
- * `target` follows what is typed, and `typed` gets the text each time.
+ * `target` follows what is typed, and `typed` gets the text each time. `formatted` gets the text
+ * from before the words that are selected got a format.
  */
 export function cellEditor(
   cell: Cell,
   note: EditorView,
   target: Target,
   original: string,
-  typed: (text: string) => void,
+  { typed, formatted }: { typed: (text: string) => void; formatted: (before: string) => void },
 ) {
   const doc = asLine(target.edit!)
   const inside = (pos: number) => Math.min(pos, doc.length)
@@ -169,7 +170,8 @@ export function cellEditor(
           autocorrect: 'on',
           spellcheck: String(props().spelling !== 'off'),
         }),
-        EditorView.updateListener.of(({ docChanged, selectionSet, heightChanged, state }) => {
+        EditorView.updateListener.of((update) => {
+          const { docChanged, selectionSet, heightChanged, startState, state } = update
           const text = state.doc.toString()
           if (docChanged) typed(text)
           if (docChanged || selectionSet) {
@@ -177,6 +179,8 @@ export function cellEditor(
             field.dispatchEvent(new Event('select', { bubbles: true }))
           }
           if (docChanged || selectionSet || heightChanged) fit()
+          const isFormat = update.transactions.some((tr) => tr.docChanged && tr.isUserEvent('input.format'))
+          if (isFormat && !state.selection.main.empty) formatted(startState.doc.toString())
         }),
       ],
     }),
@@ -231,6 +235,10 @@ export function cellEditor(
     /** Whether the text differs from the one in the note. */
     get changed() {
       return text() !== original
+    },
+    /** The note has the text by now. */
+    saved() {
+      original = text()
     },
     /** Whether an equation of the cell is open. */
     get inEquation() {

@@ -1,14 +1,16 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
-import type { Transaction } from '@codemirror/state'
+import type { StateEffect, Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { commandsFor } from '../../ui/commands'
 import { forInputMethod } from '../../ui/inputMethod'
 import { iconButton } from '../parts/blockTools'
 import { cellEditor, clicked, type CellEditor } from './cellEditor'
 import { primeTable } from '../render/compile'
+import { renderPart } from '../render/renderPart'
 import { resizeBlock } from '../render/layout'
 import { chartTable, tableAt } from '../charts/newChart'
 import { liveData, maxTableCells } from '../charts/liveData'
+import { workspace } from '../text/presentation'
 import { revealBlock } from '../text/reveal'
 import { TableColumns } from './tableColumns'
 import { tableGrips } from './tableGrips'
@@ -25,7 +27,7 @@ import {
   type TableChange,
   type TableModel,
 } from './tableModel'
-import { tableSelection } from './tableSelection'
+import { cellMarkers, tableSelection } from './tableSelection'
 import { keepInside, type OpenCell, type Session, type TableSessions, type Target } from './tableSession'
 import type { EditorProps } from '../types'
 
@@ -84,6 +86,8 @@ export class TableGrid {
   private editor?: CellEditor
   private opened?: OpenCell
   private closeMenu?: () => void
+  // Draws the text of the open cell once it closes, if the note has it already.
+  private drawLater?: () => void
 
   constructor({ frame, table, model, view, start, session, sessions, comment }: Options) {
     this.frame = frame
@@ -209,8 +213,46 @@ export class TableGrid {
     else this.current.focus({ preventScroll: true })
   }
   private edit(target: Target) {
-    this.editor = cellEditor(this.current, this.view, target, this.value(), (text) => this.previewCell(text))
+    this.editor = cellEditor(this.current, this.view, target, this.value(), {
+      typed: (text) => this.previewCell(text),
+      formatted: (before) => this.keep(before),
+    })
     this.opened = this.sessions.open(this.session, target, this.start())
+  }
+  // Puts a format into the note while the cell stays open: the toolbar of a selection is only for
+  // text that is there. What was typed `before` it is a step of its own to undo.
+  private keep(before: string) {
+    const { current, events, model, session, view } = this
+    const editor = this.editor!
+    const { row, col } = position(current)
+    const cells = model.rows[row]
+    for (const text of [before, editor.text]) {
+      if (!setCell(cells, col, text)) continue
+      const change = cellChange(session.source, row, col, cells)
+      session.source = applied(session.source, change)
+      this.change([change], true)
+    }
+    editor.saved()
+    const text = cells[col]
+    const { props, others } = view.state.facet(workspace)!
+    const host = document.createElement('div')
+    const drawn = renderPart(host, `| |\n| - |\n| ${text} |`, props(), events.signal, others).then(
+      () => host.querySelector('td')!.childNodes,
+      () => [text],
+    )
+    this.drawLater = () =>
+      void drawn.then((nodes) => {
+        if (events.signal.aborted || cells[col] !== text) return
+        this.show(current, ...nodes)
+        for (const mark of view.state.facet(cellMarkers)) mark(view)
+      })
+  }
+  private show(cell: Cell, ...content: (Node | string)[]) {
+    // The field would lose the focus if it was put back.
+    const stays = '.fr-table-grip, .fr-column-resize, .fr-cell-editor'
+    for (const node of [...cell.childNodes])
+      if (!(node instanceof Element && node.matches(stays))) node.remove()
+    cell.prepend(...content)
   }
   private openMenu(axis: Axis, row: number, col: number) {
     const { columns, grips, model } = this
@@ -260,6 +302,8 @@ export class TableGrid {
     this.sessions.close()
     this.editor.close()
     this.editor = undefined
+    this.drawLater?.()
+    this.drawLater = undefined
   }
 
   // The change usually destroys this grid, and the next one resumes there. The
@@ -270,37 +314,41 @@ export class TableGrid {
     next?: Target,
     { plain = false, widths }: { plain?: boolean; widths?: number[] } = {},
   ) {
-    const { columns, current, events, frame, session, sessions, view } = this
+    const { columns, current, events, frame, session, sessions } = this
     const anchor = this.start()
     session.target = next
     session.source = source
     this.keepScroll()
     sessions.places.set(anchor, session)
+    const size = widths && {
+      from: anchor,
+      to: anchor + source.length,
+      kind: 'table' as const,
+      size: columns.sized(widths),
+    }
+    this.change(changes, plain, size && resizeBlock.of(size))
+    if (events.signal.aborted) return sessions.standIn(session, anchor)
+    if (!plain || !frame.isConnected) return
+    this.show(current, changes[0].insert)
+    this.activate(next)
+    primeTable(source, events.signal)
+  }
+  // Changes the note to `session.source`, with this grid still in it if it `stays`.
+  private change(changes: TableChange[], stays: boolean, effects?: StateEffect<unknown>) {
+    const { frame, session, view } = this
+    const anchor = this.start()
     const host = frame.closest<HTMLElement>('.folio-rendered, .folio-inline-rendered')!
-    if (plain) updating.set(host, source)
+    if (stays) updating.set(host, session.source)
     try {
       view.dispatch({
         changes: changes.map(({ from, to, insert }) => ({ from: anchor + from, to: anchor + to, insert })),
-        effects:
-          widths &&
-          resizeBlock.of({
-            from: anchor,
-            to: anchor + source.length,
-            kind: 'table',
-            size: columns.sized(widths),
-          }),
+        effects,
         annotations: isolateHistory.of('full'),
         userEvent: 'input.table',
       })
     } finally {
       updating.delete(host)
     }
-    if (events.signal.aborted) return sessions.standIn(session, anchor)
-    if (!plain || !frame.isConnected) return
-    const tools = current.querySelectorAll(':scope > .fr-table-grip, :scope > .fr-column-resize')
-    current.replaceChildren(document.createTextNode(changes[0].insert), ...tools)
-    this.activate(next)
-    primeTable(source, events.signal)
   }
   private keepScroll() {
     this.session.height = this.body.offsetHeight

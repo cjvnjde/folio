@@ -9,6 +9,9 @@ import { redraw } from '../text/reveal'
 import render from '../render/render.css?raw'
 import css from './table.css?raw'
 import { openNote, settled } from '../testing/testNote'
+import { formatSelection } from '../typing/format'
+import type { Format } from '../types'
+import { selectedCells } from './tableSelection'
 
 // Sizes are kept in the browser.
 beforeEach(() => localStorage.clear())
@@ -641,6 +644,49 @@ describe('the Markdown of an open cell', () => {
     expect(value()).toBe('one<br>two')
     press(field()!, 'Enter')
     expect(text()).toBe(plain.replace('| a |', '| one<br>two |'))
+  })
+})
+
+describe('words of an open cell that get a format', () => {
+  const words = (view: EditorView) => selectedCells(view)?.range.quote
+  const format = (kind: Format) => editor().dispatch(formatSelection(editor().state, kind))
+  async function select(text: string) {
+    const note = await openTable(`| Name | N |\r\n| --- | --- |\r\n| ${text} | 1 |\r\n\r\nafter`)
+    const cell = note.table().rows[1].cells[0]
+    click(cell)
+    editor().dispatch({ selection: { anchor: 0 } })
+    write('new ')
+    const at = value()!.indexOf('words')
+    editor().dispatch({ selection: { anchor: at, head: at + 5 } })
+    return { ...note, cell }
+  }
+
+  it('stay selected in the note for the next one, and the cell stays open', async () => {
+    const { view, text, cell } = await select('a \\| words')
+    const shown = field()
+    format('bold')
+    expect(words(view)).toBe('words')
+    format('italic')
+    expect(words(view)).toBe('words')
+    expect(field()).toBe(shown)
+    expect(document.activeElement).toBe(shown)
+    expect(text()).toContain('| new a \\| ***words*** | 1 |\r\n')
+    // The table is still the same one, and shows them once the cell closes.
+    press(field()!, 'Escape')
+    await settled()
+    expect(cell.isConnected).toBe(true)
+    expect(cell.querySelector('em strong, strong em')!.textContent).toBe('words')
+    expect(cell.querySelectorAll('.fr-row-options')).toHaveLength(1)
+  })
+
+  it('are steps of their own to undo, without what was typed before', async () => {
+    const { view, text } = await select('words')
+    format('bold')
+    press(field()!, 'Escape')
+    undo(view)
+    expect(text()).toContain('| new words | 1 |')
+    undo(view)
+    expect(text()).toContain('| words | 1 |')
   })
 })
 
