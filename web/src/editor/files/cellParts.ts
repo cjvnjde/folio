@@ -11,6 +11,8 @@ export interface MarkedCell extends Cell {
   part: PartMark
 }
 
+export const keyOfCell = (row: number, column: number) => `${row}:${column}`
+
 const header = 'the names of the columns'
 
 export const placeOfCell = ({ row, column }: Cell, names: string[]) =>

@@ -26,6 +26,7 @@ import { usePartMarks } from '../parts/partMarks'
 import { render } from '../parts/reactWidget'
 import { Tool } from '../parts/ToolButtons'
 import { fullKind, type Shown } from './openFile'
+import { DocumentPage } from './DocumentPage'
 import { PdfView } from './PdfView'
 import { SelectionTools, usePicked } from './SelectionTools'
 import { searchElsewhere, TextSearch } from './TextSearch'
@@ -304,6 +305,11 @@ function FileView({ page, entry: opened, shown }: Props & { shown?: Shown }) {
       return <TextView {...props} />
     case 'page':
       return <HtmlView {...props} shown={shown} />
+    case 'document':
+    case 'spreadsheet':
+    case 'presentation':
+    case 'book':
+      return <DocumentPage {...props} />
     // A canvas has a view of its own, and other files don't open.
     case 'canvas':
     case undefined:

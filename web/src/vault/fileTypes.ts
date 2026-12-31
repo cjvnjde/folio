@@ -17,6 +17,18 @@ export const pdfPath = /\.pdf$/i
  * same list: see Formats in internal/document/document.go.
  */
 export const documentPath = /\.(?:docx|xlsx|pptx|epub|ipynb)$/i
+/** Those of them that show as they are made, and what each one is called. A notebook is not one yet. */
+const documentKinds = { docx: 'document', xlsx: 'spreadsheet', pptx: 'presentation', epub: 'book' } as const
+export type DocumentKind = (typeof documentKinds)[keyof typeof documentKinds]
+export const documentKind = (path: string): DocumentKind | undefined =>
+  documentKinds[/\.([a-z]+)$/i.exec(path)?.[1].toLowerCase() as keyof typeof documentKinds]
+const units = { document: undefined, spreadsheet: 'sheet', presentation: 'slide', book: 'chapter' }
+/** What a numbered place in a file is called. The parts of a Word file have no numbers. */
+export function pageName(path: string, page?: number) {
+  const kind = documentKind(path)
+  const unit = kind ? units[kind] : 'page'
+  return page && unit ? `${unit} ${page}` : undefined
+}
 /** What the server finds by its text, apart from notes: isIndexedAsset in internal/vault/pdf_index.go. */
 export const searchedPath = new RegExp(`${pdfPath.source}|${documentPath.source}`, 'i')
 /** The largest PDF that shows. The server reads as much: see MaxBytes in internal/pdf/pdf.go. */

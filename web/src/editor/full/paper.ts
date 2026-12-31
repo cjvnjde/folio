@@ -1,15 +1,24 @@
 import type { PDFPageView } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import type { Frame } from '../../api'
-import { actsSoFar, isAway } from '../../lib/ownerActs'
+import { actsSoFar } from '../../lib/ownerActs'
 import { partKey } from '../../markdown/passages'
-import { keepState, readState, watchState } from '../../sync/appState'
+import { keepState, readState } from '../../sync/appState'
 import { load, source } from '../media/pdf'
 import { boxIn, isInside, lineBoxes, place, rectOf } from '../parts/boxes'
 import type { FilePlace } from '../parts/fullView'
 import { partBoxes } from '../parts/partFrames'
 import { partMarks, type PartMark } from '../parts/partMarks'
+import { keepPlace, keptPlace, watchPlace } from './keptPlace'
 import type { PaperQuote } from './paperQuotes'
-import { findWords, isRepeated, joinLines, linesOf, readLetters, wholeWords } from './paperWords'
+import {
+  findSearched,
+  findWords,
+  isRepeated,
+  joinLines,
+  linesOf,
+  readLetters,
+  wholeWords,
+} from './paperWords'
 
 // A PDF to read: its text can be selected and searched, its links work, and what the note
 // quotes from it is marked, and what the chat points at.
@@ -49,14 +58,6 @@ const isAt = ({ page, quote, frame }: PartMark, place: FilePlace) =>
   (place.frame
     ? !!frame && Object.entries(place.frame).every(([side, value]) => frame[side as keyof Frame] === value)
     : !frame && quote === place.words)
-
-// Where each PDF was left on any device, as a page and how far down in it.
-const placeKey = (id: string) => `paper:${id}`
-function keptPlace(id: string) {
-  const place = readState(placeKey(id))
-  if (!Array.isArray(place) || !place.every(Number.isFinite)) return
-  return place as [page: number, down: number]
-}
 
 const bottomSpace = (element: Element) =>
   parseFloat(getComputedStyle(element).getPropertyValue('--bottom-space')) || 0
@@ -181,8 +182,8 @@ export async function openPaper(
     const area = pageAt(page)!.getBoundingClientRect()
     const { nodes, letters } = lettersIn(layer)
     const here = chosen.filter(([other]) => other === page).map(([, at]) => at)
-    return (words: string) =>
-      findWords(letters, words, here).flatMap(({ from, to }) => {
+    return (words: string, searched = false) =>
+      (searched ? findSearched(letters, words) : findWords(letters, words, here)).flatMap(({ from, to }) => {
         const range = new Range()
         range.setStart(nodes[from[0]], from[1])
         range.setEnd(nodes[to[0]], to[1])
@@ -198,8 +199,8 @@ export async function openPaper(
       .filter((quote) => (quote.page ?? page) === page)
       .map((quote) => ({ quote, boxes: find(quote.words) }))
     if (wanted?.page === page && !parts.some((part) => isAt(part, wanted!))) {
-      const { frame, words } = wanted
-      if (frame || words) found.push({ boxes: frame ? [frame] : find(words!) })
+      const { frame, words, searched } = wanted
+      if (frame || words) found.push({ boxes: frame ? [frame] : find(words!, searched) })
     }
     return [...found, ...pointed].filter(({ boxes }) => boxes.length)
   }
@@ -280,10 +281,10 @@ export async function openPaper(
     if (taken === actsSoFar()) return
     const { offsetTop, clientHeight } = page()
     const down = (container.scrollTop - offsetTop) / clientHeight
-    keepState(placeKey(id), [viewer.currentPageNumber, Number(down.toFixed(3))])
+    keepPlace(id, viewer.currentPageNumber, down)
   }
   const goBack = () => {
-    const [number, down] = keptPlace(id) ?? [0, 0]
+    const [number, down] = keptPlace(id)
     taken = actsSoFar()
     if (number >= 1 && number <= doc.numPages) {
       viewer.currentPageNumber = number
@@ -292,9 +293,7 @@ export async function openPaper(
     } else container.scrollTop = 0
   }
   // The owner reads on somewhere else.
-  const stopWatching = watchState((key, by) => {
-    if (key === placeKey(id) && by === 'device' && isAway()) goBack()
-  })
+  const stopWatching = watchPlace(id, goBack)
   container.addEventListener(
     'scroll',
     () => {

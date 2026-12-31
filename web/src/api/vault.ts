@@ -1,5 +1,5 @@
 import { ApiError, bytes, json, limited, request, sending } from './http'
-import type { Page, SyncFailure, Tree, Version } from './wire/server'
+import type { DocumentView, Page, SyncFailure, Tree, Version } from './wire/server'
 import type { Ack } from './wire/shared'
 import type { CanvasResult } from './wire/tools'
 import type { Document, Entry, Hit, Operation, Receipt, References, Revision, Tag } from './wire/vault'
@@ -98,6 +98,18 @@ export function emptyTrash() {
 // older version.
 export function assetPath(id: string, revision?: number) {
   return `/api/assets/${id}${revision ? `?revision=${revision}` : ''}`
+}
+
+// What is in an Office file or an e-book, to show it.
+export function getDocumentView(id: string, signal?: AbortSignal) {
+  return get<DocumentView>(`${assetPath(id)}/document`, signal)
+}
+
+// A picture in such a file, by the name that it has there.
+export async function getDocumentPicture(id: string, name: string, signal?: AbortSignal) {
+  return bytes(
+    await request(`${assetPath(id)}/picture?${new URLSearchParams({ name })}`, { signal: limited(signal) }),
+  )
 }
 
 // Where the browser itself can load a note as an archive, with its files and

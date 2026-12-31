@@ -2,6 +2,7 @@ import { parser } from '@lezer/markdown'
 import type { Entry, Passage } from '../../api'
 import type { EditorHandle } from '../../editor/types'
 import { findAgain, matches, partKey, type Quoted } from '../../markdown/passages'
+import { pageName } from '../../vault/fileTypes'
 import { codeAt } from './codeAt'
 import type { PromptDraft } from './drafts'
 
@@ -160,7 +161,8 @@ export function showPart(
 function inWord({ quote, file, page, frame }: Passage, entries: Entry[]) {
   if (quote) return `“${quote}”`
   const path = entries.find(({ id }) => id === file)?.path ?? 'a file'
-  return `${frame ? 'a detail of ' : ''}${path}${page ? `, page ${page}` : ''}`
+  const place = pageName(path, page)
+  return `${frame ? 'a detail of ' : ''}${path}${place ? `, ${place}` : ''}`
 }
 
 /** A message with the words of its parts, for a place that has only text. */

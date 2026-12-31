@@ -142,6 +142,27 @@ it('finds documents by their name and their text', async () => {
   expect(finder.results()).toEqual(['Report.docx', 'Paper.pdfp. 3'])
 })
 
+it('says where in a file it found something, and opens it there', async () => {
+  const finder = open(['Report.docx', 'Talk.pptx', 'Origin.epub', 'Trips.xlsx'])
+  const hit = (path: string, page: number) => ({ id: path, path, from: 0, page, excerpt: 'Rain' })
+  search.mockReturnValue([
+    hit('Talk.pptx', 3),
+    hit('Report.docx', 4),
+    hit('Origin.epub', 2),
+    hit('Trips.xlsx', 1),
+  ])
+  await finder.type('rain')
+  // The sections of a Word file have no numbers there.
+  expect(finder.results()).toEqual([
+    'Talk.pptxslide 3',
+    'Report.docx',
+    'Origin.epubchapter 2',
+    'Trips.xlsxsheet 1',
+  ])
+  finder.press('Enter')
+  expect(finder.onOpen).toHaveBeenCalledExactlyOnceWith('Talk.pptx', 'page=3', true, 'rain')
+})
+
 it('waits with a tag for its notes, and shows no other ones meanwhile', async () => {
   let answer = (_: Found) => {}
   const tagged = () => new Promise<Found>((resolve) => (answer = resolve))

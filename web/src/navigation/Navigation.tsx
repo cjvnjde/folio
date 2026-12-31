@@ -264,7 +264,7 @@ export default function Navigation({
           priority={view}
           activeChat={chats?.active}
           tag={dialog.tag}
-          onOpen={(id, anchor) => onOpen(id, anchor, true)}
+          onOpen={(id, anchor, _, ...words) => onOpen(id, anchor, true, ...words)}
           onFolder={reveal}
           onChat={chats?.open}
           onCreate={(name) => void create('note', '', name)}

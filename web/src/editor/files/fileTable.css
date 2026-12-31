@@ -147,3 +147,13 @@
 .fr-sized > .fr-body > .fr-text:only-child > .fr-projection:has(> .file-table) {
   min-height: 0;
 }
+/* A cell with words that someone looks for. */
+.file-table-found {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 110 255 / 0.22);
+  pointer-events: none;
+}
+[aria-selected='true'] > .file-table-found {
+  background: rgb(255 120 0 / 0.42);
+}

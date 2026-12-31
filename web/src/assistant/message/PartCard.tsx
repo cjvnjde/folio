@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { Document, Passage } from '../../api'
 import { noteOfPart } from '../../markdown/passages'
 import type { Vault } from '../../sync/types'
-import { canvasPath } from '../../vault/fileTypes'
+import { canvasPath, pageName } from '../../vault/fileTypes'
 import { label } from '../../vault/titles'
 import { pictured, PartPicture } from './Attached'
 import { partBlocks } from './partWords'
@@ -29,9 +29,8 @@ export function PartCard({
   const picture = quote ? undefined : pictured(part, entries)
   const source = [
     isHere ? 'This note' : from ? label(from) : `A ${file ? 'file' : 'note'} that is gone`,
-    page && `page ${page}`,
     // A canvas has only the IDs of its shapes.
-    file && from && !canvasPath.test(from.path) && place,
+    file && from && !canvasPath.test(from.path) && (place ?? pageName(from.path, page)),
   ]
   return (
     <>

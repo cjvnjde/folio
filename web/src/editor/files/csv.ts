@@ -36,6 +36,15 @@ const separator = (text: string) => Papa.parse(text, { preview: 20, skipEmptyLin
 
 export const readTable = (text: string, tabs = false) => split(text, tabs ? '\t' : separator(text), tabs)
 
+/** A table of these cells that is in no text, so nothing can change it. */
+export const tableOf = (rows: string[][]): Table => ({
+  text: '',
+  delimiter: ',',
+  tabs: false,
+  rows: rows.map((cells) => ({ cells, from: 0, to: 0, end: 0 })),
+  width: rows.reduce((width, { length }) => Math.max(width, length), 1),
+})
+
 function split(text: string, delimiter: string, tabs: boolean): Table {
   const rows: Row[] = []
   let from = 0

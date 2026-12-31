@@ -188,7 +188,7 @@ A folder builds only on those above it, and `comments` and `header` don't know e
 | [render](../web/src/editor/render/) | Blocks that are drawn in place of their Markdown, whatever is in them: the worker, sizes, menus. |
 | [equations](../web/src/editor/equations/), [diagrams](../web/src/editor/diagrams/), [charts](../web/src/editor/charts/), [views](../web/src/editor/views/) | One kind of such a block each. |
 | [media](../web/src/editor/media/), [files](../web/src/editor/files/) | Pictures, sound, video, PDFs and web pages; text files and CSV tables. |
-| [full](../web/src/editor/full/) | Files [at full size](#a-file-at-full-size): the reader for PDFs, and the full view of tables, text files and web pages. |
+| [full](../web/src/editor/full/) | Files [at full size](#a-file-at-full-size): the readers for PDFs, Office files and e-books, and the full view of tables, text files and web pages. |
 | [whiteboard](../web/src/editor/whiteboard/), [drawing](../web/src/editor/drawing/) | Canvases, which are files of their own; and pictures that are cropped, turned and drawn on. |
 | [testing](../web/src/editor/testing/) | Helpers that several tests share. |
 
@@ -248,7 +248,7 @@ A test of an editing rule needs no page: `editorState('- one‸')` from [testSta
 
 ### A file at full size
 
-Every file that can be read or changed at full size opens the same way: a canvas, a PDF, a table, a text file, a web page. It lies over the note that shows it, or has a page of its own, for example when it is opened from a chat. The chat works beside it on the file in both places.
+Every file that can be read or changed at full size opens the same way: a canvas, a PDF, an Office file or e-book, a table, a text file, a web page. It lies over the note that shows it, or has a page of its own, for example when it is opened from a chat. The chat works beside it on the file in both places.
 
 - **The frame** is `FullView` in [fullView.ts](../web/src/editor/parts/fullView.ts), for a file on its own page until that goes. `Cover` is one over a note: it takes the keyboard, leaves with Escape once everything is saved, and goes when another note opens. Only one is open at a time. What is in it is the same code for both, and asks for `note` where it needs one, such as for the highlights of a PDF. What it gets from the app are its `FileProps`, which it reads with `useFileProps`. Its tools stand in the header of the page, so nothing lies over the file: [TopBar.tsx](../web/src/app/TopBar.tsx) names the file behind its note and has the place, and [FullTools.tsx](../web/src/editor/parts/FullTools.tsx) draws them there, with the button back to the note at the end, if there is one. A search takes the place of the other tools. The many tools of a canvas move into a row below the header where the page is narrow. `coverNote` and `openPage` in [Opening.tsx](../web/src/editor/parts/Opening.tsx) open it at once, before the file is there. `Opening` stands in for the file until then, or says what is wrong with it.
 - **What is in it** sets what others may ask of the view: `find`, `shows` to go to a page, some words or a framed detail, `quote` to point at what is selected in the chat, `edit` for a change of the assistant, and `close` to save. With `look` it says what the owner looks at. A place that is asked for with `show` waits until the file is there.
@@ -256,6 +256,15 @@ Every file that can be read or changed at full size opens the same way: a canvas
 - **The assistant** never knows the views. `openFileNow` gives the file and what is selected for a message, and `editOpenFile` is the way to change it. What goes to the server is in the [AI protocol](ai-protocol.md#an-open-file).
 
 A new kind of file needs a case in `fullKind` and a view in `FileView.tsx`, and [some more](#another-kind-of-file).
+
+**Office files and e-books** come from the server as clean HTML and as rows ([API](api.md)). [DocumentPage.tsx](../web/src/editor/full/DocumentPage.tsx) shows them:
+
+- A part is a slide, a chapter, a sheet or what is below a heading. `paged` says whether one shows at a time. [documentParts.tsx](../web/src/editor/full/documentParts.tsx) draws text and slides, and [Sheets.tsx](../web/src/editor/full/Sheets.tsx) gives a sheet to the table for CSV files. Pictures load when they come into view ([documentPictures.ts](../web/src/editor/full/documentPictures.ts)).
+- [documentWords.ts](../web/src/editor/full/documentWords.ts) finds words. The text that it reads from a part has to be the same as that of the drawn page, or marks land beside their words. A test compares both.
+- [documentMarks.ts](../web/src/editor/full/documentMarks.ts) colors words with the highlights of the browser, so the page keeps its elements.
+- [documentPlace.ts](../web/src/editor/full/documentPlace.ts) names a place for the chat, such as “sheet Trips, cell B7”, and finds it again.
+
+Words that someone searched for come with `searched` in the `FilePlace`: each place of them is marked then, while a quote is marked once. Where the reader stopped is in [keptPlace.ts](../web/src/editor/full/keptPlace.ts), for PDFs as well.
 
 The reader for PDFs is PDF.js without its interface: [paper.ts](../web/src/editor/full/paper.ts) has the pages, the zoom, the search and the marks, and [PdfView.tsx](../web/src/editor/full/PdfView.tsx) what is around them. Highlights are not kept anywhere of their own. They are the quotes in the note that end with a link to a page of the PDF: [paperQuotes.ts](../web/src/editor/full/paperQuotes.ts) reads and writes them, and [paperWords.ts](../web/src/editor/full/paperWords.ts) finds their words on the page, across lines, hyphens and ligatures. What is marked lies as boxes over each page, in percent of it: the quotes in yellow, and [what the chat points at](ai-protocol.md#what-a-message-points-at) in blue. [boxes.ts](../web/src/editor/parts/boxes.ts) makes one box of the pieces of a line, so that nothing is tinted twice.
 

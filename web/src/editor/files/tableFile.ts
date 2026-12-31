@@ -6,6 +6,7 @@ import {
   keepSeparator,
   moveChanges,
   readTable,
+  tableOf,
   type Change,
   type Table,
 } from './csv'
@@ -43,6 +44,13 @@ export class TableFile {
   ) {
     this.known = text
     this.table = readTable(text, options.tabs)
+  }
+
+  /** A table to read, such as a sheet of a workbook. */
+  static of(rows: string[][]) {
+    const file = new TableFile('', { tabs: false })
+    file.table = tableOf(rows)
+    return file
   }
 
   get editable() {

@@ -643,13 +643,14 @@ button.fn-result {
   margin-right: 5px;
   animation: folio-fade var(--quick) 700ms both;
 }
-.fn-hit-title {
+.fn-result .fn-hit-title {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.fn-hit-page {
+.fn-result .fn-hit-page {
   flex: none;
+  margin: 0;
   padding: 0 5px;
   border-radius: var(--corner-s);
   background: var(--hover);

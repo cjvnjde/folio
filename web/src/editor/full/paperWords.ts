@@ -2,6 +2,7 @@
 // found by their letters and numbers alone.
 
 const sign = /[\p{L}\p{N}]/u
+const accent = /\p{M}/u
 
 const lettersOf = (text: string) =>
   Array.from(text.normalize('NFKD').toLowerCase()).filter((letter) => sign.test(letter))
@@ -13,14 +14,21 @@ interface Letters {
   text: string
   /** Where each letter comes from. */
   places: Place[]
+  /** Which letters begin a word. */
+  starts: Set<number>
 }
 
 export function readLetters(pieces: string[]): Letters {
   let text = ''
   const places: Place[] = []
+  const starts = new Set<number>()
   pieces.forEach((piece, index) => {
     let offset = 0
+    let inWord = false
     for (const written of piece) {
+      const isLetter = sign.test(written)
+      if (isLetter && !inWord) starts.add(text.length)
+      inWord = isLetter || (inWord && accent.test(written))
       // A sign such as "ﬁ" stands for two letters.
       for (const letter of lettersOf(written)) {
         text += letter
@@ -29,7 +37,7 @@ export function readLetters(pieces: string[]): Letters {
       offset += written.length
     }
   })
-  return { text, places }
+  return { text, places, starts }
 }
 
 // Shorter ones are found by chance.
@@ -76,6 +84,31 @@ export function findWords({ text, places }: Letters, words: string, chosen: numb
     start = from + length
   }
   return found
+}
+
+/**
+ * All places of words that someone searched for. If they are not there together, it is where each
+ * of them is. Without the spaces, only the start of a word tells it from letters that meet by chance.
+ */
+export function findSearched({ text, places, starts }: Letters, words: string) {
+  const find = (words: string) => {
+    const letters = lettersOf(words).join('')
+    const found: number[] = []
+    if (letters)
+      for (let at = text.indexOf(letters); at >= 0; at = text.indexOf(letters, at + 1))
+        if (starts.has(at)) found.push(at)
+    return found.map((at) => {
+      const [piece, offset] = places[at + letters.length - 1]
+      return { at, from: places[at], to: [piece, offset + 1] as Place }
+    })
+  }
+  const together = find(words)
+  if (together.length) return together
+  return words
+    .split(/\s+/)
+    .filter(({ length }) => length > 1)
+    .flatMap(find)
+    .toSorted((a, b) => a.at - b.at)
 }
 
 /** How many letters at the end of the text are the first ones of these. */

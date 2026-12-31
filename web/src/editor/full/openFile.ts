@@ -2,14 +2,21 @@ import { EditorView } from '@codemirror/view'
 import type { Entry } from '../../api'
 import { errorMessage } from '../../lib/errors'
 import { loadPart } from '../../lib/lazyPart'
-import { canvasPath, htmlPath, pdfPath, textLook } from '../../vault/fileTypes'
+import {
+  canvasPath,
+  documentKind,
+  htmlPath,
+  pdfPath,
+  textLook,
+  type DocumentKind,
+} from '../../vault/fileTypes'
 import { basename } from '../../vault/paths'
 import { coverOf, FullView, type FilePlace, type FileProps } from '../parts/fullView'
 import { coverNote, drawOpening, openPage } from '../parts/Opening'
 import { workspace } from '../text/presentation'
 import { openCanvas, openCanvasPage } from '../whiteboard/whiteboard'
 
-type FileKind = 'canvas' | 'PDF' | 'table' | 'file' | 'page'
+type FileKind = 'canvas' | 'PDF' | 'table' | 'file' | 'page' | DocumentKind
 
 /** What a file is that opens at full size, to read it or to work on it. */
 export function fullKind(entry: Pick<Entry, 'kind' | 'path' | 'size'>): FileKind | undefined {
@@ -19,7 +26,7 @@ export function fullKind(entry: Pick<Entry, 'kind' | 'path' | 'size'>): FileKind
   if (pdfPath.test(path)) return 'PDF'
   if (htmlPath.test(path)) return 'page'
   const look = textLook(entry)
-  return look === 'text' ? 'file' : look
+  return look === 'text' ? 'file' : (look ?? documentKind(path))
 }
 
 /** What only the note knows about a file that it shows. */
@@ -28,7 +35,14 @@ export interface Shown {
   connectData?: () => MessagePort | undefined
 }
 
-const lookOf = (kind?: FileKind) => (kind === 'PDF' ? 'is-paper' : 'is-file')
+/** These go on behind the header. Others start below it. */
+const papers: Partial<Record<FileKind, string>> = {
+  PDF: 'is-paper',
+  document: 'is-document',
+  presentation: 'is-document',
+  book: 'is-document',
+}
+const lookOf = (kind?: FileKind) => (kind && papers[kind]) ?? 'is-file'
 const loadFiles = () => loadPart(import('./FileView'))
 
 /** Opens a file over the note, in place of another one that is open there. */

@@ -1,16 +1,25 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { findWords, isRepeated, joinLines, linesOf, readLetters, wholeWords } from './paperWords'
+import {
+  findSearched,
+  findWords,
+  isRepeated,
+  joinLines,
+  linesOf,
+  readLetters,
+  wholeWords,
+} from './paperWords'
 
 /** The text of each place that was found. */
-function found(pieces: string[], words: string, chosen?: number[]) {
-  return findWords(readLetters(pieces), words, chosen).map(({ from, to }) => {
+const textsOf = (pieces: string[], places: ReturnType<typeof findWords>) =>
+  places.map(({ from, to }) => {
     const parts = pieces.slice(from[0], to[0] + 1)
     parts[parts.length - 1] = parts.at(-1)!.slice(0, to[1])
     parts[0] = parts[0].slice(from[1])
     return parts.join('|')
   })
-}
+const found = (pieces: string[], words: string, chosen?: number[]) =>
+  textsOf(pieces, findWords(readLetters(pieces), words, chosen))
 
 describe('words in the text of a PDF', () => {
   it('are found over several lines, also when one ends in the middle of a word', () => {
@@ -46,6 +55,22 @@ describe('words in the text of a PDF', () => {
   it('are not guessed', () => {
     expect(found(['Practice tests help.'], 'Reading twice helps.')).toEqual([])
     expect(found(['Practice tests help.'], '…')).toEqual([])
+  })
+})
+
+describe('words that someone searched for in PDFs', () => {
+  const searched = (pieces: string[], words: string) =>
+    textsOf(pieces, findSearched(readLetters(pieces), words))
+  it('are found at each place, or one by one when they are not together', () => {
+    const page = ['Calm water before Sun-', 'rise. After sunrise the', ' water moves.']
+    expect(searched(page, 'sunrise')).toEqual(['Sun-|rise', 'sunrise'])
+    expect(searched(page, 'calm water')).toEqual(['Calm water'])
+    expect(searched(page, 'water sunrise')).toEqual(['water', 'Sun-|rise', 'sunrise', 'water'])
+    expect(searched(page, 'snow')).toEqual([])
+  })
+  it('begin where a word does, not in letters that meet by chance', () => {
+    expect(searched(['An art. We start. A cafe\u0301art.', 'For ice, a service.'], 'art')).toEqual(['art'])
+    expect(searched(['The fair ain, the rainy day'], 'rain')).toEqual(['rain'])
   })
 })
 

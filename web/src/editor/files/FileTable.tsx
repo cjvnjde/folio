@@ -34,7 +34,7 @@ import {
   type Row,
   type Table,
 } from './csv'
-import type { Cell, MarkedCell } from './cellParts'
+import { keyOfCell, type Cell, type MarkedCell } from './cellParts'
 import type { TableFile } from './tableFile'
 import { onLeave } from '../../lib/leaving'
 import { forInputMethod } from '../../ui/inputMethod'
@@ -149,6 +149,8 @@ export function FileTable({
   onCell,
   marked = none,
   shown,
+  numbers: numbered,
+  found,
 }: {
   file: TableFile
   name: string
@@ -156,8 +158,12 @@ export function FileTable({
   onCell?: (row: number, column: number) => void
   /** The cells that the chat points at. */
   marked?: MarkedCell[]
-  /** The cell to go to. */
-  shown?: Cell
+  /** The cell to go to. With `quiet`, the focus stays where it is. */
+  shown?: Cell & { quiet?: boolean }
+  /** The numbers of the rows, if they are not counted from the one below the names. */
+  numbers?: number[]
+  /** The cells that have words someone looks for, each by `keyOfCell`. */
+  found?: Set<string>
 }) {
   const table = useSyncExternalStore(file.subscribe, file.current)
   const { editable } = file
@@ -179,10 +185,11 @@ export function FileTable({
 
   /** Goes to a cell, or to one near it if the table has become smaller. The names are in row -1. */
   const focus = useCallback(
-    (rowIdx: number, idx: number) => {
+    (rowIdx: number, idx: number, quiet = false) => {
       const { rows, width } = file.table
       const place = { rowIdx: Math.min(Math.max(rowIdx, -1), rows.length - 2), idx: Math.min(idx, width) }
-      grid.current?.setActivePosition(place, { shouldFocus: true })
+      grid.current?.setActivePosition(place, { shouldFocus: !quiet })
+      if (quiet) grid.current?.scrollToCell(place)
     },
     [file],
   )
@@ -194,7 +201,7 @@ export function FileTable({
   }, [file])
 
   useEffect(() => {
-    if (shown) focus(shown.row - 1, shown.column)
+    if (shown) focus(shown.row - 1, shown.column, shown.quiet)
   }, [shown, focus])
 
   const closeMenu = useRef<() => void>(undefined)
@@ -267,11 +274,13 @@ export function FileTable({
       frozen: true,
       minWidth: 40,
       // The widest number is the last one, which a large table doesn't have on the page yet.
-      width: 22 + 8 * String(count).length,
+      width: 22 + 8 * String(numbered?.at(-1) ?? count).length,
       cellClass: 'file-table-number',
       headerCellClass: 'file-table-number',
       renderCell: ({ rowIdx }) =>
-        editable ? options('row', rowIdx, `Options of row ${rowIdx + 1}`, rowIdx + 1) : rowIdx + 1,
+        editable
+          ? options('row', rowIdx, `Options of row ${rowIdx + 1}`, rowIdx + 1)
+          : (numbered?.[rowIdx + 1] ?? rowIdx + 1),
     }
     const others = Array.from({ length: width }, (_, index): Column<Row> => {
       const label = nameOf(names, index)
@@ -294,6 +303,7 @@ export function FileTable({
         renderCell: ({ row, rowIdx }) => (
           <>
             {row.cells[index]}
+            {found?.has(keyOfCell(rowIdx + 1, index + 1)) && <span className="file-table-found" />}
             <CellPart marked={marked} row={rowIdx + 1} column={index + 1} />
           </>
         ),
@@ -366,6 +376,7 @@ export function FileTable({
               >
                 {names[index]}
               </span>
+              {found?.has(keyOfCell(0, index + 1)) && <span className="file-table-found" />}
               <CellPart marked={marked} row={0} column={index + 1} />
               {editable && options('column', index, `Options of ${label}`, <ChevronDown size={14} />)}
             </>
@@ -373,7 +384,7 @@ export function FileTable({
       }
     })
     return [first, ...others]
-  }, [count, editable, file, focus, marked, names, naming, openMenu, width])
+  }, [count, editable, file, focus, found, marked, names, naming, numbered, openMenu, width])
 
   // Opens a cell, and adds a row for one after the last.
   function edit(rowIdx: number, idx: number) {

@@ -1,0 +1,379 @@
+/* Office files and e-books (see DocumentPage.tsx). They go on behind the header and the chat. */
+.doc,
+.doc-main {
+  position: absolute;
+  inset: 0;
+}
+.doc.has-side {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+}
+.doc.has-side > .doc-main {
+  position: relative;
+}
+.doc-main,
+.doc-side {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  scroll-padding-block: calc(var(--bar) + 10px) calc(var(--bottom-space, 0px) + 12px);
+}
+.doc-main:focus-visible {
+  outline: none;
+}
+.doc-text {
+  position: relative;
+  padding-block: calc(var(--bar) + 10px) calc(var(--bottom-space, 0px) + 12px);
+}
+.doc-text ::selection {
+  background: var(--part-tint);
+}
+/* Found words have the colors that they have in a PDF. */
+.doc-text ::highlight(doc-found) {
+  background-color: rgb(0 110 255 / 0.22);
+}
+.doc-text ::highlight(doc-current) {
+  background-color: rgb(255 120 0 / 0.42);
+}
+.doc-text ::highlight(doc-sought) {
+  background-color: rgb(255 140 0 / 0.42);
+}
+[data-theme='dark'] .doc {
+  --part-tint: rgb(50 135 255 / 0.36);
+  --part-line: rgb(80 150 255 / 0.7);
+  --part-lit: rgb(50 135 255 / 0.56);
+}
+/* The boxes are in percent of the whole text. */
+.doc-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The chapters or the slides, beside the one that shows. */
+.doc-side {
+  padding: calc(var(--bar) + 10px) 8px 20px 12px;
+  border-inline-end: 1px solid var(--line);
+}
+.doc-side > button {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 0;
+  padding: 6px 9px;
+  border-radius: var(--corner-m);
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-align: start;
+}
+.doc-side > button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doc-side small {
+  flex: none;
+  min-width: 1.4em;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.doc-side > button[aria-current='true'] {
+  background: var(--hover);
+  font-weight: 550;
+}
+.doc-side > .doc-thumb {
+  display: block;
+  padding: 4px;
+  border-radius: 12px;
+  background: none;
+  /* A long presentation has hundreds of them. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 100px;
+}
+.doc-thumb > span {
+  display: block;
+}
+.doc-thumb .doc-slide {
+  aspect-ratio: 16 / 9;
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  font-weight: 400;
+  transition:
+    border-color var(--quick),
+    box-shadow var(--quick);
+}
+.doc-thumb.is-hidden .doc-slide {
+  opacity: 0.45;
+}
+.doc-thumb[aria-current='true'] .doc-slide {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+@media (hover: hover) {
+  .doc-thumb:not([aria-current='true']):hover .doc-slide {
+    border-color: var(--muted);
+  }
+}
+
+/* Text reads like a note. */
+.doc-read {
+  max-width: 668px;
+  margin: 0 auto;
+  padding: 8px 24px 18px;
+}
+.doc-text .fr-widget {
+  font-size: 15.5px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+.doc-text .fr-widget h1 {
+  font-size: 1.78em;
+  letter-spacing: -0.03em;
+}
+.doc-text .fr-widget h2 {
+  font-size: 1.48em;
+}
+.doc-text .fr-widget h3 {
+  font-size: 1.24em;
+}
+.doc-text .fr-widget h4 {
+  font-size: 1.1em;
+}
+.doc-text .fr-widget h6 {
+  color: var(--muted);
+}
+.doc-text .fr-widget table {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0; /* As a block it would be wider than its columns. */
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.doc-text .fr-widget th {
+  background: color-mix(in srgb, var(--fg) 9%, var(--bg));
+}
+.doc-turn {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 26px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.doc-turn:empty {
+  display: none;
+}
+.doc-turn > button {
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--corner-m);
+  color: var(--accent);
+  font-size: 14px;
+  text-align: start;
+}
+.doc-turn > button:only-child:has(> svg:last-child) {
+  margin-inline-start: auto;
+}
+.doc-turn svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+/* A slide is as wide as the page lets it be. Its sizes follow, so a small one looks the same. */
+.doc-sheet {
+  /* Text stays large enough to read on a phone, where a slide with much of it is higher. */
+  --least: 13px;
+  width: min(840px, 100% - 48px);
+  margin: 0 auto;
+}
+.doc-sheet + .doc-sheet {
+  margin-top: 14px;
+}
+.doc-slide {
+  --text: 2.5cqw;
+  container-type: inline-size;
+  display: grid;
+  /* It grows with a long text. */
+  aspect-ratio: 16 / 9;
+  align-items: stretch;
+  border: 1px solid var(--line-hover);
+  border-radius: var(--corner-l);
+  background: var(--surface);
+}
+.doc-slide:has(> .doc-slide-pictures) {
+  grid-template-columns: minmax(0, 1fr) 40%;
+}
+.doc-slide.is-wide {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.doc-slide.is-picture {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.doc-slide-text {
+  min-width: 0;
+  padding: 6cqw 5cqw 4cqw 6cqw;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+.doc-slide:is(.is-wide, .is-picture) > .doc-slide-text {
+  padding-bottom: 2cqw;
+}
+.doc-slide-text:empty {
+  display: none;
+}
+.doc-slide-text > h2 {
+  margin: 0 0 2.6cqw;
+  font-size: max(var(--least, 0px) * 1.3, 4.6cqw);
+  font-weight: 660;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.doc-slide-text > h2:last-child {
+  margin-bottom: 0;
+}
+.doc-slide-text > div {
+  font-size: max(var(--least, 0px), var(--text) * var(--dense, 1));
+}
+.is-dense {
+  --dense: 0.8;
+}
+.is-full {
+  --dense: 0.64;
+}
+.doc-slide-text > div :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0 0 0.4em;
+  color: var(--muted);
+  font-size: 1.2em;
+  font-weight: 550;
+  letter-spacing: normal;
+}
+.doc-slide-text > div :is(p, ul, ol, table) {
+  margin: 0 0 0.6em;
+}
+.doc-slide-text ul {
+  padding-inline-start: 1.2em;
+  list-style: disc;
+}
+.doc-slide-text ol {
+  padding-inline-start: 1.5em;
+  list-style: decimal;
+}
+.doc-slide-text :is(ul, ol) :is(ul, ol) {
+  margin-bottom: 0;
+}
+.doc-slide-text table {
+  border-collapse: collapse;
+}
+.doc-slide-text :is(td, th) {
+  padding: 0.35em 0.7em;
+  border: 1px solid var(--line-hover);
+  text-align: start;
+  vertical-align: top;
+}
+.doc-slide-text th {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  font-weight: 600;
+}
+.doc-slide-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  min-width: 0;
+  min-height: 0;
+  padding: 4cqw 4cqw 4cqw 0;
+}
+.doc-slide:is(.is-wide, .is-picture) > .doc-slide-pictures {
+  padding: 0 5cqw 4cqw;
+}
+.doc-slide.is-picture > .doc-slide-pictures:only-child,
+.doc-slide.is-picture > .doc-slide-text:empty + .doc-slide-pictures {
+  grid-row: 1 / -1;
+  padding: 3cqw;
+}
+.doc-slide-pictures img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 46cqw;
+  border-radius: 1cqw;
+}
+.doc-slide.is-wide .doc-slide-pictures img {
+  max-height: 28cqw;
+}
+.doc-slide-pictures > :not(:only-child) img {
+  max-height: 22cqw;
+}
+.doc-notes,
+.doc-more {
+  margin: 14px 4px 0;
+  color: var(--muted);
+}
+.doc-text .doc-notes {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.doc-more,
+.doc-empty {
+  font-size: 13px;
+}
+.doc-sheet > .doc-more {
+  margin-top: 8px;
+}
+@container page (max-width: 760px) {
+  .doc-sheet {
+    width: calc(100% - 24px);
+  }
+}
+
+/* The sheets of a workbook, with their names below the table. */
+.doc-sheets {
+  padding-bottom: calc(var(--bottom-space, 0px) + 8px);
+}
+.full-file.doc-sheets > .file-table {
+  margin-bottom: 0;
+}
+.doc-sheets > :is(.doc-more, .doc-empty) {
+  margin: 10px 30px 0;
+}
+.doc-empty {
+  color: var(--muted);
+}
+.doc-sheet-names {
+  flex: none;
+  max-width: 100%;
+  margin-top: 12px;
+  padding-inline: 30px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+@media (max-width: 760px) {
+  .doc-sheet-names {
+    padding-inline: 12px;
+  }
+  .doc-sheets > :is(.doc-more, .doc-empty) {
+    margin-inline: 12px;
+  }
+}
+
+.menu.doc-contents {
+  width: min(280px, calc(100vw - 16px));
+  max-height: min(420px, var(--available-height));
+}
+.doc-contents [role='menuitemradio'] > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,6 +1,6 @@
 ---
 title: Read and edit files together
-description: Open a PDF, a table, a canvas or a code file over your Folio note or on its own page, with the chat beside it. Ask about it, highlight, let AI change it, and work with what is in a ZIP file.
+description: Open a PDF, an Office file, an e-book, a table, a canvas or a code file over your Folio note or on its own page, with the chat beside it. Ask about it, highlight, let AI change it, and work with what is in a ZIP file.
 ---
 
 Open a file as large as the page, with the chat beside it. The assistant knows which file and which page you look at.
@@ -16,6 +16,7 @@ Without its note, a file opens on **a page of its own**: click a link to it in a
 | File | What you can do in it |
 | --- | --- |
 | PDF | Read, zoom, search, and highlight |
+| [Word, Excel, PowerPoint or e-book](#office-files-and-e-books) | Read and search |
 | [CSV table](../write/text-files.md#tables) | Change cells, rows and columns |
 | [Canvas](../write/canvases.md) | Draw |
 | [Text or code](../write/text-files.md#text-and-code) | Write and search |
@@ -39,9 +40,9 @@ A [label and a preview](chat.md#point-to-something) appear in your message, and 
 
 | In | Do this |
 | --- | --- |
-| A PDF or a text file | Select words and choose **Chat** |
+| A PDF, a text file, a Word file, slides or an e-book | Select words and choose **Chat** |
 | A PDF, for a figure, a formula or a scan | Choose **Frame an area** at the top, and drag a frame around it |
-| A CSV table | Click a cell and choose **Add to chat** at the top |
+| A CSV table or an Excel file | Click a cell and choose **Add to chat** at the top |
 | A canvas | Select shapes and choose **Add to chat** at the top |
 
 Then ask: “What could be the reason for this?” The assistant gets the text of the whole file with it, up to about 25 pages, and searches in longer ones. With a frame, it sees the detail and the whole page.
@@ -56,13 +57,28 @@ Say what you want in the open file:
 - “Return 0 for an empty list” in a script
 - “Make this green” on a canvas, with a shape selected
 
-The change shows right away, and <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> takes it back. A PDF can't be changed.
+The change shows right away, and <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> takes it back. PDFs, Office files and e-books can't be changed.
 
 The note behind the file changes only when you say so: “Write the main points of this paper into the note.”
 
-## Office files, books and notebooks
+## Office files and e-books
 
-Attach or mention a Word document (`.docx`), Excel spreadsheet (`.xlsx`), PowerPoint deck (`.pptx`), EPUB book (`.epub`), Jupyter notebook (`.ipynb`), or reference file (`.bib`, `.ris`, `.csl`, `.org`) in a note or chat. Folio indexes their text for search and lets the assistant read headings, tables, footnotes, comments, slides with speaker notes, spreadsheet sheets and formulas, book chapters, and notebook cells (skipping raw image blobs) — and verify exact quotes cited from them.
+Each kind of file opens in its own form, on any device and without another program:
+
+| File | How it shows |
+| --- | --- |
+| Word (`.docx`) | As one text, like a note. **Contents** at the top lists its headings |
+| Excel (`.xlsx`) | As a table with the numbers of its rows. Choose another sheet below it |
+| PowerPoint (`.pptx`) | One slide at a time, with all of them at the left and the speaker notes below. On a phone, they are below each other |
+| E-book (`.epub`) | One chapter at a time, with all of them at the left |
+
+- **Turn the page:** <kbd>↑</kbd> and <kbd>↓</kbd> go to the next slide, <kbd>←</kbd> and <kbd>→</kbd> to the next chapter.
+- **Search in it:** press <kbd>Ctrl/⌘</kbd> <kbd>F</kbd>. The [search in all files](../organize/files-and-search.md#search) opens a file where it found the words.
+- **Go on later:** the file opens where you stopped.
+
+Folio shows the text, tables and pictures of the file. Its own fonts, colors and exact layout are missing, and so are charts, animations, and pictures in a spreadsheet. To see these, or to change the file, choose **Download**, at the top or in the menu next to its name. The file needs a connection to open.
+
+The assistant reads more than you see here, such as comments and the formulas of a spreadsheet, and [checks the words](research.md#check-the-sources) that it quotes. It can also read Jupyter notebooks (`.ipynb`) and lists of references (`.bib`, `.ris`).
 
 ## Work with a ZIP file
 

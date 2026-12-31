@@ -4,6 +4,7 @@ import { snippet } from '../markdown/plain'
 import { noteCount } from '../markdown/tags'
 import type { Vault } from '../sync/types'
 import { day } from '../vault/dates'
+import { pageName } from '../vault/fileTypes'
 import { dirname } from '../vault/paths'
 import { standalone } from '../vault/projects'
 import { oneForm } from '../lib/text'
@@ -99,6 +100,7 @@ export function FinderRow({
   const project = tree.projects.get(entry.path)
   const { icon, title, Glyph } = presentation(entry, false, project)
   const hidden = !!tree.hidden.get(entry.id)?.owner
+  const place = 'page' in item && pageName(entry.path, item.page)
   return (
     <div
       {...option}
@@ -109,7 +111,7 @@ export function FinderRow({
       <div>
         <strong className="fn-hit-title">
           <Marked text={title} pattern={pattern} />
-          {'page' in item && item.page ? <span className="fn-hit-page">p. {item.page}</span> : null}
+          {place && <span className="fn-hit-page">{place.replace(/^page/, 'p.')}</span>}
         </strong>
         <small>{dirname(entry.path)}</small>
         {'excerpt' in item && item.excerpt && (

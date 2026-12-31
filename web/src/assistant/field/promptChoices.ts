@@ -21,6 +21,7 @@ import type { Quoted } from '../../markdown/passages'
 import { day } from '../../vault/dates'
 import { distance, matchFiles } from '../../vault/fileSearch'
 import { hiddenLast } from '../../vault/hidden'
+import { pageName } from '../../vault/fileTypes'
 import { basename, dirname } from '../../vault/paths'
 import { formatModelLabel } from '../../lib/modelName'
 import { folded } from '../../lib/text'
@@ -180,7 +181,8 @@ export function partChoices(
     .toSorted((a, b) => Number(!!a.image) - Number(!!b.image) || a.id - b.id)
     .map((part) => {
       const path = entries.find(({ id }) => id === part.file)?.path
-      const file = path && basename(path) + (part.page ? `, page ${part.page}` : '')
+      const place = path && pageName(path, part.page)
+      const file = path && basename(path) + (place ? `, ${place}` : '')
       return { part, name: partName(part).slice(1), words: partWords(part), file }
     })
     .filter(({ name, words, file = '' }) => folded(`${name} ${words} ${file}`).includes(needle))

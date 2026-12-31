@@ -18,6 +18,8 @@ export interface FilePlace {
   page?: number
   /** Text to mark there. */
   words?: string
+  /** Someone searched for these words, so each place counts, also of only one of them. */
+  searched?: boolean
   /** A cell of a table, or the IDs of shapes of a canvas. */
   place?: string
   /** A detail of the page. */

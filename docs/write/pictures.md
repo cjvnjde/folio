@@ -94,12 +94,18 @@ Type `/link` or `/youtube` and paste the address of a picture, a video file, or 
 
 It stays a link, so it needs a connection, and the other site can see that you open it. Attach a file instead to keep it.
 
-## PDF and audio
+## PDF
 
 A PDF shows its pages in the note. An attached one starts as a link: put the caret in it and choose **Show preview**, or write `![Manual](assets/manual.pdf)`.
 
 - **Read:** scroll in it. Rest the mouse on it, or tap it, for the number of the page and buttons to turn it.
 - **Work with it:** double-click it, or choose **Expand PDF**, to [search it, highlight in it and ask the assistant about it](../ai/files.md).
 - **Resize:** its width and its height change separately.
+
+## Office files and e-books
+
+A Word, Excel, PowerPoint or EPUB file is a link in the note. Click it and choose **Open** to [read it in Folio](../ai/files.md#office-files-and-e-books).
+
+## Audio
 
 Audio gets a player. You can also [turn it into text](voice-notes.md#use-your-own-audio-files), or [dictate](voice-notes.md). [CSV, text and code files](text-files.md) have a page of their own.

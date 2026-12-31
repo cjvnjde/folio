@@ -439,7 +439,7 @@ export function Finder({
     if ('create' in item) onCreate(item.create)
     // Approximate hits provide a useful jump position, not an exact selection.
     else if ('title' in item) onChat?.(item)
-    else if ('page' in item && item.page) onOpen(item.id, `page=${item.page}`)
+    else if ('page' in item && item.page) onOpen(item.id, `page=${item.page}`, true, query)
     else if ('from' in item) onOpen(item.id, item.from)
     else if (item.kind === 'folder') onFolder(item.path)
     else onOpen(item.id)

@@ -507,7 +507,13 @@ export default function App({
             hiding={hiding}
             pins={pins}
             // Sidebar clicks leave the note unfocused; Finder focuses it on desktop.
-            onOpen={(id, anchor, focus) => void open(id, { anchor, focus: !!focus && !touch })}
+            onOpen={(id, anchor, focus, words) =>
+              void open(id, {
+                anchor,
+                place: words ? { words, searched: true } : undefined,
+                focus: !!focus && !touch,
+              })
+            }
             onSignOut={logout}
             chats={
               withChats
