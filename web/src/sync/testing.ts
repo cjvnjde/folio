@@ -314,16 +314,16 @@ export async function fromDevice(...changes: KeptState[]) {
 
 /** The browser's EventSource, driven by a test. */
 export class FakeEvents {
+  static readonly OPEN = 1
   static readonly CLOSED = 2
   static opened: FakeEvents[] = []
   readyState = 1
   onmessage?: () => void
-  onerror?: () => void
-  private readonly named = new Map<string, (event: { data: string }) => void>()
+  private readonly named = new Map<string, (event: { data?: string }) => void>()
   constructor(readonly url: string) {
     FakeEvents.opened.push(this)
   }
-  addEventListener(name: string, listener: (event: { data: string }) => void) {
+  addEventListener(name: string, listener: (event: { data?: string }) => void) {
     this.named.set(name, listener)
   }
   /** Another device changed something. */
@@ -337,7 +337,7 @@ export class FakeEvents {
   /** The connection broke. The browser connects again by itself, unless the server refused it. */
   fail(refused = false) {
     if (refused) this.readyState = FakeEvents.CLOSED
-    this.onerror?.()
+    this.named.get('error')?.({})
   }
   close() {
     this.readyState = FakeEvents.CLOSED

@@ -12,6 +12,9 @@ interface Turn {
   wait?: boolean
 }
 
+/** `lost` aborts when another tab took the turn, because this one gave no sign of life. */
+type Work<T> = (lost: AbortSignal) => Promise<T>
+
 type Message = 'ask' | 'here'
 const line = (name: string) => new BroadcastChannel(name + ':turn')
 
@@ -63,10 +66,11 @@ function watch(name: string, here: () => void, silent: () => void) {
  * one that gives no sign of life loses its turn. When somebody looks at it again it goes
  * on with its work beside the others, so the work must stay correct without the lock.
  */
-export function inTurn<T>(turn: Turn & { wait?: true }, work: () => Promise<T>): Promise<T>
-export function inTurn<T>(turn: Turn & { wait: false }, work: () => Promise<T>): Promise<T | undefined>
-export async function inTurn<T>(turn: Turn, work: () => Promise<T>) {
-  if (!navigator.locks) return work()
+export function inTurn<T>(turn: Turn & { wait?: true }, work: Work<T>): Promise<T>
+export function inTurn<T>(turn: Turn & { wait: false }, work: Work<T>): Promise<T | undefined>
+export async function inTurn<T>(turn: Turn, work: Work<T>) {
+  const lost = new AbortController()
+  if (!navigator.locks) return work(lost.signal)
   const { name, signal, alive, wait = true } = turn
   // A tab that can't do the work now must not get in the way of one that can.
   await alive()
@@ -87,11 +91,12 @@ export async function inTurn<T>(turn: Turn, work: () => Promise<T>) {
     navigator.locks
       .request(name, options, () => {
         stop()
-        return (running = answering(turn, work))
+        return (running = answering(turn, () => work(lost.signal)))
       })
       .catch((error) => {
         // Work that began ends in its own way, also when another tab took the lock.
         if (!running) throw error
+        lost.abort()
       })
   try {
     await hold({ signal: AbortSignal.any([signal, enough.signal]) }).catch((error) => {

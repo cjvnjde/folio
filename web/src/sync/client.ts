@@ -68,6 +68,7 @@ export class Client {
     this.ai = session.ai
     const health = (this.health = new Health(this.emit, () => this.scheduler.attempt()))
     const scheduler = (this.scheduler = new Scheduler({
+      name: namespace(session) + ':events',
       run: this.exchange,
       possible: () => !health.expired && navigator.onLine,
       failed: (error) => {

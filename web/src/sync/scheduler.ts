@@ -1,8 +1,11 @@
-import { changeEvents, statusOf, type CanvasCall } from '../api'
+import { statusOf, type CanvasCall } from '../api'
 import { retryDelay } from '../lib/retryDelay'
+import { ChangeStream, type Told } from './changeStream'
 import type { Look, News } from './types'
 
 interface Pass {
+  /** The same for all tabs that can share a connection. */
+  name: string
   /** Exchanges everything with the server once. */
   run: () => Promise<void>
   /** Whether the server can be asked: online and signed in. */
@@ -32,7 +35,7 @@ export class Scheduler {
   private timer?: number
   private deadline?: number
   private later?: number
-  private stream?: EventSource
+  private stream?: ChangeStream
   private active = false
 
   constructor(private readonly pass: Pass) {}
@@ -106,33 +109,39 @@ export class Scheduler {
   listen() {
     // A pass can end after the stop, and nobody would close the stream then.
     if (!this.active || this.stream || typeof EventSource === 'undefined') return
-    const stream = (this.stream = changeEvents())
-    stream.onmessage = () => this.attemptIn(120)
-    stream.addEventListener('canvas', ({ data }) => this.pass.asked(JSON.parse(data)))
-    stream.addEventListener('tasks', () => this.pass.heard('tasks'))
-    stream.addEventListener('chats', () => this.pass.heard('chats'))
-    for (const what of ['sizes', 'folds'] as const)
-      stream.addEventListener(what, () => {
-        this.pass.looksChanged(what)
+    const stream = (this.stream = new ChangeStream(this.pass.name, this.hear, () => {
+      // The next pass that works asks for another connection.
+      if (this.stream === stream) this.stream = undefined
+    }))
+  }
+
+  private hear = (told: Told, data?: string) => {
+    const { pass } = this
+    switch (told) {
+      case 'canvas':
+        return pass.asked(JSON.parse(data!))
+      case 'tasks':
+      case 'chats':
+        return pass.heard(told)
+      case 'state':
+        // This happens with every click and needs no pass.
+        return pass.stateChanged()
+      case 'open':
+        // Nobody told this device while the connection was lost.
+        for (const what of ['tasks', 'chats'] as const) pass.heard(what)
+        for (const what of ['sizes', 'folds', 'state'] as const) pass.looksChanged(what)
+        return
+      case 'error':
+        // Every attempt to connect ends here while the server is away. A planned
+        // retry has to keep its growing delay.
+        if (!this.failures) this.attemptIn(120)
+        return
+      case 'sizes':
+      case 'folds':
+        pass.looksChanged(told)
+        return this.attemptIn(120)
+      case 'message':
         this.attemptIn(120)
-      })
-    // This happens with every click and needs no pass.
-    stream.addEventListener('state', () => this.pass.stateChanged())
-    // Nobody told this device while the connection was lost.
-    stream.addEventListener('open', () => {
-      this.pass.heard('tasks')
-      this.pass.heard('chats')
-      this.pass.looksChanged('sizes')
-      this.pass.looksChanged('folds')
-      this.pass.looksChanged('state')
-    })
-    stream.onerror = () => {
-      // The browser connects again by itself, except after an answer such as 502.
-      // The next pass that works opens another stream then.
-      if (stream.readyState === EventSource.CLOSED && this.stream === stream) this.stream = undefined
-      // Every attempt to connect ends here while the server is away. A planned
-      // retry has to keep its growing delay.
-      if (!this.failures) this.attemptIn(120)
     }
   }
 
