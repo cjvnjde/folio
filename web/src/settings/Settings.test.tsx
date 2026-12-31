@@ -415,3 +415,94 @@ it('changes the default emoji skin tone in Appearance', async () => {
   await act(async () => medium.click())
   expect(update).toHaveBeenCalledWith({ skinTone: 'medium' })
 })
+
+it('searches settings from the sidebar and jumps straight to a nested AI sub-page', async () => {
+  await open({
+    session: {
+      trusted: true,
+      theme: 'system',
+      ai: {
+        ...ai,
+        canManage: true,
+        providers: [{ id: 'p1', name: 'OpenRouter', host: 'openrouter.ai', status: 'active' }],
+        search: { webBackend: 'brave', papersEnabled: true },
+      },
+    } as unknown as Session,
+  })
+  const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+  await type(search, 'brave')
+  expect(title()).toBe('Search')
+  const rows = [...page.querySelectorAll<HTMLButtonElement>('.settings-result')]
+  expect(rows.length).toBeGreaterThan(0)
+  expect(rows[0].textContent).toContain('Web search provider')
+  expect(rows[0].querySelector('mark')?.textContent?.toLowerCase()).toBe('brave')
+
+  await act(async () => rows[0].click())
+  expect(search.value).toBe('')
+  expect(title()).toBe('Search')
+  expect(page.querySelector('[data-setting-id="search-web"]')?.classList.contains('is-setting-hit')).toBe(
+    true,
+  )
+})
+
+it('supports keyboard navigation, Escape to clear search first, and / shortcut to focus search', async () => {
+  const { props } = await open()
+  const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+
+  // Pressing / focuses the search field.
+  await act(async () =>
+    page.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })),
+  )
+  expect(document.activeElement).toBe(search)
+
+  await type(search, 'spelling')
+  const rows = () => [...page.querySelectorAll<HTMLButtonElement>('.settings-result')]
+  expect(rows()[0].getAttribute('data-active')).toBe('true')
+
+  // ArrowDown moves selection, Enter jumps to that setting.
+  await act(async () =>
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })),
+  )
+  expect(rows()[1].getAttribute('data-active')).toBe('true')
+
+  // Escape clears search without closing Settings.
+  await act(async () =>
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })),
+  )
+  expect(search.value).toBe('')
+  expect(props.close).not.toHaveBeenCalled()
+
+  // Typing and pressing Enter jumps straight to the matched setting.
+  await type(search, 'invisible')
+  await act(async () =>
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+  )
+  expect(title()).toBe('Editor')
+  expect(page.querySelector('[data-setting-id="invisibles"]')?.classList.contains('is-setting-hit')).toBe(
+    true,
+  )
+})
+
+it('shows an empty message when nothing matches and clears search when clicking an area', async () => {
+  await open()
+  const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+  await type(search, 'zzzznothingmatches')
+  expect(page.querySelector('.settings-search-empty')?.textContent).toContain('zzzznothingmatches')
+  await click('Editor')
+  expect(search.value).toBe('')
+  expect(title()).toBe('Editor')
+})
+
+it('searches from the Settings list on a phone and opens the picked page', async () => {
+  small = true
+  await open()
+  const search = $<HTMLInputElement>('[aria-label="Search settings"]')
+  await type(search, 'invisible')
+  const row = page.querySelector<HTMLButtonElement>('.settings-result')!
+  expect(row.textContent).toContain('Show invisible characters')
+  await act(async () => row.click())
+  expect(title()).toBe('Editor')
+  expect(page.querySelector('[data-setting-id="invisibles"]')?.classList.contains('is-setting-hit')).toBe(
+    true,
+  )
+})

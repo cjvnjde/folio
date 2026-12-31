@@ -198,6 +198,7 @@ export function ProviderSettings({ config, onSave }: Props) {
 
   return (
     <ConnectionPage
+      settingId="providers"
       canManage={config.canManage}
       addLabel="Add AI provider"
       addButtonRef={addButton}
@@ -231,6 +232,7 @@ export function ProviderSettings({ config, onSave }: Props) {
         return p.source === 'env' ? (
           <StaticConnectionRow
             key={rowKey}
+            settingId={`provider-${rowKey}`}
             name={p.name}
             host={p.host}
             badge={providerBadges(p)}
@@ -548,6 +550,7 @@ function EditableProviderRow({
 
   return (
     <EditableConnectionRow
+      settingId={`provider-${provider.id}`}
       open={open}
       onOpenChange={toggle}
       name={provider.name}

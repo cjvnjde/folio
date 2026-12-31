@@ -86,6 +86,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
 
   return (
     <ConnectionPage
+      settingId="mcp-servers"
       canManage={config.canManage}
       addLabel="Add MCP server"
       addButtonRef={addButton}
@@ -121,6 +122,7 @@ export function MCPServerSettings({ config, onSave }: Props) {
         return s.source !== 'settings' || !s.id ? (
           <StaticConnectionRow
             key={rowKey}
+            settingId={`mcp-${rowKey}`}
             name={`@${s.name}`}
             host={s.host}
             badge={statusBadge(s, 'Token needed')}
@@ -443,6 +445,7 @@ function EditableServerRow({
 
   return (
     <EditableConnectionRow
+      settingId={`mcp-${server.id || server.name}`}
       open={open}
       onOpenChange={toggle}
       name={`@${server.name}`}

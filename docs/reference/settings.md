@@ -107,9 +107,9 @@ When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a na
 
 ## Settings in the app
 
-**Settings**, at the bottom of the sidebar, has what you may want to change often.
+**Settings**, at the bottom of the sidebar, has what you may want to change often. Use the search field at the top of the settings list (or press <kbd>/</kbd>) to find any setting, shortcut, provider, or AI sub-page and jump straight to it.
 
-![The settings: a list of areas at the left, and the AI models beside it](../images/settings.webp)
+![The settings: a search field and list of areas at the left, and the AI models beside it](../images/settings.webp)
 
 | Area | What is there | Counts for |
 | --- | --- | --- |

@@ -27,7 +27,7 @@ export function NotificationSettings() {
     setBusy(false)
   }
   return (
-    <div className="settings-item">
+    <div className="settings-item" data-setting-id="ai-notifications">
       <label>
         Notifications on this device
         <input

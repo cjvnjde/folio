@@ -61,6 +61,7 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
         key={round}
         {...shared}
         use={chat}
+        settingId="models-chat"
         row={(id) => <ThinkingLevel {...one(id)} />}
         more={(id) => <ChatModelDetails {...one(id)} />}
       >
@@ -73,9 +74,9 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
           </div>
         )}
       </ModelGroup>
-      <ModelGroup {...shared} use={pictures} />
-      <ModelGroup {...shared} use={voice} />
-      <ModelGroup {...shared} use={words}>
+      <ModelGroup {...shared} use={pictures} settingId="models-pictures" />
+      <ModelGroup {...shared} use={voice} settingId="models-voice" />
+      <ModelGroup {...shared} use={words} settingId="models-words">
         <small className="muted">
           They come after a pause, and Tab takes them. The text around the caret goes to the model each time.
         </small>

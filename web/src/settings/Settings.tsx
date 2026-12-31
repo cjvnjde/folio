@@ -1,15 +1,27 @@
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import {
   ChevronRight,
   GitBranch,
   Info,
   Keyboard,
   Palette,
+  Search,
   Sparkles,
   Type,
+  X,
   type LucideIcon,
 } from 'lucide-react'
-import type { GitStatus, Personal } from '../api'
+import type { Dictionary, GitStatus, Personal } from '../api'
 import { MemorySettings } from '../memory/MemorySettings'
 import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
@@ -29,7 +41,10 @@ import { demo } from '../lib/demo'
 import { errorMessage } from '../lib/errors'
 import { shortModelName } from '../lib/modelName'
 import { release } from '../lib/release'
+import { oneForm } from '../lib/text'
 import type { Shortcuts } from '../ui/commands'
+import { forInputMethod } from '../ui/inputMethod'
+import { isStill } from '../ui/motion'
 import { Select, SelectSeveral } from '../ui/Select'
 import { useTouch } from '../ui/typing'
 import { smallScreen, useMediaQuery } from '../ui/useMediaQuery'
@@ -41,6 +56,15 @@ import type { Session } from '../session/session'
 import { shareState, stateShared } from '../sync/appState'
 import type { AIPreferences } from '../assistant/types'
 import { Dictionaries } from './Dictionaries'
+import {
+  buildSettingsIndex,
+  groupSettingsResults,
+  searchSettings,
+  searchWordPattern,
+  type AISubpage,
+  type AreaName,
+  type SettingItem,
+} from './settingsSearch'
 import './areas.css'
 
 export interface SettingsValues {
@@ -82,7 +106,7 @@ interface Own {
 function SharedState() {
   const [shared, setShared] = useState(stateShared)
   return (
-    <div className="settings-part">
+    <div className="settings-part" data-setting-id="sharedState">
       <label>
         Sync view and settings
         <input
@@ -111,7 +135,7 @@ function Appearance({ session, values, update }: Own & { session: Session }) {
   const toneLabel = useId()
   return (
     <>
-      <label>
+      <label data-setting-id="theme">
         <span id={themeLabel}>Theme</span>
         <Select
           aria-labelledby={themeLabel}
@@ -120,7 +144,7 @@ function Appearance({ session, values, update }: Own & { session: Session }) {
           onChange={(theme) => update({ theme })}
         />
       </label>
-      <label>
+      <label data-setting-id="fontSize">
         <span id={fontSizeLabel}>Editor font size</span>
         <Select
           aria-labelledby={fontSizeLabel}
@@ -129,7 +153,7 @@ function Appearance({ session, values, update }: Own & { session: Session }) {
           onChange={(fontSize) => update({ fontSize })}
         />
       </label>
-      <label>
+      <label data-setting-id="contentWidth">
         <span id={widthLabel}>Content width</span>
         <Select
           aria-labelledby={widthLabel}
@@ -138,7 +162,7 @@ function Appearance({ session, values, update }: Own & { session: Session }) {
           onChange={(contentWidth) => update({ contentWidth })}
         />
       </label>
-      <div className="settings-row">
+      <div className="settings-row" data-setting-id="skinTone">
         <span id={toneLabel}>Emoji skin tone</span>
         <div className="skin-tones" role="radiogroup" aria-labelledby={toneLabel}>
           {skinTones.map(({ value, label, sample }) => (
@@ -174,7 +198,7 @@ function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: 
   return (
     <>
       <div className="settings-part">
-        <div className="settings-item">
+        <div className="settings-item" data-setting-id="revealMarkup">
           <label>
             Reveal Markdown on focus
             <input
@@ -186,7 +210,7 @@ function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: 
           </label>
           <small>Show the Markdown around the caret, such as the stars of bold text.</small>
         </div>
-        <div className="settings-item">
+        <div className="settings-item" data-setting-id="invisibles">
           <label>
             Show invisible characters
             <input
@@ -200,7 +224,7 @@ function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: 
         </div>
       </div>
       <div className="settings-part">
-        <div className="settings-item">
+        <div className="settings-item" data-setting-id="spelling">
           <label>
             Check spelling
             <input
@@ -216,7 +240,7 @@ function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: 
           </small>
         </div>
         {values.spelling && !touch && (
-          <div className="settings-item">
+          <div className="settings-item" data-setting-id="spellingLanguages">
             <label>
               <span id={spellingLanguagesLabel}>Languages to check</span>
               <SelectSeveral
@@ -271,7 +295,7 @@ function WithoutAsking({
   const [error, setError] = useState('')
   const there = servers.length && names.format(servers)
   return (
-    <div className="settings-item">
+    <div className="settings-item" data-setting-id="ai-ask-first">
       <label>
         Work without asking
         <input
@@ -295,8 +319,6 @@ function WithoutAsking({
     </div>
   )
 }
-
-type AISubpage = 'Models' | 'Providers' | 'MCP servers' | 'Search' | 'Memory'
 
 function searchSummary(config: Session['ai']) {
   const s = config.search
@@ -372,7 +394,7 @@ function AISettings({
   const showSetup = config.configured || showConnections
   return (
     <>
-      <div className="settings-item">
+      <div className="settings-item" data-setting-id="ai-enabled">
         <label>
           Enable AI features
           <input
@@ -469,7 +491,7 @@ function AISettings({
                 <>
                   <div className="settings-part">
                     <div className="settings-caption">Assistant</div>
-                    <div className="settings-item">
+                    <div className="settings-item" data-setting-id="ai-instructions">
                       <Instructions
                         text={personal.instructions}
                         save={(instructions) => state.change({ instructions })}
@@ -517,7 +539,7 @@ function AISettings({
 
 function About({ deployed, pending }: { deployed?: string; pending: number }) {
   return (
-    <div className="facts">
+    <div className="facts" data-setting-id="about">
       <div>
         Folio <span>{release}</span>
       </div>
@@ -539,13 +561,88 @@ function About({ deployed, pending }: { deployed?: string; pending: number }) {
   )
 }
 
-type AreaName = 'Appearance' | 'Editor' | 'Shortcuts' | 'AI' | 'Git' | 'About'
 interface Area {
   name: AreaName
   Icon: LucideIcon
   /** How it is set, for the list on a phone. */
   state?: string
   page: ReactNode
+}
+
+const areaIcons: Record<AreaName, LucideIcon> = {
+  Appearance: Palette,
+  Editor: Type,
+  Shortcuts: Keyboard,
+  AI: Sparkles,
+  Git: GitBranch,
+  About: Info,
+}
+
+function MarkedText({ text, pattern }: { text: string; pattern?: RegExp }) {
+  if (!pattern) return text
+  return oneForm(text)
+    .split(pattern)
+    .map((part, index) => (index % 2 ? <mark key={index}>{part}</mark> : part))
+}
+
+function SettingsResults({
+  query,
+  results,
+  activeIndex,
+  onPick,
+}: {
+  query: string
+  results: readonly SettingItem[]
+  activeIndex: number
+  onPick: (item: SettingItem, focusControl: boolean) => void
+}) {
+  const pattern = useMemo(() => searchWordPattern(query), [query])
+  const groups = useMemo(() => groupSettingsResults(results), [results])
+
+  if (!results.length) {
+    return (
+      <div className="settings-search-empty" role="status">
+        No settings matching “{query.trim()}”
+      </div>
+    )
+  }
+
+  return (
+    <div className="settings-results" role="region" aria-label="Search results">
+      {groups.map((group) => {
+        const Icon = areaIcons[group.area]
+        return (
+          <section key={group.key} className="settings-results-group" aria-label={group.key}>
+            <div className="settings-results-heading">
+              <Icon size={13} aria-hidden="true" />
+              <span>{group.key}</span>
+            </div>
+            {group.items.map(({ item, index }) => (
+              <button
+                key={item.id}
+                type="button"
+                className="settings-result"
+                data-result-index={index}
+                data-active={index === activeIndex || undefined}
+                onClick={() => onPick(item, false)}
+              >
+                <span className="settings-result-main">
+                  <span className="settings-result-title">
+                    <MarkedText text={item.title} pattern={pattern} />
+                  </span>
+                  <small className="settings-result-desc">
+                    <MarkedText text={item.description} pattern={pattern} />
+                  </small>
+                </span>
+                {item.status && <span className="settings-result-status">{item.status}</span>}
+                <ChevronRight size={15} aria-hidden="true" />
+              </button>
+            ))}
+          </section>
+        )
+      })}
+    </div>
+  )
 }
 
 function gitState({ mode, lastCheckpoint, lastSuccess }: GitStatus, stuck: boolean) {
@@ -561,6 +658,8 @@ function memoryState({ remember, memories: { length: count } }: Personal) {
   if (!remember) return 'Off'
   return count ? `${count} ${count === 1 ? 'thing' : 'things'}` : 'Nothing yet'
 }
+
+const noDictionaries: readonly Dictionary[] = []
 
 export function Settings({
   session,
@@ -587,13 +686,39 @@ export function Settings({
   const { configured, model } = session.ai
   // style.css has the same width.
   const small = useMediaQuery(smallScreen)
-  const phone = useTouch() && small
+  const touch = useTouch()
+  const phone = touch && small
+  const ownDictionaries = useSyncExternalStore(dictionaries.watch, () => dictionaries.list) ?? noDictionaries
   const state = usePersonal(!demo && configured)
   const [chosen, choose] = useState(start)
   const [left, setLeft] = useState<AreaName | AISubpage>()
-  // Sub-pages of AI: Models, Providers, MCP servers, and Memory.
+  // Sub-pages of AI: Models, Providers, MCP servers, Search, and Memory.
   const [subpage, setSubpage] = useState<AISubpage>()
+  const [query, setQuery] = useState('')
+  const [activeResult, setActiveResult] = useState(0)
+  const [hit, setHit] = useState<{ id: string; fallbackId?: string; focusControl: boolean; seq: number }>()
   const aiAttention = values.ai.enabled && aiNeedsAttention(session.ai)
+
+  const searching = query.trim().length > 0
+  const index = useMemo(
+    () =>
+      buildSettingsIndex({
+        session,
+        values,
+        dictionaries: ownDictionaries,
+        git: git.status,
+        gitStuck: git.stuck,
+        deployed,
+        touch,
+        phone,
+        remember: state.personal?.remember,
+        memoryCount: state.personal?.memories.length,
+      }),
+    [session, values, ownDictionaries, git.status, git.stuck, deployed, touch, phone, state.personal],
+  )
+  const results = useMemo(() => (searching ? searchSettings(index, query) : []), [searching, index, query])
+  const matchedAreas = useMemo(() => new Set(results.map((item) => item.area)), [results])
+  const activeIndex = results.length ? Math.min(activeResult, results.length - 1) : 0
 
   const areas: Area[] = [
     {
@@ -681,58 +806,253 @@ export function Settings({
   }
 
   const pageRef = useRef<HTMLDivElement>(null)
+  const navRef = useRef<HTMLElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const pageKey = inSubpage ?? area?.name
+
   useLayoutEffect(() => {
     const body = pageRef.current?.closest('.dialog-body')
     if (body) body.scrollTop = 0
-  }, [pageKey])
+  }, [pageKey, searching])
 
-  const list = (
-    <nav className={'settings-areas ' + (small ? 'page' : 'side')} aria-label="Settings">
-      {!small && <h2>Settings</h2>}
-      {areas.map(({ name, Icon, state }) => (
+  // Keep the keyboard-selected result visible when navigating with arrow keys.
+  useEffect(() => {
+    if (!searching || !results.length) return
+    const host = pageRef.current ?? navRef.current
+    host?.querySelector<HTMLElement>(`[data-result-index="${activeIndex}"]`)?.scrollIntoView?.({
+      block: 'nearest',
+    })
+  }, [searching, activeIndex, results.length])
+
+  // Scroll to and highlight a setting jumped to from search, waiting briefly for async sections.
+  useEffect(() => {
+    if (!hit) return
+    const root = pageRef.current
+    if (!root) return
+    let settled = false
+    let cleanupTimer: number | undefined
+    let focusTimer: number | undefined
+    let giveUpTimer: number | undefined
+    let observer: MutationObserver | undefined
+
+    const byId = (targetId: string) =>
+      [...root.querySelectorAll<HTMLElement>('[data-setting-id]')].find(
+        (el) => el.dataset.settingId === targetId,
+      )
+
+    const apply = (el: HTMLElement) => {
+      settled = true
+      observer?.disconnect()
+      window.clearTimeout(giveUpTimer)
+      el.scrollIntoView?.({ behavior: isStill() ? 'instant' : 'smooth', block: 'center' })
+      el.classList.remove('is-setting-hit')
+      el.getBoundingClientRect()
+      el.classList.add('is-setting-hit')
+      if (hit.focusControl) {
+        const control = el.matches('button, input, textarea, select, [role="combobox"], [tabindex]')
+          ? el
+          : el.querySelector<HTMLElement>(
+              'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [role="combobox"]:not([aria-disabled="true"]), button:not([disabled])',
+            )
+        // Defer focus past the Enter keyup so a newly focused button or select trigger doesn't activate.
+        focusTimer = window.setTimeout(() => control?.focus({ preventScroll: true }), 0)
+      }
+      cleanupTimer = window.setTimeout(() => el.classList.remove('is-setting-hit'), 1500)
+    }
+
+    const find = () => byId(hit.id) ?? (hit.fallbackId ? byId(hit.fallbackId) : undefined)
+    const immediate = find()
+    if (immediate) {
+      apply(immediate)
+    } else {
+      observer = new MutationObserver(() => {
+        if (settled) return
+        const found = find()
+        if (found) apply(found)
+      })
+      observer.observe(root, { childList: true, subtree: true })
+      giveUpTimer = window.setTimeout(() => observer?.disconnect(), 2000)
+    }
+    return () => {
+      observer?.disconnect()
+      window.clearTimeout(giveUpTimer)
+      window.clearTimeout(focusTimer)
+      window.clearTimeout(cleanupTimer)
+    }
+  }, [hit, pageKey])
+
+  // Keyboard shortcuts inside the Settings dialog: / or Mod+F focuses search; Esc clears search first.
+  useEffect(() => {
+    const dialog = navRef.current?.closest('dialog') ?? pageRef.current?.closest('dialog')
+    if (!dialog) return
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (forInputMethod(event)) return
+      const target = event.target as HTMLElement | null
+      if (searching && event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        setQuery('')
+        setActiveResult(0)
+        searchRef.current?.focus()
+        return
+      }
+      if (!searchRef.current) return
+      if (target?.closest('[data-waits]')) return
+      const inField =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        !!target?.isContentEditable
+      const slash = event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !inField
+      const findKey =
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 'f' &&
+        !target?.closest('.shortcut-settings input')
+      if (!slash && !findKey) return
+      event.preventDefault()
+      searchRef.current.focus()
+      searchRef.current.select()
+    }
+    dialog.addEventListener('keydown', onKeyDown)
+    return () => dialog.removeEventListener('keydown', onKeyDown)
+  }, [searching, small, area])
+
+  function jump(item: SettingItem, focusControl: boolean) {
+    setQuery('')
+    setActiveResult(0)
+    setLeft(undefined)
+    choose(item.area)
+    setSubpage(item.area === 'AI' ? item.subpage : undefined)
+    setHit((prev) => ({
+      id: item.id,
+      fallbackId: item.fallbackId,
+      focusControl,
+      seq: (prev?.seq ?? 0) + 1,
+    }))
+  }
+
+  function onSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (forInputMethod(event)) return
+    if (event.key === 'ArrowDown' && results.length) {
+      event.preventDefault()
+      setActiveResult((current) => (current + 1) % results.length)
+    } else if (event.key === 'ArrowUp' && results.length) {
+      event.preventDefault()
+      setActiveResult((current) => (current - 1 + results.length) % results.length)
+    } else if (event.key === 'Enter' && results.length) {
+      event.preventDefault()
+      jump(results[activeIndex] ?? results[0], true)
+    } else if (event.key === 'Escape' && query) {
+      event.preventDefault()
+      event.stopPropagation()
+      setQuery('')
+      setActiveResult(0)
+    }
+  }
+
+  const searchField = (
+    <label className="field settings-search">
+      <Search size={14} aria-hidden="true" />
+      <input
+        ref={searchRef}
+        type="text"
+        aria-label="Search settings"
+        placeholder={small ? 'Search settings…' : 'Search…'}
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setActiveResult(0)
+        }}
+        onKeyDown={onSearchKeyDown}
+      />
+      {query && (
         <button
-          key={name}
-          aria-current={name === area?.name ? 'page' : undefined}
-          data-focus={!small && name === area?.name ? '' : undefined}
-          // Back from its page.
-          autoFocus={small && name === left}
+          type="button"
+          className="settings-search-clear"
+          aria-label="Clear search"
+          title="Clear"
           onClick={() => {
-            setLeft(undefined)
-            setSubpage(undefined)
-            choose(name)
+            setQuery('')
+            setActiveResult(0)
+            searchRef.current?.focus()
           }}
         >
-          <Icon size={16} />
-          <span>{name}</span>
-          {small && <small>{state}</small>}
-          {name === 'Git' && git.stuck && (
-            <span className="attention" role="img" aria-label={gitStuck} title={gitStuck} />
-          )}
-          {name === 'AI' && aiAttention && (
-            <span
-              className="attention"
-              role="img"
-              aria-label="AI connection needs attention"
-              title="AI connection needs attention"
-            />
-          )}
-          {small && <ChevronRight size={15} />}
-          {!small && name === 'About' && deployed && <small>Update</small>}
+          <X size={13} />
         </button>
-      ))}
+      )}
+    </label>
+  )
+
+  const list = (
+    <nav
+      ref={navRef}
+      className={'settings-areas ' + (small ? 'page' : 'side') + (!small && searching ? ' is-searching' : '')}
+      aria-label="Settings"
+    >
+      {!small && <h2>Settings</h2>}
+      {searchField}
+      {small && searching ? (
+        <div className="settings settings-mobile-results">
+          <SettingsResults query={query} results={results} activeIndex={activeIndex} onPick={jump} />
+        </div>
+      ) : (
+        areas.map(({ name, Icon, state }) => (
+          <button
+            key={name}
+            aria-current={!searching && name === area?.name ? 'page' : undefined}
+            data-focus={!small && !searching && name === area?.name ? '' : undefined}
+            // Back from its page.
+            autoFocus={small && name === left}
+            onClick={() => {
+              setQuery('')
+              setActiveResult(0)
+              setLeft(undefined)
+              setSubpage(undefined)
+              choose(name)
+            }}
+          >
+            <Icon size={16} />
+            <span>{name}</span>
+            {small && <small>{state}</small>}
+            {!small && searching && matchedAreas.has(name) && (
+              <span className="settings-match-dot" aria-hidden="true" />
+            )}
+            {name === 'Git' && git.stuck && (
+              <span className="attention" role="img" aria-label={gitStuck} title={gitStuck} />
+            )}
+            {name === 'AI' && aiAttention && (
+              <span
+                className="attention"
+                role="img"
+                aria-label="AI connection needs attention"
+                title="AI connection needs attention"
+              />
+            )}
+            {small && <ChevronRight size={15} />}
+            {!small && name === 'About' && deployed && <small>Update</small>}
+          </button>
+        ))
+      )}
     </nav>
   )
   return (
     <Modal
       size="areas"
       label="Settings"
-      title={inSubpage ?? area?.name ?? 'Settings'}
+      title={!small && searching ? 'Search' : (inSubpage ?? area?.name ?? 'Settings')}
       close={close}
       side={!small && list}
-      back={inSubpage || (small && area) ? leave : undefined}
+      back={!searching && (inSubpage || (small && area)) ? leave : undefined}
     >
-      {area ? (
+      {!small && searching ? (
+        <div key="search" ref={pageRef} className="settings settings-page">
+          <SettingsResults query={query} results={results} activeIndex={activeIndex} onPick={jump} />
+        </div>
+      ) : area ? (
         <div key={pageKey} ref={pageRef} className="settings settings-page">
           {area.page}
         </div>

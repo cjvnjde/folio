@@ -71,6 +71,7 @@ export function handleFormEscape(e: KeyboardEvent<HTMLFormElement>, onCancel: ()
 
 /** Shared page layout for AI Providers and MCP Servers settings sub-pages. */
 export function ConnectionPage({
+  settingId,
   canManage,
   addLabel,
   addButtonRef,
@@ -83,6 +84,7 @@ export function ConnectionPage({
   note,
   children,
 }: {
+  settingId?: string
   canManage?: boolean
   addLabel: string
   addButtonRef: RefObject<HTMLButtonElement | null>
@@ -96,7 +98,7 @@ export function ConnectionPage({
   children: ReactNode
 }) {
   return (
-    <div className="conn-page">
+    <div className="conn-page" data-setting-id={settingId}>
       <div className="conn-head">
         <span>Connected</span>
         {canManage && (
@@ -131,6 +133,7 @@ export function ConnectionPage({
 
 /** Read-only row for environment-configured providers or MCP servers. */
 export function StaticConnectionRow({
+  settingId,
   name,
   host,
   badge,
@@ -140,6 +143,7 @@ export function StaticConnectionRow({
   testLabel,
   testDisabled,
 }: {
+  settingId?: string
   name: string
   host: string
   badge: ReactNode
@@ -151,7 +155,7 @@ export function StaticConnectionRow({
 }) {
   const testing = testState?.status === 'testing'
   return (
-    <li>
+    <li data-setting-id={settingId}>
       <div className="conn-row">
         <div className="conn-static">
           <span className="conn-name">{name}</span>
@@ -179,6 +183,7 @@ export function StaticConnectionRow({
 
 /** Expandable editable row shared by Settings-managed AI providers and MCP servers. */
 export function EditableConnectionRow({
+  settingId,
   open,
   onOpenChange,
   name,
@@ -196,6 +201,7 @@ export function EditableConnectionRow({
   testDisabled,
   children,
 }: {
+  settingId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
   name: string
@@ -215,7 +221,7 @@ export function EditableConnectionRow({
 }) {
   const testing = testState?.status === 'testing'
   return (
-    <Collapsible.Root render={<li />} open={open} onOpenChange={onOpenChange}>
+    <Collapsible.Root render={<li data-setting-id={settingId} />} open={open} onOpenChange={onOpenChange}>
       <div className="conn-row">
         <Collapsible.Trigger className="conn-open">
           <ChevronRight size={14} />

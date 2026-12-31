@@ -21,6 +21,7 @@ interface Props {
   more?: (id: string) => ReactNode
   /** What belongs to these models, below their list. */
   children?: ReactNode
+  settingId?: string
 }
 
 /** The models that are on for one use, with a plus for another one. */
@@ -34,6 +35,7 @@ export function ModelGroup({
   row,
   more,
   children,
+  settingId,
 }: Props) {
   const group = useRef<HTMLElement>(null)
   const ids = use.on(choices).toSorted(byName)
@@ -43,7 +45,12 @@ export function ModelGroup({
     group.current!.querySelector<HTMLElement>('.model-head button')!.focus()
   }
   return (
-    <section className="settings-part model-group" aria-label={use.name} ref={group}>
+    <section
+      className="settings-part model-group"
+      aria-label={use.name}
+      ref={group}
+      data-setting-id={settingId}
+    >
       <div className="model-head">
         {use.name}
         <ModelPicker

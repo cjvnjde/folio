@@ -360,7 +360,7 @@ export function SearchSettings({ session, onSave }: Props) {
       )}
 
       {/* Section 1: Web search */}
-      <div className="settings-part">
+      <div className="settings-part" data-setting-id="search-web">
         <div className="settings-caption">Web search</div>
         <div className="settings-item">
           <div className="search-inline-row">
@@ -506,7 +506,7 @@ export function SearchSettings({ session, onSave }: Props) {
       </div>
 
       {/* Section 2: Academic papers */}
-      <div className="settings-part">
+      <div className="settings-part" data-setting-id="search-papers">
         <div className="settings-caption">Academic papers</div>
         <div className="settings-item">
           <label>
@@ -614,7 +614,7 @@ export function SearchSettings({ session, onSave }: Props) {
       </div>
 
       {/* Section 3: Vault search */}
-      <div className="settings-part">
+      <div className="settings-part" data-setting-id="search-vault">
         <div className="settings-caption">Vault search</div>
         <div className="settings-item">
           <div className="search-inline-row">

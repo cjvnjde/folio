@@ -64,7 +64,7 @@ export function ShortcutSettings({
     setAsking({ id, at: 0, offer: { combos, says: usedBy(gone, taken) } })
   }
   return (
-    <div className="shortcut-settings">
+    <div className="shortcut-settings" data-setting-id="shortcuts">
       <label className="field">
         <Search size={15} />
         <input
@@ -143,7 +143,7 @@ function ShortcutRow({
     if (at >= next.length) focusKeys()
   }
   return (
-    <li ref={row}>
+    <li ref={row} data-setting-id={`shortcut-${id}`}>
       <div className="shortcut-row">
         <span>{name}</span>
         {isChanged(id, shortcuts) && (

@@ -63,7 +63,7 @@ export function GitSettings({
   useEffect(() => complete(), [])
 
   return (
-    <section className="facts git-settings">
+    <section className="facts git-settings" data-setting-id="git">
       <small>{about[mode]}</small>
       {repository && (
         <div>

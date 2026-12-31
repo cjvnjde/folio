@@ -50,7 +50,7 @@ export function Dictionaries({
     })
 
   return (
-    <div className="dictionaries">
+    <div className="dictionaries" data-setting-id="dictionaries">
       <div className="dictionaries-head">
         Your dictionaries
         <button className="secondary" disabled={busy || !!adding} onClick={() => picker.current?.click()}>

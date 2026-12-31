@@ -65,7 +65,7 @@ export function MemorySettings({
 
   return (
     <>
-      <label>
+      <label data-setting-id="ai-memory">
         Remember things from chats
         <input
           type="checkbox"
