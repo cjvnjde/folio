@@ -9,7 +9,7 @@ import type { Tree } from './tree'
  * What the note or folder with this ID says that it is for. A folder has the words of its project
  * note. Without them, or when this device can't read the note now, there is nothing to show.
  */
-export async function readPurpose(tree: Tree, read: Vault['read'], id: string) {
+async function readPurpose(tree: Tree, read: Vault['read'], id: string) {
   const entry = tree.byId.get(id)
   const note = entry?.kind === 'folder' ? tree.projects.get(entry.path) : entry
   if (note?.kind !== 'note') return ''

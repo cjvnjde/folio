@@ -22,7 +22,7 @@ export function presentation(entry: Entry, expanded = false, project?: Entry) {
 }
 
 /** Why an entry is hidden. */
-export interface Hidden {
+interface Hidden {
   /** What is hidden: the entry itself, or the outermost folder that hides all that is in it. */
   by: Entry
   /** The owner hid it. Otherwise, Folio does by itself. */
@@ -85,7 +85,7 @@ function storageFolders(entries: Entry[], assets: string) {
 /** How the notes in a folder are sorted. Folders always go by name. */
 export type Sort = 'name' | 'edited'
 
-export interface TreeOptions {
+interface TreeOptions {
   sort?: Sort
   /** What the owner hid or shows. */
   choices?: HiddenChoices

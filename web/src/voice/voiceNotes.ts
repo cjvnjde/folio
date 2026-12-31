@@ -9,7 +9,7 @@ import { Takes, type Take } from './takes'
 import { VoiceJobs, type Surroundings, type Transcription } from './voiceJobs'
 
 /** The recording that is being made. */
-export interface Recording {
+interface Recording {
   id: string
   note: string
   place: Place

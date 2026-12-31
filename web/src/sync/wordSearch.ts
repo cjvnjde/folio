@@ -4,7 +4,7 @@
 import { escaped, oneForm } from '../lib/text'
 
 /** Where a note has the words of a query. */
-export interface WordMatch {
+interface WordMatch {
   /** 0 with the words as they were written, 1 with all of them, and more with every typo. */
   rank: number
   /** Negative if none of the words is in the text. */

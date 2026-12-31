@@ -8,7 +8,7 @@ import { keepState, readState, watchState } from '../sync/appState'
 export type Jump = string | number
 
 /** Where to go in a note that is about to open. */
-export interface Arrival {
+interface Arrival {
   jump?: Jump
   // Selects up to here from an offset.
   to?: number

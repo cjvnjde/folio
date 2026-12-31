@@ -20,7 +20,7 @@ const link =
   /@\[((?:\\.|[^\\[\]\n])*)\]\((\/chat\/[\w-]+(?:\?(?:note|folder)=[\w-]+)?|\/n\/[\w-]+#chat-[\w-]+)\)/g
 
 /** Where a chat opens: on a page of its own, in its folder, or with its note. */
-export const addressOfChat = ({ id, documentId, folder }: Named) =>
+const addressOfChat = ({ id, documentId, folder }: Named) =>
   documentId && !folder
     ? `/n/${encodeURIComponent(documentId)}#chat-${id}`
     : chatAddress({ id, documentId, folder })

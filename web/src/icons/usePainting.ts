@@ -7,7 +7,7 @@ import { iconName } from './ownIcons'
 import { cutOut, iconFile, iconPrompt, openPicture } from './pageIcons'
 
 /** An icon that the image model paints, or why it could not. */
-export type Painting = { description: string; error?: string }
+type Painting = { description: string; error?: string }
 
 export interface Painter {
   painting?: Painting

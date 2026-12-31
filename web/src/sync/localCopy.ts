@@ -6,7 +6,7 @@ import { inTurn } from './inTurn'
 import { keepSame, project } from './model'
 import { bytesKey, namespace, Repository, type Draft, type Queued, type Snapshot } from './storage'
 
-export type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
+type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
 
 /** What the tabs of one vault tell each other: something is stored, or all of it is gone. */
 type Message = 'head' | 'write' | 'forget'

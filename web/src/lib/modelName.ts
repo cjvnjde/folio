@@ -1,6 +1,6 @@
 const SEP = '::'
 
-export interface NamedProvider {
+interface NamedProvider {
   id: string
   name: string
 }

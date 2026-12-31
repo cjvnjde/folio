@@ -216,7 +216,7 @@ export function joinSizes(sizes: KeptSize[]) {
 }
 
 /** What waits for the server. */
-export interface Waiting {
+interface Waiting {
   entry: string
   one: Stored
 }

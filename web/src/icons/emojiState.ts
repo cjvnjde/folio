@@ -24,7 +24,7 @@ export const readSkinTone = (): SkinTone => parseSkinTone(readState('prefs.skinT
 const RECENT_KEY = 'recentEmoji'
 const MAX_RECENT = 16
 
-export function parseRecentEmoji(value: unknown): string[] {
+function parseRecentEmoji(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   const seen = new Set<string>()
   const list: string[] = []

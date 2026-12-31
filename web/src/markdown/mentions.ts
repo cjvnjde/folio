@@ -8,7 +8,7 @@ const after = /[\s,;:!?"'*~–—…、。，；：！？\p{Pe}\p{Pi}\p{Pf}]/u
 /** What is written after an "@" at the end of a text, which can become a name. */
 export const startedName = (text: string) => (text.includes('@') ? unfinished.exec(text)?.[1] : undefined)
 
-export interface Named<T> {
+interface Named<T> {
   from: number
   to: number
   named: T

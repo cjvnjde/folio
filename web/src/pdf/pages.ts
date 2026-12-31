@@ -3,7 +3,7 @@
 // height of paper on it becomes a page of the PDF.
 
 /** One line of text, or of what stands in it. */
-export interface Line {
+interface Line {
   top: number
   bottom: number
   /** What it starts with. */

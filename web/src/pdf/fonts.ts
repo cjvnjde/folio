@@ -8,12 +8,12 @@ import boldItalic from '@expo-google-fonts/inter/600SemiBold_Italic/Inter_600Sem
 // the note is laid out with them too. The names are not those of fonts that a device may have.
 
 /** One style of a font. */
-export interface Face {
+interface Face {
   family: string
   weight: number
   italic: boolean
 }
-export interface Font extends Face {
+interface Font extends Face {
   bytes: Uint8Array<ArrayBuffer>
 }
 

@@ -78,7 +78,7 @@ export function shareState(share: boolean) {
 }
 
 /** Who changed something: another device, or another tab of this browser. */
-export type Elsewhere = 'device' | 'tab'
+type Elsewhere = 'device' | 'tab'
 const watchers = new Set<(key: string, by: Elsewhere) => void>()
 const tell = (key: string, by: Elsewhere) => {
   for (const heard of watchers) heard(key, by)
