@@ -65,6 +65,7 @@ const baseAI: AIConfig = {
       name: 'aistudio',
       url: 'https://generativelanguage.googleapis.com/v1beta/openai',
       host: 'generativelanguage.googleapis.com',
+      resolvedProtocol: 'gemini',
       source: 'settings',
       status: 'active',
     },
@@ -357,4 +358,57 @@ it('tests providers and MCP servers from rows and inside forms, clearing stale s
   await act(async () => $('.conn-test-btn').click())
   expect(testMCPServer).toHaveBeenLastCalledWith({ id: 'm_gh' })
   expect(page.textContent).toContain('Connected · 3 tools · 95 ms')
+})
+
+it('auto-detects provider protocol from URL and supports a quiet override', async () => {
+  vi.mocked(addProvider).mockResolvedValue(baseAI)
+  vi.mocked(testProvider).mockResolvedValue({ ok: true, count: 5, latencyMs: 120 })
+  vi.mocked(updateProvider).mockResolvedValue(baseAI)
+  await open(baseAI)
+  await clickButton('Providers')
+
+  // Active row shows quiet Gemini badge for aistudio, without duplicating openrouter's name
+  expect(page.textContent).toContain('Gemini')
+  expect(page.textContent).not.toContain('OpenRouter')
+
+  // Live auto-detection in Add provider form
+  await clickButton('Add AI provider')
+  const urlInput = $<HTMLInputElement>('[aria-label="Provider API address"]')
+  await type(urlInput, 'https://api.anthropic.com')
+  expect(page.textContent).toContain('Detected: Anthropic (native)')
+  await type(urlInput, 'https://generativelanguage.googleapis.com/v1beta/openai')
+  expect(page.textContent).toContain('Detected: Google Gemini (native)')
+  await type(urlInput, 'http://127.0.0.1:8317/v1')
+  expect(page.textContent).toContain('Detected: OpenAI-compatible')
+
+  // Reveal override via Change and pick Anthropic for a custom proxy
+  await clickButton('Change')
+  await clickButton('Provider protocol')
+  await act(async () => {
+    const opt = [...document.querySelectorAll('[role="option"]')].find((el) =>
+      el.textContent?.includes('Anthropic (native)'),
+    ) as HTMLElement
+    expect(opt).toBeTruthy()
+    opt.click()
+  })
+  expect(page.textContent).toContain('Protocol: Anthropic (native)')
+
+  await type($<HTMLInputElement>('[aria-label="Provider name"]'), 'proxy-claude')
+  await type($<HTMLInputElement>('[aria-label="Provider API key"]'), 'sk-ant-proxy')
+  await type($<HTMLInputElement>('[aria-label="Folio password"]'), 'owner-pw')
+  await act(async () => $('.conn-test-btn').click())
+  expect(testProvider).toHaveBeenLastCalledWith({
+    url: 'http://127.0.0.1:8317/v1',
+    protocol: 'anthropic',
+    key: 'sk-ant-proxy',
+    password: 'owner-pw',
+  })
+  await act(async () => $('form button[type=submit]').click())
+  expect(addProvider).toHaveBeenLastCalledWith({
+    name: 'proxy-claude',
+    url: 'http://127.0.0.1:8317/v1',
+    protocol: 'anthropic',
+    key: 'sk-ant-proxy',
+    password: 'owner-pw',
+  })
 })

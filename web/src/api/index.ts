@@ -93,6 +93,7 @@ export type {
   ProposedEdit,
   ProviderInfo,
   ProviderInput,
+  ProviderProtocol,
   ProviderTestInput,
   ProviderProblem,
   ProviderSource,

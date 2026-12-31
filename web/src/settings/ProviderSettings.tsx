@@ -6,8 +6,10 @@ import {
   updateProvider,
   type AIConfig,
   type ProviderInfo,
+  type ProviderProtocol,
 } from '../api'
 import { errorMessage } from '../lib/errors'
+import { Select } from '../ui/Select'
 import { notify } from '../ui/Toasts'
 import {
   ConnectionActions,
@@ -28,9 +30,113 @@ interface Props {
   onSave: (config: AIConfig) => void
 }
 
+const protocolOptions: readonly { value: ProviderProtocol; label: string }[] = [
+  { value: 'auto', label: 'Auto-detect from URL' },
+  { value: 'openai', label: 'OpenAI-compatible' },
+  { value: 'openrouter', label: 'OpenRouter' },
+  { value: 'anthropic', label: 'Anthropic (native)' },
+  { value: 'gemini', label: 'Google Gemini (native)' },
+]
+
+function detectProtocol(rawURL: string): ProviderProtocol {
+  try {
+    const host = new URL(rawURL.trim()).hostname.toLowerCase()
+    if (host === 'generativelanguage.googleapis.com') return 'gemini'
+    if (host === 'api.anthropic.com') return 'anthropic'
+    if (host === 'openrouter.ai') return 'openrouter'
+  } catch {
+    // Incomplete URL while typing; fall back to OpenAI-compatible.
+  }
+  return 'openai'
+}
+
+function protocolLabel(protocol: ProviderProtocol): string {
+  switch (protocol) {
+    case 'gemini':
+      return 'Google Gemini (native)'
+    case 'anthropic':
+      return 'Anthropic (native)'
+    case 'openrouter':
+      return 'OpenRouter'
+    default:
+      return 'OpenAI-compatible'
+  }
+}
+
+function shortProtocol(protocol?: ProviderProtocol): string {
+  switch (protocol) {
+    case 'gemini':
+      return 'Gemini'
+    case 'anthropic':
+      return 'Anthropic'
+    case 'openrouter':
+      return 'OpenRouter'
+    default:
+      return ''
+  }
+}
+
+function providerBadges(p: ProviderInfo) {
+  const status = statusBadge(p, 'Key needed')
+  if (p.status !== 'active') return status
+  const label = shortProtocol(p.resolvedProtocol)
+  if (!label || p.name.toLowerCase() === label.toLowerCase()) return status
+  return (
+    <>
+      <span className="conn-tag">{label}</span>
+      {status}
+    </>
+  )
+}
+
 function localHint(hosts?: string[]) {
-  if (!hosts?.length) return 'Public HTTPS address, usually ending in /v1.'
-  return `HTTPS address (usually ending in /v1). Allowed local hosts: ${hosts.join(', ')}.`
+  if (!hosts?.length) return 'Public HTTPS address (OpenRouter, OpenAI, Anthropic, Gemini, or /v1).'
+  return `HTTPS address. Allowed local hosts: ${hosts.join(', ')}.`
+}
+
+function ProtocolRow({
+  url,
+  protocol,
+  expanded,
+  label,
+  onToggle,
+  onChange,
+}: {
+  url: string
+  protocol: ProviderProtocol
+  expanded: boolean
+  label: string
+  onToggle: () => void
+  onChange: (next: ProviderProtocol) => void
+}) {
+  const effective = protocol === 'auto' ? detectProtocol(url) : protocol
+  const prefix = protocol === 'auto' ? 'Detected' : 'Protocol'
+  return (
+    <>
+      {url.trim() && (
+        <span className="conn-detect">
+          <span>
+            {prefix}: {protocolLabel(effective)}
+          </span>
+          <button type="button" className="conn-detect-toggle" onClick={onToggle}>
+            {expanded ? 'Hide' : 'Change'}
+          </button>
+        </span>
+      )}
+      {expanded && (
+        <div className="conn-field conn-protocol-field">
+          <span>Protocol</span>
+          <Select
+            aria-label={label}
+            className="conn-protocol-select"
+            value={protocol}
+            options={protocolOptions}
+            onChange={onChange}
+          />
+        </div>
+      )}
+    </>
+  )
 }
 
 /** Add, edit or remove AI providers. Env providers are read-only; Settings providers require password on add or address change. */
@@ -114,7 +220,7 @@ export function ProviderSettings({ config, onSave }: Props) {
             key={rowKey}
             name={p.name}
             host={p.host}
-            badge={statusBadge(p, 'Key needed')}
+            badge={providerBadges(p)}
             issue={p.issue}
             testState={tests[rowKey]}
             onTest={() => void runRowTest(p)}
@@ -157,6 +263,8 @@ function AddProviderForm({
 }) {
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
+  const [protocol, setProtocol] = useState<ProviderProtocol>('auto')
+  const [showProtocol, setShowProtocol] = useState(false)
   const [key, setKey] = useState('')
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
@@ -174,7 +282,12 @@ function AddProviderForm({
     setTestState({ status: 'testing' })
     setError('')
     try {
-      const res = await testProvider({ url: url.trim(), key: key.trim(), password })
+      const res = await testProvider({
+        url: url.trim(),
+        ...(protocol !== 'auto' ? { protocol } : {}),
+        key: key.trim(),
+        password,
+      })
       setTestState(formatTestResult(res, 'model'))
     } catch (failure) {
       setTestState({ status: 'error', text: errorMessage(failure) })
@@ -186,7 +299,13 @@ function AddProviderForm({
     setSaving(true)
     setError('')
     try {
-      const next = await addProvider({ name: name.trim(), url: url.trim(), key: key.trim(), password })
+      const next = await addProvider({
+        name: name.trim(),
+        url: url.trim(),
+        ...(protocol !== 'auto' ? { protocol } : {}),
+        key: key.trim(),
+        password,
+      })
       onAdded(next, name.trim())
     } catch (failure) {
       setError(errorMessage(failure))
@@ -243,6 +362,17 @@ function AddProviderForm({
         />
         <small>{localHint(localHosts)}</small>
       </label>
+      <ProtocolRow
+        url={url}
+        protocol={protocol}
+        expanded={showProtocol}
+        label="Provider protocol"
+        onToggle={() => setShowProtocol((v) => !v)}
+        onChange={(next) => {
+          setProtocol(next)
+          setTestState(undefined)
+        }}
+      />
       <label className="conn-field">
         Folio password
         <input
@@ -295,9 +425,12 @@ function EditableProviderRow({
   onSave: (config: AIConfig) => void
   onRemove: () => void
 }) {
+  const savedProtocol: ProviderProtocol = provider.protocol || 'auto'
   const [open, setOpen] = useState(provider.status !== 'active')
   const [name, setName] = useState(provider.name)
   const [url, setUrl] = useState(provider.url ?? '')
+  const [protocol, setProtocol] = useState<ProviderProtocol>(savedProtocol)
+  const [showProtocol, setShowProtocol] = useState(savedProtocol !== 'auto')
   const [key, setKey] = useState('')
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
@@ -306,11 +439,15 @@ function EditableProviderRow({
 
   const savedUrl = (provider.url ?? '').replace(/\/+$/, '')
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
+  const protocolChanged = protocol !== savedProtocol
   const needsKey = urlChanged || provider.status === 'key_missing'
 
   function syncFromProps() {
+    const nextProt: ProviderProtocol = provider.protocol || 'auto'
     setName(provider.name)
     setUrl(provider.url ?? '')
+    setProtocol(nextProt)
+    setShowProtocol(nextProt !== 'auto')
     setKey('')
     setPassword('')
     setError('')
@@ -344,9 +481,15 @@ function EditableProviderRow({
     setError('')
     try {
       const payload =
-        !urlChanged && !key.trim()
+        !urlChanged && !protocolChanged && !key.trim()
           ? { id: provider.id }
-          : { id: provider.id, url: url.trim(), key: key.trim(), password: urlChanged ? password : '' }
+          : {
+              id: provider.id,
+              url: url.trim(),
+              ...(protocol !== 'auto' || protocolChanged ? { protocol } : {}),
+              key: key.trim(),
+              password: urlChanged ? password : '',
+            }
       const res = await testProvider(payload)
       setFormTest(formatTestResult(res, 'model'))
     } catch (failure) {
@@ -362,12 +505,16 @@ function EditableProviderRow({
       const next = await updateProvider(provider.id, {
         name: name.trim(),
         url: url.trim(),
+        ...(protocol !== 'auto' || savedProtocol !== 'auto' ? { protocol } : {}),
         key: key.trim(),
         password: urlChanged ? password : '',
       })
       const saved = next.providers?.find((p) => p.id === provider.id)
+      const nextProt: ProviderProtocol = saved?.protocol || 'auto'
       setName(saved?.name ?? name.trim())
       setUrl(saved?.url ?? url.trim())
+      setProtocol(nextProt)
+      setShowProtocol(nextProt !== 'auto')
       onClearRowTest()
       onSave(next)
       setKey('')
@@ -388,7 +535,7 @@ function EditableProviderRow({
       onOpenChange={toggle}
       name={provider.name}
       host={provider.host}
-      badge={statusBadge(provider, 'Key needed')}
+      badge={providerBadges(provider)}
       removeLabel={`Remove ${provider.name}`}
       disabled={disabled || saving}
       onRemove={onRemove}
@@ -439,6 +586,17 @@ function EditableProviderRow({
         />
         <small>{localHint(localHosts)}</small>
       </label>
+      <ProtocolRow
+        url={url}
+        protocol={protocol}
+        expanded={showProtocol}
+        label={`Protocol of ${provider.name}`}
+        onToggle={() => setShowProtocol((v) => !v)}
+        onChange={(next) => {
+          setProtocol(next)
+          setFormTest(undefined)
+        }}
+      />
       {urlChanged && (
         <>
           <div className="conn-notice is-warn">
@@ -468,7 +626,13 @@ function EditableProviderRow({
       )}
       <TestStatusLine state={formTest} />
       <ConnectionActions
-        hint={urlChanged ? 'Password required' : 'Renaming keeps your saved key and models'}
+        hint={
+          urlChanged
+            ? 'Password required'
+            : protocolChanged
+              ? 'Changing protocol clears saved models for this provider'
+              : 'Renaming keeps your saved key and models'
+        }
         saving={saving}
         onCancel={reset}
         testing={formTest?.status === 'testing'}

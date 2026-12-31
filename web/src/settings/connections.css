@@ -110,6 +110,30 @@
   width: 100%;
   color: var(--fg);
 }
+.conn-detect {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.conn-detect-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.conn-detect-toggle:hover {
+  background: none;
+  opacity: 0.85;
+}
+.settings .conn-protocol-select {
+  width: 100%;
+}
 .conn-actions {
   display: flex;
   align-items: center;

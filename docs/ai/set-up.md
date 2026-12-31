@@ -21,7 +21,7 @@ Folio speaks native **Anthropic** and **Google Gemini** protocols, **OpenRouter*
 
 You can add one or more providers either in the app or in `.env` (or mix both):
 
-- **In the app:** open **Settings → AI → Providers**, click **+**, enter a name, the API address, your key and your Folio password. Changing a provider's address later deletes its saved key and asks for your password again. Use the test button on any row (or **Test** inside the form) to verify connectivity and see how many models are available.
+- **In the app:** open **Settings → AI → Providers**, click **+**, enter a name, the API address, your key and your Folio password. Folio detects OpenRouter, Anthropic and Google Gemini automatically from the address (click **Change** beside the detected protocol to override it for a custom proxy). Changing a provider's address later deletes its saved key and asks for your password again. Use the test button on any row (or **Test** inside the form) to verify connectivity and see how many models are available.
 - **In `.env` for one provider:**
 
 ```dotenv
