@@ -1,0 +1,68 @@
+/* A switch between a few choices that are all in sight (see Segments.tsx). The one that is on
+   has a mark behind it, which moves there. */
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px;
+  border-radius: var(--corner-m);
+  background: var(--hover);
+  isolation: isolate;
+}
+[data-theme='dark'] .segments {
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+}
+.segments.is-fit {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: nowrap;
+}
+.segments > button {
+  position: relative;
+  flex: 1 1 0;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: calc(var(--corner-m) - 3px);
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color var(--quick);
+}
+.segments.is-fit > button {
+  flex: none;
+}
+.segments > button:is([aria-pressed='true'], [aria-selected='true']) {
+  background: none;
+  color: var(--fg);
+}
+.segments > button:is([aria-pressed='true'], [aria-selected='true'])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--raised);
+  box-shadow: 0 1px 2px #24234126;
+}
+[data-theme='dark'] .segments > button:is([aria-pressed='true'], [aria-selected='true'])::before {
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .segments > button:hover {
+    color: var(--fg);
+  }
+}
+.segments svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .segments > button {
+    min-height: 34px;
+  }
+}

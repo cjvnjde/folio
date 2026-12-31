@@ -3,7 +3,7 @@ import { onTestFinished, vi } from 'vitest'
 import { render as show } from './testing'
 
 // For tests of larger components, such as a chat or the settings. They run in jsdom, which
-// has no layout, so the parts of the browser that measure or scroll are stubs.
+// has no layout, so the parts of the browser that measure, scroll or move are stubs.
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -15,6 +15,7 @@ vi.stubGlobal(
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
 Element.prototype.scrollIntoView = () => {}
 Element.prototype.getAnimations = () => []
+Element.prototype.animate = () => ({ cancel() {} }) as Animation
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 Object.defineProperty(HTMLIFrameElement.prototype, 'sandbox', { value: { add() {} } })

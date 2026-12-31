@@ -7,7 +7,7 @@ Folio keeps the earlier versions of every note. Choose **Version history** in th
 
 ![A comparison of an earlier version with the current text, and the list of versions](../images/history.webp)
 
-1. **Choose a version** to look at it. Your current text doesn't change.
+1. **Choose a version** to look at it as a **Page**, or as **Source** to see its Markdown. Your current text doesn't change.
 2. **Compare** shows what would go and what would come back, and starts at the first change. If the two texts differ too much for that, it says so and shows the version without marks.
 3. **Restore** makes it the current text.
 

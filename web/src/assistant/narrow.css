@@ -28,9 +28,8 @@
     width: var(--button-touch);
     height: var(--button-touch);
   }
-  .ai-layout-switch button {
-    width: 32px;
-    height: 32px;
+  .ai-header .segments > button {
+    width: 34px;
   }
   .ai-header {
     padding-inline: 6px;

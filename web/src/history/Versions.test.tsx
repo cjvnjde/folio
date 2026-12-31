@@ -29,9 +29,10 @@ const version = (revision: number, text: string): Revision => ({
 })
 
 const previewHost = document.createElement('div')
-// jsdom has nothing to scroll.
+// jsdom has nothing to scroll or to move.
 const scrollIntoView = vi.fn()
 Element.prototype.scrollIntoView = scrollIntoView
+Element.prototype.animate = vi.fn()
 beforeEach(() => {
   scrollIntoView.mockClear()
   document.body.replaceChildren(previewHost)
@@ -68,6 +69,23 @@ it('compares the note with a version that differs from it', async () => {
   expect(scrollIntoView.mock.contexts).toEqual([previewHost.querySelector('del')])
   await history.press('Restore')
   expect(history.restore).toHaveBeenCalledWith('n', expect.objectContaining({ revision: 1 }))
+})
+
+it('shows a version as a page, as its Markdown or compared, with one switch', async () => {
+  const history = await open(version(2, 'one\ntwo\n'), version(1, 'one\n'))
+  await history.choose(1)
+  const on = () => previewHost.querySelector('[aria-label="Show"] [aria-pressed="true"]')!.textContent
+  const shown = () => previewHost.querySelector('article > pre')?.textContent
+  expect([on(), shown()]).toEqual(['Page', undefined])
+  await history.press('Source')
+  expect([on(), shown()]).toEqual(['Source', 'one\n'])
+  await history.press('Compare')
+  expect([on(), shown()]).toEqual(['Compare', 'one\ntwo\n'])
+  // The one that is on stays on.
+  await history.press('Compare')
+  expect(on()).toBe('Compare')
+  await history.press('Page')
+  expect([on(), shown()]).toEqual(['Page', undefined])
 })
 
 it('has nothing to compare for the current version, and for a note with only one', async () => {

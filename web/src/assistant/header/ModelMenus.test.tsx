@@ -33,7 +33,7 @@ async function menus(session: object = {}) {
     /** Opens the unified popover, picks an effort level and returns the listed levels. */
     chooseEffort: async (name: string) => {
       const popup = await open()
-      const buttons = [...popup.querySelectorAll<HTMLButtonElement>('.ai-effort-row button')]
+      const buttons = [...popup.querySelectorAll<HTMLButtonElement>('[aria-label="Change effort"] button')]
       const names = buttons.map((item) => item.textContent)
       await act(async () => buttons.find((item) => item.textContent === name)!.click())
       // Close popover so subsequent open() calls start fresh.

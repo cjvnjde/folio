@@ -4,9 +4,10 @@ import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Eye, EyeOff, Folder, Plus,
 import { forInputMethod } from '../../ui/inputMethod'
 import { keyboardClosed } from '../../ui/typing'
 import { oneForm } from '../../lib/text'
+import { Segments } from '../../ui/Segments'
 import { datesOf } from './calendar'
 import { moved, OrderedList } from '../parts/OrderedList'
-import { Items, keepFocus, Segments } from '../parts/ViewMenu'
+import { Items, keepFocus } from '../parts/ViewMenu'
 import {
   columnLabel,
   columnsOf,

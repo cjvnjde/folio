@@ -4,7 +4,8 @@ import { choose, columnsOf, TOO_LARGE, type ChartTable, type Column } from './ch
 import { MOST_VALUES, openChart, type ChartSettings, type Combination } from './chartSettings'
 import type { FollowTable } from './drawChart'
 import { Kinds, SettingsTools, ToolMenu, type ToolActions } from '../parts/SettingsTools'
-import { Items, Segments } from '../parts/ViewMenu'
+import { Segments } from '../../ui/Segments'
+import { Items } from '../parts/ViewMenu'
 
 interface Props {
   /** The YAML of the chart. */

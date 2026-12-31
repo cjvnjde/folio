@@ -194,29 +194,8 @@
 .view-limit input {
   width: 78px;
 }
-.view-segments {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 2px;
+.view-menu > .segments {
   margin: 3px 3px 5px;
-  padding: 2px;
-  border-radius: calc(var(--corner-m) + 2px);
-  background: var(--hover);
-}
-.view-segments button {
-  min-height: 30px;
-  padding: 3px 8px;
-  white-space: nowrap;
-}
-.view-segments button[aria-pressed='true'] {
-  background: light-dark(#fff, #4c4c4c);
-  color: inherit;
-  box-shadow: 0 1px 3px #0002;
-}
-.view-segments svg {
-  width: 15px;
-  height: 15px;
 }
 
 @media (max-width: 480px) {

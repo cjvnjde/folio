@@ -1,6 +1,4 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Toggle } from '@base-ui/react/toggle'
-import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Check } from 'lucide-react'
 import { PopoverPopup } from '../../ui/PopoverPopup'
 import { folded } from '../../lib/text'
@@ -39,33 +37,6 @@ export function Menu({ name, children }: { name: string; children: ReactNode }) 
     >
       {children}
     </PopoverPopup>
-  )
-}
-
-export function Segments<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: T
-  options: readonly (readonly [T, ReactNode])[]
-  onChange: (value: T) => void
-}) {
-  return (
-    <ToggleGroup
-      className="view-segments"
-      aria-label={label}
-      value={[value]}
-      onValueChange={([next]) => next && onChange(next)}
-    >
-      {options.map(([one, name]) => (
-        <Toggle key={one} value={one}>
-          {name}
-        </Toggle>
-      ))}
-    </ToggleGroup>
   )
 }
 

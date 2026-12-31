@@ -9,6 +9,7 @@ import { ChevronRight, GitBranch, RotateCcw } from 'lucide-react'
 import { assetPath, getHistory } from '../api'
 import { Modal } from '../ui/Modal'
 import { PanelHeader } from '../ui/PanelHeader'
+import { Segments } from '../ui/Segments'
 import type { Entry, Revision } from '../api'
 import type { Vault } from '../sync/types'
 import type { EditorProps } from '../editor/types'
@@ -88,6 +89,8 @@ function FileContent({ row, text, other }: { row: Revision; text?: string; other
   return <div className="fr-widget" ref={host} />
 }
 
+type Mode = 'preview' | 'source' | 'compare'
+
 export function Versions({
   item,
   vault,
@@ -106,9 +109,7 @@ export function Versions({
   const [{ rows, end }, setList] = useState<{ rows: Revision[]; end: boolean }>({ rows: [], end: false })
   const [selected, select] = useState<Revision>()
   const isNote = item.kind === 'note'
-  const [chosen, setMode] = useState<'preview' | 'source' | 'compare'>(
-    sidebar || !isNote ? 'preview' : 'compare',
-  )
+  const [chosen, setMode] = useState<Mode>(sidebar || !isNote ? 'preview' : 'compare')
   const [alternative, setAlternative] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -155,6 +156,9 @@ export function Versions({
   // The version that the note has now can't be compared with it, nor a picture.
   const differs = text !== undefined && current !== undefined && text !== current
   const mode = chosen === 'compare' && !differs ? 'preview' : chosen
+  const ways: [Mode, string][] = [['preview', isNote ? 'Page' : 'File']]
+  if (isNote) ways.push(['source', 'Source'])
+  if (differs) ways.push(['compare', 'Compare'])
   const earlier = rows.find((r) => (r.text ?? '') !== current)
   const changes = useMemo(
     () => (mode === 'compare' ? diffLines(current!, text!, { timeout: 300 }) : undefined),
@@ -292,22 +296,7 @@ export function Versions({
       <header>
         {sidebar && <button onClick={() => choose()}>Back</button>}
         <strong>v{row.revision}</strong>
-        {isNote && (
-          <button
-            aria-pressed={mode === 'source'}
-            onClick={() => setMode(mode === 'source' ? 'preview' : 'source')}
-          >
-            Source
-          </button>
-        )}
-        {differs && (
-          <button
-            aria-pressed={mode === 'compare'}
-            onClick={() => setMode(mode === 'compare' ? 'preview' : 'compare')}
-          >
-            Compare
-          </button>
-        )}
+        {ways.length > 1 && <Segments label="Show" fits value={mode} options={ways} onChange={setMode} />}
         <button
           className="primary"
           disabled={busy || (!alternative && !item.deleted && item.revision === row.revision && !differs)}

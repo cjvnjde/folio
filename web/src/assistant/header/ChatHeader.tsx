@@ -10,6 +10,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { Segments } from '../../ui/Segments'
 import { label } from '../../vault/titles'
 import { ChatOptions } from './ChatOptions'
 import { FolderContextMenu } from './FolderContextMenu'
@@ -176,14 +177,21 @@ export function ChatHeader(props: Props) {
     />
   )
 
+  const place = modes.find(({ active }) => active)
   const layoutSwitch = modes.length > 1 && (
-    <div className="ai-layout-switch" role="group" aria-label="Chat layout">
-      {modes.map(({ label: text, Icon, active, go }) => (
-        <button key={text} type="button" title={text} aria-label={text} aria-pressed={active} onClick={go}>
-          <Icon size={15} />
-        </button>
-      ))}
-    </div>
+    <Segments
+      label="Chat layout"
+      fits
+      value={place?.label}
+      options={modes.map(({ label, Icon }) => [
+        label,
+        <Icon key={label} />,
+        { title: label, 'aria-label': label },
+      ])}
+      onChange={(next) => modes.find(({ label }) => label === next)!.go?.()}
+      // A folded chat opens.
+      onAgain={place?.go}
+    />
   )
 
   const modelMenu = <ModelMenus {...{ book, page, doc, options, menu }} />

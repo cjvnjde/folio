@@ -175,6 +175,19 @@
 .history-preview > header strong {
   margin-right: auto;
 }
+/* The switch has a row of its own where it can't stand beside the buttons. */
+.history-preview {
+  container: version / inline-size;
+}
+@container version (max-width: 460px) {
+  .history-preview > header > .segments {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .history-preview > header > .segments > button {
+    flex: 1;
+  }
+}
 .history-preview > article {
   flex: 1;
   overflow: auto;

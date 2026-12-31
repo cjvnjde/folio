@@ -19,8 +19,10 @@ import { useFileActions } from './useFileActions'
 import { demo } from '../lib/demo'
 import { useAppState } from '../sync/useAppState'
 import { useKeys } from '../ui/commands'
+import { useSlidingMark } from '../ui/useSlidingMark'
 import { useStableCallback } from '../ui/useStableCallback'
 import { home } from '../vault/address'
+import '../ui/segments.css'
 import './navigation.css'
 
 type View = 'files' | 'chats'
@@ -59,6 +61,8 @@ export default function Navigation({
   const files = useRef<HTMLDivElement>(null)
   const [chosen, show] = useAppState<View>('sidebar', (kept) => (kept === 'chats' ? kept : 'files'))
   const view = chats ? chosen : 'files'
+  const tabs = useRef<HTMLDivElement>(null)
+  useSlidingMark(tabs, view)
   const [kind, setKind] = useAppState<ChatKind>('chats', (kept) =>
     kept === 'own' || kept === 'folder' || kept === 'note' ? kept : 'all',
   )
@@ -138,7 +142,7 @@ export default function Navigation({
       <Tabs.Root className="fn-views" value={view} onValueChange={show}>
         <div className="fn-tools">
           {chats ? (
-            <Tabs.List className="fn-switch" aria-label="Show" activateOnFocus>
+            <Tabs.List ref={tabs} className="segments fn-switch" aria-label="Show" activateOnFocus>
               <Tabs.Tab value="files">Files</Tabs.Tab>
               <Tabs.Tab value="chats">
                 Chats

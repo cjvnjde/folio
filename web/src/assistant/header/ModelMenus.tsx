@@ -1,11 +1,10 @@
 import { useRef, useState, type MouseEvent } from 'react'
 import { Popover } from '@base-ui/react/popover'
-import { Toggle } from '@base-ui/react/toggle'
-import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Check, LoaderCircle } from 'lucide-react'
 import { arrowKeys } from '../../editor/parts/ViewMenu'
 import { formatModelLabel, providerNameOf, splitModelRef } from '../../lib/modelName'
 import { PopoverPopup } from '../../ui/PopoverPopup'
+import { Segments } from '../../ui/Segments'
 import { isLeft } from '../../ui/takeFocus'
 import { useKeyboardOpen } from '../../ui/typing'
 import { ContextDetails, ContextRing, summaryNames, useContextUsage } from './ContextIndicator'
@@ -135,23 +134,16 @@ export function ModelMenus({ book, page, doc, options, menu }: Props) {
             <>
               <div className="ai-context-sep" />
               <div className="ai-pop-sec">Effort</div>
-              <ToggleGroup
-                className="ai-effort-row"
-                aria-label="Change effort"
-                value={efforts.filter(({ selected }) => selected).map(({ label }) => label)}
-                onValueChange={([next]) => efforts.find(({ label }) => label === next)?.choose()}
-              >
-                {efforts.map(({ label, hint }) => (
-                  <Toggle
-                    key={label}
-                    value={label}
-                    data-choice
-                    title={hint ? `Default (${hint})` : undefined}
-                  >
-                    {label}
-                  </Toggle>
-                ))}
-              </ToggleGroup>
+              <Segments
+                label="Change effort"
+                value={efforts.find(({ selected }) => selected)?.label}
+                options={efforts.map(({ label, hint }) => [
+                  label,
+                  label,
+                  { title: hint ? `Default (${hint})` : undefined },
+                ])}
+                onChange={(next) => efforts.find(({ label }) => label === next)!.choose()}
+              />
             </>
           )}
           {usage && (

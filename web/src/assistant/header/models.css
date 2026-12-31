@@ -96,41 +96,10 @@
     background: var(--hover);
   }
 }
-.ai-effort-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.ai-effort-row button {
-  flex: 1 1 0;
-  min-width: 52px;
-  height: 27px;
-  padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: var(--corner-s);
-  font-size: 12px;
-  color: var(--muted);
-  background: transparent;
-}
-@media (hover: hover) {
-  .ai-effort-row button:hover {
-    color: var(--fg);
-    background: var(--hover);
-  }
-}
-.ai-effort-row button[aria-pressed='true'] {
-  background: var(--tint);
-  color: var(--accent);
-  border-color: transparent;
-  font-weight: 550;
-}
 /* As tall as the rows of a menu. */
 @media (max-width: 760px), (pointer: coarse) {
   .ai-pop-item {
     min-height: 42px;
-  }
-  .ai-effort-row button {
-    height: var(--button-touch);
   }
 }
 .ai-context-section {
