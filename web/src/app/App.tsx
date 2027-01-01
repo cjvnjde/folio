@@ -19,7 +19,7 @@ import type { Quoted } from '../markdown/passages'
 import { forgetNotes, joinNotes, useChatNotes } from '../chats/useChatNotes'
 import { useOwnChat, type ChatPlace } from '../chats/useOwnChat'
 import { fullKind } from '../editor/full/openFile'
-import { closeOpenFile, findInOpenFile, openFileNow, quoteOpenFile } from '../editor/parts/fullView'
+import { findInOpenFile, leaveOpenFile, openFileNow, quoteOpenFile } from '../editor/parts/fullView'
 import { RecentEditors } from '../editor/recent'
 import type { EditorHandle } from '../editor/types'
 import { Versions } from '../history/Versions'
@@ -355,7 +355,7 @@ export default function App({
           nav.current?.closeDialog()
         },
         openFileNow,
-        leaveOpenFile: closeOpenFile,
+        leaveOpenFile,
         findInOpenFile,
         exportNotePdf(target) {
           void exportPdf(target, vault, touch)

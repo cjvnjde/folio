@@ -122,7 +122,7 @@ it('is there on a page of its own until that goes, and saves without it', () => 
   page.quote = () => true
   expect(quoteOpenFile()).toBe(true)
   // There is no note to go back to.
-  leaveOpenFile()
+  void leaveOpenFile()
   escape(page.element)
   expect(page.isShown).toBe(true)
   // Who writes in the chat beside it goes on there.

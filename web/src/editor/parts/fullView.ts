@@ -57,10 +57,8 @@ const watch = (watcher: () => void) => {
 /** The file that is open at full size, and what the owner looks at in it. */
 export const openFileNow = () => current?.file
 export const useOpenFile = () => useSyncExternalStore(watch, openFileNow)
-/** Goes back from it to the note. */
-export const leaveOpenFile = () => void current?.leave?.()
-/** Goes back from it to the note and resolves when closed. */
-export const closeOpenFile = () => current?.leave?.()
+/** Goes back from it to the note, and resolves once it is closed. */
+export const leaveOpenFile = () => current?.leave?.()
 /** Asks the assistant about what is selected in it, if there is something. */
 export const quoteOpenFile = () => !!current?.quote?.()
 /** Opens the search in it. */
