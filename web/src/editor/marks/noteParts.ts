@@ -26,8 +26,11 @@ function pictureBox(picture: HTMLElement) {
 
 /** Drawn blocks take the place of their Markdown, so they get a frame. */
 function blocks(view: EditorView, { from, to }: Span): Spot[] {
-  const [cell] = cellsWith(view, () => [{ from, to }])
-  const found: Spot[] = cell ? [{ box: cell.getClientRects()[0], look: 'number', first: true }] : []
+  // The number is at the start of the part. That of one above a table is beside its words, and
+  // an empty cell has no words that it could be beside.
+  const [cell] = cellsWith(view, (start, end) => (from >= start && from < end ? [{ from, to }] : []))
+  const box: DOMRect | undefined = cell?.getClientRects()[0]
+  const found: Spot[] = box ? [{ box, look: 'number', first: true }] : []
   for (const host of view.contentDOM.querySelectorAll<HTMLElement>('.folio-rendered')) {
     if (host.parentElement!.closest('.folio-rendered') || host.querySelector('table.fr-grid')) continue
     const at = view.posAtDOM(host)
