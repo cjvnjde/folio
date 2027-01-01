@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -32,6 +33,32 @@ func TestEngineIsThatOfTheApp(t *testing.T) {
 	got, err := unpacked()
 	if err != nil || !bytes.Equal(got, want) {
 		t.Errorf("run ./scripts/sheet-engine.sh: the server has another engine than the app (%v)", err)
+	}
+}
+
+func TestTimeForTheMachineCodeIsExtra(t *testing.T) {
+	folder := t.TempDir()
+	err := NewEngine(folder).use(t.Context(), "en", "UTC", func(m *model) error {
+		end, _ := m.ctx.Deadline()
+		files := 0
+		err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			files++
+			file, err := entry.Info()
+			if err == nil && file.ModTime().After(end.Add(-timeLimit)) {
+				t.Errorf("the time ran already before %s was there", path)
+			}
+			return err
+		})
+		if files == 0 {
+			t.Error("the machine code is not kept")
+		}
+		return err
+	})
+	if err != nil {
+		t.Error(err)
 	}
 }
 

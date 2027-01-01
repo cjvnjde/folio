@@ -28,8 +28,8 @@ import (
 var packed []byte
 
 const (
-	memoryPages = 512 << 20 >> 16 // of 64 KiB each
-	timeLimit   = 20 * time.Second
+	memoryPages = 512 << 20 >> 16  // of 64 KiB each
+	timeLimit   = 20 * time.Second // without making the machine code
 )
 
 var unpacked = sync.OnceValues(func() ([]byte, error) {
@@ -92,8 +92,6 @@ var wazeroVersion = sync.OnceValue(func() string {
 
 // use runs the engine with an empty workbook.
 func (e *Engine) use(ctx context.Context, locale, zone string, do func(*model) error) (err error) {
-	ctx, stop := context.WithTimeout(ctx, timeLimit)
-	defer stop()
 	defer func() {
 		if problem := recover(); problem != nil {
 			err = fmt.Errorf("calculate a sheet: %v", problem)
@@ -115,6 +113,13 @@ func (e *Engine) use(ctx context.Context, locale, zone string, do func(*model) e
 	if err != nil {
 		return fmt.Errorf("start the spreadsheet engine: %w", err)
 	}
+	small, err := r.CompileModule(ctx, tables)
+	if err != nil {
+		return fmt.Errorf("start the spreadsheet engine: %w", err)
+	}
+	// Only now: a small computer needs longer than that for the machine code, which it makes once.
+	ctx, stop := context.WithTimeout(ctx, timeLimit)
+	defer stop()
 	m := &model{ctx: ctx, heap: &heap{}}
 	m.heap.tables = func(ctx context.Context, name string, args ...uint64) uint64 {
 		out, err := m.tables.ExportedFunction(name).Call(ctx, args...)
@@ -132,7 +137,7 @@ func (e *Engine) use(ctx context.Context, locale, zone string, do func(*model) e
 	if m.module, err = r.InstantiateModule(ctx, engine, wazero.NewModuleConfig().WithName("engine").WithStartFunctions()); err != nil {
 		return fmt.Errorf("start the spreadsheet engine: %w", err)
 	}
-	if m.tables, err = r.InstantiateWithConfig(ctx, tables, wazero.NewModuleConfig().WithName("tables")); err != nil {
+	if m.tables, err = r.InstantiateModule(ctx, small, wazero.NewModuleConfig().WithName("tables")); err != nil {
 		return fmt.Errorf("start the spreadsheet engine: %w", err)
 	}
 	if _, err := m.module.ExportedFunction("__wbindgen_start").Call(ctx); err != nil {
