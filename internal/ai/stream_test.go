@@ -181,3 +181,18 @@ func TestHowLongAnAnswerMayTake(t *testing.T) {
 		time.Sleep(2 * time.Hour) // until the servers are done too
 	})
 }
+
+// The library puts the signature of Gemini's thoughts into the ID of a call, and it can be long.
+func TestAWholeAnswerWithALongSignature(t *testing.T) {
+	signature := strings.Repeat("abcd", 200)
+	p := newGemini("https://provider.example/v1beta", "k", "", 1<<20, nil)
+	out, err := p.readStream(strings.NewReader(`{"candidates":[{"content":{"role":"model","parts":[
+		{"functionCall":{"id":"fc1","name":"read","args":{"id":1}},"thoughtSignature":"`+signature+`"}]},"finishReason":"STOP"}]}`),
+		"application/json", listener{}, nil)
+	if err != nil || len(out.ToolCalls) != 1 || out.ToolCalls[0].ID != "fc1" {
+		t.Fatalf("%+v, %v", out.ToolCalls, err)
+	}
+	if len(out.Details) != 1 || !strings.Contains(string(out.Details[0].Rest["signature"]), signature) {
+		t.Errorf("the signature is gone: %+v", out.Details)
+	}
+}

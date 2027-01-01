@@ -93,7 +93,7 @@ func TestBlockedInTheWordsOfTheLibrary(t *testing.T) {
 		if err := addBifrostChunkToAssembly(&assembly{remaining: 100, said: func() {}}, chunk(true), nil); err != errBlocked {
 			t.Errorf("%s in a stream: %v", reason, err)
 		}
-		if err := addNonStreamBifrost(&assembly{remaining: 100, said: func() {}}, chunk(false)); err != errBlocked {
+		if err := addNonStreamBifrost(&assembly{remaining: 100, said: func() {}}, chunk(false), nil); err != errBlocked {
 			t.Errorf("%s: %v", reason, err)
 		}
 	}

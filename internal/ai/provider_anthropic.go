@@ -312,7 +312,7 @@ func anthropicEvents(a *assembly, bctx *schemas.BifrostContext) events {
 			if json.Unmarshal(data, &msg) != nil {
 				return errProvider
 			}
-			return addNonStreamBifrost(a, msg.ToBifrostChatResponse(bctx))
+			return addNonStreamBifrost(a, msg.ToBifrostChatResponse(bctx), nil)
 		},
 		event: func(data []byte) (bool, error) {
 			var event anthropic.AnthropicStreamEvent

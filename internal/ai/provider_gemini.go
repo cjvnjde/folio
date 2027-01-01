@@ -329,11 +329,7 @@ func geminiEvents(a *assembly) events {
 			if err != nil {
 				return err
 			}
-			if err := addNonStreamBifrost(a, resp.ToBifrostChatResponse()); err != nil {
-				return err
-			}
-			stripAllCallIDs(a.calls)
-			return nil
+			return addNonStreamBifrost(a, resp.ToBifrostChatResponse(), providerUtils.StripThoughtSignature)
 		},
 		event: func(data []byte) (bool, error) {
 			resp, err := parse(data)
@@ -372,12 +368,6 @@ func geminiEvents(a *assembly) events {
 
 func geminiUsage(u *gemini.GenerateContentResponseUsageMetadata) used {
 	return fromBifrostUsage(gemini.ConvertGeminiUsageMetadataToChatUsage(u))
-}
-
-func stripAllCallIDs(calls []*pendingCall) {
-	for _, c := range calls {
-		c.ID = providerUtils.StripThoughtSignature(c.ID)
-	}
 }
 
 // geminiFinishError inspects the raw Gemini response before bifrost normalizes

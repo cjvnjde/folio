@@ -432,7 +432,7 @@ func addBifrostChunkToAssembly(a *assembly, resp *schemas.BifrostChatResponse, s
 	return nil
 }
 
-func addNonStreamBifrost(a *assembly, resp *schemas.BifrostChatResponse) error {
+func addNonStreamBifrost(a *assembly, resp *schemas.BifrostChatResponse, stripCallID func(string) string) error {
 	if u := fromBifrostUsage(resp.Usage); u.Read+u.Written > 0 {
 		a.used = u
 	}
@@ -452,7 +452,11 @@ func addNonStreamBifrost(a *assembly, resp *schemas.BifrostChatResponse) error {
 			idx := i
 			part.Index = &idx
 			if tc.ID != nil {
-				part.ID = *tc.ID
+				id := *tc.ID
+				if stripCallID != nil {
+					id = stripCallID(id)
+				}
+				part.ID = id
 			}
 			if tc.Type != nil {
 				part.Type = *tc.Type
