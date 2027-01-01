@@ -170,6 +170,20 @@ def clear_directory(root: pathlib.Path) -> None:
             child.unlink(missing_ok=True)
 
 
+def clear_shared(root: pathlib.Path, keep: pathlib.Path | None) -> None:
+    """Clears a folder that belongs to the system, where every script can write."""
+    for child in list(root.iterdir()) if root.is_dir() else []:
+        if child == keep:
+            continue
+        try:
+            if child.is_dir() and not child.is_symlink():
+                force_rmtree(child)
+            else:
+                child.unlink(missing_ok=True)
+        except PermissionError:
+            pass  # It is not from a script, which has the same user as this server.
+
+
 def make_readonly_tree(root: pathlib.Path) -> None:
     for dirpath, _, filenames in os.walk(root, topdown=False, followlinks=False):
         for name in filenames:
@@ -394,8 +408,17 @@ def end_leftovers() -> None:
 
 
 class SandboxRunner:
-    def __init__(self, work_dir: pathlib.Path | None, mpl_cache_dir: pathlib.Path | None, default_timeout: float) -> None:
+    def __init__(
+        self,
+        work_dir: pathlib.Path | None,
+        mpl_cache_dir: pathlib.Path | None,
+        default_timeout: float,
+        shared_dirs: tuple[pathlib.Path, ...] = (),
+        socket_path: pathlib.Path | None = None,
+    ) -> None:
         self.work_dir = work_dir
+        self.shared_dirs = shared_dirs
+        self.socket_path = socket_path
         self.mpl_cache_dir = mpl_cache_dir
         self.default_timeout = max(MIN_TIMEOUT_SEC, min(MAX_TIMEOUT_SEC, default_timeout))
         adopt_orphans()
@@ -447,9 +470,14 @@ class SandboxRunner:
         finally:
             EXEC_LOCK.release()
 
+    def _clear_shared_dirs(self) -> None:
+        for shared in self.shared_dirs:
+            clear_shared(shared, keep=self.socket_path)
+
     def _run_locked(
         self, code: str, files: list[tuple[str, bytes]], timeout_sec: float, gone: Callable[[], bool]
     ) -> dict[str, Any]:
+        self._clear_shared_dirs()
         ephemeral = self.work_dir is None
         run_root = pathlib.Path(tempfile.mkdtemp(prefix="folio-sandbox-")) if ephemeral else self.work_dir
         assert run_root is not None
@@ -564,6 +592,7 @@ class SandboxRunner:
                 force_rmtree(run_root)
             else:
                 clear_directory(run_root)
+            self._clear_shared_dirs()
 
 
 def make_handler(runner: SandboxRunner) -> type[http.server.BaseHTTPRequestHandler]:
@@ -704,7 +733,16 @@ def main() -> int:
     mpl_cache_raw = os.environ.get("SANDBOX_MPL_CACHE", "/opt/sandbox/mplcache").strip()
     mpl_cache = pathlib.Path(mpl_cache_raw) if mpl_cache_raw else None
 
-    runner = SandboxRunner(work_dir=work_dir, mpl_cache_dir=mpl_cache, default_timeout=DEFAULT_TIMEOUT_SEC)
+    # Only the image sets this, because on a computer these folders have files of other programs.
+    shared = os.environ.get("SANDBOX_SHARED_DIRS", "").split(":")
+
+    runner = SandboxRunner(
+        work_dir=work_dir,
+        mpl_cache_dir=mpl_cache,
+        default_timeout=DEFAULT_TIMEOUT_SEC,
+        shared_dirs=tuple(pathlib.Path(one) for one in shared if one),
+        socket_path=pathlib.Path(socket_path) if socket_path else None,
+    )
     srv = create_server(socket_path, listen_addr, runner)
 
     def handle_signal(_signum: int, _frame: Any) -> None:

@@ -240,6 +240,36 @@ class SandboxServerTests(unittest.TestCase):
                 after = self.runner.execute({"code": "open('outputs/a.txt', 'w').write('ok')"})
                 self.assertEqual([one["name"] for one in after["outputs"]], ["a.txt"])
 
+    def test_a_script_leaves_nothing_for_the_next_one(self) -> None:
+        shared, others = self.tmp_path / "shared", self.tmp_path / "others"
+        shared.mkdir()
+        others.mkdir()
+        (others / "kept.txt").write_text("not from a script")
+        socket_path = shared / "sandbox.sock"
+        socket_path.touch()
+        runner = server.SandboxRunner(
+            work_dir=self.work_dir,
+            mpl_cache_dir=None,
+            default_timeout=5.0,
+            shared_dirs=(shared, self.tmp_path / "missing"),
+            socket_path=socket_path,
+        )
+        runner.execute(
+            {
+                "code": (
+                    "import os\n"
+                    f"os.chdir({str(shared)!r})\n"
+                    "open('note.txt', 'w').write('left behind')\n"
+                    "os.makedirs('a/b')\n"
+                    "open('a/b/more.txt', 'w').close()\n"
+                    f"os.symlink({str(others)!r}, 'link')\n"
+                    "os.chmod('a', 0)\n"
+                )
+            }
+        )
+        self.assertEqual(list(shared.iterdir()), [socket_path])
+        self.assertTrue((others / "kept.txt").exists())
+
     def test_a_process_that_got_away_keeps_no_output(self) -> None:
         resp = self.runner.execute(
             {

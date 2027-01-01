@@ -22,6 +22,7 @@ COPY --chmod=0555 server.py /opt/sandbox/server.py
 
 ENV SANDBOX_SOCKET=/run/sandbox/sandbox.sock \
     SANDBOX_WORK_DIR=/work \
+    SANDBOX_SHARED_DIRS=/tmp:/dev/shm:/run/sandbox \
     SANDBOX_MPL_CACHE=/opt/sandbox/mplcache
 
 USER sandbox
