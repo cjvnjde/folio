@@ -84,6 +84,9 @@ export function Composer(props: Props) {
   const log = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(false)
   const [menu, setMenu] = useState(false)
+  // Opening a header control while folded (like the chat or model menu) keeps the
+  // conversation closed until the prompt is entered or a control explicitly opens it.
+  const [quiet, setQuiet] = useState(false)
   const [writing, resize] = useState(false)
   const height = useChatHeight(log, options)
   const reference = useReferencePreview(root, options.vault, id, note)
@@ -94,7 +97,16 @@ export function Composer(props: Props) {
   const focused = focus || menu
   const pending = chatPending(page)
   // A question to the owner shows without a click, or nobody would know that the assistant waits.
-  const open = docked || ((focused || !!pending?.question) && expanded)
+  const open = docked || (((focused && !quiet) || !!pending?.question) && expanded)
+  const openRef = useRef(open)
+  openRef.current = open
+  const refocusPrompt = useRef(false)
+  function show(value: boolean) {
+    setQuiet(!value)
+    // Picking "New chat" from a folded header menu keeps the chat folded, ready to type.
+    if (!value && !openRef.current) refocusPrompt.current = true
+    expand(value)
+  }
   const chat = conversation(page)
   const { question, after } = chatEnd(page)
   const version = useMemo(() => chat && shownChat(chat, { question, after }), [chat, question, after])
@@ -208,13 +220,21 @@ export function Composer(props: Props) {
     // What the assistant does can be looked at while writing in the note.
     if (at.closest('.ai-work-line, .ai-work')) return
     setFocus(true)
+    if (!open && at.closest('.ai-header, .ai-menu, .ai-model-menu')) {
+      setQuiet(true)
+      return
+    }
+    setQuiet(false)
     if (!open && (news || (continues && at.closest('.ai-prompt')))) expand(true)
   }
   // The messages can come only after the owner is in the field.
   const known = !isUnknown(page)
   const arrived = useEffectEvent(() => {
     const field = root.current!.querySelector('.ai-prompt')!
-    if (!open && continues && field.contains(document.activeElement)) expand(true)
+    if (!open && continues && field.contains(document.activeElement)) {
+      setQuiet(false)
+      expand(true)
+    }
   })
   useLayoutEffect(() => {
     if (known) arrived()
@@ -223,6 +243,7 @@ export function Composer(props: Props) {
     reference.hide()
     setFocus(false)
     setMenu(false)
+    setQuiet(false)
     if (!hasDraft) resize(false)
     onFold?.()
   }
@@ -348,7 +369,13 @@ export function Composer(props: Props) {
     >
       {reference.card}
       <ChatHeader
-        {...{ book, page, doc, options, input, docked, expand, move, close }}
+        {...{ book, page, doc, options, input, docked, move, close }}
+        expand={show}
+        refocus={() => {
+          const should = openRef.current || refocusPrompt.current
+          refocusPrompt.current = false
+          if (should) focusWithoutKeyboard(input.current)
+        }}
         minimize={props.minimize}
         read={news && !open ? () => focusWithoutKeyboard(input.current) : undefined}
         work={
@@ -478,7 +505,15 @@ export function Composer(props: Props) {
           )}
         </div>
       )}
-      <Prompt {...props} root={root} focused={focused} writing={writing} resize={resize} onMenu={setMenu} />
+      <Prompt
+        {...props}
+        expand={show}
+        root={root}
+        focused={focused}
+        writing={writing}
+        resize={resize}
+        onMenu={setMenu}
+      />
       {over && hasMessages && height.handle}
     </div>
   )

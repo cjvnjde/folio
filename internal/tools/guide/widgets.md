@@ -18,6 +18,7 @@ What a widget can't do
 - It runs in a sandbox: no network, no external scripts, fonts or pictures except data: URLs, no access to the note or to files, and no alert, confirm, prompt, localStorage, cookies, downloads or form submission. For a chart of a table, load the topic charts. Draw any other kind by yourself with SVG or canvas.
 - It can't edit the note, and starts over whenever the note is opened. Values that have to stay belong in a sheet, which it can also write into, or in a table of the note, which it only reads.
 - The functions of folio exist only in a note: not in the chat, and not in an HTML file that is opened on its own.
+- In ask_owner's view, folio's only function is folio.setAnswer(text): call it at the start and after each change with all that is set in plain words. Folio shows the text with a submit button, so make none.
 
 Reading a table of the note
 - Add table=previous to the opening fence for the nearest table before it, or table=1 for the first top-level table of the note. Leave the table as it is.

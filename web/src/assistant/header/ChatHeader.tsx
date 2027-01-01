@@ -33,6 +33,8 @@ interface Props extends Surface {
   /** Opens the chat on its own page. */
   maximize?: () => void
   expand: (value: boolean) => void
+  /** Returns focus to the prompt once a header menu closes, when appropriate. */
+  refocus?: () => void
   move?: (beside: boolean) => void
   onMenu: (open: boolean) => void
   minimize: () => void
@@ -48,7 +50,8 @@ type Mode = { label: string; Icon: LucideIcon; active: boolean; go?: () => void 
  * controls sit in the pill on the right.
  */
 export function ChatHeader(props: Props) {
-  const { book, page, doc, options, input, docked, read, work, maximize, expand, move, onMenu } = props
+  const { book, page, doc, options, input, docked, read, work, maximize, expand, refocus, move, onMenu } =
+    props
   const { own, beside, maximizeChat } = options
   const { id } = doc
   const folder = folderOf(id, options.vault.entries)
@@ -59,7 +62,7 @@ export function ChatHeader(props: Props) {
   const menu = {
     // The field is right below the floating title, and a list would cover it.
     side: docked ? ('bottom' as const) : ('top' as const),
-    refocus: () => focusWithoutKeyboard(input.current),
+    refocus: refocus ?? (() => focusWithoutKeyboard(input.current)),
     onOpenChange: onMenu,
   }
   const apart = own ?? beside

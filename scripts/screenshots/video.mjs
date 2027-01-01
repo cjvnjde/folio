@@ -327,6 +327,8 @@ const scenes = {
       await page.hover('.ai-choice', 'Contour lines')
       await sleep(600)
       await page.click('.ai-choice', 'Still water')
+      await sleep(400)
+      await page.click('.ai-question-actions button.primary')
       await answered(page, 'room for the title')
       await sleep(2000)
     },

@@ -98,9 +98,9 @@ When your taste or your plans decide, the assistant asks before it goes on, and 
 
 ![The assistant asks which cover to take, with three drawn covers to choose from](../images/question.webp)
 
-- **Choices** can be plain words, or cards with a picture, a table or a sample of the text. Click one. If you can take several, choose **Continue** afterwards.
-- **A small tool** can have sliders or a map. Set what you want, and choose **Use this**.
-- **Your own words** always work: write them in the field below. Or choose **You decide**.
+- **Choices and fields** can be radio buttons, checkboxes, inputs, or preview cards — sometimes with **Other…** — then **Continue**.
+- **A small tool** can have sliders or a map; choose **Use this**.
+- **Your own words** work in the field below, or choose **You decide**.
 
 The question waits as long as you need, also when you close Folio. A dot marks the chat in the list.
 

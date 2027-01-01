@@ -711,15 +711,16 @@ How to find, read and judge papers, and how to check a draft claim by claim agai
 
 ### Questions to the owner
 
-`ask_owner` in [question.go](../internal/ai/question.go) asks in the middle of a run and returns the answer to the model. A question has either `choices`, each maybe with a `view` in Markdown, or one `view` in HTML in which the owner sets the answer. Only a chat has it, for the same reason as the plan. When to ask is in `chatPolicy` of [policy.go](../internal/ai/policy.go): a model that only has the tool decides everything by itself.
+`ask_owner` in [question.go](../internal/ai/question.go) asks in the middle of a run and returns the answer to the model. A question has `choices` (radio buttons, checkboxes with `several`, optional inline `other` input, or Markdown preview cards with `view`), `fields` (1 to 6 structured `radio`, `checkbox`, `text`, or `textarea` controls in one form), or one `view` in HTML in which the owner sets the answer. Only a chat has it, for the same reason as the plan. When to ask is in `chatPolicy` of [policy.go](../internal/ai/policy.go): a model that only has the tool decides everything by itself.
 
-The run sends `{"question":{"id":"…","question":"…","choices":[…]}}` and waits for `PUT /api/ai/runs/{id}/questions/{question}`:
+The run sends `{"question":{"id":"…","question":"…","choices":[…]}}` (or `"fields":[…]` / `"view":"…"`) and waits for `PUT /api/ai/runs/{id}/questions/{question}`:
 
 | Body | The owner |
 | --- | --- |
-| `{"chosen":["…"]}` | Took one of the choices, or more with `several` |
+| `{"chosen":["…"]}` | Took one of the choices, or more with `several` (plus optional `"words"` when `several` and `other` are both set) |
+| `{"fields":{"id":{"chosen":["…"],"value":"…"}}}` | Filled in a structured `fields` form |
 | `{"set":"…"}` | Set this in the view |
-| `{"words":"…"}` | Wrote an answer in the field of the chat |
+| `{"words":"…"}` | Wrote an answer in the field of the chat, or in an inline **Other…** input |
 | `{"decide":true}` | Leaves it to the model |
 
 - **No limit of time.** The run keeps waiting with the app closed and after a restart, which doesn't ask the model again. A waiting run takes none of the 16 places, and restarts meanwhile don't count as attempts.

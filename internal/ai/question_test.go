@@ -258,11 +258,24 @@ func TestQuestionsThatNobodyCanAnswer(t *testing.T) {
 		`{"question":" ","choices":` + two + `}`,
 		`{"question":"What?"}`,
 		`{"question":"What?","choices":` + two + `,"view":"<p>x"}`,
+		`{"question":"What?","choices":` + two + `,"fields":[{"id":"a","label":"A","kind":"text"}]}`,
+		`{"question":"What?","fields":[{"id":"a","label":"A","kind":"text"}],"view":"<p>x"}`,
 		`{"question":"What?","choices":[{"label":"A"}]}`,
 		`{"question":"What?","choices":[{"label":"A"},{"label":"A"}]}`,
 		`{"question":"What?","choices":[{"label":"A"},{"label":""}]}`,
 		`{"question":"What?","choices":[` + many + `]}`,
 		`{"question":"What?","view":"<p>x","several":true}`,
+		`{"question":"What?","view":"<p>x","other":true}`,
+		`{"question":"What?","fields":[{"id":"a","label":"A","kind":"text"}],"several":true}`,
+		`{"question":"What?","fields":[{"id":"a","label":"A","kind":"text"}],"other":true}`,
+		`{"question":"What?","fields":[{"id":"","label":"A","kind":"text"}]}`,
+		`{"question":"What?","fields":[{"id":"a","label":"","kind":"text"}]}`,
+		`{"question":"What?","fields":[{"id":"a","label":"A","kind":"text"},{"id":"a","label":"B","kind":"text"}]}`,
+		`{"question":"What?","fields":[{"id":"a","label":"A","kind":"select"}]}`,
+		`{"question":"What?","fields":[{"id":"a","label":"A","kind":"radio","choices":[{"label":"Only"}]}]}`,
+		`{"question":"What?","fields":[{"id":"a","label":"A","kind":"radio","choices":` + two + `,"value":"A"}]}`,
+		`{"question":"What?","fields":[{"id":"a","label":"A","kind":"text","choices":` + two + `}]}`,
+		`{"question":"What?","fields":[{"id":"a","label":"A","kind":"text","other":true}]}`,
 		fmt.Sprintf(`{"question":"What?","choices":[{"label":"A"},{"label":"B","view":%q}]}`, strings.Repeat("x", choiceViewBytes+1)),
 		`{"question":"What?","id":"x","choices":` + two + `}`,
 	} {
@@ -280,6 +293,17 @@ func TestWhatFitsAQuestion(t *testing.T) {
 	one := OwnerQuestion{Text: "What?", Choices: []Choice{{Label: "A"}, {Label: "B"}}}
 	several, view := one, OwnerQuestion{Text: "What?", View: "<p>x"}
 	several.Several = true
+	severalOther := several
+	severalOther.Other = true
+	form := OwnerQuestion{
+		Text: "Setup?",
+		Fields: []QuestionField{
+			{ID: "sections", Label: "Sections", Kind: QuestionFieldCheckbox, Choices: []Choice{{Label: "Summary"}, {Label: "Links"}}, Other: true},
+			{ID: "style", Label: "Style", Kind: QuestionFieldRadio, Choices: []Choice{{Label: "Compact"}, {Label: "Table"}}, Other: true},
+			{ID: "title", Label: "Title", Kind: QuestionFieldText},
+			{ID: "notes", Label: "Notes", Kind: QuestionFieldTextarea, Optional: true},
+		},
+	}
 	for i, c := range []struct {
 		q    OwnerQuestion
 		a    OwnerAnswer
@@ -290,14 +314,83 @@ func TestWhatFitsAQuestion(t *testing.T) {
 		{several, OwnerAnswer{Chosen: []string{"A", "B"}}, true},
 		{several, OwnerAnswer{Chosen: []string{"A", "A"}}, false},
 		{one, OwnerAnswer{Chosen: []string{"A"}, Words: "or not"}, false},
+		{severalOther, OwnerAnswer{Chosen: []string{"A"}, Words: "Custom"}, true},
 		{one, OwnerAnswer{Words: "C"}, true},
 		{one, OwnerAnswer{Set: "C"}, false},
 		{view, OwnerAnswer{Set: "3 nights"}, true},
 		{view, OwnerAnswer{Decide: true}, true},
 		{view, OwnerAnswer{}, false},
+		{one, OwnerAnswer{Fields: map[string]FieldAnswer{"a": {Value: "x"}}}, false},
+		{form, OwnerAnswer{Fields: map[string]FieldAnswer{
+			"sections": {Chosen: []string{"Summary"}, Value: "Quotes"},
+			"style":    {Chosen: []string{"Table"}},
+			"title":    {Value: "Weekly"},
+		}}, true},
+		{form, OwnerAnswer{Fields: map[string]FieldAnswer{
+			"sections": {Chosen: []string{"Summary"}},
+			"style":    {Value: "Cards"},
+			"title":    {Value: "Weekly"},
+			"notes":    {Value: "Keep it brief"},
+		}}, true},
+		// Missing required title.
+		{form, OwnerAnswer{Fields: map[string]FieldAnswer{
+			"sections": {Chosen: []string{"Summary"}},
+			"style":    {Chosen: []string{"Table"}},
+		}}, false},
+		// Radio can't have both chosen and other value.
+		{form, OwnerAnswer{Fields: map[string]FieldAnswer{
+			"sections": {Chosen: []string{"Summary"}},
+			"style":    {Chosen: []string{"Table"}, Value: "Cards"},
+			"title":    {Value: "Weekly"},
+		}}, false},
+		// Unknown field id.
+		{form, OwnerAnswer{Fields: map[string]FieldAnswer{
+			"sections": {Chosen: []string{"Summary"}},
+			"style":    {Chosen: []string{"Table"}},
+			"title":    {Value: "Weekly"},
+			"extra":    {Value: "nope"},
+		}}, false},
+		{form, OwnerAnswer{Decide: true}, true},
+		{form, OwnerAnswer{Words: "Do it your way"}, true},
 	} {
 		if c.q.takes(c.a) != c.fits {
-			t.Error(i)
+			t.Errorf("case %d: got %v, want %v", i, !c.fits, c.fits)
 		}
+	}
+}
+
+func TestStructuredFormQuestion(t *testing.T) {
+	const formQuestion = `ask_owner {"question":"How should I set up the digest?","fields":[{"id":"sections","label":"Sections","kind":"checkbox","choices":[{"label":"Takeaways"},{"label":"Links"}]},{"id":"style","label":"Style","kind":"radio","other":true,"choices":[{"label":"Compact"},{"label":"Table"}]},{"id":"title","label":"Title","kind":"text","placeholder":"Weekly Digest"},{"id":"notes","label":"Notes","kind":"textarea","optional":true}]}`
+	var seen []string
+	s, _, mux := fixture(t, saying(&seen, script(t, formQuestion)))
+	call(t, mux, "POST", "/api/ai/runs", snapshot("f", "one two"), 200)
+	q := asked(t, s, "f")
+	if len(q.Fields) != 4 || q.Fields[0].Kind != QuestionFieldCheckbox || q.Fields[2].Kind != QuestionFieldText {
+		t.Fatalf("%+v", q)
+	}
+	const path = "/api/ai/runs/f/questions/"
+	// Whitespace-only required field is rejected after trimming.
+	call(t, mux, "PUT", path+q.ID, OwnerAnswer{Fields: map[string]FieldAnswer{
+		"sections": {Chosen: []string{"Takeaways"}},
+		"style":    {Chosen: []string{"Table"}},
+		"title":    {Value: "   "},
+	}}, 400)
+	call(t, mux, "PUT", path+q.ID, OwnerAnswer{Fields: map[string]FieldAnswer{
+		"sections": {Chosen: []string{"Takeaways", "Links"}},
+		"style":    {Value: "  Grid  "},
+		"title":    {Value: "  Weekly Digest  "},
+	}}, 200)
+	final := followed(t, mux, "f")
+	want := []Activity{{
+		Kind:  ActivityKindQuestion,
+		Text:  "Asked",
+		Query: "How should I set up the digest?",
+		Note:  "Sections: Takeaways, Links · Style: Grid · Title: Weekly Digest",
+	}}
+	if final.Reply != "Done." || !reflect.DeepEqual(final.Activity, want) {
+		t.Errorf("%+v", final)
+	}
+	if len(seen) != 2 || !strings.Contains(seen[1], `"title":"Weekly Digest"`) || !strings.Contains(seen[1], `"style":"Grid"`) {
+		t.Error(seen)
 	}
 }

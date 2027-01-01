@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { ChatMessage, OwnerQuestion } from '../../api'
+import { type } from '../../ui/testing'
 import { render } from '../../ui/testingDom'
 import css from './questions.css?raw'
 import { Activity, Messages } from './Messages'
@@ -38,36 +39,69 @@ const asking = (question: Partial<OwnerQuestion>, error?: string) => (
     {...{ doc, options }}
   />
 )
-const click = (button: HTMLElement) => act(async () => button.click())
+const click = (el: HTMLElement) => act(async () => el.click())
+const rowFor = (host: HTMLElement, text: string) =>
+  [...host.querySelectorAll<HTMLLabelElement>('.ai-q-row')].find((el) => el.textContent.includes(text))!
 
-it('lets the owner choose, without taking the focus', async () => {
+it('lets the owner pick a radio option and confirm, without stealing focus on mount', async () => {
   const choices = [{ label: 'Blue', description: 'Like the sea' }, { label: 'Red' }]
   const { host, button } = await render(asking({ choices }))
   expect(host.querySelector('[role=status]')!.textContent).toBe('Which color?')
   expect(host.querySelector('.ai-cards')).toBeNull()
   expect(document.activeElement).toBe(document.body)
-  expect(button('Continue')).toBeUndefined()
+  expect(button('Continue').disabled).toBe(true)
+
+  await click(rowFor(host, 'Blue').querySelector('input')!)
+  expect(answer).not.toHaveBeenCalled()
+  expect(button('Continue').disabled).toBe(false)
+
   let there = (_: boolean) => {}
   answer.mockReturnValueOnce(new Promise((resolve) => (there = resolve)))
-  await click(button('BlueLike the sea'))
+  await click(button('Continue'))
   expect(answer.mock.calls).toEqual([[{ chosen: ['Blue'] }]])
-  // One answer is enough, unless it did not get through.
-  expect(button('Red').disabled && button('You decide').disabled).toBe(true)
+  // Controls disable while sending, and re-enable if delivery failed.
+  expect(rowFor(host, 'Red').querySelector('input')!.disabled && button('You decide').disabled).toBe(true)
   await act(async () => there(false))
   await click(button('You decide'))
   expect(answer.mock.lastCall).toEqual([{ decide: true }])
 })
 
-it('shows what each choice means, and takes a click anywhere on it', async () => {
+it('supports an inline Other input on radio and checkbox choices', async () => {
+  const choices = [{ label: 'Blue' }, { label: 'Red' }]
+  const { host, button } = await render(asking({ choices, other: true }))
+  await click(rowFor(host, 'Other').querySelector('input')!)
+  const otherInput = host.querySelector<HTMLInputElement>('.ai-q-other-input input')!
+  expect(otherInput).not.toBeNull()
+  expect(button('Continue').disabled).toBe(true)
+  await act(async () => type(otherInput, 'Emerald'))
+  expect(button('Continue').disabled).toBe(false)
+  await click(button('Continue'))
+  expect(answer.mock.calls).toEqual([[{ words: 'Emerald' }]])
+
+  answer.mockClear()
+  const multi = await render(asking({ id: 'b', choices, several: true, other: true }))
+  await click(rowFor(multi.host, 'Red').querySelector('input')!)
+  await click(rowFor(multi.host, 'Other').querySelector('input')!)
+  const multiOther = multi.host.querySelector<HTMLInputElement>('.ai-q-other-input input')!
+  await act(async () => type(multiOther, 'Teal'))
+  await click(multi.button('Continue'))
+  expect(answer.mock.calls).toEqual([[{ chosen: ['Red'], words: 'Teal' }]])
+})
+
+it('shows what each choice means on preview cards, and takes a click anywhere on it', async () => {
   const choices = [
     { label: 'Table', view: '| a |\n| - |\n| 1 |' },
     { label: 'Link', view: 'See [there](https://example.org) ![](https://example.org/a.png)' },
   ]
-  const { host } = await render(asking({ choices }))
+  const { host, button } = await render(asking({ choices }))
   const [table, link] = host.querySelectorAll<HTMLElement>('.ai-cards > li')
   await click(link.querySelector('a')!)
-  expect(answer).not.toHaveBeenCalled()
+  expect(table.dataset.chosen).toBeUndefined()
+  expect(link.dataset.chosen).toBeUndefined()
   await click(table.querySelector('td')!)
+  expect(table.dataset.chosen).toBe('true')
+  expect(table.querySelector<HTMLInputElement>('input[type="radio"]')!.checked).toBe(true)
+  await click(button('Continue'))
   expect(answer.mock.calls).toEqual([[{ chosen: ['Table'] }]])
 })
 
@@ -133,13 +167,13 @@ it('hides block toolbars inside choice card previews without hiding preview SVGs
   const [codeCard, calloutCard] = host.querySelectorAll<HTMLElement>('.ai-cards > li')
   const tools = codeCard.querySelector<HTMLElement>('.fr-block-tools')!
   expect(getComputedStyle(tools).display).toBe('none')
-  const check = codeCard.querySelector<SVGElement>(':scope > button > svg')!
-  expect(getComputedStyle(check).opacity).toBe('0')
+  const box = codeCard.querySelector<HTMLInputElement>('.ai-choice-foot input[type="checkbox"]')!
+  expect(box.checked).toBe(false)
   const calloutIcon = calloutCard.querySelector<SVGElement>('.ai-markdown svg')!
   expect(calloutIcon).not.toBeNull()
   expect(getComputedStyle(calloutIcon).opacity).not.toBe('0')
-  await click(codeCard.querySelector(':scope > button')!)
-  expect(getComputedStyle(check).opacity).toBe('1')
+  await click(box)
+  expect(box.checked).toBe(true)
 })
 
 it('says that it waits, and not that it thinks', async () => {
@@ -159,16 +193,85 @@ it('says that it waits, and not that it thinks', async () => {
   expect(line(host)).toBe('Waiting for the connection…')
 })
 
-it('takes several in the order in which they show', async () => {
+it('takes several checkboxes in the order in which they show', async () => {
   const choices = ['A', 'B', 'C'].map((label) => ({ label }))
-  const { button } = await render(asking({ choices, several: true }))
+  const { host, button } = await render(asking({ choices, several: true }))
   expect(button('Continue').disabled).toBe(true)
-  for (const label of ['C', 'B', 'A', 'B']) await click(button(label))
-  expect(button('A').ariaPressed).toBe('true')
-  expect(button('B').ariaPressed).toBe('false')
+  for (const label of ['C', 'B', 'A', 'B']) await click(rowFor(host, label).querySelector('input')!)
+  expect(rowFor(host, 'A').querySelector<HTMLInputElement>('input')!.checked).toBe(true)
+  expect(rowFor(host, 'B').querySelector<HTMLInputElement>('input')!.checked).toBe(false)
   expect(answer).not.toHaveBeenCalled()
   await click(button('Continue'))
   expect(answer.mock.calls).toEqual([[{ chosen: ['A', 'C'] }]])
+})
+
+it('renders a combined form with checkboxes, radio buttons, text and textarea inputs', async () => {
+  const fields = [
+    {
+      id: 'sections',
+      label: 'Sections to include',
+      kind: 'checkbox',
+      choices: [{ label: 'Takeaways' }, { label: 'Links' }],
+    },
+    {
+      id: 'style',
+      label: 'Layout style',
+      kind: 'radio',
+      other: true,
+      choices: [{ label: 'Compact' }, { label: 'Table' }],
+    },
+    {
+      id: 'title',
+      label: 'Note title',
+      kind: 'text',
+      value: 'Weekly Digest',
+      placeholder: 'Title',
+    },
+    {
+      id: 'notes',
+      label: 'Extra notes',
+      kind: 'textarea',
+      optional: true,
+    },
+  ]
+  const { host, button } = await render(asking({ question: 'Configure digest?', fields }))
+  // Pre-filled title counts as 1 of 4 answered, but required checkboxes + radio still disable Continue.
+  expect(host.querySelector('.ai-q-count')!.textContent).toBe('1/4 answered')
+  expect(button('Continue').disabled).toBe(true)
+
+  await click(rowFor(host, 'Links').querySelector('input')!)
+  await click(rowFor(host, 'Takeaways').querySelector('input')!)
+  await click(rowFor(host, 'Other').querySelector('input')!)
+  const other = host.querySelector<HTMLInputElement>('.ai-q-other-input input')!
+  await act(async () => type(other, 'Grid'))
+  expect(host.querySelector('.ai-q-count')!.textContent).toBe('3/4 answered')
+  expect(button('Continue').disabled).toBe(false)
+
+  const title = host.querySelector<HTMLInputElement>('input[aria-label="Note title"]')!
+  await act(async () => type(title, '  Reading Digest  '))
+  await click(button('Continue'))
+  expect(answer.mock.calls).toEqual([
+    [
+      {
+        fields: {
+          sections: { chosen: ['Takeaways', 'Links'] },
+          style: { value: 'Grid' },
+          title: { value: 'Reading Digest' },
+        },
+      },
+    ],
+  ])
+})
+
+it('submits a single-line text field on Enter when ready', async () => {
+  const fields = [{ id: 'name', label: 'Name', kind: 'text', placeholder: 'Your name' }]
+  const { host } = await render(asking({ question: 'Who is this for?', fields }))
+  const input = host.querySelector<HTMLInputElement>('input[aria-label="Name"]')!
+  await act(async () => type(input, 'Alex'))
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  expect(answer.mock.calls).toEqual([[{ fields: { name: { value: 'Alex' } } }]])
 })
 
 it('sends what is set in a view only when the owner says so', async () => {

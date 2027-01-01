@@ -711,15 +711,42 @@ type ServerPermission struct {
 	Allow bool `json:"allow"`
 }
 
+// QuestionFieldKind is the input control shown for one field of a question.
+type QuestionFieldKind string
+
+const (
+	QuestionFieldRadio    QuestionFieldKind = "radio"
+	QuestionFieldCheckbox QuestionFieldKind = "checkbox"
+	QuestionFieldText     QuestionFieldKind = "text"
+	QuestionFieldTextarea QuestionFieldKind = "textarea"
+)
+
+// QuestionField is one control inside a structured OwnerQuestion: radio buttons,
+// checkboxes, or a text input.
+type QuestionField struct {
+	ID          string            `json:"id"`
+	Label       string            `json:"label"`
+	Kind        QuestionFieldKind `json:"kind"`
+	Choices     []Choice          `json:"choices,omitempty"`
+	Other       bool              `json:"other,omitzero"`
+	Placeholder string            `json:"placeholder,omitempty"`
+	Value       string            `json:"value,omitempty"`
+	Optional    bool              `json:"optional,omitzero"`
+}
+
 // OwnerQuestion is something that the assistant wants to know from the owner.
 type OwnerQuestion struct {
 	// ID is for the answer, PUT /api/ai/runs/{id}/questions/{question}.
 	ID   string `json:"id"`
 	Text string `json:"question"`
-	// Choices are what the owner can take. Without them there is a View.
+	// Choices are what the owner can take. Without them there is Fields or a View.
 	Choices []Choice `json:"choices,omitempty"`
-	// Several can be taken.
+	// Several uses checkboxes so more than one choice can be taken.
 	Several bool `json:"several,omitzero"`
+	// Other adds an inline "Other" text option to Choices.
+	Other bool `json:"other,omitzero"`
+	// Fields are 1 to 6 structured controls (radio, checkbox, text, textarea) in one form.
+	Fields []QuestionField `json:"fields,omitempty"`
 	// View is HTML in which the owner sets the answer.
 	View string `json:"view,omitempty"`
 }
@@ -732,14 +759,24 @@ type Choice struct {
 	View string `json:"view,omitempty"`
 }
 
-// OwnerAnswer is what the owner says to an OwnerQuestion. It has one of these.
+// FieldAnswer is the owner's answer for one QuestionField.
+type FieldAnswer struct {
+	// Chosen are the selected choice labels (one for radio, one or more for checkbox).
+	Chosen []string `json:"chosen,omitempty"`
+	// Value is typed text for a text/textarea field, or an "Other" entry.
+	Value string `json:"value,omitempty"`
+}
+
+// OwnerAnswer is what the owner says to an OwnerQuestion.
 type OwnerAnswer struct {
 	// Chosen are the labels of choices.
 	Chosen []string `json:"chosen,omitempty"`
-	// Words are their own.
+	// Words are their own (from the chat prompt, or "Other" alongside choices).
 	Words string `json:"words,omitempty"`
 	// Set is what the view of the question says that they set there.
 	Set string `json:"set,omitempty"`
+	// Fields are the answers keyed by QuestionField.ID.
+	Fields map[string]FieldAnswer `json:"fields,omitempty"`
 	// Decide leaves it to the assistant.
 	Decide bool `json:"decide,omitzero"`
 }

@@ -52,37 +52,179 @@
     }
   }
 }
-/* A question of the assistant: rows to choose from, or cards that show what each means. */
+
+/* A question of the assistant: unified surface with radios, checkboxes, inputs, cards, or a tool. */
 .ai-question {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  border: 1px solid var(--ai-edge);
+  border-radius: var(--corner-l);
+  background: var(--surface);
+  overflow: hidden;
 }
-.ai-question > * {
+[data-theme='dark'] .ai-question {
+  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
+}
+.ai-question-head {
+  padding: 13px 15px 11px;
+}
+.ai-question-head > p {
   margin: 0;
+  font-size: 15px;
+  font-weight: 520;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
-.ai-question ul {
-  display: grid;
+.ai-question-body {
+  display: flex;
+  flex-direction: column;
+}
+.ai-q-group {
+  border-top: 1px solid var(--line);
+}
+.ai-q-group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
-  padding: 0;
-  list-style: none;
+  padding: 9px 15px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
 }
-.ai-question > .ai-cards-reel {
+.ai-q-group-hint {
+  flex: none;
+  font-weight: 400;
+  opacity: 0.85;
+}
+.ai-q-rows {
+  display: flex;
+  flex-direction: column;
+}
+.ai-q-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-height: 42px;
+  padding: 10px 15px;
+  cursor: pointer;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  transition: background-color var(--quick) var(--ease);
+}
+.ai-q-rows > .ai-q-row:first-child {
+  border-top: 0;
+}
+.ai-q-other-wrap > .ai-q-row {
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+.ai-q-row[data-chosen] {
+  background: color-mix(in srgb, var(--tint) 70%, transparent);
+}
+@media (hover: hover) {
+  .ai-q-row:hover {
+    background: var(--hover);
+  }
+  .ai-q-row[data-chosen]:hover {
+    background: color-mix(in srgb, var(--tint) 82%, transparent);
+  }
+}
+.ai-q-row input[type='checkbox'],
+.ai-q-row .ai-q-radio {
+  margin: 3px 0 0;
+}
+/* Custom radio matching Folio's checkbox craft. */
+.ai-q-radio {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--fg) 46%, transparent);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
   position: relative;
-  margin-inline: calc(-1 * var(--ai-log-pad, 0px));
+  transition:
+    background-color var(--quick),
+    border-color var(--quick);
+}
+@media (hover: hover) {
+  .ai-q-radio:hover:enabled {
+    border-color: color-mix(in srgb, var(--fg) 70%, transparent);
+  }
+}
+.ai-q-radio:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.ai-q-radio:checked::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+.ai-q-radio:disabled {
+  cursor: default;
+}
+.ai-q-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-q-row-text strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.38;
+}
+.ai-q-row-text small {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.ai-q-other-input {
+  padding: 2px 15px 11px 42px;
+}
+.ai-q-other-input > input {
+  width: 100%;
+  font-size: 13.5px;
+  padding: 6px 9px;
+}
+.ai-q-field-box {
+  padding: 7px 15px 12px;
+}
+.ai-q-field-box > :is(input, textarea) {
+  width: 100%;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+.ai-q-field-box > textarea {
+  min-height: 70px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+/* Preview cards inside a question group. */
+.ai-question .ai-cards-reel {
+  position: relative;
 }
 .ai-question .ai-cards {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
-  padding-inline: var(--ai-log-pad, 0px);
-  scroll-padding-inline: var(--ai-log-pad, 0px);
+  padding: 10px 15px 12px;
+  list-style: none;
+  scroll-padding-inline: 15px;
   overflow: auto hidden;
   overscroll-behavior-inline: contain;
   scrollbar-width: none;
 }
 .ai-cards > .ai-choice {
-  flex: 1 0 min(240px, 78%);
+  flex: 1 0 min(220px, 76%);
 }
 .ai-cards-reel > .fr-arrow {
   position: absolute;
@@ -91,7 +233,7 @@
   width: 28px;
   height: 28px;
 }
-/* Cards share the page background, so the arrow keeps a quiet border to stay visible in light mode. */
+/* Cards share the surface background, so the arrow keeps a quiet border to stay visible in light mode. */
 .ai-cards-reel > .fr-arrow:not(:hover, :focus-visible) {
   opacity: 0.78;
   box-shadow:
@@ -106,7 +248,8 @@
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--ai-edge);
-  border-radius: var(--corner-l);
+  border-radius: var(--corner-m);
+  background: var(--bg);
   overflow: hidden;
   cursor: pointer;
   transition:
@@ -116,46 +259,6 @@
 .ai-choice[data-chosen] {
   border-color: var(--accent);
   background: var(--tint);
-}
-.ai-choice > button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  width: 100%;
-  min-height: 44px;
-  padding: 9px 14px;
-  border-radius: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  line-height: 1.4;
-  text-align: start;
-}
-.ai-choice > button > span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.ai-choice strong {
-  display: block;
-  font-size: 15px;
-  font-weight: 550;
-}
-.ai-choice small {
-  display: block;
-  margin-top: 1px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.ai-choice > button > svg {
-  flex: none;
-  color: var(--accent);
-  opacity: 0;
-  transition: opacity var(--quick) var(--ease);
-}
-.ai-choice[data-chosen] > button > svg {
-  opacity: 1;
 }
 @media (hover: hover) {
   .ai-choice:hover {
@@ -167,7 +270,7 @@
 }
 .ai-choice > .ai-markdown {
   flex: 1;
-  max-height: 260px;
+  max-height: 240px;
   padding: 12px 14px;
   overflow: auto;
   scrollbar-width: thin;
@@ -175,8 +278,33 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.ai-cards > .ai-choice > button {
-  flex: none;
+.ai-choice-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  cursor: pointer;
+  line-height: 1.38;
+}
+.ai-choice-foot input[type='checkbox'],
+.ai-choice-foot .ai-q-radio {
+  margin: 2px 0 0;
+}
+.ai-choice-foot > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-choice-foot strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 550;
+}
+.ai-choice-foot small {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 .ai-choice :is(img, .fr-picture) {
   display: block;
@@ -187,10 +315,10 @@
 .ai-choice .fr-block-tools {
   display: none;
 }
+
 .ai-question-view {
-  padding: 14px 16px;
-  border: 1px solid var(--ai-edge);
-  border-radius: var(--corner-l);
+  padding: 12px 15px 14px;
+  border-top: 1px solid var(--line);
 }
 .ai-question .fr-html-preview {
   border: 0;
@@ -200,24 +328,37 @@
 .ai-choice .fr-html-preview {
   pointer-events: none;
 }
+.ai-question-error {
+  margin: 0 15px 10px;
+}
 .ai-question-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  padding: 9px 12px 9px 10px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 65%, transparent);
 }
 .ai-question-actions .ai-decide {
-  margin-inline: -10px auto;
+  margin-right: auto;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13.5px;
 }
-.ai-question-actions > span {
+.ai-q-summary,
+.ai-q-count {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.ai-q-summary {
   max-height: 4.5em;
   overflow: auto;
   scrollbar-width: thin;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
   overflow-wrap: anywhere;
+}
+.ai-q-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 .ai-question-actions > button {
   flex: none;

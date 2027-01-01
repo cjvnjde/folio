@@ -458,3 +458,82 @@ it('says above the folded field what the assistant does, and lists it beside the
   expect(list()).toBeNull()
   expect(host.querySelector('.ai-header .ai-unread')).not.toBeNull()
 })
+
+it('opens header menus over a folded chat without expanding the conversation', async () => {
+  const { doc, options, book } = workspace()
+  vi.spyOn(book, 'refresh').mockResolvedValue()
+  const other = [message('user', 'Other?'), message('ai', 'Sure.')]
+  book.set(doc.id, {
+    conversationId: 'c',
+    conversations: [
+      { id: 'c', title: 'add word moniker', messages },
+      { id: 'd', title: 'other chat', messages: other },
+    ],
+  })
+  const input = createRef<HTMLElement>()
+  function Floating() {
+    const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
+    const [expanded, expand] = useState(false)
+    return (
+      <Composer
+        {...{ book, page, doc, options, input, expanded, expand }}
+        insertPart={createRef()}
+        minimize={vi.fn()}
+        close={vi.fn()}
+      />
+    )
+  }
+  const { host, button } = await render(<Floating />)
+  // Open the chat once, then fold it by clicking outside — expanded stays true while folded.
+  await act(async () => input.current!.focus())
+  expect(host.querySelector('.ai-log')).not.toBeNull()
+  await act(async () => void document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+  expect(host.querySelector('.ai-log')).toBeNull()
+
+  // Clicking the chat picker opens only the dropdown, not the conversation log.
+  const trigger = button('Chats of this note')
+  await act(async () => trigger.click())
+  expect(document.querySelector('.ai-menu[data-open]')).not.toBeNull()
+  expect(host.querySelector('.ai-log')).toBeNull()
+
+  // Dismissing the dropdown keeps the conversation folded.
+  await act(async () => trigger.click())
+  await settle()
+  expect(document.querySelector('.ai-menu[data-open]')).toBeNull()
+  expect(host.querySelector('.ai-log')).toBeNull()
+
+  // Opening the model popover while folded also keeps the conversation folded.
+  await act(async () => button('Change model (server)').click())
+  expect(document.querySelector('.ai-model-menu')).not.toBeNull()
+  expect(host.querySelector('.ai-log')).toBeNull()
+  await act(async () => {
+    const next = [...document.querySelectorAll<HTMLButtonElement>('.ai-model-menu button')].find((b) =>
+      b.textContent.includes('other'),
+    )!
+    next.click()
+  })
+  await settle()
+  expect(host.querySelector('.ai-log')).toBeNull()
+
+  // Selecting a chat from the dropdown opens that conversation.
+  await act(async () => trigger.click())
+  await act(async () => document.querySelector<HTMLElement>('[data-chat="d"]')!.click())
+  await settle()
+  expect(host.querySelector('.ai-log')).not.toBeNull()
+  expect(host.textContent).toContain('Sure.')
+
+  // Fold again, then pick "New chat" — switches to a new chat without expanding.
+  await act(async () => void document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+  expect(host.querySelector('.ai-log')).toBeNull()
+  await act(async () => trigger.click())
+  await act(async () => {
+    const fresh = [...document.querySelectorAll<HTMLElement>('.ai-menu [role="menuitem"]')].find((el) =>
+      el.textContent.includes('New chat'),
+    )!
+    fresh.click()
+  })
+  await settle()
+  expect(book.get(doc.id).conversationId).not.toBe('d')
+  expect(trigger.textContent).toBe('New chat')
+  expect(host.querySelector('.ai-log')).toBeNull()
+})

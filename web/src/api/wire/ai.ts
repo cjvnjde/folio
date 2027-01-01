@@ -914,6 +914,28 @@ export interface ServerPermission {
   allow: boolean
 }
 /**
+ * QuestionFieldKind is the input control shown for one field of a question.
+ */
+export type QuestionFieldKind = string
+export const QuestionFieldRadio: QuestionFieldKind = 'radio'
+export const QuestionFieldCheckbox: QuestionFieldKind = 'checkbox'
+export const QuestionFieldText: QuestionFieldKind = 'text'
+export const QuestionFieldTextarea: QuestionFieldKind = 'textarea'
+/**
+ * QuestionField is one control inside a structured OwnerQuestion: radio buttons,
+ * checkboxes, or a text input.
+ */
+export interface QuestionField {
+  id: string
+  label: string
+  kind: QuestionFieldKind
+  choices?: Choice[]
+  other?: boolean
+  placeholder?: string
+  value?: string
+  optional?: boolean
+}
+/**
  * OwnerQuestion is something that the assistant wants to know from the owner.
  */
 export interface OwnerQuestion {
@@ -923,13 +945,21 @@ export interface OwnerQuestion {
   id: string
   question: string
   /**
-   * Choices are what the owner can take. Without them there is a View.
+   * Choices are what the owner can take. Without them there is Fields or a View.
    */
   choices?: Choice[]
   /**
-   * Several can be taken.
+   * Several uses checkboxes so more than one choice can be taken.
    */
   several?: boolean
+  /**
+   * Other adds an inline "Other" text option to Choices.
+   */
+  other?: boolean
+  /**
+   * Fields are 1 to 6 structured controls (radio, checkbox, text, textarea) in one form.
+   */
+  fields?: QuestionField[]
   /**
    * View is HTML in which the owner sets the answer.
    */
@@ -947,7 +977,20 @@ export interface Choice {
   view?: string
 }
 /**
- * OwnerAnswer is what the owner says to an OwnerQuestion. It has one of these.
+ * FieldAnswer is the owner's answer for one QuestionField.
+ */
+export interface FieldAnswer {
+  /**
+   * Chosen are the selected choice labels (one for radio, one or more for checkbox).
+   */
+  chosen?: string[]
+  /**
+   * Value is typed text for a text/textarea field, or an "Other" entry.
+   */
+  value?: string
+}
+/**
+ * OwnerAnswer is what the owner says to an OwnerQuestion.
  */
 export interface OwnerAnswer {
   /**
@@ -955,13 +998,17 @@ export interface OwnerAnswer {
    */
   chosen?: string[]
   /**
-   * Words are their own.
+   * Words are their own (from the chat prompt, or "Other" alongside choices).
    */
   words?: string
   /**
    * Set is what the view of the question says that they set there.
    */
   set?: string
+  /**
+   * Fields are the answers keyed by QuestionField.ID.
+   */
+  fields?: { [key: string]: FieldAnswer }
   /**
    * Decide leaves it to the assistant.
    */
