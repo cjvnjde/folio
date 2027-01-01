@@ -117,3 +117,32 @@ export function Slide({ part, ...drawing }: { part: DocumentPart } & Drawing) {
     </div>
   )
 }
+
+/** A slide with the notes of the speaker below it. */
+export function SlideSheet({
+  part,
+  number,
+  pictures,
+}: {
+  part: DocumentPart
+  /** From 1. */
+  number: number
+  pictures: DocumentPictures
+}) {
+  const { hidden, notes } = part
+  return (
+    <section
+      className="doc-sheet"
+      data-part-at={number - 1}
+      aria-label={`Slide ${number}${hidden ? ', hidden' : ''}`}
+    >
+      <Slide part={part} pictures={pictures} />
+      {hidden && (
+        <p className="doc-more" data-beside>
+          Hidden when the slides are shown
+        </p>
+      )}
+      {notes && <PartText className="doc-notes fr-widget" html={notes} pictures={pictures} />}
+    </section>
+  )
+}

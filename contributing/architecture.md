@@ -257,9 +257,12 @@ Every file that can be read or changed at full size opens the same way: a canvas
 
 A new kind of file needs a case in `fullKind` and a view in `FileView.tsx`, and [some more](#another-kind-of-file).
 
-**Office files and e-books** come from the server as clean HTML and as rows ([API](api.md)). [DocumentPage.tsx](../web/src/editor/full/DocumentPage.tsx) shows them:
+**Office files and e-books** come from the server as clean HTML and as rows ([API](api.md)). [DocumentPage.tsx](../web/src/editor/full/DocumentPage.tsx) loads them for one of two pages:
 
-- A part is a slide, a chapter, a sheet or what is below a heading. `paged` says whether one shows at a time. [documentParts.tsx](../web/src/editor/full/documentParts.tsx) draws text and slides, and [Sheets.tsx](../web/src/editor/full/Sheets.tsx) gives a sheet to the table for CSV files. Pictures load when they come into view ([documentPictures.ts](../web/src/editor/full/documentPictures.ts)).
+- [ReadingPage.tsx](../web/src/editor/full/ReadingPage.tsx) is for Word files, slides and e-books. `paged` says whether one part shows at a time: a slide, a chapter, or what is below a heading. [documentParts.tsx](../web/src/editor/full/documentParts.tsx) draws them, and [useReadingPlace.ts](../web/src/editor/full/useReadingPlace.ts) knows where the reader is, scrolls, and keeps where they stop.
+- [WorkbookPage.tsx](../web/src/editor/full/WorkbookPage.tsx) is for Excel files. Here a part is a sheet, which [Sheets.tsx](../web/src/editor/full/Sheets.tsx) gives to the table for CSV files. [useWorkbookPlace.ts](../web/src/editor/full/useWorkbookPlace.ts) knows the sheet and the chosen cell.
+- Both share the search ([useDocumentSearch.ts](../web/src/editor/full/useDocumentSearch.ts)), the tools in the header ([DocumentTools.tsx](../web/src/editor/full/DocumentTools.tsx)), and [useArrivals.ts](../web/src/editor/full/useArrivals.ts), which takes them to where the file was left and to each place that the chat or a link asks for.
+- Pictures load when they come into view ([documentPictures.ts](../web/src/editor/full/documentPictures.ts)).
 - [documentWords.ts](../web/src/editor/full/documentWords.ts) finds words. The text that it reads from a part has to be the same as that of the drawn page, or marks land beside their words. A test compares both.
 - [documentMarks.ts](../web/src/editor/full/documentMarks.ts) colors words with the highlights of the browser, so the page keeps its elements.
 - [documentPlace.ts](../web/src/editor/full/documentPlace.ts) names a place for the chat, such as “sheet Trips, cell B7”, and finds it again.

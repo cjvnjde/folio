@@ -1,3 +1,4 @@
+import { useLayoutEffect, useState } from 'react'
 import { getDocumentPicture } from '../../api'
 
 const nothing = () => {}
@@ -50,4 +51,16 @@ export class DocumentPictures {
     for (const url of this.urls.values()) url.then((url) => URL.revokeObjectURL(url), nothing)
     this.urls.clear()
   }
+}
+
+/** The pictures of a document as long as it is open. Without them, nothing of it can be drawn yet. */
+export function useDocumentPictures(id: string) {
+  const [pictures, setPictures] = useState<DocumentPictures>()
+  // What it draws is there at once, so nothing flashes.
+  useLayoutEffect(() => {
+    const pictures = new DocumentPictures(id)
+    setPictures(pictures)
+    return () => pictures.close()
+  }, [id])
+  return pictures
 }

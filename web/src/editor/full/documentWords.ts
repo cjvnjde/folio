@@ -50,6 +50,15 @@ export function textOfPart({ name, html = '', notes = '' }: DocumentView['parts'
   return textOf(template.content).text
 }
 
+// The texts of the parts, each read once someone looks for words in it.
+const read = new WeakMap<DocumentView, string[]>()
+export function* textsOf(view: DocumentView) {
+  let texts = read.get(view)
+  if (!texts) read.set(view, (texts = []))
+  for (const [index, part] of view.parts.entries())
+    yield (texts[index] ??= textOfPart(part, view.format === 'pptx' && !!part.name))
+}
+
 /** Where a stretch of the text is on the page. */
 export function rangeIn({ nodes }: PartText, from: number, to: number) {
   const at = (offset: number, end: boolean) => {
