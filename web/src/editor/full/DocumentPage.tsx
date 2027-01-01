@@ -80,6 +80,13 @@ export function DocumentPage({ page, entry }: { page: FullView; entry: Entry }) 
   const [opened, setOpened] = useState<{ id: number; view: DocumentView }>()
   const [problem, setProblem] = useState('')
   const [turn, setTurn] = useState(0)
+  const { onError } = useFileProps(page)
+  const failed = useEffectEvent((error: unknown) => {
+    const isComing = statusOf(error) === 404
+    setProblem(isComing ? 'This file opens here as soon as the server has it.' : errorMessage(error))
+    // The last content stays on the page, and nothing there tells that there is another one.
+    if (opened && statusOf(error) && !isComing) onError(errorMessage(error))
+  })
   useEffect(() => {
     const ended = new AbortController()
     getDocumentView(content.id, ended.signal).then(
@@ -87,14 +94,7 @@ export function DocumentPage({ page, entry }: { page: FullView; entry: Entry }) 
         setProblem('')
         setOpened((last) => ({ id: (last?.id ?? 0) + 1, view }))
       },
-      (error: unknown) => {
-        if (ended.signal.aborted) return
-        setProblem(
-          statusOf(error) === 404
-            ? 'This file opens here as soon as the server has it.'
-            : errorMessage(error),
-        )
-      },
+      (error: unknown) => ended.signal.aborted || failed(error),
     )
     return () => ended.abort()
   }, [content, turn])

@@ -216,3 +216,14 @@ it('leaves the keyboard to the chat when the file gets new content', async () =>
   await vi.waitFor(() => act(async () => expect(text()).toBe('Third')))
   expect(document.activeElement).toBe(chat)
 })
+
+it('says that new content cannot be shown, but not that the server has yet to get it', async () => {
+  const { text, replace, onError, fetched } = await open('Minutes.docx', word)
+  await replace(404)
+  await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(2))
+  await act(async () => {})
+  expect(onError).not.toHaveBeenCalled()
+  await replace(422)
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledExactlyOnceWith('This file is damaged.'))
+  expect(text()).toContain('In the library.')
+})
