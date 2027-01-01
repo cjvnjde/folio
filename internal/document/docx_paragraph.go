@@ -177,38 +177,8 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 					}
 					extras = append(extras, boxBlocks...)
 				case "AlternateContent":
-					// Choose Choice if present, else Fallback, never both.
-					hasChoice := false
-				altLoop:
-					for {
-						at, err := dec.Token()
-						if err != nil {
-							return ErrBroken
-						}
-						switch av := at.(type) {
-						case xml.StartElement:
-							switch av.Name.Local {
-							case "Choice":
-								hasChoice = true
-								if err := walkInline(curDepth+1, insideLink); err != nil {
-									return err
-								}
-							case "Fallback":
-								if hasChoice {
-									if err := skipElement(dec); err != nil {
-										return err
-									}
-								} else if err := walkInline(curDepth+1, insideLink); err != nil {
-									return err
-								}
-							default:
-								if err := skipElement(dec); err != nil {
-									return err
-								}
-							}
-						case xml.EndElement:
-							break altLoop
-						}
+					if err := readAlternate(dec, func() error { return walkInline(curDepth+1, insideLink) }); err != nil {
+						return err
 					}
 				default:
 					// Descend into runs (<w:r>), <w:ins>, <m:oMath>, <w:drawing>, <w:sdt>, etc.

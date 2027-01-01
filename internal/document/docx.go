@@ -21,7 +21,7 @@ func readDOCX(ctx context.Context, data []byte, look bool) (Document, []Part, er
 	if err != nil {
 		return Document{}, nil, err
 	}
-	docPath, err := docxMainPath(z)
+	docPath, err := z.mainPart("word/document.xml")
 	if err != nil {
 		return Document{}, nil, err
 	}
@@ -37,9 +37,6 @@ func readDOCX(ctx context.Context, data []byte, look bool) (Document, []Part, er
 	}
 
 	docDir := path.Dir(docPath)
-	if docDir == "." {
-		docDir = ""
-	}
 	rels, err := z.readRels(relsPathFor(docPath))
 	if err != nil {
 		return Document{}, nil, err
@@ -200,25 +197,6 @@ func textOf(blocks []docxBlock, between string) string {
 	return strings.Join(texts, between)
 }
 
-func docxMainPath(z *safeZip) (string, error) {
-	rels, err := z.readRels("_rels/.rels")
-	if err != nil {
-		return "", err
-	}
-	for _, r := range rels {
-		if strings.HasSuffix(r.Type, "/officeDocument") && r.Target != "" {
-			p := resolveRelPath("", r.Target)
-			if z.has(p) {
-				return p, nil
-			}
-		}
-	}
-	if z.has("word/document.xml") {
-		return "word/document.xml", nil
-	}
-	return "", ErrBroken
-}
-
 type docxState struct {
 	ctx        context.Context
 	styles     map[string]docxStyle
@@ -302,11 +280,14 @@ func (s *docxState) readContainerBlocks(dec *xml.Decoder, depth int) ([]docxBloc
 				}
 				blocks = append(blocks, sub...)
 			case "AlternateContent":
-				sub, err := s.readAlternateBlocks(dec, depth+1)
+				err := readAlternate(dec, func() error {
+					sub, err := s.readContainerBlocks(dec, depth+2)
+					blocks = append(blocks, sub...)
+					return err
+				})
 				if err != nil {
 					return nil, err
 				}
-				blocks = append(blocks, sub...)
 			default:
 				if err := skipElement(dec); err != nil {
 					return nil, err
@@ -314,50 +295,6 @@ func (s *docxState) readContainerBlocks(dec *xml.Decoder, depth int) ([]docxBloc
 			}
 		case xml.EndElement:
 			return blocks, nil
-		}
-	}
-}
-
-func (s *docxState) readAlternateBlocks(dec *xml.Decoder, depth int) ([]docxBlock, error) {
-	var choice, fallback []docxBlock
-	hasChoice := false
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			return nil, ErrBroken
-		}
-		switch v := tok.(type) {
-		case xml.StartElement:
-			switch v.Name.Local {
-			case "Choice":
-				hasChoice = true
-				b, err := s.readContainerBlocks(dec, depth+1)
-				if err != nil {
-					return nil, err
-				}
-				choice = append(choice, b...)
-			case "Fallback":
-				if hasChoice {
-					if err := skipElement(dec); err != nil {
-						return nil, err
-					}
-				} else {
-					b, err := s.readContainerBlocks(dec, depth+1)
-					if err != nil {
-						return nil, err
-					}
-					fallback = append(fallback, b...)
-				}
-			default:
-				if err := skipElement(dec); err != nil {
-					return nil, err
-				}
-			}
-		case xml.EndElement:
-			if hasChoice {
-				return choice, nil
-			}
-			return fallback, nil
 		}
 	}
 }

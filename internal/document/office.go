@@ -1,5 +1,7 @@
 package document
 
+// What the packages of Word, Excel and PowerPoint have in common.
+
 import (
 	"bytes"
 	"encoding/xml"
@@ -59,6 +61,22 @@ func relsPathFor(partPath string) string {
 	return dir + "/_rels/" + base + ".rels"
 }
 
+// mainPart is the file with the document itself. Few programs have it at another place than usual.
+func (z *safeZip) mainPart(usual string) (string, error) {
+	rels, err := z.readRels("_rels/.rels")
+	if err != nil {
+		return "", err
+	}
+	for _, r := range rels {
+		if strings.HasSuffix(r.Type, "/officeDocument") && r.Target != "" {
+			if p := resolveRelPath("", r.Target); z.has(p) {
+				return p, nil
+			}
+		}
+	}
+	return usual, nil
+}
+
 // readCoreTitle reads <dc:title> from docProps/core.xml if present.
 func (z *safeZip) readCoreTitle() string {
 	data, err := z.read("docProps/core.xml")
@@ -95,4 +113,34 @@ func xmlRelID(se xml.StartElement) string {
 		}
 	}
 	return xmlAttr(se, "id")
+}
+
+// readAlternate reads something that a file has in more than one form: a Choice for newer programs
+// and a Fallback for the others. It calls read inside the Choice, or else inside the Fallback, but
+// never for both, as that would give the same text twice.
+func readAlternate(dec *xml.Decoder, read func() error) error {
+	hasChoice := false
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return ErrBroken
+		}
+		switch v := tok.(type) {
+		case xml.StartElement:
+			switch {
+			case v.Name.Local == "Choice":
+				hasChoice = true
+				err = read()
+			case v.Name.Local == "Fallback" && !hasChoice:
+				err = read()
+			default:
+				err = skipElement(dec)
+			}
+			if err != nil {
+				return err
+			}
+		case xml.EndElement:
+			return nil
+		}
+	}
 }

@@ -121,27 +121,14 @@ func readPPTX(ctx context.Context, data []byte, look bool) (Document, []Part, er
 var numberedSlideRe = regexp.MustCompile(`(?i)^ppt/slides/slide(\d+)\.xml$`)
 
 func pptxSlidePaths(z *safeZip) ([]string, error) {
-	presPath := "ppt/presentation.xml"
-	rels, err := z.readRels("_rels/.rels")
+	presPath, err := z.mainPart("ppt/presentation.xml")
 	if err != nil {
 		return nil, err
-	}
-	for _, r := range rels {
-		if strings.HasSuffix(r.Type, "/officeDocument") && r.Target != "" {
-			p := resolveRelPath("", r.Target)
-			if z.has(p) {
-				presPath = p
-				break
-			}
-		}
 	}
 
 	var paths []string
 	if presXML, err := z.read(presPath); err == nil {
 		presDir := path.Dir(presPath)
-		if presDir == "." {
-			presDir = ""
-		}
 		presRels, err := z.readRels(relsPathFor(presPath))
 		if err != nil {
 			return nil, err
@@ -340,37 +327,8 @@ func (s *pptxSlide) readTree(dec *xml.Decoder, depth int) error {
 					s.looks = append(s.looks, look...)
 				}
 			case "AlternateContent":
-				hasChoice := false
-			pptxAltLoop:
-				for {
-					at, err := dec.Token()
-					if err != nil {
-						return ErrBroken
-					}
-					switch av := at.(type) {
-					case xml.StartElement:
-						switch av.Name.Local {
-						case "Choice":
-							hasChoice = true
-							if err := s.readTree(dec, depth+1); err != nil {
-								return err
-							}
-						case "Fallback":
-							if hasChoice {
-								if err := skipElement(dec); err != nil {
-									return err
-								}
-							} else if err := s.readTree(dec, depth+1); err != nil {
-								return err
-							}
-						default:
-							if err := skipElement(dec); err != nil {
-								return err
-							}
-						}
-					case xml.EndElement:
-						break pptxAltLoop
-					}
+				if err := readAlternate(dec, func() error { return s.readTree(dec, depth+1) }); err != nil {
+					return err
 				}
 			default:
 				if err := skipElement(dec); err != nil {

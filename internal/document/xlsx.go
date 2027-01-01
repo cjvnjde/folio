@@ -68,7 +68,7 @@ func readXLSX(ctx context.Context, data []byte, opts XLSXOptions, look bool) (Do
 	if err != nil {
 		return Document{}, nil, err
 	}
-	wbPath, err := xlsxWorkbookPath(z)
+	wbPath, err := z.mainPart("xl/workbook.xml")
 	if err != nil {
 		return Document{}, nil, err
 	}
@@ -80,9 +80,6 @@ func readXLSX(ctx context.Context, data []byte, opts XLSXOptions, look bool) (Do
 		return Document{}, nil, err
 	}
 	wbDir := path.Dir(wbPath)
-	if wbDir == "." {
-		wbDir = ""
-	}
 	rels, err := z.readRels(relsPathFor(wbPath))
 	if err != nil {
 		return Document{}, nil, err
@@ -252,25 +249,6 @@ func (p *Part) showRows(rows []xlsxRow, places *int) {
 			p.Rows = append(p.Rows, shown)
 		}
 	}
-}
-
-func xlsxWorkbookPath(z *safeZip) (string, error) {
-	rels, err := z.readRels("_rels/.rels")
-	if err != nil {
-		return "", err
-	}
-	for _, r := range rels {
-		if strings.HasSuffix(r.Type, "/officeDocument") && r.Target != "" {
-			p := resolveRelPath("", r.Target)
-			if z.has(p) {
-				return p, nil
-			}
-		}
-	}
-	if z.has("xl/workbook.xml") {
-		return "xl/workbook.xml", nil
-	}
-	return "", ErrBroken
 }
 
 var numberedSheetRe = regexp.MustCompile(`(?i)^xl/worksheets/sheet(\d+)\.xml$`)
