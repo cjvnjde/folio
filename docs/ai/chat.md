@@ -136,7 +136,7 @@ Your server does the work, not your browser. You can open another note, close Fo
 
 Only drawing on a [canvas](../write/canvases.md) or a picture, a new size for something in the note, and [questions before a change](mcp-servers.md#be-asked-first), need the open note.
 
-When the provider has a problem, Folio tries again by itself. If the provider is gone for longer, Folio asks every few minutes for up to a day, and you see when the next try is.
+When the provider has a problem, Folio tries again by itself. If the provider is gone for longer, Folio asks every few minutes for up to a day, and you see when the next try is. An answer that the provider blocked because of its rules is not asked for again, because each try costs money: use other words or another model.
 
 If that doesn't help, or the problem is another one, you see the error and the button **Continue**, which goes on from the last step. It stays for 7 days, or until you send another message. That message still knows what was found before the error.
 
