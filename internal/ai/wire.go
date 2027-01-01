@@ -96,6 +96,13 @@ type ModelWindow struct {
 	Room int `json:"room"`
 }
 
+// MCPToolInfo summarizes one tool offered by an MCP server, for Settings.
+type MCPToolInfo struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	ReadOnly    bool   `json:"readOnly,omitzero"`
+}
+
 // ServerInfo is an MCP server that the owner set up for the assistant.
 type ServerInfo struct {
 	ID string `json:"id,omitempty"`
@@ -106,6 +113,7 @@ type ServerInfo struct {
 	Source ProviderSource   `json:"source,omitempty"`
 	Header string           `json:"header,omitempty"`
 	Allow  []string         `json:"allow,omitempty"`
+	Tools  []MCPToolInfo    `json:"tools,omitempty"`
 	HasKey bool             `json:"hasKey,omitzero"`
 	Local  bool             `json:"local,omitzero"`
 	Status ConnectionStatus `json:"status,omitempty"`
@@ -157,10 +165,11 @@ type MCPServerTestInput struct {
 // ConnectionTestResult is the response of POST /api/ai/providers/test, POST /api/ai/servers/test,
 // and POST /api/ai/search/test.
 type ConnectionTestResult struct {
-	OK        bool   `json:"ok"`
-	Count     int    `json:"count,omitzero"`
-	LatencyMS int    `json:"latencyMs,omitzero"`
-	Error     string `json:"error,omitempty"`
+	OK        bool          `json:"ok"`
+	Count     int           `json:"count,omitzero"`
+	LatencyMS int           `json:"latencyMs,omitzero"`
+	Error     string        `json:"error,omitempty"`
+	Tools     []MCPToolInfo `json:"tools,omitempty"`
 }
 
 // SearchBackendKind names the configured web search backend.

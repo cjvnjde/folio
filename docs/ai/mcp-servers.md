@@ -20,7 +20,7 @@ MCP_SERVERS='[{"name":"Tracker","url":"https://tracker.example.com/mcp","token":
 docker compose up -d
 ```
 
-Servers added in **Settings** accept public `https://` addresses by default; list exact `host:port` entries in `LOCAL_HOSTS` to allow a local server from the browser. Changing a server's address, header or `allow` list requires your password, and changing the address drops any saved token. To take only the token away, open the server and click **Remove** beside **Token**. If a server in `.env` shares a name with one in **Settings**, the Settings entry is turned off until you rename or remove it. Use the test button on any row (or **Test** inside the form) to check the connection and see how many tools the server offers.
+Servers added in **Settings** accept public `https://` addresses by default; list exact `host:port` entries in `LOCAL_HOSTS` to allow a local server from the browser. Changing a server's address, header or `allow` list requires your password, and changing the address drops any saved token. To take only the token away, open the server and click **Remove** beside **Token**. If a server in `.env` shares a name with one in **Settings**, the Settings entry is turned off until you rename or remove it. Open a server (or click its tools count) to see the tools it offers and click any non-read-only tool to toggle it in **Allow without asking**. Use the test button on any row (or **Test** inside the form) to check the connection and refresh its tool list.
 
 In `.env`, the value is a JSON list, with one entry for each server:
 

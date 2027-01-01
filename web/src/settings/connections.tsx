@@ -57,16 +57,20 @@ export function useTest(unit: 'model' | 'tool' | 'result') {
     latest.current++
     setState({ status: 'error', text })
   }
-  async function run(ask: () => Promise<ConnectionTestResult>) {
+  async function run(ask: () => Promise<ConnectionTestResult>): Promise<ConnectionTestResult | undefined> {
     const own = ++latest.current
     setState({ status: 'testing' })
+    let raw: ConnectionTestResult | undefined
     let result: TestState
     try {
-      result = formatTestResult(await ask(), unit)
+      raw = await ask()
+      result = formatTestResult(raw, unit)
     } catch (failure) {
       result = { status: 'error', text: errorMessage(failure) }
     }
-    if (latest.current === own) setState(result)
+    if (latest.current !== own) return undefined
+    setState(result)
+    return raw
   }
   return { state, testing: state?.status === 'testing', clear, refuse, run }
 }
@@ -160,16 +164,21 @@ export function useConnections(unit: 'model' | 'tool', onSave: (config: AIConfig
     })
   }
 
-  async function test(key: string, run: () => Promise<ConnectionTestResult>) {
+  async function test(
+    key: string,
+    run: () => Promise<ConnectionTestResult>,
+  ): Promise<ConnectionTestResult | undefined> {
     const seq = (testSeq.current[key] = (testSeq.current[key] ?? 0) + 1)
     setTests((prev) => ({ ...prev, [key]: { status: 'testing' } }))
     try {
       const res = await run()
-      if (testSeq.current[key] !== seq) return
+      if (testSeq.current[key] !== seq) return undefined
       setTests((prev) => ({ ...prev, [key]: formatTestResult(res, unit) }))
+      return res
     } catch (failure) {
-      if (testSeq.current[key] !== seq) return
+      if (testSeq.current[key] !== seq) return undefined
       setTests((prev) => ({ ...prev, [key]: { status: 'error', text: errorMessage(failure) } }))
+      return undefined
     }
   }
 
@@ -259,21 +268,25 @@ export function StaticConnectionRow({
   name,
   host,
   badge,
+  extra,
   issue,
   testState,
   onTest,
   testLabel,
   testDisabled,
+  children,
 }: {
   settingId?: string
   name: string
   host: string
   badge: ReactNode
+  extra?: ReactNode
   issue?: string
   testState?: TestState
   onTest?: () => void
   testLabel?: string
   testDisabled?: boolean
+  children?: ReactNode
 }) {
   const testing = testState?.status === 'testing'
   return (
@@ -284,6 +297,7 @@ export function StaticConnectionRow({
           <span className="conn-host">{host}</span>
         </div>
         {badge}
+        {extra}
         {onTest && (
           <button
             type="button"
@@ -299,6 +313,7 @@ export function StaticConnectionRow({
       </div>
       {issue && <div className="conn-notice is-warn">{issue}</div>}
       <TestStatusLine state={testState} />
+      {children}
     </li>
   )
 }

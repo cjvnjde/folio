@@ -1103,14 +1103,18 @@ func TestTestProviderAndMCPServer(t *testing.T) {
 
 	// Test env MCP server.
 	raw = call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{ID: "env_envm", Name: "envm"}, 200)
-	if res := decode(raw); !res.OK || res.Count != 1 {
-		t.Fatalf("expected env MCP server ok with 1 tool, got %+v", res)
+	if res := decode(raw); !res.OK || res.Count != 1 || len(res.Tools) != 1 || res.Tools[0].Name != "ping" {
+		t.Fatalf("expected env MCP server ok with 1 tool (ping), got %+v", res)
 	}
-	// Draft MCP server requires password.
+	// Testing an existing server updates the cached tools returned in Config().
+	if idx := slices.IndexFunc(s.Config().AllServers, func(srv ServerInfo) bool { return srv.Name == "envm" }); idx < 0 || len(s.Config().AllServers[idx].Tools) != 1 || s.Config().AllServers[idx].Tools[0].Name != "ping" {
+		t.Fatalf("expected env MCP server tools cached in Config(), got %+v", s.Config().AllServers)
+	}
+	// Draft MCP server requires password and returns tools without polluting saved servers.
 	call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{Name: "draft", URL: mcpSrv.URL, Token: mcpToken}, 401)
 	raw = call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{Name: "draft", URL: mcpSrv.URL, Token: mcpToken, Password: "owner-pass"}, 200)
-	if res := decode(raw); !res.OK || res.Count != 1 {
-		t.Fatalf("expected draft MCP server ok with 1 tool, got %+v", res)
+	if res := decode(raw); !res.OK || res.Count != 1 || len(res.Tools) != 1 || res.Tools[0].Name != "ping" {
+		t.Fatalf("expected draft MCP server ok with 1 tool (ping), got %+v", res)
 	}
 	// Save MCP server and verify URL change does not reuse stored token.
 	raw = call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
@@ -1124,8 +1128,11 @@ func TestTestProviderAndMCPServer(t *testing.T) {
 		}
 	}
 	raw = call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{ID: mid}, 200)
-	if res := decode(raw); !res.OK || res.Count != 1 {
-		t.Fatalf("expected saved MCP server ok, got %+v", res)
+	if res := decode(raw); !res.OK || res.Count != 1 || len(res.Tools) != 1 || res.Tools[0].Name != "ping" {
+		t.Fatalf("expected saved MCP server ok with 1 tool (ping), got %+v", res)
+	}
+	if idx := slices.IndexFunc(s.Config().AllServers, func(srv ServerInfo) bool { return srv.ID == mid }); idx < 0 || len(s.Config().AllServers[idx].Tools) != 1 || s.Config().AllServers[idx].Tools[0].Name != "ping" {
+		t.Fatalf("expected saved MCP server tools cached in Config(), got %+v", s.Config().AllServers)
 	}
 	call(t, mux, "POST", "/api/ai/servers/test", MCPServerTestInput{ID: mid, URL: mcpSrv.URL + "/other"}, 401)
 	// With password and no token, URL change must send no stored token and therefore fail auth.

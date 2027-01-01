@@ -259,13 +259,36 @@ func (s *Service) deleteServer(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, 200, s.Config())
 }
 
+func serverTools(about mcpclient.About) []MCPToolInfo {
+	if len(about.Offered) > 0 {
+		out := make([]MCPToolInfo, len(about.Offered))
+		for i, t := range about.Offered {
+			out[i] = MCPToolInfo{
+				Name:        t.Name,
+				Description: t.Description,
+				ReadOnly:    t.ReadOnly,
+			}
+		}
+		return out
+	}
+	if len(about.Tools) == 0 {
+		return nil
+	}
+	out := make([]MCPToolInfo, len(about.Tools))
+	for i, name := range about.Tools {
+		out[i] = MCPToolInfo{Name: name}
+	}
+	return out
+}
+
 func (s *Service) testServer(w http.ResponseWriter, r *http.Request) {
 	var in MCPServerTestInput
 	if !wire.Read(w, r, &in, 32<<10) {
 		return
 	}
 	var srv mcpclient.Server
-	if strings.TrimSpace(in.URL) == "" {
+	saved := strings.TrimSpace(in.URL) == ""
+	if saved {
 		var found *ServerInfo
 		cfg := s.Config()
 		for i := range cfg.AllServers {
@@ -367,7 +390,15 @@ func (s *Service) testServer(w http.ResponseWriter, r *http.Request) {
 	defer sess.Close()
 	ms := int(time.Since(start).Milliseconds())
 	if about, ok := sess.Abouts[srv.Name]; ok {
-		wire.Write(w, 200, ConnectionTestResult{OK: true, Count: len(about.Tools), LatencyMS: ms})
+		if saved {
+			s.meet(sess)
+		}
+		wire.Write(w, 200, ConnectionTestResult{
+			OK:        true,
+			Count:     len(about.Tools),
+			LatencyMS: ms,
+			Tools:     serverTools(about),
+		})
 		return
 	}
 	wire.Write(w, 200, ConnectionTestResult{

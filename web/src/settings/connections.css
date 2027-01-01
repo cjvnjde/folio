@@ -211,6 +211,148 @@
   font-size: 13px;
 }
 
+/* MCP server tools list (Option A: quiet expandable section inside rows & forms) */
+.conn-count-btn {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-s);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.conn-count-btn:hover {
+  border-color: var(--muted);
+  color: var(--fg);
+}
+.conn-count-btn[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--accent);
+}
+.mcp-static-tools {
+  padding: 2px 0 10px;
+}
+.mcp-tools-box {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.mcp-tools-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mcp-tools-heading,
+.mcp-tools-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.mcp-tools-toggle:hover {
+  background: none;
+  color: var(--fg);
+}
+.mcp-tools-toggle > svg {
+  flex: none;
+  transition: transform var(--fast) var(--ease);
+}
+.mcp-tools-toggle[data-panel-open] > svg {
+  transform: rotate(90deg);
+}
+.mcp-tools-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.mcp-tools-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--panel);
+}
+.mcp-tool-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.mcp-tool-item:last-child {
+  border-bottom: 0;
+}
+.mcp-tool-main {
+  flex: 1;
+  min-width: 0;
+}
+.mcp-tool-name {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+  word-break: break-word;
+}
+.mcp-tool-desc {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mcp-tool-pill {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--corner-s);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.mcp-tool-pill.is-ro {
+  background: var(--hover);
+  color: var(--muted);
+}
+.mcp-tool-pill.is-allow-btn {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+}
+.mcp-tool-pill.is-allow-btn:hover {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+.mcp-tool-pill.is-allowed {
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+.mcp-tool-pill.is-allowed:hover:not(.is-static) {
+  background: var(--tint);
+  opacity: 0.85;
+}
+.mcp-tools-empty {
+  padding: 6px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* Multi-provider tag on model names & filter pills inside ModelPicker */
 .model-provider {
   flex: none;
@@ -259,5 +401,10 @@
 @media (prefers-reduced-motion: no-preference) {
   .conn-form.is-inline {
     animation: folio-fade var(--smooth) var(--ease);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mcp-tools-toggle > svg {
+    transition: none;
   }
 }

@@ -115,6 +115,14 @@ export interface ModelWindow {
   room: number /* int */
 }
 /**
+ * MCPToolInfo summarizes one tool offered by an MCP server, for Settings.
+ */
+export interface MCPToolInfo {
+  name: string
+  description?: string
+  readOnly?: boolean
+}
+/**
  * ServerInfo is an MCP server that the owner set up for the assistant.
  */
 export interface ServerInfo {
@@ -128,6 +136,7 @@ export interface ServerInfo {
   source?: ProviderSource
   header?: string
   allow?: string[]
+  tools?: MCPToolInfo[]
   hasKey?: boolean
   local?: boolean
   status?: ConnectionStatus
@@ -190,6 +199,7 @@ export interface ConnectionTestResult {
   count?: number /* int */
   latencyMs?: number /* int */
   error?: string
+  tools?: MCPToolInfo[]
 }
 /**
  * SearchBackendKind names the configured web search backend.

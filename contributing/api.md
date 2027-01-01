@@ -42,9 +42,10 @@ type Session = {
     search?: SearchSettingsView
   }
 }
+type MCPToolInfo = { name: string; description?: string; readOnly?: boolean }
 type ServerInfo = {
   id?: string; name: string; host: string; url?: string; source?: 'env' | 'settings'
-  header?: string; allow?: string[]; hasKey?: boolean; local?: boolean
+  header?: string; allow?: string[]; tools?: MCPToolInfo[]; hasKey?: boolean; local?: boolean
   status?: 'active' | 'duplicate' | 'key_missing' | 'blocked'; issue?: string
 }
 ```
@@ -248,7 +249,7 @@ See [AI runs and chat](ai-protocol.md) for exact request fields, event frames, r
 | `PUT /api/ai/providers/{id}` | `{name, url, protocol?, key?, password?}`: edit a Settings AI provider. Renaming or rotating the key for the same URL needs no password; changing `url` requires the owner `password` and a new `key` (optional for an address in `LOCAL_HOSTS`), deletes the old key, and prunes that provider's saved models (so does a `protocol` that differs from the one in use; `auto` counts as what it finds) → `Session.ai`. |
 | `DELETE /api/ai/providers/{id}` | Remove a Settings AI provider and prune its saved models → `Session.ai`. |
 | `POST /api/ai/servers` | `{name, url, token?, header?, allow?, password}`: add a Settings MCP server (requires owner password, enforces public HTTPS or `LOCAL_HOSTS`, rejects duplicate names) → `Session.ai`. |
-| `POST /api/ai/servers/test` | `{id?, name?, url?, token?, header?, password?}`: test an existing MCP server (when `url` is empty, by `id` or `name`) or a draft/edited server via initialize and `tools/list` (password required when changing `url`/`header` or adding; never reuses stored token on a changed `url`) → `{ok: boolean, count?: number, latencyMs?: number, error?: string}`. |
+| `POST /api/ai/servers/test` | `{id?, name?, url?, token?, header?, password?}`: test an existing MCP server (when `url` is empty, by `id` or `name`) or a draft/edited server via initialize and `tools/list` (password required when changing `url`/`header` or adding; never reuses stored token on a changed `url`; updates cached server tools when testing an existing server) → `{ok: boolean, count?: number, latencyMs?: number, error?: string, tools?: MCPToolInfo[]}`. |
 | `PUT /api/ai/servers/{id}` | `{name, url, token?, clearToken?, header?, allow?, password?}`: edit a Settings MCP server. The saved token stays until a new one comes or `clearToken` removes it. Changing `url`, `header`, or `allow` requires the owner `password`; changing `url` never reuses the previous token → `Session.ai`. |
 | `DELETE /api/ai/servers/{id}` | Remove a Settings MCP server → `Session.ai`. |
 | `GET /api/ai/search` | Current web, paper, and vault semantic search settings plus offline/semantic index status → `{settings: SearchSettingsView, index: SearchIndexStatus}`. `webIssue` and `papersIssue` say why saved keys can't be used, for example after a change of `SECRETS_KEY`. |

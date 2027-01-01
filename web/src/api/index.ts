@@ -79,6 +79,7 @@ export type {
   Drawing,
   ImageRequest,
   Mark,
+  MCPToolInfo,
   ModelSettings,
   NewPicture,
   OpenFile,

@@ -613,3 +613,102 @@ it('ignores a stale connection test result when the address changes while testin
   })
   expect(page.textContent).not.toContain('Connected · 5 tools')
 })
+
+it('shows MCP server tools, toggles allow-list entries, and updates tools on Test', async () => {
+  const aiWithTools: AIConfig = {
+    ...baseAI,
+    allServers: [
+      {
+        id: 'env_linear',
+        name: 'linear',
+        host: 'mcp.linear.app',
+        source: 'env',
+        status: 'active',
+        tools: [
+          { name: 'list_issues', description: 'List issues in a team.', readOnly: true },
+          { name: 'create_issue', description: 'Create a new issue.' },
+        ],
+      },
+      {
+        id: 'm_gh',
+        name: 'github',
+        url: 'https://api.githubcopilot.com/mcp/',
+        host: 'api.githubcopilot.com',
+        source: 'settings',
+        hasKey: true,
+        allow: ['create_comment'],
+        status: 'active',
+        tools: [
+          { name: 'get_issue', description: 'Fetch a GitHub issue.', readOnly: true },
+          { name: 'create_comment', description: 'Post a comment.' },
+          { name: 'create_pr', description: 'Open a pull request.' },
+        ],
+      },
+    ],
+  }
+  const onModels = vi.fn()
+  await open(aiWithTools, onModels)
+  await clickButton('MCP servers')
+
+  // Env row shows tool count button and unfolds read-only tool list
+  expect(page.textContent).toContain('2 tools')
+  await clickButton('Tools of @linear')
+  expect(page.textContent).toContain('list_issues')
+  expect(page.textContent).toContain('List issues in a team.')
+  expect(page.textContent).toContain('create_issue')
+  expect(page.querySelector('[aria-label="Allow create_issue without asking"]')).toBeNull()
+
+  // Row test updates tools via onModels
+  const freshLinear = [
+    { name: 'list_issues', description: 'List issues in a team.', readOnly: true },
+    { name: 'create_issue', description: 'Create a new issue.' },
+    { name: 'add_comment', description: 'Add a comment.' },
+  ]
+  vi.mocked(testMCPServer).mockResolvedValueOnce({
+    ok: true,
+    count: 3,
+    latencyMs: 90,
+    tools: freshLinear,
+  })
+  await clickButton('Test @linear')
+  expect(onModels).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      allServers: expect.arrayContaining([expect.objectContaining({ id: 'env_linear', tools: freshLinear })]),
+    }),
+  )
+
+  // Editable row: shows count tag when collapsed, and clicking a tool toggles Allow without asking
+  expect(page.textContent).toContain('3 tools')
+  await clickButton('@github')
+  await clickButton('Tools (3)')
+  expect(page.textContent).toContain('get_issue')
+  expect(page.textContent).toContain('Read-only')
+  await clickButton('Allow create_pr without asking')
+  expect($<HTMLInputElement>('[aria-label="Tools allowed for github"]').value).toBe(
+    'create_comment, create_pr',
+  )
+  // Password field appears because allow list changed
+  expect(page.querySelector('[aria-label="Folio password to update github"]')).not.toBeNull()
+
+  // Clicking Test inside the Add MCP server form shows discovered tools and toggles allow
+  await clickButton('Add MCP server')
+  await type($<HTMLInputElement>('[aria-label="MCP server URL"]'), 'https://docs.example/mcp')
+  await type($<HTMLInputElement>('[aria-label="Folio password"]'), 'owner-pw')
+  vi.mocked(testMCPServer).mockResolvedValueOnce({
+    ok: true,
+    count: 2,
+    latencyMs: 75,
+    tools: [
+      { name: 'search_docs', description: 'Search documentation.', readOnly: true },
+      { name: 'publish_page', description: 'Publish a draft page.' },
+    ],
+  })
+  await act(async () => $('form.is-inline .conn-test-btn').click())
+  expect(page.textContent).toContain('search_docs')
+  expect(page.textContent).toContain('publish_page')
+  await clickButton('Allow publish_page without asking')
+  expect($<HTMLInputElement>('[aria-label="Tools allowed without asking"]').value).toBe('publish_page')
+  // Editing the URL clears discovered tools
+  await type($<HTMLInputElement>('[aria-label="MCP server URL"]'), 'https://other.example/mcp')
+  expect(page.textContent).not.toContain('publish_page')
+})

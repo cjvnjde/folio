@@ -241,6 +241,15 @@ func (s *Service) Config() Config {
 	s.mu.Lock()
 	cfg := s.config
 	catalog := s.catalog
+	if len(cfg.AllServers) > 0 && len(s.abouts) > 0 {
+		servers := slices.Clone(cfg.AllServers)
+		for i := range servers {
+			if about, ok := s.abouts[servers[i].Name]; ok {
+				servers[i].Tools = serverTools(about)
+			}
+		}
+		cfg.AllServers = servers
+	}
 	s.mu.Unlock()
 	if len(cfg.Models) > 0 {
 		cfg.Windows = s.knownWindows(cfg.Models, catalog)

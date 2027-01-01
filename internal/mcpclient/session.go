@@ -55,10 +55,18 @@ type Session struct {
 	size     int // of the tools, in bytes
 }
 
+// OfferedTool summarizes a tool that a server advertises, for display in Settings.
+type OfferedTool struct {
+	Name        string
+	Description string
+	ReadOnly    bool
+}
+
 // About is what a server says about itself. It is data, as all that it sends.
 type About struct {
-	Text  string
-	Tools []string // the names of all that it offers
+	Text    string
+	Tools   []string      // the names of all that it offers
+	Offered []OfferedTool // details of each offered tool
 }
 
 // Tool is one that a server offers.
@@ -149,6 +157,15 @@ func about(session *mcp.ClientSession, offered []*mcp.Tool) About {
 	a.Text = strings.ToValidUTF8(strings.Join(strings.Fields(a.Text), " "), "�")
 	for _, t := range offered {
 		a.Tools = append(a.Tools, t.Name)
+		desc := strings.ToValidUTF8(strings.Join(strings.Fields(cmp.Or(t.Description, t.Title)), " "), "")
+		if len(desc) > 240 {
+			desc = offset.Left(desc, 240) + "…"
+		}
+		a.Offered = append(a.Offered, OfferedTool{
+			Name:        t.Name,
+			Description: desc,
+			ReadOnly:    onlyReads(t),
+		})
 	}
 	return a
 }
