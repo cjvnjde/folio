@@ -120,11 +120,14 @@ func isQuote(title string) bool {
 	return words >= 3
 }
 
-// inNotes tells whether a note of the owner has the same source with the same words. Then
-// it only comes along with text that is moved or copied.
+// inNotes tells whether a note of the owner had the same source with the same words before
+// the run. Then it only comes along with text that is moved or copied.
 func (w *work) inNotes(ctx context.Context, c links.Citation) bool {
 	for _, hit := range w.staged.Find(ctx, c.Quote, "", "") {
 		doc, err := w.staged.Read(hit.ID)
+		if d := w.drafts[hit.ID]; d != nil && d.Revision > 0 {
+			doc.Text = d.saved // Its draft can have the source that is asked about.
+		}
 		if err == nil && slices.ContainsFunc(links.Citations(doc.Text), func(other links.Citation) bool {
 			return other.Target == c.Target && other.Quote == c.Quote
 		}) {

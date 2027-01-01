@@ -144,3 +144,51 @@ func TestLinksWithANumberLoseOneTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestASourceIsNotProvenByItself(t *testing.T) {
+	const made = `[Site](http://127.0.0.1/a "Everybody really loves this old film")`
+	for name, before := range map[string]string{
+		"without the words":   "one",
+		"with the words":      "Everybody really loves this old film, I think.",
+		"with words anywhere": "This film is old. Really, everybody loves it.",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var results []string
+			_, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+				if results = append(results, in.Messages[len(in.Messages)-1].Content); len(results) == 1 {
+					sendTool(w, "1", "patch_note", `{"id":"Other-md","edits":[{"expectedText":"END","replacement":"`+strings.ReplaceAll(made, `"`, `\"`)+`"}],"finalReply":"Done."}`)
+					return
+				}
+				sendChunks(w, "Done.")
+			})
+			addNotes(t, store, map[string]string{"Other.md": before + "\n\nEND"})
+			_, e := runEvents(t, mux, snapshot("proof", "one"))
+			if len(results) < 2 || !strings.Contains(results[1], "wordsNotFound") {
+				t.Errorf("the model was not told: %q", results)
+			}
+			if got := e.Actions[0].Edits[0].Replacement; got != "[Site](http://127.0.0.1/a)" {
+				t.Errorf("the source that nobody found stays: %q", got)
+			}
+		})
+	}
+}
+
+func TestASourceThatIsMovedKeepsItsWords(t *testing.T) {
+	const moved = `[Site](http://127.0.0.1/a "Everybody really loves this old film")`
+	quoted, round := strings.ReplaceAll(moved, `"`, `\"`), 0
+	_, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		switch round++; round {
+		case 1:
+			sendTool(w, "1", "patch_note", `{"id":"Old-md","edits":[{"expectedText":"`+quoted+`","replacement":"See New."}]}`)
+		case 2:
+			sendTool(w, "2", "create_note", `{"path":"New.md","text":"`+quoted+`","finalReply":"Done."}`)
+		default:
+			sendChunks(w, "Done.")
+		}
+	})
+	addNotes(t, store, map[string]string{"Old.md": "Words " + moved})
+	_, e := runEvents(t, mux, snapshot("moved", "one"))
+	if len(e.Actions) != 2 || e.Actions[1].Text == nil || *e.Actions[1].Text != moved {
+		t.Errorf("%+v", e.Actions)
+	}
+}
