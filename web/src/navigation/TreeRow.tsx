@@ -3,7 +3,7 @@ import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
 import { ChevronRight, NotebookText, Plus } from 'lucide-react'
 import type { Entry } from '../api'
 import { IconImage, type PictureSource } from '../icons/pageIcons'
-import { indent } from '../ui/indent'
+import { indent } from './indent'
 import { presentation } from './tree'
 
 /** What can be done with a row. All rows share these functions, which always stay the same. */

@@ -6,7 +6,6 @@ import { renameChat, type ChatInfo, type ChatKind, type Entry } from '../api'
 import { pageImage, type PictureSource } from '../icons/pageIcons'
 import { telling } from '../lib/errors'
 import type { Vault } from '../sync/types'
-import { indent } from '../ui/indent'
 import { menuKey } from '../ui/menuKey'
 import { RowMenu } from '../ui/RowMenu'
 import { useNextRow } from '../ui/useNextRow'
@@ -138,7 +137,7 @@ export const ChatList = memo(function ChatList({
     )
     if (renaming === id)
       return (
-        <div className="fn-item" style={indent(1)}>
+        <div className="fn-item">
           {glyph}
           <div className="fn-rename">
             <ChatName
@@ -158,7 +157,6 @@ export const ChatList = memo(function ChatList({
     return (
       <button
         className="fn-item"
-        style={indent(1)}
         data-chat={id}
         data-context={context === id || undefined}
         title={place ? `${title} · ${place}` : title}

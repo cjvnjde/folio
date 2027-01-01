@@ -14,7 +14,6 @@ import type { Entry } from '../api'
 import { pageImage } from '../icons/pageIcons'
 import type { Vault } from '../sync/types'
 import { useAppState } from '../sync/useAppState'
-import { indent } from '../ui/indent'
 import { menuKey } from '../ui/menuKey'
 import { RowMenu } from '../ui/RowMenu'
 import { useNextRow } from '../ui/useNextRow'
@@ -135,7 +134,7 @@ export const QuickList = memo(function QuickList({
     )
     if (editing === id)
       return (
-        <div className="fn-item" style={indent(1)}>
+        <div className="fn-item">
           {glyph}
           <NameInput
             entry={entry}
@@ -153,7 +152,6 @@ export const QuickList = memo(function QuickList({
       <>
         <button
           className="fn-item"
-          style={indent(1)}
           data-entry={id}
           data-context={context === id || undefined}
           title={entry.path}

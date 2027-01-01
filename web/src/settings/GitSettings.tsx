@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { statusOf, syncGit, type GitStatus } from '../api'
+import { errorMessage } from '../lib/errors'
 import { fullDate, moment } from '../vault/dates'
 import './git-settings.css'
 
@@ -49,7 +50,7 @@ export function GitSettings({
       if (confirm && next.needsConfirm) setNotice('Your notes changed meanwhile. Look at the list again.')
     } catch (failure) {
       // The status tells what went wrong with Git.
-      if (statusOf(failure) !== 409) setNotice((failure as Error).message)
+      if (statusOf(failure) !== 409) setNotice(errorMessage(failure))
       await refresh()
     } finally {
       setAsking(false)
