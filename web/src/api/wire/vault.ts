@@ -197,6 +197,38 @@ export interface Folds {
   cursor: number /* int64 */
 }
 /**
+ * KeptState is something about the app that is the same on all devices, such as an open folder.
+ */
+export interface KeptState {
+  name: string
+  /**
+   * Entry is the ID of the file or folder that it belongs to, if any.
+   */
+  entry?: string
+  /**
+   * Value is JSON that only the browser reads. Without one, the app shows its default.
+   */
+  value?: string
+}
+/**
+ * AppState is what changed after a cursor, or without one all that is kept, and the cursor to
+ * continue from. It is lower than the one that was asked for when the server has an older
+ * state, and then this is all of it too.
+ */
+export interface AppState {
+  state: KeptState[]
+  cursor: number /* int64 */
+}
+/**
+ * StateChange is what a device chose.
+ */
+export interface StateChange extends KeptState {
+  /**
+   * Age is how many milliseconds ago that was. So the clock of the device doesn't matter.
+   */
+  age: number /* int64 */
+}
+/**
  * OpKind is what an operation does.
  */
 export const OpKindCreate = 'create'

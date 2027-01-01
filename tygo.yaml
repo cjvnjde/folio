@@ -19,6 +19,7 @@ type_mappings:
   vault.Receipt: vault.Receipt
   vault.Revision: vault.Revision
   vault.SearchIndexStats: vault.SearchIndexStats
+  vault.StateChange: vault.StateChange
   vault.Thread: vault.Thread
 
 packages:

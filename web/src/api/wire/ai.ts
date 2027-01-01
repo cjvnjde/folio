@@ -874,6 +874,7 @@ export interface UIAction {
   revealMarkup?: boolean
   invisibles?: boolean
   spelling?: boolean
+  noteSpelling?: boolean
 }
 /**
  * SourceCheck tells whether the words of a source are there.
@@ -1228,6 +1229,7 @@ export const ChangeKindThread = 'thread'
 export const ChangeKindDeleteThread = 'delete_thread'
 export const ChangeKindFold = 'fold'
 export const ChangeKindResize = 'resize'
+export const ChangeKindSpelling = 'spelling'
 export type ChangeKind =
   | typeof ChangeKindEdit
   | typeof ChangeKindMove
@@ -1245,6 +1247,7 @@ export type ChangeKind =
   | typeof ChangeKindDeleteThread
   | typeof ChangeKindFold
   | typeof ChangeKindResize
+  | typeof ChangeKindSpelling
 /**
  * VaultAction is a change that a run proposes, other than in the open note. It
  * was checked against the vault. The browser makes them one after the other.
@@ -1295,6 +1298,10 @@ export interface VaultAction {
    * Sizes are the chosen block sizes of a note.
    */
   sizes?: vault.KeptSize[]
+  /**
+   * Spelling turns spell check on or off for a note (when Path/Entry is set) or globally.
+   */
+  spelling?: boolean
 }
 /**
  * Outcome is what became of the changes a run proposed.

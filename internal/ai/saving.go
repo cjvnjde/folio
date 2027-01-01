@@ -81,6 +81,8 @@ type change struct {
 	Folds []vault.Fold `json:"folds,omitempty"`
 	// Sizes are the chosen block sizes of a note. That is no operation of the vault.
 	Sizes []vault.KeptSize `json:"sizes,omitempty"`
+	// Spelling turns spell check on or off for a note (when Op.EntityID is set) or globally.
+	Spelling *bool `json:"spelling,omitempty"`
 	// At is when the run began. What the owner wrote after that is newer than its edits.
 	At time.Time `json:"at,omitzero"`
 }
@@ -211,6 +213,8 @@ func (w *work) changeOf(s step) change {
 		c.Folds = s.Folds
 	case ChangeKindResize:
 		c.Sizes = s.Sizes
+	case ChangeKindSpelling:
+		c.Spelling = s.Spelling
 	}
 	return c
 }
@@ -604,6 +608,9 @@ func (s *Service) saveChange(run string, number int, c change) error {
 	if c.Kind == ChangeKindResize {
 		return s.saveSizes(c)
 	}
+	if c.Kind == ChangeKindSpelling {
+		return s.saveSpelling(c)
+	}
 	op := c.Op
 	op.OpID, op.RequestHash = operationOf(run, number)
 	if _, err := s.vault.Replay(op.OpID, op.RequestHash); err == nil {
@@ -702,6 +709,30 @@ func (s *Service) saveSizes(c change) error {
 		return fmt.Errorf("%s is gone.", c.Path)
 	}
 	if err := s.vault.ChangeSizes(c.Sizes); err != nil {
+		log.Printf("ai run: %v", err)
+		return errUnwritable{c.Path}
+	}
+	return nil
+}
+
+// saveSpelling updates per-note or global spell check in folio_state.
+func (s *Service) saveSpelling(c change) error {
+	if c.Spelling == nil {
+		return nil
+	}
+	entry := ""
+	if c.Op.EntityID != "" || c.Path != "" {
+		e, there := s.docs.Lookup(c.Op.EntityID)
+		if !there && c.Path != "" {
+			e, there = s.at(c.Path)
+		}
+		if !there || e.Deleted {
+			return fmt.Errorf("%s is gone.", c.Path)
+		}
+		entry = e.ID
+	}
+	change := vault.SpellingStateChange(entry, *c.Spelling)
+	if err := s.vault.ChangeState("assistant", []vault.StateChange{change}, time.Now()); err != nil {
 		log.Printf("ai run: %v", err)
 		return errUnwritable{c.Path}
 	}

@@ -32,7 +32,7 @@ import { useKeys } from '../ui/commands'
 import { notify } from '../ui/Toasts'
 
 import { availableName, basename } from '../vault/paths'
-import { checksSpelling, spellingPatches } from '../vault/noteSpelling'
+import { useNoteSpelling } from '../sync/noteSpelling'
 import { saveNote } from '../vault/saveNote'
 import { isTemplate, relocate, templateFolder } from '../vault/templates'
 
@@ -65,19 +65,10 @@ function Toggle({
   )
 }
 
-/** Whether the spelling of this note is checked. The text is only read while the menu is open. */
-function SpellingToggle({ editor, text }: { editor: EditorRef; text: () => string }) {
-  function set(on: boolean) {
-    try {
-      const { current } = editor
-      if (!current) return
-      const text = current.getText()
-      if (!current.revise(text, spellingPatches(text, on))) notify('The note changed. Try again.')
-    } catch (error) {
-      notify(errorMessage(error))
-    }
-  }
-  return <Toggle Icon={SpellCheck} label="Check spelling" on={checksSpelling(text())} set={set} />
+/** Whether the spelling of this note is checked, kept in app state rather than Markdown. */
+function SpellingToggle({ id }: { id: string }) {
+  const [on, set] = useNoteSpelling(id)
+  return <Toggle Icon={SpellCheck} label="Check spelling" on={on} set={set} />
 }
 
 /** The menu beside the name of the page. */
@@ -174,7 +165,7 @@ export function PageMenu({
               on={source}
               set={toggleSource}
             />
-            {spelling && <SpellingToggle editor={editor} text={() => text(doc)} />}
+            {spelling && <SpellingToggle id={doc.id} />}
             {/* Elsewhere it has a shortcut and is in the editor's menu. */}
             {touch && (
               <Menu.Item onClick={() => editor.current?.find()}>

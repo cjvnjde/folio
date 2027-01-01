@@ -1,7 +1,6 @@
 import type { Entry } from '../../api'
 import type { PropertyType } from '../../markdown/properties'
 import { automationNotes, keepsBlanks, skillNotes, templateNotes } from '../../vault/noteFolders'
-import { spelling } from '../../vault/noteSpelling'
 import { keepsFiles } from '../../vault/paths'
 import { instructions } from '../marks/serverNames'
 
@@ -36,7 +35,6 @@ const everywhere: FolioProperty[] = [
   { name: 'tags', type: 'List', values: (known) => known.tags },
   { name: 'description' },
   { name: instructions },
-  { name: spelling, type: 'Checkbox' },
 ]
 const inFolders: [{ has: (path: string) => boolean }, FolioProperty[]][] = [
   // A template is for one folder, and a skill can be for several.

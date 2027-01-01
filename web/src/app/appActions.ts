@@ -4,6 +4,7 @@ import { fullKind } from '../editor/full/openFile'
 import type { FilePlace } from '../editor/parts/fullView'
 import type { EditorRef } from '../editor/types'
 import { lineOffset } from '../markdown/headings'
+import { setNoteSpelling } from '../sync/noteSpelling'
 import type { Vault } from '../sync/types'
 import type { Preferences } from './preferences'
 import type { Panels } from './usePanels'
@@ -260,6 +261,10 @@ export async function runUIActions(
     if (action.find !== undefined && !findHandled) {
       if (env.openFileNow()) env.findInOpenFile(action.find)
       else env.editor.current?.find(action.find)
+    }
+    if (action.noteSpelling !== undefined) {
+      const targetId = openedNoteId ?? env.doc?.id
+      if (targetId) setNoteSpelling(targetId, action.noteSpelling)
     }
     if (action.exportPdf) {
       const targetId = openedNoteId ?? env.doc?.id

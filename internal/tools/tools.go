@@ -41,8 +41,8 @@ var Shared = []Tool{
 	listTemplates, fillTemplate, useSkill,
 	// Changing files: edit.go, and icon.go for icons
 	createNote, createFolder, patchNote, writeNote, attachFile, moveEntry, setIcon, duplicateFile, trash, restore, restoreVersion,
-	// What is collapsed in notes and block sizes: folds.go, resize.go
-	foldSections, resizeBlock,
+	// What is collapsed in notes, block sizes and spell check: folds.go, resize.go, spelling.go
+	foldSections, resizeBlock, setSpelling,
 	// Attachments and canvases: asset.go and canvas.go
 	readAsset, readCanvas, editCanvas,
 	// Spreadsheets, which read_asset reads: sheet.go

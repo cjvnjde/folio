@@ -36,6 +36,7 @@ type changes struct {
 	canvases map[string]*canvas    // by ID
 	drawn    []string              // IDs of those that were there before and changed
 	sizes    map[string][]newSize  // by note ID
+	spelling map[string]bool       // by note ID, or "" for global
 	about    *subject              // of a comment on a picture
 	drawing  *ProposedEdit         // on that picture
 	openFile string                // ID of the file open at full size when the run began
@@ -119,6 +120,16 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 			layout: ch.Resize.Layout,
 			seed:   ch.Seed,
 		})
+		return out, nil
+	}
+	if ch.Spelling != nil {
+		if r.spelling == nil {
+			r.spelling = map[string]bool{}
+		}
+		r.spelling[ch.EntityID] = ch.Spelling.Enabled
+		if ch.EntityID == "" {
+			return tools.Fields{"ok": true}, nil
+		}
 		return out, nil
 	}
 	if ch.Outside {
@@ -677,6 +688,20 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 		}
 		action := c.target(ChangeKindResize, e)
 		action.Sizes = kept
+		actions = append(actions, step{action, id})
+	}
+	for _, id := range slices.Sorted(maps.Keys(c.spelling)) {
+		enabled := c.spelling[id]
+		if id == "" {
+			actions = append(actions, step{VaultAction{Kind: ChangeKindSpelling, Spelling: &enabled}, ""})
+			continue
+		}
+		e, ok := c.entries[id]
+		if !ok || e.Deleted {
+			continue
+		}
+		action := c.target(ChangeKindSpelling, e)
+		action.Spelling = &enabled
 		actions = append(actions, step{action, id})
 	}
 	return edits, actions

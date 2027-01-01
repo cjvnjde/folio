@@ -113,6 +113,7 @@ type keeper interface {
 	Replay(opID, requestHash string) (vault.Receipt, error)
 	SaveFolds(entry string, folds []vault.Fold) error
 	ChangeSizes(changes []vault.KeptSize) error
+	ChangeState(device string, changes []vault.StateChange, now time.Time) error
 }
 
 // Settings is what the owner set up AI with. An app sees only the Config of it.

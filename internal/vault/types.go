@@ -184,6 +184,30 @@ type Folds struct {
 	Cursor int64      `json:"cursor"`
 }
 
+// KeptState is something about the app that is the same on all devices, such as an open folder.
+type KeptState struct {
+	Name string `json:"name"`
+	// Entry is the ID of the file or folder that it belongs to, if any.
+	Entry string `json:"entry,omitzero"`
+	// Value is JSON that only the browser reads. Without one, the app shows its default.
+	Value *string `json:"value,omitzero"`
+}
+
+// AppState is what changed after a cursor, or without one all that is kept, and the cursor to
+// continue from. It is lower than the one that was asked for when the server has an older
+// state, and then this is all of it too.
+type AppState struct {
+	State  []KeptState `json:"state"`
+	Cursor int64       `json:"cursor"`
+}
+
+// StateChange is what a device chose.
+type StateChange struct {
+	KeptState `tstype:",extends"`
+	// Age is how many milliseconds ago that was. So the clock of the device doesn't matter.
+	Age int64 `json:"age"`
+}
+
 // OpKind is what an operation does.
 type OpKind string
 

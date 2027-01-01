@@ -317,7 +317,7 @@ func (w *work) leftPage() *string {
 			t, ok := w.tool(call.Function.Name)
 			// Others can change the page in their own way, such as the links in it. The size
 			// of a block and a collapsed section are not in the text.
-			known := slices.Contains([]string{"patch_note", "write_note", "fold_sections", "resize_block", controlApp.Name, rememberTool.Name}, t.Name)
+			known := slices.Contains([]string{"patch_note", "write_note", "fold_sections", "resize_block", "set_spelling", controlApp.Name, rememberTool.Name}, t.Name)
 			if ok && t.Changes && !known || strings.HasPrefix(call.Function.Arguments, `{"cleared":`) {
 				return nil
 			}

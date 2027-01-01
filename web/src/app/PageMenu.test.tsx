@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { act, type ComponentProps } from 'react'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { Document } from '../api'
-import type { EditorRef } from '../editor/types'
-import type { Patch } from '../markdown/passages'
+import { clearState, readState } from '../sync/appState'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
 import { notify } from '../ui/Toasts'
@@ -13,6 +12,10 @@ import type { Panels } from './usePanels'
 
 vi.mock('./exportPdf', () => ({ exportPdf: vi.fn() }))
 vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
+
+afterEach(() => {
+  clearState()
+})
 
 const doc: Document = {
   id: 'plan',
@@ -68,18 +71,16 @@ it.each([
   expect(calls).toEqual([call])
 })
 
-it.each([
-  ['Text', 'true', '---\nspelling: false\n---\nText'],
-  ['---\nspelling: false\n---\nText', 'false', 'Text'],
-])('turns the check of the spelling on and off in the note: %j', async (text, checked, result) => {
-  const revise = vi.fn((_base: string, _patches: Patch[]) => true)
-  const editor = { current: { getText: () => text, revise } } as unknown as EditorRef
-  const item = (await open({}, { editor }))('Check spelling')!
-  expect(item.getAttribute('aria-checked')).toBe(checked)
+it('turns the check of the spelling on and off in app state without editing the note', async () => {
+  const item = (await open())('Check spelling')!
+  expect(item.getAttribute('aria-checked')).toBe('true')
   await act(async () => item.click())
-  const [base, [{ from, to, replacement }]] = revise.mock.calls[0]
-  expect(base).toBe(text)
-  expect(text.slice(0, from) + replacement + text.slice(to)).toBe(result)
+  expect(readState('spelling:plan')).toBe(false)
+
+  const second = (await open())('Check spelling')!
+  expect(second.getAttribute('aria-checked')).toBe('false')
+  await act(async () => second.click())
+  expect(readState('spelling:plan')).toBeUndefined()
 })
 
 it('has no switch for the spelling when no note is checked', async () => {

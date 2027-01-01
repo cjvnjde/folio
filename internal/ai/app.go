@@ -59,6 +59,7 @@ type controlAppArgs struct {
 	RevealMarkup *bool   `json:"revealMarkup,omitempty"`
 	Invisibles   *bool   `json:"invisibles,omitempty"`
 	Spelling     *bool   `json:"spelling,omitempty"`
+	NoteSpelling *bool   `json:"noteSpelling,omitempty"`
 }
 
 func controlAppSchema() *jsonschema.Schema {
@@ -87,7 +88,8 @@ func controlAppSchema() *jsonschema.Schema {
   "contentWidth":{"type":"string","enum":["narrow","medium","wide"]},
   "revealMarkup":{"type":"boolean"},
   "invisibles":{"type":"boolean"},
-  "spelling":{"type":"boolean"}
+  "spelling":{"type":"boolean"},
+  "noteSpelling":{"type":"boolean"}
 }}`), &s); err != nil {
 		panic(err)
 	}
@@ -126,7 +128,7 @@ func (r recorder) controlApp(c *tools.Call, in controlAppArgs) (tools.Fields, er
 	hasCommonJump := in.Line > 0 || in.Quote != ""
 	hasJump := hasNoteJump || hasFileJump || hasCommonJump
 	hasLayout := in.Source != nil || in.Sidebar != nil || in.Outline != nil || in.Panel != "" || in.ChatPlace != ""
-	hasPrefs := in.Theme != "" || in.FontSize != nil || in.ContentWidth != "" || in.RevealMarkup != nil || in.Invisibles != nil || in.Spelling != nil
+	hasPrefs := in.Theme != "" || in.FontSize != nil || in.ContentWidth != "" || in.RevealMarkup != nil || in.Invisibles != nil || in.Spelling != nil || in.NoteSpelling != nil
 	hasTrigger := in.Find != nil || in.ExportPDF
 	if !hasTarget && !hasJump && in.Chat == "" && in.Dialog == "" && !hasLayout && !hasPrefs && !hasTrigger {
 		return nil, problem("invalid_arguments", "Give at least one action to perform.")
@@ -175,14 +177,15 @@ func (r recorder) controlApp(c *tools.Call, in controlAppArgs) (tools.Fields, er
 		RevealMarkup: in.RevealMarkup,
 		Invisibles:   in.Invisibles,
 		Spelling:     in.Spelling,
+		NoteSpelling: in.NoteSpelling,
 	}
 	out := tools.Fields{"ok": true}
 	var stagedID string
 
 	// Resolve chat navigation if requested.
 	if in.Chat != "" {
-		if hasJump || in.ExportPDF {
-			return nil, problem("invalid_arguments", "Jump targets and exportPdf do not apply when opening a chat.")
+		if hasJump || in.ExportPDF || in.NoteSpelling != nil {
+			return nil, problem("invalid_arguments", "Jump targets, exportPdf and noteSpelling do not apply when opening a chat.")
 		}
 		if in.Chat == "new" {
 			action.Chat = "new"
@@ -208,13 +211,13 @@ func (r recorder) controlApp(c *tools.Call, in controlAppArgs) (tools.Fields, er
 
 	// Resolve note, file or folder target (explicit id, or implicit open note/file).
 	ref := in.ID
-	if ref == "" && (hasJump || in.ExportPDF) {
+	if ref == "" && (hasJump || in.ExportPDF || in.NoteSpelling != nil) {
 		switch {
 		case hasFileJump && r.openFile != "":
 			ref = r.openFile
 		case r.page != "" && !hasFileJump:
 			ref = r.page
-		case r.openFile != "" && !hasNoteJump && !in.ExportPDF:
+		case r.openFile != "" && !hasNoteJump && !in.ExportPDF && in.NoteSpelling == nil:
 			ref = r.openFile
 		case r.page != "":
 			return nil, problem("invalid_arguments", "Give id for the file to open.")
@@ -244,7 +247,7 @@ func (r recorder) controlApp(c *tools.Call, in controlAppArgs) (tools.Fields, er
 
 		switch e.Kind {
 		case vault.KindFolder:
-			if hasJump || in.ExportPDF || in.Find != nil {
+			if hasJump || in.ExportPDF || in.Find != nil || in.NoteSpelling != nil {
 				return nil, problem("invalid_arguments", "A folder can only be revealed in the sidebar.")
 			}
 			action.Folder = true
@@ -310,6 +313,9 @@ func (r recorder) controlApp(c *tools.Call, in controlAppArgs) (tools.Fields, er
 			}
 			if in.ExportPDF {
 				return nil, problem("invalid_arguments", "Only notes can be exported as PDF.")
+			}
+			if in.NoteSpelling != nil {
+				return nil, problem("invalid_arguments", "Only notes have per-note spell check.")
 			}
 			action.Line = in.Line
 			action.Quote = strings.TrimSpace(in.Quote)
@@ -518,6 +524,13 @@ func (w *work) appActivity(call toolCall, r result) (Activity, bool) {
 			changes = append(changes, "spelling on")
 		} else {
 			changes = append(changes, "spelling off")
+		}
+	}
+	if in.NoteSpelling != nil {
+		if *in.NoteSpelling {
+			changes = append(changes, "note spelling on")
+		} else {
+			changes = append(changes, "note spelling off")
 		}
 	}
 

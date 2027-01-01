@@ -22,6 +22,7 @@ export type VaultAction = { path: string } & (
   | { kind: 'thread' | 'delete_thread'; entry?: Entry; thread: Thread; anchored?: boolean }
   | { kind: 'fold'; entry?: Entry; folds: Fold[] }
   | { kind: 'resize'; entry?: Entry; sizes: KeptSize[] }
+  | { kind: 'spelling'; entry?: Entry; spelling?: boolean }
 )
 
 // One message of a run's event stream.

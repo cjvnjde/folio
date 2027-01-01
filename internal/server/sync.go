@@ -161,7 +161,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	defer leaveSizes()
 	folds, leaveFolds := s.store.WatchFolds()
 	defer leaveFolds()
-	state, leaveState := s.state.changed.Watch()
+	state, leaveState := s.store.WatchState()
 	defer leaveState()
 	tick := time.NewTicker(20 * time.Second)
 	defer tick.Stop()

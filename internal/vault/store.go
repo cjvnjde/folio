@@ -102,6 +102,7 @@ type Store struct {
 	subscribers map[chan struct{}]struct{}
 	sized       bell.Bell // for the devices, see WatchSizes
 	folded      bell.Bell // for the devices, see WatchFolds
+	stated      bell.Bell // for the devices, see WatchState
 
 	pdfExtract     PDFExtractor           // extracts title and per-page text from PDF bytes
 	docExtract     DocumentExtractor      // extracts title and per-section text from other documents
@@ -144,7 +145,7 @@ CREATE TABLE IF NOT EXISTS vault_gc(hash TEXT PRIMARY KEY NOT NULL CHECK(hash<>'
 CREATE TABLE IF NOT EXISTS vault_retention(id TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_schedule(singleton INTEGER PRIMARY KEY CHECK(singleton=1), next_sweep INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_leftovers(path TEXT PRIMARY KEY NOT NULL);
-` + sizesSchema + foldSchema + pdfSchema
+` + sizesSchema + foldSchema + stateSchema + pdfSchema
 
 // Open opens the vault in a data folder, or makes one. It finishes a change that
 // was interrupted and takes over what happened to the files meanwhile.

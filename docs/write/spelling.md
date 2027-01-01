@@ -19,15 +19,7 @@ Code, addresses, tags, properties and words in capitals are not checked. On a ph
 
 A note full of names, codes or special terms can do without underlines. Click the arrow beside its name at the top of the page and take the check mark away from **Check spelling**. Your other notes are still checked. To check it again, click there once more.
 
-The choice counts on all your devices, also for the check of a phone or a tablet. It is in the note itself, as a [property](properties-and-views.md#properties-that-folio-knows):
-
-```markdown
----
-spelling: false
----
-```
-
-Put it into a [template](templates.md), and all notes made from it start without underlines.
+The choice counts on all your devices, also for the check of a phone or a tablet, without changing the Markdown of the note.
 
 ## Add a language
 

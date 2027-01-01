@@ -1,5 +1,5 @@
 import { json, limited, sending } from './http'
-import type { AppState, StateChange } from './wire/server'
+import type { AppState, StateChange } from './wire/vault'
 import type { Ack } from './wire/shared'
 
 /** What changed about the app after a cursor, on any device. Without one, all that is kept. */

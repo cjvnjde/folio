@@ -681,6 +681,7 @@ type UIAction struct {
 	RevealMarkup   *bool   `json:"revealMarkup,omitempty"`
 	Invisibles     *bool   `json:"invisibles,omitempty"`
 	Spelling       *bool   `json:"spelling,omitempty"`
+	NoteSpelling   *bool   `json:"noteSpelling,omitempty"`
 }
 
 // SourceCheck tells whether the words of a source are there.
@@ -945,6 +946,7 @@ const (
 	ChangeKindDeleteThread ChangeKind = "delete_thread"
 	ChangeKindFold         ChangeKind = "fold"
 	ChangeKindResize       ChangeKind = "resize"
+	ChangeKindSpelling     ChangeKind = "spelling"
 )
 
 // VaultAction is a change that a run proposes, other than in the open note. It
@@ -977,6 +979,8 @@ type VaultAction struct {
 	Folds []vault.Fold `json:"folds,omitempty"`
 	// Sizes are the chosen block sizes of a note.
 	Sizes []vault.KeptSize `json:"sizes,omitempty"`
+	// Spelling turns spell check on or off for a note (when Path/Entry is set) or globally.
+	Spelling *bool `json:"spelling,omitempty"`
 }
 
 // Outcome is what became of the changes a run proposed.

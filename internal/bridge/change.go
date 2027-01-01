@@ -100,6 +100,19 @@ func (d *direct) Apply(ch *tools.Change) (tools.Fields, error) {
 		}
 		return tools.Fields{"id": ch.EntityID, "revision": ch.Before.Revision}, nil
 	}
+	if ch.Spelling != nil {
+		if ch.EntityID == "" && d.folder != "" {
+			return nil, failure("insufficient_scope", "Only an unrestricted grant can change global spell check.")
+		}
+		change := vault.SpellingStateChange(ch.EntityID, ch.Spelling.Enabled)
+		if err := d.store.ChangeState("mcp-"+d.info.UserID[:min(32, len(d.info.UserID))], []vault.StateChange{change}, time.Now()); err != nil {
+			return nil, err
+		}
+		if ch.EntityID == "" {
+			return tools.Fields{"ok": true}, nil
+		}
+		return tools.Fields{"id": ch.EntityID, "revision": ch.Before.Revision}, nil
+	}
 	if ch.Copy != nil {
 		data, err := d.content(*ch.Copy)
 		if err != nil {

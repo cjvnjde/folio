@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import type { Document } from '../api'
 import { paint } from '../assistant/run/paint'
 import type { AssistantHandle } from '../assistant/state/types'
@@ -12,7 +12,7 @@ import type { Tasks } from '../tasks/useTasks'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import { notify } from '../ui/Toasts'
 import { automationNotes } from '../vault/noteFolders'
-import { checksSpelling } from '../vault/noteSpelling'
+import { useNoteSpelling } from '../sync/noteSpelling'
 import { label, pageTitle, splitTitle } from '../vault/titles'
 import { nextWordsFor } from './nextWords'
 import PageTitle from './PageTitle'
@@ -52,7 +52,7 @@ export function NotePage({
 } & Pick<EditorProps, 'spelling' | 'onSave' | 'onSelection' | 'onLink' | 'onTag' | 'onScroll'>) {
   const { upload, attach } = useAttachments(doc, vault, session.assets)
   const { ai } = session
-  const checked = useMemo(() => checksSpelling(doc.text), [doc.text])
+  const [checked] = useNoteSpelling(doc.id)
   const task = tasks.list.find(({ id }) => id === doc.id)
   const [scheduling, setScheduling] = useState(false)
   const canSchedule = prefs.ai.enabled && ai.configured && automationNotes.has(doc.path)

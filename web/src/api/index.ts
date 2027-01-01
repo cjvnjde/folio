@@ -21,6 +21,7 @@ export * from './runStreams'
 export * from './push'
 export type { Status as GitStatus } from './wire/backup'
 export type {
+  AppState,
   BlockLayout,
   BlockPlace,
   BlockSize,
@@ -31,28 +32,27 @@ export type {
   Hit,
   KeptFold,
   KeptSize,
+  KeptState,
   Message,
   Operation,
   Receipt,
   Revision,
   Sizes,
+  StateChange,
   Tag,
   Thread,
 } from './wire/vault'
 export type {
-  AppState,
   Dictionary,
   DictionaryFiles,
   DocumentPart,
   DocumentPicture,
   DocumentView,
   FoldsChange,
-  KeptState,
   NewDictionary,
   Page,
   Session as ServerSession,
   SizesChange,
-  StateChange,
   StateChanges,
   SyncFailure,
   Tree,

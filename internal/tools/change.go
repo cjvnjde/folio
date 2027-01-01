@@ -46,9 +46,17 @@ type Change struct {
 	Folds []vault.Fold
 	// Resize is a block size change. That changes nothing in the file, so there is no operation with it.
 	Resize *BlockResize
+	// Spelling changes whether spell check is on for one note or for the whole app.
+	// That changes nothing in the file, so there is no operation with it.
+	Spelling *SpellingChange
 	// Outside tells that a new file is from the web or out of a ZIP. Only the server has it,
 	// and the web can have another one tomorrow. So it can't wait for a browser to save it.
 	Outside bool
+}
+
+// SpellingChange turns spell check on or off for one note (when EntityID is set) or globally.
+type SpellingChange struct {
+	Enabled bool
 }
 
 // BlockResize is a size change for one block of a note.

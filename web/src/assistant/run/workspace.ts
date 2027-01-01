@@ -16,6 +16,7 @@ import type { Patch } from '../../markdown/passages'
 import { changeBlockSizes } from '../../sync/blockSizes'
 import { copyAsset } from '../../sync/copyAsset'
 import { changeSections } from '../../sync/folds'
+import { setGlobalSpelling, setNoteSpelling } from '../../sync/noteSpelling'
 import { locate, project, type View } from '../../sync/model'
 import type { Queued } from '../../sync/storage'
 import type { Vault } from '../../sync/types'
@@ -48,6 +49,7 @@ const tolerant = new Set<VaultAction['kind']>([
   'icon',
   'fold',
   'resize',
+  'spelling',
 ])
 
 // They need the file in its place, but not its content: a move leaves that alone, and an
@@ -308,6 +310,16 @@ export async function prepareWorkspace(
       case 'resize': {
         target()
         steps.push(async () => changeBlockSizes(id(), action.sizes ?? []))
+        break
+      }
+      case 'spelling': {
+        const enabled = action.spelling ?? true
+        if (action.entry || action.path) {
+          target()
+          steps.push(async () => setNoteSpelling(id(), enabled))
+        } else {
+          steps.push(async () => setGlobalSpelling(enabled))
+        }
         break
       }
       default:
