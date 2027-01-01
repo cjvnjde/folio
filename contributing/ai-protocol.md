@@ -803,6 +803,7 @@ An automation (scheduled task) is a note in the hidden `Automations` folder ([Au
 | [templates/tasks.go](../internal/templates/tasks.go) | Reads the task in a note, and its **terms**: a hash over its text, the schedule, the target and the servers. |
 | [tasks.go](../internal/ai/tasks.go) | What the owner agreed to, and the routes. |
 | [task_made.go](../internal/ai/task_made.go) | Turns on what the assistant made for the owner. |
+| [task_follows.go](../internal/ai/task_follows.go) | The other notes that a run follows, and whether somebody else changed them. |
 | [task_run.go](../internal/ai/task_run.go) | Starts runs at their time and keeps their results. |
 | [task_changes.go](../internal/ai/task_changes.go) | Lets a run change its target and nothing else. |
 | [web/src/tasks](../web/src/tasks/) | The strip above an automation, the dialog, the list and the cards in the chat. |
