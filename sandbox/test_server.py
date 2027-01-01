@@ -224,6 +224,22 @@ class SandboxServerTests(unittest.TestCase):
         self.assertTrue(resp["stdoutTruncated"])
         self.assertLessEqual(len(resp["stdout"].encode("utf-8")), server.MAX_STREAM_RETURN_BYTES)
 
+    def test_a_script_can_not_lock_the_next_one_out(self) -> None:
+        for code in (
+            "import os; os.chmod('outputs', 0)",
+            "import os; os.makedirs('outputs/a/b'); os.chmod('outputs/a', 0)",
+            "import os; os.chmod('.', 0)",
+            "import os; os.rmdir('outputs'); os.mkfifo('outputs')",
+        ):
+            with self.subTest(code=code):
+                try:
+                    self.runner.execute({"code": code})
+                except OSError:
+                    pass  # Only what the script left behind counts here.
+                self.assertEqual(list(self.work_dir.iterdir()), [])
+                after = self.runner.execute({"code": "open('outputs/a.txt', 'w').write('ok')"})
+                self.assertEqual([one["name"] for one in after["outputs"]], ["a.txt"])
+
     def test_a_process_that_got_away_keeps_no_output(self) -> None:
         resp = self.runner.execute(
             {

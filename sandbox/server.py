@@ -136,6 +136,7 @@ def utf8_truncate(data: bytes, limit: int, keep_end: bool) -> tuple[str, bool]:
 def force_rmtree(root: pathlib.Path) -> None:
     if not root.exists():
         return
+    os.chmod(root, 0o700)  # A script can lock its folder, and the walk would leave that out.
     for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
         p = pathlib.Path(dirpath)
         try:
@@ -161,15 +162,12 @@ def force_rmtree(root: pathlib.Path) -> None:
 
 def clear_directory(root: pathlib.Path) -> None:
     root.mkdir(parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
     for child in list(root.iterdir()):
-        if child.is_symlink() or child.is_file():
-            try:
-                os.chmod(child, 0o600)
-            except OSError:
-                pass
-            child.unlink(missing_ok=True)
-        else:
+        if child.is_dir() and not child.is_symlink():
             force_rmtree(child)
+        else:
+            child.unlink(missing_ok=True)
 
 
 def make_readonly_tree(root: pathlib.Path) -> None:
