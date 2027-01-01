@@ -12,7 +12,7 @@ With AI on, the assistant answers each comment. Ask something, or tell it what t
 A comment is about the place that you selected, but the assistant can do nearly the same there as in the [chat](chat.md). It can change the rest of the note and other notes, search the web, draw on a [canvas](../write/canvases.md), fill a [sheet](../write/sheets.md) and use your [MCP servers](mcp-servers.md): “Use the same wording in the summary at the top”, “Create an issue for this in @Tracker”.
 
 - You can [dictate](../write/voice-notes.md#dictate-into-the-chat-or-a-comment) a comment with the microphone next to the send button.
-- While the assistant works in the chat of the note or in another comment, or waits for your answer there, a comment can't go out.
+- The assistant can answer several comments at once, also while it works in the chat of the note. In one comment, your next reply has to wait for the answer.
 - Without a connection or a provider, your comment is saved without an answer.
 - If you [turn AI off](set-up.md#turn-it-off) in **Settings → AI**, comments are hidden on all your devices (unless **Sync view and settings** is off there).
 

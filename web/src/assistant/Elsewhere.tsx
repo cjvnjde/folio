@@ -6,7 +6,8 @@ import { standalone } from '../vault/projects'
 import { label } from '../vault/titles'
 import type { Book, ChatElsewhere } from './run/book'
 import { chatOf, chatTitle } from './state/ownChat'
-import { chatPending, talk, type PageState } from './state/pageState'
+import { isHidden, questionOf, treeOf, type PageState } from './state/pageState'
+import { titleOf } from '../chats/title'
 import { doing } from './state/steps'
 import type { AssistantProps } from './state/types'
 import { Doing, WorkList } from './answer/Work'
@@ -25,6 +26,15 @@ function noteOf(key: string, { vault }: AssistantProps) {
   return entry.kind === 'folder' ? label(entry) : standalone(entry).title
 }
 
+const pendingOf = ({ running }: PageState, { question }: ChatElsewhere) =>
+  running.find(({ user }) => user.id === question)
+
+/** What a chat is called, or the question if it is in a version of the chat that doesn't show. */
+function nameOf(page: PageState, { chat, question }: ChatElsewhere) {
+  const text = isHidden(page, question, chat) && treeOf(page, chat).textOf(question)
+  return text ? titleOf(text) : chatTitle(page, chat)
+}
+
 /**
  * The label in the bar above the page while the assistant works in a chat that is not on
  * the page, and until its answer there is read. A click shows what it does, or goes to the chat.
@@ -35,15 +45,10 @@ export function Elsewhere({ book, options, shown }: Props) {
   const chats = useMemo(() => JSON.parse(state) as ChatElsewhere[], [state])
   // What waits for the owner comes first.
   const top = (['asks', 'news', 'works'] as const).flatMap((is) => chats.filter((chat) => chat.is === is))[0]
-  return top && <Label {...{ book, options, chats, top }} />
+  return top && <Label {...{ book, options, shown, chats, top }} />
 }
 
-function Label({
-  book,
-  options,
-  chats,
-  top,
-}: Omit<Props, 'shown'> & { chats: ChatElsewhere[]; top: ChatElsewhere }) {
+function Label({ book, options, shown, chats, top }: Props & { chats: ChatElsewhere[]; top: ChatElsewhere }) {
   const page = useSyncExternalStore(book.subscribe, () => book.get(top.key))
   const [listed, list] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -51,12 +56,15 @@ function Label({
   const working = chats.filter(({ is }) => is === 'works')
   // It must not open again by itself with the next work.
   if (listed && !working.length) list(false)
-  const pending = top.is === 'news' ? undefined : chatPending(page, top.chat)
-  const failed = !!page.errors[top.chat] || page.failed.some((run) => talk(run) === top.chat)
-  const name = noteOf(top.key, options) ?? chatTitle(page, top.chat)
+  const pending = top.is === 'news' ? undefined : pendingOf(page, top)
+  const failed = !!page.errors[top.chat] || page.failed.some((run) => questionOf(run).id === top.question)
+  // Another version of the chat on the page is no other note.
+  const isOpen = top.key === shown && top.chat === page.conversationId
+  const name = (isOpen ? undefined : noteOf(top.key, options)) ?? nameOf(page, top)
   useSmoothWidth(button, `${pending ? doing(pending) : ''} ${name}`)
-  function go({ key, chat }: ChatElsewhere) {
+  function go({ key, chat, question }: ChatElsewhere) {
     list(false)
+    if (isHidden(book.get(key), question, chat)) book.showVersion(key, chat, question)
     const documentId = chatOf(key) ? undefined : key
     const folder = documentId && options.vault.entries.find(({ id }) => id === documentId)?.kind === 'folder'
     options.goToChat({ id: chat, documentId, folder: folder || undefined })
@@ -88,7 +96,7 @@ function Label({
         finalFocus={(way) => way === 'keyboard'}
       >
         {working.map((chat) => (
-          <AtWork key={chat.chat} {...{ book, options, chat }} go={() => go(chat)} />
+          <AtWork key={chat.chat + chat.question} {...{ book, options, chat }} go={() => go(chat)} />
         ))}
       </PopoverPopup>
     </Popover.Root>
@@ -96,19 +104,14 @@ function Label({
 }
 
 /** One of the chats where it works: the way there, and what it did so far. */
-function AtWork({
-  book,
-  options,
-  chat: { key, chat },
-  go,
-}: Omit<Props, 'shown'> & { chat: ChatElsewhere; go: () => void }) {
-  const page: PageState = useSyncExternalStore(book.subscribe, () => book.get(key))
-  const pending = chatPending(page, chat)
-  const note = noteOf(key, options)
+function AtWork({ book, options, chat, go }: Omit<Props, 'shown'> & { chat: ChatElsewhere; go: () => void }) {
+  const page: PageState = useSyncExternalStore(book.subscribe, () => book.get(chat.key))
+  const pending = pendingOf(page, chat)
+  const note = noteOf(chat.key, options)
   return (
     <section>
       <button className="ai-work-chat" title="Go to the chat" onClick={go}>
-        <span>{chatTitle(page, chat)}</span>
+        <span>{nameOf(page, chat)}</span>
         {note && <small>{note}</small>}
       </button>
       {pending && <WorkList pending={pending} entries={options.vault.entries} />}

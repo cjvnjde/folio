@@ -85,38 +85,25 @@ it('keeps an empty comment when another window is used, not when the comment is 
   expect(select).toHaveBeenCalledWith(null)
 })
 
-it('says why a comment has to wait', async () => {
+it('takes a comment and lets one go on while the assistant works on the note', async () => {
   const { doc, options, book } = workspace()
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
   book.input(doc.id, id, 'Why this greeting?')
-  const { host, button } = await render(<Panel {...{ book, doc, options, select: vi.fn() }} active={id} />)
-  expect(button('Post comment').disabled).toBe(false)
+  const { button } = await render(<Panel {...{ book, doc, options, select: vi.fn() }} active={id} />)
   const user = { id: 'q', author: 'user' as const, text: 'Hi', at: '' }
-  await act(async () => {
-    book.set(doc.id, { pending: { user, ai: true, controller: new AbortController(), conversationId: 'a' } })
-  })
-  expect(button('The assistant still works on this note').disabled).toBe(true)
   // It can wait for the owner for days.
-  const failed = [{ id: 'r', threadId: id, prompt: 'Why?', at: '', error: 'The provider is busy.' }]
   const question = { id: 'ask', question: 'Which one?', answer: async () => true }
+  const pending = { user, ai: true, controller: new AbortController(), question }
+  const failed = [{ id: 'r', threadId: id, prompt: 'Why?', at: '', error: 'The provider is busy.' }]
   await act(async () => {
-    const { pending } = book.get(doc.id)
-    book.set(doc.id, { pending: { ...pending!, question }, failed })
+    const running = [
+      { ...pending, conversationId: 'a' },
+      { ...pending, threadId: 'other', controller: new AbortController() },
+    ]
+    book.set(doc.id, { running, failed })
   })
-  expect(button('Answer the assistant in the chat first').disabled).toBe(true)
-  expect(host.textContent).toContain('waits for your answer in the chat')
-  // The same for one that failed before.
-  expect(button('Continue')).toMatchObject({
-    disabled: true,
-    title: 'Answer the assistant in the chat first',
-  })
-  // A server asks in the comment that it works for.
-  await act(async () => {
-    const { pending } = book.get(doc.id)
-    book.set(doc.id, { pending: { ...pending!, conversationId: undefined, threadId: 'other' } })
-  })
-  expect(button('Answer the assistant in a comment first').disabled).toBe(true)
-  expect(host.textContent).toContain('waits for your answer in another comment')
+  expect(button('Post comment').disabled).toBe(false)
+  expect(button('Continue').disabled).toBe(false)
 })
 
 const sent = { id: 'run-user', author: 'user' as const, text: 'Why hello?', at: '2026-01-02T09:00:00Z' }
@@ -129,7 +116,7 @@ it('shows a comment while it is still being saved', async () => {
   const { host } = await render(<Panel {...{ book, doc, options, select: vi.fn() }} active={id} />)
   await act(async () =>
     book.set(doc.id, {
-      pending: { user: sent, ai: true, controller: new AbortController(), threadId: id },
+      running: [{ user: sent, ai: true, controller: new AbortController(), threadId: id }],
     }),
   )
   expect(host.querySelector('.ai-thread-log')!.textContent).toContain('Why hello?')
@@ -142,9 +129,9 @@ it('shows an answer once, with its author from the start', async () => {
   const panel = (doc: Document) => <Panel {...{ book, options, doc, select: vi.fn() }} active="t" />
   const { host, update } = await render(panel(open))
   const pending = { user: sent, ai: true, controller: new AbortController(), threadId: 't' }
-  await act(async () => book.set(doc.id, { pending }))
+  await act(async () => book.set(doc.id, { running: [pending] }))
   expect(names(host)).toEqual(['You'])
-  await act(async () => book.set(doc.id, { pending: { ...pending, stream: 'A greeting.' } }))
+  await act(async () => book.set(doc.id, { running: [{ ...pending, stream: 'A greeting.' }] }))
   expect(names(host)).toEqual(['You', 'Assistant'])
   // The comment has the answer before the run is over.
   const answer = { id: 'run-ai', author: 'ai' as const, text: 'A greeting.', at: sent.at }
@@ -168,11 +155,11 @@ it('keeps the field for a reply while an answer changes the passage', async () =
   const input = field(host)!
   input.focus()
   const pending = { user: sent, ai: true, controller: new AbortController(), threadId: 't' }
-  await act(async () => book.set(doc.id, { pending }))
+  await act(async () => book.set(doc.id, { running: [pending] }))
   await update(panel('hi world', { status: 'detached' }))
   expect(host.textContent).not.toContain('Unattached')
   await update(panel('hi world', { to: 2, quote: 'hi' }))
-  await act(async () => book.set(doc.id, { pending: undefined }))
+  await act(async () => book.set(doc.id, { running: [] }))
   expect(document.activeElement).toBe(input)
   await update(panel('bye world', { to: 2, quote: 'hi', status: 'detached' }))
   expect(host.textContent).toContain('Unattached')
@@ -319,9 +306,9 @@ it('tells in the row what the assistant does, and why there is no answer', async
   const preview = () => host.querySelector('.ai-thread-preview')!.textContent
   expect(preview()).toBe('Why?')
   const pending = { user, ai: true, controller: new AbortController(), threadId: 't' }
-  await act(async () => book.set(doc.id, { pending }))
+  await act(async () => book.set(doc.id, { running: [pending] }))
   expect(preview()).toBe('Thinking')
-  await act(async () => book.set(doc.id, { pending: undefined, errors: { t: 'No connection' } }))
+  await act(async () => book.set(doc.id, { running: [], errors: { t: 'No connection' } }))
   expect(preview()).toBe('No connection')
 })
 
@@ -334,7 +321,7 @@ it('keeps a comment in its place while the assistant replaces the passage', asyn
   const props = { book, options, select: vi.fn(), floating: true }
   const { host, update } = await render(<Panel {...props} doc={{ ...doc, threads: [thread] }} active="t" />)
   const pending = { user, ai: true, controller: new AbortController(), threadId: 't' }
-  await act(async () => book.set(doc.id, { pending }))
+  await act(async () => book.set(doc.id, { running: [pending] }))
   const card = host.querySelector<HTMLElement>('.ai-card')!
   const input = field(host)
   expect(card.style.top).toBe('120px')

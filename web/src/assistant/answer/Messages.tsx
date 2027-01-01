@@ -80,7 +80,6 @@ export function Messages({
   doc,
   options,
   chat,
-  sent,
   latest,
   folds,
   actions,
@@ -91,8 +90,6 @@ export function Messages({
   /** What answers to a comment changed in the note. */
   edits?: AnswerEdits
   chat?: boolean
-  /** The one that has no answer yet, so nothing can be done with it. */
-  sent?: ChatMessage
   /** The icons under the last answer always show. */
   latest?: boolean
   folds?: Folds
@@ -118,7 +115,7 @@ export function Messages({
       before: expected,
       after: replacement,
     }))
-    const tools = actions && message !== sent && <MessageTools {...{ message, options, actions }} />
+    const tools = actions && <MessageTools {...{ message, options, actions }} />
     const active = tapped === id ? 'true' : undefined
     return (
       <Fragment key={id}>

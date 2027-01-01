@@ -256,7 +256,6 @@
 .ai-log > :is(.ai-activity, .ai-working) + .ai-stream {
   margin-top: 8px;
 }
-.ai-log > .ai-changes,
 .ai-changes {
   margin-top: 6px;
   color: var(--muted);

@@ -58,7 +58,7 @@ async function pay(book: Book, { id, by, key, discussion, begun, outcome }: Note
   // The server can only tell what is made already when it has all of it.
   if (begun) await book.props.vault.sync()
   const { error } = await returnChanges(id, by, begun)
-  if (error) book.setError(key, discussion, error)
+  if (error) book.setError(key, discussion, error, `${id}-ai`)
 }
 
 /** What this page owes for the changes of one answer. */

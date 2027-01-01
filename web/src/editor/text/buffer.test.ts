@@ -235,6 +235,50 @@ describe('selection edits', () => {
     expect(new Snapshots().prepare(base, [patch('Another one'), patch('Another two')], swapped)).toBeNull()
   })
 
+  describe('new lines where somebody else put something', () => {
+    const add = (at: number, replacement: string) => [{ from: at, to: at, quote: '', replacement }]
+    // Once with an editor that followed the change, and once without one.
+    function both(base: string, at: number, other: string, text: string) {
+      const snapshots = new Snapshots()
+      const state = editor(base)
+      snapshots.capture(state.field(buffer))
+      const pos = state.field(buffer).cm(at)
+      const typing = state.update({ changes: { from: pos, insert: other } })
+      snapshots.update(typing.changes, false)
+      const now = typing.state.field(buffer)
+      return [snapshots, new Snapshots()].map(
+        (from) => from.prepare(base, add(at, text), now)?.source.text ?? null,
+      )
+    }
+    const twice = (text: string | null) => [text, text]
+
+    it('puts them after that', () => {
+      expect(both('One.', 4, '\n\n# Sea\n\nBlue.', '\n\n# Desert\n\nDry.')).toEqual(
+        twice('One.\n\n# Sea\n\nBlue.\n\n# Desert\n\nDry.'),
+      )
+      expect(both('One.\n', 5, '\nSea.', '\nDesert.')).toEqual(twice('One.\n\nSea.\n\nDesert.'))
+      expect(both('One.\n\n', 6, 'Sea.\n', 'Desert.\n')).toEqual(twice('One.\n\nSea.\n\nDesert.\n'))
+      expect(both('', 0, 'Sea.', 'Desert.')).toEqual(twice('Sea.\n\nDesert.'))
+      // A comparison cannot tell a line put below the first one from one above the last.
+      expect(both('- a\n- z', 3, '\n- b', '\n- c')).toEqual(['- a\n- b\n- c\n- z', '- a\n- c\n- b\n- z'])
+      expect(both('One.\r\nTwo.', 4, '\nSea.', '\r\nDesert.')).toEqual([
+        'One.\r\nSea.\r\nDesert.\r\nTwo.',
+        'One.\r\nDesert.\r\nSea.\r\nTwo.',
+      ])
+    })
+
+    it('leaves the line of somebody who writes there whole', () => {
+      expect(both('One.', 4, ' And so on', '\n\nDesert.')).toEqual(twice('One. And so on\n\nDesert.'))
+      expect(both('One.\nTwo.', 5, 'Not ', 'Desert.\n')).toEqual(twice(null))
+    })
+
+    it('adds neither a part of a line nor the same lines twice', () => {
+      expect(both('One two', 3, ',', ',')).toEqual(twice(null))
+      expect(both('One two', 3, ' and', ' or')).toEqual(twice(null))
+      expect(both('One.', 4, '\n\nSea.', '\n\nSea.')).toEqual(twice(null))
+    })
+  })
+
   it('rejects invalid UTF-16, line-ending splits and overlapping edits before changing anything', () => {
     const snapshots = new Snapshots(),
       value = new BufferText('😀\r\ntext')

@@ -221,10 +221,10 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   }, [active])
 
   function dropEmpty(note = id) {
-    const { drafts, pending } = book.get(note)
+    const { drafts, running } = book.get(note)
     if (
       active &&
-      pending?.threadId !== active &&
+      !running.some(({ threadId }) => threadId === active) &&
       !drafts.inputs[active]?.text.trim() &&
       !book.dictation.holds(active) &&
       drafts.comments.some((t) => t.id === active)

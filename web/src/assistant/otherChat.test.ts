@@ -13,11 +13,10 @@ import {
   type RunInfo,
 } from '../api'
 import { Book } from './run/book'
-import { allChats, chatEnd, chatPending, conversation, waiting } from './state/pageState'
+import { allChats, chatPending, shownChat, waiting } from './state/pageState'
 import { readPrivate } from './state/pageStorage'
 import { follow, run, RunError } from './run/run'
 import { note, workspace } from './testing'
-import { shownChat } from './state/versions'
 
 vi.mock('./run/run', async (original) => ({
   ...(await original<typeof import('./run/run')>()),
@@ -86,7 +85,7 @@ async function open(...chats: string[]) {
   return { ...all, id: doc.id, send, sent, field, answers, failures }
 }
 
-it('goes on in one chat while another one of the note is open', async () => {
+it('answers in several chats of a note at once', async () => {
   const { book, id, send, sent, answers } = await open('a', 'b')
   send('One')
   send('Two')
@@ -94,30 +93,29 @@ it('goes on in one chat while another one of the note is open', async () => {
   book.selectChat(id, 'b')
   const page = () => book.get(id)
   expect(chatPending(page())).toBeUndefined()
-  expect(shownChat(conversation(page())!, chatEnd(page())).messages).toHaveLength(2)
+  expect(shownChat(page()).messages).toHaveLength(2)
   expect(waiting(page())).toEqual([])
-  // A message here waits for the answer there, and is no part of that work.
+  // A message here doesn't wait for the answer there.
   send('Three')
-  await book.sendNow(id, waiting(page())[0])
-  expect(addToRun).not.toHaveBeenCalled()
-  answers[0]({ done: true, reply: 'Done.' })
   await vi.waitFor(() => expect(answers).toHaveLength(2))
-  expect(page()).toMatchObject({ conversationId: 'b', unread: ['a'] })
-  expect(dropNext).not.toHaveBeenCalled()
+  expect(chatPending(page())?.user.text).toBe('Three')
   answers[1]({ done: true, reply: 'Done.' })
+  await vi.waitFor(() => expect(chatPending(page())).toBeUndefined())
+  expect(chatPending(page(), 'a')?.user.text).toBe('One')
+  answers[0]({ done: true, reply: 'Done.' })
   await vi.waitFor(() => expect(answers).toHaveLength(3))
+  expect(page().conversationId).toBe('b')
+  expect(dropNext).not.toHaveBeenCalled()
+  answers[2]({ done: true, reply: 'Done.' })
   expect(sent()).toEqual([
     ['a', 'One'],
-    ['a', 'Two'],
     ['b', 'Three'],
+    ['a', 'Two'],
   ])
-  answers[2]({ done: true, reply: 'Done.' })
-  await vi.waitFor(() => expect(page().unread).toEqual(['a', 'b']))
-  expect(
-    page()
-      .conversations.find((c) => c.id === 'a')!
-      .messages.map((m) => m.text),
-  ).toEqual(['Question in a', 'Answer in a', 'One', 'Done.', 'Two', 'Done.'])
+  await vi.waitFor(() => expect(page().unread.map(({ chat }) => chat)).toEqual(['b', 'a', 'a']))
+  const texts = (chat: string) => shownChat(page(), chat).messages.map((m) => m.text)
+  expect(texts('a')).toEqual(['Question in a', 'Answer in a', 'One', 'Done.', 'Two', 'Done.'])
+  expect(texts('b')).toEqual(['Question in b', 'Answer in b', 'Three', 'Done.'])
 })
 
 it('finds a new chat again while its first answer is on its way, and when that failed', async () => {
@@ -143,16 +141,15 @@ it('finds a new chat again while its first answer is on its way, and when that f
   })
 })
 
-it('shows after an answer what changed in the chats of the note meanwhile', async () => {
+it('shows what changed in the other chats of the note while an answer is on its way', async () => {
   const { book, id, send, answers } = await open('a', 'b')
   send('One')
   await vi.waitFor(() => expect(answers).toHaveLength(1))
   const named = { ...chat('b'), title: 'Films' }
   vi.mocked(getConversations).mockResolvedValue([chat('a'), named])
   await book.refresh(id)
-  expect(book.get(id).conversations[1]).toEqual(chat('b'))
-  answers[0]({ done: true, reply: 'Done.' })
-  await vi.waitFor(() => expect(book.get(id).conversations[1]).toEqual(named))
+  expect(book.get(id).conversations[1]).toEqual(named)
+  expect(chatPending(book.get(id))?.user.text).toBe('One')
 })
 
 it('asks again when something changed here before the chats came', async () => {
@@ -175,11 +172,11 @@ it('leaves the open chat alone when another device writes in a different one', a
   vi.mocked(follow).mockImplementation(() => new Promise((_, reject) => (fail = reject)))
   vi.mocked(getRuns).mockResolvedValue([elsewhere(id)])
   await book.refresh(id)
-  expect(book.get(id)).toMatchObject({ conversationId: 'b', pending: { conversationId: 'a' } })
+  expect(book.get(id)).toMatchObject({ conversationId: 'b', running: [{ conversationId: 'a' }] })
   vi.mocked(getRuns).mockResolvedValue([])
   fail(new RunError('Too long.'))
   await settled()
-  expect(book.get(id).pending).toBeUndefined()
+  expect(book.get(id).running).toEqual([])
   expect(field()).toBe('Half written')
   expect(book.get(id).drafts.queue).toEqual([])
   send('Half written for b')
@@ -236,7 +233,7 @@ it('keeps an answer when only the wait for its changes fails', async () => {
   await book.refresh(id)
   await settled()
   expect(field()).toBe('')
-  expect(book.get(id)).toMatchObject({ pending: undefined, paused: false, errors: { a: '' } })
+  expect(book.get(id)).toMatchObject({ running: [], errors: { a: '' } })
 })
 
 it('lets nothing go out after another try whose changes do not fit', async () => {
@@ -249,7 +246,7 @@ it('lets nothing go out after another try whose changes do not fit', async () =>
   editor.apply.mockReturnValueOnce(false)
   answers[0]({ done: true, reply: 'x', edits: [{ from: 0, to: 5, expected: 'hello', replacement: 'Hello' }] })
   await vi.waitFor(() => expect(dropNext).toHaveBeenCalledOnce())
-  expect(book.get(id).paused).toBe(true)
+  expect(waiting(book.get(id))).toMatchObject([{ text: 'Next', held: true }])
   expect(run).toHaveBeenCalledOnce()
 })
 
@@ -283,21 +280,20 @@ it('sends a message that waits in a chat that the owner has left again', async (
   const { book, id, send, sent, answers } = await open('a', 'b')
   send('One')
   await vi.waitFor(() => expect(answers).toHaveLength(1))
-  book.selectChat(id, 'b')
   send('Two')
-  book.selectChat(id, 'a')
+  book.selectChat(id, 'b')
   // The server gets a copy too, for the case that this page is closed.
   await vi.waitFor(() => expect(keepNext).toHaveBeenCalled())
-  expect(vi.mocked(keepNext).mock.lastCall![1]).toMatchObject({ conversationId: 'b', prompt: 'Two' })
+  expect(vi.mocked(keepNext).mock.lastCall![1]).toMatchObject({ conversationId: 'a', prompt: 'Two' })
   answers[0]({ done: true, reply: 'Done.' })
   await vi.waitFor(() => expect(answers).toHaveLength(2))
   expect(sent()).toEqual([
     ['a', 'One'],
-    ['b', 'Two'],
+    ['a', 'Two'],
   ])
 })
 
-it('lists a new chat whose first message waits', async () => {
+it('lists a new chat whose first message is on its way', async () => {
   const { book, id, send, answers } = await open('a')
   send('One')
   await vi.waitFor(() => expect(answers).toHaveLength(1))
@@ -313,16 +309,16 @@ it('lists a new chat whose first message waits', async () => {
 
 it('drops what waits in a chat that is deleted', async () => {
   const { book, id, send, sent, answers } = await open('a', 'b')
+  book.selectChat(id, 'b')
   send('One')
   await vi.waitFor(() => expect(answers).toHaveLength(1))
-  book.selectChat(id, 'b')
   send('Two')
   book.selectChat(id, 'a')
   book.forget(id, 'b')
-  expect(book.get(id).drafts.queue).toEqual([])
+  expect(book.get(id)).toMatchObject({ running: [], drafts: { queue: [] } })
   answers[0]({ done: true, reply: 'Done.' })
   await settled()
-  expect(sent()).toEqual([['a', 'One']])
+  expect(sent()).toEqual([['b', 'One']])
 })
 
 it('goes on once with an answer that failed, however often the owner asks for it', async () => {
@@ -342,7 +338,7 @@ it('goes on once with an answer that failed, however often the owner asks for it
   await settled()
   expect(continueRun).toHaveBeenCalledOnce()
   expect(follow).toHaveBeenCalledOnce()
-  expect(book.get(id).pending?.user.text).toBe('From the phone')
+  expect(book.get(id).running[0].user.text).toBe('From the phone')
   expect(answers).toHaveLength(0)
   expect(sent()).toEqual([])
   expect(waiting(book.get(id)).map((message) => message.text)).toEqual(['Two'])

@@ -5,9 +5,8 @@ import { contextFiles, fits, sharedBy } from '../message/context'
 import { joinWaiting, type Waiting } from '../message/drafts'
 import { modelSettings } from '../state/models'
 import { chatOf } from '../state/ownChat'
-import { chatEnd, following, type PageState } from '../state/pageState'
+import { answerId, waiting } from '../state/pageState'
 import type { AssistantProps } from '../state/types'
-import { shownChat } from '../state/versions'
 
 // How long to wait before the server is told again after a lost connection.
 const patience = 5000
@@ -33,14 +32,16 @@ export function together({ vault, session }: AssistantProps, id: string, [messag
  * there to do it once the answer before them has come.
  */
 export class Handover {
-  // By page, the last run that the server was told about with its chat, and what it keeps for it.
-  private told = new Map<string, { run?: string; chat?: string; message: string }>()
+  // By run, what the server keeps for after it, as far as this page knows.
+  private told = new Map<string, { page: string; message: string; first?: string }>()
+  // Pages where messages waited before they were closed, so the server can have a copy.
+  private cameBack = new Set<string>()
   private telling = new Set<string>()
   constructor(private book: Book) {}
 
-  /** Messages waited here before the page was closed, so the server can have a copy. */
+  /** Messages waited here before the page was closed. */
   came(id: string) {
-    this.told.set(id, { message: 'unknown' })
+    this.cameBack.add(id)
   }
 
   /** Tells the server what waits now, unless it knows. */
@@ -50,7 +51,7 @@ export class Handover {
     for (;;) {
       const change = this.change(id)
       if (!change) break
-      const { run, chat, request, message } = change
+      const { run, request, message } = change
       try {
         await (request ? keepNext(run, { ...request, now: dayjs().format() }) : dropNext(run))
       } catch (error) {
@@ -60,58 +61,54 @@ export class Handover {
         }
         // The answer is there already, and this page sends the message itself.
       }
-      this.told.set(id, { run, chat, message })
+      this.told.set(run, { page: id, message, first: request?.requestId })
     }
     this.telling.delete(id)
   }
 
-  private change(
-    id: string,
-  ): { run: string; chat?: string; request?: NextMessage; message: string } | undefined {
+  private change(id: string): { run: string; request?: NextMessage; message: string } | undefined {
     if (!this.book.isMounted) return
     const page = this.book.get(id)
-    const { pending, paused } = page
-    const told = this.told.get(id)
-    const chat = pending ? pending.conversationId : told?.chat
-    const list = following(page, chat)
-    if (!pending) {
-      // Something went wrong, and the owner looks at it first. Or nothing waits any more.
-      const over = told?.run && told.message && (paused || !list.length)
-      return over ? { run: told.run!, message: '' } : undefined
+    const runs = new Set<string>()
+    for (const pending of page.running) {
+      const { conversationId: chat, started, user } = pending
+      if (!chat) continue
+      const run = user.id.replace(/-user$/, '')
+      runs.add(run)
+      if (!started) continue
+      const list = waiting(page, chat, answerId(pending)).filter(({ held }) => !held)
+      const request = list.length ? this.request(id, run, list) : undefined
+      const message = request ? JSON.stringify(request) : ''
+      const known = this.told.get(run)?.message ?? (this.cameBack.has(id) ? 'unknown' : '')
+      if (message !== known) return { run, request, message }
     }
-    if (!pending.started) return
-    const run = pending.user.id.replace(/-user$/, '')
-    // Nothing waits for a new run yet.
-    if (told?.run !== run && told?.run) this.told.delete(id)
-    // Those that wait stay where they are after a comment, if an answer failed before.
-    const request = list.length && !(pending.threadId && paused) ? this.request(id, page, list) : undefined
-    const message = request ? JSON.stringify(request) : ''
-    if (message === (this.told.get(id)?.message ?? '')) return
-    return { run, chat, request, message }
+    for (const [run, { page: where, message, first }] of this.told) {
+      if (where !== id || runs.has(run)) continue
+      // Something went wrong, and the owner looks at it first. Or nothing waits any more.
+      const waits = page.drafts.queue.some((one) => one.id === first && !one.held)
+      const isSent = page.running.some(({ user }) => user.id === `${first}-user`)
+      if (message && !waits && !isSent) return { run, message: '' }
+      if (!waits) this.told.delete(run)
+    }
   }
 
-  private request(id: string, page: PageState, list: Waiting[]): NextMessage {
+  private request(id: string, run: string, list: Waiting[]): NextMessage {
     const { props } = this.book
     const { vault, session, dark } = props
     const { message, joined } = together(props, id, list)
-    const { conversationId } = message
-    const chat = page.conversations.find(({ id }) => id === conversationId)
-    // An answer somewhere else changes nothing in this chat, which can show an older version.
-    const elsewhere = page.pending?.conversationId !== conversationId
-    const end = elsewhere && chat && (shownChat(chat, chatEnd(page, chat.id)).messages.at(-1)?.id ?? '')
-    const after = !end || end === chat?.messages.at(-1)?.id ? undefined : end
     return {
       requestId: message.id,
       joined,
       documentId: chatOf(id) ? undefined : id,
       pageId: message.page,
-      conversationId,
+      conversationId: message.conversationId,
       ...modelSettings(props, message),
       prompt: message.text,
       theme: dark ? 'dark' : 'light',
       passages: message.passages?.length ? message.passages : undefined,
       open: message.open,
-      after: after?.replace(/-ai$/, ''),
+      // Another version of the chat can have a newer answer by then.
+      after: run,
       ...sharedBy(message.text, contextFiles(vault.entries, message.page ?? id, session.ai.servers)),
     }
   }

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"folio/internal/merge"
 	"folio/internal/offset"
 	"folio/internal/tools"
 	"folio/internal/vault"
@@ -634,6 +635,12 @@ func (s *Service) saveChange(run string, number int, c change) error {
 		op.Path, op.OwnBase = current.Path, true
 		if c.Seen != nil {
 			op.Path = c.Seen.Path // Its links start there.
+		}
+		// Another answer can have written at the same place. The links of its words start where the
+		// note is now.
+		if doc, err := s.docs.Read(op.EntityID); err == nil && op.BaseText != nil && op.Path == doc.Path {
+			base, text := merge.Beside(*op.BaseText, doc.Text, op.Text)
+			op.BaseText, op.Text = &base, text
 		}
 	case vault.OpKindMove, vault.OpKindTrash:
 		op.BaseRevision = current.Revision

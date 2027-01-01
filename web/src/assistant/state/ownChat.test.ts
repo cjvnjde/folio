@@ -107,7 +107,7 @@ it('goes on in several chats at once, and tells where there is news', async () =
 
 it('tells of news in the chat of a note, unless that note is open', () => {
   const { book } = workspace()
-  book.set('note', { conversationId: 'n', unread: ['n'] })
+  book.set('note', { conversationId: 'n', unread: [{ chat: 'n', question: 'q-user' }] })
   expect(book.news()).toEqual(['n'])
   expect(book.news('note')).toEqual([])
   expect(book.news('other')).toEqual(['n'])
@@ -123,7 +123,7 @@ it('shows an answer that the server still works on', async () => {
   let end = (_?: undefined) => {}
   vi.mocked(follow).mockImplementation(() => new Promise((resolve) => (end = resolve)))
   await book.load(key)
-  await vi.waitFor(() => expect(book.get(key).pending?.user.text).toBe('Long research'))
+  await vi.waitFor(() => expect(book.get(key).running[0].user.text).toBe('Long research'))
   end()
 })
 
@@ -149,12 +149,12 @@ it('is empty after it was deleted, also when an answer was on its way', async ()
   book.prompt(key, { text: 'Never mind' })
   const sent = book.send(key)
   await vi.waitFor(() => expect(run).toHaveBeenCalled())
-  const { signal } = book.get(key).pending!.controller
+  const { signal } = book.get(key).running[0].controller
   book.forget(key, 'c')
   await sent
   expect(signal.reason).toBe(left)
   expect(book.get(key)).toMatchObject({ conversations: [], drafts: emptyPage.drafts, conversationId: 'c' })
-  expect(book.get(key).pending).toBeUndefined()
+  expect(book.get(key).running).toEqual([])
   expect(chatTitle(book.get(key))).toBe('')
 })
 

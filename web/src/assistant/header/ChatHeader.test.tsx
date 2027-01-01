@@ -107,7 +107,7 @@ it('can’t rename a chat that the server doesn’t know yet', async () => {
   const { book, row, tool, field } = await open()
   const user = { id: 'cq', author: 'user' as const, text: 'When?', at: '2026-12-27' }
   const pending = { user, conversationId: 'c', ai: true, controller: new AbortController() }
-  await act(async () => book.set('page', { pending }))
+  await act(async () => book.set('page', { running: [pending] }))
   expect(tool('c', 'Rename')).toBe(null)
   expect(tool('c', 'Delete')).toBeTruthy()
   await press(row('c')!, 'F2')

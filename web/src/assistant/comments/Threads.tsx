@@ -46,13 +46,13 @@ export function Threads({
     setQuery('')
     setSearching(!searching)
   }
-  const answered = page.pending?.threadId
+  const answered = page.running.flatMap(({ threadId = [] }) => threadId).join(' ')
   const threads = useMemo(() => {
     const items = (doc.threads ?? []).filter(
       (thread) =>
         thread.status === 'open' ||
         thread.id === active ||
-        thread.id === answered ||
+        answered.split(' ').includes(thread.id) ||
         (!floating && (needle || thread.status === 'detached')),
     )
     for (const draft of drafts) {

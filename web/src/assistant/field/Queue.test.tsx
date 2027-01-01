@@ -35,7 +35,7 @@ async function queue(
     user,
     controller,
   }
-  book.set(doc.id, { conversationId: 'c', pending: pending && running })
+  book.set(doc.id, { conversationId: 'c', running: pending ? [running] : [] })
   const sendNow = vi.spyOn(book, 'sendNow').mockResolvedValue()
   const input = createRef<HTMLElement>()
   function Shown() {
@@ -74,9 +74,9 @@ it('keeps a message back that is about another file than the answer', async () =
   const { book, doc, button } = await queue(['Two'], {})
   const about = (now?: string, then?: string) =>
     act(async () => {
-      const { drafts, pending } = book.get(doc.id)
+      const { drafts, running } = book.get(doc.id)
       const waits = drafts.queue.map((one) => ({ ...one, open: then ? { id: then } : undefined }))
-      book.set(doc.id, { drafts: { ...drafts, queue: waits }, pending: { ...pending!, open: now } })
+      book.set(doc.id, { drafts: { ...drafts, queue: waits }, running: [{ ...running[0], open: now }] })
     })
   await about('paper', 'table')
   expect(button(0, 'Send now').title).toBe('It waits for the answer because another file is open')
@@ -90,9 +90,9 @@ it('keeps a message back that is about another note than the answer', async () =
   const { book, doc, button } = await queue(['Two'], {})
   const about = (now?: string, then?: string) =>
     act(async () => {
-      const { drafts, pending } = book.get(doc.id)
+      const { drafts, running } = book.get(doc.id)
       const waits = drafts.queue.map((one) => ({ ...one, page: then }))
-      book.set(doc.id, { drafts: { ...drafts, queue: waits }, pending: { ...pending!, page: now } })
+      book.set(doc.id, { drafts: { ...drafts, queue: waits }, running: [{ ...running[0], page: now }] })
     })
   await about('budget', undefined)
   expect(button(0, 'Send now').title).toBe('It waits for the answer because it is about another note')
@@ -111,12 +111,11 @@ it('says why a message has to wait for the answer', async () => {
   ])
   const same = await queue(['Ask @Tracker again'], { text: 'Ask @tracker' })
   expect(same.button(0, 'Send now').disabled).toBe(false)
-  const comment = await queue(['Two'], { threadId: 't' })
-  expect(comment.button(0, 'Send now').title).toBe('It waits for the comment')
-  const away = await queue(['Two'], { conversationId: 'other' })
-  expect(away.button(0, 'Send now').title).toBe('It waits for the answer in another chat')
-  const idle = await queue(['Shorten @quote:1'])
-  expect(idle.button(0, 'Send now').disabled).toBe(false)
+  // What is on its way elsewhere in the note is no reason.
+  for (const pending of [{ threadId: 't' }, { conversationId: 'other' }, undefined]) {
+    const idle = await queue(['Shorten @quote:1'], pending)
+    expect(idle.button(0, 'Send now').disabled).toBe(false)
+  }
 })
 
 it('keeps a message back that names a skill which the work under way does not have', async () => {

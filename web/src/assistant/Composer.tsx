@@ -27,19 +27,19 @@ import { folderIcon } from './header/FolderContextMenu'
 import { isBlank, type Written } from './message/drafts'
 import { focusWithoutKeyboard } from './field/focusWithoutKeyboard'
 import { Activity, Messages } from './answer/Messages'
-import type { ChatActions } from './answer/MessageTools'
+import { OpenAnswer, type ChatActions } from './answer/MessageTools'
 import { unavailable } from './state/models'
 import { markOpenLinks } from './state/openLinks'
 import { chatOf, folderOf, isNew, openNote } from './state/ownChat'
 import {
   answerId,
-  chatEnd,
   chatPending,
   conversation,
   failure,
   isUnknown,
   isUnread,
-  occupied,
+  problem as problemOf,
+  shownChat,
 } from './state/pageState'
 import { joinParts, light, partAt, showPart } from './message/parts'
 import { Prompt } from './Prompt'
@@ -52,7 +52,6 @@ import { useFollowLog } from './answer/useFollowLog'
 import { useProject } from './header/useProject'
 import { useReferencePreview } from './message/useReferencePreview'
 import { useVersionPlace } from './useVersionPlace'
-import { shownChat } from './state/versions'
 import { WorkList } from './answer/Work'
 
 interface Props extends Surface {
@@ -108,13 +107,11 @@ export function Composer(props: Props) {
     expand(value)
   }
   const chat = conversation(page)
-  const { question, after } = chatEnd(page)
-  const version = useMemo(() => chat && shownChat(chat, { question, after }), [chat, question, after])
-  const failed = page.conversationId ? failure(page) : undefined
-  const missed = page.conversationId ? page.missed[page.conversationId] : undefined
+  const version = shownChat(page)
+  const failed = failure(page)
+  const { error, missed } = problemOf(page)
   const { passages: unsent } = page.drafts.prompt
   const hasDraft = !isBlank(page.drafts.prompt)
-  const error = page.errors[page.conversationId ?? '']
   const unread = isUnread(page)
   // An answer to read, or a question of the assistant.
   const news = unread || !!pending?.question
@@ -124,8 +121,8 @@ export function Composer(props: Props) {
   const isListed = !!working && listed === answerId(working)
   const work = useExit(isListed ? working : null)
   useLayoutEffect(() => {
-    if (open && unread) book.unread(id, page.conversationId!, false)
-  }, [book, id, open, unread, page.conversationId])
+    if (open && unread) book.read(id)
+  }, [book, id, open, unread])
   useLayoutEffect(() => {
     if (docked) return
     const element = root.current!
@@ -148,7 +145,7 @@ export function Composer(props: Props) {
   const shown = open ? (docked ? 'side:' : 'inline:') + (page.conversationId ?? id) : null
   useFollowLog(log, shown, pending, version, options.tasks.list)
   const keepPlace = useVersionPlace(log, version)
-  const items: ChatMessage[] = [...(version?.messages ?? []), ...(pending ? [pending.user] : [])]
+  const items = version.messages
   const hasMessages = items.length > 0
   const begun = hasMessages || !!failed
   const noticeOnly = !hasMessages && !missed && !!(failed || error)
@@ -277,21 +274,20 @@ export function Composer(props: Props) {
   }, [focused])
   // Sends a message once more, in place of the unsent one.
   function resend(message: ChatMessage, written: Written = message) {
-    const { messages } = version!
-    const after = messages[messages.indexOf(message) - 1]?.id ?? ''
+    const after = items[items.indexOf(message) - 1]?.id ?? ''
     void book.again(id, message, written, after)
     // The button that was pressed goes away.
     focusWithoutKeyboard(input.current)
   }
-  const free = !page.pending && !unavailable(options)
+  const free = !unavailable(options)
   const actions: ChatActions = {
     book,
-    versions: version?.versions ?? new Map(),
+    versions: version.versions,
     show: (question, arrow) => {
       keepPlace(arrow)
       book.showVersion(id, page.conversationId!, question)
     },
-    again: free ? (answer) => resend(version!.messages[version!.messages.indexOf(answer) - 1]) : undefined,
+    again: free ? (answer) => resend(items[items.indexOf(answer) - 1]) : undefined,
     change: free ? resend : undefined,
     editing: page.editing,
     edit: (editing) => {
@@ -477,13 +473,7 @@ export function Composer(props: Props) {
               )}
             </div>
           )}
-          <Messages
-            chat
-            items={items}
-            sent={pending?.user}
-            latest={!pending}
-            {...{ doc, options, folds, actions }}
-          />
+          <Messages chat items={items} latest {...{ doc, options, folds, actions }} />
           {pending && (
             <Activity
               chat
@@ -500,8 +490,9 @@ export function Composer(props: Props) {
               }}
             />
           )}
-          {!pending && (
-            <Failure {...{ failed, error }} waits={occupied(page)} goOn={(run) => void book.goOn(id, run)} />
+          {!pending && <Failure {...{ failed, error }} goOn={(run) => void book.goOn(id, run)} />}
+          {version.last && items.at(-1)?.author === 'user' && (
+            <OpenAnswer answer={version.last} actions={actions} />
           )}
         </div>
       )}

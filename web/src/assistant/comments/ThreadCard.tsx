@@ -18,7 +18,7 @@ import { Failure } from '../answer/Failure'
 import { commentImage } from '../run/images'
 import { Activity, Messages } from '../answer/Messages'
 import { unavailable } from '../state/models'
-import { answerId, failure, occupied } from '../state/pageState'
+import { answerId, failure } from '../state/pageState'
 import { staysOpen } from '../state/staysOpen'
 import { doing } from '../state/steps'
 import { threadCaption, threadPreview } from './threadCaption'
@@ -75,9 +75,7 @@ export function ThreadCard({
   const { vault, editor, onError } = options
   const { enabled } = options.preferences
   const text = page.drafts.inputs[key]?.text ?? ''
-  const pending = page.pending?.threadId === key ? page.pending : undefined
-  const asks = !pending && !!page.pending?.question
-  const waits = pending ? '' : occupied(page)
+  const pending = page.running.find(({ threadId }) => threadId === key)
   const has = (id?: string) => thread.messages.some((message) => message.id === id)
   // What was sent shows at once, before it is saved.
   const messages = pending && !has(pending.user.id) ? [...thread.messages, pending.user] : thread.messages
@@ -227,7 +225,7 @@ export function ThreadCard({
           />
         )}
         {!pending && (
-          <Failure {...{ failed, error, waits }} goOn={(run) => void book.goOn(id, run)}>
+          <Failure {...{ failed, error }} goOn={(run) => void book.goOn(id, run)}>
             {whole && enabled && last?.author === 'user' && (
               <button onClick={() => book.reuse(id, last, key)}>Reuse message</button>
             )}
@@ -262,16 +260,9 @@ export function ThreadCard({
             asks={enabled && !commentOnly}
             readOnly={locked}
             pending={aiPending}
-            sendDisabled={!!page.pending}
-            sendLabel={waits || (unsaved ? 'Post comment' : 'Send reply')}
+            sendLabel={unsaved ? 'Post comment' : 'Send reply'}
             send={() => void book.comment(id, { thread, image: image?.file, commentOnly: !!commentOnly })}
           />
-          {asks && text && (
-            <div className="ai-hint" role="status">
-              The assistant waits for your answer in {page.pending?.threadId ? 'another comment' : 'the chat'}
-              . You can send this after it.
-            </div>
-          )}
           {commentOnly && text && <div className="ai-hint">Comment only · {commentOnly}</div>}
         </>
       )}

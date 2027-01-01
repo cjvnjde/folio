@@ -25,13 +25,13 @@ export type Progress = Partial<Pending> & { message?: RunMessage }
  */
 export function reporter(book: Book, id: string, pending: Pending) {
   return ({ message, started, joined, ...update }: Progress) => {
-    if (book.get(id).pending?.controller !== pending.controller) return
+    if (!book.isRunning(id, pending)) return
     if (started) Object.assign(pending, { started, joined })
     if (message && message.prompt !== pending.user.text) {
       pending.user = { ...pending.user, text: message.prompt }
       book.unqueue(id, ...message.added)
     }
-    book.set(id, { pending: { ...pending, ...update } })
+    book.progress(id, { ...pending, ...update })
   }
 }
 
@@ -44,7 +44,8 @@ export function pendingRun(info: RunInfo): Pending {
     conversationId: threadId ? undefined : conversationId,
     user: { ...message(id, 'user', prompt), at, passages, pageId },
     controller: new AbortController(),
-    after: after && `${after}-ai`,
+    // Something follows nothing only in a chat.
+    after: threadId ? undefined : after && `${after}-ai`,
     page: pageId,
     open: open?.id,
   }
@@ -60,6 +61,4 @@ export async function end(book: Book, id: string, pending: Pending, onServer: bo
   const missing = onServer && !!pending.conversationId
   if (!missing) book.over(id, pending)
   if (missing || refresh) await book.refresh(id, missing ? pending : undefined)
-  // Not awaited, because the next message can go out already.
-  book.catchUp(id)
 }

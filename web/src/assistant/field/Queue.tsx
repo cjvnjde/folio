@@ -4,16 +4,15 @@ import { withChatNames } from '../../chats/links'
 import { contextFiles, sharedBy } from '../message/context'
 import type { Waiting } from '../message/drafts'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
-import { waiting, type PageState } from '../state/pageState'
+import { waiting, waitsFor, type PageState } from '../state/pageState'
 import { withoutEscapes } from '../../lib/text'
 import { withNames } from '../message/parts'
 import type { AssistantProps, Surface } from '../state/types'
 
 /** Why a message can't go into the work that is under way, or nothing if it can. */
-function held(message: Waiting, { pending }: PageState, { session, vault }: AssistantProps) {
+function held(message: Waiting, page: PageState, { session, vault }: AssistantProps) {
+  const pending = waitsFor(page, message)
   if (!pending) return
-  if (!pending.ai || pending.threadId) return 'It waits for the comment'
-  if (pending.conversationId !== message.conversationId) return 'It waits for the answer in another chat'
   // The assistant only gets to change what the message pointed to when it was sent.
   if (pending.user.passages?.some(({ file }) => !file) || message.passages?.length)
     return 'It waits for the answer because of what it points at'

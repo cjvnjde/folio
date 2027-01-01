@@ -10,6 +10,7 @@ import {
 import { diff } from '@codemirror/merge'
 import { invertedEffects } from '@codemirror/commands'
 import { matches, type Patch, type SourceRange } from '../../markdown/passages'
+import { beside } from './beside'
 
 // CodeMirror counts a line break as one position. The vault, thread and AI
 // coordinates count UTF-16 units of the exact file, including both CR and LF.
@@ -340,17 +341,23 @@ export class Snapshots {
       result = '',
       last = -1
     for (const patch of patches.toSorted((a, b) => a.from - b.from)) {
-      const { quote, replacement } = patch
+      const { quote } = patch
+      let { replacement } = patch
       if (!matches(text, patch) || /[\uD800-\uDFFF]/u.test(replacement) || replacement.includes('\0'))
         return null
       let { from, to } = patch
-      if (changes) {
-        const a = base.cm(from),
-          b = base.cm(to)
-        let touched = false
-        changes.iterChangedRanges((start, stop) => {
-          if (a === b ? start <= a && stop >= b : start < b && stop > a) touched = true
-        })
+      const a = base.cm(from),
+        b = base.cm(to)
+      let touched = false
+      changes?.iterChangedRanges((start, stop) => {
+        if (a === b ? start <= a && stop >= b : start < b && stop > a) touched = true
+      })
+      if (!quote && base !== current && (touched || !changes)) {
+        const place = beside(base, current, from, replacement, changes ?? changesBetween(text, current.text))
+        if (!place) return null
+        from = to = place.at
+        replacement = place.text
+      } else if (changes) {
         if (touched) return null
         from = current.raw(changes.mapPos(a, 1))
         to = current.raw(changes.mapPos(b, -1))

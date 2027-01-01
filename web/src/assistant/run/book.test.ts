@@ -137,11 +137,12 @@ it('keeps messages that wait until the owner sends them, without those that are 
   vi.mocked(getConversations).mockResolvedValueOnce([{ id: 'c', messages }])
   const later = new Book({ ...book.props })
   await later.open(doc.id)
-  expect(later.get(doc.id).paused).toBe(true)
-  expect(later.get(doc.id).pending).toBeUndefined()
-  expect(waiting(later.get(doc.id))).toEqual([queue[1]])
+  expect(later.get(doc.id).running).toEqual([])
+  expect(waiting(later.get(doc.id))).toEqual([{ ...queue[1], held: true }])
   // It came back from the server, so it goes first.
-  later.set(doc.id, { pending: { ai: true, user: messages[0], controller: new AbortController() } })
+  later.set(doc.id, {
+    running: [{ ai: true, conversationId: 'c', user: messages[0], controller: new AbortController() }],
+  })
   await later.send(doc.id)
   expect(waiting(later.get(doc.id)).map(({ text }) => text)).toEqual(['Stopped', 'Message b'])
 })
@@ -156,7 +157,7 @@ it('answers a question with what the owner writes in the chat', async () => {
     ai: true,
     question: { id: 'q', question: 'Which color?', choices: [{ label: 'Blue' }, { label: 'Red' }], answer },
   }
-  book.set(doc.id, { conversationId: 'chat', pending })
+  book.set(doc.id, { conversationId: 'chat', running: [pending] })
   const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
   book.prompt(doc.id, { text: 'Like @quote:1, but green', passages, model: 'other' })
   await book.send(doc.id)
@@ -188,7 +189,6 @@ it('answers a question with what the owner writes in the chat', async () => {
   answer.mockClear()
   await book.send(doc.id)
   expect(answer).not.toHaveBeenCalled()
-  expect(waiting(book.get(doc.id))).toHaveLength(1)
 })
 
 it('loads chats of a folder without asking for note edits or comment activity', async () => {

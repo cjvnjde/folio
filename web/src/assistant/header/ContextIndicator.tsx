@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Shrink } from 'lucide-react'
 import type { ChatMessage, Conversation, ModelCost } from '../../api'
 import { count } from '../../lib/text'
 import { modelInUse, modelSettings, unavailable } from '../state/models'
-import { chatEnd, chatPending, conversation, type Summary } from '../state/pageState'
+import { conversation, shownChat, type Summary } from '../state/pageState'
 import { summarize } from '../run/summarize'
 import type { Surface } from '../state/types'
-import { shownChat } from '../state/versions'
 
 /** Below this fill percentage, the inline ring stays hidden so short chats have zero extra chrome. */
 const quietContextThreshold = 15
@@ -46,9 +45,7 @@ export interface ContextUsage {
 /** Computes context window usage for the active chat and currently selected model. */
 export function useContextUsage({ page, options }: Pick<Surface, 'page' | 'options'>): ContextUsage | null {
   const chat = conversation(page)
-  const { question, after } = chatEnd(page)
-  const version = useMemo(() => chat && shownChat(chat, { question, after }), [chat, question, after])
-  const latest = useMemo(() => version?.messages.findLast((message) => message.author === 'ai'), [version])
+  const latest = shownChat(page).messages.findLast((message) => message.author === 'ai')
 
   const used = latest?.contextUsed ?? 0
   const selectedModel = modelInUse(options, page.drafts.prompt).model
@@ -141,7 +138,8 @@ export function ContextDetails({ book, page, doc, options, usage, close }: Detai
   const [focus, setFocus] = useState('')
   const { chat, latest, pct, clampedPct, warm, cached, tokenRatio, modelWindow, alreadyCompacted } = usage
   const busy = page.summarizing[chat.id]
-  const pending = !!chatPending(page)
+  // The server summarizes a chat only while no version of it is at work.
+  const pending = page.running.some(({ conversationId }) => conversationId === chat.id)
   const offline = !!unavailable(options)
   const canCompact = !busy && !pending && !offline && !alreadyCompacted
   const canHandoff = !busy && !pending && !offline

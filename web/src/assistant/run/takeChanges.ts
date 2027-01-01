@@ -60,7 +60,8 @@ export async function takeChanges(
       await debt.end()
       return await byServer(book, saved)
     }
-    const applied = changes ? await applyAnswer(book, { ...request, signal }, result, begin) : undefined
+    const apply = () => applyAnswer(book, { ...request, signal }, result, begin)
+    const applied = changes ? await book.inTurn(signal, apply) : undefined
     // The answer to a comment is a change as well.
     if (request.thread) await begin()
     return { by: 'page', applied, debt }
@@ -82,5 +83,5 @@ export async function tellOutcome(book: Book, request: Request, { debt, applied 
   if (!kept && signal.reason === left) return debt.giveBack()
   const known = await debt.tell(applied?.outcome ?? 'applied')
   if (!known && !thread)
-    book.setError(key, discussion, 'Could not confirm the change status in chat history.')
+    book.setError(key, discussion, 'Could not confirm the change status in chat history.', `${request.id}-ai`)
 }

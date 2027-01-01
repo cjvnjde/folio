@@ -28,7 +28,6 @@ interface Props extends Pick<Surface, 'book' | 'options'> {
   /** The answer on its way, which the button stops. */
   pending?: Pending
   sendLabel: string
-  sendDisabled: boolean
   send: () => void
 }
 
@@ -51,7 +50,6 @@ export function CommentField({
   readOnly,
   pending,
   sendLabel,
-  sendDisabled,
   send,
 }: Props) {
   const { vault, session } = options
@@ -68,7 +66,7 @@ export function CommentField({
       asks &&
       files.length + named.size > contextLimit &&
       `Include at most ${contextLimit} files and folders.`,
-    ready: !sendDisabled && !readOnly,
+    ready: !readOnly,
     // A phone gets its keyboard back only for who wants to type.
     back() {
       if (!keyboardClosed()) input.current?.focus({ preventScroll: true })

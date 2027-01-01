@@ -108,17 +108,17 @@ func (s *Service) passOn(r *run, id string, followed bool) bool {
 	return ok && s.startNext(q)
 }
 
-// wentOn tells whether a chat has another message after this one already, because a
+// wentOn tells whether a chat has another message after this answer already, because a
 // browser sent it.
 func (s *Service) wentOn(job *work) bool {
 	if !job.inChat() {
 		return false
 	}
-	if errors.Is(s.free(job.ConversationID), errMeanwhile) {
+	if errors.Is(s.free(job.ConversationID, &job.ID), errMeanwhile) {
 		return true
 	}
 	var later bool
-	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM ai_turns WHERE conversation_id=?1 AND seq>(SELECT seq FROM ai_turns WHERE request_id=?2))`, job.ConversationID, job.ID).Scan(&later)
+	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM ai_turns WHERE conversation_id=? AND parent=?)`, job.ConversationID, job.ID).Scan(&later)
 	return err == nil && later
 }
 
@@ -151,7 +151,7 @@ func (s *Service) takeNext(r *run, id string) (q RunRequest, ok bool) {
 // startNext starts a message that waited, about the note as it is now. If that can't
 // be, the message still waits in the browser.
 func (s *Service) startNext(q RunRequest) bool {
-	err := s.free(q.ConversationID)
+	err := s.free(q.ConversationID, q.After)
 	if err == nil {
 		err = s.refresh(&q)
 	}
@@ -173,13 +173,15 @@ func (s *Service) startNext(q RunRequest) bool {
 	return err == nil
 }
 
-// free fails when a chat has gone on with another message meanwhile. The browser that
-// sent that one lets this one wait for it. An answer that failed is over: the next message
-// gives it up.
-func (s *Service) free(conversation string) error {
+// free fails when a chat has gone on with another message after the same answer. The
+// browser that sent that one lets this one wait for it. What is on its way in another
+// version of the chat is no reason. An answer that failed is over: the next message gives
+// it up.
+func (s *Service) free(conversation string, after *string) error {
 	runs, err := s.unfinished(context.Background())
 	if err == nil && slices.ContainsFunc(runs, func(r RunInfo) bool {
-		return r.Error == "" && r.ThreadID == "" && r.ConversationID == conversation
+		return r.Error == "" && r.ThreadID == "" && r.ConversationID == conversation &&
+			(after == nil || r.After == nil || *r.After == *after)
 	}) {
 		err = errMeanwhile
 	}

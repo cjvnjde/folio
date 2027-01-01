@@ -5,15 +5,12 @@ import type { RunInfo } from '../../api'
 export function Failure({
   failed,
   error,
-  waits,
   goOn,
   children,
 }: {
   failed?: RunInfo
   /** What went wrong elsewhere. */
   error?: string
-  /** Why that has to wait. */
-  waits: string
   goOn: (run: RunInfo) => void
   children?: ReactNode
 }) {
@@ -22,11 +19,7 @@ export function Failure({
   return (
     <div className="ai-warning" role="alert">
       <span>{text}</span>
-      {failed && (
-        <button disabled={!!waits} title={waits || undefined} onClick={() => goOn(failed)}>
-          Continue
-        </button>
-      )}
+      {failed && <button onClick={() => goOn(failed)}>Continue</button>}
       {children}
     </div>
   )

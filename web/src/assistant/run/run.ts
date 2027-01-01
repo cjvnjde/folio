@@ -216,6 +216,10 @@ export async function follow(
       stream.onmessage = ({ data }) => {
         try {
           const event: RunEvent = JSON.parse(data)
+          if (event.gone) {
+            close()
+            return resolve(undefined)
+          }
           if (first && again) {
             // Everything comes from the start. What shows stays until all of it is there.
             activity = []

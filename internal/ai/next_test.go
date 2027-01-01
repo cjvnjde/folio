@@ -289,3 +289,87 @@ func TestAMessageWaitsForTheNextStart(t *testing.T) {
 		}
 	}
 }
+
+// edited is another version of the second message of the chat.
+func edited(id string, after string) RunRequest {
+	q := snapshot(id, "one two")
+	q.ConversationID, q.After = "chat", &after
+	return q
+}
+
+func TestVersionsOfAChatAreAnsweredAtTheSameTime(t *testing.T) {
+	s, store, mux, let, asked := queue(t)
+	call(t, mux, "POST", "/api/ai/runs", firstMessage(), 200)
+	let <- "First answer"
+	followed(t, mux, "first")
+	// One goes on without saying what it follows, another changes the first message.
+	plain := snapshot("plain", "one two")
+	plain.ConversationID = "chat"
+	call(t, mux, "POST", "/api/ai/runs", plain, 200)
+	eventually(t, "it was not asked", func() bool { return len(asked()) == 2 })
+	call(t, mux, "POST", "/api/ai/runs", edited("version", ""), 200)
+	eventually(t, "it has to wait", func() bool { return len(asked()) == 3 })
+	after := map[string]string{}
+	for _, r := range runs(t, mux) {
+		after[r.ID] = *r.After
+	}
+	if after["plain"] != "first" || after["version"] != "" {
+		t.Errorf("%+v", after)
+	}
+
+	// What waits for the one doesn't wait for the other.
+	waits := waited("waits")
+	waits.Text, waits.Hash, waits.BaseRevision, waits.After = "", "", 0, new("version")
+	call(t, mux, "PUT", "/api/ai/runs/version/next", waits, 204)
+	s, mux = restarted(t, s, store)
+	s.takeTimeout = time.Millisecond
+	let <- "An answer"
+	let <- "An answer"
+	let <- "An answer"
+	eventually(t, "not all have an answer", func() bool { return len(turnsOf(t, mux)) == 8 })
+	rows, err := s.db.Query(`SELECT request_id,parent FROM ai_turns`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	parents := map[string]string{}
+	for rows.Next() {
+		var id, parent string
+		if err := rows.Scan(&id, &parent); err != nil {
+			t.Fatal(err)
+		}
+		parents[id] = parent
+	}
+	if parents["plain"] != "first" || parents["version"] != "" || parents["waits"] != "version" {
+		t.Errorf("%+v", parents)
+	}
+}
+
+func TestAFailedVersionStaysUntilOneTakesItsPlace(t *testing.T) {
+	_, _, mux, let, _ := queue(t)
+	call(t, mux, "POST", "/api/ai/runs", firstMessage(), 200)
+	let <- "First answer"
+	followed(t, mux, "first")
+	for _, q := range []RunRequest{edited("one", "first"), edited("two", "")} {
+		call(t, mux, "POST", "/api/ai/runs", q, 200)
+		let <- ""
+		if final := followed(t, mux, q.ID); final.Error == "" {
+			t.Fatal("it did not fail")
+		}
+	}
+	failed := func() (ids []string) {
+		for _, r := range runs(t, mux) {
+			ids = append(ids, r.ID)
+		}
+		return ids
+	}
+	if ids := failed(); !slices.Equal(ids, []string{"one", "two"}) {
+		t.Errorf("%v", ids)
+	}
+	call(t, mux, "POST", "/api/ai/runs", edited("three", "first"), 200)
+	let <- "Third answer"
+	followed(t, mux, "three")
+	if ids := failed(); !slices.Equal(ids, []string{"two"}) {
+		t.Errorf("%v", ids)
+	}
+}

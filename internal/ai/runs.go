@@ -5,13 +5,9 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json/v2"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"folio/internal/tools"
@@ -270,7 +266,7 @@ func (s *Service) stopWithout(ctx context.Context, r *run, note string) {
 // for those who follow it.
 func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (final RunEvent, err error) {
 	defer survive("AI run", func() { final, err = RunEvent{Error: errFault.Error()}, errFault })
-	start, err := s.remember(job.RunRequest, body)
+	start, err := s.remember(job, body)
 	s.talked.Ring()
 	if err == nil && job.inChat() {
 		if err = s.continueChat(ctx, job); err == nil {
@@ -524,90 +520,4 @@ func (s *Service) stop(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// events streams what a run does. A browser that only watches, because it can't
-// take the changes, says so with ?watching.
-func (s *Service) events(w http.ResponseWriter, req *http.Request) {
-	s.mu.Lock()
-	r := s.runs[req.PathValue("id")]
-	s.mu.Unlock()
-	if r == nil {
-		wire.Fail(w, 404, "AI run expired or not found.")
-		return
-	}
-	cursor, restarted := 0, false
-	if last := req.Header.Get("Last-Event-ID"); last != "" {
-		attempt, number, _ := strings.Cut(last, "-")
-		n, err := strconv.Atoi(number)
-		s.mu.Lock()
-		invalid := err != nil || n < 0 || attempt == r.name && n > len(r.frames)
-		s.mu.Unlock()
-		if invalid {
-			wire.Fail(w, 400, "Invalid event cursor.")
-			return
-		}
-		if cursor = n; attempt != r.name {
-			// The server started again since, and so did the events.
-			cursor, restarted = 0, true
-		}
-	}
-	following := 1
-	if req.URL.Query().Has("watching") {
-		following = 0
-	}
-	s.mu.Lock()
-	r.followers += following
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		r.followers -= following
-		s.mu.Unlock()
-	}()
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store, no-transform")
-	w.Header().Set("X-Accel-Buffering", "no")
-	out := http.NewResponseController(w)
-	keepalive := time.NewTicker(15 * time.Second)
-	defer keepalive.Stop()
-	if restarted {
-		if _, err := fmt.Fprintf(w, "id: %s-0\ndata: {\"restarted\":true}\n\n", r.name); err != nil {
-			return
-		}
-	}
-	for {
-		s.mu.Lock()
-		if !r.done {
-			r.waiting()
-		}
-		frames, wake, done := slices.Clone(r.frames[cursor:]), r.wake, r.done
-		for i, f := range frames {
-			if f.call != "" && !r.waits(f.call) {
-				frames[i].data = nil
-			}
-		}
-		s.mu.Unlock()
-		// Never hold the lifecycle lock across network I/O.
-		for _, f := range frames {
-			cursor++
-			if f.data == nil {
-				continue
-			}
-			if _, err := fmt.Fprintf(w, "id: %s-%d\ndata: %s\n\n", r.name, cursor, f.data); err != nil {
-				return
-			}
-		}
-		if out.Flush() != nil || done {
-			return
-		}
-		select {
-		case <-req.Context().Done():
-			return
-		case <-wake:
-		case <-keepalive.C:
-			if _, err := io.WriteString(w, ": keepalive\n\n"); err != nil {
-				return
-			}
-		}
-	}
 }

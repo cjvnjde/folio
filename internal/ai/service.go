@@ -177,6 +177,10 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
 		return nil, err
 	}
+	// The request whose answer a run follows, or nothing for the first message of a chat.
+	if _, err := ensureColumn(s.db, "ai_runs", "parent", `TEXT`); err != nil {
+		return nil, err
+	}
 	if err := openUnsaved(s.db); err != nil {
 		return nil, err
 	}

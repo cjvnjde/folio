@@ -24,7 +24,7 @@ import { focusWithoutKeyboard } from './field/focusWithoutKeyboard'
 import { MessageControls } from './field/MessageControls'
 import { dictates, modelInUse, unavailable } from './state/models'
 import { folderOf, openNote } from './state/ownChat'
-import { asked, chatPending } from './state/pageState'
+import { asked, chatPending, waiting } from './state/pageState'
 import { partLabel, partLimit, partMentions } from './message/parts'
 import { selectedPart } from './message/partWords'
 import {
@@ -246,7 +246,9 @@ export function Prompt({
         if (!event.currentTarget.contains(event.relatedTarget)) picker.close()
       }}
     >
-      {(focused || chatHost || page.paused) && <Queue {...{ book, page, doc, options, input }} />}
+      {(focused || chatHost || waiting(page).some(({ held }) => held)) && (
+        <Queue {...{ book, page, doc, options, input }} />
+      )}
       <PromptPicker state={picker} choices={field.items} model={use.model} />
       <div className="ai-prompt-body">
         {parts.length + files.length + field.pointed.length > 0 && (
@@ -285,7 +287,7 @@ export function Prompt({
           said={(words) => book.said(id, words)}
           onMenu={onMenu}
           send={{
-            label: question ? 'Answer' : page.pending ? 'Send after this answer' : 'Send to AI',
+            label: question ? 'Answer' : pending ? 'Send after this answer' : 'Send to AI',
             stop: pending && !prompt.text.trim() ? () => pending.controller.abort() : undefined,
           }}
         />

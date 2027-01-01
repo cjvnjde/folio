@@ -353,7 +353,7 @@ it('takes the next message while an answer is on its way', async () => {
   const controller = new AbortController()
   const user = { id: 'r-user', author: 'user' as const, text: 'One', at: '' }
   await act(async () =>
-    book.set('page', { conversationId: 'c', pending: { ai: true, conversationId: 'c', user, controller } }),
+    book.set('page', { conversationId: 'c', running: [{ ai: true, conversationId: 'c', user, controller }] }),
   )
   expect(hint()).toBe('Next message')
   expect(button('Send after this answer')).toBeUndefined()

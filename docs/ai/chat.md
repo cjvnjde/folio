@@ -128,7 +128,7 @@ You don't have to wait for an answer. What you send meanwhile waits above the fi
 
 **Stop** shows while the field is empty. It ends the work and brings your last message back into the field. The assistant remembers what it found until then, so you can change your message and send it again. Its changes are not made. Waiting messages stay until you send something. They also stay when the answer failed, or when a passage that they quote is no longer in the note.
 
-The assistant does one thing at a time in a note. A message in another chat of the same note waits until the first answer is done, and so does one that you send while it answers a comment.
+Meanwhile you can ask in another [version](#copy-change-or-ask-again), chat, note or [comment](comments.md), up to 16 at once. The top right names answers you didn't see.
 
 ## Close Folio while it works
 
@@ -158,7 +158,7 @@ The icons are under each message. They show when you point at it, or tap it on a
 | **Edit message** | Lets you change your message, with all tools of a new one, and send it again |
 | **Try again** | Gives you another answer to the same message |
 
-Nothing gets lost. The arrows beside “2 of 2” switch between the versions, each with the messages that followed it. The assistant knows only the version that you see. What an earlier answer changed in your notes stays until you undo it.
+The arrows beside “2 of 2” switch between the versions, each with the messages that followed it, also while the assistant works. It knows only the version you write in, and **Stop** ends only the answer you see. What an earlier answer changed in your notes stays until you undo it.
 
 ## Models and commands
 

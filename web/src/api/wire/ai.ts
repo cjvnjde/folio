@@ -764,6 +764,10 @@ export interface RunEvent {
    */
   restarted?: boolean
   /**
+   * Gone comes when the server doesn't have the run, in a stream with several.
+   */
+  gone?: boolean
+  /**
    * Compacted comes when the chat was too long and older messages got a summary.
    */
   compacted?: Compacted

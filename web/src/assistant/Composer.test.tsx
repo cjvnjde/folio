@@ -104,7 +104,11 @@ const messages = [message('user', 'Why?'), message('ai', 'Because.')]
 /** A folded chat, whose answer nobody has seen yet. */
 async function waiting(changes: Partial<AssistantProps> = {}) {
   const { doc, options, book } = workspace()
-  book.set(doc.id, { conversationId: 'c', conversations: [{ id: 'c', messages }], unread: ['c'] })
+  book.set(doc.id, {
+    conversationId: 'c',
+    conversations: [{ id: 'c', messages }],
+    unread: [{ chat: 'c', question: 'r-user' }],
+  })
   const input = createRef<HTMLElement>()
   function Chat(changes: Partial<AssistantProps>) {
     const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
@@ -227,18 +231,57 @@ it('can have the whole page, also before its first message', async () => {
   expect(maximizeChat).toHaveBeenLastCalledWith({ id: expect.any(String), documentId: doc.id })
 })
 
-it('lets work that failed go on only once the note is free', async () => {
+it('lets work that failed go on, also while the assistant answers a comment', async () => {
   const { host, input, set } = await waiting()
   const run = { id: 'r', conversationId: 'c', prompt: 'Why?', at: '', error: 'The provider is busy.' }
   const user = message('user', 'Shorter')
   const pending = { user, ai: true, controller: new AbortController(), threadId: 't' }
-  const goOn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Continue')!
   await act(async () => input.current!.focus())
-  await act(async () => set({ failed: [run], pending }))
-  expect(goOn().disabled).toBe(true)
-  expect(goOn().title).toBe('The assistant still works on this note')
-  await act(async () => set({ pending: undefined }))
-  expect(goOn().disabled).toBe(false)
+  await act(async () => set({ failed: [run], running: [pending] }))
+  const goOn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Continue')!
+  expect(goOn.disabled).toBe(false)
+})
+
+/** Two versions of a question, of which the newer one is on its way or failed. */
+const edited = {
+  user: { id: 'r-user', author: 'user' as const, text: 'Why, in short?', at: '2026-12-26T10:00:00Z' },
+  conversationId: 'c',
+  ai: true,
+  after: '',
+  was: 'user',
+}
+
+it('shows the arrows between versions while the answer is on its way, and can go back', async () => {
+  const { host, input, set } = await waiting()
+  await act(async () => input.current!.focus())
+  const controller = new AbortController()
+  await act(async () => set({ running: [{ ...edited, controller }] }))
+  const texts = () =>
+    [...host.querySelectorAll('.ai-message .ai-markdown')].map((text) => text.textContent.trim())
+  const arrows = () => [...host.querySelectorAll('.ai-versions')].map((one) => one.textContent)
+  const press = (label: string) =>
+    act(async () => host.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click())
+  expect(texts()[0]).toBe('Why, in short?')
+  expect(arrows()).toEqual(['2 of 2'])
+  expect(host.querySelector('[aria-label="Edit message"]')).not.toBeNull()
+  await press('Previous version')
+  expect(texts()).toEqual(['Why?', 'Because.'])
+  expect(arrows()).toEqual(['1 of 2'])
+  expect(host.querySelector('.ai-thinking')).toBeNull()
+  expect(controller.signal.aborted).toBe(false)
+  await press('Next version')
+  expect(texts()[0]).toBe('Why, in short?')
+})
+
+it('says only in the version that failed what went wrong', async () => {
+  const { host, input, set } = await waiting()
+  const { text: prompt, at } = edited.user
+  const run = { id: 'r', conversationId: 'c', prompt, at, after: '', error: 'The provider is busy.' }
+  await act(async () => input.current!.focus())
+  await act(async () => set({ failed: [run] }))
+  expect(host.textContent).toContain('The provider is busy.')
+  await act(async () => set({ ends: { c: 'user' } }))
+  expect(host.textContent).not.toContain('The provider is busy.')
 })
 
 it('stays open with the focus while a chat in the sidebar is pressed, and closes for the rest of it', async () => {
@@ -383,16 +426,14 @@ it('keeps a sent message as it is when its answer comes, with what is selected i
   const controller = new AbortController()
   const pending = { ai: true, conversationId: 'c', user: messages[0], controller }
   await act(async () => {
-    set({ conversations: [], pending })
+    set({ conversations: [], running: [pending] })
     input.current!.focus()
   })
   const sent = host.querySelector('.ai-user')!
   expect(sent.textContent).toContain('Why?')
-  expect(host.querySelector('[aria-label="Edit message"]')).toBeNull()
-  await act(async () => set({ conversations: [{ id: 'c', messages }], pending: undefined }))
+  await act(async () => set({ conversations: [{ id: 'c', messages }], running: [] }))
   expect(host.textContent).toContain('Because.')
   expect(host.querySelector('.ai-user')).toBe(sent)
-  expect(host.querySelector('[aria-label="Edit message"]')).not.toBeNull()
 })
 
 it('says above the folded field what the assistant does, and lists it beside the note', async () => {
@@ -425,7 +466,7 @@ it('says above the folded field what the assistant does, and lists it beside the
       close={vi.fn()}
     />
   )
-  book.set(doc.id, { conversationId: 'c', pending })
+  book.set(doc.id, { conversationId: 'c', running: [pending] })
   const { host, update } = await render(element())
   const line = () => host.querySelector<HTMLElement>('.ai-work-line')
   const list = () => host.querySelector('.ai-work-list')
@@ -452,7 +493,7 @@ it('says above the folded field what the assistant does, and lists it beside the
   await act(async () => void document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
   expect(list()).not.toBeNull()
   // The answer ends it.
-  book.set(doc.id, { pending: undefined, unread: ['c'] })
+  book.set(doc.id, { running: [], unread: [{ chat: 'c', question: 'r-user' }] })
   await update(element())
   expect(line()).toBeNull()
   expect(list()).toBeNull()

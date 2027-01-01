@@ -427,6 +427,20 @@ func TestTheOwnersNewerWordsStay(t *testing.T) {
 	}
 }
 
+func TestTwoAnswersWriteAtTheEndOfANote(t *testing.T) {
+	s, store, mux := fixture(t, script(t, `patch_note {"id":"Plan.md","edits":[{"expectedText":"end","replacement":"end\n\n# More\n\nWords of an answer."}]}`))
+	addNotes(t, store, map[string]string{"Plan.md": "The end"})
+	doc := read(t, store, "Plan.md")
+	runEvents(t, mux, snapshot("second", "one two"))
+	// Another answer has written there since this one began.
+	changedByOwner(t, store, vault.Operation{Kind: "edit", EntityID: doc.ID, BaseText: &doc.Text, Text: "The end\n\n# Other\n\nWords of another."})
+	call(t, mux, "POST", "/api/ai/runs/second/changes", ChangesClaim{}, 200)
+	want := "The end\n\n# Other\n\nWords of another.\n\n# More\n\nWords of an answer."
+	if got := read(t, store, "Plan.md").Text; got != want || outcomes(t, s, "second") != OutcomeApplied {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestLinksOfANoteThatMoved(t *testing.T) {
 	for name, one := range map[string]struct {
 		steps []string

@@ -5,8 +5,7 @@ import { contextFiles, sharedBy } from '../message/context'
 import type { Waiting } from '../message/drafts'
 import { unavailable } from '../state/models'
 import { chatOf } from '../state/ownChat'
-import { chatEnd, type Pending } from '../state/pageState'
-import { shownChat } from '../state/versions'
+import { answerId, isHidden, shownChat, treeOf, type Pending } from '../state/pageState'
 import { abortable } from './abortable'
 import { ask, prepare, type Request, type Unread } from './ask'
 import type { Book } from './book'
@@ -17,8 +16,6 @@ import { takeChanges, tellOutcome } from './takeChanges'
 
 /** A message in the page's chat. */
 export interface Prompt extends Waiting {
-  /** The answer before it, or nothing for the first message. Without it, the chat as it shows. */
-  after?: string
   /** The message that this one takes the place of. */
   was?: ChatMessage
   /** The messages that waited and that it is made of, itself first. */
@@ -50,7 +47,10 @@ function actInApp(book: Book, request: Request, { ui }: RunEvent, folder: boolea
   const { key, thread, conversationId: id, current } = request
   const isHere = thread
     ? !!current()
-    : book.isMounted && book.chat === key && book.get(key).conversationId === id
+    : book.isMounted &&
+      book.chat === key &&
+      book.get(key).conversationId === id &&
+      !isHidden(book.get(key), `${request.id}-ai`)
   if (!ui?.length || !isHere) return
   const fromChat = id
     ? { id, documentId: chatOf(key) ? undefined : key, folder: folder || undefined }
@@ -77,7 +77,15 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   const about = prompt?.page ?? (own || folder ? undefined : id)
   // The next message can also go out while another note is open.
   const open = !about ? noNote(id) : editor.current && vault.doc?.id === about ? vault.doc : undefined
-  if (page.pending || (thread && !open)) return false
+  const chat = prompt?.conversationId
+  const { last } = shownChat(page, chat)
+  // The assistant gets the chat as it shows, or another version of it.
+  const after = prompt && (prompt.after ?? last ?? '')
+  // Something else can be on its way in every other comment, chat and version of a chat.
+  const isTaken = page.running.some((pending) =>
+    thread ? pending.threadId === thread.id : pending.conversationId === chat && answerId(pending) === after,
+  )
+  if (isTaken || (thread && !open)) return false
   const question = prompt?.text ?? page.drafts.inputs[thread!.id]?.text
   const ai = !comment?.commentOnly && !unavailable(book.props)
   if (!question?.trim() || (prompt && !ai)) return false
@@ -85,23 +93,29 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   const controller = new AbortController()
   const { signal } = controller
   const text = !about ? '' : open && editor.current!.getText()
-  const chat = page.conversations.find(({ id }) => id === prompt?.conversationId)
-  const last = chat?.messages.at(-1)?.id
-  // The assistant gets the chat as it shows.
-  const after = prompt?.after ?? (chat && (shownChat(chat, chatEnd(page, chat.id)).messages.at(-1)?.id ?? ''))
   const requestId = prompt?.id ?? crypto.randomUUID()
+  const user = message(requestId, 'user', question)
+  // By the clock of this device, it could come before the one that it follows.
+  const newest = treeOf(page, chat).newest
+  if (chat && Date.parse(user.at) <= newest) user.at = new Date(newest + 1).toISOString()
+  // While no other answer can come in between, the server knows what is last.
+  const messages = page.conversations.find(({ id }) => id === chat)?.messages
+  const isLast =
+    after === (messages?.at(-1)?.id ?? '') &&
+    !page.running.some(({ conversationId }) => conversationId === chat)
   const pending: Pending = {
     ai,
     threadId: thread?.id,
     conversationId: prompt?.conversationId,
     user: {
-      ...message(requestId, 'user', question),
+      ...user,
       passages: prompt?.passages?.length ? prompt.passages : undefined,
-      after: after === last ? undefined : after,
+      after,
       pageId: prompt?.page,
     },
     controller,
-    after: after ?? '',
+    after,
+    was: prompt?.was?.id,
     joined: prompt?.joined,
     page: prompt?.page,
     open: prompt?.open?.id,
@@ -120,27 +134,31 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     conversationId: prompt?.conversationId,
     discussion,
     joined: prompt?.joined,
-    after: pending.user.after,
+    after: isLast ? undefined : after,
     signal,
     // The answer to a comment changes its note only while that is open.
     current: book.visiting(about, prompt && id),
     ...(ai && sharedBy(question, contextFiles(vault.entries, about ?? '', session.ai.servers))),
   }
   const progress = reporter(book, id, pending)
-  book.set(id, {
-    // A copy, or the book would not see what changes in it later.
-    pending: { ...pending },
-    conversationId: page.conversationId ?? prompt?.conversationId,
-    editing: page.editing?.id === prompt?.was?.id ? undefined : page.editing,
-  })
+  // A copy, or the book would not see what changes in it later.
+  book.begin(
+    id,
+    { ...pending },
+    {
+      conversationId: page.conversationId ?? prompt?.conversationId,
+      editing: page.editing?.id === prompt?.was?.id ? undefined : page.editing,
+    },
+  )
   book.setError(id, discussion, '')
-  book.settled(id, discussion)
+  book.settled(id, discussion, after)
   book.setMissed(id, discussion)
   // The answer is there, whatever becomes of its changes.
   let answered = false
   // The run ended while this page was cut off. The server has saved what came of it.
   let behind = false
   let failed = false
+  let fine = false
   try {
     const request = prepare(sent, open ?? (await abortable(vault.read(about!), signal)), text)
     if (request.passages) pending.user = { ...pending.user, passages: request.passages }
@@ -149,14 +167,14 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       await vault.thread({ ...thread, messages: [...thread.messages, user], updatedAt: user.at })
       book.discard(id, thread.id)
     }
-    if (!ai) return true
+    if (!ai) return (fine = true)
     const result = await ask(book, request, progress)
     signal.throwIfAborted()
     answered = true
     book.unqueue(id, ...(pending.joined ?? []))
     if (!result) {
       behind = true
-      return !book.get(id).errors[discussion]
+      return (fine = !book.get(id).errors[discussion])
     }
 
     const taken = await takeChanges(book, request, result, progress)
@@ -169,9 +187,9 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     }
     const { by, applied } = taken
     // Otherwise the owner looks at it first, before the next message goes out.
-    const isFine = !signal.aborted && !applied?.error && !applied?.missed
-    if (isFine && by !== 'server') actInApp(book, request, result, folder)
-    return isFine
+    fine = !signal.aborted && !applied?.error && !applied?.missed
+    if (fine && by !== 'server') actInApp(book, request, result, folder)
+    return fine
   } catch (error) {
     failed = true
     if (error instanceof RunError) {
@@ -184,7 +202,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
         prompt: text,
         passages,
         at,
-        after: pending.user.after?.replace(/-ai$/, ''),
+        after: after?.replace(/-ai$/, ''),
         error: error.message,
       })
     } else if (error !== left && (!signal.aborted || book.props.preferences.enabled))
@@ -192,13 +210,15 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
         id,
         discussion,
         signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error),
+        answered ? `${requestId}-ai` : after,
       )
     return false
   } finally {
     if (behind) await book.props.vault.sync().catch(() => {})
     // Nothing that was written may get lost.
-    if (failed && prompt && !answered && signal.reason !== left)
-      book.back(id, { ...prompt, text: pending.user.text })
+    if (failed && prompt && !answered && signal.reason !== left && !book.remains(id, pending))
+      book.back(id, { ...prompt, after, text: pending.user.text })
+    if (!fine && signal.reason !== left) book.hold(id, pending, answered)
     // A standalone or folder chat may have got its name.
     await end(book, id, pending, behind || (failed && answered), behind || own || folder)
   }

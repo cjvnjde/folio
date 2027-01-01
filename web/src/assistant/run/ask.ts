@@ -120,7 +120,7 @@ export async function ask(
       update: progress,
       look: (call) => lookAtCanvas(() => book.props.vault, book.props.dark, call),
       compacted: (value) => book.compacted(key, request.conversationId, value),
-      unmade: (reason) => book.setError(key, request.conversationId!, reason),
+      unmade: (reason) => book.setError(key, request.conversationId!, reason, `${request.id}-ai`),
     },
   )
 }

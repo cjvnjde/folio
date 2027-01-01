@@ -135,13 +135,6 @@ export function startRun(body: wire.RunRequest, signal?: AbortSignal) {
   return json<wire.RunStarted>('/api/ai/runs', sending('POST', body, signal))
 }
 
-// The messages of a run as RunEvent JSON. After a lost connection the
-// stream continues where it stopped. A page that can't make the changes of the
-// run only watches it.
-export function runEvents(id: string, watching?: boolean) {
-  return new EventSource(`${run(id)}/events${watching ? '?watching' : ''}`)
-}
-
 // Adds to the message of a run. The assistant reads it with its next step. Fails with
 // status 409 when the answer is already there.
 export function addToRun(id: string, addition: wire.Addition, signal?: AbortSignal) {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -244,5 +245,46 @@ func TestARunSurvivesAPanic(t *testing.T) {
 	s.provider = working
 	if _, final := runEvents(t, mux, snapshot("works", "one two")); final.Error != "" || final.Reply != "Fine." {
 		t.Fatalf("%+v", final)
+	}
+}
+
+func TestOneStreamHasTheEventsOfSeveralRuns(t *testing.T) {
+	s, _, mux, let, _ := queue(t)
+	call(t, mux, "POST", "/api/ai/runs", firstMessage(), 200)
+	call(t, mux, "POST", "/api/ai/runs", snapshot("other", "one two"), 200)
+	got := make(chan string)
+	go func() {
+		got <- string(call(t, mux, "GET", "/api/ai/events?run=first&watch=other&run=nowhere", nil, 200))
+	}()
+	followers := func(id string) int {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.runs[id].followers
+	}
+	eventually(t, "nobody follows it", func() bool { return followers("first") == 1 })
+	if followers("other") != 0 {
+		t.Error("who only watches can't take the changes")
+	}
+	let <- "An answer"
+	let <- "An answer"
+	all := <-got
+	if !strings.HasPrefix(all, "event: nowhere\ndata: {\"gone\":true}\n\n") {
+		t.Error(all)
+	}
+	for _, id := range []string{"first", "other"} {
+		if !strings.Contains(all, "event: "+id+"\nid: "+s.runs[id].name+"-1\ndata: ") || strings.Count(all, `"done":true`) != 2 {
+			t.Errorf("%s: %s", id, all)
+		}
+	}
+	if followers("first") != 0 {
+		t.Error("it is still followed")
+	}
+	last := s.runs["first"].name + "-" + strconv.Itoa(len(s.runs["first"].frames)-1)
+	rest := string(call(t, mux, "GET", "/api/ai/events?run=first,"+last, nil, 200))
+	if strings.Count(rest, "event: ") != 1 || !strings.Contains(rest, `"done":true`) {
+		t.Error(rest)
+	}
+	for _, query := range []string{"", "?run=", "?run=first,x", "?run=a%20b" + strings.Repeat("&run=first", 2*maxRuns)} {
+		call(t, mux, "GET", "/api/ai/events"+query, nil, 400)
 	}
 }

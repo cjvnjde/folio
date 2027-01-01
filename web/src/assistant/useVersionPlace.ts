@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
-const messagesIn = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>(':scope > .ai-message')]
-const arrowsOf = (message?: Element) => message?.querySelector<HTMLElement>('.ai-versions')
+// What comes before a message is the same in all of its versions.
+const arrowsIn = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('.ai-versions')]
 const topOf = (arrows: HTMLElement) => arrows.getBoundingClientRect().top
 
 /**
@@ -14,7 +14,7 @@ export function useVersionPlace(log: RefObject<HTMLElement | null>, version: unk
   useLayoutEffect(() => {
     const from = left.current
     left.current = undefined
-    const arrows = from && log.current && arrowsOf(messagesIn(log.current)[from.index])
+    const arrows = from && log.current && arrowsIn(log.current)[from.index]
     if (!arrows) return
     log.current!.scrollTop += topOf(arrows) - from.top
     const [previous, next] = arrows.querySelectorAll('button')
@@ -23,10 +23,9 @@ export function useVersionPlace(log: RefObject<HTMLElement | null>, version: unk
     ;(forward ? next : previous).focus({ preventScroll: true })
   }, [log, version])
   return (arrow: HTMLElement) => {
-    const message = arrow.closest<HTMLElement>('.ai-message')!
-    const arrows = arrowsOf(message)!
+    const arrows = arrow.closest<HTMLElement>('.ai-versions')!
     left.current = {
-      index: messagesIn(log.current!).indexOf(message),
+      index: arrowsIn(log.current!).indexOf(arrows),
       top: topOf(arrows),
       next: arrow === arrows.lastElementChild,
     }

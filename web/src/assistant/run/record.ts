@@ -37,8 +37,9 @@ export async function record(
 ) {
   const { id, key, discussion, thread, conversationId, image, signal } = request
   const changed = applied?.outcome === 'applied' || applied?.outcome === 'partial'
-  if (applied?.missed) book.setMissed(key, discussion, { text: question.text, passages: question.passages })
-  if (applied?.error) book.setError(key, discussion, applied.error)
+  if (applied?.missed)
+    book.setMissed(key, discussion, { text: question.text, passages: question.passages }, `${id}-ai`)
+  if (applied?.error) book.setError(key, discussion, applied.error, `${id}-ai`)
   const answer: ChatMessage = {
     ...message(
       id,

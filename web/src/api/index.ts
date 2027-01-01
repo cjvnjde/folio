@@ -2,7 +2,7 @@
 // types of what they send and receive.
 //
 // - session.ts, vault.ts, sizes.ts, folds.ts, state.ts, words.ts, dictionaries.ts, git.ts,
-//   assistant.ts and push.ts call the routes that internal/server/routes.go and internal/ai/routes.go list
+//   assistant.ts, runStreams.ts and push.ts call the routes that internal/server/routes.go and internal/ai/routes.go list
 // - wire/ mirrors the Go types of the request and response bodies
 // - http.ts is the one place that talks to fetch
 //
@@ -17,6 +17,7 @@ export * from './words'
 export * from './dictionaries'
 export * from './git'
 export * from './assistant'
+export * from './runStreams'
 export * from './push'
 export type { Status as GitStatus } from './wire/backup'
 export type {

@@ -236,21 +236,23 @@ func (s *Service) journalOf(id string, before []logged) *journal {
 }
 
 // remember saves the request of a run that starts, and returns when that was. One
-// that goes on is there. In its place, the answers that failed there are given up, and
-// so are the old ones of all chats: a server can go on for months without Resume.
-func (s *Service) remember(q RunRequest, body []byte) (time.Time, error) {
+// that goes on is there. In its place, the answers that failed there are given up, which
+// in a chat is only after the same answer, and so are the old ones of all chats: a server
+// can go on for months without Resume.
+func (s *Service) remember(w *work, body []byte) (time.Time, error) {
+	q := w.RunRequest
 	var started int64
-	id, there, at := q.ID, `COALESCE(NULLIF(json_extract(request,'$.conversationId'),''),request_id)`, q.ConversationID
+	id, there, at := q.ID, `COALESCE(parent,?2)=?2 AND COALESCE(NULLIF(json_extract(request,'$.conversationId'),''),request_id)`, q.ConversationID
 	if q.ThreadID != "" {
 		there, at = `json_extract(request,'$.threadId')`, q.ThreadID
 	}
-	if _, err := s.db.Exec(`DELETE FROM ai_runs WHERE error<>'' AND `+there+`=?`, at); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM ai_runs WHERE error<>'' AND `+there+`=?1`, at, w.parent); err != nil {
 		return time.Now(), errHistory
 	}
 	if err := s.forgetOld(); err != nil {
 		return time.Now(), errHistory
 	}
-	if err := s.db.QueryRow(`INSERT INTO ai_runs(request_id,request,started) VALUES (?,?,?) ON CONFLICT DO UPDATE SET request=request RETURNING started`, id, string(body), time.Now().UnixMilli()).Scan(&started); err != nil {
+	if err := s.db.QueryRow(`INSERT INTO ai_runs(request_id,request,parent,started) VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET request=request RETURNING started`, id, string(body), w.parent, time.Now().UnixMilli()).Scan(&started); err != nil {
 		return time.Now(), errHistory
 	}
 	return time.UnixMilli(started), nil
@@ -416,6 +418,12 @@ func (s *Service) again(id string, body []byte, resumed bool) error {
 			q.ReasoningEffort = ""
 		}
 	}
+	// Another version of the chat can have a newer answer by now.
+	if q.After == nil {
+		if err := s.db.QueryRow(`SELECT parent FROM ai_runs WHERE request_id=?`, id).Scan(&q.After); err != nil {
+			return errHistory
+		}
+	}
 	job, err := s.prepare(q)
 	if err != nil {
 		return err
@@ -460,7 +468,7 @@ func (s *Service) listRuns(w http.ResponseWriter, r *http.Request) {
 
 // unfinished are the runs that go on, and those that failed and can go on.
 func (s *Service) unfinished(ctx context.Context) ([]RunInfo, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT request,started,error,COALESCE((SELECT group_concat(prompt,char(10,10)) FROM (SELECT prompt FROM ai_added WHERE request_id=r.request_id ORDER BY seq)),'') FROM ai_runs r ORDER BY started`)
+	rows, err := s.db.QueryContext(ctx, `SELECT request,parent,started,error,COALESCE((SELECT group_concat(prompt,char(10,10)) FROM (SELECT prompt FROM ai_added WHERE request_id=r.request_id ORDER BY seq)),'') FROM ai_runs r ORDER BY started`)
 	if err != nil {
 		return nil, err
 	}
@@ -469,8 +477,9 @@ func (s *Service) unfinished(ctx context.Context) ([]RunInfo, error) {
 	for rows.Next() {
 		var request, failure, added string
 		var started int64
+		var parent *string
 		var q RunRequest
-		if err := rows.Scan(&request, &started, &failure, &added); err != nil {
+		if err := rows.Scan(&request, &parent, &started, &failure, &added); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(request), &q); err != nil {
@@ -479,6 +488,9 @@ func (s *Service) unfinished(ctx context.Context) ([]RunInfo, error) {
 		conversation := q.ConversationID
 		if q.inChat() && conversation == "" {
 			conversation = q.ID
+		}
+		if q.inChat() && parent != nil {
+			q.After = parent
 		}
 		if added != "" {
 			q.Prompt += between + added

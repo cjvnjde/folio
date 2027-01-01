@@ -10,7 +10,7 @@ import {
   type RunInfo,
 } from '../../api'
 import { waiting } from '../state/pageState'
-import { follow, run } from './run'
+import { follow, run, RunError } from './run'
 import { file, note, workspace } from '../testing'
 
 vi.mock('./run', async (original) => ({
@@ -25,6 +25,7 @@ vi.mock('../../api', async (original) => ({
   getCommentActivity: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
   claimChanges: vi.fn(async () => ({ outcome: 'applied' })),
+  continueRun: vi.fn(async () => ({})),
   keepNext: vi.fn(async () => {}),
   dropNext: vi.fn(async () => {}),
 }))
@@ -73,7 +74,7 @@ it('gives the server a copy of what waits, as the one message that it will be', 
       conversationId: two.conversationId,
       prompt: 'Two\n\nRead @Plan.md',
       autoIds: ['Plan.md'],
-      after: undefined,
+      after: first,
     },
   ])
   expect(told()[1].now).toBeTruthy()
@@ -96,16 +97,17 @@ it('gives the server a copy of what waits, as the one message that it will be', 
 it('gives it also when nothing changes in what waits after the start', async () => {
   const { book, id, send, answers, failures } = await busy()
   answers[0]({ done: true, reply: 'Yes.' })
-  await vi.waitFor(() => expect(book.get(id).pending).toBeUndefined())
+  await vi.waitFor(() => expect(book.get(id).running).toEqual([]))
   send('Two')
   await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))
   send('Three')
-  failures[1](new Error('No.'))
-  await vi.waitFor(() => expect(book.get(id).paused).toBe(true))
+  failures[1](new RunError('No.'))
+  await vi.waitFor(() => expect(waiting(book.get(id))).toMatchObject([{ text: 'Three', held: true }]))
+  await vi.waitFor(() => expect(dropNext).toHaveBeenCalledOnce())
   vi.mocked(keepNext).mockClear()
 
-  const [question] = book.get(id).conversations[0].messages
-  void book.again(id, question, question, '')
+  vi.mocked(follow).mockReturnValueOnce(new Promise(() => {}))
+  void book.goOn(id, book.get(id).failed[0])
   await vi.waitFor(() => expect(told()[1]).toMatchObject({ prompt: 'Three' }))
   expect(told()[0]).toBe(vi.mocked(run).mock.lastCall![0].requestId)
 })
@@ -163,8 +165,8 @@ it('sends what the server did not have when it sent the others itself', async ()
 it('knows after a reload which messages the server has sent', async () => {
   const { book, doc } = workspace()
   const message = { conversationId: 'c', text: 'Text' }
-  const queue = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...message, id }))
-  book.set(doc.id, { drafts: { ...book.get(doc.id).drafts, queue }, paused: true })
+  const queue = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...message, id, held: true }))
+  book.set(doc.id, { drafts: { ...book.get(doc.id).drafts, queue } })
   const at = '2026-12-26T10:00:00Z'
   vi.mocked(getConversations).mockResolvedValueOnce([
     { id: 'c', messages: [{ id: 'a-user', author: 'user', text: 'Text', at, joined: ['a', 'b'] }] },

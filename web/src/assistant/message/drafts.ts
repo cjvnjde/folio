@@ -28,6 +28,10 @@ export interface Waiting extends PromptDraft {
   page?: string
   /** The file that covered the note then. */
   open?: OpenFile
+  /** The answer that it follows. Without one, it goes to the end of the chat as it shows. */
+  after?: string
+  /** It stays until the owner sends it, or something before it: an answer failed or was stopped. */
+  held?: boolean
 }
 
 /** Everything written on a page that nobody has received yet. */

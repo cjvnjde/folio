@@ -604,6 +604,8 @@ type RunEvent struct {
 	// Restarted comes when the server started again since the last event. What came
 	// before counts no more, and all events of the run follow.
 	Restarted bool `json:"restarted,omitzero"`
+	// Gone comes when the server doesn't have the run, in a stream with several.
+	Gone bool `json:"gone,omitzero"`
 	// Compacted comes when the chat was too long and older messages got a summary.
 	Compacted *Compacted `json:"compacted,omitempty"`
 	// Canvas asks the browser to look at a canvas. The run waits for its answer.

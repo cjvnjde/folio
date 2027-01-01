@@ -108,6 +108,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 	// A prompt runs in the background and streams its answer: runs.go
 	mux.HandleFunc("POST /api/ai/runs", s.start)
 	mux.HandleFunc("GET /api/ai/runs", s.listRuns)
+	// What runs do, for the browsers that follow them: following.go
+	mux.HandleFunc("GET /api/ai/events", s.allEvents)
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/canvas/{call}", s.canvas)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/calls/{call}", s.allow)
