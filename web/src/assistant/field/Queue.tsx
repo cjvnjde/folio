@@ -10,7 +10,7 @@ import { withNames } from '../message/parts'
 import type { AssistantProps, Surface } from '../state/types'
 
 /** Why a message can't go into the work that is under way, or nothing if it can. */
-function held(message: Waiting, { pending }: PageState, { session }: AssistantProps) {
+function held(message: Waiting, { pending }: PageState, { session, vault }: AssistantProps) {
   if (!pending) return
   if (!pending.ai || pending.threadId) return 'It waits for the comment'
   if (pending.conversationId !== message.conversationId) return 'It waits for the answer in another chat'
@@ -20,9 +20,11 @@ function held(message: Waiting, { pending }: PageState, { session }: AssistantPr
   if (message.page !== pending.page) return 'It waits for the answer because it is about another note'
   if (message.open && message.open.id !== pending.open)
     return 'It waits for the answer because another file is open'
-  const servers = (text: string) => sharedBy(text, contextFiles([], '', session.ai.servers)).servers
-  const has = servers(pending.user.text)
-  const lacks = servers(message.text).find((name) => !has.includes(name))
+  // The server loads the servers and skills of the first message, and only hears the words of this one.
+  const index = contextFiles(vault.entries, '', session.ai.servers)
+  const [has, wants] = [pending.user.text, message.text].map((text) => sharedBy(text, index))
+  const skill = wants.skills.find((name) => !has.skills.includes(name))
+  const lacks = wants.servers.find((name) => !has.servers.includes(name)) ?? (skill && `/${skill}`)
   return lacks && `It waits for the answer because of ${lacks}`
 }
 

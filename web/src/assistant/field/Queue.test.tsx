@@ -1,19 +1,21 @@
 // @vitest-environment jsdom
 import { act, createRef, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
-import type { Passage, ServerInfo } from '../../api'
+import type { Entry, Passage, ServerInfo } from '../../api'
 import { render } from '../../ui/testingDom'
 import type { Pending } from '../state/pageState'
 import { Queue } from './Queue'
-import { note, workspace } from '../testing'
+import { file, note, workspace } from '../testing'
 
 const passage: Passage = { id: 1, from: 0, to: 5, quote: 'hello' }
 
 async function queue(
   texts: string[],
   pending?: { text?: string; threadId?: string; conversationId?: string },
+  files: Entry[] = [],
 ) {
-  const { options, book, doc } = workspace(note('hello world'))
+  const open = note('hello world')
+  const { options, book, doc } = workspace(open, [open, ...files])
   options.session.ai.servers = [{ name: 'Tracker', host: 'tracker.example' }] as ServerInfo[]
   const list = texts.map((text) => ({
     id: text,
@@ -115,4 +117,12 @@ it('says why a message has to wait for the answer', async () => {
   expect(away.button(0, 'Send now').title).toBe('It waits for the answer in another chat')
   const idle = await queue(['Shorten @quote:1'])
   expect(idle.button(0, 'Send now').disabled).toBe(false)
+})
+
+it('keeps a message back that names a skill which the work under way does not have', async () => {
+  const skills = [file('Skills/Weekly.md')]
+  const { button } = await queue(['/Weekly go'], {}, skills)
+  expect(button(0, 'Send now').title).toBe('It waits for the answer because of /Weekly')
+  const same = await queue(['/Weekly again'], { text: 'Do /weekly' }, skills)
+  expect(same.button(0, 'Send now').disabled).toBe(false)
 })
