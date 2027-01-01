@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maximhq/bifrost/core/schemas"
+
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -367,3 +369,22 @@ func prepared(t *testing.T, s *Service, q RunRequest) *work {
 type mockTransport func(*http.Request) (*http.Response, error)
 
 func (m mockTransport) RoundTrip(r *http.Request) (*http.Response, error) { return m(r) }
+
+// readCompletion and readStream read an answer that is already there.
+func (p *openAI) readCompletion(r io.Reader, contentType string, to listener, _, _ func()) (completion, error) {
+	return readAnswer(r, contentType, p.maxOutput, to, openAIEvents)
+}
+
+func (p *anthropicProvider) readStream(ctx *schemas.BifrostContext, r io.Reader, contentType string, to listener, _ func()) (completion, error) {
+	return readAnswer(r, contentType, p.maxOutput, to, func(a *assembly) events { return anthropicEvents(a, ctx) })
+}
+
+func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener, _ func()) (completion, error) {
+	return readAnswer(r, contentType, p.maxOutput, to, geminiEvents)
+}
+
+func readAnswer(r io.Reader, contentType string, maxOutput int, to listener, protocol func(*assembly) events) (completion, error) {
+	return usualPatience.answer(context.Background(), maxOutput, to, func(context.Context) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {contentType}}, Body: io.NopCloser(r)}, nil
+	}, protocol)
+}

@@ -7,14 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"folio/internal/tools"
@@ -82,56 +79,6 @@ const (
 	embedDocument embedPurpose = iota
 	embedQuery
 )
-
-type openAI struct {
-	endpoint, key string
-	client        *http.Client
-	maxOutput     int
-	// How long an answer may stay silent. A model can think for minutes, and not
-	// every provider says so meanwhile.
-	silence time.Duration
-	// How long it may do nothing but say that it still works. OpenRouter does that for as
-	// long as the connection is open, also when nobody works on the answer any more.
-	wordless   time.Duration
-	router     bool        // the provider is OpenRouter, which has fields of its own
-	nativeKind string      // "", "openrouter", "openai", "gemini", "anthropic"
-	local      bool        // allowlisted local host (e.g. Ollama, llama-server), where an API key is optional
-	uncount    atomic.Bool // it turned down to be asked for the number of tokens
-	uncacheKey sync.Map    // models for which it turned down prompt_cache_key
-	uncached   sync.Map    // models for which it turned down cache_control
-}
-
-func newOpenAIWithRouter(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error), router bool) *openAI {
-	p := &openAI{
-		key:       readKey(key, keyFile),
-		maxOutput: maxOutput,
-		silence:   15 * time.Minute,
-		wordless:  time.Hour,
-		router:    router,
-		// Each request is bounded by its context. A timeout here would also cut
-		// off an answer that is still streaming.
-		client: newHardenedClient(dialContext),
-	}
-	base, err := url.Parse(strings.TrimSpace(baseURL))
-	if err == nil && (base.Scheme == "https" || base.Scheme == "http") && base.Hostname() != "" && base.User == nil && base.RawQuery == "" && !base.ForceQuery && base.Fragment == "" {
-		p.endpoint = strings.TrimRight(base.String(), "/")
-		host := strings.ToLower(base.Hostname())
-		if router || host == "openrouter.ai" {
-			p.router = true
-		}
-		switch host {
-		case "openrouter.ai":
-			p.nativeKind = "openrouter"
-		case "api.openai.com":
-			p.nativeKind = "openai"
-		case "generativelanguage.googleapis.com":
-			p.nativeKind = "gemini"
-		case "api.anthropic.com":
-			p.nativeKind = "anthropic"
-		}
-	}
-	return p
-}
 
 var (
 	errProvider   = errors.New("The AI endpoint could not complete this request. Check the model and connection.")

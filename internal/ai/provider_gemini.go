@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -31,8 +30,7 @@ type geminiProvider struct {
 	key       string
 	client    *http.Client
 	maxOutput int
-	silence   time.Duration
-	wordless  time.Duration
+	patience
 }
 
 func newGemini(endpoint, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *geminiProvider {
@@ -41,8 +39,7 @@ func newGemini(endpoint, key, keyFile string, maxOutput int, dialContext func(co
 		key:       readKey(key, keyFile),
 		client:    newHardenedClient(dialContext),
 		maxOutput: maxOutput,
-		silence:   15 * time.Minute,
-		wordless:  time.Hour,
+		patience:  usualPatience,
 	}
 }
 
@@ -270,34 +267,10 @@ func (p *geminiProvider) complete(ctx context.Context, in completionRequest, str
 		return completion{}, errProvider
 	}
 
-	ctx, stop := context.WithCancelCause(ctx)
-	defer stop(nil)
-	silent := time.AfterFunc(p.silence, func() { stop(errTimeout) })
-	defer silent.Stop()
-	wordless := time.AfterFunc(p.wordless, func() { stop(errTimeout) })
-	defer wordless.Stop()
-
 	target := fmt.Sprintf("%s/models/%s:streamGenerateContent?alt=sse", p.endpoint, url.PathEscape(in.Model))
-	res, err := doJSONRequest(ctx, p.client, http.MethodPost, target, "text/event-stream", payload, p.headers("text/event-stream"))
-	var out completion
-	if err == nil {
-		defer res.Body.Close()
-		heard := readerFunc(func(b []byte) (int, error) {
-			n, rErr := res.Body.Read(b)
-			silent.Reset(p.silence)
-			return n, rErr
-		})
-		var begun bool
-		out, err = p.readStream(heard, res.Header.Get("Content-Type"), listener{stream, in.calling}, func() {
-			begun = true
-			wordless.Reset(p.wordless)
-		})
-		out.begun = begun
-	}
-	if err != nil && context.Cause(ctx) == errTimeout {
-		err = errTimeout
-	}
-	return out, err
+	return p.answer(ctx, p.maxOutput, listener{stream, in.calling}, func(ctx context.Context) (*http.Response, error) {
+		return doJSONRequest(ctx, p.client, http.MethodPost, target, "text/event-stream", payload, p.headers("text/event-stream"))
+	}, geminiEvents)
 }
 
 // restoreGeminiThoughtSignatures converts Folio's short tool call IDs plus
@@ -345,101 +318,65 @@ func restoreGeminiThoughtSignatures(msgs []schemas.ChatMessage) {
 	}
 }
 
-func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener, said func()) (_ completion, err error) {
-	body := &answerBody{r: r, left: maxAnswer}
-	defer func() { err = body.why(err) }()
-	line := p.maxOutput*6 + 128<<10
-	out := assembly{remaining: p.maxOutput, to: to, said: said}
-
-	if bytes.HasPrefix([]byte(contentType), []byte("application/json")) {
-		data, err := io.ReadAll(io.LimitReader(body, int64(line)))
-		if err != nil {
-			return completion{}, errCut
-		}
-		if err := geminiChunkError(data); err != nil {
-			return completion{}, err
-		}
-		var resp gemini.GenerateContentResponse
-		if json.Unmarshal(data, &resp) != nil {
-			return completion{}, errProvider
-		}
-		if err := geminiFinishError(&resp); err != nil {
-			return completion{}, err
-		}
-		bResp := resp.ToBifrostChatResponse()
-		if err := addNonStreamBifrost(&out, bResp); err != nil {
-			return completion{}, err
-		}
-		stripAllCallIDs(out.calls)
-		return out.completion()
-	}
-
+// geminiEvents reads the chunks of streamGenerateContent.
+func geminiEvents(a *assembly) events {
 	state := gemini.NewGeminiStreamState()
-	scan := bufio.NewScanner(body)
-	scan.Buffer(nil, line)
-	var answers, empty bool // whether chunks came with a part of the answer, and without
-
-	for scan.Scan() {
-		data, found := bytes.CutPrefix(scan.Bytes(), []byte("data:"))
-		if !found {
-			continue
-		}
-		data = bytes.TrimSpace(data)
-		if len(data) == 0 || bytes.Equal(data, []byte("[DONE]")) {
-			continue
-		}
+	answers := false // whether a chunk came with a part of the answer
+	parse := func(data []byte) (*gemini.GenerateContentResponse, error) {
 		if err := geminiChunkError(data); err != nil {
-			return completion{}, err
+			return nil, err
 		}
 		var resp gemini.GenerateContentResponse
 		if json.Unmarshal(data, &resp) != nil {
-			return completion{}, errProvider
+			return nil, errProvider
 		}
-		if err := geminiFinishError(&resp); err != nil {
-			return completion{}, err
-		}
-		if used := geminiUsage(resp.UsageMetadata); used.Read+used.Written > 0 {
-			out.used = used
-		}
-		// The usage can come alone. bifrost would take that for the end of the answer.
-		if len(resp.Candidates) == 0 || resp.Candidates[0] == nil {
-			if out.finished {
-				break
-			}
-			empty = true
-			continue
-		}
-		answers = true
-		chunks, bifrostErr, isLast := resp.ToBifrostChatCompletionStream(state)
-		if bifrostErr != nil {
-			return completion{}, bifrostErrToError(bifrostErr)
-		}
-		for _, ch := range chunks {
-			if err := addBifrostChunkToAssembly(&out, ch, providerUtils.StripThoughtSignature); err != nil {
-				return completion{}, err
-			}
-		}
-		// bifrost tells the end only when the usage comes with it.
-		switch resp.Candidates[0].FinishReason {
-		case gemini.FinishReasonStop:
-			out.finished = true
-		case gemini.FinishReasonMaxTokens:
-			out.finished, out.cut = true, true
-		}
-		if isLast {
-			break
-		}
+		return &resp, geminiFinishError(&resp)
 	}
-	if !out.finished {
-		if scan.Err() == bufio.ErrTooLong {
-			return completion{}, errProvider
-		}
-		if scan.Err() == nil && empty && !answers {
-			return completion{}, errIncomplete
-		}
-		return completion{}, errCut
+	return events{
+		whole: func(data []byte) error {
+			resp, err := parse(data)
+			if err != nil {
+				return err
+			}
+			if err := addNonStreamBifrost(a, resp.ToBifrostChatResponse()); err != nil {
+				return err
+			}
+			stripAllCallIDs(a.calls)
+			return nil
+		},
+		event: func(data []byte) (bool, error) {
+			resp, err := parse(data)
+			if err != nil {
+				return false, err
+			}
+			if used := geminiUsage(resp.UsageMetadata); used.Read+used.Written > 0 {
+				a.used = used
+			}
+			// The usage can come alone. bifrost would take that for the end of the answer.
+			if len(resp.Candidates) == 0 || resp.Candidates[0] == nil {
+				a.bare = !answers
+				return a.finished, nil
+			}
+			answers, a.bare = true, false
+			chunks, bifrostErr, last := resp.ToBifrostChatCompletionStream(state)
+			if bifrostErr != nil {
+				return false, bifrostErrToError(bifrostErr)
+			}
+			for _, ch := range chunks {
+				if err := addBifrostChunkToAssembly(a, ch, providerUtils.StripThoughtSignature); err != nil {
+					return false, err
+				}
+			}
+			// bifrost tells the end only when the usage comes with it.
+			switch resp.Candidates[0].FinishReason {
+			case gemini.FinishReasonStop:
+				a.finished = true
+			case gemini.FinishReasonMaxTokens:
+				a.finished, a.cut = true, true
+			}
+			return last, nil
+		},
 	}
-	return out.completion()
 }
 
 func geminiUsage(u *gemini.GenerateContentResponseUsageMetadata) used {

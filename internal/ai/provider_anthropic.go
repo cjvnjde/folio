@@ -1,8 +1,6 @@
 package ai
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -32,9 +30,8 @@ type anthropicProvider struct {
 	client   *http.Client
 	// maxOutput is Folio's response byte limit (AI_MAX_OUTPUT_BYTES).
 	maxOutput int
-	silence   time.Duration
-	wordless  time.Duration
-	uncached  sync.Map // models for which an Anthropic-compatible proxy rejected cache_control
+	patience
+	uncached sync.Map // models for which an Anthropic-compatible proxy rejected cache_control
 }
 
 func newAnthropic(endpoint, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *anthropicProvider {
@@ -43,8 +40,7 @@ func newAnthropic(endpoint, key, keyFile string, maxOutput int, dialContext func
 		key:       readKey(key, keyFile),
 		client:    newHardenedClient(dialContext),
 		maxOutput: maxOutput,
-		silence:   15 * time.Minute,
-		wordless:  time.Hour,
+		patience:  usualPatience,
 	}
 }
 
@@ -277,172 +273,111 @@ func (p *anthropicProvider) complete(ctx context.Context, in completionRequest, 
 
 	bctx := schemas.NewBifrostContext(ctx, time.Time{})
 	defer bctx.Cancel()
-	ctx, stop := context.WithCancelCause(ctx)
-	defer stop(nil)
-	silent := time.AfterFunc(p.silence, func() { stop(errTimeout) })
-	defer silent.Stop()
-	wordless := time.AfterFunc(p.wordless, func() { stop(errTimeout) })
-	defer wordless.Stop()
-
-	var res *http.Response
-	var strippedCache bool
-	for {
-		aReq, convErr := anthropic.ToAnthropicChatRequest(bctx, bReq)
-		if convErr != nil || aReq == nil {
-			return completion{}, errProvider
-		}
-		aReq.Stream = schemas.Ptr(true)
-		payload, mErr := marshalCanonicalJSON(aReq)
-		if mErr != nil {
-			return completion{}, errProvider
-		}
-		res, err = doJSONRequest(ctx, p.client, http.MethodPost, p.endpoint+"/v1/messages", "text/event-stream", payload, p.headers("text/event-stream"))
-		rejected, ok := errors.AsType[rejectedFieldError](err)
-		if !ok {
-			break
-		}
-		if (rejected.field == "cache_control" || rejected.field == "") && bReq.Params != nil && bReq.Params.CacheControl != nil {
-			strippedCache = true
-			bReq.Params.CacheControl = nil
-			continue
-		}
-		err = rejected.status
-		break
-	}
-	if err == nil && strippedCache {
-		p.uncached.Store(in.Model, struct{}{})
-	}
-	var out completion
-	if err == nil {
-		defer res.Body.Close()
-		heard := readerFunc(func(b []byte) (int, error) {
-			n, rErr := res.Body.Read(b)
-			silent.Reset(p.silence)
-			return n, rErr
-		})
-		var begun bool
-		out, err = p.readStream(bctx, heard, res.Header.Get("Content-Type"), listener{stream, in.calling}, func() {
-			begun = true
-			wordless.Reset(p.wordless)
-		})
-		out.begun = begun
-	}
-	if err != nil && context.Cause(ctx) == errTimeout {
-		err = errTimeout
-	}
-	return out, err
+	return p.answer(ctx, p.maxOutput, listener{stream, in.calling}, func(ctx context.Context) (*http.Response, error) {
+		return p.postMessages(ctx, bctx, bReq)
+	}, func(a *assembly) events { return anthropicEvents(a, bctx) })
 }
 
-func (p *anthropicProvider) readStream(bctx *schemas.BifrostContext, r io.Reader, contentType string, to listener, said func()) (_ completion, err error) {
-	body := &answerBody{r: r, left: maxAnswer}
-	defer func() { err = body.why(err) }()
-	line := p.maxOutput*6 + 128<<10
-	out := assembly{remaining: p.maxOutput, to: to, said: said}
-
-	if bytes.HasPrefix([]byte(contentType), []byte("application/json")) {
-		data, err := io.ReadAll(io.LimitReader(body, int64(line)))
+// postMessages leaves out cache_control when this endpoint refuses it, and remembers that.
+func (p *anthropicProvider) postMessages(ctx context.Context, bctx *schemas.BifrostContext, bReq *schemas.BifrostChatRequest) (*http.Response, error) {
+	strippedCache := false
+	for {
+		aReq, err := anthropic.ToAnthropicChatRequest(bctx, bReq)
+		if err != nil || aReq == nil {
+			return nil, errProvider
+		}
+		aReq.Stream = schemas.Ptr(true)
+		payload, err := marshalCanonicalJSON(aReq)
 		if err != nil {
-			return completion{}, errCut
+			return nil, errProvider
 		}
-		var msg anthropic.AnthropicMessageResponse
-		if json.Unmarshal(data, &msg) != nil {
-			return completion{}, errProvider
+		res, err := doJSONRequest(ctx, p.client, http.MethodPost, p.endpoint+"/v1/messages", "text/event-stream", payload, p.headers("text/event-stream"))
+		if err == nil {
+			if strippedCache {
+				p.uncached.Store(bReq.Model, struct{}{})
+			}
+			return res, nil
 		}
-		bResp := msg.ToBifrostChatResponse(bctx)
-		if bResp == nil {
-			return completion{}, errProvider
+		rejected, ok := errors.AsType[rejectedFieldError](err)
+		if !ok {
+			return nil, err
 		}
-		if err := addNonStreamBifrost(&out, bResp); err != nil {
-			return completion{}, err
+		if rejected.field != "cache_control" && rejected.field != "" || bReq.Params == nil || bReq.Params.CacheControl == nil {
+			return nil, rejected.status
 		}
-		return out.completion()
+		strippedCache = true
+		bReq.Params.CacheControl = nil
 	}
+}
 
+// anthropicEvents reads the events of the Messages API.
+func anthropicEvents(a *assembly, bctx *schemas.BifrostContext) events {
 	state := anthropic.NewAnthropicStreamState()
-	scan := bufio.NewScanner(body)
-	scan.Buffer(nil, line)
-
 	var inTokens, cacheRead, cacheWrite, outTokens int
-	updateUsage := func() {
-		read := inTokens + cacheRead + cacheWrite
-		if read+outTokens > 0 {
-			u := used{Read: read, Cached: min(cacheRead, read), Written: outTokens}
-			u.Kept = min(cacheWrite, read-u.Cached)
-			out.used = u
+	count := func() {
+		if read := inTokens + cacheRead + cacheWrite; read+outTokens > 0 {
+			a.used = used{Read: read, Cached: min(cacheRead, read), Written: outTokens}
+			a.used.Kept = min(cacheWrite, read-a.used.Cached)
 		}
 	}
-
-	for scan.Scan() {
-		data, found := bytes.CutPrefix(scan.Bytes(), []byte("data:"))
-		if !found {
-			continue
-		}
-		data = bytes.TrimSpace(data)
-		if len(data) == 0 || bytes.Equal(data, []byte("[DONE]")) {
-			continue
-		}
-		var event anthropic.AnthropicStreamEvent
-		if json.Unmarshal(data, &event) != nil {
-			return completion{}, errProvider
-		}
-		if event.Type == anthropic.AnthropicStreamEventTypeMessageStart && event.Message != nil && event.Message.Usage != nil {
-			inTokens = event.Message.Usage.InputTokens
-			cacheRead = event.Message.Usage.CacheReadInputTokens
-			cacheWrite = event.Message.Usage.CacheCreationInputTokens
-			outTokens = max(outTokens, event.Message.Usage.OutputTokens)
-			updateUsage()
-		}
-		if event.Type == anthropic.AnthropicStreamEventTypeMessageDelta {
-			if event.Usage != nil {
-				if event.Usage.InputTokens > 0 {
-					inTokens = event.Usage.InputTokens
-				}
-				if event.Usage.CacheReadInputTokens > 0 {
-					cacheRead = event.Usage.CacheReadInputTokens
-				}
-				if event.Usage.CacheCreationInputTokens > 0 {
-					cacheWrite = event.Usage.CacheCreationInputTokens
-				}
-				outTokens = max(outTokens, event.Usage.OutputTokens)
-				updateUsage()
+	return events{
+		whole: func(data []byte) error {
+			var msg anthropic.AnthropicMessageResponse
+			if json.Unmarshal(data, &msg) != nil {
+				return errProvider
 			}
-			if event.Delta != nil && event.Delta.StopReason != nil {
-				switch *event.Delta.StopReason {
-				case anthropic.AnthropicStopReasonEndTurn, anthropic.AnthropicStopReasonStopSequence:
-					out.finished = true
-				case anthropic.AnthropicStopReasonToolUse:
-					if len(out.calls) == 0 {
-						return completion{}, errIncomplete
+			return addNonStreamBifrost(a, msg.ToBifrostChatResponse(bctx))
+		},
+		event: func(data []byte) (bool, error) {
+			var event anthropic.AnthropicStreamEvent
+			if json.Unmarshal(data, &event) != nil {
+				return false, errProvider
+			}
+			if event.Type == anthropic.AnthropicStreamEventTypeMessageStart && event.Message != nil && event.Message.Usage != nil {
+				inTokens = event.Message.Usage.InputTokens
+				cacheRead = event.Message.Usage.CacheReadInputTokens
+				cacheWrite = event.Message.Usage.CacheCreationInputTokens
+				outTokens = max(outTokens, event.Message.Usage.OutputTokens)
+				count()
+			}
+			if event.Type == anthropic.AnthropicStreamEventTypeMessageDelta {
+				if event.Usage != nil {
+					if event.Usage.InputTokens > 0 {
+						inTokens = event.Usage.InputTokens
 					}
-					out.finished = true
-				case anthropic.AnthropicStopReasonMaxTokens, anthropic.AnthropicStopReasonModelContextWindowExceeded:
-					out.finished, out.cut = true, true
-				case anthropic.AnthropicStopReasonRefusal:
-					return completion{}, errBlocked
-				default:
-					return completion{}, errIncomplete
+					if event.Usage.CacheReadInputTokens > 0 {
+						cacheRead = event.Usage.CacheReadInputTokens
+					}
+					if event.Usage.CacheCreationInputTokens > 0 {
+						cacheWrite = event.Usage.CacheCreationInputTokens
+					}
+					outTokens = max(outTokens, event.Usage.OutputTokens)
+					count()
 				}
+				if event.Delta != nil && event.Delta.StopReason != nil {
+					switch *event.Delta.StopReason {
+					case anthropic.AnthropicStopReasonEndTurn, anthropic.AnthropicStopReasonStopSequence:
+						a.finished = true
+					case anthropic.AnthropicStopReasonToolUse:
+						if len(a.calls) == 0 {
+							return false, errIncomplete
+						}
+						a.finished = true
+					case anthropic.AnthropicStopReasonMaxTokens, anthropic.AnthropicStopReasonModelContextWindowExceeded:
+						a.finished, a.cut = true, true
+					case anthropic.AnthropicStopReasonRefusal:
+						return false, errBlocked
+					default:
+						return false, errIncomplete
+					}
+				}
+				return false, nil
 			}
-			continue
-		}
-		chunk, bifrostErr, isLast := event.ToBifrostChatCompletionStream(bctx, "", state)
-		if bifrostErr != nil {
-			return completion{}, bifrostErrToError(bifrostErr)
-		}
-		if chunk != nil {
-			if err := addBifrostChunkToAssembly(&out, chunk, nil); err != nil {
-				return completion{}, err
+			chunk, bifrostErr, last := event.ToBifrostChatCompletionStream(bctx, "", state)
+			if bifrostErr != nil {
+				return false, bifrostErrToError(bifrostErr)
 			}
-		}
-		if isLast {
-			break
-		}
+			return last, addBifrostChunkToAssembly(a, chunk, nil)
+		},
 	}
-	if !out.finished {
-		if scan.Err() == bufio.ErrTooLong {
-			return completion{}, errProvider
-		}
-		return completion{}, errCut
-	}
-	return out.completion()
 }
