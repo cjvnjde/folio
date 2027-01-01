@@ -244,13 +244,15 @@
   user-select: none;
 }
 /* The place of a block until all of it is there, as high as it was the last time. What one
-   sees there meanwhile is in waiting.css. */
+   sees there meanwhile is in waiting.css. A file without a preview is only its row. */
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body:empty),
 .folio-rendered:has(
   > .fr-widget > .fr-frame :is(.fr-projection, .fr-projection .fr-embed, .fr-projection .fr-body):empty
 ),
 .folio-rendered:has(> .fr-widget > .fr-frame .fr-measuring),
-.folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child > .fr-media:empty),
+.folio-rendered:has(
+  > .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child > .fr-media:not(.fr-file):empty
+),
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child .fr-loading),
 .folio-rendered:has(> .fr-gallery .fr-loading, > .fr-gallery .fr-media:empty) {
   min-height: var(--preview-height, 0px);

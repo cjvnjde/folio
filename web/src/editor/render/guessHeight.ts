@@ -1,4 +1,4 @@
-import { audioPath, canvasPath, linkedFile, pdfPath, picturePath } from '../../vault/fileTypes'
+import { audioPath, canvasPath, documentPath, linkedFile, pdfPath, picturePath } from '../../vault/fileTypes'
 
 /**
  * About how high a block is that this device has not drawn before, or 0 if its place needs no
@@ -36,8 +36,8 @@ export function guessHeight({
 }
 
 function embedHeight(path: string) {
-  // A picture says itself how large it is, and a sound takes one line.
-  if (picturePath.test(path) || audioPath.test(path)) return 0
+  // A picture says itself how large it is. A sound takes one line, and so does a file without a preview.
+  if ([picturePath, audioPath, documentPath, /\.zip$/i].some((type) => type.test(path))) return 0
   if (canvasPath.test(path)) return 334
   return pdfPath.test(path) ? 640 : 240
 }

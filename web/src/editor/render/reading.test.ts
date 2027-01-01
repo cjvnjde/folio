@@ -7,6 +7,7 @@ import { previewTemplate } from '../insert/templateCommands'
 import { openNote, settled } from '../testing/testNote'
 import type { EditorProps } from '../types'
 import { renderVersion } from './render'
+import renderCss from './render.css?raw'
 
 vi.mock('../charts/drawChart', () => ({ renderChart: vi.fn() }))
 // No page loads here.
@@ -128,6 +129,21 @@ it('runs the HTML files that an embedded note shows itself, but none of an old v
   expect(pages(host)).toEqual([])
   stop()
   fetched.mockRestore()
+})
+
+it('keeps the place of what is still on its way, and none below the row of a file without a preview', async () => {
+  const [, keeping] = /\n([^{}]+)\{\s*min-height: var\(--preview-height/.exec(
+    renderCss.replace(/\/\*[^]*?\*\//g, ''),
+  )!
+  const files = ['Budget.xlsx', 'Backup.zip', 'Data.abc', 'Study.pdf'].map((path) => ({
+    ...note(path),
+    kind: 'asset' as const,
+  }))
+  const given = { ...props, entries: files, assetURL: () => new Promise(() => {}) } as unknown as EditorProps
+  const { view } = await openNote(files.map(({ path }) => `![](${path})`).join('\n\n'), given)
+  await vi.waitFor(() => expect(view.dom.querySelectorAll('.fr-media')).toHaveLength(4))
+  const kept = [...view.dom.querySelectorAll('.folio-rendered')].map((block) => block.matches(keeping))
+  expect(kept).toEqual([false, false, false, true])
 })
 
 it('keeps a view in an embedded note up to date, and leaves the rest of it alone', async () => {
