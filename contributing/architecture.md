@@ -162,7 +162,7 @@ The files in [assistant](../web/src/assistant/) itself put a chat and the commen
 | --- | --- |
 | [message](../web/src/assistant/message/) | What a message consists of: its text, what goes along with it, drafts, and the Markdown and sources of an answer. |
 | [state](../web/src/assistant/state/) | What the browser knows about each chat, its versions, and the chosen model. |
-| [run](../web/src/assistant/run/) | From sending a message to its last change: the request, its stream, what it changes, and what happens after a summary. |
+| [run](../web/src/assistant/run/) | From sending a message to its last change: the request, its stream, what it changes, and what happens after a summary. [submit.ts](../web/src/assistant/run/submit.ts) has the steps of a message in their order, and [adopt.ts](../web/src/assistant/run/adopt.ts) follows one that another page sent. |
 | [field](../web/src/assistant/field/) | Where a message is written: the editor in it, the list for `/` and `@`, pictures, and messages that wait. |
 | [answer](../web/src/assistant/answer/) | The conversation: messages, what the assistant did, its questions and permissions, sources and costs. |
 | [comments](../web/src/assistant/comments/) | Comments beside a note and in the panel. |
