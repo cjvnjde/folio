@@ -157,6 +157,8 @@ export default function App({
     onChoose: (target) => setDialog({ type: 'link', target }),
   })
   const hiding = useHidden(vault.entries)
+  const skills = useMemo(() => skillEntries(vault.entries).length, [vault.entries])
+  const automations = useMemo(() => automationEntries(vault.entries), [vault.entries])
   const pins = usePins(vault.entries)
   const { hides } = hiding
   const { pinned } = pins
@@ -620,7 +622,7 @@ export default function App({
             }
             skills={
               <SkillsButton
-                count={skillEntries(vault.entries).length}
+                count={skills}
                 available={prefs.ai.enabled}
                 open={() => setDialog({ type: 'skills' })}
               />
@@ -628,11 +630,7 @@ export default function App({
             scheduled={
               <ScheduledButton
                 tasks={tasks.list}
-                drafts={
-                  automationEntries(vault.entries).filter(
-                    ({ id }) => !tasks.list.some((task) => task.id === id),
-                  ).length
-                }
+                drafts={automations.filter(({ id }) => !tasks.list.some((task) => task.id === id)).length}
                 available={prefs.ai.enabled}
                 open={() => setDialog({ type: 'tasks' })}
               />
