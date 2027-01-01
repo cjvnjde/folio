@@ -97,10 +97,7 @@ export class Scheduler {
         if (this.active && promising && navigator.onLine) this.attemptIn(retryDelay(++this.failures))
         throw error
       })
-      .finally(() => {
-        this.flight = undefined
-        this.pass.changed()
-      })
+      .finally(() => this.pass.changed())
     this.pass.changed()
     return this.flight
   }
@@ -156,10 +153,15 @@ export class Scheduler {
   }
 
   private async drain() {
-    do {
-      this.again = false
-      await this.pass.run()
-      this.failures = 0
-    } while (this.again && this.active)
+    try {
+      do {
+        this.again = false
+        await this.pass.run()
+        this.failures = 0
+      } while (this.again && this.active)
+    } finally {
+      // At once: whoever asks from here on needs a pass of their own.
+      this.flight = undefined
+    }
   }
 }
