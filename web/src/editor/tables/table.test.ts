@@ -7,6 +7,7 @@ import type { Entry } from '../../api'
 import { leaveFields } from '../../lib/leaving'
 import { commitLayout, sizesFor } from '../render/layout'
 import { redraw } from '../text/reveal'
+import editorCss from '../editor.css?raw'
 import render from '../render/render.css?raw'
 import css from './table.css?raw'
 import { openNote, settled } from '../testing/testNote'
@@ -58,6 +59,16 @@ it('keeps the options of a column above what leads to the toolbar', async () => 
   const tools = table().closest('.fr-frame')!.querySelector(':scope > .fr-block-tools')!
   expect(layer(tools)).toBeGreaterThan(0)
   expect(layer(table().querySelector('.fr-column-options')!)).toBeGreaterThan(layer(tools))
+})
+
+it('lets wheel scrolling chain out of a focused cell to the note', async () => {
+  const sheet = document.head.appendChild(document.createElement('style'))
+  onTestFinished(() => sheet.remove())
+  sheet.textContent = editorCss + css
+  const { view, table } = await openTable(plain)
+  view.dom.parentElement!.classList.add('folio-editor')
+  click(table().rows[1].cells[0])
+  expect(getComputedStyle(editor().scrollDOM).overscrollBehavior).toBe('auto')
 })
 
 describe('text typed before the table is drawn again', () => {

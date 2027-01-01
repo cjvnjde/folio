@@ -137,6 +137,8 @@
 .folio-editor .fr-cell-editor > .cm-editor > .cm-scroller {
   padding: 0;
   font: inherit;
+  /* Let wheel and trackpad scrolling chain out to the note instead of stopping in the cell. */
+  overscroll-behavior: auto;
   scrollbar-width: thin;
 }
 .folio-editor .fr-cell-editor > .cm-editor > .cm-scroller > .cm-content {
