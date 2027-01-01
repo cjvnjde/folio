@@ -25,7 +25,7 @@ it('never takes a pass that is ending for the one that is asked for', async () =
     })
     scheduler.start()
     const first = scheduler.sync()
-    for (let i = 0; i < steps; i++) await null
+    for (let i = 0; i < steps; i++) await Promise.resolve()
     edited = true
     await scheduler.sync()
     expect(sent, `after ${steps} steps`).toBe(true)

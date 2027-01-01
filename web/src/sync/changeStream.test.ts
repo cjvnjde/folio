@@ -76,14 +76,14 @@ it('opens no connection when it closes while it takes that of a frozen tab', asy
   void freeze('closing').catch(() => {})
   const second = tab('closing')
   const request = navigator.locks.request.bind(navigator.locks) as (...of: unknown[]) => Promise<unknown>
-  const steals = vi.spyOn(navigator.locks, 'request').mockImplementation(((...of: unknown[]) => {
+  const steals = vi.spyOn(navigator.locks, 'request').mockImplementation((...of: unknown[]) => {
     if ((of[1] as LockOptions).steal) second.close()
     return request(...of)
-  }) as typeof navigator.locks.request)
+  })
   await vi.advanceTimersByTimeAsync(6000)
   vi.useRealTimers()
   await vi.waitFor(async () => expect((await navigator.locks.query()).held).toEqual([]))
-  expect(steals.mock.calls.some(([, options]) => (options as LockOptions).steal)).toBe(true)
+  expect(steals.mock.calls.some(([, options]) => options.steal)).toBe(true)
   steals.mockRestore()
   expect(connections()).toEqual([])
 })
