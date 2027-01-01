@@ -145,7 +145,9 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     return number >= 1 && number <= parts.length ? number - 1 : 0
   })
   const [target, setTarget] = useState<Target>()
-  const [cell, setCell] = useState<Cell>()
+  // The cell that is chosen, in its sheet. Another one can have fewer rows and columns.
+  const [chosen, setChosen] = useState<Cell & { part: number }>()
+  const cell = chosen?.part === at ? chosen : undefined
   const [shownCell, setShownCell] = useState<Cell & { quiet?: boolean }>()
 
   const elementOf = (part: number) => text.current?.querySelector<HTMLElement>(`[data-part-at="${part}"]`)
@@ -174,7 +176,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     taken.current = undefined
     if (isSheet) {
       setAt(part)
-      setCell(undefined)
+      setChosen(undefined)
       setShownCell(undefined)
     } else goTo({ part })
     keepPlace(id, part + 1, 0)
@@ -516,7 +518,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
           marked={markedCells}
           shown={shownCell}
           found={foundCells}
-          onCell={(row, column) => setCell(column ? { row, column } : undefined)}
+          onCell={(row, column) => setChosen(column ? { part: at, row, column } : undefined)}
         />
       ) : (
         <div className={'doc' + (beside ? ' has-side' : '')} data-format={format}>

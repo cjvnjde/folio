@@ -189,6 +189,18 @@ it('says why a file does not show, and tries again once that can be different', 
   await vi.waitFor(() => act(async () => expect(element.textContent).toContain('In the library.')))
 })
 
+it('goes on to a smaller sheet while a cell is chosen', async () => {
+  const more = [...sheets.parts, { name: 'Notes', columns: ['A'], rows: [{ number: 1, cells: ['No rain'] }] }]
+  const { page, cell, find, status, element } = await open('Trips.xlsx', { ...sheets, parts: more })
+  await find('rain')
+  expect([status(), cell()]).toEqual(['1 / 2', 'Rain'])
+  const next = document.querySelector<HTMLButtonElement>('button[aria-label="Next match"]')!
+  await act(async () => next.click())
+  expect([status(), cell()]).toEqual(['2 / 2', 'No rain'])
+  await act(async () => page.show({ page: 2 }))
+  expect(element.textContent).toContain('This sheet is empty.')
+})
+
 it('leaves the keyboard to the chat when the file gets new content', async () => {
   const { element, text, replace } = await open('Minutes.docx', word)
   const chat = document.body.appendChild(document.createElement('textarea'))
