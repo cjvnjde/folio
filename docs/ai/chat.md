@@ -9,7 +9,7 @@ Click the field at the bottom of a note, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kb
 
 The assistant knows the open note and finds others by itself. If you ask for a change, it makes it right away, and you can [undo](#undo) it. It moves or deletes files only when you ask.
 
-When the note has a chat already, its messages open as soon as you click the field, and you go on with it. For a new one, type `/new`, or choose **New chat** in the menu behind the title. New chats name themselves after your first message. On a phone, the messages [come up when you send](../devices/phone.md#panels).
+When the note has a chat already, clicking the field opens it. For a new one, type `/new` or choose **New chat** in the title menu; turn on **New chat on open** there to start fresh automatically after reading the last answer. New chats name themselves after your first message. On a phone, messages [come up when you send](../devices/phone.md#panels).
 
 [What the assistant can do](overview.md) has examples for a start.
 
@@ -191,7 +191,7 @@ The buttons at the top right of a chat move it:
 | **Give the chat the whole page** | On its own page, with its note or folder in the breadcrumbs. Use the switcher or note name to go back |
 | **Minimize chat** | Into a small bubble |
 
-Folio remembers for each note whether its chat is over it or beside it. To see more or less of the chat over the note, drag its top edge up or down. That height stays for all chats, and a double-click on the edge brings back the usual one. On a phone, the chat [comes up from the bottom](../devices/phone.md#panels).
+Folio remembers each note's placement. Drag the top edge of a floating chat to resize it (double-click to reset). On a phone, chat [comes up from the bottom](../devices/phone.md#panels).
 
 ## Write a message
 

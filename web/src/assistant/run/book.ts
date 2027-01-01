@@ -41,12 +41,15 @@ import {
 import { titleOf } from '../../chats/title'
 import { Handover, together } from './handover'
 import { chatOf, openNote, pageOf } from '../state/ownChat'
+import { FRESH_CHAT_DELAY_MS, isFreshChat } from '../state/freshChat'
 import {
   answerId,
   asked,
   chatParts,
   chatPending,
+  conversation,
   emptyPage,
+  failure,
   isHidden,
   isUnread,
   parentOf,
@@ -118,6 +121,8 @@ export class Book {
   chat = ''
   // Pages whose open chat stays as it is. Until then, it is the one where something happens.
   private chosen = new Set<string>()
+  // Last settled message the owner saw in each note's chat, and when the chat was closed after it.
+  private seen = new Map<string, { conversationId: string; lastMessageId: string; closedAt?: number }>()
   // The end of the changes that are being made.
   private changing: Promise<unknown> = Promise.resolve()
   private visit = 0
@@ -189,8 +194,11 @@ export class Book {
    * the visit that lets a run change this one.
    */
   open(id: string) {
-    if (id !== this.shown) this.visit++
-    this.shown = id
+    if (id !== this.shown) {
+      this.visit++
+      this.shown = id
+      if (id && !chatOf(id)) this.chatOpened(id)
+    }
     return this.load(id)
   }
   /**
@@ -474,7 +482,8 @@ export class Book {
       this.prompt(id, { text: '', passages: undefined, failed: undefined })
   }
   private show(id: string, conversations: Conversation[]) {
-    const { conversationId = chatOf(id) ?? conversations[0]?.id } = this.get(id)
+    const fresh = !chatOf(id) && isFreshChat(id)
+    const { conversationId = chatOf(id) ?? (fresh ? undefined : conversations[0]?.id) } = this.get(id)
     this.set(id, { conversations, conversationId })
     const answered = conversations.flatMap(({ messages }) =>
       messages.flatMap((message) => [message.id.replace(/-user$/, ''), ...(message.joined ?? [])]),
@@ -589,6 +598,7 @@ export class Book {
   selectChat(id: string, conversationId: string = crypto.randomUUID()) {
     const { conversationId: before } = this.get(id)
     this.chosen.add(id)
+    this.seen.delete(id)
     this.set(id, { conversationId })
     if (before && before !== conversationId) this.setError(id, before, '')
     // This chat can have the same numbers for something else.
@@ -596,6 +606,66 @@ export class Book {
     const { prompt } = page.drafts
     const fitting = renumber(prompt, chatParts(page))
     if (fitting !== prompt) this.drafts(id, { prompt: fitting })
+  }
+  /** The open chat's last message when nothing is running, unread, queued or failed in it. */
+  private settledChat(id: string) {
+    const page = this.get(id)
+    const chat = conversation(page)
+    const lastMessageId = chat?.messages.at(-1)?.id
+    if (!chat || !lastMessageId) return
+    if (chatPending(page) || isUnread(page) || waiting(page).length || failure(page)) return
+    return { conversationId: chat.id, lastMessageId }
+  }
+  /** Notes that the owner has seen the latest settled message of this note's chat. */
+  chatSeen(id: string) {
+    const current = this.settledChat(id)
+    if (!current) return
+    const before = this.seen.get(id)
+    if (
+      before &&
+      before.conversationId === current.conversationId &&
+      before.lastMessageId === current.lastMessageId &&
+      before.closedAt === undefined
+    )
+      return
+    this.seen.set(id, current)
+  }
+  /**
+   * Notes that this note's chat closed. Only a chat whose last message was seen, with nothing
+   * running, queued or drafted, starts the grace timer before reopening begins a new chat.
+   */
+  chatClosed(id: string) {
+    const entry = this.seen.get(id)
+    if (!entry || entry.closedAt !== undefined) return
+    const current = this.settledChat(id)
+    if (
+      current &&
+      current.conversationId === entry.conversationId &&
+      current.lastMessageId === entry.lastMessageId &&
+      isBlank(this.get(id).drafts.prompt)
+    )
+      entry.closedAt = Date.now()
+    else this.seen.delete(id)
+  }
+  /**
+   * Called when this note's chat opens (or the note is reopened). Starts a fresh chat if the mode
+   * is on, the owner saw the last message, and the chat stayed closed past the grace delay.
+   */
+  chatOpened(id: string) {
+    const entry = this.seen.get(id)
+    if (!entry || entry.closedAt === undefined) return false
+    const elapsed = Date.now() - entry.closedAt
+    entry.closedAt = undefined
+    if (!isFreshChat(id) || elapsed < FRESH_CHAT_DELAY_MS) return false
+    const current = this.settledChat(id)
+    if (
+      !current ||
+      current.conversationId !== entry.conversationId ||
+      current.lastMessageId !== entry.lastMessageId
+    )
+      return false
+    this.selectChat(id)
+    return true
   }
   /** Shows the version of a chat that ends with this question, or its newest one. */
   showVersion(id: string, conversationId: string, end?: string) {
@@ -794,6 +864,7 @@ export class Book {
     const { model, reasoningEffort } = prompt
     const message = { ...written, id: crypto.randomUUID(), conversationId, after, ...this.around(id) }
     this.chosen.add(id)
+    this.seen.delete(id)
     this.set(id, { conversationId })
     this.drafts(id, {
       // The next prompt keeps only explicit choices, so that a chat follows

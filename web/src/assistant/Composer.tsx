@@ -120,9 +120,23 @@ export function Composer(props: Props) {
   const [listed, list] = useState('')
   const isListed = !!working && listed === answerId(working)
   const work = useExit(isListed ? working : null)
+  const general = !!chatOf(id)
+  const folder = folderOf(id, options.vault.entries)
+  const ownNote = !apart && !general && !folder
+  const onOpenChat = useEffectEvent(() => {
+    if (book.chatOpened(id) && !docked) expand(false)
+  })
+  useLayoutEffect(() => {
+    if (!ownNote || !open) return
+    onOpenChat()
+    return () => book.chatClosed(id)
+  }, [book, id, open, ownNote])
   useLayoutEffect(() => {
     if (open && unread) book.read(id)
   }, [book, id, open, unread])
+  useLayoutEffect(() => {
+    if (ownNote && open) book.chatSeen(id)
+  }, [book, id, open, ownNote, page])
   useLayoutEffect(() => {
     if (docked) return
     const element = root.current!
@@ -150,8 +164,6 @@ export function Composer(props: Props) {
   const begun = hasMessages || !!failed
   const noticeOnly = !hasMessages && !missed && !!(failed || error)
   const over = open && !docked
-  const general = !!chatOf(id)
-  const folder = folderOf(id, options.vault.entries)
   const project = useProject(options, folder)
   const ownProject = project.own
   const widerCount = project.projects.length - (ownProject ? 1 : 0)

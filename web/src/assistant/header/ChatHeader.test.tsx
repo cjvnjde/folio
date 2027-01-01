@@ -5,6 +5,8 @@ import { renameChat } from '../../api'
 import { type } from '../../ui/testing'
 import { render } from '../../ui/testingDom'
 import { ChatHeader } from './ChatHeader'
+import { clearState, readState } from '../../sync/appState'
+import { freshChatKey } from '../state/freshChat'
 import { keyOf } from '../state/ownChat'
 import { workspace } from '../testing'
 import type { AssistantProps } from '../state/types'
@@ -16,7 +18,10 @@ vi.mock('../../api', async (original) => ({
   getCommentActivity: vi.fn(async () => ({})),
   renameChat: vi.fn(async () => {}),
 }))
-beforeEach(() => void vi.mocked(renameChat).mockClear())
+beforeEach(() => {
+  clearState()
+  vi.mocked(renameChat).mockClear()
+})
 
 /** Opens the menu of a note with the chats `a`, which is open, and `b`. */
 async function open() {
@@ -137,6 +142,18 @@ it('shows the icons of a chat that is held with a finger, and opens it with a ta
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('toggles fresh-chat mode for the note from its chat menu', async () => {
+  await open()
+  const toggle = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find((el) =>
+      el.textContent?.includes('New chat on open'),
+    )
+  expect(toggle()?.getAttribute('aria-checked')).toBe('false')
+  expect(readState(freshChatKey('page'))).toBeUndefined()
+  await act(async () => toggle()!.click())
+  expect(readState(freshChatKey('page'))).toBe(true)
 })
 
 describe('the places of a chat', () => {

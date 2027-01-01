@@ -19,6 +19,7 @@ import { modelInUse } from '../state/models'
 import { ModelMenus } from './ModelMenus'
 import { NoteChats } from './NoteChats'
 import { chatOf, chatTitle, folderOf } from '../state/ownChat'
+import { useFreshChat } from '../state/freshChat'
 import { chatPending, conversation, type Pending } from '../state/pageState'
 import type { Surface } from '../state/types'
 import { Step, WorkLine } from '../answer/Work'
@@ -66,6 +67,7 @@ export function ChatHeader(props: Props) {
     onOpenChange: onMenu,
   }
   const apart = own ?? beside
+  const [freshChat, setFreshChat] = useFreshChat(!apart && !folder ? id : '')
 
   let modes: Mode[] = []
   let actions: Place[] = []
@@ -173,6 +175,7 @@ export function ChatHeader(props: Props) {
   ) : (
     <NoteChats
       {...{ book, page, doc, options, title, empty, menu }}
+      fresh={!apart ? { on: freshChat, set: setFreshChat } : undefined}
       open={(chat) => {
         if (!chat || chat !== page.conversationId) book.selectChat(id, chat)
         expand(!!chat)

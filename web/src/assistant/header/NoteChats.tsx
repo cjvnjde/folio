@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Menu } from '@base-ui/react/menu'
-import { Check, ChevronDown, MessageSquarePlus, Pencil, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, MessageSquarePlus, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import type { Conversation } from '../../api'
 import { ChatName } from '../../chats/ChatName'
 import { titleOf } from '../../chats/title'
@@ -16,6 +16,8 @@ interface Props extends Surface {
   empty?: boolean
   label?: string
   menu: { side: 'top' | 'bottom'; refocus: () => void; onOpenChange: (open: boolean) => void }
+  /** Per-note toggle for starting a fresh chat when opening the note or reopening chat. */
+  fresh?: { on: boolean; set: (on: boolean) => void }
   /** Opens one of the chats, or a new one. */
   open: (chat?: string) => void
 }
@@ -33,6 +35,7 @@ export function NoteChats({
   empty = false,
   label = 'Chats of this note',
   menu,
+  fresh,
   open,
 }: Props) {
   const list = useRef<HTMLDivElement>(null)
@@ -148,6 +151,14 @@ export function NoteChats({
       <Menu.Item onClick={() => open()}>
         <MessageSquarePlus /> New chat
       </Menu.Item>
+      {fresh && (
+        <Menu.CheckboxItem checked={fresh.on} onCheckedChange={fresh.set} closeOnClick>
+          <RotateCcw /> New chat on open
+          <Menu.CheckboxItemIndicator>
+            <Check />
+          </Menu.CheckboxItemIndicator>
+        </Menu.CheckboxItem>
+      )}
       {chats.length > 0 && (
         <>
           <Menu.Separator />
