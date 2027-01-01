@@ -1,6 +1,5 @@
 import {
   reportOutcome,
-  type CanvasCall,
   type ChatMessage,
   type Document,
   type EditOutcome,
@@ -9,8 +8,6 @@ import {
   type Passage,
   type ProposedEdit,
   type RunEvent,
-  type RunInfo,
-  type RunMessage,
   type Thread,
 } from '../../api'
 import { errorMessage } from '../../lib/errors'
@@ -24,12 +21,13 @@ import { lookAtCanvas } from './canvas'
 import { applyChange, edited, follow as followEdits, resizeBlocks, validate, validateSizes } from './changes'
 import { noteRemembered } from '../../memory/lines'
 import { contextFiles, sharedBy } from '../message/context'
-import { isBlank, type PromptDraft, type Waiting } from '../message/drafts'
+import type { PromptDraft, Waiting } from '../message/drafts'
 import { drawOn, savedMarks, warmUp } from './images'
 import { modelSettings, unavailable } from '../state/models'
 import { chatOf } from '../state/ownChat'
 import { chatEnd, type Pending } from '../state/pageState'
-import { claim, follow, run, RunError, savedByServer } from './run'
+import { end, message, reporter, type Progress } from './pending'
+import { claim, run, RunError } from './run'
 import type { AssistantProps } from '../state/types'
 import { shownChat } from '../state/versions'
 import { changeNote, fitsNow, prepareWorkspace } from './workspace'
@@ -102,31 +100,6 @@ interface Applied {
 const outcomes: Partial<Record<EditOutcome, string>> = {
   skipped: 'Changes skipped. Nothing was applied.',
   partial: 'Some changes were applied. Check the affected notes.',
-}
-
-// The server gives the messages of a chat the same IDs (internal/ai/history.go),
-// so its copy of the history replaces this one unseen.
-const message = (requestId: string, author: 'user' | 'ai', text: string): ChatMessage => ({
-  id: `${requestId}-${author}`,
-  author,
-  text,
-  at: new Date().toISOString(),
-})
-
-type Progress = Partial<Pending> & { message?: RunMessage }
-
-// Shows how far a message is, but only while it is on its way: a late word of an
-// earlier one changes nothing. What was added to it no longer waits.
-function reporter(book: Book, id: string, pending: Pending) {
-  return ({ message, started, joined, ...update }: Progress) => {
-    if (book.get(id).pending?.controller !== pending.controller) return
-    if (started) Object.assign(pending, { started, joined })
-    if (message && message.prompt !== pending.user.text) {
-      pending.user = { ...pending.user, text: message.prompt }
-      book.unqueue(id, ...message.added)
-    }
-    book.set(id, { pending: { ...pending, ...update } })
-  }
 }
 
 // What the assistant reads has to be on the server first.
@@ -501,91 +474,5 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       book.back(id, { ...prompt, text: pending.user.text })
     // A standalone or folder chat may have got its name.
     await end(book, id, pending, behind || (failed && answered), behind || own || folder)
-  }
-}
-
-/**
- * Ends a message. When only the server has its answer, it stays on its way until the history
- * is here, or it would be gone until then. A comment has its answer in the note.
- */
-async function end(book: Book, id: string, pending: Pending, onServer: boolean, refresh: boolean) {
-  // A chat that was deleted meanwhile must not come back.
-  if (pending.controller.signal.reason === left) return
-  const missing = onServer && !!pending.conversationId
-  if (!missing) book.over(id, pending)
-  if (missing || refresh) await book.refresh(id, missing ? pending : undefined)
-  // Not awaited, because the next message can go out already.
-  book.catchUp(id)
-}
-
-/** What a page shows of a run that it did not start. */
-export function pendingRun(info: RunInfo): Pending {
-  const { id, threadId, conversationId, pageId, prompt, passages, open, at, after } = info
-  return {
-    ai: true,
-    threadId,
-    conversationId: threadId ? undefined : conversationId,
-    user: { ...message(id, 'user', prompt), at, passages, pageId },
-    controller: new AbortController(),
-    after: after && `${after}-ai`,
-    page: pageId,
-    open: open?.id,
-  }
-}
-
-/**
- * Follows a run that this page did not start, or that it lost: after a reload, on
- * another device, or when the server started again. The server makes its changes.
- * Tells whether the answer came.
- */
-export async function adopt(
-  book: Book,
-  id: string,
-  info: RunInfo,
-  shown = pendingRun(info),
-): Promise<boolean> {
-  const pending: Pending = { ...shown, started: true }
-  const { conversationId: chat, controller, user } = pending
-  const { signal } = controller
-  const discussion = (info.threadId ?? info.conversationId)!
-  // What waits goes out after it.
-  book.set(id, { pending, conversationId: book.get(id).conversationId ?? chat, paused: false })
-  book.setError(id, discussion, '')
-  book.goesOn(id, info)
-  let answered = false
-  try {
-    const watch = {
-      update: reporter(book, id, pending),
-      look: (call: CanvasCall) => lookAtCanvas(() => book.props.vault, book.props.dark, call),
-    }
-    const saved = (await follow(info.id, signal, watch, true)) && (await savedByServer(info.id, signal))
-    await book.props.vault.sync().catch(() => {})
-    answered = true
-    if (!saved?.error) return true
-    // The owner looks at it first, before the next message goes out.
-    book.setError(id, discussion, saved.error)
-    book.set(id, { paused: true })
-    return false
-  } catch (error) {
-    if (error === left) return false
-    if (error instanceof RunError) book.failed(id, { ...info, error: error.message })
-    else book.setError(id, discussion, signal.aborted ? 'Stopped.' : errorMessage(error))
-    book.set(id, { paused: true })
-    const { prompt } = book.get(id).drafts
-    const { model, reasoningEffort } = prompt
-    // It can come from another device. Then it must not wait here among other messages.
-    if (chat && (signal.aborted || (isBlank(prompt) && book.get(id).conversationId === chat)))
-      book.back(id, {
-        id: info.id,
-        conversationId: chat,
-        text: pending.user.text,
-        passages: user.passages,
-        page: info.pageId,
-        model,
-        reasoningEffort,
-      })
-    return false
-  } finally {
-    await end(book, id, pending, answered, !signal.aborted)
   }
 }
