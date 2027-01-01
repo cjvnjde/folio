@@ -67,6 +67,8 @@ type DocumentText struct {
 	IsPDF    bool
 	// Hash changes with the text, also when a new version of Folio reads the same file better.
 	Hash string
+	// Waiting is a file that nobody has read yet, and then it has no text here.
+	Waiting bool
 }
 
 // WatchPDFIndex notifies when a PDF attachment's text is newly extracted or loaded into cache.
@@ -213,7 +215,7 @@ func (s *Store) DocumentText(id string) (text DocumentText, ok bool) {
 	cached := s.pdfCache[hash]
 	s.pdfMu.RUnlock()
 	if cached == nil || cached.failed {
-		return DocumentText{}, false
+		return DocumentText{Waiting: cached == nil}, false
 	}
 	text.Title, text.Sections, text.Hash = cached.title, slices.Clone(cached.pages), cached.sum
 	return text, true

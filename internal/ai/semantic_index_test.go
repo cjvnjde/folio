@@ -431,6 +431,50 @@ func TestABatchIsNotPaidTwice(t *testing.T) {
 	wantState(t, svc, "after the owner tried again", "ready")
 }
 
+// The index can be faster than who reads the text of a new version.
+func TestAReplacedDocumentKeepsWhatIsPaid(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	store.SetDocumentExtractor(func(p string) bool { return strings.HasSuffix(p, ".docx") }, func(_ context.Context, _ string, data []byte) (string, []string, error) {
+		if len(data) < 10 {
+			return "", nil, errors.New("broken")
+		}
+		return "Book", strings.Split(string(data), "|"), nil
+	})
+	revision := int64(0)
+	put := func(data string) {
+		t.Helper()
+		op := vault.Operation{Kind: vault.OpKindAsset, OpID: fmt.Sprint("book-", revision), DeviceID: "books", DeviceSequence: revision + 1, EntityID: "book", Path: "Book.docx", Data: []byte(data), BaseRevision: revision}
+		if _, err := store.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+		revision++
+	}
+	svc := provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	put("page one|page two|page three")
+	store.IndexPDFsNow(t.Context())
+	svc.runIndexPass(t.Context(), false, false)
+	if sent := provider.take(); len(sent) != 3 {
+		t.Fatalf("sent %q", sent)
+	}
+
+	put("page one|page two|page three, changed")
+	svc.runIndexPass(t.Context(), false, false)
+	store.IndexPDFsNow(t.Context())
+	svc.runIndexPass(t.Context(), false, false)
+	if sent := provider.take(); len(sent) != 1 || !strings.Contains(sent[0], "changed") {
+		t.Errorf("sent %q, want only the page that changed", sent)
+	}
+
+	// A file that nobody can read has nothing to find.
+	put("broken")
+	store.IndexPDFsNow(t.Context())
+	svc.runIndexPass(t.Context(), false, false)
+	if n := svc.SearchIndexStatus().Chunks; n != 0 {
+		t.Errorf("%d parts of a broken file are left", n)
+	}
+}
+
 func TestTheOutputOfTheLargestBatchCanBeRead(t *testing.T) {
 	const numbers, digits = 4096, len("-0.000123456789012345678, ")
 	for name, p := range map[string]batchEmbedder{"OpenAI": &openAI{}, "Gemini": &geminiProvider{}} {

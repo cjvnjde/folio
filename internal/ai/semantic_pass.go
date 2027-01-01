@@ -303,13 +303,19 @@ func (idx *searchIndexer) leave(ctx context.Context, in *map[string]string, d pr
 	})
 }
 
-// forgetGone removes the vectors of files that are deleted or have no text any more.
+// forgetGone removes the vectors of files that are deleted or have no text any more. A document with
+// new content keeps them until that is read, because most of its parts can be the same.
 func (s *Service) forgetGone(ctx context.Context, model string, files []indexFile, stored map[string]string) {
 	there := make(map[string]bool, len(files))
 	for _, f := range files {
 		there[f.id] = true
 	}
+	documents, _ := s.docs.(docTextStore)
 	for id := range stored {
+		if !there[id] && documents != nil {
+			text, _ := documents.DocumentText(id)
+			there[id] = text.Waiting
+		}
 		if !there[id] {
 			_, _ = s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, id)
 		}
