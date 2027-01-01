@@ -895,9 +895,13 @@
   max-width: 100%;
 }
 /* CodeMirror puts an empty picture on both sides of each widget and hidden symbol. In the text, a
-   line could break there: a comma after bold text would start the next line. */
+   line could break there: a comma after bold text would start the next line. On a line with only
+   a placeholder or hint it stays in flow so the browser's caret stays on the line's baseline. */
 .folio-text .cm-widgetBuffer {
   position: absolute;
+}
+.folio-text .cm-line:has(> :is(.cm-placeholder, .folio-hint)) > .cm-widgetBuffer {
+  position: static;
 }
 /* The same for the formula itself, which can still break inside. Safari breaks after it anyway. */
 .folio-inline-rendered:has(> .fr-inlineMath) {
