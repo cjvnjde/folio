@@ -63,7 +63,8 @@ export function contextFiles(entries: Entry[], id: string, named: ServerInfo[] =
   folders.forEach(add)
 
   const skills = new Map<string, SkillEntry>()
-  const allSkills = skillEntries(entries)
+  // The list can have a file twice, such as a recent note, which is still one skill.
+  const allSkills = skillEntries([...new Map(entries.map((entry) => [entry.id, entry])).values()])
   let longestSkill = 0
   const titleCounts = new Map<string, number>()
   for (const sk of allSkills) {

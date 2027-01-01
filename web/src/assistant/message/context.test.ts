@@ -4,7 +4,7 @@ import type { Entry } from '../../api'
 import { validate } from '../run/changes'
 import { codeAt } from './codeAt'
 import { startedName } from '../../markdown/mentions'
-import { attachments, contextFiles, mentions } from './context'
+import { attachments, contextFiles, mentions, sharedBy, skillMentions } from './context'
 import { partMentions } from './parts'
 
 function file(path: string, kind: Entry['kind'] = 'asset'): Entry {
@@ -157,4 +157,12 @@ it('names a folder with a slash at its end, and nothing in a longer path', () =>
   expect(named('@Trips/Lake.md')).toEqual(['Trips/Lake.md'])
   expect(named('@Trips and @Trips/Lak')).toEqual([])
   expect(attachments(mentions('@Trips/', index).ranges).autoIds).toEqual(['Trips'])
+})
+
+it('knows a skill by its short name, also when the list has its note twice', () => {
+  const skill = file('Skills/Meetings/Weekly review.md', 'note')
+  const index = contextFiles([skill, skill], 'current')
+  const text = '/Weekly review please'
+  expect(skillMentions(text, index)).toMatchObject([{ from: 0, to: 14 }])
+  expect(sharedBy(text, index).skills).toEqual(['Meetings/Weekly review'])
 })
