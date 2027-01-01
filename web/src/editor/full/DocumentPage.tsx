@@ -203,7 +203,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
         setShownCell(cell ?? (match && { row: match.from, column: match.to + 1, quiet: true }))
       } else goTo({ part: found, words })
     }
-    if (query !== undefined) openSearch(query)
+    if (query !== undefined) openSearch(query, found)
   })
 
   // The page got wider or narrower, and the slides are in another order now.
@@ -288,9 +288,8 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
       setShownCell({ row: match.from, column: match.to + 1, quiet: true })
     } else goTo({ part: match.part, found: match })
   }
-  function look(query: string) {
+  function look(query: string, start = search?.start ?? at) {
     const matches = isSheet ? findInSheets(view, query) : findInTexts(textsOf(view), query)
-    const start = search?.start ?? at
     // The first one from there on.
     const current = Math.max(
       0,
@@ -302,16 +301,13 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     const total = search?.matches.length
     if (total) showMatch(search, (search.current + by + total) % total)
   }
-  function openSearch(query?: string) {
+  /** Opens the search, or looks for other words. It begins at `part`, if something went there just now. */
+  function openSearch(query?: string, part?: number) {
     input.current?.select()
-    if (query !== undefined) {
-      setTarget((target) => target && { ...target, words: undefined })
-      if (query) look(query)
-      else setSearch({ query: '', matches: [], current: 0, start: at })
-      return
-    }
-    setSearch((search) => search ?? { query: '', matches: [], current: 0, start: at })
     setTarget((target) => target && { ...target, words: undefined })
+    if (query) return look(query, part)
+    const empty = { query: '', matches: [], current: 0, start: part ?? at }
+    setSearch((search) => (query === undefined && search) || empty)
   }
   const find = useEffectEvent((query?: string) => openSearch(query))
   useEffect(() => {
@@ -460,7 +456,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
               label="Find in file"
               input={input}
               query={search.query}
-              change={look}
+              change={(query) => look(query)}
               press={(event) => {
                 if (forInputMethod(event)) return
                 if (event.key === 'Escape') endSearch()

@@ -189,6 +189,16 @@ it('says why a file does not show, and tries again once that can be different', 
   await vi.waitFor(() => act(async () => expect(element.textContent).toContain('In the library.')))
 })
 
+it('searches from the page that it is sent to, also when a search began somewhere else', async () => {
+  const { text, page, find, status } = await open('Origin.epub', book)
+  await act(async () => page.show({ page: 2, find: 'rain' }))
+  expect([status(), text().includes('More rain.')]).toEqual(['2 / 2', true])
+  await act(async () => page.show({ page: 1 }))
+  await find('sun')
+  await act(async () => page.show({ page: 2, find: 'rain' }))
+  expect([status(), text().includes('More rain.')]).toEqual(['2 / 2', true])
+})
+
 it('goes on to a smaller sheet while a cell is chosen', async () => {
   const more = [...sheets.parts, { name: 'Notes', columns: ['A'], rows: [{ number: 1, cells: ['No rain'] }] }]
   const { page, cell, find, status, element } = await open('Trips.xlsx', { ...sheets, parts: more })
