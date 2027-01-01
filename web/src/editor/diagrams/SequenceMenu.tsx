@@ -10,7 +10,7 @@ import {
   Trash2,
   Ungroup,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { ChoiceItems, Submenu, ViewItems } from './CanvasMenu'
 import { hasParts } from './sequence'
 import type { SequenceEditor } from './sequenceEditor'
@@ -26,7 +26,7 @@ import {
 
 /** What the right-click menu has for a place in an open sequence diagram. */
 export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index: number }) {
-  const { seq, picked, more } = editor.getState()
+  const { seq, picked, more } = useSyncExternalStore(editor.subscribe, editor.getState)
   const item = (icon: ReactNode, name: string, act: () => unknown) => (
     <ContextMenu.Item onClick={() => void act()}>
       {icon} {name}

@@ -1,7 +1,8 @@
 import { createReadStream, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vitest/config'
-import react from '@vitejs/plugin-react'
+import babel from '@rolldown/plugin-babel'
+import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa'
 import type { Plugin } from 'vite'
@@ -146,6 +147,9 @@ export const quickSheets: Plugin = {
   },
 }
 
+// Each component remembers what it made, and makes again only what has changed.
+export const compiledReact = [react(), babel({ presets: [reactCompilerPreset()] })]
+
 export default defineConfig({
   define: {
     'import.meta.env.FOLIO_RELEASE': JSON.stringify(release),
@@ -153,7 +157,7 @@ export default defineConfig({
     'import.meta.env.FOLIO_DEMO': 'false',
   },
   plugins: [
-    react(),
+    ...compiledReact,
     tailwindcss(),
     drawingFonts,
     licenses,

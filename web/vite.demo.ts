@@ -3,11 +3,10 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Plugin } from 'vite'
 import { files, history, notes, recent, words } from '../scripts/screenshots/vault.mjs'
-import { drawingFonts, licenses, quickSheets, release, unused } from './vite.config.ts'
+import { compiledReact, drawingFonts, licenses, quickSheets, release, unused } from './vite.config.ts'
 
 const base = '/folio/demo/'
 const repo = join(import.meta.dirname, '..')
@@ -57,7 +56,16 @@ export default defineConfig({
     'import.meta.env.FOLIO_DEMO': 'true',
     'import.meta.env.FOLIO_RELEASE': JSON.stringify(release),
   },
-  plugins: [react(), tailwindcss(), drawingFonts, licenses, unused, quickSheets, sampleVault, frontPage],
+  plugins: [
+    ...compiledReact,
+    tailwindcss(),
+    drawingFonts,
+    licenses,
+    unused,
+    quickSheets,
+    sampleVault,
+    frontPage,
+  ],
   worker: { format: 'es' },
   build: {
     // Astro copies what is there to the website.

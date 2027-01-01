@@ -1,6 +1,6 @@
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { ChevronRight, CodeXml, Maximize2, Minimize2 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import type { CanvasEditor, CanvasState } from './canvasEditor'
 import type { Choice } from './diagramShapes'
 
@@ -57,7 +57,7 @@ export function ViewItems<State extends CanvasState>({
   editor: CanvasEditor<State>
   canExpand: boolean
 }) {
-  const { big, markdown } = editor.getState()
+  const { big, markdown } = useSyncExternalStore(editor.subscribe, editor.getState)
   return (
     <>
       {canExpand && (

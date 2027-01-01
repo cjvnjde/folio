@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { ArrowRight, Group, Network, PenLine, Plus, Trash2, Ungroup } from 'lucide-react'
 import { MenuChoice } from '../../ui/MenuPopup'
@@ -17,7 +18,7 @@ import type { Point } from './flowPicture'
 
 /** What the right-click menu has for a place in an open diagram. */
 export function DiagramMenu({ editor, at }: { editor: DiagramEditor; at: Point }) {
-  const { flow, picked, more } = editor.getState()
+  const { flow, picked, more } = useSyncExternalStore(editor.subscribe, editor.getState)
   const box = picked?.kind === 'box' ? flow?.boxes.get(picked.id) : undefined
   const arrow = picked?.kind === 'arrow' ? flow?.arrow(picked.id) : undefined
   const remove = (

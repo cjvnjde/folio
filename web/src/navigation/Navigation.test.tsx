@@ -16,14 +16,15 @@ import { fromDevice } from '../sync/testing'
 
 vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 const drawn = vi.hoisted(() => vi.fn())
-vi.mock('./tree', async (actual) => {
-  const tree = await actual<typeof import('./tree')>()
+vi.mock('./TreeRow', async (actual) => {
+  const { TreeRow } = await actual<typeof import('./TreeRow')>()
   return {
-    ...tree,
-    presentation(...row: Parameters<typeof tree.presentation>) {
-      // Only a row of the tree says whether it is open.
-      if (row.length > 1) drawn(row[0].path)
-      return tree.presentation(...row)
+    TreeRow: {
+      ...TreeRow,
+      type(props: ComponentProps<typeof TreeRow>) {
+        drawn(props.entry.path)
+        return TreeRow.type(props)
+      },
     },
   }
 })

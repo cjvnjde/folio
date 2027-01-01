@@ -1,6 +1,6 @@
 import { Menu } from '@base-ui/react/menu'
 import { ChevronDown, CodeXml, Maximize2, Minimize2 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { MenuChoice, MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { Tool } from '../parts/ToolButtons'
 import type { CanvasEditor, CanvasState } from './canvasEditor'
@@ -48,7 +48,7 @@ export function SizeAndCode<State extends CanvasState>({
   editor: CanvasEditor<State>
   canExpand: boolean
 }) {
-  const { big, markdown } = editor.getState()
+  const { big, markdown } = useSyncExternalStore(editor.subscribe, editor.getState)
   return (
     <>
       <Tool

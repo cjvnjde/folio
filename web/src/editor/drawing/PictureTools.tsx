@@ -175,7 +175,7 @@ const Kinds = ({ children }: { children: ReactNode }) => (
 )
 
 function CropOptions({ editor }: { editor: PictureEditor }) {
-  const { ratio } = editor.getState()
+  const { ratio } = useEditor(editor)
   const { board } = editor
   return (
     <>
@@ -241,7 +241,7 @@ function ZoomOptions({ editor }: { editor: PictureEditor }) {
 
 /** How many pixels wide the picture is saved. It never gets more than it has. */
 function Width({ editor }: { editor: PictureEditor }) {
-  const { layout, draft } = editor.getState()
+  const { layout, draft } = useEditor(editor)
   const [typed, setTyped] = useState<string>()
   const most = Math.round(editor.cropped.width)
   const width = Math.min((!draft && layout.width) || most, most)
