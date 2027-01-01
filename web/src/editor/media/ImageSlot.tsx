@@ -72,8 +72,15 @@ export function ImageSlot({
   const returning = useRef<Ask>(undefined)
   const field = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  // The picture comes into the note also when the page is left.
-  useEffect(() => () => active.current?.abort(left), [])
+  // The picture comes into the note also when the page is left or closed.
+  useEffect(() => {
+    const leave = () => active.current?.abort(left)
+    window.addEventListener('pagehide', leave)
+    return () => {
+      window.removeEventListener('pagehide', leave)
+      leave()
+    }
+  }, [])
   useEffect(() => {
     const slot = view.state.field(imageSlot)
     if (slot) slot.widget.busy = !!pending

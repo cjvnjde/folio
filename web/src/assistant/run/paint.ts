@@ -1,5 +1,6 @@
-import { reportOutcome, stopRun, type NewPicture } from '../../api'
+import { reportOutcome, returnChanges, stopRun, type NewPicture, type RunEvent } from '../../api'
 import type { EditorRef } from '../../editor/types'
+import { left } from '../../lib/left'
 import type { Vault } from '../../sync/types'
 import { abortable } from './abortable'
 import { claim, run, RunError } from './run'
@@ -24,17 +25,24 @@ export async function paint(
   }
   const baseRevision = doc.revision || (await abortable(vault.read(doc.id), signal)).revision
   if (!baseRevision) throw new Error('Sync this note before you generate a picture.')
-  const requestId = crypto.randomUUID()
+  const [requestId, by] = [crypto.randomUUID(), crypto.randomUUID()]
+  let made: RunEvent | undefined
   try {
     const request = { requestId, documentId: doc.id, baseRevision, text, prompt, newPicture }
-    const made = await run(request, signal)
-    const mine = made && (await claim(requestId, { by: crypto.randomUUID() }, signal)).taken
-    // The file of the picture is on the server.
+    made = await run(request, signal)
+    // The file of the picture is on the server. It comes first, because the note can be left at any
+    // moment, and nobody else puts the picture there once this page has taken it.
     await vault.sync()
-    if (!mine) return
-    void reportOutcome(requestId, 'applied').catch(() => {})
-    return made.reply
+    if (!made) return
+    signal.throwIfAborted()
+    if ((await claim(requestId, { by }, signal)).taken) {
+      void reportOutcome(requestId, 'applied').catch(() => {})
+      return made.reply
+    }
+    await vault.sync()
   } catch (error) {
+    // The server can have given it to this page already.
+    if (made && signal.reason === left) void returnChanges(requestId, by).catch(() => {})
     // The owner reads here why it failed, and can try again.
     if (error instanceof RunError) void stopRun(requestId).catch(() => {})
     throw error
