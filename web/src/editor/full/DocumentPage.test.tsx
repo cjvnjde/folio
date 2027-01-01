@@ -3,7 +3,7 @@ import '../testing/testDom'
 import { act } from 'react'
 import { EditorView } from '@codemirror/view'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { DocumentView } from '../../api'
+import type { DocumentView, Entry } from '../../api'
 import { type } from '../../ui/testing'
 import { coverOf, setFullBar } from '../parts/fullView'
 import { workspace, type Workspace } from '../text/presentation'
@@ -57,7 +57,9 @@ async function open(name: string, answer: DocumentView | number, { wide = 1200 }
   )
   vi.stubGlobal('fetch', fetched)
   const onFilePassage = vi.fn()
-  const props = { entries: [], assetURL: async (id: string) => id, comments: true, onFilePassage }
+  const onError = vi.fn()
+  const assetURL = async (id: string) => id
+  let props = { entries: [] as Entry[], assetURL, comments: true, onFilePassage, onError }
   const bar = document.body.appendChild(document.createElement('div'))
   setFullBar(bar)
   const note = new EditorView({
@@ -65,7 +67,8 @@ async function open(name: string, answer: DocumentView | number, { wide = 1200 }
     extensions: workspace.of({ props: () => props } as unknown as Workspace),
   })
   const id = `${name}-${nextID++}`
-  await act(() => openFile(note, { kind: 'asset', id, path: name, revision: 1, hash: '1', size: 9 }))
+  const entry: Entry = { kind: 'asset', id, path: name, revision: 1, hash: '1', size: 9 }
+  await act(() => openFile(note, entry))
   onTestFinished(async () => {
     await act(() => coverOf(note)!.leave())
     note.destroy()
@@ -84,7 +87,21 @@ async function open(name: string, answer: DocumentView | number, { wide = 1200 }
     element,
     fetched,
     onFilePassage,
+    onError,
     button,
+    /** The file has other content, such as from another device. */
+    replace: async (next: DocumentView | number) => {
+      fetched.mockImplementation(async () =>
+        typeof next === 'number'
+          ? Response.json({ error: 'This file is damaged.' }, { status: next })
+          : Response.json(next),
+      )
+      const revision = (props.entries[0]?.revision ?? 1) + 1
+      props = { ...props, entries: [{ ...entry, revision, hash: String(revision) }] }
+      await act(async () => page.changed())
+    },
+    /** The text of the cell that is chosen. */
+    cell: () => element.querySelector('[role=grid] [aria-selected=true]')?.textContent,
     text: () => element.querySelector('.doc-text')!.textContent,
     status: () => bar.querySelector('[role=status]')!.textContent,
     find: async (words: string) => {
@@ -170,4 +187,20 @@ it('says why a file does not show, and tries again once that can be different', 
   fetched.mockImplementation(async () => Response.json(word))
   await act(async () => void dispatchEvent(new Event('online')))
   await vi.waitFor(() => act(async () => expect(element.textContent).toContain('In the library.')))
+})
+
+it('leaves the keyboard to the chat when the file gets new content', async () => {
+  const { element, text, replace } = await open('Minutes.docx', word)
+  const chat = document.body.appendChild(document.createElement('textarea'))
+  onTestFinished(() => chat.remove())
+  const now = (words: string) => ({ ...word, parts: [{ name: words, level: 1, html: `<p>${words}</p>` }] })
+  expect(element.contains(document.activeElement)).toBe(true)
+  await replace(now('Second'))
+  await vi.waitFor(() => act(async () => expect(text()).toBe('Second')))
+  // Nobody took it from what was there before.
+  expect(element.contains(document.activeElement)).toBe(true)
+  chat.focus()
+  await replace(now('Third'))
+  await vi.waitFor(() => act(async () => expect(text()).toBe('Third')))
+  expect(document.activeElement).toBe(chat)
 })

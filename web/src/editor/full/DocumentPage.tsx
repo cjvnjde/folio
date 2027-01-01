@@ -240,7 +240,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     page.focus = () => (main.current ?? page.element).focus({ preventScroll: true })
     goBack()
     page.shows((place) => go(place))
-    if (page.takesFocus) page.focus()
+    page.takeFocus()
     const stop = watchPlace(id, () => goBack())
     return () => {
       stop()

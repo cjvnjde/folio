@@ -80,7 +80,7 @@ export function PdfView({ page, entry }: { page: FullView; entry: Entry }) {
         }
       })
       setPaper(paper)
-      if (page.takesFocus) page.focus()
+      page.takeFocus()
     }
     page.shows()
     page.focus = () => container.focus({ preventScroll: true })

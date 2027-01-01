@@ -186,7 +186,7 @@ function TextView({ page, entry }: Props) {
     page.find = (query) => void find(text.view, query)
     page.focus = () => text.view.focus()
     page.close = (gone) => telling(text.close(gone), onError)
-    if (page.takesFocus) page.focus()
+    page.takeFocus()
     page.shows((place) => {
       showWords(text.view, place)
       if (place.find !== undefined) find(text.view, place.find)

@@ -141,6 +141,15 @@ export class FullView {
     return !this.props().onFilePassage && !keyboardClosed()
   }
 
+  /**
+   * What is in it takes the focus, now that it is there or has changed. Who went on somewhere else
+   * meanwhile stays there, such as in the chat or in the search.
+   */
+  takeFocus() {
+    const { activeElement: at } = document
+    if (this.takesFocus && (!at || at === document.body || this.element.contains(at))) this.focus()
+  }
+
   /** Goes to a place in the file, once that is there. */
   show(place: FilePlace) {
     if (this.goTo) this.goTo(place)
