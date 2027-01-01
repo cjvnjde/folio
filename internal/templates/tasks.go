@@ -57,13 +57,7 @@ func TaskIn(name, text string) (Task, bool) {
 	if !IsAutomation(name) {
 		return Task{}, false
 	}
-	text = strings.TrimPrefix(text, "\uFEFF")
-	start := links.Frontmatter(text)
-	raw := text[:start]
-	header := pairs(raw)
-	if header == nil {
-		header = fields(raw)
-	}
+	text, header, blanks := instruction(text)
 	t := Task{
 		Name:        nameBelow(automationFolder, name),
 		Description: property(header, "description"),
@@ -71,15 +65,28 @@ func TaskIn(name, text string) (Task, bool) {
 		Schedule:    property(header, "schedule"),
 		Writes:      strings.Trim(property(header, "writes"), "/"),
 		Servers:     servers(header),
+		Blanks:      blanks,
 		text:        text,
+	}
+	return t, t.Schedule != ""
+}
+
+// instruction reads a note that the assistant follows, a skill or an automation: its text without
+// a byte order mark, its properties, and the blanks that Folio can't fill by itself.
+func instruction(note string) (text string, header []*yaml.Node, blanks []string) {
+	text = strings.TrimPrefix(note, "\uFEFF")
+	start := links.Frontmatter(text)
+	raw := text[:start]
+	if header = pairs(raw); header == nil {
+		header = fields(raw)
 	}
 	for _, match := range blank.FindAllStringSubmatch(text[start:], -1) {
 		known := automatic.MatchString(match[0]) && !strings.EqualFold(match[1], "title")
-		if !known && !slices.Contains(t.Blanks, match[1]) {
-			t.Blanks = append(t.Blanks, match[1])
+		if !known && !slices.Contains(blanks, match[1]) {
+			blanks = append(blanks, match[1])
 		}
 	}
-	return t, t.Schedule != ""
+	return text, header, blanks
 }
 
 // IsAutomation tells whether a note is in the Automations folder.
@@ -89,9 +96,6 @@ func IsAutomation(name string) bool { return in(automationFolder, name) }
 func HoldsAutomations(name string) bool {
 	return strings.EqualFold(name, automationFolder) || IsAutomation(name)
 }
-
-// AutomationFolder returns the Automations folder name as it exists in the vault, or "Automations".
-func AutomationFolder(notes Notes) string { return rootFolder(notes, automationFolder) }
 
 // IsPage tells whether a run writes to one page, and not to a folder.
 func (t Task) IsPage() bool { return strings.EqualFold(path.Ext(t.Writes), ".md") }

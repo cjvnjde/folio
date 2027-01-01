@@ -65,15 +65,7 @@ func in(folder, name string) bool {
 func keepsBlanks(name string) bool { return Is(name) || IsSkill(name) || IsAutomation(name) }
 
 // Folder is where templates are, also before there is one.
-func Folder(notes Notes) string {
-	tree, _ := notes.Tree()
-	for _, e := range tree {
-		if e.Kind == vault.KindFolder && !e.Deleted && strings.EqualFold(e.Path, folder) {
-			return e.Path
-		}
-	}
-	return folder
-}
+func Folder(notes Notes) string { return rootFolder(notes, folder) }
 
 // documents are the notes in a folder, by path.
 func documents(notes Notes, folder string) []vault.Document {

@@ -67,6 +67,7 @@ func SkillFolder(notes Notes) string {
 	return rootFolder(notes, skillFolder)
 }
 
+// rootFolder is a folder at the root of the vault as it is written there, also before there is one.
 func rootFolder(notes Notes, name string) string {
 	tree, _ := notes.Tree()
 	for _, e := range tree {
@@ -173,14 +174,8 @@ func nameBelow(folder, note string) string {
 }
 
 func parseSkill(doc vault.Document, name, dir string, files []string) Skill {
-	text := strings.TrimPrefix(doc.Text, "\uFEFF")
-	start := links.Frontmatter(text)
-	raw := text[:start]
-	header := pairs(raw)
-	if header == nil {
-		header = fields(raw)
-	}
-	s := Skill{
+	text, header, blanks := instruction(doc.Text)
+	return Skill{
 		ID:          doc.ID,
 		Name:        name,
 		Title:       path.Base(name),
@@ -191,15 +186,9 @@ func parseSkill(doc vault.Document, name, dir string, files []string) Skill {
 		Manual:      boolProperty(header, "manual"),
 		Servers:     servers(header),
 		Files:       files,
+		Blanks:      blanks,
 		text:        text,
 	}
-	for _, match := range blank.FindAllStringSubmatch(text[start:], -1) {
-		known := automatic.MatchString(match[0]) && !strings.EqualFold(match[1], "title")
-		if !known && !slices.Contains(s.Blanks, match[1]) {
-			s.Blanks = append(s.Blanks, match[1])
-		}
-	}
-	return s
 }
 
 // Description returns the trimmed value of the frontmatter property description,
