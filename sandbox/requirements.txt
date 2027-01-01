@@ -1,6 +1,6 @@
 # The packages for the scripts of the assistant, with all that they need. The versions are fixed,
 # so that the same build gives the same sandbox. contributing/development.md says how to raise them.
-numpy==2.5.5
+numpy==2.6.0
 scipy==1.18.1
 pandas==3.1.2
 sympy==1.14.0

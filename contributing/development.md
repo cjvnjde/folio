@@ -54,7 +54,7 @@ Delete `data/` in the worktree for a fresh copy, or `.env.worktree` for other po
 
 Only Docker isolates the scripts. To try the feature without it, start `SANDBOX_SOCKET=/tmp/folio-sandbox.sock python3 sandbox/server.py` with the packages of its [requirements.txt](../sandbox/requirements.txt), and Folio with `AI_SANDBOX_URL=unix:///tmp/folio-sandbox.sock`. What the assistant writes then runs on your computer with your rights.
 
-The versions of the packages are fixed. To raise them, install the seven at the top of `requirements.txt` without versions in a clean Python 3.12, write what `pip freeze` says into the file, build the image and let the assistant draw a plot.
+The versions of the packages are fixed. To raise them, install the seven at the top of `requirements.txt` without versions in a clean Python of the version in its `Dockerfile`, write what `pip freeze` says into the file, build the image and let the assistant draw a plot.
 
 Only Linux tells the server which processes a script left behind, so on a Mac they live on, and the test for it is skipped.
 
