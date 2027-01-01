@@ -7,6 +7,7 @@ import type { DocumentView, Entry } from '../../api'
 import { type } from '../../ui/testing'
 import { coverOf, setFullBar } from '../parts/fullView'
 import { workspace, type Workspace } from '../text/presentation'
+import { keepPlace } from './keptPlace'
 import { openFile } from './openFile'
 
 const word: DocumentView = {
@@ -267,4 +268,13 @@ it('stays where someone reads when the search opens', async () => {
   main.scrollTop = 500
   await act(async () => page.find!())
   expect(main.scrollTop).toBe(500)
+})
+
+it('has the slide where it was left in sight in the list beside it', async () => {
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+  keepPlace(`Plants.pptx-${nextID}`, 2, 0)
+  const { text } = await open('Plants.pptx', slides)
+  expect(text()).toContain('Gentian')
+  const seen = scrolled.mock.contexts.map((element) => (element as Element).ariaLabel)
+  expect(seen).toContain('Slide 2: Gentian')
 })

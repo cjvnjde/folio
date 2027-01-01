@@ -273,7 +273,8 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
   }, [page, view, format, isSheet, at, cell])
   useLayoutEffect(() => {
     side.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [at, beside])
+    // It is there together with the pictures.
+  }, [at, beside, pictures])
 
   const later = useRef(0)
   function scrolled() {
