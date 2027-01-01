@@ -67,6 +67,15 @@ it('asks the server again when an automation or a task changed', async () => {
   expect(getTasks).toHaveBeenCalledTimes(3)
 })
 
+it('tells whether it knows the tasks', async () => {
+  const offline = await show(fakeVault({ online: false }).vault)
+  expect(offline.result.current).toMatchObject({ list: [], known: false })
+  await offline.update({ online: true })
+  expect(offline.result.current).toMatchObject({ list: [task], known: true })
+  vi.mocked(getTasks).mockRejectedValue(new Error('No'))
+  expect((await show(fakeVault().vault)).result.current).toMatchObject({ list: [], known: false })
+})
+
 it('asks nothing without AI or a connection', async () => {
   const { vault } = fakeVault()
   const { result } = await show(vault, false)

@@ -70,7 +70,7 @@ export function TaskList({
                   {noteName(entry.path)}
                 </button>
               </p>
-              <p className="task-status">Not scheduled yet</p>
+              {tasks.known && <p className="task-status">Not scheduled yet</p>}
             </div>
             <div className="task-actions">
               <button className="secondary" onClick={() => open(entry.id)}>

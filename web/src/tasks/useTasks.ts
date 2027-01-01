@@ -7,6 +7,8 @@ import { automationEntries } from '../vault/skills'
 /** The scheduled tasks of the vault, as the server knows them. */
 export interface Tasks {
   list: Task[]
+  /** Whether the server has said which ones there are. */
+  known: boolean
   /** The name of the server's time zone, if its clock differs from the one here. */
   zone: string
   /** Whether the owner wants to agree to what may change something elsewhere. */
@@ -67,6 +69,7 @@ export function useTasks(vault: Vault, configured: boolean): Tasks {
     }
     return {
       list: (configured && known?.tasks) || none,
+      known: configured && !!known,
       zone: now && offset(now) !== -new Date(now).getTimezoneOffset() ? known.zone : '',
       askFirst: !!known?.askFirst,
       refresh,

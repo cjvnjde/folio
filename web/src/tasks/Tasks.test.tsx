@@ -33,6 +33,7 @@ const task = (fields: Partial<Task> = {}): Task => ({
 const tasksOf = (...list: Task[]) =>
   ({
     list,
+    known: true,
     zone: '',
     askFirst: true,
     refresh: vi.fn(),
@@ -218,6 +219,19 @@ it('sends the owner to a task in the list that they have not agreed to yet', asy
     await act(async () => row.querySelector<HTMLButtonElement>('.task-actions button')!.click())
   expect(open.mock.calls).toEqual([['new'], ['changed']])
   expect(tasks.turnOn).not.toHaveBeenCalled()
+})
+
+it('says only that an automation has no schedule when the server said so', async () => {
+  const entries = [{ id: 'draft', path: 'Automations/Draft.md', kind: 'note' } as Entry]
+  const words = async (known: boolean) => {
+    const tasks = { ...tasksOf(), known }
+    const { host } = await show(
+      <TaskList {...{ tasks, vault: { ...vault, entries }, open: vi.fn() }} close={vi.fn()} />,
+    )
+    return host.querySelector('.task-row')!.textContent
+  }
+  expect(await words(true)).toBe('DraftNot scheduled yetEdit')
+  expect(await words(false)).toBe('DraftEdit')
 })
 
 it('links the pages that the last run wrote, but not the page of the task again', async () => {
