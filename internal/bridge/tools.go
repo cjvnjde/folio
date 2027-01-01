@@ -41,6 +41,9 @@ func newServer(s *vault.Store, cfg Config, git *backup.Worker) *mcp.Server {
 	// The whole vault: whole.go
 	registerWhole(server, s, git)
 
+	// AI call logs: logs.go
+	registerLogs(server, s, cfg.AILogs)
+
 	// Mentions of files: resources.go
 	registerResources(server, s)
 

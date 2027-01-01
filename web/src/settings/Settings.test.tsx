@@ -39,6 +39,7 @@ const personal: Personal = {
   instructions: 'Use metric units.',
   remember: true,
   askFirst: false,
+  logCalls: false,
   memories: [
     { id: 'dog', text: 'Has a dog', at: '2026-01-02T10:00:00Z' },
     { id: 'tea', text: 'Likes tea', at: '2026-01-03T10:00:00Z' },
@@ -277,6 +278,16 @@ it('says what works without asking, and can bring the questions back', async () 
   expect(changePersonal).toHaveBeenCalledWith({ askFirst: true })
   expect(box.checked).toBe(false)
   expect(part.textContent).toContain('It asks before it changes something in Tracker.')
+})
+
+it('can toggle full AI call logging', async () => {
+  await open({ start: 'AI' })
+  const item = page.querySelector('[data-setting-id="ai-log-calls"]')!
+  const box = item.querySelector('input')!
+  expect(box.checked).toBe(false)
+  await act(async () => box.click())
+  expect(changePersonal).toHaveBeenCalledWith({ logCalls: true })
+  expect(box.checked).toBe(true)
 })
 
 it('goes from page to page on a phone, which has no keys, and back with Escape', async () => {

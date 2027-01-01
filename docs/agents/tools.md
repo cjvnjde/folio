@@ -124,6 +124,8 @@ These need a grant without a folder.
 | `clear_trash` | `read` and `purge` | Deletes the trash for good. Needs `confirm: true` and the `cursor` of `list_trash` as `expectedCursor` |
 | `git_status` | `git` | Says how the Git copy is doing, and what it leaves out |
 | `git_sync` | `git` | Syncs now. The first push needs `confirm: true`, after a call without it has shown what would go. So does the first one to another address or branch |
+| `list_ai_logs` | `logs` | Recent AI provider HTTP calls (when **Log AI calls** is on): `limit`, `beforeId`, `requestId`, `conversationId`, `kind`, `provider`, `model`, `status`, `errorsOnly`, `search` |
+| `read_ai_log` | `logs` | One logged AI call by `id` (redacted headers, bodies): `part` (`all`, `request`, `response`), `offset`, `limit` |
 
 ## Canvases
 

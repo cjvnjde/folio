@@ -318,6 +318,7 @@ func (s *Service) testProvider(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		client, _, _ = newProtocolProvider(in.Protocol, cleaned, key, "", s.maxOutput, secrets.SafeDialer(s.localHosts))
+		s.attachProviderLogger(client, cmp.Or(hostOfURL(cleaned), "test"))
 		if oa, ok := client.(*openAI); ok {
 			oa.local = local
 		}

@@ -1379,6 +1379,10 @@ export interface Personal {
    */
   askFirst: boolean
   /**
+   * LogCalls saves full requests and responses to AI providers for debugging.
+   */
+  logCalls: boolean
+  /**
    * Memories are what it remembers, the oldest first.
    */
   memories: Memory[]
@@ -1390,6 +1394,7 @@ export interface PersonalChange {
   instructions?: string
   remember?: boolean
   askFirst?: boolean
+  logCalls?: boolean
 }
 /**
  * Memory is one fact about the owner.

@@ -340,6 +340,13 @@ export function buildSettingsIndex({
             description: 'Change things in MCP servers and turn on automations by itself',
             keywords: 'assistant confirm permission automations scheduled tasks mcp ask first',
           },
+          {
+            id: 'ai-log-calls',
+            area: 'AI',
+            title: 'Log AI calls',
+            description: 'Save full AI provider requests and responses for debugging over MCP',
+            keywords: 'debug logging logs provider requests responses trace mcp inspect',
+          },
         )
         if (session.trusted && canNotify) {
           items.push({

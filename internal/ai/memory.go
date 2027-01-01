@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS ai_personal (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  instructions TEXT NOT NULL,
  remember INTEGER NOT NULL,
- ask_first INTEGER NOT NULL DEFAULT 0
+ ask_first INTEGER NOT NULL DEFAULT 0,
+ log_calls INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO ai_personal(singleton,instructions,remember) VALUES (1,'',1);`
 
@@ -55,14 +56,17 @@ func openMemory(db *sql.DB) error {
 	if _, err := ensureColumn(db, "ai_memories", "details", `TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
-	_, err := ensureColumn(db, "ai_personal", "ask_first", `INTEGER NOT NULL DEFAULT 0`)
+	if _, err := ensureColumn(db, "ai_personal", "ask_first", `INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	_, err := ensureColumn(db, "ai_personal", "log_calls", `INTEGER NOT NULL DEFAULT 0`)
 	return err
 }
 
 // personal is what the owner wrote and what the assistant remembers, the oldest
 // line first.
 func (s *Service) personal(ctx context.Context) (p Personal, err error) {
-	if err = s.db.QueryRowContext(ctx, `SELECT instructions,remember,ask_first FROM ai_personal`).Scan(&p.Instructions, &p.Remember, &p.AskFirst); err != nil {
+	if err = s.db.QueryRowContext(ctx, `SELECT instructions,remember,ask_first,log_calls FROM ai_personal`).Scan(&p.Instructions, &p.Remember, &p.AskFirst, &p.LogCalls); err != nil {
 		return p, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id,text,details,at FROM ai_memories ORDER BY seq`)
@@ -104,9 +108,12 @@ func (s *Service) putPersonal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := s.db.ExecContext(r.Context(), `UPDATE ai_personal SET instructions=COALESCE(?,instructions),remember=COALESCE(?,remember),ask_first=COALESCE(?,ask_first)`, q.Instructions, q.Remember, q.AskFirst); err != nil {
+	if _, err := s.db.ExecContext(r.Context(), `UPDATE ai_personal SET instructions=COALESCE(?,instructions),remember=COALESCE(?,remember),ask_first=COALESCE(?,ask_first),log_calls=COALESCE(?,log_calls)`, q.Instructions, q.Remember, q.AskFirst, q.LogCalls); err != nil {
 		refuseMemory(w, err)
 		return
+	}
+	if q.LogCalls != nil {
+		s.callLog.setEnabled(*q.LogCalls)
 	}
 	if q.AskFirst != nil {
 		s.tasks.changed.Ring()

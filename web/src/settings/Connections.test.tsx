@@ -36,7 +36,7 @@ vi.mock('../api', async (original) => ({
 }))
 giveDialogs()
 
-const personal: Personal = { instructions: '', remember: true, askFirst: true, memories: [] }
+const personal: Personal = { instructions: '', remember: true, askFirst: true, logCalls: false, memories: [] }
 const baseAI: AIConfig = {
   configured: true,
   canManage: true,

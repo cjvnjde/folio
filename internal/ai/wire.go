@@ -1030,6 +1030,8 @@ type Personal struct {
 	// AskFirst makes it ask before an MCP server may change something, and leaves it
 	// to the owner to turn on the tasks that it schedules.
 	AskFirst bool `json:"askFirst"`
+	// LogCalls saves full requests and responses to AI providers for debugging.
+	LogCalls bool `json:"logCalls"`
 	// Memories are what it remembers, the oldest first.
 	Memories []Memory `json:"memories"`
 }
@@ -1039,6 +1041,7 @@ type PersonalChange struct {
 	Instructions *string `json:"instructions,omitempty"`
 	Remember     *bool   `json:"remember,omitempty"`
 	AskFirst     *bool   `json:"askFirst,omitempty"`
+	LogCalls     *bool   `json:"logCalls,omitempty"`
 }
 
 // Memory is one fact about the owner.

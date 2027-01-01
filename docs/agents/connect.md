@@ -76,6 +76,7 @@ Each agent gets a **grant**: a list of what it may do.
 | `web` | Open web pages and search for papers through your server, and search the web if you [set up Brave, SearXNG, Tavily or Exa](../ai/set-up.md#add-web-search) |
 | `purge` | Empty the trash for good |
 | `git` | Start a [Git sync](../maintain/git.md) |
+| `logs` | Read full AI provider call logs captured when **Log AI calls** is enabled in Settings → AI |
 
 One scope doesn't include another: an agent that should change notes usually needs `read` too.
 
@@ -87,7 +88,7 @@ Add `folder` to keep an agent inside one folder. It doesn't see the rest. Create
 [{"tokenSha256":"…","scopes":["read"],"folder":"Projects","remote":true}]
 ```
 
-`purge` and `git` don't work with a folder, because they are about the whole vault. An agent sees your templates and skills only if they are in its folder.
+`purge`, `git` and `logs` don't work with a folder, because they are about the whole vault. An agent sees your templates and skills only if they are in its folder.
 
 ### Several agents
 

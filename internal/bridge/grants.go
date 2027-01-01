@@ -25,9 +25,10 @@ const (
 	scopeWeb     = "web"
 	scopePurge   = "purge"
 	scopeGit     = "git"
+	scopeLogs    = "logs"
 )
 
-var scopes = []string{scopeRead, scopeComment, scopeWrite, scopeWeb, scopePurge, scopeGit}
+var scopes = []string{scopeRead, scopeComment, scopeWrite, scopeWeb, scopePurge, scopeGit, scopeLogs}
 
 // grant says what one agent may do. It holds either the hash of the agent's
 // token or its subject at the OAuth issuer.
@@ -95,8 +96,8 @@ func (g grant) valid() bool {
 		return false
 	}
 	for _, scope := range g.Scopes {
-		// Emptying the trash and syncing Git concern the whole vault.
-		if !slices.Contains(scopes, scope) || g.Folder != "" && (scope == scopePurge || scope == scopeGit) {
+		// Emptying the trash, syncing Git and reading AI call logs concern the whole vault.
+		if !slices.Contains(scopes, scope) || g.Folder != "" && (scope == scopePurge || scope == scopeGit || scope == scopeLogs) {
 			return false
 		}
 	}

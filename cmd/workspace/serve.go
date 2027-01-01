@@ -64,6 +64,7 @@ func serve(ctx context.Context, cfg config) error {
 	defer stop()
 	screens := tools.NewScreens()
 	cfg.mcp.Screens = screens
+	cfg.mcp.AILogs = assistant
 	mcp, err := bridge.New(ctx, cfg.mcp, store, git)
 	if err != nil {
 		return err

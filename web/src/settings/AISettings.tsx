@@ -51,6 +51,38 @@ function WithoutAsking({
   )
 }
 
+/** Whether to save full AI provider requests and responses for debugging. */
+function CallLogging({
+  logCalls,
+  change,
+}: {
+  logCalls: boolean
+  change: (logCalls: boolean) => Promise<void>
+}) {
+  const [error, setError] = useState('')
+  return (
+    <div className="settings-item" data-setting-id="ai-log-calls">
+      <label>
+        Log AI calls
+        <input
+          type="checkbox"
+          role="switch"
+          checked={logCalls}
+          onChange={(event) => {
+            setError('')
+            change(event.target.checked).catch((failure) => setError(errorMessage(failure)))
+          }}
+        />
+      </label>
+      <small>
+        Save full requests and responses to AI providers for debugging (readable over MCP with the{' '}
+        <code>logs</code> scope). API keys are omitted; keeps the last 500 calls.
+      </small>
+      {error && <small role="alert">{error}</small>}
+    </div>
+  )
+}
+
 function searchSummary(config: Session['ai']) {
   const s = config.search
   if (!s) return { subtitle: 'Web, papers and vault semantic search', status: 'Auto' }
@@ -223,6 +255,10 @@ export function AISettings({
                       servers={(config.servers ?? []).map(({ name }) => name)}
                       askFirst={personal.askFirst}
                       change={(askFirst) => state.change({ askFirst })}
+                    />
+                    <CallLogging
+                      logCalls={personal.logCalls}
+                      change={(logCalls) => state.change({ logCalls })}
                     />
                     {session.trusted && <NotificationSettings />}
                   </div>

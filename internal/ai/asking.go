@@ -100,6 +100,20 @@ func (s *Service) askFor(ctx context.Context, w *work, q completionRequest, stre
 			held = false // It was a remark, so it never shows.
 		}
 	}
+	kind := "chat"
+	switch {
+	case w.target != nil:
+		kind = "task"
+	case w.ThreadID != "":
+		kind = "comment"
+	}
+	ctx = withLogMeta(ctx, logMeta{
+		Kind:           kind,
+		Model:          q.Model,
+		RequestID:      w.ID,
+		ConversationID: w.ConversationID,
+		DocumentID:     w.DocumentID,
+	})
 	out, err := s.complete(ctx, q, heard, func(t trouble) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -159,7 +173,8 @@ func (s *Service) complete(ctx context.Context, q completionRequest, stream func
 		}
 		req := q
 		req.Model = raw
-		out, err := p.complete(ctx, req, stream)
+		callCtx := withLogMeta(ctx, logMeta{Model: raw})
+		out, err := p.complete(callCtx, req, stream)
 		if begun = out.begun; err == nil && out.Used == (used{}) {
 			out.Used = guess(req, out)
 		}

@@ -208,6 +208,7 @@ func (s *Service) reloadConnections() error {
 	for _, ep := range s.envProviders {
 		id := "env_" + strings.ToLower(ep.Name)
 		client, endpoint, resolved := newProtocolProvider(ep.Protocol, ep.URL, ep.Key, ep.KeyFile, s.maxOutput, nil)
+		s.attachProviderLogger(client, ep.Name)
 		keyPresent := readKey(ep.Key, ep.KeyFile) != ""
 		active := endpoint != "" && keyPresent && s.canManage
 		status := ConnectionStatusActive
@@ -245,6 +246,7 @@ func (s *Service) reloadConnections() error {
 			Source:           ProviderSourceEnv, HasKey: s.legacyReady, Status: ConnectionStatusActive,
 		}
 		if s.legacyReady && s.canManage {
+			s.attachProviderLogger(s.provider, name)
 			envProvNames[strings.ToLower(name)] = name
 			allProviders = append([]ProviderInfo{info}, allProviders...)
 			activeMap[""] = &activeProvider{info: info, url: s.legacyBase, client: s.provider, endpointHash: endpointHash(s.legacyBase)}
@@ -316,6 +318,7 @@ func (s *Service) reloadConnections() error {
 			continue
 		}
 		client, endpoint, resolved := newProtocolProvider(prot, cleaned, keyStr, "", s.maxOutput, dialer)
+		s.attachProviderLogger(client, r.name)
 		info.ResolvedProtocol = resolved
 		if oa, ok := client.(*openAI); ok {
 			oa.local = local

@@ -51,6 +51,8 @@ type Config struct {
 	Sheets *sheet.Engine
 	// Screens are the browsers that can draw canvases.
 	Screens *tools.Screens
+	// AILogs reads full AI provider HTTP call logs when enabled by the owner.
+	AILogs AILogs
 }
 
 // New returns the public endpoint, which answers 404 unless a grant asks for

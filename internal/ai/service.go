@@ -76,8 +76,9 @@ type Service struct {
 	// How long a short text waits for the call that can follow it. See longRemark.
 	remark time.Duration
 	// How long a chat goes on as it was sent. See warmTime.
-	warm   time.Duration
-	market market
+	warm    time.Duration
+	market  market
+	callLog *callLogger
 
 	saving    sync.Mutex // serializes changes of the model settings
 	keeping   sync.Mutex // serializes who saves the changes of a run
@@ -164,7 +165,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 		envProviders: slices.Clone(cfg.Providers), envServers: slices.Clone(cfg.Servers), envWeb: cfg.Web, localHosts: slices.Clone(cfg.LocalHosts),
 		indexer:        newSearchIndexer(),
 		requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute,
-		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, remark: remarkTime, warm: warmTime, market: market{url: cfg.PriceList}, closing: make(chan struct{}),
+		vault: store, takeTimeout: 15 * time.Second, seenTimeout: 5 * time.Second, pause: 2 * time.Second, remark: remarkTime, warm: warmTime, market: market{url: cfg.PriceList}, callLog: newCallLogger(store.DB()), closing: make(chan struct{}),
 		runs: make(map[string]*run), active: make(map[*run]struct{}), providers: make(map[string]*activeProvider),
 	}
 	s.web = webOf(cfg, s.hasActiveNativeSearch)
@@ -196,6 +197,14 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if err := openMemory(s.db); err != nil {
 		return nil, err
 	}
+	if err := openCallLogs(s.db); err != nil {
+		return nil, err
+	}
+	var logCalls bool
+	if err := s.db.QueryRow(`SELECT log_calls FROM ai_personal`).Scan(&logCalls); err == nil {
+		s.callLog.setEnabled(logCalls)
+	}
+	s.attachProviderLogger(s.provider, "default")
 	if err := s.loadMarket(); err != nil {
 		return nil, err
 	}
