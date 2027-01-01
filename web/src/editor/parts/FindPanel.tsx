@@ -20,6 +20,21 @@ import { render, unmount } from './reactWidget'
 // break, and a replacement with a backslash would lose it.
 export const findQuery = (search: string, replace = '') => new SearchQuery({ search, replace, literal: true })
 
+/** Looks for other words, and selects the first place that has them. What takes their place stays. */
+export function findWords(view: EditorView, words: string) {
+  const next = findQuery(words, getSearchQuery(view.state).replace)
+  const match = next.valid && next.getCursor(view.state).next()
+  const effects = [setSearchQuery.of(next)]
+  if (match && !match.done) {
+    const selection = EditorSelection.single(match.value.from, match.value.to)
+    view.dispatch({
+      effects: [...effects, EditorView.scrollIntoView(selection.main, { y: 'center' })],
+      selection,
+      userEvent: 'select.search',
+    })
+  } else view.dispatch({ effects })
+}
+
 export function findMatches(query: SearchQuery, doc: Text) {
   if (!query.valid) return null
   const cursor = query.getCursor(doc)
@@ -37,19 +52,6 @@ export function useFind(view: EditorView, state: EditorState, input: RefObject<H
   const total = matches?.length ?? 0
   const current = matches ? matches.findIndex((match) => match.from === from && match.to === to) + 1 : 0
 
-  function search(search: string) {
-    const next = findQuery(search, query.replace)
-    const match = next.valid && next.getCursor(view.state).next()
-    const effects = [setSearchQuery.of(next)]
-    if (match && !match.done) {
-      const selection = EditorSelection.single(match.value.from, match.value.to)
-      view.dispatch({
-        effects: [...effects, EditorView.scrollIntoView(selection.main, { y: 'center' })],
-        selection,
-        userEvent: 'select.search',
-      })
-    } else view.dispatch({ effects })
-  }
   const replaceWith = (text: string) =>
     view.dispatch({ effects: setSearchQuery.of(findQuery(query.search, text)) })
   function press(event: KeyboardEvent) {
@@ -61,6 +63,7 @@ export function useFind(view: EditorView, state: EditorState, input: RefObject<H
       else replaceNext(view)
     } else if (panelKeys(view, event.nativeEvent)) event.preventDefault()
   }
+  const search = (words: string) => findWords(view, words)
   return { query, matches, total, current, search, replaceWith, press }
 }
 

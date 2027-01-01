@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
-import { openSearchPanel, setSearchQuery } from '@codemirror/search'
+import { openSearchPanel } from '@codemirror/search'
 import { EditorSelection, type EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { MessageCircle, Redo2, Search, Undo2 } from 'lucide-react'
@@ -18,7 +18,7 @@ import type { TableFile } from '../files/tableFile'
 import { readText } from '../files/textFile'
 import { htmlPreview } from '../media/htmlPreview'
 import { useFileProps, type FilePlace, type FullView } from '../parts/fullView'
-import { findQuery } from '../parts/FindPanel'
+import { findWords } from '../parts/FindPanel'
 import { tooLarge } from '../parts/blockTools'
 import { FullTools, ToolGroup } from '../parts/FullTools'
 import { partMarking } from '../parts/markedParts'
@@ -170,19 +170,7 @@ function TextView({ page, entry }: Props) {
   const input = useRef<HTMLInputElement>(null)
   function find(view: EditorView, query?: string) {
     openSearchPanel(view)
-    if (query !== undefined) {
-      const next = findQuery(query)
-      const effects = [setSearchQuery.of(next)]
-      const match = next.valid && next.getCursor(view.state).next()
-      if (match && !match.done) {
-        const selection = EditorSelection.single(match.value.from, match.value.to)
-        view.dispatch({
-          effects: [...effects, EditorView.scrollIntoView(selection.main, { y: 'center' })],
-          selection,
-          userEvent: 'select.search',
-        })
-      } else view.dispatch({ effects })
-    }
+    if (query !== undefined) findWords(view, query)
     // It is there already when the search is open.
     input.current?.select()
     return true

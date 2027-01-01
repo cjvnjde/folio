@@ -71,9 +71,14 @@ it('finds and replaces words of a text from the header', async () => {
   expect(search()!.querySelector('[role=status]')!.textContent).toBe('1 / 2')
   await act(async () => button('Toggle replace').click())
   type(bar.querySelector('input[aria-label="Replace with"]')!, '2')
-  const all = [...bar.querySelectorAll('button')].find((one) => one.textContent === 'Replace all')!
-  await act(async () => all.click())
+  const all = () => [...bar.querySelectorAll('button')].find((one) => one.textContent === 'Replace all')!
+  await act(async () => all().click())
   expect(page.element.querySelector('.cm-content')!.textContent).toBe('a = 2b = 2')
+  // What the assistant looks for changes only the words, and not what takes their place.
+  await act(async () => page.find!('b'))
+  expect(search()!.querySelector('[role=status]')!.textContent).toBe('1 / 1')
+  await act(async () => all().click())
+  expect(page.element.querySelector('.cm-content')!.textContent).toBe('a = 22 = 2')
   await act(async () => button('Close find').click())
   expect(search()).toBeNull()
   expect(page.element.contains(document.activeElement)).toBe(true)
