@@ -10,7 +10,7 @@ import { useStableCallback, useStableCallbacks } from '../ui/useStableCallback'
 import { pageAddress } from '../vault/address'
 import { availableName } from '../vault/paths'
 import { newNote } from '../vault/templates'
-import { download, duplicate } from './files'
+import { download, duplicate, moveToTrash } from './files'
 import type { TreeHandle } from './FileTree'
 import { filename, hidingOf, outermost, presentation, type Tree } from './tree'
 import type { NavigationProps } from './types'
@@ -94,32 +94,7 @@ export function useFileActions({
       treeRef.current?.rename(entry)
     },
     move,
-    async trash(entries) {
-      const all = outermost(entries)
-      const moved: Entry[] = []
-      let failure = ''
-      try {
-        for (const entry of all) {
-          await vault.trash(entry.id)
-          moved.push(entry)
-        }
-      } catch (error) {
-        failure = errorMessage(error)
-        if (!moved.length) return onError(failure)
-      }
-      const what = failure
-        ? `${moved.length} of ${all.length} items`
-        : entries.length > 1
-          ? `${entries.length} items`
-          : `“${presentation(entries[0]).title}”`
-      notify(`Moved ${what} to trash${failure && `. ${failure}`}`, async () => {
-        try {
-          for (const entry of moved) await vault.restore(entry.id)
-        } catch (error) {
-          onError(errorMessage(error))
-        }
-      })
-    },
+    trash: (entries) => moveToTrash(vault, entries, onError),
     hide(entries, hide) {
       const all = hide
         ? outermost(entries.filter(({ id }) => !tree.hidden.has(id)))

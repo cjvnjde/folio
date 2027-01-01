@@ -24,6 +24,7 @@ import type { EditorRef } from '../editor/types'
 import { demo } from '../lib/demo'
 import { errorMessage } from '../lib/errors'
 import { saveFile } from '../lib/saveFile'
+import { moveToTrash } from '../navigation/files'
 import type { Vault } from '../sync/types'
 import { copyText } from '../ui/clipboard'
 import { MenuPopup, MenuRoot } from '../ui/MenuPopup'
@@ -34,7 +35,6 @@ import { availableName, basename } from '../vault/paths'
 import { checksSpelling, spellingPatches } from '../vault/noteSpelling'
 import { saveNote } from '../vault/saveNote'
 import { isTemplate, relocate, templateFolder } from '../vault/templates'
-import { label, splitTitle } from '../vault/titles'
 
 import { exportPdf } from './exportPdf'
 import { panelTitle, type RightPanel } from './panels'
@@ -155,22 +155,6 @@ export function PageMenu({
     }
   }
 
-  async function moveToTrash() {
-    try {
-      await vault.trash(file.id)
-      const title = file.kind === 'note' ? splitTitle(label(file)).title : label(file)
-      notify(`Moved “${title}” to trash`, async () => {
-        try {
-          await vault.restore(file.id)
-        } catch (error) {
-          notify(errorMessage(error))
-        }
-      })
-    } catch (error) {
-      notify(errorMessage(error))
-    }
-  }
-
   return (
     <MenuRoot>
       <Menu.Trigger className="icon" aria-label={name} title={name}>
@@ -233,7 +217,7 @@ export function PageMenu({
           </>
         )}
         <Menu.Separator />
-        <Menu.Item className="danger" onClick={() => void moveToTrash()}>
+        <Menu.Item className="danger" onClick={() => void moveToTrash(vault, [file], notify)}>
           <Trash2 /> Move to trash
         </Menu.Item>
       </MenuPopup>
