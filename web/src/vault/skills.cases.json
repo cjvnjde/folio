@@ -1,0 +1,46 @@
+[
+  {
+    "about": "notes, also in folders, whatever the case of their ending",
+    "files": [
+      "Skills/Meeting notes.md",
+      "Skills/Writing/Press release.MD",
+      "Skills/v1.2.md",
+      "Skills/Skill.md"
+    ],
+    "skills": [
+      { "name": "Meeting notes", "title": "Meeting notes", "dir": "", "files": [] },
+      { "name": "Skill", "title": "Skill", "dir": "", "files": [] },
+      { "name": "v1.2", "title": "v1.2", "dir": "", "files": [] },
+      { "name": "Writing/Press release", "title": "Press release", "dir": "", "files": [] }
+    ]
+  },
+  {
+    "about": "a folder with its own files, which are no skills, also deeper down",
+    "files": [
+      "Skills/Review/SKILL.md",
+      "Skills/Review/example.pdf",
+      "Skills/Review/Parts/List.md",
+      "Skills/Review/Parts/Skill.md",
+      "Skills/Studies/Reading/skill.MD"
+    ],
+    "skills": [
+      {
+        "name": "Review",
+        "title": "Review",
+        "dir": "Skills/Review",
+        "files": ["Skills/Review/Parts/List.md", "Skills/Review/Parts/Skill.md", "Skills/Review/example.pdf"]
+      },
+      { "name": "Studies/Reading", "title": "Reading", "dir": "Skills/Studies/Reading", "files": [] }
+    ]
+  },
+  {
+    "about": "a folder with another case",
+    "files": ["skills/Daily.md"],
+    "skills": [{ "name": "Daily", "title": "Daily", "dir": "", "files": [] }]
+  },
+  {
+    "about": "nothing outside of the folder at the top, and no other files",
+    "files": ["Skills.md", "Work/Skills/Plan.md", "Skillset/Plan.md", "Skills/Loose.pdf"],
+    "skills": []
+  }
+]

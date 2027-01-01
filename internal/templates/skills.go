@@ -158,13 +158,18 @@ func Skills(notes Notes) []Skill {
 		if err != nil || doc.Entry != e {
 			continue
 		}
-		name := strings.TrimSuffix(e.Path[len(skillFolder)+1:], ".md")
-		out = append(out, parseSkill(doc, name, "", nil))
+		out = append(out, parseSkill(doc, nameBelow(skillFolder, e.Path), "", nil))
 	}
 	slices.SortFunc(out, func(a, b Skill) int {
 		return cmp.Compare(links.Fold(a.Name), links.Fold(b.Name))
 	})
 	return out
+}
+
+// nameBelow is the path of a note below a folder without its ending, which can also be .MD.
+func nameBelow(folder, note string) string {
+	name := note[len(folder)+1:]
+	return name[:len(name)-len(path.Ext(name))]
 }
 
 func parseSkill(doc vault.Document, name, dir string, files []string) Skill {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
+import cases from './skills.cases.json'
 import {
   automationEntries,
   automationFolder,
@@ -20,6 +21,15 @@ const entry = (path: string, fields: Partial<Entry> = {}): Entry => ({
 })
 
 describe('discovering skills', () => {
+  // The server has to pass these cases too, or it doesn't know a skill that the list offers.
+  it.each(cases)('finds $about', ({ files, skills }) => {
+    const found = skillEntries(
+      files.map((path) => entry(path, { kind: /\.md$/i.test(path) ? 'note' : 'asset' })),
+    ).map(({ name, title, dir, files }) => ({ name, title, dir, files: files.toSorted() }))
+    expect(found).toHaveLength(skills.length)
+    expect(found).toEqual(expect.arrayContaining(skills))
+  })
+
   it('supports single-note skills, category subfolders, and folder skills with companions', () => {
     const entries = [
       entry('Skills'),

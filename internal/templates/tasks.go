@@ -65,7 +65,7 @@ func TaskIn(name, text string) (Task, bool) {
 		header = fields(raw)
 	}
 	t := Task{
-		Name:        strings.TrimSuffix(name[len(automationFolder)+1:], ".md"),
+		Name:        nameBelow(automationFolder, name),
 		Description: property(header, "description"),
 		Path:        name,
 		Schedule:    property(header, "schedule"),

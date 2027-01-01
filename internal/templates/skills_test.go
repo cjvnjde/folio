@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,58 @@ import (
 
 	"folio/internal/vault"
 )
+
+// files is a vault with empty files.
+type files []string
+
+func (f files) Tree() (entries []vault.Entry, cursor int64) {
+	for _, name := range f {
+		entries = append(entries, vault.Entry{ID: name, Path: name, Kind: vault.FileKind(name)})
+	}
+	return entries, 1
+}
+
+func (f files) Read(id string) (vault.Document, error) {
+	return vault.Document{Entry: vault.Entry{ID: id, Path: id, Kind: vault.FileKind(id)}}, nil
+}
+
+func (f files) Relocate(text, _, _ string) string { return text }
+
+// The browser has to pass these cases too, or its list offers a skill that nothing knows here.
+func TestSkillsOfTheCases(t *testing.T) {
+	data, err := os.ReadFile("../../web/src/vault/skills.cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type skill struct {
+		Name  string   `json:"name"`
+		Title string   `json:"title"`
+		Dir   string   `json:"dir"`
+		Files []string `json:"files"`
+	}
+	var cases []struct {
+		About  string  `json:"about"`
+		Files  files   `json:"files"`
+		Skills []skill `json:"skills"`
+	}
+	if err := json.Unmarshal(data, &cases, json.RejectUnknownMembers(true)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range cases {
+		t.Run(tc.About, func(t *testing.T) {
+			list := Skills(tc.Files)
+			if len(list) != len(tc.Skills) {
+				t.Errorf("%d skills, want %d", len(list), len(tc.Skills))
+			}
+			for _, want := range tc.Skills {
+				got, ok := FindSkill(list, want.Name)
+				if !ok || got.Name != want.Name || got.Title != want.Title || got.Dir != want.Dir || !slices.Equal(got.Files, want.Files) {
+					t.Errorf("got %+v, want %+v", got, want)
+				}
+			}
+		})
+	}
+}
 
 func TestSkillsOfAVault(t *testing.T) {
 	dir := t.TempDir()
