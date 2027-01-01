@@ -59,7 +59,9 @@ func says(text, quote string) bool {
 // letters are the letters and numbers of a text, in lower case. The point in a
 // number stays, because 1.5 is not 15, and so does the sign of a percentage.
 func letters(text string) string {
-	for markdownLink.MatchString(text) {
+	// A picture that is a link takes two rounds. A page that somebody made for it could ask for
+	// thousands, and each one reads all of it.
+	for range 3 {
 		text = markdownLink.ReplaceAllString(text, "$1")
 	}
 	text = cellBreak.ReplaceAllString(text, " ")

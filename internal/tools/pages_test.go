@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAQuoteIsOnThePage(t *testing.T) {
@@ -30,6 +31,21 @@ func TestAQuoteIsOnThePage(t *testing.T) {
 		if Says(page, quote) != want {
 			t.Errorf("%q: %v", quote, !want)
 		}
+	}
+}
+
+// Each level of links in links took a round over all of the text.
+func TestAQuoteIsCheckedSoonInLinksInLinks(t *testing.T) {
+	page := strings.Repeat("[", 8000) + "words" + strings.Repeat("](b)", 8000) + " of [![a picture](p.png)](https://a.example)"
+	found := make(chan bool)
+	go func() { found <- Says(page, "of a picture") }()
+	select {
+	case ok := <-found:
+		if !ok {
+			t.Error("the quote is missing")
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("it takes too long")
 	}
 }
 
