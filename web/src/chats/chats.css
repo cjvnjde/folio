@@ -73,9 +73,10 @@
   padding: 0 10px 0 7px;
 }
 .crumbs .chat-crumb .ai-title {
-  display: inline-flex;
-  align-items: center;
+  display: block;
+  min-width: 0;
   height: var(--tool-size);
+  line-height: var(--tool-size);
   padding: 0 11px;
   color: var(--muted);
   font-weight: 450;

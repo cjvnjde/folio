@@ -871,7 +871,7 @@ dialog::backdrop {
   display: none;
 }
 .crumbs,
-.crumbs span {
+.crumbs > span {
   display: flex;
   align-items: center;
   min-width: 0;
@@ -881,7 +881,7 @@ dialog::backdrop {
   flex: 0 1 auto;
   min-width: var(--group-size);
 }
-.crumbs span {
+.crumbs > span {
   flex-shrink: 2;
 }
 .crumbs button {
@@ -1892,7 +1892,7 @@ input[role='switch']:checked::before {
     gap: 4px;
     --tool-size: var(--button-m);
   }
-  .crumbs span {
+  .crumbs > span {
     display: none;
   }
 }
