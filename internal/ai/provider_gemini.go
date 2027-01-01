@@ -7,7 +7,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -43,11 +42,14 @@ func newGemini(endpoint, key, keyFile string, maxOutput int, dialContext func(co
 	}
 }
 
-func (p *geminiProvider) headers(accept string) map[string]string {
-	return map[string]string{
-		"x-goog-api-key": p.key,
-		"Accept":         accept,
-	}
+func (p *geminiProvider) send(ctx context.Context, r providerRequest) (*http.Response, error) {
+	return r.send(ctx, p.client, map[string]string{"x-goog-api-key": p.key})
+}
+
+// post has a model do one of the methods of the API.
+func (p *geminiProvider) post(ctx context.Context, model, method string, body []byte) (*http.Response, error) {
+	target := fmt.Sprintf("%s/models/%s:%s", p.endpoint, url.PathEscape(model), method)
+	return p.send(ctx, providerRequest{method: http.MethodPost, url: target, body: body, accept: "application/json"})
 }
 
 func (p *geminiProvider) searches() bool {
@@ -56,7 +58,7 @@ func (p *geminiProvider) searches() bool {
 }
 
 func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
-	return (&openAI{endpoint: p.endpoint, key: p.key, client: p.client, nativeKind: "gemini"}).searchGemini(ctx, model, query)
+	return p.search(ctx, model, query)
 }
 
 func normalizeGeminiModel(model string) string {
@@ -95,22 +97,20 @@ func (p *geminiProvider) embed(ctx context.Context, model string, inputs []strin
 			TaskType: taskType,
 		}
 	}
-	u := fmt.Sprintf("%s/models/%s:batchEmbedContents", p.endpoint, url.PathEscape(rawModel))
 	payload, err := json.Marshal(batch)
 	if err != nil {
 		return nil, errProvider
 	}
-	res, err := doJSONRequest(ctx, p.client, http.MethodPost, u, "application/json", payload, p.headers("application/json"))
+	res, err := p.post(ctx, rawModel, "batchEmbedContents", payload)
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
 	var answer struct {
 		Embeddings []struct {
 			Values []float32 `json:"values"`
 		} `json:"embeddings"`
 	}
-	if json.UnmarshalRead(io.LimitReader(res.Body, 16<<20), &answer) != nil || len(answer.Embeddings) != len(inputs) {
+	if readJSON(res, 16<<20, &answer) != nil || len(answer.Embeddings) != len(inputs) {
 		return nil, errProvider
 	}
 	out := make([][]float32, len(inputs))
@@ -142,21 +142,12 @@ func (p *geminiProvider) listModels(ctx context.Context) ([]AvailableModel, erro
 		if pageToken != "" {
 			u += "&pageToken=" + url.QueryEscape(pageToken)
 		}
-		res, err := doJSONRequest(ctx, p.client, http.MethodGet, u, "application/json", nil, p.headers("application/json"))
+		res, err := p.send(ctx, providerRequest{method: http.MethodGet, url: u, accept: "application/json"})
 		if err != nil {
-			if status, ok := errors.AsType[statusError](err); ok {
-				return nil, fmt.Errorf("The model list returned HTTP %d. Check the provider URL and credentials.", status.code)
-			}
-			return nil, errors.New("Could not load models. Check the provider URL and connection.")
-		}
-		body := &io.LimitedReader{R: res.Body, N: (4 << 20) + 1}
-		raw, readErr := io.ReadAll(body)
-		res.Body.Close()
-		if readErr != nil || body.N == 0 {
-			return nil, errCatalog
+			return nil, catalogError(err)
 		}
 		var wire gemini.GeminiListModelsResponse
-		if json.Unmarshal(raw, &wire) != nil {
+		if readJSON(res, 4<<20, &wire) != nil {
 			return nil, errCatalog
 		}
 		for _, item := range wire.Models {
@@ -269,7 +260,7 @@ func (p *geminiProvider) complete(ctx context.Context, in completionRequest, str
 
 	target := fmt.Sprintf("%s/models/%s:streamGenerateContent?alt=sse", p.endpoint, url.PathEscape(in.Model))
 	return p.answer(ctx, p.maxOutput, listener{stream, in.calling}, func(ctx context.Context) (*http.Response, error) {
-		return doJSONRequest(ctx, p.client, http.MethodPost, target, "text/event-stream", payload, p.headers("text/event-stream"))
+		return p.send(ctx, providerRequest{method: http.MethodPost, url: target, body: payload, accept: "text/event-stream"})
 	}, geminiEvents)
 }
 
@@ -480,22 +471,15 @@ func (p *geminiProvider) generateImage(ctx context.Context, model, prompt string
 	if err != nil {
 		return picture{}, errProvider
 	}
-	target := fmt.Sprintf("%s/models/%s:generateContent", p.endpoint, url.PathEscape(model))
-	res, err := doJSONRequest(ctx, p.client, http.MethodPost, target, "application/json", payload, p.headers("application/json"))
+	res, err := p.post(ctx, model, "generateContent", payload)
 	if err != nil {
 		if source != nil {
 			return picture{}, fmt.Errorf("Image edit failed. Check that the provider and model can edit images. %w", err)
 		}
 		return picture{}, err
 	}
-	defer res.Body.Close()
-	body := &io.LimitedReader{R: res.Body, N: (24 << 20) + 1}
-	raw, readErr := io.ReadAll(body)
-	if readErr != nil || body.N == 0 {
-		return picture{}, errImage
-	}
 	var gResp gemini.GenerateContentResponse
-	if json.Unmarshal(raw, &gResp) != nil {
+	if readJSON(res, 24<<20, &gResp) != nil {
 		return picture{}, errImage
 	}
 	if geminiFinishError(&gResp) == errBlocked {
@@ -533,19 +517,12 @@ func (p *geminiProvider) generateImagen(ctx context.Context, model, prompt strin
 	if err != nil {
 		return picture{}, errProvider
 	}
-	target := fmt.Sprintf("%s/models/%s:predict", p.endpoint, url.PathEscape(model))
-	res, err := doJSONRequest(ctx, p.client, http.MethodPost, target, "application/json", payload, p.headers("application/json"))
+	res, err := p.post(ctx, model, "predict", payload)
 	if err != nil {
 		return picture{}, err
 	}
-	defer res.Body.Close()
-	body := &io.LimitedReader{R: res.Body, N: (24 << 20) + 1}
-	raw, readErr := io.ReadAll(body)
-	if readErr != nil || body.N == 0 {
-		return picture{}, errImage
-	}
 	var iResp gemini.GeminiImagenResponse
-	if json.Unmarshal(raw, &iResp) != nil {
+	if readJSON(res, 24<<20, &iResp) != nil {
 		return picture{}, errImage
 	}
 	bResp := iResp.ToBifrostImageGenerationResponse()
@@ -586,22 +563,15 @@ func (p *geminiProvider) transcribe(ctx context.Context, model string, audio sou
 	if err != nil {
 		return "", errProvider
 	}
-	target := fmt.Sprintf("%s/models/%s:generateContent", p.endpoint, url.PathEscape(model))
-	res, err := doJSONRequest(ctx, p.client, http.MethodPost, target, "application/json", payload, p.headers("application/json"))
+	res, err := p.post(ctx, model, "generateContent", payload)
 	if refused(err, http.StatusBadRequest) {
 		return "", errRefused
 	}
 	if err != nil {
 		return "", err
 	}
-	defer res.Body.Close()
-	body := &io.LimitedReader{R: res.Body, N: (4 << 20) + 1}
-	raw, readErr := io.ReadAll(body)
-	if readErr != nil || body.N == 0 {
-		return "", errTranscript
-	}
 	var gResp gemini.GenerateContentResponse
-	if json.Unmarshal(raw, &gResp) != nil {
+	if readJSON(res, 4<<20, &gResp) != nil {
 		return "", errTranscript
 	}
 	if geminiFinishError(&gResp) == errBlocked {

@@ -3,9 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json/v2"
 	"errors"
-	"io"
 	"math"
 	"slices"
 	"time"
@@ -34,7 +32,6 @@ func (p *openAI) embed(ctx context.Context, model string, inputs []string, _ emb
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
 
 	var answer struct {
 		Data []struct {
@@ -43,7 +40,7 @@ func (p *openAI) embed(ctx context.Context, model string, inputs []string, _ emb
 		} `json:"data"`
 		Error any `json:"error"`
 	}
-	if err := json.UnmarshalRead(io.LimitReader(res.Body, 16<<20), &answer); err != nil || answer.Error != nil {
+	if readJSON(res, 16<<20, &answer) != nil || answer.Error != nil {
 		return nil, errProvider
 	}
 	if len(answer.Data) != len(inputs) {

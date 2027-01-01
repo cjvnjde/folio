@@ -1,13 +1,11 @@
 package ai
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -52,9 +50,9 @@ func (p *openAI) searchWithOptions(ctx context.Context, model ModelChoice, query
 	case p.nativeKind == "openai":
 		return p.searchOpenAI(ctx, model, query)
 	case p.nativeKind == "gemini":
-		return p.searchGemini(ctx, model, query)
+		return (&geminiProvider{endpoint: p.endpoint, key: p.key, client: p.client}).search(ctx, model, query)
 	case p.nativeKind == "anthropic":
-		return p.searchAnthropic(ctx, model, query)
+		return (&anthropicProvider{endpoint: p.endpoint, key: p.key, client: p.client}).search(ctx, model, query)
 	default:
 		return nil, used{}, errSearch
 	}
@@ -98,7 +96,6 @@ func (p *openAI) searchOpenRouter(ctx context.Context, model ModelChoice, query 
 	if err != nil {
 		return nil, used{}, err
 	}
-	defer res.Body.Close()
 	var answer struct {
 		Choices []struct {
 			Message struct {
@@ -117,7 +114,7 @@ func (p *openAI) searchOpenRouter(ctx context.Context, model ModelChoice, query 
 		Usage jsontext.Value `json:"usage"`
 		Error any            `json:"error"`
 	}
-	if json.UnmarshalRead(io.LimitReader(res.Body, 4<<20), &answer) != nil {
+	if readJSON(res, 4<<20, &answer) != nil {
 		return nil, used{}, errProvider
 	}
 	found, failed := []tools.WebResult{}, answer.Error != nil
@@ -159,7 +156,6 @@ func (p *openAI) searchOpenAI(ctx context.Context, model ModelChoice, query stri
 	if err != nil {
 		return nil, used{}, err
 	}
-	defer res.Body.Close()
 	var answer struct {
 		Output []struct {
 			Content []struct {
@@ -174,7 +170,7 @@ func (p *openAI) searchOpenAI(ctx context.Context, model ModelChoice, query stri
 		Usage jsontext.Value `json:"usage"`
 		Error any            `json:"error"`
 	}
-	if json.UnmarshalRead(io.LimitReader(res.Body, 4<<20), &answer) != nil || answer.Error != nil {
+	if readJSON(res, 4<<20, &answer) != nil || answer.Error != nil {
 		return nil, used{}, errProvider
 	}
 	found := []tools.WebResult{}
@@ -194,8 +190,8 @@ func (p *openAI) searchOpenAI(ctx context.Context, model ModelChoice, query stri
 	return found, tally(answer.Usage), nil
 }
 
-// searchGemini uses Google's native Gemini generateContent endpoint with Google Search grounding.
-func (p *openAI) searchGemini(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
+// search uses Google's native Gemini generateContent endpoint with Google Search grounding.
+func (p *geminiProvider) search(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
 	ctx, stop := context.WithTimeout(ctx, searchTime)
 	defer stop()
 	rawModel := strings.TrimPrefix(model.Model, "models/")
@@ -209,26 +205,13 @@ func (p *openAI) searchGemini(ctx context.Context, model ModelChoice, query stri
 		"contents":           []map[string]any{{"role": "user", "parts": []map[string]string{{"text": query}}}},
 		"tools":              []map[string]any{{"google_search": map[string]any{}}},
 	}
-	raw, err := json.Marshal(payload)
+	raw, err := marshalCanonicalJSON(payload)
 	if err != nil {
 		return nil, used{}, errProvider
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
+	res, err := p.send(ctx, providerRequest{method: http.MethodPost, url: endpoint, body: raw, accept: "application/json"})
 	if err != nil {
-		return nil, used{}, errProvider
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	if p.key != "" {
-		req.Header.Set("x-goog-api-key", p.key)
-	}
-	res, err := p.client.Do(req)
-	if err != nil {
-		return nil, used{}, errProvider
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, used{}, statusError{code: res.StatusCode, wait: retryAfter(res.Header)}
+		return nil, used{}, err
 	}
 	var answer struct {
 		Candidates []struct {
@@ -243,7 +226,7 @@ func (p *openAI) searchGemini(ctx context.Context, model ModelChoice, query stri
 		} `json:"candidates"`
 		Usage *gemini.GenerateContentResponseUsageMetadata `json:"usageMetadata"`
 	}
-	if json.UnmarshalRead(io.LimitReader(res.Body, 4<<20), &answer) != nil {
+	if readJSON(res, 4<<20, &answer) != nil {
 		return nil, used{}, errProvider
 	}
 	found := []tools.WebResult{}
@@ -261,8 +244,8 @@ func (p *openAI) searchGemini(ctx context.Context, model ModelChoice, query stri
 	return found, geminiUsage(answer.Usage), nil
 }
 
-// searchAnthropic calls Anthropic's Messages API with the built-in web_search server tool.
-func (p *openAI) searchAnthropic(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
+// search calls Anthropic's Messages API with the built-in web_search server tool.
+func (p *anthropicProvider) search(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
 	ctx, stop := context.WithTimeout(ctx, searchTime)
 	defer stop()
 	baseOrigin := originOfURL(p.endpoint)
@@ -276,27 +259,13 @@ func (p *openAI) searchAnthropic(ctx context.Context, model ModelChoice, query s
 		"messages":   []map[string]string{{"role": "user", "content": query}},
 		"tools":      []map[string]any{{"type": "web_search_20250305", "name": "web_search", "max_uses": 1}},
 	}
-	raw, err := json.Marshal(payload)
+	raw, err := marshalCanonicalJSON(payload)
 	if err != nil {
 		return nil, used{}, errProvider
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseOrigin+"/v1/messages", bytes.NewReader(raw))
+	res, err := p.send(ctx, providerRequest{method: http.MethodPost, url: baseOrigin + "/v1/messages", body: raw, accept: "application/json"})
 	if err != nil {
-		return nil, used{}, errProvider
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("anthropic-version", anthropicAPIVersion)
-	if p.key != "" {
-		req.Header.Set("x-api-key", p.key)
-	}
-	res, err := p.client.Do(req)
-	if err != nil {
-		return nil, used{}, errProvider
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, used{}, statusError{code: res.StatusCode, wait: retryAfter(res.Header)}
+		return nil, used{}, err
 	}
 	var answer struct {
 		Content []struct {
@@ -305,7 +274,7 @@ func (p *openAI) searchAnthropic(ctx context.Context, model ModelChoice, query s
 		} `json:"content"`
 		Usage jsontext.Value `json:"usage"`
 	}
-	if json.UnmarshalRead(io.LimitReader(res.Body, 4<<20), &answer) != nil {
+	if readJSON(res, 4<<20, &answer) != nil {
 		return nil, used{}, errProvider
 	}
 	found := []tools.WebResult{}

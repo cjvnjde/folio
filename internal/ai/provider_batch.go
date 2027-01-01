@@ -64,32 +64,6 @@ func (p *openAI) maxAsyncBatchItems() int {
 	return 5000 // OpenAI allows up to 50,000; 5,000 keeps JSONL uploads compact and responsive
 }
 
-func (p *openAI) openAIRequest(ctx context.Context, method, path, contentType, accept string, body io.Reader) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, method, p.endpoint+path, body)
-	if err != nil {
-		return nil, errProvider
-	}
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-	if p.key != "" {
-		req.Header.Set("Authorization", "Bearer "+p.key)
-	}
-	if accept != "" {
-		req.Header.Set("Accept", accept)
-	}
-	res, err := p.client.Do(req)
-	if err != nil {
-		return nil, errProvider
-	}
-	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated {
-		defer res.Body.Close()
-		_, _ = io.ReadAll(io.LimitReader(res.Body, 64<<10))
-		return nil, statusError{res.StatusCode, retryAfter(res.Header)}
-	}
-	return res, nil
-}
-
 func (p *openAI) startEmbedBatch(ctx context.Context, model string, inputs []string) (batchEmbedJob, error) {
 	if len(inputs) == 0 {
 		return batchEmbedJob{}, errors.New("empty batch")
@@ -141,21 +115,19 @@ func (p *openAI) startEmbedBatch(ctx context.Context, model string, inputs []str
 		return batchEmbedJob{}, errProvider
 	}
 
-	res, err := p.openAIRequest(ctx, http.MethodPost, "/files", mw.FormDataContentType(), "application/json", &form)
+	res, err := p.postForm(ctx, "/files", mw, &form)
 	if err != nil {
 		return batchEmbedJob{}, err
 	}
 	var uploaded struct {
 		ID string `json:"id"`
 	}
-	err = json.UnmarshalRead(io.LimitReader(res.Body, 1<<20), &uploaded)
-	res.Body.Close()
-	if err != nil || uploaded.ID == "" {
+	if readJSON(res, 1<<20, &uploaded) != nil || uploaded.ID == "" {
 		return batchEmbedJob{}, errors.New("could not upload batch input file")
 	}
 
 	// 3. Create batch job for /v1/embeddings.
-	reqPayload, err := json.Marshal(struct {
+	res, err = p.post(ctx, "/batches", "application/json", struct {
 		InputFileID      string `json:"input_file_id"`
 		Endpoint         string `json:"endpoint"`
 		CompletionWindow string `json:"completion_window"`
@@ -165,18 +137,12 @@ func (p *openAI) startEmbedBatch(ctx context.Context, model string, inputs []str
 		CompletionWindow: "24h",
 	})
 	if err != nil {
-		return batchEmbedJob{}, errProvider
-	}
-	res, err = p.openAIRequest(ctx, http.MethodPost, "/batches", "application/json", "application/json", bytes.NewReader(reqPayload))
-	if err != nil {
 		return batchEmbedJob{}, err
 	}
 	var created struct {
 		ID string `json:"id"`
 	}
-	err = json.UnmarshalRead(io.LimitReader(res.Body, 1<<20), &created)
-	res.Body.Close()
-	if err != nil || created.ID == "" {
+	if readJSON(res, 1<<20, &created) != nil || created.ID == "" {
 		return batchEmbedJob{}, errors.New("could not create embedding batch job")
 	}
 	return batchEmbedJob{ID: created.ID, InputFile: uploaded.ID}, nil
@@ -186,11 +152,10 @@ func (p *openAI) pollEmbedBatch(ctx context.Context, job batchEmbedJob, _ int) (
 	ctx, cancel := context.WithTimeout(ctx, batchPollTimeout)
 	defer cancel()
 
-	res, err := p.openAIRequest(ctx, http.MethodGet, "/batches/"+url.PathEscape(job.ID), "", "application/json", nil)
+	res, err := p.send(ctx, providerRequest{method: http.MethodGet, url: "/batches/" + url.PathEscape(job.ID), accept: "application/json"})
 	if err != nil {
 		return batchEmbedStatus{}, err
 	}
-	defer res.Body.Close()
 
 	var wire struct {
 		Status        string `json:"status"`
@@ -206,7 +171,7 @@ func (p *openAI) pollEmbedBatch(ctx context.Context, job batchEmbedJob, _ int) (
 			} `json:"data"`
 		} `json:"errors"`
 	}
-	if err := json.UnmarshalRead(io.LimitReader(res.Body, 2<<20), &wire); err != nil {
+	if readJSON(res, 2<<20, &wire) != nil {
 		return batchEmbedStatus{}, errProvider
 	}
 
@@ -240,7 +205,7 @@ func (p *openAI) downloadEmbedBatch(ctx context.Context, outputFile string, expe
 	ctx, cancel := context.WithTimeout(ctx, batchDownloadTimeout)
 	defer cancel()
 
-	res, err := p.openAIRequest(ctx, http.MethodGet, "/files/"+url.PathEscape(outputFile)+"/content", "", "", nil)
+	res, err := p.send(ctx, providerRequest{method: http.MethodGet, url: "/files/" + url.PathEscape(outputFile) + "/content"})
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +277,7 @@ func (p *openAI) cancelEmbedBatch(ctx context.Context, job batchEmbedJob) error 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	res, err := p.openAIRequest(ctx, http.MethodPost, "/batches/"+url.PathEscape(job.ID)+"/cancel", "", "application/json", nil)
+	res, err := p.send(ctx, providerRequest{method: http.MethodPost, url: "/batches/" + url.PathEscape(job.ID) + "/cancel", accept: "application/json"})
 	if err != nil {
 		return err
 	}
@@ -384,17 +349,15 @@ func (p *geminiProvider) startEmbedBatch(ctx context.Context, model string, inpu
 		return batchEmbedJob{}, errProvider
 	}
 
-	u := fmt.Sprintf("%s/models/%s:asyncBatchEmbedContent", p.endpoint, url.PathEscape(rawModel))
-	res, err := doJSONRequest(ctx, p.client, http.MethodPost, u, "application/json", payload, p.headers("application/json"))
+	res, err := p.post(ctx, rawModel, "asyncBatchEmbedContent", payload)
 	if err != nil {
 		return batchEmbedJob{}, err
 	}
-	defer res.Body.Close()
 
 	var op struct {
 		Name string `json:"name"`
 	}
-	if err := json.UnmarshalRead(io.LimitReader(res.Body, 2<<20), &op); err != nil || op.Name == "" {
+	if readJSON(res, 2<<20, &op) != nil || op.Name == "" {
 		return batchEmbedJob{}, errors.New("could not start Gemini embedding batch job")
 	}
 	return batchEmbedJob{ID: op.Name}, nil
@@ -416,11 +379,10 @@ func (p *geminiProvider) pollEmbedBatch(ctx context.Context, job batchEmbedJob, 
 	defer cancel()
 
 	u := p.endpoint + "/" + strings.TrimPrefix(job.ID, "/")
-	res, err := doJSONRequest(ctx, p.client, http.MethodGet, u, "application/json", nil, p.headers("application/json"))
+	res, err := p.send(ctx, providerRequest{method: http.MethodGet, url: u, accept: "application/json"})
 	if err != nil {
 		return batchEmbedStatus{}, err
 	}
-	defer res.Body.Close()
 
 	var op struct {
 		Done     bool `json:"done"`
@@ -453,7 +415,7 @@ func (p *geminiProvider) pollEmbedBatch(ctx context.Context, job batchEmbedJob, 
 			} `json:"inlinedResponses"`
 		} `json:"output"`
 	}
-	if err := json.UnmarshalRead(io.LimitReader(res.Body, batchOutputLimit(expectedCount)), &op); err != nil {
+	if readJSON(res, batchOutputLimit(expectedCount), &op) != nil {
 		return batchEmbedStatus{}, errProvider
 	}
 
@@ -534,7 +496,7 @@ func (p *geminiProvider) downloadEmbedBatch(ctx context.Context, outputFile stri
 	// Gemini file download endpoint: GET {endpoint}/{fileName}?alt=media
 	clean := strings.TrimPrefix(outputFile, "/")
 	u := p.endpoint + "/" + clean + "?alt=media"
-	res, err := doJSONRequest(ctx, p.client, http.MethodGet, u, "", nil, p.headers(""))
+	res, err := p.send(ctx, providerRequest{method: http.MethodGet, url: u})
 	if err != nil {
 		return nil, err
 	}
@@ -598,7 +560,7 @@ func (p *geminiProvider) cancelEmbedBatch(ctx context.Context, job batchEmbedJob
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	u := p.endpoint + "/" + strings.TrimPrefix(job.ID, "/") + ":cancel"
-	res, err := doJSONRequest(ctx, p.client, http.MethodPost, u, "application/json", []byte("{}"), p.headers("application/json"))
+	res, err := p.send(ctx, providerRequest{method: http.MethodPost, url: u, body: []byte("{}"), accept: "application/json"})
 	if err != nil {
 		return err
 	}

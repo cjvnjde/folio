@@ -1,12 +1,14 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
@@ -59,6 +61,30 @@ func newOpenAIWithRouter(baseURL, key, keyFile string, maxOutput int, dialContex
 		}
 	}
 	return p
+}
+
+// send takes a path of the API as the address.
+func (p *openAI) send(ctx context.Context, r providerRequest) (*http.Response, error) {
+	headers := map[string]string{}
+	if p.key != "" {
+		headers["Authorization"] = "Bearer " + p.key
+	}
+	r.url = p.endpoint + r.url
+	return r.send(ctx, p.client, headers)
+}
+
+func (p *openAI) post(ctx context.Context, path, accept string, in any) (*http.Response, error) {
+	// The same request has to be the same text each time, or a provider can miss its cache.
+	payload, err := json.Marshal(in, json.Deterministic(true))
+	if err != nil {
+		return nil, errProvider
+	}
+	return p.send(ctx, providerRequest{method: http.MethodPost, url: path, body: payload, accept: accept})
+}
+
+// postForm sends a form with a file.
+func (p *openAI) postForm(ctx context.Context, path string, form *multipart.Writer, body *bytes.Buffer) (*http.Response, error) {
+	return p.send(ctx, providerRequest{method: http.MethodPost, url: path, body: body.Bytes(), contentType: form.FormDataContentType(), accept: "application/json"})
 }
 
 // isClaudeModel reports whether model looks like an Anthropic Claude model ID.

@@ -6,13 +6,20 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"time"
 )
 
 var errCatalog = errors.New("The AI provider returned an invalid or oversized model list.")
+
+// catalogError is for a list of models that didn't come.
+func catalogError(err error) error {
+	if status, ok := errors.AsType[statusError](err); ok {
+		return fmt.Errorf("The model list returned HTTP %d. Check the provider URL and credentials.", status.code)
+	}
+	return errors.New("Could not load models. Check the provider URL and connection.")
+}
 
 // listModels gives everything that the provider offers. OpenRouter leaves the
 // models that only make pictures or write down speech out of its list, and has
@@ -77,23 +84,10 @@ func able(models, list []AvailableModel, can func(*AvailableModel) *bool) []Avai
 }
 
 func (p *openAI) modelsAt(ctx context.Context, path string) ([]AvailableModel, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.endpoint+path, nil)
+	res, err := p.send(ctx, providerRequest{method: http.MethodGet, url: path, accept: "application/json"})
 	if err != nil {
-		return nil, errProvider
+		return nil, catalogError(err)
 	}
-	if p.key != "" {
-		req.Header.Set("Authorization", "Bearer "+p.key)
-	}
-	req.Header.Set("Accept", "application/json")
-	res, err := p.client.Do(req)
-	if err != nil {
-		return nil, errors.New("Could not load models. Check the provider URL and connection.")
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("The model list returned HTTP %d. Check the provider URL and credentials.", res.StatusCode)
-	}
-	body := &io.LimitedReader{R: res.Body, N: (4 << 20) + 1}
 	var out struct {
 		Data  []AvailableModel `json:"data"`
 		Error *struct{}        `json:"error"`
@@ -112,7 +106,7 @@ func (p *openAI) modelsAt(ctx context.Context, path string) ([]AvailableModel, e
 		*dst = m
 		return nil
 	})
-	if json.UnmarshalRead(body, &out, json.WithUnmarshalers(entries)) != nil || body.N == 0 || out.Error != nil || out.Data == nil {
+	if readJSON(res, 4<<20, &out, json.WithUnmarshalers(entries)) != nil || out.Error != nil || out.Data == nil {
 		return nil, errCatalog
 	}
 	if len(out.Data) == 0 {

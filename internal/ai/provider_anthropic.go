@@ -5,7 +5,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -44,12 +43,8 @@ func newAnthropic(endpoint, key, keyFile string, maxOutput int, dialContext func
 	}
 }
 
-func (p *anthropicProvider) headers(accept string) map[string]string {
-	return map[string]string{
-		"x-api-key":         p.key,
-		"anthropic-version": anthropicAPIVersion,
-		"Accept":            accept,
-	}
+func (p *anthropicProvider) send(ctx context.Context, r providerRequest) (*http.Response, error) {
+	return r.send(ctx, p.client, map[string]string{"x-api-key": p.key, "anthropic-version": anthropicAPIVersion})
 }
 
 func (p *anthropicProvider) searches() bool {
@@ -58,7 +53,7 @@ func (p *anthropicProvider) searches() bool {
 }
 
 func (p *anthropicProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
-	return (&openAI{endpoint: p.endpoint, key: p.key, client: p.client, nativeKind: "anthropic"}).searchAnthropic(ctx, model, query)
+	return p.search(ctx, model, query)
 }
 
 func (p *anthropicProvider) embed(context.Context, string, []string, embedPurpose) ([][]float32, error) {
@@ -86,21 +81,12 @@ func (p *anthropicProvider) listModels(ctx context.Context) ([]AvailableModel, e
 		if afterID != "" {
 			u += "&after_id=" + url.QueryEscape(afterID)
 		}
-		res, err := doJSONRequest(ctx, p.client, http.MethodGet, u, "application/json", nil, p.headers("application/json"))
+		res, err := p.send(ctx, providerRequest{method: http.MethodGet, url: u, accept: "application/json"})
 		if err != nil {
-			if status, ok := errors.AsType[statusError](err); ok {
-				return nil, fmt.Errorf("The model list returned HTTP %d. Check the provider URL and credentials.", status.code)
-			}
-			return nil, errors.New("Could not load models. Check the provider URL and connection.")
-		}
-		body := &io.LimitedReader{R: res.Body, N: (4 << 20) + 1}
-		raw, readErr := io.ReadAll(body)
-		res.Body.Close()
-		if readErr != nil || body.N == 0 {
-			return nil, errCatalog
+			return nil, catalogError(err)
 		}
 		var wire anthropic.AnthropicListModelsResponse
-		if json.Unmarshal(raw, &wire) != nil {
+		if readJSON(res, 4<<20, &wire) != nil {
 			return nil, errCatalog
 		}
 		for _, item := range wire.Data {
@@ -291,7 +277,7 @@ func (p *anthropicProvider) postMessages(ctx context.Context, bctx *schemas.Bifr
 		if err != nil {
 			return nil, errProvider
 		}
-		res, err := doJSONRequest(ctx, p.client, http.MethodPost, p.endpoint+"/v1/messages", "text/event-stream", payload, p.headers("text/event-stream"))
+		res, err := p.send(ctx, providerRequest{method: http.MethodPost, url: p.endpoint + "/v1/messages", body: payload, accept: "text/event-stream"})
 		if err == nil {
 			if strippedCache {
 				p.uncached.Store(bReq.Model, struct{}{})

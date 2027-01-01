@@ -61,9 +61,10 @@
 //
 // provider.go says what a provider can do. protocol.go chooses which of
 // provider_openai.go, provider_anthropic.go and provider_gemini.go speaks with it, and
-// the other provider_*.go have what else is asked of it, such as pictures. completion.go
-// has a request and its answer, stream.go reads that as it comes, and assembly.go puts
-// it together. prices.go knows what the models cost.
+// the other provider_*.go have what else is asked of it, such as pictures. request.go
+// sends all of these and sorts the errors. completion.go has a message to a model and its
+// answer, stream.go reads that as it comes, and assembly.go puts it together. prices.go
+// knows what the models cost.
 //
 // wire.go has the JSON that the browser exchanges with the routes below. errors.go has
 // the errors that the owner reads, and keeps a panic from ending the server, and the

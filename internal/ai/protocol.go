@@ -1,13 +1,10 @@
 package ai
 
 import (
-	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"io"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -102,71 +99,6 @@ func readKey(key, keyFile string) string {
 		return strings.TrimSpace(string(data))
 	}
 	return strings.TrimSpace(key)
-}
-
-func newHardenedClient(dialContext func(context.Context, string, string) (net.Conn, error)) *http.Client {
-	client := &http.Client{
-		// A redirected POST could disclose both context and credentials.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	if dialContext != nil {
-		t := http.DefaultTransport.(*http.Transport).Clone()
-		t.Proxy = nil
-		t.DialContext = dialContext
-		client.Transport = t
-	}
-	return client
-}
-
-func doJSONRequest(ctx context.Context, client *http.Client, method, targetURL, accept string, body []byte, headers map[string]string) (*http.Response, error) {
-	var r io.Reader
-	if body != nil {
-		r = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, targetURL, r)
-	if err != nil {
-		return nil, errProvider
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if accept != "" {
-		req.Header.Set("Accept", accept)
-	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return nil, errProvider
-	}
-	if res.StatusCode != http.StatusOK {
-		defer res.Body.Close()
-		reason, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
-		status := statusError{res.StatusCode, retryAfter(res.Header)}
-		if res.StatusCode < 500 {
-			switch {
-			case tooLong(reason):
-				return nil, errTooLong
-			case bytes.Contains(reason, []byte("stream_options")):
-				return nil, rejectedFieldError{status, "stream_options"}
-			case bytes.Contains(reason, []byte("prompt_cache_key")):
-				return nil, rejectedFieldError{status, "prompt_cache_key"}
-			case bytes.Contains(reason, []byte("cache_control")):
-				return nil, rejectedFieldError{status, "cache_control"}
-			case unknownField(reason):
-				return nil, rejectedFieldError{status, ""}
-			}
-		}
-		return nil, status
-	}
-	return res, nil
-}
-
-// marshalCanonicalJSON encodes v with sorted object keys across nested maps so
-// identical conversation prefixes serialize byte-identically for prompt caching.
-func marshalCanonicalJSON(v any) ([]byte, error) {
-	return schemas.MarshalDeeplySorted(v)
 }
 
 func checkCatalogEntry(key string, m AvailableModel) bool {

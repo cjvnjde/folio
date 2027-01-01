@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -33,7 +31,6 @@ func (p *openAI) generateImage(ctx context.Context, model, prompt string, source
 	if err != nil {
 		return picture{}, err
 	}
-	defer res.Body.Close()
 	// Decode exactly one inline image. Never follow a provider-supplied URL.
 	var out struct {
 		Data [1]struct {
@@ -42,8 +39,7 @@ func (p *openAI) generateImage(ctx context.Context, model, prompt string, source
 		Usage jsontext.Value `json:"usage"`
 		Error *struct{}      `json:"error"`
 	}
-	body := &io.LimitedReader{R: res.Body, N: (24 << 20) + 1}
-	if json.UnmarshalRead(body, &out) != nil || body.N == 0 || out.Error != nil {
+	if readJSON(res, 24<<20, &out) != nil || out.Error != nil {
 		return picture{}, errImage
 	}
 	data := out.Data[0].Image
@@ -78,7 +74,7 @@ func (p *openAI) editImage(ctx context.Context, model, prompt string, source pic
 	if _, err = part.Write(source.data); err != nil || form.Close() != nil {
 		return nil, errProvider
 	}
-	res, err := p.postBody(ctx, "/images/edits", "application/json", form.FormDataContentType(), &buf)
+	res, err := p.postForm(ctx, "/images/edits", form, &buf)
 	if !refused(err, http.StatusNotFound) {
 		return res, err
 	}

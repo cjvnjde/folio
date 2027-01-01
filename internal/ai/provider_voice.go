@@ -3,9 +3,7 @@ package ai
 import (
 	"bytes"
 	"context"
-	"encoding/json/v2"
 	"errors"
-	"io"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -36,20 +34,18 @@ func (p *openAI) transcribe(ctx context.Context, model string, audio sound) (str
 	if _, err = part.Write(audio.data); err != nil || form.Close() != nil {
 		return "", errProvider
 	}
-	res, err := p.postBody(ctx, "/audio/transcriptions", "application/json", form.FormDataContentType(), &buf)
+	res, err := p.postForm(ctx, "/audio/transcriptions", form, &buf)
 	if refused(err, http.StatusBadRequest) {
 		return "", errRefused
 	}
 	if err != nil {
 		return "", err
 	}
-	defer res.Body.Close()
 	var out struct {
 		Text  *string   `json:"text"`
 		Error *struct{} `json:"error"`
 	}
-	body := &io.LimitedReader{R: res.Body, N: (4 << 20) + 1}
-	if json.UnmarshalRead(body, &out) != nil || body.N == 0 || out.Error != nil || out.Text == nil {
+	if readJSON(res, 4<<20, &out) != nil || out.Error != nil || out.Text == nil {
 		return "", errTranscript
 	}
 	// A note can't have a NUL.
