@@ -49,7 +49,7 @@ At the top of its note you see when it runs, what it writes to, and how the last
 
 The clock at the bottom of the sidebar, **Automations**, lists all of them and lets you create new ones.
 
-![The list Automations with three tasks: one is paused and offers Review, one is on, and one is off](../images/scheduled-tasks.webp)
+![The list Automations with three entries: one is paused and offers Review, one is on, and one is off](../images/scheduled-tasks.webp)
 
 To delete an automation, move its note to the trash. This also stops a run that is under way. If you restore it, turn it on again.
 
