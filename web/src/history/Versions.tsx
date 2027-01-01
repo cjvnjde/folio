@@ -24,7 +24,7 @@ const sources: Record<string, string> = {
   external: 'Edited outside Folio',
   git: 'Synced from Git',
   mcp: 'Edited over MCP',
-  task: 'Scheduled task',
+  task: 'Automation',
   cleanup: 'Not used in any note',
 }
 

@@ -3,7 +3,7 @@ title: What the AI can see
 description: Which parts of your notes Folio sends to an AI provider, when it does, and how to keep notes away from it.
 ---
 
-**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a recording, or a request for a picture or icon. Three things send something by themselves while they are on: a [scheduled task](scheduled-tasks.md) at each run, [suggested words](../write/suggested-words.md) whenever you pause while you write, and [semantic search](set-up.md#vault-search-and-semantic-indexing) when a note or file is new or has changed. None of them is on before you ask for it.
+**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a recording, or a request for a picture or icon. Three things send something by themselves while they are on: an [automation](scheduled-tasks.md) at each run, [suggested words](../write/suggested-words.md) whenever you pause while you write, and [semantic search](set-up.md#vault-search-and-semantic-indexing) when a note or file is new or has changed. None of them is on before you ask for it.
 
 ## What goes to the provider
 
@@ -13,7 +13,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Name a note or a file with `@` | Its name and size. The assistant reads it when it needs it. Of a ZIP, it gets the names of the files in it, and reads single ones |
 | Name a folder with `@` | Its path, and the [project notes](projects.md) that hold there. The assistant looks into the folder when it needs to |
 | Name another chat with `@` | Its name and address. The assistant reads its messages |
-| Write in a chat or a comment, or run a scheduled task | Also your [instructions and what Folio remembers about you](memory.md) |
+| Write in a chat or a comment, or run an automation | Also your [instructions and what Folio remembers about you](memory.md) |
 | Do that in a [project](projects.md), or in a note with instructions | Also the project notes of all folders around the note, and the [instructions of the note](projects.md#instructions-for-one-note). In a chat they go along once, and again after a change |
 | Have [skills](skills.md) in scope, or invoke one with `/` | The names and descriptions of matching skills once per chat, plus the body of any skill you invoke with `/` or that the assistant loads |
 | Start a [chat without a note](chat.md#chat-without-a-note) | Your message, once more by itself, to find a name for the chat. The assistant reads notes when it needs them |
@@ -25,7 +25,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Comment on text | The passage, the text around it and this conversation, and what you name with `@` as in the chat. The assistant can look up more |
 | Comment on a picture | The picture, the note around it and this conversation. The assistant can look up more. If it changes the picture, the image model gets it too |
 | Dictate into a note, the chat or a comment, or choose **Transcribe** | Only the sound. Not the note, and not the name of the file |
-| Turn on a scheduled task | At each run: the prompt, the note that it writes to, and what the assistant looks up in other notes |
+| Turn on an automation | At each run: its text, the note that it writes to, and what the assistant looks up in other notes |
 | Turn on [suggested words](../write/suggested-words.md) | Each time you pause: the title of the note and up to about 2,500 characters around the caret, without the properties |
 | Choose a model for [semantic search](set-up.md#vault-search-and-semantic-indexing) | The text and the names of **all your notes** and of your PDF, Office, EPUB and Jupyter files, once, and later what is new or has changed. Also the words of a search, when you or the assistant look for related notes. What comes back is stored on your server |
 | Generate a picture or icon in a note | Only your description |
@@ -49,8 +49,8 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 ## What it can't do
 
 - It can't change anything without a message or a comment from you. You can undo what it did, in the note or with the [version history](../organize/version-history.md).
-- A [scheduled task](scheduled-tasks.md#what-a-run-can-change) works by itself, but writes only to the note or folder that you named, and only for a task that you asked for or turned on. You can undo that too.
-- It can't run programs on your server, apart from isolated offline scripts when you enable the optional [Python sandbox](../install/docker.md#python-sandbox-for-data-analysis) (never in scheduled tasks).
+- An [automation](scheduled-tasks.md#what-a-run-can-change) works by itself, but writes only to the note or folder that you named, and only if you asked for it or turned it on. You can undo that too.
+- It can't run programs on your server, apart from isolated offline scripts when you enable the optional [Python sandbox](../install/docker.md#python-sandbox-for-data-analysis) (never in automations).
 - It can't use other services than the web and the MCP servers that you added. It changes things in a server without asking, and Folio can't undo that. If you want to be asked, turn off [Work without asking](mcp-servers.md#be-asked-first).
 - It can't see your password, your keys or your settings, apart from your [instructions](memory.md).
 
@@ -58,7 +58,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 There is no setting for single notes. You can:
 
-- Turn AI off in **Settings → AI** (applies on all your devices unless **Sync view and settings** is off there). Your scheduled tasks and semantic search still run on the server, so turn off [the tasks](scheduled-tasks.md#see-how-it-goes) too, and semantic search below the switch in **Search**.
+- Turn AI off in **Settings → AI** (applies on all your devices unless **Sync view and settings** is off there). Your automations and semantic search still run on the server, so turn off [the automations](scheduled-tasks.md#see-how-it-goes) too, and semantic search below the switch in **Search**.
 - Not set up a provider, and use only [comments and notes](../write/first-note.md) without answers.
 - Run a [model of your own](set-up.md#1-get-a-key), so that nothing leaves your machines.
 - Keep your voice on your server: remove the model below **Voice** in **Settings → AI → Models**. You can still record into a note, without the text.

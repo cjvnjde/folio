@@ -339,8 +339,8 @@ export function buildSettingsIndex({
             id: 'ai-ask-first',
             area: 'AI',
             title: 'Work without asking',
-            description: 'Change things in MCP servers and turn on scheduled tasks automatically',
-            keywords: 'assistant confirm permission scheduled tasks mcp ask first',
+            description: 'Change things in MCP servers and turn on automations by itself',
+            keywords: 'assistant confirm permission automations scheduled tasks mcp ask first',
           },
         )
         if (session.trusted && canNotify) {

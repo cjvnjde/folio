@@ -546,7 +546,7 @@ func (w *work) appActivity(call toolCall, r result) (Activity, bool) {
 		}
 		label := strings.ToUpper(in.Dialog[:1]) + in.Dialog[1:]
 		if in.Dialog == "tasks" {
-			label = "Scheduled tasks"
+			label = "Automations"
 		}
 		if in.Section != "" {
 			label += " → " + in.Section

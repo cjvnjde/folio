@@ -16,7 +16,7 @@ Open **Settings → AI** and write into **Instructions**, for example:
 
 > Answer in short sentences. Use metric units. In lists of films, always add the year.
 
-They can have up to 4,000 characters, save by themselves, and count for chats, comments and [scheduled tasks](scheduled-tasks.md). What you ask for in a message comes first, and so do a [project](projects.md) and the instructions of a note.
+They can have up to 4,000 characters, save by themselves, and count for chats, comments and [automations](scheduled-tasks.md). What you ask for in a message comes first, and so do a [project](projects.md) and the instructions of a note.
 
 ## What it remembers
 

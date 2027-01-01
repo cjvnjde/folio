@@ -91,11 +91,11 @@ func openTasks(store *vault.Store) (taskBook, error) {
 }
 
 var (
-	errNoTask  = requestError{404, "There is no scheduled task in this note any more."}
-	errTasks   = requestError{500, "The scheduled tasks can't be read."}
-	errOther   = requestError{409, "The task changed. Look at it again before you turn it on."}
-	errOff     = requestError{409, "Turn the task on first."}
-	errRunning = requestError{409, "The task is running already."}
+	errNoTask  = requestError{404, "There is no automation in this note any more."}
+	errTasks   = requestError{500, "The automations can't be read."}
+	errOther   = requestError{409, "The automation changed. Look at it again before you turn it on."}
+	errOff     = requestError{409, "Turn the automation on first."}
+	errRunning = requestError{409, "The automation is running already."}
 )
 
 // WatchTasks tells when the state of a task changed, until the returned function
@@ -182,13 +182,13 @@ func (s *Service) planFor(t templates.Task) (plan, error) {
 		return p, err
 	}
 	if len(t.Blanks) > 0 {
-		return p, fmt.Errorf("Fill in {{%s}} in the prompt. Nobody is there to ask when the task runs.", t.Blanks[0])
+		return p, fmt.Errorf("Fill in {{%s}} in the text. Nobody is there to ask when the automation runs.", t.Blanks[0])
 	}
 	if t.Text(s.docs, s.tasks.now()) == "" {
 		return p, errors.New("Write below the properties what the assistant should do.")
 	}
 	if len(t.Servers) > maxServersInChat {
-		return p, fmt.Errorf("A task can use up to %d servers.", maxServersInChat)
+		return p, fmt.Errorf("An automation can use up to %d servers.", maxServersInChat)
 	}
 	servers := s.activeServers()
 	for _, name := range t.Servers {
@@ -209,7 +209,7 @@ func (s *Service) targetOf(t templates.Task) (target, error) {
 	on := target{path: t.Writes, page: t.IsPage()}
 	switch {
 	case t.Writes == "":
-		return on, errors.New("Say which note or folder the task writes to.")
+		return on, errors.New("Say which note or folder the automation writes to.")
 	case !vault.ValidPath(t.Writes):
 		return on, fmt.Errorf("%s is not a path in this workspace.", t.Writes)
 	case templates.HoldsAutomations(t.Writes):
@@ -222,7 +222,7 @@ func (s *Service) targetOf(t templates.Task) (target, error) {
 		return on, errors.New("An automation can't write to a project note, because the next run would follow what it says.")
 	}
 	if strings.Contains(t.Writes, "{{") {
-		return on, errors.New("The note or folder can't have a {{blank}} in its name. Name a folder, and say in the prompt what its notes are called.")
+		return on, errors.New("The note or folder can't have a {{blank}} in its name. Name a folder, and say in the text what its notes are called.")
 	}
 	if e, ok := tools.At(s.docs, t.Writes); ok {
 		if (e.Kind == vault.KindNote) != on.page || e.Kind == vault.KindAsset {

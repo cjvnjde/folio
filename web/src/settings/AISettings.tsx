@@ -41,10 +41,10 @@ function WithoutAsking({
       </label>
       <small>
         {askFirst
-          ? `${there ? `It asks before it changes something in ${there}. ` : ''}You turn on the tasks that it schedules.`
+          ? `${there ? `It asks before it changes something in ${there}. ` : ''}You turn on the automations that it makes.`
           : there
-            ? `It changes things in ${there} and turns on the tasks that it schedules, without asking you first.`
-            : 'The tasks that it schedules are on at once.'}
+            ? `It changes things in ${there} and turns on the automations that it makes, without asking you first.`
+            : 'The automations that it makes are on at once.'}
       </small>
       {error && <small role="alert">{error}</small>}
     </div>

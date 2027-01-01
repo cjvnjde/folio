@@ -96,7 +96,7 @@ function AllowTools({
         <>
           <p>
             Nobody can be asked during a run. Tools that only read always work. Choose which of the others
-            this task may use without asking you:
+            this automation may use without asking you:
           </p>
           <ul className="task-tools">
             {offer.tools.map((tool) => (

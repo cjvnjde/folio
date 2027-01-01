@@ -137,14 +137,14 @@ A question can take hours. Folio stops the assistant only when it repeats itself
 | `AI_MAX_CALLS` | 1000 | How often one question can call the provider, at most 10000 |
 | `AI_MAX_OUTPUT_BYTES` | 1048576 | How much text one call can write, at most 4194304 |
 
-They count for each run of a [scheduled task](scheduled-tasks.md) too. A number that is not allowed turns AI off.
+They count for each run of an [automation](scheduled-tasks.md) too. A number that is not allowed turns AI off.
 
 - Research with helpers needs hundreds of calls. The first versions of Folio had 32 and 64 in their example settings. If your `.env` still has such a number, delete the line.
 - These are no limits for money. Set a budget with your provider for that.
 
 ## Turn it off
 
-- **In the app:** **Settings → AI → Enable AI features**. This hides comments too, on all your devices. [Scheduled tasks](scheduled-tasks.md#see-how-it-goes) still run on the server until you turn them off.
+- **In the app:** **Settings → AI → Enable AI features**. This hides comments too, on all your devices. [Automations](scheduled-tasks.md#see-how-it-goes) still run on the server until you turn them off.
 - **Everywhere:** remove `AI_BASE_URL` and `AI_PROVIDERS` from `.env` (and any providers added in **Settings → AI → Providers**) and start Folio again.
 
 ## If it doesn't work

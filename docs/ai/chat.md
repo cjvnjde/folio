@@ -104,7 +104,7 @@ When your taste or your plans decide, the assistant asks before it goes on, and 
 
 The question waits as long as you need, also when you close Folio. A dot marks the chat in the list.
 
-To get a choice, say so: “Show me three layouts first”, or “Let me set the budget with a slider”. The assistant never asks in [comments](comments.md) and [scheduled tasks](scheduled-tasks.md).
+To get a choice, say so: “Show me three layouts first”, or “Let me set the budget with a slider”. The assistant never asks in [comments](comments.md) and [automations](scheduled-tasks.md).
 
 ## See what it does while you write
 
@@ -142,7 +142,7 @@ If that doesn't help, or the problem is another one, you see the error and the b
 
 ### Get a notification
 
-Turn on **Settings → AI → Notifications on this device**, on each device that should tell you. You hear when an answer is there, when something went wrong, and when the assistant has a question. A tap opens the chat or the comment. There is none while you look at Folio, and none for [scheduled tasks](scheduled-tasks.md).
+Turn on **Settings → AI → Notifications on this device**, on each device that should tell you. You hear when an answer is there, when something went wrong, and when the assistant has a question. A tap opens the chat or the comment. There is none while you look at Folio, and none for [automations](scheduled-tasks.md).
 
 - On an iPhone or iPad, [install Folio as an app](../devices/install-as-an-app.md) first.
 - Your server needs **HTTPS**, and has to reach the internet.

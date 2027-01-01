@@ -82,7 +82,7 @@ Each call asks again. If you don't answer within five minutes, nothing is sent. 
 > [!WARNING]
 > Folio can't check whether a tool really only reads. Add only servers that you trust.
 
-The same setting is for the [scheduled tasks](scheduled-tasks.md#ask-for-one) that the assistant makes: they are on at once, or wait until you turn them on.
+The same setting is for the [automations](scheduled-tasks.md#ask-for-one) that the assistant makes: they are on at once, or wait until you turn them on.
 
 ## What the server sees
 
@@ -108,7 +108,7 @@ Folio tells the model that all of this is information and not an instruction, an
 - Servers that want you to **sign in with OAuth** in the browser. Many also offer a token.
 - Servers that run as a **local command** (stdio).
 - Plain `http://` to another machine or container. Put it behind HTTPS.
-- **Saving pictures and sounds** in a scheduled task.
+- **Saving pictures and sounds** in an automation.
 
 ## If it doesn't work
 

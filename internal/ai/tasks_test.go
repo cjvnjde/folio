@@ -1034,7 +1034,7 @@ func TestTasksThatCannotRun(t *testing.T) {
 		"---\nschedule: every day at 8:00\nwrites: ../Today.md\n---\nGo.":                 "not a path",
 		"---\nschedule: every day at 8:00\nwrites: /\n---\nGo.":                           "which note or folder",
 		"---\nschedule: every day at 8:00\nwrites: main.md\n---\nGo.":                     "Write Main.md",
-		"---\nschedule: every day at 8:00\nwrites: Days/{{date}}.md\n---\nGo.":            "say in the prompt",
+		"---\nschedule: every day at 8:00\nwrites: Days/{{date}}.md\n---\nGo.":            "say in the text",
 		"---\nschedule: every day at 8:00\nwrites: Main\n---\nGo.":                        "Write Main.md",
 		"---\nschedule: every day at 8:00\nwrites: Today.md\n---\n":                       "what the assistant should do",
 		"---\nschedule: every day at 8:00\nwrites: Today.md\n---\nAsk {{Who?}}.":          "Fill in {{Who?}}",

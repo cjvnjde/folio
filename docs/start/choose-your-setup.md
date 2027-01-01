@@ -15,7 +15,7 @@ Folio needs only two settings to work: its address and your password. Everything
 | To ask AI about my notes and have it write | A key of an AI provider | **Settings → AI → Providers**, `AI_PROVIDERS`, or `AI_BASE_URL` and `AI_API_KEY` | [Set up a provider](../ai/set-up.md) |
 | AI that makes and edits pictures | A provider with an image model | The same, then choose the model in **Settings** | [AI and pictures](../ai/pictures.md) |
 | To [dictate](../write/voice-notes.md) instead of typing | A provider with a voice model, and HTTPS | The same | [Choose models](../ai/set-up.md#3-choose-models) |
-| AI that does something every morning | A provider, and your time zone | The same, and `TZ` | [Scheduled tasks](../ai/scheduled-tasks.md) |
+| AI that does something every morning | A provider, and your time zone | The same, and `TZ` | [Automations](../ai/scheduled-tasks.md) |
 | AI that searches the web and scientific papers | Papers: nothing more. The web: a provider with its own search, a key for Brave Search, Tavily or Exa, or a SearXNG server | **Settings → AI → Search**, `AI_SEARCH_API_KEY` or `AI_SEARCH_URL` | [Web search](../ai/set-up.md#add-web-search) |
 | AI that runs verified Python math, statistics and plots | Docker with `compose.sandbox.yaml` | `COMPOSE_FILE` with `compose.sandbox.yaml`, or `AI_SANDBOX_URL` | [Python sandbox](../install/docker.md#python-sandbox-for-data-analysis) |
 | Claude Code or another agent in my notes, from anywhere | HTTPS and a token | `MCP_GRANTS` | [Connect with a token](../agents/connect.md#connect-over-https-with-a-token) |

@@ -29,7 +29,7 @@ export function TaskCards({
         .map((task) => {
           const matter = concern(task)
           return (
-            <div key={task.id} className="task-card" role="group" aria-label="Scheduled task">
+            <div key={task.id} className="task-card" role="group" aria-label="Automation">
               <Clock size={16} />
               <div className="task-about">
                 <p>
