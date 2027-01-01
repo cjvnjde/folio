@@ -773,14 +773,10 @@ button.fn-result {
   margin-right: 5px;
   animation: folio-fade var(--quick) 700ms both;
 }
-.fn-result .fn-hit-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .fn-result .fn-hit-page {
-  flex: none;
-  margin: 0;
+  display: inline-block;
+  margin: 0 0 0 6px;
+  vertical-align: 1px;
   padding: 0 5px;
   border-radius: var(--corner-s);
   background: var(--hover);

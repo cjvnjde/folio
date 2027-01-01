@@ -109,7 +109,7 @@ export function FinderRow({
     >
       {pageImage(tree.paths, project ?? entry, vault) || icon || <Glyph size={17} />}
       <div>
-        <strong className="fn-hit-title">
+        <strong>
           <Marked text={title} pattern={pattern} />
           {place && <span className="fn-hit-page">{place.replace(/^page/, 'p.')}</span>}
         </strong>
