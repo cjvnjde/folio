@@ -464,7 +464,9 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       const fromChat = prompt?.conversationId
         ? { id: prompt.conversationId, documentId: own ? undefined : id, folder: folder || undefined }
         : undefined
-      void Promise.resolve(book.props.onUIAction?.(result.ui, fromChat)).catch(() => {})
+      void Promise.resolve(book.props.onUIAction?.(result.ui, fromChat)).catch((error) =>
+        book.props.onError(errorMessage(error)),
+      )
     }
     // Otherwise the owner looks at it first, before the next message goes out.
     return !signal.aborted && !applied?.error && !applied?.missed

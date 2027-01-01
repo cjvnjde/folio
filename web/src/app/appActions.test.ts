@@ -263,6 +263,23 @@ describe('runUIActions', () => {
     expect(env.findInOpenFile).toHaveBeenCalledWith('clause')
   })
 
+  it('goes back to the first note by its own text, not by that of the note in between', async () => {
+    const { env } = makeEnv()
+    const other = { getText: () => 'Another\nnote\nwith other lines' } as unknown as EditorHandle
+    vi.mocked(env.openBeside).mockImplementation(async () => {
+      env.editor.current = other
+      return true
+    })
+    const actions = [
+      { entryId: 'pancakes' },
+      { entryId: 'main', line: 3 },
+      { entryId: 'main', exportPdf: true },
+    ]
+    await runUIActions(actions, env, { id: 'c1', documentId: 'main' })
+    expect(env.open).toHaveBeenCalledWith('main', expect.objectContaining({ anchor: 13 }))
+    expect(env.exportNotePdf).toHaveBeenCalledWith(expect.objectContaining({ text: env.doc!.text }))
+  })
+
   it('exports a newly opened note using vault.read rather than the previously open note', async () => {
     const { env } = makeEnv()
     await runUIActions([{ entryId: 'pancakes', exportPdf: true }], env, { id: 'c1', documentId: 'main' })

@@ -103,6 +103,9 @@ export async function runUIActions(
   env: AppActionEnv,
   fromChat?: ChatPlace,
 ): Promise<void> {
+  // The editor can show another note than the one that was open, once an action went there.
+  let left = false
+  const inEditor = (id: string) => (!left && id === env.doc?.id ? env.editor.current : null)
   for (const action of actions) {
     // 1. Preferences and view toggles.
     const prefPatch: Partial<Preferences> = {}
@@ -138,6 +141,7 @@ export async function runUIActions(
     let findHandled = false
 
     if (action.chat) {
+      left = true
       if (action.chat === 'new') await env.newChat()
       else
         env.showChat({
@@ -160,10 +164,7 @@ export async function runUIActions(
         } else if (action.heading) {
           anchor = action.heading
         } else if (action.line || action.quote) {
-          const text =
-            entry.id === env.doc?.id && env.editor.current
-              ? env.editor.current.getText()
-              : (await env.vault.read(entry.id)).text
+          const text = inEditor(entry.id)?.getText() ?? (await env.vault.read(entry.id)).text
           if (action.line) anchor = lineOffset(text, action.line)
           else if (action.quote) {
             const hit = locateQuote(text, action.quote, action.from)
@@ -188,6 +189,7 @@ export async function runUIActions(
         } else {
           await env.open(entry.id, options)
         }
+        left ||= entry.id !== env.doc?.id
       } else if (entry && entry.kind === 'asset') {
         const placeText = action.place || (action.line ? `line ${action.line}` : undefined)
         const filePlace: FilePlace | undefined =
@@ -272,10 +274,8 @@ export async function runUIActions(
     if (action.exportPdf) {
       const targetId = openedNoteId ?? env.doc?.id
       if (targetId) {
-        const target =
-          targetId === env.doc?.id && env.doc
-            ? { ...env.doc, text: env.editor.current?.getText() ?? env.doc.text }
-            : await env.vault.read(targetId)
+        const text = inEditor(targetId)?.getText()
+        const target = env.doc && text !== undefined ? { ...env.doc, text } : await env.vault.read(targetId)
         env.exportNotePdf(target)
       }
     }
