@@ -268,6 +268,19 @@ describe('the properties that Folio itself works with', () => {
   })
 })
 
+it.each([
+  ['Templates/Trip.md', '---\nfolder: ""\n---\n', ['/', 'Work', 'Work/Thesis']],
+  ['Skills/Review.md', '---\nfolder: []\n---\n', ['/', 'Work', 'Work/Thesis']],
+])('offers in %s the folders that it can be for, without those for files', async (path, text, offered) => {
+  const paths = ['Work', 'Work/Thesis', 'Work/assets', 'assets', 'assets/photos', 'Skills', 'Templates/Trips']
+  const entries = paths.map((path) => ({ id: path, path, kind: 'folder', hash: '', size: 0, revision: 1 }))
+  const doc = { id: 'note', path, text, revision: 1, threads: [] }
+  await openNote(text, { doc: doc as never, entries: entries as never })
+  part(0, 'value').focus()
+  await settled()
+  expect([...document.querySelectorAll('[role=option]')].map((one) => one.textContent)).toEqual(offered)
+})
+
 describe('the instructions of a note', () => {
   const servers = ['English', 'Tracker'].map((name) => ({ name, host: name + '.example' }))
   const options = () => [...document.querySelectorAll('[role=option]')].map((one) => one.textContent)

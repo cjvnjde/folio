@@ -9,7 +9,7 @@ import { containing } from '../../ui/SuggestField'
 import { folded } from '../../lib/text'
 import { automationNotes, keepsBlanks, skillNotes, templateNotes } from '../../vault/noteFolders'
 import { spelling } from '../../vault/noteSpelling'
-import { iconFolder } from '../../vault/paths'
+import { keepsFiles } from '../../vault/paths'
 
 /**
  * The properties that mean something to Folio itself. They are offered before any note has them,
@@ -33,6 +33,14 @@ function listed({ value }: Field, typed: string) {
 /** Puts a value that was chosen into a property, in place of what was typed of it. */
 export const withValue = (row: Field, value: string, typed: string) =>
   row.type === 'List' ? [...listed(row, typed).all, value].join(', ') : value
+
+/** What to offer for a property: what it can be, without what it is already. */
+function rest(known: string[], row: Field, typed: string) {
+  if (row.type !== 'List') return containing(known, typed).filter((one) => one !== row.value)
+  const { all, last } = listed(row, typed)
+  const used = all.map(folded)
+  return containing(known, last).filter((one) => !used.includes(folded(one)))
+}
 
 /** What Folio and the properties of the other notes offer for those of this one. */
 export function useOtherProperties(view: EditorView) {
@@ -73,7 +81,7 @@ export function useOtherProperties(view: EditorView) {
       return containing([...names], typed)
     },
     values(row: Field, typed: string) {
-      const { name, type, value } = row
+      const { name, type } = row
       if (name === 'folder' && own.includes('folder')) {
         const entries = view.state.facet(workspace)?.props().entries ?? []
         const folders = [
@@ -84,31 +92,19 @@ export function useOtherProperties(view: EditorView) {
                 !entry.deleted &&
                 entry.kind === 'folder' &&
                 !keepsBlanks(entry.path + '/') &&
-                entry.path !== 'assets' &&
-                !entry.path.endsWith('/assets') &&
-                !entry.path.includes('/assets/') &&
-                entry.path !== iconFolder &&
-                !entry.path.startsWith(`${iconFolder}/`),
+                !keepsFiles(entry.path),
             )
             .map((entry) => entry.path)
             .sort((a, b) => a.localeCompare(b)),
         ]
-        const { all, last } = type === 'List' ? listed(row, typed) : { all: [], last: typed }
-        const used = all.map(folded)
-        return containing(folders, last).filter((one) => !used.includes(folded(one)))
+        return rest(folders, row, typed)
       }
       if (name === 'servers' && own.includes('servers')) {
         const servers = (view.state.facet(workspace)?.props().servers ?? []).map(({ name }) => name)
-        const { all, last } = type === 'List' ? listed(row, typed) : { all: [], last: typed }
-        const used = all.map(folded)
-        return containing(servers, last).filter((one) => !used.includes(folded(one)))
+        return rest(servers, row, typed)
       }
       if (!ofNote(name)) return []
-      const known = name === 'tags' ? tags : offered(notes, name, type)
-      if (type !== 'List') return containing(known, typed).filter((one) => one !== value)
-      const { all, last } = listed(row, typed)
-      const used = all.map(folded)
-      return containing(known, last).filter((one) => !used.includes(folded(one)))
+      return rest(name === 'tags' ? tags : offered(notes, name, type), row, typed)
     },
     ownType,
     typeOf: (name: string) => ownType(name) ?? typeOf(notes, name),

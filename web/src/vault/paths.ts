@@ -13,6 +13,9 @@ export const join = (parent: string, name: string) => (parent ? `${parent}/${nam
 // Page IDs survive renames and moves. Keep one stable path, independent of
 // the folder used for ordinary attachments beside each note.
 export const iconFolder = 'assets/page-icons'
+
+/** Whether a folder holds the files of notes, at any depth and at the root too. */
+export const keepsFiles = (folder: string) => `/${folder}/`.includes('/assets/')
 export const iconPath = (id: string) => `${iconFolder}/${id}.png`
 /** The pictures that the owner keeps for icons, named by what they show. */
 export const ownIconFolder = `${iconFolder}/own`
