@@ -1,12 +1,15 @@
 package bridge
 
 import (
+	"context"
 	"io"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"folio/internal/tools"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // browser answers every call for a canvas like an open page would.
@@ -158,6 +161,63 @@ func TestTheListOfToolsFollowsTheSearchSettings(t *testing.T) {
 		t.Fatal(got)
 	}
 	call(t, client, "search_papers", query, "unavailable")
+}
+
+// An agent over stdio hears of a change too, and its own tool stays.
+func TestTheLocalProgramFollowsTheListOfTools(t *testing.T) {
+	web := tools.NewWebAccess(tools.WebConfig{})
+	w := newWorkspace(t, func(c *Config) {
+		c.WebAccess = web
+		c.Grants = `[{"tokenSha256":"` + digest("researcher") + `","scopes":["read","web"]}]`
+	})
+	clientSide, serverSide := mcp.NewInMemoryTransports()
+	proxy := mcp.NewServer(implementation, &mcp.ServerOptions{Capabilities: capabilities})
+	proxy.AddTool(&mcp.Tool{Name: "import_asset", InputSchema: map[string]any{"type": "object"}}, nil)
+	forwarded := forwardedTools{proxy: proxy, upstream: w.client(t, "researcher")}
+	if err := forwarded.refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := proxy.Connect(t.Context(), serverSide, nil); err != nil {
+		t.Fatal(err)
+	}
+	heard := make(chan struct{}, 8)
+	client, err := mcp.NewClient(implementation, &mcp.ClientOptions{
+		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) { heard <- struct{}{} },
+	}).Connect(t.Context(), clientSide, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	has := func(want ...string) {
+		t.Helper()
+		var got []string
+		for tool, err := range client.Tools(t.Context(), nil) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if slices.Contains([]string{"web_search", "search_papers", "import_asset"}, tool.Name) {
+				got = append(got, tool.Name)
+			}
+		}
+		if slices.Sort(got); !slices.Equal(got, want) {
+			t.Fatalf("%q", got)
+		}
+	}
+	has("import_asset", "search_papers")
+
+	web.ConfigureSearch(tools.DynamicSearchConfig{Backend: "tavily", Key: "key", PapersDisabled: true})
+	go forwarded.follow(t.Context(), time.Millisecond)
+	select {
+	case <-heard:
+	case <-time.After(10 * time.Second):
+		t.Fatal("nothing told the agent")
+	}
+	has("import_asset", "web_search")
+
+	// A list that is asked for is never older than the settings.
+	forwarded.forward()
+	web.ConfigureSearch(tools.DynamicSearchConfig{Backend: "tavily", Key: "key"})
+	has("import_asset", "search_papers", "web_search")
 }
 
 func TestTheGuideAndPathsWorkForEveryAgent(t *testing.T) {
