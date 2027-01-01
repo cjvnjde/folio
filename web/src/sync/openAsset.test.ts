@@ -115,6 +115,16 @@ it('changes a canvas that is not open, and reads what is not saved yet of one th
   expect(await readAsset(name)).toBe('v3')
 })
 
+it('opens a canvas with what the page before it is still storing', async () => {
+  const client = await start(serve('back'))
+  const before = await canvas(client)
+  before.draw('v2')
+  const closed = before.close()
+  const { page } = await canvas(client)
+  expect(page.text).toBe('v2')
+  await closed
+})
+
 it('makes a change to a canvas again when another one came first', async () => {
   const server = serve('race')
   const client = await start(server)

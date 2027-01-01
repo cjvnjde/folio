@@ -83,10 +83,14 @@ export class OpenAsset {
   open = async (id: string, page: AssetPage): Promise<OpenedAsset> => {
     const { text, path, base } = await this.read(id)
     const file: Open = { ...base, id, path, page }
-    await this.copy.order(async () => {
+    const newest = await this.copy.order(async () => {
       await this.persist()
+      // The page before this one can have had a change of it that was not stored yet.
+      if (this.copy.entry(id).hash !== base.hash) return false
       this.file = file
+      return true
     })
+    if (!newest) return this.open(id, page)
     return {
       text,
       changed: () => this.changed(file),
