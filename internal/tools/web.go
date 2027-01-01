@@ -39,8 +39,7 @@ type webSearchArgs struct {
 
 var webSearch = DefineWith(Tool{
 	Name: "web_search",
-	Description: "Find public web pages. A result has only the start of a page, so open those that matter with open_url before you rely on them. For research, search several times with different words, also in the language of the subject. " +
-		"Never put secrets, private notes or personal data in the query. Cite results as links with their exact URLs.",
+	Description: "Find public web pages for current or specific facts. Open key results with open_url before relying on them. Keep queries public, and cite returned URLs.",
 	Activity: "Searching the web…", Did: "Searched the web for", Needs: []Scope{Web},
 }, SchemaOf(`{"type":"object","additionalProperties":false,"required":["query"],"properties":{
   "query":{"type":"string","description":"Concise public search terms, at most 512 bytes"},

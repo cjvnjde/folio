@@ -111,7 +111,7 @@ func textOf(t *testing.T, store *vault.Store, path string) string {
 func TestATaskRunsOnlyAfterTheOwnerTurnedItOn(t *testing.T) {
 	asked := 0
 	s, store, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
-		if asked++; in.Target == nil || in.Target.Path != "Today.md" || !in.Target.New || !strings.Contains(in.Messages[0].Content, "This is an automation") {
+		if asked++; in.Target == nil || in.Target.Path != "Today.md" || !in.Target.New || !strings.Contains(in.Messages[0].Content, taskPolicy) {
 			t.Errorf("wrong input: %+v", in.input)
 		}
 		if in.Instruction != "List my open tasks." || in.offers("trash") || in.offers("edit_canvas") || in.offers("resize_block") || !in.offers("search") {
@@ -576,7 +576,7 @@ func TestServersOfATask(t *testing.T) {
 		last := in.Messages[len(in.Messages)-1].Content
 		switch round % 3 {
 		case 1:
-			if len(in.Servers) != 1 || in.Servers[0].Name != "Tracker" || !in.Servers[0].Open || in.offers("open_server") || !strings.Contains(in.Messages[0].Content, "the owner allowed for this task") {
+			if len(in.Servers) != 1 || in.Servers[0].Name != "Tracker" || !in.Servers[0].Open || in.offers("open_server") || !strings.Contains(in.Messages[0].Content, taskAskPolicy) {
 				t.Error("doesn't know its server")
 			}
 			sendTool(w, "1", "Tracker__list_issues", `{}`)
