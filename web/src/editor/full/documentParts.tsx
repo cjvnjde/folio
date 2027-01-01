@@ -13,24 +13,26 @@ interface Drawing {
   small?: boolean
 }
 
+const nothing = () => {}
+
 function drawPicture(
   host: HTMLElement,
   { name, alt = '', width, height }: DocumentPicture,
   { pictures, small }: Drawing,
   signal: AbortSignal,
 ) {
-  const url = pictures.near(host, name)
-  if (!small) return picture(host, url, { alt, width, size: [width, height], key: '' }, signal)
-  const image = new Image(width, height)
-  image.alt = ''
-  host.replaceChildren(image)
-  url.then(
-    (url) => signal.aborted || (image.src = url),
-    () => {},
-  )
+  const options = { alt, width, size: [width, height] as [number, number], key: '' }
+  const draw = (url: string | Promise<string>) => {
+    if (!small) return picture(host, url, options, signal)
+    const image = new Image(width, height)
+    image.alt = ''
+    host.replaceChildren(image)
+    if (typeof url === 'string') image.src = url
+    else url.then((url) => signal.aborted || (image.src = url), nothing)
+  }
+  pictures.show(host, name, draw, signal)
 }
 
-const nothing = () => {}
 const nowhere = () => Promise.reject(new Error('This file has no other files.'))
 
 /** Draws the HTML of a part. Nothing in it leads into the vault. */
@@ -74,15 +76,19 @@ export function PartText({
   return <div className={className} ref={host} />
 }
 
-function SlidePicture({ picture, pictures, small }: { picture: DocumentPicture } & Drawing) {
+function SlidePicture({
+  picture: { name, alt, width, height },
+  pictures,
+  small,
+}: { picture: DocumentPicture } & Drawing) {
   const host = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const ended = new AbortController()
-    drawPicture(host.current!, picture, { pictures, small }, ended.signal)
+    drawPicture(host.current!, { name, alt, width, height }, { pictures, small }, ended.signal)
     return () => ended.abort()
-  }, [picture, pictures, small])
+  }, [name, alt, width, height, pictures, small])
   // Not larger than on the slide, of which most are 1280 pixels wide.
-  return <span className="fr-embed" ref={host} style={{ maxWidth: `${(picture.width / 1280) * 100}cqw` }} />
+  return <span className="fr-embed" ref={host} style={{ maxWidth: `${(width / 1280) * 100}cqw` }} />
 }
 
 /** How much text a slide has, in lines. */

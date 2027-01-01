@@ -43,7 +43,7 @@ export function ReadingPage({ page, entry, view }: OpenDocument) {
   // A Word file is one text, and slides are below each other where the page is narrow.
   const paged = format === 'epub' || (format === 'pptx' && !narrow)
   const beside = !narrow && parts.length > 1 && format !== 'docx'
-  const pictures = useDocumentPictures(id)
+  const pictures = useDocumentPictures(id, view)
   const marks = useRef<HTMLDivElement>(null)
   const place = useReadingPlace({ page, id, view, paged, pictures })
   const { main, text, at, goBack, goTo, turnTo } = place
