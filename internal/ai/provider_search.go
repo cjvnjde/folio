@@ -286,7 +286,7 @@ func (p *openAI) searchAnthropic(ctx context.Context, model ModelChoice, query s
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("anthropic-version", "2023-06-01")
+	req.Header.Set("anthropic-version", anthropicAPIVersion)
 	if p.key != "" {
 		req.Header.Set("x-api-key", p.key)
 	}
@@ -300,13 +300,8 @@ func (p *openAI) searchAnthropic(ctx context.Context, model ModelChoice, query s
 	}
 	var answer struct {
 		Content []struct {
-			Type    string `json:"type"`
-			Content []struct {
-				Type    string `json:"type"`
-				URL     string `json:"url"`
-				Title   string `json:"title"`
-				PageAge string `json:"page_age"`
-			} `json:"content"`
+			Type    string         `json:"type"`
+			Content jsontext.Value `json:"content"`
 		} `json:"content"`
 		Usage jsontext.Value `json:"usage"`
 	}
@@ -314,11 +309,30 @@ func (p *openAI) searchAnthropic(ctx context.Context, model ModelChoice, query s
 		return nil, used{}, errProvider
 	}
 	found := []tools.WebResult{}
+	answered, refused := false, ""
 	for _, blk := range answer.Content {
 		if blk.Type != "web_search_tool_result" {
 			continue
 		}
-		for _, item := range blk.Content {
+		var items []struct {
+			Type    string `json:"type"`
+			URL     string `json:"url"`
+			Title   string `json:"title"`
+			PageAge string `json:"page_age"`
+		}
+		if json.Unmarshal(blk.Content, &items) != nil {
+			// A search that failed has an error here, such as a second one after the one that is allowed.
+			var failed struct {
+				Code string `json:"error_code"`
+			}
+			if json.Unmarshal(blk.Content, &failed) != nil {
+				return nil, used{}, errProvider
+			}
+			refused = failed.Code
+			continue
+		}
+		answered = true
+		for _, item := range items {
 			if item.Type != "web_search_result" {
 				continue
 			}
@@ -328,7 +342,14 @@ func (p *openAI) searchAnthropic(ctx context.Context, model ModelChoice, query s
 			}
 		}
 	}
-	return found, tally(answer.Usage), nil
+	switch {
+	case answered || refused == "":
+		return found, tally(answer.Usage), nil
+	case refused == "unavailable" || refused == "too_many_requests":
+		return nil, used{}, errProvider
+	}
+	// The same words fail again.
+	return nil, used{}, errSearch
 }
 
 // search is one search of a run, by the cheap model on a native-search provider.

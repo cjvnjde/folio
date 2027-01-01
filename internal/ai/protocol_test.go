@@ -918,6 +918,31 @@ func TestNativeSearchesReportWhatTheyTook(t *testing.T) {
 	}
 }
 
+// Claude may search once. When it tries again, an error stands where the results would be.
+func TestASearchOfClaudeKeepsItsResultsAfterASecondOne(t *testing.T) {
+	const found = `{"type":"web_search_tool_result","content":[{"type":"web_search_result","url":"https://example.com/a","title":"A"}]}`
+	failed := func(code string) string {
+		return `{"type":"web_search_tool_result","content":{"type":"web_search_tool_result_error","error_code":"` + code + `"}}`
+	}
+	for _, tc := range []struct {
+		blocks string
+		want   int
+		err    error
+	}{
+		{found + "," + failed("max_uses_exceeded"), 1, nil},
+		{failed("query_too_long"), 0, errSearch},
+		{failed("unavailable"), 0, errProvider},
+		{`{"type":"text","text":"No search."}`, 0, nil},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"content":[`+tc.blocks+`]}`) }))
+		got, _, err := newAnthropic(srv.URL, "k", "", 1<<20, nil).searchWithOptions(t.Context(), ModelChoice{Model: "m"}, "q", 10, "", "")
+		srv.Close()
+		if len(got) != tc.want || err != tc.err {
+			t.Errorf("%s: %+v, %v", tc.blocks, got, err)
+		}
+	}
+}
+
 func TestRealFolioToolSchemasConvertForAnthropicAndGemini(t *testing.T) {
 	all := append(tools.For(tools.NewWebAccess(tools.WebConfig{})), Own...)
 	specs := make([]toolSpec, 0, len(all))
