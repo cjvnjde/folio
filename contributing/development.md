@@ -43,8 +43,8 @@ Start `./scripts/dev.sh` there as usual and open the address that it prints, suc
 | --- | --- |
 | Ports | Free ones, written to `.env.worktree`. They win over `.env` and the environment |
 | Address | A name of its own. Browsers share cookies between ports but not between names, so signing in to one copy doesn't sign you out of another |
-| Notes | A copy of `./data` in the main checkout, with the same password. Changes in one don't reach the other. Scheduled tasks are off in the copy, and unfinished answers don't go on there |
-| Settings | From the `.env` of the main checkout, unless the worktree has one |
+| Notes | A copy of `./data` in the main checkout, with the same password. Changes in one don't reach the other. Scheduled tasks are off in the copy, unfinished answers don't go on there, and the search by meaning sends nothing until you let it go on in the settings |
+| Settings | From the `.env` of the main checkout, unless the worktree has one. AI providers and MCP servers that were added in the app don't work in the copy, because `state/secrets.key` stays behind: save their keys again there, or use `.env` |
 | Git | `GIT_MODE=local` in `.env.worktree`, so that test notes never get into your repository |
 | `.claude/launch.json` | If the main checkout has one: the same servers on the ports of the worktree. It is written again each time |
 

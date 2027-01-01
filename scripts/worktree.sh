@@ -58,14 +58,20 @@ if [[ -f "$main/data/state/app.sqlite" && ! -e data/state/app.sqlite ]]; then
 			# Without a write-ahead log the copy is one file, safe to rename. With
 			# another ID no browser takes it for a vault that it knows. The approval to
 			# push to a repository and the devices that get notifications stay behind. So
-			# do the scheduled tasks that are on, and what the assistant works on: with
-			# both copies running, each would be done and paid for twice.
+			# do the scheduled tasks that are on, what the assistant works on, and the batch
+			# job of the search by meaning: with both copies running, each would be done and
+			# paid for twice, and one copy could cancel the job of the other.
 			sqlite3 data/state/copy.sqlite "PRAGMA journal_mode = DELETE" \
 				"UPDATE folio_owner SET vault = lower(hex(randomblob(32)))" \
 				"DROP TABLE IF EXISTS git_remote" "DROP TABLE IF EXISTS folio_push_devices" \
 				"DROP TABLE IF EXISTS ai_tasks" "DROP TABLE IF EXISTS ai_tasks_made" \
 				"DROP TABLE IF EXISTS ai_runs" "DROP TABLE IF EXISTS ai_steps" \
-				"DROP TABLE IF EXISTS ai_added" "DROP TABLE IF EXISTS ai_next" >/dev/null
+				"DROP TABLE IF EXISTS ai_added" "DROP TABLE IF EXISTS ai_next" \
+				"DROP TABLE IF EXISTS ai_search_batch_jobs" >/dev/null
+			# An index that isn't complete waits for a click in the settings. Older copies
+			# have no column for that.
+			sqlite3 data/state/copy.sqlite \
+				"UPDATE ai_search_settings SET semantic_paused = 1" 2>/dev/null || true
 			cp -Rf "$main/data/vault" "$main/data/recovery" data/
 			mv data/state/copy.sqlite data/state/app.sqlite
 			rm -f data/state/copy.sqlite-*
