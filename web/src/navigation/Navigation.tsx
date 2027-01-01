@@ -1,7 +1,7 @@
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Tabs } from '@base-ui/react/tabs'
-import { PanelLeftClose, Plus, Search, Trash2 } from 'lucide-react'
+import { Folder, MessageCircle, PanelLeftClose, Plus, Search, Trash2 } from 'lucide-react'
 import type { ChatInfo, ChatKind, Entry } from '../api'
 import { ChatList } from '../chats/ChatList'
 import { ChatsMenu } from '../chats/ChatsMenu'
@@ -120,6 +120,8 @@ export default function Navigation({
   }
   const deleted = tree.trash.length
   const trash = deleted ? `Trash · ${deleted} ${deleted === 1 ? 'item' : 'items'}` : 'Trash'
+  const unreadChats = !!chats && view === 'files' && chats.news.some((chat) => chat !== chats.active)
+  const chatsLabel = unreadChats ? 'Chats · New answer' : 'Chats'
   return (
     <nav className="fn-nav" aria-label="Vault">
       <header>
@@ -142,12 +144,14 @@ export default function Navigation({
         <div className="fn-tools">
           {chats ? (
             <Tabs.List ref={tabs} className="segments fn-switch" aria-label="Show" activateOnFocus>
-              <Tabs.Tab value="files">Files</Tabs.Tab>
-              <Tabs.Tab value="chats">
-                Chats
-                {view === 'files' && chats.news.some((chat) => chat !== chats.active) && (
-                  <span className="ai-unread" role="img" aria-label="New answer" />
-                )}
+              <Tabs.Tab value="files" title="Files" aria-label="Files">
+                <Folder size={16} aria-hidden="true" />
+                <span className="fn-tab-label">Files</span>
+              </Tabs.Tab>
+              <Tabs.Tab value="chats" title={chatsLabel} aria-label={chatsLabel}>
+                <MessageCircle size={16} aria-hidden="true" />
+                <span className="fn-tab-label">Chats</span>
+                {unreadChats && <span className="ai-unread" role="img" aria-label="New answer" />}
               </Tabs.Tab>
             </Tabs.List>
           ) : (

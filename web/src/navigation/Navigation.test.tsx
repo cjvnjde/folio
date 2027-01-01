@@ -368,14 +368,25 @@ it('shows either the files or the chats, and remembers which', async () => {
   let { host, unmount } = render(navigation(offline, { chats: { ...chats, active: 'c' }, ref }))
   // The open chat is no news.
   expect(host.querySelector('[aria-label="New answer"]')).toBeNull()
+  expect(host.querySelector('[role="tab"][aria-label="Chats"]')?.getAttribute('title')).toBe('Chats')
   unmount()
   ;({ host, unmount } = render(navigation(offline, { chats, ref })))
   const shown = () => host.querySelector('[role="tabpanel"]:not([inert])')!.textContent
   const tab = (name: string) =>
     [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) => el.textContent === name)!
   expect(shown()).toContain('A')
+  expect(tab('Files').querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+  expect(tab('Files').querySelector('.fn-tab-label')?.textContent).toBe('Files')
+  expect(tab('Files').getAttribute('aria-label')).toBe('Files')
+  expect(tab('Files').getAttribute('title')).toBe('Files')
+  expect(tab('Chats').querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+  expect(tab('Chats').querySelector('.fn-tab-label')?.textContent).toBe('Chats')
+  expect(tab('Chats').getAttribute('aria-label')).toBe('Chats · New answer')
+  expect(tab('Chats').getAttribute('title')).toBe('Chats · New answer')
   expect(tab('Chats').querySelector('[aria-label="New answer"]')).not.toBeNull()
   await act(async () => tab('Chats').click())
+  expect(tab('Chats').getAttribute('aria-label')).toBe('Chats')
+  expect(tab('Chats').getAttribute('title')).toBe('Chats')
   expect(shown()).toBe('Chats need a connection')
   await act(async () => button(host, 'New chat').click())
   expect(chats.create).toHaveBeenCalledOnce()

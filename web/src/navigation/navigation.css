@@ -134,7 +134,13 @@
 }
 .fn-switch {
   flex: 1;
+  flex-wrap: nowrap;
   margin-inline-end: 6px;
+}
+.fn-switch svg {
+  display: none;
+  width: 16px;
+  height: 16px;
 }
 .fn-switch .ai-unread {
   width: 7px;
@@ -807,6 +813,23 @@ button.fn-result {
   animation: folio-fade var(--quick) 250ms both;
 }
 
+@container (max-width: 220px) {
+  .fn-switch > button {
+    padding: 0 6px;
+  }
+  .fn-switch .fn-tab-label {
+    display: none;
+  }
+  .fn-switch svg {
+    display: block;
+  }
+  .fn-switch .ai-unread {
+    position: absolute;
+    top: calc(50% - 9px);
+    inset-inline-start: calc(50% + 4px);
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--fg) 8%, var(--panel));
+  }
+}
 @container (max-width: 210px) {
   .fn-settings .fn-label,
   .fn-sync-retry {
