@@ -42,13 +42,21 @@ function fileAddress(entry: Entry, target: string) {
   return pageAddress(entry) + (heading < 0 ? '' : target.slice(heading))
 }
 
+// Answers often link to notes by their path from the root of the vault without a leading slash,
+// even when the chat belongs to a folder or a note inside one.
+function resolveInChat(target: string, wiki: boolean, path: string, entries: Entry[]) {
+  const matches = resolve(target, wiki, path, entries)
+  if (matches.length || wiki || !path || /^(?:#|\.{1,2}\/|\/)/.test(target.trim())) return matches
+  return resolve(target, false, '', entries)
+}
+
 /** Points the links of an answer at the files that have those names now. */
 export function connectFiles(answer: HTMLElement, path: string, entries: Entry[]) {
   for (const link of answer.querySelectorAll<HTMLAnchorElement>('a[data-note], a[href^="/n/"]')) {
     if (chatAt(link.getAttribute('href'))) continue
     let entry: Entry | undefined
     if (link.dataset.note) {
-      const matches = resolve(link.dataset.note, 'wiki' in link.dataset, path, entries)
+      const matches = resolveInChat(link.dataset.note, 'wiki' in link.dataset, path, entries)
       if (matches.length === 1) {
         entry = matches[0]
         link.href = fileAddress(entry, link.dataset.note)
@@ -200,7 +208,7 @@ export function renderQuestion(
       if (entry && !entry.deleted && skillNotes.has(entry.path)) markFile(link, entry)
     }
     if (!/^(https?:\/\/|mailto:|\/n\/)/i.test(href)) {
-      const [entry] = resolve(href, false, path, entries)
+      const [entry] = resolveInChat(href, false, path, entries)
       if (entry) link.href = fileAddress(entry, href)
       else link.removeAttribute('href')
     }

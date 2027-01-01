@@ -73,8 +73,8 @@ export function Answer({
   // Only another text or other names in it may change what is there, so that text in it stays
   // selected while files change.
   useLayoutEffect(() => drawn.current!.show(text, growing), [text, growing, names])
-  useLayoutEffect(() => connectFiles(ref.current!, base, entries), [text, names, base, entries])
-  useLayoutEffect(() => connectSources(ref.current!, sources), [text, names, sources])
+  useLayoutEffect(() => connectFiles(ref.current!, base, entries), [text, growing, names, base, entries])
+  useLayoutEffect(() => connectSources(ref.current!, sources), [text, growing, names, sources])
   const { card, events } = useSourceCard(ref, sources)
   return (
     <>

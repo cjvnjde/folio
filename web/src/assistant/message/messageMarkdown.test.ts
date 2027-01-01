@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest'
 import { contextFiles } from './context'
-import { labelNames, linkMentions, renderQuestion } from './messageMarkdown'
+import { connectFiles, labelNames, linkMentions, renderQuestion } from './messageMarkdown'
 import { file } from '../testing'
 
 it('draws the marks that the message field shows', () => {
@@ -64,4 +64,35 @@ it('makes a label of a folder, which opens nothing', () => {
     expect(shown.querySelector('a')).toBeNull()
   }
   expect(answer.textContent).toBe('It is in @Oslo.')
+})
+
+it('connects vault-root links without a leading slash in folder and nested note chats', () => {
+  const movie = file('English/🔥 The Hunger Games - Catching Fire (2013).md', { id: 'movie' })
+  const other = file('Movies/Other.md', { id: 'other' })
+  const root = file('Missing.md', { id: 'root' })
+  const entries = [file('English', { id: 'eng', kind: 'folder' }), movie, other, root]
+
+  const answer = document.createElement('div')
+  const make = (note: string) => {
+    const link = document.createElement('a')
+    link.dataset.note = note
+    answer.append(link)
+    return link
+  }
+  const byRoot = make('English/%F0%9F%94%A5%20The%20Hunger%20Games%20-%20Catching%20Fire%20%282013%29.md')
+  const byRelative = make('%F0%9F%94%A5%20The%20Hunger%20Games%20-%20Catching%20Fire%20%282013%29.md')
+  const inOtherFolder = make('Movies/Other.md#notes')
+  const explicitRelative = make('./Missing.md')
+
+  connectFiles(answer, 'English/', entries)
+  expect(byRoot.getAttribute('href')).toBe('/n/movie')
+  expect(byRoot.dataset.preview).toBe(movie.path)
+  expect(byRelative.getAttribute('href')).toBe('/n/movie')
+  expect(inOtherFolder.getAttribute('href')).toBe('/n/other#notes')
+  expect(explicitRelative.getAttribute('href')).toBeNull()
+
+  connectFiles(answer, 'English/Index.md', entries)
+  expect(byRoot.getAttribute('href')).toBe('/n/movie')
+  expect(inOtherFolder.getAttribute('href')).toBe('/n/other#notes')
+  expect(explicitRelative.getAttribute('href')).toBeNull()
 })
