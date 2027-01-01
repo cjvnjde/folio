@@ -9,13 +9,13 @@ Click the field at the bottom of a note, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kb
 
 The assistant knows the open note and finds others by itself. If you ask for a change, it makes it right away, and you can [undo](#undo) it. It moves or deletes files only when you ask.
 
-When the note has a chat already, its messages open as soon as you click the field, and you go on with it. For a new one, type `/new`, or choose **New chat** in the menu behind the title. On a phone, the messages [come up when you send](../devices/phone.md#panels).
+When the note has a chat already, its messages open as soon as you click the field, and you go on with it. For a new one, type `/new`, or choose **New chat** in the menu behind the title. New chats name themselves after your first message. On a phone, the messages [come up when you send](../devices/phone.md#panels).
 
 [What the assistant can do](overview.md) has examples for a start.
 
 ## Chat without a note
 
-For something that belongs to no note, choose **Chats** in the sidebar, then the **+** beside it. The chat fills the page, and names itself after your first message.
+For something that belongs to no note, choose **Chats** in the sidebar, then the **+** beside it. The chat fills the page.
 
 ![The list of chats in the sidebar, and a chat without a note beside it](../images/chats.webp)
 

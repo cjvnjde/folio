@@ -51,6 +51,10 @@ func canvasFixture(t *testing.T, note string, upstream func(http.ResponseWriter,
 			t.Error(err)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		if len(in.Messages) > 0 && in.Messages[0].Content == titlePolicy {
+			sendChunks(w, "Title")
+			return
+		}
 		upstream(w, in)
 	})
 	for i, name := range []string{"Plan one.excalidraw", "assets/Other.excalidraw", "assets/cat.png"} {

@@ -37,7 +37,17 @@ func TestMixedChatAttachments(t *testing.T) {
 			} `json:"image_url"`
 		}
 		var in input
-		if json.UnmarshalRead(r.Body, &req) != nil || len(req.Messages) != 2 || json.Unmarshal(req.Messages[1].Content, &parts) != nil || len(parts) != 2 || parts[0].Type != "text" || json.Unmarshal([]byte(parts[0].Text), &in) != nil {
+		if json.UnmarshalRead(r.Body, &req) != nil || len(req.Messages) != 2 {
+			t.Error("expected scoped text and a picture")
+			w.WriteHeader(400)
+			return
+		}
+		if strings.Contains(string(req.Messages[0].Content), "Name a chat by its topic.") {
+			w.Header().Set("Content-Type", "text/event-stream")
+			sendChunks(w, "Title")
+			return
+		}
+		if json.Unmarshal(req.Messages[1].Content, &parts) != nil || len(parts) != 2 || parts[0].Type != "text" || json.Unmarshal([]byte(parts[0].Text), &in) != nil {
 			t.Error("expected scoped text and a picture")
 			w.WriteHeader(400)
 			return
@@ -319,7 +329,17 @@ func TestDocumentChatAttachments(t *testing.T) {
 			} `json:"messages"`
 		}
 		var in input
-		if json.UnmarshalRead(r.Body, &req) != nil || len(req.Messages) != 2 || json.Unmarshal([]byte(req.Messages[1].Content), &in) != nil {
+		if json.UnmarshalRead(r.Body, &req) != nil || len(req.Messages) != 2 {
+			t.Error("unexpected request payload")
+			w.WriteHeader(400)
+			return
+		}
+		if req.Messages[0].Content == titlePolicy {
+			w.Header().Set("Content-Type", "text/event-stream")
+			sendChunks(w, "Title")
+			return
+		}
+		if json.Unmarshal([]byte(req.Messages[1].Content), &in) != nil {
 			t.Error("unexpected request payload")
 			w.WriteHeader(400)
 			return

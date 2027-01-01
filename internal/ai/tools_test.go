@@ -204,6 +204,10 @@ func TestTheOldestPicturesMakeRoom(t *testing.T) {
 	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		data, _ := io.ReadAll(r.Body)
+		if bytes.Contains(data, []byte("Name a chat by its topic.")) {
+			sendChunks(w, "Title")
+			return
+		}
 		seen := bytes.Count(data, []byte("data:image/png"))
 		if calls++; calls <= 11 {
 			if seen != calls-1 {

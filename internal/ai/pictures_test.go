@@ -40,6 +40,10 @@ func studioFixture(t *testing.T, chat func(http.ResponseWriter, *http.Request, p
 				t.Error("malformed chat request", err)
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
+			if in.Messages[0].Content == titlePolicy {
+				sendChunks(w, "Title")
+				return
+			}
 			chat(w, r, in)
 			return
 		case "/v1/images/generations":

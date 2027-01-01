@@ -126,18 +126,17 @@ func TestTheListOfChats(t *testing.T) {
 	q.DocumentID, q.ConversationID, q.Prompt = "Trips-Rome-md", "b", "Trains"
 	ask(q)
 	ask(inOwnChat("c1", "c", "Bikes"))
-	eventually(t, "the chat got no name", func() bool { return ownChatOf(t, mux, "c").Title != "" })
+	eventually(t, "the chats got no names", func() bool {
+		return reflect.DeepEqual(titlesOf(chatsOf(t, mux, "")), []string{"Name of Bikes", "Name of Trains", "Name of First line second"})
+	})
 
-	if got := titlesOf(chatsOf(t, mux, "")); !reflect.DeepEqual(got, []string{"Name of Bikes", "Trains", "First line"}) {
-		t.Error("the latest is first", got)
-	}
 	if got := titlesOf(chatsOf(t, mux, "?kind=own")); !reflect.DeepEqual(got, []string{"Name of Bikes"}) {
 		t.Error("only those without a note", got)
 	}
-	if got := titlesOf(chatsOf(t, mux, "?kind=note")); !reflect.DeepEqual(got, []string{"Trains", "First line"}) {
+	if got := titlesOf(chatsOf(t, mux, "?kind=note")); !reflect.DeepEqual(got, []string{"Name of Trains", "Name of First line second"}) {
 		t.Error("only those of notes", got)
 	}
-	if got := chatsOf(t, mux, "?limit=1&offset=1"); !reflect.DeepEqual(titlesOf(got), []string{"Trains"}) || !got.More {
+	if got := chatsOf(t, mux, "?limit=1&offset=1"); !reflect.DeepEqual(titlesOf(got), []string{"Name of Trains"}) || !got.More {
 		t.Error(got)
 	}
 	if got := chatsOf(t, mux, "?limit=2&offset=9"); len(got.Chats) != 0 || got.More {
@@ -149,9 +148,9 @@ func TestTheListOfChats(t *testing.T) {
 
 	for search, want := range map[string][]string{
 		"BIKES name":      {"Name of Bikes"},
-		"rome":            {"Trains"},
-		"солярис trains":  {"Trains"},
-		"second":          {"First line"},
+		"rome":            {"Name of Trains"},
+		"солярис trains":  {"Name of Trains"},
+		"second":          {"Name of First line second"},
 		"bikes trains":    {},
 		"nothing of this": {},
 	} {
@@ -183,7 +182,7 @@ func TestTheListOfChats(t *testing.T) {
 	if err := trash(store, "Trips-Rome-md"); err != nil {
 		t.Fatal(err)
 	}
-	if got := titlesOf(chatsOf(t, mux, "")); !reflect.DeepEqual(got, []string{"wait", "Name of Bikes", "First line"}) {
+	if got := titlesOf(chatsOf(t, mux, "")); !reflect.DeepEqual(got, []string{"wait", "Name of Bikes", "Name of First line second"}) {
 		t.Error("a chat in the trash can't be opened", got)
 	}
 }
@@ -216,6 +215,7 @@ func TestAChatCanBeRenamedAndDeleted(t *testing.T) {
 	q := snapshot("n1", "one two")
 	q.ConversationID, q.Prompt = "note", "About the note"
 	runEvents(t, mux, q)
+	eventually(t, "the note chat got no name", func() bool { return names() == 1 })
 	call(t, mux, "PUT", "/api/ai/chats/note", ChatTitle{"  A \n better  name "}, 204)
 	if got := titlesOf(chatsOf(t, mux, "")); !reflect.DeepEqual(got, []string{"A better name"}) {
 		t.Error(got)

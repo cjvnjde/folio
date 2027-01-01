@@ -157,7 +157,7 @@ func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, pro
 			t.Error(wrong)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		// A new chat of its own asks for a name, beside the answer.
+		// A new chat asks for a name, beside the answer.
 		if in.Messages[0].Content == titlePolicy {
 			sendChunks(w, "«Name of "+in.Messages[1].Content+".»")
 			return

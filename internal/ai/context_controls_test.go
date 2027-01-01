@@ -60,8 +60,12 @@ func TestManualCompactEndpoint(t *testing.T) {
 		if err := json.UnmarshalRead(r.Body, &in); err != nil {
 			t.Error(err)
 		}
-		requests = append(requests, in)
 		w.Header().Set("Content-Type", "text/event-stream")
+		if len(in.Messages) > 0 && strings.Contains(string(in.Messages[0]), "Name a chat by its topic.") {
+			sendChunks(w, "Title")
+			return
+		}
+		requests = append(requests, in)
 		last := string(in.Messages[len(in.Messages)-1])
 		if strings.Contains(last, "This comes from Folio") {
 			if !strings.Contains(last, "Keep the citations table") {

@@ -230,7 +230,10 @@ func TestOldestFinishedRunIsForgottenFirst(t *testing.T) {
 // faulty is a provider with a mistake in its code.
 type faulty struct{ provider }
 
-func (faulty) complete(context.Context, completionRequest, func(string)) (completion, error) {
+func (f faulty) complete(ctx context.Context, req completionRequest, onText func(string)) (completion, error) {
+	if len(req.Messages) > 0 && req.Messages[0].Content == titlePolicy {
+		return f.provider.complete(ctx, req, onText)
+	}
 	panic("a mistake in Folio")
 }
 
