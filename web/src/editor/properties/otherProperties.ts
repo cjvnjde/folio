@@ -3,25 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { workspace } from '../text/presentation'
 import { namesOf, offered, typeOf, type Summaries } from '../views/views'
 import { ofNote } from '../views/viewSettings'
-import { instructions } from '../marks/serverNames'
-import type { Field, PropertyType } from '../../markdown/properties'
+import type { Field } from '../../markdown/properties'
 import { containing } from '../../ui/SuggestField'
 import { folded } from '../../lib/text'
-import { automationNotes, keepsBlanks, skillNotes, templateNotes } from '../../vault/noteFolders'
-import { spelling } from '../../vault/noteSpelling'
-import { keepsFiles } from '../../vault/paths'
-
-/**
- * The properties that mean something to Folio itself. They are offered before any note has them,
- * but only where they do something.
- */
-function special(path: string) {
-  const everywhere = ['tags', 'description', instructions, spelling]
-  if (templateNotes.has(path)) return ['folder', ...everywhere]
-  if (skillNotes.has(path)) return ['folder', 'manual', 'servers', ...everywhere]
-  if (automationNotes.has(path)) return ['schedule', 'writes', 'servers', ...everywhere]
-  return everywhere
-}
+import { folioProperties } from './folioProperties'
 
 /** The values of a list, without the one that is being typed at its end. */
 function listed({ value }: Field, typed: string) {
@@ -44,21 +29,15 @@ function rest(known: string[], row: Field, typed: string) {
 
 /** What Folio and the properties of the other notes offer for those of this one. */
 export function useOtherProperties(view: EditorView) {
-  const own = special(view.state.facet(workspace)?.props().doc.path ?? '')
+  const own = folioProperties(view.state.facet(workspace)?.props().doc.path ?? '')
   const [notes, setNotes] = useState<Summaries>(() => new Map())
   const [tags, setTags] = useState<string[]>([])
   const reading = useRef<AbortController>(undefined)
   const stop = () => reading.current?.abort()
   useEffect(() => stop, [])
+  const inFolio = (name: string) => own.find((one) => one.name === name)
   /** The type of a property that means something to Folio, which can't read it with another one. */
-  function ownType(name: string): PropertyType | undefined {
-    if (name === 'tags') return 'List'
-    if (name === spelling) return 'Checkbox'
-    if (!own.includes(name)) return
-    if (name === 'manual') return 'Checkbox'
-    // A template is for one folder, and a skill can be for several.
-    if (name === 'servers' || (name === 'folder' && own.includes('manual'))) return 'List'
-  }
+  const ownType = (name: string) => inFolio(name)?.type
   return {
     /** Reads the notes. Nobody needs that before the table is in use. */
     read() {
@@ -76,35 +55,18 @@ export function useOtherProperties(view: EditorView) {
     stop,
     /** The names that this note doesn't have yet. Those of Folio come first, so that they are seen. */
     names(taken: string[], typed: string) {
-      const names = new Set([...own, ...namesOf(notes)])
+      const names = new Set([...own.map(({ name }) => name), ...namesOf(notes)])
       for (const name of taken) names.delete(name)
       return containing([...names], typed)
     },
     values(row: Field, typed: string) {
       const { name, type } = row
-      if (name === 'folder' && own.includes('folder')) {
-        const entries = view.state.facet(workspace)?.props().entries ?? []
-        const folders = [
-          '/',
-          ...entries
-            .filter(
-              (entry) =>
-                !entry.deleted &&
-                entry.kind === 'folder' &&
-                !keepsBlanks(entry.path + '/') &&
-                !keepsFiles(entry.path),
-            )
-            .map((entry) => entry.path)
-            .sort((a, b) => a.localeCompare(b)),
-        ]
-        return rest(folders, row, typed)
+      const values = inFolio(name)?.values
+      if (values) {
+        const { entries = [], servers = [] } = view.state.facet(workspace)?.props() ?? {}
+        return rest(values({ entries, servers: servers.map(({ name }) => name), tags }), row, typed)
       }
-      if (name === 'servers' && own.includes('servers')) {
-        const servers = (view.state.facet(workspace)?.props().servers ?? []).map(({ name }) => name)
-        return rest(servers, row, typed)
-      }
-      if (!ofNote(name)) return []
-      return rest(name === 'tags' ? tags : offered(notes, name, type), row, typed)
+      return ofNote(name) ? rest(offered(notes, name, type), row, typed) : []
     },
     ownType,
     typeOf: (name: string) => ownType(name) ?? typeOf(notes, name),
