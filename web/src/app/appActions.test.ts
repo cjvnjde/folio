@@ -69,7 +69,7 @@ function makeEnv(overrides: Partial<AppActionEnv> = {}) {
     openSettings: vi.fn(),
     openTrash: vi.fn(),
     openSearch: vi.fn(),
-    openTasks: vi.fn(),
+    openList: vi.fn(),
     closeDialog: vi.fn(),
     openFileNow: vi.fn(() => currentFile),
     leaveOpenFile: vi.fn(async () => {
@@ -226,6 +226,7 @@ describe('runUIActions', () => {
       { dialog: 'search', section: 'pancakes' },
       { dialog: 'trash' },
       { dialog: 'tasks' },
+      { dialog: 'skills' },
       { dialog: 'none' },
       { find: 'Alpha' },
       { exportPdf: true },
@@ -252,7 +253,7 @@ describe('runUIActions', () => {
     expect(env.openSearch).toHaveBeenCalledWith('cooking')
     expect(env.openSearch).toHaveBeenCalledWith(undefined, 'pancakes')
     expect(env.openTrash).toHaveBeenCalledOnce()
-    expect(env.openTasks).toHaveBeenCalledOnce()
+    expect(vi.mocked(env.openList).mock.calls).toEqual([['tasks'], ['skills']])
     expect(env.closeDialog).toHaveBeenCalledOnce()
     expect(editorFind).toHaveBeenCalledWith('Alpha')
     expect(env.exportNotePdf).toHaveBeenCalledWith(expect.objectContaining({ id: 'main' }))

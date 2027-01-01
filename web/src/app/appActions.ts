@@ -66,7 +66,7 @@ export interface AppActionEnv {
   openSettings: (section?: string) => void
   openTrash: () => void
   openSearch: (tag?: string, query?: string) => void
-  openTasks: () => void
+  openList: (type: 'tasks' | 'skills') => void
   closeDialog: () => void
   openFileNow: () => OpenFile | undefined
   leaveOpenFile: () => Promise<boolean> | undefined
@@ -260,7 +260,8 @@ export async function runUIActions(
         else env.openSearch(undefined, action.section || undefined)
         break
       case 'tasks':
-        env.openTasks()
+      case 'skills':
+        env.openList(action.dialog)
         break
       default:
         break

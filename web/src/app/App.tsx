@@ -347,9 +347,9 @@ export default function App({
           setDialog(null)
           nav.current?.search(tag, query)
         },
-        openTasks() {
+        openList(type) {
           nav.current?.closeDialog()
-          setDialog({ type: 'tasks' })
+          setDialog({ type })
         },
         closeDialog() {
           setDialog(null)

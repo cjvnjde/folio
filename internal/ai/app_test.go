@@ -159,6 +159,7 @@ func TestControlAppAssetsFoldersChatsDialogsAndPrefs(t *testing.T) {
 		`{"dialog":"search","section":"#recipes"}`,
 		`{"dialog":"trash"}`,
 		`{"dialog":"tasks"}`,
+		`{"dialog":"skills"}`,
 		`{"dialog":"none"}`,
 		`{"theme":"dark","fontSize":16,"contentWidth":"wide","source":true,"sidebar":false,"outline":true,"panel":"backlinks","chatPlace":"beside","revealMarkup":true,"invisibles":false,"spelling":false}`,
 		`{"find":"two","exportPdf":true}`,
@@ -168,7 +169,7 @@ func TestControlAppAssetsFoldersChatsDialogsAndPrefs(t *testing.T) {
 		}
 	}
 	actions := w.uiActions()
-	if len(actions) != 11 {
+	if len(actions) != 12 {
 		t.Fatalf("got %d actions: %+v", len(actions), actions)
 	}
 	if actions[0].EntryID != "lease" || actions[0].Page != 4 || actions[0].Quote != "deposit" {
@@ -186,11 +187,14 @@ func TestControlAppAssetsFoldersChatsDialogsAndPrefs(t *testing.T) {
 	if actions[5].Dialog != "search" || actions[5].Section != "#recipes" {
 		t.Errorf("search dialog: %+v", actions[5])
 	}
-	if actions[9].Theme != "dark" || actions[9].FontSize == nil || *actions[9].FontSize != 16 || actions[9].ContentWidth != "wide" || !*actions[9].Source || *actions[9].Sidebar || !*actions[9].Outline || actions[9].Panel != "backlinks" || actions[9].ChatPlace != "beside" {
-		t.Errorf("prefs/layout action: %+v", actions[9])
+	if actions[7].Dialog != "tasks" || actions[8].Dialog != "skills" {
+		t.Errorf("lists: %+v %+v", actions[7], actions[8])
 	}
-	if actions[10].Find == nil || *actions[10].Find != "two" || !actions[10].ExportPDF {
-		t.Errorf("trigger action: %+v", actions[10])
+	if actions[10].Theme != "dark" || actions[10].FontSize == nil || *actions[10].FontSize != 16 || actions[10].ContentWidth != "wide" || !*actions[10].Source || *actions[10].Sidebar || !*actions[10].Outline || actions[10].Panel != "backlinks" || actions[10].ChatPlace != "beside" {
+		t.Errorf("prefs/layout action: %+v", actions[10])
+	}
+	if actions[11].Find == nil || *actions[11].Find != "two" || !actions[11].ExportPDF {
+		t.Errorf("trigger action: %+v", actions[11])
 	}
 }
 

@@ -73,7 +73,7 @@ func controlAppSchema() *jsonschema.Schema {
   "place":{"type":"string","description":"Cell or canvas shape IDs"},
   "comment":{"type":"string","description":"Thread ID"},
   "chat":{"type":"string","description":"Chat ID or new"},
-  "dialog":{"type":"string","enum":["settings","trash","search","tasks","none"]},
+  "dialog":{"type":"string","enum":["settings","trash","search","tasks","skills","none"]},
   "section":{"type":"string","description":"Settings area/name or #tag/query"},
   "find":{"type":"string","description":"Find query (empty for blank)"},
   "exportPdf":{"type":"boolean"},
@@ -102,7 +102,7 @@ type stagedUI struct {
 }
 
 var (
-	validDialogs    = []string{"settings", "trash", "search", "tasks", "none"}
+	validDialogs    = []string{"settings", "trash", "search", "tasks", "skills", "none"}
 	validPanels     = []string{"backlinks", "history", "comments", "chat", "none"}
 	validChatPlaces = []string{"beside", "over", "fullscreen", "minimized"}
 	validThemes     = []string{"light", "dark", "system"}

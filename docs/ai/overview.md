@@ -55,7 +55,7 @@ The last one works because the assistant can read these docs, for the version of
 Ask the assistant to open things or adjust Folio directly:
 
 - **Open and jump:** “Open the note with my pancake recipe”, “Jump to the Toppings heading”, “Open lease.pdf on page 4”, “Reveal the Trips folder”, or “Open our slow films chat.” Another note opens beside the chat so you can keep talking about it.
-- **Dialogs and panels:** “Open AI model settings”, “Open the trash”, “Search for #recipes”, “Show backlinks”, or “Open version history.”
+- **Dialogs and panels:** “Open AI model settings”, “Open the trash”, “Show my skills”, “Search for #recipes”, “Show backlinks”, or “Open version history.”
 - **Layout and preferences:** “Switch to dark mode”, “Make the font 18 px and widen the page”, “Switch to source mode and hide the sidebar”, or “Turn off spell check.”
 - **Find and export:** “Find ‘sugar’ in this note” or “Export this note as PDF.”
 
