@@ -12,7 +12,7 @@ export type TestState =
   { status: 'testing' } | { status: 'ok'; text: string } | { status: 'error'; text: string }
 
 /** Formats a connection test response as a quiet single-line status. */
-export function formatTestResult(result: ConnectionTestResult, unit: 'model' | 'tool' | 'result'): TestState {
+function formatTestResult(result: ConnectionTestResult, unit: 'model' | 'tool' | 'result'): TestState {
   if (!result.ok) {
     return { status: 'error', text: result.error || 'Connection failed.' }
   }
@@ -32,6 +32,43 @@ export function TestStatusLine({ state, indented }: { state?: TestState; indente
       <span>{state.status === 'testing' ? 'Testing connection…' : state.text}</span>
     </div>
   )
+}
+
+/** An error of a form or a page, where the owner looks when something failed. */
+export function Failed({ error }: { error: string }) {
+  if (!error) return null
+  return (
+    <div role="alert" className="conn-notice is-danger">
+      {error}
+    </div>
+  )
+}
+
+/** The test of one connection. Its answer counts only until something else is typed or tested. */
+export function useTest(unit: 'model' | 'tool' | 'result') {
+  const [state, setState] = useState<TestState>()
+  const latest = useRef(0)
+  function clear() {
+    latest.current++
+    setState(undefined)
+  }
+  /** Says what is missing for a test. */
+  function refuse(text: string) {
+    latest.current++
+    setState({ status: 'error', text })
+  }
+  async function run(ask: () => Promise<ConnectionTestResult>) {
+    const own = ++latest.current
+    setState({ status: 'testing' })
+    let result: TestState
+    try {
+      result = formatTestResult(await ask(), unit)
+    } catch (failure) {
+      result = { status: 'error', text: errorMessage(failure) }
+    }
+    if (latest.current === own) setState(result)
+  }
+  return { state, testing: state?.status === 'testing', clear, refuse, run }
 }
 
 interface ConnectionState {

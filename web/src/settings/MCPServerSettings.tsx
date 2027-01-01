@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, useId } from 'react'
+import { useState, type FormEvent, useId } from 'react'
 import {
   addMCPServer,
   deleteMCPServer,
@@ -14,14 +14,15 @@ import {
   ConnectionActions,
   ConnectionPage,
   EditableConnectionRow,
+  Failed,
   StaticConnectionRow,
   TestStatusLine,
-  formatTestResult,
   handleFormEscape,
   RemoveKey,
   secretsNote,
   statusBadge,
   useConnections,
+  useTest,
   type TestState,
 } from './connections'
 import './connections.css'
@@ -136,36 +137,20 @@ function AddServerForm({
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [testState, setTestState] = useState<TestState>()
-  const testSeq = useRef(0)
-
-  function clearTest() {
-    testSeq.current++
-    setTestState(undefined)
-  }
+  const test = useTest('tool')
 
   async function runTest() {
-    const seq = ++testSeq.current
-    if (!url.trim() || !password) {
-      setTestState({ status: 'error', text: 'Enter the server URL and Folio password to test.' })
-      return
-    }
-    setTestState({ status: 'testing' })
+    if (!url.trim() || !password) return test.refuse('Enter the server URL and Folio password to test.')
     setError('')
-    try {
-      const res = await testMCPServer({
+    await test.run(() =>
+      testMCPServer({
         name: name.trim(),
         url: url.trim(),
         token: token.trim(),
         header: header.trim(),
         password,
-      })
-      if (testSeq.current !== seq) return
-      setTestState(formatTestResult(res, 'tool'))
-    } catch (failure) {
-      if (testSeq.current !== seq) return
-      setTestState({ status: 'error', text: errorMessage(failure) })
-    }
+      }),
+    )
   }
 
   async function submit(e: FormEvent) {
@@ -217,7 +202,7 @@ function AddServerForm({
             value={token}
             onChange={(e) => {
               setToken(e.target.value)
-              clearTest()
+              test.clear()
             }}
           />
         </label>
@@ -230,7 +215,7 @@ function AddServerForm({
           value={url}
           onChange={(e) => {
             setUrl(e.target.value)
-            clearTest()
+            test.clear()
           }}
           required
         />
@@ -245,7 +230,7 @@ function AddServerForm({
             value={header}
             onChange={(e) => {
               setHeader(e.target.value)
-              clearTest()
+              test.clear()
             }}
           />
         </label>
@@ -269,23 +254,19 @@ function AddServerForm({
           value={password}
           onChange={(e) => {
             setPassword(e.target.value)
-            clearTest()
+            test.clear()
           }}
           required
         />
       </label>
-      {error && (
-        <div role="alert" className="conn-notice is-danger">
-          {error}
-        </div>
-      )}
-      <TestStatusLine state={testState} />
+      <Failed error={error} />
+      <TestStatusLine state={test.state} />
       <ConnectionActions
         saving={saving}
         saveLabel="Add server"
         savingLabel="Adding…"
         onCancel={onCancel}
-        testing={testState?.status === 'testing'}
+        testing={test.testing}
         onTest={() => void runTest()}
       />
     </form>
@@ -318,8 +299,7 @@ function EditableServerRow({
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [formTest, setFormTest] = useState<TestState>()
-  const formTestSeq = useRef(0)
+  const formTest = useTest('tool')
   const tokenField = useId()
 
   const savedUrl = (server.url ?? '').replace(/\/+$/, '')
@@ -330,11 +310,6 @@ function EditableServerRow({
   const needsPassword = urlChanged || headerChanged || allowChanged
   const needsToken = server.status === 'key_missing' && !urlChanged
 
-  function clearFormTest() {
-    formTestSeq.current++
-    setFormTest(undefined)
-  }
-
   function syncFromProps() {
     setName(server.name)
     setUrl(server.url ?? '')
@@ -343,7 +318,7 @@ function EditableServerRow({
     setAllow((server.allow ?? []).join(', '))
     setPassword('')
     setError('')
-    clearFormTest()
+    formTest.clear()
   }
 
   function reset() {
@@ -353,24 +328,17 @@ function EditableServerRow({
 
   function toggle(next: boolean) {
     if (next) syncFromProps()
-    else clearFormTest()
+    else formTest.clear()
     setOpen(next)
   }
 
   async function runFormTest() {
-    const seq = ++formTestSeq.current
-    if ((urlChanged || headerChanged) && !password) {
-      setFormTest({ status: 'error', text: 'Enter your Folio password to test URL or header changes.' })
-      return
-    }
-    if (needsToken && !token.trim()) {
-      setFormTest({ status: 'error', text: 'Enter a new token to test.' })
-      return
-    }
-    setFormTest({ status: 'testing' })
+    if ((urlChanged || headerChanged) && !password)
+      return formTest.refuse('Enter your Folio password to test URL or header changes.')
+    if (needsToken && !token.trim()) return formTest.refuse('Enter a new token to test.')
     setError('')
-    try {
-      const payload =
+    await formTest.run(() =>
+      testMCPServer(
         !urlChanged && !headerChanged && !token.trim()
           ? { id: server.id }
           : {
@@ -380,14 +348,9 @@ function EditableServerRow({
               token: token.trim(),
               header: header.trim(),
               password: urlChanged || headerChanged ? password : '',
-            }
-      const res = await testMCPServer(payload)
-      if (formTestSeq.current !== seq) return
-      setFormTest(formatTestResult(res, 'tool'))
-    } catch (failure) {
-      if (formTestSeq.current !== seq) return
-      setFormTest({ status: 'error', text: errorMessage(failure) })
-    }
+            },
+      ),
+    )
   }
 
   // Only the token goes. What else was typed is still to be saved.
@@ -404,7 +367,7 @@ function EditableServerRow({
         }),
       )
       onClearRowTest()
-      clearFormTest()
+      formTest.clear()
       notify(`Removed the token of @${server.name}`)
     } catch (failure) {
       setError(errorMessage(failure))
@@ -434,7 +397,7 @@ function EditableServerRow({
       onSave(next)
       setToken('')
       setPassword('')
-      clearFormTest()
+      formTest.clear()
       setOpen(false)
       notify(`Saved @${saved?.name ?? name.trim()}`)
     } catch (failure) {
@@ -504,7 +467,7 @@ function EditableServerRow({
             value={token}
             onChange={(e) => {
               setToken(e.target.value)
-              clearFormTest()
+              formTest.clear()
             }}
             required={needsToken}
           />
@@ -517,7 +480,7 @@ function EditableServerRow({
           value={url}
           onChange={(e) => {
             setUrl(e.target.value)
-            clearFormTest()
+            formTest.clear()
           }}
           required
         />
@@ -532,7 +495,7 @@ function EditableServerRow({
             value={header}
             onChange={(e) => {
               setHeader(e.target.value)
-              clearFormTest()
+              formTest.clear()
             }}
           />
         </label>
@@ -564,23 +527,19 @@ function EditableServerRow({
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value)
-                clearFormTest()
+                formTest.clear()
               }}
               required
             />
           </label>
         </>
       )}
-      {error && (
-        <div role="alert" className="conn-notice is-danger">
-          {error}
-        </div>
-      )}
-      <TestStatusLine state={formTest} />
+      <Failed error={error} />
+      <TestStatusLine state={formTest.state} />
       <ConnectionActions
         saving={saving}
         onCancel={reset}
-        testing={formTest?.status === 'testing'}
+        testing={formTest.testing}
         onTest={() => void runFormTest()}
       />
     </EditableConnectionRow>

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import {
   addProvider,
   deleteProvider,
@@ -16,13 +16,14 @@ import {
   ConnectionActions,
   ConnectionPage,
   EditableConnectionRow,
+  Failed,
   StaticConnectionRow,
   TestStatusLine,
-  formatTestResult,
   handleFormEscape,
   secretsNote,
   statusBadge,
   useConnections,
+  useTest,
   type TestState,
 } from './connections'
 import './connections.css'
@@ -251,41 +252,25 @@ function AddProviderForm({
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [testState, setTestState] = useState<TestState>()
-  const testSeq = useRef(0)
+  const test = useTest('model')
   const localTarget = isLocalUrl(url, localHosts)
 
-  function clearTest() {
-    testSeq.current++
-    setTestState(undefined)
-  }
-
   async function runTest() {
-    const seq = ++testSeq.current
-    if (!url.trim() || (!localTarget && !key.trim()) || !password) {
-      setTestState({
-        status: 'error',
-        text: localTarget
+    if (!url.trim() || (!localTarget && !key.trim()) || !password)
+      return test.refuse(
+        localTarget
           ? 'Enter the API address and Folio password to test.'
           : 'Enter the API address, API key, and Folio password to test.',
-      })
-      return
-    }
-    setTestState({ status: 'testing' })
+      )
     setError('')
-    try {
-      const res = await testProvider({
+    await test.run(() =>
+      testProvider({
         url: url.trim(),
         ...(protocol !== 'auto' ? { protocol } : {}),
         key: key.trim(),
         password,
-      })
-      if (testSeq.current !== seq) return
-      setTestState(formatTestResult(res, 'model'))
-    } catch (failure) {
-      if (testSeq.current !== seq) return
-      setTestState({ status: 'error', text: errorMessage(failure) })
-    }
+      }),
+    )
   }
 
   async function submit(e: FormEvent) {
@@ -336,7 +321,7 @@ function AddProviderForm({
             value={key}
             onChange={(e) => {
               setKey(e.target.value)
-              clearTest()
+              test.clear()
             }}
             required={!localTarget}
           />
@@ -350,7 +335,7 @@ function AddProviderForm({
           value={url}
           onChange={(e) => {
             setUrl(e.target.value)
-            clearTest()
+            test.clear()
           }}
           required
         />
@@ -364,7 +349,7 @@ function AddProviderForm({
         onToggle={() => setShowProtocol((v) => !v)}
         onChange={(next) => {
           setProtocol(next)
-          clearTest()
+          test.clear()
         }}
       />
       <label className="conn-field">
@@ -377,23 +362,19 @@ function AddProviderForm({
           value={password}
           onChange={(e) => {
             setPassword(e.target.value)
-            clearTest()
+            test.clear()
           }}
           required
         />
       </label>
-      {error && (
-        <div role="alert" className="conn-notice is-danger">
-          {error}
-        </div>
-      )}
-      <TestStatusLine state={testState} />
+      <Failed error={error} />
+      <TestStatusLine state={test.state} />
       <ConnectionActions
         saving={saving}
         saveLabel="Add provider"
         savingLabel="Adding…"
         onCancel={onCancel}
-        testing={testState?.status === 'testing'}
+        testing={test.testing}
         onTest={() => void runTest()}
       />
     </form>
@@ -427,8 +408,7 @@ function EditableProviderRow({
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [formTest, setFormTest] = useState<TestState>()
-  const formTestSeq = useRef(0)
+  const formTest = useTest('model')
 
   const savedUrl = (provider.url ?? '').replace(/\/+$/, '')
   const urlChanged = url.trim().replace(/\/+$/, '') !== savedUrl
@@ -436,11 +416,6 @@ function EditableProviderRow({
   const localTarget = isLocalUrl(url, localHosts)
   const needsKey = urlChanged ? !localTarget : provider.status === 'key_missing'
   const keepsKey = !urlChanged && !!provider.hasKey
-
-  function clearFormTest() {
-    formTestSeq.current++
-    setFormTest(undefined)
-  }
 
   function syncFromProps() {
     const nextProt: ProviderProtocol = provider.protocol || 'auto'
@@ -451,7 +426,7 @@ function EditableProviderRow({
     setKey('')
     setPassword('')
     setError('')
-    clearFormTest()
+    formTest.clear()
   }
 
   function reset() {
@@ -461,27 +436,19 @@ function EditableProviderRow({
 
   function toggle(next: boolean) {
     if (next) syncFromProps()
-    else clearFormTest()
+    else formTest.clear()
     setOpen(next)
   }
 
   async function runFormTest() {
-    const seq = ++formTestSeq.current
-    if (urlChanged && ((needsKey && !key.trim()) || !password)) {
-      setFormTest({
-        status: 'error',
-        text: `Enter ${needsKey ? 'the new API key and' : 'your'} Folio password to test the changed address.`,
-      })
-      return
-    }
-    if (needsKey && !key.trim()) {
-      setFormTest({ status: 'error', text: 'Enter a new API key to test.' })
-      return
-    }
-    setFormTest({ status: 'testing' })
+    if (urlChanged && ((needsKey && !key.trim()) || !password))
+      return formTest.refuse(
+        `Enter ${needsKey ? 'the new API key and' : 'your'} Folio password to test the changed address.`,
+      )
+    if (needsKey && !key.trim()) return formTest.refuse('Enter a new API key to test.')
     setError('')
-    try {
-      const payload =
+    await formTest.run(() =>
+      testProvider(
         !urlChanged && !protocolChanged && !key.trim()
           ? { id: provider.id }
           : {
@@ -490,14 +457,9 @@ function EditableProviderRow({
               ...(protocol !== 'auto' || protocolChanged ? { protocol } : {}),
               key: key.trim(),
               password: urlChanged ? password : '',
-            }
-      const res = await testProvider(payload)
-      if (formTestSeq.current !== seq) return
-      setFormTest(formatTestResult(res, 'model'))
-    } catch (failure) {
-      if (formTestSeq.current !== seq) return
-      setFormTest({ status: 'error', text: errorMessage(failure) })
-    }
+            },
+      ),
+    )
   }
 
   async function submit(e: FormEvent) {
@@ -522,7 +484,7 @@ function EditableProviderRow({
       onSave(next)
       setKey('')
       setPassword('')
-      clearFormTest()
+      formTest.clear()
       setOpen(false)
       notify(`Saved ${saved?.name ?? name.trim()}`)
     } catch (failure) {
@@ -573,7 +535,7 @@ function EditableProviderRow({
             value={key}
             onChange={(e) => {
               setKey(e.target.value)
-              clearFormTest()
+              formTest.clear()
             }}
             required={needsKey}
           />
@@ -586,7 +548,7 @@ function EditableProviderRow({
           value={url}
           onChange={(e) => {
             setUrl(e.target.value)
-            clearFormTest()
+            formTest.clear()
           }}
           required
         />
@@ -600,7 +562,7 @@ function EditableProviderRow({
         onToggle={() => setShowProtocol((v) => !v)}
         onChange={(next) => {
           setProtocol(next)
-          clearFormTest()
+          formTest.clear()
         }}
       />
       {urlChanged && (
@@ -619,19 +581,15 @@ function EditableProviderRow({
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value)
-                clearFormTest()
+                formTest.clear()
               }}
               required
             />
           </label>
         </>
       )}
-      {error && (
-        <div role="alert" className="conn-notice is-danger">
-          {error}
-        </div>
-      )}
-      <TestStatusLine state={formTest} />
+      <Failed error={error} />
+      <TestStatusLine state={formTest.state} />
       <ConnectionActions
         hint={
           urlChanged
@@ -642,7 +600,7 @@ function EditableProviderRow({
         }
         saving={saving}
         onCancel={reset}
-        testing={formTest?.status === 'testing'}
+        testing={formTest.testing}
         onTest={() => void runFormTest()}
       />
     </EditableConnectionRow>
