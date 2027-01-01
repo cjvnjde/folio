@@ -42,8 +42,9 @@ END;
 `
 
 // openEmbeddings creates the tables of the index, or brings those of an earlier version up
-// to date. content_hash is the version of the file, see indexFile. It is empty for vectors
-// that the owner wants to replace. chunk_hash is missing in what earlier versions stored.
+// to date. content_hash is the version of the file, see indexFile, or that of keepParts. It is
+// empty for vectors that the owner wants to replace. chunk_hash is missing in what earlier
+// versions stored.
 // ai_search_models has the models whose index was complete once.
 func openEmbeddings(db *sql.DB) error {
 	var known bool

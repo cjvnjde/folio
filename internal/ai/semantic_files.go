@@ -71,9 +71,10 @@ func (s *Service) filesToIndex() []indexFile {
 	return files
 }
 
-// storedVersions tells which version of each file has its vectors stored.
+// storedVersions tells which version of each file has its vectors stored. A file with parts of an
+// unfinished one behind them isn't up to date, also when it has its old text again.
 func (s *Service) storedVersions(ctx context.Context, model string) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT entry_id, content_hash FROM ai_search_embeddings WHERE model_key=?`, model)
+	rows, err := s.db.QueryContext(ctx, `SELECT entry_id, content_hash FROM ai_search_embeddings WHERE model_key=? GROUP BY entry_id, content_hash ORDER BY MAX(chunk_idx)`, model)
 	if err != nil {
 		return nil, err
 	}

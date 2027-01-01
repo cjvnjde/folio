@@ -429,6 +429,18 @@ func (s *Service) runSyncBatchPass(
 				d.vecs = nil // release memory as soon as committed
 			}
 		}
+		// The last file can go on in the next request.
+		if last := all[end-1].docIdx; docRemaining[last] > 0 {
+			var paid []int
+			for _, item := range all[start:end] {
+				if item.docIdx == last {
+					paid = append(paid, item.chunkIdx)
+				}
+			}
+			if err := s.keepParts(ctx, model, docs[last], paid); err != nil {
+				return err
+			}
+		}
 
 		if err := store(); err != nil {
 			return err
@@ -510,6 +522,30 @@ func (s *Service) saveEmbeddings(ctx context.Context, model string, docs []prepa
 			if _, err := insert.ExecContext(ctx, model, d.id, i, d.version, ch.sum(), ch.page, ch.fromOff, ch.excerpt, len(vec), encodeVec(vec)); err != nil {
 				return err
 			}
+		}
+	}
+	return tx.Commit()
+}
+
+// unfinished is the version of parts whose file isn't embedded as a whole yet.
+const unfinished = "unfinished"
+
+// keepParts stores some chunks of a file that still misses others, so that nobody pays for them
+// again after an error or a restart. They stand behind those of the version before, which stay
+// until saveEmbeddings replaces them all.
+func (s *Service) keepParts(ctx context.Context, model string, d preparedDoc, chunks []int) error {
+	const behind = 1 << 30
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, i := range chunks {
+		ch, vec := d.chunks[i], d.vecs[i]
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR REPLACE INTO ai_search_embeddings(model_key, entry_id, chunk_idx, content_hash, chunk_hash, page, from_off, excerpt, dims, vec) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+			model, d.id, behind+i, unfinished, ch.sum(), ch.page, ch.fromOff, ch.excerpt, len(vec), encodeVec(vec)); err != nil {
+			return err
 		}
 	}
 	return tx.Commit()

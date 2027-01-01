@@ -431,6 +431,70 @@ func TestABatchIsNotPaidTwice(t *testing.T) {
 	wantState(t, svc, "after the owner tried again", "ready")
 }
 
+func TestABatchKeepsTheOtherPartsOfAFile(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	writeNote(t, store, "first", "Some words")
+	writeNote(t, store, "second", "## One\n\n"+strings.Repeat("sun ", 150)+"\n\n## Two\n\n"+strings.Repeat("rain ", 150))
+	svc, jobs := provider.withBatches(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	jobs.download = func(count int) ([][]float32, error) { return vectors(count, count-1), nil }
+	svc.runIndexPass(t.Context(), false, false)
+	wantState(t, svc, "after a batch with a text that failed", "ready")
+	if sent := provider.take(); jobs.started != 1 || len(sent) != 1 || !strings.Contains(sent[0], "rain") || svc.SearchIndexStatus().Chunks != 3 {
+		t.Errorf("%d jobs, %q was sent without one, and %d of 3 parts are there", jobs.started, sent, svc.SearchIndexStatus().Chunks)
+	}
+}
+
+// A file can need several requests. What they brought stays when the next one fails.
+func TestALongFileIsNotPaidTwice(t *testing.T) {
+	store, provider := openVault(t), newEmbedder(t)
+	var text strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&text, "## Part %d\n\n%s\n\n", i, strings.Repeat(fmt.Sprintf("word%d ", i), 150))
+	}
+	writeNote(t, store, "long", text.String())
+	svc := provider.indexed(t, store)
+	svc.setDesiredEmbeddingModel(testEmbedder, false)
+	requests := 0
+	refuse := func([]string) int {
+		if requests++; requests%3 == 0 {
+			return http.StatusTooManyRequests
+		}
+		return 0
+	}
+	provider.answer(refuse)
+	sent := make(map[string]int)
+	for range 5 {
+		svc.runIndexPass(t.Context(), false, false)
+		for _, part := range provider.take() {
+			sent[part]++
+		}
+	}
+	wantState(t, svc, "after five tries", "ready")
+	for part, times := range sent {
+		if times > 2 {
+			t.Errorf("sent %d times: %.20q", times, part)
+		}
+	}
+	var left int
+	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM ai_search_embeddings WHERE content_hash=?`, unfinished).Scan(&left); err != nil || left != 0 || svc.SearchIndexStatus().Chunks != len(sent) {
+		t.Errorf("%d parts are left over, and %d of %d are there: %v", left, svc.SearchIndexStatus().Chunks, len(sent), err)
+	}
+
+	// The next version stops halfway, and then the note has its old text again. Nothing is missing,
+	// and the parts of the version in between don't stay.
+	requests = 1
+	writeNote(t, store, "long", strings.ReplaceAll(text.String(), "word", "other"))
+	svc.runIndexPass(t.Context(), false, false)
+	provider.take()
+	writeNote(t, store, "long", text.String())
+	svc.runIndexPass(t.Context(), false, false)
+	wantState(t, svc, "with the old text again", "ready")
+	if again := provider.take(); len(again) != 0 || svc.SearchIndexStatus().Chunks != len(sent) {
+		t.Errorf("sent %d parts again, and %d of %d are there", len(again), svc.SearchIndexStatus().Chunks, len(sent))
+	}
+}
+
 // The index can be faster than who reads the text of a new version.
 func TestAReplacedDocumentKeepsWhatIsPaid(t *testing.T) {
 	store, provider := openVault(t), newEmbedder(t)

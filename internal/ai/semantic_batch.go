@@ -302,12 +302,6 @@ func (s *Service) commitBatchVectors(ctx context.Context, job *batchJob, vecs []
 	for id, version := range job.files {
 		skip[id] = current[id] == "" || current[id] != version && stored[id] == current[id]
 	}
-	for i, m := range job.manifest {
-		if vecs[i] == nil && !skip[m.EntryID] {
-			skip[m.EntryID] = true
-			s.indexer.leave(ctx, &s.indexer.alone, preparedDoc{id: m.EntryID, version: m.ContentHash})
-		}
-	}
 	// The chunks of a file follow each other in a manifest, in their order.
 	var docs []preparedDoc
 	for i, m := range job.manifest {
@@ -321,5 +315,23 @@ func (s *Service) commitBatchVectors(ctx context.Context, job *batchJob, vecs []
 		d.chunks = append(d.chunks, searchChunk{page: m.Page, fromOff: m.FromOff, excerpt: m.Excerpt, hash: m.ChunkHash})
 		d.vecs = append(d.vecs, vecs[i])
 	}
-	return s.saveEmbeddings(ctx, job.model, docs)
+	whole := docs[:0]
+	for _, d := range docs {
+		if d.missing() == 0 {
+			whole = append(whole, d)
+			continue
+		}
+		// The texts that failed are sent again without a batch, and the others are paid.
+		s.indexer.leave(ctx, &s.indexer.alone, d)
+		var paid []int
+		for i, vec := range d.vecs {
+			if vec != nil {
+				paid = append(paid, i)
+			}
+		}
+		if err := s.keepParts(ctx, job.model, d, paid); err != nil {
+			return err
+		}
+	}
+	return s.saveEmbeddings(ctx, job.model, whole)
 }
