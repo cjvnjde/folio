@@ -248,3 +248,57 @@ func TestCirclesAfterARestart(t *testing.T) {
 		t.Fatalf("%d requests: %+v", calls, final)
 	}
 }
+
+// On a 1M-window model, a single-turn burst above softRoom (256k) should spill into
+// hardRoom without clearing one small tool result per step (which would thrash the
+// cache), then clear in a batch once enough clearable results build up, and fall back
+// to keeping one step if the last two steps alone exceed hardRoom.
+func TestLargeWindowSpillsWithoutThrashingCache(t *testing.T) {
+	s, _, _ := fixture(t, nil)
+	s.keepCatalog([]AvailableModel{{ID: "synthetic-model", Window: 1_000_000}})
+
+	step := func(id string, tokens int) []message {
+		return []message{
+			{Role: "assistant", ToolCalls: []toolCall{toolCallOf(id, "read", `{}`)}},
+			{Role: "tool", ToolCallID: id, Content: strings.Repeat("x", tokens*tokenBytes)},
+		}
+	}
+	base := message{Role: "user", Content: strings.Repeat("b", 300_000*tokenBytes)}
+
+	// 1. Base (300k) > softRoom (256k) plus a small old tool result (4k) and two recent steps:
+	// clearing 4k would still leave 300k (> softRoom), so makeRoom must not thrash the cache.
+	w := &work{RunRequest: RunRequest{Model: "synthetic-model"}}
+	w.toolHistory = append(w.toolHistory, step("1", 4_000)...)
+	w.toolHistory = append(w.toolHistory, step("2", 2_000)...)
+	w.toolHistory = append(w.toolHistory, step("3", 2_000)...)
+	q := completionRequest{Model: w.Model, Messages: append([]message{base}, w.toolHistory...)}
+	if s.makeRoom(t.Context(), w, q) {
+		t.Fatal("cleared a tiny tool result while base alone exceeded softRoom")
+	}
+
+	// 2. Once old tool outputs reach a full batch (>= softRoom/2 = 128k), clear them together.
+	w.toolHistory = slices.Concat(step("1", 130_000), step("2", 2_000), step("3", 2_000))
+	q.Messages = append([]message{base}, w.toolHistory...)
+	if !s.makeRoom(t.Context(), w, q) {
+		t.Fatal("expected batch clear once clearable outputs reached softRoom/2")
+	}
+	if !strings.Contains(w.toolHistory[1].Content.(string), clearedNote) {
+		t.Fatal("oldest large tool output was not cleared")
+	}
+	if strings.Contains(w.toolHistory[3].Content.(string), clearedNote) {
+		t.Fatal("recent step was cleared unnecessarily")
+	}
+
+	// 3. When the two latest steps alone exceed hardRoom (872k), fall back to keeping 1 step.
+	w.toolHistory = slices.Concat(step("1", 500_000), step("2", 450_000))
+	q.Messages = append([]message{{Role: "user", Content: "go"}}, w.toolHistory...)
+	if !s.makeRoom(t.Context(), w, q) {
+		t.Fatal("expected hardRoom fallback to clear older of the two latest steps")
+	}
+	if !strings.Contains(w.toolHistory[1].Content.(string), clearedNote) {
+		t.Fatal("first of two huge steps was not cleared at hardRoom")
+	}
+	if strings.Contains(w.toolHistory[3].Content.(string), clearedNote) {
+		t.Fatal("the latest step itself must stay intact")
+	}
+}

@@ -327,9 +327,20 @@ func TestWhatDoesNotFitIntoASummary(t *testing.T) {
 }
 
 func TestHowMuchGoesToAModel(t *testing.T) {
-	for window, want := range map[int]int{32_000: 24_000, 128_000: 96_000, 200_000: 150_000, 400_000: 272_000, 1_050_000: 922_000} {
-		if got := room(window); got != want {
-			t.Errorf("room(%d) = %d, want %d", window, got, want)
+	for window, want := range map[int]struct{ soft, hard int }{
+		32_000:    {24_000, 24_000},
+		128_000:   {96_000, 96_000},
+		200_000:   {150_000, 150_000},
+		256_000:   {192_000, 192_000},
+		400_000:   {256_000, 272_000},
+		1_000_000: {256_000, 872_000},
+		1_050_000: {256_000, 922_000},
+	} {
+		if got := room(window); got != want.soft {
+			t.Errorf("room(%d) = %d, want %d", window, got, want.soft)
+		}
+		if got := hardRoom(window); got != want.hard {
+			t.Errorf("hardRoom(%d) = %d, want %d", window, got, want.hard)
 		}
 	}
 }

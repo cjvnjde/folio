@@ -174,7 +174,7 @@ Type `/` for commands and your [skills](skills.md):
 
 ## Long chats
 
-The assistant gets the **whole conversation**, so you can say “make the second one shorter”. When it reaches the model’s limit, a summary replaces older messages; you still see them all, and the assistant can look them up again. Click **Chat compacted** to read it.
+The assistant gets the **whole conversation**, so you can say “make the second one shorter”. Past its limit (up to 256k tokens), a summary replaces older messages; you still see them all, and the assistant can look them up again. Click **Chat compacted** to read it.
 
 Past 15% of the limit, a small ring appears in the model button (amber near the limit). Click it for token and cache details, **Compact now** (with an optional focus note), or **Start fresh with summary**. You can go on with something else meanwhile.
 

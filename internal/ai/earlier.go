@@ -179,6 +179,10 @@ const (
 	// what a request can have.
 	mostWritten = 128_000
 	largeWindow = 400_000
+	// Models with huge windows (400k–1M+) degrade in quality and cost more to resend when
+	// filled all the way. Chats compact and clear at softRoom; a single turn that cannot
+	// shrink below it may still spill up to hardRoom.
+	softRoom = 256_000
 	// For a provider that doesn't say how much a model reads.
 	usualWindow = 128_000
 	// Below this, any model that can use the tools has room.
@@ -187,13 +191,19 @@ const (
 	keptTokens = 20_000
 )
 
-// room is how many tokens may go to a model with a message. The rest of its window is
-// for what it thinks and writes.
-func room(window int) int {
+// hardRoom is how many tokens a model can physically read in one request. The rest of
+// its window is for what it thinks and writes.
+func hardRoom(window int) int {
 	if window < largeWindow {
 		return window / 4 * 3
 	}
 	return window - mostWritten
+}
+
+// room is how many tokens a chat fills before Folio compacts it or clears old results.
+// Smaller windows use hardRoom; large windows are capped at softRoom.
+func room(window int) int {
+	return min(hardRoom(window), softRoom)
 }
 
 func tokens(messages ...message) int {

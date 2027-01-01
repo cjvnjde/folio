@@ -56,8 +56,9 @@ func (s *Service) makeRoom(ctx context.Context, w *work, q completionRequest) bo
 	if size <= smallTokens {
 		return false
 	}
-	most := room(s.window(ctx, w.Model))
-	if size <= most {
+	win := s.window(ctx, w.Model)
+	soft, hard := room(win), hardRoom(win)
+	if size <= soft {
 		return false
 	}
 	// A long chat before this message leaves little room for its results, which would be
@@ -66,11 +67,66 @@ func (s *Service) makeRoom(ctx context.Context, w *work, q completionRequest) bo
 	for _, t := range w.earlier {
 		said += tokens(t.messages()...)
 	}
-	if float64(said)*max(w.scale, 1) > float64(most)/2 && compactable(w.earlier) && s.shrink(ctx, w, q, most) == nil {
+	if float64(said)*max(w.scale, 1) > float64(soft)/2 && compactable(w.earlier) && s.shrink(ctx, w, q, soft) == nil {
 		return true
 	}
-	// Far below the limit, so that the next time is a while away.
-	return w.clear(size-most/3, keptSteps)
+	if size <= hard {
+		// Above softRoom on a large-window model, clear tool outputs only if doing so
+		// brings the request back under softRoom or reclaims a full batch (soft/2).
+		// Otherwise a single-turn burst with a large base would clear one result per
+		// step and break prompt caching repeatedly.
+		avail := w.clearable(keptSteps)
+		if avail == 0 || (size-avail > soft && avail < soft/2) {
+			return false
+		}
+		// Far below the limit, so that the next time is a while away.
+		return w.clear(size-soft/3, keptSteps)
+	}
+	// At the physical model ceiling: clear aggressively, falling back to keeping only
+	// the latest step when the last two steps alone exceed hardRoom.
+	if w.clear(size-soft/3, keptSteps) {
+		return true
+	}
+	return w.clear(size-hard/3, 1)
+}
+
+// clearable estimates how many tokens of older tool results and pictures (excluding
+// pinned findings) can be cleared before the latest steps.
+func (w *work) clearable(steps int) int {
+	last := len(w.toolHistory)
+	for steps > 0 && last > 0 {
+		if last--; len(w.toolHistory[last].ToolCalls) > 0 {
+			steps--
+		}
+	}
+	var bytes int
+	count := func(m message) {
+		if m.pinned {
+			return
+		}
+		if text, ok := m.Content.(string); ok && m.Role == "tool" && m.later == "" && len(text) > keptResult {
+			bytes += len(text)
+		}
+		if text := m.text(); len(m.pictures()) > 0 && !jsontext.Value(text).IsValid() {
+			bytes += tokens(m) * tokenBytes
+		}
+		for _, tc := range m.ToolCalls {
+			if tc.Function.Name != pinFinding.Name && len(tc.Function.Arguments) > 4*keptResult {
+				bytes += len(tc.Function.Arguments)
+			}
+		}
+	}
+	for _, m := range w.attempt.messages {
+		count(m)
+	}
+	for _, m := range w.toolHistory[:last] {
+		count(m)
+	}
+	scale := w.scale
+	if scale == 0 {
+		scale = 1
+	}
+	return int(float64(bytes/tokenBytes) * scale)
 }
 
 // clear takes away so many tokens of results, the oldest first, but none of the
