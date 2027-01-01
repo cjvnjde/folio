@@ -138,6 +138,29 @@ it('is there on a page of its own until that goes, and saves without it', () => 
   expect([openFileNow(), quoteOpenFile()]).toEqual([undefined, false])
 })
 
+it('takes the focus only from nothing and from itself', () => {
+  const { view } = open()
+  const inside = view.element.appendChild(document.createElement('main'))
+  inside.tabIndex = -1
+  const [cell, chat] = [view.element, document.body].map((place) =>
+    place.appendChild(document.createElement('input')),
+  )
+  view.focus = () => inside.focus()
+  for (const other of [cell, chat]) {
+    other.focus()
+    view.takeFocus()
+    expect(document.activeElement).toBe(other)
+  }
+  // What had it is gone, such as a cell with its row.
+  cell.focus()
+  cell.remove()
+  view.takeFocus()
+  expect(document.activeElement).toBe(inside)
+  view.element.focus()
+  view.takeFocus()
+  expect(document.activeElement).toBe(inside)
+})
+
 it('leaves the place to the file that has opened since', () => {
   const props = () => ({}) as FileProps
   const [first, second] = ['a', 'b'].map((id) => new FullView(id, 'PDF', props))

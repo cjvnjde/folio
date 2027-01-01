@@ -19,7 +19,7 @@ export interface OpenDocument {
 /** What is in the file, as the server reads it. It stays until the next content is there. */
 function useDocumentView(page: FullView, entry: Entry) {
   const content = useContent(entry)
-  const [opened, setOpened] = useState<{ id: number; view: DocumentView }>()
+  const [view, setView] = useState<DocumentView>()
   const [problem, setProblem] = useState('')
   const [turn, setTurn] = useState(0)
   const { onError } = useFileProps(page)
@@ -27,14 +27,14 @@ function useDocumentView(page: FullView, entry: Entry) {
     const isComing = statusOf(error) === 404
     setProblem(isComing ? 'This file opens here as soon as the server has it.' : errorMessage(error))
     // The last content stays on the page, and nothing there tells that there is another one.
-    if (opened && statusOf(error) && !isComing) onError(errorMessage(error))
+    if (view && statusOf(error) && !isComing) onError(errorMessage(error))
   })
   useEffect(() => {
     const ended = new AbortController()
     getDocumentView(content.id, ended.signal).then(
       (view) => {
         setProblem('')
-        setOpened((last) => ({ id: (last?.id ?? 0) + 1, view }))
+        setView(view)
       },
       (error: unknown) => ended.signal.aborted || failed(error),
     )
@@ -50,20 +50,21 @@ function useDocumentView(page: FullView, entry: Entry) {
     addEventListener('online', retry)
     return () => removeEventListener('online', retry)
   }, [])
-  return { opened, problem }
+  return { view, problem }
 }
 
 /** An Office file or an e-book, to read and search. */
 export function DocumentPage({ page, entry }: { page: FullView; entry: Entry }) {
-  const { opened, problem } = useDocumentView(page, entry)
-  if (!opened)
+  const { view, problem } = useDocumentView(page, entry)
+  if (!view)
     return (
       <>
         <Opening problem={problem} />
         <FullTools label="File tools" page={page} />
       </>
     )
-  const { id, view } = opened
+  // It stays for new content, and with it the search, the place and the focus. Only a file that
+  // became one of another kind has nothing to go on with.
   const Page = view.format === 'xlsx' ? WorkbookPage : ReadingPage
-  return <Page key={id} page={page} entry={entry} view={view} />
+  return <Page key={view.format} page={page} entry={entry} view={view} />
 }

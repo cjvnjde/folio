@@ -140,12 +140,12 @@ export class FullView {
   }
 
   /**
-   * What is in it takes the focus, now that it is there or has changed. Who went on somewhere else
-   * meanwhile stays there, such as in the chat or in the search.
+   * What is in it takes the focus, now that it is there or has changed. Who has it somewhere else
+   * keeps it, such as in the chat, in the search or in a cell of the file.
    */
   takeFocus() {
     const { activeElement: at } = document
-    if (this.takesFocus && (!at || at === document.body || this.element.contains(at))) this.focus()
+    if (this.takesFocus && (!at || at === document.body || at === this.element)) this.focus()
   }
 
   /** Goes to a place in the file, once that is there. */

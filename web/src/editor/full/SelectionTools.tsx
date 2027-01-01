@@ -4,13 +4,14 @@ import type { FullView } from '../parts/fullView'
 
 /**
  * Follows what is selected in a part of the page, once the mouse lets go of it. `ask` takes it
- * to the assistant.
+ * to the assistant. Other `content` can have taken it from the page.
  */
 export function usePicked<T>(
   page: FullView,
   area: RefObject<HTMLElement | null>,
   read: (selection: Selection) => T | undefined,
   ask?: (what: T) => void,
+  content?: unknown,
 ) {
   const [picked, setPicked] = useState<{ rect: DOMRect; what: T }>()
   const measure = useEffectEvent(() => {
@@ -60,6 +61,7 @@ export function usePicked<T>(
       cancelAnimationFrame(frame)
     }
   }, [page])
+  useEffect(() => measure(), [content])
   const quote = useEffectEvent(() => {
     if (!picked || !ask) return false
     ask(picked.what)

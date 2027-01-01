@@ -22,10 +22,10 @@ export function WorkbookPage({ page, entry, view }: OpenDocument) {
   const { parts } = view
   const { onFilePassage, comments } = useFileProps(page)
   const { shown: keysOf } = useKeys()
-  const { at, cell, shown, goTo, turnTo, goBack, choose } = useWorkbookPlace(id, view)
+  const { at, chosen: cell, shown, table, goTo, turnTo, goBack, choose } = useWorkbookPlace(id, view)
   const show = (match: Found) => goTo(match.part, cellOf(match))
   const search = useDocumentSearch({ page, view, at, show })
-  useArrivals(page, id, {
+  useArrivals(page, id, view, {
     goBack,
     go({ words, searched, find, ...place }: FilePlace) {
       let part = partAt(view, place)
@@ -88,6 +88,7 @@ export function WorkbookPage({ page, entry, view }: OpenDocument) {
         parts={parts}
         at={at}
         turn={turnTo}
+        table={table}
         marked={marked}
         shown={shown}
         found={found}

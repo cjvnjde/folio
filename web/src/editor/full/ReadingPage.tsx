@@ -10,7 +10,7 @@ import { partUnder, useDocumentMarks } from './documentMarks'
 import type { OpenDocument } from './DocumentPage'
 import { PartText, SlideSheet } from './documentParts'
 import { useDocumentPictures, type DocumentPictures } from './documentPictures'
-import { nameOf, partAt, placeOf } from './documentPlace'
+import { keysOfParts, nameOf, partAt, placeOf } from './documentPlace'
 import { DocumentTools } from './DocumentTools'
 import { partWith, textsOf, type Found } from './documentWords'
 import { SelectionTools, usePicked } from './SelectionTools'
@@ -49,7 +49,7 @@ export function ReadingPage({ page, entry, view }: OpenDocument) {
   const { main, text, at, goBack, goTo, turnTo } = place
   const show = (match: Found) => goTo({ part: match.part, found: match })
   const search = useDocumentSearch({ page, view, at, show, forget: place.forget })
-  useArrivals(page, id, {
+  useArrivals(page, id, view, {
     goBack,
     go({ words, searched, find, ...place }: FilePlace) {
       const sought = words ? { words, searched } : undefined
@@ -69,9 +69,9 @@ export function ReadingPage({ page, entry, view }: OpenDocument) {
 
   // What is selected can go to the chat.
   const asks = !!(comments && onFilePassage)
-  function ask(picked: { quote: string; page?: number; place?: string }) {
+  function ask({ quote, part }: { quote: string; part: HTMLElement }) {
     getSelection()?.removeAllRanges()
-    onFilePassage!({ from: 0, to: 0, ...picked, file: id })
+    onFilePassage!({ from: 0, to: 0, quote, file: id, ...placeOf(view, Number(part.dataset.partAt)) })
     // The chat floats over the page and grows with it. It has its new size after that.
     requestAnimationFrame(() => requestAnimationFrame(uncover))
   }
@@ -90,10 +90,11 @@ export function ReadingPage({ page, entry, view }: OpenDocument) {
       const quote = selection.toString().trim()
       const start = selection.getRangeAt(0).startContainer
       const element = start instanceof Element ? start : start.parentElement
-      const part = element?.closest<HTMLElement>('[data-part-at]')?.dataset.partAt
-      return quote && part ? { quote, ...placeOf(view, Number(part)) } : undefined
+      const part = element?.closest<HTMLElement>('[data-part-at]')
+      return quote && part ? { quote, part } : undefined
     },
     asks ? ask : undefined,
+    view,
   )
 
   // The keys that turn the pages, where nothing else needs them.
@@ -151,7 +152,7 @@ export function ReadingPage({ page, entry, view }: OpenDocument) {
 
 /** The text itself: all parts below each other, or only one. */
 function Parts({
-  view: { format, parts },
+  view,
   only,
   turnTo,
   pictures,
@@ -161,14 +162,18 @@ function Parts({
   turnTo: (part: number) => void
   pictures: DocumentPictures
 }) {
+  const { format, parts } = view
+  const keys = keysOfParts(view)
   const shown = only === undefined ? [...parts.keys()] : [only]
   if (format === 'pptx')
-    return shown.map((at) => <SlideSheet key={at} part={parts[at]} number={at + 1} pictures={pictures} />)
+    return shown.map((at) => (
+      <SlideSheet key={keys[at]} part={parts[at]} number={at + 1} pictures={pictures} />
+    ))
   const title = (part: number) => nameOf(format, parts[part], part)
   return (
     <div className="doc-read">
       {shown.map((at) => (
-        <div key={at} data-part-at={at}>
+        <div key={keys[at]} data-part-at={at}>
           <PartText className="fr-widget" html={parts[at].html} pictures={pictures} />
         </div>
       ))}

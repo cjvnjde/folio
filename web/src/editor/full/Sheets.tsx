@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import type { DocumentPart } from '../../api'
 import { Segments } from '../../ui/Segments'
-import type { Cell, MarkedCell } from '../files/cellParts'
-import { FileTable } from '../files/FileTable'
+import type { MarkedCell } from '../files/cellParts'
+import { FileTable, type ShownCell } from '../files/FileTable'
 import { TableFile } from '../files/tableFile'
 
 /** The sheets of a workbook, one at a time. */
@@ -10,15 +10,18 @@ export function Sheets({
   parts,
   at,
   turn,
-  ...table
+  table,
+  ...props
 }: {
   parts: DocumentPart[]
   /** Which one shows, from 0. */
   at: number
   turn: (at: number) => void
+  /** Another number gives another table, with nothing chosen in it. */
+  table: number
   onCell: (row: number, column: number) => void
   marked: MarkedCell[]
-  shown?: Cell & { quiet?: boolean }
+  shown?: ShownCell
   found?: Set<string>
 }) {
   const { name = '', rows, more } = parts[at]
@@ -27,7 +30,7 @@ export function Sheets({
   return (
     <div className="full-file doc-sheets">
       {file ? (
-        <FileTable key={at} file={file} name={name} numbers={numbers} {...table} />
+        <FileTable key={table} file={file} name={name} numbers={numbers} {...props} />
       ) : (
         <p className="doc-empty">This sheet is empty.</p>
       )}

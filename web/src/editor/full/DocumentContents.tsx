@@ -5,7 +5,7 @@ import type { DocumentView } from '../../api'
 import { MenuChoice, MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import { Slide } from './documentParts'
 import type { DocumentPictures } from './documentPictures'
-import { nameOf } from './documentPlace'
+import { keysOfParts, nameOf } from './documentPlace'
 
 // The headings of a Word file, the slides or the chapters, to go to one of them.
 
@@ -44,12 +44,9 @@ export function ContentsMenu({
 }
 
 /** A column of them beside the text. Slides have a small picture each. */
-export function ContentsSide({
-  view: { format, parts },
-  at,
-  turnTo,
-  pictures,
-}: Contents & { pictures: DocumentPictures }) {
+export function ContentsSide({ view, at, turnTo, pictures }: Contents & { pictures: DocumentPictures }) {
+  const { format, parts } = view
+  const keys = keysOfParts(view)
   const side = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     side.current!.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
@@ -59,7 +56,7 @@ export function ContentsSide({
       {parts.map((part, index) =>
         format === 'pptx' ? (
           <button
-            key={index}
+            key={keys[index]}
             type="button"
             className={'doc-thumb' + (part.hidden ? ' is-hidden' : '')}
             aria-current={index === at}
@@ -71,7 +68,7 @@ export function ContentsSide({
             </span>
           </button>
         ) : (
-          <button key={index} type="button" aria-current={index === at} onClick={() => turnTo(index)}>
+          <button key={keys[index]} type="button" aria-current={index === at} onClick={() => turnTo(index)}>
             <small>{index + 1}</small>
             <span>{nameOf(format, part, index)}</span>
           </button>

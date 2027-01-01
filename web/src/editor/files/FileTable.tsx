@@ -127,6 +127,17 @@ function Field({
   )
 }
 
+/** A cell to go to. */
+export interface ShownCell extends Cell {
+  /** The focus stays where it is. */
+  quiet?: boolean
+  /**
+   * It is the one that was chosen before the table got other rows, and has only another place now.
+   * So nothing scrolls, and it has the focus if it had it before.
+   */
+  stays?: boolean
+}
+
 const none: MarkedCell[] = []
 /** Marks a cell that the chat points at, with its number. */
 function CellPart({ marked, row, column }: Cell & { marked: MarkedCell[] }) {
@@ -158,8 +169,7 @@ export function FileTable({
   onCell?: (row: number, column: number) => void
   /** The cells that the chat points at. */
   marked?: MarkedCell[]
-  /** The cell to go to. With `quiet`, the focus stays where it is. */
-  shown?: Cell & { quiet?: boolean }
+  shown?: ShownCell
   /** The numbers of the rows, if they are not counted from the one below the names. */
   numbers?: number[]
   /** The cells that have words someone looks for, each by `keyOfCell`. */
@@ -201,8 +211,17 @@ export function FileTable({
   }, [file])
 
   useEffect(() => {
-    if (shown) focus(shown.row - 1, shown.column, shown.quiet)
+    if (shown && !shown.stays) focus(shown.row - 1, shown.column, shown.quiet)
   }, [shown, focus])
+  // This stays true when new rows take away the cell that has the focus: nothing tells of that.
+  const hasFocus = useRef(false)
+  useLayoutEffect(() => {
+    const { current } = grid
+    if (!shown?.stays || !current) return
+    const { activeElement: at } = document
+    const shouldFocus = hasFocus.current && (at === document.body || !!current.element?.contains(at))
+    current.setActivePosition({ rowIdx: shown.row - 1, idx: shown.column }, { shouldFocus })
+  }, [shown])
 
   const closeMenu = useRef<() => void>(undefined)
   useEffect(() => () => closeMenu.current?.(), [])
@@ -450,6 +469,8 @@ export function FileTable({
   return (
     <div
       className={'file-table' + (editable ? ' is-editable' : '')}
+      onFocus={() => (hasFocus.current = true)}
+      onBlur={() => (hasFocus.current = false)}
       onKeyDown={(event) => {
         const target = event.target as Element
         const cell = target.closest('[role="gridcell"], [role="columnheader"]')

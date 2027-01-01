@@ -1,5 +1,6 @@
 import type { DocumentPart, DocumentView } from '../../api'
 import type { Cell } from '../files/cellParts'
+import { follow } from '../files/csv'
 
 // Where something is in an Office file or an e-book, in the words of the program that made it. A
 // slide, a chapter and a sheet have a number, and a part of a Word file only has its heading.
@@ -38,4 +39,28 @@ export function partAt({ parts }: DocumentView, { page, place }: { page?: number
   const named = heading ?? sheet
   const at = named ? parts.findIndex(({ name }) => name === named) : -1
   return at < 0 ? undefined : at
+}
+
+/**
+ * Where a part is once its file has new content, from 0. It is known by its name, so others can
+ * come before it. Nothing if it is gone.
+ */
+export function samePart(last: DocumentView, now: DocumentView, at: number) {
+  const [before, after] = [last, now].map(({ parts }) => parts.map(({ name = '' }) => name))
+  if (now.format !== 'xlsx') return follow(before, after, at)
+  const named = after.indexOf(before[at])
+  if (named >= 0) return named
+  // A sheet that only got another name still has its rows.
+  const [{ rows }, other] = [last.parts[at], now.parts[at]]
+  return rows && JSON.stringify(rows) === JSON.stringify(other?.rows) ? at : undefined
+}
+
+/** A key for each part, which stays the same when others come before it. */
+export function keysOfParts({ parts }: DocumentView) {
+  const times = new Map<string, number>()
+  return parts.map(({ name = '' }) => {
+    const time = (times.get(name) ?? 0) + 1
+    times.set(name, time)
+    return `${time} ${name}`
+  })
 }

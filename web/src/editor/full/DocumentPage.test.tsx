@@ -84,6 +84,7 @@ async function open(name: string, answer: DocumentView | number, { wide = 1200 }
     document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"], button[title="${name}"]`)
   return {
     id,
+    note,
     page,
     element,
     fetched,
@@ -277,4 +278,233 @@ it('has the slide where it was left in sight in the list beside it', async () =>
   expect(text()).toContain('Gentian')
   const seen = scrolled.mock.contexts.map((element) => (element as Element).ariaLabel)
   expect(seen).toContain('Slide 2: Gentian')
+})
+
+/** The same file with other parts. */
+const withParts = (view: DocumentView, ...parts: DocumentView['parts']): DocumentView => ({ ...view, parts })
+const seen = (check: () => void) => vi.waitFor(() => act(async () => check()))
+/** Something beside the file that has the keyboard. */
+function chatField() {
+  const chat = document.body.appendChild(document.createElement('textarea'))
+  onTestFinished(() => chat.remove())
+  return chat
+}
+
+it('goes on with its search in new content, with the keyboard where it was', async () => {
+  const { element, find, status, replace, text } = await open('Origin.epub', book)
+  await find('rain')
+  expect(status()).toBe('1 / 2')
+  const input = document.activeElement as HTMLInputElement
+  expect(input.value).toBe('rain')
+  input.setSelectionRange(1, 3)
+  const [first, second] = book.parts
+  const rainy = { ...first, html: '<h1>Domestication</h1><p>Rain, rain and sun.</p>' }
+  await replace(withParts(book, rainy, second))
+  await seen(() => expect(status()).toBe('1 / 3'))
+  expect(text()).toContain('Rain, rain')
+  expect(document.activeElement).toBe(input)
+  expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(['rain', 1, 3])
+  await replace(withParts(book, { ...first, html: '<p>Sun.</p>' }))
+  await seen(() => expect(status()).toBe('No matches'))
+  const chat = chatField()
+  chat.focus()
+  await replace(book)
+  await seen(() => expect(status()).toBe('1 / 2'))
+  expect(document.activeElement).toBe(chat)
+  expect(element.contains(chat)).toBe(false)
+})
+
+it('stays at the match that it is at when others come before it', async () => {
+  const { find, status, replace } = await open('Origin.epub', book)
+  await find('rain')
+  await act(async () => document.querySelector<HTMLElement>('button[aria-label="Next match"]')!.click())
+  expect(status()).toBe('2 / 2')
+  await replace(withParts(book, { name: 'Rain', html: '<h1>Rain</h1><p>It may rain.</p>' }, ...book.parts))
+  await seen(() => expect(status()).toBe('4 / 4'))
+})
+
+it('stays in its chapter when another one comes before it, and goes to the next best when it is gone', async () => {
+  const { page, text, replace } = await open('Origin.epub', book)
+  await act(async () => page.show({ page: 2 }))
+  const words = () => page.element.querySelector('[data-part-at] p')!
+  const shown = words()
+  await replace(withParts(book, { name: 'Preface', html: '<p>To the reader.</p>' }, ...book.parts))
+  await seen(() => expect(page.file.page).toBe(3))
+  expect(text()).toContain('More rain.')
+  // Its words are the same, so what is selected in them stays selected.
+  expect(words()).toBe(shown)
+  await replace(withParts(book, book.parts[0]))
+  await seen(() => expect(page.file.page).toBe(1))
+  expect(text()).toContain('Rain and sun.')
+})
+
+it('keeps the line that someone reads in its place when the text before it grows', async () => {
+  // Nothing has a size in jsdom. Here each part is as high as its text is long.
+  const partAt = (element: HTMLElement) => Number(element.dataset.partAt)
+  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+    const before = [...this.parentElement!.children].filter(
+      (other) => partAt(other as HTMLElement) < partAt(this),
+    )
+    return before.reduce((sum, other) => sum + other.textContent.length * 10, 0)
+  })
+  const { element, text, replace } = await open('Minutes.docx', word)
+  const main = element.querySelector('.doc-main')!
+  const [minutes, trip] = word.parts
+  main.scrollTop = 240
+  const longer = { ...minutes, html: '<h1>Minutes</h1><p>In the library, with tea.</p>' }
+  await replace(withParts(word, longer, trip))
+  await seen(() => expect(text()).toContain('with tea'))
+  expect(main.scrollTop).toBe(240 + ', with tea'.length * 10)
+  // At the very beginning, what is new there shows too.
+  main.scrollTop = 0
+  await replace(withParts(word, { name: 'Summary', level: 1, html: '<h1>Summary</h1>' }, longer, trip))
+  await seen(() => expect(text()).toContain('Summary'))
+  expect(main.scrollTop).toBe(0)
+})
+
+const [trips, costs] = sheets.parts
+/** Row 7 of the first sheet with others around it. */
+const rowsOf = (...rows: [number: number, ...cells: string[]][]) => ({
+  ...trips,
+  rows: rows.map(([number, ...cells]) => ({ number, cells })),
+})
+
+it('shows the last content until the next one is there, and goes on after a problem', async () => {
+  const { page, fetched, text, find, status, replace, onError } = await open('Origin.epub', book)
+  await act(async () => page.show({ page: 2 }))
+  await find('rain')
+  expect(status()).toBe('2 / 2')
+  // It is on its way for a while.
+  let answer = (_: Response) => {}
+  fetched.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)))
+  const [first, second] = book.parts
+  await replace(withParts(book, first, { ...second, html: '<p>Snow, no rain.</p>' }))
+  const shows = () => [text().includes('More rain.'), status()]
+  expect(shows()).toEqual([true, '2 / 2'])
+  await act(async () => answer(Response.json({ error: 'This file is damaged.' }, { status: 422 })))
+  await seen(() => expect(onError).toHaveBeenCalledExactlyOnceWith('This file is damaged.'))
+  expect(shows()).toEqual([true, '2 / 2'])
+  await replace(withParts(book, first, { ...second, html: '<p>Snow, no rain.</p>' }))
+  await seen(() => expect(text()).toContain('Snow'))
+  expect([page.file.page, status()]).toEqual([2, '2 / 2'])
+})
+
+it('keeps the words marked that something led to, in the part that they are in', async () => {
+  const marked: string[] = []
+  vi.stubGlobal(
+    'Highlight',
+    class {
+      constructor(...ranges: Range[]) {
+        marked.push(...ranges.map(String))
+      }
+    },
+  )
+  const highlights = new Map()
+  vi.stubGlobal('CSS', { escape: (text: string) => text, highlights })
+  onTestFinished(() => {
+    vi.stubGlobal('CSS', { escape: (text: string) => text })
+    vi.stubGlobal('Highlight', undefined)
+  })
+  const { page, text, replace } = await open('Minutes.docx', word)
+  await act(async () => page.show({ words: 'heavy rain' }))
+  expect(marked.splice(0)).toContain('heavy rain')
+  await replace(withParts(word, { name: 'Summary', level: 1, html: '<h1>Summary</h1>' }, ...word.parts))
+  await seen(() => expect(text()).toContain('Summary'))
+  expect(marked.splice(0)).toContain('heavy rain')
+  await replace(withParts(word, word.parts[0]))
+  await seen(() => expect(text()).not.toContain('Autumn'))
+  expect(marked).toEqual([])
+  expect(highlights.has('doc-sought')).toBe(false)
+})
+
+it('keeps the chosen cell, also where its row moves, and the keyboard in it', async () => {
+  const { page, cell, replace, element, onFilePassage } = await open('Trips.xlsx', sheets)
+  await act(async () => page.show({ page: 1, place: 'B7' }))
+  const grid = element.querySelector('[role=grid]')!
+  expect(document.activeElement!.textContent).toBe('Rain')
+  await replace(withParts(sheets, rowsOf([1, 'Trail', 'Weather'], [7, 'Ridge', 'Snow']), costs))
+  await seen(() => expect(cell()).toBe('Snow'))
+  expect(document.activeElement!.textContent).toBe('Snow')
+  // Another row comes before it, and then none has to be there.
+  await replace(
+    withParts(sheets, rowsOf([1, 'Trail', 'Weather'], [3, 'Lake', 'Sun'], [7, 'Ridge', 'Fog']), costs),
+  )
+  await seen(() => expect(cell()).toBe('Fog'))
+  expect(document.activeElement!.textContent).toBe('Fog')
+  await replace(withParts(sheets, rowsOf([7, 'Ridge', 'Hail'], [8, 'Lake', 'Sun']), costs))
+  await seen(() => expect(cell()).toBe('Hail'))
+  expect(document.activeElement!.textContent).toBe('Hail')
+  expect(element.querySelector('[role=grid]')).toBe(grid)
+  expect(page.file).toMatchObject({ page: 1, selected: 'sheet Trips, cell B7' })
+  page.quote!()
+  expect(onFilePassage).toHaveBeenLastCalledWith(expect.objectContaining({ quote: 'Hail', page: 1 }))
+})
+
+it('moves no focus for a chosen cell while someone writes in the chat', async () => {
+  const { page, cell, replace, element } = await open('Trips.xlsx', sheets)
+  await act(async () => page.show({ page: 1, place: 'B7' }))
+  const chat = chatField()
+  chat.focus()
+  await replace(
+    withParts(sheets, rowsOf([1, 'Trail', 'Weather'], [3, 'Lake', 'Sun'], [7, 'Ridge', 'Fog']), costs),
+  )
+  await seen(() => expect(cell()).toBe('Fog'))
+  expect(document.activeElement).toBe(chat)
+  // Nothing has it now. The cell didn't have it either.
+  chat.blur()
+  await replace(sheets)
+  await seen(() => expect(cell()).toBe('Rain'))
+  expect(element.querySelector('[role=grid]')!.contains(document.activeElement)).toBe(false)
+})
+
+it('lets go of a cell that is gone', async () => {
+  const { page, cell, replace, element } = await open('Trips.xlsx', sheets)
+  await act(async () => page.show({ page: 1, place: 'B7' }))
+  await replace(withParts(sheets, rowsOf([1, 'Trail', 'Weather'], [2, 'Lake', 'Sun']), costs))
+  await seen(() => expect(element.textContent).toContain('Lake'))
+  expect(cell()).toBeUndefined()
+  expect(page.file.selected).toBeUndefined()
+  expect(page.quote!()).toBe(false)
+  // The keys still belong to the file.
+  expect(element.contains(document.activeElement)).toBe(true)
+})
+
+it('stays in its sheet when that has another place or name, and goes to the first one when it is gone', async () => {
+  const { page, cell, replace, element } = await open('Trips.xlsx', sheets)
+  const shown = () => element.querySelector('.doc-sheet-names [aria-pressed=true]')?.textContent
+  const notes = { name: 'Notes', columns: ['A'], rows: [{ number: 1, cells: ['Pack light'] }] }
+  await act(async () => page.show({ page: 1, place: 'B7' }))
+  await replace(withParts(sheets, notes, trips, costs))
+  await seen(() => expect(page.file.page).toBe(2))
+  expect([shown(), cell()]).toEqual(['Trips', 'Rain'])
+  await replace(withParts(sheets, notes, { ...trips, name: 'Hikes' }, costs))
+  await seen(() => expect(shown()).toBe('Hikes'))
+  expect([cell(), page.file.selected]).toEqual(['Rain', 'sheet Hikes, cell B7'])
+  await replace(withParts(sheets, notes, costs))
+  await seen(() => expect(page.file.page).toBe(1))
+  expect([shown(), cell()]).toEqual(['Notes', undefined])
+  expect(element.textContent).toContain('Pack light')
+})
+
+it('starts anew with another file', async () => {
+  const { note, page, element, cell, find, fetched } = await open('Trips.xlsx', sheets)
+  const openOther = async (id: string, answer: DocumentView) => {
+    fetched.mockImplementation(async () => Response.json(answer))
+    await act(() => openFile(note, { kind: 'asset', id, path: id, revision: 1, hash: '1', size: 9 }))
+    await seen(() => expect(coverOf(note)!.element.textContent).toMatch(/Rid?ge|Rain/))
+    return coverOf(note)!
+  }
+  await act(async () => page.show({ page: 1, place: 'B7' }))
+  await find('ridge')
+  expect([cell(), !!document.querySelector('[role=search]')]).toEqual(['Ridge', true])
+  const next = await openOther('Other.xlsx', sheets)
+  expect(next.element).not.toBe(element)
+  expect(next.element.querySelector('[role=grid] [aria-selected=true]')).toBeNull()
+  expect(next.file).toEqual({ id: 'Other.xlsx', page: 1, selected: undefined })
+  expect(document.querySelector('[role=search]')).toBeNull()
+  await act(async () => next.show({ page: 2, find: 'rain' }))
+  const third = await openOther('Other.epub', book)
+  expect(third.file.page).toBe(1)
+  expect(document.querySelector('[role=search]')).toBeNull()
+  expect(third.element.contains(document.activeElement)).toBe(true)
 })
