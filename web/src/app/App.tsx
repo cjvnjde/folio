@@ -1,13 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Drawer } from '@base-ui/react/drawer'
 import { deleteChat, type ChatInfo, type Entry, type UIAction } from '../api'
@@ -16,7 +7,7 @@ import { lookAtCanvas } from '../assistant/run/canvas'
 import { keepLinkInPlace } from '../assistant/state/openLinks'
 import type { AssistantHandle } from '../assistant/state/types'
 import type { Quoted } from '../markdown/passages'
-import { forgetNotes, joinNotes, useChatNotes } from '../chats/useChatNotes'
+import { forgetNotes } from '../chats/useChatNotes'
 import { useOwnChat, type ChatPlace } from '../chats/useOwnChat'
 import { fullKind } from '../editor/full/openFile'
 import { findInOpenFile, leaveOpenFile, openFileNow, quoteOpenFile } from '../editor/parts/fullView'
@@ -32,11 +23,8 @@ import { newChatKey, type Session } from '../session/session'
 import { useGitStatus } from '../settings/useGitStatus'
 import { useHidden } from '../sync/hidden'
 import { usePins } from '../sync/pins'
-import { keepState } from '../sync/appState'
-import { useAppState } from '../sync/useAppState'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
-import { findPage } from '../vault/address'
 import { canvasPath } from '../vault/fileTypes'
 import { standalone } from '../vault/projects'
 import { automationNotes } from '../vault/noteFolders'
@@ -65,20 +53,17 @@ import { SidePanel } from './SidePanel'
 import { swipeOpen } from './swipeOpen'
 import { TopBar } from './TopBar'
 import { useBrowserTab } from './useBrowserTab'
-import { usePageNavigation, type OpenOptions } from './usePageNavigation'
-import { usePanels } from './usePanels'
+import { useChatPlacement } from './useChatPlacement'
+import { usePageNavigation } from './usePageNavigation'
 import { usePreferences } from './usePreferences'
 import type { Jump } from './useReadingPosition'
 import { useScreen } from './useScreen'
 import { useSelection } from './useSelection'
 import { useShortcuts } from './useShortcuts'
 import { useSpelling } from './useSpelling'
-import { useShownPanels } from './useShownPanels'
 import { useVoiceNotes } from './useVoiceNotes'
 
 const report = (error: unknown) => notify(errorMessage(error))
-/** Whether the chat of a note has its place at the right, on all devices. */
-const besideKey = (note = '') => `beside:${note}`
 
 /** The workspace of a signed-in owner: the file tree, a page and its panels. */
 export default function App({
@@ -121,7 +106,7 @@ export default function App({
     const [, chat] = /^chat-([\da-f]{8}-[\da-f-]{27})$/.exec(name) ?? []
     if (thread) assistant.current?.showThread(thread)
     else if (chat && vault.doc) {
-      chats.keepBeside(undefined)
+      placement.letGo()
       assistant.current?.showConversation(vault.doc.id, chat)
     } else editor.current?.jump(target, to)
   }
@@ -129,34 +114,18 @@ export default function App({
   function refocus() {
     if (!touch) editor.current?.focus()
   }
-  const {
-    doc,
-    item,
-    active,
-    chat,
-    openChat,
-    failed,
-    fresh,
-    filePlace,
-    open,
-    openOver,
-    openCreated,
-    follow,
-    followOver,
-    following,
-    onScroll,
-  } = usePageNavigation({
+  const pages = usePageNavigation({
     vault,
     editor,
     jumpTo,
     refocus,
     onOpened(leftChat) {
-      panels.makeRoom()
+      placement.onOpened(leftChat)
       setDialog(null)
-      if (leftChat) chats.keepBeside(undefined)
     },
     onChoose: (target) => setDialog({ type: 'link', target }),
   })
+  const { doc, item, active, chat, open } = pages
   const hiding = useHidden(vault.entries)
   const skills = useMemo(() => skillEntries(vault.entries).length, [vault.entries])
   const automations = useMemo(() => automationNotes.notes(vault.entries), [vault.entries])
@@ -172,113 +141,30 @@ export default function App({
     newKey: newChatKey(session),
     trusted: session.trusted,
     page: chat,
-    openPage: (next, instead) => openChat(next, { instead }),
+    openPage: (next, instead) => pages.openChat(next, { instead }),
     focus: () => touch || assistant.current?.compose(null),
   })
-  const { own, beside, closing, keepBeside } = chats
-  const chatNotes = useChatNotes(
-    (own ?? beside)?.id ?? '',
-    vault.entries,
-    !!beside && !closing,
-    item && !item.deleted ? item.id : undefined,
-  )
-  // The chat of a note is over it, until the owner moves this one to the right.
-  const [movedBeside, moveBeside] = useAppState(besideKey(doc?.id), (kept) => kept === true)
-  const chatBeside = small || !!beside || movedBeside
-  const panels = usePanels({ doc, chatBeside, chatStays: !!beside, prefs, update, screen, refocus })
-  const { side, outline } = panels
-  const shown = useShownPanels(panels, {
-    small,
-    hasNote: !!doc || !!beside,
-    noteKey: doc?.id ?? (beside ? item?.id || 'beside' : ''),
+  const placement = useChatPlacement({
+    pages,
+    chats,
+    entries: vault.entries,
+    prefs,
+    update,
+    screen,
+    assistant,
+    refocus,
   })
-  // It leaves together with its panel, which would show the chat of the note otherwise.
-  const isGone = closing && !shown.chatHost
-  const letGo = useEffectEvent(() => keepBeside(undefined))
-  useEffect(() => {
-    if (isGone) letGo()
-  }, [isGone])
+  const { panels, shown, own, beside } = placement
+  const { side, outline } = panels
   const sheetDrag = useSheetDrag()
   const { selection, rect, onSelection } = useSelection(doc?.id)
-  const [noteChat, setNoteChat] = useState('')
   const [workHost, setWorkHost] = useState<HTMLElement | null>(null)
   const askToRemove = (chat: ChatInfo) => setDialog({ type: 'delete-chat', chat })
-  function moveChat(beside: boolean) {
-    keepBeside(undefined)
-    moveBeside(beside)
-    // The chat takes the focus along, so closing the panel doesn't give it to the note.
-    if (beside) panels.showSide('Chat')
-    else if (side === 'Chat') update({ side: null })
-  }
   async function removeChat(chat: ChatInfo) {
     await deleteChat(chat.id)
     assistant.current?.forget(chat)
     forgetNotes(chat.id)
-    if (beside?.id !== chat.id) return
-    beside.close()
-    if (side === 'Chat') panels.showSide(null)
-  }
-  // One of a note opens with it; one of a folder or standalone opens on its own page.
-  function showChat({ id, documentId, folder }: ChatPlace) {
-    const isFolder =
-      !!folder || (!!documentId && vault.entries.find((entry) => entry.id === documentId)?.kind === 'folder')
-    if (!documentId || isFolder) return void chats.open({ id, documentId, folder: isFolder || undefined })
-    const opened = open(documentId, { focus: false })
-    void opened.then((is) => is && keepBeside(undefined))
-    assistant.current?.showConversation(documentId, id, opened)
-  }
-  // The one that the owner sees, wherever that is.
-  const shownChat: ChatPlace | undefined =
-    own ?? beside ?? (doc && noteChat ? { id: noteChat, documentId: doc.id } : undefined)
-  /** Opens a page beside a chat, which stays there from now on. */
-  async function openBeside(id: string, place: OpenOptions = {}, chat = shownChat): Promise<boolean> {
-    const stays = chat && (own || !beside) && id !== item?.id
-    const before = item?.id
-    // A small screen has no place beside a file.
-    const alone = small && vault.entries.find((entry) => entry.id === id)?.kind === 'asset'
-    if (!stays || alone) return open(id, beside ? { ...place, focus: false } : place)
-    if (!(await open(id, { ...place, focus: false }))) return false
-    if (before) joinNotes(chat.id, before)
-    keepBeside({ id: chat.id, documentId: chat.documentId, folder: chat.folder })
-    if (small) return true
-    panels.showSide('Chat')
-    if (place.find === undefined) assistant.current?.write(id)
-    return true
-  }
-  // Those of a note stay over it, and so do files that show over a note.
-  function followFromChat(page: string, anchor?: string, words?: string) {
-    if (openOver(page, anchor, words)) return
-    void openBeside(findPage(page, vault.entries)?.id ?? page, {
-      anchor,
-      place: words ? { words } : undefined,
-    })
-  }
-  async function leaveNote(id: string) {
-    const at = chatNotes.notes.findIndex((entry) => entry.id === id)
-    const next = chatNotes.notes[at + 1] ?? chatNotes.notes[at - 1]
-    if (id !== item?.id || !next || (await open(next.id, { focus: false }))) chatNotes.leave(id)
-  }
-  const chatSubject = chat?.documentId
-    ? vault.entries.find((entry) => entry.id === chat.documentId && !entry.deleted)
-    : undefined
-  const ownNote = own && !own.folder && chatSubject?.kind === 'note' ? chatSubject.id : undefined
-  const goBeside = own && (chatNotes.last?.id ?? ownNote)
-  function openOverNote(noteId: string, chatId: string) {
-    keepState(besideKey(noteId), false)
-    keepBeside(undefined)
-    if (prefs.chatMinimized) update({ chatMinimized: false })
-    const opened = open(noteId, { focus: false })
-    assistant.current?.showConversation(noteId, chatId, opened)
-  }
-  function openNoteBeside(noteId: string, chatId: string) {
-    keepState(besideKey(noteId), true)
-    keepBeside(undefined)
-    if (prefs.chatMinimized) update({ chatMinimized: false })
-    const opened = open(noteId, { focus: false })
-    void opened.then((is) => {
-      if (is) panels.showSide('Chat')
-    })
-    assistant.current?.showConversation(noteId, chatId, opened)
+    placement.onRemoved(chat.id)
   }
   // The one that has the page to itself.
   const file = item && !item.deleted && !doc && fullKind(item) ? item.id : undefined
@@ -294,47 +180,16 @@ export default function App({
         panels,
         update,
         open,
-        openBeside,
+        openBeside: placement.openBeside,
         reveal,
-        showChat,
+        showChat: placement.show,
         newChat: () => chats.create(),
-        showChatPanel() {
-          if (prefs.chatMinimized) update({ chatMinimized: false })
-          panels.showSide('Chat')
-        },
+        showChatPanel: placement.showPanel,
         showHistory(hasNote) {
           if (hasNote) panels.showSide('History')
           else if (item) setDialog({ type: 'history' })
         },
-        placeChat(place, targetChat) {
-          if (place === 'minimized') {
-            update({ chatMinimized: true })
-            if (side === 'Chat') panels.showSide(null)
-            assistant.current?.collapse()
-            return
-          }
-          if (prefs.chatMinimized) update({ chatMinimized: false })
-          if (place === 'fullscreen') {
-            const target = targetChat ?? shownChat
-            if (!small && target) void chats.open(target)
-            return
-          }
-          if (place === 'beside') {
-            if (own && goBeside && !small) {
-              if (goBeside === ownNote) openNoteBeside(ownNote, own.id)
-              else void openBeside(goBeside)
-            } else if (!small && doc && (!beside || beside.documentId === doc.id)) {
-              moveChat(true)
-            } else {
-              panels.showSide('Chat')
-            }
-            return
-          }
-          if (place === 'over') {
-            if (own && ownNote && !small) openOverNote(ownNote, own.id)
-            else if (!small && doc && (!beside || beside.documentId === doc.id)) moveChat(false)
-          }
-        },
+        placeChat: placement.place,
         openSettings(section) {
           nav.current?.closeDialog()
           setDialog({ type: 'settings', section })
@@ -422,8 +277,7 @@ export default function App({
   const withAI = !!doc && prefs.ai.enabled
   useShortcuts({
     escape() {
-      const closes = side === 'Chat' && !small
-      if (panels.closeTop()) return closes && beside?.close()
+      if (placement.closeTop()) return
       assistant.current?.collapse()
       editor.current?.focus()
     },
@@ -477,7 +331,7 @@ export default function App({
           vault={vault}
           close={closeSide}
           dark={dark}
-          onLink={follow}
+          onLink={pages.follow}
           onTag={showTag}
           // The note comes back at once when the panel closes, and not when it has slid away.
           previewHost={side === 'History' ? historyHost : null}
@@ -506,7 +360,7 @@ export default function App({
           vimMode={session.vimMode}
           onSave={save}
           toChat={beside ? toChat : undefined}
-          place={filePlace}
+          place={pages.filePlace}
         />
       )
     if (doc?.kind === 'note')
@@ -514,7 +368,7 @@ export default function App({
         <ErrorBoundary key={doc.id}>
           <NotePage
             doc={doc}
-            fresh={fresh}
+            fresh={pages.fresh}
             vault={vault}
             tasks={tasks}
             session={session}
@@ -528,9 +382,9 @@ export default function App({
             voice={voice}
             onSave={save}
             onSelection={onSelection}
-            onLink={followOver}
+            onLink={pages.followOver}
             onTag={showTag}
-            onScroll={onScroll}
+            onScroll={pages.onScroll}
           />
         </ErrorBoundary>
       )
@@ -540,7 +394,7 @@ export default function App({
           Opening vault…
         </div>
       )
-    if (active && item?.kind === 'note' && !item.deleted && !failed)
+    if (active && item?.kind === 'note' && !item.deleted && !pages.failed)
       return (
         <div className="loading" role="status">
           Opening file…
@@ -551,7 +405,7 @@ export default function App({
         vaultName={session.vaultName}
         asked={!!active}
         item={item}
-        reason={failed}
+        reason={pages.failed}
         entries={vault.entries}
         restore={({ id }) =>
           void vault
@@ -566,7 +420,6 @@ export default function App({
     )
   }
 
-  const noChatBelow = !prefs.ai.enabled || !!chat || prefs.chatMinimized || side === 'Chat'
   return (
     <div
       ref={workspace}
@@ -576,12 +429,12 @@ export default function App({
         const link = clickedPage(event)
         if (!link) return
         event.preventDefault()
-        if (link.chat) return showChat(link.chat)
+        if (link.chat) return placement.show(link.chat)
         const { page, anchor, words, from } = link
         if (from === 'chat') {
           if (!small) keepLinkInPlace(link.element)
-          followFromChat(page, anchor, words)
-        } else if (from === 'note' || !openOver(page, anchor, words)) void open(page, { anchor })
+          placement.follow(page, anchor, words)
+        } else if (from === 'note' || !pages.openOver(page, anchor, words)) void open(page, { anchor })
       }}
     >
       <Drawer.Root
@@ -612,11 +465,11 @@ export default function App({
             chats={
               withChats
                 ? {
-                    active: chat?.id || noteChat,
+                    active: chat?.id || placement.noteChat,
                     news: chats.news,
                     create: () => void chats.create(),
                     createInFolder: (folderId) => void chats.createInFolder(folderId),
-                    open: showChat,
+                    open: placement.show,
                     remove: askToRemove,
                   }
                 : undefined
@@ -645,7 +498,7 @@ export default function App({
               />
             }
             onShowTree={() => panels.showTree(true)}
-            onCreated={openCreated}
+            onCreated={pages.openCreated}
             onDropNote={(entry, x, y) => editor.current?.dropNote(entry, x, y)}
             onClose={() => panels.showTree(false)}
             onError={notify}
@@ -687,12 +540,12 @@ export default function App({
             open={open}
             chat={
               chat && withChats
-                ? { subject: chatSubject, crumb: chats.setCrumb, tools: chats.setTools }
+                ? { subject: placement.subject, crumb: chats.setCrumb, tools: chats.setTools }
                 : undefined
             }
-            notes={beside ? chatNotes.notes : undefined}
+            notes={placement.notes}
             openNote={(id) => void open(id, { focus: false })}
-            leaveNote={(id) => void leaveNote(id)}
+            leaveNote={(id) => void placement.leaveNote(id)}
           >
             <VoicePill voice={voice} open={open} />
             <div className="work-bar" ref={setWorkHost} />
@@ -704,7 +557,7 @@ export default function App({
           <SyncNews vault={vault} />
           <div
             style={prefs.fontSize ? ({ '--ed-size': `${prefs.fontSize}px` } as CSSProperties) : undefined}
-            className={`document-area ${prefs.contentWidth}${noChatBelow ? ' no-ai' : ''}`}
+            className={`document-area ${prefs.contentWidth}${placement.isBelow ? '' : ' no-ai'}`}
           >
             {pageContent()}
             {/* What a chat stored is drawn here. An error in it leaves the note as it is. */}
@@ -724,43 +577,32 @@ export default function App({
                 rect={rect}
                 chatHost={shown.chatHost}
                 chatOpen={!small && side === 'Chat'}
-                own={
-                  own && {
-                    ...own,
-                    goBeside:
-                      goBeside && !small
-                        ? () =>
-                            goBeside === ownNote ? openNoteBeside(ownNote, own.id) : void openBeside(goBeside)
-                        : undefined,
-                    goOver: ownNote && !small ? () => openOverNote(ownNote, own.id) : undefined,
-                  }
-                }
+                own={own}
                 beside={beside}
                 file={file}
                 minimized={prefs.chatMinimized}
                 setMinimized={(chatMinimized) => update({ chatMinimized })}
-                chatBeside={chatBeside}
+                chatBeside={placement.chatBeside}
                 chatHeight={prefs.chatHeight}
                 setChatHeight={(chatHeight) => update({ chatHeight })}
-                chatCovered={(!!side && side !== 'Chat') || (small && (panels.tree || outline))}
+                chatCovered={placement.isCovered}
                 showChat={() => panels.showSide('Chat')}
                 hideChat={closeSide}
-                // Only a note has its own chat over it.
-                moveChat={small || !doc || (beside && beside.documentId !== doc.id) ? undefined : moveChat}
-                maximizeChat={small ? undefined : (chat) => void chats.open(chat)}
+                moveChat={placement.move}
+                maximizeChat={placement.maximize}
                 commentsHost={shown.commentsHost}
                 showComments={() => panels.showSide('Comments')}
                 hideComments={closeSide}
                 onUnsent={setUnsent}
                 removeChat={askToRemove}
-                onNoteChat={setNoteChat}
+                onNoteChat={placement.onNoteChat}
                 onNews={chats.onNews}
                 workHost={workHost}
-                goToChat={showChat}
+                goToChat={placement.show}
                 revealFolder={reveal}
-                onLink={followOver}
-                onChatLink={following(followFromChat)}
-                openBeside={(id, at) => void openBeside(id, at)}
+                onLink={pages.followOver}
+                onChatLink={pages.following(placement.follow)}
+                openBeside={(id, at) => void placement.openBeside(id, at)}
                 onUIAction={onUIAction}
                 onTag={showTag}
                 onError={notify}
@@ -815,8 +657,8 @@ export default function App({
         item={item}
         dark={dark}
         open={open}
-        onCreated={openCreated}
-        onLink={follow}
+        onCreated={pages.openCreated}
+        onLink={pages.follow}
         onTag={showTag}
         removeChat={removeChat}
         onSignOut={logout}

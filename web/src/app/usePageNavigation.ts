@@ -361,3 +361,5 @@ export function usePageNavigation({
     onScroll: position.onScroll,
   }
 }
+
+export type PageNavigation = ReturnType<typeof usePageNavigation>

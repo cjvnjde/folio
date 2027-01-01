@@ -149,7 +149,7 @@ A folder of `web/src` may import only from the folders above it in this table. A
 | [memory](../web/src/memory/) | What the assistant remembers about the owner: the lines that a chat shows, and the list in the settings. See [how it works](ai-protocol.md#instructions-and-memory). |
 | [history](../web/src/history/), [navigation](../web/src/navigation/), [assistant](../web/src/assistant/) | Versions of a page; file tree, switcher and file dialogs; chat, comments and proposed edits. |
 | [settings](../web/src/settings/) | The settings dialog and the choice of AI models. |
-| [app](../web/src/app/) | The workspace: layout, page navigation, panels, shortcuts, the service worker. |
+| [app](../web/src/app/) | The workspace: layout, page navigation, panels, shortcuts, the service worker. [App.tsx](../web/src/app/App.tsx) connects the parts, and the rules are in hooks beside it, such as [useChatPlacement.ts](../web/src/app/useChatPlacement.ts) for the place of the chat. |
 | [demo](../web/src/demo/) | The [demo on the website](user-docs.md#the-demo): sample notes, and a stand-in for the server. No other folder imports it. |
 
 Put new code in the first folder of this list that has everything it needs. A test sits beside the file that it tests. Tests of components and hooks run in jsdom and draw them with [ui/testing.tsx](../web/src/ui/testing.tsx).

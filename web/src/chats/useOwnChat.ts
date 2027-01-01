@@ -156,3 +156,5 @@ export function useOwnChat({
     onNews,
   }
 }
+
+export type OwnChats = ReturnType<typeof useOwnChat>
