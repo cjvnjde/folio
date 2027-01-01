@@ -2,6 +2,7 @@ import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
 import type { Entry, Passage } from '../../api'
 import { chatAt } from '../../chats/links'
+import { emStrong } from '../../markdown/emphasis'
 import { highlight } from '../../markdown/noteSyntax'
 import { findPage } from '../../vault/address'
 import { resolve } from '../../vault/links'
@@ -123,6 +124,7 @@ const questionMarkdown = new Marked({
   gfm: true,
   breaks: true,
   extensions: [highlight],
+  tokenizer: { emStrong },
   renderer: {
     html: ({ raw }) => (raw === '<u>' || raw === '</u>' ? raw : literal(raw)),
     image: ({ raw }) => literal(raw),

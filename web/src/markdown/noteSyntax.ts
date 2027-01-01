@@ -1,5 +1,6 @@
 import type { Marked, MarkedExtension, TokenizerAndRendererExtension, Tokens } from 'marked'
 import { blankAt } from './blank'
+import { emStrong } from './emphasis'
 import { tagMarkup } from './tags'
 
 /** Text as HTML. */
@@ -45,6 +46,7 @@ export const noteSyntax: MarkedExtension = {
   tokenizer: {
     // The text of a footnote. If it is one word, it looks like a link address.
     def: (src) => (/^ {0,3}\[\^/.test(src) ? undefined : false),
+    emStrong,
   },
   extensions: [
     {

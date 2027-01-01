@@ -62,3 +62,35 @@ it.each<[text: string, ...found: string[]]>([
   expect(inEditor(text)).toEqual(found)
   expect(elsewhere(text)).toEqual(found)
 })
+
+function editorEmphasis(text: string) {
+  const events: { from: number; to: number; rep: string; order: number }[] = []
+  markdownSupport.language.parser.parse(text).iterate({
+    enter({ name, from, to, node }) {
+      if (name !== 'Emphasis' && name !== 'StrongEmphasis') return
+      const tag = name === 'Emphasis' ? 'em' : 'strong'
+      events.push({ from, to: node.firstChild!.to, rep: `<${tag}>`, order: 0 })
+      events.push({ from: node.lastChild!.from, to, rep: `</${tag}>`, order: 1 })
+    },
+  })
+  events.sort((a, b) => a.from - b.from || a.order - b.order)
+  let out = '',
+    pos = 0
+  for (const event of events) {
+    out += text.slice(pos, event.from) + event.rep
+    pos = event.to
+  }
+  return out + text.slice(pos)
+}
+
+it.each([
+  'uh**-**oh; UK *bu**tt**on* /bʌʔn̩/',
+  '**b *c**d**e*',
+  '_____a__ **a--*__',
+  '***a*** and ****b****',
+  'a***b**c* and a****b*c**d*',
+  '_foo_bar_ and _foo __bar__ baz_',
+  '*_a**b**c_*',
+])('matches emphasis between the editor and elsewhere: %s', (text) => {
+  expect(marked.parseInline(text)).toBe(editorEmphasis(text))
+})

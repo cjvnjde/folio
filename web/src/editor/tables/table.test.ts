@@ -589,6 +589,21 @@ describe('the Markdown of an open cell', () => {
     expect(text()).toBe(source)
   })
 
+  it('keeps the same emphasis when focused and unfocused', async () => {
+    const cellText = 'uh**-**oh; UK *bu**tt**on* /bʌʔn̩/'
+    const { table } = await openTable(`| IPA | Examples |\n| --- | --- |\n| **ʔ** | ${cellText} |`)
+    const cell = table().rows[1].cells[1]
+    const strong = [...cell.querySelectorAll('strong')].map((el) => el.textContent)
+    const em = [...cell.querySelectorAll('em')].map((el) => el.textContent)
+    click(cell)
+    const openStrong = [...field()!.querySelectorAll('.folio-StrongEmphasis')].map((el) => el.textContent)
+    const openEm = [...field()!.querySelectorAll('.folio-Emphasis')].map((el) => el.textContent)
+    expect(strong).toEqual(['oh; UK *bu'])
+    expect(em).toEqual([])
+    expect(openStrong).toEqual(strong)
+    expect(openEm).toEqual(em)
+  })
+
   it('shows around the caret if the owner wants that', async () => {
     const { table } = await openTable(source, { revealMarkup: true })
     click(table().rows[1].cells[0])
