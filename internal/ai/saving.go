@@ -78,6 +78,8 @@ type change struct {
 	Anchored bool `json:"anchored,omitzero"`
 	// Folds are the sections to collapse or open. That is no operation of the vault.
 	Folds []vault.Fold `json:"folds,omitempty"`
+	// Sizes are the chosen block sizes of a note. That is no operation of the vault.
+	Sizes []vault.KeptSize `json:"sizes,omitempty"`
 	// At is when the run began. What the owner wrote after that is newer than its edits.
 	At time.Time `json:"at,omitzero"`
 }
@@ -89,18 +91,16 @@ const changeKindReply ChangeKind = "reply"
 // unsaved is everything that a run leaves to be saved.
 type unsaved struct {
 	Changes []change `json:"changes"`
-	// Sizes tells that blocks get another size, which only an open page can do.
-	Sizes bool `json:"sizes,omitzero"`
 	// Drawing tells that there are marks for a picture, which only a browser draws.
 	Drawing bool `json:"drawing,omitzero"`
 }
 
-func (u unsaved) empty() bool { return len(u.Changes) == 0 && !u.Sizes && !u.Drawing }
+func (u unsaved) empty() bool { return len(u.Changes) == 0 && !u.Drawing }
 
 // unsavedOf lists what a run changed, in the order in which it has to be saved.
 func (w *work) unsavedOf(started time.Time, final RunEvent) unsaved {
 	edits, steps := w.todo()
-	u := unsaved{Sizes: len(w.sizes) > 0, Drawing: w.drawing != nil}
+	u := unsaved{Drawing: w.drawing != nil}
 	if len(edits) > 0 {
 		d := w.drafts[w.noteID()]
 		seen := d.Entry
@@ -123,6 +123,15 @@ func (w *work) unsavedOf(started time.Time, final RunEvent) unsaved {
 			continue // A new copy is saved with its changes.
 		}
 		u.Changes = append(u.Changes, w.changeOf(s))
+	}
+	if pageSizes := w.computeSizes(w.page); len(pageSizes) > 0 {
+		if d := w.drafts[w.page]; d != nil {
+			seen := d.Entry
+			u.Changes = append(u.Changes, change{
+				Kind: ChangeKindResize, Path: d.Path, Seen: &seen,
+				Op: vault.Operation{EntityID: d.ID}, Sizes: pageSizes,
+			})
+		}
 	}
 	if w.ThreadID != "" {
 		said := vault.Message{ID: w.ID + "-ai", Author: "ai", Text: final.Reply, At: time.Now().UTC()}
@@ -199,6 +208,8 @@ func (w *work) changeOf(s step) change {
 		}
 	case ChangeKindFold:
 		c.Folds = s.Folds
+	case ChangeKindResize:
+		c.Sizes = s.Sizes
 	}
 	return c
 }
@@ -454,10 +465,7 @@ func (e errUnwritable) Error() string {
 // operations other names, so what it made shows only in the vault.
 func (s *Service) makeChanges(id string, u unsaved, begun bool) (Outcome, error) {
 	applied, failure := 0, error(nil)
-	switch {
-	case u.Sizes:
-		failure = errors.New("The size of a block can only change while its note is open.")
-	case u.Drawing:
+	if u.Drawing {
 		failure = errors.New("Marks can only be drawn on a picture while its note is open.")
 	}
 	list, reply := u.Changes, (*change)(nil)
@@ -592,6 +600,9 @@ func (s *Service) saveChange(run string, number int, c change) error {
 	if c.Kind == ChangeKindFold {
 		return s.saveFolds(c)
 	}
+	if c.Kind == ChangeKindResize {
+		return s.saveSizes(c)
+	}
 	op := c.Op
 	op.OpID, op.RequestHash = operationOf(run, number)
 	if _, err := s.vault.Replay(op.OpID, op.RequestHash); err == nil {
@@ -671,6 +682,19 @@ func (s *Service) saveFolds(c change) error {
 		return fmt.Errorf("%s is gone.", c.Path)
 	}
 	if err := s.vault.SaveFolds(e.ID, c.Folds); err != nil {
+		log.Printf("ai run: %v", err)
+		return errUnwritable{c.Path}
+	}
+	return nil
+}
+
+// saveSizes updates block sizes in folio_sizes. Doing it again after a crash changes nothing.
+func (s *Service) saveSizes(c change) error {
+	e, there := s.docs.Lookup(c.Op.EntityID)
+	if !there || e.Deleted {
+		return fmt.Errorf("%s is gone.", c.Path)
+	}
+	if err := s.vault.ChangeSizes(c.Sizes); err != nil {
 		log.Printf("ai run: %v", err)
 		return errUnwritable{c.Path}
 	}

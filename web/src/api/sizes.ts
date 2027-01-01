@@ -1,5 +1,5 @@
 import { json, limited, sending } from './http'
-import type { KeptSize, Sizes } from './wire/server'
+import type { KeptSize, Sizes } from './wire/vault'
 import type { Ack } from './wire/shared'
 
 /** The sizes of blocks that changed after a cursor. 0 gives all of them. */

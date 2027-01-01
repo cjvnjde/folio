@@ -92,6 +92,14 @@ func (d *direct) Apply(ch *tools.Change) (tools.Fields, error) {
 		// The file stays the same, and doing it again changes nothing.
 		return tools.Fields{"id": ch.EntityID, "revision": ch.Before.Revision}, d.store.SaveFolds(ch.EntityID, ch.Folds)
 	}
+	if ch.Resize != nil {
+		if ch.Resize.Kept != nil {
+			if err := d.store.ChangeSizes([]vault.KeptSize{*ch.Resize.Kept}); err != nil {
+				return nil, err
+			}
+		}
+		return tools.Fields{"id": ch.EntityID, "revision": ch.Before.Revision}, nil
+	}
 	if ch.Copy != nil {
 		data, err := d.content(*ch.Copy)
 		if err != nil {

@@ -20,7 +20,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, controlApp, rememberTool, readMemory, openServer, saveFile, runPython, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner, pinFinding}
+var Own = []tools.Tool{controlApp, rememberTool, readMemory, openServer, saveFile, runPython, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner, pinFinding}
 
 // The arguments that only the assistant's tools have.
 var finalReply = map[string]*jsonschema.Schema{
@@ -87,9 +87,6 @@ func (w *work) tools() []tools.Tool {
 		case makePicture.Name:
 			// A comment on a picture changes that one with edit_image.
 			return w.paint == nil || w.about != nil
-		case resizeBlock.Name:
-			// In a chat it stays without a page, for the cache.
-			return !w.inChat() && !w.onPage()
 		case controlApp.Name:
 			return w.about != nil
 		case editImage.Name:

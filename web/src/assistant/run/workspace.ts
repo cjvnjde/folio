@@ -13,6 +13,7 @@ import { patchSheet } from '../../editor/sheet/patchSheet'
 import { changeIcon } from '../../icons/pageIcons'
 import { decode } from '../../lib/text'
 import type { Patch } from '../../markdown/passages'
+import { changeBlockSizes } from '../../sync/blockSizes'
 import { copyAsset } from '../../sync/copyAsset'
 import { changeSections } from '../../sync/folds'
 import { locate, project, type View } from '../../sync/model'
@@ -46,6 +47,7 @@ const tolerant = new Set<VaultAction['kind']>([
   'delete_thread',
   'icon',
   'fold',
+  'resize',
 ])
 
 // They need the file in its place, but not its content: a move leaves that alone, and an
@@ -301,6 +303,11 @@ export async function prepareWorkspace(
       case 'fold': {
         target()
         steps.push(async () => changeSections(id(), action.folds))
+        break
+      }
+      case 'resize': {
+        target()
+        steps.push(async () => changeBlockSizes(id(), action.sizes ?? []))
         break
       }
       default:

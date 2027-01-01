@@ -232,7 +232,7 @@ func TestChangesOfAPictureTogether(t *testing.T) {
 		marks := 0
 		for _, name := range calls {
 			args := map[string]string{
-				"draw_on_image": draw, "edit_image": edit, "resize_block": fmt.Sprintf(`{"expectedText":%q,"height":450}`, link()),
+				"draw_on_image": draw, "edit_image": edit, "resize_block": fmt.Sprintf(`{"id":"Main.md","expectedText":%q,"height":450}`, link()),
 			}[name]
 			if got := use(t, w, name, args); strings.Contains(got, `"error"`) {
 				t.Fatal(calls, got)

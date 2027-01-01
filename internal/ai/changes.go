@@ -35,7 +35,7 @@ type changes struct {
 	icons    map[string]vault.Icon // by the ID of the note
 	canvases map[string]*canvas    // by ID
 	drawn    []string              // IDs of those that were there before and changed
-	sizes    []newSize             // of blocks on the page
+	sizes    map[string][]newSize  // by note ID
 	about    *subject              // of a comment on a picture
 	drawing  *ProposedEdit         // on that picture
 	openFile string                // ID of the file open at full size when the run began
@@ -106,6 +106,21 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		}
 		return out, nil
 	}
+	if ch.Resize != nil {
+		if _, err := r.draft(e.ID); err != nil {
+			return nil, err
+		}
+		if r.sizes == nil {
+			r.sizes = map[string][]newSize{}
+		}
+		r.sizes[e.ID] = append(r.sizes[e.ID], newSize{
+			Span:   ch.Resize.Span,
+			quote:  ch.Resize.Quote,
+			layout: ch.Resize.Layout,
+			seed:   ch.Seed,
+		})
+		return out, nil
+	}
 	if ch.Outside {
 		return r.saveNow(ch)
 	}
@@ -141,11 +156,11 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		if len(ch.Edits) == 0 {
 			out["unchanged"] = true
 		}
-		sizes := len(r.sizes)
+		sizes := len(r.sizes[e.ID])
 		if err := r.edit(e.ID, ch.Edits); err != nil {
 			return nil, err
 		}
-		if len(r.sizes) < sizes {
+		if len(r.sizes[e.ID]) < sizes {
 			out["sizeDropped"] = "A block that you gave another size is gone from the text. What took its place has its usual size."
 		}
 		return out, nil
@@ -206,14 +221,14 @@ func (r recorder) edit(id string, edits []tools.Edit) error {
 		return errMixed
 	}
 	d.apply(edits)
-	if id == r.page {
-		sizes := r.sizes
-		r.sizes = nil
+	if sizes := r.sizes[id]; len(sizes) > 0 {
+		var kept []newSize
 		for _, s := range sizes {
 			if s.follow(edits, d.Text) {
-				r.sizes = append(r.sizes, s)
+				kept = append(kept, s)
 			}
 		}
+		r.sizes[id] = kept
 	}
 	return nil
 }
@@ -646,6 +661,22 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 		for _, section := range slices.Sorted(maps.Keys(c.folds[id])) {
 			action.Folds = append(action.Folds, vault.Fold{Section: section, Turned: c.folds[id][section]})
 		}
+		actions = append(actions, step{action, id})
+	}
+	for _, id := range slices.Sorted(maps.Keys(c.sizes)) {
+		if id == c.page {
+			continue
+		}
+		e, ok := c.entries[id]
+		if !ok || e.Deleted {
+			continue
+		}
+		kept := c.computeSizes(id)
+		if len(kept) == 0 {
+			continue
+		}
+		action := c.target(ChangeKindResize, e)
+		action.Sizes = kept
 		actions = append(actions, step{action, id})
 	}
 	return edits, actions

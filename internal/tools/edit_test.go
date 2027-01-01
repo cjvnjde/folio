@@ -490,7 +490,8 @@ func TestPatchNoteLineHashAnchors(t *testing.T) {
 	})
 }
 
-func (library) Folds(string) (map[string]bool, error) { return nil, nil }
+func (library) Folds(string) (map[string]bool, error)       { return nil, nil }
+func (library) EntrySizes(string) ([]vault.KeptSize, error) { return nil, nil }
 
 func TestReadAssetWithLinesAndOutlineLineRanges(t *testing.T) {
 	csv := "\ufeffTrail;Km\r\nPeneda;12\r\nPico;9\r\nGeres;7\r\n"

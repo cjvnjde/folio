@@ -90,7 +90,7 @@ func TestVersionsOfAMessage(t *testing.T) {
 func TestEditsOfAnswers(t *testing.T) {
 	_, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
 		if in.Instruction == "Resize" {
-			sendTool(w, "size", "resize_block", `{"expectedText":"two","width":300,"finalReply":"Smaller"}`)
+			sendTool(w, "size", "resize_block", `{"id":"Main.md","expectedText":"![[two.png]]","width":300,"finalReply":"Smaller"}`)
 			return
 		}
 		sendTool(w, "edit", "patch_note", `{"id":"Main.md","finalReply":"Reworded","edits":[{"expectedText":"two","replacement":"three"}]}`)
@@ -104,7 +104,7 @@ func TestEditsOfAnswers(t *testing.T) {
 	}
 	comment := snapshot("comment", "one two")
 	comment.ThreadID, comment.Selection = "passage", &Selection{From: 4, To: 7, Quote: "two"}
-	size := snapshot("size", "one two")
+	size := snapshot("size", "one ![[two.png]]")
 	size.Prompt = "Resize"
 	for _, q := range []RunRequest{comment, snapshot("page", "one two"), snapshot("stale", "one two"), size} {
 		if _, e := runEvents(t, mux, q); e.Error != "" || len(e.Edits) != 1 {

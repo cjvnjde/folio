@@ -81,37 +81,10 @@ type SyncFailure struct {
 	Purged bool `json:"purged,omitzero"`
 }
 
-// BlockSize is how large the owner made a block. A side that is 0 follows from the other one.
-type BlockSize struct {
-	Width  int `json:"width"`
-	Height int `json:"height"`
-	// FullWidth makes it as wide as the page, whatever Width was at that time.
-	FullWidth bool `json:"fullWidth,omitzero"`
-	// Columns are the widths of those of a table.
-	Columns []int `json:"columns,omitzero"`
-}
-
-// KeptSize is the size of a block for all devices. Without Size, the block has its own again.
-type KeptSize struct {
-	// Entry is the ID of the note, or of a file on its own page.
-	Entry string `json:"entry"`
-	// ID is made up by the browser, and stays while the size and the place change.
-	ID    string            `json:"id"`
-	Place *vault.BlockPlace `json:"place,omitzero"`
-	Size  *BlockSize        `json:"size,omitzero"`
-}
-
-// Sizes is what changed after a cursor, and the cursor to continue from. It is lower than the
-// one that was asked for when the server has an older state, and then these are all sizes.
-type Sizes struct {
-	Sizes  []KeptSize `json:"sizes"`
-	Cursor int64      `json:"cursor"`
-}
-
 // SizesChange is the body of POST /api/sizes. One with only a Place moves the size that is
 // there. A change can be sent again.
 type SizesChange struct {
-	Changes []KeptSize `json:"changes"`
+	Changes []vault.KeptSize `json:"changes"`
 }
 
 // FoldsChange is the body of POST /api/folds. A change can be sent again.

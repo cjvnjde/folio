@@ -425,7 +425,7 @@ func TestATaskChangesOnlyItsTarget(t *testing.T) {
 				`create_thread {"id":"Today.md","quote":"Mine","text":"x"}`,
 				`edit_canvas {"name":"a","note":"Journal/One.md","add":[{"id":"a","kind":"rect","x":0,"y":0}]}`,
 				`read_canvas {"id":"Journal/a.excalidraw"}`,
-				`resize_block {"expectedText":"Mine.","width":120}`,
+				`resize_block {"id":"Today.md","expectedText":"Mine.","width":120}`,
 			}
 			calls := append(append(always, tc.refused...), tc.allowed)
 			round := 0

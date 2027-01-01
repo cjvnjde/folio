@@ -135,7 +135,7 @@ func TestChangesOfOlderAnswers(t *testing.T) {
 
 // A tool that nobody gave a wording would be missing in the list.
 func TestEveryToolHasAWording(t *testing.T) {
-	for _, tool := range append(slices.Clone(tools.Shared), resizeBlock) {
+	for _, tool := range tools.Shared {
 		if tool.Did == "" && !slices.Contains([]string{"guide", "fill_template"}, tool.Name) {
 			t.Error(tool.Name)
 		}

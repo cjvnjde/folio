@@ -100,7 +100,7 @@ type Store struct {
 	stays       map[string]bool     // the keys of those that the last scan found as Folio left them
 	allRead     bool                // whether the last scan could read every file
 	subscribers map[chan struct{}]struct{}
-	sizesMoved  func()    // tells the devices, see OnSizes
+	sized       bell.Bell // for the devices, see WatchSizes
 	folded      bell.Bell // for the devices, see WatchFolds
 
 	pdfExtract     PDFExtractor           // extracts title and per-page text from PDF bytes
@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS vault_gc(hash TEXT PRIMARY KEY NOT NULL CHECK(hash<>'
 CREATE TABLE IF NOT EXISTS vault_retention(id TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_schedule(singleton INTEGER PRIMARY KEY CHECK(singleton=1), next_sweep INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_leftovers(path TEXT PRIMARY KEY NOT NULL);
-` + foldSchema + pdfSchema
+` + sizesSchema + foldSchema + pdfSchema
 
 // Open opens the vault in a data folder, or makes one. It finishes a change that
 // was interrupted and takes over what happened to the files meanwhile.
@@ -153,7 +153,7 @@ func Open(dataDir string) (_ *Store, err error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{items: make(map[string]*item), left: make(map[string]string), subscribers: make(map[chan struct{}]struct{}), sizesMoved: func() {}, pdfCache: make(map[string]*indexedPDF), stop: make(chan struct{}), done: make(chan struct{})}
+	s := &Store{items: make(map[string]*item), left: make(map[string]string), subscribers: make(map[chan struct{}]struct{}), pdfCache: make(map[string]*indexedPDF), stop: make(chan struct{}), done: make(chan struct{})}
 	defer func() {
 		if err != nil {
 			s.release()

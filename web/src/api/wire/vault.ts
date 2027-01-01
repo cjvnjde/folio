@@ -116,6 +116,57 @@ export interface BlockPlace {
   nth?: number /* int */
 }
 /**
+ * BlockSize is how large the owner made a block. A side that is 0 follows from the other one.
+ */
+export interface BlockSize {
+  width: number /* int */
+  height: number /* int */
+  /**
+   * FullWidth makes it as wide as the page, whatever Width was at that time.
+   */
+  fullWidth?: boolean
+  /**
+   * Columns are the widths of those of a table.
+   */
+  columns?: number /* int */[]
+}
+/**
+ * BlockLayout is a requested change to the displayed size of a picture, table or other block.
+ */
+export interface BlockLayout {
+  fullWidth?: boolean
+  width?: number /* int */
+  height?: number /* int */
+  widthScale?: number /* float64 */
+  heightScale?: number /* float64 */
+  equalColumns?: boolean
+  columnWidths?: number /* int */[]
+  reset?: boolean
+}
+/**
+ * KeptSize is the size of a block for all devices. Without Size, the block has its own again.
+ */
+export interface KeptSize {
+  /**
+   * Entry is the ID of the note, or of a file on its own page.
+   */
+  entry: string
+  /**
+   * ID is made up by the browser or server, and stays while the size and the place change.
+   */
+  id: string
+  place?: BlockPlace
+  size?: BlockSize
+}
+/**
+ * Sizes is what changed after a cursor, and the cursor to continue from. It is lower than the
+ * one that was asked for when the server has an older state, and then these are all sizes.
+ */
+export interface Sizes {
+  sizes: KeptSize[]
+  cursor: number /* int64 */
+}
+/**
  * Fold tells whether a section of a note shows other than its Markdown says: a heading
  * that is collapsed, a collapsible block that was opened, or closed if it starts open, and
  * long code that shows all of its lines.

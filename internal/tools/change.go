@@ -44,9 +44,20 @@ type Change struct {
 	// Folds are sections to collapse or open. That changes nothing in the file, so there is
 	// no operation with it.
 	Folds []vault.Fold
+	// Resize is a block size change. That changes nothing in the file, so there is no operation with it.
+	Resize *BlockResize
 	// Outside tells that a new file is from the web or out of a ZIP. Only the server has it,
 	// and the web can have another one tomorrow. So it can't wait for a browser to save it.
 	Outside bool
+}
+
+// BlockResize is a size change for one block of a note.
+type BlockResize struct {
+	Span   Span
+	Quote  string
+	Layout vault.BlockLayout
+	// Kept is the server-computed size change, or nil when resetting a block that has no saved size.
+	Kept *vault.KeptSize
 }
 
 // Span is a part of a text in bytes.

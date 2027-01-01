@@ -903,24 +903,13 @@ type ServerCall struct {
 // with all other edits of the answer. With Draw the browser draws on the picture there,
 // and links the result.
 type ProposedEdit struct {
-	Layout      *BlockLayout `json:"layout,omitempty"`
-	Draw        *Drawing     `json:"draw,omitempty"`
-	From        int          `json:"from"`
-	To          int          `json:"to"`
-	Expected    string       `json:"expected"`
-	Replacement string       `json:"replacement"`
-}
-
-// BlockLayout is the displayed size of a picture, table or other block.
-type BlockLayout struct {
-	FullWidth    bool    `json:"fullWidth,omitzero"`
-	Width        int     `json:"width,omitzero"`
-	Height       int     `json:"height,omitzero"`
-	WidthScale   float64 `json:"widthScale,omitzero"`
-	HeightScale  float64 `json:"heightScale,omitzero"`
-	EqualColumns bool    `json:"equalColumns,omitzero"`
-	ColumnWidths []int   `json:"columnWidths,omitzero"`
-	Reset        bool    `json:"reset,omitzero"`
+	Layout      *vault.BlockLayout `json:"layout,omitempty"`
+	Size        *vault.KeptSize    `json:"size,omitempty"`
+	Draw        *Drawing           `json:"draw,omitempty"`
+	From        int                `json:"from"`
+	To          int                `json:"to"`
+	Expected    string             `json:"expected"`
+	Replacement string             `json:"replacement"`
 }
 
 // ChangeKind is what a VaultAction does.
@@ -942,6 +931,7 @@ const (
 	ChangeKindThread       ChangeKind = "thread"
 	ChangeKindDeleteThread ChangeKind = "delete_thread"
 	ChangeKindFold         ChangeKind = "fold"
+	ChangeKindResize       ChangeKind = "resize"
 )
 
 // VaultAction is a change that a run proposes, other than in the open note. It
@@ -972,6 +962,8 @@ type VaultAction struct {
 	Anchored bool          `json:"anchored,omitzero"`
 	// Folds are the sections of a note to collapse or open.
 	Folds []vault.Fold `json:"folds,omitempty"`
+	// Sizes are the chosen block sizes of a note.
+	Sizes []vault.KeptSize `json:"sizes,omitempty"`
 }
 
 // Outcome is what became of the changes a run proposed.

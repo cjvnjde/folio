@@ -99,6 +99,67 @@ type BlockPlace struct {
 	Nth   *int    `json:"nth,omitzero"`
 }
 
+// BlockSize is how large the owner made a block. A side that is 0 follows from the other one.
+type BlockSize struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	// FullWidth makes it as wide as the page, whatever Width was at that time.
+	FullWidth bool `json:"fullWidth,omitzero"`
+	// Columns are the widths of those of a table.
+	Columns []int `json:"columns,omitzero"`
+}
+
+// BlockLayout is a requested change to the displayed size of a picture, table or other block.
+type BlockLayout struct {
+	FullWidth    bool    `json:"fullWidth,omitzero"`
+	Width        int     `json:"width,omitzero"`
+	Height       int     `json:"height,omitzero"`
+	WidthScale   float64 `json:"widthScale,omitzero"`
+	HeightScale  float64 `json:"heightScale,omitzero"`
+	EqualColumns bool    `json:"equalColumns,omitzero"`
+	ColumnWidths []int   `json:"columnWidths,omitzero"`
+	Reset        bool    `json:"reset,omitzero"`
+}
+
+// Valid reports whether the requested layout options are self-consistent and within bounds.
+func (l BlockLayout) Valid() bool {
+	if l.Width != 0 && (l.Width < 48 || l.Width > 8192) || l.Height != 0 && (l.Height < 32 || l.Height > 8192) || len(l.ColumnWidths) > 256 || (l.EqualColumns && len(l.ColumnWidths) > 0) {
+		return false
+	}
+	if l.FullWidth && (l.Width != 0 || l.WidthScale != 0) || (l.Width != 0 && l.WidthScale != 0) || (l.Height != 0 && l.HeightScale != 0) {
+		return false
+	}
+	for _, scale := range []float64{l.WidthScale, l.HeightScale} {
+		if scale != 0 && (scale < 0.1 || scale > 10) {
+			return false
+		}
+	}
+	for _, n := range l.ColumnWidths {
+		if n < 64 || n > 4096 {
+			return false
+		}
+	}
+	changed := l.FullWidth || l.Width != 0 || l.Height != 0 || l.WidthScale != 0 || l.HeightScale != 0 || l.EqualColumns || len(l.ColumnWidths) > 0
+	return changed != l.Reset
+}
+
+// KeptSize is the size of a block for all devices. Without Size, the block has its own again.
+type KeptSize struct {
+	// Entry is the ID of the note, or of a file on its own page.
+	Entry string `json:"entry"`
+	// ID is made up by the browser or server, and stays while the size and the place change.
+	ID    string      `json:"id"`
+	Place *BlockPlace `json:"place,omitzero"`
+	Size  *BlockSize  `json:"size,omitzero"`
+}
+
+// Sizes is what changed after a cursor, and the cursor to continue from. It is lower than the
+// one that was asked for when the server has an older state, and then these are all sizes.
+type Sizes struct {
+	Sizes  []KeptSize `json:"sizes"`
+	Cursor int64      `json:"cursor"`
+}
+
 // Fold tells whether a section of a note shows other than its Markdown says: a heading
 // that is collapsed, a collapsible block that was opened, or closed if it starts open, and
 // long code that shows all of its lines.

@@ -348,6 +348,10 @@ func (s *staged) Folds(id string) (map[string]bool, error) {
 	return folds, err
 }
 
+func (s *staged) EntrySizes(id string) ([]vault.KeptSize, error) {
+	return s.docs.EntrySizes(id)
+}
+
 func (s *staged) Relocate(text, from, to string) string { return s.docs.Relocate(text, from, to) }
 
 // draft is the note to change.

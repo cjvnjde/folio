@@ -299,10 +299,10 @@ See [AI runs and chat](ai-protocol.md) for exact request fields, event frames, r
 The event stream sends provisional `delta` text and `progress` labels. A progress label replaces provisional text. Use the terminal `reply` when `done` is true. With a successful page proposal, optional `edits` target the current editor and optional `actions` target the workspace. The browser must validate and save them through the usual file operations before reporting the outcome. A confirmed browser edit can still be waiting for sync.
 
 ```ts
-type ProposedEdit = {from: number, to: number, expected: string, replacement: string, layout?: BlockLayout}
+type ProposedEdit = {from: number, to: number, expected: string, replacement: string, layout?: BlockLayout, size?: KeptSize}
 type VaultAction = {
   kind: 'edit' | 'move' | 'create_note' | 'create_folder' | 'copy' | 'trash' | 'restore'
-    | 'edit_file' | 'create_file' | 'edit_canvas' | 'create_canvas' | 'thread' | 'delete_thread' | 'icon' | 'fold'
+    | 'edit_file' | 'create_file' | 'edit_canvas' | 'create_canvas' | 'thread' | 'delete_thread' | 'icon' | 'fold' | 'resize'
   path: string        // where the file is at this point, after the actions before
   entry?: Entry       // the file, as the run saw it. Absent for one that an earlier action makes
   to?: string         // move
@@ -314,6 +314,7 @@ type VaultAction = {
   anchored?: boolean  // the thread is new or belongs to another passage now
   picture?: string    // icon: a PNG in base64. Absent when the note loses its picture
   folds?: Fold[]      // fold: sections to collapse or open
+  sizes?: KeptSize[]  // resize: chosen block sizes of a note
 }
 type CanvasEdit = {id: string, remove?: string[], add?: Shape[], change?: Shape[]}
 type CanvasCall = {id: string, entry?: Entry, revision?: number, edits?: CanvasEdit[], all?: boolean, saved?: boolean}
@@ -328,7 +329,7 @@ A `canvas` event is a `CanvasCall`: how does this canvas look after these edits?
 
 Check the original `entry` identity, path, revision and hash. Apply each note's validated UTF-16 edits in one transaction. Send the outcome only for page turns that proposed changes. Replaying SSE frames must never replay a mutation. See the [assistant protocol](ai-protocol.md#folio-http-protocol).
 
-Final run events can carry visual changes in `edits[].layout`. Each targets the rendered block containing the exact `expected` excerpt at `from` and `to`, which are offsets in the text with all other edits of the answer. The server echoes `expected` as `replacement` for these edits. `BlockLayout` accepts optional pixel `width` (48–8192), `height` (32–8192), or relative `widthScale` and `heightScale` (0.1–10). Use `fullWidth: true` to follow the full editor width. It excludes `width` and `widthScale`. Use only one unit per axis. Give a picture or a diagram one axis, so that the browser can keep its shape. A row of pictures has only a height. A dynamic view has a width, and only a board has a height as well. Tables also accept `equalColumns: true` or `columnWidths` (one integer of 64–4096 pixels per column, up to 256). Use `reset: true` alone to clear sizing. The browser validates it and keeps the [sizes of the blocks](#sizes-of-blocks).
+Final run events can carry visual changes in `edits[].layout` (with a server-computed `edits[].size` fallback for closed notes) and `actions` of kind `resize`. Each targets the rendered block containing the exact `expected` excerpt at `from` and `to`, which are offsets in the text with all other edits of the answer. The server echoes `expected` as `replacement` for these edits. `BlockLayout` accepts optional pixel `width` (48–8192), `height` (32–8192), or relative `widthScale` and `heightScale` (0.1–10). Use `fullWidth: true` to follow the full editor width. It excludes `width` and `widthScale`. Use only one unit per axis. Give a picture or a diagram one axis, so that the browser can keep its shape. A row of pictures has only a height. A dynamic view has a width, and only a board has a height as well. Tables also accept `equalColumns: true` or `columnWidths` (one integer of 64–4096 pixels per column, up to 256). Use `reset: true` alone to clear sizing. The browser validates it and keeps the [sizes of the blocks](#sizes-of-blocks), and the server can save them directly when the note is not open.
 
 Final run events can also carry browser-only UI actions in `ui?: UIAction[]` (from `control_app` in [ai/app.go](../internal/ai/app.go)): opening a note, file, folder, chat or dialog, jumping to a heading, line, quote, comment, PDF/document page or table cell, opening Find on screen, exporting a note as PDF, or changing layout, panels and appearance/editor preferences. They change nothing in the vault, are not written to `ai_unsaved`, and run in order only in the browser tab currently viewing that chat or note after any `edits` and `actions` succeed.
 

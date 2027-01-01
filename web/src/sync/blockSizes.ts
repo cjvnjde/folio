@@ -112,6 +112,19 @@ export function keepSizes(entry: string, list: Stored[]) {
   return true
 }
 
+/** Resizes or resets blocks of any note. One that is open shows it at once. */
+export function changeBlockSizes(entry: string, changes: KeptSize[]) {
+  if (!changes.length) return
+  const byId = new Map(changes.map((one) => [one.id, one]))
+  const next: Stored[] = readSizes(entry).filter((one) => !byId.has(one.id))
+  for (const one of changes) {
+    if (one.place && one.size) next.push({ id: one.id, ...one.place, ...one.size })
+    else next.push({ id: one.id, gone: true })
+  }
+  if (!keepSizes(entry, next)) return
+  for (const heard of watchers) heard(entry)
+}
+
 /** Calls back when there is something to send, until the returned function is called. */
 export function whenChosen(send: () => void) {
   senders.add(send)

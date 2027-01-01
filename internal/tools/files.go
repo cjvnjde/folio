@@ -30,6 +30,8 @@ type Files interface {
 	Relocate(text, from, to string) string
 	// Folds are the sections of a note that show other than its Markdown says.
 	Folds(id string) (map[string]bool, error)
+	// EntrySizes are the chosen block sizes of a note or file.
+	EntrySizes(id string) ([]vault.KeptSize, error)
 }
 
 // Within limits what a caller sees to one folder, so that no tool has to check
@@ -103,6 +105,13 @@ func (s scoped) Folds(id string) (map[string]bool, error) {
 		return nil, vault.ErrNotFound
 	}
 	return s.Files.Folds(id)
+}
+
+func (s scoped) EntrySizes(id string) ([]vault.KeptSize, error) {
+	if _, ok := s.Lookup(id); !ok {
+		return nil, vault.ErrNotFound
+	}
+	return s.Files.EntrySizes(id)
 }
 
 func (s scoped) hits(found []vault.Hit) []vault.Hit {

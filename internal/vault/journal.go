@@ -124,7 +124,7 @@ func (s *Store) finish() error {
 		}
 	}
 	if len(b.Sizes) != 0 {
-		s.sizesMoved()
+		s.sized.Ring()
 	}
 	return nil
 }

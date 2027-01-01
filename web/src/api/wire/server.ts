@@ -95,49 +95,11 @@ export interface SyncFailure {
   purged?: boolean
 }
 /**
- * BlockSize is how large the owner made a block. A side that is 0 follows from the other one.
- */
-export interface BlockSize {
-  width: number /* int */
-  height: number /* int */
-  /**
-   * FullWidth makes it as wide as the page, whatever Width was at that time.
-   */
-  fullWidth?: boolean
-  /**
-   * Columns are the widths of those of a table.
-   */
-  columns?: number /* int */[]
-}
-/**
- * KeptSize is the size of a block for all devices. Without Size, the block has its own again.
- */
-export interface KeptSize {
-  /**
-   * Entry is the ID of the note, or of a file on its own page.
-   */
-  entry: string
-  /**
-   * ID is made up by the browser, and stays while the size and the place change.
-   */
-  id: string
-  place?: vault.BlockPlace
-  size?: BlockSize
-}
-/**
- * Sizes is what changed after a cursor, and the cursor to continue from. It is lower than the
- * one that was asked for when the server has an older state, and then these are all sizes.
- */
-export interface Sizes {
-  sizes: KeptSize[]
-  cursor: number /* int64 */
-}
-/**
  * SizesChange is the body of POST /api/sizes. One with only a Place moves the size that is
  * there. A change can be sent again.
  */
 export interface SizesChange {
-  changes: KeptSize[]
+  changes: vault.KeptSize[]
 }
 /**
  * FoldsChange is the body of POST /api/folds. A change can be sent again.

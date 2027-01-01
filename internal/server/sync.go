@@ -157,7 +157,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	defer unwatch()
 	chats, ignore := s.ai.WatchChats()
 	defer ignore()
-	sizes, leaveSizes := s.sizes.changed.Watch()
+	sizes, leaveSizes := s.store.WatchSizes()
 	defer leaveSizes()
 	folds, leaveFolds := s.store.WatchFolds()
 	defer leaveFolds()

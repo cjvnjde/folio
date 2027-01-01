@@ -1,20 +1,49 @@
 package vault
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"maps"
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"folio/internal/links"
 	"folio/internal/offset"
 )
 
-// How large the owner made the blocks of notes is in the table folio_sizes, which belongs to
-// internal/server/sizes.go. A picture there goes by its name, so its sizes have to change
-// together with the links to it, also in notes that no device has open.
+// How large the owner made the pictures, tables and other blocks of notes is in the table
+// folio_sizes, for all devices. They are no part of the Markdown. A picture goes by its name,
+// so its sizes change together with the links to it, also in notes that no device has open.
+// A row gets a new cursor with every change, and none is used twice. One without a size
+// tells the devices that have it to forget theirs.
+const sizesSchema = `
+CREATE TABLE IF NOT EXISTS folio_sizes (
+ cursor INTEGER PRIMARY KEY AUTOINCREMENT,
+ entry TEXT NOT NULL,
+ id TEXT NOT NULL,
+ place TEXT,
+ size TEXT,
+ UNIQUE(entry,id) ON CONFLICT REPLACE
+);
+CREATE TRIGGER IF NOT EXISTS folio_sizes_purged AFTER INSERT ON vault_purged BEGIN
+ DELETE FROM folio_sizes WHERE entry=NEW.id;
+END;
+`
+
+const (
+	largestBlock = 16384 // pixels
+	mostColumns  = 256
+	widestColumn = 4096
+	// In characters. A path has at most as many bytes, and the browser takes 200 code units
+	// from the start of a block.
+	longestMark = 4096
+	// Of an ID and of the kind of a block.
+	longestID = 128
+)
 
 // size is one that a note has, with the place of its block as this change leaves it.
 type size struct {
@@ -26,20 +55,160 @@ type size struct {
 // since Was.
 type sizeMove struct{ Entry, ID, Was, Place string }
 
-// OnSizes calls a function whenever the vault has changed places of sizes.
-func (s *Store) OnSizes(fn func()) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sizesMoved = fn
+// WatchSizes tells about changes of block sizes, until the returned function is called.
+func (s *Store) WatchSizes() (<-chan struct{}, func()) { return s.sized.Watch() }
+
+// EntrySizes reads the current sizes of a note or file.
+func (s *Store) EntrySizes(entry string) ([]KeptSize, error) {
+	rows, err := s.db.Query(`SELECT id,place,size FROM folio_sizes WHERE entry=? AND size IS NOT NULL ORDER BY cursor`, entry)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []KeptSize
+	for rows.Next() {
+		var place, rawSize string
+		one := KeptSize{Entry: entry, Place: new(BlockPlace), Size: new(BlockSize)}
+		if err := rows.Scan(&one.ID, &place, &rawSize); err != nil {
+			return nil, err
+		}
+		if err := cmp.Or(json.Unmarshal([]byte(place), one.Place), json.Unmarshal([]byte(rawSize), one.Size)); err != nil {
+			return nil, err
+		}
+		out = append(out, one)
+	}
+	return out, rows.Err()
+}
+
+// SizesAfter lists what changed since a cursor. One that is ahead comes from before a backup was
+// restored, and gets everything.
+func (s *Store) SizesAfter(cursor int64) (Sizes, error) {
+	page := Sizes{Sizes: []KeptSize{}}
+	err := s.db.QueryRow(`SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='folio_sizes'),0)`).Scan(&page.Cursor)
+	if err != nil {
+		return page, err
+	}
+	if cursor > page.Cursor {
+		cursor = 0
+	}
+	// A device without any has none to forget.
+	rows, err := s.db.Query(`SELECT cursor,entry,id,place,size FROM folio_sizes
+		WHERE cursor>?1 AND (?1>0 OR size IS NOT NULL) ORDER BY cursor`, cursor)
+	if err != nil {
+		return page, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var one KeptSize
+		var at int64
+		var place, rawSize sql.NullString
+		if err := rows.Scan(&at, &one.Entry, &one.ID, &place, &rawSize); err != nil {
+			return page, err
+		}
+		if rawSize.Valid {
+			one.Place, one.Size = new(BlockPlace), new(BlockSize)
+			if err := cmp.Or(json.Unmarshal([]byte(place.String), one.Place), json.Unmarshal([]byte(rawSize.String), one.Size)); err != nil {
+				return page, err
+			}
+		}
+		page.Sizes = append(page.Sizes, one)
+		page.Cursor = max(page.Cursor, at)
+	}
+	return page, rows.Err()
+}
+
+// ChangeSizes takes over block sizes or removals. The same again changes nothing.
+func (s *Store) ChangeSizes(changes []KeptSize) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Write before reading, even if it is nothing: SQLite can't turn a read into a write
+	// once another connection has written in between.
+	if _, err := tx.Exec(`UPDATE folio_sizes SET size=size WHERE FALSE`); err != nil {
+		return err
+	}
+	changed := false
+	for _, one := range changes {
+		var purged bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM vault_purged WHERE id=?)`, one.Entry).Scan(&purged); err != nil {
+			return err
+		}
+		if purged {
+			continue
+		}
+		var oldPlace, oldSize, place, rawSize sql.NullString
+		err := tx.QueryRow(`SELECT place,size FROM folio_sizes WHERE entry=? AND id=?`, one.Entry, one.ID).Scan(&oldPlace, &oldSize)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if one.Size != nil {
+			if rawSize, err = encodedSize(one.Size); err != nil {
+				return err
+			}
+		} else if one.Place != nil {
+			// Another device may have taken the size away.
+			rawSize = oldSize
+		}
+		if rawSize.Valid {
+			if place, err = encodedSize(one.Place); err != nil {
+				return err
+			}
+		}
+		if place == oldPlace && rawSize == oldSize {
+			continue
+		}
+		if _, err := tx.Exec(`INSERT INTO folio_sizes(entry,id,place,size) VALUES(?,?,?,?)`, one.Entry, one.ID, place, rawSize); err != nil {
+			return err
+		}
+		changed = true
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if changed {
+		s.sized.Ring()
+	}
+	return nil
+}
+
+func encodedSize(v any) (sql.NullString, error) {
+	text, err := json.Marshal(v)
+	return sql.NullString{String: string(text), Valid: true}, err
+}
+
+// Valid is as strict as the browser, which leaves out what it can't use.
+func (one KeptSize) Valid() bool {
+	within := func(n, least, most int) bool { return n >= least && n <= most }
+	short := func(text *string, most int) bool { return text == nil || utf8.RuneCountInString(*text) <= most }
+	named := func(text string) bool { return text != "" && short(&text, longestID) }
+	if !named(one.Entry) || !named(one.ID) || one.Size != nil && one.Place == nil {
+		return false
+	}
+	if p := one.Place; p != nil {
+		if !named(p.Kind) || p.From < 0 || p.To <= p.From || !short(p.File, longestMark) || !short(p.Start, longestMark) || p.Nth != nil && *p.Nth < 0 {
+			return false
+		}
+	}
+	if size := one.Size; size != nil {
+		if !within(size.Width, 0, largestBlock) || !within(size.Height, 0, largestBlock) || len(size.Columns) > mostColumns {
+			return false
+		}
+		for _, width := range size.Columns {
+			if !within(width, 1, widestColumn) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // sizesOf reads the sizes of a note.
 func (s *Store) sizesOf(entry string) (sizes []*size, err error) {
-	var found bool
-	err = s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='folio_sizes')`).Scan(&found)
-	if err != nil || !found {
-		return nil, err
-	}
 	rows, err := s.db.Query(`SELECT id,place FROM folio_sizes WHERE entry=? AND size IS NOT NULL ORDER BY cursor`, entry)
 	if err != nil {
 		return nil, err
@@ -291,7 +460,7 @@ func (s *Store) FindSizes(arrived map[string][]string) error {
 		}
 	}
 	if found {
-		s.sizesMoved()
+		s.sized.Ring()
 	}
 	return nil
 }

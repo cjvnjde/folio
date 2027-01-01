@@ -1183,25 +1183,13 @@ export interface ServerCall {
  * and links the result.
  */
 export interface ProposedEdit {
-  layout?: BlockLayout
+  layout?: vault.BlockLayout
+  size?: vault.KeptSize
   draw?: Drawing
   from: number /* int */
   to: number /* int */
   expected: string
   replacement: string
-}
-/**
- * BlockLayout is the displayed size of a picture, table or other block.
- */
-export interface BlockLayout {
-  fullWidth?: boolean
-  width?: number /* int */
-  height?: number /* int */
-  widthScale?: number /* float64 */
-  heightScale?: number /* float64 */
-  equalColumns?: boolean
-  columnWidths?: number /* int */[]
-  reset?: boolean
 }
 /**
  * ChangeKind is what a VaultAction does.
@@ -1221,6 +1209,7 @@ export const ChangeKindCreateCanvas = 'create_canvas'
 export const ChangeKindThread = 'thread'
 export const ChangeKindDeleteThread = 'delete_thread'
 export const ChangeKindFold = 'fold'
+export const ChangeKindResize = 'resize'
 export type ChangeKind =
   | typeof ChangeKindEdit
   | typeof ChangeKindMove
@@ -1237,6 +1226,7 @@ export type ChangeKind =
   | typeof ChangeKindThread
   | typeof ChangeKindDeleteThread
   | typeof ChangeKindFold
+  | typeof ChangeKindResize
 /**
  * VaultAction is a change that a run proposes, other than in the open note. It
  * was checked against the vault. The browser makes them one after the other.
@@ -1283,6 +1273,10 @@ export interface VaultAction {
    * Folds are the sections of a note to collapse or open.
    */
   folds?: vault.Fold[]
+  /**
+   * Sizes are the chosen block sizes of a note.
+   */
+  sizes?: vault.KeptSize[]
 }
 /**
  * Outcome is what became of the changes a run proposed.

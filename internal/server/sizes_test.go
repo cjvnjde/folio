@@ -21,7 +21,7 @@ const (
 // sizesAfter gives the changes as a list such as "note/one 300 @7". One without a size is gone.
 func (a *app) sizesAfter(cursor int64) (list []string, next int64) {
 	a.t.Helper()
-	page := decode[Sizes](a.t, a.call("GET", "/api/sizes?after="+encode(a.t, cursor), "", 200))
+	page := decode[vault.Sizes](a.t, a.call("GET", "/api/sizes?after="+encode(a.t, cursor), "", 200))
 	for _, one := range page.Sizes {
 		text := one.Entry + "/" + one.ID
 		if one.Size == nil || one.Place == nil {
@@ -146,8 +146,8 @@ func TestSizesGoWithTheirNote(t *testing.T) {
 // place of the size with an ID as all devices get it, such as "embed 7-18 a.png 0".
 func (a *app) place(id string) string {
 	a.t.Helper()
-	page := decode[Sizes](a.t, a.call("GET", "/api/sizes?after=0", "", 200))
-	i := slices.IndexFunc(page.Sizes, func(one KeptSize) bool { return one.ID == id })
+	page := decode[vault.Sizes](a.t, a.call("GET", "/api/sizes?after=0", "", 200))
+	i := slices.IndexFunc(page.Sizes, func(one vault.KeptSize) bool { return one.ID == id })
 	if i < 0 {
 		a.t.Fatalf("no size %s", id)
 	}
@@ -178,7 +178,7 @@ func (a *app) keep(note vault.Receipt, id, kind, block, file string, nth int) {
 	if place.File = &file; file == "" {
 		place.File, place.Start = nil, &block
 	}
-	a.size(encode(a.t, KeptSize{Entry: note.ID, ID: id, Place: &place, Size: &BlockSize{Width: 300}}), 200)
+	a.size(encode(a.t, vault.KeptSize{Entry: note.ID, ID: id, Place: &place, Size: &vault.BlockSize{Width: 300}}), 200)
 }
 
 func (a *app) text(id string) string {
@@ -225,7 +225,7 @@ func TestSizesFollowRenamedFiles(t *testing.T) {
 	}
 	a.expectPlaces("before", before)
 	_, cursor := a.sizesAfter(0)
-	news, leave := a.handler.(*Server).sizes.changed.Watch()
+	news, leave := a.store.WatchSizes()
 	defer leave()
 
 	a.move(photo, "my setup.png")

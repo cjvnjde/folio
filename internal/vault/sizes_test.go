@@ -33,8 +33,6 @@ func TestSizesFollowARenameAcrossARestart(t *testing.T) {
 	s := open()
 	upload(t, s, "photo", "a.png")
 	create(t, s, "trip", "Trip.md", "![[a.png]]")
-	exec(s, `CREATE TABLE folio_sizes(cursor INTEGER PRIMARY KEY AUTOINCREMENT, entry TEXT NOT NULL, id TEXT NOT NULL,
-		place TEXT, size TEXT, UNIQUE(entry,id) ON CONFLICT REPLACE)`)
 	exec(s, `INSERT INTO folio_sizes VALUES(1,'trip','one','{"kind":"embed","from":0,"to":10,"file":"a.png","nth":0}','{"width":300,"height":0}')`)
 
 	// The server stops before it has recorded the change that is in the journal.

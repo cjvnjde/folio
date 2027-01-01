@@ -28,7 +28,7 @@ A [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) for
 
 **The moment in which a browser has them** is in [takeChanges.ts](../web/src/assistant/run/takeChanges.ts) alone, from the request that takes them to the one that tells what became of them. It asks once whether it should take them, right before that first request. After that they are its own to make, also when the owner has left the note, because nobody else does as long as the page is there. [applyAnswer.ts](../web/src/assistant/run/applyAnswer.ts) makes them, and doesn't know who should.
 
-**Only the browser** knows the size of blocks, can draw on a picture, and can drive its own UI (`control_app` -> `RunEvent.ui`). Sizes and picture marks are skipped when the note was left. UI actions (opening a note, file, folder, chat or dialog, jumping to a place, toggling layout/preferences, opening Find, or exporting a PDF) change nothing in the vault and are not stored in `ai_unsaved`; they run only in the browser tab currently viewing that chat or note after any vault changes succeed, and are silently skipped when closed or backgrounded.
+**Only the browser** can draw on a picture and drive its own UI (`control_app` -> `RunEvent.ui`). Picture marks are skipped when the note was left. UI actions (opening a note, file, folder, chat or dialog, jumping to a place, toggling layout/preferences, opening Find, or exporting a PDF) change nothing in the vault and are not stored in `ai_unsaved`; they run only in the browser tab currently viewing that chat or note after any vault changes succeed, and are silently skipped when closed or backgrounded.
 
 The browser checks returned ranges against the submitted Markdown and requested scope, then maps them onto the live text. A comment needs its passage, but its answer can change more than that: see [comments](#comments). If an edit can no longer be applied safely, check the current selection and ask again. Use Undo in the editor or [version history](../docs/organize/version-history.md) to recover earlier text.
 
@@ -256,7 +256,7 @@ Use the authenticated [Folio API](api.md), not the provider key. Send the sessio
 
 ### Block sizes
 
-For visual changes the provider calls `resize_block` with an excerpt that is in the block and its [new sizes](api.md), for example `{"expectedText":"| City | Month |","equalColumns":true,"heightScale":1.25}`. An answer can change sizes and the text together, in any order, also for a block that it just wrote. The server keeps the place of each size up to date while the text changes, so in the last event it is a place in the text with all edits. When a later edit removes the block, the size goes too, and the model hears about it. The browser checks the snapshot and selection, resolves the blocks and applies the text and the sizes in one undo step. It finds a block again when the owner typed elsewhere meanwhile, unless there are two of the same. If a size doesn't fit, everything else is still done, and the owner is told. [Sizes sync](sync.md#sizes-of-blocks), but don't change the Markdown. When the server saves the changes, it saves the text without the sizes and says so.
+For visual changes the provider calls `resize_block` with the note `id`, an excerpt that is in the block, and its [new sizes](api.md), for example `{"id":"Main.md","expectedText":"| City | Month |","equalColumns":true,"heightScale":1.25}`. An answer can change sizes and the text together, in any order, also for a block that it just wrote, and in any note. The server parses the block from Markdown, validates the layout, and keeps the place of each size up to date while the text changes, so in the last event it is a place in the text with all edits. When a later edit removes the block, the size goes too, and the model hears about it. When the note is open in the browser, it checks the snapshot and selection, resolves the blocks and applies the text and the sizes in one undo step with live DOM measurements. When the note is closed, left, or is another note, the server-computed `KeptSize` is saved directly to `folio_sizes` and [syncs](sync.md#sizes-of-blocks) to all devices without changing the Markdown.
 
 ### Comments
 
@@ -476,7 +476,7 @@ When a run ends, or waits for the owner, a notification goes to the devices that
 
 `notifications.js` is part of the service worker, which only the built app has. To try it, use the built app in the Android emulator: the push service of Google works there without an account. That of Apple doesn't work in the simulator.
 
-**Some things still need an open page:** drawing on a canvas or on a picture, the question before an MCP tool may change something, the size of a block, and **Paint** in the search for icons, where the owner looks at the picture before a note gets it. An icon that the assistant sets doesn't need one.
+**Some things still need an open page:** drawing on a canvas or on a picture, the question before an MCP tool may change something, and **Paint** in the search for icons, where the owner looks at the picture before a note gets it. An icon that the assistant sets doesn't need one.
 
 ### Page chat
 

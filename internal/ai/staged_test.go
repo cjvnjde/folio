@@ -222,15 +222,15 @@ func TestAnOlderVersionIsAnEdit(t *testing.T) {
 
 func TestLayoutEdits(t *testing.T) {
 	s, _, _ := fixture(t, nil)
-	const text = "😃\r\n| Name | Price |\n\nName"
+	const text = "😃\r\n| Name | Price |\r\n| --- | --- |\r\n| Cup | 5 |\n\nName"
 	const place = `{"id":"Main.md","expectedText":"| Name",`
 	size := func(args string) (string, []ProposedEdit) {
 		w := prepared(t, s, snapshot("size", text))
-		got := use(t, w, "resize_block", strings.Replace(place, `"id":"Main.md",`, "", 1)+args+`}`)
+		got := use(t, w, "resize_block", place+args+`}`)
 		edits, _ := w.proposal()
 		return got, edits
 	}
-	if got, edits := size(`"heightScale":1.25,"equalColumns":true`); len(edits) != 1 || !edits[0].Layout.EqualColumns || edits[0].From != 4 || edits[0].Replacement != "| Name" {
+	if got, edits := size(`"heightScale":1.25,"equalColumns":true`); len(edits) != 1 || !edits[0].Layout.EqualColumns || edits[0].From != 4 || edits[0].Replacement != "| Name" || edits[0].Size == nil {
 		t.Errorf("%s %+v", got, edits)
 	}
 	for _, args := range []string{`"widthScale":null`, `"fullWidth":true,"widthScale":1.1`, `"fullWidth":true,"width":400`, `"reset":true,"width":120`, `"height":999999`, `"heightScale":-1`, `"columnWidths":[12,88]`, `"style":"foo"`} {
@@ -244,7 +244,7 @@ func TestLayoutEdits(t *testing.T) {
 func TestSizesFollowTheText(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	const text = "😃 Fox\r\n\r\n![[fox.png]]\r\n\r\nEnd"
-	const size = `resize_block {"expectedText":"![[fox.png]]","width":300}`
+	const size = `resize_block {"id":"Main.md","expectedText":"![[fox.png]]","width":300}`
 	patch := func(old, replacement string) string {
 		return fmt.Sprintf(`patch_note {"id":"Main.md","edits":[{"expectedText":%q,"replacement":%q}]}`, old, replacement)
 	}
@@ -257,7 +257,7 @@ func TestSizesFollowTheText(t *testing.T) {
 		"below":                       {[]string{size, patch("End", "The end")}, "![[fox.png]]"},
 		"right above":                 {[]string{size, patch("![[", "New\n\n![[")}, "![[fox.png]]"},
 		"another picture":             {[]string{size, patch("fox.png", "wolf.png")}, "![[wolf.png]]"},
-		"a new picture":               {[]string{patch("End", "![[owl.png]]"), `resize_block {"expectedText":"![[owl.png]]","width":300}`}, "![[owl.png]]"},
+		"a new picture":               {[]string{patch("End", "![[owl.png]]"), `resize_block {"id":"Main.md","expectedText":"![[owl.png]]","width":300}`}, "![[owl.png]]"},
 		"in a paragraph that changed": {[]string{size, patch("Fox\r\n\r\n![[fox.png]]\r\n\r\nEnd", "Ox\r\n\r\nNew\r\n\r\n![[fox.png]]")}, "![[fox.png]]"},
 		"gone":                        {[]string{size, patch("![[fox.png]]", "")}, ""},
 		"gone with others":            {[]string{size, patch("Fox\r\n\r\n![[fox.png]]", "Ox")}, ""},
@@ -291,24 +291,51 @@ func TestSizesFollowTheText(t *testing.T) {
 	}
 }
 
-// Without an open page the text is saved all the same.
-func TestSizesDoNotKeepTheTextFromBeingSaved(t *testing.T) {
+// Without an open page both the text and the block sizes are saved on the server.
+func TestSizesAreSavedOnTheServer(t *testing.T) {
 	step := 0
 	s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
 		if step++; step == 1 {
-			sendTool(w, "edit", "patch_note", `{"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}]}`)
+			sendTool(w, "edit", "patch_note", `{"id":"Main.md","edits":[{"expectedText":"two","replacement":"![[fox.png]]"}]}`)
 			return
 		}
-		sendTool(w, "size", "resize_block", `{"expectedText":"three","width":300,"finalReply":"Done"}`)
+		sendTool(w, "size", "resize_block", `{"id":"Main.md","expectedText":"![[fox.png]]","width":300,"finalReply":"Done"}`)
 	})
-	if _, final := runEvents(t, mux, snapshot("both", "one two")); len(final.Edits) != 2 || final.Edits[0].Replacement != "three" || final.Edits[1].Layout == nil {
+	if _, final := runEvents(t, mux, snapshot("both", "one two")); len(final.Edits) != 2 || final.Edits[0].Replacement != "![[fox.png]]" || final.Edits[1].Layout == nil {
 		t.Fatalf("%+v", final)
 	}
 	saved, err := s.saveChanges("both")
-	if err != nil || saved.Outcome != OutcomePartial || !strings.Contains(saved.Error, "while its note is open") {
+	if err != nil || saved.Outcome != OutcomeApplied || saved.Error != "" {
 		t.Errorf("%+v %v", saved, err)
 	}
-	if text := read(t, store, "Main.md").Text; text != "one three" {
+	if text := read(t, store, "Main.md").Text; text != "one ![[fox.png]]" {
 		t.Error(text)
+	}
+	sizes, err := store.EntrySizes("main")
+	if err != nil || len(sizes) != 1 || sizes[0].Size.Width != 300 || sizes[0].Place.Kind != "embed" {
+		t.Errorf("saved sizes: %+v %v", sizes, err)
+	}
+}
+
+// Resizing a block in another note produces a resize action and saves cleanly on the server.
+func TestResizeInAnotherNote(t *testing.T) {
+	s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		sendTool(w, "size", "resize_block", `{"id":"Map.md","expectedText":"![[map.png]]","width":420,"finalReply":"Done"}`)
+	})
+	other := vault.Operation{Kind: vault.OpKindCreate, FileKind: vault.KindNote, OpID: "create-map", EntityID: "map-note", Path: "Map.md", Text: "Map:\n\n![[map.png]]\n", DeviceID: "map-test", DeviceSequence: 1}
+	if _, err := store.Apply(other); err != nil {
+		t.Fatal(err)
+	}
+	_, final := runEvents(t, mux, snapshot("other-size", "Main note"))
+	if len(final.Actions) != 1 || final.Actions[0].Kind != ChangeKindResize || len(final.Actions[0].Sizes) != 1 || final.Actions[0].Sizes[0].Size.Width != 420 {
+		t.Fatalf("actions = %+v", final.Actions)
+	}
+	saved, err := s.saveChanges("other-size")
+	if err != nil || saved.Outcome != OutcomeApplied || saved.Error != "" {
+		t.Fatalf("saved = %+v err = %v", saved, err)
+	}
+	sizes, err := store.EntrySizes("map-note")
+	if err != nil || len(sizes) != 1 || sizes[0].Size.Width != 420 {
+		t.Fatalf("sizes = %+v err = %v", sizes, err)
 	}
 }

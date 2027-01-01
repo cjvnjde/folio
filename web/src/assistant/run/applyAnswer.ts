@@ -3,6 +3,7 @@ import type { LayoutEdit } from '../../editor/types'
 import { errorMessage } from '../../lib/errors'
 import { left } from '../../lib/left'
 import { noteOfPart } from '../../markdown/passages'
+import { changeBlockSizes } from '../../sync/blockSizes'
 import type { AssistantProps } from '../state/types'
 import { abortable } from './abortable'
 import type { Request } from './ask'
@@ -86,7 +87,13 @@ export async function applyAnswer(
         await changeNote(now, doc.id, text, patches)
         applied = true
       }
-      if (blocks.length) unsized = new Error('A block only gets another size while its note is open.')
+      if (blocks.length) {
+        const kept = sizes.flatMap((one) => (one.size ? [one.size] : []))
+        if (kept.length) {
+          changeBlockSizes(doc.id, kept)
+          applied = true
+        }
+      }
     } else if (patches.length) {
       const change = (blocks?: LayoutEdit[]) =>
         (!image || shows(props, doc, image)) && applyChange(props, doc.id, text, patches, thread, blocks)
