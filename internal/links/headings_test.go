@@ -1,6 +1,8 @@
 package links
 
 import (
+	"encoding/json/v2"
+	"os"
 	"slices"
 	"testing"
 )
@@ -19,6 +21,24 @@ func TestHeadings(t *testing.T) {
 	} {
 		if got := Headings(tc.text); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %+v, want %+v", name, got, tc.want)
+		}
+	}
+}
+
+// The browser gives headings the same anchors: web/src/markdown/slugs.test.ts.
+func TestHeadingSlugs(t *testing.T) {
+	data, err := os.ReadFile("../../web/src/markdown/slugs.cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct{ Title, Slug string }
+	if err := json.Unmarshal(data, &cases, json.MatchCaseInsensitiveNames(true)); err != nil {
+		t.Fatal(err)
+	}
+	slug := HeadingSlugs()
+	for _, c := range cases {
+		if got := slug(c.Title); got != c.Slug {
+			t.Errorf("%q: got %q, want %q", c.Title, got, c.Slug)
 		}
 	}
 }

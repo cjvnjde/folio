@@ -1,5 +1,6 @@
 // Gives the headings of a note their anchors, as in [[Note#Steps]]. Call it for
-// every heading in order: a repeated one gets a number.
+// every heading in order: a repeated one gets a number. internal/links/headings.go has
+// the same rule.
 export function headingSlugs() {
   const used = new Set<string>()
   return (title: string) => {

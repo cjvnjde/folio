@@ -84,6 +84,30 @@ func TestControlAppLineQuoteCommentAndBlock(t *testing.T) {
 	}
 }
 
+// Which heading of a note the browser goes to.
+func TestControlAppFindsTheHeadingThatIsMeant(t *testing.T) {
+	const note = "# План 2024\r\n\r\nA step ^step-1\r\n\r\n# Отчёт 2024\r\n\r\n## What's **new**\r\n\r\n## What's **new**\r\n"
+	for want, anchor := range map[string]string{
+		"Отчёт 2024":    "Отчёт 2024",
+		"## план 2024":  "План 2024",
+		"#отчёт-2024":   "Отчёт 2024",
+		"What's new":    "What's **new**",
+		"whats-new":     "What's **new**",
+		"#whats-new-1":  "whats-new-1",
+		"^step-1":       "^step-1",
+		"what’s   new ": "What's **new**",
+	} {
+		if got, err := matchHeading(note, want, "Plan.md"); err != nil || got != anchor {
+			t.Errorf("%q: got %q %v, want %q", want, got, err, anchor)
+		}
+	}
+	for _, want := range []string{"2024", "Проект 2024", "^step"} {
+		if got, err := matchHeading(note, want, "Plan.md"); err == nil {
+			t.Errorf("%q: got %q, want nothing", want, got)
+		}
+	}
+}
+
 func TestControlAppStagedCreateMoveAndTrash(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	w := prepared(t, s, snapshot("staged", "one two"))

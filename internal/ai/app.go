@@ -351,26 +351,41 @@ func countLines(text string) int {
 	return 1 + strings.Count(strings.TrimSuffix(text, "\n"), "\n")
 }
 
-// matchHeading checks that a heading title, slug or ^block exists in a note and
-// returns the canonical anchor string for the browser's anchorOffset.
+// matchHeading checks that a heading or ^block exists in a note and returns the anchor that
+// the browser finds it by. A model can know a heading by its title, with or without its
+// Markdown, or by its anchor in a link.
 func matchHeading(text, want, path string) (string, error) {
 	name := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(want), "#"))
 	if name == "" {
 		return "", problem("invalid_arguments", "Give a heading title or ^block ID.")
 	}
 	if blockAnchorRe.MatchString(name) {
-		re := regexp.MustCompile(`(?m)(?:^|[ \t])` + regexp.QuoteMeta(name) + `[ \t]*$`)
+		re := regexp.MustCompile(`(?m)(?:^|[ \t])` + regexp.QuoteMeta(name) + `[ \t]*\r?$`)
 		if re.MatchString(text) {
 			return name, nil
 		}
 		return "", problem("not_found", "There is no block "+name+" in "+path+".")
 	}
-	target := links.Fold(plainHeading(name))
-	slugTarget := headingSlug(name)
-	for _, h := range links.Headings(text) {
-		if links.Fold(h.Text) == links.Fold(name) ||
-			links.Fold(plainHeading(h.Text)) == target ||
-			(slugTarget != "" && headingSlug(h.Text) == slugTarget) {
+	headings, slug := links.Headings(text), links.HeadingSlugs()
+	slugs := make([]string, len(headings))
+	for i, h := range headings {
+		slugs[i] = slug(h.Text)
+	}
+	stem := links.HeadingSlug(name)
+	// The closest match counts, and not the first heading that is a little like it.
+	for _, is := range []func(i int) bool{
+		func(i int) bool { return slugs[i] == name },
+		func(i int) bool { return links.Fold(headings[i].Text) == links.Fold(name) },
+		func(i int) bool { return links.Fold(plainHeading(headings[i].Text)) == links.Fold(plainHeading(name)) },
+		func(i int) bool { return stem != "" && links.HeadingSlug(headings[i].Text) == stem },
+	} {
+		for i, h := range headings {
+			if !is(i) {
+				continue
+			}
+			if slugs[i] != links.HeadingSlug(h.Text) {
+				return slugs[i], nil // Another heading before it has the same title.
+			}
 			return h.Text, nil
 		}
 	}
@@ -380,21 +395,6 @@ func matchHeading(text, want, path string) (string, error) {
 func plainHeading(title string) string {
 	cleaned := strings.NewReplacer("*", "", "_", "", "`", "").Replace(links.Form(title))
 	return strings.Join(strings.Fields(cleaned), " ")
-}
-
-func headingSlug(title string) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(plainHeading(title)) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			dash = false
-		} else if !dash && b.Len() > 0 {
-			b.WriteByte('-')
-			dash = true
-		}
-	}
-	return strings.TrimRight(b.String(), "-")
 }
 
 // findChat looks up an existing conversation by ID (or chat link) so control_app

@@ -1,7 +1,9 @@
 package links
 
 import (
+	"strconv"
 	"strings"
+	"unicode"
 
 	"folio/internal/offset"
 	"github.com/yuin/goldmark/v2/ast"
@@ -40,4 +42,44 @@ func Headings(note string) []Heading {
 		return ast.WalkContinue, nil
 	})
 	return out
+}
+
+// HeadingSlugs gives the headings of a note their anchors, as in [[Note#next-steps]].
+// Call it for every heading in order: a repeated one gets a number.
+// web/src/markdown/slugs.ts has the same rule.
+func HeadingSlugs() func(title string) string {
+	used := map[string]bool{}
+	return func(title string) string {
+		stem := HeadingSlug(title)
+		slug := stem
+		for i := 1; used[slug]; i++ {
+			slug = stem + "-" + strconv.Itoa(i)
+		}
+		used[slug] = true
+		return slug
+	}
+}
+
+// HeadingSlug is the anchor of the first heading with a title.
+func HeadingSlug(title string) string {
+	var out strings.Builder
+	space := false
+	for _, r := range strings.ToLower(title) {
+		switch {
+		case unicode.IsSpace(r):
+			space = true
+			continue
+		case r != '_' && r != '-' && !unicode.In(r, unicode.L, unicode.N, unicode.M):
+			continue
+		}
+		if space {
+			out.WriteByte('-')
+			space = false
+		}
+		out.WriteRune(r)
+	}
+	if space {
+		out.WriteByte('-')
+	}
+	return out.String()
 }
