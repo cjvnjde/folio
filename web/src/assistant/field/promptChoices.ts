@@ -26,7 +26,7 @@ import { basename, dirname } from '../../vault/paths'
 import { formatModelLabel } from '../../lib/modelName'
 import { folded } from '../../lib/text'
 import { standalone } from '../../vault/projects'
-import { skillAppliesTo, type SkillEntry } from '../../vault/skills'
+import { skillAppliesTo, type SkillEntry, type SkillMeta } from '../../vault/skills'
 import { label, splitTitle } from '../../vault/titles'
 import type { PromptDraft } from '../message/drafts'
 import type { modelInUse } from '../state/models'
@@ -304,6 +304,8 @@ export function commandChoices(
   return commands.filter((command) => !!command)
 }
 
+const unread: SkillMeta = { description: '', folders: [], manual: false, servers: [] }
+
 /**
  * The skills matching the query after "/", in-scope and global ones first.
  * They follow the chat commands, with no separate /skills prefix command.
@@ -316,7 +318,7 @@ export function skillChoices(
 ): Choice[] {
   const needle = query.trim()
   return skills
-    .map(({ skill, meta }) => {
+    .map(({ skill, meta = unread }) => {
       const inScope = skillAppliesTo(meta.folders, activePaths)
       const folderHint =
         meta.folders.length && !meta.folders.includes('/') ? meta.folders.join(', ') : undefined

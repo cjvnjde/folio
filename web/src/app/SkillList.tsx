@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Plus, Sparkles } from 'lucide-react'
 import type { Entry } from '../api'
+import { useSkills, type ListedSkill } from '../assistant/field/useSkills'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
 import { notify } from '../ui/Toasts'
 import { availableName } from '../vault/paths'
-import { skillEntries, skillFolder, skillMeta, type SkillEntry, type SkillMeta } from '../vault/skills'
+import { skillFolder } from '../vault/skills'
 import '../tasks/tasks.css'
 
 /** Every skill in the hidden Skills folder, with its scope and trigger mode. */
@@ -21,27 +22,8 @@ export function SkillList({
   onCreated: (entry: Entry) => void
   close: () => void
 }) {
-  const { entries, read } = vault
-  const skills = useMemo(() => skillEntries(entries), [entries])
-  const [meta, setMeta] = useState<Record<string, SkillMeta>>({})
+  const skills = useSkills(vault, true)
   const [creating, setCreating] = useState(false)
-
-  useEffect(() => {
-    let active = true
-    for (const { entry } of skills) {
-      read(entry.id).then(
-        ({ text }) => {
-          if (!active) return
-          const parsed = skillMeta(text)
-          setMeta((known) => ({ ...known, [entry.id]: parsed }))
-        },
-        () => {},
-      )
-    }
-    return () => {
-      active = false
-    }
-  }, [skills, read])
 
   async function create() {
     setCreating(true)
@@ -66,8 +48,8 @@ export function SkillList({
             one automatically, or invoke any skill with / in chat.
           </p>
         )}
-        {skills.map((skill) => (
-          <Row key={skill.entry.id} skill={skill} meta={meta[skill.entry.id]} open={open} />
+        {skills.map((listed) => (
+          <Row key={listed.skill.entry.id} {...listed} open={open} />
         ))}
       </div>
       <footer>
@@ -79,7 +61,7 @@ export function SkillList({
   )
 }
 
-function Row({ skill, meta, open }: { skill: SkillEntry; meta?: SkillMeta; open: (id: string) => void }) {
+function Row({ skill, meta, open }: ListedSkill & { open: (id: string) => void }) {
   const details: string[] = []
   if (meta) {
     if (meta.folders.length && !meta.folders.includes('/')) details.push(meta.folders.join(', '))

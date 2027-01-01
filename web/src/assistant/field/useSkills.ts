@@ -2,15 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Vault } from '../../sync/types'
 import { skillEntries, skillMeta, type SkillEntry, type SkillMeta } from '../../vault/skills'
 
-/** A skill as the "/" menu shows it. */
+/** A skill as a list shows it, with what its note says about it once that is read. */
 export interface ListedSkill {
   skill: SkillEntry
-  meta: SkillMeta
+  meta?: SkillMeta
 }
 
-const emptyMeta: SkillMeta = { description: '', folders: [], manual: false, servers: [] }
-
-/** The skills of the vault, while the "/" list shows them. */
+/** The skills of the vault, while a list shows them. */
 export function useSkills({ entries, read }: Vault, listed: boolean): ListedSkill[] {
   const found = useMemo(() => (listed ? skillEntries(entries) : []), [entries, listed])
   const [metas, setMetas] = useState<Record<string, SkillMeta>>({})
@@ -30,8 +28,5 @@ export function useSkills({ entries, read }: Vault, listed: boolean): ListedSkil
       current = false
     }
   }, [found, read])
-  return useMemo(
-    () => found.map((skill) => ({ skill, meta: metas[skill.entry.id] ?? emptyMeta })),
-    [found, metas],
-  )
+  return useMemo(() => found.map((skill) => ({ skill, meta: metas[skill.entry.id] })), [found, metas])
 }
